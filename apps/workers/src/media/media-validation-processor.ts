@@ -10,11 +10,16 @@ import {
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import type { Job } from 'bullmq';
+import sharp from 'sharp';
 import type { MediaValidationJob } from '@shopnetic/events';
-import { isValidMediaFileType, MEDIA_VIDEO_MAX_DURATION_SECONDS } from '@shopnetic/contracts';
+import {
+  isValidMediaFileType,
+  MEDIA_VIDEO_MAX_DURATION_SECONDS,
+  MEDIA_VIDEO_MAX_DIMENSION,
+} from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
 import type { WorkersEnv } from '../config/env.js';
-import { probeVideoDuration } from './video-probe.js';
+import { probeVideoDuration, probeVideoStructure, type VideoProbeResult } from './video-probe.js';
 import { generatePosterCandidates as generatePosterCandidatesUtil } from './poster-generator.js';
 
 const log = createLogger({ service: 'media-validation' });
@@ -23,6 +28,8 @@ export interface StorageValidatorDriver {
   readHeaderBytes(key: string, maxBytes?: number): Promise<Uint8Array | null>;
   deleteFile(key: string): Promise<boolean>;
   probeDuration?(key: string): Promise<number | null>;
+  probeStructure?(key: string): Promise<VideoProbeResult | null>;
+  stripImageExif?(key: string): Promise<boolean>;
   generatePosterCandidates?(fileKey: string, durationS: number): Promise<string[] | null>;
 }
 
@@ -120,6 +127,61 @@ export function createStorageValidator(env: WorkersEnv): StorageValidatorDriver 
           return null;
         } finally {
           await unlink(tempPath).catch(() => {});
+        }
+      },
+
+      async probeStructure(key: string): Promise<VideoProbeResult | null> {
+        const tempPath = resolve(
+          tmpdir(),
+          `probe-struct-${Date.now()}-${randomBytes(6).toString('hex')}.tmp`,
+        );
+        try {
+          const res = await s3Client.send(
+            new GetObjectCommand({
+              Bucket: env.STORAGE_BUCKET,
+              Key: key,
+            }),
+          );
+          if (!res.Body) return null;
+          const bytes = await streamToUint8Array(res.Body);
+          await writeFile(tempPath, bytes);
+          return await probeVideoStructure(tempPath);
+        } catch (err) {
+          log.warn(
+            { key, err: err instanceof Error ? err.message : String(err) },
+            'Failed to probe S3 video structure',
+          );
+          return null;
+        } finally {
+          await unlink(tempPath).catch(() => {});
+        }
+      },
+
+      async stripImageExif(key: string): Promise<boolean> {
+        try {
+          const res = await s3Client.send(
+            new GetObjectCommand({
+              Bucket: env.STORAGE_BUCKET,
+              Key: key,
+            }),
+          );
+          if (!res.Body) return false;
+          const bytes = await streamToUint8Array(res.Body);
+          const stripped = await sharp(Buffer.from(bytes)).rotate().toBuffer();
+          await s3Client.send(
+            new PutObjectCommand({
+              Bucket: env.STORAGE_BUCKET,
+              Key: key,
+              Body: stripped,
+            }),
+          );
+          return true;
+        } catch (err) {
+          log.warn(
+            { key, err: err instanceof Error ? err.message : String(err) },
+            'Failed to strip S3 image EXIF',
+          );
+          return false;
         }
       },
 
@@ -238,6 +300,41 @@ export function createStorageValidator(env: WorkersEnv): StorageValidatorDriver 
       }
     },
 
+    async probeStructure(key: string): Promise<VideoProbeResult | null> {
+      const fullPath = resolve(baseDir, key.replace(/\//g, sep));
+      if (!fullPath.startsWith(baseDir) || !existsSync(fullPath)) {
+        return null;
+      }
+      try {
+        return await probeVideoStructure(fullPath);
+      } catch (err) {
+        log.warn(
+          { key, err: err instanceof Error ? err.message : String(err) },
+          'Failed to probe local video structure',
+        );
+        return null;
+      }
+    },
+
+    async stripImageExif(key: string): Promise<boolean> {
+      const fullPath = resolve(baseDir, key.replace(/\//g, sep));
+      if (!fullPath.startsWith(baseDir) || !existsSync(fullPath)) {
+        return false;
+      }
+      try {
+        const bytes = await readFile(fullPath);
+        const stripped = await sharp(bytes).rotate().toBuffer();
+        await writeFile(fullPath, stripped);
+        return true;
+      } catch (err) {
+        log.warn(
+          { key, err: err instanceof Error ? err.message : String(err) },
+          'Failed to strip local image EXIF',
+        );
+        return false;
+      }
+    },
+
     async generatePosterCandidates(fileKey: string, durationS: number): Promise<string[] | null> {
       const fullPath = resolve(baseDir, fileKey.replace(/\//g, sep));
       if (!fullPath.startsWith(baseDir) || !existsSync(fullPath)) {
@@ -311,12 +408,41 @@ export function processMediaValidationJob(
       return { status: 'rejected' };
     }
 
-    if (expectedKind === 'video') {
-      const duration = validator.probeDuration ? await validator.probeDuration(fileKey) : null;
-      if (duration === null || duration > MEDIA_VIDEO_MAX_DURATION_SECONDS) {
+    if (expectedKind === 'image' && validator.stripImageExif) {
+      try {
+        await validator.stripImageExif(fileKey);
+      } catch (err) {
         log.warn(
-          { jobId: job.id, mediaAssetId, fileKey, expectedKind, duration },
-          'Video duration validation failed; rejecting asset and purging storage object',
+          {
+            jobId: job.id,
+            mediaAssetId,
+            fileKey,
+            err: err instanceof Error ? err.message : String(err),
+          },
+          'Failed to strip image EXIF metadata',
+        );
+      }
+    }
+
+    if (expectedKind === 'video') {
+      const probe = validator.probeStructure ? await validator.probeStructure(fileKey) : null;
+      const duration =
+        probe?.durationS ??
+        (validator.probeDuration ? await validator.probeDuration(fileKey) : null);
+      const isResolutionExceeded = Boolean(
+        probe?.width &&
+          probe?.height &&
+          Math.max(probe.width, probe.height) > MEDIA_VIDEO_MAX_DIMENSION,
+      );
+
+      if (
+        duration === null ||
+        duration > MEDIA_VIDEO_MAX_DURATION_SECONDS ||
+        isResolutionExceeded
+      ) {
+        log.warn(
+          { jobId: job.id, mediaAssetId, fileKey, expectedKind, duration, isResolutionExceeded },
+          'Video validation failed (duration or resolution); rejecting asset and purging storage object',
         );
 
         await validator.deleteFile(fileKey);

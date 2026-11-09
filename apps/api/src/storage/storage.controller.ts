@@ -1,4 +1,5 @@
 import { unlink } from 'node:fs/promises';
+import sharp from 'sharp';
 import {
   Body,
   Controller,
@@ -19,6 +20,7 @@ import {
   getMediaKindFromKey,
   MEDIA_MAX_FILE_SIZE_BYTES,
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
+  MEDIA_VIDEO_MAX_DIMENSION,
   requestUploadUrlSchema,
   type GeneratePosterCandidatesRequest,
   type PosterCandidatesResponse,
@@ -32,7 +34,7 @@ import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { ok } from '../common/envelope.js';
 import { AppError } from '../common/app-error.js';
 import { StorageService } from './storage.service.js';
-import { probeVideoDuration } from './video-probe.js';
+import { probeVideoStructure } from './video-probe.js';
 
 const uploadUrlBody = new ZodBodyPipe(requestUploadUrlSchema);
 const posterCandidatesBody = new ZodBodyPipe(generatePosterCandidatesRequestSchema);
@@ -134,13 +136,30 @@ export class StorageController {
       });
     }
 
+    if (detected.kind === 'image') {
+      try {
+        fileBuffer = await sharp(fileBuffer, { animated: detected.mimeType === 'image/gif' })
+          .rotate()
+          .toBuffer();
+      } catch {
+        throw new AppError('MEDIA_TYPE_INVALID', 415, {
+          detail: 'Corrupt or unreadable image file',
+        });
+      }
+    }
+
     const fullPath = this.storage.assertSafeStorageKey(key);
     await this.storage.saveLocalFile(key, fileBuffer);
 
     if (detected.kind === 'video') {
       let duration: number;
+      let width: number | undefined;
+      let height: number | undefined;
       try {
-        duration = await probeVideoDuration(fullPath);
+        const probeResult = await probeVideoStructure(fullPath);
+        duration = probeResult.durationS;
+        width = probeResult.width;
+        height = probeResult.height;
       } catch (err) {
         await unlink(fullPath).catch(() => {});
         if (err instanceof AppError) throw err;
@@ -153,6 +172,17 @@ export class StorageController {
         await unlink(fullPath).catch(() => {});
         throw new AppError('MEDIA_VIDEO_DURATION_EXCEEDED', 422, {
           detail: 'Video exceeds maximum permitted duration of 120 seconds',
+        });
+      }
+
+      if (
+        width !== undefined &&
+        height !== undefined &&
+        Math.max(width, height) > MEDIA_VIDEO_MAX_DIMENSION
+      ) {
+        await unlink(fullPath).catch(() => {});
+        throw new AppError('MEDIA_VIDEO_RESOLUTION_EXCEEDED', 422, {
+          detail: `Video resolution exceeds maximum permitted dimension of ${MEDIA_VIDEO_MAX_DIMENSION}px on the longer edge (${Math.max(width, height)}px)`,
         });
       }
     }

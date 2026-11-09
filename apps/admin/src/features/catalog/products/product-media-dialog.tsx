@@ -672,6 +672,8 @@ function MediaFormModal({
       formError &&
         (formError.includes('Invalid or unsupported') ||
           formError.includes('exceeds the maximum duration') ||
+          formError.includes('exceeds the 1080p limit') ||
+          formError.includes('resolution exceeds') ||
           formError.includes('file key already exists') ||
           formError.includes('media file not found') ||
           formError.includes('file content does not match') ||
@@ -794,7 +796,13 @@ function MediaFormModal({
                       onDrop={(e) => {
                         e.preventDefault();
                         setDragActive(false);
-                        const file = e.dataTransfer.files?.[0];
+                        const files = e.dataTransfer.files;
+                        if (files && files.length > 1) {
+                          clearStagedFile({ resetToSaved: isEdit, abortPrevious: true });
+                          setUploadError(t('products.media.form.singleFileOnly'));
+                          return;
+                        }
+                        const file = files?.[0];
                         if (file) void handleFileUpload(file);
                       }}
                       onClick={() => {
@@ -821,7 +829,14 @@ function MediaFormModal({
                         }
                         className="sr-only"
                         onChange={(e) => {
-                          const file = e.target.files?.[0];
+                          const files = e.target.files;
+                          if (files && files.length > 1) {
+                            clearStagedFile({ resetToSaved: isEdit, abortPrevious: true });
+                            setUploadError(t('products.media.form.singleFileOnly'));
+                            e.target.value = '';
+                            return;
+                          }
+                          const file = files?.[0];
                           if (file) void handleFileUpload(file);
                           e.target.value = '';
                         }}
@@ -1917,12 +1932,27 @@ export function ProductMediaDialog({
 
   const hadConflictRef = useRef(false);
   const mounted = useRef(true);
+  const pollingTimersRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
+
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      for (const timer of pollingTimersRef.current.values()) {
+        clearTimeout(timer);
+      }
+      pollingTimersRef.current.clear();
     };
   }, []);
+
+  useEffect(() => {
+    if (!open) {
+      for (const timer of pollingTimersRef.current.values()) {
+        clearTimeout(timer);
+      }
+      pollingTimersRef.current.clear();
+    }
+  }, [open]);
 
   const isArchived = product?.status === 'archived' || Boolean(product?.archivedAt);
   const isPending = product?.status === 'pending';
@@ -2087,6 +2117,55 @@ export function ProductMediaDialog({
 
   // ── Save / Update Handler (in-place state update without full-list reload) ─────
 
+  const startVariantPolling = useCallback(
+    (assetId: string) => {
+      if (!product) return;
+      const pId = product.id;
+      const existing = pollingTimersRef.current.get(assetId);
+      if (existing) clearTimeout(existing);
+
+      const pollDelays = [2000, 3000, 4000, 5000, 6000, 6000];
+      let step = 0;
+
+      const poll = async () => {
+        if (!mounted.current) return;
+        try {
+          const freshList = await listProductMedia(pId);
+          const fresh = freshList.find((a) => a.id === assetId);
+          if (fresh?.variants && Object.keys(fresh.variants).length > 0) {
+            if (mounted.current) {
+              setMediaAssets((prev) => {
+                const idx = prev.findIndex((m) => m.id === assetId);
+                if (idx >= 0) {
+                  const next = [...prev];
+                  next[idx] = fresh;
+                  return next;
+                }
+                return prev;
+              });
+            }
+            pollingTimersRef.current.delete(assetId);
+            return;
+          }
+        } catch {
+          // Continue polling on transient errors
+        }
+
+        if (step < pollDelays.length && mounted.current) {
+          const delay = pollDelays[step++]!;
+          const timer = setTimeout(() => void poll(), delay);
+          pollingTimersRef.current.set(assetId, timer);
+        } else {
+          pollingTimersRef.current.delete(assetId);
+        }
+      };
+
+      const firstTimer = setTimeout(() => void poll(), pollDelays[step++]!);
+      pollingTimersRef.current.set(assetId, firstTimer);
+    },
+    [product],
+  );
+
   const handleMediaSaved = (savedAsset: MediaAsset) => {
     setMediaAssets((prev) => {
       const idx = prev.findIndex((m) => m.id === savedAsset.id);
@@ -2099,6 +2178,13 @@ export function ProductMediaDialog({
         (a, b) => a.position - b.position || a.id.localeCompare(b.id),
       );
     });
+
+    if (
+      savedAsset.kind === 'image' &&
+      (!savedAsset.variants || Object.keys(savedAsset.variants).length === 0)
+    ) {
+      startVariantPolling(savedAsset.id);
+    }
   };
 
   // ── Delete Handler ────────────────────────────────────────────────────────────

@@ -13,11 +13,12 @@ describe('processMediaValidationJob', () => {
       data,
     }) as object as Job<MediaValidationJob>;
 
-  it('passes validation for valid image magic bytes and does not delete or reject', async () => {
+  it('passes validation for valid image magic bytes and strips EXIF metadata', async () => {
     const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
     const validator: StorageValidatorDriver = {
       readHeaderBytes: vi.fn().mockResolvedValue(jpegBytes),
       deleteFile: vi.fn().mockResolvedValue(true),
+      stripImageExif: vi.fn().mockResolvedValue(true),
     };
     const prisma = {
       mediaAsset: {
@@ -38,6 +39,9 @@ describe('processMediaValidationJob', () => {
     expect(validator.readHeaderBytes).toHaveBeenCalledWith(
       'product/11111111-1111-1111-1111-111111111111/photo.jpg',
       64,
+    );
+    expect(validator.stripImageExif).toHaveBeenCalledWith(
+      'product/11111111-1111-1111-1111-111111111111/photo.jpg',
     );
     expect(validator.deleteFile).not.toHaveBeenCalled();
     expect(prisma.mediaAsset.update).not.toHaveBeenCalled();
@@ -105,6 +109,45 @@ describe('processMediaValidationJob', () => {
     );
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_too_long' },
+      data: { status: 'rejected' },
+    });
+  });
+
+  it('rejects video and deletes storage object when video resolution exceeds 1080p (1920px max dimension)', async () => {
+    const mp4Bytes = new Uint8Array([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00,
+      0x00,
+    ]);
+    const validator: StorageValidatorDriver = {
+      readHeaderBytes: vi.fn().mockResolvedValue(mp4Bytes),
+      deleteFile: vi.fn().mockResolvedValue(true),
+      probeStructure: vi.fn().mockResolvedValue({
+        durationS: 30,
+        width: 3840,
+        height: 2160,
+      }),
+    };
+    const prisma = {
+      mediaAsset: {
+        update: vi.fn().mockResolvedValue({}),
+      },
+    };
+
+    const processor = processMediaValidationJob(validator, prisma);
+    const result = await processor(
+      fakeJob({
+        mediaAssetId: 'asset_4k',
+        fileKey: 'product/11111111-1111-1111-1111-111111111111/4k-video.mp4',
+        expectedKind: 'video',
+      }),
+    );
+
+    expect(result).toEqual({ status: 'rejected' });
+    expect(validator.deleteFile).toHaveBeenCalledWith(
+      'product/11111111-1111-1111-1111-111111111111/4k-video.mp4',
+    );
+    expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
+      where: { id: 'asset_4k' },
       data: { status: 'rejected' },
     });
   });

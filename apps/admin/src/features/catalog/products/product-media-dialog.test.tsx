@@ -2443,6 +2443,27 @@ describe('ProductMediaDialog', () => {
       expect(submitBtn).toBeDisabled();
     });
 
+    it('shows error and blocks upload when multiple files are dropped or selected', async () => {
+      mockedListProductMedia.mockResolvedValue([]);
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByText('Product Media Gallery');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add Media' })[0]!);
+      await screen.findByRole('heading', { name: 'Add Media Asset' });
+
+      const fileInput = screen.getByTestId('media-file-input');
+      const file1 = new File(['file1'], 'file1.jpg', { type: 'image/jpeg' });
+      const file2 = new File(['file2'], 'file2.jpg', { type: 'image/jpeg' });
+
+      fireEvent.change(fileInput, { target: { files: [file1, file2] } });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Only one file can be uploaded at a time/i)).toBeInTheDocument();
+      });
+
+      expect(mockedRequestUploadUrl).not.toHaveBeenCalled();
+    });
+
     it('notifies copyManualPrompt and focuses input when copyToClipboard fails', async () => {
       const mockAsset: MediaAsset = {
         id: 'med_test_copy',
@@ -2535,6 +2556,65 @@ describe('ProductMediaDialog', () => {
       await waitFor(() => {
         expect(mockedAbortUpload).toHaveBeenCalledWith('product/prod_1/123-temp-to-abort.jpg');
       });
+    });
+
+    it('polls listProductMedia and updates card in-place when newly-saved image variants are generated', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const initialAsset: MediaAsset = {
+          ...sampleAssets[0]!,
+          id: 'med_poll_test',
+          variants: undefined,
+        };
+        mockedListProductMedia.mockResolvedValueOnce([initialAsset]);
+
+        renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+        await screen.findByText('Product Media Gallery');
+
+        const populatedVariants = {
+          '480': {
+            avif: { key: 'p/480.avif', width: 480, height: 480, format: 'avif' as const },
+            webp: { key: 'p/480.webp', width: 480, height: 480, format: 'webp' as const },
+            jpeg: { key: 'p/480.jpg', width: 480, height: 480, format: 'jpeg' as const },
+          },
+        };
+        mockedListProductMedia.mockResolvedValueOnce([
+          {
+            ...initialAsset,
+            variants: populatedVariants,
+          },
+        ]);
+
+        const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+        fireEvent.click(editBtns[0]!);
+        await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+        const altInput = screen.getByLabelText(/Alt Text/i);
+        fireEvent.change(altInput, { target: { value: 'Updated Alt' } });
+
+        mockedUpdateMedia.mockResolvedValueOnce({
+          ...initialAsset,
+          alt: { en: 'Updated Alt' },
+          variants: undefined,
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Save Media' }));
+
+        await waitFor(() => {
+          expect(
+            screen.queryByRole('heading', { name: 'Edit Media Asset' }),
+          ).not.toBeInTheDocument();
+        });
+
+        // Fast-forward 2100ms to trigger first poll
+        await vi.advanceTimersByTimeAsync(2100);
+
+        await waitFor(() => {
+          expect(mockedListProductMedia).toHaveBeenCalledTimes(2);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });

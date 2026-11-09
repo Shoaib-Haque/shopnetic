@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Request } from 'express';
+import sharp from 'sharp';
 import { StorageController } from './storage.controller.js';
 import { StorageService } from './storage.service.js';
-import { probeVideoDuration } from './video-probe.js';
+import { probeVideoStructure } from './video-probe.js';
 import type { ApiEnv } from '../config/env.js';
 
 vi.mock('./video-probe.js', () => ({
   probeVideoDuration: vi.fn(),
+  probeVideoStructure: vi.fn(),
 }));
 
-const mockedProbeVideoDuration = vi.mocked(probeVideoDuration);
+const mockedProbeVideoStructure = vi.mocked(probeVideoStructure);
 
 const mockEnv: ApiEnv = {
   NODE_ENV: 'test',
@@ -108,12 +110,16 @@ describe('StorageController', () => {
     });
   });
 
-  it('accepts binary upload with valid JPEG magic bytes', async () => {
+  it('accepts binary upload with valid JPEG magic bytes and strips EXIF', async () => {
     const key = 'product/11111111-1111-1111-1111-111111111111/12345-valid.jpg';
     const expires = Date.now() + 3600000;
     const token = service.signToken(key, expires);
 
-    const jpegBuffer = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+    const jpegBuffer = await sharp({
+      create: { width: 10, height: 10, channels: 3, background: { r: 255, g: 0, b: 0 } },
+    })
+      .jpeg()
+      .toBuffer();
     const mockReq = {
       body: jpegBuffer,
     } as object as Request;
@@ -125,8 +131,8 @@ describe('StorageController', () => {
     await service.deleteFile(key);
   });
 
-  it('accepts binary upload with valid MP4 magic bytes and duration <= 120s', async () => {
-    mockedProbeVideoDuration.mockResolvedValueOnce(30);
+  it('accepts binary upload with valid MP4 magic bytes and duration <= 120s and resolution <= 1080p', async () => {
+    mockedProbeVideoStructure.mockResolvedValueOnce({ durationS: 30, width: 1280, height: 720 });
 
     const key = 'product/11111111-1111-1111-1111-111111111111/12345-clip.mp4';
     const expires = Date.now() + 3600000;
@@ -160,14 +166,55 @@ describe('StorageController', () => {
 
     const res = await controller.uploadLocal(mockReq, key, token, String(expires));
     expect(res).toEqual({ status: 'ok' });
-    expect(mockedProbeVideoDuration).toHaveBeenCalled();
+    expect(mockedProbeVideoStructure).toHaveBeenCalled();
 
     // Clean up
     await service.deleteFile(key);
   });
 
+  it('rejects binary upload when video resolution exceeds 1080p / 1920px (HTTP 422 MEDIA_VIDEO_RESOLUTION_EXCEEDED)', async () => {
+    mockedProbeVideoStructure.mockResolvedValueOnce({ durationS: 30, width: 3840, height: 2160 });
+
+    const key = 'product/11111111-1111-1111-1111-111111111111/12345-4k-too-large.mp4';
+    const expires = Date.now() + 3600000;
+    const token = service.signToken(key, expires);
+
+    const mp4Buffer = Buffer.from([
+      0x00,
+      0x00,
+      0x00,
+      0x18,
+      0x66,
+      0x74,
+      0x79,
+      0x70, // ftyp
+      0x6d,
+      0x70,
+      0x34,
+      0x32, // mp42
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x69,
+      0x73,
+      0x6f,
+      0x6d,
+    ]);
+    const mockReq = {
+      body: mp4Buffer,
+    } as object as Request;
+
+    await expect(
+      controller.uploadLocal(mockReq, key, token, String(expires)),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'MEDIA_VIDEO_RESOLUTION_EXCEEDED',
+    });
+  });
+
   it('rejects binary upload when video duration exceeds 120 seconds (HTTP 422 MEDIA_VIDEO_DURATION_EXCEEDED)', async () => {
-    mockedProbeVideoDuration.mockResolvedValueOnce(125);
+    mockedProbeVideoStructure.mockResolvedValueOnce({ durationS: 125, width: 1280, height: 720 });
 
     const key = 'product/11111111-1111-1111-1111-111111111111/12345-too-long.mp4';
     const expires = Date.now() + 3600000;
@@ -208,7 +255,7 @@ describe('StorageController', () => {
   });
 
   it('rejects binary upload when video duration has fractional seconds exceeding 120s (e.g. 120.4s)', async () => {
-    mockedProbeVideoDuration.mockResolvedValueOnce(120.4);
+    mockedProbeVideoStructure.mockResolvedValueOnce({ durationS: 120.4, width: 1280, height: 720 });
 
     const key = 'product/11111111-1111-1111-1111-111111111111/12345-fractional-exceeded.mp4';
     const expires = Date.now() + 3600000;
@@ -249,7 +296,7 @@ describe('StorageController', () => {
   });
 
   it('rejects binary upload and unlinks file when video duration probe fails (HTTP 415 MEDIA_TYPE_INVALID)', async () => {
-    mockedProbeVideoDuration.mockRejectedValueOnce(new Error('ffprobe spawn failure'));
+    mockedProbeVideoStructure.mockRejectedValueOnce(new Error('ffprobe spawn failure'));
 
     const key = 'product/11111111-1111-1111-1111-111111111111/12345-corrupt.mp4';
     const expires = Date.now() + 3600000;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
+  MEDIA_VIDEO_MAX_DIMENSION,
   createMediaRequestSchema,
   updateMediaRequestSchema,
   generatePosterCandidatesRequestSchema,
@@ -17,8 +18,9 @@ import {
 } from './catalog.js';
 
 describe('catalog media contracts', () => {
-  it('exports MEDIA_VIDEO_MAX_DURATION_SECONDS as 120', () => {
+  it('exports MEDIA_VIDEO_MAX_DURATION_SECONDS as 120 and MEDIA_VIDEO_MAX_DIMENSION as 1920', () => {
     expect(MEDIA_VIDEO_MAX_DURATION_SECONDS).toBe(120);
+    expect(MEDIA_VIDEO_MAX_DIMENSION).toBe(1920);
   });
 
   describe('createMediaRequestSchema durationS validation', () => {

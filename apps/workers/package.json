@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
+    "media:backfill-exif": "tsx --env-file-if-exists=.env scripts/backfill-strip-image-exif.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
