@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { resolve, join } from 'node:path';
-import { mkdir, writeFile, readdir } from 'node:fs/promises';
+import { mkdir, writeFile, readdir, rm } from 'node:fs/promises';
 import { VIDEO_STREAMING_RENDITIONS, type VideoStreamingRendition } from '@shopnetic/contracts';
 import { probeVideoStructure } from './video-probe.js';
 
@@ -211,6 +211,8 @@ export async function generateAdaptiveStreamingFiles(
     dashSuccess = true;
   } catch {
     // Graceful degradation: HLS has already succeeded. Do not discard HLS just because DASH failed.
+    // Clean up dashDir so partial DASH fragments are not collected or uploaded to storage.
+    await rm(dashDir, { recursive: true, force: true }).catch(() => {});
   }
 
   // Helper to recursively collect all files
