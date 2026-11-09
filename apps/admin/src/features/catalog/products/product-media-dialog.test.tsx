@@ -30,6 +30,7 @@ import {
   getFriendlyMediaLabel,
   readVideoDuration,
 } from './product-media-dialog';
+import { deriveAltFromFilename } from './bulk-media-upload-modal';
 
 vi.mock('./api', async () => {
   const actual = await vi.importActual<typeof import('./api')>('./api');
@@ -2443,6 +2444,38 @@ describe('ProductMediaDialog', () => {
       expect(submitBtn).toBeDisabled();
     });
 
+    it('anchors localized error under dropzone when upload rejects with MEDIA_CONTENT_PROHIBITED', async () => {
+      mockedRequestUploadUrl.mockResolvedValueOnce({
+        uploadUrl: 'http://upload/presigned-1',
+        fileKey: 'product/prod_1/fail_moderation.jpg',
+        publicUrl: 'http://cdn/fail_moderation.jpg',
+      });
+      mockedUploadFileToPresignedUrl.mockRejectedValueOnce(
+        new AdminApiError('MEDIA_CONTENT_PROHIBITED', 422),
+      );
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByText('Product Media Gallery');
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add Media' })[0]!);
+      await screen.findByRole('heading', { name: 'Add Media Asset' });
+
+      const fileInput = screen.getByTestId('media-file-input');
+      const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+      const file = new File([jpegBytes], 'fail_moderation.jpg', { type: 'image/jpeg' });
+      fireEvent.change(fileInput, { target: { files: [file] } });
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Media content contains prohibited or inappropriate material/i),
+        ).toBeInTheDocument();
+      });
+
+      const modalAddBtns = screen.getAllByRole('button', { name: 'Add Media' });
+      const submitBtn = modalAddBtns[modalAddBtns.length - 1]!;
+      expect(submitBtn).toBeDisabled();
+    });
+
     it('shows error and blocks upload when multiple files are dropped or selected', async () => {
       mockedListProductMedia.mockResolvedValue([]);
       renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
@@ -2716,5 +2749,223 @@ describe('getFriendlyMediaLabel', () => {
     expect(getFriendlyMediaLabel('http://storage.local/media/encoded%20file%20name.jpg')).toBe(
       'encoded file name.jpg',
     );
+  });
+});
+
+describe('deriveAltFromFilename', () => {
+  it('formats filename into readable capitalized alt text', () => {
+    expect(deriveAltFromFilename('shirt_front.jpg')).toBe('Shirt front');
+    expect(deriveAltFromFilename('navy-blue-jeans-back_view.png')).toBe(
+      'Navy blue jeans back view',
+    );
+    expect(deriveAltFromFilename('simple.png')).toBe('Simple');
+    expect(deriveAltFromFilename('')).toBe('');
+  });
+});
+
+describe('Bulk Upload Flow', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedListProductMedia.mockResolvedValue([]);
+    mockedListProductOptions.mockResolvedValue([]);
+    mockedListOptionTypesPage.mockResolvedValue({ optionTypes: [], nextCursor: undefined });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('renders Bulk Upload button in header and opens bulk upload modal', async () => {
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    const bulkBtn = screen.getAllByRole('button', { name: /Bulk Upload/i })[0]!;
+    expect(bulkBtn).toBeInTheDocument();
+    expect(bulkBtn).not.toBeDisabled();
+
+    fireEvent.click(bulkBtn);
+
+    expect(await screen.findByRole('heading', { name: 'Bulk Upload Media' })).toBeInTheDocument();
+    expect(screen.getByTestId('bulk-dropzone')).toBeInTheDocument();
+  });
+
+  it('uploads multiple files concurrently, creates media assets and updates gallery', async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+    const file1 = new File([jpegBytes], 'front_tee.jpg', { type: 'image/jpeg' });
+    const file2 = new File([jpegBytes], 'back_tee.jpg', { type: 'image/jpeg' });
+
+    mockedRequestUploadUrl
+      .mockResolvedValueOnce({
+        uploadUrl: 'http://upload/presigned1',
+        fileKey: 'product/prod_1/front_tee.jpg',
+        publicUrl: 'http://cdn/front_tee.jpg',
+      })
+      .mockResolvedValueOnce({
+        uploadUrl: 'http://upload/presigned2',
+        fileKey: 'product/prod_1/back_tee.jpg',
+        publicUrl: 'http://cdn/back_tee.jpg',
+      });
+    mockedUploadFileToPresignedUrl.mockResolvedValue();
+
+    const createdAsset1: MediaAsset = {
+      id: 'media_b1',
+      ownerType: 'product',
+      ownerId: 'prod_1',
+      kind: 'image',
+      fileKey: 'product/prod_1/front_tee.jpg',
+      posterKey: null,
+      posterCandidates: [],
+      posterCandidateUrls: [],
+      width: 800,
+      height: 800,
+      durationS: null,
+      blurhash: null,
+      alt: { en: 'Front tee' },
+      position: 0,
+      status: 'active',
+      tags: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const createdAsset2: MediaAsset = {
+      ...createdAsset1,
+      id: 'media_b2',
+      fileKey: 'product/prod_1/back_tee.jpg',
+      alt: { en: 'Back tee' },
+      position: 1,
+    };
+    mockedCreateProductMedia
+      .mockResolvedValueOnce(createdAsset1)
+      .mockResolvedValueOnce(createdAsset2);
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Bulk Upload/i })[0]!);
+    await screen.findByRole('heading', { name: 'Bulk Upload Media' });
+
+    const fileInput = screen.getByTestId('bulk-file-input');
+    fireEvent.change(fileInput, { target: { files: [file1, file2] } });
+
+    await waitFor(() => {
+      expect(mockedRequestUploadUrl).toHaveBeenCalledTimes(2);
+      expect(mockedUploadFileToPresignedUrl).toHaveBeenCalledTimes(2);
+      expect(mockedCreateProductMedia).toHaveBeenCalledTimes(2);
+    });
+
+    // Both files should show Added status
+    await waitFor(() => {
+      const addedBadges = screen.getAllByText('Added');
+      expect(addedBadges).toHaveLength(2);
+    });
+
+    // Done button is displayed
+    const doneBtn = screen.getByRole('button', { name: 'Done' });
+    fireEvent.click(doneBtn);
+
+    // Both assets are present in gallery
+    expect(screen.getByAltText('Front tee')).toBeInTheDocument();
+    expect(screen.getByAltText('Back tee')).toBeInTheDocument();
+    expect(screen.getByText('2 / 100 media assets')).toBeInTheDocument();
+  });
+
+  it('handles partial failures non-blockingly and displays inline error with Retry', async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+    const goodFile = new File([jpegBytes], 'good.jpg', { type: 'image/jpeg' });
+    const prohibitedFile = new File([jpegBytes], 'fail_moderation.jpg', { type: 'image/jpeg' });
+
+    mockedRequestUploadUrl
+      .mockResolvedValueOnce({
+        uploadUrl: 'http://upload/good',
+        fileKey: 'product/prod_1/good.jpg',
+        publicUrl: 'http://cdn/good.jpg',
+      })
+      .mockResolvedValueOnce({
+        uploadUrl: 'http://upload/prohibited',
+        fileKey: 'product/prod_1/fail_moderation.jpg',
+        publicUrl: 'http://cdn/fail_moderation.jpg',
+      });
+
+    mockedUploadFileToPresignedUrl
+      .mockResolvedValueOnce()
+      .mockRejectedValueOnce(new AdminApiError('MEDIA_CONTENT_PROHIBITED', 422));
+
+    const createdGood: MediaAsset = {
+      id: 'media_good',
+      ownerType: 'product',
+      ownerId: 'prod_1',
+      kind: 'image',
+      fileKey: 'product/prod_1/good.jpg',
+      posterKey: null,
+      posterCandidates: [],
+      posterCandidateUrls: [],
+      width: 800,
+      height: 800,
+      durationS: null,
+      blurhash: null,
+      alt: { en: 'Good' },
+      position: 0,
+      status: 'active',
+      tags: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    mockedCreateProductMedia.mockResolvedValueOnce(createdGood);
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Bulk Upload/i })[0]!);
+    await screen.findByRole('heading', { name: 'Bulk Upload Media' });
+
+    const fileInput = screen.getByTestId('bulk-file-input');
+    fireEvent.change(fileInput, { target: { files: [goodFile, prohibitedFile] } });
+
+    // Good file succeeds with Added
+    await waitFor(() => {
+      expect(screen.getByText('Added')).toBeInTheDocument();
+    });
+
+    // Prohibited file fails with localized moderation error
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Media content contains prohibited or inappropriate material/i),
+      ).toBeInTheDocument();
+    });
+
+    // Retry button is available for failed item
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    expect(retryBtn).toBeInTheDocument();
+  });
+
+  it('disables Bulk Upload button when gallery reaches 100 media items cap', async () => {
+    const maxAssets: MediaAsset[] = Array.from({ length: 100 }, (_, i) => ({
+      id: `media_${i}`,
+      ownerType: 'product',
+      ownerId: 'prod_1',
+      kind: 'image',
+      fileKey: `products/photo_${i}.jpg`,
+      posterKey: null,
+      posterCandidates: [],
+      posterCandidateUrls: [],
+      width: 800,
+      height: 800,
+      durationS: null,
+      blurhash: null,
+      alt: null,
+      position: i,
+      status: 'active',
+      tags: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }));
+    mockedListProductMedia.mockResolvedValueOnce(maxAssets);
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    expect(screen.getByText('100 / 100 media assets')).toBeInTheDocument();
+    const bulkBtn = screen.getByRole('button', { name: /Bulk Upload/i });
+    expect(bulkBtn).toBeDisabled();
   });
 });

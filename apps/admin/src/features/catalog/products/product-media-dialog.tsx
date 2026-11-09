@@ -27,11 +27,13 @@ import {
   Tag,
   Trash2,
   Upload,
+  UploadCloud,
   X,
   ZoomIn,
 } from 'lucide-react';
 import { ImageMagnifier } from './image-magnifier';
 import { OptionValueCombobox } from './option-value-combobox';
+import { BulkMediaUploadModal } from './bulk-media-upload-modal';
 import {
   deriveProductCoverMedia,
   deriveVariantLeadMediaMap,
@@ -688,6 +690,7 @@ function MediaFormModal({
           formError.includes('media file not found') ||
           formError.includes('file content does not match') ||
           formError.includes('file extension does not match') ||
+          formError.includes('prohibited or inappropriate') ||
           formError.includes('50MB')),
     );
 
@@ -1962,6 +1965,9 @@ export function ProductMediaDialog({
     asset: MediaAsset | null;
   }>({ open: false, asset: null });
 
+  // Bulk upload modal state
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+
   // Delete modal state
   const [deleteTarget, setDeleteTarget] = useState<MediaAsset | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -2241,6 +2247,33 @@ export function ProductMediaDialog({
     }
   };
 
+  const handleBulkAssetCreated = useCallback(
+    (newAsset: MediaAsset) => {
+      setMediaAssets((prev) => {
+        const idx = prev.findIndex((m) => m.id === newAsset.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = newAsset;
+          return next;
+        }
+        return [...prev, newAsset].sort(
+          (a, b) => a.position - b.position || a.id.localeCompare(b.id),
+        );
+      });
+
+      if (
+        (newAsset.kind === 'image' &&
+          (!newAsset.variants || Object.keys(newAsset.variants).length === 0)) ||
+        (newAsset.kind === 'video' &&
+          newAsset.posterKey &&
+          (!newAsset.posterVariants || Object.keys(newAsset.posterVariants).length === 0))
+      ) {
+        startVariantPolling(newAsset.id);
+      }
+    },
+    [startVariantPolling],
+  );
+
   // ── Delete Handler ────────────────────────────────────────────────────────────
 
   const handleConfirmDelete = async () => {
@@ -2347,6 +2380,18 @@ export function ProductMediaDialog({
                   </span>
                   <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setBulkModalOpen(true)}
+                    disabled={isAtCap}
+                    title={isAtCap ? t('products.media.mediaLimitTooltip') : undefined}
+                    className="gap-1.5 shrink-0"
+                  >
+                    <UploadCloud className="size-4" />
+                    {t('products.media.bulkUpload')}
+                  </Button>
+                  <Button
+                    type="button"
                     size="sm"
                     onClick={() => setFormModalState({ open: true, asset: null })}
                     disabled={isAtCap}
@@ -2429,17 +2474,31 @@ export function ProductMediaDialog({
                   {t('products.media.emptySubtitle')}
                 </p>
                 {!isReadOnly && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setFormModalState({ open: true, asset: null })}
-                    disabled={isAtCap}
-                    title={isAtCap ? t('products.media.mediaLimitTooltip') : undefined}
-                    className="mt-4 gap-1.5"
-                  >
-                    <Plus className="size-4" />
-                    {t('products.media.addMedia')}
-                  </Button>
+                  <div className="mt-4 flex items-center justify-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setBulkModalOpen(true)}
+                      disabled={isAtCap}
+                      title={isAtCap ? t('products.media.mediaLimitTooltip') : undefined}
+                      className="gap-1.5"
+                    >
+                      <UploadCloud className="size-4" />
+                      {t('products.media.bulkUpload')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setFormModalState({ open: true, asset: null })}
+                      disabled={isAtCap}
+                      title={isAtCap ? t('products.media.mediaLimitTooltip') : undefined}
+                      className="gap-1.5"
+                    >
+                      <Plus className="size-4" />
+                      {t('products.media.addMedia')}
+                    </Button>
+                  </div>
                 )}
               </div>
             ) : (
@@ -2834,6 +2893,16 @@ export function ProductMediaDialog({
             hadConflictRef.current = true;
           }}
           onSaved={handleMediaSaved}
+        />
+      )}
+
+      {product && (
+        <BulkMediaUploadModal
+          open={bulkModalOpen}
+          onOpenChange={setBulkModalOpen}
+          productId={product.id}
+          currentMediaCount={mediaAssets.length}
+          onAssetCreated={handleBulkAssetCreated}
         />
       )}
 

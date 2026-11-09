@@ -31,6 +31,13 @@ const envSchema = z.object({
     .default(true),
   STORAGE_PUBLIC_BASE_URL: z.string().default('http://localhost:4000/uploads'),
   STORAGE_LOCAL_DIR: z.string().optional(),
+
+  // AWS Rekognition Content Moderation
+  REKOGNITION_ENABLED: z.preprocess((v) => v === 'true' || v === true, z.boolean()).default(false),
+  REKOGNITION_REGION: z.string().default('us-east-1'),
+  REKOGNITION_MIN_CONFIDENCE: z.preprocess((v) => (v ? Number(v) : 80), z.number()).default(80),
+  REKOGNITION_ACCESS_KEY_ID: z.string().optional(),
+  REKOGNITION_SECRET_ACCESS_KEY: z.string().optional(),
 });
 
 export type WorkersEnv = z.infer<typeof envSchema>;

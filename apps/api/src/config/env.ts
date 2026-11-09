@@ -105,6 +105,19 @@ const envSchema = z.object({
     .enum(['true', 'false', '1', '0'])
     .default('true')
     .transform((v) => v === 'true' || v === '1'),
+
+  // AWS Rekognition Content Moderation
+  REKOGNITION_ENABLED: z
+    .enum(['true', 'false', '1', '0'])
+    .default('false')
+    .transform((v) => v === 'true' || v === '1'),
+  REKOGNITION_REGION: z.string().default('us-east-1'),
+  REKOGNITION_MIN_CONFIDENCE: z
+    .string()
+    .default('80')
+    .transform((v) => Number(v) || 80),
+  REKOGNITION_ACCESS_KEY_ID: z.string().optional(),
+  REKOGNITION_SECRET_ACCESS_KEY: z.string().optional(),
 });
 
 export type ApiEnv = z.infer<typeof envSchema>;

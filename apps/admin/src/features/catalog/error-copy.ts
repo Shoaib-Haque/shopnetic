@@ -46,6 +46,7 @@ const CODE_TO_KEY: Record<string, string> = {
   MEDIA_VIDEO_DURATION_EXCEEDED: 'errors.mediaVideoDurationExceeded',
   MEDIA_VIDEO_RESOLUTION_EXCEEDED: 'errors.mediaVideoResolutionExceeded',
   MEDIA_FILE_TOO_LARGE: 'errors.mediaFileTooLarge',
+  MEDIA_CONTENT_PROHIBITED: 'errors.mediaContentProhibited',
   MEDIA_LIMIT_EXCEEDED: 'errors.mediaLimitExceeded',
   SELLER_NOT_FOUND: 'errors.sellerNotFound',
   SELLER_NOT_APPROVED: 'errors.sellerNotApproved',

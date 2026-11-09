@@ -35,6 +35,9 @@ const baseEnv: ApiEnv = {
   STORAGE_UPLOAD_BASE_URL: 'http://localhost:4000',
   STORAGE_PUBLIC_BASE_URL: 'http://localhost:4000/uploads',
   STORAGE_FORCE_PATH_STYLE: true,
+  REKOGNITION_ENABLED: false,
+  REKOGNITION_REGION: 'us-east-1',
+  REKOGNITION_MIN_CONFIDENCE: 80,
 };
 
 function checkOrigin(matcher: ReturnType<typeof buildCorsOriginMatcher>, origin?: string): boolean {

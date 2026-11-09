@@ -74,6 +74,10 @@ export class StorageService {
     }
   }
 
+  getEnv(): ApiEnv {
+    return this.env;
+  }
+
   async createUploadUrl(request: RequestUploadUrlRequest): Promise<UploadUrlResponse> {
     const ext = extname(request.fileName).toLowerCase() || '.bin';
     const rawBase = basename(request.fileName, ext);

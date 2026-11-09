@@ -5,6 +5,8 @@ import {
   Controller,
   ForbiddenException,
   HttpCode,
+  Inject,
+  Optional,
   Options,
   Post,
   Put,
@@ -33,15 +35,20 @@ import { RequirePermission } from '../auth/require-permission.decorator.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { ok } from '../common/envelope.js';
 import { AppError } from '../common/app-error.js';
+import { API_ENV, type ApiEnv } from '../config/env.js';
 import { StorageService } from './storage.service.js';
 import { probeVideoStructure } from './video-probe.js';
+import { checkImageContentModeration } from './rekognition-moderation.js';
 
 const uploadUrlBody = new ZodBodyPipe(requestUploadUrlSchema);
 const posterCandidatesBody = new ZodBodyPipe(generatePosterCandidatesRequestSchema);
 
 @Controller('admin/v1')
 export class StorageController {
-  constructor(private readonly storage: StorageService) {}
+  constructor(
+    private readonly storage: StorageService,
+    @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
+  ) {}
 
   @Post('media/upload-url')
   @UseGuards(StaffAuthGuard, PermissionGuard)
@@ -144,6 +151,25 @@ export class StorageController {
       } catch {
         throw new AppError('MEDIA_TYPE_INVALID', 415, {
           detail: 'Corrupt or unreadable image file',
+        });
+      }
+
+      const env = this.env ?? this.storage.getEnv?.();
+      const moderation = await checkImageContentModeration(fileBuffer, {
+        enabled: env?.REKOGNITION_ENABLED,
+        region: env?.REKOGNITION_REGION,
+        minConfidence: env?.REKOGNITION_MIN_CONFIDENCE,
+        accessKeyId: env?.REKOGNITION_ACCESS_KEY_ID || env?.STORAGE_ACCESS_KEY_ID,
+        secretAccessKey: env?.REKOGNITION_SECRET_ACCESS_KEY || env?.STORAGE_SECRET_ACCESS_KEY,
+        filenameHint: key,
+      });
+
+      if (moderation.prohibited) {
+        throw new AppError('MEDIA_CONTENT_PROHIBITED', 422, {
+          detail: `Media content prohibited: ${
+            moderation.labels.map((l) => `${l.name} (${Math.round(l.confidence)}%)`).join(', ') ||
+            'inappropriate material detected'
+          }`,
         });
       }
     }

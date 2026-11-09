@@ -46,6 +46,9 @@ const mockEnv: ApiEnv = {
   STORAGE_UPLOAD_BASE_URL: 'http://localhost:4000',
   STORAGE_PUBLIC_BASE_URL: 'http://localhost:4000/uploads',
   STORAGE_FORCE_PATH_STYLE: true,
+  REKOGNITION_ENABLED: false,
+  REKOGNITION_REGION: 'us-east-1',
+  REKOGNITION_MIN_CONFIDENCE: 80,
 };
 
 describe('StorageController', () => {
@@ -333,6 +336,29 @@ describe('StorageController', () => {
     ).rejects.toMatchObject({
       status: 415,
       code: 'MEDIA_TYPE_INVALID',
+    });
+  });
+
+  it('rejects binary upload when image moderation detects prohibited content (HTTP 422 MEDIA_CONTENT_PROHIBITED)', async () => {
+    const key = 'product/11111111-1111-1111-1111-111111111111/12345-fail_moderation.jpg';
+    const expires = Date.now() + 3600000;
+    const token = service.signToken(key, expires);
+
+    // Valid JPEG image bytes
+    const jpegBuffer = await sharp({
+      create: { width: 10, height: 10, channels: 3, background: { r: 255, g: 0, b: 0 } },
+    })
+      .jpeg()
+      .toBuffer();
+    const mockReq = {
+      body: jpegBuffer,
+    } as object as Request;
+
+    await expect(
+      controller.uploadLocal(mockReq, key, token, String(expires)),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'MEDIA_CONTENT_PROHIBITED',
     });
   });
 

@@ -483,4 +483,73 @@ describe('processMediaValidationJob', () => {
       data: { status: 'rejected' },
     });
   });
+
+  it('rejects image and purges file when moderation flags prohibited content', async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const validator: StorageValidatorDriver = {
+      readHeaderBytes: vi.fn().mockResolvedValue(jpegBytes),
+      deleteFile: vi.fn().mockResolvedValue(true),
+      checkImageModeration: vi.fn().mockResolvedValue({
+        prohibited: true,
+        labels: [{ name: 'Explicit Nudity', confidence: 98 }],
+      }),
+    };
+    const prisma = {
+      mediaAsset: {
+        update: vi.fn().mockResolvedValue({}),
+      },
+    };
+
+    const processor = processMediaValidationJob(validator, prisma);
+    const result = await processor(
+      fakeJob({
+        mediaAssetId: 'asset_prohibited',
+        fileKey: 'product/11111111-1111-1111-1111-111111111111/fail_moderation.jpg',
+        expectedKind: 'image',
+      }),
+    );
+
+    expect(result).toEqual({ status: 'rejected' });
+    expect(validator.checkImageModeration).toHaveBeenCalledWith(
+      'product/11111111-1111-1111-1111-111111111111/fail_moderation.jpg',
+    );
+    expect(validator.deleteFile).toHaveBeenCalledWith(
+      'product/11111111-1111-1111-1111-111111111111/fail_moderation.jpg',
+    );
+    expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
+      where: { id: 'asset_prohibited' },
+      data: { status: 'rejected' },
+    });
+  });
+
+  it('passes image when moderation check returns non-prohibited', async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const validator: StorageValidatorDriver = {
+      readHeaderBytes: vi.fn().mockResolvedValue(jpegBytes),
+      deleteFile: vi.fn().mockResolvedValue(true),
+      checkImageModeration: vi.fn().mockResolvedValue({
+        prohibited: false,
+        labels: [],
+      }),
+      stripImageExif: vi.fn().mockResolvedValue(true),
+    };
+    const prisma = {
+      mediaAsset: {
+        update: vi.fn().mockResolvedValue({}),
+      },
+    };
+
+    const processor = processMediaValidationJob(validator, prisma);
+    const result = await processor(
+      fakeJob({
+        mediaAssetId: 'asset_clean',
+        fileKey: 'product/11111111-1111-1111-1111-111111111111/clean.jpg',
+        expectedKind: 'image',
+      }),
+    );
+
+    expect(result).toEqual({ status: 'valid' });
+    expect(validator.deleteFile).not.toHaveBeenCalled();
+    expect(prisma.mediaAsset.update).not.toHaveBeenCalled();
+  });
 });

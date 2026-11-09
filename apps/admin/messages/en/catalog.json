@@ -737,6 +737,7 @@
         "dialogSubtitleArchived": "This product is archived. Media is displayed in read-only mode.",
         "dialogSubtitlePending": "This product is awaiting review. Media is displayed in read-only mode.",
         "addMedia": "Add Media",
+        "bulkUpload": "Bulk Upload",
         "mediaLimitTooltip": "Maximum limit of 100 media assets reached for this product.",
         "assetCount": "{count} / {max} media assets",
         "emptyTitle": "No media uploaded yet.",
@@ -871,6 +872,31 @@
             "altTooLong": "Alt text must be 200 characters or fewer.",
             "durationInvalid": "Duration must be a positive number of seconds (1–120)."
           }
+        },
+        "bulk": {
+          "title": "Bulk Upload Media",
+          "description": "Upload up to 20 images and videos simultaneously to this product listing.",
+          "dropzoneTitle": "Drop multiple files here, or click to browse",
+          "dropzoneHint": "PNG, JPG, WebP, AVIF, GIF, MP4, WebM up to 50MB each. Up to {max} files at once.",
+          "queueSummary": "{completed} of {total} uploaded",
+          "uploadingCount": "Uploading {count} files ({percent}%)…",
+          "retry": "Retry",
+          "retryAll": "Retry failed",
+          "cancel": "Cancel",
+          "done": "Done",
+          "close": "Close",
+          "allCompleted": "All {count} files uploaded and added successfully.",
+          "partialCompleted": "{success} uploaded, {failed} failed.",
+          "batchCappedWarning": "Only the first {count} files were queued (maximum limit reached).",
+          "noFilesSelected": "Select at least one file to upload.",
+          "confirmCloseTitle": "Cancel uploads in progress?",
+          "confirmCloseDesc": "Uploads are still in progress. Closing now will stop any remaining uploads.",
+          "confirmCloseAction": "Stop & Close",
+          "statusQueued": "Queued",
+          "statusUploading": "Uploading",
+          "statusSaving": "Saving",
+          "statusDone": "Added",
+          "statusFailed": "Failed"
         }
       },
       "offers": {
@@ -1118,6 +1144,7 @@
       "mediaVideoDurationExceeded": "Video exceeds the maximum duration limit of 120 seconds.",
       "mediaVideoResolutionExceeded": "Video resolution exceeds the 1080p limit (maximum 1920px on the longer edge).",
       "mediaFileTooLarge": "File exceeds the maximum allowed size of 50MB. Please select a smaller file.",
+      "mediaContentProhibited": "Media content contains prohibited or inappropriate material and cannot be uploaded.",
       "mediaLimitExceeded": "Product has reached the maximum allowed limit of 100 media assets.",
       "sellerNotFound": "The specified seller does not exist.",
       "sellerNotApproved": "Offers can only be created for approved sellers.",

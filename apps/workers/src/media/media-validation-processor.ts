@@ -21,6 +21,10 @@ import { createLogger } from '@shopnetic/observability';
 import type { WorkersEnv } from '../config/env.js';
 import { probeVideoDuration, probeVideoStructure, type VideoProbeResult } from './video-probe.js';
 import { generatePosterCandidates as generatePosterCandidatesUtil } from './poster-generator.js';
+import {
+  checkImageContentModeration,
+  type ImageModerationResult,
+} from './rekognition-moderation.js';
 
 const log = createLogger({ service: 'media-validation' });
 
@@ -31,6 +35,7 @@ export interface StorageValidatorDriver {
   probeStructure?(key: string): Promise<VideoProbeResult | null>;
   stripImageExif?(key: string): Promise<boolean>;
   generatePosterCandidates?(fileKey: string, durationS: number): Promise<string[] | null>;
+  checkImageModeration?(key: string): Promise<ImageModerationResult>;
 }
 
 async function streamToUint8Array(stream: unknown): Promise<Uint8Array> {
@@ -240,6 +245,33 @@ export function createStorageValidator(env: WorkersEnv): StorageValidatorDriver 
           await rm(tempDir, { recursive: true, force: true }).catch(() => {});
         }
       },
+
+      async checkImageModeration(key: string): Promise<ImageModerationResult> {
+        try {
+          const res = await s3Client.send(
+            new GetObjectCommand({
+              Bucket: env.STORAGE_BUCKET,
+              Key: key,
+            }),
+          );
+          if (!res.Body) return { prohibited: false, labels: [] };
+          const bytes = await streamToUint8Array(res.Body);
+          return await checkImageContentModeration(bytes, {
+            enabled: env.REKOGNITION_ENABLED,
+            region: env.REKOGNITION_REGION,
+            minConfidence: env.REKOGNITION_MIN_CONFIDENCE,
+            accessKeyId: env.REKOGNITION_ACCESS_KEY_ID,
+            secretAccessKey: env.REKOGNITION_SECRET_ACCESS_KEY,
+            filenameHint: key,
+          });
+        } catch (err) {
+          log.warn(
+            { key, err: err instanceof Error ? err.message : String(err) },
+            'Failed to check S3 image moderation in worker',
+          );
+          return { prohibited: false, labels: [] };
+        }
+      },
     };
   }
 
@@ -358,6 +390,30 @@ export function createStorageValidator(env: WorkersEnv): StorageValidatorDriver 
         return null;
       }
     },
+
+    async checkImageModeration(key: string): Promise<ImageModerationResult> {
+      const fullPath = resolve(baseDir, key.replace(/\//g, sep));
+      if (!fullPath.startsWith(baseDir) || !existsSync(fullPath)) {
+        return { prohibited: false, labels: [] };
+      }
+      try {
+        const bytes = await readFile(fullPath);
+        return await checkImageContentModeration(bytes, {
+          enabled: env.REKOGNITION_ENABLED,
+          region: env.REKOGNITION_REGION,
+          minConfidence: env.REKOGNITION_MIN_CONFIDENCE,
+          accessKeyId: env.REKOGNITION_ACCESS_KEY_ID,
+          secretAccessKey: env.REKOGNITION_SECRET_ACCESS_KEY,
+          filenameHint: key,
+        });
+      } catch (err) {
+        log.warn(
+          { key, err: err instanceof Error ? err.message : String(err) },
+          'Failed to check local image moderation in worker',
+        );
+        return { prohibited: false, labels: [] };
+      }
+    },
   };
 }
 
@@ -406,6 +462,24 @@ export function processMediaValidationJob(
       });
 
       return { status: 'rejected' };
+    }
+
+    if (expectedKind === 'image' && validator.checkImageModeration) {
+      const moderation = await validator.checkImageModeration(fileKey);
+      if (moderation.prohibited) {
+        log.warn(
+          { jobId: job.id, mediaAssetId, fileKey, labels: moderation.labels },
+          'Media asset moderation failed (prohibited content detected); rejecting asset and purging storage object',
+        );
+
+        await validator.deleteFile(fileKey);
+        await prisma.mediaAsset.update({
+          where: { id: mediaAssetId },
+          data: { status: 'rejected' },
+        });
+
+        return { status: 'rejected' };
+      }
     }
 
     if (expectedKind === 'image' && validator.stripImageExif) {
