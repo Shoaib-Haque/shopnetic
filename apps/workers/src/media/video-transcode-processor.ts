@@ -53,7 +53,7 @@ export interface VideoTranscodePrisma {
     update: (args: {
       where: { id: string };
       data: {
-        streamingManifests: { hls: string; dash: string };
+        streamingManifests: { hls: string; dash?: string | null };
         updatedAt?: Date;
       };
     }) => Promise<unknown>;

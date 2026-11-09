@@ -51,7 +51,7 @@ describe('generateAdaptiveStreamingFiles', () => {
         '-f',
         'lavfi',
         '-i',
-        'testsrc=duration=1:size=640x360:rate=30',
+        'testsrc=duration=1:size=1280x720:rate=30',
         '-f',
         'lavfi',
         '-i',
@@ -74,6 +74,54 @@ describe('generateAdaptiveStreamingFiles', () => {
 
       const masterFile = res.files.find((f) => f.storageKey === res.hlsMasterKey);
       expect(masterFile).toBeDefined();
+
+      const dashFile = res.files.find((f) => f.storageKey === res.dashManifestKey);
+      expect(dashFile).toBeDefined();
+
+      if (dashFile) {
+        const dashContent = await readFile(dashFile.localPath, 'utf8');
+        expect(dashContent).toContain('<MPD');
+        const representationCount = (dashContent.match(/<Representation\b/g) ?? []).length;
+        // 3 video renditions (240p, 480p, 720p) + 1 audio stream representation
+        expect(representationCount).toBeGreaterThanOrEqual(3);
+      }
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('generates single-rendition HLS and DASH files when source is 240p or lower', async () => {
+    const { generateAdaptiveStreamingFiles } = await import('./video-transcode-generator.js');
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const { mkdtemp, rm, readFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+
+    const execFileAsync = promisify(execFile);
+    const tempDir = await mkdtemp(join(tmpdir(), 'test-video-transcode-single-'));
+    const sourceVideoPath = join(tempDir, 'source.mp4');
+
+    try {
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc=duration=1:size=320x240:rate=30',
+        '-c:v',
+        'libx264',
+        sourceVideoPath,
+      ]);
+
+      const res = await generateAdaptiveStreamingFiles(
+        sourceVideoPath,
+        tempDir,
+        'product/p1/stream/a2',
+      );
+
+      expect(res.hlsMasterKey).toBe('product/p1/stream/a2/hls/master.m3u8');
+      expect(res.dashManifestKey).toBe('product/p1/stream/a2/dash/manifest.mpd');
 
       const dashFile = res.files.find((f) => f.storageKey === res.dashManifestKey);
       expect(dashFile).toBeDefined();

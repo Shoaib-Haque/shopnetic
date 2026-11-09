@@ -15,7 +15,7 @@ export interface GeneratedStreamFile {
 
 export interface VideoTranscodeOutput {
   hlsMasterKey: string;
-  dashManifestKey: string;
+  dashManifestKey: string | null;
   files: GeneratedStreamFile[];
 }
 
@@ -55,6 +55,8 @@ export async function generateAdaptiveStreamingFiles(
 ): Promise<VideoTranscodeOutput> {
   const probe = await probeVideoStructure(inputFilePath);
   const renditions = selectStreamingRenditions(probe.height);
+  const dar =
+    probe.dar || (probe.width && probe.height ? `${probe.width}/${probe.height}` : '16/9');
 
   const hlsDir = resolve(tempDir, 'hls');
   const dashDir = resolve(tempDir, 'dash');
@@ -129,81 +131,87 @@ export async function generateAdaptiveStreamingFiles(
 
   // 2. Generate multi-rendition DASH manifest + segments
   const dashManifestPath = resolve(dashDir, 'manifest.mpd');
+  let dashSuccess = false;
 
-  let filterComplex = '';
-  if (renditions.length === 1) {
-    const r = renditions[0]!;
-    filterComplex = `[0:v]scale=w=${r.width}:h=${r.height}:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2[v0out]`;
-  } else {
-    const splitFilter = `[0:v]split=${renditions.length}${renditions.map((_, i) => `[v${i}]`).join('')}`;
-    const scaleFilters = renditions
-      .map(
-        (r, i) =>
-          `[v${i}]scale=w=${r.width}:h=${r.height}:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}out]`,
-      )
-      .join(';');
-    filterComplex = `${splitFilter};${scaleFilters}`;
-  }
+  try {
+    let filterComplex = '';
+    if (renditions.length === 1) {
+      const r = renditions[0]!;
+      filterComplex = `[0:v]scale=w=${r.width}:h=${r.height}:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2,setsar=1,setdar=${dar}[v0out]`;
+    } else {
+      const splitFilter = `[0:v]split=${renditions.length}${renditions.map((_, i) => `[v${i}]`).join('')}`;
+      const scaleFilters = renditions
+        .map(
+          (r, i) =>
+            `[v${i}]scale=w=${r.width}:h=${r.height}:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2,setsar=1,setdar=${dar}[v${i}out]`,
+        )
+        .join(';');
+      filterComplex = `${splitFilter};${scaleFilters}`;
+    }
 
-  const dashArgs: string[] = [
-    '-y',
-    '-protocol_whitelist',
-    'file',
-    '-i',
-    inputFilePath,
-    '-filter_complex',
-    filterComplex,
-  ];
+    const dashArgs: string[] = [
+      '-y',
+      '-protocol_whitelist',
+      'file',
+      '-i',
+      inputFilePath,
+      '-filter_complex',
+      filterComplex,
+    ];
 
-  for (let i = 0; i < renditions.length; i++) {
-    const r = renditions[i]!;
+    for (let i = 0; i < renditions.length; i++) {
+      const r = renditions[i]!;
+      dashArgs.push(
+        '-map',
+        `[v${i}out]`,
+        `-c:v:${i}`,
+        'libx264',
+        `-pix_fmt:v:${i}`,
+        'yuv420p',
+        '-preset',
+        'fast',
+        `-profile:v:${i}`,
+        'main',
+        `-b:v:${i}`,
+        r.bitrate,
+        `-maxrate:v:${i}`,
+        r.maxrate,
+        `-bufsize:v:${i}`,
+        r.bufsize,
+      );
+    }
+
     dashArgs.push(
       '-map',
-      `[v${i}out]`,
-      `-c:v:${i}`,
-      'libx264',
-      `-pix_fmt:v:${i}`,
-      'yuv420p',
-      '-preset',
-      'fast',
-      `-profile:v:${i}`,
-      'main',
-      `-b:v:${i}`,
-      r.bitrate,
-      `-maxrate:v:${i}`,
-      r.maxrate,
-      `-bufsize:v:${i}`,
-      r.bufsize,
+      '0:a?',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+      '-ar',
+      '44100',
+      '-f',
+      'dash',
+      '-adaptation_sets',
+      'id=0,streams=v id=1,streams=a',
+      '-use_template',
+      '1',
+      '-use_timeline',
+      '1',
+      '-seg_duration',
+      '6',
+      '-init_seg_name',
+      'init-$RepresentationID$.m4s',
+      '-media_seg_name',
+      'chunk-$RepresentationID$-$Number%05d$.m4s',
+      dashManifestPath,
     );
+
+    await execFileAsync('ffmpeg', dashArgs, { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 });
+    dashSuccess = true;
+  } catch {
+    // Graceful degradation: HLS has already succeeded. Do not discard HLS just because DASH failed.
   }
-
-  dashArgs.push(
-    '-map',
-    '0:a?',
-    '-c:a',
-    'aac',
-    '-b:a',
-    '128k',
-    '-ar',
-    '44100',
-    '-f',
-    'dash',
-    '-adaptation_sets',
-    'id=0,streams=v id=1,streams=a',
-    '-use_template',
-    '1',
-    '-use_timeline',
-    '1',
-    '-seg_duration',
-    '6',
-    '-init_seg_name',
-    'init-$RepresentationID$.m4s',
-    '-media_seg_name',
-    'chunk-$RepresentationID$-$Number%05d$.m4s',
-    dashManifestPath,
-  );
-
-  await execFileAsync('ffmpeg', dashArgs, { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 });
 
   // Helper to recursively collect all files
   async function collectFiles(dir: string, subPath = ''): Promise<void> {
@@ -227,7 +235,7 @@ export async function generateAdaptiveStreamingFiles(
   await collectFiles(tempDir);
 
   const hlsMasterKey = `${storagePrefix}/hls/master.m3u8`;
-  const dashManifestKey = `${storagePrefix}/dash/manifest.mpd`;
+  const dashManifestKey = dashSuccess ? `${storagePrefix}/dash/manifest.mpd` : null;
 
   return {
     hlsMasterKey,

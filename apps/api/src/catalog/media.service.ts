@@ -339,7 +339,17 @@ export class MediaService {
     if (valid.blurhash !== undefined) data.blurhash = valid.blurhash;
     if (valid.alt !== undefined) data.altI18n = valid.alt === null ? Prisma.DbNull : valid.alt;
     if (valid.position !== undefined) data.position = valid.position;
-    if (valid.status !== undefined) data.status = valid.status;
+    if (valid.status !== undefined) {
+      if (current.kind === 'image' && valid.status === 'pending') {
+        throw AppError.validation(
+          [{ field: 'status', rule: 'invalid', message: 'errors.field.invalid' }],
+          'images cannot have status "pending"',
+        );
+      }
+      data.status = valid.status;
+    } else if (current.kind === 'image' && current.status === 'pending') {
+      data.status = 'active';
+    }
 
     const keysToDelete: string[] = [];
     if (valid.fileKey !== undefined && valid.fileKey !== current.fileKey) {

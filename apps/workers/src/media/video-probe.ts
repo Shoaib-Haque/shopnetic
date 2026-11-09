@@ -8,6 +8,7 @@ export interface VideoProbeResult {
   width?: number;
   height?: number;
   codec?: string;
+  dar?: string;
 }
 
 /**
@@ -27,7 +28,7 @@ export async function probeVideoStructure(filePath: string): Promise<VideoProbeR
       '-protocol_whitelist',
       'file',
       '-show_entries',
-      'format=duration:stream=codec_type,codec_name,width,height',
+      'format=duration:stream=codec_type,codec_name,width,height,display_aspect_ratio',
       '-of',
       'json',
       filePath,
@@ -37,7 +38,13 @@ export async function probeVideoStructure(filePath: string): Promise<VideoProbeR
 
   let parsed: {
     format?: { duration?: string };
-    streams?: Array<{ codec_type?: string; codec_name?: string; width?: number; height?: number }>;
+    streams?: Array<{
+      codec_type?: string;
+      codec_name?: string;
+      width?: number;
+      height?: number;
+      display_aspect_ratio?: string;
+    }>;
   };
 
   try {
@@ -58,11 +65,23 @@ export async function probeVideoStructure(filePath: string): Promise<VideoProbeR
     throw new Error(`Video file does not contain a decodable video stream: ${filePath}`);
   }
 
+  let dar: string | undefined;
+  if (
+    videoStream.display_aspect_ratio &&
+    videoStream.display_aspect_ratio !== '0:1' &&
+    videoStream.display_aspect_ratio !== 'N/A'
+  ) {
+    dar = videoStream.display_aspect_ratio.replace(':', '/');
+  } else if (videoStream.width && videoStream.height) {
+    dar = `${videoStream.width}/${videoStream.height}`;
+  }
+
   return {
     durationS: durationFloat,
     ...(videoStream.width !== undefined ? { width: videoStream.width } : {}),
     ...(videoStream.height !== undefined ? { height: videoStream.height } : {}),
     ...(videoStream.codec_name !== undefined ? { codec: videoStream.codec_name } : {}),
+    ...(dar !== undefined ? { dar } : {}),
   };
 }
 
