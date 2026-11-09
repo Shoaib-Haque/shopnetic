@@ -30,6 +30,7 @@ import {
   ProductMediaDialog,
   getFriendlyMediaLabel,
   readVideoDuration,
+  readVideoMetadata,
 } from './product-media-dialog';
 import { deriveAltFromFilename } from './bulk-media-upload-modal';
 
@@ -693,6 +694,8 @@ describe('ProductMediaDialog', () => {
               set: (val: string) => {
                 _src = val;
                 Object.defineProperty(el, 'duration', { value: 60, configurable: true });
+                Object.defineProperty(el, 'videoWidth', { value: 1280, configurable: true });
+                Object.defineProperty(el, 'videoHeight', { value: 720, configurable: true });
                 setTimeout(() => {
                   (el as HTMLVideoElement).onloadedmetadata?.(new Event('loadedmetadata'));
                 }, 0);
@@ -707,6 +710,9 @@ describe('ProductMediaDialog', () => {
       const fakeFile = new File(['dummy'], 'test.mp4', { type: 'video/mp4' });
       const duration = await readVideoDuration(fakeFile);
       expect(duration).toBe(60);
+
+      const meta = await readVideoMetadata(fakeFile);
+      expect(meta).toEqual({ duration: 60, width: 1280, height: 720 });
     });
 
     it('rejects when metadata loading encounters error', async () => {
@@ -1681,21 +1687,32 @@ describe('ProductMediaDialog', () => {
 
     await screen.findByText('Product Media Gallery');
 
-    // media_1 is already cover -> no Make Cover button
-    // media_2 is tagged (Variant Lead) -> MUST NOT have Make Cover button
-    // media_3 is untagged and not cover -> MUST have Make Cover button
-    const setCoverButtons = screen.getAllByRole('button', { name: /Make Cover/i });
-    expect(setCoverButtons).toHaveLength(1);
+    // media_1 is already cover -> no Set as Main button
+    // media_2 is tagged (Variant Lead) -> MUST NOT have Set as Main button
+    // media_3 is untagged and not main -> MUST have Set as Main button
+    const setMainButtons = screen.getAllByRole('button', { name: /Set as Main/i });
+    expect(setMainButtons).toHaveLength(1);
 
     const media3Card = document.querySelector('[data-media-id="media_3"]')!;
-    expect(
-      within(media3Card as HTMLElement).getByRole('button', { name: /Make Cover/i }),
-    ).toBeInTheDocument();
+    const btn = within(media3Card as HTMLElement).getByRole('button', { name: /Set as Main/i });
+    expect(btn).toBeInTheDocument();
 
     const media2Card = document.querySelector('[data-media-id="media_2"]')!;
     expect(
-      within(media2Card as HTMLElement).queryByRole('button', { name: /Make Cover/i }),
+      within(media2Card as HTMLElement).queryByRole('button', { name: /Set as Main/i }),
     ).not.toBeInTheDocument();
+
+    mockedUpdateMedia.mockResolvedValueOnce({
+      ...threeAssets[2]!,
+      imageType: 'main',
+    });
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(mockedUpdateMedia).toHaveBeenCalledWith('media_3', {
+        imageType: 'main',
+        expectedUpdatedAt: '2026-01-01T00:00:00.000Z',
+      });
+    });
   });
 
   it('updates edited media asset in-place without triggering full list reload', async () => {
@@ -2940,6 +2957,52 @@ describe('Bulk Upload Flow', () => {
     // Retry button is available for failed item
     const retryBtn = screen.getByRole('button', { name: 'Retry' });
     expect(retryBtn).toBeInTheDocument();
+  });
+
+  it('rejects video exceeding 1080p resolution in bulk preflight', async () => {
+    const origCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(
+      (tagName: string, options?: ElementCreationOptions) => {
+        const el = origCreateElement(tagName, options);
+        if (tagName.toLowerCase() === 'video') {
+          let _src = '';
+          Object.defineProperty(el, 'src', {
+            get: () => _src,
+            set: (val: string) => {
+              _src = val;
+              Object.defineProperty(el, 'duration', { value: 30, configurable: true });
+              Object.defineProperty(el, 'videoWidth', { value: 3840, configurable: true });
+              Object.defineProperty(el, 'videoHeight', { value: 2160, configurable: true });
+              setTimeout(() => {
+                (el as HTMLVideoElement).onloadedmetadata?.(new Event('loadedmetadata'));
+              }, 0);
+            },
+            configurable: true,
+          });
+        }
+        return el;
+      },
+    );
+
+    const mp4Bytes = new Uint8Array([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00,
+      0x00,
+    ]);
+    const video4k = new File([mp4Bytes], 'video_4k.mp4', { type: 'video/mp4' });
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Bulk Upload/i })[0]!);
+    await screen.findByRole('heading', { name: 'Bulk Upload Media' });
+
+    const fileInput = screen.getByTestId('bulk-file-input');
+    fireEvent.change(fileInput, { target: { files: [video4k] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Video resolution exceeds the 1080p limit/i)).toBeInTheDocument();
+    });
+    expect(mockedRequestUploadUrl).not.toHaveBeenCalled();
   });
 
   it('disables Bulk Upload button when gallery reaches 100 media items cap', async () => {

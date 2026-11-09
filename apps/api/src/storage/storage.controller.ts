@@ -39,6 +39,9 @@ import { API_ENV, type ApiEnv } from '../config/env.js';
 import { StorageService } from './storage.service.js';
 import { probeVideoStructure } from './video-probe.js';
 import { checkImageContentModeration } from './rekognition-moderation.js';
+import { createLogger } from '@shopnetic/observability';
+
+const log = createLogger({ service: 'storage-controller' });
 
 const uploadUrlBody = new ZodBodyPipe(requestUploadUrlSchema);
 const posterCandidatesBody = new ZodBodyPipe(generatePosterCandidatesRequestSchema);
@@ -155,14 +158,25 @@ export class StorageController {
       }
 
       const env = this.env ?? this.storage.getEnv?.();
-      const moderation = await checkImageContentModeration(fileBuffer, {
-        enabled: env?.REKOGNITION_ENABLED,
-        region: env?.REKOGNITION_REGION,
-        minConfidence: env?.REKOGNITION_MIN_CONFIDENCE,
-        accessKeyId: env?.REKOGNITION_ACCESS_KEY_ID || env?.STORAGE_ACCESS_KEY_ID,
-        secretAccessKey: env?.REKOGNITION_SECRET_ACCESS_KEY || env?.STORAGE_SECRET_ACCESS_KEY,
-        filenameHint: key,
-      });
+      let moderation = {
+        prohibited: false,
+        labels: [] as { name: string; confidence: number }[],
+      };
+      try {
+        moderation = await checkImageContentModeration(fileBuffer, {
+          enabled: env?.REKOGNITION_ENABLED,
+          region: env?.REKOGNITION_REGION,
+          minConfidence: env?.REKOGNITION_MIN_CONFIDENCE,
+          accessKeyId: env?.REKOGNITION_ACCESS_KEY_ID || env?.STORAGE_ACCESS_KEY_ID,
+          secretAccessKey: env?.REKOGNITION_SECRET_ACCESS_KEY || env?.STORAGE_SECRET_ACCESS_KEY,
+          filenameHint: key,
+        });
+      } catch (err) {
+        log.warn(
+          { key, err: err instanceof Error ? err.message : String(err) },
+          'Failed to check image moderation via Rekognition; failing open',
+        );
+      }
 
       if (moderation.prohibited) {
         throw new AppError('MEDIA_CONTENT_PROHIBITED', 422, {

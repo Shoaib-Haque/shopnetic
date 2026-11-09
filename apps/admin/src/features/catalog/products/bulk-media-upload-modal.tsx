@@ -31,6 +31,7 @@ import {
   MEDIA_MAX_COUNT_PER_PRODUCT,
   MEDIA_MAX_FILE_SIZE_BYTES,
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
+  MEDIA_VIDEO_MAX_DIMENSION,
   type MediaAsset,
 } from '@shopnetic/contracts';
 import {
@@ -41,7 +42,7 @@ import {
 } from './api';
 import { AdminApiError } from '@/features/admin-api/client';
 import { catalogErrorKey } from '@/features/catalog/error-copy';
-import { readVideoDuration } from './product-media-dialog';
+import { readVideoMetadata } from './product-media-dialog';
 
 const MAX_BATCH_SIZE = 20;
 const CONCURRENT_UPLOADS = 3;
@@ -145,16 +146,23 @@ export function BulkMediaUploadModal({
           throw new AdminApiError('MEDIA_TYPE_INVALID', 415);
         }
 
-        // 3. Preflight video duration check
+        // 3. Preflight video duration & resolution check
         let durationS: number | undefined;
         if (detected.kind === 'video') {
           try {
-            const probed = await readVideoDuration(item.file);
-            if (probed > MEDIA_VIDEO_MAX_DURATION_SECONDS) {
+            const meta = await readVideoMetadata(item.file);
+            if (meta.duration > MEDIA_VIDEO_MAX_DURATION_SECONDS) {
               throw new AdminApiError('MEDIA_VIDEO_DURATION_EXCEEDED', 422);
             }
-            if (probed > 0) {
-              durationS = Math.round(probed);
+            if (
+              meta.width > 0 &&
+              meta.height > 0 &&
+              Math.max(meta.width, meta.height) > MEDIA_VIDEO_MAX_DIMENSION
+            ) {
+              throw new AdminApiError('MEDIA_VIDEO_RESOLUTION_EXCEEDED', 422);
+            }
+            if (meta.duration > 0) {
+              durationS = Math.round(meta.duration);
             }
           } catch (err) {
             if (err instanceof AdminApiError) throw err;
@@ -180,11 +188,13 @@ export function BulkMediaUploadModal({
 
         // Try candidate posters for video
         let posterKey: string | undefined;
+        let posterCandidates: string[] | undefined;
         if (detected.kind === 'video') {
           try {
             const candidatesRes = await generatePosterCandidatesApi(presigned.fileKey);
             if (candidatesRes?.candidates?.[0]) {
               posterKey = candidatesRes.candidates[0].key;
+              posterCandidates = candidatesRes.candidates.map((c) => c.key);
             }
           } catch {
             // Worker validation will auto-generate candidates if omitted
@@ -197,6 +207,7 @@ export function BulkMediaUploadModal({
           kind: detected.kind,
           fileKey: presigned.fileKey,
           posterKey,
+          posterCandidates,
           alt: altText ? { en: altText } : undefined,
           durationS,
           status: 'active',

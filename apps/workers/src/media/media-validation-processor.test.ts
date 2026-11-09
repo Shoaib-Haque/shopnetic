@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Job } from 'bullmq';
 import type { MediaValidationJob } from '@shopnetic/events';
+import type { WorkersEnv } from '../config/env.js';
 import {
+  createStorageValidator,
   processMediaValidationJob,
   type StorageValidatorDriver,
 } from './media-validation-processor.js';
@@ -551,5 +553,40 @@ describe('processMediaValidationJob', () => {
     expect(result).toEqual({ status: 'valid' });
     expect(validator.deleteFile).not.toHaveBeenCalled();
     expect(prisma.mediaAsset.update).not.toHaveBeenCalled();
+  });
+
+  it('preserves all frames of animated GIFs when stripping EXIF in local driver', async () => {
+    const sharp = (await import('sharp')).default;
+    const { mkdtemp, rm, writeFile, readFile, mkdir } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+
+    const tempDir = await mkdtemp(join(tmpdir(), 'gif-test-'));
+    try {
+      const driver = createStorageValidator({
+        STORAGE_PROVIDER: 'local',
+        STORAGE_LOCAL_DIR: tempDir,
+      } as WorkersEnv);
+
+      // Base64 of a 2-frame animated GIF
+      const gifB64 =
+        'R0lGODdhCgAKAIEAAP8AAAAAAAAAAAAAACwAAAAACgAKAAAIEgABCBxIsKDBgwgTKlzIsGHCgAAh+QQBAAABACwAAAAACgAKAIEA/wAAAAAAAAAAAAAIEgABCBxIsKDBgwgTKlzIsGHCgAA7';
+      const gifBuffer = Buffer.from(gifB64, 'base64');
+      const fileKey = 'product/test/animated.gif';
+      const fullDir = join(tempDir, 'product', 'test');
+      await mkdir(fullDir, { recursive: true });
+      await writeFile(join(tempDir, fileKey), gifBuffer);
+
+      // Strip EXIF via driver
+      const stripped = await driver.stripImageExif?.(fileKey);
+      expect(stripped).toBe(true);
+
+      // Verify the resulting file on disk still has 2 frames
+      const resultBytes = await readFile(join(tempDir, fileKey));
+      const meta = await sharp(resultBytes, { animated: true }).metadata();
+      expect(meta.pages).toBe(2);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
   });
 });

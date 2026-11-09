@@ -96,7 +96,8 @@ async function main() {
         continue;
       }
 
-      const stripped = await sharp(rawBuffer).rotate().toBuffer();
+      const isGif = img.fileKey.toLowerCase().endsWith('.gif');
+      const stripped = await sharp(rawBuffer, { animated: isGif }).rotate().toBuffer();
 
       if (isS3 && s3Client) {
         await s3Client.send(

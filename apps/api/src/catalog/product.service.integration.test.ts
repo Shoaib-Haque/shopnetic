@@ -1451,5 +1451,19 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
       code: 'MEDIA_RULES_VIOLATED',
       status: 422,
     });
+
+    // 7. Direct product creation with status: 'active' succeeds even when category has minImages > 0
+    // (since media assets cannot be attached until product exists; enforcement occurs upon draft -> active update)
+    const directActive = await products.create(
+      {
+        categoryId: catRulesId,
+        slug: s('direct-active-prod'),
+        title: t('Direct Active Prod'),
+        status: 'active',
+      },
+      actor,
+      {},
+    );
+    expect(directActive.status).toBe('active');
   });
 });

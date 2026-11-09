@@ -833,7 +833,9 @@
           "deleted": "Media asset permanently deleted.",
           "reordered": "Media assets reordered.",
           "bulkDeleted": "{count, plural, one {# media asset deleted.} other {# media assets deleted.}}",
+          "bulkDeleteFailed": "Failed to delete one or more selected media assets.",
           "bulkTagsCleared": "Option tags cleared from {count, plural, one {# asset.} other {# assets.}}",
+          "bulkTagsClearFailed": "Failed to clear tags on one or more selected media assets.",
           "tagUpdated": "Tag updated for “{name}”.",
           "tagRemoved": "Tag removed.",
           "conflictRefreshed": "This media asset was modified concurrently. The form has been refreshed with the latest data — please review and save."

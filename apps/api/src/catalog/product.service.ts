@@ -3,7 +3,6 @@ import { can, Permission, type Actor } from '@shopnetic/auth';
 import {
   docToPlainText,
   plainTextToDoc,
-  type CategoryMediaRules,
   type CreateProductRequest,
   type Product,
   type ProductDescription,
@@ -11,7 +10,6 @@ import {
   type ProductListStatus,
   type ProductOrigin,
   type UpdateProductRequest,
-  DEFAULT_CATEGORY_MEDIA_RULES,
 } from '@shopnetic/contracts';
 import { Prisma } from '@shopnetic/db';
 import type { Product as ProductRow } from '@shopnetic/db';
@@ -31,6 +29,7 @@ import { writeCatalogOutbox } from './catalog-outbox.js';
 import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { CategoryService } from './category.service.js';
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
@@ -44,15 +43,18 @@ const MAX_LIMIT = 100;
 export class ProductService {
   private readonly record: ReturnType<typeof auditRecordFor>;
   private readonly buyboxService: BuyboxService;
+  private readonly categoryService: CategoryService;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Optional() buybox?: BuyboxService,
     @Optional() private readonly storage?: StorageService,
+    @Optional() categoryService?: CategoryService,
   ) {
     this.record = auditRecordFor(this.audit, 'product');
     this.buyboxService = buybox ?? new BuyboxService(prisma);
+    this.categoryService = categoryService ?? new CategoryService(prisma, audit);
   }
 
   async list(opts: {
@@ -162,17 +164,6 @@ export class ProductService {
         const first = requiredCategoryOptions[0]!;
         throw new AppError('PRODUCT_OPTION_NOT_CONFIGURED', 422, {
           detail: `required option axis "${first.optionType.code}" is not configured with values`,
-        });
-      }
-      const rules = await this.resolveCategoryMediaRules(input.categoryId);
-      if (rules.minImages && rules.minImages > 0) {
-        throw new AppError('MEDIA_RULES_VIOLATED', 422, {
-          detail: `category requires at least ${rules.minImages} images before activation`,
-        });
-      }
-      if (rules.requireSizeChart) {
-        throw new AppError('MEDIA_RULES_VIOLATED', 422, {
-          detail: 'category requires a size chart image before activation',
         });
       }
     }
@@ -667,7 +658,7 @@ export class ProductService {
   }
 
   private async assertCategoryMediaRules(productId: string, categoryId: string): Promise<void> {
-    const rules = await this.resolveCategoryMediaRules(categoryId);
+    const rules = await this.categoryService.getResolvedMediaRules(categoryId);
 
     const assets = await this.prisma.mediaAsset.findMany({
       where: { ownerType: 'product', ownerId: productId, status: 'active' },
@@ -718,26 +709,6 @@ export class ProductService {
         });
       }
     }
-  }
-
-  private async resolveCategoryMediaRules(categoryId: string): Promise<CategoryMediaRules> {
-    let currentId: string | null = categoryId;
-    while (currentId) {
-      const cat: { id: string; parentId: string | null; mediaRules: unknown } | null =
-        await this.prisma.category.findUnique({
-          where: { id: currentId },
-          select: { id: true, parentId: true, mediaRules: true },
-        });
-      if (!cat) break;
-      if (cat.mediaRules && typeof cat.mediaRules === 'object') {
-        return {
-          ...DEFAULT_CATEGORY_MEDIA_RULES,
-          ...(cat.mediaRules as Partial<CategoryMediaRules>),
-        };
-      }
-      currentId = cat.parentId;
-    }
-    return DEFAULT_CATEGORY_MEDIA_RULES;
   }
 }
 

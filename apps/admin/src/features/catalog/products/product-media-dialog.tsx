@@ -43,6 +43,7 @@ import {
   getMediaKindFromKey,
   resolveMediaUrl,
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
+  MEDIA_VIDEO_MAX_DIMENSION,
   MEDIA_MAX_COUNT_PER_PRODUCT,
   isInternalStorageKey,
   type CategoryMediaRules,
@@ -194,10 +195,16 @@ const mediaFormSchema = z
 
 type MediaFormValues = z.infer<typeof mediaFormSchema>;
 
-export function readVideoDuration(file: File): Promise<number> {
+export interface VideoMetadata {
+  duration: number;
+  width: number;
+  height: number;
+}
+
+export function readVideoMetadata(file: File): Promise<VideoMetadata> {
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined' || !('URL' in window) || !URL.createObjectURL) {
-      resolve(0);
+      resolve({ duration: 0, width: 0, height: 0 });
       return;
     }
     const video = document.createElement('video');
@@ -221,8 +228,10 @@ export function readVideoDuration(file: File): Promise<number> {
 
     video.onloadedmetadata = () => {
       const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      const width = video.videoWidth || 0;
+      const height = video.videoHeight || 0;
       cleanup();
-      resolve(duration);
+      resolve({ duration, width, height });
     };
 
     video.onerror = () => {
@@ -230,6 +239,11 @@ export function readVideoDuration(file: File): Promise<number> {
       reject(new Error('Failed to load video metadata'));
     };
   });
+}
+
+export async function readVideoDuration(file: File): Promise<number> {
+  const meta = await readVideoMetadata(file);
+  return meta.duration;
 }
 
 function MediaFormModal({
@@ -383,19 +397,29 @@ function MediaFormModal({
 
     if (detected.kind === 'video') {
       try {
-        const duration = await readVideoDuration(file);
-        if (duration > MEDIA_VIDEO_MAX_DURATION_SECONDS) {
+        const meta = await readVideoMetadata(file);
+        if (meta.duration > MEDIA_VIDEO_MAX_DURATION_SECONDS) {
           setUploadError(
             t('products.media.form.videoDurationExceeded', {
-              duration: Math.round(duration),
+              duration: Math.round(meta.duration),
             }),
           );
           if (fileInputRef.current) fileInputRef.current.value = '';
           setSelectedFile(null);
           return;
         }
-        if (duration > 0) {
-          setValue('durationS', String(Math.round(duration)), {
+        if (
+          meta.width > 0 &&
+          meta.height > 0 &&
+          Math.max(meta.width, meta.height) > MEDIA_VIDEO_MAX_DIMENSION
+        ) {
+          setUploadError(t('errors.mediaVideoResolutionExceeded'));
+          if (fileInputRef.current) fileInputRef.current.value = '';
+          setSelectedFile(null);
+          return;
+        }
+        if (meta.duration > 0) {
+          setValue('durationS', String(Math.round(meta.duration)), {
             shouldValidate: true,
             shouldDirty: true,
           });
@@ -2304,27 +2328,22 @@ export function ProductMediaDialog({
     }
   };
 
-  const handleSetAsCover = async (assetId: string) => {
+  const handleSetAsMain = async (asset: MediaAsset) => {
     if (!product || isReadOnly || reordering) return;
-    const currentIndex = mediaAssets.findIndex((m) => m.id === assetId);
-    if (currentIndex <= 0) return;
-
-    const reordered = [...mediaAssets];
-    const [moved] = reordered.splice(currentIndex, 1);
-    if (!moved) return;
-    reordered.unshift(moved);
-
-    const updatedPositions = reordered.map((m, idx) => ({ ...m, position: idx }));
-    setMediaAssets(updatedPositions);
     setReordering(true);
     setActionError(null);
 
     try {
-      const updatedList = await reorderProductMedia(product.id, {
-        mediaAssetIds: reordered.map((m) => m.id),
+      const updated = await updateMedia(asset.id, {
+        imageType: 'main',
+        expectedUpdatedAt: asset.updatedAt,
       });
-      setMediaAssets(updatedList);
-      notify.saved(t('products.media.toast.reordered'));
+      setMediaAssets((prev) =>
+        prev.map((m) =>
+          m.id === asset.id ? updated : m.imageType === 'main' ? { ...m, imageType: null } : m,
+        ),
+      );
+      notify.saved(t('products.media.toast.updated'));
     } catch (e) {
       void loadData();
       setActionError(t(catalogErrorKey(e instanceof AdminApiError ? e.code : undefined)));
@@ -2387,52 +2406,28 @@ export function ProductMediaDialog({
     [product],
   );
 
-  const handleMediaSaved = (savedAsset: MediaAsset) => {
-    setMediaAssets((prev) => {
-      const idx = prev.findIndex((m) => m.id === savedAsset.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = savedAsset;
-        return next;
-      }
-      return [...prev, savedAsset].sort(
-        (a, b) => a.position - b.position || a.id.localeCompare(b.id),
-      );
-    });
-
-    if (
-      (savedAsset.kind === 'image' &&
-        (!savedAsset.variants || Object.keys(savedAsset.variants).length === 0)) ||
-      (savedAsset.kind === 'video' &&
-        savedAsset.posterKey &&
-        (!savedAsset.posterVariants || Object.keys(savedAsset.posterVariants).length === 0))
-    ) {
-      startVariantPolling(savedAsset.id);
-    }
-  };
-
-  const handleBulkAssetCreated = useCallback(
-    (newAsset: MediaAsset) => {
+  const handleMediaSaved = useCallback(
+    (savedAsset: MediaAsset) => {
       setMediaAssets((prev) => {
-        const idx = prev.findIndex((m) => m.id === newAsset.id);
+        const idx = prev.findIndex((m) => m.id === savedAsset.id);
         if (idx >= 0) {
           const next = [...prev];
-          next[idx] = newAsset;
+          next[idx] = savedAsset;
           return next;
         }
-        return [...prev, newAsset].sort(
+        return [...prev, savedAsset].sort(
           (a, b) => a.position - b.position || a.id.localeCompare(b.id),
         );
       });
 
       if (
-        (newAsset.kind === 'image' &&
-          (!newAsset.variants || Object.keys(newAsset.variants).length === 0)) ||
-        (newAsset.kind === 'video' &&
-          newAsset.posterKey &&
-          (!newAsset.posterVariants || Object.keys(newAsset.posterVariants).length === 0))
+        (savedAsset.kind === 'image' &&
+          (!savedAsset.variants || Object.keys(savedAsset.variants).length === 0)) ||
+        (savedAsset.kind === 'video' &&
+          savedAsset.posterKey &&
+          (!savedAsset.posterVariants || Object.keys(savedAsset.posterVariants).length === 0))
       ) {
-        startVariantPolling(newAsset.id);
+        startVariantPolling(savedAsset.id);
       }
     },
     [startVariantPolling],
@@ -2531,7 +2526,7 @@ export function ProductMediaDialog({
     }
 
     if (failedIds.length > 0) {
-      setActionError(t('products.media.form.uploadFailed'));
+      setActionError(t('products.media.toast.bulkDeleteFailed'));
     }
 
     setBulkDeleting(false);
@@ -2550,25 +2545,40 @@ export function ProductMediaDialog({
       return;
     }
 
-    let clearedCount = 0;
-    try {
-      for (const asset of targetAssets) {
-        for (const tag of asset.tags) {
-          await deleteMediaTag(asset.id, tag.optionTypeId);
-        }
-        clearedCount++;
+    const clearPromises = targetAssets.map(async (asset) => {
+      for (const tag of asset.tags) {
+        await deleteMediaTag(asset.id, tag.optionTypeId);
       }
+      return asset.id;
+    });
 
-      setMediaAssets((prev) =>
-        prev.map((m) => (selectedAssetIds.has(m.id) ? { ...m, tags: [] } : m)),
-      );
-      notify.saved(t('products.media.toast.bulkTagsCleared', { count: clearedCount }));
-      clearSelection();
-    } catch (e) {
-      setActionError(t(catalogErrorKey(e instanceof AdminApiError ? e.code : undefined)));
-    } finally {
-      setBulkClearingTags(false);
+    const results = await Promise.allSettled(clearPromises);
+    const succeededIds = new Set<string>();
+    const failedIds: string[] = [];
+
+    results.forEach((res, index) => {
+      const asset = targetAssets[index];
+      if (!asset) return;
+      if (res.status === 'fulfilled') {
+        succeededIds.add(asset.id);
+      } else {
+        failedIds.push(asset.id);
+      }
+    });
+
+    if (succeededIds.size > 0) {
+      setMediaAssets((prev) => prev.map((m) => (succeededIds.has(m.id) ? { ...m, tags: [] } : m)));
+      notify.saved(t('products.media.toast.bulkTagsCleared', { count: succeededIds.size }));
     }
+
+    if (failedIds.length > 0) {
+      setSelectedAssetIds(new Set(failedIds));
+      setActionError(t('products.media.toast.bulkTagsClearFailed'));
+    } else {
+      clearSelection();
+    }
+
+    setBulkClearingTags(false);
   };
 
   // ── Drag-and-Drop Reorder Handlers ──────────────────────────────────────────
@@ -2946,8 +2956,13 @@ export function ProductMediaDialog({
                   const isAllTab = activeFilter === 'all';
                   const canMoveLeft = isAllTab && index > 0 && !isReadOnly;
                   const canMoveRight = isAllTab && index < mediaAssets.length - 1 && !isReadOnly;
-                  const canSetCover =
-                    isAllTab && !isCover && asset.tags.length === 0 && !isReadOnly;
+                  const canSetMain =
+                    isAllTab &&
+                    !isCover &&
+                    asset.kind === 'image' &&
+                    asset.imageType !== 'main' &&
+                    asset.tags.length === 0 &&
+                    !isReadOnly;
                   const isSelected = selectedAssetIds.has(asset.id);
                   const isDragging = draggedAssetId === asset.id;
                   const isDropTarget = dragOverAssetId === asset.id;
@@ -3074,12 +3089,17 @@ export function ProductMediaDialog({
                               </span>
                             )}
                           </div>
-                          {isCover && (
+                          {asset.imageType === 'main' ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
+                              <Star className="size-3 fill-current" />
+                              {t('products.media.badgeMain')}
+                            </span>
+                          ) : isCover ? (
                             <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
                               <Star className="size-3 fill-current" />
                               {t('products.media.productCover')}
                             </span>
-                          )}
+                          ) : null}
                           {asset.imageType === 'infographic' && (
                             <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
                               {t('products.media.badgeInfographic')}
@@ -3138,16 +3158,16 @@ export function ProductMediaDialog({
                                 <ChevronLeft className="size-3.5" />
                               </Button>
                             )}
-                            {canSetCover && (
+                            {canSetMain && (
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleSetAsCover(asset.id)}
+                                onClick={() => handleSetAsMain(asset)}
                                 disabled={reordering}
                                 className="size-7 p-0 rounded-full bg-background/90 hover:bg-background text-foreground shrink-0"
-                                aria-label={t('products.media.setAsCover')}
-                                title={t('products.media.setAsCover')}
+                                aria-label={t('products.media.setAsMain')}
+                                title={t('products.media.setAsMain')}
                               >
                                 <Star className="size-3.5" />
                               </Button>
@@ -3448,7 +3468,7 @@ export function ProductMediaDialog({
           onOpenChange={setBulkModalOpen}
           productId={product.id}
           currentMediaCount={mediaAssets.length}
-          onAssetCreated={handleBulkAssetCreated}
+          onAssetCreated={handleMediaSaved}
         />
       )}
 

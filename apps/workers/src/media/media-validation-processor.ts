@@ -172,7 +172,8 @@ export function createStorageValidator(env: WorkersEnv): StorageValidatorDriver 
           );
           if (!res.Body) return false;
           const bytes = await streamToUint8Array(res.Body);
-          const stripped = await sharp(Buffer.from(bytes)).rotate().toBuffer();
+          const isGif = key.toLowerCase().endsWith('.gif');
+          const stripped = await sharp(Buffer.from(bytes), { animated: isGif }).rotate().toBuffer();
           await s3Client.send(
             new PutObjectCommand({
               Bucket: env.STORAGE_BUCKET,
@@ -355,7 +356,8 @@ export function createStorageValidator(env: WorkersEnv): StorageValidatorDriver 
       }
       try {
         const bytes = await readFile(fullPath);
-        const stripped = await sharp(bytes).rotate().toBuffer();
+        const isGif = key.toLowerCase().endsWith('.gif');
+        const stripped = await sharp(bytes, { animated: isGif }).rotate().toBuffer();
         await writeFile(fullPath, stripped);
         return true;
       } catch (err) {
