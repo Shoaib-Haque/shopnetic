@@ -10,6 +10,7 @@ import type { WorkersEnv } from '../config/env.js';
 import {
   generateImageVariantsBuffers,
   buildMediaVariantsRecord,
+  generateBlurhash,
 } from './image-variant-generator.js';
 
 const log = createLogger({ service: 'image-variants' });
@@ -84,7 +85,16 @@ export function createImageVariantStorage(env: WorkersEnv): ImageVariantStorageD
   }
 
   // Local storage
-  const baseDir = resolve(process.cwd(), '../../apps/api/public/uploads');
+  const candidateDirs = [
+    env.STORAGE_LOCAL_DIR,
+    resolve(process.cwd(), 'public/uploads'),
+    resolve(process.cwd(), '../api/public/uploads'),
+    resolve(process.cwd(), 'apps/api/public/uploads'),
+    resolve(process.cwd(), '../../apps/api/public/uploads'),
+  ].filter((d): d is string => typeof d === 'string' && d.length > 0);
+
+  const baseDir =
+    candidateDirs.find((d) => existsSync(d)) ?? resolve(process.cwd(), 'public/uploads');
   return {
     async readBuffer(key: string): Promise<Buffer | null> {
       const fullPath = resolve(baseDir, key.replace(/\//g, sep));
@@ -121,7 +131,12 @@ export interface ImageVariantPrisma {
     }) => Promise<{ id?: string; fileKey?: string; status?: string; updatedAt?: Date } | null>;
     update: (args: {
       where: { id: string };
-      data: { variants?: MediaVariants; posterVariants?: MediaVariants; updatedAt?: Date };
+      data: {
+        variants?: MediaVariants;
+        posterVariants?: MediaVariants;
+        blurhash?: string | null;
+        updatedAt?: Date;
+      };
     }) => Promise<unknown>;
   };
 }
@@ -148,6 +163,7 @@ export function processImageVariantJob(
       await storage.saveFile(v.key, v.data, contentType);
     }
 
+    const blurhash = await generateBlurhash(sourceBuffer);
     const variantsRecord = buildMediaVariantsRecord(variants, publicBaseUrl);
     const existing =
       typeof prisma.mediaAsset.findUnique === 'function'
@@ -161,6 +177,7 @@ export function processImageVariantJob(
       where: { id: mediaAssetId },
       data: {
         ...(isPoster ? { posterVariants: variantsRecord } : { variants: variantsRecord }),
+        ...(blurhash ? { blurhash } : {}),
         ...(existing?.updatedAt ? { updatedAt: existing.updatedAt } : {}),
       },
     });

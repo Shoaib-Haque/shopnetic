@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { encode } from 'blurhash';
 import {
   RESPONSIVE_IMAGE_WIDTHS,
   type ResponsiveImageWidth,
@@ -6,6 +7,20 @@ import {
   type MediaVariants,
   resolveMediaUrl,
 } from '@shopnetic/contracts';
+
+export async function generateBlurhash(imageBuffer: Buffer): Promise<string | null> {
+  try {
+    const { data, info } = await sharp(imageBuffer)
+      .resize({ width: 32, height: 32, fit: 'inside' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    return encode(new Uint8ClampedArray(data), info.width, info.height, 4, 3);
+  } catch {
+    return null;
+  }
+}
 
 export interface GeneratedImageVariant {
   width: ResponsiveImageWidth;

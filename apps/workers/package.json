@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "media:backfill-exif": "tsx --env-file-if-exists=.env scripts/backfill-strip-image-exif.ts",
+    "media:backfill-blurhash": "tsx --env-file-if-exists=.env scripts/backfill-media-blurhash.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@shopnetic/db": "workspace:*",
     "@shopnetic/events": "workspace:*",
     "@shopnetic/observability": "workspace:*",
+    "blurhash": "^2.0.5",
     "bullmq": "6.3.6",
     "ioredis": "5.4.2",
     "nodemailer": "6.9.16",

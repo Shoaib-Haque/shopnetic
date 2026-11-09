@@ -16,6 +16,7 @@ export interface ImageMagnifierProps {
   src: string;
   alt: string;
   variants?: MediaVariants | null | undefined;
+  blurhash?: string | null | undefined;
   sizes?: string | undefined;
   publicBaseUrl?: string | undefined;
   zoomLevel?: number;
@@ -32,6 +33,7 @@ export function ImageMagnifier({
   src,
   alt,
   variants,
+  blurhash,
   sizes = '(max-width: 1024px) 90vw, 600px',
   publicBaseUrl,
   zoomLevel = 2.5,
@@ -265,6 +267,7 @@ export function ImageMagnifier({
         <ResponsiveImage
           src={src}
           variants={variants}
+          blurhash={blurhash}
           sizes={sizes}
           publicBaseUrl={publicBaseUrl}
           alt={alt}

@@ -269,4 +269,38 @@ describe('ImageMagnifier', () => {
       'http://192.168.68.126:4010/uploads/product/sample-800.jpg 800w',
     );
   });
+
+  it('renders blurhash placeholder when provided until image onLoad fires', () => {
+    // Mock canvas context if jsdom does not implement it
+    const mockContext = {
+      createImageData: vi.fn().mockReturnValue({ data: new Uint8ClampedArray(32 * 32 * 4) }),
+      putImageData: vi.fn(),
+    };
+    const getContextSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockImplementation(() => mockContext as never);
+    const toDataUrlSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+      .mockReturnValue('data:image/png;base64,mockBlurhashDataUrl');
+
+    render(
+      <ImageMagnifier
+        src="http://localhost:4000/uploads/product/sample.jpg"
+        alt="Sample tee"
+        blurhash="LEHV6nWB2yk8pyo0adR*.7kqt74o"
+      />,
+    );
+
+    const img = screen.getByRole('img');
+    expect(img).toHaveAttribute('data-blurhash-active', 'true');
+    expect(img.style.backgroundImage).toContain('data:image/png;base64,mockBlurhashDataUrl');
+
+    // Simulate image loaded
+    fireEvent.load(img);
+    expect(img).not.toHaveAttribute('data-blurhash-active');
+    expect(img.style.backgroundImage).toBe('');
+
+    getContextSpy.mockRestore();
+    toDataUrlSpy.mockRestore();
+  });
 });

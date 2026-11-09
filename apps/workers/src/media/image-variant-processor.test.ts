@@ -72,6 +72,7 @@ describe('processImageVariantJob', () => {
       where: { id: 'asset_test_1' },
       data: expect.objectContaining({
         variants: expect.any(Object),
+        blurhash: expect.any(String),
         updatedAt: fixedUpdatedAt,
       }),
     });
@@ -193,6 +194,7 @@ describe('processImageVariantJob', () => {
     expect(result).toEqual({ status: 'generated' });
     expect(updatedPayload).toBeDefined();
     expect(updatedPayload).toHaveProperty('posterVariants');
+    expect(updatedPayload).toHaveProperty('blurhash');
     expect(updatedPayload).not.toHaveProperty('variants');
   });
 });

@@ -76,5 +76,6 @@ export {
 export {
   ResponsiveImage,
   DUMMY_MEDIA_PLACEHOLDER,
+  decodeBlurhashToDataUrl,
   type ResponsiveImageProps,
 } from './components/responsive-image';

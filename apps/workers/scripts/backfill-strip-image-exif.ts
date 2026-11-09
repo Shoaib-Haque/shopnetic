@@ -7,7 +7,7 @@
 import { resolve, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
-import { PrismaClient } from '@prisma/client';
+import { getPrismaClient } from '@shopnetic/db';
 import sharp from 'sharp';
 import { isInternalStorageKey } from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
@@ -33,7 +33,7 @@ async function streamToUint8Array(stream: unknown): Promise<Uint8Array> {
 
 async function main() {
   const env = loadWorkersEnv();
-  const prisma = new PrismaClient();
+  const prisma = getPrismaClient();
 
   log.info('Starting EXIF metadata stripping backfill...');
 

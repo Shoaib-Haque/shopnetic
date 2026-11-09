@@ -27,6 +27,7 @@
     "@shopnetic/db": "workspace:*",
     "@shopnetic/events": "workspace:*",
     "@shopnetic/observability": "workspace:*",
+    "blurhash": "^2.0.5",
     "bullmq": "6.3.6",
     "cookie-parser": "1.4.7",
     "cors": "^2.8.6",

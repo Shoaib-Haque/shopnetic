@@ -1897,6 +1897,7 @@ function ImageInspectionModal({
                 <ImageMagnifier
                   src={resolvedUrl}
                   variants={asset.variants}
+                  blurhash={asset.blurhash}
                   sizes="(max-width: 1024px) 90vw, 600px"
                   publicBaseUrl={STORAGE_PUBLIC_BASE_URL}
                   alt={title}
@@ -3025,6 +3026,7 @@ export function ProductMediaDialog({
                                 asset.url || resolveMediaUrl(asset.fileKey, STORAGE_PUBLIC_BASE_URL)
                               }
                               variants={asset.variants}
+                              blurhash={asset.blurhash}
                               publicBaseUrl={STORAGE_PUBLIC_BASE_URL}
                               sizes="160px"
                               alt={asset.alt?.en ?? 'Product media'}
@@ -3050,6 +3052,7 @@ export function ProductMediaDialog({
                                   resolveMediaUrl(asset.posterKey, STORAGE_PUBLIC_BASE_URL)
                                 }
                                 variants={asset.posterVariants}
+                                blurhash={asset.blurhash}
                                 publicBaseUrl={STORAGE_PUBLIC_BASE_URL}
                                 sizes="160px"
                                 alt={asset.alt?.en ?? 'Video poster thumbnail'}
