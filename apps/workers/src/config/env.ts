@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MEDIA_REKOGNITION_MIN_CONFIDENCE } from '@shopnetic/contracts';
 
 /**
  * Workers process environment, parsed once at boot — same discipline as
@@ -35,7 +36,9 @@ const envSchema = z.object({
   // AWS Rekognition Content Moderation
   REKOGNITION_ENABLED: z.preprocess((v) => v === 'true' || v === true, z.boolean()).default(false),
   REKOGNITION_REGION: z.string().default('us-east-1'),
-  REKOGNITION_MIN_CONFIDENCE: z.preprocess((v) => (v ? Number(v) : 80), z.number()).default(80),
+  REKOGNITION_MIN_CONFIDENCE: z
+    .preprocess((v) => (v ? Number(v) : MEDIA_REKOGNITION_MIN_CONFIDENCE), z.number())
+    .default(MEDIA_REKOGNITION_MIN_CONFIDENCE),
   REKOGNITION_ACCESS_KEY_ID: z.string().optional(),
   REKOGNITION_SECRET_ACCESS_KEY: z.string().optional(),
 });

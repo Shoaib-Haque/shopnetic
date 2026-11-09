@@ -671,7 +671,7 @@ function MediaFormModal({
           alt: data.alt?.trim() ? { en: data.alt.trim() } : undefined,
           imageType: imageTypeVal ?? undefined,
           durationS: data.durationS ? Number(data.durationS) : undefined,
-          status: data.kind === 'video' ? 'pending' : data.status,
+          status: data.kind === 'video' ? 'pending' : 'active',
         };
         const created = await createProductMedia(productId, req);
         uncommittedKeysRef.current.clear();
@@ -1269,35 +1269,39 @@ function MediaFormModal({
                   </Field>
                 )}
 
-                {/* Status (active / pending / rejected) */}
-                <Field label={t('products.media.form.status')} htmlFor="media-status">
-                  <Controller
-                    control={control}
-                    name="status"
-                    render={({ field }) => (
-                      <Select
-                        value={field.value}
-                        onValueChange={field.onChange}
-                        disabled={readOnly}
-                      >
-                        <SelectTrigger id="media-status">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="active">
-                            {t('products.media.form.statusActive')}
-                          </SelectItem>
-                          <SelectItem value="pending">
-                            {t('products.media.form.statusPending')}
-                          </SelectItem>
-                          <SelectItem value="rejected">
-                            {t('products.media.form.statusRejected')}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                    )}
-                  />
-                </Field>
+                {/* Status (active / pending / rejected) - only for editing existing assets */}
+                {isEdit && (
+                  <Field label={t('products.media.form.status')} htmlFor="media-status">
+                    <Controller
+                      control={control}
+                      name="status"
+                      render={({ field }) => (
+                        <Select
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          disabled={readOnly}
+                        >
+                          <SelectTrigger id="media-status">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="active">
+                              {t('products.media.form.statusActive')}
+                            </SelectItem>
+                            {watch('kind') === 'video' && (
+                              <SelectItem value="pending">
+                                {t('products.media.form.statusPending')}
+                              </SelectItem>
+                            )}
+                            <SelectItem value="rejected">
+                              {t('products.media.form.statusRejected')}
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </Field>
+                )}
               </fieldset>
 
               {formError && !isDropzoneError && (
@@ -1682,6 +1686,9 @@ function VideoPreviewModal({
             >
               {asset.streamingManifests?.hls && (
                 <source src={asset.streamingManifests.hls} type="application/x-mpegURL" />
+              )}
+              {asset.streamingManifests?.dash && (
+                <source src={asset.streamingManifests.dash} type="application/dash+xml" />
               )}
               <source
                 src={asset.url || resolveMediaUrl(asset.fileKey, STORAGE_PUBLIC_BASE_URL)}

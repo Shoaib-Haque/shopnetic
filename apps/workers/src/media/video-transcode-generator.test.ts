@@ -31,3 +31,60 @@ describe('selectStreamingRenditions', () => {
     expect(selectStreamingRenditions(undefined)).toHaveLength(4);
   });
 });
+
+describe('generateAdaptiveStreamingFiles', () => {
+  it('generates multi-rendition HLS and multi-rendition DASH files', async () => {
+    const { generateAdaptiveStreamingFiles } = await import('./video-transcode-generator.js');
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const { mkdtemp, rm, readFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+
+    const execFileAsync = promisify(execFile);
+    const tempDir = await mkdtemp(join(tmpdir(), 'test-video-transcode-'));
+    const sourceVideoPath = join(tempDir, 'source.mp4');
+
+    try {
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc=duration=1:size=640x360:rate=30',
+        '-f',
+        'lavfi',
+        '-i',
+        'sine=frequency=1000:duration=1',
+        '-c:v',
+        'libx264',
+        '-c:a',
+        'aac',
+        sourceVideoPath,
+      ]);
+
+      const res = await generateAdaptiveStreamingFiles(
+        sourceVideoPath,
+        tempDir,
+        'product/p1/stream/a1',
+      );
+
+      expect(res.hlsMasterKey).toBe('product/p1/stream/a1/hls/master.m3u8');
+      expect(res.dashManifestKey).toBe('product/p1/stream/a1/dash/manifest.mpd');
+
+      const masterFile = res.files.find((f) => f.storageKey === res.hlsMasterKey);
+      expect(masterFile).toBeDefined();
+
+      const dashFile = res.files.find((f) => f.storageKey === res.dashManifestKey);
+      expect(dashFile).toBeDefined();
+
+      if (dashFile) {
+        const dashContent = await readFile(dashFile.localPath, 'utf8');
+        expect(dashContent).toContain('<MPD');
+        expect(dashContent).toContain('<Representation');
+      }
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+});

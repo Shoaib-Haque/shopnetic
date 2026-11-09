@@ -84,6 +84,8 @@ export async function generateAdaptiveStreamingFiles(
         `scale=w=${rendition.width}:h=${rendition.height}:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2`,
         '-c:v',
         'libx264',
+        '-pix_fmt',
+        'yuv420p',
         '-preset',
         'fast',
         '-profile:v',
@@ -125,54 +127,83 @@ export async function generateAdaptiveStreamingFiles(
   const masterPath = resolve(hlsDir, 'master.m3u8');
   await writeFile(masterPath, masterLines.join('\n') + '\n', 'utf8');
 
-  // 2. Generate DASH manifest + segments
-  const highestRendition = renditions[renditions.length - 1] ?? renditions[0]!;
+  // 2. Generate multi-rendition DASH manifest + segments
   const dashManifestPath = resolve(dashDir, 'manifest.mpd');
 
-  await execFileAsync(
-    'ffmpeg',
-    [
-      '-y',
-      '-protocol_whitelist',
-      'file',
-      '-i',
-      inputFilePath,
-      '-vf',
-      `scale=w=${highestRendition.width}:h=${highestRendition.height}:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2`,
-      '-c:v',
+  let filterComplex = '';
+  if (renditions.length === 1) {
+    const r = renditions[0]!;
+    filterComplex = `[0:v]scale=w=${r.width}:h=${r.height}:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2[v0out]`;
+  } else {
+    const splitFilter = `[0:v]split=${renditions.length}${renditions.map((_, i) => `[v${i}]`).join('')}`;
+    const scaleFilters = renditions
+      .map(
+        (r, i) =>
+          `[v${i}]scale=w=${r.width}:h=${r.height}:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2[v${i}out]`,
+      )
+      .join(';');
+    filterComplex = `${splitFilter};${scaleFilters}`;
+  }
+
+  const dashArgs: string[] = [
+    '-y',
+    '-protocol_whitelist',
+    'file',
+    '-i',
+    inputFilePath,
+    '-filter_complex',
+    filterComplex,
+  ];
+
+  for (let i = 0; i < renditions.length; i++) {
+    const r = renditions[i]!;
+    dashArgs.push(
+      '-map',
+      `[v${i}out]`,
+      `-c:v:${i}`,
       'libx264',
+      `-pix_fmt:v:${i}`,
+      'yuv420p',
       '-preset',
       'fast',
-      '-profile:v',
+      `-profile:v:${i}`,
       'main',
-      '-b:v',
-      highestRendition.bitrate,
-      '-maxrate',
-      highestRendition.maxrate,
-      '-bufsize',
-      highestRendition.bufsize,
-      '-c:a',
-      'aac',
-      '-b:a',
-      highestRendition.audioBitrate,
-      '-ar',
-      '44100',
-      '-f',
-      'dash',
-      '-use_template',
-      '1',
-      '-use_timeline',
-      '1',
-      '-seg_duration',
-      '6',
-      '-init_seg_name',
-      'init-$RepresentationID$.m4s',
-      '-media_seg_name',
-      'chunk-$RepresentationID$-$Number%05d$.m4s',
-      dashManifestPath,
-    ],
-    { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 },
+      `-b:v:${i}`,
+      r.bitrate,
+      `-maxrate:v:${i}`,
+      r.maxrate,
+      `-bufsize:v:${i}`,
+      r.bufsize,
+    );
+  }
+
+  dashArgs.push(
+    '-map',
+    '0:a?',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '128k',
+    '-ar',
+    '44100',
+    '-f',
+    'dash',
+    '-adaptation_sets',
+    'id=0,streams=v id=1,streams=a',
+    '-use_template',
+    '1',
+    '-use_timeline',
+    '1',
+    '-seg_duration',
+    '6',
+    '-init_seg_name',
+    'init-$RepresentationID$.m4s',
+    '-media_seg_name',
+    'chunk-$RepresentationID$-$Number%05d$.m4s',
+    dashManifestPath,
   );
+
+  await execFileAsync('ffmpeg', dashArgs, { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 });
 
   // Helper to recursively collect all files
   async function collectFiles(dir: string, subPath = ''): Promise<void> {

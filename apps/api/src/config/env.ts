@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MEDIA_REKOGNITION_MIN_CONFIDENCE } from '@shopnetic/contracts';
 
 /**
  * API process environment, parsed once at boot (plan/CODING-RULES.md section B4).
@@ -114,8 +115,8 @@ const envSchema = z.object({
   REKOGNITION_REGION: z.string().default('us-east-1'),
   REKOGNITION_MIN_CONFIDENCE: z
     .string()
-    .default('80')
-    .transform((v) => Number(v) || 80),
+    .default(String(MEDIA_REKOGNITION_MIN_CONFIDENCE))
+    .transform((v) => Number(v) || MEDIA_REKOGNITION_MIN_CONFIDENCE),
   REKOGNITION_ACCESS_KEY_ID: z.string().optional(),
   REKOGNITION_SECRET_ACCESS_KEY: z.string().optional(),
 });

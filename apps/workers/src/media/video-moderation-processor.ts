@@ -132,6 +132,7 @@ export function processVideoModerationJob(
           where: { id: mediaAssetId },
           data: { status: 'active' },
         });
+        await triggerTranscode();
         return { status: 'active' };
       } catch (err) {
         log.warn(
@@ -147,6 +148,7 @@ export function processVideoModerationJob(
           where: { id: mediaAssetId },
           data: { status: 'active' },
         });
+        await triggerTranscode();
         return { status: 'active' };
       }
     }
@@ -164,6 +166,7 @@ export function processVideoModerationJob(
         where: { id: mediaAssetId },
         data: { status: 'active' },
       });
+      await triggerTranscode();
       return { status: 'active' };
     }
 

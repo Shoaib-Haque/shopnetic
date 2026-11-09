@@ -21,6 +21,7 @@ describe('VideoModerationProcessor', () => {
   let mockDriver: VideoModerationStorageDriver;
   let mockPrisma: VideoModerationPrisma;
   let mockFollowUp: ReturnType<typeof vi.fn>;
+  let mockTranscode: ReturnType<typeof vi.fn>;
   let mockEnv: WorkersEnv;
 
   beforeEach(() => {
@@ -32,12 +33,17 @@ describe('VideoModerationProcessor', () => {
 
     mockPrisma = {
       mediaAsset: {
-        findUnique: vi.fn().mockResolvedValue({ status: 'pending' }),
+        findUnique: vi.fn().mockResolvedValue({
+          status: 'pending',
+          ownerType: 'product',
+          ownerId: '11111111-1111-1111-1111-111111111111',
+        }),
         update: vi.fn().mockResolvedValue({}),
       },
     };
 
     mockFollowUp = vi.fn().mockResolvedValue(undefined);
+    mockTranscode = vi.fn().mockResolvedValue(undefined);
 
     mockEnv = {
       STORAGE_PROVIDER: 'local',
@@ -50,7 +56,13 @@ describe('VideoModerationProcessor', () => {
 
   describe('Mock / Local Mode', () => {
     it('promotes clean video to active in local storage', async () => {
-      const processor = processVideoModerationJob(mockDriver, mockPrisma, mockEnv, mockFollowUp);
+      const processor = processVideoModerationJob(
+        mockDriver,
+        mockPrisma,
+        mockEnv,
+        mockFollowUp,
+        mockTranscode,
+      );
       const job = {
         id: 'job_1',
         data: {
@@ -65,6 +77,12 @@ describe('VideoModerationProcessor', () => {
       expect(mockPrisma.mediaAsset.update).toHaveBeenCalledWith({
         where: { id: 'asset_1' },
         data: { status: 'active' },
+      });
+      expect(mockTranscode).toHaveBeenCalledWith({
+        mediaAssetId: 'asset_1',
+        fileKey: 'product/11111111-1111-1111-1111-111111111111/good-video.mp4',
+        ownerType: 'product',
+        ownerId: '11111111-1111-1111-1111-111111111111',
       });
       expect(mockDriver.deleteFile).not.toHaveBeenCalled();
     });
@@ -136,7 +154,13 @@ describe('VideoModerationProcessor', () => {
         new Error('AWS Rekognition ServiceUnavailable'),
       );
 
-      const processor = processVideoModerationJob(mockDriver, mockPrisma, mockEnv, mockFollowUp);
+      const processor = processVideoModerationJob(
+        mockDriver,
+        mockPrisma,
+        mockEnv,
+        mockFollowUp,
+        mockTranscode,
+      );
       const job = {
         id: 'job_4',
         data: {
@@ -151,6 +175,12 @@ describe('VideoModerationProcessor', () => {
       expect(mockPrisma.mediaAsset.update).toHaveBeenCalledWith({
         where: { id: 'asset_4' },
         data: { status: 'active' },
+      });
+      expect(mockTranscode).toHaveBeenCalledWith({
+        mediaAssetId: 'asset_4',
+        fileKey: 'product/11111111-1111-1111-1111-111111111111/video.mp4',
+        ownerType: 'product',
+        ownerId: '11111111-1111-1111-1111-111111111111',
       });
     });
 
@@ -224,7 +254,13 @@ describe('VideoModerationProcessor', () => {
         labels: [],
       });
 
-      const processor = processVideoModerationJob(mockDriver, mockPrisma, mockEnv, mockFollowUp);
+      const processor = processVideoModerationJob(
+        mockDriver,
+        mockPrisma,
+        mockEnv,
+        mockFollowUp,
+        mockTranscode,
+      );
       const job = {
         id: 'job_7',
         data: {
@@ -242,10 +278,22 @@ describe('VideoModerationProcessor', () => {
         where: { id: 'asset_7' },
         data: { status: 'active' },
       });
+      expect(mockTranscode).toHaveBeenCalledWith({
+        mediaAssetId: 'asset_7',
+        fileKey: 'product/11111111-1111-1111-1111-111111111111/clean.mp4',
+        ownerType: 'product',
+        ownerId: '11111111-1111-1111-1111-111111111111',
+      });
     });
 
     it('fails open to active if moderation poll times out (> 120s)', async () => {
-      const processor = processVideoModerationJob(mockDriver, mockPrisma, mockEnv, mockFollowUp);
+      const processor = processVideoModerationJob(
+        mockDriver,
+        mockPrisma,
+        mockEnv,
+        mockFollowUp,
+        mockTranscode,
+      );
       const job = {
         id: 'job_8',
         data: {
@@ -262,6 +310,12 @@ describe('VideoModerationProcessor', () => {
       expect(mockPrisma.mediaAsset.update).toHaveBeenCalledWith({
         where: { id: 'asset_8' },
         data: { status: 'active' },
+      });
+      expect(mockTranscode).toHaveBeenCalledWith({
+        mediaAssetId: 'asset_8',
+        fileKey: 'product/11111111-1111-1111-1111-111111111111/video.mp4',
+        ownerType: 'product',
+        ownerId: '11111111-1111-1111-1111-111111111111',
       });
       expect(getVideoContentModeration).not.toHaveBeenCalled();
     });

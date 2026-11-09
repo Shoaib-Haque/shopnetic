@@ -187,11 +187,7 @@ export class MediaService {
             ...(valid.durationS != null ? { durationS: valid.durationS } : {}),
             ...(valid.blurhash != null ? { blurhash: valid.blurhash } : {}),
             ...(valid.alt ? { altI18n: valid.alt } : {}),
-            ...(valid.kind === 'video'
-              ? { status: 'pending' as const }
-              : valid.status
-                ? { status: valid.status }
-                : {}),
+            status: valid.kind === 'video' ? ('pending' as const) : ('active' as const),
           },
           include: withTags,
         });
