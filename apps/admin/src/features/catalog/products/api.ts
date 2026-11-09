@@ -2,6 +2,7 @@
 
 import type {
   Buybox,
+  CategoryMediaRules,
   CreateMediaRequest,
   CreateOfferRequest,
   CreateProductRequest,
@@ -305,6 +306,10 @@ export function reorderProductMedia(
     method: 'PUT',
     body,
   });
+}
+
+export function getCategoryMediaRules(categoryId: string): Promise<CategoryMediaRules> {
+  return adminApi<CategoryMediaRules>(`/categories/${categoryId}/media-rules`);
 }
 
 // ── Offers & Inventory (plan/26 §6, plan/07) ────────────────────────────────

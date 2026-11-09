@@ -348,6 +348,7 @@ model Category {
   position         Int                      @default(0)
   isActive         Boolean                  @default(true) @map("is_active")
   brandRequirement CategoryBrandRequirement @default(optional) @map("brand_requirement")
+  mediaRules       Json?                    @map("media_rules")
   options          CategoryOption[]
   products         Product[]
   createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)

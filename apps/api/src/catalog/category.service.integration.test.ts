@@ -620,5 +620,58 @@ describe.skipIf(!hasDb)('CategoryService (integration)', () => {
       const allIds = new Set([...first.categories, ...second.categories].map((c) => c.id));
       expect(allIds).toEqual(new Set(created.map((c) => c.id)));
     });
+
+    it('inherits category media rules from parent when child rules are null', async () => {
+      const parent = await svc.create(
+        {
+          slug: s('media-parent'),
+          name: name('Media Parent'),
+          mediaRules: {
+            minImages: 3,
+            maxVideos: 2,
+            allowVideo: true,
+          },
+        },
+        actor,
+        {},
+      );
+
+      const child = await svc.create(
+        {
+          slug: s('media-child'),
+          name: name('Media Child'),
+          parentId: parent.id,
+          mediaRules: null,
+        },
+        actor,
+        {},
+      );
+
+      const resolved = await svc.getResolvedMediaRules(child.id);
+      expect(resolved).toMatchObject({
+        minImages: 3,
+        maxVideos: 2,
+        allowVideo: true,
+      });
+
+      // Update child with own rules
+      await svc.update(
+        child.id,
+        {
+          mediaRules: {
+            minImages: 5,
+            requireSizeChart: true,
+          },
+        },
+        actor,
+        {},
+      );
+
+      const childResolved = await svc.getResolvedMediaRules(child.id);
+      expect(childResolved).toMatchObject({
+        minImages: 5,
+        requireSizeChart: true,
+      });
+    });
   });
 });

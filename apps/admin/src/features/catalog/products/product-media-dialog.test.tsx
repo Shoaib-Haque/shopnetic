@@ -17,6 +17,7 @@ import {
   deleteMedia,
   deleteMediaTag,
   generatePosterCandidatesApi,
+  getCategoryMediaRules,
   listProductMedia,
   listProductOptions,
   putMediaTag,
@@ -48,6 +49,7 @@ vi.mock('./api', async () => {
     requestUploadUrl: vi.fn(),
     uploadFileToPresignedUrl: vi.fn(),
     generatePosterCandidatesApi: vi.fn(),
+    getCategoryMediaRules: vi.fn(),
   };
 });
 
@@ -67,6 +69,7 @@ const mockedReorderProductMedia = vi.mocked(reorderProductMedia);
 const mockedRequestUploadUrl = vi.mocked(requestUploadUrl);
 const mockedUploadFileToPresignedUrl = vi.mocked(uploadFileToPresignedUrl);
 const mockedGeneratePosterCandidatesApi = vi.mocked(generatePosterCandidatesApi);
+const mockedGetCategoryMediaRules = vi.mocked(getCategoryMediaRules);
 const mockedListOptionTypesPage = vi.mocked(listOptionTypesPage);
 
 const sampleProduct: Product = {
@@ -175,6 +178,7 @@ describe('ProductMediaDialog', () => {
     mockedListProductOptions.mockResolvedValue(sampleProductOptions);
     mockedListProductMedia.mockResolvedValue(sampleAssets);
     mockedGeneratePosterCandidatesApi.mockResolvedValue({ candidates: [] });
+    mockedGetCategoryMediaRules.mockResolvedValue({});
   });
 
   afterEach(() => {
@@ -2967,5 +2971,224 @@ describe('Bulk Upload Flow', () => {
     expect(screen.getByText('100 / 100 media assets')).toBeInTheDocument();
     const bulkBtn = screen.getByRole('button', { name: /Bulk Upload/i });
     expect(bulkBtn).toBeDisabled();
+  });
+});
+
+describe('Drag-and-Drop Reordering and Bulk Actions Flow', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const testAssets: MediaAsset[] = [
+    {
+      id: 'media_1',
+      ownerType: 'product',
+      ownerId: 'prod_1',
+      kind: 'image',
+      fileKey: 'products/photo_1.jpg',
+      posterKey: null,
+      posterCandidates: [],
+      posterCandidateUrls: [],
+      width: 800,
+      height: 800,
+      durationS: null,
+      blurhash: null,
+      alt: { en: 'Photo 1' },
+      position: 0,
+      status: 'active',
+      tags: [
+        { optionTypeId: 'ot_color', optionValueId: 'ov_red', code: 'red', optionTypeCode: 'color' },
+      ],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'media_2',
+      ownerType: 'product',
+      ownerId: 'prod_1',
+      kind: 'image',
+      fileKey: 'products/photo_2.jpg',
+      posterKey: null,
+      posterCandidates: [],
+      posterCandidateUrls: [],
+      width: 800,
+      height: 800,
+      durationS: null,
+      blurhash: null,
+      alt: { en: 'Photo 2' },
+      position: 1,
+      status: 'active',
+      tags: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ];
+
+  it('allows selecting individual media cards and reveals the sticky bulk action bar', async () => {
+    mockedListProductMedia.mockResolvedValueOnce(testAssets);
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    expect(screen.queryByTestId('bulk-actions-bar')).not.toBeInTheDocument();
+
+    const checkbox1 = screen.getByRole('checkbox', {
+      name: /Select media asset products\/photo_1.jpg/i,
+    });
+    fireEvent.click(checkbox1);
+
+    expect(await screen.findByTestId('bulk-actions-bar')).toBeInTheDocument();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+
+    const deselectBtn = screen.getByRole('button', { name: /Deselect All/i });
+    fireEvent.click(deselectBtn);
+
+    expect(screen.queryByTestId('bulk-actions-bar')).not.toBeInTheDocument();
+  });
+
+  it('selects and deselects all visible cards via the toolbar select-all toggle', async () => {
+    mockedListProductMedia.mockResolvedValueOnce(testAssets);
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    const selectAllToggle = screen.getByRole('checkbox', { name: /Select All/i });
+    fireEvent.click(selectAllToggle);
+
+    expect(await screen.findByTestId('bulk-actions-bar')).toBeInTheDocument();
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+
+    const deselectToggle = screen.getByRole('checkbox', { name: /Deselect All/i });
+    fireEvent.click(deselectToggle);
+
+    expect(screen.queryByTestId('bulk-actions-bar')).not.toBeInTheDocument();
+  });
+
+  it('deletes selected media assets via bulk delete confirmation modal', async () => {
+    mockedListProductMedia.mockResolvedValueOnce(testAssets);
+    mockedDeleteMedia.mockResolvedValue();
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    const checkbox1 = screen.getByRole('checkbox', {
+      name: /Select media asset products\/photo_1.jpg/i,
+    });
+    fireEvent.click(checkbox1);
+
+    const deleteSelectedBtn = await screen.findByRole('button', { name: /Delete Selected/i });
+    fireEvent.click(deleteSelectedBtn);
+
+    const confirmModal = await screen.findByRole('heading', { name: /Delete 1 media asset\?/i });
+    expect(confirmModal).toBeInTheDocument();
+
+    const confirmBtn = screen.getByRole('button', { name: 'Delete Selected' });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(mockedDeleteMedia).toHaveBeenCalledWith('media_1');
+    });
+  });
+
+  it('clears option tags from selected media assets', async () => {
+    mockedListProductMedia.mockResolvedValueOnce(testAssets);
+    mockedDeleteMediaTag.mockResolvedValue();
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    const checkbox1 = screen.getByRole('checkbox', {
+      name: /Select media asset products\/photo_1.jpg/i,
+    });
+    fireEvent.click(checkbox1);
+
+    const clearTagsBtn = await screen.findByRole('button', { name: /Clear Tags/i });
+    fireEvent.click(clearTagsBtn);
+
+    await waitFor(() => {
+      expect(mockedDeleteMediaTag).toHaveBeenCalledWith('media_1', 'ot_color');
+    });
+    expect(screen.queryByTestId('bulk-actions-bar')).not.toBeInTheDocument();
+  });
+
+  it('handles HTML5 drag-and-drop reordering between media cards', async () => {
+    mockedListProductMedia.mockResolvedValueOnce(testAssets);
+    mockedReorderProductMedia.mockResolvedValue([
+      { ...testAssets[1]!, position: 0 },
+      { ...testAssets[0]!, position: 1 },
+    ]);
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-media-card]'));
+    expect(cards.length).toBe(2);
+
+    const card1 = cards[0]!;
+    const card2 = cards[1]!;
+
+    expect(card1).toHaveAttribute('draggable', 'true');
+    expect(card2).toHaveAttribute('draggable', 'true');
+
+    const dataTransfer = {
+      effectAllowed: 'none',
+      dropEffect: 'none',
+      setData: vi.fn(),
+      getData: vi.fn(() => 'media_1'),
+    };
+
+    fireEvent.dragStart(card1, { dataTransfer });
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', 'media_1');
+
+    fireEvent.dragOver(card2, {
+      dataTransfer,
+      clientX: 150,
+      currentTarget: {
+        getBoundingClientRect: () => ({ left: 0, width: 200, top: 0, height: 200 }),
+      },
+    });
+
+    fireEvent.drop(card2, { dataTransfer });
+
+    await waitFor(() => {
+      expect(mockedReorderProductMedia).toHaveBeenCalledWith('prod_1', {
+        mediaAssetIds: ['media_2', 'media_1'],
+      });
+    });
+  });
+
+  it('renders category media rules guidance banner with warnings when requirements are unmet', async () => {
+    mockedListProductMedia.mockResolvedValueOnce(sampleAssets);
+    mockedGetCategoryMediaRules.mockResolvedValueOnce({
+      minImages: 3,
+      requireSizeChart: true,
+      allowVideo: false,
+    });
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    const banner = await screen.findByTestId('category-media-rules-banner');
+    expect(banner).toBeInTheDocument();
+    expect(banner).toHaveTextContent(/Category Media Requirements/i);
+    expect(banner).toHaveTextContent(/Unmet media requirements must be resolved/i);
+    expect(banner).toHaveTextContent(/Requires at least 3 images \(currently 2\)/i);
+    expect(banner).toHaveTextContent(/Requires at least one Size Chart image/i);
+  });
+
+  it('renders category media rules guidance banner with green pass badge when all requirements are satisfied', async () => {
+    mockedListProductMedia.mockResolvedValueOnce(sampleAssets);
+    mockedGetCategoryMediaRules.mockResolvedValueOnce({
+      minImages: 2,
+      allowVideo: true,
+    });
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    const banner = await screen.findByTestId('category-media-rules-banner');
+    expect(banner).toBeInTheDocument();
+    expect(banner).toHaveTextContent(/Category Media Requirements/i);
+    expect(banner).toHaveTextContent(
+      /All category media requirements satisfied for product activation/i,
+    );
   });
 });

@@ -20,6 +20,7 @@ import {
   reorderCategoriesRequestSchema,
   updateCategoryRequestSchema,
   type Category,
+  type CategoryMediaRules,
   type CreateCategoryRequest,
   type MoveCategoryRequest,
   type ReorderCategoriesRequest,
@@ -78,6 +79,14 @@ export class CategoryController {
   @Get(':id')
   async get(@Req() req: Request, @Param('id') id: string): Promise<Envelope<Category>> {
     return ok(req, await this.categories.get(id));
+  }
+
+  @Get(':id/media-rules')
+  async getMediaRules(
+    @Req() req: Request,
+    @Param('id') id: string,
+  ): Promise<Envelope<CategoryMediaRules>> {
+    return ok(req, await this.categories.getResolvedMediaRules(id));
   }
 
   @Post()

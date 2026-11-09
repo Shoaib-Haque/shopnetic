@@ -80,6 +80,27 @@ export const slugSchema = z
 export const categoryBrandRequirementSchema = z.enum(['required', 'optional', 'none']);
 export type CategoryBrandRequirement = z.infer<typeof categoryBrandRequirementSchema>;
 
+export const categoryMediaRulesSchema = z.object({
+  minImages: z.number().int().min(0).max(50).optional(),
+  maxImages: z.number().int().min(1).max(100).optional(),
+  minVideos: z.number().int().min(0).max(10).optional(),
+  maxVideos: z.number().int().min(0).max(20).optional(),
+  allowVideo: z.boolean().optional(),
+  requireSizeChart: z.boolean().optional(),
+  maxVideoDurationS: z.number().int().min(1).max(120).optional(),
+});
+export type CategoryMediaRules = z.infer<typeof categoryMediaRulesSchema>;
+
+export const DEFAULT_CATEGORY_MEDIA_RULES: CategoryMediaRules = {
+  minImages: 0,
+  maxImages: 100,
+  minVideos: 0,
+  maxVideos: 20,
+  allowVideo: true,
+  requireSizeChart: false,
+  maxVideoDurationS: 120,
+};
+
 export const createCategoryRequestSchema = z.object({
   slug: slugSchema,
   name: localizedTextSchema,
@@ -87,6 +108,7 @@ export const createCategoryRequestSchema = z.object({
   position: z.number().int().min(0).max(100_000).optional(),
   isActive: z.boolean().optional(),
   brandRequirement: categoryBrandRequirementSchema.optional(),
+  mediaRules: categoryMediaRulesSchema.nullable().optional(),
 });
 export type CreateCategoryRequest = z.infer<typeof createCategoryRequestSchema>;
 
@@ -103,6 +125,7 @@ export const updateCategoryRequestSchema = z
     position: z.number().int().min(0).max(100_000),
     isActive: z.boolean(),
     brandRequirement: categoryBrandRequirementSchema,
+    mediaRules: categoryMediaRulesSchema.nullable().optional(),
   })
   .partial()
   .extend({
@@ -148,6 +171,7 @@ export const categorySchema = z.object({
   position: z.number().int(),
   isActive: z.boolean(),
   brandRequirement: categoryBrandRequirementSchema,
+  mediaRules: categoryMediaRulesSchema.nullable().optional(),
   /** Soft-delete marker. `null` = live; an ISO timestamp = archived. */
   archivedAt: z.string().nullable(),
   createdAt: z.string(),

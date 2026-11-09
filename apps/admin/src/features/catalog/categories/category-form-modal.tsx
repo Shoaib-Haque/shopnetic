@@ -45,6 +45,10 @@ const formSchema = z.object({
     .max(100_000, 'categories.form.err.positionRange'),
   isActive: z.boolean(),
   brandRequirement: z.enum(['required', 'optional', 'none']),
+  minImages: z.coerce.number().int().min(0).max(50).optional(),
+  maxImages: z.coerce.number().int().min(1).max(100).optional(),
+  allowVideo: z.boolean(),
+  requireSizeChart: z.boolean(),
 });
 type FormValues = z.infer<typeof formSchema>;
 
@@ -55,6 +59,10 @@ const EMPTY: FormValues = {
   position: 0,
   isActive: true,
   brandRequirement: 'optional',
+  minImages: 0,
+  maxImages: 100,
+  allowVideo: true,
+  requireSizeChart: false,
 };
 
 /** API error code → the form field it belongs under. */
@@ -172,6 +180,10 @@ export function CategoryFormModal({
         position: category.position,
         isActive: category.isActive,
         brandRequirement: category.brandRequirement,
+        minImages: category.mediaRules?.minImages ?? 0,
+        maxImages: category.mediaRules?.maxImages ?? 100,
+        allowVideo: category.mediaRules?.allowVideo ?? true,
+        requireSizeChart: category.mediaRules?.requireSizeChart ?? false,
       });
     } else {
       reset({ ...EMPTY, parentId: initialParentId ?? '' });
@@ -196,6 +208,12 @@ export function CategoryFormModal({
     setFormError(null);
     clearErrors(); // drop any server errors from a previous attempt
     const name = { en: v.nameEn };
+    const mediaRules = {
+      minImages: v.minImages ?? 0,
+      maxImages: v.maxImages ?? 100,
+      allowVideo: v.allowVideo,
+      requireSizeChart: v.requireSizeChart,
+    };
     try {
       if (mode === 'create') {
         const c = await createCategory({
@@ -205,6 +223,7 @@ export function CategoryFormModal({
           position: v.position,
           isActive: v.isActive,
           brandRequirement: v.brandRequirement,
+          mediaRules,
         });
         onSaved('created', c);
       } else if (category) {
@@ -215,6 +234,8 @@ export function CategoryFormModal({
           onOpenChange(false);
           return;
         }
+        const hasMediaRuleChanges =
+          d.minImages || d.maxImages || d.allowVideo || d.requireSizeChart;
         const c = await updateCategory(category.id, {
           ...(d.slug ? { slug: v.slug } : {}),
           ...(d.nameEn ? { name } : {}),
@@ -222,6 +243,7 @@ export function CategoryFormModal({
           ...(d.isActive ? { isActive: v.isActive } : {}),
           ...(d.brandRequirement ? { brandRequirement: v.brandRequirement } : {}),
           ...(d.parentId ? { parentId: v.parentId || null } : {}),
+          ...(hasMediaRuleChanges ? { mediaRules } : {}),
           // guard against clobbering another admin's edit made since this form opened
           expectedUpdatedAt: category.updatedAt,
         });
@@ -467,6 +489,79 @@ export function CategoryFormModal({
           )}
         />
       </Field>
+
+      <div className="border-t border-border/80 pt-3 space-y-3">
+        <div>
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {t('categories.form.mediaRulesTitle')}
+          </h4>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            {t('categories.form.mediaRulesDesc')}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field
+            label={t('categories.form.minImages')}
+            htmlFor="cat-min-images"
+            hint={t('categories.form.minImagesHint')}
+          >
+            <Input
+              id="cat-min-images"
+              type="number"
+              min={0}
+              max={50}
+              disabled={readOnly}
+              {...register('minImages', { valueAsNumber: true })}
+            />
+          </Field>
+
+          <Field label={t('categories.form.maxImages')} htmlFor="cat-max-images">
+            <Input
+              id="cat-max-images"
+              type="number"
+              min={1}
+              max={100}
+              disabled={readOnly}
+              {...register('maxImages', { valueAsNumber: true })}
+            />
+          </Field>
+        </div>
+
+        <div className="flex flex-col gap-2.5 pt-1">
+          <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer select-none">
+            <Controller
+              control={control}
+              name="allowVideo"
+              render={({ field }) => (
+                <Switch
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                  disabled={readOnly}
+                  wrappedInLabel
+                />
+              )}
+            />
+            <span>{t('categories.form.allowVideo')}</span>
+          </label>
+
+          <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer select-none">
+            <Controller
+              control={control}
+              name="requireSizeChart"
+              render={({ field }) => (
+                <Switch
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                  disabled={readOnly}
+                  wrappedInLabel
+                />
+              )}
+            />
+            <span>{t('categories.form.requireSizeChart')}</span>
+          </label>
+        </div>
+      </div>
 
       {formError !== null && <p className="text-sm text-destructive">{formError}</p>}
     </FormModal>

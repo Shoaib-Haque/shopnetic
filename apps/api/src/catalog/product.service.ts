@@ -3,6 +3,7 @@ import { can, Permission, type Actor } from '@shopnetic/auth';
 import {
   docToPlainText,
   plainTextToDoc,
+  type CategoryMediaRules,
   type CreateProductRequest,
   type Product,
   type ProductDescription,
@@ -10,6 +11,7 @@ import {
   type ProductListStatus,
   type ProductOrigin,
   type UpdateProductRequest,
+  DEFAULT_CATEGORY_MEDIA_RULES,
 } from '@shopnetic/contracts';
 import { Prisma } from '@shopnetic/db';
 import type { Product as ProductRow } from '@shopnetic/db';
@@ -162,6 +164,17 @@ export class ProductService {
           detail: `required option axis "${first.optionType.code}" is not configured with values`,
         });
       }
+      const rules = await this.resolveCategoryMediaRules(input.categoryId);
+      if (rules.minImages && rules.minImages > 0) {
+        throw new AppError('MEDIA_RULES_VIOLATED', 422, {
+          detail: `category requires at least ${rules.minImages} images before activation`,
+        });
+      }
+      if (rules.requireSizeChart) {
+        throw new AppError('MEDIA_RULES_VIOLATED', 422, {
+          detail: 'category requires a size chart image before activation',
+        });
+      }
     }
 
     const created = await this.prisma.$transaction(async (tx) => {
@@ -258,6 +271,7 @@ export class ProductService {
 
     if (input.status === 'active' && current.status !== 'active') {
       await this.assertRequiredCategoryOptionsConfigured(id, current.categoryId);
+      await this.assertCategoryMediaRules(id, current.categoryId);
     }
 
     if (input.slug !== undefined && input.slug !== current.slug) {
@@ -650,6 +664,80 @@ export class ProductService {
         });
       }
     }
+  }
+
+  private async assertCategoryMediaRules(productId: string, categoryId: string): Promise<void> {
+    const rules = await this.resolveCategoryMediaRules(categoryId);
+
+    const assets = await this.prisma.mediaAsset.findMany({
+      where: { ownerType: 'product', ownerId: productId, status: 'active' },
+      select: { kind: true, imageType: true, durationS: true },
+    });
+
+    const imageCount = assets.filter((a) => a.kind === 'image').length;
+    const videoCount = assets.filter((a) => a.kind === 'video').length;
+    const hasSizeChart = assets.some((a) => a.imageType === 'size_chart');
+
+    if (rules.minImages !== undefined && imageCount < rules.minImages) {
+      throw new AppError('MEDIA_RULES_VIOLATED', 422, {
+        detail: `Category requires at least ${rules.minImages} images (currently ${imageCount})`,
+      });
+    }
+
+    if (rules.maxImages !== undefined && imageCount > rules.maxImages) {
+      throw new AppError('MEDIA_RULES_VIOLATED', 422, {
+        detail: `Category allows at most ${rules.maxImages} images (currently ${imageCount})`,
+      });
+    }
+
+    if (rules.allowVideo === false && videoCount > 0) {
+      throw new AppError('MEDIA_RULES_VIOLATED', 422, {
+        detail: 'Category does not allow video media',
+      });
+    }
+
+    if (rules.maxVideos !== undefined && videoCount > rules.maxVideos) {
+      throw new AppError('MEDIA_RULES_VIOLATED', 422, {
+        detail: `Category allows at most ${rules.maxVideos} videos (currently ${videoCount})`,
+      });
+    }
+
+    if (rules.requireSizeChart && !hasSizeChart) {
+      throw new AppError('MEDIA_RULES_VIOLATED', 422, {
+        detail: 'Category requires a size chart image before activation',
+      });
+    }
+
+    if (rules.maxVideoDurationS !== undefined) {
+      const oversizedVideo = assets.find(
+        (a) => a.kind === 'video' && a.durationS != null && a.durationS > rules.maxVideoDurationS!,
+      );
+      if (oversizedVideo) {
+        throw new AppError('MEDIA_RULES_VIOLATED', 422, {
+          detail: `Video duration (${oversizedVideo.durationS}s) exceeds category limit (${rules.maxVideoDurationS}s)`,
+        });
+      }
+    }
+  }
+
+  private async resolveCategoryMediaRules(categoryId: string): Promise<CategoryMediaRules> {
+    let currentId: string | null = categoryId;
+    while (currentId) {
+      const cat: { id: string; parentId: string | null; mediaRules: unknown } | null =
+        await this.prisma.category.findUnique({
+          where: { id: currentId },
+          select: { id: true, parentId: true, mediaRules: true },
+        });
+      if (!cat) break;
+      if (cat.mediaRules && typeof cat.mediaRules === 'object') {
+        return {
+          ...DEFAULT_CATEGORY_MEDIA_RULES,
+          ...(cat.mediaRules as Partial<CategoryMediaRules>),
+        };
+      }
+      currentId = cat.parentId;
+    }
+    return DEFAULT_CATEGORY_MEDIA_RULES;
   }
 }
 

@@ -1329,4 +1329,127 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
     });
     expect(intact).toHaveLength(2);
   });
+
+  it('enforces category media rules upon product activation (MEDIA_RULES_VIOLATED)', async () => {
+    // 1. Create a category with strict media rules
+    const c = await prisma.category.create({
+      data: {
+        slug: s('strict-media-cat'),
+        nameI18n: t('Strict Media Cat'),
+        brandRequirement: 'none',
+        mediaRules: {
+          minImages: 2,
+          allowVideo: false,
+          requireSizeChart: true,
+        },
+      },
+    });
+    await prisma.$executeRawUnsafe(
+      `UPDATE catalog.category SET path = $1::ltree WHERE id = $2::uuid`,
+      c.id.replace(/-/g, ''),
+      c.id,
+    );
+    const catRulesId = c.id;
+
+    // 2. Draft product can be created freely without meeting media rules
+    const draftProd = await products.create(
+      {
+        categoryId: catRulesId,
+        slug: s('draft-rules-prod'),
+        title: t('Draft Rules Prod'),
+      },
+      actor,
+      {},
+    );
+    expect(draftProd.status).toBe('draft');
+
+    // 3. Activating product without media assets fails with MEDIA_RULES_VIOLATED
+    await expect(
+      products.update(draftProd.id, { status: 'active' }, actor, {}),
+    ).rejects.toMatchObject({
+      code: 'MEDIA_RULES_VIOLATED',
+      status: 422,
+    });
+
+    // 4. Add 1 regular image
+    await prisma.mediaAsset.create({
+      data: {
+        ownerType: 'product',
+        ownerId: draftProd.id,
+        kind: 'image',
+        fileKey: s('regular-1.jpg'),
+        status: 'active',
+      },
+    });
+
+    // Still fails (only 1 image and no size chart)
+    await expect(
+      products.update(draftProd.id, { status: 'active' }, actor, {}),
+    ).rejects.toMatchObject({
+      code: 'MEDIA_RULES_VIOLATED',
+      status: 422,
+    });
+
+    // 5. Add 1 size chart image
+    await prisma.mediaAsset.create({
+      data: {
+        ownerType: 'product',
+        ownerId: draftProd.id,
+        kind: 'image',
+        imageType: 'size_chart',
+        fileKey: s('chart-1.jpg'),
+        status: 'active',
+      },
+    });
+
+    // Now activation succeeds! (2 images, has size chart, 0 videos)
+    const activated = await products.update(draftProd.id, { status: 'active' }, actor, {});
+    expect(activated.status).toBe('active');
+
+    // 6. Creating a draft product with a video and attempting to activate it when allowVideo: false throws MEDIA_RULES_VIOLATED
+    const videoProd = await products.create(
+      {
+        categoryId: catRulesId,
+        slug: s('video-rules-prod'),
+        title: t('Video Rules Prod'),
+      },
+      actor,
+      {},
+    );
+    await prisma.mediaAsset.create({
+      data: {
+        ownerType: 'product',
+        ownerId: videoProd.id,
+        kind: 'image',
+        fileKey: s('regular-2.jpg'),
+        status: 'active',
+      },
+    });
+    await prisma.mediaAsset.create({
+      data: {
+        ownerType: 'product',
+        ownerId: videoProd.id,
+        kind: 'image',
+        imageType: 'size_chart',
+        fileKey: s('chart-2.jpg'),
+        status: 'active',
+      },
+    });
+    await prisma.mediaAsset.create({
+      data: {
+        ownerType: 'product',
+        ownerId: videoProd.id,
+        kind: 'video',
+        fileKey: s('video-1.mp4'),
+        status: 'active',
+      },
+    });
+
+    await expect(
+      products.update(videoProd.id, { status: 'active' }, actor, {}),
+    ).rejects.toMatchObject({
+      code: 'MEDIA_RULES_VIOLATED',
+      status: 422,
+    });
+  });
 });

@@ -154,7 +154,7 @@ describe('CategoryList error states', () => {
     const dialog = within(await screen.findByRole('dialog'));
     await dialog.findByText('Edit category');
 
-    const activeSwitch = dialog.getByRole('switch');
+    const activeSwitch = dialog.getByRole('switch', { name: /active/i });
     expect(activeSwitch).toHaveAttribute('aria-checked', 'true');
 
     // click the *label*, not the switch control itself — a real `<label>`

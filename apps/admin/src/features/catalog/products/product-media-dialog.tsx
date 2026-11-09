@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  CheckCircle,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -17,6 +18,7 @@ import {
   ExternalLink,
   FileCheck,
   Film,
+  GripVertical,
   Image as ImageIcon,
   Loader2,
   Maximize,
@@ -43,6 +45,7 @@ import {
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
   MEDIA_MAX_COUNT_PER_PRODUCT,
   isInternalStorageKey,
+  type CategoryMediaRules,
   type CreateMediaRequest,
   type MediaAsset,
   type OptionType,
@@ -52,6 +55,7 @@ import {
 } from '@shopnetic/contracts';
 import {
   Button,
+  Checkbox,
   cn,
   Field,
   Input,
@@ -86,6 +90,7 @@ import {
   deleteMedia,
   deleteMediaTag,
   generatePosterCandidatesApi,
+  getCategoryMediaRules,
   listProductMedia,
   listProductOptions,
   putMediaTag,
@@ -1382,6 +1387,53 @@ function DeleteConfirmModal({
   );
 }
 
+interface BulkDeleteConfirmModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  count: number;
+  onConfirm: () => Promise<void>;
+  deleting: boolean;
+}
+
+function BulkDeleteConfirmModal({
+  open,
+  onOpenChange,
+  count,
+  onConfirm,
+  deleting,
+}: BulkDeleteConfirmModalProps) {
+  const t = useTranslations('catalog');
+
+  return (
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalContent className="max-w-md">
+        <ModalHeader>
+          <ModalTitle className="text-destructive">
+            {t('products.media.bulkDeleteConfirmTitle', { count })}
+          </ModalTitle>
+          <ModalDescription>
+            {t('products.media.bulkDeleteConfirmDesc', { count })}
+          </ModalDescription>
+        </ModalHeader>
+        <ModalFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={deleting}
+            onClick={() => onOpenChange(false)}
+          >
+            {t('products.media.form.cancel')}
+          </Button>
+          <Button type="button" variant="destructive" disabled={deleting} onClick={onConfirm}>
+            {deleting ? <Spinner className="size-4" /> : <Trash2 className="size-4" />}
+            {t('products.media.bulkDeleteConfirmButton')}
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}
+
 // ── Sub-modal: Video Preview Modal (B10) ─────────────────────────────────────
 
 interface VideoPreviewModalProps {
@@ -1955,6 +2007,7 @@ export function ProductMediaDialog({
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
   const [productOptions, setProductOptions] = useState<ProductOption[]>([]);
   const [optionTypes, setOptionTypes] = useState<OptionType[]>([]);
+  const [categoryMediaRules, setCategoryMediaRules] = useState<CategoryMediaRules | null>(null);
 
   // Filter state: 'all' | 'general' | 'variant'
   const [activeFilter, setActiveFilter] = useState<'all' | 'general' | 'variant'>('all');
@@ -1980,6 +2033,17 @@ export function ProductMediaDialog({
 
   // Reordering state
   const [reordering, setReordering] = useState(false);
+
+  // Drag-and-drop state
+  const [draggedAssetId, setDraggedAssetId] = useState<string | null>(null);
+  const [dragOverAssetId, setDragOverAssetId] = useState<string | null>(null);
+  const [dropPosition, setDropPosition] = useState<'before' | 'after' | null>(null);
+
+  // Bulk actions selection state
+  const [selectedAssetIds, setSelectedAssetIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
+  const [bulkClearingTags, setBulkClearingTags] = useState(false);
 
   // Tagging in-progress state
   const [taggingId, setTaggingId] = useState<string | null>(null);
@@ -2022,15 +2086,19 @@ export function ProductMediaDialog({
       }
       setActionError(null);
       try {
-        const [mediaList, optList, otLive, otArch] = await Promise.all([
+        const [mediaList, optList, otLive, otArch, catRules] = await Promise.all([
           listProductMedia(pId),
           listProductOptions(pId),
           listOptionTypesPage({ limit: 100 }),
           listOptionTypesPage({ archived: true, limit: 100 }).catch(() => ({ optionTypes: [] })),
+          product.categoryId
+            ? getCategoryMediaRules(product.categoryId).catch(() => null)
+            : Promise.resolve(null),
         ]);
         if (mounted.current && product.id === pId) {
           setMediaAssets(mediaList);
           setProductOptions(optList);
+          setCategoryMediaRules(catRules);
           const map = new Map<string, OptionType>();
           for (const ot of otLive.optionTypes) map.set(ot.id, ot);
           for (const ot of otArch.optionTypes) {
@@ -2058,6 +2126,7 @@ export function ProductMediaDialog({
       setMediaAssets([]);
       setProductOptions([]);
       setOptionTypes([]);
+      setCategoryMediaRules(null);
       setActiveFilter('all');
       setFormModalState({ open: false, asset: null });
       setDeleteTarget(null);
@@ -2103,6 +2172,100 @@ export function ProductMediaDialog({
     () => mediaAssets.filter((m) => m.tags.length > 0).length,
     [mediaAssets],
   );
+
+  const hasActiveRules = useMemo(() => {
+    if (!categoryMediaRules) return false;
+    return (
+      categoryMediaRules.minImages !== undefined ||
+      categoryMediaRules.maxImages !== undefined ||
+      categoryMediaRules.allowVideo !== undefined ||
+      categoryMediaRules.maxVideos !== undefined ||
+      categoryMediaRules.requireSizeChart !== undefined ||
+      categoryMediaRules.maxVideoDurationS !== undefined
+    );
+  }, [categoryMediaRules]);
+
+  interface CategoryRuleIssue {
+    key: string;
+    label: string;
+  }
+
+  const ruleIssues = useMemo<CategoryRuleIssue[]>(() => {
+    if (!categoryMediaRules) return [];
+    const issues: CategoryRuleIssue[] = [];
+    const images = mediaAssets.filter((m) => m.kind === 'image');
+    const videos = mediaAssets.filter((m) => m.kind === 'video');
+    const hasSizeChart = mediaAssets.some((m) => m.imageType === 'size_chart');
+
+    if (
+      categoryMediaRules.minImages !== undefined &&
+      images.length < categoryMediaRules.minImages
+    ) {
+      issues.push({
+        key: 'minImages',
+        label: t('products.media.ruleMinImages', {
+          min: categoryMediaRules.minImages,
+          count: images.length,
+        }),
+      });
+    }
+
+    if (
+      categoryMediaRules.maxImages !== undefined &&
+      images.length > categoryMediaRules.maxImages
+    ) {
+      issues.push({
+        key: 'maxImages',
+        label: t('products.media.ruleMaxImages', {
+          max: categoryMediaRules.maxImages,
+          count: images.length,
+        }),
+      });
+    }
+
+    if (categoryMediaRules.allowVideo === false && videos.length > 0) {
+      issues.push({
+        key: 'noVideo',
+        label: t('products.media.ruleNoVideoAllowed'),
+      });
+    }
+
+    if (
+      categoryMediaRules.maxVideos !== undefined &&
+      videos.length > categoryMediaRules.maxVideos
+    ) {
+      issues.push({
+        key: 'maxVideos',
+        label: t('products.media.ruleMaxVideos', {
+          max: categoryMediaRules.maxVideos,
+          count: videos.length,
+        }),
+      });
+    }
+
+    if (categoryMediaRules.requireSizeChart && !hasSizeChart) {
+      issues.push({
+        key: 'sizeChart',
+        label: t('products.media.ruleRequireSizeChart'),
+      });
+    }
+
+    if (categoryMediaRules.maxVideoDurationS !== undefined) {
+      const oversized = videos.some(
+        (v) => v.durationS != null && v.durationS > categoryMediaRules.maxVideoDurationS!,
+      );
+      if (oversized) {
+        issues.push({
+          key: 'maxDuration',
+          label: t('products.media.ruleMaxVideoDuration', {
+            max: categoryMediaRules.maxVideoDurationS,
+          }),
+        });
+      }
+    }
+
+    return issues;
+  }, [categoryMediaRules, mediaAssets, t]);
 
   // ── Reorder Handlers ──────────────────────────────────────────────────────────
 
@@ -2284,12 +2447,218 @@ export function ProductMediaDialog({
     try {
       await deleteMedia(targetId);
       setMediaAssets((prev) => prev.filter((m) => m.id !== targetId));
+      setSelectedAssetIds((prev) => {
+        if (!prev.has(targetId)) return prev;
+        const next = new Set(prev);
+        next.delete(targetId);
+        return next;
+      });
       notify.saved(t('products.media.toast.deleted'));
     } catch (e) {
       setActionError(t(catalogErrorKey(e instanceof AdminApiError ? e.code : undefined)));
     } finally {
       setDeleting(false);
       setDeleteTarget(null);
+    }
+  };
+
+  // ── Multi-Select & Bulk Action Handlers ─────────────────────────────────────
+
+  const toggleSelectAsset = (assetId: string) => {
+    setSelectedAssetIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(assetId)) {
+        next.delete(assetId);
+      } else {
+        next.add(assetId);
+      }
+      return next;
+    });
+  };
+
+  const handleSelectAllFiltered = () => {
+    const allSelected =
+      filteredAssets.length > 0 && filteredAssets.every((a) => selectedAssetIds.has(a.id));
+    if (allSelected) {
+      setSelectedAssetIds((prev) => {
+        const next = new Set(prev);
+        for (const a of filteredAssets) {
+          next.delete(a.id);
+        }
+        return next;
+      });
+    } else {
+      setSelectedAssetIds((prev) => {
+        const next = new Set(prev);
+        for (const a of filteredAssets) {
+          next.add(a.id);
+        }
+        return next;
+      });
+    }
+  };
+
+  const clearSelection = () => {
+    setSelectedAssetIds(new Set());
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedAssetIds.size === 0 || bulkDeleting) return;
+    setBulkDeleting(true);
+    setActionError(null);
+
+    const idsToDelete = Array.from(selectedAssetIds);
+    const results = await Promise.allSettled(idsToDelete.map((id) => deleteMedia(id)));
+
+    const succeededIds = new Set<string>();
+    const failedIds: string[] = [];
+
+    results.forEach((res, index) => {
+      const id = idsToDelete[index];
+      if (!id) return;
+      if (res.status === 'fulfilled') {
+        succeededIds.add(id);
+      } else {
+        failedIds.push(id);
+      }
+    });
+
+    if (succeededIds.size > 0) {
+      setMediaAssets((prev) => prev.filter((m) => !succeededIds.has(m.id)));
+      setSelectedAssetIds(new Set(failedIds));
+      notify.saved(t('products.media.toast.bulkDeleted', { count: succeededIds.size }));
+    }
+
+    if (failedIds.length > 0) {
+      setActionError(t('products.media.form.uploadFailed'));
+    }
+
+    setBulkDeleting(false);
+    setBulkDeleteModalOpen(false);
+  };
+
+  const handleBulkClearTags = async () => {
+    if (selectedAssetIds.size === 0 || bulkClearingTags) return;
+    setBulkClearingTags(true);
+    setActionError(null);
+
+    const targetAssets = mediaAssets.filter((m) => selectedAssetIds.has(m.id) && m.tags.length > 0);
+    if (targetAssets.length === 0) {
+      setBulkClearingTags(false);
+      clearSelection();
+      return;
+    }
+
+    let clearedCount = 0;
+    try {
+      for (const asset of targetAssets) {
+        for (const tag of asset.tags) {
+          await deleteMediaTag(asset.id, tag.optionTypeId);
+        }
+        clearedCount++;
+      }
+
+      setMediaAssets((prev) =>
+        prev.map((m) => (selectedAssetIds.has(m.id) ? { ...m, tags: [] } : m)),
+      );
+      notify.saved(t('products.media.toast.bulkTagsCleared', { count: clearedCount }));
+      clearSelection();
+    } catch (e) {
+      setActionError(t(catalogErrorKey(e instanceof AdminApiError ? e.code : undefined)));
+    } finally {
+      setBulkClearingTags(false);
+    }
+  };
+
+  // ── Drag-and-Drop Reorder Handlers ──────────────────────────────────────────
+
+  const handleDragStart = (e: React.DragEvent, assetId: string) => {
+    if (isReadOnly || reordering || activeFilter !== 'all') return;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', assetId);
+    setDraggedAssetId(assetId);
+  };
+
+  const handleDragOver = (e: React.DragEvent, assetId: string) => {
+    if (isReadOnly || reordering || activeFilter !== 'all' || !draggedAssetId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+
+    if (draggedAssetId === assetId) {
+      setDragOverAssetId(null);
+      setDropPosition(null);
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const midX = rect.left + rect.width / 2;
+    const pos: 'before' | 'after' = e.clientX < midX ? 'before' : 'after';
+
+    setDragOverAssetId(assetId);
+    setDropPosition(pos);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    setDragOverAssetId(null);
+    setDropPosition(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedAssetId(null);
+    setDragOverAssetId(null);
+    setDropPosition(null);
+  };
+
+  const handleDrop = async (e: React.DragEvent, targetAssetId: string) => {
+    e.preventDefault();
+    const sourceId = draggedAssetId || e.dataTransfer.getData('text/plain');
+    setDraggedAssetId(null);
+    setDragOverAssetId(null);
+    const pos = dropPosition || 'before';
+    setDropPosition(null);
+
+    if (
+      !sourceId ||
+      sourceId === targetAssetId ||
+      !product ||
+      isReadOnly ||
+      reordering ||
+      activeFilter !== 'all'
+    ) {
+      return;
+    }
+
+    const sourceIndex = mediaAssets.findIndex((m) => m.id === sourceId);
+    if (sourceIndex === -1) return;
+
+    const reordered = [...mediaAssets];
+    const [moved] = reordered.splice(sourceIndex, 1);
+    if (!moved) return;
+
+    let targetIdx = reordered.findIndex((m) => m.id === targetAssetId);
+    if (targetIdx === -1) return;
+    if (pos === 'after') {
+      targetIdx += 1;
+    }
+    reordered.splice(targetIdx, 0, moved);
+
+    const updatedPositions = reordered.map((m, idx) => ({ ...m, position: idx }));
+    setMediaAssets(updatedPositions);
+    setReordering(true);
+    setActionError(null);
+
+    try {
+      const updatedList = await reorderProductMedia(product.id, {
+        mediaAssetIds: reordered.map((m) => m.id),
+      });
+      setMediaAssets(updatedList);
+      notify.saved(t('products.media.toast.reordered'));
+    } catch (err) {
+      void loadData();
+      setActionError(t(catalogErrorKey(err instanceof AdminApiError ? err.code : undefined)));
+    } finally {
+      setReordering(false);
     }
   };
 
@@ -2405,35 +2774,64 @@ export function ProductMediaDialog({
               )}
             </div>
 
-            {/* Filter Tabs */}
-            <div className="mt-3 flex items-center gap-1.5 border-b border-border pb-2 overflow-x-auto scrollbar-none">
-              <Button
-                type="button"
-                variant={activeFilter === 'all' ? 'primary' : 'ghost'}
-                size="sm"
-                onClick={() => setActiveFilter('all')}
-                className="h-7 text-xs shrink-0 whitespace-nowrap"
-              >
-                {t('products.media.filterAll', { count: mediaAssets.length })}
-              </Button>
-              <Button
-                type="button"
-                variant={activeFilter === 'general' ? 'primary' : 'ghost'}
-                size="sm"
-                onClick={() => setActiveFilter('general')}
-                className="h-7 text-xs shrink-0 whitespace-nowrap"
-              >
-                {t('products.media.filterGeneral', { count: generalCount })}
-              </Button>
-              <Button
-                type="button"
-                variant={activeFilter === 'variant' ? 'primary' : 'ghost'}
-                size="sm"
-                onClick={() => setActiveFilter('variant')}
-                className="h-7 text-xs shrink-0 whitespace-nowrap"
-              >
-                {t('products.media.filterVariant', { count: variantCount })}
-              </Button>
+            {/* Filter Tabs & Bulk Select */}
+            <div className="mt-3 flex items-center justify-between gap-1.5 border-b border-border pb-2 overflow-x-auto scrollbar-none">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant={activeFilter === 'all' ? 'primary' : 'ghost'}
+                  size="sm"
+                  onClick={() => setActiveFilter('all')}
+                  className="h-7 text-xs shrink-0 whitespace-nowrap"
+                >
+                  {t('products.media.filterAll', { count: mediaAssets.length })}
+                </Button>
+                <Button
+                  type="button"
+                  variant={activeFilter === 'general' ? 'primary' : 'ghost'}
+                  size="sm"
+                  onClick={() => setActiveFilter('general')}
+                  className="h-7 text-xs shrink-0 whitespace-nowrap"
+                >
+                  {t('products.media.filterGeneral', { count: generalCount })}
+                </Button>
+                <Button
+                  type="button"
+                  variant={activeFilter === 'variant' ? 'primary' : 'ghost'}
+                  size="sm"
+                  onClick={() => setActiveFilter('variant')}
+                  className="h-7 text-xs shrink-0 whitespace-nowrap"
+                >
+                  {t('products.media.filterVariant', { count: variantCount })}
+                </Button>
+              </div>
+
+              {!isReadOnly && filteredAssets.length > 0 && (
+                <div className="flex items-center gap-1.5 pl-2">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-muted-foreground hover:text-foreground h-7 px-2 rounded-md hover:bg-muted/50 select-none">
+                    <Checkbox
+                      checked={
+                        filteredAssets.every((a) => selectedAssetIds.has(a.id))
+                          ? true
+                          : filteredAssets.some((a) => selectedAssetIds.has(a.id))
+                            ? 'indeterminate'
+                            : false
+                      }
+                      onCheckedChange={handleSelectAllFiltered}
+                      aria-label={
+                        filteredAssets.every((a) => selectedAssetIds.has(a.id))
+                          ? t('products.media.deselectAll')
+                          : t('products.media.selectAll')
+                      }
+                    />
+                    <span>
+                      {filteredAssets.every((a) => selectedAssetIds.has(a.id))
+                        ? t('products.media.deselectAll')
+                        : t('products.media.selectAll')}
+                    </span>
+                  </label>
+                </div>
+              )}
             </div>
           </ModalHeader>
 
@@ -2441,6 +2839,43 @@ export function ProductMediaDialog({
             {actionError && (
               <div className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm font-medium text-destructive">
                 {actionError}
+              </div>
+            )}
+
+            {!loading && !loadError && hasActiveRules && (
+              <div
+                data-testid="category-media-rules-banner"
+                className={cn(
+                  'rounded-lg border p-3 text-xs transition-colors',
+                  ruleIssues.length > 0
+                    ? 'border-amber-500/30 bg-amber-500/5 text-amber-950 dark:text-amber-200'
+                    : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-950 dark:text-emerald-200',
+                )}
+              >
+                <div className="flex items-center gap-2 font-medium">
+                  {ruleIssues.length > 0 ? (
+                    <AlertTriangle className="size-4 shrink-0 text-amber-500" />
+                  ) : (
+                    <CheckCircle className="size-4 shrink-0 text-emerald-500" />
+                  )}
+                  <span>{t('products.media.rulesChecklistTitle')}</span>
+                  {ruleIssues.length === 0 ? (
+                    <span className="text-emerald-600 dark:text-emerald-400 font-normal">
+                      — {t('products.media.rulesChecklistPassed')}
+                    </span>
+                  ) : (
+                    <span className="text-amber-600 dark:text-amber-400 font-normal">
+                      — {t('products.media.rulesChecklistWarning')}
+                    </span>
+                  )}
+                </div>
+                {ruleIssues.length > 0 && (
+                  <ul className="mt-2 list-inside list-disc space-y-1 pl-1 text-muted-foreground">
+                    {ruleIssues.map((issue) => (
+                      <li key={issue.key}>{issue.label}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
 
@@ -2512,18 +2947,43 @@ export function ProductMediaDialog({
                   const canMoveRight = isAllTab && index < mediaAssets.length - 1 && !isReadOnly;
                   const canSetCover =
                     isAllTab && !isCover && asset.tags.length === 0 && !isReadOnly;
+                  const isSelected = selectedAssetIds.has(asset.id);
+                  const isDragging = draggedAssetId === asset.id;
+                  const isDropTarget = dragOverAssetId === asset.id;
 
                   return (
                     <div
                       key={asset.id}
                       data-media-card
                       data-media-id={asset.id}
-                      className={`relative flex flex-col rounded-lg border border-border bg-card overflow-hidden shadow-xs transition-all ${
+                      draggable={isAllTab && !isReadOnly && !reordering}
+                      onDragStart={(e) => handleDragStart(e, asset.id)}
+                      onDragOver={(e) => handleDragOver(e, asset.id)}
+                      onDragLeave={handleDragLeave}
+                      onDragEnd={handleDragEnd}
+                      onDrop={(e) => void handleDrop(e, asset.id)}
+                      className={`relative flex flex-col rounded-lg border bg-card overflow-hidden shadow-xs transition-all ${
                         isHighlighted
-                          ? 'ring-2 ring-primary ring-offset-2 animate-pulse'
-                          : 'hover:border-primary/50'
-                      }`}
+                          ? 'ring-2 ring-primary ring-offset-2 animate-pulse border-primary'
+                          : isSelected
+                            ? 'border-primary ring-2 ring-primary/40 bg-primary/5'
+                            : 'border-border hover:border-primary/50'
+                      } ${isDragging ? 'opacity-40 border-dashed border-primary scale-[0.98]' : ''}`}
                     >
+                      {/* Drop insertion indicators */}
+                      {isDropTarget && dropPosition === 'before' && (
+                        <span
+                          className="absolute inset-y-0 -left-1 z-30 w-1.5 bg-primary rounded-full shadow-sm"
+                          aria-hidden
+                        />
+                      )}
+                      {isDropTarget && dropPosition === 'after' && (
+                        <span
+                          className="absolute inset-y-0 -right-1 z-30 w-1.5 bg-primary rounded-full shadow-sm"
+                          aria-hidden
+                        />
+                      )}
+
                       {/* Media Thumbnail Container */}
                       <div className="relative aspect-square w-full bg-muted/40 overflow-hidden flex items-center justify-center group">
                         {asset.kind === 'image' ? (
@@ -2590,8 +3050,29 @@ export function ProductMediaDialog({
                           </div>
                         )}
 
-                        {/* Top Badges */}
-                        <div className="absolute top-2 left-2 flex flex-col gap-1 items-start z-10">
+                        {/* Top Left Selection Checkbox & Drag Handle & Badges */}
+                        <div className="absolute top-2 left-2 flex flex-col gap-1 items-start z-20">
+                          <div className="flex items-center gap-1.5 rounded-md bg-background/90 backdrop-blur-xs p-1 shadow-xs border border-border/60">
+                            {!isReadOnly && (
+                              <Checkbox
+                                checked={isSelected}
+                                onCheckedChange={() => toggleSelectAsset(asset.id)}
+                                aria-label={`Select media asset ${asset.fileKey}`}
+                                className="size-4 cursor-pointer"
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            )}
+                            {isAllTab && !isReadOnly && (
+                              <span
+                                title={t('products.media.dragHandle')}
+                                aria-label={t('products.media.dragHandle')}
+                                className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <GripVertical className="size-3.5" />
+                              </span>
+                            )}
+                          </div>
                           {isCover && (
                             <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
                               <Star className="size-3 fill-current" />
@@ -2824,6 +3305,70 @@ export function ProductMediaDialog({
                 })}
               </div>
             )}
+
+            {selectedAssetIds.size > 0 && !isReadOnly && (
+              <div
+                data-testid="bulk-actions-bar"
+                className="sticky bottom-0 inset-x-0 z-30 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card/95 p-3 shadow-lg backdrop-blur-md"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                    {selectedAssetIds.size}
+                  </span>
+                  <span className="text-sm font-medium">
+                    {t('products.media.selectedCount', { count: selectedAssetIds.size })}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={
+                      bulkClearingTags ||
+                      bulkDeleting ||
+                      !mediaAssets.some((m) => selectedAssetIds.has(m.id) && m.tags.length > 0)
+                    }
+                    onClick={handleBulkClearTags}
+                    className="flex items-center gap-1.5"
+                  >
+                    {bulkClearingTags ? (
+                      <Spinner className="size-3.5" />
+                    ) : (
+                      <Tag className="size-3.5" />
+                    )}
+                    <span>{t('products.media.clearSelectedTags')}</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    disabled={bulkDeleting || bulkClearingTags}
+                    onClick={() => setBulkDeleteModalOpen(true)}
+                    className="flex items-center gap-1.5"
+                  >
+                    {bulkDeleting ? (
+                      <Spinner className="size-3.5" />
+                    ) : (
+                      <Trash2 className="size-3.5" />
+                    )}
+                    <span>{t('products.media.deleteSelected')}</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={bulkDeleting || bulkClearingTags}
+                    onClick={clearSelection}
+                  >
+                    {t('products.media.deselectAll')}
+                  </Button>
+                </div>
+              </div>
+            )}
           </ModalBody>
 
           <ModalFooter className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between border-t border-border pt-3 gap-2">
@@ -2914,6 +3459,14 @@ export function ProductMediaDialog({
         asset={deleteTarget}
         onConfirm={handleConfirmDelete}
         deleting={deleting}
+      />
+
+      <BulkDeleteConfirmModal
+        open={bulkDeleteModalOpen}
+        onOpenChange={setBulkDeleteModalOpen}
+        count={selectedAssetIds.size}
+        onConfirm={handleBulkDelete}
+        deleting={bulkDeleting}
       />
 
       <VideoPreviewModal

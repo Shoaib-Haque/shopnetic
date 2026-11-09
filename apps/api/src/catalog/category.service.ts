@@ -3,12 +3,14 @@ import type { Actor } from '@shopnetic/auth';
 import type {
   Category,
   CategoryListStatus,
+  CategoryMediaRules,
   CreateCategoryRequest,
   MoveCategoryRequest,
   ReorderCategoriesRequest,
   UpdateCategoryRequest,
 } from '@shopnetic/contracts';
-import type { Prisma } from '@shopnetic/db';
+import { DEFAULT_CATEGORY_MEDIA_RULES } from '@shopnetic/contracts';
+import { Prisma } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -28,18 +30,19 @@ interface RawCategory {
   position: number;
   is_active: boolean;
   brand_requirement: Category['brandRequirement'];
+  media_rules?: Category['mediaRules'];
   created_at: Date;
   updated_at: Date;
   deleted_at: Date | null;
 }
 
 const COLUMNS = `id, parent_id, slug, name_i18n, path::text AS path, position, is_active,
-        brand_requirement, created_at, updated_at, deleted_at`;
+        brand_requirement, media_rules, created_at, updated_at, deleted_at`;
 /** Same columns as `COLUMNS`, `c.`-prefixed — for a query that joins `catalog.category c`
  * against something else (the ranked-flat-view CTE below), where bare column names would
  * be ambiguous against the other side of the join. */
 const COLUMNS_C = `c.id, c.parent_id, c.slug, c.name_i18n, c.path::text AS path, c.position,
-        c.is_active, c.brand_requirement, c.created_at, c.updated_at, c.deleted_at`;
+        c.is_active, c.brand_requirement, c.media_rules, c.created_at, c.updated_at, c.deleted_at`;
 
 /** ltree label = the uuid with dashes stripped (32 hex chars — a valid label). */
 const label = (id: string): string => id.replace(/-/g, '');
@@ -259,6 +262,7 @@ export class CategoryService {
             position: input.position ?? 0,
             isActive: input.isActive ?? true,
             brandRequirement: input.brandRequirement ?? 'optional',
+            ...(input.mediaRules ? { mediaRules: input.mediaRules as Prisma.InputJsonValue } : {}),
           },
         });
         const path = parent ? `${parent.path}.${label(row.id)}` : label(row.id);
@@ -334,6 +338,10 @@ export class CategoryService {
       input.brandRequirement !== current.brand_requirement
     ) {
       data.brandRequirement = input.brandRequirement;
+    }
+    if (input.mediaRules !== undefined) {
+      data.mediaRules =
+        input.mediaRules === null ? Prisma.DbNull : (input.mediaRules as Prisma.InputJsonValue);
     }
 
     // No-op check: if nothing changed and no reparent requested, skip DB write, outbox, and audit
@@ -724,6 +732,31 @@ export class CategoryService {
   }
 
   /** Case-insensitive `name.en` uniqueness among live categories (global). */
+  /**
+   * Resolves media rules for a category by traversing up its ancestor chain.
+   * If the category itself has mediaRules configured, merges them over defaults.
+   * Otherwise checks parent categories until root, falling back to DEFAULT_CATEGORY_MEDIA_RULES.
+   */
+  async getResolvedMediaRules(categoryId: string): Promise<CategoryMediaRules> {
+    let currentId: string | null = categoryId;
+    while (currentId) {
+      const cat: { id: string; parentId: string | null; mediaRules: unknown } | null =
+        await this.prisma.category.findUnique({
+          where: { id: currentId },
+          select: { id: true, parentId: true, mediaRules: true },
+        });
+      if (!cat) break;
+      if (cat.mediaRules && typeof cat.mediaRules === 'object') {
+        return {
+          ...DEFAULT_CATEGORY_MEDIA_RULES,
+          ...(cat.mediaRules as Partial<CategoryMediaRules>),
+        };
+      }
+      currentId = cat.parentId;
+    }
+    return DEFAULT_CATEGORY_MEDIA_RULES;
+  }
+
   private async assertNameFree(nameEn: string, exceptIds: string[]): Promise<void> {
     const params: unknown[] = [nameEn];
     const where = ['deleted_at IS NULL', "lower(name_i18n->>'en') = lower($1)"];
@@ -767,6 +800,7 @@ function raw(row: {
   position: number;
   isActive: boolean;
   brandRequirement: string;
+  mediaRules?: unknown;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -780,6 +814,7 @@ function raw(row: {
     position: row.position,
     is_active: row.isActive,
     brand_requirement: row.brandRequirement as RawCategory['brand_requirement'],
+    media_rules: (row.mediaRules as Category['mediaRules']) ?? null,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
     deleted_at: row.deletedAt,
@@ -797,6 +832,7 @@ function toView(r: RawCategory): Category {
     position: r.position,
     isActive: r.is_active,
     brandRequirement: r.brand_requirement,
+    mediaRules: r.media_rules ?? null,
     archivedAt: r.deleted_at ? r.deleted_at.toISOString() : null,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),

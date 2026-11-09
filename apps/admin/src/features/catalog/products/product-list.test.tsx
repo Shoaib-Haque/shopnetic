@@ -37,6 +37,7 @@ vi.mock('./api', () => ({
   getSeller: vi.fn().mockResolvedValue(null),
   listWarehouses: vi.fn().mockResolvedValue([]),
   getVariantBuybox: vi.fn().mockResolvedValue(null),
+  getCategoryMediaRules: vi.fn().mockResolvedValue({}),
 }));
 
 let mockSearchParams = new URLSearchParams();
