@@ -700,6 +700,9 @@ export const mediaVariantsSchema = z.record(
 );
 export type MediaVariants = z.infer<typeof mediaVariantsSchema>;
 
+export const mediaImageTypeSchema = z.enum(['main', 'infographic', 'lifestyle', 'size_chart']);
+export type MediaImageType = z.infer<typeof mediaImageTypeSchema>;
+
 export const mediaAssetSchema = z.object({
   id: z.string(),
   ownerType: mediaOwnerTypeSchema,
@@ -712,6 +715,8 @@ export const mediaAssetSchema = z.object({
   posterCandidates: z.array(z.string()).default([]),
   posterCandidateUrls: z.array(z.string()).default([]),
   variants: mediaVariantsSchema.nullish(),
+  posterVariants: mediaVariantsSchema.nullish(),
+  imageType: mediaImageTypeSchema.nullable().optional(),
   width: z.number().int().nullable(),
   height: z.number().int().nullable(),
   durationS: z.number().int().nullable(),
@@ -861,10 +866,15 @@ export function getResponsiveImageSources(
 
 /**
  * Product cover asset derivation per plan/26 §5:
- * Lowest position untagged asset, or lowest position overall if all assets are tagged.
+ * 1. Asset explicitly marked with imageType === 'main'.
+ * 2. Lowest position untagged image asset.
+ * 3. Lowest position image asset overall.
+ * 4. Lowest position asset overall if no images exist.
  */
 export function deriveProductCoverMedia(assets: ReadonlyArray<MediaAsset>): MediaAsset | null {
   if (assets.length === 0) return null;
+  const mainImage = assets.find((m) => m.imageType === 'main');
+  if (mainImage) return mainImage;
   const untagged = assets.filter((m) => m.tags.length === 0);
   if (untagged.length > 0) return untagged[0] ?? null;
   return assets[0] ?? null;
@@ -909,6 +919,7 @@ const pixelSchema = z.number().int().min(1).max(100_000);
 
 export const MEDIA_VIDEO_MAX_DURATION_SECONDS = 120;
 export const MEDIA_VIDEO_MAX_DIMENSION = 1920;
+export const MEDIA_MAX_COUNT_PER_PRODUCT = 100;
 
 export const createMediaRequestSchema = z.object({
   kind: mediaKindSchema,
@@ -916,6 +927,8 @@ export const createMediaRequestSchema = z.object({
   posterKey: objectKeySchema.nullish(),
   posterCandidates: z.array(z.string()).optional(),
   variants: mediaVariantsSchema.nullish(),
+  posterVariants: mediaVariantsSchema.nullish(),
+  imageType: mediaImageTypeSchema.nullish(),
   width: pixelSchema.nullish(),
   height: pixelSchema.nullish(),
   durationS: z.number().int().min(1).max(MEDIA_VIDEO_MAX_DURATION_SECONDS).nullish(),
@@ -932,6 +945,8 @@ export const updateMediaRequestSchema = z
     posterKey: objectKeySchema.nullable(),
     posterCandidates: z.array(z.string()).optional(),
     variants: mediaVariantsSchema.nullish(),
+    posterVariants: mediaVariantsSchema.nullish(),
+    imageType: mediaImageTypeSchema.nullable().optional(),
     width: pixelSchema.nullable(),
     height: pixelSchema.nullable(),
     durationS: z.number().int().min(1).max(MEDIA_VIDEO_MAX_DURATION_SECONDS).nullable(),

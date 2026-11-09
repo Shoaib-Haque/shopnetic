@@ -88,6 +88,7 @@ export interface MediaValidationJob {
 export interface ImageVariantJob {
   mediaAssetId: string;
   fileKey: string;
+  isPoster?: boolean;
 }
 
 /** Rendered and ready to send — the worker knows nothing about templates or

@@ -121,7 +121,7 @@ export interface ImageVariantPrisma {
     }) => Promise<{ id?: string; fileKey?: string; status?: string; updatedAt?: Date } | null>;
     update: (args: {
       where: { id: string };
-      data: { variants: MediaVariants; updatedAt?: Date };
+      data: { variants?: MediaVariants; posterVariants?: MediaVariants; updatedAt?: Date };
     }) => Promise<unknown>;
   };
 }
@@ -134,7 +134,7 @@ export function processImageVariantJob(
   return async (
     job: Job<ImageVariantJob>,
   ): Promise<{ status: 'generated' | 'skipped' | 'failed' }> => {
-    const { mediaAssetId, fileKey } = job.data;
+    const { mediaAssetId, fileKey, isPoster } = job.data;
     const sourceBuffer = await storage.readBuffer(fileKey);
     if (!sourceBuffer) {
       log.warn({ jobId: job.id, mediaAssetId, fileKey }, 'source buffer could not be loaded');
@@ -160,13 +160,13 @@ export function processImageVariantJob(
     await prisma.mediaAsset.update({
       where: { id: mediaAssetId },
       data: {
-        variants: variantsRecord,
+        ...(isPoster ? { posterVariants: variantsRecord } : { variants: variantsRecord }),
         ...(existing?.updatedAt ? { updatedAt: existing.updatedAt } : {}),
       },
     });
 
     log.info(
-      { jobId: job.id, mediaAssetId, variantCount: variants.length },
+      { jobId: job.id, mediaAssetId, isPoster: Boolean(isPoster), variantCount: variants.length },
       'image variants generated',
     );
     return { status: 'generated' };

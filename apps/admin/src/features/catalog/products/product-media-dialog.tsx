@@ -39,6 +39,7 @@ import {
   getMediaKindFromKey,
   resolveMediaUrl,
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
+  MEDIA_MAX_COUNT_PER_PRODUCT,
   isInternalStorageKey,
   type CreateMediaRequest,
   type MediaAsset,
@@ -160,6 +161,7 @@ const mediaFormSchema = z
       .max(200, 'products.media.form.err.altTooLong')
       .optional()
       .or(z.literal('')),
+    imageType: z.enum(['main', 'infographic', 'lifestyle', 'size_chart', 'none']).optional(),
     durationS: z
       .string()
       .trim()
@@ -253,6 +255,7 @@ function MediaFormModal({
       fileKey: '',
       posterKey: '',
       alt: '',
+      imageType: 'none',
       durationS: '',
       status: 'active',
     },
@@ -507,6 +510,7 @@ function MediaFormModal({
         fileKey: '',
         posterKey: '',
         alt: '',
+        imageType: 'none',
         durationS: '',
         status: 'active',
       });
@@ -521,6 +525,7 @@ function MediaFormModal({
         fileKey: asset.fileKey,
         posterKey: asset.posterKey || '',
         alt: asset.alt?.en ?? '',
+        imageType: asset.imageType ?? 'none',
         durationS: asset.durationS != null ? String(asset.durationS) : '',
         status: asset.status,
       });
@@ -564,6 +569,7 @@ function MediaFormModal({
         fileKey: '',
         posterKey: '',
         alt: '',
+        imageType: 'none',
         durationS: '',
         status: 'active',
       });
@@ -599,6 +605,8 @@ function MediaFormModal({
 
     const cleanFileKey = data.fileKey.trim();
     const cleanPosterKey = data.posterKey?.trim() || '';
+    const imageTypeVal =
+      data.kind === 'image' && data.imageType && data.imageType !== 'none' ? data.imageType : null;
 
     try {
       if (isEdit && asset) {
@@ -609,6 +617,7 @@ function MediaFormModal({
             ? { posterCandidates: posterCandidates.map((c) => c.key) }
             : {}),
           alt: data.alt?.trim() ? { en: data.alt.trim() } : null,
+          imageType: imageTypeVal,
           durationS: data.durationS ? Number(data.durationS) : null,
           status: data.status,
           expectedUpdatedAt: currentUpdatedAt,
@@ -629,6 +638,7 @@ function MediaFormModal({
             ? { posterCandidates: posterCandidates.map((c) => c.key) }
             : {}),
           alt: data.alt?.trim() ? { en: data.alt.trim() } : undefined,
+          imageType: imageTypeVal ?? undefined,
           durationS: data.durationS ? Number(data.durationS) : undefined,
           status: data.status,
         };
@@ -1164,6 +1174,44 @@ function MediaFormModal({
                     maxLength={200}
                   />
                 </Field>
+
+                {/* Image Type (Images only) */}
+                {selectedKind === 'image' && (
+                  <Field label={t('products.media.form.imageType')} htmlFor="media-image-type">
+                    <Controller
+                      control={control}
+                      name="imageType"
+                      render={({ field }) => (
+                        <Select
+                          value={field.value || 'none'}
+                          onValueChange={(val) => field.onChange(val === 'none' ? undefined : val)}
+                          disabled={readOnly}
+                        >
+                          <SelectTrigger id="media-image-type">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">
+                              {t('products.media.form.imageTypeNone')}
+                            </SelectItem>
+                            <SelectItem value="main">
+                              {t('products.media.form.imageTypeMain')}
+                            </SelectItem>
+                            <SelectItem value="infographic">
+                              {t('products.media.form.imageTypeInfographic')}
+                            </SelectItem>
+                            <SelectItem value="lifestyle">
+                              {t('products.media.form.imageTypeLifestyle')}
+                            </SelectItem>
+                            <SelectItem value="size_chart">
+                              {t('products.media.form.imageTypeSizeChart')}
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </Field>
+                )}
 
                 {/* Duration (Videos only) */}
                 {selectedKind === 'video' && (
@@ -2132,7 +2180,10 @@ export function ProductMediaDialog({
         try {
           const freshList = await listProductMedia(pId);
           const fresh = freshList.find((a) => a.id === assetId);
-          if (fresh?.variants && Object.keys(fresh.variants).length > 0) {
+          if (
+            (fresh?.variants && Object.keys(fresh.variants).length > 0) ||
+            (fresh?.posterVariants && Object.keys(fresh.posterVariants).length > 0)
+          ) {
             if (mounted.current) {
               setMediaAssets((prev) => {
                 const idx = prev.findIndex((m) => m.id === assetId);
@@ -2180,8 +2231,11 @@ export function ProductMediaDialog({
     });
 
     if (
-      savedAsset.kind === 'image' &&
-      (!savedAsset.variants || Object.keys(savedAsset.variants).length === 0)
+      (savedAsset.kind === 'image' &&
+        (!savedAsset.variants || Object.keys(savedAsset.variants).length === 0)) ||
+      (savedAsset.kind === 'video' &&
+        savedAsset.posterKey &&
+        (!savedAsset.posterVariants || Object.keys(savedAsset.posterVariants).length === 0))
     ) {
       startVariantPolling(savedAsset.id);
     }
@@ -2205,6 +2259,8 @@ export function ProductMediaDialog({
       setDeleteTarget(null);
     }
   };
+
+  const isAtCap = mediaAssets.length >= MEDIA_MAX_COUNT_PER_PRODUCT;
 
   // ── Tagging Handler ───────────────────────────────────────────────────────────
 
@@ -2282,15 +2338,25 @@ export function ProductMediaDialog({
                 </ModalDescription>
               </div>
               {!isReadOnly && (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => setFormModalState({ open: true, asset: null })}
-                  className="w-full sm:w-auto gap-1.5 shrink-0"
-                >
-                  <Plus className="size-4" />
-                  {t('products.media.addMedia')}
-                </Button>
+                <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end shrink-0">
+                  <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
+                    {t('products.media.assetCount', {
+                      count: mediaAssets.length,
+                      max: MEDIA_MAX_COUNT_PER_PRODUCT,
+                    })}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setFormModalState({ open: true, asset: null })}
+                    disabled={isAtCap}
+                    title={isAtCap ? t('products.media.mediaLimitTooltip') : undefined}
+                    className="gap-1.5 shrink-0"
+                  >
+                    <Plus className="size-4" />
+                    {t('products.media.addMedia')}
+                  </Button>
+                </div>
               )}
             </div>
 
@@ -2367,6 +2433,8 @@ export function ProductMediaDialog({
                     type="button"
                     size="sm"
                     onClick={() => setFormModalState({ open: true, asset: null })}
+                    disabled={isAtCap}
+                    title={isAtCap ? t('products.media.mediaLimitTooltip') : undefined}
                     className="mt-4 gap-1.5"
                   >
                     <Plus className="size-4" />
@@ -2428,18 +2496,17 @@ export function ProductMediaDialog({
                             onClick={() => setPreviewVideoAsset(asset)}
                           >
                             {asset.posterKey ? (
-                              <img
+                              <ResponsiveImage
+                                fileKey={asset.posterKey}
                                 src={
                                   asset.posterUrl ||
                                   resolveMediaUrl(asset.posterKey, STORAGE_PUBLIC_BASE_URL)
                                 }
+                                variants={asset.posterVariants}
+                                publicBaseUrl={STORAGE_PUBLIC_BASE_URL}
+                                sizes="160px"
                                 alt={asset.alt?.en ?? 'Video poster thumbnail'}
                                 className="size-full object-cover opacity-80 transition-opacity group-hover/video:opacity-90"
-                                loading="lazy"
-                                decoding="async"
-                                onError={(e) => {
-                                  e.currentTarget.src = DUMMY_MEDIA_PLACEHOLDER;
-                                }}
                               />
                             ) : null}
                             <div className="absolute inset-0 flex items-center justify-center">
@@ -2470,6 +2537,21 @@ export function ProductMediaDialog({
                             <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
                               <Star className="size-3 fill-current" />
                               {t('products.media.productCover')}
+                            </span>
+                          )}
+                          {asset.imageType === 'infographic' && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
+                              {t('products.media.badgeInfographic')}
+                            </span>
+                          )}
+                          {asset.imageType === 'lifestyle' && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-purple-600 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
+                              {t('products.media.badgeLifestyle')}
+                            </span>
+                          )}
+                          {asset.imageType === 'size_chart' && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-indigo-600 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
+                              {t('products.media.badgeSizeChart')}
                             </span>
                           )}
                           {!isCover && isVariantLead && (

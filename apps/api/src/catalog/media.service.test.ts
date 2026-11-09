@@ -43,8 +43,10 @@ describe('MediaService', () => {
         }),
       },
       mediaAsset: {
+        count: vi.fn().mockResolvedValue(0),
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue(createdRow),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
       catalogOutbox: {
         create: vi.fn().mockResolvedValue({}),
@@ -120,8 +122,10 @@ describe('MediaService', () => {
         }),
       },
       mediaAsset: {
+        count: vi.fn().mockResolvedValue(0),
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue(createdRow),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
       catalogOutbox: {
         create: vi.fn().mockResolvedValue({}),
@@ -161,5 +165,111 @@ describe('MediaService', () => {
     );
 
     expect(validationQueueMock.enqueueValidation).not.toHaveBeenCalled();
+  });
+
+  it('rejects with MEDIA_LIMIT_EXCEEDED when asset count reaches or exceeds 100', async () => {
+    const prismaMock = {
+      product: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: '11111111-1111-1111-1111-111111111111',
+          status: 'active',
+          deletedAt: null,
+        }),
+      },
+      mediaAsset: {
+        count: vi.fn().mockResolvedValue(100),
+      },
+    } as object as PrismaService;
+
+    const service = new MediaService(prismaMock, {} as AuditService, {} as ApiEnv);
+
+    await expect(
+      service.create(
+        'product',
+        '11111111-1111-1111-1111-111111111111',
+        {
+          kind: 'image',
+          fileKey: 'product/11111111-1111-1111-1111-111111111111/123-photo.jpg',
+        },
+        actor,
+        meta,
+      ),
+    ).rejects.toMatchObject({
+      code: 'MEDIA_LIMIT_EXCEEDED',
+      status: 422,
+    });
+  });
+
+  it('clears imageType = null from existing main assets when setting imageType: "main"', async () => {
+    const createdRow = {
+      id: 'asset_main_1',
+      ownerType: 'product',
+      ownerId: '11111111-1111-1111-1111-111111111111',
+      kind: 'image',
+      fileKey: 'product/11111111-1111-1111-1111-111111111111/main.jpg',
+      imageType: 'main',
+      posterKey: null,
+      width: null,
+      height: null,
+      durationS: null,
+      blurhash: null,
+      altI18n: null,
+      position: 0,
+      status: 'active',
+      tags: [],
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+
+    const updateManyMock = vi.fn().mockResolvedValue({ count: 1 });
+    const prismaMock = {
+      product: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: '11111111-1111-1111-1111-111111111111',
+          status: 'active',
+          deletedAt: null,
+        }),
+      },
+      mediaAsset: {
+        count: vi.fn().mockResolvedValue(5),
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue(createdRow),
+        updateMany: updateManyMock,
+      },
+      catalogOutbox: {
+        create: vi.fn().mockResolvedValue({}),
+      },
+      $transaction: vi.fn().mockImplementation(async (cb) => cb(prismaMock)),
+    } as object as PrismaService;
+
+    const auditMock = {
+      record: vi.fn().mockResolvedValue(undefined),
+    } as object as AuditService;
+
+    const service = new MediaService(prismaMock, auditMock, {
+      STORAGE_PROVIDER: 'local',
+    } as ApiEnv);
+
+    const res = await service.create(
+      'product',
+      '11111111-1111-1111-1111-111111111111',
+      {
+        kind: 'image',
+        fileKey: 'product/11111111-1111-1111-1111-111111111111/main.jpg',
+        imageType: 'main',
+      },
+      actor,
+      meta,
+    );
+
+    expect(res.imageType).toBe('main');
+    expect(updateManyMock).toHaveBeenCalledWith({
+      where: {
+        ownerType: 'product',
+        ownerId: '11111111-1111-1111-1111-111111111111',
+        imageType: 'main',
+      },
+      data: { imageType: null },
+    });
   });
 });

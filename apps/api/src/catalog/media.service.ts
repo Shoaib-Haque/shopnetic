@@ -9,8 +9,10 @@ import {
   isInternalStorageKey,
   getMediaKindFromKey,
   detectMediaFileType,
+  MEDIA_MAX_COUNT_PER_PRODUCT,
   type CreateMediaRequest,
   type MediaAsset,
+  type MediaImageType,
   type MediaOwnerType,
   type MediaVariants,
   type UpdateMediaRequest,
@@ -89,6 +91,15 @@ export class MediaService {
     const valid = parseRes.data;
     await this.assertOwner(ownerType, ownerId);
 
+    const currentCount = await this.prisma.mediaAsset.count({
+      where: { ownerType, ownerId },
+    });
+    if (currentCount >= MEDIA_MAX_COUNT_PER_PRODUCT) {
+      throw new AppError('MEDIA_LIMIT_EXCEEDED', 422, {
+        detail: `media asset limit of ${MEDIA_MAX_COUNT_PER_PRODUCT} reached for this ${ownerType}`,
+      });
+    }
+
     if (isInternalStorageKey(valid.fileKey)) {
       const inferredKind = getMediaKindFromKey(valid.fileKey);
       if (inferredKind && inferredKind !== valid.kind) {
@@ -128,6 +139,13 @@ export class MediaService {
 
     try {
       created = await this.prisma.$transaction(async (tx) => {
+        if (valid.imageType === 'main') {
+          await tx.mediaAsset.updateMany({
+            where: { ownerType, ownerId, imageType: 'main' },
+            data: { imageType: null },
+          });
+        }
+
         let position = valid.position;
         if (position === undefined) {
           const last = await tx.mediaAsset.findFirst({
@@ -148,6 +166,8 @@ export class MediaService {
             ...(valid.posterKey != null ? { posterKey: valid.posterKey } : {}),
             ...(posterCandidatesToSave ? { posterCandidates: posterCandidatesToSave } : {}),
             ...(valid.variants != null ? { variants: valid.variants } : {}),
+            ...(valid.posterVariants != null ? { posterVariants: valid.posterVariants } : {}),
+            ...(valid.imageType != null ? { imageType: valid.imageType } : {}),
             ...(valid.width != null ? { width: valid.width } : {}),
             ...(valid.height != null ? { height: valid.height } : {}),
             ...(valid.durationS != null ? { durationS: valid.durationS } : {}),
@@ -190,6 +210,14 @@ export class MediaService {
       await this.variantQueue?.enqueueImageVariants({
         mediaAssetId: created.id,
         fileKey: created.fileKey,
+      });
+    }
+
+    if (created.kind === 'video' && created.posterKey && isInternalStorageKey(created.posterKey)) {
+      await this.variantQueue?.enqueueImageVariants({
+        mediaAssetId: created.id,
+        fileKey: created.posterKey,
+        isPoster: true,
       });
     }
 
@@ -261,6 +289,15 @@ export class MediaService {
       data.variants =
         valid.variants === null ? Prisma.DbNull : (valid.variants as Prisma.InputJsonValue);
     }
+    if (valid.posterVariants !== undefined) {
+      data.posterVariants =
+        valid.posterVariants === null
+          ? Prisma.DbNull
+          : (valid.posterVariants as Prisma.InputJsonValue);
+    }
+    if (valid.imageType !== undefined) {
+      data.imageType = valid.imageType;
+    }
     if (valid.width !== undefined) data.width = valid.width;
     if (valid.height !== undefined) data.height = valid.height;
     if (valid.durationS !== undefined) data.durationS = valid.durationS;
@@ -283,6 +320,10 @@ export class MediaService {
       current.posterKey
     ) {
       keysToDelete.push(current.posterKey);
+      keysToDelete.push(...extractVariantKeys(current.posterVariants));
+      if (valid.posterVariants === undefined) {
+        data.posterVariants = Prisma.DbNull;
+      }
     }
 
     const effectivePosterKey = valid.posterKey !== undefined ? valid.posterKey : current.posterKey;
@@ -314,6 +355,17 @@ export class MediaService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
+        if (valid.imageType === 'main') {
+          await tx.mediaAsset.updateMany({
+            where: {
+              ownerType: current.ownerType,
+              ownerId: current.ownerId,
+              imageType: 'main',
+              id: { not: id },
+            },
+            data: { imageType: null },
+          });
+        }
         await tx.mediaAsset.update({ where: { id }, data });
         await writeCatalogOutbox(tx, 'media_asset', 'media.updated', id, {
           id,
@@ -345,6 +397,19 @@ export class MediaService {
       });
     }
 
+    if (
+      effectivePosterKey &&
+      effectivePosterKey !== current.posterKey &&
+      current.kind === 'video' &&
+      isInternalStorageKey(effectivePosterKey)
+    ) {
+      await this.variantQueue?.enqueueImageVariants({
+        mediaAssetId: id,
+        fileKey: effectivePosterKey,
+        isPoster: true,
+      });
+    }
+
     const view = await this.get(id);
     await this.record(actor, 'catalog.media_updated', id, meta, {
       before: this.toView(current),
@@ -366,6 +431,7 @@ export class MediaService {
         current.posterKey ? this.storage.deleteFile(current.posterKey) : Promise.resolve(),
         ...(current.posterCandidates ?? []).map((cand) => this.storage!.deleteFile(cand)),
         ...extractVariantKeys(current.variants).map((k) => this.storage!.deleteFile(k)),
+        ...extractVariantKeys(current.posterVariants).map((k) => this.storage!.deleteFile(k)),
       ]);
     }
     await this.record(actor, 'catalog.media_deleted', id, meta, {
@@ -598,6 +664,10 @@ export class MediaService {
       variants: row.variants
         ? resolveMediaVariantsUrls(row.variants as MediaVariants, baseUrl)
         : null,
+      posterVariants: row.posterVariants
+        ? resolveMediaVariantsUrls(row.posterVariants as MediaVariants, baseUrl)
+        : null,
+      imageType: (row.imageType as MediaImageType | null) ?? null,
       width: row.width,
       height: row.height,
       durationS: row.durationS,

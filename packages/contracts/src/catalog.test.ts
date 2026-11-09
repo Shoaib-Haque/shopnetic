@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
   MEDIA_VIDEO_MAX_DIMENSION,
+  MEDIA_MAX_COUNT_PER_PRODUCT,
+  mediaImageTypeSchema,
+  deriveProductCoverMedia,
   createMediaRequestSchema,
   updateMediaRequestSchema,
   generatePosterCandidatesRequestSchema,
@@ -14,6 +17,7 @@ import {
   resolveMediaVariantsUrls,
   extractVariantKeys,
   isInternalStorageKey,
+  type MediaAsset,
   type MediaVariants,
 } from './catalog.js';
 
@@ -21,6 +25,74 @@ describe('catalog media contracts', () => {
   it('exports MEDIA_VIDEO_MAX_DURATION_SECONDS as 120 and MEDIA_VIDEO_MAX_DIMENSION as 1920', () => {
     expect(MEDIA_VIDEO_MAX_DURATION_SECONDS).toBe(120);
     expect(MEDIA_VIDEO_MAX_DIMENSION).toBe(1920);
+  });
+
+  describe('deriveProductCoverMedia', () => {
+    const baseAsset: MediaAsset = {
+      id: 'a1',
+      ownerType: 'product',
+      ownerId: '11111111-1111-1111-1111-111111111111',
+      kind: 'image',
+      fileKey: 'product/11111111-1111-1111-1111-111111111111/img1.jpg',
+      position: 0,
+      tags: [],
+      posterKey: null,
+      posterCandidates: [],
+      posterCandidateUrls: [],
+      width: 800,
+      height: 600,
+      durationS: null,
+      blurhash: null,
+      alt: null,
+      status: 'active',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    it('returns null if assets array is empty', () => {
+      expect(deriveProductCoverMedia([])).toBeNull();
+    });
+
+    it('prioritizes asset with imageType === "main" over position 0 or untagged assets', () => {
+      const asset0: MediaAsset = { ...baseAsset, id: 'a0', position: 0, tags: [] };
+      const asset1: MediaAsset = {
+        ...baseAsset,
+        id: 'a1',
+        position: 1,
+        imageType: 'main',
+        tags: [
+          { optionTypeId: 'opt1', optionTypeCode: 'color', optionValueId: 'val1', code: 'red' },
+        ],
+      };
+      expect(deriveProductCoverMedia([asset0, asset1])?.id).toBe('a1');
+    });
+
+    it('falls back to lowest position untagged asset if no asset has imageType === "main"', () => {
+      const taggedAsset: MediaAsset = {
+        ...baseAsset,
+        id: 'a0',
+        position: 0,
+        tags: [
+          { optionTypeId: 'opt1', optionTypeCode: 'color', optionValueId: 'val1', code: 'red' },
+        ],
+      };
+      const untaggedAsset: MediaAsset = { ...baseAsset, id: 'a1', position: 1, tags: [] };
+      expect(deriveProductCoverMedia([taggedAsset, untaggedAsset])?.id).toBe('a1');
+    });
+  });
+
+  describe('mediaImageTypeSchema', () => {
+    it('validates supported image types', () => {
+      expect(mediaImageTypeSchema.safeParse('main').success).toBe(true);
+      expect(mediaImageTypeSchema.safeParse('infographic').success).toBe(true);
+      expect(mediaImageTypeSchema.safeParse('lifestyle').success).toBe(true);
+      expect(mediaImageTypeSchema.safeParse('size_chart').success).toBe(true);
+      expect(mediaImageTypeSchema.safeParse('other').success).toBe(false);
+    });
+  });
+
+  it('exports MEDIA_MAX_COUNT_PER_PRODUCT as 100', () => {
+    expect(MEDIA_MAX_COUNT_PER_PRODUCT).toBe(100);
   });
 
   describe('createMediaRequestSchema durationS validation', () => {

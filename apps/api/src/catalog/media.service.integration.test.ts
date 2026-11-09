@@ -842,4 +842,83 @@ describe.skipIf(!hasDb)('MediaService (integration)', () => {
 
     await prisma.mediaAsset.deleteMany({ where: { id: committedAsset.id } });
   });
+
+  it('atomically swaps imageType: "main" across product media assets', async () => {
+    const asset1 = await media.create(
+      'product',
+      productId,
+      {
+        kind: 'image',
+        fileKey: `product/${productId}/main-1.jpg`,
+        imageType: 'main',
+      },
+      actor,
+      {},
+    );
+    expect(asset1.imageType).toBe('main');
+
+    const asset2 = await media.create(
+      'product',
+      productId,
+      {
+        kind: 'image',
+        fileKey: `product/${productId}/main-2.jpg`,
+        imageType: 'main',
+      },
+      actor,
+      {},
+    );
+    expect(asset2.imageType).toBe('main');
+
+    // asset1 should now have imageType cleared
+    const asset1Reloaded = await media.get(asset1.id);
+    expect(asset1Reloaded.imageType).toBeNull();
+
+    // Now update asset1 back to 'main'
+    await media.update(asset1.id, { imageType: 'main' }, actor, {});
+    const asset1Updated = await media.get(asset1.id);
+    const asset2Reloaded = await media.get(asset2.id);
+
+    expect(asset1Updated.imageType).toBe('main');
+    expect(asset2Reloaded.imageType).toBeNull();
+
+    // Cleanup
+    await prisma.mediaAsset.deleteMany({ where: { id: { in: [asset1.id, asset2.id] } } });
+  });
+
+  it('saves and clears posterVariants on video assets', async () => {
+    const videoAsset = await media.create(
+      'product',
+      productId,
+      {
+        kind: 'video',
+        fileKey: `product/${productId}/promo.mp4`,
+        posterKey: `product/${productId}/promo-poster.jpg`,
+        durationS: 30,
+      },
+      actor,
+      {},
+    );
+
+    const variantsMap = {
+      '400': {
+        jpeg: {
+          key: `product/${productId}/promo-poster-400w.jpg`,
+          width: 400,
+          height: 300,
+          format: 'jpeg' as const,
+        },
+      },
+    };
+
+    const updated = await media.update(videoAsset.id, { posterVariants: variantsMap }, actor, {});
+
+    expect(updated.posterVariants).toBeDefined();
+    expect(updated.posterVariants?.['400']?.['jpeg']?.key).toBe(
+      `product/${productId}/promo-poster-400w.jpg`,
+    );
+
+    // Cleanup
+    await prisma.mediaAsset.deleteMany({ where: { id: videoAsset.id } });
+  });
 });

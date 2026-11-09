@@ -152,4 +152,47 @@ describe('processImageVariantJob', () => {
     expect(updatedPayload).toHaveProperty('variants');
     expect(updatedPayload).not.toHaveProperty('updatedAt');
   });
+
+  it('updates mediaAsset.posterVariants when isPoster is true', async () => {
+    const testImage = await sharp({
+      create: {
+        width: 600,
+        height: 400,
+        channels: 3,
+        background: { r: 100, g: 100, b: 100 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const storage: ImageVariantStorageDriver = {
+      readBuffer: vi.fn().mockResolvedValue(testImage),
+      saveFile: vi.fn().mockResolvedValue(true),
+    };
+
+    let updatedPayload: Record<string, unknown> | null = null;
+    const prisma = {
+      mediaAsset: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        update: vi.fn().mockImplementation(({ data }) => {
+          updatedPayload = data;
+          return Promise.resolve({});
+        }),
+      },
+    };
+
+    const processor = processImageVariantJob(storage, prisma);
+    const result = await processor(
+      fakeJob({
+        mediaAssetId: 'asset_video_1',
+        fileKey: 'product/p1/poster.jpg',
+        isPoster: true,
+      }),
+    );
+
+    expect(result).toEqual({ status: 'generated' });
+    expect(updatedPayload).toBeDefined();
+    expect(updatedPayload).toHaveProperty('posterVariants');
+    expect(updatedPayload).not.toHaveProperty('variants');
+  });
 });

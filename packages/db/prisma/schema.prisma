@@ -756,6 +756,8 @@ model MediaAsset {
   posterKey        String?          @map("poster_key")
   posterCandidates String[]         @default([]) @map("poster_candidates")
   variants         Json?            @map("variants")
+  posterVariants   Json?            @map("poster_variants")
+  imageType        MediaImageType?  @map("image_type")
   width            Int?
   height    Int?
   durationS Int?             @map("duration_s")
@@ -768,6 +770,7 @@ model MediaAsset {
   updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([ownerType, ownerId])
+  @@index([ownerType, ownerId, imageType])
   @@index([status])
   @@map("media_asset")
   @@schema("catalog")
@@ -783,6 +786,15 @@ enum MediaOwnerType {
 enum MediaKind {
   image
   video
+
+  @@schema("catalog")
+}
+
+enum MediaImageType {
+  main
+  infographic
+  lifestyle
+  size_chart
 
   @@schema("catalog")
 }

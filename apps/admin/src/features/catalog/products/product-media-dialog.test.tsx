@@ -2616,6 +2616,63 @@ describe('ProductMediaDialog', () => {
         vi.useRealTimers();
       }
     });
+
+    it('displays media asset counter and disables Add Media button when 100 item cap is reached', async () => {
+      // Generate 100 dummy media assets
+      const maxAssets: MediaAsset[] = Array.from({ length: 100 }, (_, i) => ({
+        ...sampleAssets[0]!,
+        id: `med_cap_${i}`,
+        position: i,
+      }));
+      mockedListProductMedia.mockResolvedValueOnce(maxAssets);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByText('Product Media Gallery');
+
+      expect(screen.getByText('100 / 100 media assets')).toBeInTheDocument();
+
+      const addBtn = screen.getByRole('button', { name: 'Add Media' });
+      expect(addBtn).toBeDisabled();
+      expect(addBtn).toHaveAttribute(
+        'title',
+        'Maximum limit of 100 media assets reached for this product.',
+      );
+    });
+
+    it('renders image type badges and supports selecting imageType in form modal', async () => {
+      const typedAssets: MediaAsset[] = [
+        {
+          ...sampleAssets[0]!,
+          id: 'med_info_1',
+          imageType: 'infographic',
+        },
+        {
+          ...sampleAssets[0]!,
+          id: 'med_life_1',
+          imageType: 'lifestyle',
+        },
+        {
+          ...sampleAssets[0]!,
+          id: 'med_size_1',
+          imageType: 'size_chart',
+        },
+      ];
+      mockedListProductMedia.mockResolvedValueOnce(typedAssets);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByText('Product Media Gallery');
+
+      expect(screen.getByText('Infographic')).toBeInTheDocument();
+      expect(screen.getByText('Lifestyle')).toBeInTheDocument();
+      expect(screen.getByText('Size Chart')).toBeInTheDocument();
+
+      // Open Edit modal on first asset
+      const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+      fireEvent.click(editBtns[0]!);
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      expect(screen.getByLabelText(/Image Type/i)).toBeInTheDocument();
+    });
   });
 });
 
