@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ import {
   type AbortUploadRequest,
   type CreateMediaRequest,
   type MediaAsset,
+  type MediaStatus,
   type PutMediaTagRequest,
   type ReorderMediaRequest,
   type UpdateMediaRequest,
@@ -53,8 +55,9 @@ export class MediaController {
   async listForProduct(
     @Req() req: Request,
     @Param('productId') productId: string,
+    @Query('status') status?: MediaStatus,
   ): Promise<Envelope<MediaAsset[]>> {
-    const items = await this.media.listForOwner('product', productId);
+    const items = await this.media.listForOwner('product', productId, status);
     const base = ok(req, items);
     return { data: base.data, meta: { ...base.meta, count: items.length } };
   }

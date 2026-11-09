@@ -3254,4 +3254,19 @@ describe('Drag-and-Drop Reordering and Bulk Actions Flow', () => {
       /All category media requirements satisfied for product activation/i,
     );
   });
+
+  it('renders "Moderation pending" badge for assets with status: "pending"', async () => {
+    const pendingAsset: MediaAsset = {
+      ...sampleAssets[0]!,
+      id: 'media_pending_1',
+      kind: 'video',
+      status: 'pending',
+    };
+    mockedListProductMedia.mockResolvedValueOnce([pendingAsset]);
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+    await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+    expect(await screen.findByText('Moderation pending')).toBeInTheDocument();
+  });
 });

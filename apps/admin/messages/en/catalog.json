@@ -787,6 +787,8 @@
         "badgeInfographic": "Infographic",
         "badgeLifestyle": "Lifestyle",
         "badgeSizeChart": "Size Chart",
+        "badgePending": "Moderation pending",
+        "badgeRejected": "Rejected",
         "moveLeft": "Move Left",
         "moveRight": "Move Right",
         "edit": "Edit Media",

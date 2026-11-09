@@ -947,7 +947,7 @@ const pixelSchema = z.number().int().min(1).max(100_000);
 export const MEDIA_VIDEO_MAX_DURATION_SECONDS = 120;
 export const MEDIA_VIDEO_MAX_DIMENSION = 1920;
 export const MEDIA_MAX_COUNT_PER_PRODUCT = 100;
-export const MEDIA_REKOGNITION_MIN_CONFIDENCE = 80;
+export const MEDIA_REKOGNITION_MIN_CONFIDENCE = 70;
 
 export const createMediaRequestSchema = z.object({
   kind: mediaKindSchema,

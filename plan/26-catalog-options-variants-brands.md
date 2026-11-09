@@ -561,9 +561,11 @@ The following specifications from `plan/gemini/comprehensive_architectural_bluep
      - *Tier 2 (Async Review / Low-Friction)*: Adding secondary gallery photos, expanding bullet points, updating non-critical care instructions.
      - *Tier 3 (Hard Block / Immediate Review)*: Title changes, category re-assignment, brand changes, price spikes (>30%), compliance or warranty disclosures.
 
-7. **[FLAGGED - Missing Implementation] Automated Media Processing Pipelines & Transcoding (Blueprint Entity 12)**:
-   - *Current State*: Media URLs are saved directly upon upload; video preview relies on standard raw MP4 files.
+7. **[UPDATED 2026-11-09 — largely built or spec'd, not fully closed] Automated Media Processing Pipelines & Transcoding (Blueprint Entity 12)**:
+   - *Current State*: Automatic thumbnail generation and modern-format transcoding are **built and verified**: 18 responsive variants per image (6 widths × AVIF/WebP/JPEG) plus the same treatment for video poster frames, async BullMQ worker, EXIF/GPS stripping with auto-orientation on upload (+ backfill script for pre-existing assets), AWS Rekognition image content moderation (sync, hard-block). **Decided, spec'd, not yet implemented** (see `tmp/agy.txt` for the full technical specs): video content moderation via Rekognition's async `StartContentModeration` (videos held `pending` until cleared), HLS + DASH adaptive-bitrate transcoding (4-rendition ladder: 240p/480p/720p/1080p, capped at source resolution), and blurhash placeholder generation (images + video posters, new + backfilled).
+   - *Still genuinely open, never addressed*: automated brand watermarking — no decision round has touched this; still a real gap in this item's original scope.
    - *Blueprint Specification*: Asynchronous BullMQ worker pipeline performing automatic thumbnail generation, format transcoding to modern web formats (WebP, AVIF), automated brand watermarking, and HLS/DASH adaptive bitrate transcoding for smooth video playback under constrained mobile networks.
+   - *Note*: update this entry again (and clear the "decided, spec'd" items into "Current State" or remove them entirely) once the video-moderation/transcoding/blurhash work above is actually implemented and verified — don't let it go stale the way this entry itself just did.
 
 8. **[FLAGGED - Missing Implementation] 360-Degree Spins & Interactive 3D Model Assets (Blueprint Entity 1.4, 18)**:
    - *Current State*: Media asset types are limited to `photo` and `video`.
@@ -623,6 +625,21 @@ The following specifications from `plan/gemini/comprehensive_architectural_bluep
       Invariant).
     - *Scope note*: genuinely new — not a restatement of anything already flagged in this file or in
       `12-cart-checkout-orders.md`.
+
+14. **[FLAGGED - Missing Implementation, 2026-11-09] Storefront PDP Media Consumption & Display**:
+    - *Current State*: `apps/storefront/src/components/product-media.tsx` is a 42-line single-image
+      `ResponsiveImage` wrapper only — no multi-asset gallery/carousel, no video playback at all, no
+      HLS/DASH player (so item 7's transcoding output, once built, has nothing to render it on
+      storefront), no zoom/magnifier (admin has one via `ImageMagnifier`, storefront doesn't).
+    - *Blueprint Specification*: full buyer-facing PDP media gallery — multi-image/video carousel that
+      reacts to variant selection (swapping to the media tagged for a selected option value), video
+      playback with adaptive HLS/DASH streaming, zoom/magnifier parity with the admin experience, and
+      product image data included in the PDP's JSON-LD structured data (`10-seo-strategy.md` already
+      specs `Product` JSON-LD for the PDP but doesn't detail the image-gallery UI itself).
+    - *Scope note*: deliberately deferred, not yet scoped in detail — needs to be designed as part of
+      the Storefront Browsing Experience / PDP build (`AGENTS.md` roadmap, Phase 1, "What Still Left"),
+      not standalone, since it depends on variant-selection state and SSR/ISR data-fetching patterns
+      that don't exist on the PDP yet either.
 
 > **Readiness-matrix path corrections** (same source document as items 12–13, section 13 "Comprehensive
 > Implementation & Readiness Matrix"): the matrix cites `plan/12-reviews-ratings.md` for Reviews &
@@ -783,6 +800,7 @@ Group 6: Network, Loading & Resiliency Tests (CDP Interception & .env Latency)
 | **4.38** | HTML5 Drag-and-Drop Visual Reordering | `ProductMediaDialog` gallery DnD | Drag any media card by its handle or body; hover over neighboring cards; drop to reorder. | Visual insertion bars (`before` / `after`) indicate exact drop targets; cards remain draggable on the `All` tab and disabled during filtered views or read-only mode; on drop, cards reorder optimistically and persist via `PUT /products/:id/media/reorder`, updating positions in-place and rolling back on error. | `tmp/catalog/products/media/38-drag-and-drop-reorder.png` |
 | **4.39** | Multi-Select Selection & Sticky Bulk Action Bar | Multi-selection & bulk mutations | Toggle card checkboxes or click **"Select All"**; view sticky bottom action bar; execute bulk actions ("Clear Tags", "Delete Selected"). | Cards display top-left checkboxes with visual selection rings; toolbar provides "Select All" / "Deselect All" with indeterminate state; selecting 1+ assets reveals sticky bottom action bar with count; "Clear Tags" invokes `deleteMediaTag` for each tag across all selected assets with partial failure tolerance (`Promise.allSettled`); "Delete Selected" prompts via `BulkDeleteConfirmModal` and executes `deleteMedia` across selected assets with partial failure preservation and localized delete error messaging. | `tmp/catalog/products/media/39-multi-select-bulk-actions.png` |
 | **4.40** | Per-Category Media Rules & Pre-Activation Enforcement | `CategoryFormModal` & `ProductMediaDialog` & `ProductService` | Configure category media rules (minImages, maxImages, allowVideo, requireSizeChart); open `ProductMediaDialog` on product; add/remove/tag media; attempt activating product before vs after meeting requirements. | `CategoryFormModal` configures `mediaRules` JSON with ancestor taxonomy inheritance; `ProductMediaDialog` renders live guidance checklist banner (`category-media-rules-banner`) displaying warning items when constraints are unmet and switching to green pass badge when satisfied; direct product creation allows draft or active creation without pre-existing media; activating or publishing a product (`status: 'active'`) strictly enforces category rules via `assertCategoryMediaRules`, rejecting unmet states with 422 `MEDIA_RULES_VIOLATED` and succeeding once all requirements are satisfied. | `tmp/catalog/products/media/40-category-media-rules.png` |
+| **4.41** | Video Content Moderation & Pending Hold Pipeline | `video-moderation` queue, `VideoModerationProcessor`, `ProductMediaDialog` | Upload a video in single or bulk modal; observe initial pending status and moderation badge; verify background approval vs rejection. | Newly uploaded video is held in `status: 'pending'` and excluded from public/storefront catalog queries; Admin gallery displays `"Moderation pending"` warning badge (`badgePending`); enqueues `video-moderation` BullMQ job; on S3 uses AWS Rekognition `StartContentModeration` and delayed polling `GetContentModeration` with lowered 70% confidence threshold; on local dev / mock mode auto-approves unless filename matches `fail_moderation`/`prohibited`; clean videos promote to `status: 'active'` and trigger live variant polling update; prohibited videos reject with `status: 'rejected'` and purge storage files; AWS API failures and 2-minute timeouts fail open to `active`. | `tmp/catalog/products/media/41-video-content-moderation.png` |
 
 ---
 
@@ -1202,6 +1220,17 @@ Group 6: Network, Loading & Resiliency Tests
   - **Consolidated `isInternalStorageKey` in `@shopnetic/contracts`**: Consolidated duplicated and loose internal key validation across `apps/api` and `apps/workers` into a single canonical `isInternalStorageKey` utility and `INTERNAL_STORAGE_KEY_REGEX` in `@shopnetic/contracts`, strictly aligned with the PostgreSQL partial unique index regex (`^[a-z]+/[0-9a-f]{8}-...`); added unit test coverage in `@shopnetic/contracts`.
   - **Automated Conflict & Concurrency Testing**: Added integration tests in `media.service.integration.test.ts` verifying that duplicate internal storage keys trigger `MEDIA_FILE_KEY_CONFLICT` (409) with global error messaging (`a media asset with this file key already exists`) across both identical and distinct owners, while external URLs remain unconstrained and shareable.
   - **Image Variant Processing Resiliency**: Added 15-second test execution budget for sharp multi-format (AVIF/WebP/JPEG) variant generation tests in `apps/workers` and `apps/api`, eliminating concurrency flakiness under heavy Turborepo pipeline loads.
+
+- 2026-11-09 — Implemented Video & Image Content Moderation Pipeline (Phase 5, Scenario 4.41):
+  - **AWS Rekognition Confidence Threshold**: Lowered `MEDIA_REKOGNITION_MIN_CONFIDENCE` in `@shopnetic/contracts`, `apps/api/src/storage/rekognition-moderation.ts`, and `apps/workers/src/media/rekognition-moderation.ts` from 80% to 70% for more aggressive automated content blocking.
+  - **Video Moderation Pending Hold & Storefront Filtering**: On video creation (single-file or bulk upload), initial status is set to `status: 'pending'`; added optional `status` filter parameter to `MediaService.listForOwner(ownerType, ownerId, status)` and `GET /admin/v1/products/:id/media?status=active`, ensuring storefront / public PDP queries strictly exclude `pending` and `rejected` media assets.
+  - **Admin Moderation Pending Badge & Auto-Polling**: In `ProductMediaDialog`, rendered `"Moderation pending"` warning badge (`badgePending`) on `pending` media cards; wired `startVariantPolling` and `handleMediaSaved` to poll and automatically update card status when the background moderation job completes.
+  - **Async Video Moderation Queue & Worker (`video-moderation`)**: Added `QueueName.VIDEO_MODERATION = 'video-moderation'` and `VideoModerationJob` contract in `@shopnetic/events`; created `VideoModerationQueueService` in `apps/api/src/queue/`; implemented `processVideoModerationJob` in `apps/workers/src/media/video-moderation-processor.ts` and registered worker on BullMQ with concurrency 5; uses AWS Rekognition `StartContentModeration` and delayed polling `GetContentModeration` on S3; supports dev mock mode on local storage (auto-approves clean videos, rejects and unlinks files containing `fail_moderation` or `prohibited` in filename); fails open to `status: 'active'` on AWS errors or 2-minute timeouts.
+  - **AWS IAM Policy Requirements**: Documented required AWS IAM permissions for production deployment:
+    - `rekognition:DetectModerationLabels` (synchronous image moderation)
+    - `rekognition:StartContentModeration` (asynchronous video moderation initiation)
+    - `rekognition:GetContentModeration` (asynchronous video moderation polling)
+    - `s3:GetObject` on the configured `STORAGE_BUCKET` for the IAM role/credentials.
 
 - 2026-11-09 — Implemented Drag-and-Drop Reordering, Multi-Select Bulk Actions & Per-Category Media Rules (Phase 4, Scenarios 4.38–4.40):
   - **HTML5 Drag-and-Drop Reordering (Scenario 4.38)**: Enabled native HTML5 drag-and-drop on media cards in `ProductMediaDialog` with GripVertical handle and card dragging; provides live visual insertion indicators (`before` / `after`) during drag-over; restricted to the `All` tab and active editable products; executes optimistic position updates with instant rollback upon failure; persists new order via `PUT /admin/v1/products/:id/media/reorder`.

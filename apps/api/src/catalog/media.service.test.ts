@@ -3,6 +3,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { ApiEnv } from '../config/env.js';
 import type { MediaValidationQueueService } from '../queue/media-validation-queue.service.js';
+import type { VideoModerationQueueService } from '../queue/video-moderation-queue.service.js';
 import { MediaService } from './media.service.js';
 import type { Actor } from '@shopnetic/auth';
 
@@ -271,5 +272,118 @@ describe('MediaService', () => {
       },
       data: { imageType: null },
     });
+  });
+
+  it('creates video with initial status "pending" and enqueues video moderation job', async () => {
+    const createdRow = {
+      id: 'asset_vid_pending',
+      ownerType: 'product',
+      ownerId: '11111111-1111-1111-1111-111111111111',
+      kind: 'video',
+      fileKey: 'product/11111111-1111-1111-1111-111111111111/clip.mp4',
+      posterKey: null,
+      width: null,
+      height: null,
+      durationS: 30,
+      blurhash: null,
+      altI18n: null,
+      position: 0,
+      status: 'pending',
+      tags: [],
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+
+    const prismaMock = {
+      product: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: '11111111-1111-1111-1111-111111111111',
+          status: 'active',
+          deletedAt: null,
+        }),
+      },
+      mediaAsset: {
+        count: vi.fn().mockResolvedValue(0),
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue(createdRow),
+      },
+      catalogOutbox: {
+        create: vi.fn().mockResolvedValue({}),
+      },
+      $transaction: vi.fn().mockImplementation(async (cb) => cb(prismaMock)),
+    } as object as PrismaService;
+
+    const videoModerationQueueMock = {
+      enqueueVideoModeration: vi.fn().mockResolvedValue(undefined),
+    } as object as VideoModerationQueueService;
+
+    const service = new MediaService(
+      prismaMock,
+      { record: vi.fn() } as object as AuditService,
+      { STORAGE_PROVIDER: 'local' } as ApiEnv,
+      undefined,
+      undefined,
+      undefined,
+      videoModerationQueueMock,
+    );
+
+    const res = await service.create(
+      'product',
+      '11111111-1111-1111-1111-111111111111',
+      {
+        kind: 'video',
+        fileKey: 'product/11111111-1111-1111-1111-111111111111/clip.mp4',
+        durationS: 30,
+        status: 'active', // Should be held pending on video creation
+      },
+      actor,
+      meta,
+    );
+
+    expect(res.status).toBe('pending');
+    expect(prismaMock.mediaAsset.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'pending',
+        }),
+      }),
+    );
+    expect(videoModerationQueueMock.enqueueVideoModeration).toHaveBeenCalledWith({
+      mediaAssetId: 'asset_vid_pending',
+      fileKey: 'product/11111111-1111-1111-1111-111111111111/clip.mp4',
+    });
+  });
+
+  it('filters by status in listForOwner when status parameter is supplied', async () => {
+    const prismaMock = {
+      product: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: '11111111-1111-1111-1111-111111111111',
+          status: 'active',
+          deletedAt: null,
+        }),
+      },
+      mediaAsset: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+    } as object as PrismaService;
+
+    const service = new MediaService(
+      prismaMock,
+      { record: vi.fn() } as object as AuditService,
+      { STORAGE_PROVIDER: 'local' } as ApiEnv,
+    );
+
+    await service.listForOwner('product', '11111111-1111-1111-1111-111111111111', 'active');
+
+    expect(prismaMock.mediaAsset.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          ownerType: 'product',
+          ownerId: '11111111-1111-1111-1111-111111111111',
+          status: 'active',
+        },
+      }),
+    );
   });
 });

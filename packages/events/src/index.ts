@@ -71,6 +71,7 @@ export const QueueName = {
   MEDIA_CLEANUP: 'media-cleanup',
   MEDIA_VALIDATION: 'media-validation',
   IMAGE_VARIANTS: 'image-variants',
+  VIDEO_MODERATION: 'video-moderation',
 } as const;
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
@@ -83,6 +84,14 @@ export interface MediaValidationJob {
   mediaAssetId: string;
   fileKey: string;
   expectedKind: 'image' | 'video';
+}
+
+export interface VideoModerationJob {
+  mediaAssetId: string;
+  fileKey: string;
+  jobId?: string | undefined;
+  startedAt?: number | undefined;
+  attemptCount?: number | undefined;
 }
 
 export interface ImageVariantJob {

@@ -1,7 +1,7 @@
 import { Redis } from 'ioredis';
-import { Worker } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import { createLogger } from '@shopnetic/observability';
-import { QueueName } from '@shopnetic/events';
+import { QueueName, type VideoModerationJob } from '@shopnetic/events';
 import { getPrismaClient } from '@shopnetic/db';
 import { loadWorkersEnv } from './config/env.js';
 import { createMailTransport, processMailJob } from './mail/mail-processor.js';
@@ -14,6 +14,7 @@ import {
   createImageVariantStorage,
   processImageVariantJob,
 } from './media/image-variant-processor.js';
+import { processVideoModerationJob } from './media/video-moderation-processor.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -92,8 +93,30 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'image variant job failed'),
   );
 
+  const videoModerationQueue = new Queue<VideoModerationJob>(QueueName.VIDEO_MODERATION, {
+    connection,
+  });
+  const enqueueVideoFollowUp = async (job: VideoModerationJob, delayMs: number) => {
+    await videoModerationQueue.add('moderate-video', job, { delay: delayMs });
+  };
+
+  const videoModerationWorker = new Worker(
+    QueueName.VIDEO_MODERATION,
+    processVideoModerationJob(storageValidator, prisma, env, enqueueVideoFollowUp),
+    {
+      connection,
+      concurrency: 5,
+    },
+  );
+  videoModerationWorker.on('completed', (job, result) =>
+    log.info({ jobId: job.id, result }, 'video moderation job completed'),
+  );
+  videoModerationWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'video moderation job failed'),
+  );
+
   log.info(
-    'workers started — mail, media cleanup, media validation, and image variants queues active',
+    'workers started — mail, media cleanup, media validation, image variants, and video moderation queues active',
   );
 }
 

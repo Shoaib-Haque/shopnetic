@@ -671,7 +671,7 @@ function MediaFormModal({
           alt: data.alt?.trim() ? { en: data.alt.trim() } : undefined,
           imageType: imageTypeVal ?? undefined,
           durationS: data.durationS ? Number(data.durationS) : undefined,
-          status: data.status,
+          status: data.kind === 'video' ? 'pending' : data.status,
         };
         const created = await createProductMedia(productId, req);
         uncommittedKeysRef.current.clear();
@@ -2369,23 +2369,34 @@ export function ProductMediaDialog({
         try {
           const freshList = await listProductMedia(pId);
           const fresh = freshList.find((a) => a.id === assetId);
-          if (
-            (fresh?.variants && Object.keys(fresh.variants).length > 0) ||
-            (fresh?.posterVariants && Object.keys(fresh.posterVariants).length > 0)
-          ) {
-            if (mounted.current) {
-              setMediaAssets((prev) => {
-                const idx = prev.findIndex((m) => m.id === assetId);
-                if (idx >= 0) {
-                  const next = [...prev];
-                  next[idx] = fresh;
-                  return next;
-                }
-                return prev;
-              });
+          if (fresh && mounted.current) {
+            setMediaAssets((prev) => {
+              const idx = prev.findIndex((m) => m.id === assetId);
+              if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = fresh;
+                return next;
+              }
+              return prev;
+            });
+
+            const hasImageVariants = Boolean(
+              fresh.kind === 'image' && fresh.variants && Object.keys(fresh.variants).length > 0,
+            );
+            const hasVideoVariants = Boolean(
+              fresh.kind === 'video' &&
+                fresh.posterVariants &&
+                Object.keys(fresh.posterVariants).length > 0,
+            );
+            const isModerationDone = fresh.status !== 'pending';
+
+            if (
+              isModerationDone &&
+              (hasImageVariants || hasVideoVariants || fresh.status === 'rejected')
+            ) {
+              pollingTimersRef.current.delete(assetId);
+              return;
             }
-            pollingTimersRef.current.delete(assetId);
-            return;
           }
         } catch {
           // Continue polling on transient errors
@@ -2425,7 +2436,8 @@ export function ProductMediaDialog({
           (!savedAsset.variants || Object.keys(savedAsset.variants).length === 0)) ||
         (savedAsset.kind === 'video' &&
           savedAsset.posterKey &&
-          (!savedAsset.posterVariants || Object.keys(savedAsset.posterVariants).length === 0))
+          (!savedAsset.posterVariants || Object.keys(savedAsset.posterVariants).length === 0)) ||
+        savedAsset.status === 'pending'
       ) {
         startVariantPolling(savedAsset.id);
       }
@@ -3134,7 +3146,11 @@ export function ProductMediaDialog({
                                   : 'danger'
                             }
                           >
-                            {asset.status}
+                            {asset.status === 'pending'
+                              ? t('products.media.badgePending')
+                              : asset.status === 'rejected'
+                                ? t('products.media.badgeRejected')
+                                : asset.status}
                           </StatusBadge>
                         </div>
 

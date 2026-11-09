@@ -1,5 +1,6 @@
 import { RekognitionClient, DetectModerationLabelsCommand } from '@aws-sdk/client-rekognition';
 import { createLogger } from '@shopnetic/observability';
+import { MEDIA_REKOGNITION_MIN_CONFIDENCE } from '@shopnetic/contracts';
 
 const log = createLogger({ service: 'rekognition-moderation' });
 
@@ -32,7 +33,7 @@ export async function checkImageContentModeration(
   imageBytes: Uint8Array | Buffer,
   options: RekognitionModerationOptions,
 ): Promise<ImageModerationResult> {
-  const minConfidence = options.minConfidence ?? 80;
+  const minConfidence = options.minConfidence ?? MEDIA_REKOGNITION_MIN_CONFIDENCE;
 
   // Mock / bypass mode when Rekognition is not explicitly enabled
   if (!options.enabled) {

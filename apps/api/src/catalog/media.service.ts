@@ -14,6 +14,7 @@ import {
   type MediaAsset,
   type MediaImageType,
   type MediaOwnerType,
+  type MediaStatus,
   type MediaVariants,
   type UpdateMediaRequest,
 } from '@shopnetic/contracts';
@@ -27,6 +28,7 @@ import { API_ENV, type ApiEnv } from '../config/env.js';
 import { StorageService } from '../storage/storage.service.js';
 import { MediaValidationQueueService } from '../queue/media-validation-queue.service.js';
 import { ImageVariantQueueService } from '../queue/image-variant-queue.service.js';
+import { VideoModerationQueueService } from '../queue/video-moderation-queue.service.js';
 import { writeCatalogOutbox } from './catalog-outbox.js';
 
 const withTags = {
@@ -52,14 +54,19 @@ export class MediaService {
     @Optional() private readonly storage?: StorageService,
     @Optional() private readonly validationQueue?: MediaValidationQueueService,
     @Optional() private readonly variantQueue?: ImageVariantQueueService,
+    @Optional() private readonly videoModerationQueue?: VideoModerationQueueService,
   ) {
     this.record = auditRecordFor(this.audit, 'media_asset');
   }
 
-  async listForOwner(ownerType: MediaOwnerType, ownerId: string): Promise<MediaAsset[]> {
+  async listForOwner(
+    ownerType: MediaOwnerType,
+    ownerId: string,
+    status?: MediaStatus,
+  ): Promise<MediaAsset[]> {
     await this.assertOwner(ownerType, ownerId, true);
     const rows = await this.prisma.mediaAsset.findMany({
-      where: { ownerType, ownerId },
+      where: { ownerType, ownerId, ...(status ? { status } : {}) },
       include: withTags,
       orderBy: [{ position: 'asc' }, { id: 'asc' }],
     });
@@ -173,7 +180,11 @@ export class MediaService {
             ...(valid.durationS != null ? { durationS: valid.durationS } : {}),
             ...(valid.blurhash != null ? { blurhash: valid.blurhash } : {}),
             ...(valid.alt ? { altI18n: valid.alt } : {}),
-            ...(valid.status ? { status: valid.status } : {}),
+            ...(valid.kind === 'video'
+              ? { status: 'pending' as const }
+              : valid.status
+                ? { status: valid.status }
+                : {}),
           },
           include: withTags,
         });
@@ -208,6 +219,13 @@ export class MediaService {
 
     if (created.kind === 'image' && isInternalStorageKey(created.fileKey)) {
       await this.variantQueue?.enqueueImageVariants({
+        mediaAssetId: created.id,
+        fileKey: created.fileKey,
+      });
+    }
+
+    if (created.kind === 'video' && isInternalStorageKey(created.fileKey)) {
+      await this.videoModerationQueue?.enqueueVideoModeration({
         mediaAssetId: created.id,
         fileKey: created.fileKey,
       });

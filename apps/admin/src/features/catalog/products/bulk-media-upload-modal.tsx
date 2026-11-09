@@ -210,7 +210,7 @@ export function BulkMediaUploadModal({
           posterCandidates,
           alt: altText ? { en: altText } : undefined,
           durationS,
-          status: 'active',
+          status: detected.kind === 'video' ? 'pending' : 'active',
         });
 
         updateItem(item.id, {
