@@ -1563,6 +1563,7 @@ function VideoPreviewModal({
               className="text-xs font-mono text-muted-foreground truncate"
             >
               {asset.durationS != null ? `${asset.durationS}s • ` : ''}
+              {asset.streamingManifests?.hls ? 'HLS/DASH • ' : ''}
               <span className="cursor-help" title={asset.fileKey}>
                 {getFriendlyMediaLabel(asset.fileKey)}
               </span>
@@ -1661,7 +1662,11 @@ function VideoPreviewModal({
             <video
               ref={videoRef}
               data-testid="video-preview-player"
-              src={asset.url || resolveMediaUrl(asset.fileKey, STORAGE_PUBLIC_BASE_URL)}
+              src={
+                asset.streamingManifests?.hls ||
+                asset.url ||
+                resolveMediaUrl(asset.fileKey, STORAGE_PUBLIC_BASE_URL)
+              }
               poster={
                 asset.posterUrl ||
                 (asset.posterKey
@@ -1674,7 +1679,15 @@ function VideoPreviewModal({
               className="max-h-[70vh] w-full"
               onError={() => setLoadError(true)}
               onRateChange={(e) => setPlaybackRate(e.currentTarget.playbackRate)}
-            />
+            >
+              {asset.streamingManifests?.hls && (
+                <source src={asset.streamingManifests.hls} type="application/x-mpegURL" />
+              )}
+              <source
+                src={asset.url || resolveMediaUrl(asset.fileKey, STORAGE_PUBLIC_BASE_URL)}
+                type="video/mp4"
+              />
+            </video>
           )}
         </ModalBody>
 
@@ -2387,7 +2400,8 @@ export function ProductMediaDialog({
             const hasVideoVariants = Boolean(
               fresh.kind === 'video' &&
                 fresh.posterVariants &&
-                Object.keys(fresh.posterVariants).length > 0,
+                Object.keys(fresh.posterVariants).length > 0 &&
+                fresh.streamingManifests != null,
             );
             const isModerationDone = fresh.status !== 'pending';
 
@@ -3073,11 +3087,22 @@ export function ProductMediaDialog({
                                 <Play className="size-5 fill-current ml-0.5" />
                               </button>
                             </div>
-                            {asset.durationS != null && (
-                              <span className="absolute bottom-2 right-2 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-white transition-opacity group-hover:opacity-0">
-                                {asset.durationS}s
-                              </span>
-                            )}
+                            <div className="absolute bottom-2 right-2 flex items-center gap-1 z-10">
+                              {asset.streamingManifests?.hls && (
+                                <span
+                                  data-testid="video-adaptive-badge"
+                                  title="Adaptive bitrate stream (HLS / DASH)"
+                                  className="rounded-md bg-emerald-600/90 backdrop-blur-xs px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow-xs"
+                                >
+                                  HLS
+                                </span>
+                              )}
+                              {asset.durationS != null && (
+                                <span className="rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-white transition-opacity group-hover:opacity-0">
+                                  {asset.durationS}s
+                                </span>
+                              )}
+                            </div>
                           </div>
                         )}
 

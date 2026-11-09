@@ -15,6 +15,7 @@ import {
   buildResponsiveSrcSet,
   getResponsiveImageSources,
   resolveMediaVariantsUrls,
+  resolveStreamingManifestsUrls,
   extractVariantKeys,
   isInternalStorageKey,
   type MediaAsset,
@@ -338,6 +339,25 @@ describe('catalog media contracts', () => {
       expect(extractVariantKeys(undefined)).toEqual([]);
       expect(extractVariantKeys({})).toEqual([]);
       expect(extractVariantKeys('string')).toEqual([]);
+    });
+
+    it('resolveStreamingManifestsUrls resolves relative storage keys to full URLs', () => {
+      const manifests = {
+        hls: 'product/p1/stream/hls/master.m3u8',
+        dash: 'product/p1/stream/dash/manifest.mpd',
+      };
+      const resolved = resolveStreamingManifestsUrls(manifests, 'https://cdn.shopnetic.com');
+      expect(resolved?.hls).toBe('https://cdn.shopnetic.com/product/p1/stream/hls/master.m3u8');
+      expect(resolved?.dash).toBe('https://cdn.shopnetic.com/product/p1/stream/dash/manifest.mpd');
+    });
+
+    it('resolveStreamingManifestsUrls handles null and undefined values safely', () => {
+      expect(resolveStreamingManifestsUrls(null)).toBeNull();
+      expect(resolveStreamingManifestsUrls(undefined)).toBeNull();
+      expect(resolveStreamingManifestsUrls({ hls: null, dash: null })).toEqual({
+        hls: null,
+        dash: null,
+      });
     });
   });
 

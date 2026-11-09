@@ -158,17 +158,27 @@ export interface MediaAssetDbClient {
         >;
       };
       select: {
+        id?: true;
+        ownerType?: true;
+        ownerId?: true;
         fileKey: true;
         posterKey: true;
         posterCandidates?: true;
         variants?: true;
+        posterVariants?: true;
+        streamingManifests?: true;
       };
     }): Promise<
       Array<{
+        id?: string;
+        ownerType?: string;
+        ownerId?: string;
         fileKey: string;
         posterKey: string | null;
         posterCandidates?: string[];
         variants?: unknown;
+        posterVariants?: unknown;
+        streamingManifests?: unknown;
       }>
     >;
   };
@@ -209,10 +219,15 @@ export function processMediaCleanupJob(driver: StorageCleanerDriver, prisma: Med
           ],
         },
         select: {
+          id: true,
+          ownerType: true,
+          ownerId: true,
           fileKey: true,
           posterKey: true,
           posterCandidates: true,
           variants: true,
+          posterVariants: true,
+          streamingManifests: true,
         },
       });
       for (const m of matches) {
@@ -226,10 +241,32 @@ export function processMediaCleanupJob(driver: StorageCleanerDriver, prisma: Med
         for (const vk of extractVariantKeys(m.variants)) {
           referencedKeys.add(vk);
         }
+        for (const pvk of extractVariantKeys(m.posterVariants)) {
+          referencedKeys.add(pvk);
+        }
+        if (m.streamingManifests) {
+          const manifests = m.streamingManifests as { hls?: string; dash?: string };
+          if (manifests.hls) referencedKeys.add(manifests.hls);
+          if (manifests.dash) referencedKeys.add(manifests.dash);
+          if (m.ownerType && m.ownerId && m.id) {
+            referencedKeys.add(`${m.ownerType}/${m.ownerId}/stream/${m.id}`);
+          }
+        }
       }
     }
 
-    const orphanedKeys = candidateKeys.filter((key) => !referencedKeys.has(key));
+    const orphanedKeys = candidateKeys.filter((key) => {
+      if (referencedKeys.has(key)) return false;
+      // If key is part of a valid stream prefix, keep it
+      if (key.includes('/stream/')) {
+        for (const ref of referencedKeys) {
+          if (ref.includes('/stream/') && key.startsWith(ref)) {
+            return false;
+          }
+        }
+      }
+      return true;
+    });
     let deletedCount = 0;
 
     for (const key of orphanedKeys) {

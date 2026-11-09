@@ -1,5 +1,5 @@
 import type { Job } from 'bullmq';
-import type { VideoModerationJob } from '@shopnetic/events';
+import type { VideoModerationJob, VideoTranscodeJob } from '@shopnetic/events';
 import { createLogger } from '@shopnetic/observability';
 import type { WorkersEnv } from '../config/env.js';
 import {
@@ -17,8 +17,13 @@ export interface VideoModerationPrisma {
   mediaAsset: {
     findUnique?: (args: {
       where: { id: string };
-      select: { status: true; updatedAt?: true };
-    }) => Promise<{ status: string; updatedAt?: Date } | null>;
+      select: { status: true; ownerType?: true; ownerId?: true; updatedAt?: true };
+    }) => Promise<{
+      status: string;
+      ownerType?: string;
+      ownerId?: string;
+      updatedAt?: Date;
+    } | null>;
     update: (args: {
       where: { id: string };
       data: { status: 'active' | 'rejected' };
@@ -27,12 +32,14 @@ export interface VideoModerationPrisma {
 }
 
 export type FollowUpEnqueuer = (job: VideoModerationJob, delayMs: number) => Promise<void>;
+export type VideoTranscodeEnqueuer = (job: VideoTranscodeJob) => Promise<void>;
 
 export function processVideoModerationJob(
   driver: VideoModerationStorageDriver,
   prisma: VideoModerationPrisma,
   env: WorkersEnv,
   enqueueFollowUp?: FollowUpEnqueuer,
+  enqueueTranscode?: VideoTranscodeEnqueuer,
 ) {
   return async (
     job: Job<VideoModerationJob>,
@@ -40,15 +47,25 @@ export function processVideoModerationJob(
     const { mediaAssetId, fileKey, jobId, startedAt } = job.data;
 
     // Check if asset still exists in DB
+    let existing: { status: string; ownerType?: string; ownerId?: string } | null = null;
     if (typeof prisma.mediaAsset.findUnique === 'function') {
-      const existing = await prisma.mediaAsset.findUnique({
+      existing = await prisma.mediaAsset.findUnique({
         where: { id: mediaAssetId },
-        select: { status: true },
+        select: { status: true, ownerType: true, ownerId: true },
       });
       if (!existing || existing.status === 'rejected') {
         return { status: 'rejected' };
       }
     }
+
+    const triggerTranscode = async () => {
+      await enqueueTranscode?.({
+        mediaAssetId,
+        fileKey,
+        ownerType: existing?.ownerType ?? 'product',
+        ownerId: existing?.ownerId ?? '',
+      }).catch(() => {});
+    };
 
     // Step A: Initial moderation trigger (no Rekognition jobId yet)
     if (!jobId) {
@@ -81,6 +98,7 @@ export function processVideoModerationJob(
           where: { id: mediaAssetId },
           data: { status: 'active' },
         });
+        await triggerTranscode();
         return { status: 'active' };
       }
 
@@ -193,6 +211,7 @@ export function processVideoModerationJob(
           where: { id: mediaAssetId },
           data: { status: 'active' },
         });
+        await triggerTranscode();
         return { status: 'active' };
       }
 
@@ -205,6 +224,7 @@ export function processVideoModerationJob(
         where: { id: mediaAssetId },
         data: { status: 'active' },
       });
+      await triggerTranscode();
       return { status: 'active' };
     } catch (err) {
       log.warn(
@@ -221,6 +241,7 @@ export function processVideoModerationJob(
         where: { id: mediaAssetId },
         data: { status: 'active' },
       });
+      await triggerTranscode();
       return { status: 'active' };
     }
   };

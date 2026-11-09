@@ -89,5 +89,58 @@ describe('media-cleanup-processor', () => {
       expect(mockDriver.deleteFile).toHaveBeenCalledTimes(1);
       expect(mockDriver.deleteFile).toHaveBeenCalledWith(orphanFile);
     });
+
+    it('retains streaming manifests and child stream segments', async () => {
+      const now = Date.now();
+      const twoHoursAgo = new Date(now - 1000 * 60 * 120);
+
+      const videoFile = 'product/11111111-1111-1111-1111-111111111111/video.mp4';
+      const hlsMaster =
+        'product/11111111-1111-1111-1111-111111111111/stream/asset_1/hls/master.m3u8';
+      const hlsSegment =
+        'product/11111111-1111-1111-1111-111111111111/stream/asset_1/hls/240p/seg_000.ts';
+      const dashManifest =
+        'product/11111111-1111-1111-1111-111111111111/stream/asset_1/dash/manifest.mpd';
+      const orphanStream =
+        'product/11111111-1111-1111-1111-111111111111/stream/dead_asset/hls/master.m3u8';
+
+      const mockDriver: StorageCleanerDriver = {
+        listInternalFiles: vi.fn().mockResolvedValue([
+          { key: videoFile, lastModified: twoHoursAgo },
+          { key: hlsMaster, lastModified: twoHoursAgo },
+          { key: hlsSegment, lastModified: twoHoursAgo },
+          { key: dashManifest, lastModified: twoHoursAgo },
+          { key: orphanStream, lastModified: twoHoursAgo },
+        ]),
+        deleteFile: vi.fn().mockResolvedValue(true),
+      };
+
+      const mockPrisma: MediaAssetDbClient = {
+        mediaAsset: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'asset_1',
+              ownerType: 'product',
+              ownerId: '11111111-1111-1111-1111-111111111111',
+              fileKey: videoFile,
+              posterKey: null,
+              streamingManifests: {
+                hls: hlsMaster,
+                dash: dashManifest,
+              },
+            },
+          ]),
+        },
+      };
+
+      const processor = processMediaCleanupJob(mockDriver, mockPrisma);
+      const job = { data: { gracePeriodMs: 3_600_000 } } as Job<MediaSweepJob>;
+
+      const result = await processor(job);
+
+      expect(result).toEqual({ scanned: 5, candidateCount: 5, deletedCount: 1 });
+      expect(mockDriver.deleteFile).toHaveBeenCalledTimes(1);
+      expect(mockDriver.deleteFile).toHaveBeenCalledWith(orphanStream);
+    });
   });
 });

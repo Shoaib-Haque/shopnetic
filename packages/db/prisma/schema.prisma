@@ -758,6 +758,7 @@ model MediaAsset {
   posterCandidates String[]         @default([]) @map("poster_candidates")
   variants         Json?            @map("variants")
   posterVariants   Json?            @map("poster_variants")
+  streamingManifests Json?          @map("streaming_manifests")
   imageType        MediaImageType?  @map("image_type")
   width            Int?
   height    Int?

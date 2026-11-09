@@ -724,6 +724,66 @@ export const mediaVariantsSchema = z.record(
 );
 export type MediaVariants = z.infer<typeof mediaVariantsSchema>;
 
+export const streamingManifestsSchema = z
+  .object({
+    hls: z.string().nullable().optional(),
+    dash: z.string().nullable().optional(),
+  })
+  .nullable();
+export type StreamingManifests = z.infer<typeof streamingManifestsSchema>;
+
+export const VIDEO_STREAMING_RENDITIONS = [
+  {
+    name: '240p',
+    width: 426,
+    height: 240,
+    bitrate: '400k',
+    maxrate: '500k',
+    bufsize: '800k',
+    audioBitrate: '64k',
+  },
+  {
+    name: '480p',
+    width: 854,
+    height: 480,
+    bitrate: '1000k',
+    maxrate: '1200k',
+    bufsize: '2000k',
+    audioBitrate: '96k',
+  },
+  {
+    name: '720p',
+    width: 1280,
+    height: 720,
+    bitrate: '2500k',
+    maxrate: '3000k',
+    bufsize: '5000k',
+    audioBitrate: '128k',
+  },
+  {
+    name: '1080p',
+    width: 1920,
+    height: 1080,
+    bitrate: '4500k',
+    maxrate: '5000k',
+    bufsize: '9000k',
+    audioBitrate: '192k',
+  },
+] as const;
+export type VideoStreamingRendition = (typeof VIDEO_STREAMING_RENDITIONS)[number];
+export type VideoStreamingRenditionName = VideoStreamingRendition['name'];
+
+export function resolveStreamingManifestsUrls(
+  manifests: StreamingManifests | null | undefined,
+  publicBaseUrl?: string,
+): StreamingManifests | null {
+  if (!manifests) return null;
+  return {
+    hls: manifests.hls ? resolveMediaUrl(manifests.hls, publicBaseUrl) : null,
+    dash: manifests.dash ? resolveMediaUrl(manifests.dash, publicBaseUrl) : null,
+  };
+}
+
 export const mediaImageTypeSchema = z.enum(['main', 'infographic', 'lifestyle', 'size_chart']);
 export type MediaImageType = z.infer<typeof mediaImageTypeSchema>;
 
@@ -740,6 +800,7 @@ export const mediaAssetSchema = z.object({
   posterCandidateUrls: z.array(z.string()).default([]),
   variants: mediaVariantsSchema.nullish(),
   posterVariants: mediaVariantsSchema.nullish(),
+  streamingManifests: streamingManifestsSchema.nullish(),
   imageType: mediaImageTypeSchema.nullable().optional(),
   width: z.number().int().nullable(),
   height: z.number().int().nullable(),
@@ -956,6 +1017,7 @@ export const createMediaRequestSchema = z.object({
   posterCandidates: z.array(z.string()).optional(),
   variants: mediaVariantsSchema.nullish(),
   posterVariants: mediaVariantsSchema.nullish(),
+  streamingManifests: streamingManifestsSchema.nullish(),
   imageType: mediaImageTypeSchema.nullish(),
   width: pixelSchema.nullish(),
   height: pixelSchema.nullish(),
@@ -974,6 +1036,7 @@ export const updateMediaRequestSchema = z
     posterCandidates: z.array(z.string()).optional(),
     variants: mediaVariantsSchema.nullish(),
     posterVariants: mediaVariantsSchema.nullish(),
+    streamingManifests: streamingManifestsSchema.nullish(),
     imageType: mediaImageTypeSchema.nullable().optional(),
     width: pixelSchema.nullable(),
     height: pixelSchema.nullable(),

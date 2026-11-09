@@ -4,6 +4,7 @@ import { MediaCleanupQueueService } from './media-cleanup-queue.service.js';
 import { MediaValidationQueueService } from './media-validation-queue.service.js';
 import { ImageVariantQueueService } from './image-variant-queue.service.js';
 import { VideoModerationQueueService } from './video-moderation-queue.service.js';
+import { VideoTranscodeQueueService } from './video-transcode-queue.service.js';
 
 /** Global — every context that needs to enqueue a job depends on this
  * (mirrors `RedisModule`'s shape; plan/31 section 3). */
@@ -15,6 +16,7 @@ import { VideoModerationQueueService } from './video-moderation-queue.service.js
     MediaValidationQueueService,
     ImageVariantQueueService,
     VideoModerationQueueService,
+    VideoTranscodeQueueService,
   ],
   exports: [
     MailQueueService,
@@ -22,6 +24,7 @@ import { VideoModerationQueueService } from './video-moderation-queue.service.js
     MediaValidationQueueService,
     ImageVariantQueueService,
     VideoModerationQueueService,
+    VideoTranscodeQueueService,
   ],
 })
 export class QueueModule implements OnApplicationBootstrap {

@@ -1239,6 +1239,58 @@ describe('ProductMediaDialog', () => {
     expect(screen.queryByTestId('video-preview-player')).not.toBeInTheDocument();
   });
 
+  it('renders adaptive stream badge and loads HLS manifest in video preview when streamingManifests are present', async () => {
+    const videoAsset: MediaAsset = {
+      id: 'media_video_stream',
+      ownerType: 'product',
+      ownerId: 'prod_1',
+      kind: 'video',
+      fileKey: 'products/tee-stream.mp4',
+      posterKey: 'products/tee-stream-poster.jpg',
+      posterCandidates: [],
+      posterCandidateUrls: [],
+      width: 1920,
+      height: 1080,
+      durationS: 30,
+      blurhash: null,
+      streamingManifests: {
+        hls: 'https://cdn.shopnetic.test/product/prod_1/stream/media_video_stream/hls/master.m3u8',
+        dash: 'https://cdn.shopnetic.test/product/prod_1/stream/media_video_stream/dash/manifest.mpd',
+      },
+      alt: { en: 'Adaptive Video Reel' },
+      position: 2,
+      status: 'active',
+      tags: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    mockedListProductMedia.mockResolvedValue([...sampleAssets, videoAsset]);
+
+    renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+
+    await screen.findByText('Product Media Gallery');
+
+    // Video adaptive badge is rendered on the card
+    expect(screen.getByTestId('video-adaptive-badge')).toBeInTheDocument();
+    expect(screen.getByTestId('video-adaptive-badge')).toHaveTextContent('HLS');
+
+    // Click play button
+    const playBtn = screen.getByRole('button', { name: /Play video preview/i });
+    fireEvent.click(playBtn);
+
+    // Modal renders HLS/DASH in description
+    expect(await screen.findByText('Adaptive Video Reel')).toBeInTheDocument();
+    expect(screen.getByText(/HLS\/DASH •/i)).toBeInTheDocument();
+
+    const videoEl = screen.getByTestId('video-preview-player') as HTMLVideoElement;
+    expect(videoEl).toBeInTheDocument();
+    expect(videoEl).toHaveAttribute(
+      'src',
+      'https://cdn.shopnetic.test/product/prod_1/stream/media_video_stream/hls/master.m3u8',
+    );
+  });
+
   it('navigates between multiple video assets using next/prev buttons', async () => {
     const video1: MediaAsset = {
       id: 'media_v1',

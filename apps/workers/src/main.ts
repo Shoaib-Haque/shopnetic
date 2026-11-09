@@ -1,7 +1,7 @@
 import { Redis } from 'ioredis';
 import { Queue, Worker } from 'bullmq';
 import { createLogger } from '@shopnetic/observability';
-import { QueueName, type VideoModerationJob } from '@shopnetic/events';
+import { QueueName, type VideoModerationJob, type VideoTranscodeJob } from '@shopnetic/events';
 import { getPrismaClient } from '@shopnetic/db';
 import { loadWorkersEnv } from './config/env.js';
 import { createMailTransport, processMailJob } from './mail/mail-processor.js';
@@ -15,6 +15,10 @@ import {
   processImageVariantJob,
 } from './media/image-variant-processor.js';
 import { processVideoModerationJob } from './media/video-moderation-processor.js';
+import {
+  createVideoTranscodeStorage,
+  processVideoTranscodeJob,
+} from './media/video-transcode-processor.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -93,6 +97,16 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'image variant job failed'),
   );
 
+  const videoTranscodeQueue = new Queue<VideoTranscodeJob>(QueueName.VIDEO_TRANSCODE, {
+    connection,
+  });
+  const enqueueVideoTranscode = async (job: VideoTranscodeJob) => {
+    await videoTranscodeQueue.add('transcode-video', job, {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 2000 },
+    });
+  };
+
   const videoModerationQueue = new Queue<VideoModerationJob>(QueueName.VIDEO_MODERATION, {
     connection,
   });
@@ -102,7 +116,13 @@ function main(): void {
 
   const videoModerationWorker = new Worker(
     QueueName.VIDEO_MODERATION,
-    processVideoModerationJob(storageValidator, prisma, env, enqueueVideoFollowUp),
+    processVideoModerationJob(
+      storageValidator,
+      prisma,
+      env,
+      enqueueVideoFollowUp,
+      enqueueVideoTranscode,
+    ),
     {
       connection,
       concurrency: 5,
@@ -115,8 +135,24 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'video moderation job failed'),
   );
 
+  const videoTranscodeStorage = createVideoTranscodeStorage(env);
+  const videoTranscodeWorker = new Worker(
+    QueueName.VIDEO_TRANSCODE,
+    processVideoTranscodeJob(videoTranscodeStorage, prisma),
+    {
+      connection,
+      concurrency: 2,
+    },
+  );
+  videoTranscodeWorker.on('completed', (job, result) =>
+    log.info({ jobId: job.id, result }, 'video transcode job completed'),
+  );
+  videoTranscodeWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'video transcode job failed'),
+  );
+
   log.info(
-    'workers started — mail, media cleanup, media validation, image variants, and video moderation queues active',
+    'workers started — mail, media cleanup, media validation, image variants, video moderation, and video transcode queues active',
   );
 }
 

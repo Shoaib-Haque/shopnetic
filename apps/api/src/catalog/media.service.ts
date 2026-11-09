@@ -16,7 +16,9 @@ import {
   type MediaOwnerType,
   type MediaStatus,
   type MediaVariants,
+  type StreamingManifests,
   type UpdateMediaRequest,
+  resolveStreamingManifestsUrls,
 } from '@shopnetic/contracts';
 import { Prisma } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -29,6 +31,7 @@ import { StorageService } from '../storage/storage.service.js';
 import { MediaValidationQueueService } from '../queue/media-validation-queue.service.js';
 import { ImageVariantQueueService } from '../queue/image-variant-queue.service.js';
 import { VideoModerationQueueService } from '../queue/video-moderation-queue.service.js';
+import { VideoTranscodeQueueService } from '../queue/video-transcode-queue.service.js';
 import { writeCatalogOutbox } from './catalog-outbox.js';
 
 const withTags = {
@@ -55,6 +58,7 @@ export class MediaService {
     @Optional() private readonly validationQueue?: MediaValidationQueueService,
     @Optional() private readonly variantQueue?: ImageVariantQueueService,
     @Optional() private readonly videoModerationQueue?: VideoModerationQueueService,
+    @Optional() private readonly videoTranscodeQueue?: VideoTranscodeQueueService,
   ) {
     this.record = auditRecordFor(this.audit, 'media_asset');
   }
@@ -174,6 +178,9 @@ export class MediaService {
             ...(posterCandidatesToSave ? { posterCandidates: posterCandidatesToSave } : {}),
             ...(valid.variants != null ? { variants: valid.variants } : {}),
             ...(valid.posterVariants != null ? { posterVariants: valid.posterVariants } : {}),
+            ...(valid.streamingManifests != null
+              ? { streamingManifests: valid.streamingManifests }
+              : {}),
             ...(valid.imageType != null ? { imageType: valid.imageType } : {}),
             ...(valid.width != null ? { width: valid.width } : {}),
             ...(valid.height != null ? { height: valid.height } : {}),
@@ -229,6 +236,14 @@ export class MediaService {
         mediaAssetId: created.id,
         fileKey: created.fileKey,
       });
+      if (created.status === 'active') {
+        await this.videoTranscodeQueue?.enqueueVideoTranscode({
+          mediaAssetId: created.id,
+          fileKey: created.fileKey,
+          ownerType: created.ownerType,
+          ownerId: created.ownerId,
+        });
+      }
     }
 
     if (created.kind === 'video' && created.posterKey && isInternalStorageKey(created.posterKey)) {
@@ -312,6 +327,12 @@ export class MediaService {
         valid.posterVariants === null
           ? Prisma.DbNull
           : (valid.posterVariants as Prisma.InputJsonValue);
+    }
+    if (valid.streamingManifests !== undefined) {
+      data.streamingManifests =
+        valid.streamingManifests === null
+          ? Prisma.DbNull
+          : (valid.streamingManifests as Prisma.InputJsonValue);
     }
     if (valid.imageType !== undefined) {
       data.imageType = valid.imageType;
@@ -690,6 +711,9 @@ export class MediaService {
       height: row.height,
       durationS: row.durationS,
       blurhash: row.blurhash,
+      streamingManifests: row.streamingManifests
+        ? resolveStreamingManifestsUrls(row.streamingManifests as StreamingManifests, baseUrl)
+        : null,
       alt: (row.altI18n as Record<string, string> | null) ?? null,
       position: row.position,
       status: row.status,
