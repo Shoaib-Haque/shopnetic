@@ -10,13 +10,14 @@ import {
   type TouchEvent,
 } from 'react';
 import { cn, ResponsiveImage } from '@shopnetic/ui';
-import type { MediaVariants } from '@shopnetic/contracts';
+import { resolveMediaUrl, type MediaVariants } from '@shopnetic/contracts';
 
 export interface ImageMagnifierProps {
   src: string;
   alt: string;
   variants?: MediaVariants | null | undefined;
   sizes?: string | undefined;
+  publicBaseUrl?: string | undefined;
   zoomLevel?: number;
   lensSize?: number;
   mode?: 'flyout' | 'loupe';
@@ -32,6 +33,7 @@ export function ImageMagnifier({
   alt,
   variants,
   sizes = '(max-width: 1024px) 90vw, 600px',
+  publicBaseUrl,
   zoomLevel = 2.5,
   lensSize = 120,
   mode = 'flyout',
@@ -264,6 +266,7 @@ export function ImageMagnifier({
           src={src}
           variants={variants}
           sizes={sizes}
+          publicBaseUrl={publicBaseUrl}
           alt={alt}
           onLoad={onLoad}
           onError={onError}
@@ -296,7 +299,7 @@ export function ImageMagnifier({
               height: `${lensSize * 1.5}px`,
               left: `${lensLeftPx}px`,
               top: `${lensTopPx}px`,
-              backgroundImage: `url(${src})`,
+              backgroundImage: `url(${resolveMediaUrl(src, publicBaseUrl)})`,
               backgroundRepeat: 'no-repeat',
               backgroundPosition: `${coords.x}% ${coords.y}%`,
               backgroundSize: `${zoomLevel * 100}%`,
@@ -311,7 +314,7 @@ export function ImageMagnifier({
         <div
           data-testid="image-magnifier-flyout"
           style={{
-            backgroundImage: `url(${src})`,
+            backgroundImage: `url(${resolveMediaUrl(src, publicBaseUrl)})`,
             backgroundRepeat: 'no-repeat',
             backgroundPosition: `${coords.x}% ${coords.y}%`,
             backgroundSize: `${zoomLevel * 100}%`,

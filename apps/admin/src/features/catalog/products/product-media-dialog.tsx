@@ -1874,6 +1874,7 @@ function ImageInspectionModal({
                   src={resolvedUrl}
                   variants={asset.variants}
                   sizes="(max-width: 1024px) 90vw, 600px"
+                  publicBaseUrl={STORAGE_PUBLIC_BASE_URL}
                   alt={title}
                   zoomLevel={zoomLevel}
                   mode={magnifierMode}

@@ -810,7 +810,10 @@ export function resolveMediaVariantsUrls(
       if (!file) continue;
       result[wStr][fmt] = {
         ...file,
-        url: file.url || resolveMediaUrl(file.key, publicBaseUrl),
+        url:
+          (publicBaseUrl ? resolveMediaUrl(file.key, publicBaseUrl) : file.url) ||
+          file.url ||
+          resolveMediaUrl(file.key, publicBaseUrl),
       };
     }
   }

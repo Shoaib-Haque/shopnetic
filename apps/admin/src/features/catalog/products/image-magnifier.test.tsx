@@ -240,4 +240,33 @@ describe('ImageMagnifier', () => {
     fireEvent.error(img);
     expect(onError).toHaveBeenCalledTimes(1);
   });
+
+  it('forwards publicBaseUrl to ResponsiveImage and resolves responsive srcset with override', () => {
+    const variants = {
+      '800': {
+        jpeg: {
+          key: 'product/sample-800.jpg',
+          url: 'http://localhost:4000/uploads/product/sample-800.jpg',
+          width: 800,
+          height: 800,
+          format: 'jpeg' as const,
+        },
+      },
+    };
+
+    render(
+      <ImageMagnifier
+        src="product/sample.jpg"
+        alt="Sample tee"
+        variants={variants}
+        publicBaseUrl="http://192.168.68.126:4010/uploads"
+      />,
+    );
+
+    const img = screen.getByRole('img');
+    expect(img).toHaveAttribute(
+      'srcset',
+      'http://192.168.68.126:4010/uploads/product/sample-800.jpg 800w',
+    );
+  });
 });

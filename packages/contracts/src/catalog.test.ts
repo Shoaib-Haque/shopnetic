@@ -301,6 +301,27 @@ describe('catalog media contracts', () => {
       );
     });
 
+    it('resolveMediaVariantsUrls overrides stale/baked URLs with publicBaseUrl when provided', () => {
+      const withBakedUrls: MediaVariants = {
+        '320': {
+          webp: {
+            key: 'product/p1/variants/img-w320.webp',
+            url: 'http://localhost:4000/uploads/product/p1/variants/img-w320.webp',
+            width: 320,
+            height: 320,
+            format: 'webp',
+          },
+        },
+      };
+      const resolved = resolveMediaVariantsUrls(
+        withBakedUrls,
+        'http://192.168.68.126:4010/uploads',
+      );
+      expect(resolved?.['320']?.['webp']?.url).toBe(
+        'http://192.168.68.126:4010/uploads/product/p1/variants/img-w320.webp',
+      );
+    });
+
     it('extractVariantKeys extracts all storage keys from a variants record', () => {
       const keys = extractVariantKeys(sampleVariants);
       expect(keys).toHaveLength(6);
