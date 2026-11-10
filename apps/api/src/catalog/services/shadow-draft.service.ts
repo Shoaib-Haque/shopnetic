@@ -129,21 +129,16 @@ export class ShadowDraftService {
     });
 
     if (existingRejected) {
-      const existingSnapshot = (existingRejected.snapshot as Record<string, unknown>) ?? {};
-      const mergedSnapshot = {
-        ...existingSnapshot,
-        ...proposedChanges,
-      };
-      const mergedFields = Array.from(
-        new Set([...existingRejected.changedFields, ...changedFields]),
-      );
-
+      // Reopening lifecycle (Decision 1): Reuse the same draft row and transition
+      // back to pending_review. Do NOT resurrect un-submitted fields from the
+      // previously-rejected snapshot; the new pending proposal consists exclusively
+      // of the newly submitted proposed changes.
       const reopened = await this.prisma.productShadowDraft.update({
         where: { id: existingRejected.id },
         data: {
           status: 'pending_review',
-          snapshot: mergedSnapshot as Prisma.InputJsonValue,
-          changedFields: mergedFields,
+          snapshot: proposedChanges as Prisma.InputJsonValue,
+          changedFields,
           proposedBy: actor.accountId,
           proposedByType,
           rejectionReason: null,
@@ -164,7 +159,7 @@ export class ShadowDraftService {
             ownerType,
             ownerId,
             productId,
-            changedFields: mergedFields,
+            changedFields,
           },
         });
       }

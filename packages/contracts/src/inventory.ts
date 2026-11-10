@@ -80,6 +80,7 @@ export const stockLevelSchema = z.object({
   safetyStock: z.number().int().min(0),
   backorder: z.boolean(),
   restockEta: z.string().datetime().nullable(),
+  shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
   updatedAt: z.string().datetime().optional(),
 });
 export type StockLevel = z.infer<typeof stockLevelSchema>;

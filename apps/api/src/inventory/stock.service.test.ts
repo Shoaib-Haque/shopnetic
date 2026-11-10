@@ -1,0 +1,203 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Permission, type Actor } from '@shopnetic/auth';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { AuditService } from '../audit/audit.service.js';
+import type { BuyboxService } from './buybox.service.js';
+import { StockService } from './stock.service.js';
+import { SensitivityClassificationService } from '../catalog/services/sensitivity-classification.service.js';
+import type { ShadowDraftService } from '../catalog/services/shadow-draft.service.js';
+
+describe('StockService (Sensitivity & Shadow Draft)', () => {
+  const sellerActor: Actor = {
+    plane: 'marketplace',
+    accountId: 'seller-acc-1',
+    grants: [
+      {
+        scopeType: 'seller',
+        scopeId: 'seller-1',
+        role: 'SELLER',
+        permissions: [Permission.INVENTORY_MANAGE],
+      },
+    ],
+  };
+
+  const meta = { correlationId: 'corr-1', ip: '127.0.0.1', userAgent: 'test-agent' };
+
+  const mockOffer = {
+    id: 'offer-1',
+    sellerId: 'seller-1',
+    variantId: 'variant-1',
+    deletedAt: null,
+  };
+
+  const mockVariant = {
+    id: 'variant-1',
+    productId: 'prod-1',
+    deletedAt: null,
+    product: {
+      id: 'prod-1',
+      status: 'active',
+      deletedAt: null,
+    },
+  };
+
+  const mockWarehouse = {
+    id: 'wh-1',
+    sellerId: 'seller-1',
+    name: 'Main Warehouse',
+    deletedAt: null,
+  };
+
+  const mockExistingStock = {
+    id: 'stock-1',
+    offerId: 'offer-1',
+    warehouseId: 'wh-1',
+    onHand: 10,
+    reserved: 2,
+    safetyStock: 1,
+    backorder: false,
+    restockEta: null,
+    updatedAt: new Date('2026-11-01T00:00:00Z'),
+  };
+
+  it('applies routine stock update directly to live row without review queue', async () => {
+    const classification = new SensitivityClassificationService();
+    const upsertShadowDraftMock = vi.fn();
+    const shadowDraftService = {
+      upsertShadowDraft: upsertShadowDraftMock,
+    } as object as ShadowDraftService;
+
+    const txMock = {
+      stock: {
+        findUnique: vi.fn().mockResolvedValue(mockExistingStock),
+        upsert: vi.fn().mockResolvedValue({
+          ...mockExistingStock,
+          onHand: 25,
+        }),
+      },
+      inventoryOutbox: {
+        create: vi.fn().mockResolvedValue({}),
+      },
+    };
+
+    const prismaMock = {
+      offer: { findUnique: vi.fn().mockResolvedValue(mockOffer) },
+      variant: { findUnique: vi.fn().mockResolvedValue(mockVariant) },
+      warehouse: { findUnique: vi.fn().mockResolvedValue(mockWarehouse) },
+      stock: { findUnique: vi.fn().mockResolvedValue(mockExistingStock) },
+      $transaction: vi.fn().mockImplementation((cb) => cb(txMock)),
+    };
+
+    const auditMock = { record: vi.fn().mockResolvedValue(undefined) };
+    const buyboxMock = {
+      recalculate: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const service = new StockService(
+      prismaMock as object as PrismaService,
+      auditMock as object as AuditService,
+      buyboxMock as object as BuyboxService,
+      classification,
+      shadowDraftService,
+    );
+
+    const result = await service.update('offer-1', 'wh-1', { onHand: 25 }, sellerActor, meta);
+
+    expect(result.onHand).toBe(25);
+    expect(result.shadowDraft).toBeNull();
+    expect(upsertShadowDraftMock).not.toHaveBeenCalled();
+    expect(txMock.stock.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({ onHand: 25 }),
+      }),
+    );
+  });
+
+  it('diverts Tier-3 changes to shadow draft if sensitivity classification requires review', async () => {
+    const mockClassificationService = {
+      classifyStockUpdate: vi.fn().mockReturnValue({
+        requiresReview: true,
+        tier3Fields: ['safetyStock'],
+        changes: [{ field: 'safetyStock', tier: 3, proposedValue: 999 }],
+      }),
+    };
+
+    const upsertShadowDraftMock = vi.fn().mockResolvedValue({
+      id: 'draft-stock-1',
+      ownerType: 'stock',
+      ownerId: 'stock-1',
+      productId: 'prod-1',
+      status: 'pending_review',
+      snapshot: { safetyStock: 999 },
+      changedFields: ['safetyStock'],
+      proposedBy: 'seller-acc-1',
+      proposedByType: 'seller',
+      rejectionReason: null,
+      lastReviewNote: null,
+      reviewedBy: null,
+      reviewedAt: null,
+      appliedAt: null,
+      createdAt: '2026-11-10T12:00:00Z',
+      updatedAt: '2026-11-10T12:00:00Z',
+    });
+
+    const shadowDraftService = {
+      upsertShadowDraft: upsertShadowDraftMock,
+    } as object as ShadowDraftService;
+
+    const txMock = {
+      stock: {
+        findUnique: vi.fn().mockResolvedValue(mockExistingStock),
+        upsert: vi.fn().mockResolvedValue({
+          ...mockExistingStock,
+          onHand: 15,
+        }),
+      },
+      inventoryOutbox: {
+        create: vi.fn().mockResolvedValue({}),
+      },
+    };
+
+    const prismaMock = {
+      offer: { findUnique: vi.fn().mockResolvedValue(mockOffer) },
+      variant: { findUnique: vi.fn().mockResolvedValue(mockVariant) },
+      warehouse: { findUnique: vi.fn().mockResolvedValue(mockWarehouse) },
+      stock: { findUnique: vi.fn().mockResolvedValue(mockExistingStock) },
+      $transaction: vi.fn().mockImplementation((cb) => cb(txMock)),
+    };
+
+    const auditMock = { record: vi.fn().mockResolvedValue(undefined) };
+    const buyboxMock = {
+      recalculate: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const service = new StockService(
+      prismaMock as object as PrismaService,
+      auditMock as object as AuditService,
+      buyboxMock as object as BuyboxService,
+      mockClassificationService as object as SensitivityClassificationService,
+      shadowDraftService,
+    );
+
+    const result = await service.update(
+      'offer-1',
+      'wh-1',
+      { onHand: 15, safetyStock: 999 },
+      sellerActor,
+      meta,
+    );
+
+    expect(upsertShadowDraftMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerType: 'stock',
+        ownerId: 'stock-1',
+        productId: 'prod-1',
+        proposedChanges: { safetyStock: 999 },
+        changedFields: ['safetyStock'],
+      }),
+      meta,
+    );
+    expect(result.shadowDraft).not.toBeNull();
+    expect(result.shadowDraft?.id).toBe('draft-stock-1');
+  });
+});

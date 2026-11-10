@@ -259,7 +259,7 @@ export function ShadowDraftDiffModal({
           {loading && (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
               <Spinner className="size-6" />
-              <p className="text-sm">Loading diff comparison…</p>
+              <p className="text-sm">{t('reviewQueue.diffModal.loadingDiff')}</p>
             </div>
           )}
 
@@ -275,7 +275,9 @@ export function ShadowDraftDiffModal({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-sm">
                 <div>
                   <span className="font-medium text-foreground">
-                    {diff.productTitle?.['en'] ?? diff.productSlug ?? 'Product'}
+                    {diff.productTitle?.['en'] ??
+                      diff.productSlug ??
+                      t('reviewQueue.diffModal.productFallback')}
                   </span>
                   {diff.productSlug && (
                     <span className="ml-2 font-mono text-xs text-muted-foreground">
@@ -284,12 +286,12 @@ export function ShadowDraftDiffModal({
                   )}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  <span>Proposed by </span>
-                  <span className="font-medium text-foreground">
-                    {diff.proposedByName ?? 'Seller'}
+                  <span>
+                    {t('reviewQueue.diffModal.proposedBy', {
+                      name: diff.proposedByName ?? t('reviewQueue.diffModal.sellerFallback'),
+                      date: new Date(diff.proposedAt).toLocaleString(),
+                    })}
                   </span>
-                  <span> • </span>
-                  <span>{new Date(diff.proposedAt).toLocaleString()}</span>
                 </div>
               </div>
 
@@ -301,33 +303,33 @@ export function ShadowDraftDiffModal({
                       {isPending && (
                         <th className="w-56 px-3 py-2.5 text-center">
                           <div className="flex items-center justify-center gap-1.5 text-xs font-normal">
-                            <span>Decision</span>
+                            <span>{t('reviewQueue.diffModal.decisionHeader')}</span>
                             <span className="text-muted-foreground/60">|</span>
                             <button
                               type="button"
                               onClick={() => handleSetAllDecisions('approve')}
                               className="text-[11px] text-emerald-600 hover:underline font-medium"
                             >
-                              All ✓
+                              {t('reviewQueue.diffModal.quickApproveAll')}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleSetAllDecisions('undecided')}
                               className="text-[11px] text-muted-foreground hover:underline font-medium"
                             >
-                              Reset
+                              {t('reviewQueue.diffModal.quickReset')}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleSetAllDecisions('reject')}
                               className="text-[11px] text-destructive hover:underline font-medium"
                             >
-                              All ✗
+                              {t('reviewQueue.diffModal.quickRejectAll')}
                             </button>
                           </div>
                         </th>
                       )}
-                      <th className="px-3 py-2.5">Field</th>
+                      <th className="px-3 py-2.5">{t('reviewQueue.diffModal.fieldColumn')}</th>
                       <th className="w-28 px-3 py-2.5 text-center">
                         {t('reviewQueue.diffModal.tierLabel')}
                       </th>
@@ -368,7 +370,7 @@ export function ShadowDraftDiffModal({
                                 <button
                                   type="button"
                                   data-testid={`decision-approve-${item.fieldPath}`}
-                                  title="Approve field"
+                                  title={t('reviewQueue.diffModal.decisionApproveTitle')}
                                   onClick={() => handleSetFieldDecision(item.fieldPath, 'approve')}
                                   className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
                                     decision === 'approve'
@@ -376,12 +378,12 @@ export function ShadowDraftDiffModal({
                                       : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                                   }`}
                                 >
-                                  ✓ Approve
+                                  {t('reviewQueue.diffModal.decisionApprove')}
                                 </button>
                                 <button
                                   type="button"
                                   data-testid={`decision-undecided-${item.fieldPath}`}
-                                  title="Keep pending (undecided)"
+                                  title={t('reviewQueue.diffModal.decisionPendingTitle')}
                                   onClick={() =>
                                     handleSetFieldDecision(item.fieldPath, 'undecided')
                                   }
@@ -391,12 +393,12 @@ export function ShadowDraftDiffModal({
                                       : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                                   }`}
                                 >
-                                  — Pending
+                                  {t('reviewQueue.diffModal.decisionPending')}
                                 </button>
                                 <button
                                   type="button"
                                   data-testid={`decision-reject-${item.fieldPath}`}
-                                  title="Reject field"
+                                  title={t('reviewQueue.diffModal.decisionRejectTitle')}
                                   onClick={() => handleSetFieldDecision(item.fieldPath, 'reject')}
                                   className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
                                     decision === 'reject'
@@ -404,7 +406,7 @@ export function ShadowDraftDiffModal({
                                       : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                                   }`}
                                 >
-                                  ✗ Reject
+                                  {t('reviewQueue.diffModal.decisionReject')}
                                 </button>
                               </div>
                             </td>
@@ -467,19 +469,25 @@ export function ShadowDraftDiffModal({
                 <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs space-y-1 text-muted-foreground">
                   {draft.rejectionReason && (
                     <p>
-                      <strong className="text-foreground">Rejection Reason:</strong>{' '}
+                      <strong className="text-foreground">
+                        {t('reviewQueue.diffModal.rejectionReasonTitle')}
+                      </strong>{' '}
                       {draft.rejectionReason}
                     </p>
                   )}
                   {draft.lastReviewNote && (
                     <p>
-                      <strong className="text-foreground">Review Note:</strong>{' '}
+                      <strong className="text-foreground">
+                        {t('reviewQueue.diffModal.reviewNoteTitle')}
+                      </strong>{' '}
                       {draft.lastReviewNote}
                     </p>
                   )}
                   {draft.reviewedAt && (
                     <p>
-                      <strong className="text-foreground">Reviewed At:</strong>{' '}
+                      <strong className="text-foreground">
+                        {t('reviewQueue.diffModal.reviewedAtTitle')}
+                      </strong>{' '}
                       {new Date(draft.reviewedAt).toLocaleString()}
                     </p>
                   )}
@@ -496,7 +504,7 @@ export function ShadowDraftDiffModal({
             onClick={() => onOpenChange(false)}
             disabled={submittingAction !== null}
           >
-            Close
+            {t('reviewQueue.diffModal.close')}
           </Button>
 
           {isPending && diff && (
@@ -519,10 +527,15 @@ export function ShadowDraftDiffModal({
                   disabled={submittingAction !== null}
                 >
                   {submittingAction === 'partial' && <Spinner className="size-4 mr-1.5" />}
-                  Apply Decisions ({approvedCount > 0 ? `${approvedCount} approved` : ''}
-                  {approvedCount > 0 && rejectedCount > 0 ? ', ' : ''}
-                  {rejectedCount > 0 ? `${rejectedCount} rejected` : ''}
-                  {undecidedCount > 0 ? ` · ${undecidedCount} pending` : ''})
+                  {t('reviewQueue.diffModal.applyDecisions', {
+                    summary: [
+                      approvedCount > 0 ? `${approvedCount} approved` : '',
+                      rejectedCount > 0 ? `${rejectedCount} rejected` : '',
+                      undecidedCount > 0 ? `${undecidedCount} pending` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                  })}
                 </Button>
               )}
 

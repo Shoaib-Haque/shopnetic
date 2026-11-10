@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   isDateInPastUtc,
   isValidDateYearRange,
   updateStockRequestSchema,
+  type ProductShadowDraftDto,
   type StockLevel,
   type UpdateStockRequest,
 } from '@shopnetic/contracts';
@@ -14,6 +15,8 @@ import { auditRecordFor } from '../audit/audit-record-for.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { BuyboxService } from './buybox.service.js';
 import { writeInventoryOutbox } from './inventory-outbox.js';
+import { SensitivityClassificationService } from '../catalog/services/sensitivity-classification.service.js';
+import { ShadowDraftService } from '../catalog/services/shadow-draft.service.js';
 
 @Injectable()
 export class StockService {
@@ -23,6 +26,8 @@ export class StockService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly buybox: BuyboxService,
+    @Optional() private readonly classificationService?: SensitivityClassificationService,
+    @Optional() private readonly shadowDraftService?: ShadowDraftService,
   ) {
     this.record = auditRecordFor(this.audit, 'stock');
   }
@@ -84,22 +89,77 @@ export class StockService {
       }
     }
 
+    const existingStock = await this.prisma.stock.findUnique({
+      where: { offerId_warehouseId: { offerId, warehouseId } },
+    });
+
+    // Check classification against sensitivity tiers (future-proofed for stock)
+    const currentStock = {
+      onHand: existingStock?.onHand ?? 0,
+      safetyStock: existingStock?.safetyStock ?? null,
+      backorder: existingStock?.backorder ?? false,
+      restockEta: existingStock?.restockEta?.toISOString().slice(0, 10) ?? null,
+    };
+
+    const proposedOnHand =
+      data.delta !== undefined
+        ? (existingStock?.onHand ?? 0) + data.delta
+        : (data.onHand ?? existingStock?.onHand ?? 0);
+
+    const proposedStock = {
+      onHand: proposedOnHand,
+      safetyStock:
+        data.safetyStock !== undefined ? data.safetyStock : (existingStock?.safetyStock ?? null),
+      backorder:
+        data.backorder !== undefined ? data.backorder : (existingStock?.backorder ?? false),
+      restockEta:
+        data.restockEta !== undefined
+          ? data.restockEta
+          : (existingStock?.restockEta?.toISOString().slice(0, 10) ?? null),
+    };
+
+    const classification = this.classificationService?.classifyStockUpdate(
+      currentStock,
+      proposedStock,
+    );
+
+    let shadowDraft: ProductShadowDraftDto | null = null;
+    const tier3Changes: Record<string, unknown> = {};
+
+    if (classification?.requiresReview && this.shadowDraftService) {
+      for (const change of (classification.changes ?? []).filter((c) => c.tier === 3)) {
+        tier3Changes[change.field] = change.proposedValue;
+      }
+
+      shadowDraft = await this.shadowDraftService.upsertShadowDraft(
+        {
+          ownerType: 'stock',
+          ownerId: existingStock?.id ?? offerId,
+          productId: variant.productId,
+          proposedChanges: tier3Changes,
+          changedFields: Object.keys(tier3Changes),
+          actor,
+        },
+        meta,
+      );
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
-      const existingStock = await tx.stock.findUnique({
+      const txStock = await tx.stock.findUnique({
         where: { offerId_warehouseId: { offerId, warehouseId } },
       });
 
       if (
         data.expectedUpdatedAt !== undefined &&
-        existingStock &&
-        data.expectedUpdatedAt !== existingStock.updatedAt.toISOString()
+        txStock &&
+        data.expectedUpdatedAt !== txStock.updatedAt.toISOString()
       ) {
         throw new AppError('CONFLICT', 409, {
           detail: 'the stock record has been modified by another request; reload and retry',
         });
       }
 
-      if (data.delta !== undefined && existingStock && existingStock.onHand + data.delta < 0) {
+      if (data.delta !== undefined && txStock && txStock.onHand + data.delta < 0) {
         throw new AppError('STOCK_INSUFFICIENT', 422, {
           detail: 'stock onHand cannot be negative',
         });
@@ -108,25 +168,47 @@ export class StockService {
       const onHandUpdate =
         data.delta !== undefined
           ? { increment: data.delta }
-          : (data.onHand ?? existingStock?.onHand ?? 0);
+          : (data.onHand ?? txStock?.onHand ?? 0);
 
       const onHandCreate = data.delta !== undefined ? Math.max(0, data.delta) : (data.onHand ?? 0);
+
+      const finalSafetyStock =
+        'safetyStock' in tier3Changes
+          ? (txStock?.safetyStock ?? 0)
+          : (data.safetyStock ?? txStock?.safetyStock ?? 0);
+
+      const finalBackorder =
+        'backorder' in tier3Changes
+          ? (txStock?.backorder ?? false)
+          : (data.backorder ?? txStock?.backorder ?? false);
+
+      const finalRestockEta: Date | null =
+        'restockEta' in tier3Changes
+          ? (txStock?.restockEta ?? null)
+          : data.restockEta !== undefined
+            ? data.restockEta
+              ? new Date(data.restockEta)
+              : null
+            : (txStock?.restockEta ?? null);
+
+      const finalOnHandUpdate = 'onHand' in tier3Changes ? (txStock?.onHand ?? 0) : onHandUpdate;
+      const finalOnHandCreate = 'onHand' in tier3Changes ? 0 : onHandCreate;
 
       const stock = await tx.stock.upsert({
         where: { offerId_warehouseId: { offerId, warehouseId } },
         update: {
-          onHand: onHandUpdate,
-          safetyStock: data.safetyStock,
-          backorder: data.backorder,
-          restockEta: data.restockEta ? new Date(data.restockEta) : null,
+          onHand: finalOnHandUpdate,
+          safetyStock: finalSafetyStock,
+          backorder: finalBackorder,
+          restockEta: finalRestockEta,
         },
         create: {
           offerId,
           warehouseId,
-          onHand: onHandCreate,
-          safetyStock: data.safetyStock,
-          backorder: data.backorder,
-          restockEta: data.restockEta ? new Date(data.restockEta) : null,
+          onHand: finalOnHandCreate,
+          safetyStock: finalSafetyStock,
+          backorder: finalBackorder,
+          restockEta: finalRestockEta,
         },
       });
 
@@ -139,7 +221,7 @@ export class StockService {
         onHand: stock.onHand,
       });
 
-      return { stock, existingStock };
+      return { stock, existingStock: txStock };
     });
 
     await this.record(actor, 'stock.update', updated.stock.id, meta, {
@@ -159,6 +241,7 @@ export class StockService {
       safetyStock: updated.stock.safetyStock,
       backorder: updated.stock.backorder,
       restockEta: updated.stock.restockEta ? updated.stock.restockEta.toISOString() : null,
+      shadowDraft,
       updatedAt: updated.stock.updatedAt.toISOString(),
     };
   }

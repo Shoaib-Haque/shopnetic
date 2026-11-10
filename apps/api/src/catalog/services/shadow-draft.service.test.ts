@@ -217,6 +217,73 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         }),
       );
     });
+
+    it('does not resurrect previously-rejected fields when reopening a rejected draft with a new edit', async () => {
+      const existingRejected = {
+        id: 'draft-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'rejected',
+        snapshot: { slug: 'rejected-slug', titleI18n: { en: 'Rejected Title' } },
+        changedFields: ['slug', 'titleI18n'],
+        rejectionReason: 'inappropriate',
+        product: { titleI18n: { en: 'Live Name' }, slug: 'live-slug' },
+      };
+
+      const reopenedRow = {
+        ...existingRejected,
+        status: 'pending_review',
+        snapshot: { titleI18n: { en: 'Brand New Title' } },
+        changedFields: ['titleI18n'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        rejectionReason: null,
+        lastReviewNote: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        appliedAt: null,
+        createdAt: new Date('2026-11-10T12:00:00Z'),
+        updatedAt: new Date('2026-11-10T12:15:00Z'),
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce(null) // no pending
+            .mockResolvedValueOnce(existingRejected), // found rejected
+          update: vi.fn().mockResolvedValue(reopenedRow),
+        },
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.upsertShadowDraft(
+        {
+          ownerType: 'product',
+          ownerId: 'prod-1',
+          productId: 'prod-1',
+          proposedChanges: { titleI18n: { en: 'Brand New Title' } },
+          changedFields: ['titleI18n'],
+          actor: sellerActor,
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('pending_review');
+      expect(prismaMock.productShadowDraft.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'draft-1' },
+          data: expect.objectContaining({
+            status: 'pending_review',
+            snapshot: { titleI18n: { en: 'Brand New Title' } },
+            changedFields: ['titleI18n'],
+          }),
+        }),
+      );
+      const updateCall = prismaMock.productShadowDraft.update.mock.calls[0]?.[0];
+      expect(updateCall?.data?.snapshot).not.toHaveProperty('slug');
+    });
   });
 
   describe('reviewDraft', () => {
