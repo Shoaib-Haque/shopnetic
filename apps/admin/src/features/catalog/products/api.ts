@@ -261,6 +261,10 @@ export function createProductMedia(
   });
 }
 
+export function getMedia(id: string): Promise<MediaAsset> {
+  return adminApi<MediaAsset>(`/media/${id}`);
+}
+
 export function updateMedia(id: string, body: UpdateMediaRequest): Promise<MediaAsset> {
   return adminApi<MediaAsset>(`/media/${id}`, {
     method: 'PATCH',

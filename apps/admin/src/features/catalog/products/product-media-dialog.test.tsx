@@ -18,6 +18,7 @@ import {
   deleteMediaTag,
   generatePosterCandidatesApi,
   getCategoryMediaRules,
+  getMedia,
   listProductMedia,
   listProductOptions,
   putMediaTag,
@@ -51,6 +52,7 @@ vi.mock('./api', async () => {
     uploadFileToPresignedUrl: vi.fn(),
     generatePosterCandidatesApi: vi.fn(),
     getCategoryMediaRules: vi.fn(),
+    getMedia: vi.fn(),
   };
 });
 
@@ -59,6 +61,7 @@ vi.mock('@/features/catalog/option-types/api', () => ({
 }));
 
 const mockedAbortUpload = vi.mocked(abortUpload);
+const mockedGetMedia = vi.mocked(getMedia);
 const mockedListProductMedia = vi.mocked(listProductMedia);
 const mockedListProductOptions = vi.mocked(listProductOptions);
 const mockedCreateProductMedia = vi.mocked(createProductMedia);
@@ -2417,6 +2420,59 @@ describe('ProductMediaDialog', () => {
       expect(
         screen.getByText(/This media asset was marked as rejected by an administrator/i),
       ).toBeInTheDocument();
+
+      // Save button is NOT blocked for manually rejected assets
+      const saveBtn = screen.getByRole('button', { name: /Save Media/i });
+      expect(saveBtn).not.toBeDisabled();
+    });
+
+    it('enables Save button when switching active asset to rejected and allows reactivating', async () => {
+      const activeAsset: MediaAsset = {
+        id: 'media_active_1',
+        ownerType: 'product',
+        ownerId: 'prod_1',
+        kind: 'image',
+        fileKey: 'product/prod_1/active.jpg',
+        posterKey: null,
+        posterCandidates: [],
+        posterCandidateUrls: [],
+        width: 800,
+        height: 600,
+        durationS: null,
+        blurhash: null,
+        alt: { en: 'Active Image' },
+        position: 0,
+        status: 'active',
+        rejectionReason: null,
+        tags: [],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+
+      mockedListProductMedia.mockResolvedValue([activeAsset]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByText('Product Media Gallery');
+
+      const editBtns = screen.getAllByRole('button', { name: /Edit/i });
+      fireEvent.click(editBtns[0]!);
+
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      const saveBtn = screen.getByRole('button', { name: /Save Media/i });
+      expect(saveBtn).not.toBeDisabled();
+
+      // Open status select and switch to Rejected
+      const statusTrigger = screen.getByRole('combobox', { name: /Moderation Status/i });
+      fireEvent.click(statusTrigger);
+      const rejectedOption = await screen.findByRole('option', { name: /^Rejected/i });
+      fireEvent.click(rejectedOption);
+
+      // Manual rejection banner is shown and Save button stays enabled
+      expect(
+        screen.getByText(/This media asset was marked as rejected by an administrator/i),
+      ).toBeInTheDocument();
+      expect(saveBtn).not.toBeDisabled();
     });
 
     it('refreshes media list and avoids false conflict when switching Main image', async () => {
@@ -2470,6 +2526,12 @@ describe('ProductMediaDialog', () => {
         updatedAt: '2026-01-01T00:00:01.000Z',
       });
 
+      mockedGetMedia.mockResolvedValueOnce({
+        ...photoA,
+        imageType: null,
+        updatedAt: '2026-01-01T00:00:01.000Z',
+      });
+
       renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
       await screen.findByText('Product Media Gallery');
 
@@ -2481,8 +2543,9 @@ describe('ProductMediaDialog', () => {
           imageType: 'main',
           expectedUpdatedAt: '2026-01-01T00:00:00.000Z',
         });
-        // listProductMedia must have been re-fetched to sync fresh updatedAt
-        expect(mockedListProductMedia).toHaveBeenCalledTimes(2);
+        // Targeted re-fetch of only the previous main asset (plan/VERIFY_RULES §3)
+        expect(mockedGetMedia).toHaveBeenCalledWith('media_photo_a');
+        expect(mockedListProductMedia).toHaveBeenCalledTimes(1);
       });
     });
 

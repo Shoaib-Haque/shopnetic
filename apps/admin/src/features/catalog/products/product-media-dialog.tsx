@@ -91,6 +91,7 @@ import {
   deleteMediaTag,
   generatePosterCandidatesApi,
   getCategoryMediaRules,
+  getMedia,
   listProductMedia,
   listProductOptions,
   putMediaTag,
@@ -313,6 +314,11 @@ function MediaFormModal({
   const [posterCandidates, setPosterCandidates] = useState<Array<{ key: string; url: string }>>([]);
   const [isGeneratingCandidates, setIsGeneratingCandidates] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const isAutomatedRejection =
+    isEdit && asset?.status === 'rejected' && asset?.rejectionReason !== 'admin_manual';
+
+  const isReplacementFileRequired = isAutomatedRejection && !isFileUploaded;
 
   const abortAllUncommitted = useCallback(() => {
     const keysToAbort = [
@@ -613,11 +619,7 @@ function MediaFormModal({
       return;
     }
 
-    if (
-      isEdit &&
-      (asset?.status === 'rejected' || watch('status') === 'rejected') &&
-      !isFileUploaded
-    ) {
+    if (isReplacementFileRequired) {
       return;
     }
 
@@ -739,7 +741,7 @@ function MediaFormModal({
             </ModalHeader>
 
             <ModalBody className="min-h-0 flex-1 overflow-y-auto py-4">
-              {((isEdit && asset?.status === 'rejected') || watch('status') === 'rejected') && (
+              {(watch('status') === 'rejected' || isReplacementFileRequired) && (
                 <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive flex items-start gap-2.5">
                   <AlertCircle className="size-5 shrink-0 text-destructive mt-0.5" />
                   <div className="flex-1">
@@ -1332,12 +1334,7 @@ function MediaFormModal({
                   size="sm"
                   loading={isSubmitting || isUploading}
                   disabled={
-                    isSubmitting ||
-                    isUploading ||
-                    Boolean(uploadError) ||
-                    (isEdit &&
-                      (asset?.status === 'rejected' || watch('status') === 'rejected') &&
-                      !isFileUploaded)
+                    isSubmitting || isUploading || Boolean(uploadError) || isReplacementFileRequired
                   }
                 >
                   {isEdit ? t('products.media.form.save') : t('products.media.form.add')}
@@ -2358,6 +2355,8 @@ export function ProductMediaDialog({
     setReordering(true);
     setActionError(null);
 
+    const previousMain = mediaAssets.find((m) => m.imageType === 'main' && m.id !== asset.id);
+
     try {
       const updated = await updateMedia(asset.id, {
         imageType: 'main',
@@ -2368,10 +2367,13 @@ export function ProductMediaDialog({
           m.id === asset.id ? updated : m.imageType === 'main' ? { ...m, imageType: null } : m,
         ),
       );
-      // Immediately refresh media list to sync accurate updatedAt across all rows (avoiding false 409 CONFLICT)
-      const freshMedia = await listProductMedia(product.id);
-      if (mounted.current) {
-        setMediaAssets(freshMedia);
+      // Targeted re-fetch of only the previous main asset to sync its updated timestamp (plan/VERIFY_RULES §3)
+      if (previousMain) {
+        void getMedia(previousMain.id).then((freshPrev) => {
+          if (mounted.current) {
+            setMediaAssets((prev) => prev.map((m) => (m.id === freshPrev.id ? freshPrev : m)));
+          }
+        });
       }
       notify.saved(t('products.media.toast.updated'));
     } catch (e) {
@@ -2473,12 +2475,15 @@ export function ProductMediaDialog({
         startVariantPolling(savedAsset.id);
       }
 
-      if (savedAsset.imageType === 'main' && product) {
-        void listProductMedia(product.id).then((freshMedia) => {
-          if (mounted.current) {
-            setMediaAssets(freshMedia);
-          }
-        });
+      if (savedAsset.imageType === 'main') {
+        const prevMain = mediaAssets.find((m) => m.imageType === 'main' && m.id !== savedAsset.id);
+        if (prevMain) {
+          void getMedia(prevMain.id).then((freshPrev) => {
+            if (mounted.current) {
+              setMediaAssets((prev) => prev.map((m) => (m.id === freshPrev.id ? freshPrev : m)));
+            }
+          });
+        }
       }
     },
     [startVariantPolling],
