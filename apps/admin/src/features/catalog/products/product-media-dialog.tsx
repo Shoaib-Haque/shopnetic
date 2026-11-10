@@ -319,6 +319,14 @@ function MediaFormModal({
   const autoClearedImageTypeRef = useRef<
     'main' | 'infographic' | 'lifestyle' | 'size_chart' | null
   >(null);
+  const clearedVideoFieldsRef = useRef<{
+    fileKey: string;
+    posterKey: string;
+    durationS: string;
+  } | null>(null);
+  const clearedImageFieldsRef = useRef<{
+    fileKey: string;
+  } | null>(null);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
@@ -368,6 +376,8 @@ function MediaFormModal({
       setIsFileUploaded(false);
       setIsGeneratingCandidates(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+      clearedVideoFieldsRef.current = null;
+      clearedImageFieldsRef.current = null;
 
       if (options?.resetToSaved && isEdit && asset) {
         setValue('kind', asset.kind, { shouldValidate: false, shouldDirty: false });
@@ -555,6 +565,8 @@ function MediaFormModal({
     setIsPosterUploaded(false);
     setCurrentUpdatedAt(asset?.updatedAt);
     autoClearedImageTypeRef.current = null;
+    clearedVideoFieldsRef.current = null;
+    clearedImageFieldsRef.current = null;
 
     if (!open) {
       setPosterCandidates([]);
@@ -834,12 +846,26 @@ function MediaFormModal({
                           setUploadError(null);
                           setFormError(null);
                           setPosterCandidates([]);
-                          setValue('kind', 'image', { shouldValidate: true, shouldDirty: true });
-                          const inferred = getMediaKindFromKey(watchFileKey);
-                          if (inferred === 'video') {
-                            setValue('fileKey', '', { shouldValidate: false });
-                            setValue('posterKey', '', { shouldValidate: false });
-                            setValue('durationS', '', { shouldValidate: false });
+                          if (watchKind !== 'image') {
+                            setValue('kind', 'image', { shouldValidate: true, shouldDirty: true });
+                            const currentFileKey = watch('fileKey') || '';
+                            const inferred = getMediaKindFromKey(currentFileKey);
+                            if (inferred === 'video') {
+                              clearedVideoFieldsRef.current = {
+                                fileKey: currentFileKey,
+                                posterKey: watch('posterKey') || '',
+                                durationS: watch('durationS') || '',
+                              };
+                              setValue('fileKey', '', { shouldValidate: false });
+                              setValue('posterKey', '', { shouldValidate: false });
+                              setValue('durationS', '', { shouldValidate: false });
+                            } else if (clearedImageFieldsRef.current && !currentFileKey) {
+                              setValue('fileKey', clearedImageFieldsRef.current.fileKey, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                              });
+                              clearedImageFieldsRef.current = null;
+                            }
                           }
                         }}
                         className="flex-1 gap-1.5"
@@ -858,10 +884,30 @@ function MediaFormModal({
                           setUploadError(null);
                           setFormError(null);
                           setPosterCandidates([]);
-                          setValue('kind', 'video', { shouldValidate: true, shouldDirty: true });
-                          const inferred = getMediaKindFromKey(watchFileKey);
-                          if (inferred === 'image') {
-                            setValue('fileKey', '', { shouldValidate: false });
+                          if (watchKind !== 'video') {
+                            setValue('kind', 'video', { shouldValidate: true, shouldDirty: true });
+                            const currentFileKey = watch('fileKey') || '';
+                            const inferred = getMediaKindFromKey(currentFileKey);
+                            if (inferred === 'image') {
+                              clearedImageFieldsRef.current = {
+                                fileKey: currentFileKey,
+                              };
+                              setValue('fileKey', '', { shouldValidate: false });
+                            } else if (clearedVideoFieldsRef.current && !currentFileKey) {
+                              setValue('fileKey', clearedVideoFieldsRef.current.fileKey, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                              });
+                              setValue('posterKey', clearedVideoFieldsRef.current.posterKey, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                              });
+                              setValue('durationS', clearedVideoFieldsRef.current.durationS, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                              });
+                              clearedVideoFieldsRef.current = null;
+                            }
                           }
                         }}
                         className="flex-1 gap-1.5"
@@ -1098,7 +1144,12 @@ function MediaFormModal({
                 >
                   <Input
                     id="media-file-key"
-                    {...register('fileKey')}
+                    {...register('fileKey', {
+                      onChange: () => {
+                        clearedVideoFieldsRef.current = null;
+                        clearedImageFieldsRef.current = null;
+                      },
+                    })}
                     placeholder={t('products.media.form.fileKeyPlaceholder')}
                     invalid={Boolean(errors.fileKey)}
                     readOnly={readOnly || isFileUploaded || isInternalKey}
@@ -1205,7 +1256,12 @@ function MediaFormModal({
                     >
                       <Input
                         id="media-poster-key"
-                        {...register('posterKey')}
+                        {...register('posterKey', {
+                          onChange: () => {
+                            clearedVideoFieldsRef.current = null;
+                            clearedImageFieldsRef.current = null;
+                          },
+                        })}
                         placeholder={t('products.media.form.posterKeyPlaceholder')}
                         invalid={Boolean(errors.posterKey)}
                         readOnly={readOnly || isPosterUploaded}
@@ -1330,15 +1386,22 @@ function MediaFormModal({
                     <Input
                       id="media-duration"
                       type="number"
-                      {...register('durationS')}
+                      {...register('durationS', {
+                        onChange: () => {
+                          clearedVideoFieldsRef.current = null;
+                          clearedImageFieldsRef.current = null;
+                        },
+                      })}
                       placeholder={t('products.media.form.durationPlaceholder')}
                       invalid={Boolean(errors.durationS)}
                       disabled={readOnly}
                       onKeyDown={integerKeyDownHandler}
                       onPaste={(e) =>
-                        integerPasteHandler(e, (val) =>
-                          setValue('durationS', val, { shouldValidate: false, shouldDirty: true }),
-                        )
+                        integerPasteHandler(e, (val) => {
+                          clearedVideoFieldsRef.current = null;
+                          clearedImageFieldsRef.current = null;
+                          setValue('durationS', val, { shouldValidate: false, shouldDirty: true });
+                        })
                       }
                     />
                   </Field>

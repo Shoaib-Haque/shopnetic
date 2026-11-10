@@ -3991,5 +3991,121 @@ describe('Drag-and-Drop Reordering and Bulk Actions Flow', () => {
       // Verify imageType is still Standard / None, NOT restored to Main
       expect(imageTypeSelect).toHaveTextContent('Standard / None');
     });
+
+    describe('Batch 7: Kind switcher field snapshot and restoration', () => {
+      it('restores video fileKey, posterKey, and durationS when toggling Video -> Image -> Video in Add Media modal', async () => {
+        mockedListProductMedia.mockResolvedValueOnce([]);
+
+        renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+        await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Add Media' })[0]!);
+        await screen.findByRole('heading', { name: 'Add Media Asset' });
+
+        const imageKindBtn = screen.getByRole('button', { name: 'Image' });
+        const videoKindBtn = screen.getByRole('button', { name: 'Video' });
+
+        // Switch to Video
+        fireEvent.click(videoKindBtn);
+
+        // Fill video fields
+        const fileKeyInput = screen.getByLabelText(/File Key \/ Asset URL/i);
+        const posterKeyInput = screen.getByLabelText(/Video Poster Thumbnail/i);
+        const durationInput = screen.getByLabelText(/Video Duration/i);
+
+        fireEvent.change(fileKeyInput, {
+          target: { value: 'https://example.com/stream/trailer.mp4' },
+        });
+        fireEvent.change(posterKeyInput, {
+          target: { value: 'https://example.com/stream/poster.jpg' },
+        });
+        fireEvent.change(durationInput, { target: { value: '45' } });
+
+        expect(fileKeyInput).toHaveValue('https://example.com/stream/trailer.mp4');
+        expect(posterKeyInput).toHaveValue('https://example.com/stream/poster.jpg');
+        expect(durationInput).toHaveValue(45);
+
+        // Switch to Image (video fields get auto-cleared)
+        fireEvent.click(imageKindBtn);
+
+        expect(fileKeyInput).toHaveValue('');
+        expect(screen.queryByLabelText(/Video Poster Thumbnail/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Video Duration/i)).not.toBeInTheDocument();
+
+        // Switch back to Video without typing anything new -> restores all 3 fields
+        fireEvent.click(videoKindBtn);
+
+        const restoredFileKey = screen.getByLabelText(/File Key \/ Asset URL/i);
+        const restoredPosterKey = screen.getByLabelText(/Video Poster Thumbnail/i);
+        const restoredDuration = screen.getByLabelText(/Video Duration/i);
+
+        expect(restoredFileKey).toHaveValue('https://example.com/stream/trailer.mp4');
+        expect(restoredPosterKey).toHaveValue('https://example.com/stream/poster.jpg');
+        expect(restoredDuration).toHaveValue(45);
+      });
+
+      it('restores image fileKey when toggling Image -> Video -> Image in Add Media modal', async () => {
+        mockedListProductMedia.mockResolvedValueOnce([]);
+
+        renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+        await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Add Media' })[0]!);
+        await screen.findByRole('heading', { name: 'Add Media Asset' });
+
+        const imageKindBtn = screen.getByRole('button', { name: 'Image' });
+        const videoKindBtn = screen.getByRole('button', { name: 'Video' });
+
+        // On Image (default), enter image fileKey
+        const fileKeyInput = screen.getByLabelText(/File Key \/ Asset URL/i);
+        fireEvent.change(fileKeyInput, {
+          target: { value: 'https://example.com/photos/front.jpg' },
+        });
+        expect(fileKeyInput).toHaveValue('https://example.com/photos/front.jpg');
+
+        // Switch to Video (image fileKey auto-cleared)
+        fireEvent.click(videoKindBtn);
+        expect(fileKeyInput).toHaveValue('');
+
+        // Switch back to Image -> restores image fileKey
+        fireEvent.click(imageKindBtn);
+        expect(fileKeyInput).toHaveValue('https://example.com/photos/front.jpg');
+      });
+
+      it('does not restore previous video fields if user manually types a new fileKey while on Image', async () => {
+        mockedListProductMedia.mockResolvedValueOnce([]);
+
+        renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+        await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Add Media' })[0]!);
+        await screen.findByRole('heading', { name: 'Add Media Asset' });
+
+        const imageKindBtn = screen.getByRole('button', { name: 'Image' });
+        const videoKindBtn = screen.getByRole('button', { name: 'Video' });
+
+        // Switch to Video & enter fields
+        fireEvent.click(videoKindBtn);
+        const fileKeyInput = screen.getByLabelText(/File Key \/ Asset URL/i);
+        fireEvent.change(fileKeyInput, {
+          target: { value: 'https://example.com/stream/trailer.mp4' },
+        });
+
+        // Switch to Image
+        fireEvent.click(imageKindBtn);
+        expect(fileKeyInput).toHaveValue('');
+
+        // Manually type a new image URL
+        fireEvent.change(fileKeyInput, {
+          target: { value: 'https://example.com/photos/new-photo.png' },
+        });
+        expect(fileKeyInput).toHaveValue('https://example.com/photos/new-photo.png');
+
+        // Switch to Video -> image fileKey gets cleared, and old trailer.mp4 is NOT restored
+        fireEvent.click(videoKindBtn);
+        expect(fileKeyInput).toHaveValue('');
+        expect(fileKeyInput).not.toHaveValue('https://example.com/stream/trailer.mp4');
+      });
+    });
   });
 });
