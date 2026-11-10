@@ -137,59 +137,67 @@ interface MediaFormModalProps {
   onConflict?: () => void;
 }
 
-const mediaFormSchema = z
-  .object({
-    kind: z.enum(['image', 'video']),
-    fileKey: z
-      .string()
-      .trim()
-      .min(1, 'products.media.form.err.fileKeyRequired')
-      .max(1024, 'products.media.form.err.fileKeyInvalid')
-      .refine(
-        (v) => objectKeySchema.safeParse(v).success,
-        'products.media.form.err.fileKeyInvalid',
-      ),
-    posterKey: z
-      .string()
-      .trim()
-      .max(1024, 'products.media.form.err.posterKeyInvalid')
-      .refine(
-        (v) => !v || objectKeySchema.safeParse(v).success,
-        'products.media.form.err.posterKeyInvalid',
-      )
-      .optional()
-      .or(z.literal('')),
-    alt: z
-      .string()
-      .trim()
-      .max(200, 'products.media.form.err.altTooLong')
-      .optional()
-      .or(z.literal('')),
-    imageType: z.enum(['main', 'infographic', 'lifestyle', 'size_chart', 'none']).optional(),
-    durationS: z
-      .string()
-      .trim()
-      .refine(
-        (v) =>
-          v === '' ||
-          (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= MEDIA_VIDEO_MAX_DURATION_SECONDS),
-        'products.media.form.err.durationInvalid',
-      )
-      .optional()
-      .or(z.literal('')),
-    status: z.enum(['active', 'pending', 'rejected']),
-  })
-  .superRefine((data, ctx) => {
-    if (data.kind === 'video' && (!data.posterKey || !data.posterKey.trim())) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'products.media.form.err.posterKeyRequired',
-        path: ['posterKey'],
-      });
-    }
-  });
+export function buildMediaFormSchema(initialAsset?: MediaAsset | null) {
+  return z
+    .object({
+      kind: z.enum(['image', 'video']),
+      fileKey: z
+        .string()
+        .trim()
+        .min(1, 'products.media.form.err.fileKeyRequired')
+        .max(1024, 'products.media.form.err.fileKeyInvalid')
+        .refine(
+          (v) =>
+            Boolean(initialAsset && v.trim() === initialAsset.fileKey.trim()) ||
+            objectKeySchema.safeParse(v).success,
+          'products.media.form.err.fileKeyInvalid',
+        ),
+      posterKey: z
+        .string()
+        .trim()
+        .max(1024, 'products.media.form.err.posterKeyInvalid')
+        .refine(
+          (v) =>
+            !v.trim() ||
+            Boolean(initialAsset && v.trim() === (initialAsset.posterKey ?? '').trim()) ||
+            objectKeySchema.safeParse(v).success,
+          'products.media.form.err.posterKeyInvalid',
+        )
+        .optional()
+        .or(z.literal('')),
+      alt: z
+        .string()
+        .trim()
+        .max(200, 'products.media.form.err.altTooLong')
+        .optional()
+        .or(z.literal('')),
+      imageType: z.enum(['main', 'infographic', 'lifestyle', 'size_chart', 'none']).optional(),
+      durationS: z
+        .string()
+        .trim()
+        .refine(
+          (v) =>
+            v === '' ||
+            (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= MEDIA_VIDEO_MAX_DURATION_SECONDS),
+          'products.media.form.err.durationInvalid',
+        )
+        .optional()
+        .or(z.literal('')),
+      status: z.enum(['active', 'pending', 'rejected']),
+    })
+    .superRefine((data, ctx) => {
+      if (data.kind === 'video' && (!data.posterKey || !data.posterKey.trim())) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'products.media.form.err.posterKeyRequired',
+          path: ['posterKey'],
+        });
+      }
+    });
+}
 
-type MediaFormValues = z.infer<typeof mediaFormSchema>;
+export const mediaFormSchema = buildMediaFormSchema();
+export type MediaFormValues = z.infer<typeof mediaFormSchema>;
 
 export interface VideoMetadata {
   duration: number;
@@ -255,6 +263,8 @@ function MediaFormModal({
   const tAdmin = useTranslations('admin');
   const isEdit = asset !== null;
 
+  const schema = useMemo(() => buildMediaFormSchema(asset), [asset]);
+
   const {
     register,
     control,
@@ -265,7 +275,7 @@ function MediaFormModal({
     watch,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<MediaFormValues>({
-    resolver: zodResolver(mediaFormSchema),
+    resolver: zodResolver(schema),
     mode: 'onSubmit',
     reValidateMode: 'onSubmit',
     defaultValues: {
@@ -640,8 +650,10 @@ function MediaFormModal({
     try {
       if (isEdit && asset) {
         const req: UpdateMediaRequest = {
-          fileKey: cleanFileKey,
-          posterKey: cleanPosterKey || null,
+          ...(cleanFileKey !== asset.fileKey.trim() ? { fileKey: cleanFileKey } : {}),
+          ...(cleanPosterKey !== (asset.posterKey ?? '').trim()
+            ? { posterKey: cleanPosterKey || null }
+            : {}),
           ...(posterCandidates.length > 0
             ? { posterCandidates: posterCandidates.map((c) => c.key) }
             : {}),

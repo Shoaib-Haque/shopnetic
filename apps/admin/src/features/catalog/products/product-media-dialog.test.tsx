@@ -3492,6 +3492,10 @@ describe('Drag-and-Drop Reordering and Bulk Actions Flow', () => {
   });
 
   describe('URL scheme validation and server error mapping', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
     it('rejects plain http:// URLs client-side and marks fileKey invalid with inline message', async () => {
       mockedListProductMedia.mockResolvedValueOnce([]);
 
@@ -3574,6 +3578,161 @@ describe('Drag-and-Drop Reordering and Bulk Actions Flow', () => {
         expect(
           screen.getByText('Must be a valid URL (https) or storage key path (no spaces).'),
         ).toBeInTheDocument();
+      });
+    });
+
+    it('allows editing alt text on existing asset with legacy http:// URL without re-validating or sending fileKey', async () => {
+      const legacyAsset: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_legacy_1',
+        fileKey: 'http://localhost:4010/seed-media/dress.jpg',
+        posterKey: 'http://localhost:4010/seed-media/poster.jpg',
+      };
+      mockedListProductMedia.mockResolvedValueOnce([legacyAsset]);
+      mockedUpdateMedia.mockResolvedValueOnce({
+        ...legacyAsset,
+        alt: { en: 'Updated alt text' },
+      });
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+      fireEvent.click(editBtns[0]!);
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      const altInput = screen.getByLabelText(/Alt Text/i);
+      fireEvent.change(altInput, { target: { value: 'Updated alt text' } });
+
+      const saveBtn = screen.getByRole('button', { name: 'Save Media' });
+      expect(saveBtn).not.toBeDisabled();
+      fireEvent.click(saveBtn);
+
+      await waitFor(() => {
+        expect(mockedUpdateMedia).toHaveBeenCalledTimes(1);
+        const [id, payload] = mockedUpdateMedia.mock.calls[0]!;
+        expect(id).toBe('media_legacy_1');
+        expect(payload).toEqual(
+          expect.objectContaining({
+            alt: { en: 'Updated alt text' },
+          }),
+        );
+        expect(payload.fileKey).toBeUndefined();
+        expect(payload.posterKey).toBeUndefined();
+      });
+    });
+
+    it('allows setting manual rejected status on active asset with legacy http:// URL and sends update without fileKey', async () => {
+      const legacyAsset: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_legacy_2',
+        fileKey: 'http://localhost:4010/seed-media/dress.jpg',
+        status: 'active',
+        rejectionReason: null,
+      };
+      mockedListProductMedia.mockResolvedValueOnce([legacyAsset]);
+      mockedUpdateMedia.mockResolvedValueOnce({
+        ...legacyAsset,
+        status: 'rejected',
+        rejectionReason: 'admin_manual',
+      });
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+      fireEvent.click(editBtns[0]!);
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      // Open status select and switch to Rejected
+      const statusTrigger = screen.getByRole('combobox', { name: /Moderation Status/i });
+      fireEvent.click(statusTrigger);
+      const rejectedOption = await screen.findByRole('option', { name: /^Rejected/i });
+      fireEvent.click(rejectedOption);
+
+      const saveBtn = screen.getByRole('button', { name: 'Save Media' });
+      expect(saveBtn).not.toBeDisabled();
+      fireEvent.click(saveBtn);
+
+      await waitFor(() => {
+        expect(mockedUpdateMedia).toHaveBeenCalledTimes(1);
+        const [id, payload] = mockedUpdateMedia.mock.calls[0]!;
+        expect(id).toBe('media_legacy_2');
+        expect(payload).toEqual(
+          expect.objectContaining({
+            status: 'rejected',
+          }),
+        );
+        expect(payload.fileKey).toBeUndefined();
+      });
+    });
+
+    it('rejects when fileKey is modified to an insecure http:// URL in Edit mode', async () => {
+      const legacyAsset: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_legacy_3',
+        fileKey: 'http://localhost:4010/seed-media/dress.jpg',
+      };
+      mockedListProductMedia.mockResolvedValueOnce([legacyAsset]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+      fireEvent.click(editBtns[0]!);
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      const keyInput = document.getElementById('media-file-key') as HTMLInputElement;
+      fireEvent.change(keyInput, {
+        target: { value: 'http://example.com/insecure-replacement.jpg' },
+      });
+
+      const saveBtn = screen.getByRole('button', { name: 'Save Media' });
+      fireEvent.click(saveBtn);
+
+      await waitFor(() => {
+        expect(keyInput).toHaveAttribute('aria-invalid', 'true');
+        expect(
+          screen.getByText('Must be a valid URL (https) or storage key path (no spaces).'),
+        ).toBeInTheDocument();
+      });
+      expect(mockedUpdateMedia).not.toHaveBeenCalled();
+    });
+
+    it('includes fileKey in updateMedia payload when fileKey is modified to a valid https:// URL in Edit mode', async () => {
+      const legacyAsset: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_legacy_4',
+        fileKey: 'http://localhost:4010/seed-media/dress.jpg',
+      };
+      mockedListProductMedia.mockResolvedValueOnce([legacyAsset]);
+      mockedUpdateMedia.mockResolvedValueOnce({
+        ...legacyAsset,
+        fileKey: 'https://example.com/secure-replacement.jpg',
+      });
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+      fireEvent.click(editBtns[0]!);
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      const keyInput = document.getElementById('media-file-key') as HTMLInputElement;
+      fireEvent.change(keyInput, {
+        target: { value: 'https://example.com/secure-replacement.jpg' },
+      });
+
+      const saveBtn = screen.getByRole('button', { name: 'Save Media' });
+      fireEvent.click(saveBtn);
+
+      await waitFor(() => {
+        expect(mockedUpdateMedia).toHaveBeenCalledWith(
+          'media_legacy_4',
+          expect.objectContaining({
+            fileKey: 'https://example.com/secure-replacement.jpg',
+          }),
+        );
       });
     });
   });
