@@ -19,6 +19,9 @@ import { VariantController } from './variant.controller.js';
 import { VariantService } from './variant.service.js';
 import { MediaController } from './media.controller.js';
 import { MediaService } from './media.service.js';
+import { ShadowDraftController } from './shadow-draft.controller.js';
+import { ShadowDraftService } from './services/shadow-draft.service.js';
+import { SensitivityClassificationService } from './services/sensitivity-classification.service.js';
 
 /**
  * Catalog context (plan/07 section "catalog", plan/26). So far: categories, brands,
@@ -38,6 +41,7 @@ import { MediaService } from './media.service.js';
     ProductOptionController,
     VariantController,
     MediaController,
+    ShadowDraftController,
   ],
   providers: [
     CategoryService,
@@ -49,6 +53,8 @@ import { MediaService } from './media.service.js';
     ProductOptionService,
     VariantService,
     MediaService,
+    SensitivityClassificationService,
+    ShadowDraftService,
   ],
   exports: [
     CategoryService,
@@ -60,6 +66,8 @@ import { MediaService } from './media.service.js';
     ProductOptionService,
     VariantService,
     MediaService,
+    SensitivityClassificationService,
+    ShadowDraftService,
   ],
 })
 export class CatalogModule {}

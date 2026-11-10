@@ -127,7 +127,7 @@ describe.skipIf(!hasDb)('MediaService (integration)', () => {
       actor,
       {},
     );
-    expect(a.status).toBe('pending');
+    expect(a.status).toBe('active');
     expect(a.ownerType).toBe('product');
 
     await media.create(

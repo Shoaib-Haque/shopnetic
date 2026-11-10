@@ -1,5 +1,6 @@
 import {
   Boxes,
+  ClipboardCheck,
   FolderTree,
   History,
   Image,
@@ -61,6 +62,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { key: 'optionTypes', path: '/catalog/option-types', icon: SlidersHorizontal },
       { key: 'valueSets', path: '/catalog/value-sets', icon: ListChecks },
       { key: 'products', path: '/catalog/products', icon: Boxes },
+      { key: 'reviewQueue', path: '/catalog/review-queue', icon: ClipboardCheck },
       { key: 'media', icon: Image, soon: true },
     ],
   },

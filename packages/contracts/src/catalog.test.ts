@@ -20,6 +20,14 @@ import {
   resolveStreamingManifestsUrls,
   extractVariantKeys,
   isInternalStorageKey,
+  shadowDraftStatusSchema,
+  shadowDraftOwnerTypeSchema,
+  productShadowDraftDtoSchema,
+  listShadowDraftsQuerySchema,
+  shadowDraftListResponseSchema,
+  reviewShadowDraftRequestSchema,
+  shadowDraftDiffResponseSchema,
+  PRICE_SPIKE_THRESHOLD_RATIO,
   type MediaAsset,
   type MediaVariants,
 } from './catalog.js';
@@ -603,6 +611,201 @@ describe('catalog media contracts', () => {
       expect(isInternalStorageKey('PRODUCT/11111111-1111-1111-1111-111111111111/photo.jpg')).toBe(
         false,
       );
+    });
+  });
+
+  describe('Shadow Drafts & Review Governance Contracts (plan/32 §6)', () => {
+    it('validates shadowDraftStatusSchema enum values', () => {
+      expect(shadowDraftStatusSchema.parse('pending_review')).toBe('pending_review');
+      expect(shadowDraftStatusSchema.parse('approved')).toBe('approved');
+      expect(shadowDraftStatusSchema.parse('rejected')).toBe('rejected');
+      expect(shadowDraftStatusSchema.parse('cancelled')).toBe('cancelled');
+      expect(() => shadowDraftStatusSchema.parse('invalid_status')).toThrow();
+    });
+
+    it('validates shadowDraftOwnerTypeSchema enum values', () => {
+      expect(shadowDraftOwnerTypeSchema.parse('product')).toBe('product');
+      expect(shadowDraftOwnerTypeSchema.parse('offer')).toBe('offer');
+      expect(shadowDraftOwnerTypeSchema.parse('stock')).toBe('stock');
+      expect(() => shadowDraftOwnerTypeSchema.parse('variant')).toThrow();
+    });
+
+    it('validates PRICE_SPIKE_THRESHOLD_RATIO is 0.3 (30%)', () => {
+      expect(PRICE_SPIKE_THRESHOLD_RATIO).toBe(0.3);
+    });
+
+    it('validates productShadowDraftDtoSchema parses a complete shadow draft', () => {
+      const validDraft = {
+        id: '11111111-1111-1111-1111-111111111111',
+        ownerType: 'product',
+        ownerId: '22222222-2222-2222-2222-222222222222',
+        productId: '22222222-2222-2222-2222-222222222222',
+        productTitle: { en: 'Organic Tee' },
+        productSlug: 'organic-tee',
+        status: 'pending_review',
+        snapshot: {
+          titleI18n: { en: 'Organic Tee 2.0' },
+          basePriceMinor: '2999',
+        },
+        changedFields: ['titleI18n', 'basePriceMinor'],
+        proposedBy: '33333333-3333-3333-3333-333333333333',
+        proposedByType: 'seller',
+        proposedByName: 'Acme Apparel',
+        createdAt: '2026-11-10T00:00:00.000Z',
+        updatedAt: '2026-11-10T00:00:00.000Z',
+      };
+      const parsed = productShadowDraftDtoSchema.parse(validDraft);
+      expect(parsed.id).toBe(validDraft.id);
+      expect(parsed.ownerType).toBe('product');
+      expect(parsed.status).toBe('pending_review');
+      expect(parsed.changedFields).toHaveLength(2);
+    });
+
+    it('validates listShadowDraftsQuerySchema with defaults and filters', () => {
+      const parsedDefault = listShadowDraftsQuerySchema.parse({});
+      expect(parsedDefault.limit).toBe(20);
+      expect(parsedDefault.status).toBeUndefined();
+
+      const parsedWithFilters = listShadowDraftsQuerySchema.parse({
+        status: 'pending_review',
+        ownerType: 'product',
+        search: 'Tee',
+        limit: '50',
+      });
+      expect(parsedWithFilters.status).toBe('pending_review');
+      expect(parsedWithFilters.ownerType).toBe('product');
+      expect(parsedWithFilters.search).toBe('Tee');
+      expect(parsedWithFilters.limit).toBe(50);
+    });
+
+    it('validates shadowDraftListResponseSchema', () => {
+      const response = {
+        items: [
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            ownerType: 'product',
+            ownerId: '22222222-2222-2222-2222-222222222222',
+            productId: '22222222-2222-2222-2222-222222222222',
+            status: 'pending_review',
+            snapshot: { titleI18n: { en: 'New Title' } },
+            changedFields: ['titleI18n'],
+            proposedBy: '33333333-3333-3333-3333-333333333333',
+            proposedByType: 'staff',
+            createdAt: '2026-11-10T00:00:00.000Z',
+            updatedAt: '2026-11-10T00:00:00.000Z',
+          },
+        ],
+        nextCursor: null,
+        totalPending: 1,
+      };
+      const parsed = shadowDraftListResponseSchema.parse(response);
+      expect(parsed.items).toHaveLength(1);
+      expect(parsed.totalPending).toBe(1);
+    });
+
+    describe('reviewShadowDraftRequestSchema validation rules', () => {
+      it('accepts full approval with expectedUpdatedAt', () => {
+        const payload = {
+          action: 'approve',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+        };
+        const parsed = reviewShadowDraftRequestSchema.parse(payload);
+        expect(parsed.action).toBe('approve');
+      });
+
+      it('accepts rejection when reviewNote is provided', () => {
+        const payload = {
+          action: 'reject',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          reviewNote: 'Price spike not justified by market data.',
+        };
+        const parsed = reviewShadowDraftRequestSchema.parse(payload);
+        expect(parsed.action).toBe('reject');
+        expect(parsed.reviewNote).toBe(payload.reviewNote);
+      });
+
+      it('accepts rejection when rejectionReason is provided', () => {
+        const payload = {
+          action: 'reject',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          rejectionReason: 'unsubstantiated_claim',
+        };
+        const parsed = reviewShadowDraftRequestSchema.parse(payload);
+        expect(parsed.action).toBe('reject');
+        expect(parsed.rejectionReason).toBe('unsubstantiated_claim');
+      });
+
+      it('fails rejection when neither reviewNote nor rejectionReason is provided', () => {
+        const payload = {
+          action: 'reject',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+        };
+        expect(() => reviewShadowDraftRequestSchema.parse(payload)).toThrow(
+          'Rejection requires a feedback note or rejection reason',
+        );
+      });
+
+      it('accepts partial approval when approvedFields is non-empty', () => {
+        const payload = {
+          action: 'partial',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          approvedFields: ['titleI18n'],
+          rejectedFields: ['basePriceMinor'],
+          reviewNote: 'Approved title change; price spike rejected.',
+        };
+        const parsed = reviewShadowDraftRequestSchema.parse(payload);
+        expect(parsed.action).toBe('partial');
+        expect(parsed.approvedFields).toEqual(['titleI18n']);
+        expect(parsed.rejectedFields).toEqual(['basePriceMinor']);
+      });
+
+      it('fails partial approval when approvedFields is omitted or empty', () => {
+        const payload = {
+          action: 'partial',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          approvedFields: [],
+        };
+        expect(() => reviewShadowDraftRequestSchema.parse(payload)).toThrow(
+          'Partial approval requires at least one approved field',
+        );
+      });
+    });
+
+    it('validates shadowDraftDiffResponseSchema with leaf comparison diffs', () => {
+      const diffPayload = {
+        draftId: '11111111-1111-1111-1111-111111111111',
+        ownerType: 'product',
+        ownerId: '22222222-2222-2222-2222-222222222222',
+        productId: '22222222-2222-2222-2222-222222222222',
+        productTitle: { en: 'Organic Tee' },
+        productSlug: 'organic-tee',
+        status: 'pending_review',
+        updatedAt: '2026-11-10T12:00:00.000Z',
+        proposedByName: 'Admin Staff',
+        proposedAt: '2026-11-10T11:00:00.000Z',
+        diffs: [
+          {
+            fieldPath: 'titleI18n.en',
+            labelKey: 'catalog.reviewQueue.fields.title',
+            liveValue: 'Organic Tee',
+            proposedValue: 'Organic Tee 2.0',
+            tier: 3,
+            decision: 'pending',
+          },
+          {
+            fieldPath: 'spec.material',
+            labelKey: 'catalog.reviewQueue.fields.material',
+            liveValue: '100% Cotton',
+            proposedValue: '100% Organic Cotton',
+            tier: 2,
+            decision: 'pending',
+          },
+        ],
+      };
+      const parsed = shadowDraftDiffResponseSchema.parse(diffPayload);
+      expect(parsed.diffs).toHaveLength(2);
+      expect(parsed.diffs[0]?.tier).toBe(3);
+      expect(parsed.diffs[1]?.tier).toBe(2);
     });
   });
 });

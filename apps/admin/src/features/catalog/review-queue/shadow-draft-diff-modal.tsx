@@ -1,0 +1,463 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import type {
+  ProductShadowDraftDto,
+  ReviewShadowDraftRequest,
+  ShadowDraftDiffResponse,
+} from '@shopnetic/contracts';
+import {
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+  Spinner,
+  StatusBadge,
+  toast,
+} from '@shopnetic/ui';
+import { getShadowDraftDiff, reviewShadowDraft, AdminApiError } from './api';
+import { catalogErrorKey } from '@/features/catalog/error-copy';
+
+export interface ShadowDraftDiffModalProps {
+  draft: ProductShadowDraftDto | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onReviewed: (updatedDraft: ProductShadowDraftDto) => void;
+}
+
+export function ShadowDraftDiffModal({
+  draft,
+  open,
+  onOpenChange,
+  onReviewed,
+}: ShadowDraftDiffModalProps) {
+  const t = useTranslations('catalog');
+  const [diff, setDiff] = useState<ShadowDraftDiffResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [selectedFields, setSelectedFields] = useState<Set<string>>(new Set());
+  const [reviewNote, setReviewNote] = useState('');
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [submittingAction, setSubmittingAction] = useState<'approve' | 'reject' | 'partial' | null>(
+    null,
+  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [rejectionReasonError, setRejectionReasonError] = useState(false);
+
+  // Load diff when modal opens or draft changes
+  useEffect(() => {
+    if (!open || !draft) {
+      setDiff(null);
+      setSelectedFields(new Set());
+      setReviewNote('');
+      setRejectionReason('');
+      setSubmittingAction(null);
+      setErrorMsg(null);
+      setRejectionReasonError(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setErrorMsg(null);
+
+    getShadowDraftDiff(draft.id)
+      .then((res) => {
+        if (!active) return;
+        setDiff(res);
+        // By default select all fields
+        const allKeys = new Set(res.diffs.map((d) => d.fieldPath));
+        setSelectedFields(allKeys);
+      })
+      .catch((err) => {
+        if (!active) return;
+        const code = err instanceof AdminApiError ? err.code : undefined;
+        setErrorMsg(t(catalogErrorKey(code) as Parameters<typeof t>[0]));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, draft?.id, t]);
+
+  const handleToggleField = (fieldPath: string) => {
+    setSelectedFields((prev) => {
+      const next = new Set(prev);
+      if (next.has(fieldPath)) {
+        next.delete(fieldPath);
+      } else {
+        next.add(fieldPath);
+      }
+      return next;
+    });
+  };
+
+  const handleSelectAll = (checked: boolean) => {
+    if (!diff) return;
+    if (checked) {
+      setSelectedFields(new Set(diff.diffs.map((d) => d.fieldPath)));
+    } else {
+      setSelectedFields(new Set());
+    }
+  };
+
+  const handleReview = async (action: 'approve' | 'reject' | 'partial') => {
+    if (!draft || !diff) return;
+
+    if (action === 'reject' && !rejectionReason.trim()) {
+      setRejectionReasonError(true);
+      return;
+    }
+    setRejectionReasonError(false);
+
+    setSubmittingAction(action);
+    setErrorMsg(null);
+
+    const approvedFields =
+      action === 'approve'
+        ? diff.diffs.map((d) => d.fieldPath)
+        : action === 'partial'
+          ? Array.from(selectedFields)
+          : undefined;
+
+    const rejectedFields =
+      action === 'partial'
+        ? diff.diffs.filter((d) => !selectedFields.has(d.fieldPath)).map((d) => d.fieldPath)
+        : undefined;
+
+    const payload: ReviewShadowDraftRequest = {
+      action,
+      expectedUpdatedAt: diff.updatedAt,
+      ...(reviewNote.trim() ? { reviewNote: reviewNote.trim() } : {}),
+      ...(rejectionReason.trim() ? { rejectionReason: rejectionReason.trim() } : {}),
+      ...(approvedFields ? { approvedFields } : {}),
+      ...(rejectedFields ? { rejectedFields } : {}),
+    };
+
+    try {
+      const result = await reviewShadowDraft(draft.id, payload);
+      const successMessage =
+        action === 'approve'
+          ? t('reviewQueue.diffModal.approvedSuccess')
+          : action === 'reject'
+            ? t('reviewQueue.diffModal.rejectedSuccess')
+            : t('reviewQueue.diffModal.partialSuccess');
+
+      toast.success(successMessage);
+      onReviewed(result);
+      onOpenChange(false);
+    } catch (err) {
+      if (err instanceof AdminApiError && err.status === 409) {
+        toast.error(t('reviewQueue.diffModal.conflict'));
+        // Reload diff on OCC conflict
+        getShadowDraftDiff(draft.id).then((freshDiff) => {
+          setDiff(freshDiff);
+        });
+      } else {
+        const code = err instanceof AdminApiError ? err.code : undefined;
+        setErrorMsg(t(catalogErrorKey(code) as Parameters<typeof t>[0]));
+      }
+    } finally {
+      setSubmittingAction(null);
+    }
+  };
+
+  const isPending = draft?.status === 'pending_review';
+  const allSelected =
+    Boolean(diff) && diff!.diffs.length > 0 && selectedFields.size === diff!.diffs.length;
+  const someSelected = selectedFields.size > 0 && !allSelected;
+
+  function formatValue(val: unknown): string {
+    if (val === null || val === undefined) return '—';
+    if (typeof val === 'object') {
+      try {
+        return JSON.stringify(val);
+      } catch {
+        return String(val);
+      }
+    }
+    return String(val);
+  }
+
+  function getTierBadge(tier: 1 | 2 | 3) {
+    switch (tier) {
+      case 3:
+        return (
+          <span className="inline-flex items-center rounded-md border border-destructive/20 bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
+            {t('reviewQueue.tier.tier3')}
+          </span>
+        );
+      case 2:
+        return (
+          <span className="inline-flex items-center rounded-md border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+            {t('reviewQueue.tier.tier2')}
+          </span>
+        );
+      case 1:
+        return (
+          <span className="inline-flex items-center rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            {t('reviewQueue.tier.tier1')}
+          </span>
+        );
+    }
+  }
+
+  return (
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalContent className="max-w-4xl max-h-[90vh] flex flex-col">
+        <ModalHeader>
+          <div className="flex items-center justify-between gap-4 pr-6">
+            <div>
+              <ModalTitle>{t('reviewQueue.diffModal.title')}</ModalTitle>
+              <ModalDescription>{t('reviewQueue.diffModal.description')}</ModalDescription>
+            </div>
+            {draft && (
+              <StatusBadge
+                tone={
+                  draft.status === 'approved'
+                    ? 'success'
+                    : draft.status === 'rejected'
+                      ? 'danger'
+                      : draft.status === 'pending_review'
+                        ? 'warning'
+                        : 'neutral'
+                }
+              >
+                {t(`reviewQueue.status.${draft.status}`)}
+              </StatusBadge>
+            )}
+          </div>
+        </ModalHeader>
+
+        <ModalBody className="flex-1 overflow-y-auto space-y-4 py-2">
+          {loading && (
+            <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
+              <Spinner className="size-6" />
+              <p className="text-sm">Loading diff comparison…</p>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
+              {errorMsg}
+            </div>
+          )}
+
+          {!loading && diff && (
+            <>
+              {/* Product Info Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-sm">
+                <div>
+                  <span className="font-medium text-foreground">
+                    {diff.productTitle?.['en'] ?? diff.productSlug ?? 'Product'}
+                  </span>
+                  {diff.productSlug && (
+                    <span className="ml-2 font-mono text-xs text-muted-foreground">
+                      ({diff.productSlug})
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  <span>Proposed by </span>
+                  <span className="font-medium text-foreground">
+                    {diff.proposedByName ?? 'Seller'}
+                  </span>
+                  <span> • </span>
+                  <span>{new Date(diff.proposedAt).toLocaleString()}</span>
+                </div>
+              </div>
+
+              {/* Diffs Table */}
+              <div className="rounded-lg border border-border overflow-hidden">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <tr>
+                      {isPending && (
+                        <th className="w-10 px-3 py-2.5 text-center">
+                          <Checkbox
+                            checked={allSelected ? true : someSelected ? 'indeterminate' : false}
+                            onCheckedChange={(checked) => handleSelectAll(Boolean(checked))}
+                            aria-label="Select all fields"
+                          />
+                        </th>
+                      )}
+                      <th className="px-3 py-2.5">Field</th>
+                      <th className="w-28 px-3 py-2.5 text-center">
+                        {t('reviewQueue.diffModal.tierLabel')}
+                      </th>
+                      <th className="w-2/5 px-3 py-2.5 text-muted-foreground">
+                        {t('reviewQueue.diffModal.liveValue')}
+                      </th>
+                      <th className="w-2/5 px-3 py-2.5 text-foreground font-semibold">
+                        {t('reviewQueue.diffModal.proposedValue')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {diff.diffs.map((item) => {
+                      const isSelected = selectedFields.has(item.fieldPath);
+                      const fieldLabel = item.labelKey.startsWith('products.reviewQueue.fields.')
+                        ? t(
+                            `reviewQueue.fields.${item.labelKey.replace(
+                              'products.reviewQueue.fields.',
+                              '',
+                            )}` as Parameters<typeof t>[0],
+                          )
+                        : item.fieldPath;
+
+                      return (
+                        <tr
+                          key={item.fieldPath}
+                          className={`transition-colors hover:bg-muted/30 ${
+                            isSelected && isPending ? 'bg-primary/5' : ''
+                          }`}
+                        >
+                          {isPending && (
+                            <td className="px-3 py-3 text-center">
+                              <Checkbox
+                                checked={isSelected}
+                                onCheckedChange={() => handleToggleField(item.fieldPath)}
+                                aria-label={`Select ${fieldLabel}`}
+                              />
+                            </td>
+                          )}
+                          <td className="px-3 py-3 font-medium text-foreground">
+                            <div>{fieldLabel}</div>
+                            <div className="font-mono text-[11px] text-muted-foreground">
+                              {item.fieldPath}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 text-center">{getTierBadge(item.tier)}</td>
+                          <td className="px-3 py-3 text-muted-foreground line-through decoration-muted-foreground/60 break-all font-mono text-xs">
+                            {formatValue(item.liveValue)}
+                          </td>
+                          <td className="px-3 py-3 font-mono text-xs font-medium text-foreground bg-emerald-500/5 break-all">
+                            {formatValue(item.proposedValue)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Review inputs (only active when pending) */}
+              {isPending && (
+                <div className="space-y-3 pt-2">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <Field
+                      label={t('reviewQueue.diffModal.rejectionReasonLabel')}
+                      error={
+                        rejectionReasonError
+                          ? t('reviewQueue.diffModal.rejectionReasonRequired')
+                          : undefined
+                      }
+                    >
+                      <Input
+                        value={rejectionReason}
+                        onChange={(e) => {
+                          setRejectionReason(e.target.value);
+                          if (e.target.value.trim()) setRejectionReasonError(false);
+                        }}
+                        placeholder={t('reviewQueue.diffModal.rejectionReasonPlaceholder')}
+                      />
+                    </Field>
+
+                    <Field label={t('reviewQueue.diffModal.reviewNoteLabel')}>
+                      <Input
+                        value={reviewNote}
+                        onChange={(e) => setReviewNote(e.target.value)}
+                        placeholder={t('reviewQueue.diffModal.reviewNotePlaceholder')}
+                      />
+                    </Field>
+                  </div>
+                </div>
+              )}
+
+              {/* Readonly info for already reviewed drafts */}
+              {!isPending && draft && (
+                <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs space-y-1 text-muted-foreground">
+                  {draft.rejectionReason && (
+                    <p>
+                      <strong className="text-foreground">Rejection Reason:</strong>{' '}
+                      {draft.rejectionReason}
+                    </p>
+                  )}
+                  {draft.lastReviewNote && (
+                    <p>
+                      <strong className="text-foreground">Review Note:</strong>{' '}
+                      {draft.lastReviewNote}
+                    </p>
+                  )}
+                  {draft.reviewedAt && (
+                    <p>
+                      <strong className="text-foreground">Reviewed At:</strong>{' '}
+                      {new Date(draft.reviewedAt).toLocaleString()}
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </ModalBody>
+
+        <ModalFooter className="flex items-center justify-between gap-3 border-t border-border pt-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={submittingAction !== null}
+          >
+            Close
+          </Button>
+
+          {isPending && diff && (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => handleReview('reject')}
+                disabled={submittingAction !== null}
+              >
+                {submittingAction === 'reject' && <Spinner className="size-4 mr-1.5" />}
+                {t('reviewQueue.diffModal.rejectAll')}
+              </Button>
+
+              {selectedFields.size > 0 && selectedFields.size < diff.diffs.length && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleReview('partial')}
+                  disabled={submittingAction !== null}
+                >
+                  {submittingAction === 'partial' && <Spinner className="size-4 mr-1.5" />}
+                  {t('reviewQueue.diffModal.applySelected', { count: selectedFields.size })}
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => handleReview('approve')}
+                disabled={submittingAction !== null}
+              >
+                {submittingAction === 'approve' && <Spinner className="size-4 mr-1.5" />}
+                {t('reviewQueue.diffModal.approveAll')}
+              </Button>
+            </div>
+          )}
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}

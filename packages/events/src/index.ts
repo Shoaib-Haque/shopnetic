@@ -40,6 +40,10 @@ export const DomainEvent = {
   MEDIA_CREATED: 'catalog.media_created',
   MEDIA_UPDATED: 'catalog.media_updated',
   MEDIA_DELETED: 'catalog.media_deleted',
+  DRAFT_APPROVED: 'catalog.draft_approved',
+  DRAFT_REJECTED: 'catalog.draft_rejected',
+  DRAFT_PARTIALLY_APPROVED: 'catalog.draft_partially_approved',
+  DRAFT_CANCELLED: 'catalog.draft_cancelled',
   // inventory
   OFFER_PRICE_CHANGED: 'inventory.offer_price_changed',
   OFFER_STOCK_CHANGED: 'inventory.offer_stock_changed',

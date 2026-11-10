@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import type { ProductShadowDraftDto } from '@shopnetic/contracts';
+import { renderAdmin } from '@/test/render';
+import { listShadowDrafts, getShadowDraft, getShadowDraftDiff } from './api';
+import { ReviewQueueList } from './review-queue-list';
+
+vi.mock('./api', () => ({
+  listShadowDrafts: vi.fn(),
+  getShadowDraft: vi.fn(),
+  getShadowDraftDiff: vi.fn(),
+  reviewShadowDraft: vi.fn(),
+  getPendingDraftCount: vi.fn().mockResolvedValue(1),
+  AdminApiError: class AdminApiError extends Error {
+    constructor(
+      readonly code: string,
+      readonly status: number,
+    ) {
+      super(code);
+    }
+  },
+}));
+
+let mockSearchParams = new URLSearchParams();
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    push: vi.fn(),
+    prefetch: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+  }),
+  usePathname: () => '/en/x7f2k9t3m1qp/catalog/review-queue',
+  useSearchParams: () => mockSearchParams,
+}));
+
+const mockedListShadowDrafts = vi.mocked(listShadowDrafts);
+const mockedGetShadowDraft = vi.mocked(getShadowDraft);
+const mockedGetShadowDraftDiff = vi.mocked(getShadowDraftDiff);
+
+describe('ReviewQueueList', () => {
+  const mockDraft: ProductShadowDraftDto = {
+    id: '11111111-1111-1111-1111-111111111111',
+    ownerType: 'product',
+    ownerId: '22222222-2222-2222-2222-222222222222',
+    productId: '22222222-2222-2222-2222-222222222222',
+    productTitle: { en: 'Performance Running Shoe' },
+    productSlug: 'performance-running-shoe',
+    status: 'pending_review',
+    snapshot: { titleI18n: { en: 'Pro Marathon Shoe' }, brandId: 'brand-99' },
+    changedFields: ['titleI18n', 'brandId'],
+    proposedBy: 'seller-acc-1',
+    proposedByType: 'seller',
+    createdAt: '2026-11-10T12:00:00.000Z',
+    updatedAt: '2026-11-10T12:00:00.000Z',
+  };
+
+  beforeEach(() => {
+    mockSearchParams = new URLSearchParams();
+    mockedListShadowDrafts.mockResolvedValue({
+      items: [mockDraft],
+      nextCursor: null,
+      totalPending: 1,
+    });
+    mockedGetShadowDraft.mockResolvedValue(mockDraft);
+    mockedGetShadowDraftDiff.mockResolvedValue({
+      draftId: mockDraft.id,
+      ownerType: 'product',
+      ownerId: mockDraft.ownerId,
+      productId: mockDraft.productId,
+      productTitle: mockDraft.productTitle,
+      productSlug: mockDraft.productSlug,
+      status: 'pending_review',
+      updatedAt: mockDraft.updatedAt,
+      proposedByName: 'Seller Partner',
+      proposedAt: mockDraft.createdAt,
+      diffs: [
+        {
+          fieldPath: 'titleI18n.en',
+          labelKey: 'products.reviewQueue.fields.title',
+          liveValue: 'Performance Running Shoe',
+          proposedValue: 'Pro Marathon Shoe',
+          tier: 3,
+        },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('renders review queue with title and initial drafts list', async () => {
+    renderAdmin(<ReviewQueueList />);
+
+    expect(screen.getByText('Review Queue')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Performance Running Shoe')).toBeInTheDocument();
+      expect(screen.getByText('performance-running-shoe')).toBeInTheDocument();
+    });
+    expect(screen.getByText('titleI18n')).toBeInTheDocument();
+    expect(screen.getByText('brandId')).toBeInTheDocument();
+    expect(screen.getByText('Review changes')).toBeInTheDocument();
+  });
+
+  it('switches tabs to filter by approved drafts', async () => {
+    renderAdmin(<ReviewQueueList />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Performance Running Shoe')).toBeInTheDocument();
+    });
+
+    const approvedTab = screen.getByRole('button', { name: /Approved/i });
+    mockedListShadowDrafts.mockResolvedValueOnce({
+      items: [{ ...mockDraft, id: 'approved-1', status: 'approved' }],
+      nextCursor: null,
+      totalPending: 0,
+    });
+
+    fireEvent.click(approvedTab);
+
+    await waitFor(() => {
+      expect(mockedListShadowDrafts).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'approved' }),
+      );
+    });
+  });
+
+  it('opens diff modal when Review changes button is clicked', async () => {
+    renderAdmin(<ReviewQueueList />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Review changes')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Review changes'));
+
+    await waitFor(() => {
+      expect(mockedGetShadowDraftDiff).toHaveBeenCalledWith(mockDraft.id);
+      expect(screen.getByText('Review Proposed Changes')).toBeInTheDocument();
+      expect(screen.getByText('Pro Marathon Shoe')).toBeInTheDocument();
+    });
+  });
+
+  it('renders empty state when no drafts match', async () => {
+    mockedListShadowDrafts.mockResolvedValueOnce({
+      items: [],
+      nextCursor: null,
+      totalPending: 0,
+    });
+
+    renderAdmin(<ReviewQueueList />);
+
+    await waitFor(() => {
+      expect(screen.getByText('No review drafts in this view.')).toBeInTheDocument();
+    });
+  });
+
+  it('supports deep-linking to highlight target item', async () => {
+    mockSearchParams = new URLSearchParams('target=' + mockDraft.id);
+
+    renderAdmin(<ReviewQueueList />);
+
+    await waitFor(() => {
+      expect(mockedGetShadowDraft).toHaveBeenCalledWith(mockDraft.id);
+      expect(screen.getByText('Performance Running Shoe')).toBeInTheDocument();
+    });
+  });
+});

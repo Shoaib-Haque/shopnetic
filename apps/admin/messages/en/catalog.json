@@ -1138,7 +1138,87 @@
         }
       }
     },
+    "reviewQueue": {
+      "title": "Review Queue",
+      "subtitle": "Inspect, approve, or reject proposed changes to live catalog items with 3-tier sensitivity classification.",
+      "tabs": {
+        "pending": "Pending review",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "all": "All drafts"
+      },
+      "filterOwnerType": {
+        "all": "All types",
+        "product": "Product",
+        "offer": "Offer",
+        "stock": "Stock"
+      },
+      "searchPlaceholder": "Search by product title or slug…",
+      "cols": {
+        "product": "Product",
+        "ownerType": "Type",
+        "changedFields": "Proposed changes",
+        "proposedBy": "Proposed by",
+        "proposedAt": "Proposed at",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "status": {
+        "pending_review": "Pending",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "cancelled": "Cancelled"
+      },
+      "tier": {
+        "tier1": "Tier 1 (Low)",
+        "tier2": "Tier 2 (Medium)",
+        "tier3": "Tier 3 (High)"
+      },
+      "reviewBtn": "Review changes",
+      "viewDiffBtn": "View diff",
+      "empty": "No review drafts in this view.",
+      "emptyHint": "When sellers propose high-risk changes (title, brand, category, slug, or price spikes ≥30%), they will appear here for governance review.",
+      "fields": {
+        "title": "Product Title",
+        "description": "Product Description",
+        "brand": "Brand",
+        "category": "Category",
+        "slug": "Slug / URL Key",
+        "currency": "Currency",
+        "basePrice": "Base Price",
+        "price": "Offer Price",
+        "condition": "Condition",
+        "conditionNotes": "Condition Notes",
+        "spec": "Specifications"
+      },
+      "diffModal": {
+        "title": "Review Proposed Changes",
+        "description": "Side-by-side comparison between the live catalog values and the proposed modifications.",
+        "liveValue": "Live catalog value",
+        "proposedValue": "Proposed value",
+        "tierLabel": "Sensitivity",
+        "actionColumn": "Approve",
+        "reviewNoteLabel": "Review Note / Feedback to Seller",
+        "reviewNotePlaceholder": "Provide feedback or explanation for your decision…",
+        "rejectionReasonLabel": "Rejection Reason",
+        "rejectionReasonPlaceholder": "Select or enter a reason (e.g. misleading_info, policy_violation)",
+        "rejectionReasonRequired": "A rejection reason is required when rejecting proposed changes.",
+        "approveAll": "Approve All",
+        "rejectAll": "Reject All",
+        "applySelected": "Apply Selected ({count})",
+        "approving": "Approving…",
+        "rejecting": "Rejecting…",
+        "applying": "Applying…",
+        "approvedSuccess": "Draft changes approved and applied to live product.",
+        "rejectedSuccess": "Draft rejected. Live product remains unchanged.",
+        "partialSuccess": "Selected fields applied to live product.",
+        "conflict": "Draft was modified concurrently. Diff has been reloaded."
+      }
+    },
     "errors": {
+      "shadowDraftNotFound": "The review draft was not found.",
+      "shadowDraftNotPending": "This draft is no longer pending review.",
+      "shadowDraftConflict": "The draft was modified concurrently. Please reload.",
       "categorySlugTaken": "That slug is already in use by another category.",
       "categoryNameTaken": "Another category already has that name (names are case-insensitive).",
       "categoryParentInvalid": "The chosen parent category was not found.",

@@ -44,6 +44,7 @@ export type {
   Stock,
   Buybox,
   InventoryOutbox,
+  ProductShadowDraft,
 } from '@prisma/client';
 
 export {
@@ -68,6 +69,8 @@ export {
   SellerStatus,
   OfferCondition,
   OfferStatus,
+  ShadowDraftStatus,
+  ShadowDraftOwnerType,
 } from '@prisma/client';
 
 /**

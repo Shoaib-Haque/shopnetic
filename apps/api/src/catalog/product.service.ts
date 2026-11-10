@@ -30,6 +30,8 @@ import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { CategoryService } from './category.service.js';
+import { ShadowDraftService } from './services/shadow-draft.service.js';
+import { SensitivityClassificationService } from './services/sensitivity-classification.service.js';
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
@@ -51,6 +53,8 @@ export class ProductService {
     @Optional() buybox?: BuyboxService,
     @Optional() private readonly storage?: StorageService,
     @Optional() categoryService?: CategoryService,
+    @Optional() private readonly shadowDraftService?: ShadowDraftService,
+    @Optional() private readonly classificationService?: SensitivityClassificationService,
   ) {
     this.record = auditRecordFor(this.audit, 'product');
     this.buyboxService = buybox ?? new BuyboxService(prisma);
@@ -145,7 +149,19 @@ export class ProductService {
   }
 
   async get(id: string): Promise<Product> {
-    return toView(await this.anyRowOrThrow(id));
+    const row = await this.anyRowOrThrow(id);
+    const view = toView(row);
+    if (this.shadowDraftService) {
+      const pendingDraft = await this.prisma.productShadowDraft.findFirst({
+        where: { ownerType: 'product', ownerId: id, status: 'pending_review' },
+        orderBy: { updatedAt: 'desc' },
+        include: { product: { select: { titleI18n: true, slug: true } } },
+      });
+      if (pendingDraft) {
+        view.shadowDraft = this.shadowDraftService.toDto(pendingDraft);
+      }
+    }
+    return view;
   }
 
   async create(input: CreateProductRequest, actor: Actor, meta: RequestMeta): Promise<Product> {
@@ -283,6 +299,63 @@ export class ProductService {
     const nextCurrency = input.currency !== undefined ? input.currency : current.currency;
     assertPriceCoherent(nextPrice, nextCurrency);
 
+    if (current.status === 'active' && this.classificationService && this.shadowDraftService) {
+      const classification = this.classificationService.classifyProductUpdate(current, input);
+      if (classification.requiresReview) {
+        // Tier 3 changes must be diverted to shadow draft
+        const tier3Changes: Record<string, unknown> = {};
+        for (const change of classification.changes.filter((c) => c.tier === 3)) {
+          tier3Changes[change.field] = change.proposedValue;
+        }
+
+        const liveData: Prisma.ProductUpdateInput = {};
+        if (
+          classification.tier2Fields.includes('description') ||
+          classification.tier2Fields.includes('descriptionI18n')
+        ) {
+          const desc = input.description;
+          liveData.descriptionI18n =
+            desc === null ? Prisma.DbNull : (desc as Prisma.InputJsonValue);
+        }
+        if (classification.tier2Fields.includes('spec') && input.spec !== undefined) {
+          liveData.spec = input.spec as Prisma.InputJsonValue;
+        }
+        if (
+          classification.tier1Fields.includes('basePriceMinor') &&
+          input.basePriceMinor !== undefined
+        ) {
+          liveData.basePriceMinor =
+            input.basePriceMinor === null ? null : BigInt(input.basePriceMinor);
+        }
+
+        if (Object.keys(liveData).length > 0) {
+          await this.prisma.$transaction(async (tx) => {
+            await tx.product.update({ where: { id }, data: liveData });
+            await writeCatalogOutbox(tx, 'product', 'product.updated', id, {
+              id,
+              fields: Object.keys(liveData),
+            });
+          });
+        }
+
+        const shadowDraft = await this.shadowDraftService.upsertShadowDraft(
+          {
+            ownerType: 'product',
+            ownerId: id,
+            productId: id,
+            proposedChanges: tier3Changes,
+            changedFields: Object.keys(tier3Changes),
+            actor,
+          },
+          meta,
+        );
+
+        const view = await this.get(id);
+        view.shadowDraft = shadowDraft;
+        return view;
+      }
+    }
+
     const data: Prisma.ProductUpdateInput = {};
     if (input.title !== undefined) data.titleI18n = input.title;
     if (input.description !== undefined) {
@@ -369,6 +442,19 @@ export class ProductService {
         },
       });
       await writeCatalogOutbox(tx, 'product', 'product.deleted', id, { id });
+
+      if (this.shadowDraftService) {
+        await this.shadowDraftService.cancelPendingDraftsForProduct(id, tx, 'Product was archived');
+      } else {
+        await tx.productShadowDraft.updateMany({
+          where: { productId: id, status: 'pending_review' },
+          data: {
+            status: 'cancelled',
+            lastReviewNote: 'Product was archived',
+            reviewedAt: deleteTime,
+          },
+        });
+      }
 
       // Invariant #4 (plan/32): Archiving a Product disables all active variants and attached Seller Offers
       const activeVariants = await tx.variant.findMany({

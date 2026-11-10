@@ -550,16 +550,16 @@ The following specifications from `plan/gemini/comprehensive_architectural_bluep
      backordered item — not verified either way; narrower in scope than the original
      flag implied.
 
-5. **[FLAGGED - Missing Implementation] Shadow Versioning & Draft Copies for Live Product Updates (Blueprint Entity 8)**:
-   - *Current State*: 3P product moderation operates on the initial submission (`pending` state). When an active product is edited, mutations either apply directly (in admin) or are blocked.
+5. **[UPDATED 2026-11-10 — Built] Shadow Versioning & Draft Copies for Live Product Updates (Blueprint Entity 8, plan/32 §6)**:
+   - *Implemented State*: Fully built in Batch 2 via `catalog.product_shadow_draft`, `ShadowDraftService`, `ShadowDraftController`, and admin review queue + side-by-side diff modal (`ShadowDraftDiffModal`).
    - *Blueprint Specification*: When a merchant edits an active product, an isolated **Shadow Draft Copy** (`catalog.product_shadow_draft`) is generated. The live product remains publicly visible and buyable on storefronts without alteration while the proposed edits undergo moderation review. Upon admin approval, the shadow draft merges atomically into the live product record.
 
-6. **[FLAGGED - Missing Implementation] Field-Level Sensitivity Classification for Product Updates (Blueprint Entity 8)**:
-   - *Current State*: Monolithic review state where all fields on pending products are locked together.
+6. **[UPDATED 2026-11-10 — Built] Field-Level Sensitivity Classification for Product Updates (Blueprint Entity 8, plan/32 §6)**:
+   - *Implemented State*: Fully built in Batch 2 via `SensitivityClassificationService` enforcing 3 tiers with price spike ($\ge 30\%$) calculation across Products, Offers, and Stock.
    - *Blueprint Specification*: Risk-tiering matrix for product attribute changes:
-     - *Tier 1 (Auto-Approved / Low-Risk)*: Stock allocations, inventory updates, minor typographical corrections, search tags.
-     - *Tier 2 (Async Review / Low-Friction)*: Adding secondary gallery photos, expanding bullet points, updating non-critical care instructions.
-     - *Tier 3 (Hard Block / Immediate Review)*: Title changes, category re-assignment, brand changes, price spikes (>30%), compliance or warranty disclosures.
+     - *Tier 1 (Auto-Approved / Low-Risk)*: Stock allocations, inventory updates, minor typographical corrections, search tags, price change < 30%.
+     - *Tier 2 (Async Review / Low-Friction)*: Description updates, rich text specs, condition notes.
+     - *Tier 3 (Hard Block / Immediate Review)*: Title changes, category re-assignment, brand changes, slug, currency, condition, price spikes ($\ge 30\%$). Diverted to shadow draft for staff review.
 
 7. **[UPDATED 2026-11-09 — largely built, pending brand watermarking] Automated Media Processing Pipelines & Transcoding (Blueprint Entity 12)**:
    - *Current State*: Automatic thumbnail generation, modern-format transcoding, and adaptive-bitrate video streaming are **built and verified**: 18 responsive variants per image (6 widths × AVIF/WebP/JPEG) plus the same treatment for video poster frames, async BullMQ worker, EXIF/GPS stripping with auto-orientation on upload (+ backfill script for pre-existing assets), AWS Rekognition image content moderation (sync, hard-block), video content moderation via Rekognition's async `StartContentModeration` with pending hold and delayed polling worker (Phase 5), blurhash placeholder generation with client-side canvas data-URL rendering and backfill script (images + video posters), and HLS + DASH adaptive-bitrate video transcoding (Phase 6, 4-rendition ladder: 240p/480p/720p/1080p capped at source resolution, native ffmpeg, master playlist + DASH manifest, admin preview player).

@@ -206,7 +206,53 @@ flowchart TD
 - **Approval Transition**: Approving the shadow draft executes an atomic transaction that applies the diff to the live product, deletes/archives the shadow draft, and writes a `catalog.product_updated` audit event.
 - **Rejection Transition**: Rejection preserves the live product untouched and records reviewer feedback (`lastReviewNote`) on the shadow draft for seller rectification.
 
-### 3. [FLAGGED - Missing Implementation Status]
-- **Current Implementation**: The platform enforces pre-approval gating on initial 3P product submissions (`status = 'pending'`), but post-publication updates by admins write directly to live rows, and seller-initiated live product updates do not yet support shadow versioning or automated 3-tier risk classification.
-- **Action Required**: Implement `catalog.product_shadow_draft` schema, sensitivity classification middleware, and admin side-by-side diff review UI in subsequent development iterations.
+### 3. Implementation Status (Done)
+- **Database Schema**: `catalog.product_shadow_draft` table with polymorphic owner support (`product`, `offer`, `stock`), JSONB snapshots, OCC tracking via `updated_at`, partial unique index on `(owner_type, owner_id) WHERE status = 'pending_review'`.
+- **Classification Engine**: `SensitivityClassificationService` categorizing field changes across Products, Offers, and Stock into Tier 1 (auto-approved / live update), Tier 2 (apply + async audit log), and Tier 3 (diverted to shadow draft, gating live row). Includes relative price spike detection ($\ge 30\%$).
+- **Draft Management & OCC**: `ShadowDraftService` providing atomic upsert with concurrent edit batching (latest edit wins), rejected draft reopening on resubmission, full and partial review actions, and auto-cancellation on product archiving.
+- **REST API**: Protected endpoints under `/admin/v1/catalog/shadow-drafts` guarded by `Permission.PRODUCT_APPROVE`.
+- **Admin UI**:
+  - Review Queue at `/[locale]/x7f2k9t3m1qp/catalog/review-queue` with tabs (`pending`, `approved`, `rejected`, `all`), debounced search, owner type filter, and deep-linking support (`?target=<id>`).
+  - Side-by-side diff modal (`ShadowDraftDiffModal`) displaying live values vs proposed values, sensitivity badges, per-field approval toggles, rejection reason validation, and OCC conflict recovery.
+
+---
+
+## 7. UI Tests Specification: Product Review Queue & Shadow Drafts
+
+### Group 1: Navigation & Initial Render
+- **1.1 Nav link & badge counter**: Verify "Review queue" appears under the Catalog sidebar section with `ClipboardCheck` icon. When pending review drafts exist, verify the badge pill displays the count of pending drafts.
+- **1.2 Page title & header**: Verify navigating to `/catalog/review-queue` displays "Review Queue" title and subtitle explaining 3-tier sensitivity governance.
+- **1.3 Empty queue display**: When no drafts exist in the selected view, verify the empty state illustration and explanatory copy ("When sellers propose high-risk changes... they will appear here").
+
+### Group 2: Status Tabs & Filter Controls
+- **2.1 Pending tab**: Verify default tab is "Pending review" showing only drafts with `status: 'pending_review'`.
+- **2.2 Approved tab**: Verify clicking "Approved" tab filters list to approved drafts and displays "View diff" instead of "Review changes".
+- **2.3 Rejected tab**: Verify clicking "Rejected" tab displays rejected drafts with rejection notes and reasons.
+- **2.4 All drafts tab**: Verify clicking "All drafts" displays combined drafts across all statuses.
+- **2.5 Owner type filter**: Verify selecting "Product", "Offer", or "Stock" filters the list to matching owner entity types.
+
+### Group 3: Search & Deep-Linking
+- **3.1 Debounced search**: Type product title or slug in the search input; verify debounced query triggers and filters matching products without freezing the UI.
+- **3.2 Deep-link target spotlight**: Navigate to `/catalog/review-queue?target=<draftId>`; verify the targeted draft is fetched and pinned to the top of the table with highlight tint.
+
+### Group 4: Side-by-Side Diff Inspection
+- **4.1 Open diff modal**: Click "Review changes" on a pending draft; verify `ShadowDraftDiffModal` opens and loads the diff comparison.
+- **4.2 Product summary bar**: Verify product title, slug, proposed by attribution, and timestamp are displayed.
+- **4.3 Live vs Proposed alignment**: For each changed field, verify the current live catalog value (with strikethrough) is shown beside the highlighted proposed value.
+- **4.4 Sensitivity badges**: Verify Tier 3 fields (title, brand, category, slug, currency, condition, price spike $\ge 30\%$) display high-risk red badges; Tier 2 fields display medium-risk amber badges; Tier 1 fields display low-risk muted badges.
+
+### Group 5: Review Actions & Governance Lifecycle
+- **5.1 Approve all**: Click "Approve All"; verify all changes are applied to the live catalog entity, the draft transitions to `approved`, a success toast appears, and the list updates.
+- **5.2 Rejection reason validation**: Click "Reject All" without providing a rejection reason; verify form validation halts submission with "A rejection reason is required".
+- **5.3 Reject all**: Enter rejection reason and feedback note, then click "Reject All"; verify draft transitions to `rejected`, live catalog entity remains completely untouched, and outbox event `catalog.draft_rejected` is emitted.
+- **5.4 Partial approval**: Uncheck one or more fields in the diff table; verify "Apply Selected (N)" button appears. Click it; verify approved fields are applied to the live entity while remaining fields stay in `pending_review`.
+
+### Group 6: Concurrency & Lifecycle Resiliency
+- **6.1 OCC Conflict detection**: If another admin reviews or seller updates the draft while the diff modal is open, submitting a review action returns `409 CONFLICT`; verify localized toast notification ("Draft was modified concurrently") and automatic reload of fresh diff.
+- **6.2 Parent product archive auto-cancel**: Soft-delete/archive an active product with pending shadow drafts; verify all pending shadow drafts transition to `cancelled` with reason "Product was archived".
+
+### Group 7: Loading, Error & Network Resiliency Tests
+- **7.1 Slow network skeleton**: Inject latency via `DEV_RESPONSE_DELAY_MS=1500`; verify initial page load displays skeleton loaders and async action buttons show spinner and disable double submission.
+- **7.2 Synthetic 500 server fault**: Inject synthetic 500 via `x-debug-fault: 500`; verify the table and diff modal display localized error message without crashing.
+- **7.3 Offline disconnection**: Simulate offline mode in DevTools; verify error banner displays "You appear to be offline. Check your connection and try again." (errors.offline).
 

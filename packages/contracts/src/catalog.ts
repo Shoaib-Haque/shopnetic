@@ -497,6 +497,43 @@ export const productSpecSchema = z
   .passthrough();
 export type ProductSpec = z.infer<typeof productSpecSchema>;
 
+// ── Shadow Drafts & Product Review Governance (plan/32 §6) ──────────────────
+
+export const shadowDraftStatusSchema = z.enum([
+  'pending_review',
+  'approved',
+  'rejected',
+  'cancelled',
+]);
+export type ShadowDraftStatus = z.infer<typeof shadowDraftStatusSchema>;
+
+export const shadowDraftOwnerTypeSchema = z.enum(['product', 'offer', 'stock']);
+export type ShadowDraftOwnerType = z.infer<typeof shadowDraftOwnerTypeSchema>;
+
+export const productShadowDraftDtoSchema = z.object({
+  id: z.string().uuid(),
+  ownerType: shadowDraftOwnerTypeSchema,
+  ownerId: z.string().uuid(),
+  productId: z.string().uuid(),
+  productTitle: localizedTextSchema.optional(),
+  productSlug: z.string().optional(),
+  productCoverUrl: z.string().nullable().optional(),
+  status: shadowDraftStatusSchema,
+  snapshot: z.record(z.unknown()),
+  changedFields: z.array(z.string()),
+  proposedBy: z.string().uuid(),
+  proposedByType: z.enum(['seller', 'staff']),
+  proposedByName: z.string().optional(),
+  rejectionReason: z.string().max(100).nullable().optional(),
+  lastReviewNote: z.string().nullable().optional(),
+  reviewedBy: z.string().uuid().nullable().optional(),
+  reviewedAt: z.string().datetime().nullable().optional(),
+  appliedAt: z.string().datetime().nullable().optional(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type ProductShadowDraftDto = z.infer<typeof productShadowDraftDtoSchema>;
+
 export const productSchema = z.object({
   id: z.string(),
   categoryId: z.string(),
@@ -509,6 +546,7 @@ export const productSchema = z.object({
   currency: z.string().nullable(),
   spec: productSpecSchema.default({}),
   proposedBySellerId: z.string().nullable(),
+  shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
   archivedAt: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -1112,3 +1150,95 @@ export const abortUploadRequestSchema = z.object({
   fileKey: z.string().trim().min(1).max(512),
 });
 export type AbortUploadRequest = z.infer<typeof abortUploadRequestSchema>;
+
+export const listShadowDraftsQuerySchema = z.object({
+  status: shadowDraftStatusSchema.optional(),
+  ownerType: shadowDraftOwnerTypeSchema.optional(),
+  search: z.string().trim().optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type ListShadowDraftsQuery = z.infer<typeof listShadowDraftsQuerySchema>;
+
+export const shadowDraftListResponseSchema = z.object({
+  items: z.array(productShadowDraftDtoSchema),
+  nextCursor: z.string().uuid().nullable(),
+  totalPending: z.number().int().nonnegative().optional(),
+});
+export type ShadowDraftListResponse = z.infer<typeof shadowDraftListResponseSchema>;
+
+export const reviewShadowDraftActionSchema = z.enum(['approve', 'reject', 'partial']);
+export type ReviewShadowDraftAction = z.infer<typeof reviewShadowDraftActionSchema>;
+
+export const reviewShadowDraftRequestSchema = z
+  .object({
+    action: reviewShadowDraftActionSchema,
+    expectedUpdatedAt: z.string().datetime({ offset: true }),
+    approvedFields: z.array(z.string()).optional(),
+    rejectedFields: z.array(z.string()).optional(),
+    reviewNote: z.string().trim().max(2000).optional(),
+    rejectionReason: z.string().trim().max(100).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.action === 'partial' && (!data.approvedFields || data.approvedFields.length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Partial approval requires at least one approved field',
+        path: ['approvedFields'],
+      });
+    }
+    if (data.action === 'reject' && !data.reviewNote && !data.rejectionReason) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Rejection requires a feedback note or rejection reason',
+        path: ['reviewNote'],
+      });
+    }
+  });
+export type ReviewShadowDraftRequest = z.infer<typeof reviewShadowDraftRequestSchema>;
+
+export const shadowDraftDiffItemSchema = z.object({
+  fieldPath: z.string(),
+  labelKey: z.string(),
+  liveValue: z.unknown(),
+  proposedValue: z.unknown(),
+  tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  decision: z.enum(['approve', 'reject', 'pending']).optional(),
+});
+export type ShadowDraftDiffItem = z.infer<typeof shadowDraftDiffItemSchema>;
+
+export const shadowDraftDiffResponseSchema = z.object({
+  draftId: z.string().uuid(),
+  ownerType: shadowDraftOwnerTypeSchema,
+  ownerId: z.string().uuid(),
+  productId: z.string().uuid(),
+  productTitle: localizedTextSchema.optional(),
+  productSlug: z.string().optional(),
+  status: shadowDraftStatusSchema,
+  updatedAt: z.string().datetime(),
+  proposedByName: z.string().optional(),
+  proposedAt: z.string().datetime(),
+  diffs: z.array(shadowDraftDiffItemSchema),
+});
+export type ShadowDraftDiffResponse = z.infer<typeof shadowDraftDiffResponseSchema>;
+
+export type FieldSensitivityTier = 1 | 2 | 3;
+
+export interface ClassifiedFieldChange {
+  field: string;
+  tier: FieldSensitivityTier;
+  currentValue: unknown;
+  proposedValue: unknown;
+  reason?: string;
+}
+
+export interface ClassificationResult {
+  maxTier: FieldSensitivityTier;
+  requiresReview: boolean;
+  tier1Fields: string[];
+  tier2Fields: string[];
+  tier3Fields: string[];
+  changes: ClassifiedFieldChange[];
+}
+
+export const PRICE_SPIKE_THRESHOLD_RATIO = 0.3; // 30% relative change threshold

@@ -1,0 +1,527 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { AuditService } from '../../audit/audit.service.js';
+import { ShadowDraftService } from './shadow-draft.service.js';
+import { SensitivityClassificationService } from './sensitivity-classification.service.js';
+import { Permission, type Actor } from '@shopnetic/auth';
+import { AppError } from '../../common/app-error.js';
+
+describe('ShadowDraftService (plan/32 §6)', () => {
+  const staffActor: Actor = {
+    plane: 'staff',
+    accountId: 'staff_acc_1',
+    grants: [
+      {
+        scopeType: 'global',
+        scopeId: null,
+        role: 'SUPER_ADMIN',
+        permissions: [Permission.PRODUCT_APPROVE, Permission.PRODUCT_MANAGE],
+      },
+    ],
+  };
+
+  const sellerActor: Actor = {
+    plane: 'marketplace',
+    accountId: 'seller_acc_1',
+    grants: [],
+  };
+
+  const meta = { correlationId: 'corr-1', ip: '127.0.0.1', userAgent: 'test-agent' };
+
+  const classification = new SensitivityClassificationService();
+
+  function makeService(prismaMock: unknown, auditMock?: unknown) {
+    return new ShadowDraftService(
+      prismaMock as PrismaService,
+      (auditMock ?? { record: vi.fn().mockResolvedValue(undefined) }) as AuditService,
+      classification,
+    );
+  }
+
+  describe('upsertShadowDraft', () => {
+    it('creates fresh shadow draft when none exists', async () => {
+      const createdRow = {
+        id: 'draft-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: { titleI18n: { en: 'New Name' } },
+        changedFields: ['titleI18n'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        rejectionReason: null,
+        lastReviewNote: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        appliedAt: null,
+        createdAt: new Date('2026-11-10T12:00:00Z'),
+        updatedAt: new Date('2026-11-10T12:00:00Z'),
+        product: { titleI18n: { en: 'Old Name' }, slug: 'old-name' },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockResolvedValue(createdRow),
+        },
+      };
+
+      const auditMock = { record: vi.fn().mockResolvedValue(undefined) };
+      const service = makeService(prismaMock, auditMock);
+
+      const result = await service.upsertShadowDraft(
+        {
+          ownerType: 'product',
+          ownerId: 'prod-1',
+          productId: 'prod-1',
+          proposedChanges: { titleI18n: { en: 'New Name' } },
+          changedFields: ['titleI18n'],
+          actor: sellerActor,
+        },
+        meta,
+      );
+
+      expect(result.id).toBe('draft-1');
+      expect(result.status).toBe('pending_review');
+      expect(result.proposedByType).toBe('seller');
+      expect(prismaMock.productShadowDraft.create).toHaveBeenCalledOnce();
+      expect(auditMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'catalog.draft_created',
+          targetId: 'draft-1',
+        }),
+      );
+    });
+
+    it('batches concurrent edits into existing pending_review draft (latest edit wins)', async () => {
+      const existingPending = {
+        id: 'draft-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: { titleI18n: { en: 'First Update' }, brandId: 'brand-1' },
+        changedFields: ['titleI18n', 'brandId'],
+        product: { titleI18n: { en: 'Live Name' }, slug: 'live-slug' },
+      };
+
+      const updatedRow = {
+        ...existingPending,
+        snapshot: { titleI18n: { en: 'Second Update' }, brandId: 'brand-1' },
+        changedFields: ['titleI18n', 'brandId'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        rejectionReason: null,
+        lastReviewNote: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        appliedAt: null,
+        createdAt: new Date('2026-11-10T12:00:00Z'),
+        updatedAt: new Date('2026-11-10T12:05:00Z'),
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findFirst: vi.fn().mockResolvedValue(existingPending),
+          update: vi.fn().mockResolvedValue(updatedRow),
+        },
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.upsertShadowDraft(
+        {
+          ownerType: 'product',
+          ownerId: 'prod-1',
+          productId: 'prod-1',
+          proposedChanges: { titleI18n: { en: 'Second Update' } },
+          changedFields: ['titleI18n'],
+          actor: sellerActor,
+        },
+        meta,
+      );
+
+      expect(result.id).toBe('draft-1');
+      expect(prismaMock.productShadowDraft.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'draft-1' },
+          data: expect.objectContaining({
+            snapshot: { titleI18n: { en: 'Second Update' }, brandId: 'brand-1' },
+            changedFields: ['titleI18n', 'brandId'],
+          }),
+        }),
+      );
+    });
+
+    it('reopens rejected draft on resubmission', async () => {
+      const existingRejected = {
+        id: 'draft-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'rejected',
+        snapshot: { titleI18n: { en: 'Bad Title' } },
+        changedFields: ['titleI18n'],
+        rejectionReason: 'inappropriate',
+        product: { titleI18n: { en: 'Live Name' }, slug: 'live-slug' },
+      };
+
+      const reopenedRow = {
+        ...existingRejected,
+        status: 'pending_review',
+        snapshot: { titleI18n: { en: 'Fixed Title' } },
+        changedFields: ['titleI18n'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        rejectionReason: null,
+        lastReviewNote: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        appliedAt: null,
+        createdAt: new Date('2026-11-10T12:00:00Z'),
+        updatedAt: new Date('2026-11-10T12:10:00Z'),
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValueOnce(null) // no pending
+            .mockResolvedValueOnce(existingRejected), // found rejected
+          update: vi.fn().mockResolvedValue(reopenedRow),
+        },
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.upsertShadowDraft(
+        {
+          ownerType: 'product',
+          ownerId: 'prod-1',
+          productId: 'prod-1',
+          proposedChanges: { titleI18n: { en: 'Fixed Title' } },
+          changedFields: ['titleI18n'],
+          actor: sellerActor,
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('pending_review');
+      expect(prismaMock.productShadowDraft.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'draft-1' },
+          data: expect.objectContaining({
+            status: 'pending_review',
+            rejectionReason: null,
+            lastReviewNote: null,
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('reviewDraft', () => {
+    it('throws 403 if actor lacks Permission.PRODUCT_APPROVE', async () => {
+      const noPermActor: Actor = {
+        plane: 'staff',
+        accountId: 'staff_no_perm',
+        grants: [],
+      };
+
+      const service = makeService({});
+      await expect(
+        service.reviewDraft(
+          'draft-1',
+          noPermActor,
+          { action: 'approve', expectedUpdatedAt: '2026-11-10T12:00:00.000Z' },
+          meta,
+        ),
+      ).rejects.toThrow(AppError);
+    });
+
+    it('throws 409 on OCC conflict when expectedUpdatedAt mismatches', async () => {
+      const pendingDraft = {
+        id: 'draft-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        updatedAt: new Date('2026-11-10T12:00:00.000Z'),
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+        },
+      };
+
+      const service = makeService(prismaMock);
+      await expect(
+        service.reviewDraft(
+          'draft-1',
+          staffActor,
+          { action: 'approve', expectedUpdatedAt: '2026-11-10T11:00:00.000Z' },
+          meta,
+        ),
+      ).rejects.toThrow('concurrently');
+    });
+
+    it('approves draft fully: applies snapshot to live row and emits outbox event', async () => {
+      const pendingDraft = {
+        id: 'draft-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          titleI18n: { en: 'Approved Title' },
+          slug: 'approved-title',
+        },
+        changedFields: ['titleI18n', 'slug'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        updatedAt: new Date('2026-11-10T12:00:00.000Z'),
+        createdAt: new Date('2026-11-10T11:00:00.000Z'),
+        product: { titleI18n: { en: 'Old Title' }, slug: 'old-title' },
+      };
+
+      const approvedRow = {
+        ...pendingDraft,
+        status: 'approved',
+        appliedAt: new Date('2026-11-10T12:05:00.000Z'),
+        reviewedBy: 'staff_acc_1',
+        reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
+        lastReviewNote: 'Looks great',
+      };
+
+      const txMock = {
+        product: {
+          update: vi.fn().mockResolvedValue({}),
+        },
+        productShadowDraft: {
+          update: vi.fn().mockResolvedValue(approvedRow),
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+        },
+        $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.reviewDraft(
+        'draft-1',
+        staffActor,
+        {
+          action: 'approve',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          reviewNote: 'Looks great',
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('approved');
+      expect(txMock.product.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'prod-1' },
+          data: expect.objectContaining({
+            titleI18n: { en: 'Approved Title' },
+            slug: 'approved-title',
+          }),
+        }),
+      );
+      expect(txMock.catalogOutbox.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            eventType: 'catalog.draft_approved',
+          }),
+        }),
+      );
+    });
+
+    it('rejects draft: live entity remains untouched and rejection reason recorded', async () => {
+      const pendingDraft = {
+        id: 'draft-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: { titleI18n: { en: 'Spam Title' } },
+        changedFields: ['titleI18n'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        updatedAt: new Date('2026-11-10T12:00:00.000Z'),
+        createdAt: new Date('2026-11-10T11:00:00.000Z'),
+        product: { titleI18n: { en: 'Old Title' }, slug: 'old-title' },
+      };
+
+      const rejectedRow = {
+        ...pendingDraft,
+        status: 'rejected',
+        rejectionReason: 'Misleading branding',
+        lastReviewNote: 'Please follow naming guidelines',
+        reviewedBy: 'staff_acc_1',
+        reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
+      };
+
+      const txMock = {
+        product: {
+          update: vi.fn(),
+        },
+        productShadowDraft: {
+          update: vi.fn().mockResolvedValue(rejectedRow),
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+        },
+        $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.reviewDraft(
+        'draft-1',
+        staffActor,
+        {
+          action: 'reject',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          rejectionReason: 'Misleading branding',
+          reviewNote: 'Please follow naming guidelines',
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('rejected');
+      expect(txMock.product.update).not.toHaveBeenCalled();
+      expect(txMock.catalogOutbox.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            eventType: 'catalog.draft_rejected',
+          }),
+        }),
+      );
+    });
+
+    it('partially approves draft: applies approved fields and leaves remaining fields pending', async () => {
+      const pendingDraft = {
+        id: 'draft-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          titleI18n: { en: 'Acceptable Title' },
+          slug: 'disputed-slug',
+        },
+        changedFields: ['titleI18n', 'slug'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        updatedAt: new Date('2026-11-10T12:00:00.000Z'),
+        createdAt: new Date('2026-11-10T11:00:00.000Z'),
+        product: { titleI18n: { en: 'Old Title' }, slug: 'old-title' },
+      };
+
+      const partiallyApprovedRow = {
+        ...pendingDraft,
+        status: 'pending_review',
+        snapshot: { slug: 'disputed-slug' },
+        changedFields: ['slug'],
+        reviewedBy: 'staff_acc_1',
+        reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
+        lastReviewNote: 'Slug rejected, title approved',
+      };
+
+      const txMock = {
+        product: {
+          update: vi.fn().mockResolvedValue({}),
+        },
+        productShadowDraft: {
+          update: vi.fn().mockResolvedValue(partiallyApprovedRow),
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+        },
+        $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.reviewDraft(
+        'draft-1',
+        staffActor,
+        {
+          action: 'partial',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          approvedFields: ['titleI18n'],
+          rejectedFields: [],
+          reviewNote: 'Slug rejected, title approved',
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('pending_review');
+      expect(txMock.product.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'prod-1' },
+          data: expect.objectContaining({
+            titleI18n: { en: 'Acceptable Title' },
+          }),
+        }),
+      );
+      expect(txMock.catalogOutbox.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            eventType: 'catalog.draft_partially_approved',
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('cancelPendingDraftsForProduct', () => {
+    it('cancels all pending drafts and creates cancellation outbox events', async () => {
+      const txMock = {
+        productShadowDraft: {
+          findMany: vi.fn().mockResolvedValue([{ id: 'd-1' }, { id: 'd-2' }]),
+          updateMany: vi.fn().mockResolvedValue({ count: 2 }),
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+      };
+
+      const service = makeService({});
+      const count = await service.cancelPendingDraftsForProduct(
+        'prod-1',
+        txMock as object as Parameters<ShadowDraftService['cancelPendingDraftsForProduct']>[1],
+        'Product was archived',
+      );
+
+      expect(count).toBe(2);
+      expect(txMock.productShadowDraft.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { productId: 'prod-1', status: 'pending_review' },
+          data: expect.objectContaining({
+            status: 'cancelled',
+            lastReviewNote: 'Product was archived',
+          }),
+        }),
+      );
+      expect(txMock.catalogOutbox.create).toHaveBeenCalledTimes(2);
+    });
+  });
+});

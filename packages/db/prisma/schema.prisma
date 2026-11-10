@@ -618,24 +618,25 @@ enum ValueSource {
 /// denormalised non-variant facts for rendering. `proposed_by_seller_id` is a
 /// cross-context id (no FK).
 model Product {
-  id                 String          @id @default(uuid(7)) @db.Uuid
-  categoryId         String          @map("category_id") @db.Uuid
-  category           Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  brandId            String?         @map("brand_id") @db.Uuid
-  brand              Brand?          @relation(fields: [brandId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  titleI18n          Json            @map("title_i18n")
-  descriptionI18n    Json?           @map("description_i18n")
-  slug               String          @unique
-  status             ProductStatus   @default(draft)
-  basePriceMinor     BigInt?         @map("base_price_minor")
-  currency           String?         @db.Char(3)
-  spec               Json            @default("{}")
-  proposedBySellerId String?         @map("proposed_by_seller_id") @db.Uuid
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  categoryId         String               @map("category_id") @db.Uuid
+  category           Category             @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  brandId            String?              @map("brand_id") @db.Uuid
+  brand              Brand?               @relation(fields: [brandId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  titleI18n          Json                 @map("title_i18n")
+  descriptionI18n    Json?                @map("description_i18n")
+  slug               String               @unique
+  status             ProductStatus        @default(draft)
+  basePriceMinor     BigInt?              @map("base_price_minor")
+  currency           String?              @db.Char(3)
+  spec               Json                 @default("{}")
+  proposedBySellerId String?              @map("proposed_by_seller_id") @db.Uuid
   options            ProductOption[]
   variants           Variant[]
-  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt          DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  shadowDrafts       ProductShadowDraft[]
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime?            @map("deleted_at") @db.Timestamptz(6)
 
   @@index([categoryId])
   @@index([brandId])
@@ -667,7 +668,7 @@ model ProductOption {
   requiredValue   OptionValue?         @relation("ProductOptionRequiredValue", fields: [requiredValueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   values          ProductOptionValue[]
   createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime             @updatedAt @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@id([productId, optionTypeId])
   @@index([optionTypeId])
@@ -748,29 +749,29 @@ model VariantOptionValue {
 /// later). Tagging to option values (`media_option_tag`) drives the per-variant
 /// gallery swap.
 model MediaAsset {
-  id        String           @id @default(uuid(7)) @db.Uuid
-  ownerType MediaOwnerType   @map("owner_type")
-  ownerId   String           @map("owner_id") @db.Uuid
-  kind      MediaKind
+  id                 String           @id @default(uuid(7)) @db.Uuid
+  ownerType          MediaOwnerType   @map("owner_type")
+  ownerId            String           @map("owner_id") @db.Uuid
+  kind               MediaKind
   /// Partial unique index on file_key for internal keys — see migration 20261105120000
-  fileKey   String           @map("file_key")
-  posterKey        String?          @map("poster_key")
-  posterCandidates String[]         @default([]) @map("poster_candidates")
-  variants         Json?            @map("variants")
-  posterVariants   Json?            @map("poster_variants")
-  streamingManifests Json?          @map("streaming_manifests")
-  imageType        MediaImageType?  @map("image_type")
-  width            Int?
-  height    Int?
-  durationS Int?             @map("duration_s")
-  blurhash  String?
-  altI18n   Json?            @map("alt_i18n")
-  position  Int              @default(0)
-  status          MediaAssetStatus @default(pending)
-  rejectionReason String?          @map("rejection_reason")
-  tags      MediaOptionTag[]
-  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  fileKey            String           @map("file_key")
+  posterKey          String?          @map("poster_key")
+  posterCandidates   String[]         @default([]) @map("poster_candidates")
+  variants           Json?            @map("variants")
+  posterVariants     Json?            @map("poster_variants")
+  streamingManifests Json?            @map("streaming_manifests")
+  imageType          MediaImageType?  @map("image_type")
+  width              Int?
+  height             Int?
+  durationS          Int?             @map("duration_s")
+  blurhash           String?
+  altI18n            Json?            @map("alt_i18n")
+  position           Int              @default(0)
+  status             MediaAssetStatus @default(pending)
+  rejectionReason    String?          @map("rejection_reason")
+  tags               MediaOptionTag[]
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([ownerType, ownerId])
   @@index([ownerType, ownerId, imageType])
@@ -829,24 +830,73 @@ model MediaOptionTag {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Context: Catalog Shadow Drafts (plan/32 §6, product update governance)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum ShadowDraftStatus {
+  pending_review
+  approved
+  rejected
+  cancelled
+
+  @@map("shadow_draft_status")
+  @@schema("catalog")
+}
+
+enum ShadowDraftOwnerType {
+  product
+  offer
+  stock
+
+  @@map("shadow_draft_owner_type")
+  @@schema("catalog")
+}
+
+model ProductShadowDraft {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  ownerType       ShadowDraftOwnerType @map("owner_type")
+  ownerId         String               @map("owner_id") @db.Uuid
+  productId       String               @map("product_id") @db.Uuid
+  product         Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  status          ShadowDraftStatus    @default(pending_review)
+  snapshot        Json                 @db.JsonB
+  changedFields   String[]             @map("changed_fields")
+  proposedBy      String               @map("proposed_by") @db.Uuid
+  proposedByType  String               @map("proposed_by_type") @db.VarChar(20)
+  rejectionReason String?              @map("rejection_reason") @db.VarChar(100)
+  lastReviewNote  String?              @map("last_review_note") @db.Text
+  reviewedBy      String?              @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?            @map("reviewed_at") @db.Timestamptz(6)
+  appliedAt       DateTime?            @map("applied_at") @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([ownerType, ownerId, status])
+  @@index([productId, status])
+  @@index([status, createdAt])
+  @@map("product_shadow_draft")
+  @@schema("catalog")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Context: Seller  (plan/07 §"seller")
 // ─────────────────────────────────────────────────────────────────────────────
 
 model Seller {
-  id                    String        @id @default(uuid(7)) @db.Uuid
-  accountId             String        @unique @map("account_id") @db.Uuid
-  legalName             String        @map("legal_name")
-  type                  SellerType    @default(business)
-  country               String        @db.Char(2)
-  status                SellerStatus  @default(draft)
-  commissionOverrideBps Int?          @map("commission_override_bps")
-  reserveBps            Int?          @map("reserve_bps")
-  lastReviewNote        String?       @map("last_review_note") @db.Text
-  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt             DateTime?     @map("deleted_at") @db.Timestamptz(6)
+  id                    String       @id @default(uuid(7)) @db.Uuid
+  accountId             String       @unique @map("account_id") @db.Uuid
+  legalName             String       @map("legal_name")
+  type                  SellerType   @default(business)
+  country               String       @db.Char(2)
+  status                SellerStatus @default(draft)
+  commissionOverrideBps Int?         @map("commission_override_bps")
+  reserveBps            Int?         @map("reserve_bps")
+  lastReviewNote        String?      @map("last_review_note") @db.Text
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt             DateTime?    @map("deleted_at") @db.Timestamptz(6)
 
-  shop                  Shop?
+  shop Shop?
 
   @@index([status])
   @@index([deletedAt])
@@ -921,7 +971,7 @@ model Warehouse {
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  stocks    Stock[]
+  stocks Stock[]
 
   @@index([sellerId])
   @@index([deletedAt])
@@ -949,7 +999,7 @@ model Offer {
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt      DateTime?      @map("deleted_at") @db.Timestamptz(6)
 
-  stocks         Stock[]
+  stocks Stock[]
 
   // Note: A partial unique index on (seller_id, variant_id) WHERE deleted_at IS NULL
   // is maintained in migration SQL because Prisma cannot express partial indexes.
@@ -1003,16 +1053,16 @@ model Stock {
 }
 
 model Buybox {
-  variantId         String    @id @map("variant_id") @db.Uuid
-  winningOfferId    String?   @map("winning_offer_id") @db.Uuid
-  winningSellerId   String?   @map("winning_seller_id") @db.Uuid
-  winningSellerName String?   @map("winning_seller_name")
-  winningPriceMinor BigInt?   @map("winning_price_minor")
-  winningCurrency   String?   @map("winning_currency") @db.VarChar(3)
-  sellerCount       Int       @default(0) @map("seller_count")
-  minPriceMinor     BigInt?   @map("min_price_minor")
-  maxPriceMinor     BigInt?   @map("max_price_minor")
-  computedAt        DateTime  @default(now()) @map("computed_at") @db.Timestamptz(6)
+  variantId         String   @id @map("variant_id") @db.Uuid
+  winningOfferId    String?  @map("winning_offer_id") @db.Uuid
+  winningSellerId   String?  @map("winning_seller_id") @db.Uuid
+  winningSellerName String?  @map("winning_seller_name")
+  winningPriceMinor BigInt?  @map("winning_price_minor")
+  winningCurrency   String?  @map("winning_currency") @db.VarChar(3)
+  sellerCount       Int      @default(0) @map("seller_count")
+  minPriceMinor     BigInt?  @map("min_price_minor")
+  maxPriceMinor     BigInt?  @map("max_price_minor")
+  computedAt        DateTime @default(now()) @map("computed_at") @db.Timestamptz(6)
 
   @@index([winningOfferId])
   @@map("buybox")
@@ -1034,4 +1084,3 @@ model InventoryOutbox {
   @@map("outbox")
   @@schema("inventory")
 }
-
