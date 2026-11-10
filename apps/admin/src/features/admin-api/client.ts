@@ -9,6 +9,12 @@ export class AdminApiError extends Error {
   constructor(
     readonly code: string,
     readonly status: number,
+    readonly details?:
+      | {
+          detail?: string | undefined;
+          errors?: Array<{ field: string; rule: string; message: string }> | undefined;
+        }
+      | undefined,
   ) {
     super(code);
     this.name = 'AdminApiError';
@@ -112,14 +118,24 @@ function createApiClient(basePath: string) {
     }
 
     if (!res.ok) {
-      const code =
-        (payload as { error?: { code?: string } } | null)?.error?.code ??
-        (res.status === 401 ? 'UNAUTHENTICATED' : 'INTERNAL');
+      const errObj = (
+        payload as {
+          error?: {
+            code?: string;
+            detail?: string;
+            errors?: Array<{ field: string; rule: string; message: string }>;
+          };
+        } | null
+      )?.error;
+      const code = errObj?.code ?? (res.status === 401 ? 'UNAUTHENTICATED' : 'INTERNAL');
       // the backend session is gone (not just this one call failing) — the shell
       // is still showing as signed in with nothing left to fetch, so send the
       // user to sign in again instead of leaving a dead page up.
       if (code === 'UNAUTHENTICATED') redirectToLogin();
-      throw new AdminApiError(code, res.status);
+      throw new AdminApiError(code, res.status, {
+        detail: errObj?.detail,
+        errors: errObj?.errors,
+      });
     }
     return opts.raw ? (payload as T) : (payload as { data: T }).data;
   };

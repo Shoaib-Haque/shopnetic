@@ -40,6 +40,7 @@ import {
   deriveVariantLeadMediaMap,
   detectMediaFileType,
   getMediaKindFromKey,
+  objectKeySchema,
   resolveMediaUrl,
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
   MEDIA_VIDEO_MAX_DIMENSION,
@@ -136,17 +137,6 @@ interface MediaFormModalProps {
   onConflict?: () => void;
 }
 
-const isValidUrlOrStorageKey = (v: string): boolean => {
-  if (/\s/.test(v)) return false;
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(v)) {
-    if (/^https?:\/\//i.test(v)) {
-      return z.string().url().safeParse(v).success;
-    }
-    return /^(s3|gs|minio):\/\/.+$/i.test(v);
-  }
-  return /^[a-zA-Z0-9_\-./@~+%=]+$/.test(v);
-};
-
 const mediaFormSchema = z
   .object({
     kind: z.enum(['image', 'video']),
@@ -155,12 +145,18 @@ const mediaFormSchema = z
       .trim()
       .min(1, 'products.media.form.err.fileKeyRequired')
       .max(1024, 'products.media.form.err.fileKeyInvalid')
-      .refine(isValidUrlOrStorageKey, 'products.media.form.err.fileKeyInvalid'),
+      .refine(
+        (v) => objectKeySchema.safeParse(v).success,
+        'products.media.form.err.fileKeyInvalid',
+      ),
     posterKey: z
       .string()
       .trim()
       .max(1024, 'products.media.form.err.posterKeyInvalid')
-      .refine((v) => !v || isValidUrlOrStorageKey(v), 'products.media.form.err.posterKeyInvalid')
+      .refine(
+        (v) => !v || objectKeySchema.safeParse(v).success,
+        'products.media.form.err.posterKeyInvalid',
+      )
       .optional()
       .or(z.literal('')),
     alt: z
@@ -264,6 +260,7 @@ function MediaFormModal({
     control,
     handleSubmit,
     reset,
+    setError,
     setValue,
     watch,
     formState: { errors, isSubmitting, isDirty },
@@ -687,8 +684,7 @@ function MediaFormModal({
         onConflict?.();
         if (isEdit && asset) {
           try {
-            const freshAssets = await listProductMedia(productId);
-            const fresh = freshAssets.find((a) => a.id === asset.id);
+            const fresh = await getMedia(asset.id);
             if (fresh) {
               setCurrentUpdatedAt(fresh.updatedAt);
               if (fresh.status === 'rejected') {
@@ -702,6 +698,44 @@ function MediaFormModal({
           } catch {
             // fall through to error banner
           }
+        }
+      }
+      if (
+        err instanceof AdminApiError &&
+        err.code === 'VALIDATION_ERROR' &&
+        err.details?.errors?.length
+      ) {
+        let hasFieldErrors = false;
+        for (const issue of err.details.errors) {
+          const fieldName = issue.field as Path<MediaFormValues>;
+          if (
+            fieldName === 'fileKey' ||
+            fieldName === 'posterKey' ||
+            fieldName === 'alt' ||
+            fieldName === 'durationS' ||
+            fieldName === 'imageType' ||
+            fieldName === 'status'
+          ) {
+            hasFieldErrors = true;
+            let msg = issue.message;
+            if (issue.field === 'fileKey') {
+              msg = t('products.media.form.err.fileKeyInvalid');
+            } else if (issue.field === 'posterKey') {
+              msg = t('products.media.form.err.posterKeyInvalid');
+            } else if (issue.field === 'alt') {
+              msg = t('products.media.form.err.altTooLong');
+            } else if (issue.field === 'durationS') {
+              msg = t('products.media.form.err.durationInvalid');
+            }
+            setError(fieldName, {
+              type: 'server',
+              message: msg,
+            });
+          }
+        }
+        if (hasFieldErrors) {
+          setFormError(t(catalogErrorKey('VALIDATION_ERROR')));
+          return;
         }
       }
       setFormError(t(catalogErrorKey(err instanceof AdminApiError ? err.code : undefined)));

@@ -383,7 +383,7 @@ describe('ProductMediaDialog', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText('Must be a valid URL (http/https) or storage key path (no spaces).'),
+        screen.getByText('Must be a valid URL (https) or storage key path (no spaces).'),
       ).toBeInTheDocument();
     });
     expect(mockedCreateProductMedia).not.toHaveBeenCalled();
@@ -3489,5 +3489,92 @@ describe('Drag-and-Drop Reordering and Bulk Actions Flow', () => {
     await screen.findByRole('heading', { name: /Product Media Gallery/i });
 
     expect(await screen.findByText('Moderation pending')).toBeInTheDocument();
+  });
+
+  describe('URL scheme validation and server error mapping', () => {
+    it('rejects plain http:// URLs client-side and marks fileKey invalid with inline message', async () => {
+      mockedListProductMedia.mockResolvedValueOnce([]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add Media' })[0]!);
+      await screen.findByRole('heading', { name: 'Add Media Asset' });
+
+      const keyInput = document.getElementById('media-file-key') as HTMLInputElement;
+      fireEvent.change(keyInput, { target: { value: 'http://example.com/insecure.jpg' } });
+
+      const modalAddBtns = screen.getAllByRole('button', { name: 'Add Media' });
+      const submitBtn = modalAddBtns[modalAddBtns.length - 1]!;
+      fireEvent.click(submitBtn);
+
+      await waitFor(() => {
+        expect(keyInput).toHaveAttribute('aria-invalid', 'true');
+        expect(
+          screen.getByText('Must be a valid URL (https) or storage key path (no spaces).'),
+        ).toBeInTheDocument();
+      });
+      expect(mockedCreateProductMedia).not.toHaveBeenCalled();
+    });
+
+    it('accepts https:// URLs client-side and submits to createProductMedia', async () => {
+      mockedListProductMedia.mockResolvedValueOnce([]);
+      mockedCreateProductMedia.mockResolvedValueOnce({
+        ...sampleAssets[0]!,
+        id: 'media_https_1',
+        fileKey: 'https://example.com/secure.jpg',
+      });
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add Media' })[0]!);
+      await screen.findByRole('heading', { name: 'Add Media Asset' });
+
+      const keyInput = document.getElementById('media-file-key') as HTMLInputElement;
+      fireEvent.change(keyInput, { target: { value: 'https://example.com/secure.jpg' } });
+
+      const modalAddBtns = screen.getAllByRole('button', { name: 'Add Media' });
+      const submitBtn = modalAddBtns[modalAddBtns.length - 1]!;
+      fireEvent.click(submitBtn);
+
+      await waitFor(() => {
+        expect(mockedCreateProductMedia).toHaveBeenCalledWith(
+          'prod_1',
+          expect.objectContaining({ fileKey: 'https://example.com/secure.jpg' }),
+        );
+      });
+    });
+
+    it('surfaces server 422 VALIDATION_ERROR for fileKey inline on the input', async () => {
+      mockedListProductMedia.mockResolvedValueOnce([]);
+      mockedCreateProductMedia.mockRejectedValueOnce(
+        new AdminApiError('VALIDATION_ERROR', 422, {
+          errors: [
+            { field: 'fileKey', rule: 'custom', message: 'errors.field.invalid_url_or_key' },
+          ],
+        }),
+      );
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add Media' })[0]!);
+      await screen.findByRole('heading', { name: 'Add Media Asset' });
+
+      const keyInput = document.getElementById('media-file-key') as HTMLInputElement;
+      fireEvent.change(keyInput, { target: { value: 'https://example.com/will-fail-server.jpg' } });
+
+      const modalAddBtns = screen.getAllByRole('button', { name: 'Add Media' });
+      const submitBtn = modalAddBtns[modalAddBtns.length - 1]!;
+      fireEvent.click(submitBtn);
+
+      await waitFor(() => {
+        expect(keyInput).toHaveAttribute('aria-invalid', 'true');
+        expect(
+          screen.getByText('Must be a valid URL (https) or storage key path (no spaces).'),
+        ).toBeInTheDocument();
+      });
+    });
   });
 });
