@@ -678,5 +678,172 @@ describe('MediaService', () => {
         status: 415,
       });
     });
+
+    it('rejects create with imageType "main" on video or non-active image', async () => {
+      const prismaMock = {
+        product: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: '11111111-1111-1111-1111-111111111111',
+            status: 'active',
+            deletedAt: null,
+          }),
+        },
+        mediaAsset: {
+          count: vi.fn().mockResolvedValue(0),
+        },
+      } as object as PrismaService;
+
+      const service = new MediaService(
+        prismaMock,
+        { record: vi.fn() } as object as AuditService,
+        { STORAGE_PROVIDER: 'local' } as ApiEnv,
+      );
+
+      // Video cannot be main
+      await expect(
+        service.create(
+          'product',
+          '11111111-1111-1111-1111-111111111111',
+          {
+            kind: 'video',
+            fileKey: 'https://cdn.example.com/video.mp4',
+            imageType: 'main',
+          },
+          actor,
+          meta,
+        ),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        status: 422,
+      });
+
+      // Rejected image cannot be main
+      await expect(
+        service.create(
+          'product',
+          '11111111-1111-1111-1111-111111111111',
+          {
+            kind: 'image',
+            fileKey: 'https://cdn.example.com/photo.jpg',
+            imageType: 'main',
+            status: 'rejected',
+          },
+          actor,
+          meta,
+        ),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        status: 422,
+      });
+    });
+
+    it('rejects update with imageType "main" on a rejected image', async () => {
+      const rejectedImage = {
+        id: 'asset_rejected_img',
+        ownerType: 'product',
+        ownerId: '11111111-1111-1111-1111-111111111111',
+        kind: 'image',
+        fileKey: 'https://cdn.example.com/photo.jpg',
+        posterKey: null,
+        posterCandidates: [],
+        width: 800,
+        height: 600,
+        durationS: null,
+        blurhash: null,
+        altI18n: null,
+        position: 0,
+        status: 'rejected',
+        tags: [],
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      };
+
+      const prismaMock = {
+        product: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: '11111111-1111-1111-1111-111111111111',
+            status: 'active',
+            deletedAt: null,
+          }),
+        },
+        mediaAsset: {
+          findUnique: vi.fn().mockResolvedValue(rejectedImage),
+        },
+      } as object as PrismaService;
+
+      const service = new MediaService(
+        prismaMock,
+        { record: vi.fn() } as object as AuditService,
+        { STORAGE_PROVIDER: 'local' } as ApiEnv,
+      );
+
+      await expect(
+        service.update('asset_rejected_img', { imageType: 'main' }, actor, meta),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        status: 422,
+      });
+    });
+
+    it('auto-clears imageType when updating a main image status to rejected', async () => {
+      const currentMain = {
+        id: 'asset_main_img',
+        ownerType: 'product',
+        ownerId: '11111111-1111-1111-1111-111111111111',
+        kind: 'image',
+        fileKey: 'https://cdn.example.com/photo.jpg',
+        posterKey: null,
+        posterCandidates: [],
+        width: 800,
+        height: 600,
+        durationS: null,
+        blurhash: null,
+        altI18n: null,
+        imageType: 'main',
+        position: 0,
+        status: 'active',
+        tags: [],
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      };
+
+      const updateMock = vi
+        .fn()
+        .mockResolvedValue({ ...currentMain, status: 'rejected', imageType: null });
+      const prismaMock = {
+        product: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: '11111111-1111-1111-1111-111111111111',
+            status: 'active',
+            deletedAt: null,
+          }),
+        },
+        mediaAsset: {
+          findUnique: vi.fn().mockResolvedValue(currentMain),
+          update: updateMock,
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+        $transaction: vi.fn().mockImplementation(async (cb) => cb(prismaMock)),
+      } as object as PrismaService;
+
+      const service = new MediaService(
+        prismaMock,
+        { record: vi.fn() } as object as AuditService,
+        { STORAGE_PROVIDER: 'local' } as ApiEnv,
+      );
+
+      await service.update('asset_main_img', { status: 'rejected' }, actor, meta);
+
+      expect(updateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'rejected',
+            imageType: null,
+          }),
+        }),
+      );
+    });
   });
 });

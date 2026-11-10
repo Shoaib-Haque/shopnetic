@@ -962,14 +962,14 @@ export function getResponsiveImageSources(
 
 /**
  * Product cover asset derivation per plan/26 §5:
- * 1. Image asset explicitly marked with imageType === 'main'.
- * 2. Lowest position untagged image asset.
- * 3. Lowest position image asset overall.
- * Returns null if no image assets exist (videos cannot serve as product cover).
+ * 1. Active image asset explicitly marked with imageType === 'main'.
+ * 2. Lowest position untagged active image asset.
+ * 3. Lowest position active image asset overall.
+ * Returns null if no active image assets exist (videos and non-active images cannot serve as product cover).
  */
 export function deriveProductCoverMedia(assets: ReadonlyArray<MediaAsset>): MediaAsset | null {
   if (assets.length === 0) return null;
-  const imageAssets = assets.filter((m) => m.kind === 'image');
+  const imageAssets = assets.filter((m) => m.kind === 'image' && m.status === 'active');
   if (imageAssets.length === 0) return null;
   const mainImage = imageAssets.find((m) => m.imageType === 'main');
   if (mainImage) return mainImage;
@@ -980,12 +980,13 @@ export function deriveProductCoverMedia(assets: ReadonlyArray<MediaAsset>): Medi
 
 /**
  * Variant lead photo derivation per plan/26 §5:
- * For each unique optionValueId tag, the asset with the lowest position.
- * Returns a Set of mediaAssetIds that serve as lead photos for at least one option value.
+ * For each unique optionValueId tag, the active asset with the lowest position.
+ * Returns a Map of optionValueId -> mediaAssetId for active assets that serve as lead photos.
  */
 export function deriveVariantLeadMediaMap(assets: ReadonlyArray<MediaAsset>): Map<string, string> {
   const leadMap = new Map<string, string>();
   for (const asset of assets) {
+    if (asset.status !== 'active') continue;
     for (const tag of asset.tags) {
       if (!leadMap.has(tag.optionValueId)) {
         leadMap.set(tag.optionValueId, asset.id);

@@ -5,6 +5,7 @@ import {
   MEDIA_MAX_COUNT_PER_PRODUCT,
   mediaImageTypeSchema,
   deriveProductCoverMedia,
+  deriveVariantLeadMediaMap,
   objectKeySchema,
   createMediaRequestSchema,
   updateMediaRequestSchema,
@@ -109,6 +110,154 @@ describe('catalog media contracts', () => {
         tags: [],
       };
       expect(deriveProductCoverMedia([video0, img1])?.id).toBe('img1');
+    });
+
+    it('ignores rejected and pending images even if imageType === "main"', () => {
+      const rejectedMain: MediaAsset = {
+        ...baseAsset,
+        id: 'img_rej',
+        kind: 'image',
+        position: 0,
+        imageType: 'main',
+        status: 'rejected',
+        tags: [],
+      };
+      const pendingMain: MediaAsset = {
+        ...baseAsset,
+        id: 'img_pend',
+        kind: 'image',
+        position: 1,
+        imageType: 'main',
+        status: 'pending',
+        tags: [],
+      };
+      const activeImg: MediaAsset = {
+        ...baseAsset,
+        id: 'img_act',
+        kind: 'image',
+        position: 2,
+        status: 'active',
+        tags: [],
+      };
+      expect(deriveProductCoverMedia([rejectedMain, pendingMain, activeImg])?.id).toBe('img_act');
+    });
+
+    it('returns null if all images are rejected or pending', () => {
+      const rejectedImg: MediaAsset = {
+        ...baseAsset,
+        id: 'img_rej',
+        kind: 'image',
+        status: 'rejected',
+      };
+      const pendingImg: MediaAsset = {
+        ...baseAsset,
+        id: 'img_pend',
+        kind: 'image',
+        status: 'pending',
+      };
+      expect(deriveProductCoverMedia([rejectedImg, pendingImg])).toBeNull();
+    });
+  });
+
+  describe('deriveVariantLeadMediaMap', () => {
+    const baseAsset: MediaAsset = {
+      id: 'a1',
+      ownerType: 'product',
+      ownerId: '11111111-1111-1111-1111-111111111111',
+      kind: 'image',
+      fileKey: 'product/11111111-1111-1111-1111-111111111111/img1.jpg',
+      position: 0,
+      tags: [],
+      posterKey: null,
+      posterCandidates: [],
+      posterCandidateUrls: [],
+      width: 800,
+      height: 600,
+      durationS: null,
+      blurhash: null,
+      alt: null,
+      status: 'active',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    it('maps optionValueId to the lowest position active asset tagged with it', () => {
+      const asset1: MediaAsset = {
+        ...baseAsset,
+        id: 'a1',
+        position: 0,
+        tags: [
+          {
+            optionTypeId: 'ot_color',
+            optionTypeCode: 'color',
+            optionValueId: 'val_red',
+            code: 'red',
+          },
+        ],
+      };
+      const asset2: MediaAsset = {
+        ...baseAsset,
+        id: 'a2',
+        position: 1,
+        tags: [
+          {
+            optionTypeId: 'ot_color',
+            optionTypeCode: 'color',
+            optionValueId: 'val_red',
+            code: 'red',
+          },
+        ],
+      };
+      const map = deriveVariantLeadMediaMap([asset1, asset2]);
+      expect(map.get('val_red')).toBe('a1');
+    });
+
+    it('ignores rejected and pending assets when populating lead map', () => {
+      const rejectedAsset: MediaAsset = {
+        ...baseAsset,
+        id: 'a_rej',
+        position: 0,
+        status: 'rejected',
+        tags: [
+          {
+            optionTypeId: 'ot_color',
+            optionTypeCode: 'color',
+            optionValueId: 'val_blue',
+            code: 'blue',
+          },
+        ],
+      };
+      const pendingAsset: MediaAsset = {
+        ...baseAsset,
+        id: 'a_pend',
+        position: 1,
+        status: 'pending',
+        tags: [
+          {
+            optionTypeId: 'ot_color',
+            optionTypeCode: 'color',
+            optionValueId: 'val_green',
+            code: 'green',
+          },
+        ],
+      };
+      const activeBlue: MediaAsset = {
+        ...baseAsset,
+        id: 'a_act_blue',
+        position: 2,
+        status: 'active',
+        tags: [
+          {
+            optionTypeId: 'ot_color',
+            optionTypeCode: 'color',
+            optionValueId: 'val_blue',
+            code: 'blue',
+          },
+        ],
+      };
+      const map = deriveVariantLeadMediaMap([rejectedAsset, pendingAsset, activeBlue]);
+      expect(map.get('val_blue')).toBe('a_act_blue');
+      expect(map.has('val_green')).toBe(false);
     });
   });
 

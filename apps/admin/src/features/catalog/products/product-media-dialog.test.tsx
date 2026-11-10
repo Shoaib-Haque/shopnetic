@@ -3736,4 +3736,149 @@ describe('Drag-and-Drop Reordering and Bulk Actions Flow', () => {
       });
     });
   });
+
+  describe('Batch 4: rejected asset restrictions', () => {
+    it('does not display "Set as Main" button for rejected images', async () => {
+      const activeCover: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_active_cover',
+        position: 0,
+        imageType: 'main',
+        status: 'active',
+        tags: [],
+      };
+      const rejectedImage: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_rejected_img',
+        position: 1,
+        status: 'rejected',
+        tags: [],
+      };
+      mockedListProductMedia.mockResolvedValueOnce([activeCover, rejectedImage]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      // There should be no "Set as Main" button on the rejected image card
+      expect(screen.queryByRole('button', { name: 'Set as Main' })).toBeNull();
+    });
+
+    it('does not allow rejected images to serve as Product Cover even if marked main', async () => {
+      const rejectedMain: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_rej_main',
+        position: 0,
+        imageType: 'main',
+        status: 'rejected',
+        tags: [],
+      };
+      const activeFallback: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_active_fallback',
+        position: 1,
+        status: 'active',
+        tags: [],
+      };
+      mockedListProductMedia.mockResolvedValueOnce([rejectedMain, activeFallback]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      // Active fallback should be labeled as Product Cover, not rejectedMain
+      const coverBadges = screen.getAllByLabelText('Product Cover');
+      expect(coverBadges).toHaveLength(1);
+      const activeCard = document.querySelector(
+        '[data-media-id="media_active_fallback"]',
+      ) as HTMLElement;
+      expect(within(activeCard).getByLabelText('Product Cover')).toBeInTheDocument();
+      const rejectedCard = document.querySelector(
+        '[data-media-id="media_rej_main"]',
+      ) as HTMLElement;
+      expect(within(rejectedCard).queryByLabelText('Product Cover')).toBeNull();
+      expect(within(rejectedCard).queryByLabelText('Main')).toBeNull();
+    });
+
+    it('does not allow rejected images to serve as Variant Lead', async () => {
+      const activeCover: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_active_cover_lead_test',
+        position: 0,
+        status: 'active',
+        tags: [],
+      };
+      const rejectedTagged: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_rej_tagged',
+        position: 1,
+        status: 'rejected',
+        tags: [
+          {
+            optionTypeId: 'ot_color',
+            optionTypeCode: 'color',
+            optionValueId: 'val_navy',
+            code: 'navy',
+          },
+        ],
+      };
+      const activeTagged: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_act_tagged',
+        position: 2,
+        status: 'active',
+        tags: [
+          {
+            optionTypeId: 'ot_color',
+            optionTypeCode: 'color',
+            optionValueId: 'val_navy',
+            code: 'navy',
+          },
+        ],
+      };
+      mockedListProductMedia.mockResolvedValueOnce([activeCover, rejectedTagged, activeTagged]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      // Active tagged should have the Variant Lead badge
+      const activeCard = document.querySelector(
+        '[data-media-id="media_act_tagged"]',
+      ) as HTMLElement;
+      expect(within(activeCard).getByLabelText('Variant Lead')).toBeInTheDocument();
+
+      // Rejected tagged should NOT have the Variant Lead badge
+      const rejectedCard = document.querySelector(
+        '[data-media-id="media_rej_tagged"]',
+      ) as HTMLElement;
+      expect(within(rejectedCard).queryByLabelText('Variant Lead')).toBeNull();
+    });
+
+    it('auto-clears imageType to none when switching status to rejected in edit modal', async () => {
+      const activeMain: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_active_main',
+        position: 0,
+        imageType: 'main',
+        status: 'active',
+        tags: [],
+      };
+      mockedListProductMedia.mockResolvedValueOnce([activeMain]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+      fireEvent.click(editBtns[0]!);
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      // Change status to rejected
+      const statusSelect = document.getElementById('media-status') as HTMLElement;
+      fireEvent.click(statusSelect);
+      const rejectedOption = await screen.findByRole('option', { name: 'Rejected' });
+      fireEvent.click(rejectedOption);
+
+      // Verify imageType select was auto-reset
+      const imageTypeSelect = document.getElementById('media-image-type') as HTMLElement;
+      expect(imageTypeSelect).toHaveTextContent('Standard / None');
+    });
+  });
 });

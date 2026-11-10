@@ -150,6 +150,14 @@ export class MediaService {
       }
     }
 
+    const effectiveStatus = valid.status ?? (valid.kind === 'video' ? 'pending' : 'active');
+    if (valid.imageType === 'main' && (valid.kind !== 'image' || effectiveStatus !== 'active')) {
+      throw AppError.validation(
+        [{ field: 'imageType', rule: 'invalid', message: 'errors.field.invalid' }],
+        'only active images can be designated as main',
+      );
+    }
+
     try {
       created = await this.prisma.$transaction(async (tx) => {
         if (valid.imageType === 'main') {
@@ -409,6 +417,22 @@ export class MediaService {
           keysToDelete.push(cand);
         }
       }
+    }
+
+    const effectiveStatus =
+      data.status !== undefined ? (data.status as MediaStatus) : current.status;
+    if (valid.imageType === 'main' && (current.kind !== 'image' || effectiveStatus !== 'active')) {
+      throw AppError.validation(
+        [{ field: 'imageType', rule: 'invalid', message: 'errors.field.invalid' }],
+        'only active images can be designated as main',
+      );
+    }
+    if (
+      current.imageType === 'main' &&
+      effectiveStatus !== 'active' &&
+      valid.imageType === undefined
+    ) {
+      data.imageType = null;
     }
 
     try {

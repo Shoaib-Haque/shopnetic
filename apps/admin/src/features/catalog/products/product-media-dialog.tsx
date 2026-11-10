@@ -193,6 +193,13 @@ export function buildMediaFormSchema(initialAsset?: MediaAsset | null) {
           path: ['posterKey'],
         });
       }
+      if (data.imageType === 'main' && data.status !== 'active') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'products.media.form.err.mainRequiresActive',
+          path: ['imageType'],
+        });
+      }
     });
 }
 
@@ -1261,7 +1268,11 @@ function MediaFormModal({
 
                 {/* Image Type (Images only) */}
                 {selectedKind === 'image' && (
-                  <Field label={t('products.media.form.imageType')} htmlFor="media-image-type">
+                  <Field
+                    label={t('products.media.form.imageType')}
+                    htmlFor="media-image-type"
+                    error={fieldError('imageType')}
+                  >
                     <Controller
                       control={control}
                       name="imageType"
@@ -1278,7 +1289,7 @@ function MediaFormModal({
                             <SelectItem value="none">
                               {t('products.media.form.imageTypeNone')}
                             </SelectItem>
-                            <SelectItem value="main">
+                            <SelectItem value="main" disabled={watch('status') !== 'active'}>
                               {t('products.media.form.imageTypeMain')}
                             </SelectItem>
                             <SelectItem value="infographic">
@@ -1330,7 +1341,15 @@ function MediaFormModal({
                       render={({ field }) => (
                         <Select
                           value={field.value}
-                          onValueChange={field.onChange}
+                          onValueChange={(val) => {
+                            field.onChange(val);
+                            if (val !== 'active' && watch('imageType') === 'main') {
+                              setValue('imageType', 'none', {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              });
+                            }
+                          }}
                           disabled={readOnly}
                         >
                           <SelectTrigger id="media-status">
@@ -3062,6 +3081,7 @@ export function ProductMediaDialog({
                     isAllTab &&
                     !isCover &&
                     asset.kind === 'image' &&
+                    asset.status === 'active' &&
                     asset.imageType !== 'main' &&
                     asset.tags.length === 0 &&
                     !isReadOnly;
@@ -3214,7 +3234,7 @@ export function ProductMediaDialog({
                               />
                             </div>
                           )}
-                          {asset.imageType === 'main' ? (
+                          {asset.imageType === 'main' && asset.status === 'active' ? (
                             <span
                               title={t('products.media.badgeMain')}
                               aria-label={t('products.media.badgeMain')}
