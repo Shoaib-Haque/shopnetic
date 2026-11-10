@@ -30,6 +30,7 @@ export interface VideoModerationPrisma {
       data: {
         status: 'active' | 'rejected';
         rejectionReason?: MediaRejectionReason;
+        imageType?: null;
       };
     }) => Promise<unknown>;
   };
@@ -89,7 +90,7 @@ export function processVideoModerationJob(
           await driver.deleteFile(fileKey);
           await prisma.mediaAsset.update({
             where: { id: mediaAssetId },
-            data: { status: 'rejected', rejectionReason: 'content_moderation' },
+            data: { status: 'rejected', rejectionReason: 'content_moderation', imageType: null },
           });
           return { status: 'rejected' };
         }
@@ -205,7 +206,7 @@ export function processVideoModerationJob(
           await driver.deleteFile(fileKey);
           await prisma.mediaAsset.update({
             where: { id: mediaAssetId },
-            data: { status: 'rejected', rejectionReason: 'content_moderation' },
+            data: { status: 'rejected', rejectionReason: 'content_moderation', imageType: null },
           });
           return { status: 'rejected' };
         }

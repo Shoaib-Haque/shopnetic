@@ -3880,5 +3880,34 @@ describe('Drag-and-Drop Reordering and Bulk Actions Flow', () => {
       const imageTypeSelect = document.getElementById('media-image-type') as HTMLElement;
       expect(imageTypeSelect).toHaveTextContent('Standard / None');
     });
+
+    it('auto-clears curatorial imageType (e.g. lifestyle) to none when switching status to rejected', async () => {
+      const activeLifestyle: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_active_lifestyle',
+        position: 0,
+        imageType: 'lifestyle',
+        status: 'active',
+        tags: [],
+      };
+      mockedListProductMedia.mockResolvedValueOnce([activeLifestyle]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+      fireEvent.click(editBtns[0]!);
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      // Change status to rejected
+      const statusSelect = document.getElementById('media-status') as HTMLElement;
+      fireEvent.click(statusSelect);
+      const rejectedOption = await screen.findByRole('option', { name: 'Rejected' });
+      fireEvent.click(rejectedOption);
+
+      // Verify imageType select was auto-reset to none
+      const imageTypeSelect = document.getElementById('media-image-type') as HTMLElement;
+      expect(imageTypeSelect).toHaveTextContent('Standard / None');
+    });
   });
 });

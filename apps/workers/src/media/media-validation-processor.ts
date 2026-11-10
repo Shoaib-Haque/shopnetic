@@ -436,6 +436,7 @@ export interface MediaValidationPrisma {
       data: {
         status?: 'rejected';
         rejectionReason?: MediaRejectionReason;
+        imageType?: null;
         durationS?: number;
         posterCandidates?: string[];
         updatedAt?: Date;
@@ -462,7 +463,7 @@ export function processMediaValidationJob(
       await validator.deleteFile(fileKey);
       await prisma.mediaAsset.update({
         where: { id: mediaAssetId },
-        data: { status: 'rejected', rejectionReason: 'security_validation' },
+        data: { status: 'rejected', rejectionReason: 'security_validation', imageType: null },
       });
 
       return { status: 'rejected' };
@@ -479,7 +480,7 @@ export function processMediaValidationJob(
         await validator.deleteFile(fileKey);
         await prisma.mediaAsset.update({
           where: { id: mediaAssetId },
-          data: { status: 'rejected', rejectionReason: 'content_moderation' },
+          data: { status: 'rejected', rejectionReason: 'content_moderation', imageType: null },
         });
 
         return { status: 'rejected' };
@@ -526,7 +527,7 @@ export function processMediaValidationJob(
         await validator.deleteFile(fileKey);
         await prisma.mediaAsset.update({
           where: { id: mediaAssetId },
-          data: { status: 'rejected', rejectionReason: 'security_validation' },
+          data: { status: 'rejected', rejectionReason: 'security_validation', imageType: null },
         });
 
         return { status: 'rejected' };

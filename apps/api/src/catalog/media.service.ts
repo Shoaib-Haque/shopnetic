@@ -428,7 +428,7 @@ export class MediaService {
       );
     }
     if (
-      current.imageType === 'main' &&
+      (current.imageType != null || valid.status === 'rejected') &&
       effectiveStatus !== 'active' &&
       valid.imageType === undefined
     ) {

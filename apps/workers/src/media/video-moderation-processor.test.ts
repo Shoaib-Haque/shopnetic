@@ -105,7 +105,7 @@ describe('VideoModerationProcessor', () => {
       );
       expect(mockPrisma.mediaAsset.update).toHaveBeenCalledWith({
         where: { id: 'asset_2' },
-        data: { status: 'rejected', rejectionReason: 'content_moderation' },
+        data: { status: 'rejected', rejectionReason: 'content_moderation', imageType: null },
       });
     });
   });
@@ -243,7 +243,7 @@ describe('VideoModerationProcessor', () => {
       );
       expect(mockPrisma.mediaAsset.update).toHaveBeenCalledWith({
         where: { id: 'asset_6' },
-        data: { status: 'rejected', rejectionReason: 'content_moderation' },
+        data: { status: 'rejected', rejectionReason: 'content_moderation', imageType: null },
       });
     });
 

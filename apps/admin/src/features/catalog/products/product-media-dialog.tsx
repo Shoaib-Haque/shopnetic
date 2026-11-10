@@ -1292,13 +1292,13 @@ function MediaFormModal({
                             <SelectItem value="main" disabled={watch('status') !== 'active'}>
                               {t('products.media.form.imageTypeMain')}
                             </SelectItem>
-                            <SelectItem value="infographic">
+                            <SelectItem value="infographic" disabled={watch('status') !== 'active'}>
                               {t('products.media.form.imageTypeInfographic')}
                             </SelectItem>
-                            <SelectItem value="lifestyle">
+                            <SelectItem value="lifestyle" disabled={watch('status') !== 'active'}>
                               {t('products.media.form.imageTypeLifestyle')}
                             </SelectItem>
-                            <SelectItem value="size_chart">
+                            <SelectItem value="size_chart" disabled={watch('status') !== 'active'}>
                               {t('products.media.form.imageTypeSizeChart')}
                             </SelectItem>
                           </SelectContent>
@@ -1343,7 +1343,11 @@ function MediaFormModal({
                           value={field.value}
                           onValueChange={(val) => {
                             field.onChange(val);
-                            if (val !== 'active' && watch('imageType') === 'main') {
+                            if (
+                              val !== 'active' &&
+                              watch('imageType') &&
+                              watch('imageType') !== 'none'
+                            ) {
                               setValue('imageType', 'none', {
                                 shouldDirty: true,
                                 shouldValidate: true,
