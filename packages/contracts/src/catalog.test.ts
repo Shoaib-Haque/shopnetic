@@ -5,6 +5,7 @@ import {
   MEDIA_MAX_COUNT_PER_PRODUCT,
   mediaImageTypeSchema,
   deriveProductCoverMedia,
+  objectKeySchema,
   createMediaRequestSchema,
   updateMediaRequestSchema,
   generatePosterCandidatesRequestSchema,
@@ -108,6 +109,42 @@ describe('catalog media contracts', () => {
         tags: [],
       };
       expect(deriveProductCoverMedia([video0, img1])?.id).toBe('img1');
+    });
+  });
+
+  describe('objectKeySchema', () => {
+    it('accepts valid https:// external URLs', () => {
+      expect(objectKeySchema.safeParse('https://cdn.example.com/images/product.jpg').success).toBe(
+        true,
+      );
+      expect(objectKeySchema.safeParse('https://cdn.example.com/video.mp4?token=abc').success).toBe(
+        true,
+      );
+    });
+
+    it('rejects http:// external URLs to prevent mixed-content warnings', () => {
+      const res = objectKeySchema.safeParse('http://example.com/insecure-image.jpg');
+      expect(res.success).toBe(false);
+    });
+
+    it('accepts cloud storage URIs (s3, gs, minio)', () => {
+      expect(objectKeySchema.safeParse('s3://my-bucket/products/image.png').success).toBe(true);
+      expect(objectKeySchema.safeParse('gs://my-bucket/products/video.mp4').success).toBe(true);
+      expect(objectKeySchema.safeParse('minio://media-bucket/raw/asset.jpg').success).toBe(true);
+    });
+
+    it('accepts internal storage keys and relative paths', () => {
+      expect(objectKeySchema.safeParse('products/prod_1/image.png').success).toBe(true);
+      expect(objectKeySchema.safeParse('12345/sub_folder/file-name.webp').success).toBe(true);
+    });
+
+    it('rejects keys with whitespace or disallowed characters', () => {
+      expect(objectKeySchema.safeParse('https://cdn.example.com/has space.jpg').success).toBe(
+        false,
+      );
+      expect(objectKeySchema.safeParse('products/prod 1/image.png').success).toBe(false);
+      expect(objectKeySchema.safeParse('').success).toBe(false);
+      expect(objectKeySchema.safeParse('   ').success).toBe(false);
     });
   });
 

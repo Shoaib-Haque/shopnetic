@@ -32,6 +32,8 @@ import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
+import { RateLimitGuard } from '../common/rate-limit.guard.js';
+import { RateLimit } from '../common/rate-limit.decorator.js';
 import { RequirePermission } from '../auth/require-permission.decorator.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { requestMeta as meta } from '../common/request-meta.js';
@@ -46,7 +48,7 @@ const abortBody = new ZodBodyPipe(abortUploadRequestSchema);
 type Envelope<T> = { data: T; meta: { requestId: string; count?: number } };
 
 @Controller('admin/v1')
-@UseGuards(StaffAuthGuard, PermissionGuard)
+@UseGuards(StaffAuthGuard, PermissionGuard, RateLimitGuard)
 @RequirePermission(Permission.PRODUCT_MANAGE)
 export class MediaController {
   constructor(private readonly media: MediaService) {}
@@ -63,6 +65,7 @@ export class MediaController {
   }
 
   @Put('products/:productId/media/reorder')
+  @RateLimit({ name: 'media:reorder', limit: 30, windowSeconds: 60 })
   async reorderForProduct(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
@@ -82,6 +85,7 @@ export class MediaController {
 
   @Post('products/:productId/media')
   @HttpCode(201)
+  @RateLimit({ name: 'media:create', limit: 60, windowSeconds: 60 })
   async createForProduct(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
@@ -93,6 +97,7 @@ export class MediaController {
 
   @Post('media/upload-abort')
   @HttpCode(200)
+  @RateLimit({ name: 'media:abort', limit: 60, windowSeconds: 60 })
   async abortUpload(
     @Req() req: Request,
     @Body(abortBody) body: AbortUploadRequest,
@@ -107,6 +112,7 @@ export class MediaController {
   }
 
   @Patch('media/:id')
+  @RateLimit({ name: 'media:update', limit: 60, windowSeconds: 60 })
   async update(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
@@ -127,6 +133,7 @@ export class MediaController {
   }
 
   @Put('media/:id/tags/:optionTypeId')
+  @RateLimit({ name: 'media:tag', limit: 60, windowSeconds: 60 })
   async putTag(
     @Req() req: Request,
     @CurrentActor() actor: Actor,

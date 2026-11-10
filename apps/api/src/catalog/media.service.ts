@@ -112,13 +112,14 @@ export class MediaService {
       });
     }
 
+    const inferredKind = getMediaKindFromKey(valid.fileKey);
+    if (inferredKind && inferredKind !== valid.kind) {
+      throw new AppError('MEDIA_TYPE_INVALID', 415, {
+        detail: `file extension does not match media kind "${valid.kind}"`,
+      });
+    }
+
     if (isInternalStorageKey(valid.fileKey)) {
-      const inferredKind = getMediaKindFromKey(valid.fileKey);
-      if (inferredKind && inferredKind !== valid.kind) {
-        throw new AppError('MEDIA_TYPE_INVALID', 415, {
-          detail: `file extension does not match media kind "${valid.kind}"`,
-        });
-      }
       if (this.storage && !(await this.storage.fileExists(valid.fileKey))) {
         throw new AppError('NOT_FOUND', 404, {
           detail: 'media file not found in storage',
@@ -278,26 +279,28 @@ export class MediaService {
     const current = await this.rowOrThrow(id);
     await this.assertOwner(current.ownerType, current.ownerId);
 
-    if (valid.fileKey !== undefined && isInternalStorageKey(valid.fileKey)) {
+    if (valid.fileKey !== undefined) {
       const inferredKind = getMediaKindFromKey(valid.fileKey);
       if (inferredKind && inferredKind !== current.kind) {
         throw new AppError('MEDIA_TYPE_INVALID', 415, {
           detail: `file extension does not match media kind "${current.kind}"`,
         });
       }
-      if (this.storage && !(await this.storage.fileExists(valid.fileKey))) {
-        throw new AppError('NOT_FOUND', 404, {
-          detail: 'media file not found in storage',
-        });
-      }
-      if (this.storage) {
-        const headerBytes = await this.storage.readHeaderBytes(valid.fileKey, 64);
-        if (headerBytes && headerBytes.length >= 3) {
-          const detected = detectMediaFileType(headerBytes);
-          if (!detected || detected.kind !== current.kind) {
-            throw new AppError('MEDIA_TYPE_INVALID', 415, {
-              detail: `file content does not match media kind "${current.kind}"`,
-            });
+      if (isInternalStorageKey(valid.fileKey)) {
+        if (this.storage && !(await this.storage.fileExists(valid.fileKey))) {
+          throw new AppError('NOT_FOUND', 404, {
+            detail: 'media file not found in storage',
+          });
+        }
+        if (this.storage) {
+          const headerBytes = await this.storage.readHeaderBytes(valid.fileKey, 64);
+          if (headerBytes && headerBytes.length >= 3) {
+            const detected = detectMediaFileType(headerBytes);
+            if (!detected || detected.kind !== current.kind) {
+              throw new AppError('MEDIA_TYPE_INVALID', 415, {
+                detail: `file content does not match media kind "${current.kind}"`,
+              });
+            }
           }
         }
       }

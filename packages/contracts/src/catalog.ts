@@ -1004,7 +1004,7 @@ export const objectKeySchema = z
     (v) => {
       if (/\s/.test(v)) return false;
       if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(v)) {
-        if (/^https?:\/\//i.test(v)) {
+        if (/^https:\/\//i.test(v)) {
           return z.string().url().safeParse(v).success;
         }
         return /^(s3|gs|minio):\/\/.+$/i.test(v);
