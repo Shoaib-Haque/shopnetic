@@ -316,6 +316,9 @@ function MediaFormModal({
   const uploadedTempKeyRef = useRef<string | null>(null);
   const uncommittedKeysRef = useRef<Set<string>>(new Set());
   const candidateKeysRef = useRef<Set<string>>(new Set());
+  const autoClearedImageTypeRef = useRef<
+    'main' | 'infographic' | 'lifestyle' | 'size_chart' | null
+  >(null);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
@@ -551,6 +554,7 @@ function MediaFormModal({
     setIsFileUploaded(false);
     setIsPosterUploaded(false);
     setCurrentUpdatedAt(asset?.updatedAt);
+    autoClearedImageTypeRef.current = null;
 
     if (!open) {
       setPosterCandidates([]);
@@ -1279,14 +1283,22 @@ function MediaFormModal({
                       render={({ field }) => (
                         <Select
                           value={field.value || 'none'}
-                          onValueChange={(val) => field.onChange(val === 'none' ? undefined : val)}
+                          onValueChange={(val) => {
+                            autoClearedImageTypeRef.current = null;
+                            field.onChange(val === 'none' ? undefined : val);
+                          }}
                           disabled={readOnly}
                         >
                           <SelectTrigger id="media-image-type">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="none">
+                            <SelectItem
+                              value="none"
+                              onClick={() => {
+                                autoClearedImageTypeRef.current = null;
+                              }}
+                            >
                               {t('products.media.form.imageTypeNone')}
                             </SelectItem>
                             <SelectItem value="main" disabled={watch('status') !== 'active'}>
@@ -1343,15 +1355,23 @@ function MediaFormModal({
                           value={field.value}
                           onValueChange={(val) => {
                             field.onChange(val);
-                            if (
-                              val !== 'active' &&
-                              watch('imageType') &&
-                              watch('imageType') !== 'none'
-                            ) {
+                            const currentImgType = watch('imageType');
+                            if (val !== 'active' && currentImgType && currentImgType !== 'none') {
+                              autoClearedImageTypeRef.current = currentImgType as
+                                | 'main'
+                                | 'infographic'
+                                | 'lifestyle'
+                                | 'size_chart';
                               setValue('imageType', 'none', {
                                 shouldDirty: true,
                                 shouldValidate: true,
                               });
+                            } else if (val === 'active' && autoClearedImageTypeRef.current) {
+                              setValue('imageType', autoClearedImageTypeRef.current, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                              });
+                              autoClearedImageTypeRef.current = null;
                             }
                           }}
                           disabled={readOnly}

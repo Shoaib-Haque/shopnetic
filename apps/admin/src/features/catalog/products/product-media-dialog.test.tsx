@@ -3909,5 +3909,87 @@ describe('Drag-and-Drop Reordering and Bulk Actions Flow', () => {
       const imageTypeSelect = document.getElementById('media-image-type') as HTMLElement;
       expect(imageTypeSelect).toHaveTextContent('Standard / None');
     });
+
+    it('restores initial imageType when switching status Active -> Rejected -> Active in unsaved edit session', async () => {
+      const activeMain: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_active_main_restore',
+        position: 0,
+        imageType: 'main',
+        status: 'active',
+        tags: [],
+      };
+      mockedListProductMedia.mockResolvedValueOnce([activeMain]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+      fireEvent.click(editBtns[0]!);
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      const imageTypeSelect = document.getElementById('media-image-type') as HTMLElement;
+      expect(imageTypeSelect).toHaveTextContent('Main');
+
+      // Change status to rejected
+      const statusSelect = document.getElementById('media-status') as HTMLElement;
+      fireEvent.click(statusSelect);
+      const rejectedOption = await screen.findByRole('option', { name: 'Rejected' });
+      fireEvent.click(rejectedOption);
+
+      // Verify auto-cleared to none
+      expect(imageTypeSelect).toHaveTextContent('Standard / None');
+
+      // Change status back to active without saving
+      fireEvent.click(statusSelect);
+      const activeOption = await screen.findByRole('option', { name: /^Active/i });
+      fireEvent.click(activeOption);
+
+      // Verify imageType restored to Main
+      expect(imageTypeSelect).toHaveTextContent('Main');
+    });
+
+    it('does not restore initial imageType if user explicitly touched imageType while rejected', async () => {
+      const activeMain: MediaAsset = {
+        ...sampleAssets[0]!,
+        id: 'media_active_main_manual',
+        position: 0,
+        imageType: 'main',
+        status: 'active',
+        tags: [],
+      };
+      mockedListProductMedia.mockResolvedValueOnce([activeMain]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByRole('heading', { name: /Product Media Gallery/i });
+
+      const editBtns = screen.getAllByRole('button', { name: 'Edit Media' });
+      fireEvent.click(editBtns[0]!);
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      const imageTypeSelect = document.getElementById('media-image-type') as HTMLElement;
+      expect(imageTypeSelect).toHaveTextContent('Main');
+
+      // Change status to rejected
+      const statusSelect = document.getElementById('media-status') as HTMLElement;
+      fireEvent.click(statusSelect);
+      const rejectedOption = await screen.findByRole('option', { name: 'Rejected' });
+      fireEvent.click(rejectedOption);
+
+      expect(imageTypeSelect).toHaveTextContent('Standard / None');
+
+      // Explicitly touch imageType select to pick 'Standard / None'
+      fireEvent.click(imageTypeSelect);
+      const noneOption = await screen.findByRole('option', { name: 'Standard / None' });
+      fireEvent.click(noneOption);
+
+      // Change status back to active
+      fireEvent.click(statusSelect);
+      const activeOption = await screen.findByRole('option', { name: /^Active/i });
+      fireEvent.click(activeOption);
+
+      // Verify imageType is still Standard / None, NOT restored to Main
+      expect(imageTypeSelect).toHaveTextContent('Standard / None');
+    });
   });
 });
