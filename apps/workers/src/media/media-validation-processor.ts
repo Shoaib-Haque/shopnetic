@@ -16,6 +16,7 @@ import {
   isValidMediaFileType,
   MEDIA_VIDEO_MAX_DURATION_SECONDS,
   MEDIA_VIDEO_MAX_DIMENSION,
+  type MediaRejectionReason,
 } from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
 import type { WorkersEnv } from '../config/env.js';
@@ -434,6 +435,7 @@ export interface MediaValidationPrisma {
       where: { id: string };
       data: {
         status?: 'rejected';
+        rejectionReason?: MediaRejectionReason;
         durationS?: number;
         posterCandidates?: string[];
         updatedAt?: Date;
@@ -460,7 +462,7 @@ export function processMediaValidationJob(
       await validator.deleteFile(fileKey);
       await prisma.mediaAsset.update({
         where: { id: mediaAssetId },
-        data: { status: 'rejected' },
+        data: { status: 'rejected', rejectionReason: 'security_validation' },
       });
 
       return { status: 'rejected' };
@@ -477,7 +479,7 @@ export function processMediaValidationJob(
         await validator.deleteFile(fileKey);
         await prisma.mediaAsset.update({
           where: { id: mediaAssetId },
-          data: { status: 'rejected' },
+          data: { status: 'rejected', rejectionReason: 'content_moderation' },
         });
 
         return { status: 'rejected' };
@@ -524,7 +526,7 @@ export function processMediaValidationJob(
         await validator.deleteFile(fileKey);
         await prisma.mediaAsset.update({
           where: { id: mediaAssetId },
-          data: { status: 'rejected' },
+          data: { status: 'rejected', rejectionReason: 'security_validation' },
         });
 
         return { status: 'rejected' };

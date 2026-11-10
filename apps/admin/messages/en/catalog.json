@@ -867,6 +867,8 @@
           "copiedShort": "Copied!",
           "copyManualPrompt": "Clipboard access unavailable. Key selected — press Ctrl+C (or Cmd+C) to copy.",
           "assetRejectedNotice": "This media asset was rejected by server security validation (invalid or corrupted file) and has been removed from storage. Please upload a replacement file.",
+          "assetRejectedContentNotice": "This video was rejected by automated content moderation (prohibited content detected) and has been removed from storage. Please upload a replacement file.",
+          "assetRejectedManualNotice": "This media asset was marked as rejected by an administrator. The media file remains in storage and can be reactivated by changing its status to Active.",
           "replaceFile": "Replace File",
           "keepCurrentFile": "Keep Current File",
           "readOnlyInternalKeyHint": "Internal storage keys are managed automatically. Use 'Replace File' to upload a new asset.",

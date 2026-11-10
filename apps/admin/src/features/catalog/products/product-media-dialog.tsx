@@ -18,7 +18,6 @@ import {
   ExternalLink,
   FileCheck,
   Film,
-  GripVertical,
   Image as ImageIcon,
   Loader2,
   Maximize,
@@ -746,7 +745,12 @@ function MediaFormModal({
                   <div className="flex-1">
                     <p className="font-semibold">{t('products.media.form.statusRejected')}</p>
                     <p className="text-xs mt-0.5 text-destructive/90">
-                      {t('products.media.form.assetRejectedNotice')}
+                      {asset?.rejectionReason === 'admin_manual' ||
+                      (asset?.status !== 'rejected' && watch('status') === 'rejected')
+                        ? t('products.media.form.assetRejectedManualNotice')
+                        : asset?.rejectionReason === 'content_moderation'
+                          ? t('products.media.form.assetRejectedContentNotice')
+                          : t('products.media.form.assetRejectedNotice')}
                     </p>
                   </div>
                 </div>
@@ -2364,6 +2368,11 @@ export function ProductMediaDialog({
           m.id === asset.id ? updated : m.imageType === 'main' ? { ...m, imageType: null } : m,
         ),
       );
+      // Immediately refresh media list to sync accurate updatedAt across all rows (avoiding false 409 CONFLICT)
+      const freshMedia = await listProductMedia(product.id);
+      if (mounted.current) {
+        setMediaAssets(freshMedia);
+      }
       notify.saved(t('products.media.toast.updated'));
     } catch (e) {
       void loadData();
@@ -2462,6 +2471,14 @@ export function ProductMediaDialog({
         savedAsset.status === 'pending'
       ) {
         startVariantPolling(savedAsset.id);
+      }
+
+      if (savedAsset.imageType === 'main' && product) {
+        void listProductMedia(product.id).then((freshMedia) => {
+          if (mounted.current) {
+            setMediaAssets(freshMedia);
+          }
+        });
       }
     },
     [startVariantPolling],
@@ -3013,6 +3030,10 @@ export function ProductMediaDialog({
                       onDragEnd={handleDragEnd}
                       onDrop={(e) => void handleDrop(e, asset.id)}
                       className={`relative flex flex-col rounded-lg border bg-card overflow-hidden shadow-xs transition-all ${
+                        isAllTab && !isReadOnly && !reordering
+                          ? 'cursor-grab active:cursor-grabbing'
+                          : ''
+                      } ${
                         isHighlighted
                           ? 'ring-2 ring-primary ring-offset-2 animate-pulse border-primary'
                           : isSelected
@@ -3038,7 +3059,11 @@ export function ProductMediaDialog({
                       <div className="relative aspect-square w-full bg-muted/40 overflow-hidden flex items-center justify-center group">
                         {asset.kind === 'image' ? (
                           <div
-                            className="relative size-full flex items-center justify-center cursor-pointer group/img"
+                            className={`relative size-full flex items-center justify-center group/img ${
+                              isAllTab && !isReadOnly && !reordering
+                                ? 'cursor-grab active:cursor-grabbing'
+                                : 'cursor-pointer'
+                            }`}
                             onClick={() => setInspectImageAsset(asset)}
                           >
                             <ResponsiveImage
@@ -3053,16 +3078,28 @@ export function ProductMediaDialog({
                               alt={asset.alt?.en ?? 'Product media'}
                               className="size-full object-cover transition-transform group-hover/img:scale-105"
                             />
-                            <div className="absolute inset-0 bg-black/25 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-                              <div className="rounded-full bg-background/90 text-foreground p-1.5 shadow-md flex items-center gap-1.5 text-xs font-medium px-2.5">
+                            <div className="absolute inset-0 bg-black/25 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
+                              <button
+                                type="button"
+                                aria-label={t('products.media.inspectImage')}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setInspectImageAsset(asset);
+                                }}
+                                className="rounded-full bg-background/90 text-foreground p-1.5 shadow-md flex items-center gap-1.5 text-xs font-medium px-2.5 cursor-pointer hover:bg-background transition-transform hover:scale-105"
+                              >
                                 <ZoomIn className="size-3.5" />
                                 <span>{t('products.media.inspectImage')}</span>
-                              </div>
+                              </button>
                             </div>
                           </div>
                         ) : (
                           <div
-                            className="relative size-full flex items-center justify-center bg-black/80 group/video cursor-pointer"
+                            className={`relative size-full flex items-center justify-center bg-black/80 group/video ${
+                              isAllTab && !isReadOnly && !reordering
+                                ? 'cursor-grab active:cursor-grabbing'
+                                : 'cursor-pointer'
+                            }`}
                             onClick={() => setPreviewVideoAsset(asset)}
                           >
                             {asset.posterKey ? (
@@ -3113,10 +3150,10 @@ export function ProductMediaDialog({
                           </div>
                         )}
 
-                        {/* Top Left Selection Checkbox & Drag Handle & Badges */}
+                        {/* Top Left Selection Checkbox & Badges */}
                         <div className="absolute top-2 left-2 flex flex-col gap-1 items-start z-20">
-                          <div className="flex items-center gap-1.5 rounded-md bg-background/90 backdrop-blur-xs p-1 shadow-xs border border-border/60">
-                            {!isReadOnly && (
+                          {!isReadOnly && (
+                            <div className="flex items-center rounded-md bg-background/90 backdrop-blur-xs p-1 shadow-xs border border-border/60">
                               <Checkbox
                                 checked={isSelected}
                                 onCheckedChange={() => toggleSelectAsset(asset.id)}
@@ -3124,27 +3161,23 @@ export function ProductMediaDialog({
                                 className="size-4 cursor-pointer"
                                 onClick={(e) => e.stopPropagation()}
                               />
-                            )}
-                            {isAllTab && !isReadOnly && (
-                              <span
-                                title={t('products.media.dragHandle')}
-                                aria-label={t('products.media.dragHandle')}
-                                className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <GripVertical className="size-3.5" />
-                              </span>
-                            )}
-                          </div>
+                            </div>
+                          )}
                           {asset.imageType === 'main' ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
+                            <span
+                              title={t('products.media.badgeMain')}
+                              aria-label={t('products.media.badgeMain')}
+                              className="inline-flex size-5 items-center justify-center rounded-full bg-amber-500 text-white shadow-xs"
+                            >
                               <Star className="size-3 fill-current" />
-                              {t('products.media.badgeMain')}
                             </span>
                           ) : isCover ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
+                            <span
+                              title={t('products.media.productCover')}
+                              aria-label={t('products.media.productCover')}
+                              className="inline-flex size-5 items-center justify-center rounded-full bg-amber-500 text-white shadow-xs"
+                            >
                               <Star className="size-3 fill-current" />
-                              {t('products.media.productCover')}
                             </span>
                           ) : null}
                           {asset.imageType === 'infographic' && (
@@ -3163,9 +3196,12 @@ export function ProductMediaDialog({
                             </span>
                           )}
                           {!isCover && isVariantLead && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-sky-600 text-white px-1.5 py-0.5 text-[10px] font-semibold shadow-xs">
+                            <span
+                              title={t('products.media.variantLead')}
+                              aria-label={t('products.media.variantLead')}
+                              className="inline-flex size-5 items-center justify-center rounded-full bg-sky-600 text-white shadow-xs"
+                            >
                               <Tag className="size-3" />
-                              {t('products.media.variantLead')}
                             </span>
                           )}
                         </div>
@@ -3216,24 +3252,11 @@ export function ProductMediaDialog({
                                 size="sm"
                                 onClick={() => handleSetAsMain(asset)}
                                 disabled={reordering}
-                                className="size-7 p-0 rounded-full bg-background/90 hover:bg-background text-foreground shrink-0"
+                                className="size-7 p-0 rounded-full bg-background/90 hover:bg-background text-foreground shrink-0 cursor-pointer"
                                 aria-label={t('products.media.setAsMain')}
                                 title={t('products.media.setAsMain')}
                               >
                                 <Star className="size-3.5" />
-                              </Button>
-                            )}
-                            {asset.kind === 'image' && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setInspectImageAsset(asset)}
-                                className="size-7 p-0 rounded-full bg-background/90 hover:bg-background text-foreground shrink-0"
-                                aria-label={t('products.media.inspectImage')}
-                                title={t('products.media.inspectImage')}
-                              >
-                                <ZoomIn className="size-3.5" />
                               </Button>
                             )}
                             <Button

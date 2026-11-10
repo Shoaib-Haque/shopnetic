@@ -1,5 +1,6 @@
 import type { Job } from 'bullmq';
 import type { VideoModerationJob, VideoTranscodeJob } from '@shopnetic/events';
+import type { MediaRejectionReason } from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
 import type { WorkersEnv } from '../config/env.js';
 import {
@@ -26,7 +27,10 @@ export interface VideoModerationPrisma {
     } | null>;
     update: (args: {
       where: { id: string };
-      data: { status: 'active' | 'rejected' };
+      data: {
+        status: 'active' | 'rejected';
+        rejectionReason?: MediaRejectionReason;
+      };
     }) => Promise<unknown>;
   };
 }
@@ -85,7 +89,7 @@ export function processVideoModerationJob(
           await driver.deleteFile(fileKey);
           await prisma.mediaAsset.update({
             where: { id: mediaAssetId },
-            data: { status: 'rejected' },
+            data: { status: 'rejected', rejectionReason: 'content_moderation' },
           });
           return { status: 'rejected' };
         }
@@ -201,7 +205,7 @@ export function processVideoModerationJob(
           await driver.deleteFile(fileKey);
           await prisma.mediaAsset.update({
             where: { id: mediaAssetId },
-            data: { status: 'rejected' },
+            data: { status: 'rejected', rejectionReason: 'content_moderation' },
           });
           return { status: 'rejected' };
         }

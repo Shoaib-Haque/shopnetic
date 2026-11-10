@@ -111,7 +111,7 @@ describe('processMediaValidationJob', () => {
     );
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_too_long' },
-      data: { status: 'rejected' },
+      data: { status: 'rejected', rejectionReason: 'security_validation' },
     });
   });
 
@@ -150,7 +150,7 @@ describe('processMediaValidationJob', () => {
     );
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_4k' },
-      data: { status: 'rejected' },
+      data: { status: 'rejected', rejectionReason: 'security_validation' },
     });
   });
 
@@ -185,7 +185,7 @@ describe('processMediaValidationJob', () => {
     );
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_fractional_long' },
-      data: { status: 'rejected' },
+      data: { status: 'rejected', rejectionReason: 'security_validation' },
     });
   });
 
@@ -220,7 +220,7 @@ describe('processMediaValidationJob', () => {
     );
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_corrupt_vid' },
-      data: { status: 'rejected' },
+      data: { status: 'rejected', rejectionReason: 'security_validation' },
     });
   });
 
@@ -418,7 +418,7 @@ describe('processMediaValidationJob', () => {
     );
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_bad' },
-      data: { status: 'rejected' },
+      data: { status: 'rejected', rejectionReason: 'security_validation' },
     });
   });
 
@@ -452,7 +452,7 @@ describe('processMediaValidationJob', () => {
     );
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_mismatch' },
-      data: { status: 'rejected' },
+      data: { status: 'rejected', rejectionReason: 'security_validation' },
     });
   });
 
@@ -482,7 +482,7 @@ describe('processMediaValidationJob', () => {
     );
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_missing' },
-      data: { status: 'rejected' },
+      data: { status: 'rejected', rejectionReason: 'security_validation' },
     });
   });
 
@@ -520,7 +520,7 @@ describe('processMediaValidationJob', () => {
     );
     expect(prisma.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset_prohibited' },
-      data: { status: 'rejected' },
+      data: { status: 'rejected', rejectionReason: 'content_moderation' },
     });
   });
 

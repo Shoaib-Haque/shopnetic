@@ -190,8 +190,8 @@ describe('ProductMediaDialog', () => {
     renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
 
     expect(await screen.findByText('Product Media Gallery')).toBeInTheDocument();
-    expect(screen.getByText('Product Cover')).toBeInTheDocument();
-    expect(screen.getByText('Variant Lead')).toBeInTheDocument();
+    expect(screen.getByTitle('Product Cover')).toBeInTheDocument();
+    expect(screen.getByTitle('Variant Lead')).toBeInTheDocument();
     expect(screen.getByText('“Organic Tee Front View”')).toBeInTheDocument();
     expect(screen.getByText('“Navy Tee”')).toBeInTheDocument();
   });
@@ -1092,15 +1092,15 @@ describe('ProductMediaDialog', () => {
     expect(navySecondaryCard).toBeInTheDocument();
 
     // First untagged has Product Cover; second untagged does NOT
-    expect(within(coverCard as HTMLElement).getByText('Product Cover')).toBeInTheDocument();
+    expect(within(coverCard as HTMLElement).getByTitle('Product Cover')).toBeInTheDocument();
     expect(
-      within(secondUntaggedCard as HTMLElement).queryByText('Product Cover'),
+      within(secondUntaggedCard as HTMLElement).queryByTitle('Product Cover'),
     ).not.toBeInTheDocument();
 
     // First Navy tagged has Variant Lead; second Navy tagged does NOT
-    expect(within(navyLeadCard as HTMLElement).getByText('Variant Lead')).toBeInTheDocument();
+    expect(within(navyLeadCard as HTMLElement).getByTitle('Variant Lead')).toBeInTheDocument();
     expect(
-      within(navySecondaryCard as HTMLElement).queryByText('Variant Lead'),
+      within(navySecondaryCard as HTMLElement).queryByTitle('Variant Lead'),
     ).not.toBeInTheDocument();
   });
 
@@ -2378,6 +2378,112 @@ describe('ProductMediaDialog', () => {
       // Save button is disabled
       const saveBtn = screen.getByRole('button', { name: /Save Media/i });
       expect(saveBtn).toBeDisabled();
+    });
+
+    it('renders manual rejection notice when asset rejectionReason is admin_manual', async () => {
+      const manuallyRejectedAsset: MediaAsset = {
+        id: 'media_manual_rej',
+        ownerType: 'product',
+        ownerId: 'prod_1',
+        kind: 'image',
+        fileKey: 'product/prod_1/manual-rej.jpg',
+        posterKey: null,
+        posterCandidates: [],
+        posterCandidateUrls: [],
+        width: 800,
+        height: 600,
+        durationS: null,
+        blurhash: null,
+        alt: { en: 'Manual Rejection' },
+        position: 0,
+        status: 'rejected',
+        rejectionReason: 'admin_manual',
+        tags: [],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+
+      mockedListProductMedia.mockResolvedValue([manuallyRejectedAsset]);
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByText('Product Media Gallery');
+
+      const editBtns = screen.getAllByRole('button', { name: /Edit/i });
+      fireEvent.click(editBtns[0]!);
+
+      await screen.findByRole('heading', { name: 'Edit Media Asset' });
+
+      // Admin manual rejection alert notice is shown
+      expect(
+        screen.getByText(/This media asset was marked as rejected by an administrator/i),
+      ).toBeInTheDocument();
+    });
+
+    it('refreshes media list and avoids false conflict when switching Main image', async () => {
+      const photoA: MediaAsset = {
+        id: 'media_photo_a',
+        ownerType: 'product',
+        ownerId: 'prod_1',
+        kind: 'image',
+        fileKey: 'product/prod_1/photo_a.jpg',
+        posterKey: null,
+        posterCandidates: [],
+        posterCandidateUrls: [],
+        width: 800,
+        height: 600,
+        durationS: null,
+        blurhash: null,
+        alt: { en: 'Photo A' },
+        position: 0,
+        imageType: 'main',
+        tags: [],
+        status: 'active',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+      const photoB: MediaAsset = {
+        id: 'media_photo_b',
+        ownerType: 'product',
+        ownerId: 'prod_1',
+        kind: 'image',
+        fileKey: 'product/prod_1/photo_b.jpg',
+        posterKey: null,
+        posterCandidates: [],
+        posterCandidateUrls: [],
+        width: 800,
+        height: 600,
+        durationS: null,
+        blurhash: null,
+        alt: { en: 'Photo B' },
+        position: 1,
+        imageType: null,
+        tags: [],
+        status: 'active',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+
+      mockedListProductMedia.mockResolvedValue([photoA, photoB]);
+      mockedUpdateMedia.mockResolvedValueOnce({
+        ...photoB,
+        imageType: 'main',
+        updatedAt: '2026-01-01T00:00:01.000Z',
+      });
+
+      renderAdmin(<ProductMediaDialog open onOpenChange={vi.fn()} product={sampleProduct} />);
+      await screen.findByText('Product Media Gallery');
+
+      const setMainBtn = screen.getByRole('button', { name: 'Set as Main' });
+      fireEvent.click(setMainBtn);
+
+      await waitFor(() => {
+        expect(mockedUpdateMedia).toHaveBeenCalledWith('media_photo_b', {
+          imageType: 'main',
+          expectedUpdatedAt: '2026-01-01T00:00:00.000Z',
+        });
+        // listProductMedia must have been re-fetched to sync fresh updatedAt
+        expect(mockedListProductMedia).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('aborts previous uncommitted file when replacing with another file in dropzone', async () => {

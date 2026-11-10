@@ -15,6 +15,7 @@ import {
   type MediaImageType,
   type MediaOwnerType,
   type MediaStatus,
+  type MediaRejectionReason,
   type MediaVariants,
   type StreamingManifests,
   type UpdateMediaRequest,
@@ -347,8 +348,17 @@ export class MediaService {
         );
       }
       data.status = valid.status;
+      if (valid.status === 'rejected') {
+        data.rejectionReason = valid.rejectionReason ?? 'admin_manual';
+      } else if (valid.status === 'active') {
+        data.rejectionReason = null;
+      }
     } else if (current.kind === 'image' && current.status === 'pending') {
       data.status = 'active';
+      data.rejectionReason = null;
+    }
+    if (valid.rejectionReason !== undefined) {
+      data.rejectionReason = valid.rejectionReason;
     }
 
     const keysToDelete: string[] = [];
@@ -723,6 +733,7 @@ export class MediaService {
       alt: (row.altI18n as Record<string, string> | null) ?? null,
       position: row.position,
       status: row.status,
+      rejectionReason: (row.rejectionReason as MediaRejectionReason | null) ?? null,
       tags: [...row.tags]
         .sort((a, b) => a.optionTypeId.localeCompare(b.optionTypeId))
         .map((tag) => ({

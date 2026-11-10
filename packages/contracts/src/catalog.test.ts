@@ -80,6 +80,35 @@ describe('catalog media contracts', () => {
       const untaggedAsset: MediaAsset = { ...baseAsset, id: 'a1', position: 1, tags: [] };
       expect(deriveProductCoverMedia([taggedAsset, untaggedAsset])?.id).toBe('a1');
     });
+
+    it('returns null if only video assets are present', () => {
+      const videoAsset: MediaAsset = {
+        ...baseAsset,
+        id: 'v0',
+        kind: 'video',
+        position: 0,
+        tags: [],
+      };
+      expect(deriveProductCoverMedia([videoAsset])).toBeNull();
+    });
+
+    it('ignores video assets and picks the image even if video has lower position', () => {
+      const video0: MediaAsset = {
+        ...baseAsset,
+        id: 'v0',
+        kind: 'video',
+        position: 0,
+        tags: [],
+      };
+      const img1: MediaAsset = {
+        ...baseAsset,
+        id: 'img1',
+        kind: 'image',
+        position: 1,
+        tags: [],
+      };
+      expect(deriveProductCoverMedia([video0, img1])?.id).toBe('img1');
+    });
   });
 
   describe('mediaImageTypeSchema', () => {

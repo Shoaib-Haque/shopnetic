@@ -695,6 +695,13 @@ export type MediaOwnerType = z.infer<typeof mediaOwnerTypeSchema>;
 export const mediaStatusSchema = z.enum(['pending', 'active', 'rejected']);
 export type MediaStatus = z.infer<typeof mediaStatusSchema>;
 
+export const mediaRejectionReasonSchema = z.enum([
+  'security_validation',
+  'content_moderation',
+  'admin_manual',
+]);
+export type MediaRejectionReason = z.infer<typeof mediaRejectionReasonSchema>;
+
 export const mediaOptionTagSchema = z.object({
   optionTypeId: z.string(),
   optionTypeCode: z.string(),
@@ -809,6 +816,7 @@ export const mediaAssetSchema = z.object({
   alt: localizedTextSchema.nullable(),
   position: z.number().int(),
   status: mediaStatusSchema,
+  rejectionReason: mediaRejectionReasonSchema.nullable().optional(),
   tags: z.array(mediaOptionTagSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -954,18 +962,20 @@ export function getResponsiveImageSources(
 
 /**
  * Product cover asset derivation per plan/26 §5:
- * 1. Asset explicitly marked with imageType === 'main'.
+ * 1. Image asset explicitly marked with imageType === 'main'.
  * 2. Lowest position untagged image asset.
  * 3. Lowest position image asset overall.
- * 4. Lowest position asset overall if no images exist.
+ * Returns null if no image assets exist (videos cannot serve as product cover).
  */
 export function deriveProductCoverMedia(assets: ReadonlyArray<MediaAsset>): MediaAsset | null {
   if (assets.length === 0) return null;
-  const mainImage = assets.find((m) => m.imageType === 'main');
+  const imageAssets = assets.filter((m) => m.kind === 'image');
+  if (imageAssets.length === 0) return null;
+  const mainImage = imageAssets.find((m) => m.imageType === 'main');
   if (mainImage) return mainImage;
-  const untagged = assets.filter((m) => m.tags.length === 0);
+  const untagged = imageAssets.filter((m) => m.tags.length === 0);
   if (untagged.length > 0) return untagged[0] ?? null;
-  return assets[0] ?? null;
+  return imageAssets[0] ?? null;
 }
 
 /**
@@ -1045,6 +1055,7 @@ export const updateMediaRequestSchema = z
     alt: localizedTextSchema.nullable(),
     position: positionField,
     status: mediaStatusSchema,
+    rejectionReason: mediaRejectionReasonSchema.nullable().optional(),
     expectedUpdatedAt: z.string().optional(),
   })
   .partial();
