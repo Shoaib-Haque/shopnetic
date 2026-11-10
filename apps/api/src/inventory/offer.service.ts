@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   createOfferRequestSchema,
@@ -31,6 +31,8 @@ import {
 import type { RequestMeta } from '../identity/identity.service.js';
 import { BuyboxService } from './buybox.service.js';
 import { writeInventoryOutbox } from './inventory-outbox.js';
+import { ShadowDraftService } from '../catalog/services/shadow-draft.service.js';
+import { SensitivityClassificationService } from '../catalog/services/sensitivity-classification.service.js';
 
 type OfferWithRelations = OfferRow & {
   stocks: (StockRow & { warehouse: WarehouseRow })[];
@@ -47,6 +49,11 @@ export class OfferService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly buybox: BuyboxService,
+    @Optional()
+    @Inject(forwardRef(() => ShadowDraftService))
+    private readonly shadowDraftService?: ShadowDraftService,
+    @Optional()
+    private readonly classificationService?: SensitivityClassificationService,
   ) {
     this.record = auditRecordFor(this.audit, 'offer');
   }
@@ -598,6 +605,138 @@ export class OfferService {
       throw new AppError('OFFER_ORDER_LIMITS_INVALID', 422, {
         detail: 'max order quantity must be greater than or equal to minimum order quantity',
       });
+    }
+
+    if (this.classificationService && this.shadowDraftService) {
+      const classification = this.classificationService.classifyOfferUpdate(
+        {
+          priceMinor: existing.priceMinor,
+          currency: existing.currency,
+          condition: existing.condition,
+          conditionNotes: existing.conditionNotes,
+          salePriceMinor: existing.salePriceMinor,
+          saleStartsAt: existing.saleStartsAt,
+          saleEndsAt: existing.saleEndsAt,
+          compareAtMinor: existing.compareAtMinor,
+          handlingDays: existing.handlingDays,
+          minQty: existing.minQty,
+          maxQty: existing.maxQty,
+        },
+        {
+          ...(data.priceMinor !== undefined ? { priceMinor: Number(data.priceMinor) } : {}),
+          ...(data.currency !== undefined ? { currency: data.currency } : {}),
+          ...(data.condition !== undefined ? { condition: data.condition } : {}),
+          ...(data.conditionNotes !== undefined ? { conditionNotes: data.conditionNotes } : {}),
+          ...(data.salePriceMinor !== undefined
+            ? { salePriceMinor: data.salePriceMinor ? Number(data.salePriceMinor) : null }
+            : {}),
+          ...(data.saleStartsAt !== undefined ? { saleStartsAt: data.saleStartsAt } : {}),
+          ...(data.saleEndsAt !== undefined ? { saleEndsAt: data.saleEndsAt } : {}),
+          ...(data.compareAtMinor !== undefined
+            ? { compareAtMinor: data.compareAtMinor ? Number(data.compareAtMinor) : null }
+            : {}),
+          ...(data.handlingDays !== undefined ? { handlingDays: data.handlingDays } : {}),
+          ...(data.minQty !== undefined ? { minQty: data.minQty } : {}),
+          ...(data.maxQty !== undefined ? { maxQty: data.maxQty } : {}),
+        },
+      );
+
+      if (classification.requiresReview) {
+        const variant = await this.prisma.variant.findUnique({
+          where: { id: existing.variantId },
+          select: { productId: true },
+        });
+        if (!variant) {
+          throw new AppError('OFFER_VARIANT_INVALID', 422, {
+            detail: `variant ${existing.variantId} not found`,
+          });
+        }
+
+        const tier3Changes: Record<string, unknown> = {};
+        for (const change of classification.changes.filter((c) => c.tier === 3)) {
+          tier3Changes[change.field] = change.proposedValue;
+        }
+
+        const liveData: Prisma.OfferUpdateInput = {};
+        if (
+          classification.tier2Fields.includes('conditionNotes') &&
+          data.conditionNotes !== undefined
+        ) {
+          liveData.conditionNotes = data.conditionNotes;
+        }
+        if (classification.tier1Fields.includes('priceMinor') && data.priceMinor !== undefined) {
+          liveData.priceMinor = BigInt(data.priceMinor);
+        }
+        if (data.salePriceMinor !== undefined) {
+          liveData.salePriceMinor = data.salePriceMinor ? BigInt(data.salePriceMinor) : null;
+        }
+        if (data.saleStartsAt !== undefined) {
+          liveData.saleStartsAt = data.saleStartsAt ? new Date(data.saleStartsAt) : null;
+        }
+        if (data.saleEndsAt !== undefined) {
+          liveData.saleEndsAt = data.saleEndsAt ? new Date(data.saleEndsAt) : null;
+        }
+        if (data.compareAtMinor !== undefined) {
+          liveData.compareAtMinor = data.compareAtMinor ? BigInt(data.compareAtMinor) : null;
+        }
+        if (data.handlingDays !== undefined) {
+          liveData.handlingDays = data.handlingDays;
+        }
+        if (data.status !== undefined) {
+          liveData.status = data.status;
+        }
+        if (data.minQty !== undefined) {
+          liveData.minQty = data.minQty;
+        }
+        if (data.maxQty !== undefined) {
+          liveData.maxQty = data.maxQty;
+        }
+
+        let liveOffer = existing;
+        if (Object.keys(liveData).length > 0) {
+          liveOffer = await this.prisma.$transaction(async (tx) => {
+            const off = await tx.offer.update({
+              where: { id },
+              data: liveData,
+              include: { stocks: { include: { warehouse: true } } },
+            });
+            await this.buybox.recalculate(existing.variantId, tx);
+            await writeInventoryOutbox(tx, 'offer', 'offer.updated', off.id, {
+              offerId: off.id,
+              sellerId: existing.sellerId,
+              variantId: existing.variantId,
+            });
+            return off;
+          });
+        }
+
+        const shadowDraft = await this.shadowDraftService.upsertShadowDraft(
+          {
+            ownerType: 'offer',
+            ownerId: id,
+            productId: variant.productId,
+            proposedChanges: tier3Changes,
+            changedFields: Object.keys(tier3Changes),
+            actor,
+          },
+          meta,
+        );
+
+        await this.record(actor, 'offer.update_queued_for_review', id, meta, {
+          before: existing,
+          after: {
+            liveUpdated: liveData,
+            shadowDraftId: shadowDraft.id,
+            queuedChanges: tier3Changes,
+          },
+        });
+
+        const serialized = await this.serialize(liveOffer);
+        return {
+          ...serialized,
+          shadowDraft,
+        };
+      }
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {

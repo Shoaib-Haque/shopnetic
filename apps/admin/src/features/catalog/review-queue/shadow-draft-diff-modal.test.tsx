@@ -51,7 +51,7 @@ describe('ShadowDraftDiffModal', () => {
     proposedAt: '2026-11-10T12:00:00.000Z',
     diffs: [
       {
-        fieldPath: 'titleI18n.en',
+        fieldPath: 'titleI18n',
         labelKey: 'products.reviewQueue.fields.title',
         liveValue: 'Organic Tee',
         proposedValue: 'Premium Tee',
@@ -128,7 +128,7 @@ describe('ShadowDraftDiffModal', () => {
         expect.objectContaining({
           action: 'approve',
           expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
-          approvedFields: ['titleI18n.en', 'slug'],
+          approvedFields: ['titleI18n', 'slug'],
         }),
       );
       expect(onReviewed).toHaveBeenCalled();
@@ -175,7 +175,7 @@ describe('ShadowDraftDiffModal', () => {
     });
   });
 
-  it('supports partial approval by applying only selected fields', async () => {
+  it('supports partial approval by applying only decided fields while leaving undecided pending', async () => {
     const onReviewed = vi.fn();
 
     renderAdmin(
@@ -191,24 +191,23 @@ describe('ShadowDraftDiffModal', () => {
       expect(screen.getByText('Approve All')).toBeInTheDocument();
     });
 
-    // Uncheck slug checkbox
-    const slugCheckbox = screen.getByLabelText('Select Slug / URL Key');
-    fireEvent.click(slugCheckbox);
+    // Mark title as approved, leave slug undecided/pending
+    const approveTitleBtn = screen.getByTestId('decision-approve-titleI18n');
+    fireEvent.click(approveTitleBtn);
 
-    // Now Apply Selected (1) button should appear
+    // Now Apply Decisions button should appear
     await waitFor(() => {
-      expect(screen.getByText('Apply Selected (1)')).toBeInTheDocument();
+      expect(screen.getByText(/Apply Decisions \(1 approved · 1 pending\)/i)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByText('Apply Selected (1)'));
+    fireEvent.click(screen.getByText(/Apply Decisions/i));
 
     await waitFor(() => {
       expect(mockedReviewShadowDraft).toHaveBeenCalledWith(
         'draft-1',
         expect.objectContaining({
           action: 'partial',
-          approvedFields: ['titleI18n.en'],
-          rejectedFields: ['slug'],
+          approvedFields: ['titleI18n'],
         }),
       );
     });

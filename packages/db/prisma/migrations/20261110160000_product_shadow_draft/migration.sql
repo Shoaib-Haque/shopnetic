@@ -39,4 +39,4 @@ CREATE INDEX "product_shadow_draft_status_created_at_idx" ON "catalog"."product_
 CREATE UNIQUE INDEX "idx_product_shadow_draft_active_owner" ON "catalog"."product_shadow_draft"("owner_type", "owner_id") WHERE "status" = 'pending_review';
 
 -- AddForeignKey
-ALTER TABLE "catalog"."product_shadow_draft" ADD CONSTRAINT "product_shadow_draft_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "catalog"."product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "catalog"."product_shadow_draft" ADD CONSTRAINT "product_shadow_draft_product_id_fkey" FOREIGN KEY ("product_id") REFERENCES "catalog"."product"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

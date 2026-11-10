@@ -490,6 +490,156 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         }),
       );
     });
+
+    it('partially approves draft with sub-path (titleI18n.en): resolves to titleI18n and applies correctly', async () => {
+      const pendingDraft = {
+        id: 'draft-sub',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          titleI18n: { en: 'Acceptable Title' },
+          slug: 'disputed-slug',
+        },
+        changedFields: ['titleI18n', 'slug'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        updatedAt: new Date('2026-11-10T12:00:00.000Z'),
+        createdAt: new Date('2026-11-10T11:00:00.000Z'),
+        product: { titleI18n: { en: 'Old Title' }, slug: 'old-title' },
+      };
+
+      const partiallyApprovedRow = {
+        ...pendingDraft,
+        status: 'pending_review',
+        snapshot: { slug: 'disputed-slug' },
+        changedFields: ['slug'],
+        reviewedBy: 'staff_acc_1',
+        reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
+        lastReviewNote: 'Approved title via subpath',
+      };
+
+      const txMock = {
+        product: {
+          update: vi.fn().mockResolvedValue({}),
+        },
+        productShadowDraft: {
+          update: vi.fn().mockResolvedValue(partiallyApprovedRow),
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+        },
+        $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.reviewDraft(
+        'draft-sub',
+        staffActor,
+        {
+          action: 'partial',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          approvedFields: ['titleI18n.en'],
+          rejectedFields: [],
+          reviewNote: 'Approved title via subpath',
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('pending_review');
+      expect(txMock.product.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'prod-1' },
+          data: expect.objectContaining({
+            titleI18n: { en: 'Acceptable Title' },
+          }),
+        }),
+      );
+    });
+
+    it('approves offer shadow draft: updates live offer and recalculates buybox', async () => {
+      const pendingDraft = {
+        id: 'draft-offer-1',
+        ownerType: 'offer',
+        ownerId: 'offer-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          priceMinor: 12000n,
+          condition: 'refurbished_good',
+        },
+        changedFields: ['priceMinor', 'condition'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        updatedAt: new Date('2026-11-10T12:00:00.000Z'),
+        createdAt: new Date('2026-11-10T11:00:00.000Z'),
+        product: { titleI18n: { en: 'Product Title' }, slug: 'prod-title' },
+      };
+
+      const approvedRow = {
+        ...pendingDraft,
+        status: 'approved',
+        reviewedBy: 'staff_acc_1',
+        reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
+      };
+
+      const txMock = {
+        offer: {
+          update: vi.fn().mockResolvedValue({ id: 'offer-1', variantId: 'var-1' }),
+          findMany: vi.fn().mockResolvedValue([]),
+          updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        },
+        productShadowDraft: {
+          update: vi.fn().mockResolvedValue(approvedRow),
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+        $executeRaw: vi.fn().mockResolvedValue(1),
+        variant: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'var-1', offers: [] }),
+        },
+        buybox: {
+          upsert: vi.fn().mockResolvedValue({ computedAt: new Date() }),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+        },
+        $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.reviewDraft(
+        'draft-offer-1',
+        staffActor,
+        {
+          action: 'approve',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('approved');
+      expect(txMock.offer.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'offer-1' },
+          data: expect.objectContaining({
+            priceMinor: 12000n,
+            condition: 'refurbished_good',
+          }),
+        }),
+      );
+    });
   });
 
   describe('cancelPendingDraftsForProduct', () => {

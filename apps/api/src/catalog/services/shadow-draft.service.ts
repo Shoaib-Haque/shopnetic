@@ -20,6 +20,7 @@ import type { RequestMeta } from '../../identity/identity.service.js';
 import { writeCatalogOutbox } from '../catalog-outbox.js';
 import { SensitivityClassificationService } from './sensitivity-classification.service.js';
 import { BuyboxService } from '../../inventory/buybox.service.js';
+import { MailQueueService } from '../../queue/mail-queue.service.js';
 
 export interface UpsertShadowDraftInput {
   ownerType: ShadowDraftOwnerType;
@@ -43,6 +44,7 @@ export class ShadowDraftService {
     private readonly audit: AuditService,
     private readonly classification: SensitivityClassificationService,
     @Optional() buybox?: BuyboxService,
+    @Optional() private readonly mailQueue?: MailQueueService,
   ) {
     this.record = auditRecordFor(this.audit, 'product_shadow_draft');
     this.buyboxService = buybox ?? new BuyboxService(prisma);
@@ -327,7 +329,7 @@ export class ShadowDraftService {
               ? ((proposedVal as Record<string, string>)['en'] ?? '')
               : String(proposedVal ?? '');
           diffs.push({
-            fieldPath: 'titleI18n.en',
+            fieldPath: 'titleI18n',
             labelKey: 'products.reviewQueue.fields.title',
             liveValue: liveTitle,
             proposedValue: proposedTitle,
@@ -341,7 +343,7 @@ export class ShadowDraftService {
               ? ((proposedVal as Record<string, string>)['en'] ?? null)
               : String(proposedVal ?? '');
           diffs.push({
-            fieldPath: 'descriptionI18n.en',
+            fieldPath: 'descriptionI18n',
             labelKey: 'products.reviewQueue.fields.description',
             liveValue: liveDesc,
             proposedValue: proposedDesc,
@@ -590,13 +592,22 @@ export class ShadowDraftService {
         const approvedFields = request.approvedFields ?? [];
         const rejectedFields = request.rejectedFields ?? [];
 
+        const resolveFieldKey = (field: string): string => {
+          if (field.startsWith('titleI18n.')) return 'titleI18n';
+          if (field.startsWith('descriptionI18n.')) return 'descriptionI18n';
+          return field;
+        };
+
         // Build partial payload to apply
         const partialSnapshot: Record<string, unknown> = {};
-        for (const field of approvedFields) {
+        for (const rawField of approvedFields) {
+          const field = resolveFieldKey(rawField);
           if (field in snapshot) {
             partialSnapshot[field] = snapshot[field];
-          } else if (field.startsWith('spec.')) {
-            const specKey = field.replace('spec.', '');
+          } else if (rawField in snapshot) {
+            partialSnapshot[rawField] = snapshot[rawField];
+          } else if (rawField.startsWith('spec.')) {
+            const specKey = rawField.replace('spec.', '');
             const propSpec = (snapshot['spec'] as Record<string, unknown>) ?? {};
             if (specKey in propSpec) {
               const curPartialSpec = (partialSnapshot['spec'] as Record<string, unknown>) ?? {};
@@ -612,10 +623,12 @@ export class ShadowDraftService {
 
         // Remove approved and rejected fields from the draft snapshot
         const remainingSnapshot: Record<string, unknown> = { ...snapshot };
-        for (const field of [...approvedFields, ...rejectedFields]) {
+        for (const rawField of [...approvedFields, ...rejectedFields]) {
+          const field = resolveFieldKey(rawField);
           delete remainingSnapshot[field];
-          if (field.startsWith('spec.')) {
-            const specKey = field.replace('spec.', '');
+          delete remainingSnapshot[rawField];
+          if (rawField.startsWith('spec.')) {
+            const specKey = rawField.replace('spec.', '');
             const curRemSpec = (remainingSnapshot['spec'] as Record<string, unknown>) ?? {};
             const nextSpec = { ...curRemSpec };
             delete nextSpec[specKey];
@@ -674,6 +687,8 @@ export class ShadowDraftService {
 
       throw new AppError('SHADOW_DRAFT_ACTION_INVALID', 422, { detail: 'Unknown review action' });
     });
+
+    await this.sendReviewNotification(updated, request);
 
     await this.record(actor, `catalog.draft_${request.action}`, updated.id, meta, {
       after: {
@@ -800,6 +815,45 @@ export class ShadowDraftService {
 
       // Recalculate buybox if offer price/condition changed
       await this.buyboxService.recalculate(updatedOffer.variantId, tx);
+    }
+  }
+
+  private async sendReviewNotification(
+    draft: ShadowDraftRow & { product?: { titleI18n?: unknown; slug?: string } | null },
+    request: ReviewShadowDraftRequest,
+  ): Promise<void> {
+    if (!this.mailQueue || !draft.proposedBy) return;
+    try {
+      const proposerAccount = await this.prisma.account.findUnique({
+        where: { id: draft.proposedBy },
+        select: { email: true },
+      });
+      if (!proposerAccount?.email) return;
+
+      const titleObj = draft.product?.titleI18n as Record<string, string> | undefined;
+      const productTitle = titleObj?.['en'] ?? 'Product';
+
+      if (request.action === 'approve') {
+        await this.mailQueue.enqueue({
+          to: proposerAccount.email,
+          subject: `Catalog update approved: ${productTitle}`,
+          text: `Your proposed changes for "${productTitle}" have been approved by administration and applied to the live catalog.\n\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
+        });
+      } else if (request.action === 'reject') {
+        await this.mailQueue.enqueue({
+          to: proposerAccount.email,
+          subject: `Catalog update declined: ${productTitle}`,
+          text: `Your proposed changes for "${productTitle}" were declined by administration.\n\nReason: ${draft.rejectionReason ?? 'Administrative review'}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
+        });
+      } else if (request.action === 'partial') {
+        await this.mailQueue.enqueue({
+          to: proposerAccount.email,
+          subject: `Catalog update partially approved: ${productTitle}`,
+          text: `Some of your proposed changes for "${productTitle}" were approved and applied to the live catalog.\n\nApproved fields: ${(request.approvedFields ?? []).join(', ') || 'None'}\nRejected fields: ${(request.rejectedFields ?? []).join(', ') || 'None'}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
+        });
+      }
+    } catch {
+      // Non-blocking fire-and-forget notification
     }
   }
 

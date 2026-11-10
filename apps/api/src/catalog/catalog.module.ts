@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { StorageModule } from '../storage/storage.module.js';
+import { QueueModule } from '../queue/queue.module.js';
 import { CategoryController } from './category.controller.js';
 import { CategoryService } from './category.service.js';
 import { BrandController } from './brand.controller.js';
@@ -30,7 +31,7 @@ import { SensitivityClassificationService } from './services/sensitivity-classif
  * `offer` (price + stock) lands with the inventory context.
  */
 @Module({
-  imports: [InventoryModule, StorageModule],
+  imports: [forwardRef(() => InventoryModule), StorageModule, QueueModule],
   controllers: [
     CategoryController,
     BrandController,

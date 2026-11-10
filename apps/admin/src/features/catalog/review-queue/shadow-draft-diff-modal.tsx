@@ -9,7 +9,6 @@ import type {
 } from '@shopnetic/contracts';
 import {
   Button,
-  Checkbox,
   Field,
   Input,
   Modal,
@@ -25,6 +24,8 @@ import {
 } from '@shopnetic/ui';
 import { getShadowDraftDiff, reviewShadowDraft, AdminApiError } from './api';
 import { catalogErrorKey } from '@/features/catalog/error-copy';
+
+export type FieldDecision = 'approve' | 'reject' | 'undecided';
 
 export interface ShadowDraftDiffModalProps {
   draft: ProductShadowDraftDto | null;
@@ -42,7 +43,7 @@ export function ShadowDraftDiffModal({
   const t = useTranslations('catalog');
   const [diff, setDiff] = useState<ShadowDraftDiffResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [selectedFields, setSelectedFields] = useState<Set<string>>(new Set());
+  const [fieldDecisions, setFieldDecisions] = useState<Record<string, FieldDecision>>({});
   const [reviewNote, setReviewNote] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
   const [submittingAction, setSubmittingAction] = useState<'approve' | 'reject' | 'partial' | null>(
@@ -55,7 +56,7 @@ export function ShadowDraftDiffModal({
   useEffect(() => {
     if (!open || !draft) {
       setDiff(null);
-      setSelectedFields(new Set());
+      setFieldDecisions({});
       setReviewNote('');
       setRejectionReason('');
       setSubmittingAction(null);
@@ -72,9 +73,11 @@ export function ShadowDraftDiffModal({
       .then((res) => {
         if (!active) return;
         setDiff(res);
-        // By default select all fields
-        const allKeys = new Set(res.diffs.map((d) => d.fieldPath));
-        setSelectedFields(allKeys);
+        const initialDecisions: Record<string, FieldDecision> = {};
+        for (const item of res.diffs) {
+          initialDecisions[item.fieldPath] = 'undecided';
+        }
+        setFieldDecisions(initialDecisions);
       })
       .catch((err) => {
         if (!active) return;
@@ -90,31 +93,59 @@ export function ShadowDraftDiffModal({
     };
   }, [open, draft?.id, t]);
 
-  const handleToggleField = (fieldPath: string) => {
-    setSelectedFields((prev) => {
-      const next = new Set(prev);
-      if (next.has(fieldPath)) {
-        next.delete(fieldPath);
-      } else {
-        next.add(fieldPath);
-      }
-      return next;
-    });
+  const handleSetFieldDecision = (fieldPath: string, decision: FieldDecision) => {
+    setFieldDecisions((prev) => ({
+      ...prev,
+      [fieldPath]: prev[fieldPath] === decision ? 'undecided' : decision,
+    }));
   };
 
-  const handleSelectAll = (checked: boolean) => {
+  const handleSetAllDecisions = (decision: FieldDecision) => {
     if (!diff) return;
-    if (checked) {
-      setSelectedFields(new Set(diff.diffs.map((d) => d.fieldPath)));
-    } else {
-      setSelectedFields(new Set());
+    const next: Record<string, FieldDecision> = {};
+    for (const d of diff.diffs) {
+      next[d.fieldPath] = decision;
     }
+    setFieldDecisions(next);
   };
+
+  const approvedCount = diff
+    ? diff.diffs.filter((d) => fieldDecisions[d.fieldPath] === 'approve').length
+    : 0;
+  const rejectedCount = diff
+    ? diff.diffs.filter((d) => fieldDecisions[d.fieldPath] === 'reject').length
+    : 0;
+  const undecidedCount = diff ? diff.diffs.length - approvedCount - rejectedCount : 0;
 
   const handleReview = async (action: 'approve' | 'reject' | 'partial') => {
     if (!draft || !diff) return;
 
-    if (action === 'reject' && !rejectionReason.trim()) {
+    let approvedFields: string[] | undefined;
+    let rejectedFields: string[] | undefined;
+
+    if (action === 'approve') {
+      approvedFields = diff.diffs.map((d) => d.fieldPath);
+      rejectedFields = undefined;
+    } else if (action === 'reject') {
+      approvedFields = undefined;
+      rejectedFields = diff.diffs.map((d) => d.fieldPath);
+    } else {
+      approvedFields = diff.diffs
+        .filter((d) => fieldDecisions[d.fieldPath] === 'approve')
+        .map((d) => d.fieldPath);
+      rejectedFields = diff.diffs
+        .filter((d) => fieldDecisions[d.fieldPath] === 'reject')
+        .map((d) => d.fieldPath);
+
+      if (approvedFields.length === 0 && rejectedFields.length === 0) {
+        return;
+      }
+    }
+
+    if (
+      (action === 'reject' || (action === 'partial' && (rejectedFields?.length ?? 0) > 0)) &&
+      !rejectionReason.trim()
+    ) {
       setRejectionReasonError(true);
       return;
     }
@@ -123,25 +154,13 @@ export function ShadowDraftDiffModal({
     setSubmittingAction(action);
     setErrorMsg(null);
 
-    const approvedFields =
-      action === 'approve'
-        ? diff.diffs.map((d) => d.fieldPath)
-        : action === 'partial'
-          ? Array.from(selectedFields)
-          : undefined;
-
-    const rejectedFields =
-      action === 'partial'
-        ? diff.diffs.filter((d) => !selectedFields.has(d.fieldPath)).map((d) => d.fieldPath)
-        : undefined;
-
     const payload: ReviewShadowDraftRequest = {
       action,
       expectedUpdatedAt: diff.updatedAt,
       ...(reviewNote.trim() ? { reviewNote: reviewNote.trim() } : {}),
       ...(rejectionReason.trim() ? { rejectionReason: rejectionReason.trim() } : {}),
-      ...(approvedFields ? { approvedFields } : {}),
-      ...(rejectedFields ? { rejectedFields } : {}),
+      ...(approvedFields && approvedFields.length > 0 ? { approvedFields } : {}),
+      ...(rejectedFields && rejectedFields.length > 0 ? { rejectedFields } : {}),
     };
 
     try {
@@ -173,9 +192,6 @@ export function ShadowDraftDiffModal({
   };
 
   const isPending = draft?.status === 'pending_review';
-  const allSelected =
-    Boolean(diff) && diff!.diffs.length > 0 && selectedFields.size === diff!.diffs.length;
-  const someSelected = selectedFields.size > 0 && !allSelected;
 
   function formatValue(val: unknown): string {
     if (val === null || val === undefined) return '—';
@@ -283,12 +299,32 @@ export function ShadowDraftDiffModal({
                   <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     <tr>
                       {isPending && (
-                        <th className="w-10 px-3 py-2.5 text-center">
-                          <Checkbox
-                            checked={allSelected ? true : someSelected ? 'indeterminate' : false}
-                            onCheckedChange={(checked) => handleSelectAll(Boolean(checked))}
-                            aria-label="Select all fields"
-                          />
+                        <th className="w-56 px-3 py-2.5 text-center">
+                          <div className="flex items-center justify-center gap-1.5 text-xs font-normal">
+                            <span>Decision</span>
+                            <span className="text-muted-foreground/60">|</span>
+                            <button
+                              type="button"
+                              onClick={() => handleSetAllDecisions('approve')}
+                              className="text-[11px] text-emerald-600 hover:underline font-medium"
+                            >
+                              All ✓
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSetAllDecisions('undecided')}
+                              className="text-[11px] text-muted-foreground hover:underline font-medium"
+                            >
+                              Reset
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSetAllDecisions('reject')}
+                              className="text-[11px] text-destructive hover:underline font-medium"
+                            >
+                              All ✗
+                            </button>
+                          </div>
                         </th>
                       )}
                       <th className="px-3 py-2.5">Field</th>
@@ -305,7 +341,7 @@ export function ShadowDraftDiffModal({
                   </thead>
                   <tbody className="divide-y divide-border">
                     {diff.diffs.map((item) => {
-                      const isSelected = selectedFields.has(item.fieldPath);
+                      const decision = fieldDecisions[item.fieldPath] ?? 'undecided';
                       const fieldLabel = item.labelKey.startsWith('products.reviewQueue.fields.')
                         ? t(
                             `reviewQueue.fields.${item.labelKey.replace(
@@ -319,16 +355,58 @@ export function ShadowDraftDiffModal({
                         <tr
                           key={item.fieldPath}
                           className={`transition-colors hover:bg-muted/30 ${
-                            isSelected && isPending ? 'bg-primary/5' : ''
+                            decision === 'approve'
+                              ? 'bg-emerald-500/10'
+                              : decision === 'reject'
+                                ? 'bg-destructive/10'
+                                : ''
                           }`}
                         >
                           {isPending && (
-                            <td className="px-3 py-3 text-center">
-                              <Checkbox
-                                checked={isSelected}
-                                onCheckedChange={() => handleToggleField(item.fieldPath)}
-                                aria-label={`Select ${fieldLabel}`}
-                              />
+                            <td className="px-3 py-2 text-center whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1 rounded-md border border-border p-0.5 bg-muted/40">
+                                <button
+                                  type="button"
+                                  data-testid={`decision-approve-${item.fieldPath}`}
+                                  title="Approve field"
+                                  onClick={() => handleSetFieldDecision(item.fieldPath, 'approve')}
+                                  className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
+                                    decision === 'approve'
+                                      ? 'bg-emerald-600 text-white shadow-sm'
+                                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                                  }`}
+                                >
+                                  ✓ Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid={`decision-undecided-${item.fieldPath}`}
+                                  title="Keep pending (undecided)"
+                                  onClick={() =>
+                                    handleSetFieldDecision(item.fieldPath, 'undecided')
+                                  }
+                                  className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
+                                    decision === 'undecided'
+                                      ? 'bg-secondary text-secondary-foreground font-semibold shadow-sm'
+                                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                                  }`}
+                                >
+                                  — Pending
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid={`decision-reject-${item.fieldPath}`}
+                                  title="Reject field"
+                                  onClick={() => handleSetFieldDecision(item.fieldPath, 'reject')}
+                                  className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
+                                    decision === 'reject'
+                                      ? 'bg-destructive text-destructive-foreground shadow-sm'
+                                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                                  }`}
+                                >
+                                  ✗ Reject
+                                </button>
+                              </div>
                             </td>
                           )}
                           <td className="px-3 py-3 font-medium text-foreground">
@@ -433,7 +511,7 @@ export function ShadowDraftDiffModal({
                 {t('reviewQueue.diffModal.rejectAll')}
               </Button>
 
-              {selectedFields.size > 0 && selectedFields.size < diff.diffs.length && (
+              {(approvedCount > 0 || rejectedCount > 0) && (
                 <Button
                   type="button"
                   variant="outline"
@@ -441,7 +519,10 @@ export function ShadowDraftDiffModal({
                   disabled={submittingAction !== null}
                 >
                   {submittingAction === 'partial' && <Spinner className="size-4 mr-1.5" />}
-                  {t('reviewQueue.diffModal.applySelected', { count: selectedFields.size })}
+                  Apply Decisions ({approvedCount > 0 ? `${approvedCount} approved` : ''}
+                  {approvedCount > 0 && rejectedCount > 0 ? ', ' : ''}
+                  {rejectedCount > 0 ? `${rejectedCount} rejected` : ''}
+                  {undecidedCount > 0 ? ` · ${undecidedCount} pending` : ''})
                 </Button>
               )}
 

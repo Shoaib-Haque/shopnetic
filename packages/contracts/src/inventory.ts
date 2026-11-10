@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { currencySchema } from './catalog.js';
+import { currencySchema, productShadowDraftDtoSchema } from './catalog.js';
 
 export const OFFER_PRICE_MAX_MINOR = 99_999_900n; // $999,999.00
 export const OFFER_QTY_MAX = 999_999;
@@ -107,6 +107,7 @@ export const offerSchema = z.object({
   totalOnHand: z.number().int().min(0),
   totalAvailable: z.number().int().min(0),
   isBuyboxWinner: z.boolean(),
+  shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   deletedAt: z.string().datetime().nullable(),
