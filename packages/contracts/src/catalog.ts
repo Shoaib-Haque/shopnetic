@@ -1180,18 +1180,27 @@ export const reviewShadowDraftRequestSchema = z
     rejectionReason: z.string().trim().max(100).optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.action === 'partial' && (!data.approvedFields || data.approvedFields.length === 0)) {
+    if (
+      data.action === 'partial' &&
+      (!data.approvedFields || data.approvedFields.length === 0) &&
+      (!data.rejectedFields || data.rejectedFields.length === 0)
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Partial approval requires at least one approved field',
+        message: 'Partial review requires at least one approved or rejected field',
         path: ['approvedFields'],
       });
     }
-    if (data.action === 'reject' && !data.reviewNote && !data.rejectionReason) {
+    if (
+      (data.action === 'reject' ||
+        (data.action === 'partial' && (data.rejectedFields?.length ?? 0) > 0)) &&
+      !data.reviewNote &&
+      !data.rejectionReason
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Rejection requires a feedback note or rejection reason',
-        path: ['reviewNote'],
+        path: ['rejectionReason'],
       });
     }
   });

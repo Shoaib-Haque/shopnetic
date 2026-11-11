@@ -122,6 +122,7 @@ export function ShadowDraftDiffModal({
 
     let approvedFields: string[] | undefined;
     let rejectedFields: string[] | undefined;
+    let effectiveAction = action;
 
     if (action === 'approve') {
       approvedFields = diff.diffs.map((d) => d.fieldPath);
@@ -140,10 +141,16 @@ export function ShadowDraftDiffModal({
       if (approvedFields.length === 0 && rejectedFields.length === 0) {
         return;
       }
+
+      // Self-correct to 'reject' when ALL fields in the diff are rejected and none approved (Option A)
+      if (approvedFields.length === 0 && rejectedFields.length === diff.diffs.length) {
+        effectiveAction = 'reject';
+      }
     }
 
     if (
-      (action === 'reject' || (action === 'partial' && (rejectedFields?.length ?? 0) > 0)) &&
+      (effectiveAction === 'reject' ||
+        (effectiveAction === 'partial' && (rejectedFields?.length ?? 0) > 0)) &&
       !rejectionReason.trim()
     ) {
       setRejectionReasonError(true);
@@ -155,22 +162,24 @@ export function ShadowDraftDiffModal({
     setErrorMsg(null);
 
     const payload: ReviewShadowDraftRequest = {
-      action,
+      action: effectiveAction,
       expectedUpdatedAt: diff.updatedAt,
       ...(reviewNote.trim() ? { reviewNote: reviewNote.trim() } : {}),
       ...(rejectionReason.trim() ? { rejectionReason: rejectionReason.trim() } : {}),
-      ...(approvedFields && approvedFields.length > 0 ? { approvedFields } : {}),
-      ...(rejectedFields && rejectedFields.length > 0 ? { rejectedFields } : {}),
+      ...(approvedFields ? { approvedFields } : {}),
+      ...(rejectedFields ? { rejectedFields } : {}),
     };
 
     try {
       const result = await reviewShadowDraft(draft.id, payload);
       const successMessage =
-        action === 'approve'
+        effectiveAction === 'approve'
           ? t('reviewQueue.diffModal.approvedSuccess')
-          : action === 'reject'
+          : effectiveAction === 'reject'
             ? t('reviewQueue.diffModal.rejectedSuccess')
-            : t('reviewQueue.diffModal.partialSuccess');
+            : approvedFields && approvedFields.length > 0
+              ? t('reviewQueue.diffModal.partialSuccess')
+              : t('reviewQueue.diffModal.partialRejectedSuccess');
 
       toast.success(successMessage);
       onReviewed(result);
@@ -186,6 +195,15 @@ export function ShadowDraftDiffModal({
         getShadowDraftDiff(draft.id).then((freshDiff) => {
           setDiff(freshDiff);
         });
+      } else if (err instanceof AdminApiError && err.details?.errors?.length) {
+        const firstErr = err.details.errors[0];
+        if (firstErr?.field === 'approvedFields' || firstErr?.field === 'rejectedFields') {
+          setErrorMsg(t('errors.partialApprovalRequiresDecision'));
+        } else if (firstErr?.field === 'rejectionReason' || firstErr?.field === 'reviewNote') {
+          setErrorMsg(t('reviewQueue.diffModal.rejectionReasonRequired'));
+        } else {
+          setErrorMsg(firstErr?.message || t('errors.validation'));
+        }
       } else {
         const code = err instanceof AdminApiError ? err.code : undefined;
         setErrorMsg(t(catalogErrorKey(code) as Parameters<typeof t>[0]));

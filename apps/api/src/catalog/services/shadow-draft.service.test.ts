@@ -558,6 +558,174 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       );
     });
 
+    it('handles partial review where some fields are rejected and remaining fields stay pending without touching live entity', async () => {
+      const pendingDraft = {
+        id: 'draft-part-rej',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          titleI18n: { en: 'Acceptable Title' },
+          slug: 'disputed-slug',
+        },
+        changedFields: ['titleI18n', 'slug'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        updatedAt: new Date('2026-11-10T12:00:00.000Z'),
+        createdAt: new Date('2026-11-10T11:00:00.000Z'),
+        product: { titleI18n: { en: 'Old Title' }, slug: 'old-slug' },
+      };
+
+      const updatedRow = {
+        ...pendingDraft,
+        status: 'pending_review',
+        snapshot: { titleI18n: { en: 'Acceptable Title' } },
+        changedFields: ['titleI18n'],
+        reviewedBy: 'staff_acc_1',
+        reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
+        lastReviewNote: 'Slug rejected, title still pending',
+      };
+
+      const txMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+          update: vi.fn().mockResolvedValue(updatedRow),
+        },
+        product: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'prod-1', titleI18n: { en: 'Old Title' } }),
+          update: vi.fn(),
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+        },
+        $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.reviewDraft(
+        'draft-part-rej',
+        staffActor,
+        {
+          action: 'partial',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          approvedFields: [],
+          rejectedFields: ['slug'],
+          rejectionReason: 'unsubstantiated_slug',
+          reviewNote: 'Slug rejected, title still pending',
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('pending_review');
+      expect(txMock.product.update).not.toHaveBeenCalled();
+      expect(txMock.productShadowDraft.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'pending_review',
+            changedFields: ['titleI18n'],
+          }),
+        }),
+      );
+      expect(txMock.catalogOutbox.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            eventType: 'catalog.draft_partially_approved',
+          }),
+        }),
+      );
+    });
+
+    it('transitions draft to rejected when all proposed fields are rejected in a partial review batch', async () => {
+      const pendingDraft = {
+        id: 'draft-all-rej',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          titleI18n: { en: 'Bad Title' },
+          slug: 'bad-slug',
+        },
+        changedFields: ['titleI18n', 'slug'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        updatedAt: new Date('2026-11-10T12:00:00.000Z'),
+        createdAt: new Date('2026-11-10T11:00:00.000Z'),
+        product: { titleI18n: { en: 'Old Title' }, slug: 'old-slug' },
+      };
+
+      const updatedRow = {
+        ...pendingDraft,
+        status: 'rejected',
+        snapshot: {},
+        changedFields: [],
+        rejectionReason: 'violates_guidelines',
+        lastReviewNote: 'Both fields rejected',
+        reviewedBy: 'staff_acc_1',
+        reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
+      };
+
+      const txMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+          update: vi.fn().mockResolvedValue(updatedRow),
+        },
+        product: {
+          update: vi.fn(),
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+        },
+        $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.reviewDraft(
+        'draft-all-rej',
+        staffActor,
+        {
+          action: 'partial',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          approvedFields: [],
+          rejectedFields: ['titleI18n', 'slug'],
+          rejectionReason: 'violates_guidelines',
+          reviewNote: 'Both fields rejected',
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('rejected');
+      expect(txMock.product.update).not.toHaveBeenCalled();
+      expect(txMock.productShadowDraft.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'rejected',
+            rejectionReason: 'violates_guidelines',
+          }),
+        }),
+      );
+      expect(txMock.catalogOutbox.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            eventType: 'catalog.draft_rejected',
+          }),
+        }),
+      );
+    });
+
     it('partially approves draft with sub-path (titleI18n.en): resolves to titleI18n and applies correctly', async () => {
       const pendingDraft = {
         id: 'draft-sub',

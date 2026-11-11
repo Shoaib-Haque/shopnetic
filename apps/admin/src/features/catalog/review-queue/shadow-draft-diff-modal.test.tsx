@@ -12,6 +12,12 @@ vi.mock('./api', () => ({
     constructor(
       readonly code: string,
       readonly status: number,
+      readonly details?:
+        | {
+            detail?: string | undefined;
+            errors?: Array<{ field: string; rule: string; message: string }> | undefined;
+          }
+        | undefined,
     ) {
       super(code);
     }
@@ -210,6 +216,147 @@ describe('ShadowDraftDiffModal', () => {
           approvedFields: ['titleI18n'],
         }),
       );
+    });
+  });
+
+  it('self-corrects to action "reject" when all fields are rejected via per-field decisions', async () => {
+    const onReviewed = vi.fn();
+    const onOpenChange = vi.fn();
+
+    renderAdmin(
+      <ShadowDraftDiffModal
+        draft={mockDraft}
+        open={true}
+        onOpenChange={onOpenChange}
+        onReviewed={onReviewed}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Approve All')).toBeInTheDocument();
+    });
+
+    // Mark both fields as rejected
+    fireEvent.click(screen.getByTestId('decision-reject-titleI18n'));
+    fireEvent.click(screen.getByTestId('decision-reject-slug'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Apply Decisions \(2 rejected\)/i)).toBeInTheDocument();
+    });
+
+    // Attempting to apply without reason triggers validation error
+    fireEvent.click(screen.getByText(/Apply Decisions/i));
+    expect(
+      screen.getByText('A rejection reason is required when rejecting proposed changes.'),
+    ).toBeInTheDocument();
+    expect(mockedReviewShadowDraft).not.toHaveBeenCalled();
+
+    // Fill rejection reason
+    const reasonInput = screen.getByPlaceholderText(/Select or enter a reason/i);
+    fireEvent.change(reasonInput, { target: { value: 'Inaccurate specifications' } });
+
+    fireEvent.click(screen.getByText(/Apply Decisions/i));
+
+    await waitFor(() => {
+      expect(mockedReviewShadowDraft).toHaveBeenCalledWith(
+        'draft-1',
+        expect.objectContaining({
+          action: 'reject',
+          rejectionReason: 'Inaccurate specifications',
+          rejectedFields: ['titleI18n', 'slug'],
+        }),
+      );
+      expect(onReviewed).toHaveBeenCalled();
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it('submits action "partial" with empty approvedFields when rejecting some fields while leaving others pending', async () => {
+    const onReviewed = vi.fn();
+
+    renderAdmin(
+      <ShadowDraftDiffModal
+        draft={mockDraft}
+        open={true}
+        onOpenChange={vi.fn()}
+        onReviewed={onReviewed}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Approve All')).toBeInTheDocument();
+    });
+
+    // Mark slug as reject, leave title pending
+    fireEvent.click(screen.getByTestId('decision-reject-slug'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Apply Decisions \(1 rejected · 1 pending\)/i)).toBeInTheDocument();
+    });
+
+    // Attempting to apply without reason triggers validation error
+    fireEvent.click(screen.getByText(/Apply Decisions/i));
+    expect(
+      screen.getByText('A rejection reason is required when rejecting proposed changes.'),
+    ).toBeInTheDocument();
+    expect(mockedReviewShadowDraft).not.toHaveBeenCalled();
+
+    // Fill rejection reason
+    const reasonInput = screen.getByPlaceholderText(/Select or enter a reason/i);
+    fireEvent.change(reasonInput, { target: { value: 'Invalid slug syntax' } });
+
+    fireEvent.click(screen.getByText(/Apply Decisions/i));
+
+    await waitFor(() => {
+      expect(mockedReviewShadowDraft).toHaveBeenCalledWith(
+        'draft-1',
+        expect.objectContaining({
+          action: 'partial',
+          approvedFields: [],
+          rejectedFields: ['slug'],
+          rejectionReason: 'Invalid slug syntax',
+        }),
+      );
+      expect(onReviewed).toHaveBeenCalled();
+    });
+  });
+
+  it('displays specific localized error message when API returns validation error details', async () => {
+    const { AdminApiError } = await import('./api');
+    mockedReviewShadowDraft.mockRejectedValueOnce(
+      new AdminApiError('VALIDATION_ERROR', 422, {
+        errors: [
+          { field: 'approvedFields', rule: 'custom', message: 'At least one field required' },
+        ],
+      }),
+    );
+
+    renderAdmin(
+      <ShadowDraftDiffModal
+        draft={mockDraft}
+        open={true}
+        onOpenChange={vi.fn()}
+        onReviewed={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Approve All')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('decision-approve-titleI18n'));
+    await waitFor(() => {
+      expect(screen.getByText(/Apply Decisions/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText(/Apply Decisions/i));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          'Please select at least one field to approve or reject before applying decisions.',
+        ),
+      ).toBeInTheDocument();
     });
   });
 });

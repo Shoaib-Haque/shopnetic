@@ -759,14 +759,41 @@ describe('catalog media contracts', () => {
         expect(parsed.rejectedFields).toEqual(['basePriceMinor']);
       });
 
-      it('fails partial approval when approvedFields is omitted or empty', () => {
+      it('accepts partial review when approvedFields is empty but rejectedFields is non-empty', () => {
         const payload = {
           action: 'partial',
           expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
           approvedFields: [],
+          rejectedFields: ['basePriceMinor'],
+          rejectionReason: 'price_spike_rejected',
+        };
+        const parsed = reviewShadowDraftRequestSchema.parse(payload);
+        expect(parsed.action).toBe('partial');
+        expect(parsed.approvedFields).toEqual([]);
+        expect(parsed.rejectedFields).toEqual(['basePriceMinor']);
+      });
+
+      it('fails partial review when both approvedFields and rejectedFields are empty', () => {
+        const payload = {
+          action: 'partial',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          approvedFields: [],
+          rejectedFields: [],
         };
         expect(() => reviewShadowDraftRequestSchema.parse(payload)).toThrow(
-          'Partial approval requires at least one approved field',
+          'Partial review requires at least one approved or rejected field',
+        );
+      });
+
+      it('fails partial review when rejectedFields is non-empty but neither reviewNote nor rejectionReason is provided', () => {
+        const payload = {
+          action: 'partial',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          approvedFields: [],
+          rejectedFields: ['basePriceMinor'],
+        };
+        expect(() => reviewShadowDraftRequestSchema.parse(payload)).toThrow(
+          'Rejection requires a feedback note or rejection reason',
         );
       });
     });

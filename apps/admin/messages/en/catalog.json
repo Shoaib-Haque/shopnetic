@@ -1236,10 +1236,12 @@
         "approvedSuccess": "Draft changes approved and applied to live product.",
         "rejectedSuccess": "Draft rejected. Live product remains unchanged.",
         "partialSuccess": "Selected fields applied to live product.",
+        "partialRejectedSuccess": "Rejected fields removed from draft.",
         "conflict": "Draft was modified concurrently. Diff has been reloaded."
       }
     },
     "errors": {
+      "partialApprovalRequiresDecision": "Please select at least one field to approve or reject before applying decisions.",
       "liveEntityDrifted": "The live listing was modified concurrently since this draft was submitted. Please refresh and review the updated listing.",
       "shadowDraftNotFound": "The review draft was not found.",
       "shadowDraftNotPending": "This draft is no longer pending review.",

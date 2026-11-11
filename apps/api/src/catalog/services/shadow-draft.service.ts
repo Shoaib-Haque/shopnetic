@@ -781,29 +781,29 @@ export class ShadowDraftService {
             reviewedBy: actor.accountId,
             reviewedAt: now,
             lastReviewNote: request.reviewNote?.trim() || null,
+            rejectionReason:
+              nextStatus === 'rejected' ? request.rejectionReason?.trim() || null : null,
           },
           include: {
             product: { select: { titleI18n: true, slug: true } },
           },
         });
 
-        await writeCatalogOutbox(
-          tx,
-          'product_shadow_draft',
-          'catalog.draft_partially_approved',
-          row.id,
-          {
-            draftId: row.id,
-            ownerType: row.ownerType,
-            ownerId: row.ownerId,
-            productId: row.productId,
-            approvedFields,
-            rejectedFields,
-            remainingFields: remainingFieldKeys,
-            reviewedBy: actor.accountId,
-            note: row.lastReviewNote,
-          },
-        );
+        const eventType =
+          nextStatus === 'rejected' ? 'catalog.draft_rejected' : 'catalog.draft_partially_approved';
+
+        await writeCatalogOutbox(tx, 'product_shadow_draft', eventType, row.id, {
+          draftId: row.id,
+          ownerType: row.ownerType,
+          ownerId: row.ownerId,
+          productId: row.productId,
+          approvedFields,
+          rejectedFields,
+          remainingFields: remainingFieldKeys,
+          reviewedBy: actor.accountId,
+          note: row.lastReviewNote,
+          ...(nextStatus === 'rejected' ? { reason: row.rejectionReason } : {}),
+        });
 
         return row;
       }
@@ -1190,10 +1190,19 @@ export class ShadowDraftService {
           text: `Your proposed changes for "${productTitle}" were declined by administration.\n\nReason: ${draft.rejectionReason ?? 'Administrative review'}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
         });
       } else if (request.action === 'partial') {
+        const approvedCount = request.approvedFields?.length ?? 0;
+        const rejectedCount = request.rejectedFields?.length ?? 0;
+        const isAllRejected = approvedCount === 0 && rejectedCount > 0;
+        const subject = isAllRejected
+          ? `Catalog update declined: ${productTitle}`
+          : `Catalog update partially approved: ${productTitle}`;
+        const lead = isAllRejected
+          ? `Your proposed changes for "${productTitle}" were declined by administration.`
+          : `Some of your proposed changes for "${productTitle}" were approved and applied to the live catalog.`;
         await this.mailQueue.enqueue({
           to: proposerAccount.email,
-          subject: `Catalog update partially approved: ${productTitle}`,
-          text: `Some of your proposed changes for "${productTitle}" were approved and applied to the live catalog.\n\nApproved fields: ${(request.approvedFields ?? []).join(', ') || 'None'}\nRejected fields: ${(request.rejectedFields ?? []).join(', ') || 'None'}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
+          subject,
+          text: `${lead}\n\nApproved fields: ${(request.approvedFields ?? []).join(', ') || 'None'}\nRejected fields: ${(request.rejectedFields ?? []).join(', ') || 'None'}\nReason: ${draft.rejectionReason ?? 'None provided'}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
         });
       }
     } catch {
