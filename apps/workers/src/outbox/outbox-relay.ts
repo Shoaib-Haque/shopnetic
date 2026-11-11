@@ -54,6 +54,8 @@ export interface DomainEventQueue {
 export interface OutboxRelayOptions {
   enabled?: boolean;
   pollIntervalMs?: number;
+  activePollIntervalMs?: number;
+  idlePollIntervalMs?: number;
   batchSize?: number;
   startAt?: Date | string | undefined;
 }
@@ -110,7 +112,8 @@ export class OutboxRelay {
   private isTickInProgress = false;
 
   readonly enabled: boolean;
-  readonly pollIntervalMs: number;
+  readonly activePollIntervalMs: number;
+  readonly idlePollIntervalMs: number;
   readonly batchSize: number;
   readonly startAtDate: Date | null;
 
@@ -121,7 +124,9 @@ export class OutboxRelay {
     options: OutboxRelayOptions = {},
   ) {
     this.enabled = options.enabled ?? true;
-    this.pollIntervalMs = options.pollIntervalMs ?? 1000;
+    this.activePollIntervalMs = options.activePollIntervalMs ?? options.pollIntervalMs ?? 500;
+    this.idlePollIntervalMs =
+      options.idlePollIntervalMs ?? (options.pollIntervalMs ? options.pollIntervalMs * 2 : 2000);
     this.batchSize = options.batchSize ?? 50;
 
     if (options.startAt) {
@@ -141,11 +146,12 @@ export class OutboxRelay {
     this.running = true;
     this.logger.info(
       {
-        intervalMs: this.pollIntervalMs,
+        activeIntervalMs: this.activePollIntervalMs,
+        idleIntervalMs: this.idlePollIntervalMs,
         batchSize: this.batchSize,
         startAt: this.startAtDate?.toISOString() ?? null,
       },
-      'Outbox relay started',
+      'Outbox relay started (adaptive cadence)',
     );
     this.scheduleNextTick(0);
   }
@@ -167,28 +173,35 @@ export class OutboxRelay {
     this.timer = setTimeout(async () => {
       this.timer = null;
       if (!this.running) return;
-      try {
-        await this.tick();
-      } catch (err) {
-        this.logger.error(
-          { err: err instanceof Error ? err.message : String(err) },
-          'Outbox relay tick unhandled error',
-        );
-      } finally {
-        if (this.running) {
-          this.scheduleNextTick(this.pollIntervalMs);
-        }
-      }
+      await this.tick();
     }, delayMs);
   }
 
   private async tick(): Promise<void> {
     if (this.isTickInProgress) return;
     this.isTickInProgress = true;
+    let nextDelay = this.idlePollIntervalMs;
     try {
-      await this.pollOnce();
+      const { totalDispatched, bySchema } = await this.pollOnce();
+      const maxSchemaCount = Math.max(...Object.values(bySchema));
+      if (maxSchemaCount >= this.batchSize) {
+        nextDelay = 0;
+      } else if (totalDispatched > 0) {
+        nextDelay = this.activePollIntervalMs;
+      } else {
+        nextDelay = this.idlePollIntervalMs;
+      }
+    } catch (err) {
+      this.logger.error(
+        { err: err instanceof Error ? err.message : String(err) },
+        'Outbox relay tick unhandled error',
+      );
+      nextDelay = this.idlePollIntervalMs;
     } finally {
       this.isTickInProgress = false;
+      if (this.running) {
+        this.scheduleNextTick(nextDelay);
+      }
     }
   }
 
@@ -268,7 +281,7 @@ export class OutboxRelay {
               : new Date(row.created_at).toISOString(),
         },
         opts: {
-          jobId: `${schema}:${row.id}`,
+          jobId: `${schema}_${row.id}`,
           removeOnComplete: true,
           attempts: 3,
           backoff: { type: 'exponential' as const, delay: 1000 },

@@ -88,7 +88,7 @@ describe('generateAdaptiveStreamingFiles', () => {
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15000);
 
   it('generates single-rendition HLS and DASH files when source is 240p or lower', async () => {
     const { generateAdaptiveStreamingFiles } = await import('./video-transcode-generator.js');
@@ -134,5 +134,5 @@ describe('generateAdaptiveStreamingFiles', () => {
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15000);
 });

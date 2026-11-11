@@ -123,7 +123,7 @@ describe('OutboxRelay', () => {
           createdAt: now.toISOString(),
         },
         opts: {
-          jobId: 'catalog:11111111-1111-1111-1111-111111111111',
+          jobId: 'catalog_11111111-1111-1111-1111-111111111111',
           removeOnComplete: true,
           attempts: 3,
           backoff: { type: 'exponential', delay: 1000 },
@@ -183,24 +183,29 @@ describe('OutboxRelay', () => {
     expect(mockDb.$transaction).not.toHaveBeenCalled();
   });
 
-  it('schedules periodic ticks and stops cleanly', async () => {
+  it('schedules periodic ticks with adaptive cadence and stops cleanly', async () => {
     vi.useFakeTimers();
     const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, {
       enabled: true,
-      pollIntervalMs: 1000,
+      activePollIntervalMs: 500,
+      idlePollIntervalMs: 2000,
     });
 
     relay.start();
     expect(mockLogger.info).toHaveBeenCalledWith(
-      expect.objectContaining({ intervalMs: 1000 }),
-      'Outbox relay started',
+      expect.objectContaining({ activeIntervalMs: 500, idleIntervalMs: 2000 }),
+      'Outbox relay started (adaptive cadence)',
     );
 
-    // Initial immediate tick
+    // Initial immediate tick (dispatched 0 rows -> idle cadence 2000ms scheduled)
     await vi.advanceTimersByTimeAsync(0);
     expect(mockDb.$transaction).toHaveBeenCalledTimes(4);
 
-    // Second tick after interval
+    // After 1000ms (still idle), no tick yet
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(4);
+
+    // At 2000ms, second tick fires
     await vi.advanceTimersByTimeAsync(1000);
     expect(mockDb.$transaction).toHaveBeenCalledTimes(8);
 
@@ -208,7 +213,46 @@ describe('OutboxRelay', () => {
     expect(mockLogger.info).toHaveBeenCalledWith('Outbox relay stopped');
 
     // No further ticks after stop
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(mockDb.$transaction).toHaveBeenCalledTimes(8);
+  });
+
+  it('immediately drains when a full batch is encountered', async () => {
+    vi.useFakeTimers();
+    const fullBatchRows = Array.from({ length: 10 }, (_, i) => ({
+      id: `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`,
+      aggregate_type: 'product',
+      aggregate_id: `prod-${i}`,
+      event_type: 'catalog.product_updated',
+      payload: {},
+      headers: null,
+      created_at: new Date('2026-11-11T12:00:00.000Z'),
+    }));
+
+    let callCount = 0;
+    vi.mocked(mockTx.$queryRawUnsafe).mockImplementation(async (query: string) => {
+      if (query.includes('"catalog"."outbox"')) {
+        callCount++;
+        if (callCount === 1) return fullBatchRows;
+      }
+      return [];
+    });
+
+    const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, {
+      batchSize: 10,
+      activePollIntervalMs: 500,
+      idlePollIntervalMs: 2000,
+    });
+
+    relay.start();
+    // First tick fires immediately (0ms) and processes 10 rows (full batch)
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(4);
+
+    // Next tick fires immediately (0ms delay) to drain remaining rows
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(8);
+
+    await relay.stop();
   });
 });

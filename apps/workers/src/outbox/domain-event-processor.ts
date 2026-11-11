@@ -1,6 +1,44 @@
 import type { Job } from 'bullmq';
+import { z } from 'zod';
 import type { DomainEventJob } from '@shopnetic/events';
 import type { PrismaClient } from '@shopnetic/db';
+
+export const draftApprovedPayloadSchema = z.object({
+  draftId: z.string().optional(),
+  productId: z.string().optional(),
+  ownerType: z.string().optional(),
+  ownerId: z.string().optional(),
+  proposedBy: z.string().optional(),
+  approvedBy: z.string().optional(),
+  version: z.number().optional(),
+});
+
+export const draftRejectedPayloadSchema = z.object({
+  draftId: z.string().optional(),
+  productId: z.string().optional(),
+  ownerType: z.string().optional(),
+  ownerId: z.string().optional(),
+  proposedBy: z.string().optional(),
+  rejectedBy: z.string().optional(),
+  rejectionReason: z.string().nullable().optional(),
+});
+
+export const draftPartiallyApprovedPayloadSchema = z.object({
+  draftId: z.string().optional(),
+  productId: z.string().optional(),
+  ownerType: z.string().optional(),
+  ownerId: z.string().optional(),
+  approvedFields: z.array(z.string()).optional(),
+  rejectedFields: z.array(z.string()).optional(),
+  remainingFields: z.array(z.string()).optional(),
+  reviewedBy: z.string().optional(),
+});
+
+export const draftCancelledPayloadSchema = z.object({
+  draftId: z.string().optional(),
+  productId: z.string().optional(),
+  reason: z.string().optional(),
+});
 
 export interface DomainEventLogger {
   info(msg: string): void;
@@ -45,15 +83,8 @@ async function handleDraftApproved(
   job: DomainEventJob,
   log: DomainEventLogger,
 ): Promise<DomainEventProcessResult> {
-  const payload = job.payload as {
-    draftId?: string;
-    productId?: string;
-    ownerType?: string;
-    ownerId?: string;
-    proposedBy?: string;
-    approvedBy?: string;
-    version?: number;
-  };
+  const parsed = draftApprovedPayloadSchema.safeParse(job.payload);
+  const payload = parsed.success ? parsed.data : {};
 
   log.info(
     {
@@ -82,15 +113,8 @@ async function handleDraftRejected(
   job: DomainEventJob,
   log: DomainEventLogger,
 ): Promise<DomainEventProcessResult> {
-  const payload = job.payload as {
-    draftId?: string;
-    productId?: string;
-    ownerType?: string;
-    ownerId?: string;
-    proposedBy?: string;
-    rejectedBy?: string;
-    rejectionReason?: string | null;
-  };
+  const parsed = draftRejectedPayloadSchema.safeParse(job.payload);
+  const payload = parsed.success ? parsed.data : {};
 
   log.info(
     {
@@ -119,16 +143,8 @@ async function handleDraftPartiallyApproved(
   job: DomainEventJob,
   log: DomainEventLogger,
 ): Promise<DomainEventProcessResult> {
-  const payload = job.payload as {
-    draftId?: string;
-    productId?: string;
-    ownerType?: string;
-    ownerId?: string;
-    approvedFields?: string[];
-    rejectedFields?: string[];
-    remainingFields?: string[];
-    reviewedBy?: string;
-  };
+  const parsed = draftPartiallyApprovedPayloadSchema.safeParse(job.payload);
+  const payload = parsed.success ? parsed.data : {};
 
   log.info(
     {
@@ -158,11 +174,8 @@ async function handleDraftCancelled(
   job: DomainEventJob,
   log: DomainEventLogger,
 ): Promise<DomainEventProcessResult> {
-  const payload = job.payload as {
-    draftId?: string;
-    productId?: string;
-    reason?: string;
-  };
+  const parsed = draftCancelledPayloadSchema.safeParse(job.payload);
+  const payload = parsed.success ? parsed.data : {};
 
   log.info(
     {
