@@ -92,7 +92,7 @@ describe('ReviewQueueList', () => {
     vi.clearAllMocks();
   });
 
-  it('renders review queue with title and initial drafts list', async () => {
+  it('renders review queue with title and initial drafts list and pending badge on filters button', async () => {
     renderAdmin(<ReviewQueueList />);
 
     expect(screen.getByText('Review Queue')).toBeInTheDocument();
@@ -103,27 +103,87 @@ describe('ReviewQueueList', () => {
     expect(screen.getAllByText('Product Title').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Brand').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Review changes').length).toBeGreaterThanOrEqual(1);
+
+    // Verify Filters button has the count badge for pending drafts (totalPending: 1)
+    const filtersBtn = screen.getByRole('button', { name: /Filters/i });
+    expect(filtersBtn).toBeInTheDocument();
+    expect(filtersBtn).toHaveTextContent('1');
   });
 
-  it('switches tabs to filter by approved drafts', async () => {
+  it('filters by approved status via Filters popover and allows clearing filters', async () => {
     renderAdmin(<ReviewQueueList />);
 
     await waitFor(() => {
       expect(screen.getAllByText('Performance Running Shoe').length).toBeGreaterThanOrEqual(1);
     });
 
-    const approvedTab = screen.getByRole('button', { name: /Approved/i });
+    // Clear filters is not visible initially
+    expect(screen.queryByText('Clear filters')).not.toBeInTheDocument();
+
+    // Open filters panel
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
+
+    const statusCombobox = await screen.findByRole('combobox', { name: 'Draft status' });
+    expect(statusCombobox).toBeInTheDocument();
+
     mockedListShadowDrafts.mockResolvedValueOnce({
       items: [{ ...mockDraft, id: 'approved-1', status: 'approved' }],
       nextCursor: null,
       totalPending: 0,
     });
 
-    fireEvent.click(approvedTab);
+    fireEvent.click(statusCombobox);
+    fireEvent.click(screen.getByRole('option', { name: 'Approved' }));
 
     await waitFor(() => {
       expect(mockedListShadowDrafts).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'approved' }),
+      );
+    });
+
+    // Clear filters button should now be visible
+    expect(screen.getAllByText('Clear filters').length).toBeGreaterThanOrEqual(1);
+
+    // Clicking Clear filters resets to pending status
+    mockedListShadowDrafts.mockResolvedValueOnce({
+      items: [mockDraft],
+      nextCursor: null,
+      totalPending: 1,
+    });
+
+    fireEvent.click(screen.getAllByText('Clear filters')[0]!);
+
+    await waitFor(() => {
+      expect(mockedListShadowDrafts).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'pending_review' }),
+      );
+    });
+  });
+
+  it('filters by owner type via Filters popover', async () => {
+    renderAdmin(<ReviewQueueList />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Performance Running Shoe').length).toBeGreaterThanOrEqual(1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
+
+    const typeCombobox = await screen.findByRole('combobox', { name: 'Owner type' });
+    expect(typeCombobox).toBeInTheDocument();
+
+    mockedListShadowDrafts.mockResolvedValueOnce({
+      items: [{ ...mockDraft, id: 'offer-draft-1', ownerType: 'offer' }],
+      nextCursor: null,
+      totalPending: 1,
+    });
+
+    fireEvent.click(typeCombobox);
+    fireEvent.click(screen.getByRole('option', { name: 'Offer' }));
+
+    await waitFor(() => {
+      expect(mockedListShadowDrafts).toHaveBeenCalledWith(
+        expect.objectContaining({ ownerType: 'offer' }),
       );
     });
   });

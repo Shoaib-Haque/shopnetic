@@ -1150,6 +1150,19 @@
         "cancelled": "Cancelled",
         "all": "All drafts"
       },
+      "filter": {
+        "title": "Filters",
+        "statusLabel": "Draft status",
+        "typeLabel": "Owner type",
+        "clear": "Clear filters",
+        "statusOptions": {
+          "pending": "Pending review",
+          "approved": "Approved",
+          "rejected": "Rejected",
+          "cancelled": "Cancelled",
+          "all": "All drafts"
+        }
+      },
       "filterOwnerType": {
         "all": "All types",
         "product": "Product",

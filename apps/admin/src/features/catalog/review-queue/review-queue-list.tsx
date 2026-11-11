@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { SlidersHorizontal } from 'lucide-react';
 import type {
   ProductShadowDraftDto,
   ShadowDraftOwnerType,
@@ -10,6 +11,9 @@ import type {
 } from '@shopnetic/contracts';
 import {
   Button,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   SearchInput,
   Select,
   SelectContent,
@@ -18,8 +22,10 @@ import {
   SelectValue,
   StatusBadge,
 } from '@shopnetic/ui';
+import { PageHeader } from '@/components/crud/page-header';
 import { useDebouncedSearch } from '@/hooks/use-debounced-search';
 import { useHighlightTarget } from '@/hooks/use-highlight-target';
+import { useUrlParamsSync } from '@/hooks/use-url-params-sync';
 import { useScrollLoad, type ScrollLoadPage } from '@/components/crud/use-scroll-load';
 import {
   ScrollLoadError,
@@ -29,7 +35,7 @@ import {
 import { listShadowDrafts, getShadowDraft } from './api';
 import { ShadowDraftDiffModal } from './shadow-draft-diff-modal';
 
-type TabStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'all';
+export type StatusFilter = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'all';
 
 export function humanizeFieldKey(
   field: string,
@@ -60,22 +66,39 @@ export function humanizeFieldKey(
 
 export function ReviewQueueList() {
   const t = useTranslations('catalog');
+  const tAdmin = useTranslations('admin');
   const searchParams = useSearchParams();
   const highlightId = searchParams.get('target');
 
-  const [tab, setTab] = useState<TabStatus>('pending');
+  const [status, setStatus] = useState<StatusFilter>('pending');
   const [ownerTypeFilter, setOwnerTypeFilter] = useState<ShadowDraftOwnerType | 'all'>('all');
   const [q, setQ] = useState('');
   const debouncedQuery = useDebouncedSearch(q);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [totalPending, setTotalPending] = useState<number | undefined>(undefined);
 
   // Active draft for diff modal
   const [activeModalDraft, setActiveModalDraft] = useState<ProductShadowDraftDto | null>(null);
 
-  // Map TabStatus to API status
+  const filtersActive = status !== 'pending' || ownerTypeFilter !== 'all' || q !== '';
+
+  const clearFilters = () => {
+    setQ('');
+    setStatus('pending');
+    setOwnerTypeFilter('all');
+  };
+
+  useUrlParamsSync({
+    q: debouncedQuery,
+    status: status !== 'pending' ? status : undefined,
+    type: ownerTypeFilter !== 'all' ? ownerTypeFilter : undefined,
+    target: highlightId ?? undefined,
+  });
+
+  // Map StatusFilter to API status
   const apiStatus = useMemo<ShadowDraftStatus | 'all'>(() => {
-    switch (tab) {
+    switch (status) {
       case 'pending':
         return 'pending_review';
       case 'approved':
@@ -87,7 +110,7 @@ export function ReviewQueueList() {
       case 'all':
         return 'all';
     }
-  }, [tab]);
+  }, [status]);
 
   // Page fetching using standard useScrollLoad hook
   const fetchPage = useCallback(
@@ -119,11 +142,11 @@ export function ReviewQueueList() {
   const [highlighted, setHighlighted] = useHighlightTarget<ProductShadowDraftDto>({
     targetId: highlightId,
     fetchById: getShadowDraft,
-    ...(tab !== 'all'
+    ...(status !== 'all'
       ? {
-          tab: tab === 'pending' ? 'live' : 'archived',
+          tab: status === 'pending' ? 'live' : 'archived',
           setTab: (targetTab: 'live' | 'archived') =>
-            setTab(targetTab === 'live' ? 'pending' : 'all'),
+            setStatus(targetTab === 'live' ? 'pending' : 'all'),
           isArchived: (d: ProductShadowDraftDto) => d.status !== 'pending_review',
         }
       : {}),
@@ -161,105 +184,105 @@ export function ReviewQueueList() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          {t('reviewQueue.title')}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t('reviewQueue.subtitle')}</p>
-      </div>
+      <PageHeader title={t('reviewQueue.title')} description={t('reviewQueue.subtitle')} />
 
-      {/* Tabs & Filters */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        {/* Status Tabs */}
-        <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-1 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setTab('pending')}
-            className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              tab === 'pending'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {t('reviewQueue.tabs.pending')}
-            {totalPending !== undefined && totalPending > 0 && (
-              <span className="rounded-full bg-primary/10 px-1.5 py-0.2 text-[10px] font-semibold text-primary">
-                {totalPending}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('approved')}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              tab === 'approved'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {t('reviewQueue.tabs.approved')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('rejected')}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              tab === 'rejected'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {t('reviewQueue.tabs.rejected')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('cancelled')}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              tab === 'cancelled'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {t('reviewQueue.tabs.cancelled')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('all')}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              tab === 'all'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {t('reviewQueue.tabs.all')}
-          </button>
-        </div>
+      {/* Toolbar: Search on left, Filters Popover on right */}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <SearchInput
+          value={q}
+          onValueChange={setQ}
+          onClear={() => setQ('')}
+          clearLabel={tAdmin('actions.clear')}
+          placeholder={t('reviewQueue.searchPlaceholder')}
+          aria-label={t('reviewQueue.searchPlaceholder')}
+          className="w-full max-w-xs"
+        />
 
-        {/* Search & Owner Filter */}
-        <div className="flex flex-1 items-center gap-2 sm:max-w-md sm:justify-end">
-          <div className="w-full sm:w-64">
-            <SearchInput
-              value={q}
-              onValueChange={setQ}
-              placeholder={t('reviewQueue.searchPlaceholder')}
-              aria-label={t('reviewQueue.searchPlaceholder')}
-            />
-          </div>
+        <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              aria-label={t('reviewQueue.filter.title')}
+            >
+              <SlidersHorizontal className="size-4" aria-hidden />
+              <span>{t('reviewQueue.filter.title')}</span>
+              {totalPending !== undefined && totalPending > 0 && (
+                <span className="ml-1 rounded-full bg-primary/10 px-1.5 py-0.2 text-[10px] font-semibold text-primary">
+                  {totalPending}
+                </span>
+              )}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent closeLabel={tAdmin('actions.close')} align="start" className="w-72">
+            <h3 className="mb-3 pr-6 text-sm font-semibold">{t('reviewQueue.filter.title')}</h3>
+            <div className="flex flex-col gap-4">
+              <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                {t('reviewQueue.filter.statusLabel')}
+                <Select value={status} onValueChange={(val) => setStatus(val as StatusFilter)}>
+                  <SelectTrigger aria-label={t('reviewQueue.filter.statusLabel')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">
+                      {t('reviewQueue.filter.statusOptions.pending')}
+                    </SelectItem>
+                    <SelectItem value="approved">
+                      {t('reviewQueue.filter.statusOptions.approved')}
+                    </SelectItem>
+                    <SelectItem value="rejected">
+                      {t('reviewQueue.filter.statusOptions.rejected')}
+                    </SelectItem>
+                    <SelectItem value="cancelled">
+                      {t('reviewQueue.filter.statusOptions.cancelled')}
+                    </SelectItem>
+                    <SelectItem value="all">{t('reviewQueue.filter.statusOptions.all')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
 
-          <Select
-            value={ownerTypeFilter}
-            onValueChange={(val) => setOwnerTypeFilter(val as ShadowDraftOwnerType | 'all')}
-          >
-            <SelectTrigger className="w-32 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t('reviewQueue.filterOwnerType.all')}</SelectItem>
-              <SelectItem value="product">{t('reviewQueue.filterOwnerType.product')}</SelectItem>
-              <SelectItem value="offer">{t('reviewQueue.filterOwnerType.offer')}</SelectItem>
-              <SelectItem value="stock">{t('reviewQueue.filterOwnerType.stock')}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+              <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+                {t('reviewQueue.filter.typeLabel')}
+                <Select
+                  value={ownerTypeFilter}
+                  onValueChange={(val) => setOwnerTypeFilter(val as ShadowDraftOwnerType | 'all')}
+                >
+                  <SelectTrigger aria-label={t('reviewQueue.filter.typeLabel')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t('reviewQueue.filterOwnerType.all')}</SelectItem>
+                    <SelectItem value="product">
+                      {t('reviewQueue.filterOwnerType.product')}
+                    </SelectItem>
+                    <SelectItem value="offer">{t('reviewQueue.filterOwnerType.offer')}</SelectItem>
+                    <SelectItem value="stock">{t('reviewQueue.filterOwnerType.stock')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+
+              <div className="pt-2 border-t border-border flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={clearFilters}
+                  disabled={!filtersActive}
+                >
+                  {t('reviewQueue.filter.clear')}
+                </Button>
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
+
+        {filtersActive && (
+          <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
+            {t('reviewQueue.filter.clear')}
+          </Button>
+        )}
       </div>
 
       {/* Main Container */}
