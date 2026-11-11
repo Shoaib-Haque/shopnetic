@@ -97,19 +97,19 @@ describe('ReviewQueueList', () => {
 
     expect(screen.getByText('Review Queue')).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText('Performance Running Shoe')).toBeInTheDocument();
-      expect(screen.getByText('performance-running-shoe')).toBeInTheDocument();
+      expect(screen.getAllByText('Performance Running Shoe').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('performance-running-shoe').length).toBeGreaterThanOrEqual(1);
     });
-    expect(screen.getByText('titleI18n')).toBeInTheDocument();
-    expect(screen.getByText('brandId')).toBeInTheDocument();
-    expect(screen.getByText('Review changes')).toBeInTheDocument();
+    expect(screen.getAllByText('Product Title').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Brand').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Review changes').length).toBeGreaterThanOrEqual(1);
   });
 
   it('switches tabs to filter by approved drafts', async () => {
     renderAdmin(<ReviewQueueList />);
 
     await waitFor(() => {
-      expect(screen.getByText('Performance Running Shoe')).toBeInTheDocument();
+      expect(screen.getAllByText('Performance Running Shoe').length).toBeGreaterThanOrEqual(1);
     });
 
     const approvedTab = screen.getByRole('button', { name: /Approved/i });
@@ -132,15 +132,15 @@ describe('ReviewQueueList', () => {
     renderAdmin(<ReviewQueueList />);
 
     await waitFor(() => {
-      expect(screen.getByText('Review changes')).toBeInTheDocument();
+      expect(screen.getAllByText('Review changes').length).toBeGreaterThanOrEqual(1);
     });
 
-    fireEvent.click(screen.getByText('Review changes'));
+    fireEvent.click(screen.getAllByText('Review changes')[0]!);
 
     await waitFor(() => {
       expect(mockedGetShadowDraftDiff).toHaveBeenCalledWith(mockDraft.id);
       expect(screen.getByText('Review Proposed Changes')).toBeInTheDocument();
-      expect(screen.getByText('Pro Marathon Shoe')).toBeInTheDocument();
+      expect(screen.getAllByText('Pro Marathon Shoe').length).toBeGreaterThanOrEqual(1);
     });
   });
 
@@ -165,7 +165,7 @@ describe('ReviewQueueList', () => {
 
     await waitFor(() => {
       expect(mockedGetShadowDraft).toHaveBeenCalledWith(mockDraft.id);
-      expect(screen.getByText('Performance Running Shoe')).toBeInTheDocument();
+      expect(screen.getAllByText('Performance Running Shoe').length).toBeGreaterThanOrEqual(1);
     });
   });
 });

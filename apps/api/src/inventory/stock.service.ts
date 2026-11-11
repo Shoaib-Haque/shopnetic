@@ -127,8 +127,10 @@ export class StockService {
     const tier3Changes: Record<string, unknown> = {};
 
     if (classification?.requiresReview && this.shadowDraftService) {
+      const tier3BaseValues: Record<string, unknown> = {};
       for (const change of (classification.changes ?? []).filter((c) => c.tier === 3)) {
         tier3Changes[change.field] = change.proposedValue;
+        tier3BaseValues[change.field] = change.currentValue;
       }
 
       shadowDraft = await this.shadowDraftService.upsertShadowDraft(
@@ -139,6 +141,7 @@ export class StockService {
           proposedChanges: tier3Changes,
           changedFields: Object.keys(tier3Changes),
           actor,
+          baseValues: tier3BaseValues,
         },
         meta,
       );

@@ -475,7 +475,11 @@ export function OfferFormModal({
         };
 
         const updated = await updateOffer(offer.id, updateBody);
-        notify.saved(t('products.offers.toast.offerUpdated'));
+        if (updated.shadowDraft) {
+          notify.saved(t('products.offers.toast.offerSubmittedForReview'));
+        } else {
+          notify.saved(t('products.offers.toast.offerUpdated'));
+        }
         onSaved(updated);
         onOpenChange(false);
       } else {

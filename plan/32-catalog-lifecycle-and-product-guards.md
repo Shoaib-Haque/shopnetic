@@ -230,28 +230,34 @@ flowchart TD
 - **2.1 Pending tab**: Verify default tab is "Pending review" showing only drafts with `status: 'pending_review'`.
 - **2.2 Approved tab**: Verify clicking "Approved" tab filters list to approved drafts and displays "View diff" instead of "Review changes".
 - **2.3 Rejected tab**: Verify clicking "Rejected" tab displays rejected drafts with rejection notes and reasons.
-- **2.4 All drafts tab**: Verify clicking "All drafts" displays combined drafts across all statuses.
-- **2.5 Owner type filter**: Verify selecting "Product", "Offer", or "Stock" filters the list to matching owner entity types.
+- **2.4 Cancelled tab**: Verify clicking "Cancelled" tab displays cancelled drafts (e.g. from seller withdrawal or parent product soft-delete/archive).
+- **2.5 All drafts tab**: Verify clicking "All drafts" displays combined drafts across all statuses.
+- **2.6 Owner type filter**: Verify selecting "Product", "Offer", or "Stock" filters the list to matching owner entity types.
 
-### Group 3: Search & Deep-Linking
-- **3.1 Debounced search**: Type product title or slug in the search input; verify debounced query triggers and filters matching products without freezing the UI.
-- **3.2 Deep-link target spotlight**: Navigate to `/catalog/review-queue?target=<draftId>`; verify the targeted draft is fetched and pinned to the top of the table with highlight tint.
+### Group 3: Search, Pagination & Deep-Linking
+- **3.1 Tokenized ranked search**: Type product title, words, or slug in search input; verify debounced query triggers PostgreSQL `buildTokenSearch` ranking against `title_i18n->>'en' || ' ' || slug` without UI freezing or duplicate queries.
+- **3.2 Scroll-load pagination**: Verify pagination uses `useScrollLoad` with infinite scroll sentinel (`ScrollLoadFooter`, `ScrollLoadSkeleton`, `ScrollLoadError`) instead of manual page buttons.
+- **3.3 Deep-link target spotlight**: Navigate to `/catalog/review-queue?target=<draftId>`; verify the targeted draft is fetched and pinned to the top of the table with highlight tint.
 
-### Group 4: Side-by-Side Diff Inspection
+### Group 4: Side-by-Side Diff Inspection & Responsive Views
 - **4.1 Open diff modal**: Click "Review changes" on a pending draft; verify `ShadowDraftDiffModal` opens and loads the diff comparison.
-- **4.2 Product summary bar**: Verify product title, slug, proposed by attribution, and timestamp are displayed.
+- **4.2 Product summary bar & humanized chips**: Verify product title, slug, proposed by attribution with timestamp, and humanized chips (`humanizeFieldKey`) are displayed.
 - **4.3 Live vs Proposed alignment**: For each changed field, verify the current live catalog value (with strikethrough) is shown beside the highlighted proposed value.
 - **4.4 Sensitivity badges**: Verify Tier 3 fields (title, brand, category, slug, currency, condition, price spike $\ge 30\%$) display high-risk red badges; Tier 2 fields display medium-risk amber badges; Tier 1 fields display low-risk muted badges.
+- **4.5 Responsive mobile card view & stacked footer**: On viewport widths `< 1024px`, verify both the review queue list and the diff modal render responsive card views (`lg:hidden space-y-3`), and modal footer buttons stack cleanly (`flex-col sm:flex-row`).
 
 ### Group 5: Review Actions & Governance Lifecycle
 - **5.1 Approve all**: Click "Approve All"; verify all changes are applied to the live catalog entity, the draft transitions to `approved`, a success toast appears, and the list updates.
 - **5.2 Rejection reason validation**: Click "Reject All" without providing a rejection reason; verify form validation halts submission with "A rejection reason is required".
 - **5.3 Reject all**: Enter rejection reason and feedback note, then click "Reject All"; verify draft transitions to `rejected`, live catalog entity remains completely untouched, and outbox event `catalog.draft_rejected` is emitted.
-- **5.4 Partial approval**: Use per-row `[✓ Approve | — Pending | ✗ Reject]` toggles or header quick action bar (`All ✓`, `Reset`, `All ✗`); verify dynamic `Apply Decisions (X approved · Y pending · Z rejected)` button appears. Click it; verify approved fields are applied to the live entity while unselected/undecided fields stay omitted from payload and remain pending in the draft per Decision 9.
+- **5.4 Partial approval & calmer pending state**: Use per-row `[✓ Approve | — Pending | ✗ Reject]` toggles (where "Pending" uses a distinctive calm amber tone) or header quick action bar (`All ✓`, `Reset`, `All ✗`); verify dynamic `Apply Decisions (X approved · Y pending · Z rejected)` button appears. Click it; verify approved fields are applied to the live entity while unselected/undecided fields stay omitted from payload and remain pending in the draft per Decision 9.
+- **5.5 Context-aware review diversion toasts**: When editing a product or offer whose updates divert high-risk fields to a shadow draft, verify the form submit handler displays a distinct `"Submitted for review"` toast copy rather than `"Updated successfully"`.
 
 ### Group 6: Concurrency & Lifecycle Resiliency
 - **6.1 OCC Conflict detection**: If another admin reviews or seller updates the draft while the diff modal is open, submitting a review action returns `409 CONFLICT`; verify localized toast notification ("Draft was modified concurrently") and automatic reload of fresh diff.
-- **6.2 Parent product archive auto-cancel**: Soft-delete/archive an active product with pending shadow drafts; verify all pending shadow drafts transition to `cancelled` with reason "Product was archived".
+- **6.2 Live entity drift detection (OCC)**: At draft creation/update time, live baseline values are captured inside `snapshot._baseline`. At approval time (`reviewDraft`), if any approved live field values differ from `_baseline`, verify the request is rejected with 409 `LIVE_ENTITY_DRIFTED`, displaying localized guidance copy without clobbering concurrent live changes.
+- **6.3 Multi-field spec deep-merging**: Successive seller edits targeting product specifications deep-merge sub-keys (`{ ...existing.spec, ...incoming.spec }`) into the pending draft snapshot instead of overwriting the entire dictionary.
+- **6.4 Parent product archive auto-cancel**: Soft-delete/archive an active product with pending shadow drafts; verify all pending shadow drafts transition to `cancelled` with reason "Product was archived".
 
 ### Group 7: Loading, Error & Network Resiliency Tests
 - **7.1 Slow network skeleton**: Inject latency via `DEV_RESPONSE_DELAY_MS=1500`; verify initial page load displays skeleton loaders and async action buttons show spinner and disable double submission.

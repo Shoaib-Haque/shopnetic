@@ -455,6 +455,7 @@
       "toast": {
         "created": "Created “{title}”.",
         "updated": "Saved changes to “{title}”.",
+        "submittedForReview": "Submitted changes to “{title}” for administrative review — not yet applied to live catalog.",
         "deleted": "Archived “{title}”.",
         "restored": "Restored “{title}”.",
         "approved": "Approved and published “{title}”.",
@@ -997,6 +998,7 @@
         "toast": {
           "offerCreated": "Offer created successfully.",
           "offerUpdated": "Offer updated successfully.",
+          "offerSubmittedForReview": "Offer changes submitted for administrative review — not yet applied to live catalog.",
           "offerDeleted": "Offer deleted.",
           "stockUpdated": "Stock levels updated for {warehouse}.",
           "warehouseCreated": "Warehouse “{name}” created."
@@ -1145,6 +1147,7 @@
         "pending": "Pending review",
         "approved": "Approved",
         "rejected": "Rejected",
+        "cancelled": "Cancelled",
         "all": "All drafts"
       },
       "filterOwnerType": {
@@ -1158,6 +1161,7 @@
         "product": "Product",
         "ownerType": "Type",
         "changedFields": "Proposed changes",
+        "proposed": "Proposed by / at",
         "proposedBy": "Proposed by",
         "proposedAt": "Proposed at",
         "status": "Status",
@@ -1236,6 +1240,7 @@
       }
     },
     "errors": {
+      "liveEntityDrifted": "The live listing was modified concurrently since this draft was submitted. Please refresh and review the updated listing.",
       "shadowDraftNotFound": "The review draft was not found.",
       "shadowDraftNotPending": "This draft is no longer pending review.",
       "shadowDraftConflict": "The draft was modified concurrently. Please reload.",

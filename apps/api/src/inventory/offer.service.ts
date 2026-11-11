@@ -710,6 +710,11 @@ export class OfferService {
           });
         }
 
+        const tier3BaseValues: Record<string, unknown> = {};
+        for (const change of classification.changes.filter((c) => c.tier === 3)) {
+          tier3BaseValues[change.field] = change.currentValue;
+        }
+
         const shadowDraft = await this.shadowDraftService.upsertShadowDraft(
           {
             ownerType: 'offer',
@@ -718,6 +723,7 @@ export class OfferService {
             proposedChanges: tier3Changes,
             changedFields: Object.keys(tier3Changes),
             actor,
+            baseValues: tier3BaseValues,
           },
           meta,
         );

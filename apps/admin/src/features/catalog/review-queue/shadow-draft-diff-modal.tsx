@@ -177,8 +177,12 @@ export function ShadowDraftDiffModal({
       onOpenChange(false);
     } catch (err) {
       if (err instanceof AdminApiError && err.status === 409) {
-        toast.error(t('reviewQueue.diffModal.conflict'));
-        // Reload diff on OCC conflict
+        if (err.code === 'LIVE_ENTITY_DRIFTED') {
+          toast.error(t('errors.liveEntityDrifted'));
+        } else {
+          toast.error(t('reviewQueue.diffModal.conflict'));
+        }
+        // Reload diff on OCC conflict or live entity drift
         getShadowDraftDiff(draft.id).then((freshDiff) => {
           setDiff(freshDiff);
         });
@@ -295,8 +299,8 @@ export function ShadowDraftDiffModal({
                 </div>
               </div>
 
-              {/* Diffs Table */}
-              <div className="rounded-lg border border-border overflow-hidden">
+              {/* Diffs Table (Desktop: hidden below lg) */}
+              <div className="hidden lg:block rounded-lg border border-border overflow-hidden">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border bg-muted/60 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     <tr>
@@ -389,7 +393,7 @@ export function ShadowDraftDiffModal({
                                   }
                                   className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
                                     decision === 'undecided'
-                                      ? 'bg-secondary text-secondary-foreground font-semibold shadow-sm'
+                                      ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 font-semibold shadow-sm ring-1 ring-inset ring-amber-500/30'
                                       : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                                   }`}
                                 >
@@ -429,6 +433,142 @@ export function ShadowDraftDiffModal({
                     })}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Mobile Card View (lg:hidden) */}
+              <div className="lg:hidden space-y-3">
+                {isPending && (
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 p-2 text-xs">
+                    <span className="font-medium text-foreground">
+                      {t('reviewQueue.diffModal.decisionHeader')}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSetAllDecisions('approve')}
+                        className="text-[11px] text-emerald-600 hover:underline font-medium"
+                      >
+                        {t('reviewQueue.diffModal.quickApproveAll')}
+                      </button>
+                      <span className="text-muted-foreground/60">|</span>
+                      <button
+                        type="button"
+                        onClick={() => handleSetAllDecisions('undecided')}
+                        className="text-[11px] text-muted-foreground hover:underline font-medium"
+                      >
+                        {t('reviewQueue.diffModal.quickReset')}
+                      </button>
+                      <span className="text-muted-foreground/60">|</span>
+                      <button
+                        type="button"
+                        onClick={() => handleSetAllDecisions('reject')}
+                        className="text-[11px] text-destructive hover:underline font-medium"
+                      >
+                        {t('reviewQueue.diffModal.quickRejectAll')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {diff.diffs.map((item) => {
+                  const decision = fieldDecisions[item.fieldPath] ?? 'undecided';
+                  const fieldLabel = item.labelKey.startsWith('products.reviewQueue.fields.')
+                    ? t(
+                        `reviewQueue.fields.${item.labelKey.replace(
+                          'products.reviewQueue.fields.',
+                          '',
+                        )}` as Parameters<typeof t>[0],
+                      )
+                    : item.fieldPath;
+
+                  return (
+                    <div
+                      key={item.fieldPath}
+                      className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
+                        decision === 'approve'
+                          ? 'border-emerald-500/30 bg-emerald-500/5'
+                          : decision === 'reject'
+                            ? 'border-destructive/30 bg-destructive/5'
+                            : 'border-border bg-card'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-sm text-foreground">{fieldLabel}</div>
+                          <div className="font-mono text-[11px] text-muted-foreground">
+                            {item.fieldPath}
+                          </div>
+                        </div>
+                        <div className="shrink-0">{getTierBadge(item.tier)}</div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-border/50">
+                        <div>
+                          <div className="text-[10px] uppercase font-semibold text-muted-foreground mb-1">
+                            {t('reviewQueue.diffModal.liveValue')}
+                          </div>
+                          <div className="font-mono text-xs text-muted-foreground line-through decoration-muted-foreground/60 break-all">
+                            {formatValue(item.liveValue)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
+                            {t('reviewQueue.diffModal.proposedValue')}
+                          </div>
+                          <div className="font-mono text-xs font-medium text-foreground bg-emerald-500/10 p-1.5 rounded break-all">
+                            {formatValue(item.proposedValue)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isPending && (
+                        <div className="pt-2 border-t border-border/50">
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <button
+                              type="button"
+                              data-testid={`mobile-decision-approve-${item.fieldPath}`}
+                              title={t('reviewQueue.diffModal.decisionApproveTitle')}
+                              onClick={() => handleSetFieldDecision(item.fieldPath, 'approve')}
+                              className={`px-2 py-1.5 text-xs font-medium rounded transition-colors text-center ${
+                                decision === 'approve'
+                                  ? 'bg-emerald-600 text-white shadow-sm'
+                                  : 'border border-border text-muted-foreground hover:bg-muted'
+                              }`}
+                            >
+                              {t('reviewQueue.diffModal.decisionApprove')}
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`mobile-decision-undecided-${item.fieldPath}`}
+                              title={t('reviewQueue.diffModal.decisionPendingTitle')}
+                              onClick={() => handleSetFieldDecision(item.fieldPath, 'undecided')}
+                              className={`px-2 py-1.5 text-xs font-medium rounded transition-colors text-center ${
+                                decision === 'undecided'
+                                  ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 font-semibold shadow-sm ring-1 ring-inset ring-amber-500/30'
+                                  : 'border border-border text-muted-foreground hover:bg-muted'
+                              }`}
+                            >
+                              {t('reviewQueue.diffModal.decisionPending')}
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`mobile-decision-reject-${item.fieldPath}`}
+                              title={t('reviewQueue.diffModal.decisionRejectTitle')}
+                              onClick={() => handleSetFieldDecision(item.fieldPath, 'reject')}
+                              className={`px-2 py-1.5 text-xs font-medium rounded transition-colors text-center ${
+                                decision === 'reject'
+                                  ? 'bg-destructive text-destructive-foreground shadow-sm'
+                                  : 'border border-border text-muted-foreground hover:bg-muted'
+                              }`}
+                            >
+                              {t('reviewQueue.diffModal.decisionReject')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Review inputs (only active when pending) */}
@@ -497,23 +637,27 @@ export function ShadowDraftDiffModal({
           )}
         </ModalBody>
 
-        <ModalFooter className="flex items-center justify-between gap-3 border-t border-border pt-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={submittingAction !== null}
-          >
-            {t('reviewQueue.diffModal.close')}
-          </Button>
+        <ModalFooter className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-border pt-3">
+          <div className="order-2 sm:order-1 w-full sm:w-auto">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={submittingAction !== null}
+              className="w-full sm:w-auto"
+            >
+              {t('reviewQueue.diffModal.close')}
+            </Button>
+          </div>
 
           {isPending && diff && (
-            <div className="flex items-center gap-2">
+            <div className="order-1 sm:order-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
               <Button
                 type="button"
                 variant="destructive"
                 onClick={() => handleReview('reject')}
                 disabled={submittingAction !== null}
+                className="w-full sm:w-auto"
               >
                 {submittingAction === 'reject' && <Spinner className="size-4 mr-1.5" />}
                 {t('reviewQueue.diffModal.rejectAll')}
@@ -525,6 +669,7 @@ export function ShadowDraftDiffModal({
                   variant="outline"
                   onClick={() => handleReview('partial')}
                   disabled={submittingAction !== null}
+                  className="w-full sm:w-auto"
                 >
                   {submittingAction === 'partial' && <Spinner className="size-4 mr-1.5" />}
                   {t('reviewQueue.diffModal.applyDecisions', {
@@ -544,6 +689,7 @@ export function ShadowDraftDiffModal({
                 variant="primary"
                 onClick={() => handleReview('approve')}
                 disabled={submittingAction !== null}
+                className="w-full sm:w-auto"
               >
                 {submittingAction === 'approve' && <Spinner className="size-4 mr-1.5" />}
                 {t('reviewQueue.diffModal.approveAll')}

@@ -741,4 +741,163 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       expect(txMock.catalogOutbox.create).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('spec deep-merge & baseline freshness checks (Issues #3 & #14)', () => {
+    it('deep-merges spec sub-keys in existingPending branch instead of replacing spec wholesale', async () => {
+      const existingPending = {
+        id: 'draft-spec-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          spec: { material: 'Cotton', weight: '200g' },
+          _baseline: { spec: { material: 'Polyester', weight: '180g' } },
+        },
+        changedFields: ['spec'],
+        product: { titleI18n: { en: 'Product Tee' }, slug: 'prod-tee' },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findFirst: vi.fn().mockResolvedValue(existingPending),
+          update: vi.fn().mockImplementation(({ data }) => ({
+            ...existingPending,
+            ...data,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          })),
+        },
+      };
+
+      const service = makeService(prismaMock);
+      const result = await service.upsertShadowDraft({
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        proposedChanges: {
+          spec: { weight: '220g', care: 'Machine wash' },
+        },
+        changedFields: ['spec'],
+        actor: sellerActor,
+        baseValues: { spec: { weight: '180g', care: 'Dry clean' } },
+      });
+
+      expect(prismaMock.productShadowDraft.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            snapshot: {
+              spec: { material: 'Cotton', weight: '220g', care: 'Machine wash' },
+              _baseline: {
+                spec: { material: 'Polyester', weight: '180g', care: 'Dry clean' },
+              },
+            },
+          }),
+        }),
+      );
+      // toDto strips _baseline from client response
+      expect(result.snapshot).toEqual({
+        spec: { material: 'Cotton', weight: '220g', care: 'Machine wash' },
+      });
+      expect(result.snapshot).not.toHaveProperty('_baseline');
+    });
+
+    it('rejects approval with 409 LIVE_ENTITY_DRIFTED when live product was modified concurrently', async () => {
+      const draftRow = {
+        id: 'draft-drift-1',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          titleI18n: { en: 'Draft Proposed Title' },
+          _baseline: { titleI18n: { en: 'Original Baseline Title' } },
+        },
+        changedFields: ['titleI18n'],
+        proposedBy: 'seller-1',
+        proposedByType: 'seller',
+        createdAt: new Date('2026-11-10T10:00:00Z'),
+        updatedAt: new Date('2026-11-10T10:00:00Z'),
+        product: { titleI18n: { en: 'Intervening Modified Title' }, slug: 'prod-tee' },
+      };
+
+      const txMock = {
+        product: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'prod-1',
+            titleI18n: { en: 'Intervening Modified Title' }, // Live drifted from baseline!
+          }),
+          update: vi.fn(),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(draftRow),
+        },
+        $transaction: vi
+          .fn()
+          .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(txMock)),
+      };
+
+      const service = makeService(prismaMock);
+      await expect(
+        service.reviewDraft(
+          'draft-drift-1',
+          staffActor,
+          { action: 'approve', expectedUpdatedAt: '2026-11-10T10:00:00.000Z' },
+          meta,
+        ),
+      ).rejects.toThrow('Product title was modified concurrently in the live catalog');
+    });
+
+    it('rejects approval with 409 LIVE_ENTITY_DRIFTED when live offer price was modified concurrently', async () => {
+      const draftRow = {
+        id: 'draft-drift-offer',
+        ownerType: 'offer',
+        ownerId: 'offer-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          priceMinor: 6600,
+          _baseline: { priceMinor: 3300 },
+        },
+        changedFields: ['priceMinor'],
+        proposedBy: 'seller-1',
+        proposedByType: 'seller',
+        createdAt: new Date('2026-11-10T10:00:00Z'),
+        updatedAt: new Date('2026-11-10T10:00:00Z'),
+        product: { titleI18n: { en: 'Tee' }, slug: 'tee' },
+      };
+
+      const txMock = {
+        offer: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'offer-1',
+            priceMinor: 4000n, // Intervening live edit to $40, drifted from $33!
+          }),
+          update: vi.fn(),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(draftRow),
+        },
+        $transaction: vi
+          .fn()
+          .mockImplementation((cb: (tx: unknown) => Promise<unknown>) => cb(txMock)),
+      };
+
+      const service = makeService(prismaMock);
+      await expect(
+        service.reviewDraft(
+          'draft-drift-offer',
+          staffActor,
+          { action: 'approve', expectedUpdatedAt: '2026-11-10T10:00:00.000Z' },
+          meta,
+        ),
+      ).rejects.toThrow('Offer price was modified concurrently in the live catalog');
+    });
+  });
 });

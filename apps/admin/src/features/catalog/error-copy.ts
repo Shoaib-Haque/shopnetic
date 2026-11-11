@@ -61,6 +61,7 @@ const CODE_TO_KEY: Record<string, string> = {
   WAREHOUSE_NOT_FOUND: 'errors.warehouseNotFound',
   RESTOCK_ETA_PAST: 'errors.restockEtaPast',
   STOCK_INSUFFICIENT: 'errors.stockInsufficient',
+  LIVE_ENTITY_DRIFTED: 'errors.liveEntityDrifted',
   SHADOW_DRAFT_NOT_FOUND: 'errors.shadowDraftNotFound',
   SHADOW_DRAFT_NOT_PENDING: 'errors.shadowDraftNotPending',
   SHADOW_DRAFT_CONFLICT: 'errors.shadowDraftConflict',

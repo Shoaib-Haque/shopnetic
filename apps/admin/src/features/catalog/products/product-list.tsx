@@ -299,7 +299,11 @@ export function ProductList() {
   }, []);
 
   function onSaved(action: 'created' | 'updated', p: Product): void {
-    notify.saved(t(`products.toast.${action}`, { title: labelOf(p) }));
+    if (action === 'updated' && p.shadowDraft) {
+      notify.saved(t('products.toast.submittedForReview', { title: labelOf(p) }));
+    } else {
+      notify.saved(t(`products.toast.${action}`, { title: labelOf(p) }));
+    }
     if (action === 'updated') {
       const matchesStatus = tab === 'all' || p.status === tab;
       if (!matchesStatus) {
