@@ -256,7 +256,7 @@ flowchart TD
 ### Group 6: Concurrency & Lifecycle Resiliency
 - **6.1 OCC Conflict detection**: If another admin reviews or seller updates the draft while the diff modal is open, submitting a review action returns `409 CONFLICT`; verify localized toast notification ("Draft was modified concurrently") and automatic reload of fresh diff.
 - **6.2 Live entity drift detection (OCC)**: At draft creation/update time, live baseline values are captured inside `snapshot._baseline`. At approval time (`reviewDraft`), if any approved live field values differ from `_baseline`, verify the request is rejected with 409 `LIVE_ENTITY_DRIFTED`, displaying localized guidance copy without clobbering concurrent live changes.
-- **6.3 Multi-field spec deep-merging**: Successive seller edits targeting product specifications deep-merge sub-keys (`{ ...existing.spec, ...incoming.spec }`) into the pending draft snapshot instead of overwriting the entire dictionary.
+- **6.3 Multi-field spec deep-merging & scaffolding invariant**: Successive seller edits targeting product specifications deep-merge sub-keys (`{ ...existing.spec, ...incoming.spec }`) into the pending draft snapshot instead of overwriting the entire dictionary (verified via unit test `shadow-draft.service.test.ts`; dormant-by-design infrastructure pending future Tier-3 spec governance or seller-facing spec editing).
 - **6.4 Parent product archive auto-cancel**: Soft-delete/archive an active product with pending shadow drafts; verify all pending shadow drafts transition to `cancelled` with reason "Product was archived".
 
 ### Group 7: Loading, Error & Network Resiliency Tests
