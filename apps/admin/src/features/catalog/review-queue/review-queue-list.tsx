@@ -37,6 +37,25 @@ import { ShadowDraftDiffModal } from './shadow-draft-diff-modal';
 
 export type StatusFilter = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'all';
 
+const STATUS_OPTIONS: StatusFilter[] = ['pending', 'approved', 'rejected', 'cancelled', 'all'];
+
+function parseStatus(v: string | null): StatusFilter {
+  return v && (STATUS_OPTIONS as string[]).includes(v) ? (v as StatusFilter) : 'pending';
+}
+
+const OWNER_TYPE_OPTIONS: Array<ShadowDraftOwnerType | 'all'> = [
+  'all',
+  'product',
+  'offer',
+  'stock',
+];
+
+function parseOwnerType(v: string | null): ShadowDraftOwnerType | 'all' {
+  return v && (OWNER_TYPE_OPTIONS as string[]).includes(v)
+    ? (v as ShadowDraftOwnerType | 'all')
+    : 'all';
+}
+
 export function humanizeFieldKey(
   field: string,
   t: (key: Parameters<ReturnType<typeof useTranslations<'catalog'>>>[0]) => string,
@@ -70,10 +89,12 @@ export function ReviewQueueList() {
   const searchParams = useSearchParams();
   const highlightId = searchParams.get('target');
 
-  const [status, setStatus] = useState<StatusFilter>('pending');
-  const [ownerTypeFilter, setOwnerTypeFilter] = useState<ShadowDraftOwnerType | 'all'>('all');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => searchParams.get('q') ?? '');
   const debouncedQuery = useDebouncedSearch(q);
+  const [status, setStatus] = useState<StatusFilter>(() => parseStatus(searchParams.get('status')));
+  const [ownerTypeFilter, setOwnerTypeFilter] = useState<ShadowDraftOwnerType | 'all'>(() =>
+    parseOwnerType(searchParams.get('type')),
+  );
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [totalPending, setTotalPending] = useState<number | undefined>(undefined);
@@ -262,18 +283,6 @@ export function ReviewQueueList() {
                   </SelectContent>
                 </Select>
               </label>
-
-              <div className="pt-2 border-t border-border flex justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={clearFilters}
-                  disabled={!filtersActive}
-                >
-                  {t('reviewQueue.filter.clear')}
-                </Button>
-              </div>
             </div>
           </PopoverContent>
         </Popover>

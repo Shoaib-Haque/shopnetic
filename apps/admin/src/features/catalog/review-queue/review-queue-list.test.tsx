@@ -228,4 +228,23 @@ describe('ReviewQueueList', () => {
       expect(screen.getAllByText('Performance Running Shoe').length).toBeGreaterThanOrEqual(1);
     });
   });
+
+  it('initializes status, owner type, and search query from URL searchParams on mount', async () => {
+    mockSearchParams = new URLSearchParams('status=rejected&type=offer&q=tee');
+
+    renderAdmin(<ReviewQueueList />);
+
+    await waitFor(() => {
+      expect(mockedListShadowDrafts).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'rejected',
+          ownerType: 'offer',
+          search: 'tee',
+        }),
+      );
+    });
+
+    // Clear filters button should be visible since filters are active
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+  });
 });
