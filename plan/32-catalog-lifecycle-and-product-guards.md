@@ -207,13 +207,15 @@ flowchart TD
 - **Rejection Transition**: Rejection preserves the live product untouched and records reviewer feedback (`lastReviewNote`) on the shadow draft for seller rectification.
 
 ### 3. Implementation Status (Done)
-- **Database Schema**: `catalog.product_shadow_draft` table with polymorphic owner support (`product`, `offer`, `stock`), JSONB snapshots, OCC tracking via `updated_at`, partial unique index on `(owner_type, owner_id) WHERE status = 'pending_review'`.
+- **Database Schema**: `catalog.product_shadow_draft` table with polymorphic owner support (`product`, `offer`, `stock`), JSONB snapshots, OCC tracking via `updated_at`, partial unique index on `(owner_type, owner_id) WHERE status = 'pending_review'`, and foreign key `product_id` with `ON DELETE RESTRICT`.
 - **Classification Engine**: `SensitivityClassificationService` categorizing field changes across Products, Offers, and Stock into Tier 1 (auto-approved / live update), Tier 2 (apply + async audit log), and Tier 3 (diverted to shadow draft, gating live row). Includes relative price spike detection ($\ge 30\%$).
-- **Draft Management & OCC**: `ShadowDraftService` providing atomic upsert with concurrent edit batching (latest edit wins), rejected draft reopening on resubmission, full and partial review actions, and auto-cancellation on product archiving.
+- **Operational Invariant for Stock**: While `stock.service.ts` is fully wired to `SensitivityClassificationService` and `ShadowDraftService` as structural scaffolding, all Stock attributes (`onHand`, `safetyStock`, `backorder`, `restockEta`) are hard-coded as Tier 1 by architectural design (zero friction per Amazon operational model). Stock review queue diversion is currently an intentional no-op ready for future governance needs.
+- **Draft Management & OCC**: `ShadowDraftService` providing atomic upsert with concurrent edit batching (latest edit wins), reopened draft snapshot isolation (pruning previously-rejected fields from draft snapshots on new resubmissions, preventing accidental resurrection), full approval with atomic entity application and Buy-Box recalculation (`BuyboxService.recalculate`), full rejection with mandatory reason, 3-state partial approval (`approve` | `undecided` / pending | `reject`), and auto-cancellation on product archiving (`cancelPendingDraftsForProduct`).
+- **Review Notification Mailer**: Synchronous transactional email notifications via `MailQueueService` delivering approval, rejection, and partial approval notices with reviewer notes to draft proposers.
 - **REST API**: Protected endpoints under `/admin/v1/catalog/shadow-drafts` guarded by `Permission.PRODUCT_APPROVE`.
 - **Admin UI**:
   - Review Queue at `/[locale]/x7f2k9t3m1qp/catalog/review-queue` with tabs (`pending`, `approved`, `rejected`, `all`), debounced search, owner type filter, and deep-linking support (`?target=<id>`).
-  - Side-by-side diff modal (`ShadowDraftDiffModal`) displaying live values vs proposed values, sensitivity badges, per-field approval toggles, rejection reason validation, and OCC conflict recovery.
+  - Side-by-side diff modal (`ShadowDraftDiffModal`) displaying live values vs proposed values, flattened dotted paths for nested attributes, sensitivity badges, 3-state per-field decision buttons (`[✓ Approve | — Pending | ✗ Reject]`), header quick-action toggles (`All ✓`, `Reset`, `All ✗`), rejection reason validation, and OCC conflict recovery. Fully localized via `next-intl`.
 
 ---
 
@@ -245,7 +247,7 @@ flowchart TD
 - **5.1 Approve all**: Click "Approve All"; verify all changes are applied to the live catalog entity, the draft transitions to `approved`, a success toast appears, and the list updates.
 - **5.2 Rejection reason validation**: Click "Reject All" without providing a rejection reason; verify form validation halts submission with "A rejection reason is required".
 - **5.3 Reject all**: Enter rejection reason and feedback note, then click "Reject All"; verify draft transitions to `rejected`, live catalog entity remains completely untouched, and outbox event `catalog.draft_rejected` is emitted.
-- **5.4 Partial approval**: Uncheck one or more fields in the diff table; verify "Apply Selected (N)" button appears. Click it; verify approved fields are applied to the live entity while remaining fields stay in `pending_review`.
+- **5.4 Partial approval**: Use per-row `[✓ Approve | — Pending | ✗ Reject]` toggles or header quick action bar (`All ✓`, `Reset`, `All ✗`); verify dynamic `Apply Decisions (X approved · Y pending · Z rejected)` button appears. Click it; verify approved fields are applied to the live entity while unselected/undecided fields stay omitted from payload and remain pending in the draft per Decision 9.
 
 ### Group 6: Concurrency & Lifecycle Resiliency
 - **6.1 OCC Conflict detection**: If another admin reviews or seller updates the draft while the diff modal is open, submitting a review action returns `409 CONFLICT`; verify localized toast notification ("Draft was modified concurrently") and automatic reload of fresh diff.
