@@ -41,6 +41,14 @@ const envSchema = z.object({
     .default(MEDIA_REKOGNITION_MIN_CONFIDENCE),
   REKOGNITION_ACCESS_KEY_ID: z.string().optional(),
   REKOGNITION_SECRET_ACCESS_KEY: z.string().optional(),
+
+  // Outbox Relay settings (plan/31 section 4)
+  OUTBOX_RELAY_ENABLED: z.preprocess((v) => v === 'true' || v === true, z.boolean()).default(true),
+  OUTBOX_RELAY_POLL_INTERVAL_MS: z
+    .preprocess((v) => (v ? Number(v) : 1000), z.number())
+    .default(1000),
+  OUTBOX_RELAY_BATCH_SIZE: z.preprocess((v) => (v ? Number(v) : 50), z.number()).default(50),
+  OUTBOX_START_AT: z.string().optional(),
 });
 
 export type WorkersEnv = z.infer<typeof envSchema>;

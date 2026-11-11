@@ -17,6 +17,8 @@ import { VerificationService } from './verification.service.js';
 import { MailService } from './mail.service.js';
 import { SessionService, type SessionContext, type IssuedSession } from './session.service.js';
 import { AccessTokenService } from './access-token.service.js';
+import { DomainEvent } from '@shopnetic/events';
+import { writeIdentityOutbox } from './identity-outbox.js';
 
 export interface LoginResult {
   tokens: Awaited<ReturnType<AccessTokenService['issue']>>;
@@ -65,18 +67,25 @@ export class IdentityService {
 
     const passwordHash = await this.passwords.hash(input.password);
     const buyerRole = await this.prisma.role.findUniqueOrThrow({ where: { key: Role.BUYER } });
-    const account = await this.prisma.account.create({
-      data: {
-        email: input.email,
-        plane: 'marketplace',
-        status: 'active',
-        ...(authRelaxed(this.env) ? { emailVerifiedAt: new Date() } : {}),
-        credential: { create: { passwordHash, hashAlgo: 'argon2id', params: ARGON2_PARAMS } },
-        grants: { create: { roleId: buyerRole.id, scopeType: 'self', scopeId: null } },
-      },
-    });
+    const account = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.account.create({
+        data: {
+          email: input.email,
+          plane: 'marketplace',
+          status: 'active',
+          ...(authRelaxed(this.env) ? { emailVerifiedAt: new Date() } : {}),
+          credential: { create: { passwordHash, hashAlgo: 'argon2id', params: ARGON2_PARAMS } },
+          grants: { create: { roleId: buyerRole.id, scopeType: 'self', scopeId: null } },
+        },
+      });
 
-    // TODO(outbox): write identity.account_registered inside this write path.
+      await writeIdentityOutbox(tx, 'account', DomainEvent.ACCOUNT_REGISTERED, created.id, {
+        email: created.email,
+        plane: created.plane,
+      });
+
+      return created;
+    });
     await this.audit.record({
       actorAccountId: account.id,
       action: 'identity.account_registered',

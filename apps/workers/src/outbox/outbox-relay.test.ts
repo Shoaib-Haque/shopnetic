@@ -1,0 +1,214 @@
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import {
+  OutboxRelay,
+  type OutboxDbClient,
+  type OutboxTransactionClient,
+  type OutboxRelayLogger,
+  type DomainEventQueue,
+  type RawOutboxRow,
+} from './outbox-relay.js';
+
+describe('OutboxRelay', () => {
+  let mockLogger: OutboxRelayLogger;
+  let mockQueue: DomainEventQueue;
+  let mockTx: OutboxTransactionClient;
+  let mockDb: OutboxDbClient;
+
+  beforeEach(() => {
+    mockLogger = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      debug: vi.fn(),
+    };
+
+    mockQueue = {
+      addBulk: vi.fn().mockResolvedValue([]),
+    };
+
+    mockTx = {
+      $queryRawUnsafe: vi.fn().mockResolvedValue([]),
+      $executeRawUnsafe: vi.fn().mockResolvedValue(0),
+    };
+
+    mockDb = {
+      $transaction: vi
+        .fn()
+        .mockImplementation(async (fn: (tx: OutboxTransactionClient) => Promise<unknown>) => {
+          return fn(mockTx);
+        }),
+    };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('polls each of the 4 outbox schemas with FOR UPDATE SKIP LOCKED', async () => {
+    const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, {
+      batchSize: 25,
+      pollIntervalMs: 500,
+    });
+
+    const result = await relay.pollOnce();
+
+    expect(result.totalDispatched).toBe(0);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(4);
+    // Verified 4 schemas: catalog, inventory, seller, identity
+    expect(mockTx.$queryRawUnsafe).toHaveBeenCalledTimes(4);
+    expect(mockTx.$queryRawUnsafe).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('FROM "catalog"."outbox"'),
+      25,
+    );
+    expect(mockTx.$queryRawUnsafe).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('FROM "inventory"."outbox"'),
+      25,
+    );
+    expect(mockTx.$queryRawUnsafe).toHaveBeenNthCalledWith(
+      3,
+      expect.stringContaining('FROM "seller"."outbox"'),
+      25,
+    );
+    expect(mockTx.$queryRawUnsafe).toHaveBeenNthCalledWith(
+      4,
+      expect.stringContaining('FROM "identity"."outbox"'),
+      25,
+    );
+  });
+
+  it('enqueues jobs to BullMQ and marks rows as published when unpublished rows exist', async () => {
+    const now = new Date('2026-11-11T12:00:00.000Z');
+    const catalogRows: RawOutboxRow[] = [
+      {
+        id: '11111111-1111-1111-1111-111111111111',
+        aggregate_type: 'product_shadow_draft',
+        aggregate_id: 'draft-1',
+        event_type: 'catalog.draft_approved',
+        payload: { draftId: 'draft-1', productId: 'prod-1' },
+        headers: { correlationId: 'corr-1' },
+        created_at: now,
+      },
+    ];
+
+    vi.mocked(mockTx.$queryRawUnsafe).mockImplementation(async (query: string) => {
+      if (query.includes('"catalog"."outbox"')) {
+        return catalogRows;
+      }
+      return [];
+    });
+
+    const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, {
+      batchSize: 50,
+    });
+
+    const result = await relay.pollOnce();
+
+    expect(result.totalDispatched).toBe(1);
+    expect(result.bySchema.catalog).toBe(1);
+    expect(result.bySchema.inventory).toBe(0);
+
+    expect(mockQueue.addBulk).toHaveBeenCalledWith([
+      {
+        name: 'catalog.draft_approved',
+        data: {
+          id: '11111111-1111-1111-1111-111111111111',
+          sourceSchema: 'catalog',
+          aggregateType: 'product_shadow_draft',
+          aggregateId: 'draft-1',
+          eventType: 'catalog.draft_approved',
+          payload: { draftId: 'draft-1', productId: 'prod-1' },
+          headers: { correlationId: 'corr-1' },
+          createdAt: now.toISOString(),
+        },
+        opts: {
+          jobId: 'catalog:11111111-1111-1111-1111-111111111111',
+          removeOnComplete: true,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+        },
+      },
+    ]);
+
+    expect(mockTx.$executeRawUnsafe).toHaveBeenCalledWith(
+      'UPDATE "catalog"."outbox" SET published_at = NOW() WHERE id = ANY($1::uuid[])',
+      ['11111111-1111-1111-1111-111111111111'],
+    );
+  });
+
+  it('filters by startAt if configured', async () => {
+    const startAt = new Date('2026-11-11T00:00:00.000Z');
+    const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, {
+      startAt,
+      batchSize: 10,
+    });
+
+    await relay.pollOnce();
+
+    expect(mockTx.$queryRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('created_at >= $2'),
+      10,
+      startAt,
+    );
+  });
+
+  it('survives an error in one schema and continues processing other schemas', async () => {
+    vi.mocked(mockTx.$queryRawUnsafe).mockImplementation(async (query: string) => {
+      if (query.includes('"catalog"."outbox"')) {
+        throw new Error('catalog db locked');
+      }
+      return [];
+    });
+
+    const relay = new OutboxRelay(mockDb, mockQueue, mockLogger);
+    const result = await relay.pollOnce();
+
+    expect(result.bySchema.catalog).toBe(0);
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ schema: 'catalog', err: 'catalog db locked' }),
+      'Outbox relay error polling schema',
+    );
+    // Still checked the remaining 3 schemas
+    expect(mockTx.$queryRawUnsafe).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not start timer if enabled is false', () => {
+    vi.useFakeTimers();
+    const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, { enabled: false });
+    relay.start();
+
+    expect(mockLogger.info).toHaveBeenCalledWith('Outbox relay is disabled by configuration');
+    vi.advanceTimersByTime(2000);
+    expect(mockDb.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('schedules periodic ticks and stops cleanly', async () => {
+    vi.useFakeTimers();
+    const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, {
+      enabled: true,
+      pollIntervalMs: 1000,
+    });
+
+    relay.start();
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ intervalMs: 1000 }),
+      'Outbox relay started',
+    );
+
+    // Initial immediate tick
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(4);
+
+    // Second tick after interval
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(8);
+
+    await relay.stop();
+    expect(mockLogger.info).toHaveBeenCalledWith('Outbox relay stopped');
+
+    // No further ticks after stop
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(8);
+  });
+});

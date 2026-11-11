@@ -71,6 +71,7 @@ export interface EventEnvelope<TPayload = unknown> {
  * (`plan/31-background-jobs-and-queues.md`).
  */
 export const QueueName = {
+  DOMAIN_EVENTS: 'domain-events',
   MAIL: 'mail',
   MEDIA_CLEANUP: 'media-cleanup',
   MEDIA_VALIDATION: 'media-validation',
@@ -80,6 +81,19 @@ export const QueueName = {
 } as const;
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
+
+export type OutboxSourceSchema = 'catalog' | 'inventory' | 'seller' | 'identity';
+
+export interface DomainEventJob<TPayload = Record<string, unknown>> {
+  id: string;
+  sourceSchema: OutboxSourceSchema;
+  aggregateType: string;
+  aggregateId: string;
+  eventType: string;
+  payload: TPayload;
+  headers?: Record<string, unknown> | null | undefined;
+  createdAt: string;
+}
 
 export interface MediaSweepJob {
   gracePeriodMs?: number | undefined;

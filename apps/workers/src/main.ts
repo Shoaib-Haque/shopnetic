@@ -1,7 +1,12 @@
 import { Redis } from 'ioredis';
 import { Queue, Worker } from 'bullmq';
 import { createLogger } from '@shopnetic/observability';
-import { QueueName, type VideoModerationJob, type VideoTranscodeJob } from '@shopnetic/events';
+import {
+  QueueName,
+  type DomainEventJob,
+  type VideoModerationJob,
+  type VideoTranscodeJob,
+} from '@shopnetic/events';
 import { getPrismaClient } from '@shopnetic/db';
 import { loadWorkersEnv } from './config/env.js';
 import { createMailTransport, processMailJob } from './mail/mail-processor.js';
@@ -19,6 +24,8 @@ import {
   createVideoTranscodeStorage,
   processVideoTranscodeJob,
 } from './media/video-transcode-processor.js';
+import { OutboxRelay } from './outbox/outbox-relay.js';
+import { processDomainEventJob } from './outbox/domain-event-processor.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -151,8 +158,61 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'video transcode job failed'),
   );
 
+  const domainEventsQueue = new Queue<DomainEventJob>(QueueName.DOMAIN_EVENTS, {
+    connection,
+  });
+
+  const domainEventWorker = new Worker(
+    QueueName.DOMAIN_EVENTS,
+    processDomainEventJob(prisma, log),
+    {
+      connection,
+      concurrency: 5,
+    },
+  );
+  domainEventWorker.on('completed', (job, result) =>
+    log.info({ jobId: job.id, result }, 'domain event job completed'),
+  );
+  domainEventWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'domain event job failed'),
+  );
+
+  const outboxRelay = new OutboxRelay(prisma, domainEventsQueue, log, {
+    enabled: env.OUTBOX_RELAY_ENABLED,
+    pollIntervalMs: env.OUTBOX_RELAY_POLL_INTERVAL_MS,
+    batchSize: env.OUTBOX_RELAY_BATCH_SIZE,
+    startAt: env.OUTBOX_START_AT,
+  });
+  outboxRelay.start();
+
+  const shutdown = async () => {
+    log.info('shutting down workers process...');
+    await outboxRelay.stop();
+    await Promise.all([
+      mailWorker.close(),
+      mediaCleanupWorker.close(),
+      mediaValidationWorker.close(),
+      imageVariantWorker.close(),
+      videoModerationWorker.close(),
+      videoTranscodeWorker.close(),
+      domainEventWorker.close(),
+      videoTranscodeQueue.close(),
+      videoModerationQueue.close(),
+      domainEventsQueue.close(),
+    ]);
+    await connection.quit();
+    process.exit(0);
+  };
+
+  process.on('SIGTERM', () => {
+    void shutdown();
+  });
+  process.on('SIGINT', () => {
+    void shutdown();
+  });
+
   log.info(
-    'workers started — mail, media cleanup, media validation, image variants, video moderation, and video transcode queues active',
+    'workers started — mail, media cleanup, media validation, image variants, video moderation, video transcode, and domain events queues active; outbox relay running',
   );
 }
 

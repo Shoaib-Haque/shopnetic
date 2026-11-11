@@ -1,0 +1,289 @@
+import type { DomainEventJob, OutboxSourceSchema } from '@shopnetic/events';
+export interface OutboxRelayLogger {
+  info(msg: string): void;
+  info(obj: Record<string, unknown>, msg?: string): void;
+  warn(msg: string): void;
+  warn(obj: Record<string, unknown>, msg?: string): void;
+  error(msg: string): void;
+  error(obj: Record<string, unknown>, msg?: string): void;
+  debug?(msg: string): void;
+  debug?(obj: Record<string, unknown>, msg?: string): void;
+}
+
+export const OUTBOX_SCHEMAS: readonly OutboxSourceSchema[] = [
+  'catalog',
+  'inventory',
+  'seller',
+  'identity',
+] as const;
+
+export interface RawOutboxRow {
+  id: string;
+  aggregate_type: string;
+  aggregate_id: string;
+  event_type: string;
+  payload: unknown;
+  headers: unknown | null;
+  created_at: Date;
+}
+
+export interface OutboxTransactionClient {
+  $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T>;
+  $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number>;
+}
+
+export interface OutboxDbClient {
+  $transaction<T>(fn: (tx: OutboxTransactionClient) => Promise<T>): Promise<T>;
+}
+
+export interface DomainEventQueue {
+  addBulk(
+    jobs: Array<{
+      name: string;
+      data: DomainEventJob;
+      opts?: {
+        jobId?: string;
+        removeOnComplete?: boolean | number;
+        attempts?: number;
+        backoff?: { type: 'exponential' | 'fixed'; delay: number };
+      };
+    }>,
+  ): Promise<unknown>;
+}
+
+export interface OutboxRelayOptions {
+  enabled?: boolean;
+  pollIntervalMs?: number;
+  batchSize?: number;
+  startAt?: Date | string | undefined;
+}
+
+export interface PollResult {
+  totalDispatched: number;
+  bySchema: Record<OutboxSourceSchema, number>;
+}
+
+function parseJsonObject(val: unknown): Record<string, unknown> {
+  if (typeof val === 'object' && val !== null && !Array.isArray(val)) {
+    return val as Record<string, unknown>;
+  }
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+function parseJsonHeaders(val: unknown): Record<string, unknown> | null {
+  if (val === null || val === undefined) return null;
+  if (typeof val === 'object' && !Array.isArray(val)) {
+    return val as Record<string, unknown>;
+  }
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Project-wide Outbox Relay (plan/31 Section 4).
+ * Periodically polls transactional outbox tables in all bounded contexts
+ * (catalog, inventory, seller, identity) using `FOR UPDATE SKIP LOCKED`,
+ * pushes jobs into BullMQ `QueueName.DOMAIN_EVENTS`, and marks them published.
+ */
+export class OutboxRelay {
+  private running = false;
+  private timer: NodeJS.Timeout | null = null;
+  private isTickInProgress = false;
+
+  readonly enabled: boolean;
+  readonly pollIntervalMs: number;
+  readonly batchSize: number;
+  readonly startAtDate: Date | null;
+
+  constructor(
+    private readonly db: OutboxDbClient,
+    private readonly queue: DomainEventQueue,
+    private readonly logger: OutboxRelayLogger,
+    options: OutboxRelayOptions = {},
+  ) {
+    this.enabled = options.enabled ?? true;
+    this.pollIntervalMs = options.pollIntervalMs ?? 1000;
+    this.batchSize = options.batchSize ?? 50;
+
+    if (options.startAt) {
+      const d = typeof options.startAt === 'string' ? new Date(options.startAt) : options.startAt;
+      this.startAtDate = isNaN(d.getTime()) ? null : d;
+    } else {
+      this.startAtDate = null;
+    }
+  }
+
+  start(): void {
+    if (!this.enabled) {
+      this.logger.info('Outbox relay is disabled by configuration');
+      return;
+    }
+    if (this.running) return;
+    this.running = true;
+    this.logger.info(
+      {
+        intervalMs: this.pollIntervalMs,
+        batchSize: this.batchSize,
+        startAt: this.startAtDate?.toISOString() ?? null,
+      },
+      'Outbox relay started',
+    );
+    this.scheduleNextTick(0);
+  }
+
+  async stop(): Promise<void> {
+    this.running = false;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    while (this.isTickInProgress) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    this.logger.info('Outbox relay stopped');
+  }
+
+  private scheduleNextTick(delayMs: number): void {
+    if (!this.running) return;
+    this.timer = setTimeout(async () => {
+      this.timer = null;
+      if (!this.running) return;
+      try {
+        await this.tick();
+      } catch (err) {
+        this.logger.error(
+          { err: err instanceof Error ? err.message : String(err) },
+          'Outbox relay tick unhandled error',
+        );
+      } finally {
+        if (this.running) {
+          this.scheduleNextTick(this.pollIntervalMs);
+        }
+      }
+    }, delayMs);
+  }
+
+  private async tick(): Promise<void> {
+    if (this.isTickInProgress) return;
+    this.isTickInProgress = true;
+    try {
+      await this.pollOnce();
+    } finally {
+      this.isTickInProgress = false;
+    }
+  }
+
+  /**
+   * Executes a single pass across all 4 outbox schemas.
+   * Public for deterministic testing and manual triggers.
+   */
+  async pollOnce(): Promise<PollResult> {
+    let totalDispatched = 0;
+    const bySchema: Record<OutboxSourceSchema, number> = {
+      catalog: 0,
+      inventory: 0,
+      seller: 0,
+      identity: 0,
+    };
+
+    for (const schema of OUTBOX_SCHEMAS) {
+      try {
+        const count = await this.pollSchema(schema);
+        bySchema[schema] = count;
+        totalDispatched += count;
+      } catch (err) {
+        this.logger.warn(
+          {
+            schema,
+            err: err instanceof Error ? err.message : String(err),
+          },
+          'Outbox relay error polling schema',
+        );
+      }
+    }
+
+    if (totalDispatched > 0) {
+      this.logger.info({ totalDispatched, bySchema }, 'Outbox relay published events batch');
+    }
+
+    return { totalDispatched, bySchema };
+  }
+
+  private async pollSchema(schema: OutboxSourceSchema): Promise<number> {
+    return this.db.$transaction(async (tx) => {
+      const query = this.startAtDate
+        ? `SELECT id, aggregate_type, aggregate_id, event_type, payload, headers, created_at
+           FROM "${schema}"."outbox"
+           WHERE published_at IS NULL AND created_at >= $2
+           ORDER BY created_at ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED`
+        : `SELECT id, aggregate_type, aggregate_id, event_type, payload, headers, created_at
+           FROM "${schema}"."outbox"
+           WHERE published_at IS NULL
+           ORDER BY created_at ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED`;
+
+      const rows = this.startAtDate
+        ? await tx.$queryRawUnsafe<RawOutboxRow[]>(query, this.batchSize, this.startAtDate)
+        : await tx.$queryRawUnsafe<RawOutboxRow[]>(query, this.batchSize);
+
+      if (!rows || rows.length === 0) {
+        return 0;
+      }
+
+      const jobs = rows.map((row) => ({
+        name: row.event_type,
+        data: {
+          id: row.id,
+          sourceSchema: schema,
+          aggregateType: row.aggregate_type,
+          aggregateId: row.aggregate_id,
+          eventType: row.event_type,
+          payload: parseJsonObject(row.payload),
+          headers: parseJsonHeaders(row.headers),
+          createdAt:
+            row.created_at instanceof Date
+              ? row.created_at.toISOString()
+              : new Date(row.created_at).toISOString(),
+        },
+        opts: {
+          jobId: `${schema}:${row.id}`,
+          removeOnComplete: true,
+          attempts: 3,
+          backoff: { type: 'exponential' as const, delay: 1000 },
+        },
+      }));
+
+      await this.queue.addBulk(jobs);
+
+      const ids = rows.map((r) => r.id);
+      await tx.$executeRawUnsafe(
+        `UPDATE "${schema}"."outbox" SET published_at = NOW() WHERE id = ANY($1::uuid[])`,
+        ids,
+      );
+
+      return rows.length;
+    });
+  }
+}

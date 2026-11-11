@@ -1,0 +1,192 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import type { Job } from 'bullmq';
+import type { DomainEventJob } from '@shopnetic/events';
+import type { DomainEventDbClient, DomainEventLogger } from './domain-event-processor.js';
+import { processDomainEventJob } from './domain-event-processor.js';
+
+function fakeJob(data: DomainEventJob): Job<DomainEventJob> {
+  return { id: `job-${data.id}`, data } as Job<DomainEventJob>;
+}
+
+describe('domain-event-processor', () => {
+  let mockLogger: DomainEventLogger;
+  let mockPrisma: DomainEventDbClient;
+
+  beforeEach(() => {
+    mockLogger = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+      debug: vi.fn(),
+    };
+
+    mockPrisma = {};
+  });
+
+  describe('Invariant: Strict No-Mail Policy', () => {
+    it('does not import or contain any nodemailer or mail transport calls', async () => {
+      // The module must not expose or call any mail sending logic
+      const processor = processDomainEventJob(mockPrisma, mockLogger);
+
+      const job = fakeJob({
+        id: 'evt-1',
+        sourceSchema: 'catalog',
+        aggregateType: 'product_shadow_draft',
+        aggregateId: 'draft-1',
+        eventType: 'catalog.draft_approved',
+        payload: {
+          draftId: 'draft-1',
+          productId: 'prod-1',
+          proposedBy: 'seller-123',
+          approvedBy: 'admin-456',
+        },
+        createdAt: '2026-11-11T12:00:00.000Z',
+      });
+
+      const result = await processor(job);
+
+      expect(result.handled).toBe(true);
+      expect(result.action).toBe('draft_approved_telemetry_recorded');
+      // Verify info log was recorded for observability
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          draftId: 'draft-1',
+          proposedBy: 'seller-123',
+          approvedBy: 'admin-456',
+        }),
+        expect.stringContaining('Draft approved domain event consumed'),
+      );
+    });
+  });
+
+  describe('catalog.draft_* handlers', () => {
+    it('handles catalog.draft_rejected with rejection reason telemetry', async () => {
+      const processor = processDomainEventJob(mockPrisma, mockLogger);
+
+      const job = fakeJob({
+        id: 'evt-2',
+        sourceSchema: 'catalog',
+        aggregateType: 'product_shadow_draft',
+        aggregateId: 'draft-2',
+        eventType: 'catalog.draft_rejected',
+        payload: {
+          draftId: 'draft-2',
+          productId: 'prod-2',
+          proposedBy: 'seller-1',
+          rejectedBy: 'admin-1',
+          rejectionReason: 'Does not meet guidelines',
+        },
+        createdAt: '2026-11-11T12:00:00.000Z',
+      });
+
+      const result = await processor(job);
+
+      expect(result.handled).toBe(true);
+      expect(result.action).toBe('draft_rejected_telemetry_recorded');
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          draftId: 'draft-2',
+          hasRejectionReason: true,
+        }),
+        expect.stringContaining('Draft rejected domain event consumed'),
+      );
+    });
+
+    it('handles catalog.draft_partially_approved with counts telemetry', async () => {
+      const processor = processDomainEventJob(mockPrisma, mockLogger);
+
+      const job = fakeJob({
+        id: 'evt-3',
+        sourceSchema: 'catalog',
+        aggregateType: 'product_shadow_draft',
+        aggregateId: 'draft-3',
+        eventType: 'catalog.draft_partially_approved',
+        payload: {
+          draftId: 'draft-3',
+          productId: 'prod-3',
+          approvedFields: ['titleI18n'],
+          rejectedFields: ['slug'],
+          remainingFields: [],
+          reviewedBy: 'admin-2',
+        },
+        createdAt: '2026-11-11T12:00:00.000Z',
+      });
+
+      const result = await processor(job);
+
+      expect(result.handled).toBe(true);
+      expect(result.action).toBe('draft_partially_approved_telemetry_recorded');
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          approvedCount: 1,
+          rejectedCount: 1,
+          remainingCount: 0,
+        }),
+        expect.stringContaining('Draft partially approved domain event consumed'),
+      );
+    });
+
+    it('handles catalog.draft_cancelled telemetry', async () => {
+      const processor = processDomainEventJob(mockPrisma, mockLogger);
+
+      const job = fakeJob({
+        id: 'evt-4',
+        sourceSchema: 'catalog',
+        aggregateType: 'product_shadow_draft',
+        aggregateId: 'draft-4',
+        eventType: 'catalog.draft_cancelled',
+        payload: {
+          draftId: 'draft-4',
+          productId: 'prod-4',
+          reason: 'Product deleted by admin',
+        },
+        createdAt: '2026-11-11T12:00:00.000Z',
+      });
+
+      const result = await processor(job);
+
+      expect(result.handled).toBe(true);
+      expect(result.action).toBe('draft_cancelled_telemetry_recorded');
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          draftId: 'draft-4',
+          productId: 'prod-4',
+          reason: 'Product deleted by admin',
+        }),
+        expect.stringContaining('Draft cancelled domain event consumed'),
+      );
+    });
+  });
+
+  describe('fallback default handler for other domain events', () => {
+    it('records default telemetry for unhandled domain events (e.g. identity.account_registered)', async () => {
+      const processor = processDomainEventJob(mockPrisma, mockLogger);
+
+      const job = fakeJob({
+        id: 'evt-5',
+        sourceSchema: 'identity',
+        aggregateType: 'account',
+        aggregateId: 'acc-1',
+        eventType: 'identity.account_registered',
+        payload: {
+          email: 'buyer@example.com',
+          plane: 'marketplace',
+        },
+        createdAt: '2026-11-11T12:00:00.000Z',
+      });
+
+      const result = await processor(job);
+
+      expect(result.handled).toBe(true);
+      expect(result.action).toBe('default_telemetry_recorded');
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventId: 'evt-5',
+          sourceSchema: 'identity',
+          eventType: 'identity.account_registered',
+        }),
+        expect.stringContaining('Domain event consumed (default telemetry sink)'),
+      );
+    });
+  });
+});

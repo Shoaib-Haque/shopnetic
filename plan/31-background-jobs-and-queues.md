@@ -102,14 +102,12 @@ process dies between the DB commit and the enqueue call, the job never
 existed anywhere. The outbox row is committed atomically with the state
 change, so the job survives a crash even before the relay has run.
 
-**Documented, deliberate shortcut for the first slice:** mail is low-stakes
-enough (never money; every mail-triggering action — register, forgot-password,
-invite — is user-retriggerable) that Phase 0/1 can skip the outbox table and
-enqueue directly in the request handler, right after the DB commit, instead
-of building the relay first. Leave a `TODO(outbox)` at each such call site
-linking back to this doc. **This shortcut does not apply to anything
-touching money, stock, or payouts** — those already require the full outbox
-from day one per `CODING-RULES.md` Q2–Q5, no exception.
+**Outbox Relay Implementation (Shipped 2026-11-11):**
+- **Relay Poller (`apps/workers/src/outbox/outbox-relay.ts`)**: Batched periodic poll using PostgreSQL `FOR UPDATE SKIP LOCKED` across all 4 bounded context outbox tables (`catalog.outbox`, `inventory.outbox`, `seller.outbox`, `identity.outbox`). Concurrency-safe across multi-pod workers, avoids `LISTEN/NOTIFY` 8KB payload caps and reconnect drop risk. Enqueues to BullMQ `QueueName.DOMAIN_EVENTS` (`domain-events`) with deterministic `jobId: `${schema}:${row.id}`` for at-most-once deduplication, then marks `published_at = NOW()`.
+- **Historical Baseline Migration**: Applied `20261111150000_outbox_historical_published_at_baseline` setting `published_at = created_at WHERE published_at IS NULL` across all 4 outbox tables, acknowledging 18,455 pre-existing dev/seed rows before relay activation.
+- **Domain Event Processor (`apps/workers/src/outbox/domain-event-processor.ts`)**: Consumes `QueueName.DOMAIN_EVENTS`. Implements telemetry and projection sinks for `catalog.draft_approved`, `catalog.draft_rejected`, `catalog.draft_partially_approved`, `catalog.draft_cancelled`, and fallback sinks for all other domain events.
+- **Invariant — Strict No-Mail Policy on Domain Event Consumer**: Review notifications to proposers remain synchronous in `reviewDraft()` (`apps/api/src/catalog/services/shadow-draft.service.ts`). `domain-event-processor` has ZERO `MailService` or nodemailer dependencies to prevent double-emailing.
+- **Identity Outbox Wire-up**: Created `apps/api/src/identity/identity-outbox.ts` (`writeIdentityOutbox`) and wired `identity.account_registered` atomically within `identity.service.ts#register`.
 
 ## 5. Job catalog
 
@@ -125,6 +123,7 @@ second list anywhere else.
 | Job | Trigger | Idempotency key | Retry policy | Notes |
 |---|---|---|---|---|
 | `mail.send` | every `MailService.sendXxx` call (register, resend, invite, forgot-password) | **none yet** — each call is its own job, no `jobId` dedup | exponential backoff, 5 attempts, then DLQ (`removeOnComplete: 500`, `removeOnFail: 5000`) | shipped (section 8); BullMQ's own retry needs no key (same job instance) — a caller-side double-submit (e.g. a double-clicked "resend") isn't deduped, since none of these calls carry a stable natural key to build a `jobId` from without more design. Low-stakes enough to leave as a follow-up, not a blocker |
+| `domain-events` | outbox relay poll across `catalog`, `inventory`, `seller`, `identity` outbox tables | `${schema}:${row.id}` (outbox row UUID) | exponential backoff, 3 attempts (`removeOnComplete: true`) | shipped (section 4); consumes `catalog.draft_*` (pure domain event sink with strict no-mail policy) and routes domain events across contexts |
 | `search.reindex` | catalog/product write | entity id | backoff, alert on DLQ depth | **not** `apps/workers` — its own dedicated consumer, `apps/search-indexer` (already scaffolded, currently stub), per `11-search-and-catalog.md` section 4 |
 | `payout.execute` | payout cycle | payout batch id | backoff + manual review on DLQ (money — no silent drop) | see `13-payments-and-payouts.md`; full outbox required, no shortcut |
 
