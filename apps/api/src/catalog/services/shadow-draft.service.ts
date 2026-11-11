@@ -782,7 +782,9 @@ export class ShadowDraftService {
             reviewedAt: now,
             lastReviewNote: request.reviewNote?.trim() || null,
             rejectionReason:
-              nextStatus === 'rejected' ? request.rejectionReason?.trim() || null : null,
+              rejectedFields.length > 0 || nextStatus === 'rejected'
+                ? request.rejectionReason?.trim() || null
+                : null,
           },
           include: {
             product: { select: { titleI18n: true, slug: true } },
@@ -802,7 +804,7 @@ export class ShadowDraftService {
           remainingFields: remainingFieldKeys,
           reviewedBy: actor.accountId,
           note: row.lastReviewNote,
-          ...(nextStatus === 'rejected' ? { reason: row.rejectionReason } : {}),
+          ...(row.rejectionReason ? { reason: row.rejectionReason } : {}),
         });
 
         return row;
@@ -1184,10 +1186,12 @@ export class ShadowDraftService {
           text: `Your proposed changes for "${productTitle}" have been approved by administration and applied to the live catalog.\n\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
         });
       } else if (request.action === 'reject') {
+        const reasonText =
+          draft.rejectionReason ?? request.rejectionReason?.trim() ?? 'Administrative review';
         await this.mailQueue.enqueue({
           to: proposerAccount.email,
           subject: `Catalog update declined: ${productTitle}`,
-          text: `Your proposed changes for "${productTitle}" were declined by administration.\n\nReason: ${draft.rejectionReason ?? 'Administrative review'}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
+          text: `Your proposed changes for "${productTitle}" were declined by administration.\n\nReason: ${reasonText}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
         });
       } else if (request.action === 'partial') {
         const approvedCount = request.approvedFields?.length ?? 0;
@@ -1199,10 +1203,12 @@ export class ShadowDraftService {
         const lead = isAllRejected
           ? `Your proposed changes for "${productTitle}" were declined by administration.`
           : `Some of your proposed changes for "${productTitle}" were approved and applied to the live catalog.`;
+        const reasonText =
+          draft.rejectionReason ?? request.rejectionReason?.trim() ?? 'None provided';
         await this.mailQueue.enqueue({
           to: proposerAccount.email,
           subject,
-          text: `${lead}\n\nApproved fields: ${(request.approvedFields ?? []).join(', ') || 'None'}\nRejected fields: ${(request.rejectedFields ?? []).join(', ') || 'None'}\nReason: ${draft.rejectionReason ?? 'None provided'}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
+          text: `${lead}\n\nApproved fields: ${(request.approvedFields ?? []).join(', ') || 'None'}\nRejected fields: ${(request.rejectedFields ?? []).join(', ') || 'None'}\nReason: ${reasonText}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
         });
       }
     } catch {

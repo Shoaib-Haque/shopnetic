@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuditService } from '../../audit/audit.service.js';
+import type { MailQueueService } from '../../queue/mail-queue.service.js';
 import { ShadowDraftService } from './shadow-draft.service.js';
 import { SensitivityClassificationService } from './sensitivity-classification.service.js';
 import { Permission, type Actor } from '@shopnetic/auth';
@@ -30,11 +31,13 @@ describe('ShadowDraftService (plan/32 §6)', () => {
 
   const classification = new SensitivityClassificationService();
 
-  function makeService(prismaMock: unknown, auditMock?: unknown) {
+  function makeService(prismaMock: unknown, auditMock?: unknown, mailQueueMock?: unknown) {
     return new ShadowDraftService(
       prismaMock as PrismaService,
       (auditMock ?? { record: vi.fn().mockResolvedValue(undefined) }) as AuditService,
       classification,
+      undefined,
+      mailQueueMock as MailQueueService | undefined,
     );
   }
 
@@ -582,9 +585,10 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         status: 'pending_review',
         snapshot: { titleI18n: { en: 'Acceptable Title' } },
         changedFields: ['titleI18n'],
+        rejectionReason: 'unsubstantiated_slug',
+        lastReviewNote: 'Slug rejected, title still pending',
         reviewedBy: 'staff_acc_1',
         reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
-        lastReviewNote: 'Slug rejected, title still pending',
       };
 
       const txMock = {
@@ -605,10 +609,17 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         productShadowDraft: {
           findUnique: vi.fn().mockResolvedValue(pendingDraft),
         },
+        account: {
+          findUnique: vi.fn().mockResolvedValue({ email: 'seller@example.com' }),
+        },
         $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
       };
 
-      const service = makeService(prismaMock);
+      const mailQueueMock = {
+        enqueue: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const service = makeService(prismaMock, undefined, mailQueueMock);
       const result = await service.reviewDraft(
         'draft-part-rej',
         staffActor,
@@ -624,12 +635,15 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       );
 
       expect(result.status).toBe('pending_review');
+      expect(result.rejectionReason).toBe('unsubstantiated_slug');
       expect(txMock.product.update).not.toHaveBeenCalled();
       expect(txMock.productShadowDraft.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
             status: 'pending_review',
             changedFields: ['titleI18n'],
+            rejectionReason: 'unsubstantiated_slug',
+            lastReviewNote: 'Slug rejected, title still pending',
           }),
         }),
       );
@@ -637,7 +651,123 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             eventType: 'catalog.draft_partially_approved',
+            payload: expect.objectContaining({
+              reason: 'unsubstantiated_slug',
+              note: 'Slug rejected, title still pending',
+            }),
           }),
+        }),
+      );
+      expect(mailQueueMock.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'seller@example.com',
+          subject: 'Catalog update declined: Old Title',
+          text: expect.stringContaining('Reason: unsubstantiated_slug'),
+        }),
+      );
+    });
+
+    it('persists rejectionReason and delivers it in notification email on mixed partial approval (1 approved, 1 rejected)', async () => {
+      const pendingDraft = {
+        id: 'draft-mixed',
+        ownerType: 'product',
+        ownerId: 'prod-1',
+        productId: 'prod-1',
+        status: 'pending_review',
+        snapshot: {
+          titleI18n: { en: 'Acceptable Title' },
+          slug: 'disputed-slug',
+          _baseline: {
+            titleI18n: { en: 'Old Title' },
+            slug: 'old-slug',
+          },
+        },
+        changedFields: ['titleI18n', 'slug'],
+        proposedBy: 'seller_acc_1',
+        proposedByType: 'seller',
+        updatedAt: new Date('2026-11-10T12:00:00.000Z'),
+        createdAt: new Date('2026-11-10T11:00:00.000Z'),
+        product: { titleI18n: { en: 'Old Title' }, slug: 'old-slug' },
+      };
+
+      const updatedRow = {
+        ...pendingDraft,
+        status: 'approved',
+        snapshot: {},
+        changedFields: [],
+        rejectionReason: 'slug_already_taken_elsewhere',
+        lastReviewNote: 'Approved title, rejected slug',
+        reviewedBy: 'staff_acc_1',
+        reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
+      };
+
+      const txMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+          update: vi.fn().mockResolvedValue(updatedRow),
+        },
+        product: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'prod-1', titleI18n: { en: 'Old Title' } }),
+          update: vi.fn().mockResolvedValue({}),
+        },
+        catalogOutbox: {
+          create: vi.fn().mockResolvedValue({}),
+        },
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(pendingDraft),
+        },
+        account: {
+          findUnique: vi.fn().mockResolvedValue({ email: 'seller@example.com' }),
+        },
+        $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
+      };
+
+      const mailQueueMock = {
+        enqueue: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const service = makeService(prismaMock, undefined, mailQueueMock);
+      const result = await service.reviewDraft(
+        'draft-mixed',
+        staffActor,
+        {
+          action: 'partial',
+          expectedUpdatedAt: '2026-11-10T12:00:00.000Z',
+          approvedFields: ['titleI18n'],
+          rejectedFields: ['slug'],
+          rejectionReason: 'slug_already_taken_elsewhere',
+          reviewNote: 'Approved title, rejected slug',
+        },
+        meta,
+      );
+
+      expect(result.status).toBe('approved');
+      expect(result.rejectionReason).toBe('slug_already_taken_elsewhere');
+      expect(txMock.product.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'prod-1' },
+          data: expect.objectContaining({
+            titleI18n: { en: 'Acceptable Title' },
+          }),
+        }),
+      );
+      expect(txMock.productShadowDraft.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'approved',
+            rejectionReason: 'slug_already_taken_elsewhere',
+            lastReviewNote: 'Approved title, rejected slug',
+          }),
+        }),
+      );
+      expect(mailQueueMock.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'seller@example.com',
+          subject: 'Catalog update partially approved: Old Title',
+          text: expect.stringContaining('Reason: slug_already_taken_elsewhere'),
         }),
       );
     });
