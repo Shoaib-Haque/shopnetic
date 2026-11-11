@@ -661,7 +661,12 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       expect(mailQueueMock.enqueue).toHaveBeenCalledWith(
         expect.objectContaining({
           to: 'seller@example.com',
-          subject: 'Catalog update declined: Old Title',
+          subject: 'Some proposed changes for Old Title require revision',
+          text: expect.stringContaining('Pending fields: titleI18n'),
+        }),
+      );
+      expect(mailQueueMock.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
           text: expect.stringContaining('Reason: unsubstantiated_slug'),
         }),
       );
@@ -819,10 +824,17 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         productShadowDraft: {
           findUnique: vi.fn().mockResolvedValue(pendingDraft),
         },
+        account: {
+          findUnique: vi.fn().mockResolvedValue({ email: 'seller@example.com' }),
+        },
         $transaction: vi.fn().mockImplementation(async (cb) => cb(txMock)),
       };
 
-      const service = makeService(prismaMock);
+      const mailQueueMock = {
+        enqueue: vi.fn().mockResolvedValue(undefined),
+      };
+
+      const service = makeService(prismaMock, undefined, mailQueueMock);
       const result = await service.reviewDraft(
         'draft-all-rej',
         staffActor,
@@ -852,6 +864,13 @@ describe('ShadowDraftService (plan/32 §6)', () => {
           data: expect.objectContaining({
             eventType: 'catalog.draft_rejected',
           }),
+        }),
+      );
+      expect(mailQueueMock.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'seller@example.com',
+          subject: 'Catalog update declined: Old Title',
+          text: expect.stringContaining('Reason: violates_guidelines'),
         }),
       );
     });

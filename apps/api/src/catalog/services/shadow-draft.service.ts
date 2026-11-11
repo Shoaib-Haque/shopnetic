@@ -1196,19 +1196,31 @@ export class ShadowDraftService {
       } else if (request.action === 'partial') {
         const approvedCount = request.approvedFields?.length ?? 0;
         const rejectedCount = request.rejectedFields?.length ?? 0;
-        const isAllRejected = approvedCount === 0 && rejectedCount > 0;
-        const subject = isAllRejected
-          ? `Catalog update declined: ${productTitle}`
-          : `Catalog update partially approved: ${productTitle}`;
-        const lead = isAllRejected
-          ? `Your proposed changes for "${productTitle}" were declined by administration.`
-          : `Some of your proposed changes for "${productTitle}" were approved and applied to the live catalog.`;
+        const remainingFields = draft.changedFields ?? [];
+        const hasRemaining = remainingFields.length > 0;
+
+        let subject: string;
+        let lead: string;
+
+        if (approvedCount > 0) {
+          subject = `Catalog update partially approved: ${productTitle}`;
+          lead = `Some of your proposed changes for "${productTitle}" were approved and applied to the live catalog.`;
+        } else if (rejectedCount > 0 && hasRemaining) {
+          subject = `Some proposed changes for ${productTitle} require revision`;
+          lead = `Some of your proposed changes for "${productTitle}" were declined and require revision. Other proposed changes remain under administrative review.`;
+        } else {
+          subject = `Catalog update declined: ${productTitle}`;
+          lead = `Your proposed changes for "${productTitle}" were declined by administration.`;
+        }
+
         const reasonText =
           draft.rejectionReason ?? request.rejectionReason?.trim() ?? 'None provided';
+        const pendingLine = hasRemaining ? `\nPending fields: ${remainingFields.join(', ')}` : '';
+
         await this.mailQueue.enqueue({
           to: proposerAccount.email,
           subject,
-          text: `${lead}\n\nApproved fields: ${(request.approvedFields ?? []).join(', ') || 'None'}\nRejected fields: ${(request.rejectedFields ?? []).join(', ') || 'None'}\nReason: ${reasonText}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
+          text: `${lead}\n\nApproved fields: ${(request.approvedFields ?? []).join(', ') || 'None'}\nRejected fields: ${(request.rejectedFields ?? []).join(', ') || 'None'}${pendingLine}\nReason: ${reasonText}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
         });
       }
     } catch {
