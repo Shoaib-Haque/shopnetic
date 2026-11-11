@@ -1163,6 +1163,7 @@ export type ListShadowDraftsQuery = z.infer<typeof listShadowDraftsQuerySchema>;
 export const shadowDraftListResponseSchema = z.object({
   items: z.array(productShadowDraftDtoSchema),
   nextCursor: z.string().uuid().nullable(),
+  totalCount: z.number().int().nonnegative().optional(),
   totalPending: z.number().int().nonnegative().optional(),
 });
 export type ShadowDraftListResponse = z.infer<typeof shadowDraftListResponseSchema>;

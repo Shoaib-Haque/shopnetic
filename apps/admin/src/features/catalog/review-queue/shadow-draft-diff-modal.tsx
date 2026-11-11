@@ -669,7 +669,7 @@ export function ShadowDraftDiffModal({
           </div>
 
           {isPending && diff && (
-            <div className="order-1 sm:order-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            <div className="order-1 sm:order-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto max-w-full">
               <Button
                 type="button"
                 variant="destructive"
@@ -687,18 +687,20 @@ export function ShadowDraftDiffModal({
                   variant="outline"
                   onClick={() => handleReview('partial')}
                   disabled={submittingAction !== null}
-                  className="w-full sm:w-auto"
+                  className="w-full sm:w-auto h-auto min-h-10 py-2 whitespace-normal text-center leading-snug break-words"
                 >
-                  {submittingAction === 'partial' && <Spinner className="size-4 mr-1.5" />}
-                  {t('reviewQueue.diffModal.applyDecisions', {
-                    summary: [
-                      approvedCount > 0 ? `${approvedCount} approved` : '',
-                      rejectedCount > 0 ? `${rejectedCount} rejected` : '',
-                      undecidedCount > 0 ? `${undecidedCount} pending` : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · '),
-                  })}
+                  {submittingAction === 'partial' && <Spinner className="size-4 mr-1.5 shrink-0" />}
+                  <span>
+                    {t('reviewQueue.diffModal.applyDecisions', {
+                      summary: [
+                        approvedCount > 0 ? `${approvedCount} approved` : '',
+                        rejectedCount > 0 ? `${rejectedCount} rejected` : '',
+                        undecidedCount > 0 ? `${undecidedCount} pending` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · '),
+                    })}
+                  </span>
                 </Button>
               )}
 

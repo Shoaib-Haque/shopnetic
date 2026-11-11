@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuditService } from '../../audit/audit.service.js';
 import type { MailQueueService } from '../../queue/mail-queue.service.js';
-import { ShadowDraftService } from './shadow-draft.service.js';
+import { ShadowDraftService, humanizeFieldLabel } from './shadow-draft.service.js';
 import { SensitivityClassificationService } from './sensitivity-classification.service.js';
 import { Permission, type Actor } from '@shopnetic/auth';
 import { AppError } from '../../common/app-error.js';
@@ -662,7 +662,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         expect.objectContaining({
           to: 'seller@example.com',
           subject: 'Some proposed changes for Old Title require revision',
-          text: expect.stringContaining('Pending fields: titleI18n'),
+          text: expect.stringContaining('Pending fields: Title'),
         }),
       );
       expect(mailQueueMock.enqueue).toHaveBeenCalledWith(
@@ -1215,6 +1215,22 @@ describe('ShadowDraftService (plan/32 §6)', () => {
           meta,
         ),
       ).rejects.toThrow('Offer price was modified concurrently in the live catalog');
+    });
+  });
+
+  describe('humanizeFieldLabel', () => {
+    it('humanizes raw field keys to user-facing labels', () => {
+      expect(humanizeFieldLabel('brandId')).toBe('Brand');
+      expect(humanizeFieldLabel('titleI18n')).toBe('Title');
+      expect(humanizeFieldLabel('titleI18n.en')).toBe('Title');
+      expect(humanizeFieldLabel('slug')).toBe('Slug');
+      expect(humanizeFieldLabel('categoryId')).toBe('Category');
+      expect(humanizeFieldLabel('descriptionI18n')).toBe('Description');
+      expect(humanizeFieldLabel('basePriceMinor')).toBe('Base Price');
+      expect(humanizeFieldLabel('priceMinor')).toBe('Price');
+      expect(humanizeFieldLabel('condition')).toBe('Condition');
+      expect(humanizeFieldLabel('spec.material')).toBe('Specification (material)');
+      expect(humanizeFieldLabel('unknownField')).toBe('unknownField');
     });
   });
 });

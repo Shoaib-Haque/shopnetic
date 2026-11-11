@@ -223,7 +223,7 @@ flowchart TD
 
 ### Group 1: Navigation & Initial Render
 - **1.1 Nav link & badge counter**: Verify "Review queue" appears under the Catalog sidebar section with `ClipboardCheck` icon. When pending review drafts exist, verify the badge pill displays the count of pending drafts.
-- **1.2 Page title & header**: Verify navigating to `/catalog/review-queue` displays "Review Queue" title and subtitle explaining 3-tier sensitivity governance.
+- **1.2 Page title & header**: Verify navigating to `/catalog/review-queue` displays dynamic page title ("Review Queue - <Tab>") and tab count badge located under the page title (`<Tab> - <count>`, capped at "9+" past 9).
 - **1.3 Empty queue display**: When no drafts exist in the selected view, verify the empty state illustration and explanatory copy ("When sellers propose high-risk changes... they will appear here").
 
 ### Group 2: Status Tabs & Filter Controls

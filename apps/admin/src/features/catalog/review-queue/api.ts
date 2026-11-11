@@ -14,6 +14,7 @@ export { AdminApiError };
 export interface ShadowDraftListPage {
   items: ProductShadowDraftDto[];
   nextCursor: string | null;
+  totalCount?: number | undefined;
   totalPending?: number | undefined;
 }
 
@@ -33,10 +34,11 @@ export function listShadowDrafts(opts: {
   const qs = params.toString();
   return adminApi<{
     data: ProductShadowDraftDto[];
-    meta: { nextCursor?: string | null; totalPending?: number };
+    meta: { nextCursor?: string | null; totalCount?: number; totalPending?: number };
   }>(`/catalog/shadow-drafts${qs ? `?${qs}` : ''}`, { raw: true }).then((res) => ({
     items: res.data,
     nextCursor: res.meta.nextCursor ?? null,
+    ...(res.meta.totalCount !== undefined ? { totalCount: res.meta.totalCount } : {}),
     ...(res.meta.totalPending !== undefined ? { totalPending: res.meta.totalPending } : {}),
   }));
 }

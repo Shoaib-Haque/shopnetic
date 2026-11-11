@@ -97,6 +97,7 @@ export function ReviewQueueList() {
   );
 
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [totalCount, setTotalCount] = useState<number | undefined>(undefined);
   const [totalPending, setTotalPending] = useState<number | undefined>(undefined);
 
   // Active draft for diff modal
@@ -144,6 +145,9 @@ export function ReviewQueueList() {
         limit: 25,
       });
 
+      if (page.totalCount !== undefined) {
+        setTotalCount(page.totalCount);
+      }
       if (page.totalPending !== undefined) {
         setTotalPending(page.totalPending);
       }
@@ -185,9 +189,14 @@ export function ReviewQueueList() {
     if (highlighted?.id === updated.id) {
       setHighlighted(updated);
     }
-    // Update total pending counter if needed
-    if (totalPending !== undefined && updated.status !== 'pending_review') {
-      setTotalPending(Math.max(0, totalPending - 1));
+    // Update counters if needed
+    if (updated.status !== 'pending_review') {
+      if (status === 'pending') {
+        setTotalCount((prev) => (prev !== undefined ? Math.max(0, prev - 1) : undefined));
+      }
+      if (totalPending !== undefined) {
+        setTotalPending(Math.max(0, totalPending - 1));
+      }
     }
   };
 
@@ -202,10 +211,28 @@ export function ReviewQueueList() {
     return [effectiveHighlighted, ...list.items];
   }, [list.items, effectiveHighlighted]);
 
+  const tabFullLabel = t(`reviewQueue.tabs.${status}` as Parameters<typeof t>[0]);
+  const tabWord = tabFullLabel.split(/\s+/)[0] ?? 'Pending';
+  const currentCount =
+    totalCount ?? (status === 'pending' ? totalPending : undefined) ?? list.items.length;
+  const displayCount = currentCount > 9 ? '9+' : String(currentCount);
+  const badgeText = `${tabWord} - ${displayCount}`;
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <PageHeader title={t('reviewQueue.title')} description={t('reviewQueue.subtitle')} />
+      <PageHeader
+        title={`${t('reviewQueue.title')} - ${tabWord}`}
+        badge={
+          <span
+            data-testid="review-queue-count-badge"
+            className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary"
+          >
+            {badgeText}
+          </span>
+        }
+        description={t('reviewQueue.subtitle')}
+      />
 
       {/* Toolbar: Search on left, Filters Popover on right */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -230,11 +257,6 @@ export function ReviewQueueList() {
             >
               <SlidersHorizontal className="size-4" aria-hidden />
               <span>{t('reviewQueue.filter.title')}</span>
-              {totalPending !== undefined && totalPending > 0 && (
-                <span className="ml-1 rounded-full bg-primary/10 px-1.5 py-0.2 text-[10px] font-semibold text-primary">
-                  {totalPending}
-                </span>
-              )}
             </Button>
           </PopoverTrigger>
           <PopoverContent closeLabel={tAdmin('actions.close')} align="start" className="w-72">

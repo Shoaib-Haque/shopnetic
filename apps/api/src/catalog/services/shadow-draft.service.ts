@@ -287,7 +287,7 @@ export class ShadowDraftService {
       const offset = rankedOffsetFromCursor(query.cursor);
       const whereClause = whereParts.length ? `WHERE ${whereParts.join(' AND ')}` : '';
 
-      const [idRows, totalPending] = await Promise.all([
+      const [idRows, countRows, totalPending] = await Promise.all([
         this.prisma.$queryRawUnsafe<{ id: string }[]>(
           `SELECT d.id
              FROM catalog.product_shadow_draft d
@@ -297,11 +297,19 @@ export class ShadowDraftService {
             LIMIT ${limit + 1} OFFSET ${offset}`,
           ...params,
         ),
+        this.prisma.$queryRawUnsafe<{ count: bigint }[]>(
+          `SELECT COUNT(*)::bigint AS count
+             FROM catalog.product_shadow_draft d
+             JOIN catalog.product p ON d.product_id = p.id
+            ${whereClause}`,
+          ...params,
+        ),
         this.prisma.productShadowDraft.count({
           where: { status: 'pending_review' },
         }),
       ]);
 
+      const totalCount = Number(countRows[0]?.count ?? 0);
       const hasMore = idRows.length > limit;
       const pageRows = hasMore ? idRows.slice(0, limit) : idRows;
       const nextCursor = rankedNextCursor(idRows.length, limit, offset);
@@ -329,6 +337,7 @@ export class ShadowDraftService {
       return {
         items: ordered.map((r) => this.toDto(r)),
         nextCursor: nextCursor ?? null,
+        totalCount,
         totalPending,
       };
     }
@@ -343,7 +352,7 @@ export class ShadowDraftService {
       where.ownerType = query.ownerType;
     }
 
-    const [rows, totalPending] = await Promise.all([
+    const [rows, totalCount, totalPending] = await Promise.all([
       this.prisma.productShadowDraft.findMany({
         where,
         take: limit + 1,
@@ -358,6 +367,7 @@ export class ShadowDraftService {
           },
         },
       }),
+      this.prisma.productShadowDraft.count({ where }),
       this.prisma.productShadowDraft.count({
         where: { status: 'pending_review' },
       }),
@@ -370,6 +380,7 @@ export class ShadowDraftService {
     return {
       items: items.map((r) => this.toDto(r)),
       nextCursor,
+      totalCount,
       totalPending,
     };
   }
@@ -1215,12 +1226,20 @@ export class ShadowDraftService {
 
         const reasonText =
           draft.rejectionReason ?? request.rejectionReason?.trim() ?? 'None provided';
-        const pendingLine = hasRemaining ? `\nPending fields: ${remainingFields.join(', ')}` : '';
+
+        const humanizeList = (fields: string[] | undefined): string => {
+          if (!fields || fields.length === 0) return 'None';
+          return fields.map((f) => humanizeFieldLabel(f)).join(', ');
+        };
+
+        const pendingLine = hasRemaining
+          ? `\nPending fields: ${humanizeList(remainingFields)}`
+          : '';
 
         await this.mailQueue.enqueue({
           to: proposerAccount.email,
           subject,
-          text: `${lead}\n\nApproved fields: ${(request.approvedFields ?? []).join(', ') || 'None'}\nRejected fields: ${(request.rejectedFields ?? []).join(', ') || 'None'}${pendingLine}\nReason: ${reasonText}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
+          text: `${lead}\n\nApproved fields: ${humanizeList(request.approvedFields)}\nRejected fields: ${humanizeList(request.rejectedFields)}${pendingLine}\nReason: ${reasonText}\nReview notes: ${draft.lastReviewNote ?? 'None provided'}`,
         });
       }
     } catch {
@@ -1254,4 +1273,40 @@ export class ShadowDraftService {
       updatedAt: row.updatedAt.toISOString(),
     };
   }
+}
+
+export function humanizeFieldLabel(field: string): string {
+  const baseKey = field.split('.')[0] ?? field;
+
+  const map: Record<string, string> = {
+    titleI18n: 'Title',
+    title: 'Title',
+    descriptionI18n: 'Description',
+    description: 'Description',
+    brandId: 'Brand',
+    brand: 'Brand',
+    categoryId: 'Category',
+    category: 'Category',
+    slug: 'Slug',
+    currency: 'Currency',
+    basePriceMinor: 'Base Price',
+    basePrice: 'Base Price',
+    priceMinor: 'Price',
+    price: 'Price',
+    condition: 'Condition',
+    conditionNotes: 'Condition Notes',
+    spec: 'Specifications',
+    onHand: 'On-hand Stock',
+    safetyStock: 'Safety Stock',
+    backorder: 'Backorder Limit',
+    restockEta: 'Restock ETA',
+  };
+
+  if (field.startsWith('spec.')) {
+    const sub = field.replace('spec.', '');
+    return `Specification (${sub})`;
+  }
+  if (map[field]) return map[field];
+  if (map[baseKey]) return map[baseKey];
+  return field;
 }

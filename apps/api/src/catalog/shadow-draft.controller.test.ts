@@ -42,6 +42,7 @@ describe('ShadowDraftController', () => {
       list: vi.fn().mockResolvedValue({
         items: [],
         nextCursor: null,
+        totalCount: 0,
         totalPending: 0,
       }),
     } as object as ShadowDraftService;
@@ -63,6 +64,7 @@ describe('ShadowDraftController', () => {
       limit: 10,
     });
     expect(result.data).toEqual([]);
+    expect(result.meta.totalCount).toBe(0);
     expect(result.meta.totalPending).toBe(0);
   });
 

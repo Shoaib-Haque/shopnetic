@@ -92,25 +92,28 @@ describe('ReviewQueueList', () => {
     vi.clearAllMocks();
   });
 
-  it('renders review queue with title and initial drafts list and pending badge on filters button', async () => {
+  it('renders review queue with dynamic title, count badge under title, and initial drafts list', async () => {
     renderAdmin(<ReviewQueueList />);
 
-    expect(screen.getByText('Review Queue')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Review Queue - Pending');
+
     await waitFor(() => {
       expect(screen.getAllByText('Performance Running Shoe').length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText('performance-running-shoe').length).toBeGreaterThanOrEqual(1);
     });
+    expect(screen.getByTestId('review-queue-count-badge')).toHaveTextContent('Pending - 1');
     expect(screen.getAllByText('Product Title').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Brand').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Review changes').length).toBeGreaterThanOrEqual(1);
 
-    // Verify Filters button has the count badge for pending drafts (totalPending: 1)
+    // Verify Filters button does not contain the count badge
     const filtersBtn = screen.getByRole('button', { name: /Filters/i });
     expect(filtersBtn).toBeInTheDocument();
-    expect(filtersBtn).toHaveTextContent('1');
+    expect(filtersBtn).toHaveTextContent('Filters');
+    expect(filtersBtn).not.toHaveTextContent('1');
   });
 
-  it('filters by approved status via Filters popover and allows clearing filters', async () => {
+  it('filters by approved status via Filters popover and updates dynamic title and count badge', async () => {
     renderAdmin(<ReviewQueueList />);
 
     await waitFor(() => {
@@ -129,6 +132,7 @@ describe('ReviewQueueList', () => {
     mockedListShadowDrafts.mockResolvedValueOnce({
       items: [{ ...mockDraft, id: 'approved-1', status: 'approved' }],
       nextCursor: null,
+      totalCount: 1,
       totalPending: 0,
     });
 
@@ -141,6 +145,9 @@ describe('ReviewQueueList', () => {
       );
     });
 
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Review Queue - Approved');
+    expect(screen.getByTestId('review-queue-count-badge')).toHaveTextContent('Approved - 1');
+
     // Clear filters button should now be visible
     expect(screen.getAllByText('Clear filters').length).toBeGreaterThanOrEqual(1);
 
@@ -148,6 +155,7 @@ describe('ReviewQueueList', () => {
     mockedListShadowDrafts.mockResolvedValueOnce({
       items: [mockDraft],
       nextCursor: null,
+      totalCount: 1,
       totalPending: 1,
     });
 
@@ -157,6 +165,24 @@ describe('ReviewQueueList', () => {
       expect(mockedListShadowDrafts).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'pending_review' }),
       );
+    });
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Review Queue - Pending');
+    expect(screen.getByTestId('review-queue-count-badge')).toHaveTextContent('Pending - 1');
+  });
+
+  it('caps count badge at 9+ when count exceeds 9', async () => {
+    mockedListShadowDrafts.mockResolvedValueOnce({
+      items: [mockDraft],
+      nextCursor: null,
+      totalCount: 14,
+      totalPending: 14,
+    });
+
+    renderAdmin(<ReviewQueueList />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('review-queue-count-badge')).toHaveTextContent('Pending - 9+');
     });
   });
 

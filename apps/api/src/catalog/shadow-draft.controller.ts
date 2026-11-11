@@ -38,6 +38,7 @@ type Envelope<T> = {
     requestId: string;
     count?: number;
     nextCursor?: string | null;
+    totalCount?: number;
     totalPending?: number;
   };
 };
@@ -75,6 +76,7 @@ export class ShadowDraftController {
         ...base.meta,
         count: res.items.length,
         nextCursor: res.nextCursor,
+        ...(res.totalCount !== undefined ? { totalCount: res.totalCount } : {}),
         ...(res.totalPending !== undefined ? { totalPending: res.totalPending } : {}),
       },
     };

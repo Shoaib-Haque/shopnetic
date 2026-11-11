@@ -696,10 +696,12 @@ describe('catalog media contracts', () => {
           },
         ],
         nextCursor: null,
+        totalCount: 5,
         totalPending: 1,
       };
       const parsed = shadowDraftListResponseSchema.parse(response);
       expect(parsed.items).toHaveLength(1);
+      expect(parsed.totalCount).toBe(5);
       expect(parsed.totalPending).toBe(1);
     });
 
