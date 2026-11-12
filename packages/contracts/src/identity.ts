@@ -41,5 +41,6 @@ export const auditEventsMetaSchema = z.object({
   requestId: z.string(),
   count: z.number(),
   nextCursor: z.string().optional(),
+  names: z.record(z.string(), z.string()).optional(),
 });
 export type AuditEventsMeta = z.infer<typeof auditEventsMetaSchema>;

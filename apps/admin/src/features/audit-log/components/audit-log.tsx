@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useState, type MouseEvent } from 'react';
+import { Fragment, useCallback, useState, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -80,6 +80,7 @@ const TARGET_TYPES = [
   'option_type',
   'category_option',
   'product',
+  'product_shadow_draft',
   'product_option',
   'variant',
   'value_set',
@@ -126,29 +127,51 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   if (event.targetType === 'seller') {
     return `/${locale}/${basePath}/sellers?target=${encodeURIComponent(event.targetId)}`;
   }
+  if (event.targetType === 'product') {
+    return `/${locale}/${basePath}/catalog/products?highlight=${encodeURIComponent(event.targetId)}`;
+  }
+  if (event.targetType === 'product_shadow_draft') {
+    return `/${locale}/${basePath}/catalog/review-queue?highlight=${encodeURIComponent(event.targetId)}`;
+  }
   return null;
 }
 
 function TargetCell({
   event,
+  names,
   locale,
   basePath,
   className,
 }: {
   event: AuditEvent;
+  names: Record<string, string>;
   locale: string;
   basePath: string;
   className?: string;
 }) {
   if (!event.targetType) return <span className={className}>—</span>;
-  const label = `${event.targetType}${event.targetId ? `:${event.targetId}` : ''}`;
+  const resolvedName = event.targetId ? names[event.targetId] : undefined;
+  const label = resolvedName
+    ? `${event.targetType}: ${resolvedName}`
+    : `${event.targetType}${event.targetId ? `:${event.targetId}` : ''}`;
   const href = targetHref(event, locale, basePath);
-  if (!href) return <span className={className}>{label}</span>;
-  return (
+  const content = href ? (
     <Link href={href} className={cn(className, 'underline-offset-2 hover:underline')}>
       {label}
     </Link>
+  ) : (
+    <span className={className}>{label}</span>
   );
+
+  if (resolvedName && event.targetId) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{content}</TooltipTrigger>
+        <TooltipContent>{event.targetId}</TooltipContent>
+      </Tooltip>
+    );
+  }
+  return content;
 }
 
 export function AuditLog({ locale, basePath }: { locale: string; basePath: string }) {
@@ -199,6 +222,8 @@ export function AuditLog({ locale, basePath }: { locale: string; basePath: strin
     setTo('');
   }
 
+  const [names, setNames] = useState<Record<string, string>>({});
+
   const fetchPage = useCallback(
     (cursor: string | undefined) =>
       listAuditEvents({
@@ -210,7 +235,12 @@ export function AuditLog({ locale, basePath }: { locale: string; basePath: strin
         ...(to ? { to } : {}),
         ...(cursor ? { cursor } : {}),
         limit: 30,
-      }).then((page) => ({ items: page.events, nextCursor: page.nextCursor })),
+      }).then((page) => {
+        if (page.names) {
+          setNames((prev) => ({ ...prev, ...page.names }));
+        }
+        return { items: page.events, nextCursor: page.nextCursor };
+      }),
     [debouncedQ, domain, targetType, targetId, from, to],
   );
 
@@ -327,7 +357,7 @@ export function AuditLog({ locale, basePath }: { locale: string; basePath: strin
       ) : loading ? (
         <ScrollLoadSkeleton />
       ) : events.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('empty')}</p>
+        <p className="text-sm text-muted-foreground">{filtersActive ? t('noMatch') : t('empty')}</p>
       ) : (
         <>
           {/* desktop: full table (G7 — data tables, responsive by priority).
@@ -369,7 +399,12 @@ export function AuditLog({ locale, basePath }: { locale: string; basePath: strin
                           {event.action}
                         </TableCell>
                         <TableCell className="truncate text-xs text-muted-foreground">
-                          <TargetCell event={event} locale={locale} basePath={basePath} />
+                          <TargetCell
+                            event={event}
+                            names={names}
+                            locale={locale}
+                            basePath={basePath}
+                          />
                         </TableCell>
                         <TableCell>
                           {expandable && (
@@ -401,7 +436,7 @@ export function AuditLog({ locale, basePath }: { locale: string; basePath: strin
                       {isOpen && (
                         <TableRow>
                           <TableCell colSpan={5} className="bg-muted/30">
-                            <AuditEventDetail event={event} />
+                            <AuditEventDetail event={event} names={names} />
                           </TableCell>
                         </TableRow>
                       )}
@@ -441,7 +476,12 @@ export function AuditLog({ locale, basePath }: { locale: string; basePath: strin
                         {event.action}
                       </p>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        <TargetCell event={event} locale={locale} basePath={basePath} />
+                        <TargetCell
+                          event={event}
+                          names={names}
+                          locale={locale}
+                          basePath={basePath}
+                        />
                       </p>
                     </div>
                     {expandable && (
@@ -468,7 +508,7 @@ export function AuditLog({ locale, basePath }: { locale: string; basePath: strin
                   </div>
                   {isOpen && (
                     <div className="mt-2 rounded bg-muted/30 px-2">
-                      <AuditEventDetail event={event} />
+                      <AuditEventDetail event={event} names={names} />
                     </div>
                   )}
                 </li>
@@ -495,13 +535,37 @@ export function AuditLog({ locale, basePath }: { locale: string; basePath: strin
   );
 }
 
-/** `undefined` (a field only present on one side — added/removed by this
- * edit) renders as an em dash rather than the literal text "undefined". */
-function renderDiffValue(v: unknown): string {
-  return v === undefined ? '—' : JSON.stringify(v);
+function formatPrice(minor: number): string {
+  return `$${(minor / 100).toFixed(2)}`;
 }
 
-function AuditEventDetail({ event }: { event: AuditEvent }) {
+/** `undefined` (a field only present on one side — added/removed by this
+ * edit) renders as an em dash rather than the literal text "undefined". */
+function renderDiffValue(v: unknown, path?: string, names?: Record<string, string>): ReactNode {
+  if (v === undefined) return '—';
+  if (
+    typeof v === 'number' &&
+    path &&
+    (path.endsWith('PriceMinor') || path.endsWith('AmountMinor'))
+  ) {
+    return formatPrice(v);
+  }
+  if (typeof v === 'string' && names && names[v]) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="cursor-help underline decoration-dotted">
+            {JSON.stringify(names[v])}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{v}</TooltipContent>
+      </Tooltip>
+    );
+  }
+  return JSON.stringify(v);
+}
+
+function AuditEventDetail({ event, names }: { event: AuditEvent; names: Record<string, string> }) {
   const t = useTranslations('auditLog');
   // A genuine update (both sides present) shows only what changed — an
   // audit log's job is "what did this person change," not "reproduce the
@@ -538,10 +602,12 @@ function AuditEventDetail({ event }: { event: AuditEvent }) {
                   <span className="text-foreground">{c.path}</span>
                   {': '}
                   <span className="break-words text-destructive line-through">
-                    {renderDiffValue(c.before)}
+                    {renderDiffValue(c.before, c.path, names)}
                   </span>
                   {' → '}
-                  <span className="break-words text-success">{renderDiffValue(c.after)}</span>
+                  <span className="break-words text-success">
+                    {renderDiffValue(c.after, c.path, names)}
+                  </span>
                 </li>
               ))}
             </ul>

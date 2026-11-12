@@ -140,6 +140,17 @@ describe('AuditLog', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
+  it('an empty result with active filters shows noMatch copy, not the empty state', async () => {
+    mockSearchParams = new URLSearchParams('q=nonexistent');
+    mockedListAuditEvents.mockResolvedValueOnce({ events: [], nextCursor: undefined });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    expect(
+      await screen.findByText('No audit events match your search or filters.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No audit events yet.')).not.toBeInTheDocument();
+  });
+
   it('scrolling the sentinel into view appends the next page; the sentinel disappears once there is no next cursor', async () => {
     mockedListAuditEvents
       .mockResolvedValueOnce({ events: [event({ id: 'evt-1' })], nextCursor: 'cursor-1' })
@@ -677,7 +688,24 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     for (const text of texts) expect(text.closest('a')).toBeNull();
   });
 
-  it('a targetType with no admin page yet (e.g. product) stays plain text', async () => {
+  it('a targetType with no admin page yet (e.g. session_family) stays plain text', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          targetType: 'session_family',
+          targetId: 'sf-1',
+          action: 'identity.session_family_revoked',
+        }),
+      ],
+      nextCursor: undefined,
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    const texts = await screen.findAllByText('session_family:sf-1');
+    for (const text of texts) expect(text.closest('a')).toBeNull();
+  });
+
+  it('a product row links to Catalog Products with a highlight param', async () => {
     mockedListAuditEvents.mockResolvedValueOnce({
       events: [
         event({
@@ -691,7 +719,88 @@ describe('AuditLog — Target column deep-links to the live record', () => {
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
     const texts = await screen.findAllByText('product:p-1');
-    for (const text of texts) expect(text.closest('a')).toBeNull();
+    for (const text of texts) {
+      expect(text.closest('a')).toHaveAttribute(
+        'href',
+        '/en/x7f2k9t3m1qp/catalog/products?highlight=p-1',
+      );
+    }
+  });
+
+  it('a product_shadow_draft row links to Review Queue with a highlight param', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          targetType: 'product_shadow_draft',
+          targetId: 'psd-1',
+          action: 'catalog.draft_created',
+        }),
+      ],
+      nextCursor: undefined,
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    const texts = await screen.findAllByText('product_shadow_draft:psd-1');
+    for (const text of texts) {
+      expect(text.closest('a')).toHaveAttribute(
+        'href',
+        '/en/x7f2k9t3m1qp/catalog/review-queue?highlight=psd-1',
+      );
+    }
+  });
+
+  it('renders resolved name in target cell when names map is provided', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          targetType: 'brand',
+          targetId: 'b-123',
+          action: 'catalog.brand_updated',
+        }),
+      ],
+      names: { 'b-123': 'Nike Sportswear' },
+      nextCursor: undefined,
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    const texts = await screen.findAllByText('brand: Nike Sportswear');
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) {
+      expect(text.closest('a')).toHaveAttribute(
+        'href',
+        '/en/x7f2k9t3m1qp/catalog/brands?highlight=b-123',
+      );
+    }
+  });
+
+  it('renders resolved name and formatted currency in expanded diff', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          id: 'diff-evt-1',
+          targetType: 'product',
+          targetId: 'p-123',
+          action: 'catalog.product_updated',
+          before: { brandId: 'b-old', basePriceMinor: 2499 },
+          after: { brandId: 'b-new', basePriceMinor: 2699 },
+        }),
+      ],
+      names: { 'p-123': 'Running Shoe', 'b-old': 'Adidas', 'b-new': 'Nike' },
+      nextCursor: undefined,
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    await screen.findAllByText('catalog.product_updated');
+    fireEvent.click(
+      within(tableRowFor('catalog.product_updated')).getByRole('button', {
+        name: 'View details',
+      }),
+    );
+
+    expect(await screen.findAllByText('$24.99')).toHaveLength(2);
+    expect(screen.getAllByText('$26.99')).toHaveLength(2);
+    expect(screen.getAllByText('"Adidas"')).toHaveLength(2);
+    expect(screen.getAllByText('"Nike"')).toHaveLength(2);
   });
 
   it('an option_type row links to the Option Types list with a highlight param', async () => {

@@ -97,6 +97,30 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
     expect(row?.before).toEqual({ status: 'locked' });
     expect(row?.after).toEqual({ status: 'active' });
     expect(res.meta.requestId).toBe('itest-req-id');
+    expect(res.meta.names?.[actorId]).toBe(actorEmail);
+  });
+
+  it('resolves entity names in meta.names for targetId and nested foreign-key UUIDs', async () => {
+    const brand = await prisma.brand.create({
+      data: { name: `Brand-${stamp}`, slug: `brand-${stamp}` },
+    });
+    try {
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'catalog.product_updated',
+        targetType: 'brand',
+        targetId: brand.id,
+        before: { brandId: brand.id, ownerId: actorId },
+        after: { brandId: brand.id, ownerId: actorId },
+      });
+
+      const res = await controller.list(req, superAdmin, undefined, '5');
+      expect(res.meta.names).toBeDefined();
+      expect(res.meta.names?.[brand.id]).toBe(`Brand-${stamp}`);
+      expect(res.meta.names?.[actorId]).toBe(actorEmail);
+    } finally {
+      await prisma.brand.delete({ where: { id: brand.id } });
+    }
   });
 
   it('paginates with a cursor — the second page never repeats the first', async () => {

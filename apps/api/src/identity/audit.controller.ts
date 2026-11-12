@@ -1,7 +1,7 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { can, Permission, type Actor } from '@shopnetic/auth';
-import type { AuditEvent } from '@shopnetic/contracts';
+import type { AuditEvent, AuditEventsMeta } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { clampLimit, paginate } from '../common/pagination.js';
 import {
@@ -80,7 +80,7 @@ export class AuditController {
     @Query('targetId') targetId?: string,
   ): Promise<{
     data: AuditEvent[];
-    meta: { requestId: string; nextCursor?: string; count: number };
+    meta: AuditEventsMeta;
   }> {
     const limit = clampLimit(Number(limitRaw) || DEFAULT_LIMIT, 1, MAX_LIMIT);
     const domain = (DOMAINS as readonly string[]).includes(domainRaw ?? '')
@@ -157,10 +157,115 @@ export class AuditController {
 
     const { page, nextCursor: keysetCursor } = paginate(rows, limit);
     const nextCursor = isSearch ? rankedNextCursor(rows.length, limit, offset) : keysetCursor;
+    const names = await this.resolveEntityNames(page);
     return ok(req, page.map(toAuditView), {
       count: page.length,
       ...(nextCursor ? { nextCursor } : {}),
+      ...(Object.keys(names).length > 0 ? { names } : {}),
     });
+  }
+
+  private async resolveEntityNames(rows: RawAuditEvent[]): Promise<Record<string, string>> {
+    const idSet = new Set<string>();
+    for (const row of rows) {
+      if (row.target_id && UUID_REGEX.test(row.target_id)) {
+        idSet.add(row.target_id);
+      }
+      extractUuids(row.before, idSet);
+      extractUuids(row.after, idSet);
+    }
+
+    if (idSet.size === 0) return {};
+    const ids = Array.from(idSet);
+
+    const [accounts, brands, categories, products, sellers, optionTypes, valueSets, drafts] =
+      await Promise.all([
+        this.prisma.account.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, email: true },
+        }),
+        this.prisma.brand.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, name: true, mergedInto: { select: { name: true } } },
+        }),
+        this.prisma.category.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, nameI18n: true },
+        }),
+        this.prisma.product.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, slug: true, titleI18n: true },
+        }),
+        this.prisma.seller.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, legalName: true, shop: { select: { displayName: true } } },
+        }),
+        this.prisma.optionType.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, nameI18n: true },
+        }),
+        this.prisma.valueSet.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, name: true },
+        }),
+        this.prisma.productShadowDraft.findMany({
+          where: { id: { in: ids } },
+          select: {
+            id: true,
+            product: { select: { titleI18n: true, slug: true } },
+          },
+        }),
+      ]);
+
+    const names: Record<string, string> = {};
+    for (const a of accounts) {
+      names[a.id] = a.email;
+    }
+    for (const b of brands) {
+      names[b.id] = b.mergedInto ? `${b.name} (merged into ${b.mergedInto.name})` : b.name;
+    }
+    for (const c of categories) {
+      const i18n = c.nameI18n as Record<string, string> | null;
+      names[c.id] = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? c.id;
+    }
+    for (const p of products) {
+      const i18n = p.titleI18n as Record<string, string> | null;
+      names[p.id] = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? p.slug;
+    }
+    for (const s of sellers) {
+      names[s.id] = s.shop?.displayName ?? s.legalName;
+    }
+    for (const ot of optionTypes) {
+      const i18n = ot.nameI18n as Record<string, string> | null;
+      names[ot.id] = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? ot.id;
+    }
+    for (const vs of valueSets) {
+      names[vs.id] = vs.name;
+    }
+    for (const d of drafts) {
+      const i18n = d.product?.titleI18n as Record<string, string> | null;
+      const title = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? d.product?.slug;
+      names[d.id] = title ? `Draft: ${title}` : d.id;
+    }
+    return names;
+  }
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function extractUuids(obj: unknown, set: Set<string>): void {
+  if (typeof obj === 'string') {
+    if (UUID_REGEX.test(obj)) {
+      set.add(obj);
+    }
+  } else if (Array.isArray(obj)) {
+    for (const item of obj) {
+      extractUuids(item, set);
+    }
+  } else if (typeof obj === 'object' && obj !== null) {
+    for (const val of Object.values(obj)) {
+      extractUuids(val, set);
+    }
   }
 }
 

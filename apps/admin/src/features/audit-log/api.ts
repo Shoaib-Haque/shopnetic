@@ -6,6 +6,7 @@ import { auditLogApi } from '@/features/admin-api/client';
 export interface AuditEventsPage {
   events: AuditEvent[];
   nextCursor: string | undefined;
+  names?: Record<string, string> | undefined;
 }
 
 export type AuditDomain = 'catalog' | 'identity' | 'seller';
@@ -49,5 +50,9 @@ export function listAuditEvents(
   if (opts.to) params.set('to', opts.to);
   return auditLogApi<{ data: AuditEvent[]; meta: AuditEventsMeta }>(`?${params}`, {
     raw: true,
-  }).then((r) => ({ events: r.data, nextCursor: r.meta.nextCursor }));
+  }).then((r) => ({
+    events: r.data,
+    nextCursor: r.meta.nextCursor,
+    names: r.meta.names,
+  }));
 }

@@ -556,11 +556,10 @@ Found as a real bug in the shadow-draft review diff modal: `brandId`
 and `categoryId` changes showed the raw UUID on both the live and
 proposed sides instead of the brand/category name, because the diff
 response passed the stored ID straight through with no resolution step
-anywhere in the pipeline. **Known pre-existing gap this rule also
-surfaces, not yet fixed:** Audit Log's event-target rendering
-(`audit-log.tsx`) shows raw `targetId` the same way — same class of
-issue, filed here rather than silently left for whoever next touches
-that component.
+anywhere in the pipeline. Resolved across the Audit Log surface (2026-11-12)
+via `AuditController.list()`'s batch entity name resolution map (`meta.names`),
+resolving Target column IDs and nested diff UUIDs to human-readable names with
+tooltips for developer reference.
 
 ---
 
@@ -4901,3 +4900,10 @@ compose file.
   - Every feature/sub-feature design document in `plan/*.md` that introduces or refines user-facing functionality must maintain a dedicated, sorted, and grouped "UI Tests Specification" section (with network, loading, and synthetic fault resiliency tests placed at the end).
   - Codified into rule J5, PR checklist (Section K), and `AGENTS.md` (Section 6.I and 6.J).
   - Initial implementation populated for Product and all its sub-features (Base Products, Options, Variants, Media, Offers & Stock, Resiliency) in `plan/26-catalog-options-variants-brands.md` Section 10.
+- 2026-11-12 — Audit Log entity name resolution and UI polish (G12).
+  - Added `names?: Record<string, string>` map in `auditEventsMetaSchema` (`packages/contracts/src/identity.ts`).
+  - Added batch entity name resolution in `AuditController.list()` (`apps/api/src/identity/audit.controller.ts`) querying accounts, brands, categories, products, sellers, option types, value sets, and shadow drafts.
+  - Resolved Target column to readable `type: Name` labels with raw UUIDs preserved in hover tooltips.
+  - Resolved UUID reference fields in diff view and pre-formatted `*PriceMinor` / `*AmountMinor` fields as human-friendly currency (`$XX.XX`).
+  - Added deep links for `product` and `product_shadow_draft` targets, and added `product_shadow_draft` to the Target Type filter dropdown.
+  - Distinguish active filter empty state (`noMatch`) from overall empty state (`empty`).

@@ -5,6 +5,7 @@
     "cols": { "time": "Time", "actor": "Actor", "action": "Action", "target": "Target" },
     "system": "System",
     "empty": "No audit events yet.",
+    "noMatch": "No audit events match your search or filters.",
     "loadMore": "Load more",
     "viewDetails": "View details",
     "hideDetails": "Hide details",
