@@ -97,7 +97,6 @@ export function ReviewQueueList() {
   );
 
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [totalCount, setTotalCount] = useState<number | undefined>(undefined);
   const [totalPending, setTotalPending] = useState<number | undefined>(undefined);
 
   // Active draft for diff modal
@@ -145,9 +144,6 @@ export function ReviewQueueList() {
         limit: 25,
       });
 
-      if (page.totalCount !== undefined) {
-        setTotalCount(page.totalCount);
-      }
       if (page.totalPending !== undefined) {
         setTotalPending(page.totalPending);
       }
@@ -189,14 +185,9 @@ export function ReviewQueueList() {
     if (highlighted?.id === updated.id) {
       setHighlighted(updated);
     }
-    // Update counters if needed
-    if (updated.status !== 'pending_review') {
-      if (status === 'pending') {
-        setTotalCount((prev) => (prev !== undefined ? Math.max(0, prev - 1) : undefined));
-      }
-      if (totalPending !== undefined) {
-        setTotalPending(Math.max(0, totalPending - 1));
-      }
+    // Update total pending counter if needed
+    if (totalPending !== undefined && updated.status !== 'pending_review') {
+      setTotalPending(Math.max(0, totalPending - 1));
     }
   };
 
@@ -213,9 +204,8 @@ export function ReviewQueueList() {
 
   const tabFullLabel = t(`reviewQueue.tabs.${status}` as Parameters<typeof t>[0]);
   const tabWord = tabFullLabel.split(/\s+/)[0] ?? 'Pending';
-  const currentCount =
-    totalCount ?? (status === 'pending' ? totalPending : undefined) ?? list.items.length;
-  const displayCount = currentCount > 9 ? '9+' : String(currentCount);
+  const pendingCount = totalPending ?? (status === 'pending' ? list.items.length : 0);
+  const displayCount = pendingCount > 9 ? '9+' : String(pendingCount);
   const badgeText = `${tabWord} - ${displayCount}`;
 
   return (
@@ -342,7 +332,6 @@ export function ReviewQueueList() {
                 <tr>
                   <th className="px-4 py-3">{t('reviewQueue.cols.product')}</th>
                   <th className="px-4 py-3">{t('reviewQueue.cols.ownerType')}</th>
-                  <th className="px-4 py-3">{t('reviewQueue.cols.changedFields')}</th>
                   <th className="px-4 py-3">{t('reviewQueue.cols.proposed')}</th>
                   <th className="px-4 py-3">{t('reviewQueue.cols.status')}</th>
                   <th className="px-4 py-3 text-right">{t('reviewQueue.cols.actions')}</th>
@@ -377,21 +366,6 @@ export function ReviewQueueList() {
                         <span className="inline-flex items-center rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs font-medium uppercase text-muted-foreground">
                           {draft.ownerType}
                         </span>
-                      </td>
-
-                      {/* Changed fields */}
-                      <td className="px-4 py-3.5">
-                        <div className="flex flex-wrap gap-1 max-w-xs">
-                          {draft.changedFields.map((field) => (
-                            <span
-                              key={field}
-                              className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground"
-                              title={field}
-                            >
-                              {humanizeFieldKey(field, t)}
-                            </span>
-                          ))}
-                        </div>
                       </td>
 
                       {/* Proposed By & At (Combined) */}

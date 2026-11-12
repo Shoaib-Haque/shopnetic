@@ -223,7 +223,7 @@ flowchart TD
 
 ### Group 1: Navigation & Initial Render
 - **1.1 Nav link & badge counter**: Verify "Review queue" appears under the Catalog sidebar section with `ClipboardCheck` icon. When pending review drafts exist, verify the badge pill displays the count of pending drafts.
-- **1.2 Page title & header**: Verify navigating to `/catalog/review-queue` displays dynamic page title ("Review Queue - <Tab>") and tab count badge located under the page title (`<Tab> - <count>`, capped at "9+" past 9).
+- **1.2 Page title & header**: Verify navigating to `/catalog/review-queue` displays dynamic page title ("Review Queue - <Tab>") and tab count badge located under the page title (`<Tab> - <pendingCount>`, capped at "9+" past 9) always reflecting the pending review drafts count.
 - **1.3 Empty queue display**: When no drafts exist in the selected view, verify the empty state illustration and explanatory copy ("When sellers propose high-risk changes... they will appear here").
 
 ### Group 2: Status Tabs & Filter Controls
@@ -241,8 +241,8 @@ flowchart TD
 
 ### Group 4: Side-by-Side Diff Inspection & Responsive Views
 - **4.1 Open diff modal**: Click "Review changes" on a pending draft; verify `ShadowDraftDiffModal` opens and loads the diff comparison.
-- **4.2 Product summary bar & humanized chips**: Verify product title, slug, proposed by attribution with timestamp, and humanized chips (`humanizeFieldKey`) are displayed.
-- **4.3 Live vs Proposed alignment**: For each changed field, verify the current live catalog value (with strikethrough) is shown beside the highlighted proposed value.
+- **4.2 Product summary bar & desktop table layout**: Desktop table features a clean 5-column layout (`Product`, `Owner Type`, `Proposed By & At`, `Status`, `Actions`), omitting the wide `changedFields` chips column to avoid ballooned row widths; diff modal header displays product title, slug, and proposed by attribution with timestamp.
+- **4.3 Live vs Proposed alignment & Entity Name Resolution**: For each changed field, verify the current live catalog value (with strikethrough) is shown beside the highlighted proposed value. Foreign key UUIDs (e.g. `brandId`, `categoryId`) resolve to entity display names on both live and proposed sides, falling back to raw UUIDs if an entity cannot be found.
 - **4.4 Sensitivity badges**: Verify Tier 3 fields (title, brand, category, slug, currency, condition, price spike $\ge 30\%$) display high-risk red badges; Tier 2 fields display medium-risk amber badges; Tier 1 fields display low-risk muted badges.
 - **4.5 Responsive mobile card view & stacked footer**: On viewport widths `< 1024px`, verify both the review queue list and the diff modal render responsive card views (`lg:hidden space-y-3`), and modal footer buttons stack cleanly (`flex-col sm:flex-row`).
 

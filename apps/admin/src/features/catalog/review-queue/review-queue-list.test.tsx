@@ -132,8 +132,7 @@ describe('ReviewQueueList', () => {
     mockedListShadowDrafts.mockResolvedValueOnce({
       items: [{ ...mockDraft, id: 'approved-1', status: 'approved' }],
       nextCursor: null,
-      totalCount: 1,
-      totalPending: 0,
+      totalPending: 3,
     });
 
     fireEvent.click(statusCombobox);
@@ -146,7 +145,7 @@ describe('ReviewQueueList', () => {
     });
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Review Queue - Approved');
-    expect(screen.getByTestId('review-queue-count-badge')).toHaveTextContent('Approved - 1');
+    expect(screen.getByTestId('review-queue-count-badge')).toHaveTextContent('Approved - 3');
 
     // Clear filters button should now be visible
     expect(screen.getAllByText('Clear filters').length).toBeGreaterThanOrEqual(1);
