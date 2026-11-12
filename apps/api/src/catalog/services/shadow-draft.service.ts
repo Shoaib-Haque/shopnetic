@@ -858,9 +858,11 @@ export class ShadowDraftService {
             reviewedAt: now,
             lastReviewNote: request.reviewNote?.trim() || null,
             rejectionReason:
-              rejectedFields.length > 0 || nextStatus === 'rejected'
-                ? request.rejectionReason?.trim() || null
-                : null,
+              nextStatus === 'approved'
+                ? null
+                : rejectedFields.length > 0 || nextStatus === 'rejected'
+                  ? request.rejectionReason?.trim() || null
+                  : null,
           },
           include: {
             product: { select: { titleI18n: true, slug: true } },
@@ -880,7 +882,9 @@ export class ShadowDraftService {
           remainingFields: remainingFieldKeys,
           reviewedBy: actor.accountId,
           note: row.lastReviewNote,
-          ...(row.rejectionReason ? { reason: row.rejectionReason } : {}),
+          ...(row.rejectionReason || request.rejectionReason?.trim()
+            ? { reason: row.rejectionReason ?? request.rejectionReason?.trim() }
+            : {}),
         });
 
         return row;

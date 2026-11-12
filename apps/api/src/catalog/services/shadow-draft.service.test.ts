@@ -681,7 +681,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       );
     });
 
-    it('persists rejectionReason and delivers it in notification email on mixed partial approval (1 approved, 1 rejected)', async () => {
+    it('clears rejectionReason to null on approved row and delivers rejection reason in notification email on mixed partial approval (1 approved, 1 rejected)', async () => {
       const pendingDraft = {
         id: 'draft-mixed',
         ownerType: 'product',
@@ -709,7 +709,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         status: 'approved',
         snapshot: {},
         changedFields: [],
-        rejectionReason: 'slug_already_taken_elsewhere',
+        rejectionReason: null,
         lastReviewNote: 'Approved title, rejected slug',
         reviewedBy: 'staff_acc_1',
         reviewedAt: new Date('2026-11-10T12:05:00.000Z'),
@@ -759,7 +759,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       );
 
       expect(result.status).toBe('approved');
-      expect(result.rejectionReason).toBe('slug_already_taken_elsewhere');
+      expect(result.rejectionReason).toBeNull();
       expect(txMock.product.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'prod-1' },
@@ -772,7 +772,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             status: 'approved',
-            rejectionReason: 'slug_already_taken_elsewhere',
+            rejectionReason: null,
             lastReviewNote: 'Approved title, rejected slug',
           }),
         }),
