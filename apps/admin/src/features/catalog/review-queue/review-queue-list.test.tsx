@@ -145,7 +145,7 @@ describe('ReviewQueueList', () => {
     });
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Review Queue - Approved');
-    expect(screen.getByTestId('review-queue-count-badge')).toHaveTextContent('Approved - 3');
+    expect(screen.getByTestId('review-queue-count-badge')).toHaveTextContent('Pending - 3');
 
     // Clear filters button should now be visible
     expect(screen.getAllByText('Clear filters').length).toBeGreaterThanOrEqual(1);

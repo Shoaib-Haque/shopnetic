@@ -204,9 +204,10 @@ export function ReviewQueueList() {
 
   const tabFullLabel = t(`reviewQueue.tabs.${status}` as Parameters<typeof t>[0]);
   const tabWord = tabFullLabel.split(/\s+/)[0] ?? 'Pending';
+  const pendingLabel = t('reviewQueue.status.pending_review');
   const pendingCount = totalPending ?? (status === 'pending' ? list.items.length : 0);
   const displayCount = pendingCount > 9 ? '9+' : String(pendingCount);
-  const badgeText = `${tabWord} - ${displayCount}`;
+  const badgeText = `${pendingLabel} - ${displayCount}`;
 
   return (
     <div className="space-y-6">
