@@ -295,7 +295,7 @@ export class BrandService {
     await this.prisma.$transaction(async (tx) => {
       const relinkResult = await tx.product.updateMany({
         where: { brandId: id },
-        data: { brandId: target.id },
+        data: { brandId: target.id, updatedAt: new Date() },
       });
       productsRelinked = relinkResult.count;
 
