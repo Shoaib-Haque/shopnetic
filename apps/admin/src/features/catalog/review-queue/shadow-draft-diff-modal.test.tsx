@@ -109,6 +109,36 @@ describe('ShadowDraftDiffModal', () => {
     expect(screen.getByText('Reject All')).toBeInTheDocument();
   });
 
+  it('renders resolved brand display names instead of raw UUIDs for brandId changes', async () => {
+    mockedGetShadowDraftDiff.mockResolvedValueOnce({
+      ...mockDiff,
+      diffs: [
+        {
+          fieldPath: 'brandId',
+          labelKey: 'products.reviewQueue.fields.brand',
+          liveValue: 'Nike',
+          proposedValue: 'Adidas',
+          tier: 3,
+        },
+      ],
+    });
+
+    renderAdmin(
+      <ShadowDraftDiffModal
+        draft={mockDraft}
+        open={true}
+        onOpenChange={vi.fn()}
+        onReviewed={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Review Proposed Changes')).toBeInTheDocument();
+      expect(screen.getAllByText('Nike').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Adidas').length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
   it('approves all proposed changes on Approve All click', async () => {
     const onReviewed = vi.fn();
     const onOpenChange = vi.fn();

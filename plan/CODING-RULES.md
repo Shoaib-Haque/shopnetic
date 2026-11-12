@@ -536,6 +536,32 @@ expand and the category tree's row-reveal-on-expand both still pop
 instantly. Fix opportunistically when touching that component, or as a
 dedicated pass — not blocking on this note.
 
+### G12. A foreign-key/ID value is never the display — resolve it
+
+If a field being shown to a human is itself a database identifier (a
+`*Id`/UUID foreign key — `brandId`, `categoryId`, `optionValueId`,
+`targetId`, etc.) rather than a plain scalar, **never render the raw
+ID/UUID as the value**. Resolve it to the referenced entity's
+human-readable name/label before display. This applies everywhere a
+"before vs. after" / "live vs. proposed" comparison, a diff, an audit
+trail, or a list surfaces that field's *value* (not just its label) —
+both sides of the comparison must show the resolved name, with an
+explicit fallback (e.g. "(deleted)" / "(not found)") if the referenced
+record is missing or soft-deleted, not a silent drop back to the raw ID.
+Humanizing the field's *label* ("Brand" instead of `brandId`) is a
+separate, already-covered concern (L1/L3) — this rule is about the
+*value* shown next to that label.
+
+Found as a real bug in the shadow-draft review diff modal: `brandId`
+and `categoryId` changes showed the raw UUID on both the live and
+proposed sides instead of the brand/category name, because the diff
+response passed the stored ID straight through with no resolution step
+anywhere in the pipeline. **Known pre-existing gap this rule also
+surfaces, not yet fixed:** Audit Log's event-target rendering
+(`audit-log.tsx`) shows raw `targetId` the same way — same class of
+issue, filed here rather than silently left for whoever next touches
+that component.
+
 ---
 
 ## H. API, data & state

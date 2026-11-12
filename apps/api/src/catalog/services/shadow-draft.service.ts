@@ -441,6 +441,10 @@ export class ShadowDraftService {
     if (draft.ownerType === 'product') {
       const liveProduct = await this.prisma.product.findUnique({
         where: { id: draft.ownerId },
+        include: {
+          brand: { select: { id: true, name: true } },
+          category: { select: { id: true, nameI18n: true } },
+        },
       });
       if (!liveProduct) {
         throw new AppError('NOT_FOUND', 404, { detail: 'Live product not found' });
@@ -476,20 +480,80 @@ export class ShadowDraftService {
             decision: 'pending',
           });
         } else if (key === 'brandId') {
+          let liveBrandVal: string | null = null;
+          if (liveProduct.brand?.name) {
+            liveBrandVal = liveProduct.brand.name;
+          } else if (liveProduct.brandId) {
+            if (this.prisma.brand?.findUnique) {
+              const liveBrand = await this.prisma.brand.findUnique({
+                where: { id: liveProduct.brandId },
+                select: { name: true },
+              });
+              liveBrandVal = liveBrand?.name ?? liveProduct.brandId;
+            } else {
+              liveBrandVal = liveProduct.brandId;
+            }
+          }
+
+          let proposedBrandVal: unknown = proposedVal;
+          if (
+            typeof proposedVal === 'string' &&
+            proposedVal.trim().length > 0 &&
+            this.prisma.brand?.findUnique
+          ) {
+            const proposedBrand = await this.prisma.brand.findUnique({
+              where: { id: proposedVal },
+              select: { name: true },
+            });
+            proposedBrandVal = proposedBrand?.name ?? proposedVal;
+          }
+
           diffs.push({
             fieldPath: 'brandId',
             labelKey: 'products.reviewQueue.fields.brand',
-            liveValue: liveProduct.brandId,
-            proposedValue: proposedVal,
+            liveValue: liveBrandVal,
+            proposedValue: proposedBrandVal,
             tier: 3,
             decision: 'pending',
           });
         } else if (key === 'categoryId') {
+          let liveCategoryVal: string | null = null;
+          if (liveProduct.category?.nameI18n) {
+            liveCategoryVal =
+              (liveProduct.category.nameI18n as Record<string, string>)?.['en'] ??
+              liveProduct.categoryId;
+          } else if (liveProduct.categoryId) {
+            if (this.prisma.category?.findUnique) {
+              const liveCat = await this.prisma.category.findUnique({
+                where: { id: liveProduct.categoryId },
+                select: { nameI18n: true },
+              });
+              liveCategoryVal =
+                (liveCat?.nameI18n as Record<string, string>)?.['en'] ?? liveProduct.categoryId;
+            } else {
+              liveCategoryVal = liveProduct.categoryId;
+            }
+          }
+
+          let proposedCategoryVal: unknown = proposedVal;
+          if (
+            typeof proposedVal === 'string' &&
+            proposedVal.trim().length > 0 &&
+            this.prisma.category?.findUnique
+          ) {
+            const proposedCat = await this.prisma.category.findUnique({
+              where: { id: proposedVal },
+              select: { nameI18n: true },
+            });
+            proposedCategoryVal =
+              (proposedCat?.nameI18n as Record<string, string>)?.['en'] ?? proposedVal;
+          }
+
           diffs.push({
             fieldPath: 'categoryId',
             labelKey: 'products.reviewQueue.fields.category',
-            liveValue: liveProduct.categoryId,
-            proposedValue: proposedVal,
+            liveValue: liveCategoryVal,
+            proposedValue: proposedCategoryVal,
             tier: 3,
             decision: 'pending',
           });

@@ -1233,4 +1233,72 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       expect(humanizeFieldLabel('unknownField')).toBe('unknownField');
     });
   });
+
+  describe('getDiff', () => {
+    it('resolves brandId to display name for live and proposed values, falling back to UUID if not found', async () => {
+      const liveBrandId = '01a1bf04-5f91-7511-ac2f-6ebb67b1fc7f';
+      const proposedBrandId = '01a1bf02-4934-72f3-9604-5ecf82459840';
+      const unknownBrandId = '01a1bf99-9999-9999-9999-999999999999';
+
+      const draftRow = {
+        id: 'draft-brand-diff',
+        ownerType: 'product',
+        ownerId: 'prod-brand-1',
+        productId: 'prod-brand-1',
+        product: { titleI18n: { en: 'Running Shoe' }, slug: 'running-shoe' },
+        status: 'pending_review',
+        snapshot: {
+          brandId: proposedBrandId,
+        },
+        changedFields: ['brandId'],
+        proposedBy: 'seller-1',
+        createdAt: new Date('2026-11-10T10:00:00.000Z'),
+        updatedAt: new Date('2026-11-10T10:00:00.000Z'),
+      };
+
+      const liveProduct = {
+        id: 'prod-brand-1',
+        brandId: liveBrandId,
+        brand: { id: liveBrandId, name: 'Nike' },
+        categoryId: null,
+        category: null,
+        titleI18n: { en: 'Running Shoe' },
+        slug: 'running-shoe',
+      };
+
+      const prismaMock = {
+        productShadowDraft: {
+          findUnique: vi.fn().mockResolvedValue(draftRow),
+        },
+        product: {
+          findUnique: vi.fn().mockResolvedValue(liveProduct),
+        },
+        brand: {
+          findUnique: vi.fn().mockImplementation(({ where }: { where: { id: string } }) => {
+            if (where.id === proposedBrandId) return Promise.resolve({ name: 'Adidas' });
+            return Promise.resolve(null);
+          }),
+        },
+      };
+
+      const service = makeService(prismaMock);
+      const res = await service.getDiff('draft-brand-diff');
+
+      expect(res.diffs).toHaveLength(1);
+      expect(res.diffs[0]).toEqual(
+        expect.objectContaining({
+          fieldPath: 'brandId',
+          labelKey: 'products.reviewQueue.fields.brand',
+          liveValue: 'Nike',
+          proposedValue: 'Adidas',
+          tier: 3,
+        }),
+      );
+
+      // Verify fallback when proposed brand cannot be found
+      draftRow.snapshot.brandId = unknownBrandId;
+      const resFallback = await service.getDiff('draft-brand-diff');
+      expect(resFallback.diffs[0]?.proposedValue).toBe(unknownBrandId);
+    });
+  });
 });

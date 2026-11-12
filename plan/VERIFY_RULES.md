@@ -37,6 +37,8 @@ Analyze the implementation plan and codebase against every item below, identifyi
    * Ensure the module is modular and decoupled, cleanly integrating with adjacent systems (e.g., inventory tracking, tax engines, multi-vendor offers, and notification services) without tight coupling.
 * **Corner Cases & Exception Handling:**
    * Identification of potential concurrency bottlenecks, deadlocks during stock decrements, partial failures in multi-vendor split orders, and unhandled promise rejections.
+* **Identifier/Foreign-Key Display Resolution:**
+   * For every field whose underlying value is a database identifier (a `*Id`/UUID foreign key — `brandId`, `categoryId`, `optionValueId`, an audit-log `targetId`, etc.), confirm it is never rendered as the raw ID anywhere a human reads it — a diff/comparison view, a "live vs. proposed" or "before vs. after" column, an audit trail, or a list. Both sides of any such comparison must show the referenced entity's resolved display name, with an explicit "(deleted)"/"(not found)" fallback if the record is missing — not a silent drop back to the raw UUID. Check this field-by-field across every sensitivity/classification map in the feature, not just the one the manual tester happened to notice — a field added later to the same tiering/classification list is exactly where this regresses silently.
 
 ## 5. Planning & Testing Verification
 * **Plan Files:** Check if existing plan files (`PLAN.md` or architecture docs) are fully up to date. Determine if anything else needs to be added or modified in any plan file for the current batch.
@@ -54,6 +56,7 @@ Analyze the implementation plan and codebase against every item below, identifyi
    * UI components that incorrectly trigger full-list reloads instead of localized state patching on mutations.
    * Reactive form fields whose auto-clear/auto-disable side effects don't restore on reverse toggle, and whether a manual-edit-invalidates-the-restore safeguard exists.
    * Status-gated singular/representative role fields (and any derived/computed fallback for the same role) missing either the assignment-time block or the transition-time auto-revocation, on any code path including background workers and bulk actions.
+   * Foreign-key/ID fields (`brandId`, `categoryId`, an audit-log `targetId`, etc.) rendered as raw UUIDs instead of resolved display names, anywhere a diff, comparison, audit trail, or list surfaces that field's value — checked across every field in the feature's classification/tiering map, not just the one a manual tester happened to notice.
    * Recommended modifications to plan files, test suites, or error logging.
 
 ## 7. SEO Meta Architecture & Crawlability:**
