@@ -395,6 +395,15 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       );
 
       expect(result.status).toBe('approved');
+      expect(txMock.productShadowDraft.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'approved',
+            rejectionReason: null,
+            lastReviewNote: 'Looks great',
+          }),
+        }),
+      );
       expect(txMock.product.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'prod-1' },

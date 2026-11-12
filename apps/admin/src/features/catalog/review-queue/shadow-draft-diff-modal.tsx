@@ -625,7 +625,7 @@ export function ShadowDraftDiffModal({
               {/* Readonly info for already reviewed drafts */}
               {!isPending && draft && (
                 <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs space-y-1 text-muted-foreground">
-                  {draft.rejectionReason && (
+                  {draft.status === 'rejected' && draft.rejectionReason && (
                     <p>
                       <strong className="text-foreground">
                         {t('reviewQueue.diffModal.rejectionReasonTitle')}

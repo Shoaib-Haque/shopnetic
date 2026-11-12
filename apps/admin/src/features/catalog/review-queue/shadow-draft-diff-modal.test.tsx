@@ -389,4 +389,55 @@ describe('ShadowDraftDiffModal', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('does not display rejection reason on approved drafts even if stale rejectionReason exists', async () => {
+    const approvedDraftWithStaleReason: ProductShadowDraftDto = {
+      ...mockDraft,
+      status: 'approved',
+      rejectionReason: 'Rejected',
+      lastReviewNote: 'LGTM',
+      reviewedAt: '2026-11-12T02:35:28.000Z',
+    };
+
+    renderAdmin(
+      <ShadowDraftDiffModal
+        draft={approvedDraftWithStaleReason}
+        open={true}
+        onOpenChange={vi.fn()}
+        onReviewed={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Review Proposed Changes')).toBeInTheDocument();
+      expect(screen.getByText(/LGTM/)).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText(/Rejection Reason:/i)).not.toBeInTheDocument();
+  });
+
+  it('displays rejection reason on rejected drafts', async () => {
+    const rejectedDraft: ProductShadowDraftDto = {
+      ...mockDraft,
+      status: 'rejected',
+      rejectionReason: 'Misleading description',
+      lastReviewNote: 'Please revise',
+      reviewedAt: '2026-11-12T02:35:28.000Z',
+    };
+
+    renderAdmin(
+      <ShadowDraftDiffModal
+        draft={rejectedDraft}
+        open={true}
+        onOpenChange={vi.fn()}
+        onReviewed={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Review Proposed Changes')).toBeInTheDocument();
+      expect(screen.getByText(/Rejection Reason:/i)).toBeInTheDocument();
+      expect(screen.getByText(/Misleading description/)).toBeInTheDocument();
+    });
+  });
 });

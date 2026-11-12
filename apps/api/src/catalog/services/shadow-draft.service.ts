@@ -727,6 +727,7 @@ export class ShadowDraftService {
             appliedAt: now,
             reviewedBy: actor.accountId,
             reviewedAt: now,
+            rejectionReason: null,
             lastReviewNote: request.reviewNote?.trim() || null,
           },
           include: {
