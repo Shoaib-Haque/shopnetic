@@ -355,8 +355,8 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
     expect(updatedShop.shop?.displayName).toBe('Atelier Artisan France');
     expect(updatedShop.shop?.vacationUntil).toBe(vacationDate);
 
-    // 7. Suspension revokes the SELLER grant
-    await sellerService.updateStatus(
+    // 7. Suspension revokes the SELLER grant and records moderation reason in lastReviewNote
+    const suspended = await sellerService.updateStatus(
       reg.id,
       {
         status: 'suspended',
@@ -365,6 +365,9 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
       staffActor,
       {},
     );
+    expect(suspended.status).toBe('suspended');
+    expect(suspended.lastReviewNote).toBe('Temporary suspension pending documentation re-check');
+
     const grantAfterSuspension = await prisma.grant.findUnique({
       where: {
         accountId_roleId_scopeType_scopeId: {
@@ -377,8 +380,15 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
     });
     expect(grantAfterSuspension).toBeNull();
 
-    // 8. Reactivation restores the SELLER grant
-    await sellerService.updateStatus(reg.id, { status: 'approved' }, staffActor, {});
+    // 8. Reactivation restores the SELLER grant and clears lastReviewNote
+    const reactivated = await sellerService.updateStatus(
+      reg.id,
+      { status: 'approved' },
+      staffActor,
+      {},
+    );
+    expect(reactivated.status).toBe('approved');
+    expect(reactivated.lastReviewNote).toBeNull();
     const grantAfterReactivation = await prisma.grant.findUnique({
       where: {
         accountId_roleId_scopeType_scopeId: {

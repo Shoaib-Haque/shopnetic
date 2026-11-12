@@ -60,11 +60,15 @@ stateDiagram-v2
      'closed',      // Denial or permanent account closure
    ] as const;
    ```
-4. **Applicant Feedback Channel & Clear-on-Resubmit (`lastReviewNote`)**:
-   When staff requests changes (`in_review -> draft`), the mandatory review reason is persisted to `Seller.lastReviewNote`. When the seller resubmits (`draft -> in_review`), `lastReviewNote` is automatically cleared back to `null` within the transition transaction so that stale reviewer notes never linger. When the seller visits the portal while in `draft` with an active note, `GET /seller/v1/me` exposes `lastReviewNote`, displaying a localized callout explaining the reviewer's feedback and allowing the seller to adjust and resubmit.
+4. **Applicant Feedback & Moderation Reason Channel (`lastReviewNote`)**:
+   When staff requests changes (`in_review -> draft`) or takes disciplinary/closure action (`approved -> suspended`, `approved -> offboarding`, `in_review / offboarding -> closed`), the mandatory reason is persisted to `Seller.lastReviewNote`. When the seller resubmits (`draft -> in_review`) or is reinstated/approved (`in_review / suspended -> approved`), `lastReviewNote` is automatically cleared back to `null` within the transition transaction so that stale reviewer notes never linger. When the seller visits the portal while in `draft` with an active note, `GET /seller/v1/me` exposes `lastReviewNote`, displaying a localized callout explaining the reviewer's feedback and allowing the seller to adjust and resubmit. In the Admin Panel, `SellerInspectModal` renders `lastReviewNote` prominently under Status Moderation whenever present.
 5. **Pure RBAC Grant Invariant**:
    A `Grant` with `Role.SELLER` (`scopeType: 'seller', scopeId: seller.id`) exists if and only if `status === 'approved'`. On every transition, the grant is recomputed: upserted on `approved`, and purged on any other status (`draft`, `in_review`, `suspended`, `offboarding`, `closed`).
-6. **Reapplication Boundary**:
+6. **Offer & Buy Box Eligibility Guard on Seller Suspension/Status Change**:
+   - Buy Box calculation (`BuyboxService.recalculate`) and public storefront offer listings (`OfferService.listByVariant`/`listByProduct`) filter for `seller.status === 'approved'`. Offers from non-approved sellers are immediately disqualified from winning the Buy Box and hidden from public storefront views.
+   - Transitioning a seller away from or into `approved` (`SellerService.updateStatus`) automatically queries all distinct variant IDs associated with the seller's offers and triggers transactional Buy Box recalculations for each variant.
+   - This preserves the seller's original offer state (`active` vs `paused`) without destructive status overwrites, so that upon reactivation to `approved`, active offers immediately become eligible again without losing prior seller configurations.
+7. **Reapplication Boundary**:
    - Fixable applications transition `in_review -> draft` ("Changes Requested"), allowing the applicant to correct their information and resubmit.
    - Fraudulent or banned applicants transition `in_review -> closed` ("Denied"). Because `closed` has zero outgoing transitions and `Seller.accountId` is unique, closed accounts are permanently barred from selling.
 

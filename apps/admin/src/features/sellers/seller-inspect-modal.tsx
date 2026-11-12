@@ -308,6 +308,17 @@ export function SellerInspectModal({
               </StatusBadge>
             </div>
 
+            {currentSeller.lastReviewNote && (
+              <div className="mt-3 rounded-md border border-border/60 bg-muted/40 p-3">
+                <span className="block text-xs font-semibold text-foreground">
+                  {t('inspect.lastReviewNote')}:
+                </span>
+                <p className="mt-1 text-xs text-muted-foreground whitespace-pre-wrap">
+                  {currentSeller.lastReviewNote}
+                </p>
+              </div>
+            )}
+
             {isTerminal ? (
               <p className="mt-3 text-xs text-muted-foreground italic">
                 {t('inspect.terminalState')}

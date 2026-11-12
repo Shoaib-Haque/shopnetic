@@ -336,4 +336,20 @@ describe('SellerInspectModal', () => {
       await screen.findByText('No status transitions available from current state.'),
     ).toBeInTheDocument();
   });
+
+  it('renders moderation reason / lastReviewNote when present on seller', () => {
+    const seller = sampleSeller({
+      status: 'suspended',
+      lastReviewNote: 'Repeated shipment delays exceeding SLA threshold',
+    });
+
+    renderAdmin(
+      <SellerInspectModal open={true} onOpenChange={vi.fn()} seller={seller} onUpdated={vi.fn()} />,
+    );
+
+    expect(screen.getByText('Moderation note / Reason:')).toBeInTheDocument();
+    expect(
+      screen.getByText('Repeated shipment delays exceeding SLA threshold'),
+    ).toBeInTheDocument();
+  });
 });

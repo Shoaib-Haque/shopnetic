@@ -41,7 +41,7 @@ export class BuyboxService {
       include: { product: true },
     });
 
-    const offers = await client.offer.findMany({
+    const rawOffers = await client.offer.findMany({
       where: {
         variantId,
         status: 'active',
@@ -51,6 +51,21 @@ export class BuyboxService {
         stocks: true,
       },
     });
+
+    const sellerIds = [...new Set(rawOffers.map((o) => o.sellerId))];
+    const approvedSellers =
+      sellerIds.length > 0
+        ? await client.seller.findMany({
+            where: {
+              id: { in: sellerIds },
+              status: 'approved',
+              deletedAt: null,
+            },
+            select: { id: true },
+          })
+        : [];
+    const approvedSellerIds = new Set(approvedSellers.map((s) => s.id));
+    const offers = rawOffers.filter((o) => approvedSellerIds.has(o.sellerId));
 
     const now = new Date();
     const getEffectivePrice = (o: (typeof offers)[0]): bigint => {

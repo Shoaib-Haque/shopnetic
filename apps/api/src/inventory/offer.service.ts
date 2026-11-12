@@ -326,7 +326,7 @@ export class OfferService {
   }
 
   async listByVariant(variantId: string): Promise<Offer[]> {
-    const offers = await this.prisma.offer.findMany({
+    const rawOffers = await this.prisma.offer.findMany({
       where: {
         variantId,
         status: 'active',
@@ -339,6 +339,17 @@ export class OfferService {
       },
       orderBy: [{ priceMinor: 'asc' }],
     });
+
+    const sellerIds = [...new Set(rawOffers.map((o) => o.sellerId))];
+    const approvedSellers =
+      sellerIds.length > 0
+        ? await this.prisma.seller.findMany({
+            where: { id: { in: sellerIds }, status: 'approved', deletedAt: null },
+            select: { id: true },
+          })
+        : [];
+    const approvedSellerIds = new Set(approvedSellers.map((s) => s.id));
+    const offers = rawOffers.filter((o) => approvedSellerIds.has(o.sellerId));
     return Promise.all(offers.map((o) => this.serialize(o)));
   }
 
@@ -350,7 +361,7 @@ export class OfferService {
     if (variants.length === 0) return [];
 
     const variantIds = variants.map((v) => v.id);
-    const offers = await this.prisma.offer.findMany({
+    const rawOffers = await this.prisma.offer.findMany({
       where: {
         variantId: { in: variantIds },
         status: 'active',
@@ -363,6 +374,17 @@ export class OfferService {
       },
       orderBy: [{ priceMinor: 'asc' }, { createdAt: 'asc' }],
     });
+
+    const sellerIds = [...new Set(rawOffers.map((o) => o.sellerId))];
+    const approvedSellers =
+      sellerIds.length > 0
+        ? await this.prisma.seller.findMany({
+            where: { id: { in: sellerIds }, status: 'approved', deletedAt: null },
+            select: { id: true },
+          })
+        : [];
+    const approvedSellerIds = new Set(approvedSellers.map((s) => s.id));
+    const offers = rawOffers.filter((o) => approvedSellerIds.has(o.sellerId));
     return Promise.all(offers.map((o) => this.serialize(o)));
   }
 

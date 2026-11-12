@@ -35,8 +35,8 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
     const pr = prisma as PrismaService;
     const audit = new AuditService(pr);
 
-    sellerService = new SellerService(pr, audit);
     buyboxService = new BuyboxService(pr);
+    sellerService = new SellerService(pr, audit, buyboxService);
     warehouseService = new WarehouseService(pr, audit);
     stockService = new StockService(pr, audit, buyboxService);
     offerService = new OfferService(pr, audit, buyboxService);
@@ -606,6 +606,58 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
 
       // Deleted offer cannot be fetched by get
       await expect(offerService.get(offer2Id)).rejects.toMatchObject({ code: 'OFFER_NOT_FOUND' });
+    });
+
+    it('suspending a seller removes their offers from buybox and storefront listings, and reactivation restores them', async () => {
+      // 1. Restore seller 2's offer so seller 2 beats seller 1 again
+      await offerService.restore(offer2Id, staffActor, {});
+      let buybox = await buyboxService.get(testVariantId);
+      expect(buybox?.winningSellerId).toBe(testSeller2Id);
+      expect(buybox?.sellerCount).toBe(2);
+
+      let variantOffers = await offerService.listByVariant(testVariantId);
+      expect(variantOffers.some((o) => o.id === offer2Id)).toBe(true);
+
+      // 2. Suspend seller 2
+      await sellerService.updateStatus(
+        testSeller2Id,
+        {
+          status: 'suspended',
+          reason: 'Conduct violation: disciplinary suspension',
+        },
+        staffActor,
+        {},
+      );
+
+      // 3. Buybox automatically recalculates via seller updateStatus cascade
+      buybox = await buyboxService.get(testVariantId);
+      expect(buybox?.winningSellerId).toBe(testSeller1Id);
+      expect(buybox?.winningPriceMinor).toBe('2500');
+      expect(buybox?.sellerCount).toBe(1);
+
+      // 4. Storefront variant offer listing excludes suspended seller 2
+      variantOffers = await offerService.listByVariant(testVariantId);
+      expect(variantOffers.some((o) => o.id === offer2Id)).toBe(false);
+      expect(variantOffers.some((o) => o.id === offer1Id)).toBe(true);
+
+      // 5. Reactivate seller 2
+      await sellerService.updateStatus(
+        testSeller2Id,
+        {
+          status: 'approved',
+        },
+        staffActor,
+        {},
+      );
+
+      // 6. Buybox restores seller 2 as winner
+      buybox = await buyboxService.get(testVariantId);
+      expect(buybox?.winningSellerId).toBe(testSeller2Id);
+      expect(buybox?.sellerCount).toBe(2);
+
+      // 7. Storefront variant offer listing includes seller 2 again
+      variantOffers = await offerService.listByVariant(testVariantId);
+      expect(variantOffers.some((o) => o.id === offer2Id)).toBe(true);
     });
 
     it('verifies transactional outbox records were recorded', async () => {

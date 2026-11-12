@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
 import { Permission, Role, assertCan, type Actor } from '@shopnetic/auth';
 import {
   REASON_REQUIRED_SELLER_STATUSES,
@@ -24,6 +24,7 @@ import {
 } from '../common/text-search.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { writeSellerOutbox } from './seller-outbox.js';
+import { BuyboxService } from '../inventory/buybox.service.js';
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
@@ -114,6 +115,9 @@ export class SellerService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional()
+    @Inject(forwardRef(() => BuyboxService))
+    private readonly buybox?: BuyboxService,
   ) {
     this.record = auditRecordFor(this.audit, 'seller');
   }
@@ -652,10 +656,10 @@ export class SellerService {
       const updateData: { status: SellerStatus; lastReviewNote?: string | null } = {
         status: data.status,
       };
-      if (data.status === 'draft') {
-        updateData.lastReviewNote = data.reason?.trim() ?? null;
-      } else if (data.status === 'in_review') {
+      if (data.status === 'in_review' || data.status === 'approved') {
         updateData.lastReviewNote = null;
+      } else if (data.reason && data.reason.trim().length > 0) {
+        updateData.lastReviewNote = data.reason.trim();
       }
 
       const seller = await tx.seller.update({
@@ -665,6 +669,18 @@ export class SellerService {
       });
 
       await syncSellerGrant(tx, seller.accountId, seller.id, seller.status);
+
+      if (this.buybox && (existing.status === 'approved' || data.status === 'approved')) {
+        const affectedOffers = await tx.offer.findMany({
+          where: { sellerId: seller.id, deletedAt: null },
+          select: { variantId: true },
+          distinct: ['variantId'],
+        });
+
+        for (const { variantId } of affectedOffers) {
+          await this.buybox.recalculate(variantId, tx);
+        }
+      }
 
       await writeSellerOutbox(tx, 'seller', 'seller.status_changed', seller.id, {
         sellerId: seller.id,

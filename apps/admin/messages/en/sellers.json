@@ -58,6 +58,7 @@
       "updatedAt": "Last updated",
       "viewAuditLog": "View in audit log",
       "currentStatus": "Current status",
+      "lastReviewNote": "Moderation note / Reason",
       "targetStatus": "Select next status",
       "reasonLabel": "Moderation reason",
       "reasonPlaceholderRequired": "Enter a reason for this disciplinary action (required, min 5 chars)…",
