@@ -150,6 +150,12 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
         comboSignature: `sig-${stamp}`,
       },
     });
+    const variantNoSku = await prisma.variant.create({
+      data: {
+        productId: product.id,
+        comboSignature: `sig-nosku-${stamp}`,
+      },
+    });
     const media = await prisma.mediaAsset.create({
       data: {
         ownerType: 'product',
@@ -169,6 +175,12 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
       });
       await audit.record({
         actorAccountId: actorId,
+        action: 'catalog.variant_created',
+        targetType: 'variant',
+        targetId: variantNoSku.id,
+      });
+      await audit.record({
+        actorAccountId: actorId,
         action: 'catalog.media_asset_created',
         targetType: 'media_asset',
         targetId: media.id,
@@ -182,12 +194,14 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
 
       const res = await controller.list(req, superAdmin, undefined, '5');
       expect(res.meta.names?.[variant.id]).toBe(`Product-${stamp} (SKU-${stamp})`);
+      expect(res.meta.names?.[variantNoSku.id]).toBe(`Product-${stamp}`);
       expect(res.meta.names?.[media.id]).toBe(`Media: Hero Image ${stamp}`);
       expect(res.meta.names?.[`${category.id}:${optionType.id}`]).toBe(
         `Cat-${stamp} → Color-${stamp}`,
       );
     } finally {
       await prisma.mediaAsset.delete({ where: { id: media.id } });
+      await prisma.variant.delete({ where: { id: variantNoSku.id } });
       await prisma.variant.delete({ where: { id: variant.id } });
       await prisma.product.delete({ where: { id: product.id } });
       await prisma.optionType.delete({ where: { id: optionType.id } });

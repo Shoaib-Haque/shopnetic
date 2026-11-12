@@ -278,7 +278,7 @@ export class AuditController {
     for (const v of variants) {
       const i18n = v.product?.titleI18n as Record<string, string> | null;
       const title = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? v.product?.slug;
-      names[v.id] = title ? `${title} (${v.skuCode})` : (v.skuCode ?? v.id);
+      names[v.id] = title ? (v.skuCode ? `${title} (${v.skuCode})` : title) : (v.skuCode ?? v.id);
     }
     for (const m of mediaAssets) {
       const alt = m.altI18n as Record<string, string> | null;
@@ -290,8 +290,10 @@ export class AuditController {
     for (const row of rows) {
       if (row.target_id && row.target_id.includes(':')) {
         const [part1, part2] = row.target_id.split(':');
-        if (part1 && part2 && names[part1] && names[part2]) {
-          names[row.target_id] = `${names[part1]} → ${names[part2]}`;
+        if (part1 && part2 && (names[part1] || names[part2])) {
+          const name1 = names[part1] ?? part1;
+          const name2 = names[part2] ?? part2;
+          names[row.target_id] = `${name1} → ${name2}`;
         }
       }
     }
