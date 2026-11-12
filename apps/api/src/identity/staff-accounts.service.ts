@@ -130,8 +130,15 @@ export class StaffAccountsService {
     meta: RequestMeta = {},
   ): Promise<StaffAccount> {
     this.assertNotSelf(accountId, actorAccountId, 'change your own role');
-    await this.requireStaffAccount(accountId);
+    const account = await this.requireStaffAccount(accountId);
+    this.assertNotAnonymized(account);
     const roleRow = await this.prisma.role.findUniqueOrThrow({ where: { key: role } });
+
+    const currentGrant = await this.prisma.grant.findFirst({
+      where: { accountId, scopeType: 'global' },
+      include: { role: true },
+    });
+    const currentRole = currentGrant?.role.key ?? null;
 
     await this.prisma.$transaction([
       this.prisma.grant.deleteMany({ where: { accountId, scopeType: 'global' } }),
@@ -144,6 +151,7 @@ export class StaffAccountsService {
       action: 'identity.staff_role_changed',
       targetType: 'account',
       targetId: accountId,
+      before: { role: currentRole },
       after: { role },
       ...pick(meta),
     });
@@ -161,6 +169,7 @@ export class StaffAccountsService {
     meta: RequestMeta = {},
   ): Promise<StaffAccount> {
     const account = await this.requireStaffAccount(accountId);
+    this.assertNotAnonymized(account);
     if (account.status !== 'locked' && account.status !== 'disabled') {
       throw new AppError('VALIDATION_ERROR', 422, { detail: 'account is already active' });
     }
@@ -185,7 +194,14 @@ export class StaffAccountsService {
     actorAccountId: string,
     meta: RequestMeta = {},
   ): Promise<StaffAccount> {
-    await this.requireStaffAccount(accountId);
+    const account = await this.requireStaffAccount(accountId);
+    this.assertNotAnonymized(account);
+    const existingSecret = await this.prisma.totpSecret.findUnique({
+      where: { accountId },
+      select: { confirmedAt: true },
+    });
+    const beforeEnrolled = existingSecret?.confirmedAt != null;
+
     await this.prisma.$transaction([
       this.prisma.recoveryCode.deleteMany({ where: { accountId } }),
       this.prisma.totpSecret.deleteMany({ where: { accountId } }),
@@ -195,6 +211,8 @@ export class StaffAccountsService {
       action: 'identity.staff_totp_reset',
       targetType: 'account',
       targetId: accountId,
+      before: { totpEnrolled: beforeEnrolled },
+      after: { totpEnrolled: false },
       ...pick(meta),
     });
     return this.view(accountId);
@@ -206,7 +224,8 @@ export class StaffAccountsService {
     meta: RequestMeta = {},
   ): Promise<StaffAccount> {
     this.assertNotSelf(accountId, actorAccountId, 'deprovision your own account');
-    await this.requireStaffAccount(accountId);
+    const account = await this.requireStaffAccount(accountId);
+    this.assertNotAnonymized(account);
     await this.prisma.account.update({ where: { id: accountId }, data: { status: 'disabled' } });
     await this.sessions.revokeAllForAccount(accountId, 'admin');
     await this.audit.record({
@@ -214,6 +233,8 @@ export class StaffAccountsService {
       action: 'identity.staff_deprovisioned',
       targetType: 'account',
       targetId: accountId,
+      before: { status: account.status },
+      after: { status: 'disabled' },
       ...pick(meta),
     });
     return this.view(accountId);
@@ -242,7 +263,8 @@ export class StaffAccountsService {
       actorAccountId,
       'manage your own sessions — use the self-service view',
     );
-    await this.requireStaffAccount(accountId);
+    const account = await this.requireStaffAccount(accountId);
+    this.assertNotAnonymized(account);
     await this.sessions.revokeById(sessionId, accountId, 'admin');
     await this.audit.record({
       actorAccountId,
@@ -264,7 +286,8 @@ export class StaffAccountsService {
       actorAccountId,
       'manage your own sessions — use the self-service view',
     );
-    await this.requireStaffAccount(accountId);
+    const account = await this.requireStaffAccount(accountId);
+    this.assertNotAnonymized(account);
     await this.sessions.revokeAllForAccount(accountId, 'admin');
     await this.audit.record({
       actorAccountId,
@@ -278,6 +301,14 @@ export class StaffAccountsService {
   private assertNotSelf(accountId: string, actorAccountId: string, detail: string): void {
     if (accountId === actorAccountId) {
       throw new AppError('CANNOT_MODIFY_SELF', 409, { detail: `cannot ${detail}` });
+    }
+  }
+
+  private assertNotAnonymized(account: Account): void {
+    if (account.status === 'anonymized') {
+      throw new AppError('ACCOUNT_ANONYMIZED', 409, {
+        detail: 'cannot modify an anonymized staff account',
+      });
     }
   }
 

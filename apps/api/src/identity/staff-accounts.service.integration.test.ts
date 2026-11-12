@@ -168,6 +168,13 @@ describe.skipIf(!hasDb)('StaffAccountsService (integration)', () => {
 
     const grants = await prisma.grant.findMany({ where: { accountId: targetId } });
     expect(grants).toHaveLength(1); // not 2 — the old ADMIN grant was replaced, not kept
+
+    const event = await prisma.auditEvent.findFirstOrThrow({
+      where: { action: 'identity.staff_role_changed', targetId, actorAccountId: superAdminId },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(event.before).toEqual({ role: 'ADMIN' });
+    expect(event.after).toEqual({ role: 'SERVICE_ADMIN' });
   });
 
   it('refuses to let an actor change their own role', async () => {
@@ -201,6 +208,13 @@ describe.skipIf(!hasDb)('StaffAccountsService (integration)', () => {
 
     const remaining = await prisma.recoveryCode.findMany({ where: { accountId: targetId } });
     expect(remaining).toHaveLength(0);
+
+    const event = await prisma.auditEvent.findFirstOrThrow({
+      where: { action: 'identity.staff_totp_reset', targetId, actorAccountId: superAdminId },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(event.before).toEqual({ totpEnrolled: true });
+    expect(event.after).toEqual({ totpEnrolled: false });
   });
 
   it('deprovisions an account: status disabled, every active session revoked', async () => {
@@ -212,6 +226,13 @@ describe.skipIf(!hasDb)('StaffAccountsService (integration)', () => {
     const row = await prisma.session.findUniqueOrThrow({ where: { id: session.sessionId } });
     expect(row.revokedAt).not.toBeNull();
     expect(row.revokedReason).toBe('admin');
+
+    const event = await prisma.auditEvent.findFirstOrThrow({
+      where: { action: 'identity.staff_deprovisioned', targetId, actorAccountId: superAdminId },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(event.before).toEqual({ status: 'active' });
+    expect(event.after).toEqual({ status: 'disabled' });
   });
 
   it('refuses to let an actor deprovision their own account', async () => {
@@ -310,5 +331,65 @@ describe.skipIf(!hasDb)('StaffAccountsService (integration)', () => {
       code: 'NOT_FOUND',
     });
     await prisma.account.delete({ where: { id: marketplace.id } });
+  });
+
+  describe('terminal anonymized account protection', () => {
+    let anonymizedId: string;
+    const anonEmail = `itest-anon-${stamp}@shopnetic.test`;
+
+    beforeAll(async () => {
+      const adminRole = await prisma.role.findUniqueOrThrow({ where: { key: 'ADMIN' } });
+      const anon = await prisma.account.create({
+        data: {
+          email: anonEmail,
+          plane: 'staff',
+          status: 'anonymized',
+          grants: { create: { roleId: adminRole.id, scopeType: 'global', scopeId: null } },
+        },
+      });
+      anonymizedId = anon.id;
+    });
+
+    afterAll(async () => {
+      if (!prisma || !anonymizedId) return;
+      await prisma.grant.deleteMany({ where: { accountId: anonymizedId } });
+      await prisma.account.deleteMany({ where: { id: anonymizedId } });
+    });
+
+    it('rejects changeRole with ACCOUNT_ANONYMIZED', async () => {
+      await expect(
+        accounts.changeRole(anonymizedId, 'SUPER_ADMIN', superAdminId),
+      ).rejects.toMatchObject({ code: 'ACCOUNT_ANONYMIZED' });
+    });
+
+    it('rejects activate with ACCOUNT_ANONYMIZED', async () => {
+      await expect(accounts.activate(anonymizedId, superAdminId)).rejects.toMatchObject({
+        code: 'ACCOUNT_ANONYMIZED',
+      });
+    });
+
+    it('rejects resetTotp with ACCOUNT_ANONYMIZED', async () => {
+      await expect(accounts.resetTotp(anonymizedId, superAdminId)).rejects.toMatchObject({
+        code: 'ACCOUNT_ANONYMIZED',
+      });
+    });
+
+    it('rejects deprovision with ACCOUNT_ANONYMIZED', async () => {
+      await expect(accounts.deprovision(anonymizedId, superAdminId)).rejects.toMatchObject({
+        code: 'ACCOUNT_ANONYMIZED',
+      });
+    });
+
+    it('rejects revokeSession with ACCOUNT_ANONYMIZED', async () => {
+      await expect(
+        accounts.revokeSession(anonymizedId, 'fake-session-id', superAdminId),
+      ).rejects.toMatchObject({ code: 'ACCOUNT_ANONYMIZED' });
+    });
+
+    it('rejects revokeAllSessions with ACCOUNT_ANONYMIZED', async () => {
+      await expect(accounts.revokeAllSessions(anonymizedId, superAdminId)).rejects.toMatchObject({
+        code: 'ACCOUNT_ANONYMIZED',
+      });
+    });
   });
 });

@@ -206,6 +206,7 @@ export function StaffList({ currentEmail }: { currentEmail: string }) {
 
   function renderMenu(account: StaffAccount): ReactNode {
     const isSelf = account.email === currentEmail;
+    const isAnonymized = account.status === 'anonymized';
     return (
       <DropdownMenu>
         <Tooltip>
@@ -221,7 +222,7 @@ export function StaffList({ currentEmail }: { currentEmail: string }) {
         </Tooltip>
         <DropdownMenuContent>
           <DropdownMenuItem
-            disabled={isSelf}
+            disabled={isSelf || isAnonymized}
             onSelect={() => {
               setRoleTarget(account);
               setRoleChoice(account.roles[0] ?? 'ADMIN');
@@ -230,7 +231,10 @@ export function StaffList({ currentEmail }: { currentEmail: string }) {
             {t('manage.actions.changeRole')}
           </DropdownMenuItem>
           {(account.status === 'locked' || account.status === 'disabled') && (
-            <DropdownMenuItem onSelect={() => setPendingConfirm({ kind: 'activate', account })}>
+            <DropdownMenuItem
+              disabled={isAnonymized}
+              onSelect={() => setPendingConfirm({ kind: 'activate', account })}
+            >
               {t(
                 account.status === 'disabled'
                   ? 'manage.actions.reactivate'
@@ -239,13 +243,16 @@ export function StaffList({ currentEmail }: { currentEmail: string }) {
             </DropdownMenuItem>
           )}
           {account.totpEnrolled && (
-            <DropdownMenuItem onSelect={() => setPendingConfirm({ kind: 'resetTotp', account })}>
+            <DropdownMenuItem
+              disabled={isAnonymized}
+              onSelect={() => setPendingConfirm({ kind: 'resetTotp', account })}
+            >
               {t('manage.actions.resetTotp')}
             </DropdownMenuItem>
           )}
           {account.status !== 'disabled' && (
             <DropdownMenuItem
-              disabled={isSelf}
+              disabled={isSelf || isAnonymized}
               onSelect={() => setPendingConfirm({ kind: 'deprovision', account })}
             >
               {t('manage.actions.deprovision')}

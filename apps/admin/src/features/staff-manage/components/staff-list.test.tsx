@@ -234,6 +234,35 @@ describe('StaffList', () => {
     );
   });
 
+  it('an anonymized row disables mutating actions (Change role, Deprovision, Reset authenticator)', async () => {
+    const anonymized = account({
+      id: 'acc-anonymized',
+      email: 'anonymized@example.com',
+      status: 'anonymized',
+      totpEnrolled: true,
+    });
+    mockedListStaff.mockResolvedValueOnce(page([anonymized]));
+    render();
+    await screen.findAllByText(anonymized.email);
+
+    openRowMenu(tableRowFor(anonymized.email));
+
+    expect(await screen.findByRole('menuitem', { name: 'Change role' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('menuitem', { name: 'Reset authenticator' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('menuitem', { name: 'Deprovision' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.queryByRole('menuitem', { name: 'Unlock' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Reactivate' })).not.toBeInTheDocument();
+  });
+
   it('a locked row offers "Unlock", a disabled row offers "Reactivate" (not both, not neither)', async () => {
     const locked = account({ id: 'acc-locked', email: 'locked@example.com', status: 'locked' });
     const disabled = account({
