@@ -255,4 +255,58 @@ describe('OutboxRelay', () => {
 
     await relay.stop();
   });
+
+  it('schedules next tick at active interval (500ms) when a non-empty partial batch is dispatched', async () => {
+    vi.useFakeTimers();
+    const partialBatchRows = [
+      {
+        id: '00000000-0000-0000-0000-000000000001',
+        aggregate_type: 'product',
+        aggregate_id: 'prod-1',
+        event_type: 'catalog.product_updated',
+        payload: {},
+        headers: null,
+        created_at: new Date('2026-11-11T12:00:00.000Z'),
+      },
+      {
+        id: '00000000-0000-0000-0000-000000000002',
+        aggregate_type: 'product',
+        aggregate_id: 'prod-2',
+        event_type: 'catalog.product_updated',
+        payload: {},
+        headers: null,
+        created_at: new Date('2026-11-11T12:00:00.000Z'),
+      },
+    ];
+
+    let callCount = 0;
+    vi.mocked(mockTx.$queryRawUnsafe).mockImplementation(async (query: string) => {
+      if (query.includes('"catalog"."outbox"')) {
+        callCount++;
+        if (callCount === 1) return partialBatchRows;
+      }
+      return [];
+    });
+
+    const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, {
+      batchSize: 10,
+      activePollIntervalMs: 500,
+      idlePollIntervalMs: 2000,
+    });
+
+    relay.start();
+    // First tick fires immediately (0ms) and dispatches 2 rows (0 < 2 < 10)
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(4);
+
+    // At 250ms (before active 500ms interval), second tick has not fired yet
+    await vi.advanceTimersByTimeAsync(250);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(4);
+
+    // At 500ms total, active cadence triggers the second tick
+    await vi.advanceTimersByTimeAsync(250);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(8);
+
+    await relay.stop();
+  });
 });

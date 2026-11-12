@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { Job } from 'bullmq';
 import type { DomainEventJob } from '@shopnetic/events';
@@ -24,8 +25,18 @@ describe('domain-event-processor', () => {
   });
 
   describe('Invariant: Strict No-Mail Policy', () => {
-    it('does not import or contain any nodemailer or mail transport calls', async () => {
-      // The module must not expose or call any mail sending logic
+    it('does not import or contain any nodemailer, MailService, or QueueName.MAIL references', async () => {
+      // Statically assert source file does not import nodemailer, MailService, or QueueName.MAIL
+      const sourceFile = new URL('./domain-event-processor.ts', import.meta.url);
+      const sourceCode = fs.readFileSync(sourceFile, 'utf-8');
+
+      expect(sourceCode).not.toMatch(/from\s+['"][^'"]*mail[^'"]*['"]/i);
+      expect(sourceCode).not.toMatch(/nodemailer/i);
+      expect(sourceCode).not.toMatch(/QueueName\.MAIL/);
+      expect(sourceCode).not.toMatch(/MailService/);
+      expect(sourceCode).not.toMatch(/MailQueueService/);
+
+      // Dynamically verify processor execution performs strictly telemetry/audit and no mail side-effects
       const processor = processDomainEventJob(mockPrisma, mockLogger);
 
       const job = fakeJob({
@@ -55,6 +66,38 @@ describe('domain-event-processor', () => {
           approvedBy: 'admin-456',
         }),
         expect.stringContaining('Draft approved domain event consumed'),
+      );
+    });
+  });
+
+  describe('Zod boundary schema validation', () => {
+    it('logs a warning when domain event payload fails schema validation and falls back to empty payload safely', async () => {
+      const processor = processDomainEventJob(mockPrisma, mockLogger);
+
+      const job = fakeJob({
+        id: 'evt-malformed-1',
+        sourceSchema: 'catalog',
+        aggregateType: 'product_shadow_draft',
+        aggregateId: 'draft-1',
+        eventType: 'catalog.draft_approved',
+        payload: {
+          draftId: 12345, // invalid type: number instead of string
+          version: 'invalid-string-version', // invalid type: string instead of number
+        },
+        createdAt: '2026-11-11T12:00:00.000Z',
+      });
+
+      const result = await processor(job);
+
+      expect(result.handled).toBe(true);
+      expect(result.action).toBe('draft_approved_telemetry_recorded');
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventId: 'evt-malformed-1',
+          eventType: 'catalog.draft_approved',
+          issues: expect.any(Array),
+        }),
+        'Domain event payload validation failed; falling back to empty payload',
       );
     });
   });

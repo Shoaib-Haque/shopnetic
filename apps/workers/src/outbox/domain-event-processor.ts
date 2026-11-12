@@ -68,6 +68,26 @@ export type DomainEventHandler = (
   prisma: PrismaClient | DomainEventDbClient,
 ) => Promise<DomainEventProcessResult>;
 
+function parsePayload<T>(
+  schema: z.ZodType<T>,
+  job: DomainEventJob,
+  log: DomainEventLogger,
+): T | Record<string, never> {
+  const parsed = schema.safeParse(job.payload);
+  if (!parsed.success) {
+    log.warn(
+      {
+        eventId: job.id,
+        eventType: job.eventType,
+        issues: parsed.error.issues,
+      },
+      'Domain event payload validation failed; falling back to empty payload',
+    );
+    return {};
+  }
+  return parsed.data;
+}
+
 /**
  * Handlers for `catalog.draft_*` domain events.
  *
@@ -83,8 +103,7 @@ async function handleDraftApproved(
   job: DomainEventJob,
   log: DomainEventLogger,
 ): Promise<DomainEventProcessResult> {
-  const parsed = draftApprovedPayloadSchema.safeParse(job.payload);
-  const payload = parsed.success ? parsed.data : {};
+  const payload = parsePayload(draftApprovedPayloadSchema, job, log);
 
   log.info(
     {
@@ -113,8 +132,7 @@ async function handleDraftRejected(
   job: DomainEventJob,
   log: DomainEventLogger,
 ): Promise<DomainEventProcessResult> {
-  const parsed = draftRejectedPayloadSchema.safeParse(job.payload);
-  const payload = parsed.success ? parsed.data : {};
+  const payload = parsePayload(draftRejectedPayloadSchema, job, log);
 
   log.info(
     {
@@ -143,8 +161,7 @@ async function handleDraftPartiallyApproved(
   job: DomainEventJob,
   log: DomainEventLogger,
 ): Promise<DomainEventProcessResult> {
-  const parsed = draftPartiallyApprovedPayloadSchema.safeParse(job.payload);
-  const payload = parsed.success ? parsed.data : {};
+  const payload = parsePayload(draftPartiallyApprovedPayloadSchema, job, log);
 
   log.info(
     {
@@ -174,8 +191,7 @@ async function handleDraftCancelled(
   job: DomainEventJob,
   log: DomainEventLogger,
 ): Promise<DomainEventProcessResult> {
-  const parsed = draftCancelledPayloadSchema.safeParse(job.payload);
-  const payload = parsed.success ? parsed.data : {};
+  const payload = parsePayload(draftCancelledPayloadSchema, job, log);
 
   log.info(
     {
