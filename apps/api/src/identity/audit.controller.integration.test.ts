@@ -123,6 +123,78 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
     }
   });
 
+  it('resolves catalog entity names (variant, media_asset, category_option composite) in meta.names', async () => {
+    const category = await prisma.category.create({
+      data: { nameI18n: { en: `Cat-${stamp}` }, slug: `cat-${stamp}` },
+    });
+    await prisma.$executeRawUnsafe(
+      `UPDATE catalog.category SET path = $1::ltree WHERE id = $2::uuid`,
+      category.id.replace(/-/g, ''),
+      category.id,
+    );
+    const optionType = await prisma.optionType.create({
+      data: { nameI18n: { en: `Color-${stamp}` }, code: `code_${stamp}` },
+    });
+    const product = await prisma.product.create({
+      data: {
+        categoryId: category.id,
+        titleI18n: { en: `Product-${stamp}` },
+        slug: `prod-${stamp}`,
+        status: 'active',
+      },
+    });
+    const variant = await prisma.variant.create({
+      data: {
+        productId: product.id,
+        skuCode: `SKU-${stamp}`,
+        comboSignature: `sig-${stamp}`,
+      },
+    });
+    const media = await prisma.mediaAsset.create({
+      data: {
+        ownerType: 'product',
+        ownerId: product.id,
+        kind: 'image',
+        fileKey: `products/${product.id}/photo-${stamp}.jpg`,
+        altI18n: { en: `Hero Image ${stamp}` },
+      },
+    });
+
+    try {
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'catalog.variant_updated',
+        targetType: 'variant',
+        targetId: variant.id,
+      });
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'catalog.media_asset_created',
+        targetType: 'media_asset',
+        targetId: media.id,
+      });
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'catalog.category_option_set',
+        targetType: 'category_option',
+        targetId: `${category.id}:${optionType.id}`,
+      });
+
+      const res = await controller.list(req, superAdmin, undefined, '5');
+      expect(res.meta.names?.[variant.id]).toBe(`Product-${stamp} (SKU-${stamp})`);
+      expect(res.meta.names?.[media.id]).toBe(`Media: Hero Image ${stamp}`);
+      expect(res.meta.names?.[`${category.id}:${optionType.id}`]).toBe(
+        `Cat-${stamp} → Color-${stamp}`,
+      );
+    } finally {
+      await prisma.mediaAsset.delete({ where: { id: media.id } });
+      await prisma.variant.delete({ where: { id: variant.id } });
+      await prisma.product.delete({ where: { id: product.id } });
+      await prisma.optionType.delete({ where: { id: optionType.id } });
+      await prisma.category.delete({ where: { id: category.id } });
+    }
+  });
+
   it('paginates with a cursor — the second page never repeats the first', async () => {
     for (let i = 0; i < 3; i++) {
       await audit.record({ actorAccountId: actorId, action: `itest.audit_page_${i}` });

@@ -379,6 +379,7 @@ describe.skipIf(!hasDb)('VariantService (integration)', () => {
         legalName: 'Variant Cascade Seller LLC',
         type: 'business',
         country: 'US',
+        status: 'approved',
       },
     });
     const wh = await prisma.warehouse.create({
