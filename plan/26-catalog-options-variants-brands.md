@@ -378,9 +378,11 @@ category      (... , brand_requirement)   -- required | optional | none
   against `brand` + `brand_alias`; suggest the existing brand instead of creating
   a near-duplicate.
 - **Merge tool** (admin): merge `brand B` into `brand A` → set
-  `B.merged_into_brand_id = A`, add `B.name` as a `brand_alias` of A, relink all
-  `product.brand_id` from B to A via a job, emit `brand.merged` (search reindex,
-  cache purge). B kept (soft) for audit/redirects.
+  `B.merged_into_brand_id = A`, add `B.name` as a `brand_alias` of A, synchronously
+  relink all referencing products (`catalog.product.brand_id`) from B to A within the transaction,
+  and emit `brand.merged` (search reindex, cache purge). `catalog.brand_merged` audit event
+  records `productsRelinked`. `ProductService.brandNameOf()` follows `mergedInto` as a fallback.
+  B is soft-deleted and kept for audit/redirects.
 - **Remove a brand**: only via merge or, if truly unused, soft-delete with
   `product.brand_id → SET NULL` for any stragglers (`25` section 2.3). Brand storefront
   page then 410s/redirects.

@@ -711,8 +711,11 @@ export class ProductService {
 
   private async brandNameOf(id: string | null): Promise<string | null> {
     if (!id) return null;
-    const row = await this.prisma.brand.findUnique({ where: { id }, select: { name: true } });
-    return row?.name ?? null;
+    const row = await this.prisma.brand.findUnique({
+      where: { id },
+      select: { name: true, mergedInto: { select: { name: true } } },
+    });
+    return row?.mergedInto?.name ?? row?.name ?? null;
   }
 
   private async assertSlugFree(slug: string, exceptId: string | null): Promise<void> {

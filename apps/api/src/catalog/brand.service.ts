@@ -291,7 +291,14 @@ export class BrandService {
       });
     }
 
+    let productsRelinked = 0;
     await this.prisma.$transaction(async (tx) => {
+      const relinkResult = await tx.product.updateMany({
+        where: { brandId: id },
+        data: { brandId: target.id },
+      });
+      productsRelinked = relinkResult.count;
+
       const taken = new Set(
         (await tx.brandAlias.findMany({ where: { brandId: target.id } })).map((a) =>
           a.alias.toLowerCase(),
@@ -315,7 +322,11 @@ export class BrandService {
         where: { id },
         data: { mergedIntoBrandId: target.id, status: 'rejected', deletedAt: new Date() },
       });
-      await writeCatalogOutbox(tx, 'brand', 'brand.merged', id, { id, intoBrandId: target.id });
+      await writeCatalogOutbox(tx, 'brand', 'brand.merged', id, {
+        id,
+        intoBrandId: target.id,
+        productsRelinked,
+      });
     });
 
     const view = await this.get(target.id);
@@ -324,7 +335,11 @@ export class BrandService {
       // `target` is already the full row (fetched above) — its `name` is
       // free, no extra query, unlike category moves/reorders where the
       // referenced row lives outside what the action itself touched.
-      after: { mergedIntoBrandId: target.id, mergedIntoBrandName: target.name },
+      after: {
+        mergedIntoBrandId: target.id,
+        mergedIntoBrandName: target.name,
+        productsRelinked,
+      },
       reason: `merged into ${target.name}`,
     });
     return view;

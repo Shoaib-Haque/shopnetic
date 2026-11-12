@@ -479,6 +479,7 @@ describe.skipIf(!hasDb)('Product / ProductOption / Variant (integration)', () =>
         legalName: 'Product Cascade Seller LLC',
         type: 'business',
         country: 'US',
+        status: 'approved',
       },
     });
     const wh = await prisma.warehouse.create({

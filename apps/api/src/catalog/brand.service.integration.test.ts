@@ -113,6 +113,13 @@ describe.skipIf(!hasDb)('BrandService (integration)', () => {
       {},
     );
 
+    const prodToRelink = await products.create(
+      { categoryId, title: t('Merge Product'), slug: s('merge-prod'), brandId: source.id },
+      actor,
+      {},
+    );
+    expect(prodToRelink.brandId).toBe(source.id);
+
     await expect(svc.merge(source.id, { intoBrandId: source.id }, actor, {})).rejects.toMatchObject(
       {
         code: 'BRAND_MERGE_INVALID',
@@ -124,6 +131,12 @@ describe.skipIf(!hasDb)('BrandService (integration)', () => {
     expect(aliases).toContain(s('d1')); // moved from source
     expect(aliases).toContain(s('dupe-name')); // source name added
     expect(aliases.filter((a) => a === s('dupe'))).toHaveLength(1); // slug collision skipped
+
+    // Relinked product brandId moved to target brand survivor
+    const prodAfter = await products.get(prodToRelink.id);
+    expect(prodAfter.brandId).toBe(target.id);
+    const resolvedBrandName = await products['brandNameOf'](prodAfter.brandId);
+    expect(resolvedBrandName).toBe(s('keeper'));
 
     // `get()` still finds a merged (soft-deleted) brand — it's a pure read
     // with no lifecycle assumption, unlike the mutating actions above —
@@ -154,6 +167,7 @@ describe.skipIf(!hasDb)('BrandService (integration)', () => {
     expect(event.after).toMatchObject({
       mergedIntoBrandId: target.id,
       mergedIntoBrandName: s('keeper'),
+      productsRelinked: 1,
     });
     expect(event.reason).toBe(`merged into ${s('keeper')}`);
   });
