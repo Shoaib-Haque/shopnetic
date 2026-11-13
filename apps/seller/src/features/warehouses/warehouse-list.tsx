@@ -56,13 +56,16 @@ export function WarehouseList({ initialWarehouses }: WarehouseListProps) {
         updated = [...prev];
         updated[idx] = saved;
       } else {
-        updated = [saved, ...prev];
+        updated = [...prev, saved];
       }
       // If the saved warehouse is default, unset isDefault on others
       if (saved.isDefault) {
-        return updated.map((w) => (w.id === saved.id ? w : { ...w, isDefault: false }));
+        updated = updated.map((w) => (w.id === saved.id ? w : { ...w, isDefault: false }));
       }
-      return updated;
+      return updated.sort((a, b) => {
+        if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      });
     });
   };
 

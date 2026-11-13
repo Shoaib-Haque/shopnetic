@@ -209,6 +209,115 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
     }
   });
 
+  it('resolves inventory entity names (warehouse, offer, stock) in meta.names', async () => {
+    const sellerAccount = await prisma.account.create({
+      data: {
+        email: `itest-inv-seller-${stamp}@shopnetic.test`,
+        plane: 'marketplace',
+        status: 'active',
+      },
+    });
+    const seller = await prisma.seller.create({
+      data: {
+        accountId: sellerAccount.id,
+        legalName: `Apex Seller ${stamp}`,
+        type: 'business',
+        country: 'US',
+        status: 'approved',
+        shop: { create: { slug: `apex-shop-${stamp}`, displayName: `Apex Shop ${stamp}` } },
+      },
+    });
+    const warehouse = await prisma.warehouse.create({
+      data: {
+        sellerId: seller.id,
+        name: `Apex Hub ${stamp}`,
+        address: { country: 'US', street: '123 Test St', city: 'Testville', postalCode: '90001' },
+      },
+    });
+    const category = await prisma.category.create({
+      data: {
+        nameI18n: { en: `Cat-Inv-${stamp}` },
+        slug: `cat-inv-${stamp}`,
+      },
+    });
+    await prisma.$executeRawUnsafe(
+      `UPDATE catalog.category SET path = $1::ltree WHERE id = $2::uuid`,
+      category.id.replace(/-/g, ''),
+      category.id,
+    );
+    const product = await prisma.product.create({
+      data: {
+        titleI18n: { en: `Inv-Product-${stamp}` },
+        slug: `inv-prod-${stamp}`,
+        categoryId: category.id,
+        status: 'active',
+      },
+    });
+    const variant = await prisma.variant.create({
+      data: {
+        productId: product.id,
+        skuCode: `INV-SKU-${stamp}`,
+        status: 'active',
+        comboSignature: 'inv-combo',
+      },
+    });
+    const offer = await prisma.offer.create({
+      data: {
+        sellerId: seller.id,
+        variantId: variant.id,
+        priceMinor: 5000n,
+        currency: 'USD',
+        status: 'active',
+      },
+    });
+    const stock = await prisma.stock.create({
+      data: {
+        offerId: offer.id,
+        warehouseId: warehouse.id,
+        onHand: 10,
+      },
+    });
+
+    try {
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'inventory.warehouse_created',
+        targetType: 'warehouse',
+        targetId: `warehouse:${warehouse.id}`,
+      });
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'inventory.offer_created',
+        targetType: 'offer',
+        targetId: offer.id,
+      });
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'inventory.stock_updated',
+        targetType: 'stock',
+        targetId: stock.id,
+      });
+
+      const res = await controller.list(req, superAdmin, undefined, '10');
+      expect(res.meta.names?.[warehouse.id]).toBe(`Apex Hub ${stamp}`);
+      expect(res.meta.names?.[`warehouse:${warehouse.id}`]).toBe(`Apex Hub ${stamp}`);
+      expect(res.meta.names?.[offer.id]).toContain(`Inv-Product-${stamp} (INV-SKU-${stamp})`);
+      expect(res.meta.names?.[stock.id]).toContain(
+        `Inv-Product-${stamp} (INV-SKU-${stamp}) @ Apex Hub ${stamp}`,
+      );
+    } finally {
+      await prisma.stock.delete({ where: { id: stock.id } });
+      await prisma.offer.delete({ where: { id: offer.id } });
+      await prisma.variant.delete({ where: { id: variant.id } });
+      await prisma.product.delete({ where: { id: product.id } });
+      await prisma.category.delete({ where: { id: category.id } });
+      await prisma.warehouse.delete({ where: { id: warehouse.id } });
+      await prisma.shop.delete({ where: { sellerId: seller.id } });
+      await prisma.seller.delete({ where: { id: seller.id } });
+      await prisma.account.delete({ where: { id: sellerAccount.id } });
+    }
+  });
+
   it('paginates with a cursor — the second page never repeats the first', async () => {
     for (let i = 0; i < 3; i++) {
       await audit.record({ actorAccountId: actorId, action: `itest.audit_page_${i}` });

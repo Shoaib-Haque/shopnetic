@@ -197,12 +197,7 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
           stocks: nextStocks,
           totalOnHand,
           totalAvailable,
-          status:
-            totalOnHand === 0 && !nextStocks.some((s) => s.backorder)
-              ? 'out_of_stock'
-              : o.status === 'out_of_stock'
-                ? 'active'
-                : o.status,
+          status: updatedStock.offerStatus ?? o.status,
         };
       }),
     );

@@ -106,12 +106,21 @@ export class SellerCatalogController {
   async listCategories(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-  ): Promise<Envelope<Array<{ id: string; name: Record<string, string>; slug: string }>>> {
+  ): Promise<
+    Envelope<
+      Array<{
+        id: string;
+        name: Record<string, string>;
+        slug: string;
+        parentId: string | null;
+      }>
+    >
+  > {
     await this.getApprovedSeller(actor);
     const categories = await this.prisma.category.findMany({
       where: { deletedAt: null },
       orderBy: { slug: 'asc' },
-      select: { id: true, nameI18n: true, slug: true },
+      select: { id: true, nameI18n: true, slug: true, parentId: true },
     });
     return ok(
       req,
@@ -119,6 +128,7 @@ export class SellerCatalogController {
         id: c.id,
         name: c.nameI18n as Record<string, string>,
         slug: c.slug,
+        parentId: c.parentId,
       })),
     );
   }
@@ -170,7 +180,8 @@ export class SellerCatalogController {
       }),
     );
 
-    return ok(req, items);
+    const itemsWithVariants = items.filter((p) => p.variants.length > 0);
+    return ok(req, itemsWithVariants);
   }
 
   // ── Offers ─────────────────────────────────────────────────────────────────

@@ -151,6 +151,7 @@ export interface CatalogCategoryOption {
   id: string;
   name: Record<string, string>;
   slug: string;
+  parentId?: string | null;
 }
 
 export async function fetchCatalogCategories(): Promise<CatalogCategoryOption[]> {

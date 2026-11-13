@@ -30,14 +30,23 @@ export const offerStatusSchema = z.enum([
 ]);
 export type OfferStatus = z.infer<typeof offerStatusSchema>;
 
-export const warehouseAddressSchema = z.object({
-  line1: z.string().trim().min(1).max(WAREHOUSE_LINE1_MAX),
-  line2: z.string().trim().max(WAREHOUSE_LINE2_MAX).optional(),
-  city: z.string().trim().min(1).max(WAREHOUSE_CITY_MAX),
-  state: z.string().trim().max(WAREHOUSE_STATE_MAX).optional(),
-  postalCode: z.string().trim().min(1).max(WAREHOUSE_POSTAL_MAX),
-  country: z.string().trim().length(2).toUpperCase(),
-});
+export const warehouseAddressSchema = z.preprocess(
+  (raw) => {
+    if (raw && typeof raw === 'object' && !('line1' in raw) && 'street' in raw) {
+      const { street, ...rest } = raw as Record<string, unknown>;
+      return { line1: street, ...rest };
+    }
+    return raw;
+  },
+  z.object({
+    line1: z.string().trim().min(1).max(WAREHOUSE_LINE1_MAX),
+    line2: z.string().trim().max(WAREHOUSE_LINE2_MAX).optional(),
+    city: z.string().trim().min(1).max(WAREHOUSE_CITY_MAX),
+    state: z.string().trim().max(WAREHOUSE_STATE_MAX).optional(),
+    postalCode: z.string().trim().min(1).max(WAREHOUSE_POSTAL_MAX),
+    country: z.string().trim().length(2).toUpperCase(),
+  }),
+);
 export type WarehouseAddress = z.infer<typeof warehouseAddressSchema>;
 
 export const warehouseSchema = z.object({
@@ -81,6 +90,7 @@ export const stockLevelSchema = z.object({
   backorder: z.boolean(),
   restockEta: z.string().datetime().nullable(),
   shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
+  offerStatus: offerStatusSchema.optional(),
   updatedAt: z.string().datetime().optional(),
 });
 export type StockLevel = z.infer<typeof stockLevelSchema>;
@@ -192,6 +202,7 @@ export const createOfferRequestSchema = z.object({
   maxQty: z.number().int().min(1).max(OFFER_QTY_MAX).optional(),
   initialStock: z.number().int().min(0).max(STOCK_UNITS_MAX).default(0),
   warehouseId: z.string().uuid().optional(),
+  status: offerStatusSchema.optional(),
 });
 export type CreateOfferRequest = z.input<typeof createOfferRequestSchema>;
 

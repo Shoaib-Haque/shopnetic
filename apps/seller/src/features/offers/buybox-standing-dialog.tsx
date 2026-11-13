@@ -15,7 +15,7 @@ import {
   Spinner,
   StatusBadge,
 } from '@shopnetic/ui';
-import { Award, AlertCircle, Clock, DollarSign, PackageX, Star, CheckCircle2 } from 'lucide-react';
+import { Award, AlertCircle, Clock, DollarSign, PackageX, CheckCircle2 } from 'lucide-react';
 import { fetchOfferBuyboxStanding } from './api';
 
 export interface BuyboxStandingDialogProps {
@@ -126,12 +126,6 @@ export function BuyboxStandingDialog({ open, onOpenChange, offer }: BuyboxStandi
                           <span>{t('factorStockTitle')}</span>
                         </>
                       )}
-                      {standing.blockedBy === 'rating' && (
-                        <>
-                          <Star className="h-4 w-4 text-amber-600" />
-                          <span>{t('factorRatingTitle')}</span>
-                        </>
-                      )}
                       {!standing.blockedBy && <span>{t('factorGeneralTitle')}</span>}
                     </div>
 
@@ -139,7 +133,6 @@ export function BuyboxStandingDialog({ open, onOpenChange, offer }: BuyboxStandi
                       {standing.blockedBy === 'price' && t('factorPriceDesc')}
                       {standing.blockedBy === 'handlingTime' && t('factorHandlingDesc')}
                       {standing.blockedBy === 'stock' && t('factorStockDesc')}
-                      {standing.blockedBy === 'rating' && t('factorRatingDesc')}
                       {!standing.blockedBy && t('factorGeneralDesc')}
                     </p>
                   </div>

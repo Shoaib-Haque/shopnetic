@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import type { CatalogSearchResultItem, CatalogSearchResultVariant } from '@shopnetic/contracts';
 import {
@@ -35,41 +35,39 @@ export function CatalogSearchDialog({
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<CatalogSearchResultItem[]>([]);
+  const searchSeqRef = useRef(0);
 
   useEffect(() => {
     if (!open) {
       setQuery('');
       setResults([]);
+      setLoading(false);
       return;
     }
 
-    // Initial search for recently active products
-    setLoading(true);
-    fetchCatalogSearch('')
-      .then((res) => {
-        setResults(res);
-      })
-      .catch(() => {})
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [open]);
-
-  // Debounced search
-  useEffect(() => {
-    if (!open) return;
     const trimmed = query.trim();
+    const seq = ++searchSeqRef.current;
+    const delay = trimmed === '' ? 0 : 300;
+
     const handle = setTimeout(() => {
       setLoading(true);
       fetchCatalogSearch(trimmed)
         .then((res) => {
-          setResults(res);
+          if (seq === searchSeqRef.current) {
+            setResults(res);
+          }
         })
-        .catch(() => {})
+        .catch(() => {
+          if (seq === searchSeqRef.current) {
+            setResults([]);
+          }
+        })
         .finally(() => {
-          setLoading(false);
+          if (seq === searchSeqRef.current) {
+            setLoading(false);
+          }
         });
-    }, 300);
+    }, delay);
 
     return () => clearTimeout(handle);
   }, [query, open]);

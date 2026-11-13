@@ -270,14 +270,26 @@ export class BuyboxService {
     const myPrice = getEffectivePrice(offer);
     const winningPrice = getEffectivePrice(winningOffer);
 
+    const winningStocks = await this.prisma.stock.findMany({
+      where: { offerId: winningOffer.id },
+    });
+    const winningAvailable = winningStocks.reduce(
+      (sum, s) => sum + Math.max(0, s.onHand - s.reserved),
+      0,
+    );
+
     if (myPrice > winningPrice) {
       return { isWinning: false, blockedBy: 'price' };
+    }
+
+    if (totalAvailable < winningAvailable) {
+      return { isWinning: false, blockedBy: 'stock' };
     }
 
     if (offer.handlingDays > winningOffer.handlingDays) {
       return { isWinning: false, blockedBy: 'handlingTime' };
     }
 
-    return { isWinning: false, blockedBy: 'price' };
+    return { isWinning: false, blockedBy: 'stock' };
   }
 }

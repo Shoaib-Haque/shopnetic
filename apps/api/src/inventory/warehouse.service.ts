@@ -96,7 +96,7 @@ export class WarehouseService {
     });
 
     await this.record(actor, 'warehouse.create', created.id, meta, {
-      after: created,
+      after: serializeWarehouse(created),
     });
 
     return serializeWarehouse(created);
@@ -152,8 +152,8 @@ export class WarehouseService {
     });
 
     await this.record(actor, 'warehouse.update', updated.id, meta, {
-      before: existing,
-      after: updated,
+      before: serializeWarehouse(existing),
+      after: serializeWarehouse(updated),
     });
 
     return serializeWarehouse(updated);
@@ -202,8 +202,8 @@ export class WarehouseService {
     });
 
     await this.record(actor, 'warehouse.delete', updated.id, meta, {
-      before: existing,
-      after: updated,
+      before: serializeWarehouse(existing),
+      after: serializeWarehouse(updated),
     });
   }
 }

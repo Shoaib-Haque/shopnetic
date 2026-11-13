@@ -495,6 +495,9 @@ export class OfferService {
     const compareAtMinor = data.compareAtMinor ? BigInt(data.compareAtMinor) : null;
 
     const created = await this.prisma.$transaction(async (tx) => {
+      const initialStatus =
+        data.status ?? (data.initialStock > 0 && data.warehouseId ? 'active' : 'out_of_stock');
+
       const offer = await tx.offer.create({
         data: {
           sellerId,
@@ -508,7 +511,7 @@ export class OfferService {
           condition: data.condition,
           conditionNotes: data.conditionNotes ?? null,
           handlingDays: data.handlingDays,
-          status: 'active',
+          status: initialStatus,
           minQty: data.minQty,
           maxQty: data.maxQty ?? null,
         },

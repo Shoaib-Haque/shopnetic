@@ -119,6 +119,25 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
     return t(err.message as Parameters<typeof t>[0]);
   };
 
+  const categoryMap = new Map(categories.map((c) => [c.id, c]));
+  const formatBreadcrumb = (c: CatalogCategoryOption): string => {
+    const parts: string[] = [];
+    let current: CatalogCategoryOption | undefined = c;
+    while (current) {
+      parts.unshift(current.name['en'] || current.slug);
+      if (!current.parentId) break;
+      current = categoryMap.get(current.parentId);
+    }
+    return parts.join(' > ');
+  };
+
+  const formattedCategories = categories
+    .map((cat) => ({
+      ...cat,
+      label: formatBreadcrumb(cat),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
   const onSubmit = async (data: ProposeFormValues) => {
     try {
       const pMinor = data.price?.trim() ? decimalToMinor(data.price, data.currency) : null;
@@ -187,9 +206,9 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
                       <SelectValue placeholder={t('propose.categoryPlaceholder')} />
                     </SelectTrigger>
                     <SelectContent>
-                      {categories.map((cat) => (
+                      {formattedCategories.map((cat) => (
                         <SelectItem key={cat.id} value={cat.id}>
-                          {cat.name.en || cat.slug}
+                          {cat.label}
                         </SelectItem>
                       ))}
                     </SelectContent>

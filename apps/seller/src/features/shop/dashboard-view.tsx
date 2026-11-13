@@ -18,9 +18,10 @@ import {
 interface DashboardViewProps {
   seller: SellerWithShop;
   locale: string;
+  activeListingsCount?: number;
 }
 
-export function DashboardView({ seller, locale }: DashboardViewProps) {
+export function DashboardView({ seller, locale, activeListingsCount }: DashboardViewProps) {
   const t = useTranslations('shop');
   const shop = seller.shop;
 
@@ -97,7 +98,7 @@ export function DashboardView({ seller, locale }: DashboardViewProps) {
             <span>{t('metricListings')}</span>
             <Package className="h-4 w-4 text-primary" />
           </div>
-          <div className="text-2xl font-bold text-foreground">0</div>
+          <div className="text-2xl font-bold text-foreground">{activeListingsCount ?? 0}</div>
           <p className="text-xs text-muted-foreground">{t('metricListingsHint')}</p>
         </div>
 

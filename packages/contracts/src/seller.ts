@@ -157,7 +157,10 @@ export const catalogSearchResultItemSchema = z.object({
 });
 export type CatalogSearchResultItem = z.infer<typeof catalogSearchResultItemSchema>;
 
-export const sellerCreateOfferRequestSchema = createOfferRequestSchema.omit({ sellerId: true });
+export const sellerCreateOfferRequestSchema = createOfferRequestSchema.omit({
+  sellerId: true,
+  status: true,
+});
 export type SellerCreateOfferRequest = z.input<typeof sellerCreateOfferRequestSchema>;
 
 export const sellerCreateWarehouseRequestSchema = createWarehouseRequestSchema.omit({

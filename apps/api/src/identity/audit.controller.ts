@@ -195,6 +195,9 @@ export class AuditController {
       drafts,
       variants,
       mediaAssets,
+      warehouses,
+      offers,
+      stocks,
     ] = await Promise.all([
       this.prisma.account.findMany({
         where: { id: { in: ids } },
@@ -243,6 +246,26 @@ export class AuditController {
         where: { id: { in: ids } },
         select: { id: true, fileKey: true, kind: true, altI18n: true },
       }),
+      this.prisma.warehouse.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.offer.findMany({
+        where: { id: { in: ids } },
+        select: {
+          id: true,
+          variantId: true,
+          sellerId: true,
+        },
+      }),
+      this.prisma.stock.findMany({
+        where: { id: { in: ids } },
+        select: {
+          id: true,
+          offerId: true,
+          warehouse: { select: { name: true } },
+        },
+      }),
     ]);
 
     const names: Record<string, string> = {};
@@ -287,13 +310,86 @@ export class AuditController {
         ? `Media: ${altText}`
         : `Media: ${m.fileKey.split('/').pop() ?? m.fileKey} (${m.kind})`;
     }
+
+    const missingOfferIds = stocks
+      .map((s) => s.offerId)
+      .filter((id) => !offers.some((o) => o.id === id));
+    if (missingOfferIds.length > 0) {
+      const extraOffers = await this.prisma.offer.findMany({
+        where: { id: { in: missingOfferIds } },
+        select: { id: true, variantId: true, sellerId: true },
+      });
+      offers.push(...extraOffers);
+    }
+
+    const missingVariantIds = Array.from(
+      new Set(
+        offers
+          .map((o) => o.variantId)
+          .filter((vid) => !names[vid] && !variants.some((v) => v.id === vid)),
+      ),
+    );
+    if (missingVariantIds.length > 0) {
+      const extraVariants = await this.prisma.variant.findMany({
+        where: { id: { in: missingVariantIds } },
+        select: {
+          id: true,
+          skuCode: true,
+          product: { select: { titleI18n: true, slug: true } },
+        },
+      });
+      for (const v of extraVariants) {
+        const i18n = v.product?.titleI18n as Record<string, string> | null;
+        const title =
+          i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? v.product?.slug;
+        names[v.id] = title ? (v.skuCode ? `${title} (${v.skuCode})` : title) : (v.skuCode ?? v.id);
+      }
+    }
+
+    const missingSellerIds = Array.from(
+      new Set(
+        offers
+          .map((o) => o.sellerId)
+          .filter((sid) => !names[sid] && !sellers.some((s) => s.id === sid)),
+      ),
+    );
+    if (missingSellerIds.length > 0) {
+      const extraSellers = await this.prisma.seller.findMany({
+        where: { id: { in: missingSellerIds } },
+        select: { id: true, legalName: true, shop: { select: { displayName: true } } },
+      });
+      for (const s of extraSellers) {
+        names[s.id] = s.shop?.displayName ?? s.legalName;
+      }
+    }
+
+    for (const w of warehouses) {
+      names[w.id] = w.name;
+    }
+    const offerMap = new Map(offers.map((o) => [o.id, o]));
+    for (const o of offers) {
+      const variantName = names[o.variantId];
+      const sellerName = names[o.sellerId];
+      const prodPart = variantName ?? o.variantId;
+      names[o.id] = sellerName ? `Offer: ${prodPart} [${sellerName}]` : `Offer: ${prodPart}`;
+    }
+    for (const st of stocks) {
+      const whName = st.warehouse?.name ?? 'Warehouse';
+      const off = offerMap.get(st.offerId);
+      const variantName = off ? names[off.variantId] : undefined;
+      names[st.id] = variantName ? `Stock: ${variantName} @ ${whName}` : `Stock @ ${whName}`;
+    }
     for (const row of rows) {
       if (row.target_id && row.target_id.includes(':')) {
         const [part1, part2] = row.target_id.split(':');
-        if (part1 && part2 && (names[part1] || names[part2])) {
-          const name1 = names[part1] ?? part1;
-          const name2 = names[part2] ?? part2;
-          names[row.target_id] = `${name1} → ${name2}`;
+        if (part1 && part2) {
+          if (UUID_REGEX.test(part1) && (names[part1] || names[part2])) {
+            const name1 = names[part1] ?? part1;
+            const name2 = names[part2] ?? part2;
+            names[row.target_id] = `${name1} → ${name2}`;
+          } else if (names[part2]) {
+            names[row.target_id] = names[part2];
+          }
         }
       }
     }

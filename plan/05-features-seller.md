@@ -105,15 +105,16 @@ stateDiagram-v2
 
 | Feature | Notes / Edge Cases |
 |---------|--------------------|
-| **Find/attach to existing product** | Search catalog; if product exists, create an **offer** (price, condition, stock, handling time). Prevents duplicate catalog entries. |
-| **Propose new product** | If not in catalog: submit product data + images → Catalog moderation queue. Approved → becomes base product; seller's offer attaches. |
-| **Variants** | Define/choose variant axes (size, color…). Stock + price per SKU. |
+| **Find/attach to existing product** | Search catalog; if product exists, create an **offer** (price, condition, stock, handling time). Prevents duplicate catalog entries. Enforces single-sequence protection (`searchSeqRef`) against race conditions, and filters out products with 0 active variants to avoid dead-end cards. |
+| **Propose new product** | If not in catalog: submit product data + images → Catalog moderation queue. Approved → becomes base product; seller's offer attaches. Requires `PRODUCT_PROPOSE` (`product:propose`) permission (backfilled via migration `20261113110000_backfill_product_propose_permission`). Propose modal renders full hierarchical category breadcrumbs (`Parent > Child > Grandchild`). |
+| **Variants** | Choose variant axes (size, color…). Stock + price per SKU. Proposals automatically create initial default active variant with custom or generated SKU. |
 | **Media** | Images (min/max dimensions, no watermarks), alt text, ordering; optional video. |
-| **Pricing** | Base price, sale price + schedule, MSRP/compare-at, min-order-qty, max-per-order. |
-| **Inventory** | Per SKU per warehouse. Safety stock, backorder toggle, restock date. Low-stock alerts. |
+| **Pricing** | Base price, sale price + optional schedule (`saleStartsAt` / `saleEndsAt`), MSRP/compare-at, min-order-qty, max-per-order. Open-ended sales (`salePriceMinor` with `null` dates) are explicitly supported; when dates are provided, `saleEndsAt > saleStartsAt` is strictly enforced. |
+| **Inventory & Warehouses** | Per SKU per warehouse. Safety stock, backorder toggle, restock date. Warehouses maintain canonical list ordering (`isDefault: desc`, `createdAt: asc`) across server responses and optimistic UI updates. Deleting a warehouse is blocked if allocated stock rows exist. |
 | **Bulk ops** | CSV/XLSX import & export, template download, dry-run with row-level errors, async job with progress + report. |
-| **Offer status** | `active / paused / out_of_stock / under_review / suppressed`. |
-| **Buy-box / ranking hints** | Explain why an offer isn't winning (price, rating, handling time, cancellation rate). |
+| **Offer status & Zero-Stock Guard** | `active / paused / out_of_stock / under_review / suppressed`. Offers created with `initialStock = 0` (or without an attached warehouse) safely initialize as `out_of_stock` instead of `active`. Stock updates return authoritative `offerStatus` in `StockLevel` response to eliminate client/server drift. |
+| **Buy-box / ranking hints** | Explain why an offer isn't winning via `getOfferBuyboxStanding`: evaluated strictly against real factors (`price` -> `stock` -> `handlingTime` -> fallback to `stock`), never leaking competitor identities or fake metrics. |
+| **Audit Log Entity Resolution** | Mutations on `warehouse`, `offer`, and `stock` record append-only audit entries with full target resolution (`warehouse: <name>`, `offer: <Product Title> — <Variant SKU>`, `stock: <Product Title> — <Variant SKU> @ <Warehouse Name>`), including composite target IDs. |
 
 ---
 

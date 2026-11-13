@@ -381,6 +381,16 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
       await controller.removeOffer(mockReq, approvedSellerActor, prev.id);
     }
 
+    // 0. Verify zero-stock offer starts as out_of_stock (finding 1.3)
+    const zeroStockOffer = await controller.createOffer(mockReq, approvedSellerActor, {
+      variantId,
+      priceMinor: '75000',
+      currency: 'USD',
+      initialStock: 0,
+    });
+    expect(zeroStockOffer.data.status).toBe('out_of_stock');
+    await controller.removeOffer(mockReq, approvedSellerActor, zeroStockOffer.data.id);
+
     // 1. Create offer with 5 onHand
     const offer = await controller.createOffer(mockReq, approvedSellerActor, {
       variantId,
@@ -404,8 +414,8 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
       status: 409,
     });
 
-    // 3. Drop stock to 0 -> auto-flips to out_of_stock
-    await controller.patchOfferStockParam(
+    // 3. Drop stock to 0 -> auto-flips to out_of_stock (and returns authoritative offerStatus)
+    const zeroStockRes = await controller.patchOfferStockParam(
       mockReq,
       approvedSellerActor,
       offer.data.id,
@@ -414,6 +424,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
         onHand: 0,
       },
     );
+    expect(zeroStockRes.data.offerStatus).toBe('out_of_stock');
     const refreshedAfterZero = await controller.getOffer(
       mockReq,
       approvedSellerActor,
@@ -422,7 +433,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     expect(refreshedAfterZero.data.status).toBe('out_of_stock');
 
     // 4. Restock -> auto-flips back to active
-    await controller.patchOfferStockParam(
+    const restockRes = await controller.patchOfferStockParam(
       mockReq,
       approvedSellerActor,
       offer.data.id,
@@ -431,6 +442,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
         onHand: 15,
       },
     );
+    expect(restockRes.data.offerStatus).toBe('active');
     const refreshedAfterRestock = await controller.getOffer(
       mockReq,
       approvedSellerActor,
@@ -445,7 +457,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     const pausedOffer = await controller.getOffer(mockReq, approvedSellerActor, offer.data.id);
     expect(pausedOffer.data.status).toBe('paused');
 
-    await controller.patchOfferStockParam(
+    const pausedPatchRes = await controller.patchOfferStockParam(
       mockReq,
       approvedSellerActor,
       offer.data.id,
@@ -454,6 +466,7 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
         delta: 5,
       },
     );
+    expect(pausedPatchRes.data.offerStatus).toBe('paused');
     const stillPausedOffer = await controller.getOffer(mockReq, approvedSellerActor, offer.data.id);
     expect(stillPausedOffer.data.status).toBe('paused');
   });
@@ -527,12 +540,14 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
   });
 
   it('seller can propose a brand-new product in pending status and list own proposals', async () => {
-    // Look up or create a category
+    // Look up or create a category and brand
     const cat = await prisma.category.findFirst({ where: { deletedAt: null } });
     expect(cat).toBeTruthy();
+    const brand = await prisma.brand.findFirst({ where: { deletedAt: null } });
 
     const proposed = await controller.proposeProduct(mockReq, approvedSellerActor, {
       categoryId: cat!.id,
+      brandId: brand?.id,
       title: { en: s('Super Ergonomic Keyboard') },
       description: {
         en: {

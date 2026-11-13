@@ -975,6 +975,7 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
           variantId: variant.id,
           priceMinor: '2500', // $25.00
           currency: 'USD',
+          status: 'active',
         },
         staffActor,
         {},
@@ -985,6 +986,7 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
           variantId: variant.id,
           priceMinor: '1500', // $15.00
           currency: 'USD',
+          status: 'active',
         },
         staffActor,
         {},
@@ -996,6 +998,7 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
           priceMinor: '2000', // $20.00
           currency: 'USD',
           condition: 'used_like_new',
+          status: 'active',
         },
         staffActor,
         {},

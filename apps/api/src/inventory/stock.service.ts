@@ -4,6 +4,7 @@ import {
   isDateInPastUtc,
   isValidDateYearRange,
   updateStockRequestSchema,
+  type OfferStatus,
   type ProductShadowDraftDto,
   type StockLevel,
   type UpdateStockRequest,
@@ -221,6 +222,7 @@ export class StockService {
         select: { id: true, status: true, variantId: true, sellerId: true },
       });
 
+      let finalOfferStatus: OfferStatus = currentOffer.status as OfferStatus;
       if (currentOffer.status === 'active' || currentOffer.status === 'out_of_stock') {
         const siblingStocks = await tx.stock.findMany({
           where: { offerId },
@@ -230,6 +232,7 @@ export class StockService {
         const hasAvailableStock = hasBackorder || totalOnHand > 0;
 
         if (!hasAvailableStock && currentOffer.status === 'active') {
+          finalOfferStatus = 'out_of_stock';
           await tx.offer.update({
             where: { id: offerId },
             data: { status: 'out_of_stock' },
@@ -241,6 +244,7 @@ export class StockService {
             status: 'out_of_stock',
           });
         } else if (hasAvailableStock && currentOffer.status === 'out_of_stock') {
+          finalOfferStatus = 'active';
           await tx.offer.update({
             where: { id: offerId },
             data: { status: 'active' },
@@ -263,12 +267,35 @@ export class StockService {
         onHand: stock.onHand,
       });
 
-      return { stock, existingStock: txStock };
+      return { stock, existingStock: txStock, finalOfferStatus };
     });
 
+    const beforeSerialized = updated.existingStock
+      ? {
+          id: updated.existingStock.id,
+          warehouseId: updated.existingStock.warehouseId,
+          onHand: updated.existingStock.onHand,
+          reserved: updated.existingStock.reserved,
+          safetyStock: updated.existingStock.safetyStock,
+          backorder: updated.existingStock.backorder,
+          restockEta: updated.existingStock.restockEta
+            ? updated.existingStock.restockEta.toISOString()
+            : null,
+        }
+      : null;
+    const afterSerialized = {
+      id: updated.stock.id,
+      warehouseId: updated.stock.warehouseId,
+      onHand: updated.stock.onHand,
+      reserved: updated.stock.reserved,
+      safetyStock: updated.stock.safetyStock,
+      backorder: updated.stock.backorder,
+      restockEta: updated.stock.restockEta ? updated.stock.restockEta.toISOString() : null,
+    };
+
     await this.record(actor, 'stock.update', updated.stock.id, meta, {
-      before: updated.existingStock,
-      after: updated.stock,
+      before: beforeSerialized,
+      after: afterSerialized,
     });
 
     const available = Math.max(0, updated.stock.onHand - updated.stock.reserved);
@@ -284,6 +311,7 @@ export class StockService {
       backorder: updated.stock.backorder,
       restockEta: updated.stock.restockEta ? updated.stock.restockEta.toISOString() : null,
       shadowDraft,
+      offerStatus: updated.finalOfferStatus,
       updatedAt: updated.stock.updatedAt.toISOString(),
     };
   }
