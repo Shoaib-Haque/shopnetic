@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
+import type { CatalogHealthSummary } from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
@@ -29,26 +30,46 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   }
 
   let activeListingsCount = 0;
+  let catalogHealth: CatalogHealthSummary | null = null;
   const jar = await cookies();
   const token = jar.get(ACCESS_COOKIE)?.value ?? '';
   if (token) {
-    const res = await callSellerApi('/offers?status=active', {
-      method: 'GET',
-      accessToken: token,
-    });
-    if (res.status === 200 && res.body && typeof res.body === 'object') {
-      const body = res.body as { data?: unknown[]; meta?: { total?: number } };
+    const [offersRes, healthRes] = await Promise.all([
+      callSellerApi('/offers?status=active', {
+        method: 'GET',
+        accessToken: token,
+      }),
+      callSellerApi('/analytics/catalog-health', {
+        method: 'GET',
+        accessToken: token,
+      }),
+    ]);
+
+    if (offersRes.status === 200 && offersRes.body && typeof offersRes.body === 'object') {
+      const body = offersRes.body as { data?: unknown[]; meta?: { total?: number } };
       if (typeof body.meta?.total === 'number') {
         activeListingsCount = body.meta.total;
       } else if (Array.isArray(body.data)) {
         activeListingsCount = body.data.length;
       }
     }
+
+    if (healthRes.status === 200 && healthRes.body && typeof healthRes.body === 'object') {
+      const body = healthRes.body as { data?: CatalogHealthSummary };
+      if (body.data) {
+        catalogHealth = body.data;
+      }
+    }
   }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <DashboardView seller={seller} locale={locale} activeListingsCount={activeListingsCount} />
+      <DashboardView
+        seller={seller}
+        locale={locale}
+        activeListingsCount={activeListingsCount}
+        catalogHealth={catalogHealth}
+      />
     </div>
   );
 }

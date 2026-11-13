@@ -10,6 +10,7 @@ import { SellerInspectModal } from './seller-inspect-modal';
 vi.mock('./api', () => ({
   getSeller: vi.fn(),
   updateSellerStatus: vi.fn(),
+  getSellerCatalogHealth: vi.fn().mockResolvedValue(null),
 }));
 
 const mockedGetSeller = vi.mocked(getSeller);

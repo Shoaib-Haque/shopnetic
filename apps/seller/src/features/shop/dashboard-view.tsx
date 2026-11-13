@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import type { SellerWithShop } from '@shopnetic/contracts';
+import type { CatalogHealthSummary, SellerWithShop } from '@shopnetic/contracts';
 import { StatusBadge, buttonVariants } from '@shopnetic/ui';
 import {
   Store,
@@ -13,15 +13,25 @@ import {
   Palmtree,
   ExternalLink,
   Building2,
+  Trophy,
+  CheckCircle2,
+  Boxes,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface DashboardViewProps {
   seller: SellerWithShop;
   locale: string;
   activeListingsCount?: number;
+  catalogHealth?: CatalogHealthSummary | null;
 }
 
-export function DashboardView({ seller, locale, activeListingsCount }: DashboardViewProps) {
+export function DashboardView({
+  seller,
+  locale,
+  activeListingsCount,
+  catalogHealth,
+}: DashboardViewProps) {
   const t = useTranslations('shop');
   const shop = seller.shop;
 
@@ -122,6 +132,101 @@ export function DashboardView({ seller, locale, activeListingsCount }: Dashboard
           <p className="text-xs text-muted-foreground">{t('metricStandingHint')}</p>
         </div>
       </div>
+
+      {/* Catalog Health & Buy Box Standing (Phase 2b) */}
+      {catalogHealth && (
+        <div className="space-y-4" data-testid="catalog-health-section">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">{t('healthTitle')}</h2>
+            <p className="text-xs text-muted-foreground">{t('healthSubtitle')}</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Buy Box Standing */}
+            <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+              <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+                <span>{t('buyboxWinRate')}</span>
+                <Trophy className="h-4 w-4 text-amber-500" />
+              </div>
+              <div className="text-2xl font-bold text-foreground">
+                {catalogHealth.buybox.winRatePct}%
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t('buyboxHint', {
+                  winning: catalogHealth.buybox.winningCount,
+                  eligible: catalogHealth.buybox.totalEligible,
+                })}
+              </p>
+            </div>
+
+            {/* Listing Completeness */}
+            <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+              <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+                <span>{t('listingCompleteness')}</span>
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              </div>
+              <div className="text-2xl font-bold text-foreground">
+                {catalogHealth.listingCompleteness.completenessScorePct}%
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t('completenessHint', {
+                  score: catalogHealth.listingCompleteness.completenessScorePct,
+                  missingMedia: catalogHealth.listingCompleteness.missingMediaCount,
+                })}
+              </p>
+            </div>
+
+            {/* Stock Health */}
+            <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+              <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+                <span>{t('stockHealth')}</span>
+                <Boxes className="h-4 w-4 text-primary" />
+              </div>
+              <div className="text-2xl font-bold text-foreground">
+                {catalogHealth.stock.totalAvailable}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t('stockHint', {
+                  available: catalogHealth.stock.totalAvailable,
+                  lowStock: catalogHealth.stock.lowStockCount,
+                })}
+              </p>
+            </div>
+
+            {/* KYC & Identity Status */}
+            <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">
+              <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+                <span>{t('kycTitle')}</span>
+                <ShieldCheck className="h-4 w-4 text-primary" />
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <StatusBadge
+                  tone={
+                    catalogHealth.accountSignals.kycStatus === 'verified'
+                      ? 'success'
+                      : catalogHealth.accountSignals.kycStatus === 'pending'
+                        ? 'warning'
+                        : catalogHealth.accountSignals.kycStatus === 'rejected_resubmit_needed'
+                          ? 'danger'
+                          : 'neutral'
+                  }
+                >
+                  {catalogHealth.accountSignals.kycStatus === 'verified'
+                    ? t('kycVerified')
+                    : catalogHealth.accountSignals.kycStatus === 'pending'
+                      ? t('kycPending')
+                      : catalogHealth.accountSignals.kycStatus === 'rejected_resubmit_needed'
+                        ? t('kycRejected')
+                        : t('kycUnsubmitted')}
+                </StatusBadge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Account Age: {catalogHealth.accountSignals.accountAgeDays} days
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Quick Launchpad */}
       <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">

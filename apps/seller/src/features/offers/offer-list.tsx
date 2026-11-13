@@ -33,14 +33,17 @@ import {
   Award,
   AlertTriangle,
   Package,
+  Download,
+  UploadCloud,
 } from 'lucide-react';
 import { minorToDecimal } from '@shopnetic/contracts';
-import { fetchMyOffers, removeOffer, updateOffer, SellerApiError } from './api';
+import { fetchMyOffers, removeOffer, updateOffer, exportOffersCsv, SellerApiError } from './api';
 import { CatalogSearchDialog } from './catalog-search-dialog';
 import { OfferFormModal } from './offer-form-modal';
 import { StockAdjustModal } from './stock-adjust-modal';
 import { BuyboxStandingDialog } from './buybox-standing-dialog';
 import { ProposeProductModal } from './propose-product-modal';
+import { BulkImportModal } from './bulk-import-modal';
 
 export interface OfferListProps {
   initialOffers: Offer[];
@@ -74,6 +77,8 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
   const [deletingOffer, setDeletingOffer] = useState<Offer | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [proposeProductOpen, setProposeProductOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   const isFiltered = Boolean(searchQuery.trim() || statusFilter !== 'all');
 
@@ -229,10 +234,53 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
           <p className="text-sm text-muted-foreground mt-1">{t('subtitle')}</p>
         </div>
 
-        <Button onClick={handleOpenCatalogSearch} className="gap-2 shrink-0">
-          <Plus className="h-4 w-4" />
-          <span>{t('actions.addOffer')}</span>
-        </Button>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isExporting}
+            onClick={async () => {
+              setIsExporting(true);
+              try {
+                const csv = await exportOffersCsv({
+                  ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+                });
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.setAttribute('download', `offers-${statusFilter}-${Date.now()}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+              } catch (err) {
+                notify.error(err instanceof Error ? err.message : 'Could not export offers');
+              } finally {
+                setIsExporting(false);
+              }
+            }}
+            className="gap-2"
+          >
+            <Download className="h-4 w-4" />
+            <span>{isExporting ? t('actions.exporting') : t('actions.exportOffers')}</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setBulkImportOpen(true)}
+            className="gap-2"
+          >
+            <UploadCloud className="h-4 w-4" />
+            <span>{t('actions.importOffers')}</span>
+          </Button>
+
+          <Button onClick={handleOpenCatalogSearch} className="gap-2">
+            <Plus className="h-4 w-4" />
+            <span>{t('actions.addOffer')}</span>
+          </Button>
+        </div>
       </div>
 
       {/* Controls: Tabs & Search */}
@@ -549,6 +597,12 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
           </ModalContent>
         </Modal>
       )}
+      {/* Bulk CSV Import Modal */}
+      <BulkImportModal
+        open={bulkImportOpen}
+        onOpenChange={setBulkImportOpen}
+        onImportCompleted={() => reloadOffers()}
+      />
     </div>
   );
 }

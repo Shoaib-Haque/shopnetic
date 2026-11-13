@@ -10,6 +10,7 @@ vi.mock('./api', () => ({
   listSellersPage: vi.fn(),
   getSeller: vi.fn(),
   updateSellerStatus: vi.fn(),
+  getSellerCatalogHealth: vi.fn().mockResolvedValue(null),
 }));
 
 const PATHNAME = '/en/x7f2k9t3m1qp/sellers';

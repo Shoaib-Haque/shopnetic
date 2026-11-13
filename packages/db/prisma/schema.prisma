@@ -893,11 +893,13 @@ model Seller {
   commissionOverrideBps Int?         @map("commission_override_bps")
   reserveBps            Int?         @map("reserve_bps")
   lastReviewNote        String?      @map("last_review_note") @db.Text
+  kycStatus             KycStatus    @default(unsubmitted) @map("kyc_status")
   createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime?    @map("deleted_at") @db.Timestamptz(6)
 
-  shop Shop?
+  shop         Shop?
+  kycDocuments KycDocument[]
 
   @@index([status])
   @@index([deletedAt])
@@ -920,6 +922,49 @@ enum SellerStatus {
   offboarding
   closed
 
+  @@schema("seller")
+}
+
+enum KycDocumentKind {
+  government_id
+  business_registration
+  tax_id
+
+  @@schema("seller")
+}
+
+enum KycDocumentStatus {
+  pending
+  verified
+  rejected_resubmit_needed
+
+  @@schema("seller")
+}
+
+enum KycStatus {
+  unsubmitted
+  pending
+  verified
+  rejected_resubmit_needed
+
+  @@schema("seller")
+}
+
+model KycDocument {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  sellerId     String            @map("seller_id") @db.Uuid
+  seller       Seller            @relation(fields: [sellerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  kind         KycDocumentKind
+  fileKey      String            @map("file_key")
+  status       KycDocumentStatus @default(pending)
+  reviewedBy   String?           @map("reviewed_by") @db.Uuid
+  rejectReason String?           @map("reject_reason") @db.Text
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([sellerId, kind])
+  @@index([status, createdAt])
+  @@map("kyc_document")
   @@schema("seller")
 }
 
@@ -1083,5 +1128,44 @@ model InventoryOutbox {
 
   @@index([publishedAt])
   @@map("outbox")
+  @@schema("inventory")
+}
+
+enum ImportJobType {
+  offers
+  products
+
+  @@schema("inventory")
+}
+
+enum ImportJobStatus {
+  pending
+  processing
+  completed
+  failed
+
+  @@schema("inventory")
+}
+
+model ImportJob {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  type          ImportJobType
+  plane         String          @db.VarChar(20)
+  actorId       String          @map("actor_id") @db.Uuid
+  sellerId      String?         @map("seller_id") @db.Uuid
+  fileKey       String          @map("file_key")
+  status        ImportJobStatus @default(pending)
+  totalRows     Int             @default(0) @map("total_rows")
+  processedRows Int             @default(0) @map("processed_rows")
+  succeededRows Int             @default(0) @map("succeeded_rows")
+  failedRows    Int             @default(0) @map("failed_rows")
+  rowErrors     Json?           @map("row_errors")
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  completedAt   DateTime?       @map("completed_at") @db.Timestamptz(6)
+
+  @@index([sellerId, status])
+  @@index([actorId, status])
+  @@map("import_job")
   @@schema("inventory")
 }

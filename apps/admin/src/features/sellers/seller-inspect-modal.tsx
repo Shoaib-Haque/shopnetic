@@ -6,6 +6,7 @@ import { ExternalLink, RefreshCw } from 'lucide-react';
 import {
   REASON_REQUIRED_SELLER_STATUSES,
   VALID_SELLER_STATUS_TRANSITIONS,
+  type CatalogHealthSummary,
   type SellerStatus,
   type SellerWithShop,
 } from '@shopnetic/contracts';
@@ -25,7 +26,7 @@ import {
   notify,
 } from '@shopnetic/ui';
 import { AdminApiError } from '@/features/admin-api/client';
-import { getSeller, updateSellerStatus } from './api';
+import { getSeller, getSellerCatalogHealth, updateSellerStatus } from './api';
 
 export const SELLER_STATUS_TONE: Record<SellerStatus, StatusTone> = {
   draft: 'neutral',
@@ -67,6 +68,7 @@ export function SellerInspectModal({
   const [reloading, setReloading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [catalogHealth, setCatalogHealth] = useState<CatalogHealthSummary | null>(null);
 
   useEffect(() => {
     setCurrentSeller(seller);
@@ -75,6 +77,16 @@ export function SellerInspectModal({
     setErrorMsg(null);
     setConflict(false);
   }, [seller, open]);
+
+  useEffect(() => {
+    if (open && seller?.id) {
+      getSellerCatalogHealth(seller.id)
+        .then((h) => setCatalogHealth(h))
+        .catch(() => setCatalogHealth(null));
+    } else {
+      setCatalogHealth(null);
+    }
+  }, [seller?.id, open]);
 
   if (!currentSeller) return null;
 
@@ -223,6 +235,60 @@ export function SellerInspectModal({
             </div>
           </div>
 
+          {/* Section 1.5: Catalog Health & Buy Box Standing (Phase 2b) */}
+          {catalogHealth && (
+            <div className="rounded-lg border border-border p-4 space-y-3">
+              <h3 className="text-sm font-semibold text-foreground">Catalog Health & Buy Box</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                <div className="p-2.5 bg-muted/40 rounded-lg border border-border">
+                  <p className="text-[10px] text-muted-foreground uppercase font-medium">
+                    Buy Box Win Rate
+                  </p>
+                  <p className="text-lg font-bold text-foreground mt-0.5">
+                    {catalogHealth.buybox.winRatePct}%
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {catalogHealth.buybox.winningCount} of {catalogHealth.buybox.totalEligible} won
+                  </p>
+                </div>
+                <div className="p-2.5 bg-muted/40 rounded-lg border border-border">
+                  <p className="text-[10px] text-muted-foreground uppercase font-medium">
+                    Completeness
+                  </p>
+                  <p className="text-lg font-bold text-foreground mt-0.5">
+                    {catalogHealth.listingCompleteness.completenessScorePct}%
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {catalogHealth.listingCompleteness.missingMediaCount} missing media
+                  </p>
+                </div>
+                <div className="p-2.5 bg-muted/40 rounded-lg border border-border">
+                  <p className="text-[10px] text-muted-foreground uppercase font-medium">
+                    Available Units
+                  </p>
+                  <p className="text-lg font-bold text-foreground mt-0.5">
+                    {catalogHealth.stock.totalAvailable}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {catalogHealth.stock.lowStockCount} low stock
+                  </p>
+                </div>
+                <div className="p-2.5 bg-muted/40 rounded-lg border border-border">
+                  <p className="text-[10px] text-muted-foreground uppercase font-medium">
+                    Offers Breakdown
+                  </p>
+                  <p className="text-lg font-bold text-foreground mt-0.5">
+                    {catalogHealth.offerCounts.total}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {catalogHealth.offerCounts.active} active /{' '}
+                    {catalogHealth.offerCounts.outOfStock} OOS
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Section 2: Legal & Account Information */}
           <div className="rounded-lg border border-border p-4">
             <div className="flex items-center justify-between">
@@ -255,6 +321,23 @@ export function SellerInspectModal({
                 <span className="text-sm font-mono font-medium text-foreground">
                   {currentSeller.country}
                 </span>
+              </div>
+              <div>
+                <span className="block text-xs text-muted-foreground">KYC Status</span>
+                <StatusBadge
+                  tone={
+                    currentSeller.kycStatus === 'verified'
+                      ? 'success'
+                      : currentSeller.kycStatus === 'pending'
+                        ? 'warning'
+                        : currentSeller.kycStatus === 'rejected_resubmit_needed'
+                          ? 'danger'
+                          : 'neutral'
+                  }
+                  className="mt-0.5"
+                >
+                  {currentSeller.kycStatus || 'unsubmitted'}
+                </StatusBadge>
               </div>
               <div>
                 <span className="block text-xs text-muted-foreground">

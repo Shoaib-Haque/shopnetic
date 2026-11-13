@@ -69,6 +69,9 @@ Kept out to protect the MVP timeline. Each is a deliberate deferral, not a "no".
 | Seller ad platform (sponsored listings) | Revenue feature, not core. | Later |
 | Native mobile apps | Responsive PWA-quality web first. | Later |
 | Marketplace lending / seller financing | Regulatory. | Never say never |
+| Platform-level paid membership (Prime/Walmart+-style: waived shipping threshold, early access, bundled perks) | Distinct from `36`'s per-product Smart Re-Order Subscriptions (consumable auto-reorder) — this is a cross-cutting paid tier, not planned anywhere today. Revenue/retention feature, not core. | Later |
+| Purchasable gift cards (buy-as-a-present, redeem by code) | Distinct from refund-triggered store credit (already covered). Real revenue line for most retailers but needs its own balance/redemption/fraud design. | Later |
+| B2B / wholesale buying tier (business accounts, tax-exempt purchasing, net-30 invoicing, RFQ/bulk-quote flows) | Everything planned today is B2C; a real business-buyer experience is a different flow, not an incremental feature. | Later |
 
 ## 6. Success metrics (define real targets during review)
 

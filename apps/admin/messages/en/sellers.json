@@ -93,5 +93,59 @@
     "emptyFilter": "No sellers match the selected filter.",
     "loadError": "Couldn’t load the seller list.",
     "retry": "Try again"
+  },
+  "kyc": {
+    "title": "KYC Review Queue",
+    "subtitle": "Review seller identification, business registration, and tax compliance documents.",
+    "filter": {
+      "statusLabel": "Status filter",
+      "all": "All statuses",
+      "pending": "Pending review",
+      "verified": "Verified",
+      "rejected_resubmit_needed": "Rejected"
+    },
+    "cols": {
+      "seller": "Seller / Shop",
+      "kind": "Document Kind",
+      "status": "Status",
+      "submittedAt": "Submitted",
+      "actions": "Actions"
+    },
+    "kind": {
+      "government_id": "Government ID / Passport",
+      "business_registration": "Business Registration",
+      "tax_id": "Tax ID (EIN / VAT)"
+    },
+    "status": {
+      "pending": "Pending review",
+      "verified": "Verified",
+      "rejected_resubmit_needed": "Rejected"
+    },
+    "reviewModal": {
+      "title": "Review Document",
+      "subtitle": "Submitted by {sellerName} ({country})",
+      "preview": "Document Preview",
+      "previewLoading": "Loading preview URL…",
+      "previewFailed": "Could not load document preview",
+      "openNewTab": "Open in new tab",
+      "verify": "Approve & Verify",
+      "reject": "Reject & Request Resubmission",
+      "rejectConfirmTitle": "Reject Document",
+      "rejectConfirmSubtitle": "The seller will be notified with this reason to upload a new document.",
+      "reasonLabel": "Rejection reason",
+      "reasonPlaceholder": "Explain why this document was rejected (e.g. blurry image, expired ID, name mismatch)…",
+      "reasonMinLength": "Rejection reason must be at least 3 characters.",
+      "verifying": "Verifying…",
+      "rejecting": "Rejecting…",
+      "close": "Close"
+    },
+    "toast": {
+      "verified": "Document for \"{seller}\" has been verified.",
+      "rejected": "Document for \"{seller}\" was rejected."
+    },
+    "empty": "No KYC documents in the queue.",
+    "emptyFilter": "No documents match the selected filter.",
+    "loadError": "Couldn’t load the KYC queue.",
+    "retry": "Try again"
   }
 }

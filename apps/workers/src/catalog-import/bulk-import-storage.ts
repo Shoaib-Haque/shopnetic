@@ -1,0 +1,108 @@
+import { existsSync } from 'node:fs';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { resolve, sep, dirname } from 'node:path';
+import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { createLogger } from '@shopnetic/observability';
+import type { WorkersEnv } from '../config/env.js';
+
+const log = createLogger({ service: 'bulk-import-storage' });
+
+export interface BulkImportStorageDriver {
+  readBuffer(key: string): Promise<Buffer | null>;
+  saveFile(key: string, data: Buffer, contentType?: string): Promise<boolean>;
+}
+
+export function createBulkImportStorage(env: WorkersEnv): BulkImportStorageDriver {
+  if (env.STORAGE_PROVIDER === 's3') {
+    const s3Client = new S3Client({
+      region: env.STORAGE_REGION,
+      forcePathStyle: env.STORAGE_FORCE_PATH_STYLE,
+      ...(env.STORAGE_ENDPOINT ? { endpoint: env.STORAGE_ENDPOINT } : {}),
+      ...(env.STORAGE_ACCESS_KEY_ID && env.STORAGE_SECRET_ACCESS_KEY
+        ? {
+            credentials: {
+              accessKeyId: env.STORAGE_ACCESS_KEY_ID,
+              secretAccessKey: env.STORAGE_SECRET_ACCESS_KEY,
+            },
+          }
+        : {}),
+    });
+
+    return {
+      async readBuffer(key: string): Promise<Buffer | null> {
+        try {
+          const res = await s3Client.send(
+            new GetObjectCommand({
+              Bucket: env.STORAGE_BUCKET,
+              Key: key,
+            }),
+          );
+          if (!res.Body) return null;
+          const chunks: Buffer[] = [];
+          for await (const chunk of res.Body as AsyncIterable<Uint8Array | Buffer>) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+          return Buffer.concat(chunks);
+        } catch (err) {
+          log.warn({ key, err }, 'failed to read buffer from s3');
+          return null;
+        }
+      },
+      async saveFile(
+        key: string,
+        data: Buffer,
+        contentType = 'application/octet-stream',
+      ): Promise<boolean> {
+        try {
+          await s3Client.send(
+            new PutObjectCommand({
+              Bucket: env.STORAGE_BUCKET,
+              Key: key,
+              Body: data,
+              ContentType: contentType,
+            }),
+          );
+          return true;
+        } catch (err) {
+          log.warn({ key, err }, 'failed to save file to s3');
+          return false;
+        }
+      },
+    };
+  }
+
+  const candidateDirs = [
+    env.STORAGE_LOCAL_DIR,
+    resolve(process.cwd(), 'public/uploads'),
+    resolve(process.cwd(), '../api/public/uploads'),
+    resolve(process.cwd(), 'apps/api/public/uploads'),
+    resolve(process.cwd(), '../../apps/api/public/uploads'),
+  ].filter((d): d is string => typeof d === 'string' && d.length > 0);
+
+  const baseDir =
+    candidateDirs.find((d) => existsSync(d)) ?? resolve(process.cwd(), 'public/uploads');
+
+  return {
+    async readBuffer(key: string): Promise<Buffer | null> {
+      try {
+        const fullPath = resolve(baseDir, key.replace(/\//g, sep));
+        if (!existsSync(fullPath)) return null;
+        return await readFile(fullPath);
+      } catch (err) {
+        log.warn({ key, err }, 'failed to read local buffer');
+        return null;
+      }
+    },
+    async saveFile(key: string, data: Buffer): Promise<boolean> {
+      try {
+        const fullPath = resolve(baseDir, key.replace(/\//g, sep));
+        await mkdir(dirname(fullPath), { recursive: true });
+        await writeFile(fullPath, data);
+        return true;
+      } catch (err) {
+        log.warn({ key, err }, 'failed to write local file');
+        return false;
+      }
+    },
+  };
+}

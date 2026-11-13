@@ -1,9 +1,11 @@
 import { unlink } from 'node:fs/promises';
+import { extname } from 'node:path';
 import sharp from 'sharp';
 import {
   Body,
   Controller,
   ForbiddenException,
+  Get,
   HttpCode,
   Inject,
   Optional,
@@ -12,11 +14,13 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Permission } from '@shopnetic/auth';
 import {
+  BULK_IMPORT_MAX_FILE_BYTES,
   detectMediaFileType,
   generatePosterCandidatesRequestSchema,
   getMediaKindFromKey,
@@ -126,6 +130,44 @@ export class StorageController {
       fileBuffer = Buffer.concat(chunks);
     }
 
+    // Branch 1: Bulk CSV import files
+    if (key.startsWith('import/')) {
+      if (fileBuffer.length > BULK_IMPORT_MAX_FILE_BYTES) {
+        throw new AppError('IMPORT_FILE_TOO_LARGE', 413, {
+          detail: `CSV file exceeds the 5MB limit (${BULK_IMPORT_MAX_FILE_BYTES} bytes)`,
+        });
+      }
+      await this.storage.saveLocalFile(key, fileBuffer);
+      return { status: 'ok' };
+    }
+
+    // Branch 2: KYC private documents (PDF or image)
+    if (key.startsWith('kyc/')) {
+      const KYC_MAX_BYTES = 10 * 1024 * 1024; // 10MB
+      if (fileBuffer.length > KYC_MAX_BYTES) {
+        throw new AppError('MEDIA_FILE_TOO_LARGE', 413, {
+          detail: 'KYC document exceeds the 10MB limit',
+        });
+      }
+      const isPdf =
+        fileBuffer.length >= 4 &&
+        fileBuffer[0] === 0x25 &&
+        fileBuffer[1] === 0x50 &&
+        fileBuffer[2] === 0x44 &&
+        fileBuffer[3] === 0x46;
+
+      if (!isPdf) {
+        const detected = detectMediaFileType(fileBuffer);
+        if (!detected || detected.kind !== 'image') {
+          throw new AppError('MEDIA_TYPE_INVALID', 415, {
+            detail: 'KYC document must be a valid PDF or image file (JPEG, PNG, WebP)',
+          });
+        }
+      }
+      await this.storage.saveLocalFile(key, fileBuffer);
+      return { status: 'ok' };
+    }
+
     if (fileBuffer.length > MEDIA_MAX_FILE_SIZE_BYTES) {
       throw new AppError('MEDIA_FILE_TOO_LARGE', 413, {
         detail: `File size exceeds the 50MB limit (${MEDIA_MAX_FILE_SIZE_BYTES} bytes)`,
@@ -228,5 +270,40 @@ export class StorageController {
     }
 
     return { status: 'ok' };
+  }
+
+  /**
+   * Local dev view/download handler for binary GET requests generated via `createViewUrl`.
+   * Authenticated via HMAC signature query parameters (mirrors S3 presigned GET URL semantics).
+   */
+  @Get('storage/view')
+  async viewLocal(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Query('key') key?: string,
+    @Query('token') token?: string,
+    @Query('expires') expiresStr?: string,
+  ): Promise<void> {
+    if (!key || !token || !expiresStr) {
+      throw new ForbiddenException('Missing view credentials');
+    }
+    const expires = Number(expiresStr);
+    if (!Number.isFinite(expires) || !this.storage.verifyToken(key, token, expires)) {
+      throw new ForbiddenException('Invalid or expired view signature');
+    }
+    this.storage.assertSafeStorageKey(key);
+    const data = await this.storage.readFileBuffer(key);
+
+    const ext = extname(key).toLowerCase();
+    const mimeMap: Record<string, string> = {
+      '.pdf': 'application/pdf',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+      '.csv': 'text/csv',
+    };
+    res.setHeader('Content-Type', mimeMap[ext] ?? 'application/octet-stream');
+    res.send(data);
   }
 }

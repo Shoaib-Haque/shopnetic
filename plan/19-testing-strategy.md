@@ -121,6 +121,25 @@ meaningful behavior.
 - Assert: SLOs hold, no oversell under contention, DB connections/queue depth
   bounded, autoscaling reacts, cost acceptable.
 - Run against staging with prod-like data + infra sizing.
+- **Specific targets identified from the actual implementation** (not generic —
+  tied to real code, revisit when that code exists/changes):
+  - **Audit writes on the request path**: `AuditService`/`auditRecordFor` is
+    `await`ed inline inside the mutation handler (e.g. `offer.service.ts`,
+    `warehouse.service.ts`, `stock.service.ts` all do `await this.record(...)`
+    before returning), not fire-and-forget. Load-test high-write endpoints
+    (offer/stock updates) specifically to confirm the audit write isn't the
+    latency floor under sustained write load — if it is, consider a queued/
+    async audit write before this becomes a bottleneck at scale.
+  - **Buy-Box recalculation lock contention**: `BuyboxService.recalculate()`
+    serializes per-variant via `pg_advisory_xact_lock`. Stress-test many
+    concurrent offer/stock writes on a single hot variant (the realistic
+    flash-sale shape) to confirm no deadlocks/starvation under contention, not
+    just correctness at low concurrency.
+  - **BullMQ worker backpressure on bulk jobs**: once Bulk CSV Import/Export
+    (Seller Portal Phase2a) ships, load-test a large seller catalog upload
+    (near the row-count cap) to check queue depth growth, worker concurrency
+    tuning, and DLQ behavior under a worker crash mid-batch — not just a small
+    smoke-sized file.
 
 ## 8. CI wiring (see `17` section 7)
 

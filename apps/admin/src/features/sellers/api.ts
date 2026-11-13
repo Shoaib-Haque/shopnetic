@@ -1,6 +1,16 @@
 'use client';
 
-import type { SellerStatus, SellerWithShop, UpdateSellerStatusRequest } from '@shopnetic/contracts';
+import type {
+  AdminCatalogHealthResponse,
+  CatalogHealthSummary,
+  KycDocument,
+  KycDocumentStatus,
+  KycQueueItem,
+  KycReviewRequest,
+  SellerStatus,
+  SellerWithShop,
+  UpdateSellerStatusRequest,
+} from '@shopnetic/contracts';
 import { adminApi } from '@/features/admin-api/client';
 
 export interface SellerListPage {
@@ -51,4 +61,65 @@ export function updateSellerStatus(
     method: 'PATCH',
     body,
   });
+}
+
+export function getSellerCatalogHealth(sellerId: string): Promise<CatalogHealthSummary> {
+  return adminApi<AdminCatalogHealthResponse>(
+    `/analytics/catalog-health?sellerId=${encodeURIComponent(sellerId)}`,
+  ).then((res) => {
+    const item = res.sellers?.[0]?.health;
+    if (!item) throw new Error('Catalog health not found');
+    return item;
+  });
+}
+
+export function getPlatformCatalogHealth(query?: {
+  cursor?: string;
+  limit?: number;
+}): Promise<AdminCatalogHealthResponse> {
+  const params = new URLSearchParams();
+  if (query?.cursor) params.set('cursor', query.cursor);
+  if (query?.limit) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return adminApi<AdminCatalogHealthResponse>(`/analytics/catalog-health${qs ? `?${qs}` : ''}`);
+}
+
+export interface KycQueuePage {
+  items: KycQueueItem[];
+  total?: number | undefined;
+  nextCursor?: string | undefined;
+}
+
+export function listKycQueue(opts?: {
+  status?: KycDocumentStatus | undefined;
+  cursor?: string | undefined;
+  limit?: number | undefined;
+}): Promise<KycQueuePage> {
+  const params = new URLSearchParams();
+  if (opts?.status) params.set('status', opts.status);
+  if (opts?.cursor) params.set('cursor', opts.cursor);
+  if (opts?.limit !== undefined) params.set('limit', String(opts.limit));
+  const qs = params.toString();
+  return adminApi<{ data: KycQueueItem[]; meta: { total?: number; nextCursor?: string } }>(
+    `/kyc/queue${qs ? `?${qs}` : ''}`,
+    { raw: true },
+  ).then((r) => ({
+    items: r.data,
+    ...(r.meta.total !== undefined ? { total: r.meta.total } : {}),
+    ...(r.meta.nextCursor ? { nextCursor: r.meta.nextCursor } : {}),
+  }));
+}
+
+export function reviewKycDocument(
+  documentId: string,
+  body: KycReviewRequest,
+): Promise<KycDocument> {
+  return adminApi<KycDocument>(`/kyc/documents/${documentId}/review`, {
+    method: 'POST',
+    body,
+  });
+}
+
+export function getKycDocumentViewUrl(documentId: string): Promise<{ viewUrl: string }> {
+  return adminApi<{ viewUrl: string }>(`/kyc/documents/${documentId}/view-url`);
 }

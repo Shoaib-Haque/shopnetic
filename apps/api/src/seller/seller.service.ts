@@ -4,6 +4,7 @@ import {
   REASON_REQUIRED_SELLER_STATUSES,
   VALID_SELLER_STATUS_TRANSITIONS,
   type CreateSellerRequest,
+  type KycStatus,
   type SellerStatus,
   type SellerWithShop,
   type Shop,
@@ -57,6 +58,7 @@ function serializeSeller(
     type: seller.type,
     country: seller.country,
     status: seller.status,
+    kycStatus: seller.kycStatus,
     lastReviewNote: seller.lastReviewNote ?? null,
     commissionOverrideBps: seller.commissionOverrideBps,
     reserveBps: seller.reserveBps,
@@ -209,7 +211,7 @@ export class SellerService {
       const sql = `
         SELECT
           s.id, s.account_id AS "accountId", s.legal_name AS "legalName", s.type, s.country,
-          s.status, s.last_review_note AS "lastReviewNote", s.commission_override_bps AS "commissionOverrideBps",
+          s.status, s.kyc_status AS "kycStatus", s.last_review_note AS "lastReviewNote", s.commission_override_bps AS "commissionOverrideBps",
           s.reserve_bps AS "reserveBps", s.created_at AS "createdAt", s.updated_at AS "updatedAt",
           s.deleted_at AS "deletedAt",
           sh.id AS "sh_id", sh.seller_id AS "sh_sellerId", sh.slug AS "sh_slug",
@@ -233,6 +235,7 @@ export class SellerService {
         type: 'individual' | 'business';
         country: string;
         status: SellerStatus;
+        kycStatus: KycStatus;
         lastReviewNote: string | null;
         commissionOverrideBps: number | null;
         reserveBps: number | null;
@@ -283,6 +286,7 @@ export class SellerService {
           type: r.type,
           country: r.country,
           status: r.status,
+          kycStatus: r.kycStatus ?? 'unsubmitted',
           lastReviewNote: r.lastReviewNote,
           commissionOverrideBps: r.commissionOverrideBps,
           reserveBps: r.reserveBps,

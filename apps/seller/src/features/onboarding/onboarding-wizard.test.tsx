@@ -109,6 +109,7 @@ describe('OnboardingWizard', () => {
       type: 'business',
       country: 'FR',
       status: 'draft',
+      kycStatus: 'unsubmitted',
       lastReviewNote: 'Please provide registered company legal name',
       commissionOverrideBps: null,
       reserveBps: null,

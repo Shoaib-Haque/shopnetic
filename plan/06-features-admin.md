@@ -65,7 +65,7 @@ Everything Service Admin can do, plus:
 | Module | Capabilities |
 |--------|--------------|
 | Buyer management | Search; view profile/orders/tickets; suspend/ban/reinstate; GDPR anonymize/delete; adjust store credit (audited, reason). |
-| Seller management | **Phase 1 (Active)**: Directory list (scroll-load, debounced search, 6-way status tabs with mobile Select), application review / inspection modal (`SellerInspectModal` with shop/legal details and batched account-email resolution), status moderation (`draft` → `in_review` → `approved` / `draft` / `closed`, `approved` → `suspended` / `offboarding`, `suspended` → `approved` / `offboarding`, `offboarding` → `closed`) with mandatory reason for disciplinary/rejection actions (`REASON_REQUIRED_SELLER_STATUSES`), OCC (`expectedUpdatedAt` 409 conflict guard), outbox events (`seller.status_changed`), and audit log deep-linking (`targetId` filter). <br/>*Phase 2/3 (Deferred)*: Document KYC file review, bank account verification, commission & reserve override editor, account manager assignment. |
+| Seller management | **Phase 1 (Active)**: Directory list (scroll-load, debounced search, 6-way status tabs with mobile Select), application review / inspection modal (`SellerInspectModal` with shop/legal details and batched account-email resolution), status moderation (`draft` → `in_review` → `approved` / `draft` / `closed`, `approved` → `suspended` / `offboarding`, `suspended` → `approved` / `offboarding`, `offboarding` → `closed`) with mandatory reason for disciplinary/rejection actions (`REASON_REQUIRED_SELLER_STATUSES`), OCC (`expectedUpdatedAt` 409 conflict guard), outbox events (`seller.status_changed`), and audit log deep-linking (`targetId` filter). <br/>**Phase 2 (Active — Implemented 2026-11-13)**: Document KYC file review queue (`/sellers/kyc`), signed storage preview URLs, instant approval & mandatory rejection reason loop, Catalog Health & Buy Box analytics in `SellerInspectModal` (Section 1.5), staff bulk offer CSV import & export with dual actor attribution (`actorAccountId` + `sellerId`). <br/>*Phase 3 (Deferred)*: Payout bank account verification, commission & reserve override editor, account manager assignment. |
 | Catalog governance | Approve/merge/reject proposed products; manage category tree, brands, attributes, attribute-per-category rules; taxonomy edits; restricted-category rules; bulk recategorize; duplicate detection. |
 | Listing enforcement | Suppress/reinstate listings; force price/label fixes; category-wide policy sweeps. |
 | Promotions (platform) | Create/manage platform coupons & campaigns (budget, funding split, eligibility, schedule); homepage/merch slots; featured placement; approve seller promos needing review. |
@@ -210,23 +210,53 @@ Group 5: Network, Loading & Resiliency Tests
 | **4.8** | Optimistic Concurrency Control (OCC 409 Conflict) | Concurrency guard | Open seller inspection modal with stale `expectedUpdatedAt`. Simulate concurrent status update by another staff session. Attempt submission. | Catches `CONFLICT` (409); UI displays localized conflict banner (`"This seller was updated by another administrator. Please reload."`); form resets to latest data. | `tmp/admin/sellers/08-sellers-occ-conflict.png` |
 | **4.9** | Direct Audit Log Deep-Link (`targetId` Filter) | Audit Log integration | In `SellerInspectModal`, click "View in Audit Log" link. | Navigates to `/x7f2k9t3m1qp/audit-log?targetId=<seller.id>&targetType=seller`; Audit Log view reads `targetId` on mount and filters chronological entries strictly to actions performed on that seller. | `tmp/admin/sellers/09-sellers-audit-deep-link.png` |
 | **4.10** | Deep-Link Spotlight Target (`useHighlightTarget`) | Direct URL navigation | Navigate to `/x7f2k9t3m1qp/sellers?target=<seller.id>`. | Pins the targeted seller row to the very top with subtle spotlight tint regardless of current pagination or sort order. | `tmp/admin/sellers/10-sellers-spotlight-target.png` |
+| **4.11** | Catalog Health & Buy Box Standing Inspection | `SellerInspectModal` Section 1.5 | Open inspect modal for active seller. | Fetches `GET /admin/v1/analytics/catalog-health?sellerId=...`; renders Buy Box Win Rate %, Listing Completeness %, Total Available Units, and Offers Breakdown. | `tmp/admin/sellers/11-catalog-health-section.png` |
 
 ---
 
-#### Group 5: Network, Loading & Resiliency Tests
+#### Group 5: Staff Bulk CSV Offers Management
+
+| # | Test Scenario | Target Feature / Modal | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **5.1** | Staff Bulk Offers Import Trigger & Seller Selection | Product Offers Dialog > Import CSV | Click "Import CSV" on product offers management dialog; select target seller from combobox. | Opens `AdminBulkOfferModal`; displays seller picker; permits downloading standard template. | `tmp/admin/bulk/01-admin-bulk-modal.png` |
+| **5.2** | Staff Bulk Offers Dry-Run Validation | Admin Bulk Offer Modal | Upload offers CSV file; click "Validate CSV". | Calls `POST /admin/v1/offers/bulk/dry-run`; reports valid and invalid row counts; renders detailed validation error breakdown table. | `tmp/admin/bulk/02-admin-dry-run-table.png` |
+| **5.3** | Staff Bulk Offers Commit & Dual Actor Attribution | Admin Bulk Offer Modal Commit | Click "Import Valid Rows"; verify execution. | Enqueues BullMQ job; creates `import_job` record persisting both `actorAccountId` (admin) and target `sellerId`; records `bulk_import.committed` audit event; polls job to completion. | `tmp/admin/bulk/03-admin-commit-progress.png` |
+| **5.4** | Staff Bulk Offers CSV Export | Product Offers Dialog > Export CSV | Click "Export CSV" on product offers dialog. | Streams RFC-4180 CSV export of offers across all sellers or filtered seller with stock quantities. | `tmp/admin/bulk/04-admin-export-csv.png` |
+
+---
+
+#### Group 6: Back Office KYC Review Queue & Document Moderation
+
+| # | Test Scenario | Target Feature / View | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **6.1** | KYC Review Queue Initial Load | KYC Queue View (`/sellers/kyc`) | Navigate to `/x7f2k9t3m1qp/sellers/kyc` as Service Admin or Admin. | Displays PageHeader with pending count badge (`Pending review - N`), SearchInput, Status filter (`Pending`, `Verified`, `Rejected`, `All`), and table listing seller/shop, country, document kind badge, status badge, and submission date. | `tmp/admin/kyc/01-kyc-queue-view.png` |
+| **6.2** | Document Secure Preview Modal | `KycReviewModal` | Click "Review" on pending document. | Fetches HMAC-signed view URL via `GET /admin/v1/kyc/documents/:id/view-url`; renders inline PDF iframe or image preview with zoom and "Open in new tab" link. | `tmp/admin/kyc/02-kyc-preview-modal.png` |
+| **6.3** | Document Verification Approval | `KycReviewModal` (Action: Verify) | Click "Approve & Verify" on pending document. | Calls `POST /admin/v1/kyc/documents/:id/review` with `decision: 'verify'`; closes modal; shows success toast; flips table row badge to `verified` (`success` tone); updates seller's aggregate `kycStatus` if all required docs verified; records `kyc_document.reviewed` audit event. | `tmp/admin/kyc/03-kyc-approve-success.png` |
+| **6.4** | Document Rejection with Mandatory Reason | `KycReviewModal` (Action: Reject) | Click "Reject & Request Resubmission"; type explanation (min 3 chars); confirm. | Calls `POST /admin/v1/kyc/documents/:id/review` with `decision: 'reject'` and `rejectReason`; enforces reason validation; updates table row badge to `rejected_resubmit_needed` (`danger` tone); seller is notified with rejection reason. | `tmp/admin/kyc/04-kyc-reject-reason.png` |
+| **6.5** | KYC Audit Log FK Resolution | Audit Log (`/audit-log`) | Navigate to `/audit-log` after KYC review actions. | Entity names in target column resolve to readable format (`Government ID [Apex Sellers]`) rather than raw UUIDs via `resolveEntityNames()`. | `tmp/admin/kyc/05-kyc-audit-resolved.png` |
+
+---
+
+#### Group 7: Network, Loading & Resiliency Tests
 
 | # | Test Scenario | Injection / Dev Condition | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|
-| **5.1** | Initial Loading Skeletons | Inject 1500ms delay. | Skeletons pulse cleanly across staff, audit, and seller tables without layout jump. | `tmp/admin/staff/01-staff-directory.png` |
-| **5.2** | Double-Click Action Guard | Inject 1500ms delay on invite/revoke/seller-status-save. | Action buttons disable immediately with active spinner. | `tmp/admin/staff/02-invite-staff-form.png` |
-| **5.3** | Synthetic Server 500 Fault | Inject 500 status on `/admin/v1/sellers` or `/admin/v1/audit-events`. | Catches error envelope; renders localized error boundary card with functional "Retry" button. | `tmp/admin/audit-log/01-audit-log-table.png` |
-| **5.4** | Offline Disconnection Guidance | DevTools offline mode. | Displays localized `errors.offline` guidance notification. | `tmp/admin/audit-log/01-audit-log-table.png` |
-| **5.5** | Seller Directory Load Error & Retry | Inject failure on initial `/admin/v1/sellers` fetch. | Renders localized load error card (`"Couldn’t load the list."`) with working "Try again" button. | `tmp/admin/sellers/11-sellers-load-error-retry.png` |
+| **7.1** | Initial Loading Skeletons | Inject 1500ms delay. | Skeletons pulse cleanly across staff, audit, seller, and KYC queue tables without layout jump. | `tmp/admin/staff/01-staff-directory.png` |
+| **7.2** | Double-Click Action Guard | Inject 1500ms delay on invite/revoke/seller-status-save/kyc-review. | Action buttons disable immediately with active spinner. | `tmp/admin/staff/02-invite-staff-form.png` |
+| **7.3** | Synthetic Server 500 Fault | Inject 500 status on `/admin/v1/sellers`, `/admin/v1/kyc/queue`, or `/admin/v1/audit-events`. | Catches error envelope; renders localized error boundary card with functional "Retry" button. | `tmp/admin/audit-log/01-audit-log-table.png` |
+| **7.4** | Offline Disconnection Guidance | DevTools offline mode. | Displays localized `errors.offline` guidance notification. | `tmp/admin/audit-log/01-audit-log-table.png` |
+| **7.5** | Seller Directory & KYC Queue Load Error & Retry | Inject failure on initial fetch. | Renders localized load error card (`"Couldn’t load the list."`) with working "Try again" button. | `tmp/admin/sellers/11-sellers-load-error-retry.png` |
 
 ---
 
 ## Changelog
 
+- 2026-11-13 — Implemented Seller Portal Phase 2 Back Office capabilities (Bulk CSV Import/Export, Catalog Health Analytics, KYC Review Queue):
+  - Back Office KYC Review Queue (`KycQueueView` at `/sellers/kyc`): Status filtering (`pending`, `verified`, `rejected_resubmit_needed`, `all`), document preview modal (`KycReviewModal`) streaming HMAC-signed storage URLs, instant verification, and mandatory rejection reason validation.
+  - Audit Log FK Resolution: Updated `resolveEntityNames()` in `AuditController` to resolve `kyc_document` to `"Kind [Seller Shop/Legal Name]"` and `import_job` to `"Type Import (N rows)"` instead of raw UUIDs.
+  - Catalog Health & Buy Box section in `SellerInspectModal`: Renders live win rate %, listing completeness %, and inventory breakdown.
+  - Staff Bulk Offers Management (`AdminBulkOfferModal`): Staff can import and export offers across sellers with dual actor attribution (`actorAccountId` + `sellerId`).
+  - Added UI Test Specifications Group 5 (Staff Bulk Offers) and Group 6 (KYC Review Queue) with 9 new verified test scenarios.
 - 2026-10-26 — Defined and Verified Admin Seller Management Specification (Phase 1, Group 4 & 5): established architecture and full 11-scenario UI tests specification for Seller Directory (`SellerList`), inspection & moderation modal (`SellerInspectModal`), batched cross-schema account email resolution, backend multi-token relevance search (`buildTokenSearch` across seller, shop, and identity account emails), server-enforced disciplinary transition reason validation (`SELLER_STATUS_REASON_REQUIRED`), defense-in-depth status transition validation (`VALID_SELLER_STATUS_TRANSITIONS` / `SELLER_STATUS_TRANSITION_INVALID`), OCC 409 conflict handling, responsive hybrid status filtering (segmented pill buttons on desktop, Select dropdown on mobile), and Audit Log deep-linking via `targetId` filter and domain expansion.
 - 2026-10-16 — Completed standardized `@radix-ui/react-select` migration across Administration (Staff & Audit Log): converted native selects in `StaffList` role change modal, `InviteStaffForm` role picker (via `react-hook-form` `Controller`), and `AuditLog` domain/target-type filters (with clean `'__all__'` empty-value mapping); elevated `z-[60]` floating content; full test suite passing with 0 warnings.
 - 2026-10-09 — Added UI Tests Specification (Staff, Sessions & Audit Log) covering staff management lifecycle, session revocation, audit log viewer with URL query sync, and resiliency.

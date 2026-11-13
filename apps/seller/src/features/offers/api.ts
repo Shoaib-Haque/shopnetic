@@ -1,6 +1,9 @@
 import type {
+  BulkImportJob,
   CatalogSearchResultItem,
+  CommitImportResponse,
   CreateOfferRequest,
+  DryRunImportResponse,
   Offer,
   Product,
   SellerBuyboxStanding,
@@ -182,4 +185,74 @@ export async function proposeProduct(data: SellerProposeProductRequest): Promise
 export async function fetchProposedProducts(): Promise<Product[]> {
   const res = await fetch('/api/seller/products/proposed');
   return handleResponse<Product[]>(res);
+}
+
+export async function downloadOfferImportTemplate(): Promise<string> {
+  const res = await fetch('/api/seller/offers/template');
+  if (!res.ok) {
+    throw new SellerApiError('TEMPLATE_ERROR', res.status, 'Failed to download template');
+  }
+  return res.text();
+}
+
+export async function exportOffersCsv(params?: {
+  status?: string;
+  warehouseId?: string;
+}): Promise<string> {
+  const query = new URLSearchParams();
+  if (params?.status) query.set('status', params.status);
+  if (params?.warehouseId) query.set('warehouseId', params.warehouseId);
+  const url = `/api/seller/offers/export${query.toString() ? `?${query.toString()}` : ''}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new SellerApiError('EXPORT_ERROR', res.status, 'Failed to export offers');
+  }
+  return res.text();
+}
+
+export async function requestOfferImportUrl(
+  fileName: string,
+): Promise<{ uploadUrl: string; fileKey: string }> {
+  const res = await fetch('/api/seller/offers/import-url', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileName }),
+  });
+  return handleResponse<{ uploadUrl: string; fileKey: string }>(res);
+}
+
+export async function uploadFileToSignedUrl(uploadUrl: string, file: File): Promise<void> {
+  const res = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: {
+      'content-type': file.type || 'text/csv',
+    },
+    body: file,
+  });
+  if (!res.ok) {
+    throw new SellerApiError('UPLOAD_FAILED', res.status, 'Failed to upload CSV file');
+  }
+}
+
+export async function dryRunOfferImport(fileKey: string): Promise<DryRunImportResponse> {
+  const res = await fetch('/api/seller/offers/dry-run', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileKey }),
+  });
+  return handleResponse<DryRunImportResponse>(res);
+}
+
+export async function commitOfferImport(fileKey: string): Promise<CommitImportResponse> {
+  const res = await fetch('/api/seller/offers/commit', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fileKey }),
+  });
+  return handleResponse<CommitImportResponse>(res);
+}
+
+export async function pollOfferImportJob(jobId: string): Promise<BulkImportJob> {
+  const res = await fetch(`/api/seller/offers/import-jobs/${encodeURIComponent(jobId)}`);
+  return handleResponse<BulkImportJob>(res);
 }

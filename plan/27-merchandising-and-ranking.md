@@ -85,6 +85,7 @@ Each is a query/job producing a ranked-ish list of productIds with a reason tag:
 | `category_you_browsed` | Best of a category the user engaged with this/last session |
 | `back_in_stock` / `price_drop` | From the user's wishlist (`29`) |
 | `seasonal` / `campaign` | Admin-curated tag sets, scheduled |
+| `trending_near_you` | Highest sales velocity among orders shipped within the user's delivery region/metro in a recent window ("N bought in your area recently"). Distinct from the `location/serviceability` signal in section 2, which only gates eligibility (can this seller ship to you) — this is a trending/social-proof signal, not a filter. Needs per-order shipping-region data, so it lands once Orders exist; see phasing (section 9). |
 | `explore_tail` | Randomized sample of quality-gated, under-exposed products (fairness) |
 | `curated` | Admin hand-picked pins for a slot |
 | `sponsored` | Paid placements (future), labeled, fixed slots |
@@ -194,9 +195,12 @@ incremental hourly for hot items); content-similarity on catalog change.
 | Phase | Ranking capability |
 |-------|--------------------|
 | MVP (P2) | Event capture live. Heuristic score (velocity + rating + freshness + price + in-stock) + admin curated pins + `explore_tail` random. Home = a few static-config rails. Related = content-similarity only. |
-| P3 | Rollup feature store; co-view & co-purchase matrices → "also viewed / also bought"; `for_you` v1 (affinity); diversity + exploration tuning; A/B framework. |
+| P3 | Rollup feature store; co-view & co-purchase matrices → "also viewed / also bought"; `for_you` v1 (affinity); `trending_near_you` (regional social proof, needs order shipping-region data); diversity + exploration tuning; A/B framework. |
 | P4 | Learned ranker (gradient-boosted / two-tower) trained on logged signals; session-aware personalization; sponsored placements. |
 
 ## Changelog
 
 - 2026-08-31 — Initial draft.
+- 2026-11-13 — Added `trending_near_you` (regional/nearby-buyer social proof) as a candidate
+  generator in section 4, distinct from the existing `location/serviceability` eligibility
+  signal; noted its P3 phasing dependency on order shipping-region data in section 9.

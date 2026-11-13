@@ -198,6 +198,8 @@ export class AuditController {
       warehouses,
       offers,
       stocks,
+      kycDocs,
+      importJobs,
     ] = await Promise.all([
       this.prisma.account.findMany({
         where: { id: { in: ids } },
@@ -266,6 +268,22 @@ export class AuditController {
           warehouse: { select: { name: true } },
         },
       }),
+      this.prisma.kycDocument.findMany({
+        where: { id: { in: ids } },
+        select: {
+          id: true,
+          kind: true,
+          seller: { select: { legalName: true, shop: { select: { displayName: true } } } },
+        },
+      }),
+      this.prisma.importJob.findMany({
+        where: { id: { in: ids } },
+        select: {
+          id: true,
+          type: true,
+          totalRows: true,
+        },
+      }),
     ]);
 
     const names: Record<string, string> = {};
@@ -309,6 +327,19 @@ export class AuditController {
       names[m.id] = altText
         ? `Media: ${altText}`
         : `Media: ${m.fileKey.split('/').pop() ?? m.fileKey} (${m.kind})`;
+    }
+    for (const k of kycDocs) {
+      const sellerName = k.seller?.shop?.displayName ?? k.seller?.legalName ?? 'Unknown Seller';
+      const kindLabel =
+        k.kind === 'government_id'
+          ? 'Government ID'
+          : k.kind === 'business_registration'
+            ? 'Business Registration'
+            : 'Tax ID';
+      names[k.id] = `${kindLabel} [${sellerName}]`;
+    }
+    for (const j of importJobs) {
+      names[j.id] = `${j.type === 'offers' ? 'Offers' : 'Products'} Import (${j.totalRows} rows)`;
     }
 
     const missingOfferIds = stocks

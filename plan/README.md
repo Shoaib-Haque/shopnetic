@@ -13,6 +13,7 @@ Start at `00-vision-and-scope.md`, then `01-tech-stack.md` and
 | File | Concern |
 |------|---------|
 | `CODING-RULES.md` | **How we write code** — the working agreement followed on every PR (read before implementing anything) |
+| `FEATURE-INDEX.md` | **Flat feature index** — one row per concrete feature/capability with a status (Shipped/Building/Planned/Deferred/Open decision/Flagged gap) and which doc specs it; generated snapshot, re-sweep on request rather than hand-editing |
 | `00-vision-and-scope.md` | What we are building, what we are explicitly NOT building (yet), success metrics, glossary |
 | `01-tech-stack.md` | Chosen technologies + why each, rejected alternatives |
 | `02-architecture.md` | Service decomposition, communication, data ownership, deployment topology |

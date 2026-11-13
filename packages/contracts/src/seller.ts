@@ -28,6 +28,8 @@ export const VALID_SELLER_STATUS_TRANSITIONS: Record<SellerStatus, readonly Sell
   closed: [],
 } as const;
 
+import { kycStatusSchema } from './kyc.js';
+
 export const REASON_REQUIRED_SELLER_STATUSES: readonly SellerStatus[] = [
   'draft',
   'suspended',
@@ -43,6 +45,7 @@ export const sellerSchema = z.object({
   type: sellerTypeSchema,
   country: z.string().length(2).toUpperCase(),
   status: sellerStatusSchema,
+  kycStatus: kycStatusSchema.optional(),
   lastReviewNote: z.string().nullable().optional(),
   commissionOverrideBps: z.number().int().min(0).max(10000).nullable(),
   reserveBps: z.number().int().min(0).max(10000).nullable(),

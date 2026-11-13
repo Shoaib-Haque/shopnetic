@@ -78,6 +78,7 @@ export const QueueName = {
   IMAGE_VARIANTS: 'image-variants',
   VIDEO_MODERATION: 'video-moderation',
   VIDEO_TRANSCODE: 'video-transcode',
+  BULK_IMPORT: 'bulk-import',
 } as const;
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
@@ -133,4 +134,13 @@ export interface MailSendJob {
   to: string;
   subject: string;
   text: string;
+}
+
+export interface BulkImportJob {
+  importJobId: string;
+  type: 'offers' | 'products';
+  plane: 'marketplace' | 'staff';
+  actorId: string;
+  sellerId?: string | undefined;
+  fileKey: string;
 }

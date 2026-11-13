@@ -9,7 +9,7 @@ Related: `03-users-and-rbac.md`, `06-features-admin.md`, `07-data-model.md`, `12
 
 ### Phase 1 (Active) vs. Phase 2 (Deferred) Scope Partition
 
-- **Phase 1 (Active — Current Implementation)**:
+- **Phase 1 (Active — Implemented)**:
   - Seller portal onboarding gate in `apps/seller` (`/[locale]/onboarding`).
   - 3-step registration wizard: Legal Entity details, Shop profile with live debounced slug uniqueness validation, and Review & Submit.
   - Client-side form persistence (scoped to authenticated `accountId`), with zero DB writes or slug claims until the final "Submit Application" action.
@@ -17,11 +17,14 @@ Related: `03-users-and-rbac.md`, `06-features-admin.md`, `07-data-model.md`, `12
   - Reviewer feedback loop: "Changes Requested" (`in_review -> draft`) persists mandatory feedback in `Seller.lastReviewNote`, displayed prominently in the portal with resubmission support (`draft -> in_review`).
   - Pure RBAC grant invariant: `Grant { role: 'SELLER', scopeType: 'seller', scopeId: seller.id }` exists if and only if `status === 'approved'`.
   - Active shop management: Storefront profile editing (display name, description, branding) and vacation mode toggle (`vacationUntil`).
-- **Phase 2 (Deferred — Public Launch Gate)**:
-  - KYC document upload and identity verification queue (government ID, business certificate, tax registration).
-  - Payout bank account routing and micro-deposit confirmation.
-  - Multi-warehouse inventory origin addresses.
-  - Formal legal agreement versioning and re-acceptance workflows.
+- **Phase 2 (Active — Implemented 2026-11-13)**:
+  - Bulk CSV Import & Export for offers and stock via shared BullMQ async queue engine.
+  - Catalog Health & Buy Box Standing analytics (win rate %, listing completeness %, inventory breakdown with zero competitor data leakage).
+  - KYC document upload pipeline (Government ID, Business Registration, Tax ID) with signed HMAC storage URLs and rejection resubmission loop.
+  - Seller KYC verification status is decoupled from `Seller.status === 'approved'`.
+- **Phase 3 (Deferred — Checkout/Orders Milestone)**:
+  - Seller Health / Performance metrics engine (ODR, LSR, CR — unblocked only when `Order`/`Payment` models exist).
+  - Payout bank account routing and automated ledger disbursement.
 
 ---
 
@@ -349,20 +352,59 @@ Group 9: Network, Loading & Resiliency Tests
 
 ---
 
-#### Group 9: Network, Loading & Resiliency Tests
+#### Group 9: Bulk CSV Offers Import & Export
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **9.1** | Template Generation & Download | Offers Toolbar > Import CSV | Click "Import CSV", then click "Download Template". | Downloads valid CSV template with required headers (`sku`, `gtin`, `warehouse_name`, `price`, `currency`, `on_hand_units`, `safety_stock`, `backorder_allowed`, `handling_time_days`, `condition`, `condition_notes`, `status`). | `tmp/seller/bulk/01-template-download.png` |
+| **9.2** | Client-Side Pre-Flight Validation | Bulk Import Modal Dropzone | Drop empty file or file exceeding 5MB / non-CSV extension. | Immediately displays client-side validation error without network upload. | `tmp/seller/bulk/02-file-validation-error.png` |
+| **9.3** | Dry-Run Syntax & Foreign Key Validation | Bulk Import Modal Dry-Run | Upload CSV with 1 valid row, 1 missing price, 1 invalid GTIN, 1 unknown warehouse. | Calls `POST /seller/v1/offers/bulk/dry-run`; reports total rows, valid rows, invalid rows, and detailed row-by-row error table. | `tmp/seller/bulk/03-dry-run-error-table.png` |
+| **9.4** | Bulk Commit & BullMQ Queue Processing | Bulk Import Modal Commit | Click "Import Valid Rows (1)"; confirm commit. | Enqueues job to BullMQ `bulk-import` queue; polls `GET /seller/v1/offers/bulk/jobs/:id`; displays real-time progress bar; completes with success summary. | `tmp/seller/bulk/04-commit-progress-success.png` |
+| **9.5** | Bulk Offers CSV Export | Offers Toolbar > Export CSV | Click "Export CSV" with active/paused filters applied. | Streams RFC-4180 CSV export of seller's offers and associated stock quantities with UTF-8 BOM. | `tmp/seller/bulk/05-export-csv-download.png` |
+
+---
+
+#### Group 10: Catalog Health & Buy Box Standing Analytics
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **10.1** | Seller Dashboard Analytics Grid | Seller Dashboard (`/dashboard`) | Navigate to Seller Dashboard as approved vendor. | Fetches `GET /seller/v1/analytics/catalog-health`; renders Buy Box Win Rate %, Listing Completeness %, Total Available Units, and Offers Breakdown cards. | `tmp/seller/health/01-dashboard-analytics-grid.png` |
+| **10.2** | Zero Competitor Data Leakage Invariant | Network response check | Inspect `GET /seller/v1/analytics/catalog-health` network response payload. | Verified: contains only seller's own win rate, missing media counts, and stock totals. Competitor merchant names, prices, and seller IDs are strictly absent. | `tmp/seller/health/02-zero-competitor-leakage.png` |
+| **10.3** | Listing Completeness Score | Catalog Health Completeness Card | Check completeness score when offers are missing product media or descriptions. | Displays percentage score and count of items needing photo or description updates. | `tmp/seller/health/03-listing-completeness.png` |
+
+---
+
+#### Group 11: Seller Identity & KYC Document Verification
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **11.1** | KYC Settings Tab & Document Overview | Shop Settings (`/settings/kyc`) | Click "Identity & KYC" tab in seller settings. | Renders 3 document requirement cards: Government ID, Business Registration, and Tax ID with current status badges. | `tmp/seller/kyc/01-kyc-settings-overview.png` |
+| **11.2** | Presigned URL Upload & Submission | KYC Document Upload | Select valid JPEG/PNG/PDF (under 10MB); drop on card. | Requests presigned upload URL via `POST /seller/v1/kyc/upload-url`; PUT uploads binary buffer; calls `POST /seller/v1/kyc/submit`; flips document badge to "Pending review". | `tmp/seller/kyc/02-document-submitted.png` |
+| **11.3** | Private Secure Preview | KYC Preview Button | Click "View Document" on submitted or verified document. | Fetches HMAC-signed view URL via `GET /seller/v1/kyc/documents/:id/view-url`; opens secure preview iframe/image. | `tmp/seller/kyc/03-document-view-url.png` |
+| **11.4** | Rejection Feedback & Resubmission Flow | KYC Rejected Document Card | Reviewer rejects document with feedback ("Passport expired"). | Document card shows red alert with rejection reason and "Upload New Document" resubmission button. Submitting new document clears previous rejection. | `tmp/seller/kyc/04-rejection-resubmission.png` |
+| **11.5** | Decoupled Approval Invariant | Seller Profile Status | Check seller offer creation and shop status when KYC is unsubmitted or pending. | Seller remains `approved` and is fully permitted to create offers, manage warehouses, and trade. KYC status is independent. | `tmp/seller/kyc/05-decoupled-approval.png` |
+
+---
+
+#### Group 12: Network, Loading & Resiliency Tests
 
 | # | Test Scenario | Injection / Dev Condition | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|
-| **9.1** | Initial Loading Skeletons | Inject 1500ms delay on `GET /seller/v1/me` and `GET /seller/v1/offers`. | Displays clean pulse skeletons across onboarding gate, offers table, and dashboard without layout shift. | `tmp/seller/resiliency/01-loading-skeleton.png` |
-| **9.2** | Double-Click & Double-Submit Guard | Inject 1500ms delay on offer and warehouse mutations. | Save buttons immediately disable with active spinner; duplicate submissions prevented. | `tmp/seller/resiliency/02-submit-spinner-guard.png` |
-| **9.3** | Slug Check Server Error Resiliency | Inject 500 status on `GET /seller/v1/shops/check-slug`. | Displays graceful warning ("Unable to verify slug availability right now") without blocking form input. | `tmp/seller/resiliency/03-slug-check-error.png` |
-| **9.4** | Synthetic Server 500 Fault on Registration | Inject 500 status on `POST /seller/v1/register`. | Catches error envelope; renders localized inline error card with working "Try again" action. | `tmp/seller/resiliency/04-registration-500-error.png` |
-| **9.5** | Offline Disconnection Guidance | DevTools offline mode during offer/stock management. | Displays localized `errors.offline` connection guidance notification. | `tmp/seller/resiliency/05-offline-guidance.png` |
+| **12.1** | Initial Loading Skeletons | Inject 1500ms delay on `GET /seller/v1/me` and `GET /seller/v1/offers`. | Displays clean pulse skeletons across onboarding gate, offers table, and dashboard without layout shift. | `tmp/seller/resiliency/01-loading-skeleton.png` |
+| **12.2** | Double-Click & Double-Submit Guard | Inject 1500ms delay on offer and warehouse mutations. | Save buttons immediately disable with active spinner; duplicate submissions prevented. | `tmp/seller/resiliency/02-submit-spinner-guard.png` |
+| **12.3** | Slug Check Server Error Resiliency | Inject 500 status on `GET /seller/v1/shops/check-slug`. | Displays graceful warning ("Unable to verify slug availability right now") without blocking form input. | `tmp/seller/resiliency/03-slug-check-error.png` |
+| **12.4** | Synthetic Server 500 Fault on Registration | Inject 500 status on `POST /seller/v1/register`. | Catches error envelope; renders localized inline error card with working "Try again" action. | `tmp/seller/resiliency/04-registration-500-error.png` |
+| **12.5** | Offline Disconnection Guidance | DevTools offline mode during offer/stock management. | Displays localized `errors.offline` connection guidance notification. | `tmp/seller/resiliency/05-offline-guidance.png` |
 
 ---
 
 ## Changelog
 
+- 2026-11-13 — Implemented Seller Portal Phase 2 (Bulk CSV Import/Export, Catalog Health Analytics, KYC Document Upload Pipeline):
+  - Phase 2a Bulk CSV Import/Export: Shared BullMQ async worker engine (`QueueName.BULK_IMPORT`), partial-failure tolerance (valid rows commit, invalid rows report line numbers and error reasons), storage service signed HMAC endpoints, 5MB file size limit and 2,000 row cap, Seller & Admin UI modals with progress bars and CSV export.
+  - Phase 2b Catalog Health Analytics: `CatalogHealthService` computing Buy Box win rate %, listing completeness %, inventory breakdown, zero competitor data leakage guarantee, Seller dashboard widget, Admin inspect modal Section 1.5.
+  - Phase 2c KYC Document Pipeline: Document types (`government_id`, `business_registration`, `tax_id`), status machine (`pending`, `verified`, `rejected_resubmit_needed`), presigned upload/view storage URLs with token signature verification, audit log FK resolution (`kyc_document`), Seller settings upload interface, Admin Back Office KYC review queue (`/sellers/kyc`) with inline document preview, instant approval, and mandatory rejection reason validation.
+  - All Seller unit tests (24/24), Admin unit tests (839/839), and API integration tests (21/21) passing.
 - 2026-11-13 — Implemented Seller Portal MVP roadmap milestone per plan/05 and plan/21:
   - Batch A: Scoped backend endpoints (`SellerCatalogController` at `/seller/v1/*`), warehouse delete stock guard (decision 4a: 409 `WAREHOUSE_HAS_STOCK`), stock auto-sync transaction (decision 4b: flips between `active` and `out_of_stock`), private buybox standing (decision 2: own standing only with zero competitor leakage).
   - Batch B: Seller UI Warehouses management (`apps/seller/src/features/warehouses/*`), searchable country combobox, warehouse CRUD with default badge and stock-blocked delete modal.

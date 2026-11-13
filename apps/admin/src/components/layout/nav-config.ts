@@ -6,6 +6,7 @@ import {
   Image,
   LayoutDashboard,
   ListChecks,
+  ShieldCheck,
   SlidersHorizontal,
   Store,
   Tags,
@@ -52,7 +53,10 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     key: 'operations',
-    items: [{ key: 'sellers', path: '/sellers', icon: Store }],
+    items: [
+      { key: 'sellers', path: '/sellers', icon: Store },
+      { key: 'kycQueue', path: '/sellers/kyc', icon: ShieldCheck },
+    ],
   },
   {
     key: 'catalog',

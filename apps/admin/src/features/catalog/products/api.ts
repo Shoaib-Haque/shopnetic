@@ -1,13 +1,16 @@
 'use client';
 
 import type {
+  BulkImportJob,
   Buybox,
   CategoryMediaRules,
+  CommitImportResponse,
   CreateMediaRequest,
   CreateOfferRequest,
   CreateProductRequest,
   CreateVariantRequest,
   CreateWarehouseRequest,
+  DryRunImportResponse,
   MediaAsset,
   Offer,
   PosterCandidatesResponse,
@@ -417,4 +420,62 @@ export function listSellers(): Promise<SellerWithShop[]> {
 
 export function getSeller(id: string): Promise<SellerWithShop> {
   return adminApi<SellerWithShop>(`/sellers/${id}`);
+}
+
+export async function downloadAdminOfferImportTemplate(sellerId?: string): Promise<string> {
+  const qs = sellerId ? `?sellerId=${encodeURIComponent(sellerId)}` : '';
+  const res = await fetch(`/api/admin/offers/template${qs}`);
+  if (!res.ok) {
+    throw new AdminApiError('TEMPLATE_ERROR', res.status);
+  }
+  return res.text();
+}
+
+export async function exportAdminOffersCsv(params?: {
+  sellerId?: string;
+  status?: string;
+  warehouseId?: string;
+}): Promise<string> {
+  const query = new URLSearchParams();
+  if (params?.sellerId) query.set('sellerId', params.sellerId);
+  if (params?.status) query.set('status', params.status);
+  if (params?.warehouseId) query.set('warehouseId', params.warehouseId);
+  const res = await fetch(`/api/admin/offers/export?${query.toString()}`);
+  if (!res.ok) {
+    throw new AdminApiError('EXPORT_ERROR', res.status);
+  }
+  return res.text();
+}
+
+export function requestAdminOfferImportUrl(
+  fileName: string,
+): Promise<{ uploadUrl: string; fileKey: string }> {
+  return adminApi<{ uploadUrl: string; fileKey: string }>('/offers/import-url', {
+    method: 'POST',
+    body: { fileName },
+  });
+}
+
+export function dryRunAdminOfferImport(
+  fileKey: string,
+  sellerId: string,
+): Promise<DryRunImportResponse> {
+  return adminApi<DryRunImportResponse>('/offers/dry-run', {
+    method: 'POST',
+    body: { fileKey, sellerId },
+  });
+}
+
+export function commitAdminOfferImport(
+  fileKey: string,
+  sellerId: string,
+): Promise<CommitImportResponse> {
+  return adminApi<CommitImportResponse>('/offers/commit', {
+    method: 'POST',
+    body: { fileKey, sellerId },
+  });
+}
+
+export function pollAdminOfferImportJob(jobId: string): Promise<BulkImportJob> {
+  return adminApi<BulkImportJob>(`/offers/import-jobs/${encodeURIComponent(jobId)}`);
 }

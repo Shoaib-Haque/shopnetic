@@ -148,6 +148,18 @@ export function ShopSettingsForm({ initialShop, locale }: ShopSettingsFormProps)
           {t('shopSettingsTitle')}
         </h1>
         <p className="text-sm text-muted-foreground">{t('shopSettingsSubtitle')}</p>
+
+        <div className="flex items-center gap-4 mt-6">
+          <span className="pb-2 text-sm font-medium text-foreground border-b-2 border-primary">
+            Store Profile
+          </span>
+          <Link
+            href={`/${locale}/settings/kyc`}
+            className="pb-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors border-b-2 border-transparent"
+          >
+            Identity & KYC Verification
+          </Link>
+        </div>
       </div>
 
       {/* Vacation banner if active */}

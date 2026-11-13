@@ -24,6 +24,8 @@ import {
   createVideoTranscodeStorage,
   processVideoTranscodeJob,
 } from './media/video-transcode-processor.js';
+import { createBulkImportStorage } from './catalog-import/bulk-import-storage.js';
+import { processBulkImportJob } from './catalog-import/bulk-import-processor.js';
 import { OutboxRelay } from './outbox/outbox-relay.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 
@@ -177,6 +179,22 @@ function main(): void {
     log.warn({ jobId: job?.id, err: err.message }, 'domain event job failed'),
   );
 
+  const bulkImportStorage = createBulkImportStorage(env);
+  const bulkImportWorker = new Worker(
+    QueueName.BULK_IMPORT,
+    processBulkImportJob(prisma, bulkImportStorage),
+    {
+      connection,
+      concurrency: 2,
+    },
+  );
+  bulkImportWorker.on('completed', (job) =>
+    log.info({ jobId: job.id }, 'bulk import job completed'),
+  );
+  bulkImportWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'bulk import job failed'),
+  );
+
   const outboxRelay = new OutboxRelay(prisma, domainEventsQueue, log, {
     enabled: env.OUTBOX_RELAY_ENABLED,
     pollIntervalMs: env.OUTBOX_RELAY_POLL_INTERVAL_MS,
@@ -196,6 +214,7 @@ function main(): void {
       videoModerationWorker.close(),
       videoTranscodeWorker.close(),
       domainEventWorker.close(),
+      bulkImportWorker.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),

@@ -12,6 +12,7 @@ describe('StatusView', () => {
     type: 'business',
     country: 'US',
     status: 'in_review',
+    kycStatus: 'unsubmitted',
     lastReviewNote: null,
     commissionOverrideBps: null,
     reserveBps: null,

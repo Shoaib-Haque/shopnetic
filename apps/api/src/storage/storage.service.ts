@@ -23,16 +23,21 @@ import {
   ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import {
-  isInternalStorageKey,
-  type RequestUploadUrlRequest,
-  type UploadUrlResponse,
-} from '@shopnetic/contracts';
+import { isInternalStorageKey, type UploadUrlResponse } from '@shopnetic/contracts';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { probeVideoDuration } from './video-probe.js';
 import { generatePosterCandidates } from './poster-generator.js';
 
 export { isInternalStorageKey };
+
+export interface GenericUploadUrlRequest {
+  ownerType: string;
+  ownerId: string;
+  fileName: string;
+  contentType: string;
+  isPrivate?: boolean;
+  customPrefix?: string;
+}
 
 @Injectable()
 export class StorageService {
@@ -78,15 +83,16 @@ export class StorageService {
     return this.env;
   }
 
-  async createUploadUrl(request: RequestUploadUrlRequest): Promise<UploadUrlResponse> {
+  async createUploadUrl(request: GenericUploadUrlRequest): Promise<UploadUrlResponse> {
     const ext = extname(request.fileName).toLowerCase() || '.bin';
     const rawBase = basename(request.fileName, ext);
     const sanitizedBase = rawBase.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || 'media';
     const uniqueSuffix = `${Date.now()}-${randomBytes(4).toString('hex')}`;
-    const fileKey = `${request.ownerType}/${request.ownerId}/${uniqueSuffix}-${sanitizedBase}${ext}`;
+    const prefix = request.customPrefix ?? request.ownerType;
+    const fileKey = `${prefix}/${request.ownerId}/${uniqueSuffix}-${sanitizedBase}${ext}`;
 
     const baseUrl = this.env.STORAGE_PUBLIC_BASE_URL.replace(/\/$/, '');
-    const publicUrl = `${baseUrl}/${fileKey}`;
+    const publicUrl = request.isPrivate ? '' : `${baseUrl}/${fileKey}`;
 
     if (this.env.STORAGE_PROVIDER === 's3' && this.s3Client) {
       const command = new PutObjectCommand({
@@ -105,6 +111,63 @@ export class StorageService {
     const uploadUrl = `${uploadBaseUrl}/admin/v1/storage/upload?key=${encodeURIComponent(fileKey)}&token=${token}&expires=${expires}`;
 
     return { uploadUrl, fileKey, publicUrl };
+  }
+
+  async createViewUrl(fileKey: string, expiresIn = 300): Promise<string> {
+    if (this.env.STORAGE_PROVIDER === 's3' && this.s3Client) {
+      const command = new GetObjectCommand({
+        Bucket: this.env.STORAGE_BUCKET,
+        Key: fileKey,
+      });
+      return getSignedUrl(this.s3Client, command, { expiresIn });
+    }
+
+    const expires = Date.now() + expiresIn * 1000;
+    const token = this.signToken(fileKey, expires);
+    const uploadBaseUrl = this.env.STORAGE_UPLOAD_BASE_URL.replace(/\/$/, '');
+    return `${uploadBaseUrl}/admin/v1/storage/view?key=${encodeURIComponent(fileKey)}&token=${token}&expires=${expires}`;
+  }
+
+  async readFileBuffer(key: string): Promise<Buffer> {
+    if (this.env.STORAGE_PROVIDER === 's3' && this.s3Client) {
+      const res = await this.s3Client.send(
+        new GetObjectCommand({
+          Bucket: this.env.STORAGE_BUCKET,
+          Key: key,
+        }),
+      );
+      if (!res.Body) throw new BadRequestException(`Empty body for key ${key}`);
+      const chunks: Buffer[] = [];
+      for await (const chunk of res.Body as AsyncIterable<Uint8Array | Buffer>) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks);
+    }
+
+    const fullPath = this.assertSafeStorageKey(key);
+    return readFile(fullPath);
+  }
+
+  async saveFile(
+    key: string,
+    data: Buffer,
+    contentType = 'application/octet-stream',
+  ): Promise<void> {
+    if (this.env.STORAGE_PROVIDER === 's3' && this.s3Client) {
+      await this.s3Client.send(
+        new PutObjectCommand({
+          Bucket: this.env.STORAGE_BUCKET,
+          Key: key,
+          Body: data,
+          ContentType: contentType,
+        }),
+      );
+      return;
+    }
+
+    const fullPath = this.assertSafeStorageKey(key);
+    await mkdir(dirname(fullPath), { recursive: true });
+    await writeFile(fullPath, data);
   }
 
   signToken(key: string, expires: number): string {
