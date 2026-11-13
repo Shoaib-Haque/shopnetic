@@ -308,22 +308,19 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     expect(createdWh.data.name).toBe('Central Warehouse');
     expect(createdWh.data.sellerId).toBe(approvedSellerId);
 
-    // Reject mismatched client-supplied sellerId
-    await expect(
-      controller.createWarehouse(mockReq, approvedSellerActor, {
-        sellerId: draftSellerId,
-        name: 'Spoofed Warehouse',
-        address: {
-          line1: '456 Fake St',
-          city: 'Metropolis',
-          postalCode: '10001',
-          country: 'US',
-        },
-      }),
-    ).rejects.toMatchObject({
-      code: 'VALIDATION_ERROR',
-      status: 422,
+    // Verify client cannot spoof sellerId because sellerCreateWarehouseRequestSchema binds to authenticated seller
+    const spoofAttemptWh = await controller.createWarehouse(mockReq, approvedSellerActor, {
+      // @ts-expect-error sellerCreateWarehouseRequestSchema omits sellerId
+      sellerId: draftSellerId,
+      name: 'Secure Warehouse',
+      address: {
+        line1: '456 Fake St',
+        city: 'Metropolis',
+        postalCode: '10001',
+        country: 'US',
+      },
     });
+    expect(spoofAttemptWh.data.sellerId).toBe(approvedSellerId);
 
     // 2. Create offer with initial stock in this warehouse
     const offerRes = await controller.createOffer(mockReq, approvedSellerActor, {
@@ -381,12 +378,14 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
       await controller.removeOffer(mockReq, approvedSellerActor, prev.id);
     }
 
-    // 0. Verify zero-stock offer starts as out_of_stock (finding 1.3)
+    // 0. Verify zero-stock offer starts as out_of_stock even if status: 'active' is passed (finding A & 1.3)
     const zeroStockOffer = await controller.createOffer(mockReq, approvedSellerActor, {
       variantId,
       priceMinor: '75000',
       currency: 'USD',
       initialStock: 0,
+      // @ts-expect-error sellerCreateOfferRequestSchema omits status
+      status: 'active',
     });
     expect(zeroStockOffer.data.status).toBe('out_of_stock');
     await controller.removeOffer(mockReq, approvedSellerActor, zeroStockOffer.data.id);
@@ -579,5 +578,16 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     // List proposed products returns this product
     const list = await controller.listProposedProducts(mockReq, approvedSellerActor);
     expect(list.data.some((p) => p.id === proposed.data.id)).toBe(true);
+
+    // List categories returns brandRequirement and parentId
+    const cats = await controller.listCategories(mockReq, approvedSellerActor);
+    expect(cats.data.length).toBeGreaterThan(0);
+    expect(cats.data[0]).toHaveProperty('brandRequirement');
+
+    // List brands returns active brands
+    const brands = await controller.listBrands(mockReq, approvedSellerActor);
+    expect(Array.isArray(brands.data)).toBe(true);
+    expect(brands.data.length).toBeGreaterThan(0);
+    expect(brands.data[0]).toHaveProperty('name');
   });
 });

@@ -36,10 +36,12 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
       method: 'GET',
       accessToken: token,
     });
-    if (res.status === 200 && res.body && typeof res.body === 'object' && 'data' in res.body) {
-      const data = res.body.data;
-      if (Array.isArray(data)) {
-        activeListingsCount = data.length;
+    if (res.status === 200 && res.body && typeof res.body === 'object') {
+      const body = res.body as { data?: unknown[]; meta?: { total?: number } };
+      if (typeof body.meta?.total === 'number') {
+        activeListingsCount = body.meta.total;
+      } else if (Array.isArray(body.data)) {
+        activeListingsCount = body.data.length;
       }
     }
   }

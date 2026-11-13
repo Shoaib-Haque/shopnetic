@@ -371,13 +371,13 @@ export class AuditController {
       const variantName = names[o.variantId];
       const sellerName = names[o.sellerId];
       const prodPart = variantName ?? o.variantId;
-      names[o.id] = sellerName ? `Offer: ${prodPart} [${sellerName}]` : `Offer: ${prodPart}`;
+      names[o.id] = sellerName ? `${prodPart} [${sellerName}]` : prodPart;
     }
     for (const st of stocks) {
       const whName = st.warehouse?.name ?? 'Warehouse';
       const off = offerMap.get(st.offerId);
       const variantName = off ? names[off.variantId] : undefined;
-      names[st.id] = variantName ? `Stock: ${variantName} @ ${whName}` : `Stock @ ${whName}`;
+      names[st.id] = variantName ? `${variantName} @ ${whName}` : `@ ${whName}`;
     }
     for (const row of rows) {
       if (row.target_id && row.target_id.includes(':')) {

@@ -317,6 +317,10 @@
       "modalSubtitle": "If your product is not in the marketplace catalog, submit it for catalog moderation review.",
       "categoryLabel": "Product Category",
       "categoryPlaceholder": "Select category…",
+      "brandLabel": "Brand",
+      "brandPlaceholder": "Select brand…",
+      "brandOptional": "Brand (Optional)",
+      "noBrandOption": "No Brand / Generic",
       "titleLabel": "Product Title",
       "titlePlaceholder": "e.g. Wireless Noise-Cancelling Headphones",
       "skuLabel": "Initial Variant SKU",
@@ -330,6 +334,7 @@
       "submitting": "Submitting Proposal…",
       "err": {
         "categoryRequired": "Please select a product category.",
+        "brandRequired": "Please select a brand for this category.",
         "titleRequired": "Product title is required.",
         "titleMin": "Product title must be at least 2 characters.",
         "titleMax": "Product title cannot exceed 200 characters.",

@@ -9,23 +9,38 @@ describe('ProposeProductModal', () => {
     global.fetch = vi.fn();
   });
 
-  it('loads categories and renders proposal form', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        data: [
-          {
-            id: '11111111-1111-1111-1111-111111111111',
-            name: { en: 'Electronics' },
-            slug: 'electronics',
-          },
-          {
-            id: '22222222-2222-2222-2222-222222222222',
-            name: { en: 'Home & Kitchen' },
-            slug: 'home-kitchen',
-          },
-        ],
-      }),
+  it('loads categories and brands and renders proposal form', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
+      if (url.includes('/api/seller/catalog/categories')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: '11111111-1111-1111-1111-111111111111',
+                name: { en: 'Electronics' },
+                slug: 'electronics',
+                brandRequirement: 'required',
+              },
+              {
+                id: '22222222-2222-2222-2222-222222222222',
+                name: { en: 'Home & Kitchen' },
+                slug: 'home-kitchen',
+                brandRequirement: 'none',
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes('/api/seller/catalog/brands')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [{ id: 'brand-1', name: 'Acme Audio' }],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ data: {} }) };
     });
 
     renderSeller(<ProposeProductModal open={true} onOpenChange={vi.fn()} />);
@@ -38,30 +53,40 @@ describe('ProposeProductModal', () => {
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith('/api/seller/catalog/categories');
+      expect(global.fetch).toHaveBeenCalledWith('/api/seller/catalog/brands');
     });
   });
 
   it('submits valid proposal and triggers onProposed callback', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: [
-            { id: '11111111-1111-1111-1111-111111111111', name: { en: 'Audio' }, slug: 'audio' },
-          ],
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: {
-            id: 'prod-new-1',
-            status: 'pending',
-            title: { en: 'Wireless Earbuds Pro' },
-            slug: 'wireless-earbuds-pro-abc12',
-          },
-        }),
-      });
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
+      if (url.includes('/api/seller/catalog/categories')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              { id: '11111111-1111-1111-1111-111111111111', name: { en: 'Audio' }, slug: 'audio' },
+            ],
+          }),
+        };
+      }
+      if (url.includes('/api/seller/catalog/brands')) {
+        return { ok: true, json: async () => ({ data: [] }) };
+      }
+      if (url.includes('/api/seller/products/propose')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              id: 'prod-new-1',
+              status: 'pending',
+              title: { en: 'Wireless Earbuds Pro' },
+              slug: 'wireless-earbuds-pro-abc12',
+            },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ data: {} }) };
+    });
 
     const onProposed = vi.fn();
     const onOpenChange = vi.fn();
@@ -88,12 +113,64 @@ describe('ProposeProductModal', () => {
       target: { value: 'High fidelity audio with noise cancellation.' },
     });
 
-    // Mock category selection by submitting with categoryId set
     // Trigger submit
     const submitBtn = screen.getByRole('button', { name: 'Submit Proposal' });
     fireEvent.click(submitBtn);
 
     // Validation should catch missing category
+    await waitFor(() => {
+      expect(screen.getByText('Please select a product category.')).toBeInTheDocument();
+    });
+  });
+
+  it('renders inline error alert when API rejects submission with brand required', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
+      if (url.includes('/api/seller/catalog/categories')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: '11111111-1111-1111-1111-111111111111',
+                name: { en: 'Laptops' },
+                slug: 'laptops',
+                brandRequirement: 'required',
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes('/api/seller/catalog/brands')) {
+        return { ok: true, json: async () => ({ data: [{ id: 'brand-1', name: 'Dell' }] }) };
+      }
+      if (url.includes('/api/seller/products/propose')) {
+        return {
+          ok: false,
+          status: 422,
+          json: async () => ({
+            error: {
+              code: 'PRODUCT_BRAND_REQUIRED',
+              detail: 'this category requires a brand',
+            },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ data: {} }) };
+    });
+
+    renderSeller(<ProposeProductModal open={true} onOpenChange={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith('/api/seller/catalog/categories');
+    });
+
+    fireEvent.change(screen.getByLabelText('Product Title'), {
+      target: { value: 'Ultra Laptop 15' },
+    });
+
+    const submitBtn = screen.getByRole('button', { name: 'Submit Proposal' });
+    fireEvent.click(submitBtn);
+
     await waitFor(() => {
       expect(screen.getByText('Please select a product category.')).toBeInTheDocument();
     });

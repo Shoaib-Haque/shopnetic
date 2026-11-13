@@ -88,7 +88,7 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
   const reloadOffers = (status = statusFilter, q = searchQuery) => {
     setLoading(true);
     const params: { status?: string | undefined; q?: string | undefined } = {};
-    if (status !== 'all') params.status = status;
+    if (status) params.status = status;
     if (q.trim()) params.q = q.trim();
     fetchMyOffers(params)
       .then((res) => {

@@ -35,7 +35,13 @@ import {
   decimalKeyDownHandler,
   decimalPasteHandler,
 } from '@/lib/numeric-input';
-import { fetchCatalogCategories, proposeProduct, type CatalogCategoryOption } from './api';
+import {
+  fetchCatalogBrands,
+  fetchCatalogCategories,
+  proposeProduct,
+  type CatalogBrandOption,
+  type CatalogCategoryOption,
+} from './api';
 
 export interface ProposeProductModalProps {
   open: boolean;
@@ -46,6 +52,7 @@ export interface ProposeProductModalProps {
 const proposeFormSchema = z
   .object({
     categoryId: z.string().uuid('propose.err.categoryRequired'),
+    brandId: z.string().uuid().optional().or(z.literal('')),
     title: z.string().trim().min(2, 'propose.err.titleMin').max(200, 'propose.err.titleMax'),
     sku: z.string().trim().max(64, 'propose.err.skuInvalid').optional().or(z.literal('')),
     price: z.string().trim().optional().or(z.literal('')),
@@ -71,7 +78,10 @@ type ProposeFormValues = z.infer<typeof proposeFormSchema>;
 export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeProductModalProps) {
   const t = useTranslations('offers');
   const [categories, setCategories] = useState<CatalogCategoryOption[]>([]);
+  const [brands, setBrands] = useState<CatalogBrandOption[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(false);
+  const [loadingBrands, setLoadingBrands] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   const {
     register,
@@ -79,11 +89,13 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
     control,
     reset,
     watch,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<ProposeFormValues>({
     resolver: zodResolver(proposeFormSchema),
     defaultValues: {
       categoryId: '',
+      brandId: '',
       title: '',
       sku: '',
       price: '',
@@ -94,11 +106,14 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
 
   const selectedCurrency = watch('currency');
   const currencyExp = getCurrencyExponent(selectedCurrency);
+  const selectedCategoryId = watch('categoryId');
 
   useEffect(() => {
     if (open) {
+      setApiError(null);
       reset({
         categoryId: '',
+        brandId: '',
         title: '',
         sku: '',
         price: '',
@@ -106,10 +121,15 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
         description: '',
       });
       setLoadingCategories(true);
+      setLoadingBrands(true);
       fetchCatalogCategories()
         .then(setCategories)
         .catch(() => setCategories([]))
         .finally(() => setLoadingCategories(false));
+      fetchCatalogBrands()
+        .then(setBrands)
+        .catch(() => setBrands([]))
+        .finally(() => setLoadingBrands(false));
     }
   }, [open, reset]);
 
@@ -120,6 +140,9 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
   };
 
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
+  const selectedCategory = categoryMap.get(selectedCategoryId);
+  const brandReq = selectedCategory?.brandRequirement ?? (selectedCategoryId ? 'none' : 'optional');
+
   const formatBreadcrumb = (c: CatalogCategoryOption): string => {
     const parts: string[] = [];
     let current: CatalogCategoryOption | undefined = c;
@@ -140,6 +163,12 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
 
   const onSubmit = async (data: ProposeFormValues) => {
     try {
+      setApiError(null);
+      if (selectedCategory?.brandRequirement === 'required' && !data.brandId) {
+        setError('brandId', { message: 'propose.err.brandRequired' });
+        return;
+      }
+
       const pMinor = data.price?.trim() ? decimalToMinor(data.price, data.currency) : null;
 
       const description = data.description?.trim()
@@ -158,6 +187,7 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
 
       const proposed = await proposeProduct({
         categoryId: data.categoryId,
+        brandId: data.brandId ? data.brandId : undefined,
         title: { en: data.title },
         description,
         basePriceMinor: pMinor ? Number(pMinor) : null,
@@ -170,7 +200,8 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
       onProposed?.(proposed);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : t('propose.messages.proposalFailed');
-      notify.error(msg);
+      setApiError(msg);
+      notify.error(msg, 6000);
     }
   };
 
@@ -187,6 +218,15 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col flex-1 min-h-0">
           <ModalBody className="flex-1 overflow-y-auto space-y-4 p-4 sm:p-6">
+            {apiError && (
+              <div
+                className="rounded-md border border-destructive/30 bg-destructive-muted p-3 text-sm text-destructive"
+                role="alert"
+              >
+                {apiError}
+              </div>
+            )}
+
             {/* Category Select */}
             <Field
               label={t('propose.categoryLabel')}
@@ -199,7 +239,10 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
                 render={({ field }) => (
                   <Select
                     value={field.value}
-                    onValueChange={field.onChange}
+                    onValueChange={(val) => {
+                      setApiError(null);
+                      field.onChange(val);
+                    }}
                     disabled={isSubmitting || loadingCategories}
                   >
                     <SelectTrigger id="prop-category">
@@ -216,6 +259,46 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
                 )}
               />
             </Field>
+
+            {/* Brand Select (when category permits brands) */}
+            {selectedCategory && brandReq !== 'none' && (
+              <Field
+                label={
+                  brandReq === 'required' ? t('propose.brandLabel') : t('propose.brandOptional')
+                }
+                htmlFor="prop-brand"
+                error={fieldError('brandId')}
+              >
+                <Controller
+                  control={control}
+                  name="brandId"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value || 'none'}
+                      onValueChange={(val) => {
+                        setApiError(null);
+                        field.onChange(val === 'none' ? '' : val);
+                      }}
+                      disabled={isSubmitting || loadingBrands}
+                    >
+                      <SelectTrigger id="prop-brand">
+                        <SelectValue placeholder={t('propose.brandPlaceholder')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {brandReq !== 'required' && (
+                          <SelectItem value="none">{t('propose.noBrandOption')}</SelectItem>
+                        )}
+                        {brands.map((b) => (
+                          <SelectItem key={b.id} value={b.id}>
+                            {b.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </Field>
+            )}
 
             {/* Product Title */}
             <Field label={t('propose.titleLabel')} htmlFor="prop-title" error={fieldError('title')}>

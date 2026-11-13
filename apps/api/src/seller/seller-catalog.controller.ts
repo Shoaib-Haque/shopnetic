@@ -15,21 +15,21 @@ import {
 import type { Request } from 'express';
 import { Permission, assertCan, type Actor } from '@shopnetic/auth';
 import {
-  createOfferRequestSchema,
-  createWarehouseRequestSchema,
   currencySchema,
   listOffersQuerySchema,
+  sellerCreateOfferRequestSchema,
+  sellerCreateWarehouseRequestSchema,
   sellerProposeProductRequestSchema,
   updateOfferRequestSchema,
   updateStockRequestSchema,
   updateWarehouseRequestSchema,
   type CatalogSearchResultItem,
   type CatalogSearchResultVariant,
-  type CreateOfferRequest,
-  type CreateWarehouseRequest,
   type Offer,
   type Product,
   type SellerBuyboxStanding,
+  type SellerCreateOfferRequest,
+  type SellerCreateWarehouseRequest,
   type SellerProposeProductRequest,
   type SellerWithShop,
   type StockLevel,
@@ -53,9 +53,9 @@ import { BuyboxService } from '../inventory/buybox.service.js';
 import { ProductService } from '../catalog/product.service.js';
 import { VariantService } from '../catalog/variant.service.js';
 
-const createOfferBody = new ZodBodyPipe(createOfferRequestSchema);
+const createOfferBody = new ZodBodyPipe(sellerCreateOfferRequestSchema);
 const updateOfferBody = new ZodBodyPipe(updateOfferRequestSchema);
-const createWarehouseBody = new ZodBodyPipe(createWarehouseRequestSchema);
+const createWarehouseBody = new ZodBodyPipe(sellerCreateWarehouseRequestSchema);
 const updateWarehouseBody = new ZodBodyPipe(updateWarehouseRequestSchema);
 const updateStockBody = new ZodBodyPipe(updateStockRequestSchema);
 const proposeProductBody = new ZodBodyPipe(sellerProposeProductRequestSchema);
@@ -113,6 +113,7 @@ export class SellerCatalogController {
         name: Record<string, string>;
         slug: string;
         parentId: string | null;
+        brandRequirement: string;
       }>
     >
   > {
@@ -120,7 +121,7 @@ export class SellerCatalogController {
     const categories = await this.prisma.category.findMany({
       where: { deletedAt: null },
       orderBy: { slug: 'asc' },
-      select: { id: true, nameI18n: true, slug: true, parentId: true },
+      select: { id: true, nameI18n: true, slug: true, parentId: true, brandRequirement: true },
     });
     return ok(
       req,
@@ -129,8 +130,23 @@ export class SellerCatalogController {
         name: c.nameI18n as Record<string, string>,
         slug: c.slug,
         parentId: c.parentId,
+        brandRequirement: c.brandRequirement,
       })),
     );
+  }
+
+  @Get('catalog/brands')
+  async listBrands(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+  ): Promise<Envelope<Array<{ id: string; name: string }>>> {
+    await this.getApprovedSeller(actor);
+    const brands = await this.prisma.brand.findMany({
+      where: { deletedAt: null },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true },
+    });
+    return ok(req, brands);
   }
 
   @Get('catalog/search')
@@ -236,18 +252,17 @@ export class SellerCatalogController {
   async createOffer(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Body(createOfferBody) body: CreateOfferRequest,
+    @Body(createOfferBody) body: SellerCreateOfferRequest,
   ): Promise<Envelope<Offer>> {
     const seller = await this.getApprovedSeller(actor);
-    if (body.sellerId && body.sellerId !== seller.id) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'sellerId cannot be specified or must match authenticated seller',
-      });
-    }
+
+    const { status: _ignoredStatus, ...safeBody } = body as SellerCreateOfferRequest & {
+      status?: string;
+    };
 
     const offer = await this.offers.create(
       seller.id,
-      { ...body, sellerId: seller.id },
+      { ...safeBody, sellerId: seller.id },
       actor,
       meta(req),
     );
@@ -393,18 +408,17 @@ export class SellerCatalogController {
   async createWarehouse(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Body(createWarehouseBody) body: CreateWarehouseRequest,
+    @Body(createWarehouseBody) body: SellerCreateWarehouseRequest,
   ): Promise<Envelope<Warehouse>> {
     const seller = await this.getApprovedSeller(actor);
-    if (body.sellerId && body.sellerId !== seller.id) {
-      throw new AppError('VALIDATION_ERROR', 422, {
-        detail: 'sellerId cannot be specified or must match authenticated seller',
-      });
-    }
+
+    const { sellerId: _ignoredSellerId, ...safeBody } = body as SellerCreateWarehouseRequest & {
+      sellerId?: string;
+    };
 
     const warehouse = await this.warehouses.create(
       seller.id,
-      { ...body, sellerId: seller.id },
+      { ...safeBody, sellerId: seller.id },
       actor,
       meta(req),
     );

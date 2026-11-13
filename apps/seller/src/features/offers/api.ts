@@ -152,11 +152,22 @@ export interface CatalogCategoryOption {
   name: Record<string, string>;
   slug: string;
   parentId?: string | null;
+  brandRequirement?: 'required' | 'optional' | 'none';
 }
 
 export async function fetchCatalogCategories(): Promise<CatalogCategoryOption[]> {
   const res = await fetch('/api/seller/catalog/categories');
   return handleResponse<CatalogCategoryOption[]>(res);
+}
+
+export interface CatalogBrandOption {
+  id: string;
+  name: string;
+}
+
+export async function fetchCatalogBrands(): Promise<CatalogBrandOption[]> {
+  const res = await fetch('/api/seller/catalog/brands');
+  return handleResponse<CatalogBrandOption[]>(res);
 }
 
 export async function proposeProduct(data: SellerProposeProductRequest): Promise<Product> {
