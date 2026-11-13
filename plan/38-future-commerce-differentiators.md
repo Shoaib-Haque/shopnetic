@@ -107,6 +107,13 @@ specifically is an unbounded insurance-style liability commitment with no
 actuarial/insurance-partner backing described — do not build that part as
 self-underwritten until Q38 is resolved.
 
+**Relationship to `39`**: the "International Freight" term in the formula below is
+the base delivery fee computed by `39-shipping-and-delivery-rate-engine.md`'s zone/
+rate engine — that doc is the always-on, required-for-checkout baseline every order
+uses (domestic or cross-border); this section only adds the customs/duty/VAT lines
+on top for the specific cross-border-with-declared-goods case, and only once Q38
+clears. Building `39` is not blocked by this section's HOLD status.
+
 #### Mechanics & Calculation Formula
 Cross-border wholesale/retail transactions calculate the exact landed cost upfront:
 $$\text{Landed Cost} = \text{Base Price} + \text{International Freight} + \text{Customs Tariff} + \text{Import VAT/GST} + \text{Brokerage/Clearance Fee}$$

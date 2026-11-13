@@ -1,7 +1,7 @@
 # 12 — Cart, Checkout & Orders
 
 Status: DRAFT
-Related: `07-data-model.md`, `13-payments-and-payouts.md`, `02-architecture.md`
+Related: `07-data-model.md`, `13-payments-and-payouts.md`, `02-architecture.md`, `39-shipping-and-delivery-rate-engine.md`
 
 The single most correctness-sensitive flow. Multi-seller cart → one order → many
 sub-orders, coordinated by a **saga** with explicit compensations.
@@ -33,8 +33,8 @@ sub-orders, coordinated by a **saga** with explicit compensations.
    for this attempt), validate every line (exists, active, seller live).
 2. **Address** — choose/add shipping address; per-seller **serviceability**
    check; billing address.
-3. **Shipping** — per seller: fetch rate options (Shipping context), pick method,
-   compute ETA.
+3. **Shipping** — per seller: fetch rate options (Shipping context, `39`), pick
+   method, compute ETA.
 4. **Promotions** — apply platform + seller coupons; validate eligibility,
    stacking rules, budget; compute discount allocation per line.
 5. **Tax** — compute per line/sub-order (Tax config; seller is merchant of

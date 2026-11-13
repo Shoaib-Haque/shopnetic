@@ -55,7 +55,16 @@ export function KycReviewModal({ open, onOpenChange, item, onReviewed }: KycRevi
     getKycDocumentViewUrl(item.id)
       .then((res) => {
         if (active) {
-          setViewUrl(res.viewUrl);
+          // If the signed view URL points to the local backend /admin/v1/storage/view,
+          // rewrite to /api/admin/storage/view so it traverses the BFF proxy on the current origin.
+          // This prevents broken image / 503 failures if STORAGE_UPLOAD_BASE_URL points to an unreachable host/IP.
+          const url = res.viewUrl.includes('/admin/v1/storage/view')
+            ? res.viewUrl.replace(
+                /^https?:\/\/[^/]+\/admin\/v1\/storage\/view/,
+                '/api/admin/storage/view',
+              )
+            : res.viewUrl;
+          setViewUrl(url);
         }
       })
       .catch((err) => {

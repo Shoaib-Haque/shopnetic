@@ -39,7 +39,7 @@ Full permission matrix: `03-users-and-rbac.md`.
 
 - Catalog: categories, brands, products, variants, attributes, media, inventory.
 - Discovery: full-text + faceted search, category browse, recommendations (basic).
-- Cart & checkout: multi-seller cart, addresses, shipping options, coupons,
+- Cart & checkout: multi-seller cart, addresses, shipping options (`39`), coupons,
   taxes, multiple payment methods.
 - Orders: lifecycle, per-seller sub-orders, cancellation, returns/refunds,
   invoices, tracking.

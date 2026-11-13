@@ -1,78 +1,18 @@
+import type { PrismaClient } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
 
 const log = createLogger({ service: 'recalculate-buybox' });
 
-export interface BuyboxRecalculateTx {
-  $executeRaw: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
-  variant: {
-    findUnique: (args: { where: { id: string }; include: { product: true } }) => Promise<{
-      id: string;
-      product: { currency?: string | null } | null;
-    } | null>;
-  };
-  offer: {
-    findMany: (args: {
-      where: {
-        variantId: string;
-        status: string;
-        deletedAt: null;
-      };
-      include: {
-        stocks: true;
-      };
-    }) => Promise<
-      Array<{
-        id: string;
-        sellerId: string;
-        variantId: string;
-        priceMinor: bigint;
-        salePriceMinor: bigint | null;
-        saleStartsAt?: Date | null;
-        saleEndsAt?: Date | null;
-        currency: string;
-        handlingDays: number;
-        createdAt: Date;
-        stocks: Array<{
-          onHand: number;
-          reserved: number;
-          backorder?: boolean;
-        }>;
-      }>
-    >;
-  };
-  seller: {
-    findMany: (args: {
-      where: {
-        id: { in: string[] };
-        status: string;
-        deletedAt: null;
-      };
-      select: { id: true };
-    }) => Promise<Array<{ id: string }>>;
-    findUnique: (args: { where: { id: string }; include: { shop: true } }) => Promise<{
-      id: string;
-      legalName: string;
-      shop: { displayName: string } | null;
-    } | null>;
-  };
-  buybox: {
-    upsert: (args: {
-      where: { variantId: string };
-      update: Record<string, unknown>;
-      create: Record<string, unknown>;
-    }) => Promise<unknown>;
-  };
-}
-
-export interface BuyboxRecalculateDb {
-  $transaction<T>(fn: (tx: BuyboxRecalculateTx) => Promise<T>): Promise<T>;
+export interface BuyboxRecalculateDbClient {
+  [key: string]: unknown;
 }
 
 export async function recalculateBuybox(
-  prisma: BuyboxRecalculateDb,
+  prisma: PrismaClient | BuyboxRecalculateDbClient,
   variantId: string,
 ): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  const db = prisma as PrismaClient;
+  await db.$transaction(async (tx) => {
     // Serialize concurrent recalculations for this variant via transaction-scoped advisory lock
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`buybox:${variantId}`}))`;
 

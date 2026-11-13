@@ -424,7 +424,7 @@ export function getSeller(id: string): Promise<SellerWithShop> {
 
 export async function downloadAdminOfferImportTemplate(sellerId?: string): Promise<string> {
   const qs = sellerId ? `?sellerId=${encodeURIComponent(sellerId)}` : '';
-  const res = await fetch(`/api/admin/offers/template${qs}`);
+  const res = await fetch(`/api/admin/offers/import/template${qs}`);
   if (!res.ok) {
     throw new AdminApiError('TEMPLATE_ERROR', res.status);
   }
@@ -450,7 +450,7 @@ export async function exportAdminOffersCsv(params?: {
 export function requestAdminOfferImportUrl(
   fileName: string,
 ): Promise<{ uploadUrl: string; fileKey: string }> {
-  return adminApi<{ uploadUrl: string; fileKey: string }>('/offers/import-url', {
+  return adminApi<{ uploadUrl: string; fileKey: string }>('/offers/import/upload-url', {
     method: 'POST',
     body: { fileName },
   });
@@ -460,7 +460,7 @@ export function dryRunAdminOfferImport(
   fileKey: string,
   sellerId: string,
 ): Promise<DryRunImportResponse> {
-  return adminApi<DryRunImportResponse>('/offers/dry-run', {
+  return adminApi<DryRunImportResponse>('/offers/import/dry-run', {
     method: 'POST',
     body: { fileKey, sellerId },
   });
@@ -470,12 +470,12 @@ export function commitAdminOfferImport(
   fileKey: string,
   sellerId: string,
 ): Promise<CommitImportResponse> {
-  return adminApi<CommitImportResponse>('/offers/commit', {
+  return adminApi<CommitImportResponse>('/offers/import/commit', {
     method: 'POST',
     body: { fileKey, sellerId },
   });
 }
 
 export function pollAdminOfferImportJob(jobId: string): Promise<BulkImportJob> {
-  return adminApi<BulkImportJob>(`/offers/import-jobs/${encodeURIComponent(jobId)}`);
+  return adminApi<BulkImportJob>(`/offers/import/${encodeURIComponent(jobId)}`);
 }

@@ -47,7 +47,7 @@ What "hard boundaries" means from day one:
 | **Checkout / Orders** | Order creation saga, sub-orders, order lifecycle, cancellations, returns | Maybe |
 | **Payments & Ledger** | Gateway integration, escrow, double-entry ledger, refunds | **Yes** (availability isolation) |
 | **Payouts** | Seller balance, payout scheduling, bank transfer integration, statements | Maybe |
-| **Shipping** | Shipping options, rates, courier integration, tracking updates | Maybe |
+| **Shipping** | Shipping options, rates (`39`), courier integration, tracking updates | Maybe |
 | **Reviews & Ratings** | Product reviews, seller ratings, moderation queue hooks | No |
 | **Messaging** | Buyer↔seller threads, attachments, admin escalation | Maybe (realtime load) |
 | **Notifications** | Template rendering, email/push/in-app dispatch, preferences | **Yes** (spiky load, 3rd-party latency) |

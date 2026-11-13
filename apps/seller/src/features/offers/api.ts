@@ -188,7 +188,7 @@ export async function fetchProposedProducts(): Promise<Product[]> {
 }
 
 export async function downloadOfferImportTemplate(): Promise<string> {
-  const res = await fetch('/api/seller/offers/template');
+  const res = await fetch('/api/seller/offers/import/template');
   if (!res.ok) {
     throw new SellerApiError('TEMPLATE_ERROR', res.status, 'Failed to download template');
   }
@@ -213,7 +213,7 @@ export async function exportOffersCsv(params?: {
 export async function requestOfferImportUrl(
   fileName: string,
 ): Promise<{ uploadUrl: string; fileKey: string }> {
-  const res = await fetch('/api/seller/offers/import-url', {
+  const res = await fetch('/api/seller/offers/import/upload-url', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ fileName }),
@@ -235,7 +235,7 @@ export async function uploadFileToSignedUrl(uploadUrl: string, file: File): Prom
 }
 
 export async function dryRunOfferImport(fileKey: string): Promise<DryRunImportResponse> {
-  const res = await fetch('/api/seller/offers/dry-run', {
+  const res = await fetch('/api/seller/offers/import/dry-run', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ fileKey }),
@@ -244,7 +244,7 @@ export async function dryRunOfferImport(fileKey: string): Promise<DryRunImportRe
 }
 
 export async function commitOfferImport(fileKey: string): Promise<CommitImportResponse> {
-  const res = await fetch('/api/seller/offers/commit', {
+  const res = await fetch('/api/seller/offers/import/commit', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ fileKey }),
@@ -253,6 +253,6 @@ export async function commitOfferImport(fileKey: string): Promise<CommitImportRe
 }
 
 export async function pollOfferImportJob(jobId: string): Promise<BulkImportJob> {
-  const res = await fetch(`/api/seller/offers/import-jobs/${encodeURIComponent(jobId)}`);
+  const res = await fetch(`/api/seller/offers/import/${encodeURIComponent(jobId)}`);
   return handleResponse<BulkImportJob>(res);
 }

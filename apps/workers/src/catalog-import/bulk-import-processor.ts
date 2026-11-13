@@ -1,81 +1,32 @@
 import type { Job } from 'bullmq';
 import type { BulkImportJob } from '@shopnetic/events';
 import { parseCsv, csvOfferRowSchema, type BulkImportRowError } from '@shopnetic/contracts';
-import { Prisma } from '@shopnetic/db';
+import { Prisma, type PrismaClient } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
 import type { BulkImportStorageDriver } from './bulk-import-storage.js';
-import { recalculateBuybox, type BuyboxRecalculateDb } from './recalculate-buybox.js';
+import { recalculateBuybox } from './recalculate-buybox.js';
 
 const log = createLogger({ service: 'bulk-import-processor' });
 
-export interface BulkImportTx {
-  offer: {
-    findFirst: (args: {
-      where: { sellerId: string; variantId: string; deletedAt: null };
-    }) => Promise<{ id: string } | null>;
-    create: (args: { data: Record<string, unknown> }) => Promise<{ id: string }>;
-    update: (args: { where: { id: string }; data: Record<string, unknown> }) => Promise<unknown>;
-    findUniqueOrThrow: (args: { where: { id: string } }) => Promise<{ id: string; status: string }>;
-  };
-  stock: {
-    upsert: (args: {
-      where: { offerId_warehouseId: { offerId: string; warehouseId: string } };
-      create: Record<string, unknown>;
-      update: Record<string, unknown>;
-    }) => Promise<unknown>;
-    findMany: (args: {
-      where: { offerId: string };
-    }) => Promise<Array<{ onHand: number; reserved: number }>>;
-  };
+export interface BulkImportDbClient {
+  [key: string]: unknown;
 }
 
-export type BulkImportDb = {
-  importJob: {
-    findUnique: (args: { where: { id: string } }) => Promise<{
-      id: string;
-      status: string;
-      sellerId?: string | null;
-    } | null>;
-    update: (args: { where: { id: string }; data: Record<string, unknown> }) => Promise<unknown>;
-  };
-  warehouse: {
-    findMany: (args: {
-      where: { sellerId: string; deletedAt: null };
-      select: { id: true; name: true; isDefault: true };
-    }) => Promise<Array<{ id: string; name: string; isDefault: boolean }>>;
-  };
-  variant: {
-    findMany: (args: {
-      where: { skuCode: { in: string[] }; deletedAt: null };
-      select: {
-        id: true;
-        skuCode: true;
-        status: true;
-        product: { select: { id: true; status: true; deletedAt: true } };
-      };
-    }) => Promise<
-      Array<{
-        id: string;
-        skuCode: string | null;
-        status: string;
-        product: { id: string; status: string; deletedAt: Date | null } | null;
-      }>
-    >;
-  };
-  $transaction: <T>(fn: (tx: BulkImportTx) => Promise<T>) => Promise<T>;
-} & BuyboxRecalculateDb;
-
-export type BulkImportJobContext = Pick<Job<BulkImportJob>, 'data' | 'updateProgress'>;
+export interface BulkImportJobContext {
+  data: BulkImportJob;
+  updateProgress: (progress: number) => Promise<unknown>;
+}
 
 export function processBulkImportJob(
-  prisma: BulkImportDb,
+  prisma: PrismaClient | BulkImportDbClient,
   storage: BulkImportStorageDriver,
-): (job: BulkImportJobContext) => Promise<void> {
-  return async (job: Job<BulkImportJob>): Promise<void> => {
+): (job: Job<BulkImportJob> | BulkImportJobContext) => Promise<void> {
+  const db = prisma as PrismaClient;
+  return async (job: Job<BulkImportJob> | BulkImportJobContext): Promise<void> => {
     const { importJobId, fileKey, sellerId } = job.data;
     log.info({ importJobId, fileKey, sellerId }, 'starting bulk import job');
 
-    const importJob = await prisma.importJob.findUnique({
+    const importJob = await db.importJob.findUnique({
       where: { id: importJobId },
     });
     if (!importJob || importJob.status === 'completed' || importJob.status === 'failed') {
@@ -83,7 +34,7 @@ export function processBulkImportJob(
       return;
     }
 
-    await prisma.importJob.update({
+    await db.importJob.update({
       where: { id: importJobId },
       data: { status: 'processing' },
     });
@@ -94,7 +45,7 @@ export function processBulkImportJob(
       const rowErrors: BulkImportRowError[] = [
         { rowNumber: 1, error: 'Failed to read file from storage' },
       ];
-      await prisma.importJob.update({
+      await db.importJob.update({
         where: { id: importJobId },
         data: {
           status: 'failed',
@@ -111,7 +62,7 @@ export function processBulkImportJob(
       const rowErrors: BulkImportRowError[] = [
         { rowNumber: 1, error: 'CSV file contains no data rows' },
       ];
-      await prisma.importJob.update({
+      await db.importJob.update({
         where: { id: importJobId },
         data: {
           status: 'failed',
@@ -141,7 +92,7 @@ export function processBulkImportJob(
     if (!targetSellerId) {
       log.error({ importJobId }, 'missing sellerId for offer import');
       const rowErrors: BulkImportRowError[] = [{ rowNumber: 1, error: 'Missing target seller ID' }];
-      await prisma.importJob.update({
+      await db.importJob.update({
         where: { id: importJobId },
         data: {
           status: 'failed',
@@ -153,7 +104,7 @@ export function processBulkImportJob(
     }
 
     // Pre-fetch seller warehouses
-    const warehouses = await prisma.warehouse.findMany({
+    const warehouses = await db.warehouse.findMany({
       where: { sellerId: targetSellerId, deletedAt: null },
       select: { id: true, name: true, isDefault: true },
     });
@@ -162,7 +113,7 @@ export function processBulkImportJob(
 
     // Pre-fetch variants in file
     const skus = Array.from(new Set(dataRows.map((r) => r[skuIdx]?.trim()).filter(Boolean)));
-    const variants = await prisma.variant.findMany({
+    const variants = await db.variant.findMany({
       where: { skuCode: { in: skus as string[] }, deletedAt: null },
       select: {
         id: true,
@@ -238,7 +189,7 @@ export function processBulkImportJob(
         const initialStatus = validRow.initialStock > 0 ? 'active' : 'out_of_stock';
 
         // Partial failure & Idempotent Upsert
-        await prisma.$transaction(async (tx) => {
+        await db.$transaction(async (tx) => {
           const existingOffer = await tx.offer.findFirst({
             where: {
               sellerId: targetSellerId,
@@ -333,7 +284,7 @@ export function processBulkImportJob(
 
       if ((i + 1) % 50 === 0 || i === dataRows.length - 1) {
         await job.updateProgress(Math.round(((i + 1) / dataRows.length) * 100));
-        await prisma.importJob.update({
+        await db.importJob.update({
           where: { id: importJobId },
           data: {
             processedRows: i + 1,
@@ -348,14 +299,14 @@ export function processBulkImportJob(
     // Recalculate buybox for all variants affected by imported offers/stock
     for (const variantId of affectedVariantIds) {
       try {
-        await recalculateBuybox(prisma, variantId);
+        await recalculateBuybox(db, variantId);
       } catch (err: unknown) {
         log.error({ importJobId, variantId, err }, 'failed to recalculate buybox for variant');
       }
     }
 
     // Finalize job record
-    await prisma.importJob.update({
+    await db.importJob.update({
       where: { id: importJobId },
       data: {
         status: 'completed',

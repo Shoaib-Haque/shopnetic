@@ -1,16 +1,14 @@
 import { describe, expect, it, vi, beforeEach, type MockInstance } from 'vitest';
 import {
   processBulkImportJob,
-  type BulkImportDb,
+  type BulkImportDbClient,
   type BulkImportJobContext,
-  type BulkImportTx,
 } from './bulk-import-processor.js';
 import type { BulkImportStorageDriver } from './bulk-import-storage.js';
 import * as recalculateModule from './recalculate-buybox.js';
-import type { BuyboxRecalculateTx } from './recalculate-buybox.js';
 
 describe('bulk-import-processor', () => {
-  let mockPrisma: BulkImportDb;
+  let mockPrisma: BulkImportDbClient;
   let mockStorage: BulkImportStorageDriver;
   let recalculateSpy: MockInstance;
 
@@ -22,7 +20,7 @@ describe('bulk-import-processor', () => {
       saveFile: vi.fn(),
     };
 
-    const mockTx: BulkImportTx = {
+    const mockTx = {
       offer: {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: 'off-new-1' }),
@@ -57,16 +55,18 @@ describe('bulk-import-processor', () => {
       },
       $transaction: vi
         .fn()
-        .mockImplementation(
-          async <T>(cb: (tx: BulkImportTx | BuyboxRecalculateTx) => Promise<T>): Promise<T> => {
-            return cb(mockTx);
-          },
-        ),
+        .mockImplementation(async (cb: (tx: typeof mockTx) => Promise<unknown>) => {
+          return cb(mockTx);
+        }),
     };
   });
 
   it('parses CSV, creates/updates offers & stock, and recalculates buybox for affected variants', async () => {
-    vi.mocked(mockPrisma.importJob.findUnique).mockResolvedValue({
+    const importJobMock = mockPrisma['importJob'] as {
+      findUnique: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+    };
+    importJobMock.findUnique.mockResolvedValue({
       id: 'job-1',
       sellerId: 'seller-apex',
       status: 'pending',
@@ -82,6 +82,9 @@ describe('bulk-import-processor', () => {
     const mockJob: BulkImportJobContext = {
       data: {
         importJobId: 'job-1',
+        type: 'offers',
+        plane: 'marketplace',
+        actorId: '22222222-2222-2222-2222-222222222222',
         fileKey: 'imports/seller-apex/sample.csv',
         sellerId: 'seller-apex',
       },
@@ -95,7 +98,7 @@ describe('bulk-import-processor', () => {
     expect(recalculateSpy).toHaveBeenCalledWith(mockPrisma, 'var-100');
 
     // Verify job completion update
-    expect(mockPrisma.importJob.update).toHaveBeenCalledWith(
+    expect(importJobMock.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'job-1' },
         data: expect.objectContaining({
