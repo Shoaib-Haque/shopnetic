@@ -75,6 +75,8 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
   const [isDeleting, setIsDeleting] = useState(false);
   const [proposeProductOpen, setProposeProductOpen] = useState(false);
 
+  const isFiltered = Boolean(searchQuery.trim() || statusFilter !== 'all');
+
   const handleOpenPropose = () => {
     setCatalogSearchOpen(false);
     if (onProposeNewProduct) {
@@ -284,13 +286,29 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
             <Package className="h-6 w-6 text-muted-foreground" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-base font-semibold">{t('emptyTitle')}</h3>
-            <p className="text-sm text-muted-foreground max-w-sm mx-auto">{t('emptyDesc')}</p>
+            <h3 className="text-base font-semibold">
+              {isFiltered ? t('noMatchesTitle') : t('emptyTitle')}
+            </h3>
+            <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+              {isFiltered ? t('noMatchesDesc') : t('emptyDesc')}
+            </p>
           </div>
-          <Button onClick={handleOpenCatalogSearch} variant="outline" className="gap-2">
-            <Plus className="h-4 w-4" />
-            <span>{t('actions.addOffer')}</span>
-          </Button>
+          {isFiltered ? (
+            <Button
+              onClick={() => {
+                setSearchQuery('');
+                setStatusFilter('all');
+              }}
+              variant="outline"
+            >
+              {t('clearFilters')}
+            </Button>
+          ) : (
+            <Button onClick={handleOpenCatalogSearch} variant="outline" className="gap-2">
+              <Plus className="h-4 w-4" />
+              <span>{t('actions.addOffer')}</span>
+            </Button>
+          )}
         </div>
       ) : (
         <div className="rounded-xl border bg-card shadow-sm overflow-hidden">

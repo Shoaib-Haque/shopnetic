@@ -942,6 +942,7 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
         data: {
           productId: product.id,
           skuCode: s('SKU-PAGING'),
+          gtin: '9780201379624',
           comboSignature: '',
           status: 'active',
         },
@@ -1077,6 +1078,17 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
       expect(idsBySkuSearch).toContain(o1.id);
       expect(idsBySkuSearch).toContain(o2.id);
       expect(idsBySkuSearch).toContain(o3.id);
+
+      // Search by variant GTIN returns the matching offers
+      const gtinSearchResult = await offerService.list({
+        status: 'active',
+        q: '9780201379624',
+        limit: 10,
+      });
+      const idsByGtinSearch = gtinSearchResult.items.map((it) => it.id);
+      expect(idsByGtinSearch).toContain(o1.id);
+      expect(idsByGtinSearch).toContain(o2.id);
+      expect(idsByGtinSearch).toContain(o3.id);
 
       // Offer counts helper
       const counts = await offerService.getVariantOfferCounts(product.id);

@@ -122,6 +122,30 @@ describe('OfferList', () => {
     expect(screen.getByText('No offers created yet')).toBeInTheDocument();
   });
 
+  it('renders no matches state and clears filters when search returns empty results', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: [],
+        meta: { total: 0 },
+      }),
+    });
+
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+
+    const searchInput = screen.getByPlaceholderText('Search by product, variant, or SKU…');
+    fireEvent.change(searchInput, { target: { value: 'nonexistent-query' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('No matching offers found')).toBeInTheDocument();
+      expect(screen.getByText('Clear filters')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Clear filters'));
+
+    expect((searchInput as HTMLInputElement).value).toBe('');
+  });
+
   it('filters by status tabs when clicked', async () => {
     (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       ok: true,
