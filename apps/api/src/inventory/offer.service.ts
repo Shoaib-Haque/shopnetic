@@ -174,8 +174,8 @@ export class OfferService {
       const tokens = tokenizeForSql(query.q);
       if (tokens.length > 0) {
         const params: unknown[] = [];
-        const primary = `lower(s.legal_name)`;
-        const haystack = `lower(concat_ws(' ', s.legal_name, sh.display_name, sh.slug))`;
+        const primary = `lower(concat_ws(' ', coalesce(p.title_i18n->>'en', ''), coalesce(v.sku_code, ''), s.legal_name))`;
+        const haystack = `lower(concat_ws(' ', coalesce(p.title_i18n->>'en', ''), coalesce(p.title_i18n::text, ''), coalesce(p.slug, ''), coalesce(v.sku_code, ''), coalesce(v.gtin, ''), s.legal_name, sh.display_name, sh.slug))`;
         const { whereSql, scoreSql } = buildTokenSearch(tokens, haystack, params, {
           primarySql: primary,
         });
@@ -218,6 +218,8 @@ export class OfferService {
           FROM inventory.offer o
           JOIN seller.seller s ON s.id = o.seller_id
           LEFT JOIN seller.shop sh ON sh.seller_id = s.id AND sh.deleted_at IS NULL
+          LEFT JOIN catalog.variant v ON v.id = o.variant_id
+          LEFT JOIN catalog.product p ON p.id = v.product_id
           WHERE ${whereClause}
           `,
           ...params,
@@ -238,6 +240,8 @@ export class OfferService {
           FROM inventory.offer o
           JOIN seller.seller s ON s.id = o.seller_id
           LEFT JOIN seller.shop sh ON sh.seller_id = s.id AND sh.deleted_at IS NULL
+          LEFT JOIN catalog.variant v ON v.id = o.variant_id
+          LEFT JOIN catalog.product p ON p.id = v.product_id
           WHERE ${whereClause}
           ORDER BY ${scoreSql} DESC, o.price_minor ASC, o.id ASC
           LIMIT $${limitParamIndex} OFFSET $${offsetParamIndex}

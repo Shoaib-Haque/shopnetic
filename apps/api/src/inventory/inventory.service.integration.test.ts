@@ -1056,6 +1056,28 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
       expect(returnedOfferIds).toContain(o1.id);
       expect(returnedOfferIds).toContain(o3.id);
 
+      // Search by product title returns all matching offers
+      const productTitleSearchResult = await offerService.list({
+        status: 'active',
+        q: 'Paging Test Product',
+        limit: 10,
+      });
+      const idsByProductSearch = productTitleSearchResult.items.map((it) => it.id);
+      expect(idsByProductSearch).toContain(o1.id);
+      expect(idsByProductSearch).toContain(o2.id);
+      expect(idsByProductSearch).toContain(o3.id);
+
+      // Search by variant SKU returns the matching offers
+      const skuSearchResult = await offerService.list({
+        status: 'active',
+        q: s('SKU-PAGING'),
+        limit: 10,
+      });
+      const idsBySkuSearch = skuSearchResult.items.map((it) => it.id);
+      expect(idsBySkuSearch).toContain(o1.id);
+      expect(idsBySkuSearch).toContain(o2.id);
+      expect(idsBySkuSearch).toContain(o3.id);
+
       // Offer counts helper
       const counts = await offerService.getVariantOfferCounts(product.id);
       expect(counts[variant.id]).toBe(3);
