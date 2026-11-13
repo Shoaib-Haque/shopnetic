@@ -65,10 +65,21 @@ export class OfferService {
     });
     const variant = await this.prisma.variant.findUnique({
       where: { id: offer.variantId },
+      include: { product: true },
     });
     const buybox = await this.prisma.buybox.findUnique({
       where: { variantId: offer.variantId },
     });
+
+    const isProductLive = Boolean(
+      variant &&
+        !variant.deletedAt &&
+        variant.status === 'active' &&
+        variant.product &&
+        !variant.product.deletedAt &&
+        variant.product.status === 'active',
+    );
+    const productTitle = (variant?.product?.titleI18n as Record<string, string> | null) ?? null;
 
     const stocks: StockLevel[] = offer.stocks.map((s) => ({
       id: s.id,
@@ -110,6 +121,8 @@ export class OfferService {
       totalOnHand,
       totalAvailable,
       isBuyboxWinner,
+      isProductLive,
+      productTitle,
       createdAt: offer.createdAt.toISOString(),
       updatedAt: offer.updatedAt.toISOString(),
       deletedAt: offer.deletedAt ? offer.deletedAt.toISOString() : null,
@@ -137,7 +150,7 @@ export class OfferService {
     const limit = clampLimit(query.limit ?? DEFAULT_LIMIT, 1, MAX_LIMIT);
     const where: Prisma.OfferWhereInput = {
       deletedAt: null,
-      ...(query.status === 'active' ? { status: 'active' } : {}),
+      ...(query.status && query.status !== 'all' ? { status: query.status } : {}),
       ...(query.sellerId ? { sellerId: query.sellerId } : {}),
     };
 
@@ -173,8 +186,8 @@ export class OfferService {
           `(${whereSql})`,
         ];
 
-        if (query.status === 'active') {
-          params.push('active');
+        if (query.status && query.status !== 'all') {
+          params.push(query.status);
           offerWheres.push(`o.status = $${params.length}::inventory."OfferStatus"`);
         }
         if (query.variantId) {

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Actor } from '@shopnetic/auth';
+import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   warehouseAddressSchema,
   createWarehouseRequestSchema,
@@ -67,6 +67,7 @@ export class WarehouseService {
     actor: Actor,
     meta: RequestMeta,
   ): Promise<Warehouse> {
+    assertCan(actor, Permission.INVENTORY_MANAGE, { sellerId });
     const data = createWarehouseRequestSchema.parse(raw);
     const created = await this.prisma.$transaction(async (tx) => {
       if (data.isDefault) {
@@ -113,6 +114,8 @@ export class WarehouseService {
     if (!existing || existing.deletedAt) {
       throw new AppError('WAREHOUSE_NOT_FOUND', 404, { detail: `warehouse ${id} not found` });
     }
+
+    assertCan(actor, Permission.INVENTORY_MANAGE, { sellerId: existing.sellerId });
 
     if (
       data.expectedUpdatedAt !== undefined &&
@@ -162,6 +165,26 @@ export class WarehouseService {
     });
     if (!existing || existing.deletedAt) {
       throw new AppError('WAREHOUSE_NOT_FOUND', 404, { detail: `warehouse ${id} not found` });
+    }
+
+    assertCan(actor, Permission.INVENTORY_MANAGE, { sellerId: existing.sellerId });
+
+    const activeStock = await this.prisma.stock.findMany({
+      where: {
+        warehouseId: id,
+        OR: [{ onHand: { gt: 0 } }, { reserved: { gt: 0 } }],
+      },
+      include: {
+        offer: {
+          select: { id: true, variantId: true },
+        },
+      },
+    });
+
+    if (activeStock.length > 0) {
+      throw new AppError('WAREHOUSE_HAS_STOCK', 409, {
+        detail: `cannot delete warehouse while ${activeStock.length} stock record(s) have positive on-hand or reserved units`,
+      });
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {

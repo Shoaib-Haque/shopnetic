@@ -12,6 +12,7 @@ import {
   TrendingUp,
   Palmtree,
   ExternalLink,
+  Building2,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -124,7 +125,35 @@ export function DashboardView({ seller, locale }: DashboardViewProps) {
       {/* Quick Launchpad */}
       <div className="rounded-xl border bg-card p-6 shadow-sm space-y-4">
         <h2 className="text-lg font-semibold tracking-tight">{t('quickActionsTitle')}</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <Link
+            href={`/${locale}/offers`}
+            className="group block rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-all"
+          >
+            <div className="flex items-center justify-between font-medium text-foreground group-hover:text-primary">
+              <span className="flex items-center gap-2">
+                <Package className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+                {t('catalogOffers')}
+              </span>
+              <ExternalLink className="h-4 w-4 opacity-50 group-hover:opacity-100" />
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">{t('catalogOffersDesc')}</p>
+          </Link>
+
+          <Link
+            href={`/${locale}/warehouses`}
+            className="group block rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-all"
+          >
+            <div className="flex items-center justify-between font-medium text-foreground group-hover:text-primary">
+              <span className="flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+                Warehouses
+              </span>
+              <ExternalLink className="h-4 w-4 opacity-50 group-hover:opacity-100" />
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">Manage locations & stock dispatch</p>
+          </Link>
+
           <Link
             href={`/${locale}/settings/shop`}
             className="group block rounded-lg border p-4 hover:border-primary/50 hover:bg-muted/30 transition-all"
@@ -138,17 +167,6 @@ export function DashboardView({ seller, locale }: DashboardViewProps) {
             </div>
             <p className="mt-1 text-xs text-muted-foreground">{t('manageShopProfileDesc')}</p>
           </Link>
-
-          <div className="block rounded-lg border border-dashed p-4 opacity-70">
-            <div className="font-medium text-foreground flex items-center gap-2">
-              <Package className="h-4 w-4 text-muted-foreground" />
-              <span>{t('catalogOffers')}</span>
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                Phase 2
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">{t('catalogOffersDesc')}</p>
-          </div>
 
           <div className="block rounded-lg border border-dashed p-4 opacity-70">
             <div className="font-medium text-foreground flex items-center gap-2">

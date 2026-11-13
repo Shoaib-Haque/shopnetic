@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { currencySchema, type Buybox } from '@shopnetic/contracts';
+import { currencySchema, type Buybox, type SellerBuyboxStanding } from '@shopnetic/contracts';
 import type { Prisma } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AppError } from '../common/app-error.js';
 
 @Injectable()
 export class BuyboxService {
@@ -204,5 +205,79 @@ export class BuyboxService {
       maxPriceMinor: updated.maxPriceMinor != null ? updated.maxPriceMinor.toString() : null,
       computedAt: updated.computedAt.toISOString(),
     };
+  }
+
+  async getSellerOfferStanding(offerId: string, sellerId: string): Promise<SellerBuyboxStanding> {
+    const offer = await this.prisma.offer.findUnique({
+      where: { id: offerId },
+      include: { stocks: true },
+    });
+    if (!offer || offer.deletedAt || offer.sellerId !== sellerId) {
+      throw new AppError('OFFER_NOT_FOUND', 404, { detail: `offer ${offerId} not found` });
+    }
+
+    let buybox = await this.get(offer.variantId);
+    if (!buybox) {
+      buybox = await this.recalculate(offer.variantId);
+    }
+
+    if (buybox?.winningOfferId === offer.id) {
+      return { isWinning: true, blockedBy: null };
+    }
+
+    // Check if seller's offer is out of stock or not active
+    const totalAvailable = offer.stocks.reduce(
+      (sum, s) => sum + Math.max(0, s.onHand - s.reserved),
+      0,
+    );
+    const allowsBackorder = offer.stocks.some((s) => s.backorder);
+
+    if (offer.status === 'out_of_stock' || (!allowsBackorder && totalAvailable <= 0)) {
+      return { isWinning: false, blockedBy: 'stock' };
+    }
+    if (offer.status !== 'active') {
+      return { isWinning: false, blockedBy: null };
+    }
+
+    if (!buybox || !buybox.winningOfferId) {
+      return { isWinning: false, blockedBy: null };
+    }
+
+    const winningOffer = await this.prisma.offer.findUnique({
+      where: { id: buybox.winningOfferId },
+    });
+    if (!winningOffer) {
+      return { isWinning: false, blockedBy: null };
+    }
+
+    const now = new Date();
+    const getEffectivePrice = (o: {
+      priceMinor: bigint;
+      salePriceMinor: bigint | null;
+      saleStartsAt: Date | null;
+      saleEndsAt: Date | null;
+    }): bigint => {
+      if (o.salePriceMinor != null) {
+        const started = !o.saleStartsAt || o.saleStartsAt <= now;
+        const notEnded = !o.saleEndsAt || o.saleEndsAt >= now;
+        if (started && notEnded) {
+          return o.salePriceMinor;
+        }
+      }
+      return o.priceMinor;
+    };
+
+    const myPrice = getEffectivePrice(offer);
+    const winningPrice = getEffectivePrice(winningOffer);
+
+    if (myPrice > winningPrice) {
+      return { isWinning: false, blockedBy: 'price' };
+    }
+
+    if (offer.handlingDays > winningOffer.handlingDays) {
+      return { isWinning: false, blockedBy: 'handlingTime' };
+    }
+
+    return { isWinning: false, blockedBy: 'price' };
   }
 }

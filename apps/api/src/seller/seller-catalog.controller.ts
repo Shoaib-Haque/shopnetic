@@ -1,0 +1,503 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { Permission, assertCan, type Actor } from '@shopnetic/auth';
+import {
+  createOfferRequestSchema,
+  createWarehouseRequestSchema,
+  currencySchema,
+  listOffersQuerySchema,
+  sellerProposeProductRequestSchema,
+  updateOfferRequestSchema,
+  updateStockRequestSchema,
+  updateWarehouseRequestSchema,
+  type CatalogSearchResultItem,
+  type CatalogSearchResultVariant,
+  type CreateOfferRequest,
+  type CreateWarehouseRequest,
+  type Offer,
+  type Product,
+  type SellerBuyboxStanding,
+  type SellerProposeProductRequest,
+  type SellerWithShop,
+  type StockLevel,
+  type UpdateOfferRequest,
+  type UpdateStockRequest,
+  type UpdateWarehouseRequest,
+  type Warehouse,
+} from '@shopnetic/contracts';
+import { ok } from '../common/envelope.js';
+import { ZodBodyPipe } from '../common/zod-body.pipe.js';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { CurrentActor } from '../auth/current-actor.decorator.js';
+import { requestMeta as meta } from '../common/request-meta.js';
+import { AppError } from '../common/app-error.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { SellerService } from './seller.service.js';
+import { OfferService } from '../inventory/offer.service.js';
+import { WarehouseService } from '../inventory/warehouse.service.js';
+import { StockService } from '../inventory/stock.service.js';
+import { BuyboxService } from '../inventory/buybox.service.js';
+import { ProductService } from '../catalog/product.service.js';
+import { VariantService } from '../catalog/variant.service.js';
+
+const createOfferBody = new ZodBodyPipe(createOfferRequestSchema);
+const updateOfferBody = new ZodBodyPipe(updateOfferRequestSchema);
+const createWarehouseBody = new ZodBodyPipe(createWarehouseRequestSchema);
+const updateWarehouseBody = new ZodBodyPipe(updateWarehouseRequestSchema);
+const updateStockBody = new ZodBodyPipe(updateStockRequestSchema);
+const proposeProductBody = new ZodBodyPipe(sellerProposeProductRequestSchema);
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+type Envelope<T> = {
+  data: T;
+  meta: { requestId: string; nextCursor?: string; count?: number; total?: number };
+};
+
+@Controller('seller/v1')
+@UseGuards(AuthGuard)
+export class SellerCatalogController {
+  constructor(
+    private readonly sellers: SellerService,
+    private readonly offers: OfferService,
+    private readonly warehouses: WarehouseService,
+    private readonly stock: StockService,
+    private readonly buybox: BuyboxService,
+    private readonly products: ProductService,
+    private readonly variants: VariantService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  private async getApprovedSeller(actor: Actor): Promise<SellerWithShop> {
+    const seller = await this.sellers.getByAccountId(actor.accountId);
+    if (!seller) {
+      throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'seller not found' });
+    }
+    if (seller.status !== 'approved') {
+      throw new AppError('SELLER_NOT_APPROVED', 403, {
+        detail: `seller account is not approved (status: ${seller.status})`,
+      });
+    }
+    return seller;
+  }
+
+  // ── Catalog Search ─────────────────────────────────────────────────────────
+
+  @Get('catalog/categories')
+  async listCategories(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+  ): Promise<Envelope<Array<{ id: string; name: Record<string, string>; slug: string }>>> {
+    await this.getApprovedSeller(actor);
+    const categories = await this.prisma.category.findMany({
+      where: { deletedAt: null },
+      orderBy: { slug: 'asc' },
+      select: { id: true, nameI18n: true, slug: true },
+    });
+    return ok(
+      req,
+      categories.map((c) => ({
+        id: c.id,
+        name: c.nameI18n as Record<string, string>,
+        slug: c.slug,
+      })),
+    );
+  }
+
+  @Get('catalog/search')
+  async searchCatalog(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Query('q') q?: string,
+    @Query('limit') limitStr?: string,
+  ): Promise<Envelope<CatalogSearchResultItem[]>> {
+    await this.getApprovedSeller(actor);
+
+    const limit = limitStr ? Math.min(Math.max(1, parseInt(limitStr, 10)), 50) : 20;
+    const trimmed = (q ?? '').trim();
+
+    const { items: products } = await this.products.list({
+      status: 'active',
+      ...(trimmed ? { q: trimmed } : {}),
+      limit,
+    });
+
+    if (products.length === 0) {
+      return ok(req, []);
+    }
+
+    const items: CatalogSearchResultItem[] = await Promise.all(
+      products.map(async (p) => {
+        const variants = await this.variants.listAll(p.id);
+        const activeVariants: CatalogSearchResultVariant[] = variants
+          .filter((v) => v.status === 'active')
+          .map((v) => ({
+            id: v.id,
+            skuCode: v.skuCode,
+            status: v.status,
+            comboSignature: v.comboSignature,
+            selections: v.selections,
+          }));
+
+        return {
+          id: p.id,
+          title: p.title,
+          slug: p.slug,
+          status: p.status,
+          basePriceMinor: p.basePriceMinor,
+          currency: p.currency ? currencySchema.parse(p.currency) : null,
+          variants: activeVariants,
+        };
+      }),
+    );
+
+    return ok(req, items);
+  }
+
+  // ── Offers ─────────────────────────────────────────────────────────────────
+
+  @Get('offers')
+  async listOffers(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ): Promise<Envelope<Offer[]>> {
+    const seller = await this.getApprovedSeller(actor);
+
+    const rawQuery: Record<string, unknown> = { sellerId: seller.id };
+    if (status) rawQuery.status = status;
+    if (q) rawQuery.q = q;
+    if (cursor) rawQuery.cursor = cursor;
+    if (limit) rawQuery.limit = limit;
+
+    const parsed = listOffersQuerySchema.parse(rawQuery);
+    const { items, nextCursor, total } = await this.offers.list(parsed);
+    const base = ok(req, items);
+    return {
+      data: base.data,
+      meta: {
+        ...base.meta,
+        count: items.length,
+        total,
+        ...(nextCursor ? { nextCursor } : {}),
+      },
+    };
+  }
+
+  @Get('offers/:id')
+  async getOffer(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+  ): Promise<Envelope<Offer>> {
+    const seller = await this.getApprovedSeller(actor);
+    const offer = await this.offers.get(id);
+    if (offer.sellerId !== seller.id) {
+      throw new AppError('OFFER_NOT_FOUND', 404, { detail: `offer ${id} not found` });
+    }
+    return ok(req, offer);
+  }
+
+  @Post('offers')
+  @HttpCode(201)
+  async createOffer(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(createOfferBody) body: CreateOfferRequest,
+  ): Promise<Envelope<Offer>> {
+    const seller = await this.getApprovedSeller(actor);
+    if (body.sellerId && body.sellerId !== seller.id) {
+      throw new AppError('VALIDATION_ERROR', 422, {
+        detail: 'sellerId cannot be specified or must match authenticated seller',
+      });
+    }
+
+    const offer = await this.offers.create(
+      seller.id,
+      { ...body, sellerId: seller.id },
+      actor,
+      meta(req),
+    );
+    return ok(req, offer);
+  }
+
+  @Patch('offers/:id')
+  async updateOffer(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body(updateOfferBody) body: UpdateOfferRequest,
+  ): Promise<Envelope<Offer>> {
+    const seller = await this.getApprovedSeller(actor);
+    const existing = await this.offers.get(id);
+    if (existing.sellerId !== seller.id) {
+      throw new AppError('OFFER_NOT_FOUND', 404, { detail: `offer ${id} not found` });
+    }
+
+    const offer = await this.offers.update(id, body, actor, meta(req));
+    return ok(req, offer);
+  }
+
+  @Delete('offers/:id')
+  @HttpCode(204)
+  async removeOffer(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+  ): Promise<void> {
+    const seller = await this.getApprovedSeller(actor);
+    const existing = await this.offers.get(id);
+    if (existing.sellerId !== seller.id) {
+      throw new AppError('OFFER_NOT_FOUND', 404, { detail: `offer ${id} not found` });
+    }
+
+    await this.offers.remove(id, actor, meta(req));
+  }
+
+  @Post('offers/:id/restore')
+  async restoreOffer(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+  ): Promise<Envelope<Offer>> {
+    const seller = await this.getApprovedSeller(actor);
+    const existing = await this.prisma.offer.findUnique({ where: { id } });
+    if (!existing || existing.sellerId !== seller.id) {
+      throw new AppError('OFFER_NOT_FOUND', 404, { detail: `offer ${id} not found` });
+    }
+
+    const offer = await this.offers.restore(id, actor, meta(req));
+    return ok(req, offer);
+  }
+
+  @Get('offers/:id/buybox')
+  async getOfferBuyboxStanding(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+  ): Promise<Envelope<SellerBuyboxStanding>> {
+    const seller = await this.getApprovedSeller(actor);
+    const standing = await this.buybox.getSellerOfferStanding(id, seller.id);
+    return ok(req, standing);
+  }
+
+  // ── Stock ──────────────────────────────────────────────────────────────────
+
+  @Put('offers/:id/stock/:warehouseId')
+  async updateOfferStockParam(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Param('warehouseId') warehouseId: string,
+    @Body(updateStockBody) body: UpdateStockRequest,
+  ): Promise<Envelope<StockLevel>> {
+    const seller = await this.getApprovedSeller(actor);
+    const existing = await this.offers.get(id);
+    if (existing.sellerId !== seller.id) {
+      throw new AppError('OFFER_NOT_FOUND', 404, { detail: `offer ${id} not found` });
+    }
+
+    const stock = await this.stock.update(id, warehouseId, body, actor, meta(req));
+    return ok(req, stock);
+  }
+
+  @Patch('offers/:id/stock/:warehouseId')
+  async patchOfferStockParam(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Param('warehouseId') warehouseId: string,
+    @Body(updateStockBody) body: UpdateStockRequest,
+  ): Promise<Envelope<StockLevel>> {
+    return this.updateOfferStockParam(req, actor, id, warehouseId, body);
+  }
+
+  @Patch('offers/:id/stock')
+  async patchOfferStockBody(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ): Promise<Envelope<StockLevel>> {
+    const warehouseId = typeof body.warehouseId === 'string' ? body.warehouseId : null;
+    if (!warehouseId) {
+      throw new AppError('VALIDATION_ERROR', 422, {
+        detail: 'warehouseId is required to update stock',
+      });
+    }
+    const parsedBody = updateStockRequestSchema.parse(body);
+    return this.updateOfferStockParam(req, actor, id, warehouseId, parsedBody);
+  }
+
+  // ── Warehouses ─────────────────────────────────────────────────────────────
+
+  @Get('warehouses')
+  async listWarehouses(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+  ): Promise<Envelope<Warehouse[]>> {
+    const seller = await this.getApprovedSeller(actor);
+    const list = await this.warehouses.list(seller.id);
+    return ok(req, list);
+  }
+
+  @Get('warehouses/:id')
+  async getWarehouse(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+  ): Promise<Envelope<Warehouse>> {
+    const seller = await this.getApprovedSeller(actor);
+    const warehouse = await this.warehouses.get(id);
+    if (warehouse.sellerId !== seller.id) {
+      throw new AppError('WAREHOUSE_NOT_FOUND', 404, { detail: `warehouse ${id} not found` });
+    }
+    return ok(req, warehouse);
+  }
+
+  @Post('warehouses')
+  @HttpCode(201)
+  async createWarehouse(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(createWarehouseBody) body: CreateWarehouseRequest,
+  ): Promise<Envelope<Warehouse>> {
+    const seller = await this.getApprovedSeller(actor);
+    if (body.sellerId && body.sellerId !== seller.id) {
+      throw new AppError('VALIDATION_ERROR', 422, {
+        detail: 'sellerId cannot be specified or must match authenticated seller',
+      });
+    }
+
+    const warehouse = await this.warehouses.create(
+      seller.id,
+      { ...body, sellerId: seller.id },
+      actor,
+      meta(req),
+    );
+    return ok(req, warehouse);
+  }
+
+  @Patch('warehouses/:id')
+  async updateWarehouse(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body(updateWarehouseBody) body: UpdateWarehouseRequest,
+  ): Promise<Envelope<Warehouse>> {
+    const seller = await this.getApprovedSeller(actor);
+    const existing = await this.warehouses.get(id);
+    if (existing.sellerId !== seller.id) {
+      throw new AppError('WAREHOUSE_NOT_FOUND', 404, { detail: `warehouse ${id} not found` });
+    }
+
+    const warehouse = await this.warehouses.update(id, body, actor, meta(req));
+    return ok(req, warehouse);
+  }
+
+  @Delete('warehouses/:id')
+  @HttpCode(204)
+  async removeWarehouse(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+  ): Promise<void> {
+    const seller = await this.getApprovedSeller(actor);
+    const existing = await this.warehouses.get(id);
+    if (existing.sellerId !== seller.id) {
+      throw new AppError('WAREHOUSE_NOT_FOUND', 404, { detail: `warehouse ${id} not found` });
+    }
+
+    await this.warehouses.remove(id, actor, meta(req));
+  }
+
+  @Post('products/propose')
+  @HttpCode(201)
+  async proposeProduct(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(proposeProductBody) body: SellerProposeProductRequest,
+  ): Promise<Envelope<Product>> {
+    const seller = await this.getApprovedSeller(actor);
+    assertCan(actor, Permission.PRODUCT_PROPOSE, { sellerId: seller.id });
+    const m = meta(req);
+
+    const baseSlug =
+      body.slug || slugify(body.title.en || Object.values(body.title)[0] || 'product');
+    const slug = `${baseSlug}-${Math.random().toString(36).substring(2, 7)}`;
+
+    const product = await this.products.create(
+      {
+        categoryId: body.categoryId,
+        brandId: body.brandId ?? null,
+        title: body.title,
+        description: body.description,
+        slug,
+        status: 'pending',
+        basePriceMinor: body.basePriceMinor ?? null,
+        currency: body.currency ?? null,
+        spec: body.spec,
+        proposedBySellerId: seller.id,
+      },
+      actor,
+      m,
+    );
+
+    // Initial default variant
+    await this.prisma.variant.create({
+      data: {
+        productId: product.id,
+        skuCode: body.initialVariantSku || null,
+        status: 'active',
+        position: 0,
+        comboSignature: '',
+      },
+    });
+
+    return ok(req, product);
+  }
+
+  @Get('products/proposed')
+  async listProposedProducts(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+  ): Promise<Envelope<Product[]>> {
+    const seller = await this.getApprovedSeller(actor);
+    assertCan(actor, Permission.PRODUCT_PROPOSE, { sellerId: seller.id });
+
+    const rows = await this.prisma.product.findMany({
+      where: {
+        proposedBySellerId: seller.id,
+        deletedAt: null,
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+
+    const items: Product[] = await Promise.all(rows.map((row) => this.products.get(row.id)));
+
+    return ok(req, items, { count: items.length });
+  }
+}

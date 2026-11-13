@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { SessionUser, SellerWithShop } from '@shopnetic/contracts';
 import { Button, buttonVariants } from '@shopnetic/ui';
-import { Store, LogOut, Settings, LayoutDashboard } from 'lucide-react';
+import { Store, LogOut, Settings, LayoutDashboard, Package, Building2 } from 'lucide-react';
 
 interface SellerNavProps {
   actor: SessionUser | null;
@@ -45,6 +45,20 @@ export function SellerNav({ actor, seller, locale }: SellerNavProps) {
               >
                 <LayoutDashboard className="h-4 w-4" />
                 <span>{t('navDashboard')}</span>
+              </Link>
+              <Link
+                href={`/${locale}/offers`}
+                className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
+              >
+                <Package className="h-4 w-4" />
+                <span>{t('navOffers')}</span>
+              </Link>
+              <Link
+                href={`/${locale}/warehouses`}
+                className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
+              >
+                <Building2 className="h-4 w-4" />
+                <span>{t('navWarehouses')}</span>
               </Link>
               <Link
                 href={`/${locale}/settings/shop`}

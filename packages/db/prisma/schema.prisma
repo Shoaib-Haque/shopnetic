@@ -631,6 +631,7 @@ model Product {
   currency           String?              @db.Char(3)
   spec               Json                 @default("{}")
   proposedBySellerId String?              @map("proposed_by_seller_id") @db.Uuid
+  lastReviewNote     String?              @map("last_review_note") @db.Text
   options            ProductOption[]
   variants           Variant[]
   shadowDrafts       ProductShadowDraft[]

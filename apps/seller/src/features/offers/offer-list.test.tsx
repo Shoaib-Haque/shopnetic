@@ -1,0 +1,256 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import type { Offer, Warehouse } from '@shopnetic/contracts';
+import { renderSeller } from '@/test/render';
+import { OfferList } from './offer-list';
+
+describe('OfferList', () => {
+  const baseWarehouses: Warehouse[] = [
+    {
+      id: 'wh-1',
+      sellerId: 'sel-1',
+      name: 'Central Hub',
+      isDefault: true,
+      address: {
+        line1: '123 Test Rd',
+        city: 'Dallas',
+        state: 'TX',
+        postalCode: '75001',
+        country: 'US',
+      },
+      createdAt: '2026-10-01T10:00:00.000Z',
+      updatedAt: '2026-10-01T10:00:00.000Z',
+      deletedAt: null,
+    },
+  ];
+
+  const baseOffers: Offer[] = [
+    {
+      id: 'off-1',
+      sellerId: 'sel-1',
+      sellerName: 'Apex Goods',
+      shopSlug: 'apex-goods',
+      variantId: 'var-1',
+      skuCode: 'ELEC-PRO-64',
+      status: 'active',
+      priceMinor: '19999',
+      currency: 'USD',
+      salePriceMinor: null,
+      saleStartsAt: null,
+      saleEndsAt: null,
+      compareAtMinor: '24999',
+      condition: 'new',
+      conditionNotes: null,
+      handlingDays: 1,
+      minQty: 1,
+      maxQty: 10,
+      isProductLive: true,
+      productTitle: { en: 'Pro Smartphone 64GB' },
+      totalOnHand: 50,
+      totalAvailable: 45,
+      isBuyboxWinner: true,
+      stocks: [
+        {
+          id: 'stk-1',
+          warehouseId: 'wh-1',
+          warehouseName: 'Central Hub',
+          onHand: 50,
+          reserved: 5,
+          available: 45,
+          safetyStock: 5,
+          backorder: false,
+          restockEta: null,
+        },
+      ],
+      createdAt: '2026-10-01T10:00:00.000Z',
+      updatedAt: '2026-10-01T10:00:00.000Z',
+      deletedAt: null,
+    },
+    {
+      id: 'off-2',
+      sellerId: 'sel-1',
+      sellerName: 'Apex Goods',
+      shopSlug: 'apex-goods',
+      variantId: 'var-2',
+      skuCode: 'ELEC-PRO-128',
+      status: 'paused',
+      priceMinor: '24999',
+      currency: 'USD',
+      salePriceMinor: null,
+      saleStartsAt: null,
+      saleEndsAt: null,
+      compareAtMinor: null,
+      condition: 'refurbished_like_new',
+      conditionNotes: 'Like new in box',
+      handlingDays: 2,
+      minQty: 1,
+      maxQty: null,
+      isProductLive: true,
+      productTitle: { en: 'Pro Smartphone 128GB' },
+      totalOnHand: 0,
+      totalAvailable: 0,
+      isBuyboxWinner: false,
+      stocks: [],
+      createdAt: '2026-10-02T10:00:00.000Z',
+      updatedAt: '2026-10-02T10:00:00.000Z',
+      deletedAt: null,
+    },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    global.fetch = vi.fn();
+  });
+
+  it('renders initial offers list with details and buybox status', () => {
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+
+    expect(screen.getByText('Pro Smartphone 64GB')).toBeInTheDocument();
+    expect(screen.getByText('Pro Smartphone 128GB')).toBeInTheDocument();
+    expect(screen.getByText('SKU: ELEC-PRO-64')).toBeInTheDocument();
+    expect(screen.getByText('USD 199.99')).toBeInTheDocument();
+    expect(screen.getByText('50 on hand')).toBeInTheDocument();
+    expect(screen.getByText('45 available')).toBeInTheDocument();
+    expect(screen.getByText('Winning Buy Box')).toBeInTheDocument();
+    expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Paused').length).toBeGreaterThan(0);
+  });
+
+  it('renders empty state when no offers exist', () => {
+    renderSeller(<OfferList initialOffers={[]} warehouses={baseWarehouses} locale="en" />);
+
+    expect(screen.getByText('No offers created yet')).toBeInTheDocument();
+  });
+
+  it('filters by status tabs when clicked', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: [baseOffers[0]],
+        meta: { total: 1 },
+      }),
+    });
+
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+
+    const activeTab = screen.getByRole('button', { name: 'Active' });
+    fireEvent.click(activeTab);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('status=active'));
+    });
+  });
+
+  it('pauses an active offer and resumes a paused offer', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: { ...baseOffers[0], status: 'paused' },
+      }),
+    });
+
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+
+    const pauseButtons = screen.getAllByTitle('Pause Offer');
+    fireEvent.click(pauseButtons[0]!);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/seller/offers/off-1'),
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'paused', expectedUpdatedAt: baseOffers[0]!.updatedAt }),
+        }),
+      );
+    });
+  });
+
+  it('opens and displays buy box standing dialog with factor details (decision 2)', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: {
+          isWinning: false,
+          blockedBy: 'price',
+        },
+      }),
+    });
+
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+
+    const viewStandingBtns = screen.getAllByText('View Buy Box Standing');
+    fireEvent.click(viewStandingBtns[0]!);
+
+    await waitFor(() => {
+      expect(screen.getByText('Buy Box Standing')).toBeInTheDocument();
+      expect(screen.getByText('Competitive Price')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /specific competitor prices, identities, and margins are strictly confidential/i,
+        ),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('opens stock adjustment modal and submits stock update', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: {
+          ...baseOffers[0],
+          totalOnHand: 80,
+          totalAvailable: 75,
+        },
+      }),
+    });
+
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+
+    const adjustStockBtns = screen.getAllByRole('button', { name: 'Adjust Stock' });
+    fireEvent.click(adjustStockBtns[0]!);
+
+    expect(screen.getByText('Adjust Inventory Stock')).toBeInTheDocument();
+    const onHandInput = screen.getByLabelText('Total Units On Hand');
+    fireEvent.change(onHandInput, { target: { value: '80' } });
+
+    const saveBtn = screen.getByRole('button', { name: 'Update Stock' });
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/seller/offers/off-1/stock/wh-1'),
+        expect.objectContaining({
+          method: 'PUT',
+          body: expect.stringContaining('"onHand":80'),
+        }),
+      );
+    });
+  });
+
+  it('deletes offer upon confirmation', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: { success: true },
+      }),
+    });
+
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+
+    const deleteBtns = screen.getAllByTitle('Delete Offer');
+    fireEvent.click(deleteBtns[0]!);
+
+    expect(screen.getByRole('heading', { name: 'Delete Offer' })).toBeInTheDocument();
+    const confirmBtn = screen.getByRole('button', { name: 'Delete Offer' });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/seller/offers/off-1'),
+        expect.objectContaining({
+          method: 'DELETE',
+        }),
+      );
+    });
+  });
+});

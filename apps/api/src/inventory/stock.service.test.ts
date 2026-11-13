@@ -70,10 +70,20 @@ describe('StockService (Sensitivity & Shadow Draft)', () => {
     const txMock = {
       stock: {
         findUnique: vi.fn().mockResolvedValue(mockExistingStock),
+        findMany: vi.fn().mockResolvedValue([{ ...mockExistingStock, onHand: 25 }]),
         upsert: vi.fn().mockResolvedValue({
           ...mockExistingStock,
           onHand: 25,
         }),
+      },
+      offer: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          id: 'offer-1',
+          status: 'active',
+          variantId: 'variant-1',
+          sellerId: 'seller-1',
+        }),
+        update: vi.fn().mockResolvedValue({}),
       },
       inventoryOutbox: {
         create: vi.fn().mockResolvedValue({}),
@@ -148,10 +158,20 @@ describe('StockService (Sensitivity & Shadow Draft)', () => {
     const txMock = {
       stock: {
         findUnique: vi.fn().mockResolvedValue(mockExistingStock),
+        findMany: vi.fn().mockResolvedValue([{ ...mockExistingStock, onHand: 15 }]),
         upsert: vi.fn().mockResolvedValue({
           ...mockExistingStock,
           onHand: 15,
         }),
+      },
+      offer: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          id: 'offer-1',
+          status: 'active',
+          variantId: 'variant-1',
+          sellerId: 'seller-1',
+        }),
+        update: vi.fn().mockResolvedValue({}),
       },
       inventoryOutbox: {
         create: vi.fn().mockResolvedValue({}),

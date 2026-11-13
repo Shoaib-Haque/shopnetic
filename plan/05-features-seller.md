@@ -241,14 +241,18 @@ The following specifications from `plan/gemini/comprehensive_architectural_bluep
 
 ### Comprehensive Seller Portal UI Test Suite (Sorted & Grouped)
 
-Verified in `apps/seller` (port 3001) against `apps/api` seller services (`SellerService`, `SellerPortalController`).
+Verified in `apps/seller` (port 3001) against `apps/api` seller services (`SellerService`, `SellerCatalogController`).
 
 ```
 Group 1: Onboarding Gate & Route Guards
 Group 2: Multi-Step Registration Wizard & Live Slug Validation
 Group 3: Application Review Status, Feedback Loop & Resubmission
 Group 4: Approved Shop Management & Dashboard
-Group 5: Network, Loading & Resiliency Tests
+Group 5: Warehouses & Fulfillment Locations Management
+Group 6: Offers Management & Catalog Search
+Group 7: Inventory Stock Adjustments & Private Buy-Box Standing
+Group 8: Brand-New Product Proposal & Moderation
+Group 9: Network, Loading & Resiliency Tests
 ```
 
 ---
@@ -298,19 +302,71 @@ Group 5: Network, Loading & Resiliency Tests
 
 ---
 
-#### Group 5: Network, Loading & Resiliency Tests
+#### Group 5: Warehouses & Fulfillment Locations Management
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **5.1** | Warehouse List & Default Badge | Warehouse list (`/warehouses`) | Navigate to Warehouses page. | Renders warehouse cards displaying name, full address, and "Default" badge on primary facility. | `tmp/seller/warehouses/01-warehouse-list.png` |
+| **5.2** | Create Warehouse Modal & Combobox | Add Warehouse modal | Click "Add Warehouse"; enter name, select country from searchable popover combobox, enter address. | Saves via `POST /api/seller/warehouses`; displays success toast; updates list immediately. | `tmp/seller/warehouses/02-warehouse-create.png` |
+| **5.3** | Edit Warehouse & OCC Conflict | Edit Warehouse modal | Open edit on warehouse; enter updated name/address and save. | Saves via `PATCH /api/seller/warehouses/:id`; guards against concurrent updates with `expectedUpdatedAt`. | `tmp/seller/warehouses/03-warehouse-edit.png` |
+| **5.4** | Delete Warehouse with Active Stock Guard | Delete action | Attempt to delete a warehouse that has inventory records with positive on-hand units. | Catches 409 `WAREHOUSE_HAS_STOCK`; displays dedicated explanation dialog guiding seller to clear or relocate inventory first. | `tmp/seller/warehouses/04-warehouse-stock-blocked.png` |
+
+---
+
+#### Group 6: Offers Management & Catalog Search
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **6.1** | Offers List with Filter Tabs & Debounce | Offers page (`/offers`) | Navigate to Offers; switch between "All", "Active", "Paused", "Out of Stock" tabs; enter search query. | Status tabs filter offers immediately; search queries debounce (300ms) with clean URL parameter synchronization. | `tmp/seller/offers/01-offer-list.png` |
+| **6.2** | Catalog Search & Variant Selection | Find-or-Create modal | Click "Add Offer"; search catalog for product by name or brand; inspect variants. | Displays live matching products, variant selector with option chips, and "Select" action. | `tmp/seller/offers/02-catalog-search.png` |
+| **6.3** | Create Offer with Pricing & Condition | Offer form modal | Fill standard price, optional sale schedule, condition, handling time, and initial inventory units. | Submits `POST /api/seller/offers`; creates offer and initial stock record; refreshes offers list. | `tmp/seller/offers/03-offer-create.png` |
+| **6.4** | Duplicate Offer Prevention Guard | Create Offer action | Attempt to create an offer for a variant where the seller already has an existing active offer. | Catches 409 `DUPLICATE_OFFER`; renders prominent alert warning seller to edit existing listing instead. | `tmp/seller/offers/04-duplicate-offer-guard.png` |
+| **6.5** | Quick Pause & Resume Actions | Offer row actions | Click pause icon on active offer; click play icon on paused offer. | Calls `PATCH /api/seller/offers/:id` flipping status; displays immediate feedback toast and updates status badge. | `tmp/seller/offers/05-offer-pause-resume.png` |
+| **6.6** | Soft Delete with Confirm Dialog | Delete Offer modal | Click delete on offer row; confirm in confirmation modal. | Calls `DELETE /api/seller/offers/:id`; soft-deletes offer; removes from active listings. | `tmp/seller/offers/06-offer-delete.png` |
+
+---
+
+#### Group 7: Inventory Stock Adjustments & Private Buy-Box Standing
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **7.1** | Warehouse Stock Adjustment Modal | Stock modal | Click "Adjust Stock" on offer row; select facility; update on-hand units, safety stock, backorder toggle, restock ETA. | Calls `PUT /api/seller/offers/:id/stock/:whId`; saves stock levels; updates table metrics. | `tmp/seller/stock/01-stock-adjust-modal.png` |
+| **7.2** | Stock-Driven Offer Status Auto-Sync | Stock adjustment to 0 | Adjust on-hand units to 0 (with backorder disabled) on active offer. | Transaction automatically flips offer status from `active` to `out_of_stock` in real-time. Restocking auto-activates offer. | `tmp/seller/stock/02-stock-auto-sync.png` |
+| **7.3** | Private Buy-Box Standing Inspection | Buy-Box standing dialog | Click "Winning Buy Box" badge or "View Buy Box Standing" on offer row. | Displays seller's own Buy-Box standing and factor guidance (`price`, `handlingTime`, `stock`, `rating`) without leaking competitor data. | `tmp/seller/buybox/01-buybox-standing.png` |
+
+---
+
+#### Group 8: Brand-New Product Proposal & Moderation
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **8.1** | Propose Product Trigger from Empty Search | Catalog search dialog | Search for a non-existent item; click "Propose Brand-New Product". | Opens Propose Product modal pre-populated with search query. | `tmp/seller/propose/01-propose-trigger.png` |
+| **8.2** | Propose Product Submission | Propose Product modal | Select category, enter title, SKU, reference price, and description; click "Submit Proposal". | Calls `POST /api/seller/products/propose`; creates product in `pending` status with `proposedBySellerId`; creates initial SKU variant. | `tmp/seller/propose/02-proposal-submitted.png` |
+| **8.3** | Back Office Moderation Review Queue | Admin Catalog > Products | Admin opens catalog products in Back Office; filters by `pending` proposals. | Displays proposed product with "3P Vendor Proposal" banner and attached seller shop attribution. | `tmp/seller/propose/03-admin-review-queue.png` |
+| **8.4** | Admin Proposal Approval | Admin Product Review modal | Admin clicks "Approve Proposal" on pending product. | Validates category rules; transitions status to `active`; product becomes globally available for all sellers to list offers. | `tmp/seller/propose/04-admin-proposal-approved.png` |
+| **8.5** | Admin Proposal Rejection with Notes | Admin Product Reject modal | Admin clicks "Reject", enters rejection feedback (e.g. "Missing standard safety certificates"). | Transitions product to `draft` with `lastReviewNote`; writes audit log event; vendor can see rejection note. | `tmp/seller/propose/05-admin-proposal-rejected.png` |
+
+---
+
+#### Group 9: Network, Loading & Resiliency Tests
 
 | # | Test Scenario | Injection / Dev Condition | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|
-| **5.1** | Initial Loading Skeletons | Inject 1500ms delay on `GET /seller/v1/me`. | Displays clean pulse skeletons across onboarding gate and dashboard without layout shift. | `tmp/seller/resiliency/01-loading-skeleton.png` |
-| **5.2** | Double-Click & Double-Submit Guard | Inject 1500ms delay on `POST /seller/v1/register`. | Submit button immediately disables with active spinner; duplicate submissions prevented. | `tmp/seller/resiliency/02-submit-spinner-guard.png` |
-| **5.3** | Slug Check Server Error Resiliency | Inject 500 status on `GET /seller/v1/shops/check-slug`. | Displays graceful warning ("Unable to verify slug availability right now") without blocking form input. | `tmp/seller/resiliency/03-slug-check-error.png` |
-| **5.4** | Synthetic Server 500 Fault on Registration | Inject 500 status on `POST /seller/v1/register`. | Catches error envelope; renders localized inline error card with working "Try again" action. | `tmp/seller/resiliency/04-registration-500-error.png` |
-| **5.5** | Offline Disconnection Guidance | DevTools offline mode during onboarding. | Displays localized `errors.offline` connection guidance notification. | `tmp/seller/resiliency/05-offline-guidance.png` |
+| **9.1** | Initial Loading Skeletons | Inject 1500ms delay on `GET /seller/v1/me` and `GET /seller/v1/offers`. | Displays clean pulse skeletons across onboarding gate, offers table, and dashboard without layout shift. | `tmp/seller/resiliency/01-loading-skeleton.png` |
+| **9.2** | Double-Click & Double-Submit Guard | Inject 1500ms delay on offer and warehouse mutations. | Save buttons immediately disable with active spinner; duplicate submissions prevented. | `tmp/seller/resiliency/02-submit-spinner-guard.png` |
+| **9.3** | Slug Check Server Error Resiliency | Inject 500 status on `GET /seller/v1/shops/check-slug`. | Displays graceful warning ("Unable to verify slug availability right now") without blocking form input. | `tmp/seller/resiliency/03-slug-check-error.png` |
+| **9.4** | Synthetic Server 500 Fault on Registration | Inject 500 status on `POST /seller/v1/register`. | Catches error envelope; renders localized inline error card with working "Try again" action. | `tmp/seller/resiliency/04-registration-500-error.png` |
+| **9.5** | Offline Disconnection Guidance | DevTools offline mode during offer/stock management. | Displays localized `errors.offline` connection guidance notification. | `tmp/seller/resiliency/05-offline-guidance.png` |
 
 ---
 
 ## Changelog
 
+- 2026-11-13 — Implemented Seller Portal MVP roadmap milestone per plan/05 and plan/21:
+  - Batch A: Scoped backend endpoints (`SellerCatalogController` at `/seller/v1/*`), warehouse delete stock guard (decision 4a: 409 `WAREHOUSE_HAS_STOCK`), stock auto-sync transaction (decision 4b: flips between `active` and `out_of_stock`), private buybox standing (decision 2: own standing only with zero competitor leakage).
+  - Batch B: Seller UI Warehouses management (`apps/seller/src/features/warehouses/*`), searchable country combobox, warehouse CRUD with default badge and stock-blocked delete modal.
+  - Batch C: Seller UI My Offers (`apps/seller/src/features/offers/*`), status tabs (`all`, `active`, `paused`, `out_of_stock`), debounced search, find-or-create flow with catalog search, price & sale schedule editor, duplicate offer guard (corner case #3).
+  - Batch D: Stock adjustment modal with per-facility onHand/safetyStock/backorder/ETA, private Buy-Box standing inspector with factor guidance.
+  - Batch E: Brand-new product proposal flow (`POST /seller/v1/products/propose`), database migration for `Product.lastReviewNote`, `Permission.PRODUCT_PROPOSE` RBAC grant, admin approval/rejection moderation actions.
 - 2026-10-26 — Reconciled Seller Onboarding Architecture with the real 6-state `SellerStatus` machine (`draft`, `in_review`, `approved`, `suspended`, `offboarding`, `closed`): partitioned Phase 1 (active onboarding & shop setup) vs. Phase 2 (deferred KYC & payouts), established client-side wizard draft persistence (zero DB rows until submit), unified single source of truth for reason-required transitions (`REASON_REQUIRED_SELLER_STATUSES`), applicant feedback channel (`lastReviewNote`), pure grant invariant (`newStatus === 'approved'`), single registration transition choke point, and comprehensive 5-group UI Tests Specification.
 - 2026-09-10 — Initial draft.

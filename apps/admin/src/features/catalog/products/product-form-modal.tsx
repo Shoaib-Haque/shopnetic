@@ -292,6 +292,7 @@ export function ProductFormModal({
           const p = await updateProduct(product.id, {
             status: targetStatus,
             expectedUpdatedAt: product.updatedAt,
+            ...(note?.trim() ? { lastReviewNote: note.trim() } : {}),
             ...(spec ? { spec } : {}),
           });
           try {

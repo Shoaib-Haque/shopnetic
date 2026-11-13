@@ -666,7 +666,7 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
           aggregateType: 'offer',
         },
         orderBy: { createdAt: 'desc' },
-        take: 5,
+        take: 20,
       });
 
       expect(outboxEntries.length).toBeGreaterThanOrEqual(1);

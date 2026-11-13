@@ -1,0 +1,67 @@
+import { redirect } from 'next/navigation';
+import { setRequestLocale } from 'next-intl/server';
+import { cookies } from 'next/headers';
+import type { Offer, Warehouse } from '@shopnetic/contracts';
+import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
+import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
+import { callSellerApi } from '@/features/seller-api/bridge';
+import { OfferList } from '@/features/offers/offer-list';
+
+interface OffersPageProps {
+  params: Promise<{ locale: string }>;
+}
+
+export default async function OffersPage({ params }: OffersPageProps) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+
+  const { actor, seller } = await getSellerSession();
+
+  if (!actor) {
+    redirect(`/${locale}/login?returnTo=/${locale}/offers`);
+  }
+
+  if (!seller || !seller.shop) {
+    redirect(`/${locale}/onboarding`);
+  }
+
+  if (seller.status !== 'approved') {
+    redirect(`/${locale}/onboarding/status`);
+  }
+
+  const jar = await cookies();
+  const token = jar.get(ACCESS_COOKIE)?.value ?? '';
+  let initialOffers: Offer[] = [];
+  let warehouses: Warehouse[] = [];
+
+  if (token) {
+    const [offersRes, warehousesRes] = await Promise.all([
+      callSellerApi('/offers', { method: 'GET', accessToken: token }),
+      callSellerApi('/warehouses', { method: 'GET', accessToken: token }),
+    ]);
+
+    if (
+      offersRes.status === 200 &&
+      offersRes.body &&
+      typeof offersRes.body === 'object' &&
+      'data' in offersRes.body
+    ) {
+      initialOffers = offersRes.body.data as Offer[];
+    }
+
+    if (
+      warehousesRes.status === 200 &&
+      warehousesRes.body &&
+      typeof warehousesRes.body === 'object' &&
+      'data' in warehousesRes.body
+    ) {
+      warehouses = warehousesRes.body.data as Warehouse[];
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <OfferList initialOffers={initialOffers} warehouses={warehouses} locale={locale} />
+    </div>
+  );
+}

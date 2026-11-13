@@ -197,6 +197,7 @@ export class ProductService {
           ...(input.currency ? { currency: input.currency } : {}),
           ...(input.spec ? { spec: input.spec as Prisma.InputJsonValue } : {}),
           ...(input.proposedBySellerId ? { proposedBySellerId: input.proposedBySellerId } : {}),
+          ...(input.lastReviewNote ? { lastReviewNote: input.lastReviewNote } : {}),
         },
       });
       await writeCatalogOutbox(tx, 'product', 'product.created', row.id, {
@@ -377,6 +378,7 @@ export class ProductService {
     }
     if (input.currency !== undefined) data.currency = input.currency;
     if (input.spec !== undefined) data.spec = input.spec as Prisma.InputJsonValue;
+    if (input.lastReviewNote !== undefined) data.lastReviewNote = input.lastReviewNote;
 
     if (Object.keys(data).length === 0) {
       return toView(current);
@@ -845,6 +847,7 @@ function toView(row: ProductRow): Product {
     currency: row.currency,
     spec,
     proposedBySellerId: row.proposedBySellerId,
+    lastReviewNote: row.lastReviewNote,
     archivedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

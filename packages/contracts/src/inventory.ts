@@ -108,6 +108,8 @@ export const offerSchema = z.object({
   totalOnHand: z.number().int().min(0),
   totalAvailable: z.number().int().min(0),
   isBuyboxWinner: z.boolean(),
+  isProductLive: z.boolean().optional(),
+  productTitle: z.record(z.string()).nullable().optional(),
   shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -262,7 +264,9 @@ export const listOffersQuerySchema = z.object({
   variantId: z.string().uuid().optional(),
   productId: z.string().uuid().optional(),
   sellerId: z.string().uuid().optional(),
-  status: z.enum(['active', 'all']).default('active'),
+  status: z
+    .enum(['active', 'paused', 'out_of_stock', 'under_review', 'suppressed', 'all'])
+    .default('active'),
   q: z.string().trim().max(100).optional(),
   cursor: z.string().trim().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),

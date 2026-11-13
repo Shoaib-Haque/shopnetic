@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { slugSchema } from './catalog.js';
+import { currencySchema, localizedTextSchema, slugSchema } from './catalog.js';
+import {
+  createOfferRequestSchema,
+  createWarehouseRequestSchema,
+  updateStockRequestSchema,
+} from './inventory.js';
 
 export const sellerTypeSchema = z.enum(['individual', 'business']);
 export type SellerType = z.infer<typeof sellerTypeSchema>;
@@ -116,3 +121,53 @@ export const updateMyShopRequestSchema = z.object({
   expectedUpdatedAt: z.string().optional(),
 });
 export type UpdateMyShopRequest = z.infer<typeof updateMyShopRequestSchema>;
+
+export const sellerBuyboxStandingSchema = z.object({
+  isWinning: z.boolean(),
+  blockedBy: z.enum(['price', 'handlingTime', 'rating', 'stock']).nullable(),
+});
+export type SellerBuyboxStanding = z.infer<typeof sellerBuyboxStandingSchema>;
+
+export const catalogSearchResultVariantSchema = z.object({
+  id: z.string().uuid(),
+  skuCode: z.string().nullable(),
+  status: z.string(),
+  comboSignature: z.string(),
+  selections: z.array(
+    z.object({
+      optionTypeId: z.string().uuid(),
+      optionValueId: z.string().uuid(),
+      optionTypeCode: z.string().optional(),
+      optionTypeName: localizedTextSchema.optional(),
+      optionValueCode: z.string().optional(),
+      optionValueLabel: localizedTextSchema.optional(),
+    }),
+  ),
+});
+export type CatalogSearchResultVariant = z.infer<typeof catalogSearchResultVariantSchema>;
+
+export const catalogSearchResultItemSchema = z.object({
+  id: z.string().uuid(),
+  title: localizedTextSchema,
+  slug: z.string(),
+  status: z.string(),
+  basePriceMinor: z.string().nullable(),
+  currency: currencySchema.nullable(),
+  variants: z.array(catalogSearchResultVariantSchema),
+});
+export type CatalogSearchResultItem = z.infer<typeof catalogSearchResultItemSchema>;
+
+export const sellerCreateOfferRequestSchema = createOfferRequestSchema.omit({ sellerId: true });
+export type SellerCreateOfferRequest = z.input<typeof sellerCreateOfferRequestSchema>;
+
+export const sellerCreateWarehouseRequestSchema = createWarehouseRequestSchema.omit({
+  sellerId: true,
+});
+export type SellerCreateWarehouseRequest = z.input<typeof sellerCreateWarehouseRequestSchema>;
+
+export const sellerUpdateStockRequestSchema = updateStockRequestSchema.and(
+  z.object({
+    warehouseId: z.string().uuid().optional(),
+  }),
+);
+export type SellerUpdateStockRequest = z.input<typeof sellerUpdateStockRequestSchema>;

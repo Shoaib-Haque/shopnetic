@@ -215,6 +215,45 @@ export class StockService {
         },
       });
 
+      // Recompute and auto-sync offer status (decision 4b)
+      const currentOffer = await tx.offer.findUniqueOrThrow({
+        where: { id: offerId },
+        select: { id: true, status: true, variantId: true, sellerId: true },
+      });
+
+      if (currentOffer.status === 'active' || currentOffer.status === 'out_of_stock') {
+        const siblingStocks = await tx.stock.findMany({
+          where: { offerId },
+        });
+        const hasBackorder = siblingStocks.some((s) => s.backorder);
+        const totalOnHand = siblingStocks.reduce((sum, s) => sum + s.onHand, 0);
+        const hasAvailableStock = hasBackorder || totalOnHand > 0;
+
+        if (!hasAvailableStock && currentOffer.status === 'active') {
+          await tx.offer.update({
+            where: { id: offerId },
+            data: { status: 'out_of_stock' },
+          });
+          await writeInventoryOutbox(tx, 'offer', 'offer.updated', offerId, {
+            offerId,
+            sellerId: currentOffer.sellerId,
+            variantId: currentOffer.variantId,
+            status: 'out_of_stock',
+          });
+        } else if (hasAvailableStock && currentOffer.status === 'out_of_stock') {
+          await tx.offer.update({
+            where: { id: offerId },
+            data: { status: 'active' },
+          });
+          await writeInventoryOutbox(tx, 'offer', 'offer.updated', offerId, {
+            offerId,
+            sellerId: currentOffer.sellerId,
+            variantId: currentOffer.variantId,
+            status: 'active',
+          });
+        }
+      }
+
       await this.buybox.recalculate(offer.variantId, tx);
 
       await writeInventoryOutbox(tx, 'stock', 'stock.updated', stock.id, {

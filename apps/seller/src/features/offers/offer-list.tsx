@@ -1,0 +1,541 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
+import type {
+  CatalogSearchResultItem,
+  CatalogSearchResultVariant,
+  Offer,
+  StockLevel,
+  Warehouse,
+} from '@shopnetic/contracts';
+import {
+  Button,
+  SearchInput,
+  Spinner,
+  StatusBadge,
+  Modal,
+  ModalContent,
+  ModalHeader,
+  ModalTitle,
+  ModalDescription,
+  ModalFooter,
+  notify,
+} from '@shopnetic/ui';
+import {
+  Plus,
+  Tag,
+  Boxes,
+  Edit,
+  Trash2,
+  Pause,
+  Play,
+  Award,
+  AlertTriangle,
+  Package,
+} from 'lucide-react';
+import { minorToDecimal } from '@shopnetic/contracts';
+import { fetchMyOffers, removeOffer, updateOffer, SellerApiError } from './api';
+import { CatalogSearchDialog } from './catalog-search-dialog';
+import { OfferFormModal } from './offer-form-modal';
+import { StockAdjustModal } from './stock-adjust-modal';
+import { BuyboxStandingDialog } from './buybox-standing-dialog';
+import { ProposeProductModal } from './propose-product-modal';
+
+export interface OfferListProps {
+  initialOffers: Offer[];
+  warehouses: Warehouse[];
+  locale: string;
+  onProposeNewProduct?: (() => void) | undefined;
+}
+
+export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: OfferListProps) {
+  const t = useTranslations('offers');
+
+  const [offers, setOffers] = useState<Offer[]>(initialOffers);
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [loading, setLoading] = useState(false);
+
+  // Dialog states
+  const [catalogSearchOpen, setCatalogSearchOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<CatalogSearchResultItem | null>(null);
+  const [selectedVariant, setSelectedVariant] = useState<CatalogSearchResultVariant | null>(null);
+
+  const [offerFormOpen, setOfferFormOpen] = useState(false);
+  const [editingOffer, setEditingOffer] = useState<Offer | null>(null);
+
+  const [stockModalOpen, setStockModalOpen] = useState(false);
+  const [stockModalOffer, setStockModalOffer] = useState<Offer | null>(null);
+
+  const [buyboxDialogOpen, setBuyboxDialogOpen] = useState(false);
+  const [buyboxDialogOffer, setBuyboxDialogOffer] = useState<Offer | null>(null);
+
+  const [deletingOffer, setDeletingOffer] = useState<Offer | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [proposeProductOpen, setProposeProductOpen] = useState(false);
+
+  const handleOpenPropose = () => {
+    setCatalogSearchOpen(false);
+    if (onProposeNewProduct) {
+      onProposeNewProduct();
+    } else {
+      setProposeProductOpen(true);
+    }
+  };
+
+  // Reload offers on status or search filter change
+  const reloadOffers = (status = statusFilter, q = searchQuery) => {
+    setLoading(true);
+    const params: { status?: string | undefined; q?: string | undefined } = {};
+    if (status !== 'all') params.status = status;
+    if (q.trim()) params.q = q.trim();
+    fetchMyOffers(params)
+      .then((res) => {
+        setOffers(res.items);
+      })
+      .catch((err) => {
+        notify.error(err instanceof Error ? err.message : 'Failed to load offers');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  };
+
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      reloadOffers(statusFilter, searchQuery);
+    }, 250);
+    return () => clearTimeout(handle);
+  }, [statusFilter, searchQuery]);
+
+  const handleOpenCatalogSearch = () => {
+    setCatalogSearchOpen(true);
+  };
+
+  const handleSelectVariantFromCatalog = (
+    product: CatalogSearchResultItem,
+    variant: CatalogSearchResultVariant,
+  ) => {
+    setSelectedProduct(product);
+    setSelectedVariant(variant);
+    setEditingOffer(null);
+    setOfferFormOpen(true);
+  };
+
+  const handleEditOffer = (off: Offer) => {
+    setEditingOffer(off);
+    setSelectedProduct(null);
+    setSelectedVariant(null);
+    setOfferFormOpen(true);
+  };
+
+  const handleOpenStockAdjust = (off: Offer) => {
+    setStockModalOffer(off);
+    setStockModalOpen(true);
+  };
+
+  const handleOpenBuybox = (off: Offer) => {
+    setBuyboxDialogOffer(off);
+    setBuyboxDialogOpen(true);
+  };
+
+  const handleTogglePause = async (off: Offer) => {
+    const nextStatus = off.status === 'paused' ? 'active' : 'paused';
+    try {
+      const updated = await updateOffer(off.id, {
+        status: nextStatus,
+        expectedUpdatedAt: off.updatedAt,
+      });
+      setOffers((prev) => prev.map((o) => (o.id === off.id ? updated : o)));
+      notify.saved(
+        nextStatus === 'paused' ? t('messages.offerPaused') : t('messages.offerResumed'),
+      );
+    } catch (err: unknown) {
+      if (err instanceof SellerApiError && err.status === 409) {
+        notify.error(t('messages.conflict'));
+        reloadOffers();
+      } else {
+        notify.error(err instanceof Error ? err.message : 'Action failed');
+      }
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deletingOffer) return;
+    setIsDeleting(true);
+    try {
+      await removeOffer(deletingOffer.id);
+      setOffers((prev) => prev.filter((o) => o.id !== deletingOffer.id));
+      notify.saved(t('messages.offerDeleted'));
+      setDeletingOffer(null);
+    } catch (err: unknown) {
+      notify.error(err instanceof Error ? err.message : t('messages.deleteFailed'));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleStockUpdated = (offerId: string, updatedStock: StockLevel) => {
+    setOffers((prev) =>
+      prev.map((o) => {
+        if (o.id !== offerId) return o;
+        const existingStockIdx = o.stocks.findIndex(
+          (s) => s.warehouseId === updatedStock.warehouseId,
+        );
+        const nextStocks = [...o.stocks];
+        if (existingStockIdx >= 0) {
+          nextStocks[existingStockIdx] = updatedStock;
+        } else {
+          nextStocks.push(updatedStock);
+        }
+        const totalOnHand = nextStocks.reduce((sum, s) => sum + s.onHand, 0);
+        const totalAvailable = nextStocks.reduce((sum, s) => sum + s.available, 0);
+
+        return {
+          ...o,
+          stocks: nextStocks,
+          totalOnHand,
+          totalAvailable,
+          status:
+            totalOnHand === 0 && !nextStocks.some((s) => s.backorder)
+              ? 'out_of_stock'
+              : o.status === 'out_of_stock'
+                ? 'active'
+                : o.status,
+        };
+      }),
+    );
+  };
+
+  const handleOfferSaved = (saved: Offer) => {
+    setOffers((prev) => {
+      const idx = prev.findIndex((o) => o.id === saved.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = saved;
+        return next;
+      }
+      return [saved, ...prev];
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-5">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+            <Tag className="h-6 w-6 text-primary" />
+            <span>{t('title')}</span>
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">{t('subtitle')}</p>
+        </div>
+
+        <Button onClick={handleOpenCatalogSearch} className="gap-2 shrink-0">
+          <Plus className="h-4 w-4" />
+          <span>{t('actions.addOffer')}</span>
+        </Button>
+      </div>
+
+      {/* Controls: Tabs & Search */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {(['all', 'active', 'paused', 'out_of_stock'] as const).map((tab) => {
+            const isSelected = statusFilter === tab;
+            const label =
+              tab === 'all'
+                ? t('statusTabs.all')
+                : tab === 'active'
+                  ? t('statusTabs.active')
+                  : tab === 'paused'
+                    ? t('statusTabs.paused')
+                    : t('statusTabs.outOfStock');
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStatusFilter(tab)}
+                className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-all shrink-0 whitespace-nowrap ${
+                  isSelected
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="w-full md:w-72">
+          <SearchInput
+            value={searchQuery}
+            onValueChange={setSearchQuery}
+            placeholder={t('searchPlaceholder')}
+          />
+        </div>
+      </div>
+
+      {/* Table / List */}
+      {loading ? (
+        <div className="flex flex-col items-center justify-center py-16 space-y-3">
+          <Spinner className="h-6 w-6 text-primary" />
+          <p className="text-xs text-muted-foreground">{t('loading')}</p>
+        </div>
+      ) : offers.length === 0 ? (
+        <div className="rounded-xl border border-dashed p-12 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+            <Package className="h-6 w-6 text-muted-foreground" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-base font-semibold">{t('emptyTitle')}</h3>
+            <p className="text-sm text-muted-foreground max-w-sm mx-auto">{t('emptyDesc')}</p>
+          </div>
+          <Button onClick={handleOpenCatalogSearch} variant="outline" className="gap-2">
+            <Plus className="h-4 w-4" />
+            <span>{t('actions.addOffer')}</span>
+          </Button>
+        </div>
+      ) : (
+        <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b bg-muted/40 text-muted-foreground uppercase tracking-wider text-[11px] font-semibold">
+                <tr>
+                  <th className="px-4 py-3">{t('columns.product')}</th>
+                  <th className="px-4 py-3">{t('columns.price')}</th>
+                  <th className="px-4 py-3">{t('columns.stock')}</th>
+                  <th className="px-4 py-3">{t('columns.buybox')}</th>
+                  <th className="px-4 py-3">{t('columns.status')}</th>
+                  <th className="px-4 py-3 text-right">{t('columns.actions')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {offers.map((off) => {
+                  const priceFormatted = `${off.currency} ${minorToDecimal(off.priceMinor, off.currency)}`;
+                  const salePriceFormatted = off.salePriceMinor
+                    ? `${off.currency} ${minorToDecimal(off.salePriceMinor, off.currency)}`
+                    : null;
+
+                  return (
+                    <tr key={off.id} className="hover:bg-muted/20 transition-colors">
+                      {/* Product details */}
+                      <td className="px-4 py-3.5 space-y-1 max-w-xs">
+                        <p className="font-semibold text-foreground truncate">
+                          {off.productTitle?.en || off.skuCode || off.variantId}
+                        </p>
+                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-mono">
+                          <span>SKU: {off.skuCode || 'None'}</span>
+                          <span>•</span>
+                          <span className="capitalize">{off.condition.replace(/_/g, ' ')}</span>
+                        </div>
+                      </td>
+
+                      {/* Price */}
+                      <td className="px-4 py-3.5">
+                        <div className="font-medium text-foreground">
+                          {salePriceFormatted ? (
+                            <div className="space-y-0.5">
+                              <span className="text-emerald-600 font-semibold">
+                                {salePriceFormatted}
+                              </span>
+                              <span className="text-xs text-muted-foreground line-through block">
+                                {priceFormatted}
+                              </span>
+                            </div>
+                          ) : (
+                            priceFormatted
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Stock */}
+                      <td className="px-4 py-3.5 space-y-0.5">
+                        <div className="font-medium text-foreground">
+                          {off.totalOnHand} {t('unitsOnHand')}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          {off.totalAvailable} {t('available')}
+                        </p>
+                      </td>
+
+                      {/* Buy Box */}
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-1.5">
+                          {off.isBuyboxWinner ? (
+                            <StatusBadge tone="success" className="gap-1">
+                              <Award className="h-3 w-3" />
+                              <span>{t('buyboxWinning')}</span>
+                            </StatusBadge>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleOpenBuybox(off)}
+                              className="h-6 text-[11px] px-2 text-muted-foreground hover:text-foreground"
+                            >
+                              <span>{t('viewStanding')}</span>
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Status */}
+                      <td className="px-4 py-3.5">
+                        {off.isProductLive === false ? (
+                          <StatusBadge tone="warning" className="gap-1">
+                            <AlertTriangle className="h-3 w-3" />
+                            <span>{t('productArchived')}</span>
+                          </StatusBadge>
+                        ) : off.status === 'active' ? (
+                          <StatusBadge tone="success">{t('statusActive')}</StatusBadge>
+                        ) : off.status === 'out_of_stock' ? (
+                          <StatusBadge tone="warning">{t('statusOutOfStock')}</StatusBadge>
+                        ) : off.status === 'paused' ? (
+                          <StatusBadge tone="neutral">{t('statusPaused')}</StatusBadge>
+                        ) : (
+                          <StatusBadge tone="neutral">{off.status}</StatusBadge>
+                        )}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          {/* Quick Pause / Resume */}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleTogglePause(off)}
+                            title={
+                              off.status === 'paused' ? t('actions.resume') : t('actions.pause')
+                            }
+                            className="h-7 w-7 p-0"
+                          >
+                            {off.status === 'paused' ? (
+                              <Play className="h-3.5 w-3.5 text-emerald-600" />
+                            ) : (
+                              <Pause className="h-3.5 w-3.5 text-muted-foreground" />
+                            )}
+                          </Button>
+
+                          {/* Adjust Stock */}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleOpenStockAdjust(off)}
+                            title={t('actions.adjustStock')}
+                            className="h-7 w-7 p-0"
+                          >
+                            <Boxes className="h-3.5 w-3.5" />
+                          </Button>
+
+                          {/* Edit Offer */}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleEditOffer(off)}
+                            title={t('actions.edit')}
+                            className="h-7 w-7 p-0"
+                          >
+                            <Edit className="h-3.5 w-3.5" />
+                          </Button>
+
+                          {/* Delete Offer */}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setDeletingOffer(off)}
+                            title={t('actions.delete')}
+                            className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Catalog Search & Pick Dialog */}
+      <CatalogSearchDialog
+        open={catalogSearchOpen}
+        onOpenChange={setCatalogSearchOpen}
+        onSelectVariant={handleSelectVariantFromCatalog}
+        onProposeNewProduct={handleOpenPropose}
+      />
+
+      {/* Propose Brand-New Product Modal */}
+      <ProposeProductModal open={proposeProductOpen} onOpenChange={setProposeProductOpen} />
+
+      {/* Offer Form Modal (Create or Edit) */}
+      <OfferFormModal
+        open={offerFormOpen}
+        onOpenChange={setOfferFormOpen}
+        offer={editingOffer}
+        selectedProduct={selectedProduct}
+        selectedVariant={selectedVariant}
+        warehouses={warehouses}
+        onSaved={handleOfferSaved}
+      />
+
+      {/* Stock Adjust Modal */}
+      <StockAdjustModal
+        open={stockModalOpen}
+        onOpenChange={setStockModalOpen}
+        offer={stockModalOffer}
+        warehouses={warehouses}
+        onStockUpdated={handleStockUpdated}
+      />
+
+      {/* Buy Box Standing Dialog */}
+      <BuyboxStandingDialog
+        open={buyboxDialogOpen}
+        onOpenChange={setBuyboxDialogOpen}
+        offer={buyboxDialogOffer}
+      />
+
+      {/* Delete Confirmation Modal */}
+      {deletingOffer && (
+        <Modal
+          open={Boolean(deletingOffer)}
+          onOpenChange={(o) => (!o ? setDeletingOffer(null) : undefined)}
+        >
+          <ModalContent className="max-w-md">
+            <ModalHeader>
+              <ModalTitle>{t('deleteConfirm.title')}</ModalTitle>
+              <ModalDescription>
+                {t('deleteConfirm.message', {
+                  sku: deletingOffer.skuCode || deletingOffer.id.slice(0, 8),
+                })}
+              </ModalDescription>
+            </ModalHeader>
+            <ModalFooter className="gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setDeletingOffer(null)}
+                disabled={isDeleting}
+              >
+                {t('deleteConfirm.cancel')}
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={confirmDelete}
+                disabled={isDeleting}
+                className="gap-2"
+              >
+                {isDeleting && <Spinner className="h-3.5 w-3.5" />}
+                <span>{isDeleting ? t('deleteConfirm.deleting') : t('deleteConfirm.confirm')}</span>
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+      )}
+    </div>
+  );
+}

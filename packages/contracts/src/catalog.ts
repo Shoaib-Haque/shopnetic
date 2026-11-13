@@ -546,6 +546,7 @@ export const productSchema = z.object({
   currency: z.string().nullable(),
   spec: productSpecSchema.default({}),
   proposedBySellerId: z.string().nullable(),
+  lastReviewNote: z.string().nullable().optional(),
   shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
   archivedAt: z.string().nullable().optional(),
   createdAt: z.string(),
@@ -564,6 +565,7 @@ export const createProductRequestSchema = z.object({
   currency: currencySchema.nullish(),
   spec: productSpecSchema.optional(),
   proposedBySellerId: z.string().uuid().nullish(),
+  lastReviewNote: z.string().nullish(),
 });
 export type CreateProductRequest = z.infer<typeof createProductRequestSchema>;
 
@@ -578,10 +580,24 @@ export const updateProductRequestSchema = z
     basePriceMinor: priceMinorSchema.nullable(),
     currency: currencySchema.nullable(),
     spec: productSpecSchema,
+    lastReviewNote: z.string().nullable().optional(),
     expectedUpdatedAt: z.string().optional(),
   })
   .partial();
 export type UpdateProductRequest = z.infer<typeof updateProductRequestSchema>;
+
+export const sellerProposeProductRequestSchema = z.object({
+  categoryId: z.string().uuid(),
+  brandId: z.string().uuid().nullish(),
+  title: localizedTextSchema,
+  description: productDescriptionSchema.optional(),
+  slug: slugSchema.optional(),
+  basePriceMinor: priceMinorSchema.nullish(),
+  currency: currencySchema.nullish(),
+  spec: productSpecSchema.optional(),
+  initialVariantSku: z.string().trim().min(1).max(64).optional(),
+});
+export type SellerProposeProductRequest = z.infer<typeof sellerProposeProductRequestSchema>;
 
 // ── Product options (plan/26 section 2.2) ─────────────────────────────────────────
 
