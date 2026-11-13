@@ -1,0 +1,71 @@
+import { Meilisearch } from 'meilisearch';
+import { createLogger } from '@shopnetic/observability';
+import type { SearchIndexerEnv } from '../config/env.js';
+
+const log = createLogger({ service: 'meilisearch-setup' });
+
+export async function setupMeilisearchIndex(
+  client: Meilisearch,
+  env: SearchIndexerEnv,
+): Promise<void> {
+  const indexUid = env.MEILISEARCH_INDEX_PRODUCTS;
+  log.info({ indexUid }, 'ensuring meilisearch index exists and settings are applied');
+
+  try {
+    await client.getIndex(indexUid);
+  } catch (err: unknown) {
+    const isNotFound =
+      err &&
+      typeof err === 'object' &&
+      'code' in err &&
+      (err as { code: string }).code === 'index_not_found';
+    if (isNotFound || (err instanceof Error && err.message.includes('not found'))) {
+      log.info({ indexUid }, 'index does not exist; creating with primaryKey "id"');
+      await client.createIndex(indexUid, { primaryKey: 'id' });
+    } else {
+      throw err;
+    }
+  }
+
+  const index = client.index(indexUid);
+
+  // Configure searchable, filterable, sortable attributes and ranking rules
+  await index.updateSettings({
+    searchableAttributes: [
+      'title',
+      'brandName',
+      'categoryName',
+      'categoryPath',
+      'sku',
+      'attributes',
+      'description',
+    ],
+    filterableAttributes: [
+      'categoryId',
+      'categoryPath',
+      'brandId',
+      'brandSlug',
+      'attributes',
+      'inStock',
+      'isActive',
+      'priceRangeMinor.min',
+      'priceRangeMinor.max',
+      'buyBoxPriceMinor',
+      'ratingAvg',
+      'sellerCount',
+    ],
+    sortableAttributes: [
+      'priceRangeMinor.min',
+      'buyBoxPriceMinor',
+      'createdAt',
+      'ratingAvg',
+      'sellerCount',
+    ],
+    rankingRules: ['words', 'typo', 'proximity', 'attribute', 'sort', 'exactness'],
+    pagination: {
+      maxTotalHits: 5000,
+    },
+  });
+
+  log.info({ indexUid }, 'meilisearch index settings configured successfully');
+}

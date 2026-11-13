@@ -1,14 +1,76 @@
+import { Redis } from 'ioredis';
+import { Worker } from 'bullmq';
+import { Meilisearch } from 'meilisearch';
 import { createLogger } from '@shopnetic/observability';
+import { QueueName, type SearchIndexJob } from '@shopnetic/events';
+import { getPrismaClient } from '@shopnetic/db';
+import { loadSearchIndexerEnv } from './config/env.js';
+import { setupMeilisearchIndex } from './meilisearch/setup.js';
+import { createSearchIndexProcessor } from './indexer/search-index-processor.js';
 
 const log = createLogger({ service: 'search-indexer' });
 
-/**
- * Search index sync worker — see plan/11-search-and-catalog.md section 4.
- * STUB: boots and idles. Consumes catalog/inventory/review events and upserts
- * documents into the search engine; full reindex + drift repair jobs land later.
- */
-function main(): void {
-  log.info('search-indexer stub started (no consumer bound yet)');
+async function main(): Promise<void> {
+  const env = loadSearchIndexerEnv();
+  const prisma = getPrismaClient();
+
+  // Initialize Meilisearch client
+  const meilisearch = new Meilisearch({
+    host: env.MEILISEARCH_HOST,
+    apiKey: env.MEILISEARCH_API_KEY,
+  });
+
+  try {
+    await setupMeilisearchIndex(meilisearch, env);
+  } catch (err) {
+    log.error({ err }, 'failed to initialize meilisearch index settings');
+  }
+
+  // Redis connection for BullMQ Worker
+  const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
+
+  const processor = createSearchIndexProcessor({
+    prisma,
+    meilisearch,
+    env,
+  });
+
+  const worker = new Worker<SearchIndexJob>(QueueName.SEARCH_INDEX, processor, {
+    connection,
+    concurrency: env.CONCURRENCY,
+  });
+
+  worker.on('ready', () => {
+    log.info(
+      { queue: QueueName.SEARCH_INDEX, concurrency: env.CONCURRENCY },
+      'search index worker ready',
+    );
+  });
+
+  worker.on('completed', (job) => {
+    log.debug({ jobId: job.id, action: job.data.action }, 'search index job completed');
+  });
+
+  worker.on('failed', (job, err) => {
+    log.error({ jobId: job?.id, action: job?.data.action, err }, 'search index job failed');
+  });
+
+  const shutdown = async (signal: string) => {
+    log.info({ signal }, 'shutting down search indexer worker');
+    try {
+      await worker.close();
+      await connection.quit();
+      await prisma.$disconnect();
+      log.info('search indexer shutdown complete');
+      process.exit(0);
+    } catch (err) {
+      log.error({ err }, 'error during search indexer shutdown');
+      process.exit(1);
+    }
+  };
+
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
 }
 
-main();
+void main();

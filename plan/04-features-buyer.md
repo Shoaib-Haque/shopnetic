@@ -178,7 +178,90 @@ Group 4: Network, Loading & Resiliency Tests
 
 ---
 
+## UI Tests Specification (Storefront Discovery, Catalog Browsing & PDP)
+
+### Comprehensive Storefront Discovery UI Test Suite (Sorted & Grouped)
+
+Verified in `apps/storefront` (port 3000) against `apps/api` catalog & merchandising endpoints, Meilisearch indexed products, and `apps/search-indexer`.
+
+```
+Group 5: Storefront Home & Merchandising Rails
+Group 6: Full-Text Search & Faceted Category Browsing
+Group 7: Product Detail Page (PDP), Buy-Box Card & Variant Picker
+Group 8: Public Seller Storefront & Merchant Directory
+Group 9: SEO Infrastructure, Dynamic Sitemap & Schema.org JSON-LD
+Group 10: Network, Loading & Synthetic Fault Resiliency Tests
+```
+
+---
+
+#### Group 5: Storefront Home & Merchandising Rails
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **5.1** | Storefront Header & Category Nav | Navigation strip (`/en`) | Visit storefront home page (`/en`). | Header renders brand logo, search input with magnifying glass icon, auth status strip, and dynamic category pill bar. | `tmp/storefront/01-home.png` |
+| **5.2** | Hero Promotional Banner | Marketing banner (`/en`) | Inspect top viewport container. | Displays prominent gradient call-to-action with "Explore Trending Products" and "Shop All Categories" CTA buttons. | `tmp/storefront/01-home.png` |
+| **5.3** | Merchandising Rails Heuristics | Product rails (`/en`) | Scroll through page body. | Renders 3 horizontal product carousels: "Featured & Trending", "Top Deals & Discounts", and "New Arrivals", each showing up to 8 live products with price, brand, and offer counts. | `tmp/storefront/01-home.png` |
+
+---
+
+#### Group 6: Full-Text Search & Faceted Category Browsing
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **6.1** | Instant Search Query | Search bar (`/en/search?q=tee`) | Type query "tee" in header search input and press Enter. | Routes to `/en/search?q=tee`; displays result header ("Results for 'tee'"), matching product cards, and total count. | `tmp/storefront/02-search.png` |
+| **6.2** | Dynamic Facet Sidebar | Facet filter component | View search or browse sidebar. | Generates filter facets dynamically based on search results: Categories (with hit counts), Brands (with checkboxes and counts), and Price range filters. | `tmp/storefront/02-search.png` |
+| **6.3** | Sort Ordering Options | Sort dropdown | Select sort order: `price_asc`, `price_desc`, `newest`, `relevance`. | Re-sorts result grid; preserves active query and facet filters in URL search params. | `tmp/storefront/02-search.png` |
+| **6.4** | Category Tree Path Navigation | Category route (`/en/c/...`) | Click category pill `/en/c/fashion/mens-clothing/t-shirts`. | Renders breadcrumb trail ("Home > Fashion > Men's Clothing > T-Shirts"); loads category-scoped variants from Meilisearch. | `tmp/storefront/03-category.png` |
+| **6.5** | Zero Search Results Fallback | Empty search state | Search for non-existent keyword "xyznonexistent99". | Renders clean empty state with search icon, "No products found" headline, and suggestions to broaden search terms. | `tmp/storefront/02-search.png` |
+
+---
+
+#### Group 7: Product Detail Page (PDP), Buy-Box Card & Variant Picker
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **7.1** | PDP Media Gallery & Magnifier | Media viewer (`/en/p/:slug`) | Navigate to `/en/p/classic-cotton-tee`. | Renders primary image with interactive hover zoom lens and thumbnail carousel below; falls back gracefully to placeholder SVG when media is unset. | `tmp/storefront/04-pdp.png` |
+| **7.2** | Dynamic Variant Option Picker | Variant attributes | Click color swatch ("Black", "White", "Blue") and size ("S", "M", "L"). | Updates URL with `?variant=<id>`; synchronously switches active SKU, stock status, and Buy-Box pricing without full page reload. | `tmp/storefront/04-pdp.png` |
+| **7.3** | Winning Buy-Box Display | Buy-Box winner card | Inspect right-column purchase action box. | Displays winning merchant name ("Apex Sellers"), price ($16.99 with strikethrough original price if on sale), stock availability ("In Stock"), and estimated handling time. | `tmp/storefront/04-pdp.png` |
+| **7.4** | Disabled Add to Cart Gate | Order CTA button | Inspect "Add to Cart" and "Buy Now" buttons. | Buttons are disabled (`aria-disabled="true"`); prominently features an amber "Ordering coming soon" badge; prevents unauthorized cart/checkout attempts. | `tmp/storefront/04-pdp.png` |
+| **7.5** | Collapsible Competitor Offers | "Other Sellers" section | Expand "Other Sellers on Shopnetic" drawer below Buy Box. | Lists alternative merchant offers with price, seller rating, and stock condition without navigating away from the page. | `tmp/storefront/04-pdp.png` |
+
+---
+
+#### Group 8: Public Seller Storefront & Merchant Directory
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **8.1** | Seller Profile & Header | Shop page (`/en/shop/:slug`) | Navigate to `/en/shop/apex-sellers`. | Displays seller trade name, verified merchant badge, store avatar/banner, and member since date. | `tmp/storefront/05-seller-shop.png` |
+| **8.2** | Active Merchant Listings Grid | Shop inventory grid | Inspect product listings below profile. | Renders grid of all active products and variants offered by this seller with direct links to respective PDPs. | `tmp/storefront/05-seller-shop.png` |
+
+---
+
+#### Group 9: SEO Infrastructure, Dynamic Sitemap & Schema.org JSON-LD
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **9.1** | Dynamic XML Sitemap | Route (`/sitemap.xml`) | Fetch `/sitemap.xml`. | Returns valid XML `<urlset>` containing canonical URLs for home, public categories, and published products with priority and changefreq tags. | `tmp/storefront/01-home.png` |
+| **9.2** | Search Engine Robots.txt | Route (`/robots.txt`) | Fetch `/robots.txt`. | Allows indexing of public routes while disallowing `/api/`, `/account/`, `/cart/`, `/checkout/`, and `/*/search`; links to Sitemap URL. | `tmp/storefront/01-home.png` |
+| **9.3** | Schema.org Structured Data | PDP JSON-LD tag | Inspect HTML source of `/en/p/classic-cotton-tee`. | Renders embedded `<script type="application/ld+json">` with Schema.org `Product` and `Offer` schema, including name, sku, brand, price, currency, availability, and seller info. | `tmp/storefront/04-pdp.png` |
+| **9.4** | Noindex on Filtered/Search Pages | Meta robots tags | Inspect `/en/search` and category pages with applied filter query parameters. | Emits `<meta name="robots" content="noindex, follow"/>` to protect search crawl budget and prevent duplicate content penalties. | `tmp/storefront/02-search.png` |
+
+---
+
+#### Group 10: Network, Loading & Synthetic Fault Resiliency Tests
+
+| # | Test Scenario | Injection / Dev Condition | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|
+| **10.1** | Merchandising Rails Loading Delay | Inject 500ms delay via `x-debug-delay: 500` on `/catalog/v1/merchandising/rails`. | Home page displays smooth layout-stable pulse skeletons (`ScrollLoadSkeleton`) until data loads without layout shift (CLS 0). | `tmp/storefront/01-home.png` |
+| **10.2** | Search Results Loading Delay | Inject 500ms delay on `/catalog/v1/search`. | Results container displays grid skeletons while preserving header and query inputs. | `tmp/storefront/02-search.png` |
+| **10.3** | Synthetic 500 Server Fault | Inject `x-debug-fault: 500` on catalog API routes. | Next.js public error boundary (`error.tsx`) catches error gracefully and displays user-friendly "Something went wrong" message with a working "Try again" retry button. | `tmp/storefront/01-home.png` |
+| **10.4** | Complete Offline Mode | DevTools network set to Offline. | UI preserves rendered shell and displays localized offline connection guidance. | `tmp/storefront/01-home.png` |
+
+---
+
 ## Changelog
 
+- 2026-11-13 — Added UI Tests Specification (Storefront Discovery, Catalog Browsing & PDP) covering Groups 5–10: Home merchandising rails, Meilisearch full-text search with dynamic facets, category tree browse, PDP media gallery with variant option picker and disabled Buy-Box Add-to-Cart gate, public seller profile, XML sitemap, robots.txt, Schema.org JSON-LD, and network/fault resiliency.
 - 2026-10-09 — Added UI Tests Specification (Buyer Auth & Onboarding) covering registration, Mailpit verification, login with cookie rotation, unverified account guidance, and resiliency.
 - 2026-08-31 — Initial draft.

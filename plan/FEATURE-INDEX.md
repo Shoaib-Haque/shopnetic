@@ -103,9 +103,9 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 | Offer CRUD (price, sale schedule, condition, handling time, min/max qty) | Shipped | `05` §3 | |
 | Multi-warehouse stock, safety stock, backorder, stock→status auto-sync | Shipped | `05` §3 | |
 | Private Buy-Box standing inspector (own standing only, zero competitor leakage) | Shipped | `05` §3 | |
-| Bulk CSV offers/products import & export (dry-run, async job, per-row report) | Building | `05` §1 / Phase2a | Uncommitted code in `apps/api/src/inventory/bulk-offer.*`, `apps/workers/src/catalog-import/*`. |
-| Catalog Health & Buy-Box Standing analytics dashboard | Building | `05` §1 / Phase2b | Uncommitted: `catalog-health.service.ts`, `catalog-health.controller.ts`. |
-| KYC document upload pipeline (gov ID, business reg, tax ID; signed URLs; review loop) | Building | `05` §1 / Phase2c | Uncommitted: `apps/api/src/seller/kyc.service.ts`, seller/admin KYC UI. |
+| Bulk CSV offers/products import & export (dry-run, async job, per-row report) | Shipped | `05` §1 / Phase2a | Live-verified end-to-end (seller + admin UI) 2026-11-13 after a route-mismatch fix; Buy-Box recalculates correctly on import. |
+| Catalog Health & Buy-Box Standing analytics dashboard | Shipped | `05` §1 / Phase2b | Live-verified 2026-11-13; offer-status-mix counts (incl. `under_review`/`suppressed`) and win-rate math confirmed to reconcile against DB. |
+| KYC document upload pipeline (gov ID, business reg, tax ID; signed URLs; review loop) | Shipped | `05` §1 / Phase2c | Live-verified full round trip (upload→pending→reject w/ reason→reupload) 2026-11-13; preview renders both PDF and image documents correctly. |
 | Seller Health/Performance metrics engine (ODR, LSR, CR) | Flagged gap | `05` §11.1 | Blocked on Order/Payment models existing. |
 | Multi-dimensional sales reporting suite for sellers | Flagged gap | `05` §11.2 | Only a placeholder dashboard today. |
 | Automated payout & rolling reserves | Flagged gap | `05` §11.4 | No financial ledger exists yet in `apps/seller`. |
@@ -133,8 +133,8 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 | Audit log viewer (filters, URL sync, before/after diff, deep-linking) | Shipped | `06` | |
 | Seller directory, inspection modal, status moderation (Phase 1) | Shipped | `06` | |
 | Catalog governance UI (categories, brands, option types, value sets, products, variants, media, offers/stock, Buy-Box diagnostics) | Shipped | `06` / `26` | |
-| Staff bulk offer CSV import/export with dual actor attribution | Building | `06` §Phase2 | Uncommitted: `admin-bulk-offer-modal.tsx`. |
-| Back-office KYC review queue (preview, verify, mandatory rejection reason) | Building | `06` §Phase2 | Uncommitted: `kyc-queue-view.tsx`, `kyc-review-modal.tsx`. |
+| Staff bulk offer CSV import/export with dual actor attribution | Shipped | `06` §Phase2 | Live-verified 2026-11-13; audit log correctly resolves `import_job` targets (no raw UUIDs). |
+| Back-office KYC review queue (preview, verify, mandatory rejection reason) | Shipped | `06` §Phase2 | Live-verified 2026-11-13; dedicated binary-safe preview proxy, correct for both PDF and image documents. |
 | Impersonation / "view as" (read-only support, write-mode audited) | Planned, unscheduled | `06` | Deferred per doc header. |
 | Four-eyes approval workflow for platform config | Planned, unscheduled | `06` | Deferred per doc header. |
 | Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Deferred per doc header; see also `35`. |
@@ -426,6 +426,20 @@ duplicated in full.
 | 6. Automated price drop protection | HOLD — Q40 | `38` §3.6 | No anti-gaming design; exploitable as specced. |
 | 7. Factory-to-doorline provenance badges | Planned, unscheduled | `38` §3.7 | No hold — the one differentiator with no open-decision blocker. |
 
+## 39 — Shipping & delivery rate engine
+
+New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specced. Distinct from
+`38` §3.2's DDP/customs layer, which builds on top of this rather than replacing it.
+
+| Feature | Status | Plan doc | Note |
+|---|---|---|---|
+| Seller-defined shipping zones (country-code sets, priority-ranked) | Planned, unscheduled | `39` §2,3 | No code yet; required-for-checkout, not deferrable. |
+| Flat / weight-tier / price-threshold rate rules | Planned, unscheduled | `39` §3,4 | |
+| Per-sub-order shipping calculation (multi-seller cart split) | Planned, unscheduled | `39` §2,4 | |
+| Immutable shipping quote snapshot on order placement | Planned, unscheduled | `39` §2,3 | Same pattern as the tax engine's (`33`) line-item snapshot. |
+| Free-shipping / promo zeroing (struck-through original fee) | Planned, unscheduled | `39` §2,5 | Ties into `34`'s promotion engine. |
+| Live carrier-rate API integration (FedEx/UPS/DHL-style) | Planned, unscheduled (P3) | `39` §6 | Explicitly not a launch blocker — v1 ships on seller-authored static rates only. |
+
 ---
 
 ## Changelog
@@ -433,3 +447,11 @@ duplicated in full.
 - 2026-11-13 — Initial build. Swept all 39 numbered `plan/*.md` docs +
   `plan/22` section A (Q1–Q41) against `AGENTS.md`, live `git status`, and
   spot-checked code (`apps/`, `packages/`) for Shipped/Building calls.
+- 2026-11-13 — Re-swept Seller Portal Phase 2 (Bulk CSV Import/Export, Catalog
+  Health Analytics, KYC Document Pipeline): all 5 Phase2 rows moved
+  Building → Shipped after a multi-round live-verification cycle in Chrome
+  (DI boot fix → Buy-Box recalc → catalog-health counts → bulk-import route
+  fix → KYC preview binary-proxy fix, each confirmed against running code,
+  not just a passing test suite). Added a new `39 — Shipping & delivery rate
+  engine` section for the newly-written `plan/39` doc (all rows Planned,
+  unscheduled — no code yet).

@@ -4,6 +4,7 @@ import { createLogger } from '@shopnetic/observability';
 import {
   QueueName,
   type DomainEventJob,
+  type SearchIndexJob,
   type VideoModerationJob,
   type VideoTranscodeJob,
 } from '@shopnetic/events';
@@ -164,6 +165,10 @@ function main(): void {
     connection,
   });
 
+  const searchIndexQueue = new Queue<SearchIndexJob>(QueueName.SEARCH_INDEX, {
+    connection,
+  });
+
   const domainEventWorker = new Worker(
     QueueName.DOMAIN_EVENTS,
     processDomainEventJob(prisma, log),
@@ -200,6 +205,7 @@ function main(): void {
     pollIntervalMs: env.OUTBOX_RELAY_POLL_INTERVAL_MS,
     batchSize: env.OUTBOX_RELAY_BATCH_SIZE,
     startAt: env.OUTBOX_START_AT,
+    searchIndexQueue,
   });
   outboxRelay.start();
 
@@ -218,6 +224,7 @@ function main(): void {
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),
+      searchIndexQueue.close(),
     ]);
     await connection.quit();
     process.exit(0);

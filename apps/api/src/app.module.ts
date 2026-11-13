@@ -11,6 +11,7 @@ import { CatalogModule } from './catalog/catalog.module.js';
 import { SellerModule } from './seller/seller.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { StorageModule } from './storage/storage.module.js';
+import { SearchModule } from './search/search.module.js';
 import { HealthController } from './health/health.controller.js';
 import { CorrelationMiddleware } from './common/correlation.middleware.js';
 
@@ -33,6 +34,7 @@ import { CorrelationMiddleware } from './common/correlation.middleware.js';
     SellerModule,
     InventoryModule,
     StorageModule,
+    SearchModule,
   ],
   controllers: [HealthController],
 })

@@ -71,6 +71,19 @@ services:
       exit 0;
       "
 
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    restart: unless-stopped
+    ports:
+      - '7700:7700'
+    environment:
+      MEILI_ENV: development
+      MEILI_NO_ANALYTICS: 'true'
+      MEILI_MASTER_KEY: shopnetic_master_key_dev
+    volumes:
+      - meilidata:/meili_data
+
 volumes:
   pgdata:
   miniodata:
+  meilidata:

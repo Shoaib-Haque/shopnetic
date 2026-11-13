@@ -2,6 +2,7 @@ import { forwardRef, Module } from '@nestjs/common';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { QueueModule } from '../queue/queue.module.js';
+import { SearchModule } from '../search/search.module.js';
 import { CategoryController } from './category.controller.js';
 import { CategoryService } from './category.service.js';
 import { BrandController } from './brand.controller.js';
@@ -23,6 +24,8 @@ import { MediaService } from './media.service.js';
 import { ShadowDraftController } from './shadow-draft.controller.js';
 import { ShadowDraftService } from './services/shadow-draft.service.js';
 import { SensitivityClassificationService } from './services/sensitivity-classification.service.js';
+import { StorefrontController } from './storefront.controller.js';
+import { StorefrontService } from './storefront.service.js';
 
 /**
  * Catalog context (plan/07 section "catalog", plan/26). So far: categories, brands,
@@ -31,7 +34,7 @@ import { SensitivityClassificationService } from './services/sensitivity-classif
  * `offer` (price + stock) lands with the inventory context.
  */
 @Module({
-  imports: [forwardRef(() => InventoryModule), StorageModule, QueueModule],
+  imports: [forwardRef(() => InventoryModule), StorageModule, QueueModule, SearchModule],
   controllers: [
     CategoryController,
     BrandController,
@@ -43,6 +46,7 @@ import { SensitivityClassificationService } from './services/sensitivity-classif
     VariantController,
     MediaController,
     ShadowDraftController,
+    StorefrontController,
   ],
   providers: [
     CategoryService,
@@ -56,6 +60,7 @@ import { SensitivityClassificationService } from './services/sensitivity-classif
     MediaService,
     SensitivityClassificationService,
     ShadowDraftService,
+    StorefrontService,
   ],
   exports: [
     CategoryService,
@@ -69,6 +74,7 @@ import { SensitivityClassificationService } from './services/sensitivity-classif
     MediaService,
     SensitivityClassificationService,
     ShadowDraftService,
+    StorefrontService,
   ],
 })
 export class CatalogModule {}

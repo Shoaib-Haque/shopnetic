@@ -1,4 +1,4 @@
-import type { DomainEventJob, OutboxSourceSchema } from '@shopnetic/events';
+import type { DomainEventJob, OutboxSourceSchema, SearchIndexJob } from '@shopnetic/events';
 export interface OutboxRelayLogger {
   info(msg: string): void;
   info(obj: Record<string, unknown>, msg?: string): void;
@@ -51,6 +51,21 @@ export interface DomainEventQueue {
   ): Promise<unknown>;
 }
 
+export interface SearchIndexQueue {
+  addBulk(
+    jobs: Array<{
+      name: string;
+      data: SearchIndexJob;
+      opts?: {
+        jobId?: string;
+        removeOnComplete?: boolean | number;
+        attempts?: number;
+        backoff?: { type: 'exponential' | 'fixed'; delay: number };
+      };
+    }>,
+  ): Promise<unknown>;
+}
+
 export interface OutboxRelayOptions {
   enabled?: boolean;
   pollIntervalMs?: number;
@@ -58,6 +73,7 @@ export interface OutboxRelayOptions {
   idlePollIntervalMs?: number;
   batchSize?: number;
   startAt?: Date | string | undefined;
+  searchIndexQueue?: SearchIndexQueue | undefined;
 }
 
 export interface PollResult {
@@ -116,6 +132,7 @@ export class OutboxRelay {
   readonly idlePollIntervalMs: number;
   readonly batchSize: number;
   readonly startAtDate: Date | null;
+  readonly searchIndexQueue?: SearchIndexQueue | undefined;
 
   constructor(
     private readonly db: OutboxDbClient,
@@ -128,6 +145,7 @@ export class OutboxRelay {
     this.idlePollIntervalMs =
       options.idlePollIntervalMs ?? (options.pollIntervalMs ? options.pollIntervalMs * 2 : 2000);
     this.batchSize = options.batchSize ?? 50;
+    this.searchIndexQueue = options.searchIndexQueue;
 
     if (options.startAt) {
       const d = typeof options.startAt === 'string' ? new Date(options.startAt) : options.startAt;
@@ -289,6 +307,74 @@ export class OutboxRelay {
       }));
 
       await this.queue.addBulk(jobs);
+
+      if (this.searchIndexQueue && (schema === 'catalog' || schema === 'inventory')) {
+        const searchJobs: Array<{
+          name: string;
+          data: SearchIndexJob;
+          opts: {
+            jobId: string;
+            removeOnComplete: boolean;
+            attempts: number;
+            backoff: { type: 'exponential'; delay: number };
+          };
+        }> = [];
+
+        for (const row of rows) {
+          const payload = parseJsonObject(row.payload);
+          const isCatalogOrInventory =
+            row.event_type.startsWith('catalog.product_') ||
+            row.event_type.startsWith('catalog.variant_') ||
+            row.event_type.startsWith('catalog.media_') ||
+            row.event_type.startsWith('catalog.category_') ||
+            row.event_type.startsWith('catalog.brand_') ||
+            row.event_type.startsWith('catalog.draft_') ||
+            row.event_type.startsWith('inventory.offer_');
+
+          if (isCatalogOrInventory) {
+            const isDelete =
+              row.event_type.endsWith('_deleted') || row.event_type.endsWith('_archived');
+            let productId: string | undefined;
+            let variantId: string | undefined;
+
+            if (row.aggregate_type === 'product') {
+              productId = row.aggregate_id;
+            } else if (typeof payload.productId === 'string') {
+              productId = payload.productId;
+            }
+
+            if (row.aggregate_type === 'variant') {
+              variantId = row.aggregate_id;
+            } else if (typeof payload.variantId === 'string') {
+              variantId = payload.variantId;
+            }
+
+            searchJobs.push({
+              name: row.event_type,
+              data: {
+                action: isDelete ? 'delete' : 'upsert',
+                productId,
+                variantId,
+                sourceEvent: row.event_type,
+                timestamp:
+                  row.created_at instanceof Date
+                    ? row.created_at.toISOString()
+                    : new Date(row.created_at).toISOString(),
+              },
+              opts: {
+                jobId: `search_${schema}_${row.id}`,
+                removeOnComplete: true,
+                attempts: 3,
+                backoff: { type: 'exponential', delay: 1000 },
+              },
+            });
+          }
+        }
+
+        if (searchJobs.length > 0) {
+          await this.searchIndexQueue.addBulk(searchJobs);
+        }
+      }
 
       const ids = rows.map((r) => r.id);
       await tx.$executeRawUnsafe(

@@ -1,0 +1,63 @@
+{
+  "catalog": {
+    "rails": {
+      "newArrivals": "New Arrivals",
+      "newArrivalsSub": "The freshest additions to our catalog",
+      "deals": "Top Deals",
+      "dealsSub": "Great savings on verified products",
+      "trending": "Trending Now",
+      "trendingSub": "Popular products across the marketplace",
+      "viewAll": "View all"
+    },
+    "search": {
+      "placeholder": "Search products, brands and categories…",
+      "resultsTitle": "Results for “{q}”",
+      "resultsCount": "{count, plural, =0 {No products found} one {# product found} other {# products found}}",
+      "zeroResults": "No matching products found",
+      "zeroResultsHint": "Try checking your spelling or using more general terms.",
+      "clearFilters": "Clear all filters"
+    },
+    "filter": {
+      "title": "Filters",
+      "priceRange": "Price Range",
+      "minPrice": "Min",
+      "maxPrice": "Max",
+      "inStock": "In Stock Only",
+      "brands": "Brands",
+      "categories": "Categories",
+      "apply": "Apply"
+    },
+    "sort": {
+      "label": "Sort by:",
+      "relevance": "Featured",
+      "priceAsc": "Price: Low to High",
+      "priceDesc": "Price: High to Low",
+      "newest": "Newest Arrivals",
+      "bestSelling": "Best Selling"
+    },
+    "pdp": {
+      "soldBy": "Sold by",
+      "otherOffers": "Other sellers on Shopnetic",
+      "otherOffersCount": "{count, plural, one {# other offer} other {# other offers from {price}}}",
+      "addToCart": "Add to Cart",
+      "comingSoon": "Ordering coming soon",
+      "inStock": "In Stock",
+      "outOfStock": "Currently Unavailable",
+      "condition": "Condition",
+      "verifiedBadge": "Verified Merchant",
+      "shipsIn": "Ships within {days, plural, one {# day} other {# days}}",
+      "selectOptions": "Select your options",
+      "description": "Product Description",
+      "brand": "Brand",
+      "sku": "SKU",
+      "category": "Category"
+    },
+    "seller": {
+      "verified": "Verified Merchant",
+      "listings": "Active Offerings",
+      "listingsCount": "{count, plural, one {# item listed} other {# items listed}}",
+      "noListings": "No active listings currently available from this seller.",
+      "vacation": "This seller is currently away on vacation."
+    }
+  }
+}

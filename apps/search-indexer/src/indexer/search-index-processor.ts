@@ -1,0 +1,170 @@
+import type { Job } from 'bullmq';
+import type { PrismaClient } from '@shopnetic/db';
+import type { Meilisearch } from 'meilisearch';
+import type { SearchIndexJob } from '@shopnetic/events';
+import type { SearchDocument } from '@shopnetic/contracts';
+import { createLogger } from '@shopnetic/observability';
+import { buildSearchDocumentForVariant } from './document-builder.js';
+import type { SearchIndexerEnv } from '../config/env.js';
+
+const log = createLogger({ service: 'search-index-processor' });
+
+export interface ProcessorContext {
+  prisma: PrismaClient;
+  meilisearch: Meilisearch;
+  env: SearchIndexerEnv;
+}
+
+export function createSearchIndexProcessor(ctx: ProcessorContext) {
+  const { prisma, meilisearch, env } = ctx;
+  const index = meilisearch.index(env.MEILISEARCH_INDEX_PRODUCTS);
+
+  return async function processSearchIndexJob(job: Job<SearchIndexJob>): Promise<void> {
+    const data = job.data;
+    log.info(
+      { jobId: job.id, action: data.action, variantId: data.variantId, productId: data.productId },
+      'processing search index job',
+    );
+
+    switch (data.action) {
+      case 'upsert': {
+        await handleUpsert(data);
+        break;
+      }
+      case 'delete': {
+        await handleDelete(data);
+        break;
+      }
+      case 'reindex_all': {
+        await handleReindexAll();
+        break;
+      }
+      default: {
+        log.warn({ action: (data as { action: string }).action }, 'unknown search index action');
+      }
+    }
+  };
+
+  async function handleUpsert(data: SearchIndexJob): Promise<void> {
+    if (data.variantId) {
+      const doc = await buildSearchDocumentForVariant(prisma, data.variantId);
+      if (!doc) {
+        log.info(
+          { variantId: data.variantId },
+          'variant not found or inactive; deleting from index',
+        );
+        try {
+          await index.deleteDocument(data.variantId);
+        } catch {
+          // Ignore if document not present
+        }
+        return;
+      }
+      await index.addDocuments([doc], { primaryKey: 'id' });
+      log.info({ variantId: data.variantId }, 'variant search document indexed');
+      return;
+    }
+
+    if (data.productId) {
+      const product = await prisma.product.findUnique({
+        where: { id: data.productId },
+        select: { id: true, status: true, deletedAt: true },
+      });
+
+      if (!product || product.deletedAt || product.status !== 'active') {
+        log.info(
+          { productId: data.productId },
+          'product inactive or deleted; pruning variants from index',
+        );
+        try {
+          await index.deleteDocuments({ filter: `productId = "${data.productId}"` });
+        } catch (err) {
+          log.warn(
+            { err, productId: data.productId },
+            'failed to delete variants by product filter',
+          );
+        }
+        return;
+      }
+
+      const variants = await prisma.variant.findMany({
+        where: { productId: data.productId, status: 'active', deletedAt: null },
+        select: { id: true },
+      });
+
+      const docs: SearchDocument[] = [];
+      for (const v of variants) {
+        const doc = await buildSearchDocumentForVariant(prisma, v.id);
+        if (doc) docs.push(doc);
+      }
+
+      if (docs.length > 0) {
+        await index.addDocuments(docs, { primaryKey: 'id' });
+        log.info({ productId: data.productId, count: docs.length }, 'product variants indexed');
+      }
+    }
+  }
+
+  async function handleDelete(data: SearchIndexJob): Promise<void> {
+    if (data.variantId) {
+      try {
+        await index.deleteDocument(data.variantId);
+        log.info({ variantId: data.variantId }, 'variant deleted from search index');
+      } catch {
+        // Ignore if document not present
+      }
+      return;
+    }
+
+    if (data.productId) {
+      try {
+        await index.deleteDocuments({ filter: `productId = "${data.productId}"` });
+        log.info({ productId: data.productId }, 'product variants removed from search index');
+      } catch (err) {
+        log.warn({ err, productId: data.productId }, 'failed to delete documents for product');
+      }
+    }
+  }
+
+  async function handleReindexAll(): Promise<void> {
+    log.info('initiating full reindex of active variants');
+    const batchSize = 100;
+    let cursor: string | undefined;
+    let totalIndexed = 0;
+
+    while (true) {
+      const variants: { id: string }[] = await prisma.variant.findMany({
+        take: batchSize,
+        ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
+        where: {
+          status: 'active',
+          deletedAt: null,
+          product: {
+            status: 'active',
+            deletedAt: null,
+          },
+        },
+        orderBy: { id: 'asc' },
+        select: { id: true },
+      });
+
+      if (variants.length === 0) break;
+
+      const docs: SearchDocument[] = [];
+      for (const v of variants) {
+        const doc = await buildSearchDocumentForVariant(prisma, v.id);
+        if (doc) docs.push(doc);
+      }
+
+      if (docs.length > 0) {
+        await index.addDocuments(docs, { primaryKey: 'id' });
+        totalIndexed += docs.length;
+      }
+
+      cursor = variants[variants.length - 1]?.id;
+      log.info({ totalIndexed, currentBatch: variants.length }, 'reindex progress');
+    }
+
+    log.info({ totalIndexed }, 'full reindex completed');
+  }
+}

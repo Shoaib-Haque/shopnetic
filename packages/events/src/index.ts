@@ -79,6 +79,7 @@ export const QueueName = {
   VIDEO_MODERATION: 'video-moderation',
   VIDEO_TRANSCODE: 'video-transcode',
   BULK_IMPORT: 'bulk-import',
+  SEARCH_INDEX: 'search-index',
 } as const;
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
@@ -143,4 +144,14 @@ export interface BulkImportJob {
   actorId: string;
   sellerId?: string | undefined;
   fileKey: string;
+}
+
+export type SearchIndexAction = 'upsert' | 'delete' | 'reindex_all';
+
+export interface SearchIndexJob {
+  action: SearchIndexAction;
+  variantId?: string | undefined;
+  productId?: string | undefined;
+  sourceEvent?: string | undefined;
+  timestamp?: string | undefined;
 }

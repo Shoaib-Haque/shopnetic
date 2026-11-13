@@ -388,6 +388,18 @@
       }
     },
     "products": {
+      "searchIndex": {
+        "title": "Search Index",
+        "button": "Search Index",
+        "healthy": "Healthy",
+        "indexing": "Indexing in progress",
+        "unhealthy": "Disconnected",
+        "documentsCount": "{count, plural, one {# indexed document} other {# indexed documents}}",
+        "reindexButton": "Reindex Entire Catalog",
+        "reindexScheduled": "Catalog search reindex scheduled.",
+        "reindexFailed": "Failed to schedule search reindex.",
+        "fetchFailed": "Failed to load search index status."
+      },
       "title": "Products",
       "subtitle": "Manage catalog products across platform 1P listings and 3P vendor proposals.",
       "new": "New product",

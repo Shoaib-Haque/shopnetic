@@ -1,7 +1,7 @@
 # 30 — Reporting & Analytics (Admin & Seller)
 
 Status: DRAFT
-Related: `27-merchandising-and-ranking.md`, `18-observability.md`, `07-data-model.md`, `13-payments-and-payouts.md`
+Related: `27-merchandising-and-ranking.md`, `18-observability.md`, `07-data-model.md`, `13-payments-and-payouts.md`, `01-tech-stack.md` (chart library: Tremor)
 
 **Business reporting** for Admins (platform-wide) and Sellers (their shop):
 sales, traffic, clicks, conversion, inventory, finance — by day/week/month/

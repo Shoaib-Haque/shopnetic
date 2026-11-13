@@ -119,6 +119,11 @@ const envSchema = z.object({
     .transform((v) => Number(v) || MEDIA_REKOGNITION_MIN_CONFIDENCE),
   REKOGNITION_ACCESS_KEY_ID: z.string().optional(),
   REKOGNITION_SECRET_ACCESS_KEY: z.string().optional(),
+
+  // Search Engine (Meilisearch)
+  MEILISEARCH_HOST: z.string().default('http://localhost:7700'),
+  MEILISEARCH_API_KEY: z.string().default('shopnetic_master_key_dev'),
+  MEILISEARCH_INDEX_PRODUCTS: z.string().default('products'),
 });
 
 export type ApiEnv = z.infer<typeof envSchema>;

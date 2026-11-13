@@ -1,0 +1,53 @@
+import type { MetadataRoute } from 'next';
+import { routing } from '@/i18n/routing';
+import { fetchCategories, searchProducts } from '@/features/catalog/api';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const siteUrl = (process.env['NEXT_PUBLIC_SITE_URL'] || 'http://localhost:3000').replace(
+    /\/$/,
+    '',
+  );
+  const locales = routing.locales;
+
+  const entries: MetadataRoute.Sitemap = [];
+
+  // Home Pages
+  for (const locale of locales) {
+    entries.push({
+      url: `${siteUrl}/${locale}`,
+      lastModified: new Date(),
+      changeFrequency: 'daily',
+      priority: 1.0,
+    });
+  }
+
+  // Categories
+  const categories = await fetchCategories();
+  for (const cat of categories) {
+    for (const locale of locales) {
+      entries.push({
+        url: `${siteUrl}/${locale}/c/${cat.slug}`,
+        lastModified: new Date(),
+        changeFrequency: 'daily',
+        priority: 0.8,
+      });
+    }
+  }
+
+  // Active Products from Search
+  const productsRes = await searchProducts({ page: 1, sortBy: 'relevance', limit: 100 });
+  if (productsRes?.hits) {
+    for (const p of productsRes.hits) {
+      for (const locale of locales) {
+        entries.push({
+          url: `${siteUrl}/${locale}/p/${p.slug}`,
+          lastModified: new Date(p.updatedAt),
+          changeFrequency: 'hourly',
+          priority: 0.9,
+        });
+      }
+    }
+  }
+
+  return entries;
+}

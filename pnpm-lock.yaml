@@ -202,6 +202,9 @@ importers:
       jose:
         specifier: 5.9.6
         version: 5.9.6
+      meilisearch:
+        specifier: ^0.63.0
+        version: 0.63.0
       otplib:
         specifier: 12.0.1
         version: 12.0.1
@@ -279,9 +282,30 @@ importers:
 
   apps/search-indexer:
     dependencies:
+      '@shopnetic/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@shopnetic/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@shopnetic/events':
+        specifier: workspace:*
+        version: link:../../packages/events
       '@shopnetic/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      bullmq:
+        specifier: 6.3.6
+        version: 6.3.6(ioredis@5.4.2)
+      ioredis:
+        specifier: 5.4.2
+        version: 5.4.2
+      meilisearch:
+        specifier: ^0.63.0
+        version: 0.63.0
+      zod:
+        specifier: 3.24.1
+        version: 3.24.1
     devDependencies:
       '@shopnetic/config':
         specifier: workspace:*
@@ -298,6 +322,9 @@ importers:
       typescript:
         specifier: 5.7.3
         version: 5.7.3
+      vitest:
+        specifier: 2.1.8
+        version: 2.1.8(@types/node@22.10.5)(jsdom@30.0.1)
 
   apps/seller:
     dependencies:
@@ -398,6 +425,9 @@ importers:
       '@shopnetic/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      lucide-react:
+        specifier: 0.469.0
+        version: 0.469.0(react@19.2.8)
       next:
         specifier: 16.3.3
         version: 16.3.3(@types/node@22.10.5)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -4356,6 +4386,10 @@ packages:
   media-typer@1.1.1:
     resolution: {integrity: sha512-yz3xRaG20c6/BOzvYoDaGtPmGscs7YivItZEEqe6GbwNfHuxu9YNmvnEkMzKldAGY4/80pRcQRZSEnhquk9XuQ==}
     engines: {node: '>= 0.8'}
+
+  meilisearch@0.63.0:
+    resolution: {integrity: sha512-gpVdo4dpoma7MMVN4vbfZrWZWp1vIyKWRDKNJsHvB+z6+ykc3E210yb2lvbsTrRTNSM1hfq3vmXu4DRO00IDkA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
 
   meow@12.1.1:
     resolution: {integrity: sha512-BhXM0Au22RwUneMPwSCnyhTOizdWoIEPU9sp0Aqa1PnDMR5Wv2FGXYDjuzJEIX+Eo2Rb8xuYe5jrnm5QowQFkw==}
@@ -8855,6 +8889,8 @@ snapshots:
   media-typer@0.3.0: {}
 
   media-typer@1.1.1: {}
+
+  meilisearch@0.63.0: {}
 
   meow@12.1.1: {}
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { MoreHorizontal, Plus, SlidersHorizontal } from 'lucide-react';
+import { MoreHorizontal, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
   type Brand,
@@ -58,6 +58,7 @@ import { listCategories } from '@/features/catalog/categories/api';
 import { listBrandsPage } from '@/features/catalog/brands/api';
 import { ProductFormModal } from './product-form-modal';
 import { ProductOptionsDialog } from './product-options-dialog';
+import { SearchIndexModal } from './search-index-modal';
 import { ProductVariantsDialog } from './product-variants-dialog';
 import { ProductMediaDialog } from './product-media-dialog';
 import { ProductOffersDialog } from './product-offers-dialog';
@@ -129,6 +130,7 @@ export function ProductList() {
   const [mediaProduct, setMediaProduct] = useState<Product | null>(null);
   const [offersProduct, setOffersProduct] = useState<Product | null>(null);
   const [offersVariantId, setOffersVariantId] = useState<string | null>(null);
+  const [searchIndexOpen, setSearchIndexOpen] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
 
@@ -530,14 +532,25 @@ export function ProductList() {
         title={t('products.title')}
         description={t('products.subtitle')}
         actions={
-          <ActionButton
-            icon={Plus}
-            size="sm"
-            collapseLabel
-            onClick={() => setModal({ mode: 'create' })}
-          >
-            {t('products.new')}
-          </ActionButton>
+          <div className="flex items-center gap-2">
+            <ActionButton
+              icon={Search}
+              size="sm"
+              variant="outline"
+              collapseLabel
+              onClick={() => setSearchIndexOpen(true)}
+            >
+              {t('products.searchIndex.button')}
+            </ActionButton>
+            <ActionButton
+              icon={Plus}
+              size="sm"
+              collapseLabel
+              onClick={() => setModal({ mode: 'create' })}
+            >
+              {t('products.new')}
+            </ActionButton>
+          </div>
         }
       />
 
@@ -832,6 +845,8 @@ export function ProductList() {
           setVariantsProduct(p);
         }}
       />
+
+      <SearchIndexModal open={searchIndexOpen} onOpenChange={setSearchIndexOpen} />
     </section>
   );
 }

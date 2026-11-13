@@ -46,6 +46,9 @@ const testEnv: ApiEnv = {
   REKOGNITION_ENABLED: false,
   REKOGNITION_REGION: 'us-east-1',
   REKOGNITION_MIN_CONFIDENCE: 80,
+  MEILISEARCH_HOST: 'http://localhost:7700',
+  MEILISEARCH_API_KEY: 'shopnetic_master_key_dev',
+  MEILISEARCH_INDEX_PRODUCTS: 'products',
 };
 
 describe.skipIf(!hasDb)('KycService (integration)', () => {

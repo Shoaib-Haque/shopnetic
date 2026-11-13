@@ -17,6 +17,7 @@
     "@shopnetic/http-client": "workspace:*",
     "@shopnetic/i18n": "workspace:*",
     "@shopnetic/ui": "workspace:*",
+    "lucide-react": "0.469.0",
     "next": "16.3.3",
     "next-intl": "4.14.1",
     "react": "19.2.8",

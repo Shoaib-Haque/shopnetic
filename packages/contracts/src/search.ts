@@ -1,0 +1,122 @@
+import { z } from 'zod';
+import { localizedTextSchema } from './catalog.js';
+
+export const searchSortBySchema = z.enum([
+  'relevance',
+  'price_asc',
+  'price_desc',
+  'newest',
+  'best_selling',
+]);
+export type SearchSortBy = z.infer<typeof searchSortBySchema>;
+
+/**
+ * Denormalized variant-level Search Document stored in Meilisearch.
+ * See plan/11-search-and-catalog.md section 3.
+ */
+export const searchDocumentSchema = z.object({
+  id: z.string(), // Primary key in Meilisearch (uuid or var_<uuid>)
+  variantId: z.string().uuid(),
+  productId: z.string().uuid(),
+  sku: z.string(),
+  slug: z.string(),
+  titleI18n: localizedTextSchema,
+  title: z.string(),
+  description: z.string().default(''),
+  brandId: z.string().uuid().nullable().default(null),
+  brandName: z.string().nullable().default(null),
+  brandSlug: z.string().nullable().default(null),
+  categoryId: z.string().uuid(),
+  categoryPath: z.array(z.string()).default([]),
+  categoryName: z.string().default(''),
+  attributes: z.record(z.union([z.string(), z.number(), z.boolean()])).default({}),
+  priceRangeMinor: z.object({
+    min: z.number().int().nonnegative(),
+    max: z.number().int().nonnegative(),
+  }),
+  primaryImageUrl: z.string().nullable().default(null),
+  sellerCount: z.number().int().nonnegative().default(0),
+  buyBoxWinnerOfferId: z.string().uuid().nullable().default(null),
+  buyBoxPriceMinor: z.number().int().nonnegative().nullable().default(null),
+  buyBoxCurrency: z.string().default('USD'),
+  buyBoxWinningSellerName: z.string().nullable().default(null),
+  ratingAvg: z.number().min(0).max(5).default(0), // Reserved for plan/35
+  ratingCount: z.number().int().nonnegative().default(0),
+  inStock: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+  createdAt: z.number().int(), // Unix timestamp (ms)
+  updatedAt: z.number().int(), // Unix timestamp (ms)
+});
+
+export type SearchDocument = z.infer<typeof searchDocumentSchema>;
+
+/**
+ * Search Query Request Schema.
+ * Used by Storefront API (/api/search) and BFF routes.
+ */
+export const searchQueryRequestSchema = z.object({
+  q: z.string().trim().optional(),
+  categoryId: z.string().uuid().optional(),
+  categoryPath: z.string().trim().optional(),
+  brandIds: z.array(z.string().uuid()).optional(),
+  attributes: z.record(z.array(z.string())).optional(),
+  minPrice: z.coerce.number().int().nonnegative().optional(),
+  maxPrice: z.coerce.number().int().nonnegative().optional(),
+  inStockOnly: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .optional()
+    .transform((val) => (val === undefined ? undefined : val === true || val === 'true')),
+  sortBy: searchSortBySchema.optional().default('relevance'),
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(24),
+});
+
+export type SearchQueryRequest = z.infer<typeof searchQueryRequestSchema>;
+
+export const searchFacetBucketSchema = z.object({
+  value: z.string(),
+  label: z.string().optional(),
+  count: z.number().int().nonnegative(),
+});
+
+export type SearchFacetBucket = z.infer<typeof searchFacetBucketSchema>;
+
+export const searchCategoryFacetSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  path: z.string().optional(),
+  count: z.number().int().nonnegative(),
+});
+
+export type SearchCategoryFacet = z.infer<typeof searchCategoryFacetSchema>;
+
+export const searchBrandFacetSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  count: z.number().int().nonnegative(),
+});
+
+export type SearchBrandFacet = z.infer<typeof searchBrandFacetSchema>;
+
+export const searchQueryResponseSchema = z.object({
+  hits: z.array(searchDocumentSchema),
+  totalHits: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  totalPages: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  facets: z.object({
+    categories: z.array(searchCategoryFacetSchema).default([]),
+    brands: z.array(searchBrandFacetSchema).default([]),
+    attributes: z.record(z.array(searchFacetBucketSchema)).default({}),
+    priceStats: z
+      .object({
+        min: z.number().int().nonnegative(),
+        max: z.number().int().nonnegative(),
+      })
+      .default({ min: 0, max: 0 }),
+  }),
+  zeroResults: z.boolean().default(false),
+  suggestion: z.string().nullable().optional(),
+});
+
+export type SearchQueryResponse = z.infer<typeof searchQueryResponseSchema>;
