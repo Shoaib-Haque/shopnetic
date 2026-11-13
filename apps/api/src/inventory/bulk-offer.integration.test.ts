@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
 import { BULK_IMPORT_MAX_ROWS } from '@shopnetic/contracts';
@@ -6,7 +6,8 @@ import { AuditService } from '../audit/audit.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { BulkOfferService } from './bulk-offer.service.js';
-import type { BulkImportQueueService } from '../queue/bulk-import-queue.service.js';
+import { BulkImportQueueService } from '../queue/bulk-import-queue.service.js';
+import type { BulkImportJob } from '@shopnetic/events';
 import { stringifyCsv } from '../common/csv.js';
 import { AppError } from '../common/app-error.js';
 import type { ApiEnv } from '../config/env.js';
@@ -55,7 +56,7 @@ describe.skipIf(!hasDb)('BulkOfferService (integration)', () => {
   let prisma: PrismaClient;
   let service: BulkOfferService;
   let storage: StorageService;
-  let queueMock: Pick<BulkImportQueueService, 'enqueueBulkImport'>;
+  let queueMock: BulkImportQueueService;
   const enqueuedJobs: Array<unknown> = [];
 
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
@@ -78,11 +79,17 @@ describe.skipIf(!hasDb)('BulkOfferService (integration)', () => {
     const audit = new AuditService(pr);
     storage = new StorageService(testEnv);
 
-    queueMock = {
-      enqueueBulkImport: vi.fn(async (job) => {
+    class MockQueue extends BulkImportQueueService {
+      constructor() {
+        super(testEnv);
+      }
+      override async enqueueBulkImport(job: BulkImportJob): Promise<void> {
         enqueuedJobs.push(job);
-      }),
-    };
+      }
+      override async onModuleDestroy(): Promise<void> {}
+    }
+
+    queueMock = new MockQueue();
 
     service = new BulkOfferService(pr, storage, queueMock, audit);
 
@@ -360,7 +367,8 @@ describe.skipIf(!hasDb)('BulkOfferService (integration)', () => {
       expect(job.status).toBe('pending');
 
       // Check queue call
-      expect(queueMock.enqueueBulkImport).toHaveBeenCalledWith(
+      expect(enqueuedJobs).toHaveLength(1);
+      expect(enqueuedJobs[0]).toEqual(
         expect.objectContaining({
           importJobId: commitRes.jobId,
           sellerId,

@@ -24,7 +24,7 @@ export class BulkOfferService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
-    private readonly queue: Pick<BulkImportQueueService, 'enqueueBulkImport'>,
+    private readonly queue: BulkImportQueueService,
     private readonly audit: AuditService,
   ) {}
 

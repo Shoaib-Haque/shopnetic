@@ -256,6 +256,59 @@ describe.skipIf(!hasDb)('CatalogHealthService (integration)', () => {
       expect(health.accountSignals.accountAgeDays).toBeGreaterThanOrEqual(0);
     });
 
+    it('accurately tallies under_review and suppressed offers in offer counts mix', async () => {
+      const v2 = await prisma.variant.create({
+        data: {
+          productId,
+          skuCode: `SKU-HEALTH-UR-${Date.now()}`,
+          comboSignature: 'ur',
+          status: 'active',
+        },
+      });
+      const v3 = await prisma.variant.create({
+        data: {
+          productId,
+          skuCode: `SKU-HEALTH-SUP-${Date.now()}`,
+          comboSignature: 'sup',
+          status: 'active',
+        },
+      });
+      const ur = await prisma.offer.create({
+        data: {
+          sellerId: approvedSellerId,
+          variantId: v2.id,
+          priceMinor: 2600,
+          currency: 'USD',
+          status: 'under_review',
+          condition: 'new',
+          handlingDays: 2,
+        },
+      });
+      const sup = await prisma.offer.create({
+        data: {
+          sellerId: approvedSellerId,
+          variantId: v3.id,
+          priceMinor: 2700,
+          currency: 'USD',
+          status: 'suppressed',
+          condition: 'new',
+          handlingDays: 2,
+        },
+      });
+
+      const health = await service.getSellerHealth(approvedSellerId);
+      expect(health.offerCounts.underReview).toBe(1);
+      expect(health.offerCounts.suppressed).toBe(1);
+      expect(health.offerCounts.total).toBe(3);
+
+      await prisma.offer.deleteMany({
+        where: { id: { in: [ur.id, sup.id] } },
+      });
+      await prisma.variant.deleteMany({
+        where: { id: { in: [v2.id, v3.id] } },
+      });
+    });
+
     it('returns 0% buybox win rate and out of stock counts when seller has no inventory', async () => {
       const health2 = await service.getSellerHealth(secondSellerId);
 

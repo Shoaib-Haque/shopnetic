@@ -3,6 +3,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { StorageModule } from '../storage/storage.module.js';
+import { QueueModule } from '../queue/queue.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { OfferService } from './offer.service.js';
 import { StockService } from './stock.service.js';
@@ -22,7 +23,14 @@ import {
 } from './catalog-health.controller.js';
 
 @Module({
-  imports: [PrismaModule, AuditModule, AuthModule, StorageModule, forwardRef(() => CatalogModule)],
+  imports: [
+    PrismaModule,
+    AuditModule,
+    AuthModule,
+    StorageModule,
+    QueueModule,
+    forwardRef(() => CatalogModule),
+  ],
   controllers: [
     AdminOfferController,
     AdminWarehouseController,

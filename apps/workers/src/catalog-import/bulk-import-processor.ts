@@ -1,16 +1,76 @@
 import type { Job } from 'bullmq';
 import type { BulkImportJob } from '@shopnetic/events';
 import { parseCsv, csvOfferRowSchema, type BulkImportRowError } from '@shopnetic/contracts';
-import { Prisma, type PrismaClient } from '@shopnetic/db';
+import { Prisma } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
 import type { BulkImportStorageDriver } from './bulk-import-storage.js';
+import { recalculateBuybox, type BuyboxRecalculateDb } from './recalculate-buybox.js';
 
 const log = createLogger({ service: 'bulk-import-processor' });
 
+export interface BulkImportTx {
+  offer: {
+    findFirst: (args: {
+      where: { sellerId: string; variantId: string; deletedAt: null };
+    }) => Promise<{ id: string } | null>;
+    create: (args: { data: Record<string, unknown> }) => Promise<{ id: string }>;
+    update: (args: { where: { id: string }; data: Record<string, unknown> }) => Promise<unknown>;
+    findUniqueOrThrow: (args: { where: { id: string } }) => Promise<{ id: string; status: string }>;
+  };
+  stock: {
+    upsert: (args: {
+      where: { offerId_warehouseId: { offerId: string; warehouseId: string } };
+      create: Record<string, unknown>;
+      update: Record<string, unknown>;
+    }) => Promise<unknown>;
+    findMany: (args: {
+      where: { offerId: string };
+    }) => Promise<Array<{ onHand: number; reserved: number }>>;
+  };
+}
+
+export type BulkImportDb = {
+  importJob: {
+    findUnique: (args: { where: { id: string } }) => Promise<{
+      id: string;
+      status: string;
+      sellerId?: string | null;
+    } | null>;
+    update: (args: { where: { id: string }; data: Record<string, unknown> }) => Promise<unknown>;
+  };
+  warehouse: {
+    findMany: (args: {
+      where: { sellerId: string; deletedAt: null };
+      select: { id: true; name: true; isDefault: true };
+    }) => Promise<Array<{ id: string; name: string; isDefault: boolean }>>;
+  };
+  variant: {
+    findMany: (args: {
+      where: { skuCode: { in: string[] }; deletedAt: null };
+      select: {
+        id: true;
+        skuCode: true;
+        status: true;
+        product: { select: { id: true; status: true; deletedAt: true } };
+      };
+    }) => Promise<
+      Array<{
+        id: string;
+        skuCode: string | null;
+        status: string;
+        product: { id: string; status: string; deletedAt: Date | null } | null;
+      }>
+    >;
+  };
+  $transaction: <T>(fn: (tx: BulkImportTx) => Promise<T>) => Promise<T>;
+} & BuyboxRecalculateDb;
+
+export type BulkImportJobContext = Pick<Job<BulkImportJob>, 'data' | 'updateProgress'>;
+
 export function processBulkImportJob(
-  prisma: PrismaClient,
+  prisma: BulkImportDb,
   storage: BulkImportStorageDriver,
-): (job: Job<BulkImportJob>) => Promise<void> {
+): (job: BulkImportJobContext) => Promise<void> {
   return async (job: Job<BulkImportJob>): Promise<void> => {
     const { importJobId, fileKey, sellerId } = job.data;
     log.info({ importJobId, fileKey, sellerId }, 'starting bulk import job');
@@ -282,6 +342,15 @@ export function processBulkImportJob(
             rowErrors: (errors.length > 0 ? errors : Prisma.JsonNull) as Prisma.InputJsonValue,
           },
         });
+      }
+    }
+
+    // Recalculate buybox for all variants affected by imported offers/stock
+    for (const variantId of affectedVariantIds) {
+      try {
+        await recalculateBuybox(prisma, variantId);
+      } catch (err: unknown) {
+        log.error({ importJobId, variantId, err }, 'failed to recalculate buybox for variant');
       }
     }
 

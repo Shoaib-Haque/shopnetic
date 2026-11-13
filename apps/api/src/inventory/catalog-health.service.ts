@@ -61,6 +61,8 @@ export class CatalogHealthService {
     let activeCount = 0;
     let pausedCount = 0;
     let outOfStockCount = 0;
+    let underReviewCount = 0;
+    let suppressedCount = 0;
 
     let totalOnHand = 0;
     let totalReserved = 0;
@@ -77,6 +79,8 @@ export class CatalogHealthService {
       if (offer.status === 'active') activeCount++;
       else if (offer.status === 'paused') pausedCount++;
       else if (offer.status === 'out_of_stock') outOfStockCount++;
+      else if (offer.status === 'under_review') underReviewCount++;
+      else if (offer.status === 'suppressed') suppressedCount++;
 
       let offerOnHand = 0;
       let offerReserved = 0;
@@ -155,8 +159,8 @@ export class CatalogHealthService {
         active: activeCount,
         paused: pausedCount,
         outOfStock: outOfStockCount,
-        underReview: 0,
-        suppressed: 0,
+        underReview: underReviewCount,
+        suppressed: suppressedCount,
         total: totalOffers,
       },
       buybox: {
@@ -231,6 +235,8 @@ export class CatalogHealthService {
     let activeCount = 0;
     let pausedCount = 0;
     let outOfStockCount = 0;
+    let underReviewCount = 0;
+    let suppressedCount = 0;
 
     let totalOnHand = 0;
     let totalReserved = 0;
@@ -247,6 +253,8 @@ export class CatalogHealthService {
       if (offer.status === 'active') activeCount++;
       else if (offer.status === 'paused') pausedCount++;
       else if (offer.status === 'out_of_stock') outOfStockCount++;
+      else if (offer.status === 'under_review') underReviewCount++;
+      else if (offer.status === 'suppressed') suppressedCount++;
 
       let offerOnHand = 0;
       let offerReserved = 0;
@@ -311,8 +319,8 @@ export class CatalogHealthService {
         active: activeCount,
         paused: pausedCount,
         outOfStock: outOfStockCount,
-        underReview: 0,
-        suppressed: 0,
+        underReview: underReviewCount,
+        suppressed: suppressedCount,
         total: totalOffers,
       },
       buybox: {
