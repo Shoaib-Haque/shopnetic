@@ -4,12 +4,34 @@ import { parseCsv, csvOfferRowSchema, type BulkImportRowError } from '@shopnetic
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
 import type { BulkImportStorageDriver } from './bulk-import-storage.js';
-import { recalculateBuybox } from './recalculate-buybox.js';
+import { recalculateBuybox, type BuyboxRecalculateDb } from './recalculate-buybox.js';
 
 const log = createLogger({ service: 'bulk-import-processor' });
 
-export interface BulkImportDbClient {
-  [key: string]: unknown;
+export interface BulkImportTx {
+  offer: {
+    findFirst: Prisma.TransactionClient['offer']['findFirst'];
+    create: Prisma.TransactionClient['offer']['create'];
+    update: Prisma.TransactionClient['offer']['update'];
+    findUniqueOrThrow: Prisma.TransactionClient['offer']['findUniqueOrThrow'];
+  };
+  stock: {
+    upsert: Prisma.TransactionClient['stock']['upsert'];
+    findMany: Prisma.TransactionClient['stock']['findMany'];
+  };
+}
+
+export interface BulkImportDb extends BuyboxRecalculateDb {
+  importJob: {
+    findUnique: PrismaClient['importJob']['findUnique'];
+    update: PrismaClient['importJob']['update'];
+  };
+  warehouse: {
+    findMany: PrismaClient['warehouse']['findMany'];
+  };
+  variant: {
+    findMany: PrismaClient['variant']['findMany'];
+  };
 }
 
 export interface BulkImportJobContext {
@@ -18,10 +40,10 @@ export interface BulkImportJobContext {
 }
 
 export function processBulkImportJob(
-  prisma: PrismaClient | BulkImportDbClient,
+  prisma: BulkImportDb,
   storage: BulkImportStorageDriver,
 ): (job: Job<BulkImportJob> | BulkImportJobContext) => Promise<void> {
-  const db = prisma as PrismaClient;
+  const db = prisma;
   return async (job: Job<BulkImportJob> | BulkImportJobContext): Promise<void> => {
     const { importJobId, fileKey, sellerId } = job.data;
     log.info({ importJobId, fileKey, sellerId }, 'starting bulk import job');

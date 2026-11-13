@@ -1,14 +1,15 @@
 import { describe, expect, it, vi, beforeEach, type MockInstance } from 'vitest';
 import {
   processBulkImportJob,
-  type BulkImportDbClient,
+  type BulkImportDb,
   type BulkImportJobContext,
+  type BulkImportTx,
 } from './bulk-import-processor.js';
 import type { BulkImportStorageDriver } from './bulk-import-storage.js';
 import * as recalculateModule from './recalculate-buybox.js';
 
 describe('bulk-import-processor', () => {
-  let mockPrisma: BulkImportDbClient;
+  let mockPrisma: BulkImportDb;
   let mockStorage: BulkImportStorageDriver;
   let recalculateSpy: MockInstance;
 
@@ -20,7 +21,7 @@ describe('bulk-import-processor', () => {
       saveFile: vi.fn(),
     };
 
-    const mockTx = {
+    const mockTx: BulkImportTx = {
       offer: {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: 'off-new-1' }),
@@ -55,21 +56,29 @@ describe('bulk-import-processor', () => {
       },
       $transaction: vi
         .fn()
-        .mockImplementation(async (cb: (tx: typeof mockTx) => Promise<unknown>) => {
+        .mockImplementation(async <T>(cb: (tx: BulkImportTx) => Promise<T>): Promise<T> => {
           return cb(mockTx);
         }),
     };
   });
 
   it('parses CSV, creates/updates offers & stock, and recalculates buybox for affected variants', async () => {
-    const importJobMock = mockPrisma['importJob'] as {
-      findUnique: ReturnType<typeof vi.fn>;
-      update: ReturnType<typeof vi.fn>;
-    };
-    importJobMock.findUnique.mockResolvedValue({
+    vi.mocked(mockPrisma.importJob.findUnique).mockResolvedValue({
       id: 'job-1',
+      type: 'offers',
+      plane: 'marketplace',
+      actorId: '22222222-2222-2222-2222-222222222222',
+      fileKey: 'imports/seller-apex/sample.csv',
       sellerId: 'seller-apex',
       status: 'pending',
+      totalRows: 1,
+      processedRows: 0,
+      succeededRows: 0,
+      failedRows: 0,
+      rowErrors: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      completedAt: null,
     });
 
     const csvContent = [
@@ -98,7 +107,7 @@ describe('bulk-import-processor', () => {
     expect(recalculateSpy).toHaveBeenCalledWith(mockPrisma, 'var-100');
 
     // Verify job completion update
-    expect(importJobMock.update).toHaveBeenCalledWith(
+    expect(mockPrisma.importJob.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'job-1' },
         data: expect.objectContaining({

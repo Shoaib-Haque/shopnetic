@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { recalculateBuybox, type BuyboxRecalculateDbClient } from './recalculate-buybox.js';
+import {
+  recalculateBuybox,
+  type BuyboxRecalculateDb,
+  type BuyboxRecalculateTx,
+} from './recalculate-buybox.js';
 
 describe('recalculateBuybox worker utility', () => {
   it('selects the lowest priced in-stock offer as winner and updates buybox', async () => {
@@ -7,7 +11,7 @@ describe('recalculateBuybox worker utility', () => {
     const mockExecuteRaw = vi.fn().mockResolvedValue(1);
 
     const variantId = 'var-1';
-    const mockTx = {
+    const mockTx: BuyboxRecalculateTx = {
       $executeRaw: mockExecuteRaw,
       variant: {
         findUnique: vi.fn().mockResolvedValue({
@@ -54,12 +58,14 @@ describe('recalculateBuybox worker utility', () => {
       },
     };
 
-    const mockPrisma: BuyboxRecalculateDbClient = {
+    const mockPrisma: BuyboxRecalculateDb = {
       $transaction: vi
         .fn()
-        .mockImplementation(async (callback: (tx: typeof mockTx) => Promise<unknown>) => {
-          return callback(mockTx);
-        }),
+        .mockImplementation(
+          async <T>(callback: (tx: BuyboxRecalculateTx) => Promise<T>): Promise<T> => {
+            return callback(mockTx);
+          },
+        ),
     };
 
     await recalculateBuybox(mockPrisma, variantId);
@@ -93,7 +99,7 @@ describe('recalculateBuybox worker utility', () => {
     const mockExecuteRaw = vi.fn().mockResolvedValue(1);
 
     const variantId = 'var-2';
-    const mockTx = {
+    const mockTx: BuyboxRecalculateTx = {
       $executeRaw: mockExecuteRaw,
       variant: {
         findUnique: vi.fn().mockResolvedValue({
@@ -125,12 +131,14 @@ describe('recalculateBuybox worker utility', () => {
       },
     };
 
-    const mockPrisma: BuyboxRecalculateDbClient = {
+    const mockPrisma: BuyboxRecalculateDb = {
       $transaction: vi
         .fn()
-        .mockImplementation(async (callback: (tx: typeof mockTx) => Promise<unknown>) => {
-          return callback(mockTx);
-        }),
+        .mockImplementation(
+          async <T>(callback: (tx: BuyboxRecalculateTx) => Promise<T>): Promise<T> => {
+            return callback(mockTx);
+          },
+        ),
     };
 
     await recalculateBuybox(mockPrisma, variantId);

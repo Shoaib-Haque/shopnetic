@@ -1,18 +1,34 @@
-import type { PrismaClient } from '@shopnetic/db';
+import type { Prisma, PrismaClient } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
 
 const log = createLogger({ service: 'recalculate-buybox' });
 
-export interface BuyboxRecalculateDbClient {
-  [key: string]: unknown;
+export interface BuyboxRecalculateTx {
+  $executeRaw: Prisma.TransactionClient['$executeRaw'];
+  variant: {
+    findUnique: Prisma.TransactionClient['variant']['findUnique'];
+  };
+  offer: {
+    findMany: Prisma.TransactionClient['offer']['findMany'];
+  };
+  seller: {
+    findMany: Prisma.TransactionClient['seller']['findMany'];
+    findUnique: Prisma.TransactionClient['seller']['findUnique'];
+  };
+  buybox: {
+    upsert: Prisma.TransactionClient['buybox']['upsert'];
+  };
+}
+
+export interface BuyboxRecalculateDb {
+  $transaction: PrismaClient['$transaction'];
 }
 
 export async function recalculateBuybox(
-  prisma: PrismaClient | BuyboxRecalculateDbClient,
+  prisma: BuyboxRecalculateDb,
   variantId: string,
 ): Promise<void> {
-  const db = prisma as PrismaClient;
-  await db.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     // Serialize concurrent recalculations for this variant via transaction-scoped advisory lock
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`buybox:${variantId}`}))`;
 
