@@ -150,7 +150,11 @@ export default async function ProductDetailPage({ params }: Props) {
             <div>
               {product.brandName && (
                 <Link
-                  href={`/${locale}/search?brandIds[]=${product.brandId}`}
+                  href={
+                    product.brandSlug
+                      ? `/${locale}/search?brand=${encodeURIComponent(product.brandSlug)}`
+                      : `/${locale}/search`
+                  }
                   className="text-xs font-bold uppercase tracking-wider text-primary hover:underline mb-1 inline-block"
                 >
                   {product.brandName}

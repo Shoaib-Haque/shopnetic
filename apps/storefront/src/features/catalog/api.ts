@@ -55,17 +55,18 @@ export async function fetchMerchandisingRails(): Promise<MerchandisingRails | nu
   }
 }
 
+/** `null` = the search failed (API/engine down) — never conflate with zero hits (section E5). */
 export async function searchProducts(
-  params: SearchQueryRequest,
+  params: Partial<SearchQueryRequest>,
 ): Promise<SearchQueryResponse | null> {
   try {
     const qs = new URLSearchParams();
     if (params.q) qs.set('q', params.q);
     if (params.categoryId) qs.set('categoryId', params.categoryId);
     if (params.categoryPath) qs.set('categoryPath', params.categoryPath);
-    if (params.brandIds && params.brandIds.length > 0) {
-      for (const id of params.brandIds) qs.append('brandIds[]', id);
-    }
+    // Repeated keys — the API's query parser does not expand `key[]`.
+    for (const id of params.brandIds ?? []) qs.append('brandIds', id);
+    for (const slug of params.brandSlugs ?? []) qs.append('brandSlugs', slug);
     if (params.minPrice != null) qs.set('minPrice', String(params.minPrice));
     if (params.maxPrice != null) qs.set('maxPrice', String(params.maxPrice));
     if (params.inStockOnly !== undefined) qs.set('inStockOnly', String(params.inStockOnly));

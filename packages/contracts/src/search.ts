@@ -51,6 +51,13 @@ export const searchDocumentSchema = z.object({
 export type SearchDocument = z.infer<typeof searchDocumentSchema>;
 
 /**
+ * A query-string list: `?k=a&k=b` arrives as `['a','b']`, `?k=a` as `'a'` —
+ * accept both (the API's query parser does not expand `k[]`).
+ */
+const queryList = <T extends z.ZodTypeAny>(item: T) =>
+  z.preprocess((v) => (v === undefined || Array.isArray(v) ? v : [v]), z.array(item).max(50));
+
+/**
  * Search Query Request Schema.
  * Used by Storefront API (/api/search) and BFF routes.
  */
@@ -58,7 +65,9 @@ export const searchQueryRequestSchema = z.object({
   q: z.string().trim().optional(),
   categoryId: z.string().uuid().optional(),
   categoryPath: z.string().trim().optional(),
-  brandIds: z.array(z.string().uuid()).optional(),
+  brandIds: queryList(z.string().uuid()).optional(),
+  /** Filter by brand slug — what the brand facet returns (`facets.brands[].slug`). */
+  brandSlugs: queryList(z.string().trim().min(1).max(120)).optional(),
   attributes: z.record(z.array(z.string())).optional(),
   minPrice: z.coerce.number().int().nonnegative().optional(),
   maxPrice: z.coerce.number().int().nonnegative().optional(),
@@ -91,7 +100,10 @@ export const searchCategoryFacetSchema = z.object({
 export type SearchCategoryFacet = z.infer<typeof searchCategoryFacetSchema>;
 
 export const searchBrandFacetSchema = z.object({
+  /** Brand slug (stable filter value for `brandSlugs`). Kept as `id` for compatibility. */
   id: z.string(),
+  slug: z.string(),
+  /** Display name resolved from the catalog; falls back to the slug if the brand is gone. */
   name: z.string(),
   count: z.number().int().nonnegative(),
 });

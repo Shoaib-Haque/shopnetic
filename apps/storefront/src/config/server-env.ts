@@ -6,6 +6,8 @@ const schema = z.object({
   API_BASE_URL: z.string().url().default('http://localhost:4000'),
   /** Public URL of the seller app — linked from the storefront footer ("Sell on Shopnetic"). */
   SELLER_APP_URL: z.string().url().default('http://localhost:3001'),
+  /** Public origin — absolute URLs in JSON-LD, sitemap, robots. */
+  NEXT_PUBLIC_SITE_URL: z.string().url().default('http://localhost:3000'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 });
 

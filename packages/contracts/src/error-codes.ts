@@ -132,6 +132,12 @@ export const ErrorCode = {
   IMPORT_FILE_INVALID: 'IMPORT_FILE_INVALID',
   IMPORT_JOB_NOT_FOUND: 'IMPORT_JOB_NOT_FOUND',
 
+  // Search
+  /** The search engine (Meilisearch) is unreachable or rejected the query —
+   * 503, distinct from a successful search with zero hits so clients can show
+   * an error state instead of "no results" (CODING-RULES section E5). */
+  SEARCH_UNAVAILABLE: 'SEARCH_UNAVAILABLE',
+
   // KYC
   KYC_DOCUMENT_NOT_FOUND: 'KYC_DOCUMENT_NOT_FOUND',
   KYC_REASON_REQUIRED: 'KYC_REASON_REQUIRED',

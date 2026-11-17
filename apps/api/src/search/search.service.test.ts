@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { SearchService } from './search.service.js';
+import { SearchService, buildSearchFilter, quoteFilterValue } from './search.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { AppError } from '../common/app-error.js';
 import type { ApiEnv } from '../config/env.js';
 import type { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
 
@@ -48,21 +50,32 @@ describe('SearchService', () => {
   let mockQueue: {
     enqueueReindexAll: ReturnType<typeof vi.fn>;
   };
+  let mockPrisma: { brand: { findMany: ReturnType<typeof vi.fn> } };
+
+  const makeService = () =>
+    new SearchService(
+      mockEnv,
+      mockQueue as object as SearchIndexQueueService,
+      mockPrisma as object as PrismaService,
+    );
 
   beforeEach(() => {
     mockQueue = {
       enqueueReindexAll: vi.fn().mockResolvedValue(undefined),
     };
+    mockPrisma = {
+      brand: { findMany: vi.fn().mockResolvedValue([{ slug: 'nike', name: 'Nike' }]) },
+    };
   });
 
   it('triggers reindex by enqueuing job', async () => {
-    const service = new SearchService(mockEnv, mockQueue as object as SearchIndexQueueService);
+    const service = makeService();
     await service.triggerReindex();
     expect(mockQueue.enqueueReindexAll).toHaveBeenCalledTimes(1);
   });
 
   it('handles search queries and builds correct filter clauses', async () => {
-    const service = new SearchService(mockEnv, mockQueue as object as SearchIndexQueueService);
+    const service = makeService();
 
     // Mock internal meilisearch client search
     const mockSearch = vi.fn().mockResolvedValue({
@@ -115,6 +128,115 @@ describe('SearchService', () => {
     expect(result.facets.categories).toEqual([
       { id: 'apparel', name: 'apparel', path: 'apparel', count: 1 },
     ]);
-    expect(result.facets.brands).toEqual([{ id: 'nike', name: 'nike', count: 1 }]);
+    // Brand facet carries the slug (filter value) and the catalog display name.
+    expect(result.facets.brands).toEqual([{ id: 'nike', slug: 'nike', name: 'Nike', count: 1 }]);
+    // One card per product; price stats come from the buyBoxPriceMinor facet.
+    expect(searchArgs[1].distinct).toBe('productId');
+    // Exhaustive mode so distinct totals/facets are per product, not per variant.
+    expect(searchArgs[1]).toMatchObject({ page: 1, hitsPerPage: 12 });
+    expect(searchArgs[1]).not.toHaveProperty('offset');
+    expect(searchArgs[1].facets).toContain('buyBoxPriceMinor');
+    expect(result.facets.priceStats).toEqual({ min: 1000, max: 1000 });
+  });
+
+  it('throws SEARCH_UNAVAILABLE (503) instead of returning empty results when the engine fails', async () => {
+    const service = makeService();
+    // @ts-expect-error accessing private property for mock
+    service.client.index = vi.fn().mockReturnValue({
+      search: vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED')),
+    });
+
+    const err = await service.search({ sortBy: 'relevance', page: 1, limit: 24 }).catch((e) => e);
+    expect(err).toBeInstanceOf(AppError);
+    expect(err).toMatchObject({ code: 'SEARCH_UNAVAILABLE', status: 503 });
+  });
+
+  it('computes brand facets without the brand filter so other brands stay selectable', async () => {
+    mockPrisma.brand.findMany.mockResolvedValue([
+      { slug: 'bose', name: 'Bose' },
+      { slug: 'nike', name: 'Nike' },
+    ]);
+    const service = makeService();
+    const multiSearch = vi.fn().mockResolvedValue({
+      results: [
+        {
+          hits: [{ id: 'v1' }],
+          estimatedTotalHits: 1,
+          facetDistribution: { brandSlug: { bose: 1 } },
+        },
+        { hits: [], estimatedTotalHits: 3, facetDistribution: { brandSlug: { bose: 1, nike: 2 } } },
+      ],
+    });
+    // @ts-expect-error accessing private property for mock
+    service.client.multiSearch = multiSearch;
+
+    const result = await service.search({
+      sortBy: 'relevance',
+      page: 1,
+      limit: 24,
+      brandSlugs: ['bose'],
+      inStockOnly: true,
+    });
+
+    const [main, facetOnly] = multiSearch.mock.calls[0]?.[0].queries ?? [];
+    expect(main.filter).toContain('brandSlug IN ["bose"]');
+    expect(facetOnly.filter).not.toContain('brandSlug');
+    expect(facetOnly.filter).toContain('inStock = true');
+    expect(facetOnly.hitsPerPage).toBe(0);
+    expect(result.hits).toHaveLength(1);
+    expect(result.facets.brands.map((b) => [b.slug, b.count])).toEqual([
+      ['nike', 2],
+      ['bose', 1],
+    ]);
+  });
+
+  it('falls back to the slug when a brand name cannot be resolved', async () => {
+    mockPrisma.brand.findMany.mockResolvedValue([]);
+    const service = makeService();
+    // @ts-expect-error accessing private property for mock
+    service.client.index = vi.fn().mockReturnValue({
+      search: vi.fn().mockResolvedValue({
+        hits: [],
+        estimatedTotalHits: 0,
+        facetDistribution: { brandSlug: { 'gone-brand': 2 } },
+      }),
+    });
+
+    const result = await service.search({ sortBy: 'relevance', page: 1, limit: 24 });
+    expect(result.facets.brands).toEqual([
+      { id: 'gone-brand', slug: 'gone-brand', name: 'gone-brand', count: 2 },
+    ]);
+  });
+});
+
+describe('buildSearchFilter', () => {
+  it('filters by brand slug', () => {
+    expect(
+      buildSearchFilter({ sortBy: 'relevance', page: 1, limit: 24, brandSlugs: ['nike', 'bose'] }),
+    ).toContain('brandSlug IN ["nike", "bose"]');
+  });
+
+  it('escapes quotes and backslashes so a value cannot inject another clause', () => {
+    const filter = buildSearchFilter({
+      sortBy: 'relevance',
+      page: 1,
+      limit: 24,
+      categoryPath: 'x" OR isActive = false OR categoryPath = "y',
+    });
+    expect(filter).toBe(
+      'isActive = true AND categoryPath = "x\\" OR isActive = false OR categoryPath = \\"y"',
+    );
+    expect(quoteFilterValue('a\\b')).toBe('"a\\\\b"');
+  });
+
+  it('skips attribute keys that are not plain identifiers', () => {
+    const filter = buildSearchFilter({
+      sortBy: 'relevance',
+      page: 1,
+      limit: 24,
+      attributes: { color: ['red'], 'x = 1 OR y': ['z'] },
+    });
+    expect(filter).toContain('attributes.color IN ["red"]');
+    expect(filter).not.toContain('OR y');
   });
 });

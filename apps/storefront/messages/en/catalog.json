@@ -12,24 +12,34 @@
     "search": {
       "placeholder": "Search products, brands and categories…",
       "resultsTitle": "Results for “{q}”",
-      "resultsCount": "{count, plural, =0 {No products found} one {# product found} other {# products found}}",
       "zeroResults": "No matching products found",
       "zeroResultsHint": "Try checking your spelling or using more general terms.",
-      "clearFilters": "Clear all filters",
       "clear": "Clear search"
     },
     "filter": {
       "title": "Filters",
-      "priceRange": "Price Range",
+      "close": "Close filters",
+      "active": "Active filters",
+      "department": "Department",
+      "anyDepartment": "Any department",
+      "availability": "Availability",
+      "inStock": "In stock only",
+      "brands": "Brands",
+      "seeMore": "See {count} more",
+      "seeLess": "See less",
+      "priceRange": "Price",
       "minPrice": "Min",
       "maxPrice": "Max",
-      "inStock": "In Stock Only",
-      "brands": "Brands",
-      "categories": "Categories",
-      "apply": "Apply"
+      "apply": "Go",
+      "selected": "(selected)",
+      "clearAll": "Clear all filters",
+      "remove": "Remove filter: {label}",
+      "priceBetween": "{min} – {max}",
+      "priceUnder": "Under {max}",
+      "priceOver": "{min} & above"
     },
     "sort": {
-      "label": "Sort by:",
+      "label": "Sort by",
       "relevance": "Featured",
       "priceAsc": "Price: Low to High",
       "priceDesc": "Price: High to Low",
@@ -77,6 +87,30 @@
       "offers": "{count, plural, one {# offer} other {# offers}}",
       "offersFrom": "{count, plural, one {# offer} other {# offers}} from {price}",
       "soldBy": "Sold by {seller}"
+    },
+    "listing": {
+      "allProducts": "All products",
+      "resultsLabel": "Results",
+      "range": "{total, plural, =0 {No results} one {1 result} other {{from}–{to} of # results}}",
+      "errorTitle": "We couldn't load these products",
+      "errorBody": "Something went wrong on our side. Please try again in a moment.",
+      "retry": "Try again",
+      "browseAll": "Browse all products",
+      "zeroWithFilters": "No products match all of your filters. Try removing one.",
+      "searchMetaTitle": "“{q}” — Shopnetic search",
+      "allMetaTitle": "All products — Shopnetic",
+      "searchMetaDescription": "Find products and compare offers from independent sellers on Shopnetic.",
+      "categoryMetaTitle": "{name} — Shop {name} on Shopnetic",
+      "categoryMetaDescription": "Shop {name} from independent sellers on Shopnetic. Compare offers, prices and availability.",
+      "categoryNotFound": "Category not found — Shopnetic",
+      "pastEnd": "There are no more results on this page.",
+      "backToFirst": "Back to page 1"
+    },
+    "pagination": {
+      "label": "Pagination",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page}"
     }
   }
 }

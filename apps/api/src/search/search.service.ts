@@ -10,6 +10,8 @@ import type {
 } from '@shopnetic/contracts';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { AppError } from '../common/app-error.js';
 import { createLogger } from '@shopnetic/observability';
 
 const log = createLogger({ service: 'search-service' });
@@ -22,6 +24,7 @@ export class SearchService {
   constructor(
     @Inject(API_ENV) env: ApiEnv,
     private readonly searchIndexQueue: SearchIndexQueueService,
+    private readonly prisma: PrismaService,
   ) {
     this.client = new Meilisearch({
       host: env.MEILISEARCH_HOST,
@@ -33,43 +36,8 @@ export class SearchService {
   async search(request: SearchQueryRequest): Promise<SearchQueryResponse> {
     const page = request.page ?? 1;
     const limit = request.limit ?? 24;
-    const offset = (page - 1) * limit;
 
-    const filterClauses: string[] = ['isActive = true'];
-
-    if (request.inStockOnly) {
-      filterClauses.push('inStock = true');
-    }
-
-    if (request.categoryId) {
-      filterClauses.push(`categoryId = "${request.categoryId}"`);
-    }
-
-    if (request.categoryPath) {
-      filterClauses.push(`categoryPath = "${request.categoryPath}"`);
-    }
-
-    if (request.brandIds && request.brandIds.length > 0) {
-      const ids = request.brandIds.map((id) => `"${id}"`).join(', ');
-      filterClauses.push(`brandId IN [${ids}]`);
-    }
-
-    if (request.minPrice != null) {
-      filterClauses.push(`buyBoxPriceMinor >= ${request.minPrice}`);
-    }
-
-    if (request.maxPrice != null) {
-      filterClauses.push(`buyBoxPriceMinor <= ${request.maxPrice}`);
-    }
-
-    if (request.attributes) {
-      for (const [key, values] of Object.entries(request.attributes)) {
-        if (Array.isArray(values) && values.length > 0) {
-          const vals = values.map((v) => `"${v}"`).join(', ');
-          filterClauses.push(`attributes.${key} IN [${vals}]`);
-        }
-      }
-    }
+    const filter = buildSearchFilter(request);
 
     let sort: string[] | undefined;
     switch (request.sortBy) {
@@ -91,98 +59,121 @@ export class SearchService {
         break;
     }
 
+    const query = {
+      filter,
+      ...(sort ? { sort } : {}),
+      // Exhaustive pagination (page/hitsPerPage), not offset/limit: with
+      // `distinct`, Meilisearch only counts totals and facets per *product*
+      // in this mode — offset/limit falls back to per-variant estimates.
+      page,
+      hitsPerPage: limit,
+      // Documents are per-variant; a listing shows each product once — the
+      // best-ranked variant under the current sort/filter represents it.
+      distinct: 'productId',
+      // `buyBoxPriceMinor` is requested for its facetStats (price range), not its distribution.
+      facets: ['brandSlug', 'categoryPath', 'inStock', 'buyBoxPriceMinor'],
+    };
+    const brandFiltered = Boolean(request.brandIds?.length || request.brandSlugs?.length);
+
+    let searchRes;
+    let brandDistribution: Record<string, number> | undefined;
     try {
-      const index = this.client.index<SearchDocument>(this.indexUid);
-      const searchParams: {
-        filter?: string;
-        sort?: string[];
-        limit: number;
-        offset: number;
-        facets: string[];
-      } = {
-        limit,
-        offset,
-        facets: ['brandSlug', 'categoryPath', 'inStock'],
-      };
-      if (filterClauses.length > 0) {
-        searchParams.filter = filterClauses.join(' AND ');
+      if (!brandFiltered) {
+        searchRes = await this.client
+          .index<SearchDocument>(this.indexUid)
+          .search(request.q || '', query);
+        brandDistribution = searchRes.facetDistribution?.['brandSlug'];
+      } else {
+        // Disjunctive brand facet: brand counts ignore the brand filter itself,
+        // so picking "Bose" still lists the other brands to add (OR within brands).
+        const { results } = await this.client.multiSearch({
+          queries: [
+            { indexUid: this.indexUid, q: request.q || '', ...query },
+            {
+              indexUid: this.indexUid,
+              q: request.q || '',
+              filter: buildSearchFilter(request, { omitBrands: true }),
+              page: 1,
+              hitsPerPage: 0,
+              distinct: 'productId',
+              facets: ['brandSlug'],
+            },
+          ],
+        });
+        const [main, brandsOnly] = results;
+        if (!main) throw new Error('multi-search returned no results');
+        searchRes = main as typeof main & { hits: SearchDocument[] };
+        brandDistribution = brandsOnly?.facetDistribution?.['brandSlug'];
       }
-      if (sort) {
-        searchParams.sort = sort;
-      }
-
-      const searchRes = await index.search(request.q || '', searchParams);
-
-      const estimatedTotal = searchRes.estimatedTotalHits;
-      const exactTotal =
-        'totalHits' in searchRes ? (searchRes as { totalHits: number }).totalHits : undefined;
-      const totalHits = estimatedTotal ?? exactTotal ?? searchRes.hits.length;
-      const totalPages = Math.ceil(totalHits / limit);
-
-      const categoryFacets: SearchCategoryFacet[] = [];
-      const brandFacets: SearchBrandFacet[] = [];
-      const attributeFacets: Record<string, SearchFacetBucket[]> = {};
-
-      const distribution = searchRes.facetDistribution;
-      if (distribution) {
-        if (distribution.categoryPath) {
-          for (const [catSlug, count] of Object.entries(distribution.categoryPath)) {
-            categoryFacets.push({
-              id: catSlug,
-              name: catSlug,
-              path: catSlug,
-              count,
-            });
-          }
-        }
-        if (distribution.brandSlug) {
-          for (const [bSlug, count] of Object.entries(distribution.brandSlug)) {
-            brandFacets.push({
-              id: bSlug,
-              name: bSlug,
-              count,
-            });
-          }
-        }
-      }
-
-      const priceStats = {
-        min: searchRes.facetStats?.buyBoxPriceMinor?.min ?? 0,
-        max: searchRes.facetStats?.buyBoxPriceMinor?.max ?? 0,
-      };
-
-      return {
-        hits: searchRes.hits,
-        totalHits,
-        page,
-        totalPages,
-        limit,
-        facets: {
-          categories: categoryFacets,
-          brands: brandFacets,
-          attributes: attributeFacets,
-          priceStats,
-        },
-        zeroResults: totalHits === 0,
-        suggestion: null,
-      };
     } catch (err) {
       log.error({ err, request }, 'error executing meilisearch query');
-      return {
-        hits: [],
-        totalHits: 0,
-        page,
-        totalPages: 0,
-        limit,
-        facets: {
-          categories: [],
-          brands: [],
-          attributes: {},
-          priceStats: { min: 0, max: 0 },
-        },
-        zeroResults: true,
-        suggestion: null,
-      };
+      // A failed search is not "zero results" — surface it so clients can show
+      // an error state (plan/CODING-RULES.md section E5).
+      throw new AppError('SEARCH_UNAVAILABLE', 503, {
+        detail: 'search engine unavailable',
+        cause: err,
+      });
+    }
+
+    const totalHits =
+      ('totalHits' in searchRes ? searchRes.totalHits : undefined) ??
+      ('estimatedTotalHits' in searchRes ? searchRes.estimatedTotalHits : undefined) ??
+      searchRes.hits.length;
+    const totalPages = Math.ceil(totalHits / limit);
+
+    const categoryFacets: SearchCategoryFacet[] = [];
+    const brandFacets: SearchBrandFacet[] = [];
+    const attributeFacets: Record<string, SearchFacetBucket[]> = {};
+
+    const distribution = searchRes.facetDistribution;
+    if (distribution?.categoryPath) {
+      for (const [catSlug, count] of Object.entries(distribution.categoryPath)) {
+        categoryFacets.push({ id: catSlug, name: catSlug, path: catSlug, count });
+      }
+    }
+    if (brandDistribution) {
+      const entries = Object.entries(brandDistribution);
+      const names = await this.brandNamesBySlug(entries.map(([slug]) => slug));
+      for (const [slug, count] of entries) {
+        brandFacets.push({ id: slug, slug, name: names.get(slug) ?? slug, count });
+      }
+      brandFacets.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    }
+
+    const priceStats = {
+      min: searchRes.facetStats?.['buyBoxPriceMinor']?.min ?? 0,
+      max: searchRes.facetStats?.['buyBoxPriceMinor']?.max ?? 0,
+    };
+
+    return {
+      hits: searchRes.hits,
+      totalHits,
+      page,
+      totalPages,
+      limit,
+      facets: {
+        categories: categoryFacets,
+        brands: brandFacets,
+        attributes: attributeFacets,
+        priceStats,
+      },
+      zeroResults: totalHits === 0,
+      suggestion: null,
+    };
+  }
+
+  /** Display names for brand facet slugs (the index only facets on slug). Best-effort. */
+  private async brandNamesBySlug(slugs: string[]): Promise<Map<string, string>> {
+    if (slugs.length === 0) return new Map();
+    try {
+      const rows = await this.prisma.brand.findMany({
+        where: { slug: { in: slugs } },
+        select: { slug: true, name: true },
+      });
+      return new Map(rows.map((r) => [r.slug, r.name]));
+    } catch (err) {
+      log.warn({ err }, 'brand facet name lookup failed; falling back to slugs');
+      return new Map();
     }
   }
 
@@ -214,4 +205,43 @@ export class SearchService {
     log.info('reindex requested via admin api; enqueuing reindex_all job');
     await this.searchIndexQueue.enqueueReindexAll();
   }
+}
+
+/**
+ * Quote a value for a Meilisearch filter expression. User input (category
+ * slug, brand slug, attribute value) must never be able to close the string
+ * and append its own filter clause.
+ */
+export function quoteFilterValue(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+/** Attribute keys are interpolated unquoted — allow only plain identifiers. */
+const ATTRIBUTE_KEY = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function buildSearchFilter(
+  request: SearchQueryRequest,
+  opts: { omitBrands?: boolean } = {},
+): string {
+  const clauses: string[] = ['isActive = true'];
+  if (request.inStockOnly) clauses.push('inStock = true');
+  if (request.categoryId) clauses.push(`categoryId = ${quoteFilterValue(request.categoryId)}`);
+  if (request.categoryPath) {
+    clauses.push(`categoryPath = ${quoteFilterValue(request.categoryPath)}`);
+  }
+  if (!opts.omitBrands && request.brandIds && request.brandIds.length > 0) {
+    clauses.push(`brandId IN [${request.brandIds.map(quoteFilterValue).join(', ')}]`);
+  }
+  if (!opts.omitBrands && request.brandSlugs && request.brandSlugs.length > 0) {
+    clauses.push(`brandSlug IN [${request.brandSlugs.map(quoteFilterValue).join(', ')}]`);
+  }
+  if (request.minPrice != null) clauses.push(`buyBoxPriceMinor >= ${request.minPrice}`);
+  if (request.maxPrice != null) clauses.push(`buyBoxPriceMinor <= ${request.maxPrice}`);
+  if (request.attributes) {
+    for (const [key, values] of Object.entries(request.attributes)) {
+      if (!ATTRIBUTE_KEY.test(key) || !Array.isArray(values) || values.length === 0) continue;
+      clauses.push(`attributes.${key} IN [${values.map(quoteFilterValue).join(', ')}]`);
+    }
+  }
+  return clauses.join(' AND ');
 }

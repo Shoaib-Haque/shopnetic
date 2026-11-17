@@ -41,6 +41,8 @@ export async function setupMeilisearchIndex(
       'description',
     ],
     filterableAttributes: [
+      // `productId` backs the per-query `distinct` (one listing card per product).
+      'productId',
       'categoryId',
       'categoryPath',
       'brandId',

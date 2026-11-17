@@ -1,207 +1,114 @@
 import type { Metadata } from 'next';
-import { Container } from '@/components/layout/container';
+import { Suspense } from 'react';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
-import { notFound } from 'next/navigation';
-import Link from 'next/link';
-import { ChevronRight, PackageOpen } from 'lucide-react';
-import { searchProducts, fetchCategories } from '@/features/catalog/api';
-import { ProductCard } from '@/features/catalog/components/product-card';
-import { FacetSidebar } from '@/features/catalog/components/facet-sidebar';
-import { SortSelect } from '@/features/catalog/components/sort-select';
-import type { SearchSortBy } from '@shopnetic/contracts';
-
-export const revalidate = 60;
+import { Container } from '@/components/layout/container';
+import { fetchCategories, type CategoryItem } from '@/features/catalog/api';
+import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
+import { ListingResults } from '@/features/catalog/listing/listing-results';
+import { ListingSkeleton } from '@/features/catalog/listing/listing-skeleton';
+import {
+  hasActiveFilters,
+  listingHref,
+  parseListingParams,
+  type RawSearchParams,
+} from '@/features/catalog/listing/params';
+import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
+import { localized } from '@/lib/localized';
 
 interface Props {
   params: Promise<{ locale: string; path: string[] }>;
-  searchParams: Promise<{
-    q?: string;
-    brandIds?: string | string[];
-    minPrice?: string;
-    maxPrice?: string;
-    inStockOnly?: string;
-    sortBy?: string;
-    page?: string;
-  }>;
+  searchParams: Promise<RawSearchParams>;
+}
+
+/** Root→leaf chain for the leaf slug, or null if the slug isn't a live category. */
+function resolveChain(categories: CategoryItem[], leafSlug: string): CategoryItem[] | null {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  let node = categories.find((c) => c.slug === leafSlug);
+  if (!node) return null;
+  const chain: CategoryItem[] = [];
+  const seen = new Set<string>();
+  while (node && !seen.has(node.id)) {
+    seen.add(node.id);
+    chain.unshift(node);
+    node = node.parentId ? byId.get(node.parentId) : undefined;
+  }
+  return chain;
 }
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { locale, path } = await params;
-  const sp = await searchParams;
-  const leafSlug = path[path.length - 1] || 'category';
-  const titleSlug = leafSlug.charAt(0).toUpperCase() + leafSlug.slice(1);
-  const hasFilters = Boolean(sp.brandIds || sp.minPrice || sp.maxPrice || sp.inStockOnly || sp.q);
+  const listing = parseListingParams(await searchParams);
+  const chain = resolveChain(await fetchCategories(), path[path.length - 1] ?? '');
+  const leaf = chain?.[chain.length - 1];
+  const t = await getTranslations({ locale, namespace: 'catalog.listing' });
+  if (!chain || !leaf) return { title: t('categoryNotFound'), robots: { index: false } };
 
+  const name = localized(leaf.nameI18n, locale, leaf.slug);
+  const canonicalPath = `/${locale}/c/${chain.map((c) => c.slug).join('/')}`;
+  // Filtered combos and deep pages are noindex,follow; the clean URL is canonical (plan/10 section 1, 8).
+  const indexable = !hasActiveFilters(listing) && listing.page === 1 && !listing.q;
   return {
-    title: `${titleSlug} — Shopnetic`,
-    description: `Shop the best deals on ${titleSlug} on Shopnetic.`,
-    robots: {
-      index: !hasFilters,
-      follow: true,
-    },
+    title: t('categoryMetaTitle', { name }),
+    description: t('categoryMetaDescription', { name }),
+    robots: { index: indexable, follow: true },
     alternates: {
-      canonical: `/${locale}/c/${path.join('/')}`,
+      canonical: listing.page > 1 ? `${canonicalPath}?page=${listing.page}` : canonicalPath,
     },
+    openGraph: { title: t('categoryMetaTitle', { name }), type: 'website' },
   };
 }
 
 export default async function CategoryPage({ params, searchParams }: Props) {
   const { locale, path } = await params;
   setRequestLocale(locale);
-  const t = await getTranslations('catalog');
-  const sp = await searchParams;
+  const t = await getTranslations('common');
+  const raw = await searchParams;
+  const listing = parseListingParams(raw);
+  // The category comes from the path; a stray `categoryPath` param must not re-scope it.
+  delete listing.categoryPath;
 
-  const leafSlug = path[path.length - 1];
-  if (!leafSlug) {
-    notFound();
+  const categories = await fetchCategories();
+  const chain = resolveChain(categories, path[path.length - 1] ?? '');
+  if (!chain) notFound();
+
+  const basePath = `/${locale}/c/${chain.map((c) => c.slug).join('/')}`;
+  // `/c/t-shirts` or a wrong parent → 308 to the one real path (plan/10 section 2).
+  if (path.join('/') !== chain.map((c) => c.slug).join('/')) {
+    permanentRedirect(listingHref(basePath, listing, { page: listing.page }));
   }
 
-  const brandIds = Array.isArray(sp.brandIds)
-    ? sp.brandIds
-    : sp.brandIds
-      ? [sp.brandIds]
-      : undefined;
-
-  const minPrice = sp.minPrice ? Number(sp.minPrice) : undefined;
-  const maxPrice = sp.maxPrice ? Number(sp.maxPrice) : undefined;
-  const inStockOnly = sp.inStockOnly === 'true' ? true : undefined;
-  const sortBy = (sp.sortBy as SearchSortBy) || 'relevance';
-  const page = sp.page ? Math.max(1, Number(sp.page)) : 1;
-  const limit = 24;
-
-  const [categories, searchResult] = await Promise.all([
-    fetchCategories(),
-    searchProducts({
-      categoryPath: leafSlug,
-      q: sp.q,
-      brandIds,
-      minPrice,
-      maxPrice,
-      inStockOnly,
-      sortBy,
-      page,
-      limit,
-    }),
-  ]);
-
-  const currentCategory = categories.find((c) => c.slug === leafSlug);
-  const categoryName = currentCategory
-    ? currentCategory.nameI18n[locale] || Object.values(currentCategory.nameI18n)[0] || leafSlug
-    : leafSlug;
-
-  const hits = searchResult?.hits ?? [];
-  const totalHits = searchResult?.totalHits ?? 0;
-  const totalPages = searchResult?.totalPages ?? 1;
-
-  // Breadcrumbs path
-  const breadcrumbs = [
-    { label: 'Home', href: `/${locale}` },
-    ...path.map((segment, idx) => {
-      const segCat = categories.find((c) => c.slug === segment);
-      const name = segCat
-        ? segCat.nameI18n[locale] || Object.values(segCat.nameI18n)[0] || segment
-        : segment;
-      return {
-        label: name,
-        href: `/${locale}/c/${path.slice(0, idx + 1).join('/')}`,
-      };
-    }),
+  const leaf = chain[chain.length - 1];
+  const name = leaf ? localized(leaf.nameI18n, locale, leaf.slug) : '';
+  const crumbs = [
+    { label: t('home'), href: `/${locale}` },
+    ...chain.map((c, i) => ({
+      label: localized(c.nameI18n, locale, c.slug),
+      href: `/${locale}/c/${chain
+        .slice(0, i + 1)
+        .map((x) => x.slug)
+        .join('/')}`,
+    })),
   ];
 
   return (
-    <main>
-      <Container className="flex flex-col gap-6 py-6 bg-background">
-        {/* Breadcrumb Navigation */}
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center gap-1.5 text-xs text-muted-foreground overflow-x-auto py-1"
+    <main className="bg-background">
+      <JsonLd data={breadcrumbListLd(crumbs)} />
+      <Container className="flex flex-col gap-4 py-5">
+        <Breadcrumbs items={crumbs} />
+        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{name}</h1>
+        <Suspense
+          key={listingHref(basePath, listing, { page: listing.page })}
+          fallback={<ListingSkeleton />}
         >
-          {breadcrumbs.map((bc, idx) => (
-            <div key={bc.href} className="flex items-center gap-1.5 whitespace-nowrap">
-              {idx > 0 && <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/50" />}
-              {idx === breadcrumbs.length - 1 ? (
-                <span className="font-semibold text-foreground">{bc.label}</span>
-              ) : (
-                <Link href={bc.href} className="hover:text-foreground transition-colors">
-                  {bc.label}
-                </Link>
-              )}
-            </div>
-          ))}
-        </nav>
-
-        {/* Header bar: Title and product count */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b pb-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground capitalize">
-              {categoryName}
-            </h1>
-            <p className="text-xs text-muted-foreground mt-1">
-              {t('search.resultsCount', { count: totalHits })}
-            </p>
-          </div>
-
-          <SortSelect />
-        </div>
-
-        {/* Main Browse Layout: Facet Sidebar + Product Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 items-start">
-          {/* Facet Sidebar Island */}
-          <div className="md:col-span-1 border rounded-xl p-4 bg-card shadow-sm">
-            <FacetSidebar
-              brands={searchResult?.facets.brands ?? []}
-              categories={searchResult?.facets.categories ?? []}
-              priceStats={searchResult?.facets.priceStats}
-              locale={locale}
-            />
-          </div>
-
-          {/* Products Grid */}
-          <div className="md:col-span-3 space-y-8">
-            {hits.length > 0 ? (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-3">
-                {hits.map((product) => (
-                  <ProductCard key={product.id} product={product} locale={locale} />
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed py-16 text-center space-y-3 bg-muted/10">
-                <PackageOpen className="mx-auto h-12 w-12 text-muted-foreground/50" />
-                <h2 className="text-base font-semibold text-foreground">
-                  {t('search.zeroResults')}
-                </h2>
-                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                  {t('search.zeroResultsHint')}
-                </p>
-              </div>
-            )}
-
-            {/* Pagination Controls */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 pt-4 border-t">
-                {page > 1 && (
-                  <Link
-                    href={`/${locale}/c/${path.join('/')}?page=${page - 1}`}
-                    className="px-3 py-1.5 text-xs font-medium rounded border hover:bg-muted"
-                  >
-                    Previous
-                  </Link>
-                )}
-                <span className="text-xs text-muted-foreground px-2">
-                  Page {page} of {totalPages}
-                </span>
-                {page < totalPages && (
-                  <Link
-                    href={`/${locale}/c/${path.join('/')}?page=${page + 1}`}
-                    className="px-3 py-1.5 text-xs font-medium rounded border hover:bg-muted"
-                  >
-                    Next
-                  </Link>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+          <ListingResults
+            locale={locale}
+            basePath={basePath}
+            params={listing}
+            scope={{ kind: 'category', chain }}
+            categories={categories}
+          />
+        </Suspense>
       </Container>
     </main>
   );
