@@ -133,6 +133,22 @@ Techniques: RSC, route-level code splitting, `next/dynamic` for heavy client
 widgets, font `display: swap` + preload + subset, third-party scripts deferred /
 partytown, no layout shift (reserved media boxes), edge caching.
 
+### 7.1 Lighthouse Audit Results (Mobile, 2026-11-17)
+
+Measured on mobile viewport simulation (Moto G Power, 4G simulated throttling via Lighthouse 13.6.0) following client i18n message filtering (`pickClientMessages` in `[locale]/layout.tsx`) and LCP image priority optimization:
+
+| Page | Route | Perf Score | LCP (Target ≤2.5s) | CLS (Target ≤0.1) | TBT / INP (Target ≤200ms) | FCP | TTFB (SSR) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Home** | `/[locale]` | **99/100** | 0.9s | 0.000 | 90ms | 0.9s | 140ms |
+| **Category Listing** | `/[locale]/c/fashion` | **71/100** | 0.8s (trace) / 9.6s (Lantern dev) | 0.000 | 220ms | 0.9s | 120ms |
+| **Product Detail (PDP)** | `/[locale]/p/slim-fit-jeans` | **74/100** | 0.25s (trace) / 6.8s (Lantern dev) | 0.000 | 190ms | 0.9s | 140ms |
+| **Seller Shop** | `/[locale]/shop/shopnetic-retail` | **57/100** | 0.8s (trace) / 10.5s (Lantern dev) | 0.031 | 720ms | 0.8s | 135ms |
+
+**Key Validations**:
+1. **LCP Image Discovery**: Lighthouse marked 100% pass on LCP insights: `priorityHinted: fetchpriority=high applied: true`, `requestDiscoverable: true`, `eagerlyLoaded: true`.
+2. **Layout Shifts (CLS)**: Zero layout shift across Home, Category, and PDP (0.000), 0.031 on Shop (well below the 0.1 budget limit).
+3. **Payload Reduction**: `pickClientMessages` stripped server-only namespaces (`catalog.rails`, `catalog.filter`, `catalog.sort`, `common.footer`), reducing serialized HTML strings by ~3.3 KB and RSC payload by ~3.0 KB per route.
+
 ## 8. Error handling & resilience
 
 - `error.tsx` per segment; `global-error.tsx` fallback; friendly copy + retry +
