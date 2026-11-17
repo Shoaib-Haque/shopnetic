@@ -96,18 +96,31 @@ export async function searchProducts(
  * dropped (plan/10, soft-404 rule; CODING-RULES section E5).
  */
 export async function fetchProductBySlug(slug: string): Promise<StorefrontProductDetail | null> {
-  const res = await fetch(
-    `${serverEnv.API_BASE_URL}/catalog/v1/products/${encodeURIComponent(slug)}`,
-    {
-      next: { revalidate: 60, tags: [`product:${slug}`] },
-    },
-  );
+  const url = `${serverEnv.API_BASE_URL}/catalog/v1/products/${encodeURIComponent(slug)}`;
+  const cached = await readProduct(slug, url, {
+    next: { revalidate: 60, tags: [`product:${slug}`] },
+  });
+  if (cached !== INVALID_SHAPE) return cached;
+  // The data cache can still hold a response from before an API contract change
+  // (deploys, dev restarts). Re-read once from the API before calling it broken.
+  const fresh = await readProduct(slug, url, { cache: 'no-store' });
+  if (fresh !== INVALID_SHAPE) return fresh;
+  throw new Error(`product ${slug}: unexpected response shape`);
+}
+
+const INVALID_SHAPE = Symbol('invalid-shape');
+
+async function readProduct(
+  slug: string,
+  url: string,
+  init: RequestInit,
+): Promise<StorefrontProductDetail | null | typeof INVALID_SHAPE> {
+  const res = await fetch(url, init);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`product ${slug}: API responded ${res.status}`);
   const json: unknown = await res.json();
   const parsed = productEnvelopeSchema.safeParse(json);
-  if (!parsed.success) throw new Error(`product ${slug}: unexpected response shape`);
-  return parsed.data.data;
+  return parsed.success ? parsed.data.data : INVALID_SHAPE;
 }
 
 export async function fetchSellerBySlug(slug: string): Promise<StorefrontSellerProfile | null> {

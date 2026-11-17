@@ -80,4 +80,15 @@ describe('fetchProductBySlug', () => {
     mockFetch(async () => new Response(JSON.stringify({ data: { slug: 1 } }), { status: 200 }));
     await expect(fetchProductBySlug('tee')).rejects.toThrow('unexpected response shape');
   });
+
+  it('re-reads uncached once when the cached response has an old shape', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { slug: 1 } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: product }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchProductBySlug('tee')).resolves.toMatchObject({ slug: 'tee' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[1]).toEqual({ cache: 'no-store' });
+  });
 });
