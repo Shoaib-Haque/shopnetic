@@ -90,6 +90,15 @@ Avoid a global store as a dumping ground. Prefer server state + URL state.
 - Components: Button, Input, Select, Combobox, Dialog, Sheet, Toast, Table,
   Pagination, Tabs, Badge, Card, Skeleton, EmptyState, Form primitives,
   DataGrid (admin), FileUpload, PriceTag, RatingStars, AddressForm.
+  `PriceTag`, `RatingStars` and `Carousel` (embla) exist in `@shopnetic/ui`
+  as of 2026-11-17.
+- One brand colour for all three apps: `--primary` teal `#21708D` in
+  `@shopnetic/ui/tokens.css` (no per-app override; `CODING-RULES.md` section G2).
+- Storefront visual language (2026-11-17): marketplace layout patterns — dark
+  top bar (logo, department-scoped search, account), brand-colour department
+  strip, light-grey page canvas with white content cards, horizontal product
+  rails, dark footer with "Back to top". Patterns only — our own name, colours
+  and copy, no third-party branding.
 - Every list view ships **loading (skeleton), empty, error, and partial** states.
 - Accessibility: WCAG 2.2 AA — keyboard paths for all flows, focus management in
   dialogs, `aria-live` for cart/price updates, form errors linked to inputs,

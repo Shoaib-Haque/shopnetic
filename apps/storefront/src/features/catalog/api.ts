@@ -31,28 +31,27 @@ export async function fetchCategories(): Promise<CategoryItem[]> {
   }
 }
 
-export async function fetchMerchandisingRails(): Promise<{
+export interface MerchandisingRails {
   newArrivals: SearchDocument[];
   deals: SearchDocument[];
   trending: SearchDocument[];
-}> {
+}
+
+/**
+ * Home rails. `null` means the fetch failed — distinct from "succeeded with no
+ * products", so the page can drop the rails silently (plan/28 section 3,
+ * independent failure) instead of claiming the catalog is empty (section E5).
+ */
+export async function fetchMerchandisingRails(): Promise<MerchandisingRails | null> {
   try {
     const res = await fetch(`${serverEnv.API_BASE_URL}/catalog/v1/merchandising/rails`, {
       next: { revalidate: 300, tags: ['merchandising'] },
     });
-    if (!res.ok) {
-      return { newArrivals: [], deals: [], trending: [] };
-    }
-    const json = (await res.json()) as {
-      data: {
-        newArrivals: SearchDocument[];
-        deals: SearchDocument[];
-        trending: SearchDocument[];
-      };
-    };
-    return json.data ?? { newArrivals: [], deals: [], trending: [] };
+    if (!res.ok) return null;
+    const json = (await res.json()) as { data?: MerchandisingRails };
+    return json.data ?? null;
   } catch {
-    return { newArrivals: [], deals: [], trending: [] };
+    return null;
   }
 }
 

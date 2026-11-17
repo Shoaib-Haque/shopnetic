@@ -21,7 +21,7 @@ one demonstrably can't do the job.
 | Forms | **React Hook Form + Zod** | Zod schemas shared with the API for one source of validation truth. |
 | Charts (admin) | **Tremor** (`@tremor/react`) | Decided 2026-11-13. Built on Tailwind + Radix — drops into the existing shadcn/ui stack with zero new design-language friction, unlike Recharts/visx which are unstyled-by-default. Ships KPI cards, sparklines, and the standard chart set (area/bar/donut/funnel) for seller/admin analytics (`30`). |
 | Tables (admin) | **TanStack Table** | Headless, handles the big data grids in admin/seller panels. |
-| Storefront carousel/gallery | **embla-carousel-react** | Decided 2026-11-13. Lightweight, headless, the de-facto standard for PDP image galleries/thumbnail carousels — pairs with Framer Motion for any additional transition polish rather than relying on a heavier all-in-one carousel lib. |
+| Storefront carousel/gallery | **embla-carousel-react** | Installed 2026-11-17 in `@shopnetic/ui` (`8.6.0`) behind the `Carousel` wrapper (home rails). Decided 2026-11-13. Lightweight, headless, the de-facto standard for PDP image galleries/thumbnail carousels — pairs with Framer Motion for any additional transition polish rather than relying on a heavier all-in-one carousel lib. |
 | Storefront micro-interactions | **Framer Motion** | Decided 2026-11-13. Add-to-cart feedback, filter-panel transitions, hover states — kept short (200-400ms) per `11`/storefront UX convention, not decorative animation. |
 | i18n | **next-intl** | Even if launching one locale, wrap strings from day one so we don't retrofit. |
 | Testing | **Vitest + React Testing Library + Playwright** | Unit/component + cross-browser E2E. |

@@ -14,9 +14,12 @@ export default async function PublicLayout({
   const categories = await fetchCategories();
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <div id="top" className="flex min-h-dvh flex-col bg-muted/50 text-foreground">
       <StorefrontHeader categories={categories} locale={locale} />
-      <div className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6">{children}</div>
+      {/* Skip-link target; each page renders its own <main> and width (Container). */}
+      <div id="main" tabIndex={-1} className="flex-1 outline-none">
+        {children}
+      </div>
       <StorefrontFooter locale={locale} />
     </div>
   );

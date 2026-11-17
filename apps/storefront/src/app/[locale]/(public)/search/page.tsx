@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Container } from '@/components/layout/container';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { PackageOpen } from 'lucide-react';
@@ -79,87 +80,91 @@ export default async function SearchPage({ params, searchParams }: Props) {
   const totalPages = searchResult?.totalPages ?? 1;
 
   return (
-    <main className="flex flex-col gap-6 pb-16">
-      {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b pb-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-            {q ? t('search.resultsTitle', { q }) : 'All Products'}
-          </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            {t('search.resultsCount', { count: totalHits })}
-          </p>
+    <main>
+      <Container className="flex flex-col gap-6 py-6 bg-background">
+        {/* Header Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b pb-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+              {q ? t('search.resultsTitle', { q }) : 'All Products'}
+            </h1>
+            <p className="text-xs text-muted-foreground mt-1">
+              {t('search.resultsCount', { count: totalHits })}
+            </p>
+          </div>
+
+          <SortSelect />
         </div>
 
-        <SortSelect />
-      </div>
+        {/* Main Browse Layout */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 items-start">
+          {/* Facet Sidebar Island */}
+          <div className="md:col-span-1 border rounded-xl p-4 bg-card shadow-sm">
+            <FacetSidebar
+              brands={searchResult?.facets.brands ?? []}
+              categories={searchResult?.facets.categories ?? []}
+              priceStats={searchResult?.facets.priceStats}
+              locale={locale}
+            />
+          </div>
 
-      {/* Main Browse Layout */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-8 items-start">
-        {/* Facet Sidebar Island */}
-        <div className="md:col-span-1 border rounded-xl p-4 bg-card shadow-sm">
-          <FacetSidebar
-            brands={searchResult?.facets.brands ?? []}
-            categories={searchResult?.facets.categories ?? []}
-            priceStats={searchResult?.facets.priceStats}
-            locale={locale}
-          />
-        </div>
+          {/* Product Grid */}
+          <div className="md:col-span-3 space-y-8">
+            {hits.length > 0 ? (
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-3">
+                {hits.map((product) => (
+                  <ProductCard key={product.id} product={product} locale={locale} />
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed py-16 text-center space-y-3 bg-muted/10">
+                <PackageOpen className="mx-auto h-12 w-12 text-muted-foreground/50" />
+                <h2 className="text-base font-semibold text-foreground">
+                  {t('search.zeroResults')}
+                </h2>
+                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                  {t('search.zeroResultsHint')}
+                </p>
+                {q && (
+                  <div className="pt-2">
+                    <Link
+                      href={`/${locale}/search`}
+                      className="inline-flex items-center text-xs font-semibold text-primary hover:underline"
+                    >
+                      Browse all products →
+                    </Link>
+                  </div>
+                )}
+              </div>
+            )}
 
-        {/* Product Grid */}
-        <div className="md:col-span-3 space-y-8">
-          {hits.length > 0 ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-3">
-              {hits.map((product) => (
-                <ProductCard key={product.id} product={product} locale={locale} />
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-dashed py-16 text-center space-y-3 bg-muted/10">
-              <PackageOpen className="mx-auto h-12 w-12 text-muted-foreground/50" />
-              <h2 className="text-base font-semibold text-foreground">{t('search.zeroResults')}</h2>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                {t('search.zeroResultsHint')}
-              </p>
-              {q && (
-                <div className="pt-2">
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-2 pt-4 border-t">
+                {page > 1 && (
                   <Link
-                    href={`/${locale}/search`}
-                    className="inline-flex items-center text-xs font-semibold text-primary hover:underline"
+                    href={`/${locale}/search?page=${page - 1}${q ? `&q=${encodeURIComponent(q)}` : ''}`}
+                    className="px-3 py-1.5 text-xs font-medium rounded border hover:bg-muted"
                   >
-                    Browse all products →
+                    Previous
                   </Link>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 pt-4 border-t">
-              {page > 1 && (
-                <Link
-                  href={`/${locale}/search?page=${page - 1}${q ? `&q=${encodeURIComponent(q)}` : ''}`}
-                  className="px-3 py-1.5 text-xs font-medium rounded border hover:bg-muted"
-                >
-                  Previous
-                </Link>
-              )}
-              <span className="text-xs text-muted-foreground px-2">
-                Page {page} of {totalPages}
-              </span>
-              {page < totalPages && (
-                <Link
-                  href={`/${locale}/search?page=${page + 1}${q ? `&q=${encodeURIComponent(q)}` : ''}`}
-                  className="px-3 py-1.5 text-xs font-medium rounded border hover:bg-muted"
-                >
-                  Next
-                </Link>
-              )}
-            </div>
-          )}
+                )}
+                <span className="text-xs text-muted-foreground px-2">
+                  Page {page} of {totalPages}
+                </span>
+                {page < totalPages && (
+                  <Link
+                    href={`/${locale}/search?page=${page + 1}${q ? `&q=${encodeURIComponent(q)}` : ''}`}
+                    className="px-3 py-1.5 text-xs font-medium rounded border hover:bg-muted"
+                  >
+                    Next
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      </Container>
     </main>
   );
 }

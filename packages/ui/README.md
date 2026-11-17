@@ -15,3 +15,17 @@ Components so far: `Button`, `Spinner`, `Input` (with `invalid`), `PasswordInput
 etc. land as features need them.
 
 Use `PasswordInput` for **every** password field (CODING-RULES section D3).
+
+Commerce display primitives (storefront first, reusable in seller/admin):
+
+- `PriceTag` — the one price display (`plan/09` section 5): split
+  symbol/whole/fraction from `Intl.NumberFormat` parts, optional struck-through
+  `compareAtMinor`; the full value is exposed once to screen readers.
+- `RatingStars` — fractional 0–5 stars with a required localized `label`.
+- `Carousel` — horizontal rail over `embla-carousel-react` (`plan/01`); slides
+  are passed as server-rendered `children` so rail content stays in the HTML.
+  Arrow labels are passed translated.
+
+Theme: `tokens.css` holds the single brand colour (`--primary` / `--ring` =
+teal `#21708D`) for all three apps (CODING-RULES section G2) — no per-app
+overrides.

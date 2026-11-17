@@ -2,15 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Admin's own brand accent — overrides `@shopnetic/ui/tokens.css`'s shared
- * defaults for this app only (storefront/seller keep the shared navy).
- * Loaded after tokens.css (see layout.tsx import order), so plain `:root`
- * wins on source order without needing higher specificity. */
-:root {
-  --primary: 199 62% 34%; /* #21708D */
-  --ring: 199 62% 34%; /* #21708D */
-}
-
 @layer base {
   body {
     @apply bg-background text-foreground;

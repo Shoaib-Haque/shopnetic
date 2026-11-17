@@ -73,6 +73,9 @@ export {
   SelectLabel,
   SelectSeparator,
 } from './components/select';
+export { PriceTag, type PriceTagProps } from './components/price-tag';
+export { RatingStars, type RatingStarsProps } from './components/rating-stars';
+export { Carousel, type CarouselProps } from './components/carousel';
 export {
   ResponsiveImage,
   DUMMY_MEDIA_PLACEHOLDER,

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Container } from '@/components/layout/container';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
@@ -108,72 +109,74 @@ export default async function ProductDetailPage({ params }: Props) {
   };
 
   return (
-    <main className="flex flex-col gap-8 pb-16">
-      {/* JSON-LD Script tag */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+    <main>
+      <Container className="flex flex-col gap-8 py-6 bg-background">
+        {/* JSON-LD Script tag */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
 
-      {/* Breadcrumb Navigation */}
-      <nav
-        aria-label="Breadcrumb"
-        className="flex items-center gap-1.5 text-xs text-muted-foreground overflow-x-auto py-1"
-      >
-        {breadcrumbs.map((bc, idx) => (
-          <div key={bc.href + idx} className="flex items-center gap-1.5 whitespace-nowrap">
-            {idx > 0 && <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/50" />}
-            {idx === breadcrumbs.length - 1 ? (
-              <span className="font-semibold text-foreground truncate max-w-[200px] sm:max-w-xs">
-                {bc.label}
-              </span>
-            ) : (
-              <Link href={bc.href} className="hover:text-foreground transition-colors">
-                {bc.label}
-              </Link>
-            )}
-          </div>
-        ))}
-      </nav>
+        {/* Breadcrumb Navigation */}
+        <nav
+          aria-label="Breadcrumb"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground overflow-x-auto py-1"
+        >
+          {breadcrumbs.map((bc, idx) => (
+            <div key={bc.href + idx} className="flex items-center gap-1.5 whitespace-nowrap">
+              {idx > 0 && <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/50" />}
+              {idx === breadcrumbs.length - 1 ? (
+                <span className="font-semibold text-foreground truncate max-w-[200px] sm:max-w-xs">
+                  {bc.label}
+                </span>
+              ) : (
+                <Link href={bc.href} className="hover:text-foreground transition-colors">
+                  {bc.label}
+                </Link>
+              )}
+            </div>
+          ))}
+        </nav>
 
-      {/* Main 2-Column PDP Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        {/* Left Column: Media Gallery */}
-        <div className="lg:col-span-7">
-          <PdpMediaGallery media={product.media} title={title} />
-        </div>
-
-        {/* Right Column: Title, Metadata, Variant Picker, Buy Box */}
-        <div className="lg:col-span-5 space-y-4">
-          <div>
-            {product.brandName && (
-              <Link
-                href={`/${locale}/search?brandIds[]=${product.brandId}`}
-                className="text-xs font-bold uppercase tracking-wider text-primary hover:underline mb-1 inline-block"
-              >
-                {product.brandName}
-              </Link>
-            )}
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-              {title}
-            </h1>
+        {/* Main 2-Column PDP Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left Column: Media Gallery */}
+          <div className="lg:col-span-7">
+            <PdpMediaGallery media={product.media} title={title} />
           </div>
 
-          {/* Interactive Variant Picker and Buy Box Island */}
-          <PdpVariantSelector product={product} locale={locale} />
-        </div>
-      </div>
+          {/* Right Column: Title, Metadata, Variant Picker, Buy Box */}
+          <div className="lg:col-span-5 space-y-4">
+            <div>
+              {product.brandName && (
+                <Link
+                  href={`/${locale}/search?brandIds[]=${product.brandId}`}
+                  className="text-xs font-bold uppercase tracking-wider text-primary hover:underline mb-1 inline-block"
+                >
+                  {product.brandName}
+                </Link>
+              )}
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+                {title}
+              </h1>
+            </div>
 
-      {/* Product Description Section */}
-      {description && (
-        <section className="pt-8 border-t border-border/80 space-y-4 max-w-4xl">
-          <h2 className="text-xl font-bold tracking-tight text-foreground">{t('description')}</h2>
-          <div
-            className="prose prose-sm dark:prose-invert text-muted-foreground leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: description }}
-          />
-        </section>
-      )}
+            {/* Interactive Variant Picker and Buy Box Island */}
+            <PdpVariantSelector product={product} locale={locale} />
+          </div>
+        </div>
+
+        {/* Product Description Section */}
+        {description && (
+          <section className="pt-8 border-t border-border/80 space-y-4 max-w-4xl">
+            <h2 className="text-xl font-bold tracking-tight text-foreground">{t('description')}</h2>
+            <div
+              className="prose prose-sm dark:prose-invert text-muted-foreground leading-relaxed"
+              dangerouslySetInnerHTML={{ __html: description }}
+            />
+          </section>
+        )}
+      </Container>
     </main>
   );
 }

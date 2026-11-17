@@ -15,7 +15,8 @@
       "resultsCount": "{count, plural, =0 {No products found} one {# product found} other {# products found}}",
       "zeroResults": "No matching products found",
       "zeroResultsHint": "Try checking your spelling or using more general terms.",
-      "clearFilters": "Clear all filters"
+      "clearFilters": "Clear all filters",
+      "clear": "Clear search"
     },
     "filter": {
       "title": "Filters",
@@ -58,6 +59,24 @@
       "listingsCount": "{count, plural, one {# item listed} other {# items listed}}",
       "noListings": "No active listings currently available from this seller.",
       "vacation": "This seller is currently away on vacation."
+    },
+    "home": {
+      "heroTitle": "Everything you need, from sellers you can trust",
+      "heroCta": "Shop all products",
+      "shopDepartment": "Shop {name}",
+      "emptyTitle": "New products are on their way",
+      "emptyBody": "Sellers are adding products right now. Check back soon or browse what's already available.",
+      "sellTitle": "Sell on Shopnetic",
+      "sellBody": "Reach buyers across the marketplace — list your products in minutes.",
+      "sellCta": "Start selling"
+    },
+    "card": {
+      "outOfStock": "Out of stock",
+      "unavailable": "Currently unavailable",
+      "rating": "{rating} out of 5 stars",
+      "offers": "{count, plural, one {# offer} other {# offers}}",
+      "offersFrom": "{count, plural, one {# offer} other {# offers}} from {price}",
+      "soldBy": "Sold by {seller}"
     }
   }
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { AuthCard } from '@/features/auth/components/auth-card';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { LoginForm } from '@/features/auth/components/login-form';
 
@@ -17,15 +18,18 @@ export default async function LoginPage({ params }: Props) {
   const t = await getTranslations('auth');
 
   return (
-    <main className="flex flex-col items-start gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">{t('login.title')}</h1>
+    <AuthCard
+      title={t('login.title')}
+      footer={
+        <>
+          {t('login.noAccount')}{' '}
+          <Link href={`/${locale}/register`} className="font-medium text-primary underline">
+            {t('login.registerLink')}
+          </Link>
+        </>
+      }
+    >
       <LoginForm locale={locale} />
-      <p className="text-sm text-muted-foreground">
-        {t('login.noAccount')}{' '}
-        <Link href={`/${locale}/register`} className="font-medium underline">
-          {t('login.registerLink')}
-        </Link>
-      </p>
-    </main>
+    </AuthCard>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { AuthCard } from '@/features/auth/components/auth-card';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { VerifyEmailStatus } from '@/features/auth/components/verify-email-status';
 
@@ -20,9 +21,8 @@ export default async function VerifyEmailPage({ params, searchParams }: Props) {
   const t = await getTranslations('auth');
 
   return (
-    <main className="flex flex-col items-start gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">{t('verify.title')}</h1>
+    <AuthCard title={t('verify.title')}>
       <VerifyEmailStatus token={token ?? null} locale={locale} />
-    </main>
+    </AuthCard>
   );
 }

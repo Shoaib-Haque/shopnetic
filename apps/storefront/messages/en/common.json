@@ -1,13 +1,45 @@
 {
   "common": {
     "appName": "Shopnetic",
-    "tagline": "A marketplace skeleton. Nothing to buy yet — the shop is still being built.",
-    "browse": "Browse products",
+    "tagline": "Millions of products from independent sellers — compare offers and shop with confidence.",
+    "metaTitle": "Shopnetic — Shop from trusted independent sellers",
     "loading": "Loading",
     "notFoundTitle": "Page not found",
     "notFoundBody": "That page doesn't exist (yet).",
     "errorTitle": "Something went wrong",
     "errorBody": "Please try again in a moment.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "home": "Home",
+    "skipToContent": "Skip to main content",
+    "header": {
+      "homeLabel": "Shopnetic home",
+      "allCategories": "All",
+      "categoryNav": "Shop by category",
+      "searchScope": "Search in",
+      "searchScopeAll": "All departments",
+      "searchSubmit": "Search"
+    },
+    "account": {
+      "greetingGuest": "Hello, sign in",
+      "greetingUser": "Hello, {name}",
+      "accountLabel": "Account"
+    },
+    "carousel": {
+      "prev": "Previous items",
+      "next": "Next items"
+    },
+    "footer": {
+      "backToTop": "Back to top",
+      "shop": "Shop",
+      "allProducts": "All products",
+      "newArrivals": "New arrivals",
+      "deals": "Today's deals",
+      "sell": "Make money with us",
+      "sellOnShopnetic": "Sell on Shopnetic",
+      "help": "Let us help you",
+      "account": "Your account",
+      "register": "Create an account",
+      "copyright": "© {year} Shopnetic. All rights reserved."
+    }
   }
 }

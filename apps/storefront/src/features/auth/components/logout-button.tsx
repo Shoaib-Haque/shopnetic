@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@shopnetic/ui';
 import { postJson } from '../submit';
 
-export function LogoutButton() {
+export function LogoutButton({ className }: { className?: string }) {
   const t = useTranslations('auth');
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -15,6 +15,7 @@ export function LogoutButton() {
     <Button
       variant="outline"
       size="sm"
+      className={className}
       loading={busy}
       loadingText={t('logout.submitting')}
       onClick={async () => {

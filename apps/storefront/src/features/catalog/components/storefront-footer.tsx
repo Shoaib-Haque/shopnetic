@@ -1,101 +1,91 @@
 import Link from 'next/link';
+import { getTranslations } from 'next-intl/server';
+import { ShoppingBag } from 'lucide-react';
+import { serverEnv } from '@/config/server-env';
 
 interface StorefrontFooterProps {
   locale: string;
 }
 
-export function StorefrontFooter({ locale }: StorefrontFooterProps) {
+/**
+ * Storefront footer (server component). Only links to pages that exist —
+ * no placeholder columns. "Back to top" is a plain in-page anchor, no JS.
+ */
+export async function StorefrontFooter({ locale }: StorefrontFooterProps) {
+  const t = await getTranslations('common');
+
+  const columns: { title: string; links: { label: string; href: string; external?: boolean }[] }[] =
+    [
+      {
+        title: t('footer.shop'),
+        links: [
+          { label: t('footer.allProducts'), href: `/${locale}/search` },
+          { label: t('footer.newArrivals'), href: `/${locale}/search?sortBy=newest` },
+          { label: t('footer.deals'), href: `/${locale}/search?sortBy=price_asc&inStockOnly=true` },
+        ],
+      },
+      {
+        title: t('footer.sell'),
+        links: [
+          { label: t('footer.sellOnShopnetic'), href: serverEnv.SELLER_APP_URL, external: true },
+        ],
+      },
+      {
+        title: t('footer.help'),
+        links: [
+          { label: t('footer.account'), href: `/${locale}/login` },
+          { label: t('footer.register'), href: `/${locale}/register` },
+        ],
+      },
+    ];
+
+  const linkClass =
+    'rounded text-background/75 transition-colors hover:text-background hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-background';
+
   return (
-    <footer className="w-full border-t border-border/60 bg-muted/30 py-12 text-muted-foreground">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
-          <div>
-            <h3 className="text-sm font-semibold text-foreground tracking-wider uppercase mb-3">
-              Shopnetic
-            </h3>
-            <p className="text-xs leading-relaxed max-w-xs">
-              Amazon-style multi-vendor e-commerce marketplace powered by Next.js App Router,
-              NestJS, and Meilisearch.
-            </p>
-          </div>
+    <footer className="mt-12 w-full bg-foreground text-background">
+      <a
+        href="#top"
+        className="block bg-background/10 py-3 text-center text-sm font-medium transition-colors hover:bg-background/15 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-background"
+      >
+        {t('footer.backToTop')}
+      </a>
 
-          <div>
-            <h3 className="text-sm font-semibold text-foreground tracking-wider uppercase mb-3">
-              Explore
-            </h3>
-            <ul className="space-y-2 text-xs">
-              <li>
-                <Link
-                  href={`/${locale}/search`}
-                  className="hover:text-foreground transition-colors"
-                >
-                  All Products
-                </Link>
-              </li>
-              <li>
-                <Link href={`/${locale}`} className="hover:text-foreground transition-colors">
-                  New Arrivals
-                </Link>
-              </li>
-              <li>
-                <Link href={`/${locale}`} className="hover:text-foreground transition-colors">
-                  Featured Deals
-                </Link>
-              </li>
+      <div className="mx-auto grid max-w-screen-xl grid-cols-2 gap-8 px-4 py-10 sm:grid-cols-3 sm:px-6">
+        {columns.map((col) => (
+          <div key={col.title}>
+            <h2 className="mb-3 text-sm font-bold">{col.title}</h2>
+            <ul className="space-y-2 text-sm">
+              {col.links.map((l) => (
+                <li key={l.label}>
+                  {l.external ? (
+                    <a href={l.href} className={linkClass}>
+                      {l.label}
+                    </a>
+                  ) : (
+                    <Link href={l.href} className={linkClass}>
+                      {l.label}
+                    </Link>
+                  )}
+                </li>
+              ))}
             </ul>
           </div>
+        ))}
+      </div>
 
-          <div>
-            <h3 className="text-sm font-semibold text-foreground tracking-wider uppercase mb-3">
-              Sellers
-            </h3>
-            <ul className="space-y-2 text-xs">
-              <li>
-                <a
-                  href="http://localhost:3001"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-foreground transition-colors font-medium text-primary"
-                >
-                  Seller Central →
-                </a>
-              </li>
-              <li>
-                <span className="text-muted-foreground/80">Sell on Shopnetic</span>
-              </li>
-              <li>
-                <span className="text-muted-foreground/80">Fulfillment & Shipping</span>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 className="text-sm font-semibold text-foreground tracking-wider uppercase mb-3">
-              Platform
-            </h3>
-            <ul className="space-y-2 text-xs">
-              <li>
-                <a
-                  href="http://localhost:3002"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-foreground transition-colors"
-                >
-                  Staff Administration
-                </a>
-              </li>
-              <li>
-                <span className="text-muted-foreground/80">System Health: Operational</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="mt-8 border-t border-border/40 pt-6 flex flex-col sm:flex-row items-center justify-between text-xs gap-4">
-          <p>© {new Date().getFullYear()} Shopnetic Inc. All rights reserved.</p>
-          <p className="text-[11px] text-muted-foreground/70">
-            Engineered for high concurrency, modular boundaries, and strict multi-plane RBAC.
-          </p>
+      <div className="border-t border-background/15">
+        <div className="mx-auto flex max-w-screen-xl flex-col items-center gap-3 px-4 py-6 text-xs text-background/70 sm:flex-row sm:justify-between sm:px-6">
+          <Link
+            href={`/${locale}`}
+            className="flex items-center gap-2 font-bold text-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-background"
+          >
+            <span className="flex h-6 w-6 items-center justify-center rounded bg-primary text-primary-foreground">
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+            </span>
+            {t('appName')}
+          </Link>
+          <p>{t('footer.copyright', { year: new Date().getFullYear() })}</p>
         </div>
       </div>
     </footer>

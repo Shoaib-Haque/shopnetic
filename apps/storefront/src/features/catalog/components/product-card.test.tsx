@@ -2,7 +2,17 @@ import { describe, it, expect } from 'vitest';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { SearchDocument } from '@shopnetic/contracts';
+import { NextIntlClientProvider } from 'next-intl';
+import messages from '../../../../messages/en/catalog.json';
 import { ProductCard } from './product-card';
+
+function render(product: SearchDocument): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <ProductCard product={product} locale="en" />
+    </NextIntlClientProvider>,
+  );
+}
 
 describe('ProductCard', () => {
   const dummyProduct: SearchDocument = {
@@ -37,23 +47,51 @@ describe('ProductCard', () => {
   };
 
   it('renders product title, brand, price and seller count', () => {
-    const html = renderToStaticMarkup(<ProductCard product={dummyProduct} locale="en" />);
+    const html = render(dummyProduct);
 
     expect(html).toContain('Crew Neck T-Shirt');
     expect(html).toContain('Nike');
+    // Full price is exposed once for assistive tech; the visual split is aria-hidden.
     expect(html).toContain('$25.00');
-    expect(html).toContain('3 offers');
+    // Offers span a price range, so the line names the lowest offer.
+    expect(html).toContain('3 offers from $25.00');
   });
 
   it('links to PDP with locale and slug', () => {
-    const html = renderToStaticMarkup(<ProductCard product={dummyProduct} locale="en" />);
+    const html = render(dummyProduct);
 
     expect(html).toContain('href="/en/p/crew-neck-tshirt"');
   });
 
+  it('names the single seller when there is only one offer', () => {
+    const html = render({ ...dummyProduct, sellerCount: 1 });
+
+    expect(html).toContain('Sold by Apex Sellers');
+  });
+
+  it('shows rating stars only when the product has ratings', () => {
+    expect(render(dummyProduct)).not.toContain('out of 5 stars');
+    expect(render({ ...dummyProduct, ratingAvg: 4.5, ratingCount: 12 })).toContain(
+      '4.5 out of 5 stars',
+    );
+  });
+
+  it('shows "Currently unavailable" instead of a price when no offer is priced', () => {
+    const html = render({
+      ...dummyProduct,
+      buyBoxPriceMinor: null,
+      priceRangeMinor: { min: 0, max: 0 },
+      sellerCount: 0,
+      buyBoxWinningSellerName: null,
+    });
+
+    expect(html).toContain('Currently unavailable');
+    expect(html).not.toContain('$');
+  });
+
   it('shows out of stock badge when product is not in stock', () => {
     const oosProduct = { ...dummyProduct, inStock: false };
-    const html = renderToStaticMarkup(<ProductCard product={oosProduct} locale="en" />);
+    const html = render(oosProduct);
 
     expect(html).toContain('Out of stock');
   });
