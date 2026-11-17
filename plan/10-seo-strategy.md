@@ -126,6 +126,7 @@ not just lab.
   Category paths are validated against the tree: unknown slug → real 404,
   leaf-only or wrong-parent path → 308 to the one canonical path (query kept).
 - Thin seller stores / empty categories: `noindex` until they have content.
+- Absolute URLs via `metadataBase`: `apps/storefront/src/app/layout.tsx` exports `metadataBase` configured from `serverEnv.NEXT_PUBLIC_SITE_URL` so all relative canonical paths and OpenGraph tags resolve to absolute URLs across Home, Category, PDP, and Shop pages.
 
 ## 9. Monitoring
 

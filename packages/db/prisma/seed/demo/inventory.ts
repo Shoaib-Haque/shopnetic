@@ -164,6 +164,16 @@ export async function seedDemoInventory(
     onHand: 35,
   });
 
+  // Slim Fit Jeans (JEANS-SLIM-32)
+  await upsertOffer(prisma, ctx, {
+    sellerSlug: 'shopnetic-retail',
+    sku: 'JEANS-SLIM-32',
+    priceMinor: 5999,
+    currency: 'USD',
+    warehouseName: 'Shopnetic Central FC (Austin)',
+    onHand: 45,
+  });
+
   // ── 4. Buybox calculation for all seeded variants ──────────────────────────
   await recomputeBuyboxes(prisma, ctx);
 

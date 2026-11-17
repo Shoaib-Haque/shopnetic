@@ -47,4 +47,5 @@ tmp/
 apps/*/CLAUDE.md
 
 # product images
-apps/api/public
+apps/api/public/*
+!apps/api/public/seed-media/

@@ -287,6 +287,12 @@ export async function seedDemoCatalog(
     status: 'active',
     basePriceMinor: 5999,
     currency: 'USD',
+    description: {
+      paragraphs: [
+        'Classic slim fit denim jeans with a modern cut, comfortable stretch, and durable stitching.',
+      ],
+    },
+    variants: [{ sku: 'JEANS-SLIM-32', select: [] }],
   });
 
   log.info(

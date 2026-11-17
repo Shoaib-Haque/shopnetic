@@ -108,5 +108,13 @@ export async function seedDemoMedia(
     position: 1,
   });
 
-  log.info({ products: 3 }, 'demo media seeded');
+  const jeans = 'slim-fit-jeans';
+  await upsertMediaAsset(prisma, ctx, {
+    productSlug: jeans,
+    fileKey: SEED_PHOTO.jeans,
+    alt: "Levi's Slim Fit Jeans in blue denim",
+    position: 0,
+  });
+
+  log.info({ products: 4 }, 'demo media seeded');
 }

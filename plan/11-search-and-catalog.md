@@ -208,6 +208,7 @@ merchandised pins.
 
 ## Changelog
 
+- 2026-11-17 — Housekeeping: added `apps/search-indexer/.env.example` and isolation docs; seeded default variant `JEANS-SLIM-32` and retail offer for `slim-fit-jeans`; tracked seed media fixtures in `apps/api/public/seed-media/` with `CREDITS.md`.
 - 2026-11-17 — Shop page support: `sellerSlugs` / `inStockSellerSlugs` / `sellerOffers` in the document, `sellerSlug` search filter, the price-sort limitation; shop endpoint as the database fallback; cover image limited to active media; description text read from TipTap docs. **Needs a full reindex** (`pnpm --filter @shopnetic/search-indexer reindex`).
 - 2026-11-17 — Search API hardening for the storefront listing redesign: `distinct` per product with exhaustive pagination, brand filter/facet by slug with display names and disjunctive counts, price `facetStats`, escaped filter values, `503 SEARCH_UNAVAILABLE` on engine failure, `productId` filterable and `priceRangeMinor.max` sortable in the indexer settings; documented the per-checkout `MEILISEARCH_HOST` pitfall.
 - 2026-10-09 — Synchronized Section 7 Buy-Box algorithm with promotional window comparison (`saleStartsAt..saleEndsAt`) and backorder qualification (`totalAvailable > 0 || backorder`). Relocated Category Hierarchy UI Tests Specification to `plan/26-catalog-options-variants-brands.md` Section 15 to unify catalog testing matrices.
