@@ -1,184 +1,233 @@
 import type { Metadata } from 'next';
-import { Container } from '@/components/layout/container';
-import { setRequestLocale, getTranslations } from 'next-intl/server';
-import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 import Link from 'next/link';
-import { ChevronRight } from 'lucide-react';
-import { fetchProductBySlug, fetchCategories } from '@/features/catalog/api';
-import { PdpMediaGallery } from '@/features/catalog/components/pdp-media-gallery';
-import { PdpVariantSelector } from '@/features/catalog/components/pdp-variant-selector';
-
-export const revalidate = 60;
+import { notFound } from 'next/navigation';
+import { setRequestLocale, getTranslations } from 'next-intl/server';
+import { Info } from 'lucide-react';
+import {
+  isDocEmpty,
+  type StorefrontProductDetail,
+  type StorefrontVariant,
+} from '@shopnetic/contracts';
+import { RatingStars } from '@shopnetic/ui';
+import { Container } from '@/components/layout/container';
+import { fetchCategories, fetchProductBySlug } from '@/features/catalog/api';
+import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
+import { PdpBuyBox } from '@/features/catalog/pdp/pdp-buy-box';
+import { PdpGallery } from '@/features/catalog/pdp/pdp-gallery';
+import { PdpSelectionProvider } from '@/features/catalog/pdp/pdp-selection';
+import { PdpVariantPicker } from '@/features/catalog/pdp/pdp-variant-picker';
+import { RelatedRail } from '@/features/catalog/pdp/related-rail';
+import { RichText, docToSummary } from '@/features/catalog/pdp/rich-text';
+import { productLd } from '@/features/catalog/pdp/product-ld';
+import { resolveGallery, resolveVariantParam } from '@/features/catalog/pdp/variant-model';
+import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
+import { localized } from '@/lib/localized';
 
 interface Props {
   params: Promise<{ locale: string; slug: string }>;
+  searchParams: Promise<{ v?: string | string[] }>;
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { locale, slug } = await params;
-  const product = await fetchProductBySlug(slug);
+/** plan/10 section 3. */
+const META_DESCRIPTION_MAX = 155;
 
+function descriptionDoc(product: StorefrontProductDetail, locale: string) {
+  const all = product.descriptionI18n;
+  if (!all) return null;
+  const doc = all[locale] ?? Object.values(all)[0];
+  return doc && !isDocEmpty(doc) ? doc : null;
+}
+
+function plainDescription(product: StorefrontProductDetail, locale: string): string {
+  const doc = descriptionDoc(product, locale);
+  const text = doc ? docToSummary(doc) : '';
+  return text.length > META_DESCRIPTION_MAX ? `${text.slice(0, META_DESCRIPTION_MAX - 1)}…` : text;
+}
+
+function firstImageUrl(product: StorefrontProductDetail, variant: StorefrontVariant | undefined) {
+  return resolveGallery(product.media, variant).find((m) => m.kind === 'image')?.url;
+}
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const { locale, slug } = await params;
+  const t = await getTranslations({ locale, namespace: 'catalog.pdp' });
+  // A fetch failure throws here too → error boundary, never a "not found" title.
+  const product = await fetchProductBySlug(slug);
   if (!product) {
-    return {
-      title: 'Product Not Found — Shopnetic',
-    };
+    const tc = await getTranslations({ locale, namespace: 'common' });
+    return { title: tc('notFoundTitle'), robots: { index: false } };
   }
 
-  const title = product.titleI18n[locale] || Object.values(product.titleI18n)[0] || slug;
-  const description =
-    product.descriptionI18n?.[locale] ||
-    (product.descriptionI18n ? Object.values(product.descriptionI18n)[0] : '') ||
-    `Shop ${title} on Shopnetic marketplace.`;
-
-  const primaryImage = product.media.find((m) => m.kind === 'image')?.url;
+  const title = localized(product.titleI18n, locale, slug);
+  const description = plainDescription(product, locale) || t('metaDescriptionFallback', { title });
+  const { variant } = resolveVariantParam(product, (await searchParams).v);
+  const image = firstImageUrl(product, variant);
+  // plan/10 section 3: `{Product} — {Brand} | Shopnetic`.
+  const metaTitle = product.brandName
+    ? t('metaTitle', { title, brand: product.brandName })
+    : t('metaTitleNoBrand', { title });
 
   return {
-    title: `${title} — Shopnetic`,
+    title: metaTitle,
     description,
+    // One canonical PDP per product; `?v=` deep links point back to it (plan/26 section 4.7).
+    alternates: { canonical: `/${locale}/p/${slug}` },
     openGraph: {
-      title: `${title} — Shopnetic`,
+      title: metaTitle,
       description,
-      images: primaryImage ? [{ url: primaryImage }] : [],
-    },
-    alternates: {
-      canonical: `/${locale}/p/${slug}`,
+      type: 'website',
+      ...(image ? { images: [{ url: image }] } : {}),
     },
   };
 }
 
-export default async function ProductDetailPage({ params }: Props) {
+export default async function ProductDetailPage({ params, searchParams }: Props) {
   const { locale, slug } = await params;
   setRequestLocale(locale);
-  const t = await getTranslations('catalog.pdp');
+  const [t, tc] = await Promise.all([getTranslations('catalog.pdp'), getTranslations('common')]);
 
   const [product, categories] = await Promise.all([fetchProductBySlug(slug), fetchCategories()]);
+  if (!product) notFound();
 
-  if (!product) {
-    notFound();
-  }
+  const title = localized(product.titleI18n, locale, slug);
+  // `?v=` is resolved on the server so the first paint (and JSON-LD) is that variant (plan/28 section 2).
+  const { variant, staleParam } = resolveVariantParam(product, (await searchParams).v);
+  const doc = descriptionDoc(product, locale);
 
-  const title = product.titleI18n[locale] || Object.values(product.titleI18n)[0] || slug;
-  const description =
-    product.descriptionI18n?.[locale] ||
-    (product.descriptionI18n ? Object.values(product.descriptionI18n)[0] : null);
-
-  // Breadcrumbs path
-  const breadcrumbs = [
-    { label: 'Home', href: `/${locale}` },
-    ...product.categoryPath.map((seg, idx) => {
-      const segCat = categories.find((c) => c.slug === seg);
-      const name = segCat
-        ? segCat.nameI18n[locale] || Object.values(segCat.nameI18n)[0] || seg
-        : seg;
-      return {
-        label: name,
-        href: `/${locale}/c/${product.categoryPath.slice(0, idx + 1).join('/')}`,
-      };
-    }),
+  const chain = product.categoryPath.map((seg, i) => {
+    const cat = categories.find((c) => c.slug === seg);
+    return {
+      label: localized(cat?.nameI18n, locale, seg),
+      href: `/${locale}/c/${product.categoryPath.slice(0, i + 1).join('/')}`,
+    };
+  });
+  const crumbs = [
+    { label: tc('home'), href: `/${locale}` },
+    ...chain,
     { label: title, href: `/${locale}/p/${slug}` },
   ];
-
-  // Schema.org JSON-LD Structured Data
-  const primaryImage = product.media.find((m) => m.kind === 'image')?.url;
-  const firstVariant = product.variants[0];
-  const firstOffer = firstVariant?.offers[0];
-
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: title,
-    description: description || undefined,
-    image: primaryImage ? [primaryImage] : undefined,
-    sku: firstVariant?.sku || undefined,
-    brand: product.brandName ? { '@type': 'Brand', name: product.brandName } : undefined,
-    category: product.categoryName[locale] || product.categorySlug,
-    offers: firstOffer
-      ? {
-          '@type': 'Offer',
-          price: (firstOffer.salePriceMinor ?? firstOffer.priceMinor) / 100,
-          priceCurrency: firstOffer.currency,
-          availability: firstOffer.inStock
-            ? 'https://schema.org/InStock'
-            : 'https://schema.org/OutOfStock',
-          seller: {
-            '@type': 'Organization',
-            name: firstOffer.sellerName,
-          },
-        }
-      : undefined,
-  };
+  const leaf = chain[chain.length - 1];
+  const leafSlug = product.categoryPath[product.categoryPath.length - 1];
 
   return (
-    <main>
-      <Container className="flex flex-col gap-8 py-6 bg-background">
-        {/* JSON-LD Script tag */}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-        />
+    <main className="bg-background">
+      <JsonLd
+        data={productLd({
+          product,
+          variant,
+          locale,
+          title,
+          description: plainDescription(product, locale),
+        })}
+      />
+      <JsonLd data={breadcrumbListLd(crumbs)} />
+      <Container className="flex flex-col gap-5 py-5">
+        <Breadcrumbs items={crumbs} />
 
-        {/* Breadcrumb Navigation */}
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center gap-1.5 text-xs text-muted-foreground overflow-x-auto py-1"
+        {staleParam && (
+          <p
+            role="status"
+            className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm"
+          >
+            <Info className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            {t('staleVariant')}
+          </p>
+        )}
+
+        <PdpSelectionProvider
+          product={product}
+          locale={locale}
+          initialVariantId={variant?.id ?? null}
         >
-          {breadcrumbs.map((bc, idx) => (
-            <div key={bc.href + idx} className="flex items-center gap-1.5 whitespace-nowrap">
-              {idx > 0 && <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/50" />}
-              {idx === breadcrumbs.length - 1 ? (
-                <span className="font-semibold text-foreground truncate max-w-[200px] sm:max-w-xs">
-                  {bc.label}
-                </span>
-              ) : (
-                <Link href={bc.href} className="hover:text-foreground transition-colors">
-                  {bc.label}
-                </Link>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12 lg:gap-8">
+            <div className="lg:col-span-5">
+              <div className="md:sticky md:top-4">
+                <PdpGallery title={title} />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-4 lg:col-span-4">
+              <div className="flex flex-col gap-1.5">
+                {product.brandName && product.brandSlug && (
+                  <Link
+                    href={`/${locale}/search?brand=${encodeURIComponent(product.brandSlug)}`}
+                    className="w-fit text-sm text-primary hover:underline"
+                  >
+                    {t('brandStore', { brand: product.brandName })}
+                  </Link>
+                )}
+                <h1 className="text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
+                  {title}
+                </h1>
+                {product.ratingCount > 0 && (
+                  <RatingStars
+                    value={product.ratingAvg}
+                    count={product.ratingCount}
+                    label={title}
+                  />
+                )}
+              </div>
+              <hr />
+              <PdpVariantPicker />
+              {doc && (
+                <section aria-labelledby="pdp-about" className="flex flex-col gap-2 border-t pt-4">
+                  <h2 id="pdp-about" className="text-base font-bold">
+                    {t('description')}
+                  </h2>
+                  <RichText
+                    doc={doc}
+                    className="flex flex-col gap-2 text-sm leading-relaxed [&_li]:mt-1"
+                  />
+                </section>
               )}
             </div>
-          ))}
-        </nav>
 
-        {/* Main 2-Column PDP Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-          {/* Left Column: Media Gallery */}
-          <div className="lg:col-span-7">
-            <PdpMediaGallery media={product.media} title={title} />
+            <div className="md:col-span-2 lg:col-span-3">
+              <div className="lg:sticky lg:top-4">
+                <PdpBuyBox />
+              </div>
+            </div>
           </div>
+        </PdpSelectionProvider>
 
-          {/* Right Column: Title, Metadata, Variant Picker, Buy Box */}
-          <div className="lg:col-span-5 space-y-4">
-            <div>
+        {(product.brandName || leaf) && (
+          <section aria-labelledby="pdp-details" className="flex flex-col gap-2 border-t pt-5">
+            <h2 id="pdp-details" className="text-lg font-bold">
+              {t('details')}
+            </h2>
+            <dl className="grid max-w-xl grid-cols-[10rem_1fr] gap-y-2 text-sm">
               {product.brandName && (
-                <Link
-                  href={
-                    product.brandSlug
-                      ? `/${locale}/search?brand=${encodeURIComponent(product.brandSlug)}`
-                      : `/${locale}/search`
-                  }
-                  className="text-xs font-bold uppercase tracking-wider text-primary hover:underline mb-1 inline-block"
-                >
-                  {product.brandName}
-                </Link>
+                <>
+                  <dt className="text-muted-foreground">{t('brand')}</dt>
+                  <dd>{product.brandName}</dd>
+                </>
               )}
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-                {title}
-              </h1>
-            </div>
-
-            {/* Interactive Variant Picker and Buy Box Island */}
-            <PdpVariantSelector product={product} locale={locale} />
-          </div>
-        </div>
-
-        {/* Product Description Section */}
-        {description && (
-          <section className="pt-8 border-t border-border/80 space-y-4 max-w-4xl">
-            <h2 className="text-xl font-bold tracking-tight text-foreground">{t('description')}</h2>
-            <div
-              className="prose prose-sm dark:prose-invert text-muted-foreground leading-relaxed"
-              dangerouslySetInnerHTML={{ __html: description }}
-            />
+              {leaf && (
+                <>
+                  <dt className="text-muted-foreground">{t('category')}</dt>
+                  <dd>
+                    <Link href={leaf.href} className="text-primary hover:underline">
+                      {leaf.label}
+                    </Link>
+                  </dd>
+                </>
+              )}
+            </dl>
           </section>
+        )}
+
+        {leaf && leafSlug && (
+          // Low-priority section: streams after the product, fails to nothing (plan/28 section 2, group 4).
+          <Suspense fallback={null}>
+            <RelatedRail
+              locale={locale}
+              productId={product.id}
+              categorySlug={leafSlug}
+              title={t('moreInCategory', { category: leaf.label })}
+              viewAllHref={leaf.href}
+            />
+          </Suspense>
         )}
       </Container>
     </main>

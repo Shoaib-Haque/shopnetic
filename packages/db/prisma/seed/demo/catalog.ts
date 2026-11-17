@@ -177,6 +177,12 @@ export async function seedDemoCatalog(
     status: 'active',
     basePriceMinor: 1999,
     currency: 'USD',
+    description: {
+      paragraphs: [
+        'An everyday crew-neck tee in soft, breathable cotton jersey. Pre-shrunk so it keeps its shape wash after wash.',
+      ],
+      bullets: ['100% combed cotton', 'Regular fit', 'Machine wash cold'],
+    },
     options: [
       { typeCode: 'color', valueCodes: ['black', 'white', 'blue'] },
       { typeCode: 'size', valueCodes: ['s', 'm', 'l'] },
@@ -220,6 +226,12 @@ export async function seedDemoCatalog(
     status: 'active',
     basePriceMinor: 79999,
     currency: 'USD',
+    description: {
+      paragraphs: [
+        'A 6.2-inch flagship phone with an all-day battery, a triple camera and a bright 120 Hz display.',
+      ],
+      bullets: ['6.2" 120 Hz display', 'Triple rear camera', '5G, Wi-Fi 6E'],
+    },
     options: [
       { typeCode: 'storage', valueCodes: ['128gb', '256gb'] },
       { typeCode: 'color', valueCodes: ['black', 'white'] },
@@ -256,6 +268,11 @@ export async function seedDemoCatalog(
     status: 'active',
     basePriceMinor: 34999,
     currency: 'USD',
+    description: {
+      paragraphs: [
+        'Over-ear wireless headphones with active noise cancelling and up to 24 hours of battery life.',
+      ],
+    },
     options: [{ typeCode: 'color', valueCodes: ['black', 'white'] }],
     variants: [
       { sku: 'QC-BLK', select: [{ typeCode: 'color', valueCode: 'black' }] },

@@ -1,12 +1,16 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type {
-  StorefrontProductDetail,
-  StorefrontSellerProfile,
-  StorefrontVariant,
-  StorefrontProductOffer,
-  StorefrontMediaAsset,
-  SearchDocument,
-  LocalizedText,
+import {
+  mediaVariantsSchema,
+  productDescriptionValueSchema,
+  resolveMediaVariantsUrls,
+  type StorefrontProductDetail,
+  type StorefrontProductOption,
+  type StorefrontSellerProfile,
+  type StorefrontVariant,
+  type StorefrontProductOffer,
+  type StorefrontMediaAsset,
+  type SearchDocument,
+  type LocalizedText,
 } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
@@ -88,8 +92,13 @@ export class StorefrontService {
       include: {
         category: true,
         brand: true,
+        options: {
+          include: { optionType: true, values: true },
+        },
         variants: {
           where: { deletedAt: null, status: 'active' },
+          // Stable order — the default variant and value order must not flip between requests.
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           include: {
             optionValues: {
               include: {
@@ -137,27 +146,37 @@ export class StorefrontService {
     });
     const buyboxMap = new Map(buyboxes.map((b) => [b.variantId, b]));
 
-    // Fetch media for product and variants
+    // Shared catalog media. Only `active` assets are buyer-visible — pending and
+    // rejected uploads stay in moderation (plan/26 section 5).
     const mediaRows = await this.prisma.mediaAsset.findMany({
       where: {
         ownerType: 'product',
         ownerId: product.id,
+        status: 'active',
       },
       include: { tags: true },
-      orderBy: { position: 'asc' },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
     });
 
-    const media: StorefrontMediaAsset[] = mediaRows.map((m) => ({
-      id: m.id,
-      ownerType: m.ownerType,
-      ownerId: m.ownerId,
-      kind: m.kind,
-      url: this.resolveMediaUrl(m.fileKey),
-      width: m.width,
-      height: m.height,
-      position: m.position,
-      optionValueIds: m.tags.map((t) => t.optionValueId),
-    }));
+    const base = this.env.STORAGE_PUBLIC_BASE_URL;
+    const media: StorefrontMediaAsset[] = mediaRows.map((m) => {
+      const variants = mediaVariantsSchema.safeParse(m.variants);
+      return {
+        id: m.id,
+        ownerType: m.ownerType,
+        ownerId: m.ownerId,
+        kind: m.kind,
+        url: this.resolveMediaUrl(m.fileKey),
+        posterUrl: m.posterKey ? this.resolveMediaUrl(m.posterKey) : null,
+        variants: variants.success ? resolveMediaVariantsUrls(variants.data, base) : null,
+        blurhash: m.blurhash,
+        altI18n: (m.altI18n as LocalizedText | null) ?? null,
+        width: m.width,
+        height: m.height,
+        position: m.position,
+        optionValueIds: m.tags.map((t) => t.optionValueId),
+      };
+    });
 
     // Build storefront variants
     const variants: StorefrontVariant[] = product.variants.map((variant) => {
@@ -189,6 +208,8 @@ export class StorefrontService {
       });
 
       const optionValues = variant.optionValues.map((vov) => ({
+        optionTypeId: vov.optionTypeId,
+        optionValueId: vov.optionValueId,
         optionTypeCode: vov.optionValue.optionType.code,
         optionTypeName: (vov.optionValue.optionType.nameI18n as LocalizedText) || {
           en: vov.optionValue.optionType.code,
@@ -219,6 +240,12 @@ export class StorefrontService {
       };
     });
 
+    const options = buildProductOptions(
+      product.options,
+      product.variants.flatMap((v) => v.optionValues.map((vov) => vov.optionValue)),
+      (key) => this.resolveMediaUrl(key),
+    );
+
     // Category Path resolution
     let categoryPathSegments: string[] = [product.category.slug];
     try {
@@ -243,7 +270,7 @@ export class StorefrontService {
       id: product.id,
       slug: product.slug,
       titleI18n: (product.titleI18n as LocalizedText) || { en: '' },
-      descriptionI18n: (product.descriptionI18n as LocalizedText) || null,
+      descriptionI18n: parseDescription(product.descriptionI18n),
       categoryId: product.categoryId,
       categoryName: (product.category.nameI18n as LocalizedText) || { en: product.category.slug },
       categorySlug: product.category.slug,
@@ -253,9 +280,10 @@ export class StorefrontService {
       brandSlug: product.brand?.slug ?? null,
       basePriceMinor: product.basePriceMinor != null ? Number(product.basePriceMinor) : null,
       currency: product.currency || 'USD',
+      options,
       variants,
       media,
-      selectedVariantId: variants[0]?.id ?? null,
+      selectedVariantId: pickDefaultVariantId(variants),
       ratingAvg: 0,
       ratingCount: 0,
     };
@@ -351,4 +379,99 @@ export class StorefrontService {
       offers: sellerOffers,
     };
   }
+}
+
+// ── PDP read-model helpers (exported for unit tests) ────────────────────────
+
+interface OptionValueRow {
+  id: string;
+  optionTypeId: string;
+  code: string;
+  labelI18n: unknown;
+  swatchHex: string | null;
+  swatchImageKey: string | null;
+  position: number;
+  optionType: { id: string; code: string; nameI18n: unknown };
+}
+
+interface ProductOptionRow {
+  optionTypeId: string;
+  position: number;
+  values: { optionValueId: string; position: number }[];
+}
+
+/**
+ * One picker per variant axis (plan/26 section 4): axes in `product_option.position`
+ * order, values in `product_option_value.position` (then global value position).
+ * Only values some active variant actually uses — a value no variant has can't be bought.
+ */
+export function buildProductOptions(
+  productOptions: ProductOptionRow[],
+  usedValues: OptionValueRow[],
+  resolveUrl: (key: string) => string,
+): StorefrontProductOption[] {
+  const axisPos = new Map(productOptions.map((po) => [po.optionTypeId, po.position]));
+  const valuePos = new Map(
+    productOptions.flatMap((po) => po.values.map((v) => [v.optionValueId, v.position] as const)),
+  );
+
+  const byType = new Map<
+    string,
+    { type: OptionValueRow['optionType']; values: Map<string, OptionValueRow> }
+  >();
+  for (const v of usedValues) {
+    const entry = byType.get(v.optionTypeId) ?? { type: v.optionType, values: new Map() };
+    entry.values.set(v.id, v);
+    byType.set(v.optionTypeId, entry);
+  }
+
+  const last = Number.MAX_SAFE_INTEGER;
+  return [...byType.values()]
+    .sort(
+      (a, b) =>
+        (axisPos.get(a.type.id) ?? last) - (axisPos.get(b.type.id) ?? last) ||
+        a.type.code.localeCompare(b.type.code),
+    )
+    .map(({ type, values }) => ({
+      optionTypeId: type.id,
+      code: type.code,
+      nameI18n: (type.nameI18n as LocalizedText | null) ?? { en: type.code },
+      values: [...values.values()]
+        .sort(
+          (a, b) =>
+            (valuePos.get(a.id) ?? last) - (valuePos.get(b.id) ?? last) ||
+            a.position - b.position ||
+            a.code.localeCompare(b.code),
+        )
+        .map((v) => ({
+          id: v.id,
+          code: v.code,
+          nameI18n: (v.labelI18n as LocalizedText | null) ?? { en: v.code },
+          hexColor: v.swatchHex,
+          swatchImageUrl: v.swatchImageKey ? resolveUrl(v.swatchImageKey) : null,
+        })),
+    }));
+}
+
+/** First variant whose buy-box offer is in stock; else the first in-stock; else the first. */
+export function pickDefaultVariantId(variants: StorefrontVariant[]): string | null {
+  const winnerInStock = variants.find((v) =>
+    v.offers.some((o) => o.id === v.buyBoxOfferId && o.inStock),
+  );
+  return (winnerInStock ?? variants.find((v) => v.inStock) ?? variants[0])?.id ?? null;
+}
+
+/**
+ * Description JSON → validated TipTap docs per locale. Legacy plain strings are
+ * converted; a locale whose value fails validation is dropped rather than sent
+ * to the browser unchecked.
+ */
+export function parseDescription(raw: unknown): StorefrontProductDetail['descriptionI18n'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out: NonNullable<StorefrontProductDetail['descriptionI18n']> = {};
+  for (const [locale, value] of Object.entries(raw)) {
+    const parsed = productDescriptionValueSchema.safeParse(value);
+    if (parsed.success) out[locale] = parsed.data;
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }

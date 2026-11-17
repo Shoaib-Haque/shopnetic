@@ -56,6 +56,17 @@ product summary, deduped), canonical, Open Graph (title, description, image,
 | Site | `Organization` + `WebSite` with `SearchAction` (sitelinks search box) |
 | Help articles | `FAQPage` / `Article` where apt |
 
+**PDP status (2026-11-17):** title `{Product} — {Brand} | Shopnetic`,
+description = the product description's text (≤ 155 chars), canonical =
+`/{locale}/p/{slug}` for every `?v=` URL, OG image = the selected variant's
+first image (`og:type` stays `website` — Next's metadata API has no `product`
+type). JSON-LD: `Product` for the variant on screen (`sku`, its images, one
+`Offer` per seller with decimal `price`, `availability`, `itemCondition`,
+`seller`; `aggregateRating` only when reviews exist) + `BreadcrumbList`, all
+through the escaping `JsonLd` helper. `priceValidUntil` / `shippingDetails` /
+`Review` are not emitted yet (no data). An API outage renders a 500, never a
+404 (section 10).
+
 Rules: only mark up content visible on the page; keep prices/availability
 accurate (feeds Google Merchant-style rich results); validate in CI with a
 schema linter.

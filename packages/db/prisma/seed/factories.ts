@@ -299,6 +299,29 @@ export async function putCategoryOption(
 
 // ── catalog: products, options, offered values, variants ─────────────────────
 
+const textNode = (text: string) => ({ type: 'text', text });
+
+/** Minimal TipTap doc (the shape `productDescriptionDocSchema` validates). */
+function descriptionDoc(d: { paragraphs: string[]; bullets?: string[] }) {
+  return {
+    type: 'doc',
+    content: [
+      ...d.paragraphs.map((p) => ({ type: 'paragraph', content: [textNode(p)] })),
+      ...(d.bullets?.length
+        ? [
+            {
+              type: 'bulletList',
+              content: d.bullets.map((b) => ({
+                type: 'listItem',
+                content: [{ type: 'paragraph', content: [textNode(b)] }],
+              })),
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
 export async function upsertProduct(
   prisma: PrismaClient,
   ctx: SeedCtx,
@@ -316,6 +339,8 @@ export async function upsertProduct(
     proposedBySellerSlug?: string;
     options?: { typeCode: string; valueCodes: string[] }[];
     variants?: { sku: string; select: { typeCode: string; valueCode: string }[] }[];
+    /** English description: paragraphs, then an optional bullet list (stored as a TipTap doc). */
+    description?: { paragraphs: string[]; bullets?: string[] };
   },
 ): Promise<string> {
   const category = ctx.category.get(spec.categorySlug);
@@ -342,6 +367,7 @@ export async function upsertProduct(
     basePriceMinor: spec.basePriceMinor != null ? BigInt(spec.basePriceMinor) : null,
     currency: spec.currency ?? null,
     proposedBySellerId,
+    ...(spec.description ? { descriptionI18n: { en: descriptionDoc(spec.description) } } : {}),
   };
   const p = await prisma.product.upsert({
     where: { slug: spec.slug },
@@ -669,6 +695,8 @@ export async function upsertMediaAsset(
     alt?: string;
     position?: number;
     status?: 'pending' | 'active' | 'rejected';
+    /** Option values this asset shows for (plan/26 section 5); none = every variant. */
+    tags?: { typeCode: string; valueCode: string }[];
   },
 ): Promise<string> {
   const ownerId = ctx.product.get(spec.productSlug);
@@ -697,6 +725,20 @@ export async function upsertMediaAsset(
   const asset = existing
     ? await prisma.mediaAsset.update({ where: { id: existing.id }, data })
     : await prisma.mediaAsset.create({ data });
+
+  if (spec.tags?.length) {
+    await prisma.mediaOptionTag.createMany({
+      data: spec.tags.map((t) => {
+        const type = ctx.optionType.get(t.typeCode);
+        const optionValueId = type?.valueIds[t.valueCode];
+        if (!type || !optionValueId) {
+          throw new Error(`seed: media tag "${t.typeCode}/${t.valueCode}" has no option value`);
+        }
+        return { mediaAssetId: asset.id, optionTypeId: type.id, optionValueId };
+      }),
+      skipDuplicates: true,
+    });
+  }
 
   return asset.id;
 }

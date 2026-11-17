@@ -39,7 +39,9 @@
  * - gadget: "My New Gadget -~).jpg" (CC BY 2.0)
  */
 const API_ORIGIN = 'http://localhost:4000';
-const photo = (file: string): string => `${API_ORIGIN}/seed-media/${file}`;
+/** Absolute URL of a file in `apps/api/public/seed-media/`. */
+export const seedMediaUrl = (file: string): string => `${API_ORIGIN}/seed-media/${file}`;
+const photo = seedMediaUrl;
 
 export const SEED_PHOTO = {
   headphones: photo('headphones.jpg'),

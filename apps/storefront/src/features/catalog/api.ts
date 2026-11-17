@@ -1,5 +1,7 @@
 import 'server-only';
 import { serverEnv } from '@/config/server-env';
+import { z } from 'zod';
+import { storefrontProductDetailSchema } from '@shopnetic/contracts';
 import type {
   SearchDocument,
   SearchQueryRequest,
@@ -8,6 +10,8 @@ import type {
   StorefrontSellerProfile,
   LocalizedText,
 } from '@shopnetic/contracts';
+
+const productEnvelopeSchema = z.object({ data: storefrontProductDetailSchema });
 
 export interface CategoryItem {
   id: string;
@@ -85,20 +89,25 @@ export async function searchProducts(
   }
 }
 
+/**
+ * PDP read. `null` only for a real 404 (→ `notFound()`). Any other failure
+ * throws so the page renders the error boundary with a 5xx: an API outage must
+ * never answer "this product doesn't exist" — that would get indexed pages
+ * dropped (plan/10, soft-404 rule; CODING-RULES section E5).
+ */
 export async function fetchProductBySlug(slug: string): Promise<StorefrontProductDetail | null> {
-  try {
-    const res = await fetch(
-      `${serverEnv.API_BASE_URL}/catalog/v1/products/${encodeURIComponent(slug)}`,
-      {
-        next: { revalidate: 60, tags: [`product:${slug}`] },
-      },
-    );
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data: StorefrontProductDetail };
-    return json.data ?? null;
-  } catch {
-    return null;
-  }
+  const res = await fetch(
+    `${serverEnv.API_BASE_URL}/catalog/v1/products/${encodeURIComponent(slug)}`,
+    {
+      next: { revalidate: 60, tags: [`product:${slug}`] },
+    },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`product ${slug}: API responded ${res.status}`);
+  const json: unknown = await res.json();
+  const parsed = productEnvelopeSchema.safeParse(json);
+  if (!parsed.success) throw new Error(`product ${slug}: unexpected response shape`);
+  return parsed.data.data;
 }
 
 export async function fetchSellerBySlug(slug: string): Promise<StorefrontSellerProfile | null> {

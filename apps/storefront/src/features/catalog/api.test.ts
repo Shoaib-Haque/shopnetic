@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-const { fetchMerchandisingRails } = await import('./api');
+const { fetchMerchandisingRails, fetchProductBySlug } = await import('./api');
 
 const okRails = { newArrivals: [], deals: [], trending: [] };
 
@@ -40,5 +40,44 @@ describe('fetchMerchandisingRails', () => {
   it('returns null on a malformed / empty body', async () => {
     mockFetch(async () => new Response('{}', { status: 200 }));
     await expect(fetchMerchandisingRails()).resolves.toBeNull();
+  });
+});
+
+describe('fetchProductBySlug', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const product = {
+    id: '00000000-0000-4000-8000-000000000001',
+    slug: 'tee',
+    titleI18n: { en: 'Tee' },
+    categoryId: '00000000-0000-4000-8000-000000000002',
+    categoryName: { en: 'T-shirts' },
+    categorySlug: 't-shirts',
+  };
+
+  it('parses a product at the boundary (contract defaults applied)', async () => {
+    mockFetch(async () => new Response(JSON.stringify({ data: product }), { status: 200 }));
+    const out = await fetchProductBySlug('tee');
+    expect(out?.slug).toBe('tee');
+    expect(out?.options).toEqual([]);
+    expect(out?.variants).toEqual([]);
+  });
+
+  it('returns null only for a real 404 (→ notFound)', async () => {
+    mockFetch(async () => new Response('{}', { status: 404 }));
+    await expect(fetchProductBySlug('gone')).resolves.toBeNull();
+  });
+
+  it('throws on a 5xx, a network failure or a malformed body — an outage is not a 404', async () => {
+    mockFetch(async () => new Response('{}', { status: 503 }));
+    await expect(fetchProductBySlug('tee')).rejects.toThrow('503');
+    mockFetch(async () => {
+      throw new TypeError('fetch failed');
+    });
+    await expect(fetchProductBySlug('tee')).rejects.toThrow('fetch failed');
+    mockFetch(async () => new Response(JSON.stringify({ data: { slug: 1 } }), { status: 200 }));
+    await expect(fetchProductBySlug('tee')).rejects.toThrow('unexpected response shape');
   });
 });

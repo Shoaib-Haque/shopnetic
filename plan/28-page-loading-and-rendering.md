@@ -38,6 +38,21 @@ Render order (each later group in its own `<Suspense>` boundary, streamed):
 - **Deep link `?v=`**: server resolves the variant and renders section 1 for it
   directly (SEO-accurate).
 
+**Status (2026-11-17, storefront redesign phase 3):** group 1 is one blocking
+server fetch (no Suspense around it) and complete without JS — breadcrumbs,
+title, brand, the selected variant's first image (`fetchPriority=high`),
+picker (real `?v=` links), buy box, canonical, metadata, `Product` +
+`BreadcrumbList` JSON-LD. Variant change is client state +
+`history.replaceState` (no server round-trip, no history entry); all variants
+and media are sent once with the page. Gallery, description and details render
+in the same response (data is already there). Group 4 has one rail ("More in
+<category>", own `<Suspense fallback={null}>`, failure/empty → nothing). Not
+built: reviews/Q&A (group 3), the `sections` descriptor (section 3 — each
+optional block simply checks its own data), the mobile sticky add-to-cart
+bar (cart not built). Reading `?v=` makes the PDP dynamic; the product fetch
+itself stays cached (`revalidate: 60`, tag `product:<slug>`). An API failure
+throws to the error boundary (500), never `notFound()`.
+
 ## 3. Optional sections — "no data, no section"
 
 Not every product has a spec table, videos, Q&A, size chart, "frequently bought
@@ -183,6 +198,8 @@ Categories page had a full pass on 2026-09-09; the project-wide sweep of the
 other back-office surfaces is still pending.
 
 ## Changelog
+
+- 2026-11-17 — Section 2: status of the PDP build (blocking group 1, client variant switching via `replaceState`, related rail as the only streamed section, what is not built).
 
 - 2026-08-31 — Initial draft.
 - 2026-09-09 — Added section 10 (back-office list/tree loading states) from the

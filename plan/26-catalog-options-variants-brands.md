@@ -248,6 +248,14 @@ Mirrors Amazon's "twister":
    just price + add to cart.
 6. Add to cart stores the concrete `offer_id` + `variant_id` (+ snapshot), never
    just "product + options as text".
+   **Storefront (2026-11-17):** the API returns `options` (axes in `product_option.position`,
+   values in `product_option_value.position`, only values some active variant uses) and
+   `selectedVariantId` (first variant whose buy-box offer is in stock). The picker keeps the
+   other current choices when that combination exists, otherwise jumps to the variant with
+   the clicked value that keeps the most choices (in-stock first); values not offered with the
+   current choices are dashed, out-of-stock combinations struck through
+   (`apps/storefront/src/features/catalog/pdp/variant-model.ts`). Every value is a real
+   `?v=` link, so the picker works without JS.
 7. Deep link / SEO: canonical PDP is the product; each meaningful variant gets a
    `?v=` URL that sets the right selection server-side and emits variant-accurate
    `Offer` JSON-LD and metadata (`10` section 4). Not every variant is separately
@@ -636,7 +644,17 @@ The following specifications from `plan/gemini/comprehensive_architectural_bluep
     - *Scope note*: genuinely new — not a restatement of anything already flagged in this file or in
       `12-cart-checkout-orders.md`.
 
-14. **[FLAGGED - Missing Implementation, 2026-11-09] Storefront PDP Media Consumption & Display**:
+14. **[PARTLY BUILT 2026-11-17 — was FLAGGED 2026-11-09] Storefront PDP Media Consumption & Display**:
+    - *Built (storefront redesign phase 3)*: `apps/storefront/src/features/catalog/pdp/` — the
+      gallery resolves media for the selected variant with the section 5 rules
+      (`variant-model.ts` `resolveGallery`, unit-tested), swaps instantly on a picker change,
+      shows thumbnails (hover-preview on mouse), a 2× hover magnifier, a full-size viewer with
+      arrow keys, and plays `kind=video` assets with a native `<video controls>` + poster. The
+      product endpoint now returns only `active` media with alt text, responsive `variants`
+      (absolute URLs) and blurhash, and the selected variant's images go into `Product` JSON-LD.
+    - *Still missing*: HLS/DASH adaptive playback (item 7's renditions aren't rendered yet —
+      the native player gets the source file), `offer`-owned seller media ("images from this
+      seller") and the buyer media filters.
     - *Current State*: `apps/storefront/src/components/product-media.tsx` is a 42-line single-image
       `ResponsiveImage` wrapper only — no multi-asset gallery/carousel, no video playback at all, no
       HLS/DASH player (so item 7's transcoding output, once built, has nothing to render it on
@@ -1258,6 +1276,8 @@ Group 6: Network, Loading & Resiliency Tests
 ---
 
 ## Changelog
+
+- 2026-11-17 — Storefront PDP (redesign phase 3): section 4 records how the buyer picker resolves combinations and the new `options` / `selectedVariantId` read-model fields; section 9 item 14 marked partly built (variant gallery, magnifier, viewer, native video; HLS/DASH and offer media still open). Product endpoint now filters media to `active`. Demo seed gains colour-tagged media (`packages/db/prisma/seed/demo/media.ts`).
 
 - 2026-11-12 — Review Queue Counter Badge, Table Densification, Entity Resolution & Stale Reason Cleanup:
   - **Always-Pending Review Queue Counter Badge**: Bound the review queue tab badge under the page title (`Pending - <pendingCount>`) strictly to fixed "Pending" text and `totalPending` across all tabs (Pending, Approved, Rejected, Cancelled, All), preserving dynamic page title tracking while keeping the badge text and counter focused on actionable pending items; capped at `9+` past 9.
