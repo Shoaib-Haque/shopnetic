@@ -4,11 +4,11 @@ import { getTranslations } from 'next-intl/server';
 import { AlertTriangle, PackageOpen, X } from 'lucide-react';
 import { getCurrencyFactor, type SearchQueryResponse } from '@shopnetic/contracts';
 import { searchProducts, type CategoryItem } from '../api';
-import { ProductCard } from '../components/product-card';
 import { localized } from '@/lib/localized';
 import { JsonLd, absoluteUrl } from '@/lib/json-ld';
 import { FacetPanel, type DepartmentNav } from './facet-panel';
 import { FilterDrawer } from './filter-drawer';
+import { ListingGridStream } from './listing-grid-stream';
 import { Pagination } from './pagination';
 import { SortSelect } from './sort-select';
 import {
@@ -270,18 +270,22 @@ export async function ListingResults({
         )}
 
         {result.hits.length > 0 ? (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-            {result.hits.map((product, i) => (
-              <li key={product.id}>
-                <ProductCard
-                  product={product}
-                  locale={locale}
-                  priority={i < 4}
-                  {...(scope.kind === 'shop' ? { shopSlug: scope.sellerSlug } : {})}
-                />
-              </li>
-            ))}
-          </ul>
+          <ListingGridStream
+            initialHits={result.hits}
+            initialPage={params.page}
+            totalPages={totalPages}
+            totalHits={result.totalHits}
+            locale={locale}
+            basePath={basePath}
+            params={params}
+            {...(scope.kind === 'shop' ? { shopSlug: scope.sellerSlug } : {})}
+          >
+            <Pagination
+              page={params.page}
+              totalPages={totalPages}
+              hrefFor={(page) => listingHref(basePath, params, { page })}
+            />
+          </ListingGridStream>
         ) : result.totalHits > 0 ? (
           // `?page=` beyond the last page (stale link / hand-edited URL) — not "nothing matches".
           <div className="flex flex-col items-center gap-3 rounded-md border border-dashed bg-background px-6 py-16 text-center">
@@ -312,12 +316,6 @@ export async function ListingResults({
             </Link>
           </div>
         )}
-
-        <Pagination
-          page={params.page}
-          totalPages={totalPages}
-          hrefFor={(page) => listingHref(basePath, params, { page })}
-        />
       </section>
     </div>
   );

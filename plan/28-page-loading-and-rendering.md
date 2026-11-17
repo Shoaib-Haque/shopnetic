@@ -90,16 +90,18 @@ Hybrid pagination — SEO-safe first, then progressive:
 7. Facet change / sort change = new query = back to step 1 (fresh SSR-ish load,
    `no-store` for search, ISR for clean category — `10`).
 
-**Status (2026-11-17, storefront redesign phase 2):** steps 1 and 7 are built —
-SSR first page with real numbered `<a href>` pagination that keeps every
-filter, and each facet/sort/page change remounts a `<Suspense key={url}>`
-around the results so the listing skeleton replaces stale rows immediately.
-Steps 2–5 ("Load more", auto-load, hard cap UI, scroll restore) are **not
-built yet**; they need a storefront BFF search route for client fetches.
-The page shell (title, breadcrumbs) is never inside that boundary, and the
-public route group deliberately has **no** `loading.tsx`: a route-level
-Suspense commits a 200 before `notFound()` / `permanentRedirect()` can set
-404 / 308 (soft 404s, `10` section 10) and would wrap PDP primary content
+**Status (2026-11-17, storefront redesign phase 2 & phase 6):** steps 1 through 5 and 7
+are built — SSR first page with real numbered `<a href>` pagination that keeps
+every filter (steps 1, 7); progressive client "Load more" button on page 1 and
+auto-load on scroll for pages 2–4 (steps 2, 3) backed by `/api/search` BFF proxy;
+hard cap at page 10 (240 items) with link to deeper server pages (step 4);
+`sessionStorage` back-navigation restoration (step 5); and inline retry banner
+with offline detection on network failure. Each facet/sort/query change remounts
+`<Suspense key={url}>` around the results so the listing skeleton replaces stale
+rows immediately. The page shell (title, breadcrumbs) is never inside that
+boundary, and the public route group deliberately has **no** `loading.tsx`:
+a route-level Suspense commits a 200 before `notFound()` / `permanentRedirect()`
+can set 404 / 308 (soft 404s, `10` section 10) and would wrap PDP primary content
 (section 9).
 
 ## 5. Home / landing page

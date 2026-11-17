@@ -141,7 +141,13 @@
       "categoryNotFound": "Category not found — Shopnetic",
       "pastEnd": "There are no more results on this page.",
       "backToFirst": "Back to page 1",
-      "total": "{total, plural, =0 {No results} one {1 result} other {# results}}"
+      "total": "{total, plural, =0 {No results} one {1 result} other {# results}}",
+      "loadMore": "Load more products",
+      "loadingMore": "Loading more products…",
+      "hardCapNotice": "Showing {count} of {total} products — refine your filters or go to page {nextPage}.",
+      "goToPage": "Go to page {page}",
+      "loadMoreError": "Couldn't load more products.",
+      "loadMoreOffline": "You are currently offline. Check your connection to load more products."
     },
     "pagination": {
       "label": "Pagination",
