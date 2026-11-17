@@ -142,7 +142,11 @@ describe.skipIf(!hasDb)('BrandService (integration)', () => {
     // with no lifecycle assumption, unlike the mutating actions above —
     // `archived: true` is how a caller (e.g. a deep-link's direct-by-id
     // fetch) tells the two apart.
-    await expect(svc.get(source.id)).resolves.toMatchObject({ archived: true });
+    await expect(svc.get(source.id)).resolves.toMatchObject({
+      archived: true,
+      mergedIntoBrandId: target.id,
+      mergedIntoBrandName: s('keeper'),
+    });
     const raw = await prisma.brand.findUniqueOrThrow({ where: { id: source.id } });
     expect(raw.mergedIntoBrandId).toBe(target.id);
     expect(raw.deletedAt).not.toBeNull();

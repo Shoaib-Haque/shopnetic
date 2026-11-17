@@ -3,9 +3,10 @@ import { matchScore, tokenize } from './search';
 
 describe('search utilities', () => {
   describe('tokenize', () => {
-    it('defaults to ignoring single-character tokens (minLength: 2)', () => {
+    it('defaults to ignoring single-character letters but preserves digits (minLength: 2)', () => {
       expect(tokenize('s m l')).toEqual([]);
       expect(tokenize('red white')).toEqual(['red', 'white']);
+      expect(tokenize('brand 1')).toEqual(['brand', '1']);
     });
 
     it('supports minLength: 1 for short option codes like clothing sizes', () => {

@@ -16,7 +16,8 @@ describe('text-search', () => {
         '21',
       ]);
       expect(tokenizeForSql("Men's T-Shirt & Jeans")).toEqual(['mens', 'shirt', 'jeans']);
-      expect(tokenizeForSql('a b c 1 2 34')).toEqual(['34']);
+      expect(tokenizeForSql('a b c 1 2 34')).toEqual(['1', '2', '34']);
+      expect(tokenizeForSql('FX Live Brand 1')).toEqual(['fx', 'live', 'brand', '1']);
 
       // Max 10 unique tokens
       const longQuery = 'one two three four five six seven eight nine ten eleven twelve';

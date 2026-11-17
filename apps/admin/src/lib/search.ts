@@ -27,7 +27,7 @@ export function tokenize(query: string, options?: { minLength?: number }): strin
   const minLen = options?.minLength ?? 2;
   const seen = new Set<string>();
   for (const raw of normalize(query).split(' ')) {
-    if (raw.length >= minLen) seen.add(raw);
+    if (raw.length >= minLen || /^\d+$/.test(raw)) seen.add(raw);
     if (seen.size >= MAX_TOKENS) break;
   }
   return [...seen];

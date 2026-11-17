@@ -13,8 +13,9 @@
 
 /** Mirrors `apps/admin/src/lib/search.ts`'s `tokenize()` — same normalize
  * (lower-case, apostrophes dropped, everything else non-alphanumeric
- * collapsed to a space) and the same ≥2-char / ≤10-token rules — so a query
- * matches the same rows server-side that it would have matched client-side. */
+ * collapsed to a space) and the same ≥2-char (or numeric digit) / ≤10-token
+ * rules — so a query matches the same rows server-side that it would have
+ * matched client-side. Numbers (e.g. "1" in "Brand 1") are preserved. */
 export function tokenizeForSql(query: string): string[] {
   const normalized = query
     .toLowerCase()
@@ -23,7 +24,7 @@ export function tokenizeForSql(query: string): string[] {
     .trim();
   const tokens = new Set<string>();
   for (const tok of normalized.split(' ')) {
-    if (tok.length >= 2) tokens.add(tok);
+    if (tok.length >= 2 || /^\d+$/.test(tok)) tokens.add(tok);
     if (tokens.size >= 10) break;
   }
   return [...tokens];

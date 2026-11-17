@@ -539,6 +539,60 @@ function formatPrice(minor: number): string {
   return `$${(minor / 100).toFixed(2)}`;
 }
 
+export function humanizeField(field: string): string {
+  const baseKey = field.split('.')[0] ?? field;
+  const map: Record<string, string> = {
+    titleI18n: 'Title',
+    title: 'Title',
+    descriptionI18n: 'Description',
+    description: 'Description',
+    brandId: 'Brand',
+    brand: 'Brand',
+    categoryId: 'Category',
+    category: 'Category',
+    slug: 'Slug',
+    currency: 'Currency',
+    basePriceMinor: 'Base Price',
+    basePrice: 'Base Price',
+    priceMinor: 'Price',
+    price: 'Price',
+    condition: 'Condition',
+    conditionNotes: 'Condition Notes',
+    spec: 'Specifications',
+    onHand: 'On-hand Stock',
+    safetyStock: 'Safety Stock',
+    backorder: 'Backorder Limit',
+  };
+  if (map[baseKey]) {
+    const rest = field.slice(baseKey.length);
+    return `${map[baseKey]}${rest}`;
+  }
+  return field;
+}
+
+function resolveAuditPayload(payload: unknown, names?: Record<string, string>): unknown {
+  if (!payload || typeof payload !== 'object') {
+    if (typeof payload === 'string' && names?.[payload]) {
+      return `${names[payload]} (${payload})`;
+    }
+    return payload;
+  }
+  if (Array.isArray(payload)) {
+    return payload.map((item) => resolveAuditPayload(item, names));
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(payload as Record<string, unknown>)) {
+    if (key === 'changedFields' && Array.isArray(val)) {
+      out[key] = val.map((f) => (typeof f === 'string' ? humanizeField(f) : f));
+    } else if (typeof val === 'string' && names?.[val]) {
+      out[key] = `${names[val]} (${val})`;
+    } else {
+      out[key] = resolveAuditPayload(val, names);
+    }
+  }
+  return out;
+}
+
 /** `undefined` (a field only present on one side — added/removed by this
  * edit) renders as an em dash rather than the literal text "undefined". */
 function renderDiffValue(v: unknown, path?: string, names?: Record<string, string>): ReactNode {
@@ -561,6 +615,16 @@ function renderDiffValue(v: unknown, path?: string, names?: Record<string, strin
         <TooltipContent>{v}</TooltipContent>
       </Tooltip>
     );
+  }
+  if (Array.isArray(v)) {
+    if (path === 'changedFields' || path?.endsWith('changedFields')) {
+      const humanized = v.map((item) => (typeof item === 'string' ? humanizeField(item) : item));
+      return JSON.stringify(humanized);
+    }
+    const resolved = v.map((item) =>
+      typeof item === 'string' && names?.[item] ? names[item] : item,
+    );
+    return JSON.stringify(resolved);
   }
   return JSON.stringify(v);
 }
@@ -620,7 +684,7 @@ function AuditEventDetail({ event, names }: { event: AuditEvent; names: Record<s
               <div>
                 <p className="mb-1 font-medium">{t('before')}</p>
                 <pre className="whitespace-pre-wrap break-words rounded bg-background p-2">
-                  {JSON.stringify(event.before, null, 2)}
+                  {JSON.stringify(resolveAuditPayload(event.before, names), null, 2)}
                 </pre>
               </div>
             )}
@@ -628,7 +692,7 @@ function AuditEventDetail({ event, names }: { event: AuditEvent; names: Record<s
               <div>
                 <p className="mb-1 font-medium">{t('after')}</p>
                 <pre className="whitespace-pre-wrap break-words rounded bg-background p-2">
-                  {JSON.stringify(event.after, null, 2)}
+                  {JSON.stringify(resolveAuditPayload(event.after, names), null, 2)}
                 </pre>
               </div>
             )}

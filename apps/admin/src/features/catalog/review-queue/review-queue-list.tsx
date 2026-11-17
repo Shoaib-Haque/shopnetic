@@ -87,7 +87,7 @@ export function ReviewQueueList() {
   const t = useTranslations('catalog');
   const tAdmin = useTranslations('admin');
   const searchParams = useSearchParams();
-  const highlightId = searchParams.get('target');
+  const [highlightId] = useState(() => searchParams.get('highlight') ?? searchParams.get('target'));
 
   const [q, setQ] = useState(() => searchParams.get('q') ?? '');
   const debouncedQuery = useDebouncedSearch(q);
@@ -114,7 +114,7 @@ export function ReviewQueueList() {
     q: debouncedQuery,
     status: status !== 'pending' ? status : undefined,
     type: ownerTypeFilter !== 'all' ? ownerTypeFilter : undefined,
-    target: highlightId ?? undefined,
+    highlight: highlightId ?? undefined,
   });
 
   // Map StatusFilter to API status

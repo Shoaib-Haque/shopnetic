@@ -202,6 +202,7 @@ export const brandSchema = z.object({
   status: brandStatusSchema,
   isRestricted: z.boolean(),
   mergedIntoBrandId: z.string().nullable(),
+  mergedIntoBrandName: z.string().nullable().optional(),
   /** Soft-deleted right now — distinct from `status`, which is a live
    * row's own moderation state. Only meaningful on a `get()` response
    * (list responses are always scoped to one lifecycle already, so it's

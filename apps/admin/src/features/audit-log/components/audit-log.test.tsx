@@ -314,6 +314,36 @@ describe('AuditLog', () => {
     expect(afterPre).not.toHaveClass('overflow-x-auto');
   });
 
+  it('resolves names and humanizes changedFields in single-sided after/before payload', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          before: null,
+          after: {
+            ownerId: 'prod-uuid-1',
+            changedFields: ['brandId', 'titleI18n', 'slug', 'basePriceMinor'],
+          },
+        }),
+      ],
+      nextCursor: undefined,
+      names: { 'prod-uuid-1': '3P Status Sample' },
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    await screen.findAllByText('identity.staff_activated');
+    fireEvent.click(
+      within(tableRowFor('identity.staff_activated')).getByRole('button', {
+        name: 'View details',
+      }),
+    );
+
+    expect(screen.getAllByText(/"ownerId": "3P Status Sample \(prod-uuid-1\)"/)).toHaveLength(2);
+    expect(screen.getAllByText(/"Brand"/)).toHaveLength(2);
+    expect(screen.getAllByText(/"Title"/)).toHaveLength(2);
+    expect(screen.getAllByText(/"Slug"/)).toHaveLength(2);
+    expect(screen.getAllByText(/"Base Price"/)).toHaveLength(2);
+  });
+
   it('the expand toggle\'s tooltip names the current state\'s action — "View details" ⇄ "Hide details"', async () => {
     mockedListAuditEvents.mockResolvedValueOnce({
       events: [event({ before: { status: 'locked' }, after: { status: 'active' } })],

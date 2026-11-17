@@ -316,7 +316,22 @@ export function BrandList() {
         </div>
       </TableCell>
       <TableCell>
-        <StatusBadge tone={STATUS_TONE[b.status]}>{t(`brands.status.${b.status}`)}</StatusBadge>
+        {b.mergedIntoBrandId ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex cursor-help">
+                <StatusBadge tone="neutral">{t('brands.status.merged')}</StatusBadge>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              {b.mergedIntoBrandName
+                ? t('brands.mergedInto', { name: b.mergedIntoBrandName })
+                : t('brands.mergedHint')}
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <StatusBadge tone={STATUS_TONE[b.status]}>{t(`brands.status.${b.status}`)}</StatusBadge>
+        )}
       </TableCell>
       <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
         {b.aliases.length}
@@ -338,7 +353,22 @@ export function BrandList() {
           <span className="min-w-0 shrink truncate text-xs text-muted-foreground">/{b.slug}</span>
         </div>
         <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-          <StatusBadge tone={STATUS_TONE[b.status]}>{t(`brands.status.${b.status}`)}</StatusBadge>
+          {b.mergedIntoBrandId ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex cursor-help">
+                  <StatusBadge tone="neutral">{t('brands.status.merged')}</StatusBadge>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>
+                {b.mergedIntoBrandName
+                  ? t('brands.mergedInto', { name: b.mergedIntoBrandName })
+                  : t('brands.mergedHint')}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <StatusBadge tone={STATUS_TONE[b.status]}>{t(`brands.status.${b.status}`)}</StatusBadge>
+          )}
         </p>
       </div>
       {/* the same menu as the desktop table — Merge/Delete had no way to be

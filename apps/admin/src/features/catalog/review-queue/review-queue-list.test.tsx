@@ -243,8 +243,8 @@ describe('ReviewQueueList', () => {
     });
   });
 
-  it('supports deep-linking to highlight target item', async () => {
-    mockSearchParams = new URLSearchParams('target=' + mockDraft.id);
+  it('supports deep-linking to highlight target item via highlight or target param', async () => {
+    mockSearchParams = new URLSearchParams('highlight=' + mockDraft.id);
 
     renderAdmin(<ReviewQueueList />);
 

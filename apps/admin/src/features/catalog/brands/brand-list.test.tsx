@@ -351,6 +351,24 @@ describe('BrandList', () => {
     expect(screen.queryByText('ACM')).not.toBeInTheDocument();
   });
 
+  it('renders "Merged" status badge for a brand that was merged into another brand', async () => {
+    mockedAdminApi.mockResolvedValueOnce(
+      page([
+        brand('b1', 'Source Brand', {
+          status: 'rejected',
+          archived: true,
+          mergedIntoBrandId: 'b2',
+          mergedIntoBrandName: 'Target Brand',
+        }),
+      ]),
+    );
+
+    renderAdmin(<BrandList />);
+    await screen.findAllByText('Source Brand');
+
+    expect(screen.getAllByText('Merged').length).toBeGreaterThanOrEqual(1);
+  });
+
   it('merging searches for a target, then posts the merge and shows the merged toast', async () => {
     mockedAdminApi
       .mockResolvedValueOnce(page([brand('a', 'Acme'), brand('b', 'Zenith')])) // #1 mount

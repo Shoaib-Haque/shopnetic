@@ -24,7 +24,10 @@ import type { RequestMeta } from '../identity/identity.service.js';
 import { writeCatalogOutbox } from './catalog-outbox.js';
 import { isLocalizedEqual } from './catalog-utils.js';
 
-type BrandWithAliases = BrandRow & { aliases: BrandAliasRow[] };
+type BrandWithAliases = BrandRow & {
+  aliases: BrandAliasRow[];
+  mergedInto?: { id: string; name: string } | null;
+};
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
@@ -112,7 +115,7 @@ export class BrandService {
     const rows = orderedIds.length
       ? await this.prisma.brand.findMany({
           where: { id: { in: orderedIds } },
-          include: { aliases: true },
+          include: { aliases: true, mergedInto: { select: { id: true, name: true } } },
         })
       : [];
     const byId = new Map(rows.map((r) => [r.id, r]));
@@ -427,7 +430,7 @@ export class BrandService {
   private async anyRowOrThrow(id: string): Promise<BrandWithAliases> {
     const row = await this.prisma.brand.findFirst({
       where: { id },
-      include: { aliases: true },
+      include: { aliases: true, mergedInto: { select: { id: true, name: true } } },
     });
     if (!row) throw new AppError('NOT_FOUND', 404, { detail: 'brand not found' });
     return row;
@@ -436,7 +439,7 @@ export class BrandService {
   private async archivedRowOrThrow(id: string): Promise<BrandWithAliases> {
     const row = await this.prisma.brand.findFirst({
       where: { id, deletedAt: { not: null } },
-      include: { aliases: true },
+      include: { aliases: true, mergedInto: { select: { id: true, name: true } } },
     });
     if (!row) throw new AppError('NOT_FOUND', 404, { detail: 'archived brand not found' });
     return row;
@@ -494,6 +497,7 @@ function toView(row: BrandWithAliases): Brand {
     status: row.status,
     isRestricted: row.isRestricted,
     mergedIntoBrandId: row.mergedIntoBrandId,
+    mergedIntoBrandName: row.mergedInto?.name ?? null,
     // for a deep-link's direct-by-id fetch (`useHighlightTarget`) to know
     // which tab to land on without a separate list roundtrip — not shown
     // in the admin UI itself, `deletedAt` already implies it everywhere
