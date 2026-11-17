@@ -190,6 +190,33 @@ describe('SearchService', () => {
     ]);
   });
 
+  it('keeps a selected brand in the facet with count 0 when other filters exclude it', async () => {
+    mockPrisma.brand.findMany.mockResolvedValue([
+      { slug: 'bose', name: 'Bose' },
+      { slug: 'nike', name: 'Nike' },
+    ]);
+    const service = makeService();
+    // @ts-expect-error accessing private property for mock
+    service.client.multiSearch = vi.fn().mockResolvedValue({
+      results: [
+        { hits: [{ id: 'v1' }], totalHits: 1, facetDistribution: {} },
+        { hits: [], totalHits: 1, facetDistribution: { brandSlug: { nike: 1 } } },
+      ],
+    });
+
+    const result = await service.search({
+      sortBy: 'relevance',
+      page: 1,
+      limit: 24,
+      brandSlugs: ['nike', 'bose'],
+      maxPrice: 10000,
+    });
+    expect(result.facets.brands).toEqual([
+      { id: 'nike', slug: 'nike', name: 'Nike', count: 1 },
+      { id: 'bose', slug: 'bose', name: 'Bose', count: 0 },
+    ]);
+  });
+
   it('falls back to the slug when a brand name cannot be resolved', async () => {
     mockPrisma.brand.findMany.mockResolvedValue([]);
     const service = makeService();

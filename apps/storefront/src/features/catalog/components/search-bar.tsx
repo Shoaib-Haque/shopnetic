@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, type FormEvent } from 'react';
+import { Suspense, useId, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Search } from 'lucide-react';
@@ -32,6 +32,8 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
   const router = useRouter();
   const [q, setQ] = useState(initialQuery);
   const [scope, setScope] = useState(initialScope);
+  // The header renders this form twice (desktop + mobile row) — ids must be unique.
+  const scopeId = useId();
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -51,11 +53,11 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
       role="search"
       className="flex h-10 w-full overflow-hidden rounded-md bg-background text-foreground ring-offset-2 ring-offset-foreground focus-within:ring-2 focus-within:ring-ring"
     >
-      <label className="sr-only" htmlFor="header-search-scope">
+      <label className="sr-only" htmlFor={scopeId}>
         {t('searchScope')}
       </label>
       <select
-        id="header-search-scope"
+        id={scopeId}
         name="categoryPath"
         value={scope}
         onChange={(e) => setScope(e.target.value)}

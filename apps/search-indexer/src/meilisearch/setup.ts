@@ -58,6 +58,8 @@ export async function setupMeilisearchIndex(
     ],
     sortableAttributes: [
       'priceRangeMinor.min',
+      // Tie-breaker for "Price: High to Low" (search.service sortBy price_desc).
+      'priceRangeMinor.max',
       'buyBoxPriceMinor',
       'createdAt',
       'ratingAvg',

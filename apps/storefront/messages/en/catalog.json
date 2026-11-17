@@ -104,7 +104,8 @@
       "categoryMetaDescription": "Shop {name} from independent sellers on Shopnetic. Compare offers, prices and availability.",
       "categoryNotFound": "Category not found — Shopnetic",
       "pastEnd": "There are no more results on this page.",
-      "backToFirst": "Back to page 1"
+      "backToFirst": "Back to page 1",
+      "total": "{total, plural, =0 {No results} one {1 result} other {# results}}"
     },
     "pagination": {
       "label": "Pagination",

@@ -131,8 +131,13 @@ export class SearchService {
         categoryFacets.push({ id: catSlug, name: catSlug, path: catSlug, count });
       }
     }
-    if (brandDistribution) {
-      const entries = Object.entries(brandDistribution);
+    // Selected brands always come back (count 0 if another filter excludes
+    // them), so the shopper can still see and un-tick them.
+    const entries = Object.entries(brandDistribution ?? {});
+    for (const slug of request.brandSlugs ?? []) {
+      if (!entries.some(([s]) => s === slug)) entries.push([slug, 0]);
+    }
+    if (entries.length > 0) {
       const names = await this.brandNamesBySlug(entries.map(([slug]) => slug));
       for (const [slug, count] of entries) {
         brandFacets.push({ id: slug, slug, name: names.get(slug) ?? slug, count });

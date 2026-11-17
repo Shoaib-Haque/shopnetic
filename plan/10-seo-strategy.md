@@ -103,6 +103,11 @@ not just lab.
   Q&A, reviews, spec tables to increase unique content.
 - Pagination pages: `noindex,follow` beyond page 1 OR self-canonical with unique
   intro — decide per template; never canonical page N → page 1.
+  **Decided for category listings (2026-11-17):** page 2+ is `noindex,follow`
+  with a self-canonical (`/c/…?page=N`); any filter or query → `noindex,follow`
+  with canonical = clean category URL; the clean page 1 is `index,follow`.
+  Category paths are validated against the tree: unknown slug → real 404,
+  leaf-only or wrong-parent path → 308 to the one canonical path (query kept).
 - Thin seller stores / empty categories: `noindex` until they have content.
 
 ## 9. Monitoring

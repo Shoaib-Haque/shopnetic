@@ -75,6 +75,18 @@ Hybrid pagination — SEO-safe first, then progressive:
 7. Facet change / sort change = new query = back to step 1 (fresh SSR-ish load,
    `no-store` for search, ISR for clean category — `10`).
 
+**Status (2026-11-17, storefront redesign phase 2):** steps 1 and 7 are built —
+SSR first page with real numbered `<a href>` pagination that keeps every
+filter, and each facet/sort/page change remounts a `<Suspense key={url}>`
+around the results so the listing skeleton replaces stale rows immediately.
+Steps 2–5 ("Load more", auto-load, hard cap UI, scroll restore) are **not
+built yet**; they need a storefront BFF search route for client fetches.
+The page shell (title, breadcrumbs) is never inside that boundary, and the
+public route group deliberately has **no** `loading.tsx`: a route-level
+Suspense commits a 200 before `notFound()` / `permanentRedirect()` can set
+404 / 308 (soft 404s, `10` section 10) and would wrap PDP primary content
+(section 9).
+
 ## 5. Home / landing page
 
 - **Shell + first 1–2 rails SSR** (hero/campaign + `trending`/`for_you`) in the

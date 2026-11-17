@@ -71,6 +71,20 @@ size/color filters and price ranges work):
 }
 ```
 
+- **One card per product (built 2026-11-17).** Documents are per variant; the
+  storefront query sets `distinct: productId` (so `productId` must be
+  filterable) and uses **exhaustive pagination** (`page` + `hitsPerPage`, not
+  `offset`/`limit`) — only in that mode does Meilisearch count `totalHits`,
+  `totalPages` and facet counts per *product*; offset/limit falls back to
+  per-variant estimates. The best-ranked variant under the current sort/filter
+  represents the product.
+- Index settings live in `apps/search-indexer/src/meilisearch/setup.ts` and
+  are re-applied on indexer start. Every attribute the API filters, sorts or
+  `distinct`s on must be listed there (a missing sortable `priceRangeMinor.max`
+  made "Price: High to Low" fail until 2026-11-17). Each indexer must point
+  at its *own* Meilisearch (`MEILISEARCH_HOST`) — the default is
+  `localhost:7700`, so a second checkout running an indexer without the env
+  var silently overwrites the main index settings.
 - Separate indexes later: `sellers`, `categories`, `suggestions` (query
   autocomplete), `synonyms`.
 - Per-locale index when i18n lands.
@@ -104,9 +118,10 @@ Catalog/Inventory/Reviews events  ──►  RabbitMQ  ──►  Indexer worker
 | Full-text | Title, brand, category, key attributes, synonyms. Weighted fields (title > attributes > description). |
 | Typo tolerance | 1–2 edits by term length; not on very short tokens. |
 | Autocomplete / suggestions | Prefix index on titles + popular queries; category & brand suggestions; returns fast (<50ms). |
-| Facets / filters | Category, brand, price range, rating, attributes (per category), availability, seller, condition, on-sale. Counts shown. |
+| Facets / filters | Category, brand, price range, rating, attributes (per category), availability, seller, condition, on-sale. Counts shown. **Built:** category (`categoryPath`), brand by slug (`brandSlugs`, repeated query key; `brandIds` still accepted), price (`minPrice`/`maxPrice`, minor units, on `buyBoxPriceMinor`), availability (`inStockOnly`). Brand facet returns `{ slug, name, count }` with names resolved from the catalog; it is **disjunctive** (counts ignore the brand filter itself via a second facet-only query in one multi-search) and always includes selected brands (count 0 if other filters exclude them). Price `facetStats` come from faceting `buyBoxPriceMinor`. All filter values are quoted/escaped before they reach the Meilisearch filter string; attribute keys must be plain identifiers. |
 | Sorting | Relevance (default), price ↑/↓, rating, newest, best-selling. |
-| Pagination | Cursor/`search_after`; cap deep pages. |
+| Pagination | Cursor/`search_after`; cap deep pages. **Built:** numbered pages (`page`, `limit` ≤ 100), exhaustive mode (exact totals), capped by `maxTotalHits` 5000. |
+| Errors | **Built:** an engine failure returns `503 SEARCH_UNAVAILABLE`, never an empty result set — clients show an error state, not "no results" (`CODING-RULES.md` section E5). |
 | Synonyms & stopwords | Managed list, editable by Admin (e.g. "laptop"="notebook"). |
 | Redirects / curation | Admin can pin results or redirect a query ("gift card" → landing page). |
 | "Did you mean" / zero-results | Spellcheck suggestion + relaxed query + popular fallback. |
@@ -171,5 +186,6 @@ merchandised pins.
 
 ## Changelog
 
+- 2026-11-17 — Search API hardening for the storefront listing redesign: `distinct` per product with exhaustive pagination, brand filter/facet by slug with display names and disjunctive counts, price `facetStats`, escaped filter values, `503 SEARCH_UNAVAILABLE` on engine failure, `productId` filterable and `priceRangeMinor.max` sortable in the indexer settings; documented the per-checkout `MEILISEARCH_HOST` pitfall.
 - 2026-10-09 — Synchronized Section 7 Buy-Box algorithm with promotional window comparison (`saleStartsAt..saleEndsAt`) and backorder qualification (`totalAvailable > 0 || backorder`). Relocated Category Hierarchy UI Tests Specification to `plan/26-catalog-options-variants-brands.md` Section 15 to unify catalog testing matrices.
 - 2026-08-31 — Initial draft.

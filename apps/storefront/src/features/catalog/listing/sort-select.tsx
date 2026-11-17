@@ -19,7 +19,11 @@ export function SortSelect({ value, label, options }: SortSelectProps) {
 
   return (
     <div className="flex items-center gap-2 text-sm">
-      <span id="listing-sort-label" className="whitespace-nowrap text-muted-foreground">
+      {/* Phones: label for screen readers only, so Filters + Sort fit at 360px. */}
+      <span
+        id="listing-sort-label"
+        className="sr-only whitespace-nowrap text-muted-foreground sm:not-sr-only"
+      >
         {label}
       </span>
       <Select
@@ -32,7 +36,7 @@ export function SortSelect({ value, label, options }: SortSelectProps) {
       >
         <SelectTrigger
           aria-labelledby="listing-sort-label"
-          className="h-9 w-48"
+          className="h-9 w-40 sm:w-48"
           aria-busy={pending}
         >
           <SelectValue />

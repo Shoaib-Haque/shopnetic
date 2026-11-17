@@ -5,7 +5,7 @@
     "metaTitle": "Shopnetic — Shop from trusted independent sellers",
     "loading": "Loading",
     "notFoundTitle": "Page not found",
-    "notFoundBody": "That page doesn't exist (yet).",
+    "notFoundBody": "We couldn't find that page. It may have moved or no longer exists.",
     "errorTitle": "Something went wrong",
     "errorBody": "Please try again in a moment.",
     "retry": "Try again",
@@ -41,6 +41,8 @@
       "register": "Create an account",
       "copyright": "© {year} Shopnetic. All rights reserved."
     },
-    "breadcrumb": "Breadcrumb"
+    "breadcrumb": "Breadcrumb",
+    "notFoundHome": "Go to the home page",
+    "notFoundBrowse": "Browse all products"
   }
 }

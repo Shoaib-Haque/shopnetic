@@ -110,10 +110,13 @@ export async function ListingResults({
     return c ? localized(c.nameI18n, locale, slug) : slug;
   };
 
+  // Whole amounts read "$15", not "$15.00", in a filter chip.
   const money = (major: number) =>
-    new Intl.NumberFormat(locale, { style: 'currency', currency: MARKETPLACE_CURRENCY }).format(
-      major,
-    );
+    new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: MARKETPLACE_CURRENCY,
+      ...(Number.isInteger(major) ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+    }).format(major);
 
   // Active-filter chips — each removes exactly one filter.
   const chips: { label: string; href: string }[] = [];
@@ -194,7 +197,10 @@ export async function ListingResults({
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {t('listing.range', { from, to, total: result.totalHits })}
+            {result.hits.length > 0
+              ? t('listing.range', { from, to, total: result.totalHits })
+              : // Past the last page: a "193–13" range would be nonsense.
+                t('listing.total', { total: result.totalHits })}
           </p>
           <div className="flex items-center gap-2">
             <FilterDrawer
