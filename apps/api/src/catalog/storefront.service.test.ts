@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { StorefrontVariant } from '@shopnetic/contracts';
 import {
   buildProductOptions,
-  groupShopOffers,
   parseDescription,
   pickDefaultVariantId,
 } from './storefront.service.js';
@@ -161,38 +160,5 @@ describe('parseDescription', () => {
     expect(parseDescription({ en: bad })).toBeNull();
     expect(parseDescription(null)).toBeNull();
     expect(parseDescription(['x'])).toBeNull();
-  });
-});
-
-describe('groupShopOffers', () => {
-  const p = (slug: string, day: number) => ({ id: slug, slug, createdAt: new Date(2026, 0, day) });
-  const tee = p('tee', 1);
-  const phone = p('phone', 3);
-  const row = (product: ReturnType<typeof p>, priceMinor: number, inStock: boolean) => ({
-    product,
-    priceMinor,
-    listPriceMinor: null,
-    currency: 'USD',
-    inStock,
-  });
-
-  it('one row per product: in-stock offer beats a cheaper out-of-stock one, then cheapest', () => {
-    const out = groupShopOffers(
-      [row(tee, 1000, false), row(tee, 1999, true), row(tee, 1699, true), row(phone, 74999, true)],
-      'newest',
-    );
-    expect(out.map((r) => [r.product.slug, r.priceMinor, r.inStock])).toEqual([
-      ['phone', 74999, true],
-      ['tee', 1699, true],
-    ]);
-  });
-
-  it('sorts by this shop’s price both ways', () => {
-    const rows = [row(phone, 74999, true), row(tee, 1699, true)];
-    expect(groupShopOffers(rows, 'price_asc').map((r) => r.product.slug)).toEqual(['tee', 'phone']);
-    expect(groupShopOffers(rows, 'price_desc').map((r) => r.product.slug)).toEqual([
-      'phone',
-      'tee',
-    ]);
   });
 });

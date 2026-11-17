@@ -47,6 +47,9 @@ export const DomainEvent = {
   // inventory
   OFFER_PRICE_CHANGED: 'inventory.offer_price_changed',
   OFFER_STOCK_CHANGED: 'inventory.offer_stock_changed',
+  // seller
+  SELLER_CREATED: 'seller.created',
+  SELLER_STATUS_CHANGED: 'seller.status_changed',
   // orders
   ORDER_PLACED: 'orders.order_placed',
   SUBORDER_SHIPPED: 'orders.suborder_shipped',
@@ -146,12 +149,13 @@ export interface BulkImportJob {
   fileKey: string;
 }
 
-export type SearchIndexAction = 'upsert' | 'delete' | 'reindex_all';
+export type SearchIndexAction = 'upsert' | 'delete' | 'reindex_all' | 'reindex_seller';
 
 export interface SearchIndexJob {
   action: SearchIndexAction;
   variantId?: string | undefined;
   productId?: string | undefined;
+  sellerId?: string | undefined;
   sourceEvent?: string | undefined;
   timestamp?: string | undefined;
 }

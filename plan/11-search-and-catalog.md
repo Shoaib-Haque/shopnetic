@@ -94,14 +94,16 @@ size/color filters and price ranges work):
   **Limit:** sorting and price filters still use `buyBoxPriceMinor`, so the
   shop page hides price sorts and the price filter rather than order cards by
   another seller's price. Exact per-seller sorting needs one document per
-  (variant, seller) — not worth it yet. Seller status / shop slug changes do
-  not trigger a reindex yet (the documents refresh on the next offer/variant
-  event or a full reindex).
+  (variant, seller) — not worth it yet. Seller status / shop slug changes
+  trigger an automatic `reindex_seller` job via the outbox relay
+  (`seller.status_changed` / `seller.created`), updating `sellerSlugs` and
+  `inStockSellerSlugs` immediately in Meilisearch.
 - The shop endpoint (`GET /catalog/v1/sellers/:slug?page&sort`) is the
   database-backed fallback: approved sellers only, one row per product at the
   shop's own price, pages of 24, sorts newest / price (it *can* sort by the
-  shop's price). It groups offers in memory — fine at today's size; large
-  shops need it in SQL.
+  shop's price). It groups offers directly in PostgreSQL via `DISTINCT ON (v.product_id)`
+  in CTE `product_best_offers` with outer sorting and `LIMIT/OFFSET`, matching
+  the in-stock-first then cheapest-offer precedence.
 - The cover image (`primaryImageUrl`) is the first **active** image,
   untagged before colour-tagged (pending/rejected images were indexed before
   2026-11-17), and the description text is read from the TipTap doc (the
@@ -208,6 +210,7 @@ merchandised pins.
 
 ## Changelog
 
+- 2026-11-17 — Storefront Phase 8 (Search freshness & shop SQL grouping): added `reindex_seller` BullMQ action to `SearchIndexJob` (`packages/events`); wired `seller.status_changed` and `seller.created` in outbox relay to enqueue `reindex_seller`; implemented `handleReindexSeller` in search indexer to batch-refresh variant documents when seller status changes; migrated shop endpoint (`/catalog/v1/sellers/:slug`) from in-memory grouping to PostgreSQL `DISTINCT ON (v.product_id)` in CTE `product_best_offers` with outer sorts and `LIMIT/OFFSET`.
 - 2026-11-17 — Housekeeping: added `apps/search-indexer/.env.example` and isolation docs; seeded default variant `JEANS-SLIM-32` and retail offer for `slim-fit-jeans`; tracked seed media fixtures in `apps/api/public/seed-media/` with `CREDITS.md`.
 - 2026-11-17 — Shop page support: `sellerSlugs` / `inStockSellerSlugs` / `sellerOffers` in the document, `sellerSlug` search filter, the price-sort limitation; shop endpoint as the database fallback; cover image limited to active media; description text read from TipTap docs. **Needs a full reindex** (`pnpm --filter @shopnetic/search-indexer reindex`).
 - 2026-11-17 — Search API hardening for the storefront listing redesign: `distinct` per product with exhaustive pagination, brand filter/facet by slug with display names and disjunctive counts, price `facetStats`, escaped filter values, `503 SEARCH_UNAVAILABLE` on engine failure, `productId` filterable and `priceRangeMinor.max` sortable in the indexer settings; documented the per-checkout `MEILISEARCH_HOST` pitfall.

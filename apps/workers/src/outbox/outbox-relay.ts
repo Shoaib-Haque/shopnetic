@@ -308,7 +308,10 @@ export class OutboxRelay {
 
       await this.queue.addBulk(jobs);
 
-      if (this.searchIndexQueue && (schema === 'catalog' || schema === 'inventory')) {
+      if (
+        this.searchIndexQueue &&
+        (schema === 'catalog' || schema === 'inventory' || schema === 'seller')
+      ) {
         const searchJobs: Array<{
           name: string;
           data: SearchIndexJob;
@@ -321,6 +324,32 @@ export class OutboxRelay {
         }> = [];
 
         for (const row of rows) {
+          const timestamp =
+            row.created_at instanceof Date
+              ? row.created_at.toISOString()
+              : new Date(row.created_at).toISOString();
+
+          if (schema === 'seller') {
+            if (row.event_type === 'seller.status_changed' || row.event_type === 'seller.created') {
+              searchJobs.push({
+                name: row.event_type,
+                data: {
+                  action: 'reindex_seller',
+                  sellerId: row.aggregate_id,
+                  sourceEvent: row.event_type,
+                  timestamp,
+                },
+                opts: {
+                  jobId: `search_${schema}_${row.id}`,
+                  removeOnComplete: true,
+                  attempts: 3,
+                  backoff: { type: 'exponential', delay: 1000 },
+                },
+              });
+            }
+            continue;
+          }
+
           const payload = parseJsonObject(row.payload);
           const isCatalogOrInventory =
             row.event_type.startsWith('catalog.product_') ||
@@ -356,10 +385,7 @@ export class OutboxRelay {
                 productId,
                 variantId,
                 sourceEvent: row.event_type,
-                timestamp:
-                  row.created_at instanceof Date
-                    ? row.created_at.toISOString()
-                    : new Date(row.created_at).toISOString(),
+                timestamp,
               },
               opts: {
                 jobId: `search_${schema}_${row.id}`,

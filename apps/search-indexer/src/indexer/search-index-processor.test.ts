@@ -148,4 +148,93 @@ describe('search-index-processor', () => {
 
     expect(mockIndex.deleteDocument).toHaveBeenCalledWith('018f0000-0000-7000-8000-000000000001');
   });
+
+  it('handles reindex_seller action by querying seller offers and rebuilding variant docs', async () => {
+    const mockOfferFindMany = mockPrisma.offer!.findMany as ReturnType<typeof vi.fn>;
+    mockOfferFindMany.mockImplementation(
+      (args: { where?: { sellerId?: string; variantId?: string } }) => {
+        if (args.where?.sellerId) {
+          return Promise.resolve([
+            { variantId: '018f0000-0000-7000-8000-000000000001' },
+            { variantId: '018f0000-0000-7000-8000-000000000002' },
+          ]);
+        }
+        return Promise.resolve([
+          {
+            id: 'offer-1',
+            sellerId: 'seller-uuid-123',
+            variantId: args.where?.variantId,
+            priceMinor: 2500n,
+            currency: 'USD',
+            salePriceMinor: null,
+            status: 'active',
+            stocks: [{ onHand: 10, reserved: 2, backorder: false }],
+          },
+        ]);
+      },
+    );
+
+    const mockSellerFindMany = mockPrisma.seller!.findMany as ReturnType<typeof vi.fn>;
+    mockSellerFindMany.mockResolvedValue([
+      {
+        id: 'seller-uuid-123',
+        status: 'approved',
+        shop: { slug: 'cool-shop', displayName: 'Cool Shop', deletedAt: null },
+      },
+    ]);
+
+    const mockVariantFindUnique = mockPrisma.variant!.findUnique as ReturnType<typeof vi.fn>;
+    mockVariantFindUnique.mockImplementation((args: { where: { id?: string } }) => {
+      if (args.where.id === '018f0000-0000-7000-8000-000000000001') {
+        return Promise.resolve({
+          id: '018f0000-0000-7000-8000-000000000001',
+          productId: '018f0000-0000-7000-8000-000000000010',
+          skuCode: 'TSHIRT-BLK-M',
+          status: 'active',
+          deletedAt: null,
+          createdAt: new Date('2026-11-17T10:00:00.000Z'),
+          updatedAt: new Date('2026-11-17T10:00:00.000Z'),
+          product: {
+            id: '018f0000-0000-7000-8000-000000000010',
+            slug: 'cool-tshirt',
+            titleI18n: { en: 'Cool T-Shirt' },
+            descriptionI18n: null,
+            status: 'active',
+            deletedAt: null,
+            category: { id: 'cat-1', slug: 'apparel' },
+            brand: null,
+          },
+          optionValues: [],
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    const processor = createSearchIndexProcessor({
+      prisma: mockPrisma as PrismaClient,
+      meilisearch: mockMeilisearch as Meilisearch,
+      env,
+    });
+
+    const job = {
+      id: 'job-4',
+      data: { action: 'reindex_seller', sellerId: 'seller-uuid-123' },
+    } as Job<SearchIndexJob>;
+
+    await processor(job);
+
+    expect(mockPrisma.offer!.findMany).toHaveBeenCalledWith({
+      where: { sellerId: 'seller-uuid-123' },
+      select: { variantId: true },
+      distinct: ['variantId'],
+    });
+
+    // Variant 1 was built and added
+    expect(mockIndex.addDocuments).toHaveBeenCalledTimes(1);
+    const addedDocs = mockIndex.addDocuments.mock.calls[0]?.[0] as Array<{ id: string }>;
+    expect(addedDocs[0]?.id).toBe('018f0000-0000-7000-8000-000000000001');
+
+    // Variant 2 returned null (inactive/deleted) so deleteDocument was called
+    expect(mockIndex.deleteDocument).toHaveBeenCalledWith('018f0000-0000-7000-8000-000000000002');
+  });
 });

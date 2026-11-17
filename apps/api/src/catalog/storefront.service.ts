@@ -8,16 +8,28 @@ import {
   type StorefrontProductOption,
   type StorefrontSellerProfile,
   type StorefrontShopQuery,
-  type StorefrontShopSort,
   type StorefrontVariant,
   type StorefrontProductOffer,
   type StorefrontMediaAsset,
   type SearchDocument,
   type LocalizedText,
 } from '@shopnetic/contracts';
+import { Prisma } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { SearchService } from '../search/search.service.js';
+
+interface ShopProductDbRow {
+  product_id: string;
+  product_slug: string;
+  product_title_i18n: LocalizedText;
+  product_created_at: Date;
+  brand_name: string | null;
+  price_minor: bigint;
+  list_price_minor: bigint | null;
+  currency: string;
+  in_stock: boolean;
+}
 
 @Injectable()
 export class StorefrontService {
@@ -297,9 +309,8 @@ export class StorefrontService {
    * one entry per product at *this* shop's price. Only approved sellers have a
    * public shop — draft, in-review, suspended, offboarding and closed → 404.
    *
-   * Groups in memory: fine for today's catalog; a shop with tens of thousands
-   * of offers needs this as SQL (or the search index, which the storefront
-   * already prefers for this list).
+   * Query runs directly in PostgreSQL with `DISTINCT ON (product_id)` (best offer:
+   * in-stock first, then cheapest), outer sort, and pagination.
    */
   async getSellerBySlug(
     slug: string,
@@ -314,57 +325,78 @@ export class StorefrontService {
     }
     const seller = shop.seller;
 
-    const offers = await this.prisma.offer.findMany({
-      where: { sellerId: seller.id, status: 'active', deletedAt: null },
-      include: { stocks: true },
-    });
-    const variants = await this.prisma.variant.findMany({
-      where: { id: { in: offers.map((o) => o.variantId) }, deletedAt: null, status: 'active' },
-      include: { product: { include: { brand: true } } },
-    });
-    const productByVariant = new Map(
-      variants
-        .filter((v) => v.product && !v.product.deletedAt && v.product.status === 'active')
-        .map((v) => [v.id, v.product]),
-    );
+    const orderByClause =
+      query.sort === 'price_asc'
+        ? Prisma.sql`ORDER BY price_minor ASC, product_slug ASC`
+        : query.sort === 'price_desc'
+          ? Prisma.sql`ORDER BY price_minor DESC, product_slug ASC`
+          : Prisma.sql`ORDER BY product_created_at DESC, product_slug ASC`;
 
-    const grouped = groupShopOffers(
-      offers.flatMap((o) => {
-        const product = productByVariant.get(o.variantId);
-        if (!product) return [];
-        const available = o.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
-        return [
-          {
-            product,
-            priceMinor: Number(o.salePriceMinor ?? o.priceMinor),
-            listPriceMinor: o.salePriceMinor != null ? Number(o.priceMinor) : null,
-            currency: o.currency,
-            inStock: available > 0 || o.stocks.some((s) => s.backorder),
-          },
-        ];
-      }),
-      query.sort,
-    );
+    const limit = SHOP_PAGE_SIZE;
+    const offset = (query.page - 1) * SHOP_PAGE_SIZE;
 
-    const totalPages = Math.ceil(grouped.length / SHOP_PAGE_SIZE);
-    const pageItems = grouped.slice((query.page - 1) * SHOP_PAGE_SIZE, query.page * SHOP_PAGE_SIZE);
+    const [countResult, rows] = await Promise.all([
+      this.prisma.$queryRaw<[{ count: number }]>`
+        SELECT COUNT(DISTINCT v.product_id)::int AS count
+        FROM "inventory"."offer" o
+        JOIN "catalog"."variant" v ON v.id = o.variant_id AND v.status = 'active' AND v.deleted_at IS NULL
+        JOIN "catalog"."product" p ON p.id = v.product_id AND p.status = 'active' AND p.deleted_at IS NULL
+        WHERE o.seller_id = ${seller.id}::uuid
+          AND o.status = 'active'
+          AND o.deleted_at IS NULL
+      `,
+      this.prisma.$queryRaw<ShopProductDbRow[]>`
+        WITH product_best_offers AS (
+          SELECT DISTINCT ON (v.product_id)
+            v.product_id,
+            p.slug AS product_slug,
+            p.title_i18n AS product_title_i18n,
+            p.created_at AS product_created_at,
+            b.name AS brand_name,
+            COALESCE(o.sale_price_minor, o.price_minor)::bigint AS price_minor,
+            (CASE WHEN o.sale_price_minor IS NOT NULL THEN o.price_minor ELSE NULL END)::bigint AS list_price_minor,
+            o.currency,
+            (COALESCE(SUM(GREATEST(0, s.on_hand - s.reserved)), 0) > 0 OR BOOL_OR(COALESCE(s.backorder, false))) AS in_stock
+          FROM "inventory"."offer" o
+          JOIN "catalog"."variant" v ON v.id = o.variant_id AND v.status = 'active' AND v.deleted_at IS NULL
+          JOIN "catalog"."product" p ON p.id = v.product_id AND p.status = 'active' AND p.deleted_at IS NULL
+          LEFT JOIN "catalog"."brand" b ON b.id = p.brand_id AND b.deleted_at IS NULL
+          LEFT JOIN "inventory"."stock" s ON s.offer_id = o.id
+          WHERE o.seller_id = ${seller.id}::uuid
+            AND o.status = 'active'
+            AND o.deleted_at IS NULL
+          GROUP BY v.product_id, p.slug, p.title_i18n, p.created_at, b.name, o.id
+          ORDER BY v.product_id, in_stock DESC, COALESCE(o.sale_price_minor, o.price_minor) ASC, o.id ASC
+        )
+        SELECT *
+        FROM product_best_offers
+        ${orderByClause}
+        LIMIT ${limit} OFFSET ${offset}
+      `,
+    ]);
+
+    const totalCount = countResult[0]?.count ?? 0;
+    const totalPages = Math.ceil(totalCount / SHOP_PAGE_SIZE);
 
     // Cover image per product: approved images only, untagged (shared) first.
-    const images = await this.prisma.mediaAsset.findMany({
-      where: {
-        ownerType: 'product',
-        ownerId: { in: pageItems.map((g) => g.product.id) },
-        kind: 'image',
-        status: 'active',
-      },
-      include: { tags: { select: { optionValueId: true } } },
-      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
-    });
+    const productIds = rows.map((r) => r.product_id);
     const coverByProduct = new Map<string, string>();
-    for (const untaggedPass of [true, false]) {
-      for (const m of images) {
-        if (coverByProduct.has(m.ownerId) || (untaggedPass && m.tags.length > 0)) continue;
-        coverByProduct.set(m.ownerId, this.resolveMediaUrl(m.fileKey));
+    if (productIds.length > 0) {
+      const images = await this.prisma.mediaAsset.findMany({
+        where: {
+          ownerType: 'product',
+          ownerId: { in: productIds },
+          kind: 'image',
+          status: 'active',
+        },
+        include: { tags: { select: { optionValueId: true } } },
+        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+      });
+      for (const untaggedPass of [true, false]) {
+        for (const m of images) {
+          if (coverByProduct.has(m.ownerId) || (untaggedPass && m.tags.length > 0)) continue;
+          coverByProduct.set(m.ownerId, this.resolveMediaUrl(m.fileKey));
+        }
       }
     }
 
@@ -378,19 +410,19 @@ export class StorefrontService {
       isVerified: seller.kycStatus === 'verified',
       country: seller.country,
       createdAt: shop.createdAt.toISOString(),
-      productCount: grouped.length,
+      productCount: totalCount,
       page: query.page,
       totalPages,
-      products: pageItems.map((g) => ({
-        productId: g.product.id,
-        slug: g.product.slug,
-        titleI18n: (g.product.titleI18n as LocalizedText) || { en: '' },
-        brandName: g.product.brand?.name ?? null,
-        primaryImageUrl: coverByProduct.get(g.product.id) ?? null,
-        priceMinor: g.priceMinor,
-        listPriceMinor: g.listPriceMinor,
-        currency: g.currency,
-        inStock: g.inStock,
+      products: rows.map((r) => ({
+        productId: r.product_id,
+        slug: r.product_slug,
+        titleI18n: (r.product_title_i18n as LocalizedText) || { en: '' },
+        brandName: r.brand_name ?? null,
+        primaryImageUrl: coverByProduct.get(r.product_id) ?? null,
+        priceMinor: Number(r.price_minor),
+        listPriceMinor: r.list_price_minor != null ? Number(r.list_price_minor) : null,
+        currency: r.currency,
+        inStock: r.in_stock,
       })),
     };
   }
@@ -489,46 +521,4 @@ export function parseDescription(raw: unknown): StorefrontProductDetail['descrip
     if (parsed.success) out[locale] = parsed.data;
   }
   return Object.keys(out).length > 0 ? out : null;
-}
-
-export interface ShopOfferRow<P extends { id: string; createdAt: Date; slug: string }> {
-  product: P;
-  priceMinor: number;
-  listPriceMinor: number | null;
-  currency: string;
-  inStock: boolean;
-}
-
-/**
- * One row per product for a shop: its in-stock offer if any (cheapest), else
- * its cheapest offer; `inStock` if any of the shop's offers on it has stock.
- * Sorted newest-product-first or by that price; slug breaks ties (stable pages).
- */
-export function groupShopOffers<P extends { id: string; createdAt: Date; slug: string }>(
-  rows: ShopOfferRow<P>[],
-  sort: StorefrontShopSort,
-): ShopOfferRow<P>[] {
-  const best = new Map<string, ShopOfferRow<P>>();
-  for (const r of rows) {
-    const cur = best.get(r.product.id);
-    if (
-      !cur ||
-      (r.inStock && !cur.inStock) ||
-      (r.inStock === cur.inStock && r.priceMinor < cur.priceMinor)
-    ) {
-      best.set(r.product.id, r);
-    }
-  }
-  const out = [...best.values()];
-  const bySlug = (a: ShopOfferRow<P>, b: ShopOfferRow<P>) =>
-    a.product.slug.localeCompare(b.product.slug);
-  if (sort === 'newest') {
-    out.sort(
-      (a, b) => b.product.createdAt.getTime() - a.product.createdAt.getTime() || bySlug(a, b),
-    );
-  } else {
-    const dir = sort === 'price_asc' ? 1 : -1;
-    out.sort((a, b) => dir * (a.priceMinor - b.priceMinor) || bySlug(a, b));
-  }
-  return out;
 }

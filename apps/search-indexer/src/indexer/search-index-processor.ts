@@ -39,11 +39,70 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
         await handleReindexAll();
         break;
       }
+      case 'reindex_seller': {
+        await handleReindexSeller(data);
+        break;
+      }
       default: {
         log.warn({ action: (data as { action: string }).action }, 'unknown search index action');
       }
     }
   };
+
+  async function handleReindexSeller(data: SearchIndexJob): Promise<void> {
+    if (!data.sellerId) {
+      log.warn('reindex_seller called without sellerId');
+      return;
+    }
+
+    log.info({ sellerId: data.sellerId }, 'reindexing variants for seller');
+
+    // Find all distinct variantIds of that seller's offers (any status, so a suspended seller's slugs get removed)
+    const offers = await prisma.offer.findMany({
+      where: { sellerId: data.sellerId },
+      select: { variantId: true },
+      distinct: ['variantId'],
+    });
+
+    const variantIds = offers.map((o) => o.variantId);
+    if (variantIds.length === 0) {
+      log.info({ sellerId: data.sellerId }, 'seller has no offers; nothing to reindex');
+      return;
+    }
+
+    log.info(
+      { sellerId: data.sellerId, count: variantIds.length },
+      'found variants to reindex for seller',
+    );
+
+    const batchSize = 50;
+    for (let i = 0; i < variantIds.length; i += batchSize) {
+      const batchIds = variantIds.slice(i, i + batchSize);
+      const docs: SearchDocument[] = [];
+
+      for (const variantId of batchIds) {
+        const doc = await buildSearchDocumentForVariant(prisma, variantId);
+        if (doc) {
+          docs.push(doc);
+        } else {
+          try {
+            await index.deleteDocument(variantId);
+          } catch {
+            // Ignore if document not present
+          }
+        }
+      }
+
+      if (docs.length > 0) {
+        await index.addDocuments(docs, { primaryKey: 'id' });
+      }
+    }
+
+    log.info(
+      { sellerId: data.sellerId, count: variantIds.length },
+      'finished reindexing seller variants',
+    );
+  }
 
   async function handleUpsert(data: SearchIndexJob): Promise<void> {
     if (data.variantId) {

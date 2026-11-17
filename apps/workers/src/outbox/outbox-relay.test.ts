@@ -5,6 +5,7 @@ import {
   type OutboxTransactionClient,
   type OutboxRelayLogger,
   type DomainEventQueue,
+  type SearchIndexQueue,
   type RawOutboxRow,
 } from './outbox-relay.js';
 
@@ -308,5 +309,81 @@ describe('OutboxRelay', () => {
     expect(mockDb.$transaction).toHaveBeenCalledTimes(8);
 
     await relay.stop();
+  });
+
+  it('forwards seller.status_changed and seller.created events to searchIndexQueue as reindex_seller jobs', async () => {
+    const mockSearchQueue: SearchIndexQueue = {
+      addBulk: vi.fn().mockResolvedValue([]),
+    };
+
+    const sellerRows: RawOutboxRow[] = [
+      {
+        id: '11111111-0000-0000-0000-000000000001',
+        aggregate_type: 'seller',
+        aggregate_id: 'seller-uuid-1',
+        event_type: 'seller.status_changed',
+        payload: { sellerId: 'seller-uuid-1', oldStatus: 'draft', newStatus: 'in_review' },
+        headers: null,
+        created_at: new Date('2026-11-17T12:00:00.000Z'),
+      },
+      {
+        id: '11111111-0000-0000-0000-000000000002',
+        aggregate_type: 'seller',
+        aggregate_id: 'seller-uuid-2',
+        event_type: 'seller.created',
+        payload: { sellerId: 'seller-uuid-2' },
+        headers: null,
+        created_at: new Date('2026-11-17T12:01:00.000Z'),
+      },
+    ];
+
+    vi.mocked(mockTx.$queryRawUnsafe).mockImplementation(async (query: string) => {
+      if (query.includes('"seller"."outbox"')) {
+        return sellerRows;
+      }
+      return [];
+    });
+
+    const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, {
+      batchSize: 50,
+      searchIndexQueue: mockSearchQueue,
+    });
+
+    const result = await relay.pollOnce();
+
+    expect(result.totalDispatched).toBe(2);
+    expect(mockSearchQueue.addBulk).toHaveBeenCalledTimes(1);
+    expect(mockSearchQueue.addBulk).toHaveBeenCalledWith([
+      {
+        name: 'seller.status_changed',
+        data: {
+          action: 'reindex_seller',
+          sellerId: 'seller-uuid-1',
+          sourceEvent: 'seller.status_changed',
+          timestamp: '2026-11-17T12:00:00.000Z',
+        },
+        opts: {
+          jobId: 'search_seller_11111111-0000-0000-0000-000000000001',
+          removeOnComplete: true,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+        },
+      },
+      {
+        name: 'seller.created',
+        data: {
+          action: 'reindex_seller',
+          sellerId: 'seller-uuid-2',
+          sourceEvent: 'seller.created',
+          timestamp: '2026-11-17T12:01:00.000Z',
+        },
+        opts: {
+          jobId: 'search_seller_11111111-0000-0000-0000-000000000002',
+          removeOnComplete: true,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+        },
+      },
+    ]);
   });
 });
