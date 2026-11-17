@@ -6,10 +6,10 @@ import { NextIntlClientProvider } from 'next-intl';
 import messages from '../../../../messages/en/catalog.json';
 import { ProductCard } from './product-card';
 
-function render(product: SearchDocument): string {
+function render(product: SearchDocument, shopSlug?: string): string {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
-      <ProductCard product={product} locale="en" />
+      <ProductCard product={product} locale="en" {...(shopSlug ? { shopSlug } : {})} />
     </NextIntlClientProvider>,
   );
 }
@@ -38,6 +38,24 @@ describe('ProductCard', () => {
     buyBoxPriceMinor: 2500,
     buyBoxCurrency: 'USD',
     buyBoxWinningSellerName: 'Apex Sellers',
+    sellerSlugs: ['apex-sellers', 'beta-shop'],
+    inStockSellerSlugs: ['apex-sellers'],
+    sellerOffers: [
+      {
+        sellerSlug: 'apex-sellers',
+        priceMinor: 2500,
+        listPriceMinor: null,
+        currency: 'USD',
+        inStock: true,
+      },
+      {
+        sellerSlug: 'beta-shop',
+        priceMinor: 2900,
+        listPriceMinor: 3100,
+        currency: 'USD',
+        inStock: false,
+      },
+    ],
     ratingAvg: 0,
     ratingCount: 0,
     inStock: true,
@@ -94,5 +112,15 @@ describe('ProductCard', () => {
     const html = render(oosProduct);
 
     expect(html).toContain('Out of stock');
+  });
+
+  it('on a shop page shows that shop’s own price, list price and stock — not the buy box', () => {
+    const html = render(dummyProduct, 'beta-shop');
+    expect(html).toContain('$29.00');
+    expect(html).toContain('$31.00');
+    expect(html).not.toContain('$25.00');
+    expect(html).toContain('Out of stock');
+    expect(html).not.toContain('Sold by');
+    expect(html).not.toContain('offers from');
   });
 });

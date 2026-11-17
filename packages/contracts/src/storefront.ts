@@ -120,21 +120,38 @@ export const storefrontProductDetailSchema = z.object({
 
 export type StorefrontProductDetail = z.infer<typeof storefrontProductDetailSchema>;
 
-export const storefrontSellerOfferSchema = z.object({
-  id: z.string().uuid(),
-  variantId: z.string().uuid(),
+/** One product a shop sells — grouped from its offers on that product's variants. */
+export const storefrontShopProductSchema = z.object({
   productId: z.string().uuid(),
-  productSlug: z.string(),
-  productTitleI18n: localizedTextSchema,
+  slug: z.string(),
+  titleI18n: localizedTextSchema,
+  brandName: z.string().nullable().default(null),
   primaryImageUrl: z.string().nullable().default(null),
+  /** This shop's price: lowest in-stock offer (sale price if on sale), else lowest offer. */
   priceMinor: z.number().int().nonnegative(),
-  salePriceMinor: z.number().int().nonnegative().nullable().default(null),
-  currency: z.string().default('USD'),
-  inStock: z.boolean().default(true),
+  listPriceMinor: z.number().int().nonnegative().nullable().default(null),
+  currency: z.string(),
+  inStock: z.boolean(),
 });
 
-export type StorefrontSellerOffer = z.infer<typeof storefrontSellerOfferSchema>;
+export type StorefrontShopProduct = z.infer<typeof storefrontShopProductSchema>;
 
+export const SHOP_PAGE_SIZE = 24;
+export const storefrontShopSortSchema = z.enum(['newest', 'price_asc', 'price_desc']);
+export type StorefrontShopSort = z.infer<typeof storefrontShopSortSchema>;
+
+/** `GET /catalog/v1/sellers/:slug` query. */
+export const storefrontShopQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  sort: storefrontShopSortSchema.default('newest'),
+});
+
+export type StorefrontShopQuery = z.infer<typeof storefrontShopQuerySchema>;
+
+/**
+ * Public shop: profile + one page of its products. Only `approved` sellers
+ * have a public shop (others 404).
+ */
 export const storefrontSellerProfileSchema = z.object({
   id: z.string().uuid(),
   slug: z.string(),
@@ -144,7 +161,12 @@ export const storefrontSellerProfileSchema = z.object({
   bannerUrl: z.string().nullable().default(null),
   isVerified: z.boolean().default(false),
   country: z.string().default('US'),
-  offers: z.array(storefrontSellerOfferSchema).default([]),
+  /** ISO timestamp the shop opened ("Selling since"). */
+  createdAt: z.string(),
+  productCount: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  totalPages: z.number().int().nonnegative(),
+  products: z.array(storefrontShopProductSchema).default([]),
 });
 
 export type StorefrontSellerProfile = z.infer<typeof storefrontSellerProfileSchema>;

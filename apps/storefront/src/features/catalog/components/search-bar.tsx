@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useId, useState, type FormEvent } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Search } from 'lucide-react';
 import { SearchInput } from '@shopnetic/ui';
@@ -94,8 +94,11 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
 /** Pre-fills from the current URL on the search page, so the query stays visible after submit. */
 function SearchFormFromUrl(props: SearchBarProps) {
   const sp = useSearchParams();
-  const q = sp.get('q') ?? '';
-  const scope = sp.get('categoryPath') ?? '';
+  // Only the site search page's `q` belongs here — a shop page's `?q=` is an
+  // in-store search and must not look like a site-wide one.
+  const onSearchPage = usePathname() === `/${props.locale}/search`;
+  const q = onSearchPage ? (sp.get('q') ?? '') : '';
+  const scope = onSearchPage ? (sp.get('categoryPath') ?? '') : '';
   // Re-mount on URL change so a new search (or Back) re-syncs the fields.
   return <SearchForm key={`${q}|${scope}`} {...props} initialQuery={q} initialScope={scope} />;
 }

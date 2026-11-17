@@ -27,6 +27,8 @@ interface FacetPanelProps {
   brands: SearchBrandFacet[];
   departments: DepartmentNav;
   currencySymbol: string;
+  /** Off in a shop: the index filters on the buy-box price, not the shop's own. */
+  showPrice?: boolean;
   /** Unique per render (desktop aside vs mobile drawer) so input ids don't collide. */
   idPrefix: string;
 }
@@ -45,6 +47,7 @@ export async function FacetPanel({
   brands,
   departments,
   currencySymbol,
+  showPrice = true,
   idPrefix,
 }: FacetPanelProps) {
   const t = await getTranslations('catalog.filter');
@@ -132,41 +135,43 @@ export async function FacetPanel({
         </FacetSection>
       )}
 
-      <FacetSection title={t('priceRange')}>
-        <Form action={basePath} className="flex flex-col gap-2">
-          {/* Carry the rest of the state; the price inputs replace min/max. */}
-          {params.q && <input type="hidden" name="q" value={params.q} />}
-          {params.categoryPath && (
-            <input type="hidden" name="categoryPath" value={params.categoryPath} />
-          )}
-          {params.brands.map((b) => (
-            <input key={b} type="hidden" name="brand" value={b} />
-          ))}
-          {params.inStockOnly && <input type="hidden" name="inStockOnly" value="true" />}
-          {params.sortBy !== 'relevance' && (
-            <input type="hidden" name="sortBy" value={params.sortBy} />
-          )}
-          <div className="flex items-end gap-2">
-            <PriceInput
-              id={`${idPrefix}-min`}
-              name="minPrice"
-              label={t('minPrice')}
-              symbol={currencySymbol}
-              defaultValue={params.minPrice}
-            />
-            <PriceInput
-              id={`${idPrefix}-max`}
-              name="maxPrice"
-              label={t('maxPrice')}
-              symbol={currencySymbol}
-              defaultValue={params.maxPrice}
-            />
-            <Button type="submit" variant="outline" size="sm" className="h-9 shrink-0">
-              {t('apply')}
-            </Button>
-          </div>
-        </Form>
-      </FacetSection>
+      {showPrice && (
+        <FacetSection title={t('priceRange')}>
+          <Form action={basePath} className="flex flex-col gap-2">
+            {/* Carry the rest of the state; the price inputs replace min/max. */}
+            {params.q && <input type="hidden" name="q" value={params.q} />}
+            {params.categoryPath && (
+              <input type="hidden" name="categoryPath" value={params.categoryPath} />
+            )}
+            {params.brands.map((b) => (
+              <input key={b} type="hidden" name="brand" value={b} />
+            ))}
+            {params.inStockOnly && <input type="hidden" name="inStockOnly" value="true" />}
+            {params.sortBy !== 'relevance' && (
+              <input type="hidden" name="sortBy" value={params.sortBy} />
+            )}
+            <div className="flex items-end gap-2">
+              <PriceInput
+                id={`${idPrefix}-min`}
+                name="minPrice"
+                label={t('minPrice')}
+                symbol={currencySymbol}
+                defaultValue={params.minPrice}
+              />
+              <PriceInput
+                id={`${idPrefix}-max`}
+                name="maxPrice"
+                label={t('maxPrice')}
+                symbol={currencySymbol}
+                defaultValue={params.maxPrice}
+              />
+              <Button type="submit" variant="outline" size="sm" className="h-9 shrink-0">
+                {t('apply')}
+              </Button>
+            </div>
+          </Form>
+        </FacetSection>
+      )}
     </div>
   );
 }

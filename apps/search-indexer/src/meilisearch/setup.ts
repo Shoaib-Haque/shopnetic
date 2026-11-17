@@ -55,6 +55,9 @@ export async function setupMeilisearchIndex(
       'buyBoxPriceMinor',
       'ratingAvg',
       'sellerCount',
+      // Shop page: products a shop sells / has in stock.
+      'sellerSlugs',
+      'inStockSellerSlugs',
     ],
     sortableAttributes: [
       'priceRangeMinor.min',

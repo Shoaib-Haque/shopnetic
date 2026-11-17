@@ -229,7 +229,13 @@ export function buildSearchFilter(
   opts: { omitBrands?: boolean } = {},
 ): string {
   const clauses: string[] = ['isActive = true'];
-  if (request.inStockOnly) clauses.push('inStock = true');
+  if (request.sellerSlug) {
+    // Shop page: this shop's products, and "in stock" means *its* stock.
+    const shop = quoteFilterValue(request.sellerSlug);
+    clauses.push(request.inStockOnly ? `inStockSellerSlugs = ${shop}` : `sellerSlugs = ${shop}`);
+  } else if (request.inStockOnly) {
+    clauses.push('inStock = true');
+  }
   if (request.categoryId) clauses.push(`categoryId = ${quoteFilterValue(request.categoryId)}`);
   if (request.categoryPath) {
     clauses.push(`categoryPath = ${quoteFilterValue(request.categoryPath)}`);

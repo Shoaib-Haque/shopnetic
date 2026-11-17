@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { PrismaClient } from '@shopnetic/db';
-import { buildSearchDocumentForVariant } from './document-builder.js';
+import {
+  bestOfferPerSeller,
+  buildSearchDocumentForVariant,
+  descriptionText,
+} from './document-builder.js';
 
 describe('document-builder', () => {
   it('returns null if variant is not found', async () => {
@@ -58,10 +62,33 @@ describe('document-builder', () => {
       offer: {
         findMany: vi.fn().mockResolvedValue([
           {
+            sellerId: 'seller-a',
             priceMinor: 1500,
             salePriceMinor: 1200,
+            currency: 'USD',
             stocks: [{ onHand: 10, reserved: 2, backorder: false }],
           },
+          {
+            sellerId: 'seller-b',
+            priceMinor: 1400,
+            salePriceMinor: null,
+            currency: 'USD',
+            stocks: [{ onHand: 0, reserved: 0, backorder: false }],
+          },
+          {
+            // Not approved → no public shop → not in the seller fields.
+            sellerId: 'seller-suspended',
+            priceMinor: 900,
+            salePriceMinor: null,
+            currency: 'USD',
+            stocks: [{ onHand: 5, reserved: 0, backorder: false }],
+          },
+        ]),
+      },
+      seller: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'seller-a', shop: { slug: 'apex', deletedAt: null } },
+          { id: 'seller-b', shop: { slug: 'beta', deletedAt: null } },
         ]),
       },
       buybox: {
@@ -77,9 +104,11 @@ describe('document-builder', () => {
         }),
       },
       mediaAsset: {
-        findFirst: vi.fn().mockResolvedValue({
-          fileKey: 'products/case.png',
-        }),
+        // Colour-tagged image first by position; the untagged one is the cover.
+        findMany: vi.fn().mockResolvedValue([
+          { fileKey: 'products/case-black.png', tags: [{ optionValueId: 'v-black' }] },
+          { fileKey: 'products/case.png', tags: [] },
+        ]),
       },
       $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'electronics' }, { slug: 'cases' }]),
     } as object as PrismaClient;
@@ -101,5 +130,52 @@ describe('document-builder', () => {
     expect(doc?.buyBoxPriceMinor).toBe(1200);
     expect(doc?.buyBoxWinningSellerName).toBe('TechStore');
     expect(doc?.primaryImageUrl).toBe('http://localhost:4000/uploads/products/case.png');
+    expect(doc?.sellerSlugs).toEqual(['apex', 'beta']);
+    expect(doc?.inStockSellerSlugs).toEqual(['apex']);
+    expect(doc?.sellerOffers).toEqual([
+      {
+        sellerSlug: 'apex',
+        priceMinor: 1200,
+        listPriceMinor: 1500,
+        currency: 'USD',
+        inStock: true,
+      },
+      {
+        sellerSlug: 'beta',
+        priceMinor: 1400,
+        listPriceMinor: null,
+        currency: 'USD',
+        inStock: false,
+      },
+    ]);
+  });
+});
+
+describe('bestOfferPerSeller', () => {
+  const o = (sellerSlug: string, priceMinor: number, inStock: boolean) => ({
+    sellerSlug,
+    priceMinor,
+    listPriceMinor: null,
+    currency: 'USD',
+    inStock,
+  });
+  it('keeps one offer per seller: in stock beats cheaper out-of-stock, then cheapest', () => {
+    expect(bestOfferPerSeller([o('a', 500, false), o('a', 900, true), o('a', 800, true)])).toEqual([
+      o('a', 800, true),
+    ]);
+  });
+});
+
+describe('descriptionText', () => {
+  it('reads TipTap docs and legacy HTML strings, and never throws on junk', () => {
+    expect(
+      descriptionText({
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Soft cotton' }] }],
+      }),
+    ).toBe('Soft cotton');
+    expect(descriptionText('<p>Rugged</p>')).toBe('Rugged');
+    expect(descriptionText({ type: 'nope' })).toBe('');
+    expect(descriptionText(undefined)).toBe('');
   });
 });

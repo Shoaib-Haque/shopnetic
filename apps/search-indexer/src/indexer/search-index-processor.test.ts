@@ -48,11 +48,14 @@ describe('search-index-processor', () => {
       offer: {
         findMany: vi.fn().mockResolvedValue([]),
       } as object as PrismaClient['offer'],
+      seller: {
+        findMany: vi.fn().mockResolvedValue([]),
+      } as object as PrismaClient['seller'],
       buybox: {
         findUnique: vi.fn().mockResolvedValue(null),
       } as object as PrismaClient['buybox'],
       mediaAsset: {
-        findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
       } as object as PrismaClient['mediaAsset'],
       $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'electronics' }]),
     };

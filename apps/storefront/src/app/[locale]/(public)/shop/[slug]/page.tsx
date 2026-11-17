@@ -1,173 +1,124 @@
 import type { Metadata } from 'next';
-import { Container } from '@/components/layout/container';
-import { setRequestLocale, getTranslations } from 'next-intl/server';
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import Link from 'next/link';
-import { Store, ShieldCheck, MapPin, PackageOpen } from 'lucide-react';
-import { fetchSellerBySlug } from '@/features/catalog/api';
-import { formatMoney } from '@shopnetic/contracts';
-import { ResponsiveImage, DUMMY_MEDIA_PLACEHOLDER, StatusBadge } from '@shopnetic/ui';
-
-export const revalidate = 300;
+import { setRequestLocale, getTranslations } from 'next-intl/server';
+import type { StorefrontSellerProfile } from '@shopnetic/contracts';
+import { Container } from '@/components/layout/container';
+import { fetchCategories, fetchSellerBySlug } from '@/features/catalog/api';
+import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
+import { ListingResults, sortsFor } from '@/features/catalog/listing/listing-results';
+import { ListingSkeleton } from '@/features/catalog/listing/listing-skeleton';
+import {
+  hasActiveFilters,
+  listingHref,
+  parseListingParams,
+  type ListingParams,
+  type RawSearchParams,
+} from '@/features/catalog/listing/params';
+import { ShopFallbackGrid } from '@/features/shop/components/shop-fallback-grid';
+import { ShopHeader } from '@/features/shop/components/shop-header';
+import { storeLd } from '@/features/shop/shop-ld';
+import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
 
 interface Props {
   params: Promise<{ locale: string; slug: string }>;
+  searchParams: Promise<RawSearchParams>;
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { locale, slug } = await params;
-  const seller = await fetchSellerBySlug(slug);
+const META_DESCRIPTION_MAX = 155;
+const SHOP_SCOPE = (sellerSlug: string) => ({ kind: 'shop' as const, sellerSlug });
 
-  if (!seller) {
-    return {
-      title: 'Store Not Found — Shopnetic',
-    };
+/** Listing state for a shop: price filters/sorts are not offered there (see `sortsFor`). */
+function shopListing(raw: RawSearchParams, sellerSlug: string): ListingParams {
+  const listing = parseListingParams(raw);
+  const allowed = sortsFor(SHOP_SCOPE(sellerSlug)).some(([value]) => value === listing.sortBy);
+  const { minPrice: _min, maxPrice: _max, ...rest } = listing;
+  return { ...rest, sortBy: allowed ? listing.sortBy : 'relevance' };
+}
+
+/** The DB-backed page used for the header and as the grid when search is down. */
+function loadShop(slug: string, listing: ListingParams): Promise<StorefrontSellerProfile | null> {
+  return fetchSellerBySlug(slug, { page: listing.page, sort: 'newest' });
+}
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const { locale, slug } = await params;
+  const listing = shopListing(await searchParams, slug);
+  // A failure throws (error boundary, 500) — never a "not found" for a live shop.
+  const shop = await loadShop(slug, listing);
+  if (!shop) {
+    const tc = await getTranslations({ locale, namespace: 'common' });
+    return { title: tc('notFoundTitle'), robots: { index: false } };
   }
 
+  const t = await getTranslations({ locale, namespace: 'catalog.seller' });
+  const path = `/${locale}/shop/${slug}`;
+  const text = shop.description?.replace(/\s+/g, ' ').trim() ?? '';
+  const description = text
+    ? text.length > META_DESCRIPTION_MAX
+      ? `${text.slice(0, META_DESCRIPTION_MAX - 1)}…`
+      : text
+    : t('metaDescriptionFallback', { name: shop.storeName });
+  // Same rules as category pages (plan/10 section 1, 8): the clean store URL is
+  // indexable; in-store search and filters are noindex,follow; page N self-canonical.
+  const indexable = !hasActiveFilters(listing) && !listing.q && listing.page === 1;
+
   return {
-    title: `${seller.storeName} — Merchant Store on Shopnetic`,
-    description: seller.description || `Browse products from ${seller.storeName} on Shopnetic.`,
-    alternates: {
-      canonical: `/${locale}/shop/${slug}`,
+    title: t('metaTitle', { name: shop.storeName }),
+    description,
+    robots: { index: indexable, follow: true },
+    alternates: { canonical: listing.page > 1 ? `${path}?page=${listing.page}` : path },
+    openGraph: {
+      title: t('metaTitle', { name: shop.storeName }),
+      description,
+      type: 'website',
+      ...(shop.logoUrl ? { images: [{ url: shop.logoUrl }] } : {}),
     },
   };
 }
 
-export default async function SellerStorefrontPage({ params }: Props) {
+export default async function ShopPage({ params, searchParams }: Props) {
   const { locale, slug } = await params;
   setRequestLocale(locale);
-  const t = await getTranslations('catalog.seller');
+  const tc = await getTranslations('common');
+  const listing = shopListing(await searchParams, slug);
 
-  const seller = await fetchSellerBySlug(slug);
-  if (!seller) {
-    notFound();
-  }
+  const [shop, categories] = await Promise.all([loadShop(slug, listing), fetchCategories()]);
+  if (!shop) notFound();
 
-  const offers = seller.offers;
+  const basePath = `/${locale}/shop/${slug}`;
+  const crumbs = [
+    { label: tc('home'), href: `/${locale}` },
+    { label: shop.storeName, href: basePath },
+  ];
 
   return (
-    <main>
-      <Container className="flex flex-col gap-8 py-6 bg-background">
-        {/* Seller Header Banner / Card */}
-        <div className="relative overflow-hidden rounded-2xl border bg-card p-6 sm:p-8 shadow-sm">
-          {seller.bannerUrl && (
-            <div className="absolute inset-0 h-32 w-full overflow-hidden opacity-30">
-              <img
-                src={seller.bannerUrl}
-                alt="Store banner"
-                className="h-full w-full object-cover"
+    <main className="bg-background">
+      <JsonLd data={storeLd(shop, basePath)} />
+      <JsonLd data={breadcrumbListLd(crumbs)} />
+      <Container className="flex flex-col gap-5 py-5">
+        <Breadcrumbs items={crumbs} />
+        <ShopHeader shop={shop} locale={locale} basePath={basePath} q={listing.q} />
+        {/* Keyed by URL: every filter/sort/page/query change shows the skeleton (E4). */}
+        <Suspense
+          key={listingHref(basePath, listing, { page: listing.page })}
+          fallback={<ListingSkeleton />}
+        >
+          <ListingResults
+            locale={locale}
+            basePath={basePath}
+            params={listing}
+            scope={SHOP_SCOPE(slug)}
+            categories={categories}
+            fallback={
+              <ShopFallbackGrid
+                shop={shop}
+                locale={locale}
+                hrefFor={(page) => (page > 1 ? `${basePath}?page=${page}` : basePath)}
               />
-            </div>
-          )}
-
-          <div className="relative flex flex-col sm:flex-row items-start sm:items-center gap-5">
-            {/* Logo / Avatar */}
-            <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-background bg-muted flex items-center justify-center shadow">
-              {seller.logoUrl ? (
-                <img
-                  src={seller.logoUrl}
-                  alt={seller.storeName}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <Store className="h-10 w-10 text-muted-foreground/60" />
-              )}
-            </div>
-
-            <div className="space-y-1.5 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-                  {seller.storeName}
-                </h1>
-                {seller.isVerified && (
-                  <StatusBadge tone="success" className="gap-1 text-xs">
-                    <ShieldCheck className="h-3.5 w-3.5 inline" />
-                    <span>{t('verified')}</span>
-                  </StatusBadge>
-                )}
-              </div>
-
-              {seller.description && (
-                <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
-                  {seller.description}
-                </p>
-              )}
-
-              <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1">
-                <div className="flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5" />
-                  <span>Country: {seller.country}</span>
-                </div>
-                <span>·</span>
-                <span>{t('listingsCount', { count: offers.length })}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Seller Listings Grid */}
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold tracking-tight text-foreground">{t('listings')}</h2>
-
-          {offers.length > 0 ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-              {offers.map((offer) => {
-                const title =
-                  offer.productTitleI18n[locale] ||
-                  Object.values(offer.productTitleI18n)[0] ||
-                  offer.productSlug;
-                const priceDisplay = formatMoney(
-                  offer.salePriceMinor ?? offer.priceMinor,
-                  offer.currency,
-                );
-
-                return (
-                  <Link
-                    key={offer.id}
-                    href={`/${locale}/p/${offer.productSlug}`}
-                    className="group flex flex-col rounded-xl border bg-card p-3 shadow-sm transition-all hover:shadow-md hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-muted/40 mb-3 flex items-center justify-center">
-                      {offer.primaryImageUrl ? (
-                        <ResponsiveImage
-                          src={offer.primaryImageUrl}
-                          alt={title}
-                          className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-105"
-                        />
-                      ) : (
-                        <img
-                          src={DUMMY_MEDIA_PLACEHOLDER}
-                          alt={title}
-                          className="h-full w-full object-contain opacity-60 p-4"
-                        />
-                      )}
-                    </div>
-
-                    <div className="flex flex-1 flex-col justify-between">
-                      <h3 className="text-sm font-medium line-clamp-2 group-hover:text-primary transition-colors">
-                        {title}
-                      </h3>
-
-                      <div className="mt-3 pt-2 border-t border-border/50 flex items-baseline justify-between gap-2">
-                        <span className="text-base font-bold text-foreground">{priceDisplay}</span>
-                        {offer.salePriceMinor != null && (
-                          <span className="text-xs text-muted-foreground line-through">
-                            {formatMoney(offer.priceMinor, offer.currency)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-dashed py-16 text-center space-y-3 bg-muted/10">
-              <PackageOpen className="mx-auto h-12 w-12 text-muted-foreground/50" />
-              <h3 className="text-base font-semibold text-foreground">{t('noListings')}</h3>
-            </div>
-          )}
-        </section>
+            }
+          />
+        </Suspense>
       </Container>
     </main>
   );

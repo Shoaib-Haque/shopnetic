@@ -255,12 +255,20 @@ Layout (desktop): gallery (left) · brand link, title, variant picker and "About
 
 ---
 
-#### Group 8: Public Seller Storefront & Merchant Directory
+#### Group 8: Public Seller Storefront (Shop Page)
+
+`/en/shop/:slug`: store header (banner, logo or initial, name, verified badge, product count, country, "Selling since"), in-store search, then the standard listing (departments, availability, brands, chips, sort, pages) scoped to this shop. Demo shops: `shopnetic-retail` (3 products), `apex-sellers` (1 product, on sale).
 
 | # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|
-| **8.1** | Seller Profile & Header | Shop page (`/en/shop/:slug`) | Navigate to `/en/shop/apex-sellers`. | Displays seller trade name, verified merchant badge, store avatar/banner, and member since date. | `tmp/storefront/05-seller-shop.png` |
-| **8.2** | Active Merchant Listings Grid | Shop inventory grid | Inspect product listings below profile. | Renders grid of all active products and variants offered by this seller with direct links to respective PDPs. | `tmp/storefront/05-seller-shop.png` |
+| **8.1** | Store Header | `/en/shop/shopnetic-retail` | Open. | Banner (gradient when none), logo or initial, name (h1), verified badge only for KYC-verified sellers, "3 products · Based in United States · Selling since October 2026", description. | `tmp/storefront/redesign/p4-01-shop-retail-own-prices.jpg` |
+| **8.2** | This Shop's Prices | Both demo shops | Compare the tee on each shop. | One card per product. Cards show **this shop's** offer, not the buy box: Shopnetic Retail $19.99; Apex Sellers $16.99 with "$17.99" struck through; stock badge is this shop's stock; no "Sold by"/"N offers" line. | `p4-01`, `tmp/storefront/redesign/p4-02-shop-apex-sale-price.jpg` |
+| **8.3** | In-Store Search | Store search box | Type "galaxy", Enter. | `?q=galaxy` on the shop URL, "1 result", query kept in the box, `noindex, follow`; the site header search stays empty (it only mirrors `q` on `/search`). | `tmp/storefront/redesign/p4-03-in-store-search-and-sorts.jpg` |
+| **8.4** | Sorts Offered | Sort menu | Open. | Only Featured and Newest Arrivals: the index sorts by buy-box price, which would order cards by another shop's price. A hand-edited `?sortBy=price_desc` falls back to Featured. | `p4-03` |
+| **8.5** | Filters | Sidebar | Pick Electronics, tick In stock only. | Department drill-down (Phones, Audio), chips "Electronics", "In stock only", "Clear all filters"; "in stock" means this shop's stock (`inStockSellerSlugs`). No price filter in a shop (same reason as 8.4). | `tmp/storefront/redesign/p4-04-department-and-in-stock-filters.jpg` |
+| **8.6** | Unknown or Unapproved Shop | `/en/shop/nope`, `fx-seller-review`, `fx-seller-suspended`, `fx-seller-offboarding` | Request. | HTTP 404 (API and page) — only `approved` sellers have a public shop. | `curl -w %{http_code}` |
+| **8.7** | SEO | `/en/shop/apex-sellers` | Inspect head. | Title "Apex Sellers \| Shopnetic", description = shop description (≤ 155), canonical = clean shop URL, `index, follow`; in-store search/filters `noindex, follow`, page N self-canonical. JSON-LD `Store` (name, url, description, logo/image when set, `addressCountry`) + `BreadcrumbList` (Home › shop). | `curl` of the HTML |
+| **8.8** | Phone Width | 390px | Open. | Header stacks, search box full width, Filters + Sort toolbar, 2-column grid; no horizontal scroll (378 ≤ 388px). | `tmp/storefront/redesign/p4-06-mobile-390.jpg` |
 
 ---
 
@@ -285,6 +293,7 @@ Layout (desktop): gallery (left) · brand link, title, variant picker and "About
 | **10.2** | Listing Skeleton on Every Change | `DEV_RESPONSE_DELAY_MS` on `/catalog/v1/search`; change a filter, sort or page. | Title/breadcrumbs stay; results area is a `<Suspense key={url}>` → sidebar + toolbar + grid skeleton replaces the old rows immediately (no frozen stale results, `CODING-RULES.md` section E4). | `apps/storefront/src/features/catalog/listing/listing-skeleton.tsx` |
 | **10.2b** | Search Engine Down | Meilisearch unreachable / rejects the query (`503 SEARCH_UNAVAILABLE`), or `x-debug-fault: 500` on `/catalog/v1/search`. | Listing shows "We couldn't load these products" + "Try again" — never the zero-results message (section E5). | `tmp/storefront/redesign/p2-01-listing-error-state.jpg` |
 | **10.2c** | Product API Down / Malformed | API 5xx, network failure or a response that fails `storefrontProductDetailSchema` on `/catalog/v1/products/:slug`. | A response that fails validation is first re-read once with `cache: 'no-store'` (the data cache can hold a pre-contract-change response for up to 60 s after a deploy). Still failing → error boundary: full page loads (browsers and bots) get **500**; client-side navigations show the error UI in place (RSC payload status is irrelevant to crawlers). **Never** `notFound()`: an outage must not tell crawlers the product is gone. Only a real API 404 renders the 404 page. | `apps/storefront/src/features/catalog/api.test.ts`; injected-failure check: Chrome/Googlebot/facebookexternalhit UAs all 500 |
+| **10.2d** | Search Down on a Shop Page | Search request fails (injected: storefront `searchProducts` returns `null` for a shop). | The store header still renders; the grid becomes the shop endpoint's products (database, newest first) under "Search and filters for this store are temporarily unavailable — showing all of its products." — not an error card, not "no products". Shop API down or malformed → error boundary (500), never a 404 (`api.test.ts`). | `tmp/storefront/redesign/p4-05-search-down-db-fallback.jpg` |
 | **10.3** | Synthetic 500 Server Fault | Inject `x-debug-fault: 500` on catalog API routes. | Next.js public error boundary (`error.tsx`) catches error gracefully and displays user-friendly "Something went wrong" message with a working "Try again" retry button. | `tmp/storefront/01-home.png` |
 | **10.4** | Complete Offline Mode | DevTools network set to Offline. | UI preserves rendered shell and displays localized offline connection guidance. | `tmp/storefront/01-home.png` |
 
@@ -292,6 +301,7 @@ Layout (desktop): gallery (left) · brand link, title, variant picker and "About
 
 ## Changelog
 
+- 2026-11-17 — Storefront redesign phase 4 (shop page): rewrote Group 8 (store header, this shop's prices on cards, in-store search, shop-safe sorts/filters, approved-only shops, Store JSON-LD, phone layout); 10.2d added (search down → database-backed grid).
 - 2026-11-17 — Storefront redesign phase 3 (PDP): rewrote Group 7 (server-resolved default/`?v=` variant, picker that keeps other choices and jumps to the closest combination, seller axis order, variant gallery with magnifier/viewer/video, buy box with sale price and other sellers, safe rich-text description, related rail, phone layout, 404); 9.3 now describes the variant-accurate `Product`/`Offer` JSON-LD; 10.2c added (product API failure is an error, not a 404).
 - 2026-11-17 — Storefront redesign phase 2 (search + category listings): rewrote Group 6 (one card per product, link-based facets, OR brand filter, price filter, chips, sort, numbered pagination, category tree, 308 path redirect, real 404s, zero-results, mobile drawer); 9.4 widened to filtered/deep pages and 9.5 added (category BreadcrumbList/ItemList, escaped JSON-LD); Group 10 now records the removal of route-level `loading.tsx`, the keyed listing skeleton and the search-unavailable error state.
 - 2026-11-17 — Storefront redesign phase 1 (shell + home): rewrote Group 5 for the new dark header with department-scoped search, teal department strip, hero band, department cards, carousel rails, product tile, seller band and footer, plus brand-colour parity and the centered auth card; Group 10 now covers the route skeleton and rails-failure vs empty-catalog.

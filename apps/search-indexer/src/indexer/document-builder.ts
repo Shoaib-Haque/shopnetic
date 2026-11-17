@@ -1,5 +1,10 @@
 import type { PrismaClient } from '@shopnetic/db';
-import type { SearchDocument } from '@shopnetic/contracts';
+import {
+  docToPlainText,
+  productDescriptionValueSchema,
+  type SearchDocument,
+  type SearchSellerOffer,
+} from '@shopnetic/contracts';
 
 interface BuildDocumentOptions {
   storagePublicBaseUrl?: string;
@@ -69,6 +74,33 @@ export async function buildSearchDocumentForVariant(
     }
   }
 
+  // Per-seller view for the shop page: only approved sellers with a live shop
+  // have a public storefront (same rule as `GET /catalog/v1/sellers/:slug`).
+  const sellers = await prisma.seller.findMany({
+    where: { id: { in: [...new Set(offers.map((o) => o.sellerId))] }, status: 'approved' },
+    include: { shop: true },
+  });
+  const shopSlugBySeller = new Map(
+    sellers.flatMap((s) => (s.shop && !s.shop.deletedAt ? [[s.id, s.shop.slug] as const] : [])),
+  );
+  const sellerOffers = bestOfferPerSeller(
+    offers.flatMap((o) => {
+      const sellerSlug = shopSlugBySeller.get(o.sellerId);
+      if (!sellerSlug) return [];
+      const available = o.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
+      const onSale = o.salePriceMinor != null;
+      return [
+        {
+          sellerSlug,
+          priceMinor: Number(o.salePriceMinor ?? o.priceMinor),
+          listPriceMinor: onSale ? Number(o.priceMinor) : null,
+          currency: o.currency,
+          inStock: available > 0 || o.stocks.some((s) => s.backorder),
+        },
+      ];
+    }),
+  );
+
   // Fetch Buybox record
   const buybox = await prisma.buybox.findUnique({
     where: { variantId },
@@ -86,16 +118,19 @@ export async function buildSearchDocumentForVariant(
   }
 
   // Primary image lookup
-  const media = await prisma.mediaAsset.findFirst({
+  // Only approved (`active`) media is buyer-visible; untagged (shared) images
+  // make a better listing cover than a colour-specific one.
+  const images = await prisma.mediaAsset.findMany({
     where: {
       ownerType: 'product',
       ownerId: product.id,
       kind: 'image',
+      status: 'active',
     },
-    orderBy: {
-      position: 'asc',
-    },
+    include: { tags: { select: { optionValueId: true } } },
+    orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
   });
+  const media = images.find((m) => m.tags.length === 0) ?? images[0];
 
   let primaryImageUrl: string | null = null;
   if (media?.fileKey) {
@@ -141,13 +176,11 @@ export async function buildSearchDocumentForVariant(
   const titleI18n = (product.titleI18n as Record<string, string>) || { en: '' };
   const title = titleI18n.en ?? Object.values(titleI18n)[0] ?? '';
 
-  // Description snippet
-  const descriptionI18n = (product.descriptionI18n as Record<string, string>) || {};
-  const rawDescription = descriptionI18n.en ?? Object.values(descriptionI18n)[0] ?? '';
-  const description = rawDescription
-    .replace(/<[^>]*>?/gm, '')
-    .trim()
-    .slice(0, 500);
+  // Description snippet — stored as a TipTap doc per locale (legacy rows may be strings).
+  const descriptionI18n = (product.descriptionI18n ?? {}) as Record<string, unknown>;
+  const description = descriptionText(
+    descriptionI18n['en'] ?? Object.values(descriptionI18n)[0],
+  ).slice(0, 500);
 
   // Category name
   const categoryNameI18n = (product.category.nameI18n as Record<string, string>) || { en: '' };
@@ -180,6 +213,9 @@ export async function buildSearchDocumentForVariant(
     buyBoxPriceMinor: buybox?.winningPriceMinor != null ? Number(buybox.winningPriceMinor) : null,
     buyBoxCurrency: buybox?.winningCurrency ?? product.currency ?? 'USD',
     buyBoxWinningSellerName: buybox?.winningSellerName ?? null,
+    sellerSlugs: sellerOffers.map((o) => o.sellerSlug),
+    inStockSellerSlugs: sellerOffers.filter((o) => o.inStock).map((o) => o.sellerSlug),
+    sellerOffers,
     ratingAvg: 0,
     ratingCount: 0,
     inStock,
@@ -187,4 +223,30 @@ export async function buildSearchDocumentForVariant(
     createdAt: variant.createdAt.getTime(),
     updatedAt: variant.updatedAt.getTime(),
   };
+}
+
+/**
+ * One entry per seller (a seller can list a variant more than once, e.g. new +
+ * refurbished): its in-stock offer if any, cheapest first.
+ */
+export function bestOfferPerSeller(offers: SearchSellerOffer[]): SearchSellerOffer[] {
+  const best = new Map<string, SearchSellerOffer>();
+  for (const o of offers) {
+    const cur = best.get(o.sellerSlug);
+    if (
+      !cur ||
+      (o.inStock && !cur.inStock) ||
+      (o.inStock === cur.inStock && o.priceMinor < cur.priceMinor)
+    ) {
+      best.set(o.sellerSlug, o);
+    }
+  }
+  return [...best.values()].sort((a, b) => a.sellerSlug.localeCompare(b.sellerSlug));
+}
+
+/** Plain text of a description value; anything unparseable indexes as empty, never throws. */
+export function descriptionText(value: unknown): string {
+  if (typeof value === 'string') return value.replace(/<[^>]*>?/gm, '').trim();
+  const parsed = productDescriptionValueSchema.safeParse(value);
+  return parsed.success ? docToPlainText(parsed.data).replace(/\s+/g, ' ').trim() : '';
 }

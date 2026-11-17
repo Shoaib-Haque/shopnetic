@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { AlertTriangle, PackageOpen, X } from 'lucide-react';
@@ -24,7 +25,9 @@ export const MARKETPLACE_CURRENCY = 'USD';
 export type ListingScope =
   | { kind: 'search' }
   /** Root→leaf chain of the category being browsed. */
-  | { kind: 'category'; chain: CategoryItem[] };
+  | { kind: 'category'; chain: CategoryItem[] }
+  /** One shop's products; cards show that shop's price (plan/04 Group 8). */
+  | { kind: 'shop'; sellerSlug: string };
 
 interface ListingResultsProps {
   locale: string;
@@ -32,6 +35,8 @@ interface ListingResultsProps {
   params: ListingParams;
   scope: ListingScope;
   categories: CategoryItem[];
+  /** Rendered instead of the error card when search fails (shop page: DB-backed grid). */
+  fallback?: ReactNode;
 }
 
 const SORTS = [
@@ -41,6 +46,17 @@ const SORTS = [
   ['newest', 'newest'],
   ['best_selling', 'bestSelling'],
 ] as const;
+
+/**
+ * Sorts a scope can honour. Inside a shop the index can only sort by the
+ * buy-box price, not that shop's, so price sorts (and "best selling" =
+ * seller count) are hidden there rather than ordering by someone else's price.
+ */
+export function sortsFor(scope: ListingScope) {
+  return scope.kind === 'shop'
+    ? SORTS.filter(([value]) => value === 'relevance' || value === 'newest')
+    : SORTS;
+}
 
 /**
  * Fetch + render one listing state: facets, toolbar, chips, grid, pagination.
@@ -53,6 +69,7 @@ export async function ListingResults({
   params,
   scope,
   categories,
+  fallback,
 }: ListingResultsProps) {
   const t = await getTranslations('catalog');
   const factor = getCurrencyFactor(MARKETPLACE_CURRENCY);
@@ -61,6 +78,7 @@ export async function ListingResults({
   const result = await searchProducts({
     q: params.q,
     categoryPath: leaf?.slug ?? params.categoryPath,
+    sellerSlug: scope.kind === 'shop' ? scope.sellerSlug : undefined,
     brandSlugs: params.brands.length > 0 ? params.brands : undefined,
     minPrice: params.minPrice !== undefined ? Math.round(params.minPrice * factor) : undefined,
     maxPrice: params.maxPrice !== undefined ? Math.round(params.maxPrice * factor) : undefined,
@@ -72,6 +90,7 @@ export async function ListingResults({
 
   const selfHref = listingHref(basePath, params, { page: params.page });
 
+  if (!result && fallback) return <>{fallback}</>;
   if (!result) {
     // Failure is not "no results" (section E5) — say so, offer a retry.
     return (
@@ -120,7 +139,7 @@ export async function ListingResults({
 
   // Active-filter chips — each removes exactly one filter.
   const chips: { label: string; href: string }[] = [];
-  if (scope.kind === 'search' && params.categoryPath) {
+  if (scope.kind !== 'category' && params.categoryPath) {
     chips.push({
       label: categoryName(params.categoryPath),
       href: listingHref(basePath, params, withoutFilter(params, 'categoryPath')),
@@ -162,6 +181,7 @@ export async function ListingResults({
       brands={result.facets.brands}
       departments={departments}
       currencySymbol={currencySymbol}
+      showPrice={scope.kind !== 'shop'}
       idPrefix={idPrefix}
     />
   );
@@ -213,7 +233,7 @@ export async function ListingResults({
             <SortSelect
               value={params.sortBy}
               label={t('sort.label')}
-              options={SORTS.map(([value, key]) => ({
+              options={sortsFor(scope).map(([value, key]) => ({
                 value,
                 label: t(`sort.${key}`),
                 href: listingHref(basePath, params, { sortBy: value }),
@@ -253,7 +273,12 @@ export async function ListingResults({
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
             {result.hits.map((product, i) => (
               <li key={product.id}>
-                <ProductCard product={product} locale={locale} priority={i < 4} />
+                <ProductCard
+                  product={product}
+                  locale={locale}
+                  priority={i < 4}
+                  {...(scope.kind === 'shop' ? { shopSlug: scope.sellerSlug } : {})}
+                />
               </li>
             ))}
           </ul>
@@ -275,7 +300,9 @@ export async function ListingResults({
             <p className="max-w-sm text-sm text-muted-foreground">
               {hasActiveFilters(params)
                 ? t('listing.zeroWithFilters')
-                : t('search.zeroResultsHint')}
+                : scope.kind === 'shop'
+                  ? t('seller.noListings')
+                  : t('search.zeroResultsHint')}
             </p>
             <Link
               href={hasActiveFilters(params) ? clearAllHref : `/${locale}/search`}

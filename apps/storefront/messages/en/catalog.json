@@ -92,11 +92,19 @@
       "moreInCategory": "More in {category}"
     },
     "seller": {
-      "verified": "Verified Merchant",
-      "listings": "Active Offerings",
-      "listingsCount": "{count, plural, one {# item listed} other {# items listed}}",
-      "noListings": "No active listings currently available from this seller.",
-      "vacation": "This seller is currently away on vacation."
+      "metaTitle": "{name} | Shopnetic",
+      "metaDescriptionFallback": "Shop products from {name} on Shopnetic.",
+      "verified": "Verified seller",
+      "productCount": "{count, plural, =0 {No products yet} one {# product} other {# products}}",
+      "sellingSince": "Selling since {date}",
+      "basedIn": "Based in {country}",
+      "logoAlt": "{name} logo",
+      "searchLabel": "Search this store",
+      "searchPlaceholder": "Search {name}",
+      "searchSubmit": "Search",
+      "products": "Products",
+      "noListings": "This store has no products for sale right now.",
+      "fallbackNotice": "Search and filters for this store are temporarily unavailable — showing all of its products."
     },
     "home": {
       "heroTitle": "Everything you need, from sellers you can trust",

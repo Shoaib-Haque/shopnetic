@@ -67,6 +67,12 @@ through the escaping `JsonLd` helper. `priceValidUntil` / `shippingDetails` /
 `Review` are not emitted yet (no data). An API outage renders a 500, never a
 404 (section 10).
 
+**Shop status (2026-11-17):** `/shop/{slug}` emits `Store` (name, url,
+description, logo/image when set, `address.addressCountry`) + `BreadcrumbList`;
+`AggregateRating` waits for seller reviews. Title `{Shop} | Shopnetic`,
+description from the shop description (≤ 155). Clean shop URL indexable;
+in-store search and filters `noindex, follow`; unapproved shops 404.
+
 Rules: only mark up content visible on the page; keep prices/availability
 accurate (feeds Google Merchant-style rich results); validate in CI with a
 schema linter.

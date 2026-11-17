@@ -1,7 +1,11 @@
 import 'server-only';
 import { serverEnv } from '@/config/server-env';
 import { z } from 'zod';
-import { storefrontProductDetailSchema } from '@shopnetic/contracts';
+import {
+  storefrontProductDetailSchema,
+  storefrontSellerProfileSchema,
+  type StorefrontShopQuery,
+} from '@shopnetic/contracts';
 import type {
   SearchDocument,
   SearchQueryRequest,
@@ -12,6 +16,7 @@ import type {
 } from '@shopnetic/contracts';
 
 const productEnvelopeSchema = z.object({ data: storefrontProductDetailSchema });
+const sellerEnvelopeSchema = z.object({ data: storefrontSellerProfileSchema });
 
 export interface CategoryItem {
   id: string;
@@ -68,6 +73,7 @@ export async function searchProducts(
     if (params.q) qs.set('q', params.q);
     if (params.categoryId) qs.set('categoryId', params.categoryId);
     if (params.categoryPath) qs.set('categoryPath', params.categoryPath);
+    if (params.sellerSlug) qs.set('sellerSlug', params.sellerSlug);
     // Repeated keys — the API's query parser does not expand `key[]`.
     for (const id of params.brandIds ?? []) qs.append('brandIds', id);
     for (const slug of params.brandSlugs ?? []) qs.append('brandSlugs', slug);
@@ -96,45 +102,62 @@ export async function searchProducts(
  * dropped (plan/10, soft-404 rule; CODING-RULES section E5).
  */
 export async function fetchProductBySlug(slug: string): Promise<StorefrontProductDetail | null> {
-  const url = `${serverEnv.API_BASE_URL}/catalog/v1/products/${encodeURIComponent(slug)}`;
-  const cached = await readProduct(slug, url, {
-    next: { revalidate: 60, tags: [`product:${slug}`] },
-  });
-  if (cached !== INVALID_SHAPE) return cached;
-  // The data cache can still hold a response from before an API contract change
-  // (deploys, dev restarts). Re-read once from the API before calling it broken.
-  const fresh = await readProduct(slug, url, { cache: 'no-store' });
-  if (fresh !== INVALID_SHAPE) return fresh;
-  throw new Error(`product ${slug}: unexpected response shape`);
+  return readEntity(
+    `product ${slug}`,
+    `${serverEnv.API_BASE_URL}/catalog/v1/products/${encodeURIComponent(slug)}`,
+    productEnvelopeSchema,
+    { revalidate: 60, tags: [`product:${slug}`] },
+  );
+}
+
+/**
+ * Public shop profile + one page of its products (DB-backed; the shop page
+ * prefers search for the grid and uses these products when search is down).
+ * Same contract as `fetchProductBySlug`: `null` = real 404, failure throws.
+ */
+export async function fetchSellerBySlug(
+  slug: string,
+  query: StorefrontShopQuery = { page: 1, sort: 'newest' },
+): Promise<StorefrontSellerProfile | null> {
+  const qs = new URLSearchParams({ page: String(query.page), sort: query.sort });
+  return readEntity(
+    `shop ${slug}`,
+    `${serverEnv.API_BASE_URL}/catalog/v1/sellers/${encodeURIComponent(slug)}?${qs.toString()}`,
+    sellerEnvelopeSchema,
+    { revalidate: 300, tags: [`seller:${slug}`] },
+  );
 }
 
 const INVALID_SHAPE = Symbol('invalid-shape');
 
-async function readProduct(
-  slug: string,
+/**
+ * Read one entity, validated at the boundary. A response that fails the schema
+ * is re-read once uncached: the data cache can still hold a response from
+ * before an API contract change (deploys, dev restarts).
+ */
+async function readEntity<T>(
+  label: string,
   url: string,
-  init: RequestInit,
-): Promise<StorefrontProductDetail | null | typeof INVALID_SHAPE> {
-  const res = await fetch(url, init);
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`product ${slug}: API responded ${res.status}`);
-  const json: unknown = await res.json();
-  const parsed = productEnvelopeSchema.safeParse(json);
-  return parsed.success ? parsed.data.data : INVALID_SHAPE;
+  schema: z.ZodType<{ data: T }, z.ZodTypeDef, unknown>,
+  next: { revalidate: number; tags: string[] },
+): Promise<T | null> {
+  const cached = await readOnce(label, url, schema, { next });
+  if (cached !== INVALID_SHAPE) return cached;
+  const fresh = await readOnce(label, url, schema, { cache: 'no-store' });
+  if (fresh !== INVALID_SHAPE) return fresh;
+  throw new Error(`${label}: unexpected response shape`);
 }
 
-export async function fetchSellerBySlug(slug: string): Promise<StorefrontSellerProfile | null> {
-  try {
-    const res = await fetch(
-      `${serverEnv.API_BASE_URL}/catalog/v1/sellers/${encodeURIComponent(slug)}`,
-      {
-        next: { revalidate: 300, tags: [`seller:${slug}`] },
-      },
-    );
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data: StorefrontSellerProfile };
-    return json.data ?? null;
-  } catch {
-    return null;
-  }
+async function readOnce<T>(
+  label: string,
+  url: string,
+  schema: z.ZodType<{ data: T }, z.ZodTypeDef, unknown>,
+  init: RequestInit,
+): Promise<T | null | typeof INVALID_SHAPE> {
+  const res = await fetch(url, init);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`${label}: API responded ${res.status}`);
+  const json: unknown = await res.json();
+  const parsed = schema.safeParse(json);
+  return parsed.success ? parsed.data.data : INVALID_SHAPE;
 }

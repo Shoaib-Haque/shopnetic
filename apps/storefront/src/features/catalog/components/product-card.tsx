@@ -15,6 +15,32 @@ interface ProductCardProps {
   locale: string;
   /** LCP hint for the first visible row (plan/28 section 7). */
   priority?: boolean;
+  /** On a shop page: show that shop's own offer (price, stock), not the buy-box winner's. */
+  shopSlug?: string;
+  className?: string;
+}
+
+/** What a tile shows — built from a search hit or a shop-endpoint product. */
+export interface ProductTileData {
+  slug: string;
+  title: string;
+  brandName: string | null;
+  imageUrl: string | null;
+  priceMinor: number | null;
+  /** Struck-through regular price when on sale. */
+  listPriceMinor: number | null;
+  currency: string;
+  inStock: boolean;
+  ratingAvg: number;
+  ratingCount: number;
+  /** Already-localized line under the price ("3 offers from $25", "Sold by …"). */
+  sellerLine: string | null;
+}
+
+interface ProductTileProps {
+  data: ProductTileData;
+  locale: string;
+  priority?: boolean;
   className?: string;
 }
 
@@ -22,27 +48,22 @@ interface ProductCardProps {
  * Listing/rail product tile. Server-rendered (indexable title + price); the
  * whole tile is one link so there are no nested interactive targets.
  */
-export function ProductCard({ product, locale, priority = false, className }: ProductCardProps) {
+export function ProductTile({ data, locale, priority = false, className }: ProductTileProps) {
   const t = useTranslations('catalog.card');
-
-  const priceMinor =
-    product.buyBoxPriceMinor ??
-    (product.priceRangeMinor.min > 0 ? product.priceRangeMinor.min : null);
-  const hasRange = product.priceRangeMinor.max > product.priceRangeMinor.min;
 
   return (
     <Link
-      href={`/${locale}/p/${product.slug}`}
+      href={`/${locale}/p/${data.slug}`}
       className={cn(
         'group flex h-full flex-col rounded-md bg-background p-3 ring-1 ring-border/70 transition-shadow duration-200 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         className,
       )}
     >
       <div className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded bg-muted/40">
-        {product.primaryImageUrl ? (
+        {data.imageUrl ? (
           <ResponsiveImage
-            src={product.primaryImageUrl}
-            alt={product.title}
+            src={data.imageUrl}
+            alt={data.title}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
@@ -55,7 +76,7 @@ export function ProductCard({ product, locale, priority = false, className }: Pr
             className="h-full w-full object-contain p-6 opacity-60"
           />
         )}
-        {!product.inStock && (
+        {!data.inStock && (
           <span className="absolute left-2 top-2">
             <StatusBadge tone="danger">{t('outOfStock')}</StatusBadge>
           </span>
@@ -63,49 +84,90 @@ export function ProductCard({ product, locale, priority = false, className }: Pr
       </div>
 
       <div className="flex flex-1 flex-col gap-1">
-        {product.brandName && (
-          <p className="truncate text-xs text-muted-foreground">{product.brandName}</p>
+        {data.brandName && (
+          <p className="truncate text-xs text-muted-foreground">{data.brandName}</p>
         )}
         <h3 className="line-clamp-2 text-sm leading-snug text-foreground group-hover:text-primary group-hover:underline">
-          {product.title}
+          {data.title}
         </h3>
 
-        {product.ratingCount > 0 && (
+        {data.ratingCount > 0 && (
           <RatingStars
-            value={product.ratingAvg}
-            count={product.ratingCount}
-            label={t('rating', { rating: product.ratingAvg.toFixed(1) })}
+            value={data.ratingAvg}
+            count={data.ratingCount}
+            label={t('rating', { rating: data.ratingAvg.toFixed(1) })}
           />
         )}
 
         <div className="mt-auto pt-2">
-          {priceMinor != null ? (
+          {data.priceMinor != null ? (
             <PriceTag
-              amountMinor={priceMinor}
-              currency={product.buyBoxCurrency}
+              amountMinor={data.priceMinor}
+              currency={data.currency}
+              compareAtMinor={data.listPriceMinor}
               locale={locale}
               size="sm"
             />
           ) : (
             <span className="text-sm text-muted-foreground">{t('unavailable')}</span>
           )}
-
-          {product.sellerCount > 1 ? (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {hasRange
-                ? t('offersFrom', {
-                    count: product.sellerCount,
-                    price: formatMoney(product.priceRangeMinor.min, product.buyBoxCurrency, locale),
-                  })
-                : t('offers', { count: product.sellerCount })}
-            </p>
-          ) : product.buyBoxWinningSellerName ? (
-            <p className="mt-1 truncate text-xs text-muted-foreground">
-              {t('soldBy', { seller: product.buyBoxWinningSellerName })}
-            </p>
-          ) : null}
+          {data.sellerLine && (
+            <p className="mt-1 truncate text-xs text-muted-foreground">{data.sellerLine}</p>
+          )}
         </div>
       </div>
     </Link>
+  );
+}
+
+/** A search hit as a tile. With `shopSlug`, that shop's offer replaces the buy box. */
+export function ProductCard({
+  product,
+  locale,
+  priority = false,
+  shopSlug,
+  className,
+}: ProductCardProps) {
+  const t = useTranslations('catalog.card');
+
+  const shopOffer = shopSlug
+    ? product.sellerOffers.find((o) => o.sellerSlug === shopSlug)
+    : undefined;
+  const hasRange = product.priceRangeMinor.max > product.priceRangeMinor.min;
+  const sellerLine = shopOffer
+    ? null
+    : product.sellerCount > 1
+      ? hasRange
+        ? t('offersFrom', {
+            count: product.sellerCount,
+            price: formatMoney(product.priceRangeMinor.min, product.buyBoxCurrency, locale),
+          })
+        : t('offers', { count: product.sellerCount })
+      : product.buyBoxWinningSellerName
+        ? t('soldBy', { seller: product.buyBoxWinningSellerName })
+        : null;
+
+  return (
+    <ProductTile
+      locale={locale}
+      priority={priority}
+      {...(className ? { className } : {})}
+      data={{
+        slug: product.slug,
+        title: product.title,
+        brandName: product.brandName,
+        imageUrl: product.primaryImageUrl,
+        priceMinor:
+          shopOffer?.priceMinor ??
+          product.buyBoxPriceMinor ??
+          (product.priceRangeMinor.min > 0 ? product.priceRangeMinor.min : null),
+        listPriceMinor: shopOffer?.listPriceMinor ?? null,
+        currency: shopOffer?.currency ?? product.buyBoxCurrency,
+        inStock: shopOffer ? shopOffer.inStock : product.inStock,
+        ratingAvg: product.ratingAvg,
+        ratingCount: product.ratingCount,
+        sellerLine,
+      }}
+    />
   );
 }

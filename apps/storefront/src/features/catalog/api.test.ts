@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-const { fetchMerchandisingRails, fetchProductBySlug } = await import('./api');
+const { fetchMerchandisingRails, fetchProductBySlug, fetchSellerBySlug } = await import('./api');
 
 const okRails = { newArrivals: [], deals: [], trending: [] };
 
@@ -90,5 +90,38 @@ describe('fetchProductBySlug', () => {
     await expect(fetchProductBySlug('tee')).resolves.toMatchObject({ slug: 'tee' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]?.[1]).toEqual({ cache: 'no-store' });
+  });
+});
+
+describe('fetchSellerBySlug', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const shop = {
+    id: '00000000-0000-4000-8000-000000000001',
+    slug: 'apex',
+    storeName: 'Apex',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    productCount: 0,
+    page: 2,
+    totalPages: 0,
+  };
+
+  it('requests the page/sort and parses the profile', async () => {
+    const fetchMock = vi.fn(
+      async (_url: string) => new Response(JSON.stringify({ data: shop }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const out = await fetchSellerBySlug('apex', { page: 2, sort: 'price_asc' });
+    expect(out?.storeName).toBe('Apex');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/sellers/apex?page=2&sort=price_asc');
+  });
+
+  it('null for a real 404 (unknown or unapproved shop); throws on outage', async () => {
+    mockFetch(async () => new Response('{}', { status: 404 }));
+    await expect(fetchSellerBySlug('gone')).resolves.toBeNull();
+    mockFetch(async () => new Response('{}', { status: 500 }));
+    await expect(fetchSellerBySlug('apex')).rejects.toThrow('500');
   });
 });

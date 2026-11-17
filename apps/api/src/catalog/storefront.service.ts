@@ -1,11 +1,14 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  SHOP_PAGE_SIZE,
   mediaVariantsSchema,
   productDescriptionValueSchema,
   resolveMediaVariantsUrls,
   type StorefrontProductDetail,
   type StorefrontProductOption,
   type StorefrontSellerProfile,
+  type StorefrontShopQuery,
+  type StorefrontShopSort,
   type StorefrontVariant,
   type StorefrontProductOffer,
   type StorefrontMediaAsset,
@@ -289,94 +292,106 @@ export class StorefrontService {
     };
   }
 
-  async getSellerBySlug(slug: string): Promise<StorefrontSellerProfile> {
+  /**
+   * Public shop (plan/04 Group 8): profile + one page of the products it sells,
+   * one entry per product at *this* shop's price. Only approved sellers have a
+   * public shop — draft, in-review, suspended, offboarding and closed → 404.
+   *
+   * Groups in memory: fine for today's catalog; a shop with tens of thousands
+   * of offers needs this as SQL (or the search index, which the storefront
+   * already prefers for this list).
+   */
+  async getSellerBySlug(
+    slug: string,
+    query: StorefrontShopQuery,
+  ): Promise<StorefrontSellerProfile> {
     const shop = await this.prisma.shop.findUnique({
       where: { slug },
-      include: {
-        seller: true,
-      },
+      include: { seller: true },
     });
-
-    if (!shop || shop.deletedAt) {
+    if (!shop || shop.deletedAt || shop.seller.status !== 'approved') {
       throw new NotFoundException(`Shop not found: ${slug}`);
     }
-
     const seller = shop.seller;
 
-    // Fetch active offers for this seller
     const offers = await this.prisma.offer.findMany({
-      where: {
-        sellerId: seller.id,
-        status: 'active',
-        deletedAt: null,
-      },
-      include: {
-        stocks: true,
-      },
+      where: { sellerId: seller.id, status: 'active', deletedAt: null },
+      include: { stocks: true },
     });
-
-    const variantIds = offers.map((o) => o.variantId);
     const variants = await this.prisma.variant.findMany({
-      where: { id: { in: variantIds } },
-      include: {
-        product: true,
-      },
+      where: { id: { in: offers.map((o) => o.variantId) }, deletedAt: null, status: 'active' },
+      include: { product: { include: { brand: true } } },
     });
-    const variantMap = new Map(variants.map((v) => [v.id, v]));
+    const productByVariant = new Map(
+      variants
+        .filter((v) => v.product && !v.product.deletedAt && v.product.status === 'active')
+        .map((v) => [v.id, v.product]),
+    );
 
-    // Fetch media for products
-    const productIds = [...new Set(variants.map((v) => v.productId))];
-    const media = await this.prisma.mediaAsset.findMany({
+    const grouped = groupShopOffers(
+      offers.flatMap((o) => {
+        const product = productByVariant.get(o.variantId);
+        if (!product) return [];
+        const available = o.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
+        return [
+          {
+            product,
+            priceMinor: Number(o.salePriceMinor ?? o.priceMinor),
+            listPriceMinor: o.salePriceMinor != null ? Number(o.priceMinor) : null,
+            currency: o.currency,
+            inStock: available > 0 || o.stocks.some((s) => s.backorder),
+          },
+        ];
+      }),
+      query.sort,
+    );
+
+    const totalPages = Math.ceil(grouped.length / SHOP_PAGE_SIZE);
+    const pageItems = grouped.slice((query.page - 1) * SHOP_PAGE_SIZE, query.page * SHOP_PAGE_SIZE);
+
+    // Cover image per product: approved images only, untagged (shared) first.
+    const images = await this.prisma.mediaAsset.findMany({
       where: {
         ownerType: 'product',
-        ownerId: { in: productIds },
+        ownerId: { in: pageItems.map((g) => g.product.id) },
         kind: 'image',
+        status: 'active',
       },
-      orderBy: { position: 'asc' },
+      include: { tags: { select: { optionValueId: true } } },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
     });
-    const mediaMap = new Map<string, string>();
-    for (const m of media) {
-      if (!mediaMap.has(m.ownerId)) {
-        mediaMap.set(m.ownerId, this.resolveMediaUrl(m.fileKey));
+    const coverByProduct = new Map<string, string>();
+    for (const untaggedPass of [true, false]) {
+      for (const m of images) {
+        if (coverByProduct.has(m.ownerId) || (untaggedPass && m.tags.length > 0)) continue;
+        coverByProduct.set(m.ownerId, this.resolveMediaUrl(m.fileKey));
       }
     }
-
-    const sellerOffers = offers
-      .map((o) => {
-        const v = variantMap.get(o.variantId);
-        if (!v || v.deletedAt || v.status !== 'active') return null;
-        const p = v.product;
-        if (!p || p.deletedAt || p.status !== 'active') return null;
-
-        const onHand = o.stocks.reduce((acc, s) => acc + Math.max(0, s.onHand - s.reserved), 0);
-        const allowsBackorder = o.stocks.some((s) => s.backorder);
-        const inStock = onHand > 0 || allowsBackorder;
-
-        return {
-          id: o.id,
-          variantId: o.variantId,
-          productId: p.id,
-          productSlug: p.slug,
-          productTitleI18n: (p.titleI18n as LocalizedText) || { en: '' },
-          primaryImageUrl: mediaMap.get(p.id) ?? null,
-          priceMinor: Number(o.priceMinor),
-          salePriceMinor: o.salePriceMinor != null ? Number(o.salePriceMinor) : null,
-          currency: o.currency,
-          inStock,
-        };
-      })
-      .filter((o): o is NonNullable<typeof o> => o !== null);
 
     return {
       id: seller.id,
       slug: shop.slug,
-      storeName: shop.displayName || seller.legalName,
-      description: shop.description,
+      storeName: shop.displayName,
+      description: shop.description ?? null,
       logoUrl: shop.logoUrl ? this.resolveMediaUrl(shop.logoUrl) : null,
       bannerUrl: shop.bannerUrl ? this.resolveMediaUrl(shop.bannerUrl) : null,
       isVerified: seller.kycStatus === 'verified',
       country: seller.country,
-      offers: sellerOffers,
+      createdAt: shop.createdAt.toISOString(),
+      productCount: grouped.length,
+      page: query.page,
+      totalPages,
+      products: pageItems.map((g) => ({
+        productId: g.product.id,
+        slug: g.product.slug,
+        titleI18n: (g.product.titleI18n as LocalizedText) || { en: '' },
+        brandName: g.product.brand?.name ?? null,
+        primaryImageUrl: coverByProduct.get(g.product.id) ?? null,
+        priceMinor: g.priceMinor,
+        listPriceMinor: g.listPriceMinor,
+        currency: g.currency,
+        inStock: g.inStock,
+      })),
     };
   }
 }
@@ -474,4 +489,46 @@ export function parseDescription(raw: unknown): StorefrontProductDetail['descrip
     if (parsed.success) out[locale] = parsed.data;
   }
   return Object.keys(out).length > 0 ? out : null;
+}
+
+export interface ShopOfferRow<P extends { id: string; createdAt: Date; slug: string }> {
+  product: P;
+  priceMinor: number;
+  listPriceMinor: number | null;
+  currency: string;
+  inStock: boolean;
+}
+
+/**
+ * One row per product for a shop: its in-stock offer if any (cheapest), else
+ * its cheapest offer; `inStock` if any of the shop's offers on it has stock.
+ * Sorted newest-product-first or by that price; slug breaks ties (stable pages).
+ */
+export function groupShopOffers<P extends { id: string; createdAt: Date; slug: string }>(
+  rows: ShopOfferRow<P>[],
+  sort: StorefrontShopSort,
+): ShopOfferRow<P>[] {
+  const best = new Map<string, ShopOfferRow<P>>();
+  for (const r of rows) {
+    const cur = best.get(r.product.id);
+    if (
+      !cur ||
+      (r.inStock && !cur.inStock) ||
+      (r.inStock === cur.inStock && r.priceMinor < cur.priceMinor)
+    ) {
+      best.set(r.product.id, r);
+    }
+  }
+  const out = [...best.values()];
+  const bySlug = (a: ShopOfferRow<P>, b: ShopOfferRow<P>) =>
+    a.product.slug.localeCompare(b.product.slug);
+  if (sort === 'newest') {
+    out.sort(
+      (a, b) => b.product.createdAt.getTime() - a.product.createdAt.getTime() || bySlug(a, b),
+    );
+  } else {
+    const dir = sort === 'price_asc' ? 1 : -1;
+    out.sort((a, b) => dir * (a.priceMinor - b.priceMinor) || bySlug(a, b));
+  }
+  return out;
 }

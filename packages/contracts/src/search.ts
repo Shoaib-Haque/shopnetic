@@ -10,6 +10,18 @@ export const searchSortBySchema = z.enum([
 ]);
 export type SearchSortBy = z.infer<typeof searchSortBySchema>;
 
+export const searchSellerOfferSchema = z.object({
+  sellerSlug: z.string(),
+  /** What the shopper pays (sale price when on sale). */
+  priceMinor: z.number().int().nonnegative(),
+  /** Regular price when `priceMinor` is a sale price, else null. */
+  listPriceMinor: z.number().int().nonnegative().nullable().default(null),
+  currency: z.string(),
+  inStock: z.boolean(),
+});
+
+export type SearchSellerOffer = z.infer<typeof searchSellerOfferSchema>;
+
 /**
  * Denormalized variant-level Search Document stored in Meilisearch.
  * See plan/11-search-and-catalog.md section 3.
@@ -40,6 +52,15 @@ export const searchDocumentSchema = z.object({
   buyBoxPriceMinor: z.number().int().nonnegative().nullable().default(null),
   buyBoxCurrency: z.string().default('USD'),
   buyBoxWinningSellerName: z.string().nullable().default(null),
+  /** Shop slugs of approved sellers with an active offer (filter for the shop page). */
+  sellerSlugs: z.array(z.string()).default([]),
+  /** Subset of `sellerSlugs` that have stock (the shop page's "in stock" filter). */
+  inStockSellerSlugs: z.array(z.string()).default([]),
+  /**
+   * Each seller's own offer, so a shop page shows *that* shop's price rather
+   * than the buy-box winner's. Sorting/price filters still use the buy-box price.
+   */
+  sellerOffers: z.array(searchSellerOfferSchema).default([]),
   ratingAvg: z.number().min(0).max(5).default(0), // Reserved for plan/35
   ratingCount: z.number().int().nonnegative().default(0),
   inStock: z.boolean().default(false),
@@ -69,6 +90,12 @@ export const searchQueryRequestSchema = z.object({
   /** Filter by brand slug — what the brand facet returns (`facets.brands[].slug`). */
   brandSlugs: queryList(z.string().trim().min(1).max(120)).optional(),
   attributes: z.record(z.array(z.string())).optional(),
+  /** Only products this shop sells (shop page). With `inStockOnly`, this shop's stock. */
+  sellerSlug: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9-]{0,119}$/)
+    .optional(),
   minPrice: z.coerce.number().int().nonnegative().optional(),
   maxPrice: z.coerce.number().int().nonnegative().optional(),
   inStockOnly: z

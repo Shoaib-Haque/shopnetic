@@ -85,6 +85,28 @@ size/color filters and price ranges work):
   at its *own* Meilisearch (`MEILISEARCH_HOST`) — the default is
   `localhost:7700`, so a second checkout running an indexer without the env
   var silently overwrites the main index settings.
+- **Shop page fields (built 2026-11-17).** Each document carries
+  `sellerSlugs` / `inStockSellerSlugs` (filterable; approved sellers with a
+  live shop only) and `sellerOffers` (each seller's best offer on the variant:
+  in-stock first, then cheapest; price, list price, currency, stock). The
+  search API's `sellerSlug` param filters to one shop and makes `inStockOnly`
+  mean that shop's stock; cards read that shop's price from `sellerOffers`.
+  **Limit:** sorting and price filters still use `buyBoxPriceMinor`, so the
+  shop page hides price sorts and the price filter rather than order cards by
+  another seller's price. Exact per-seller sorting needs one document per
+  (variant, seller) — not worth it yet. Seller status / shop slug changes do
+  not trigger a reindex yet (the documents refresh on the next offer/variant
+  event or a full reindex).
+- The shop endpoint (`GET /catalog/v1/sellers/:slug?page&sort`) is the
+  database-backed fallback: approved sellers only, one row per product at the
+  shop's own price, pages of 24, sorts newest / price (it *can* sort by the
+  shop's price). It groups offers in memory — fine at today's size; large
+  shops need it in SQL.
+- The cover image (`primaryImageUrl`) is the first **active** image,
+  untagged before colour-tagged (pending/rejected images were indexed before
+  2026-11-17), and the description text is read from the TipTap doc (the
+  indexer used to call `.replace` on it and would throw for any product with a
+  description).
 - Separate indexes later: `sellers`, `categories`, `suggestions` (query
   autocomplete), `synonyms`.
 - Per-locale index when i18n lands.
@@ -186,6 +208,7 @@ merchandised pins.
 
 ## Changelog
 
+- 2026-11-17 — Shop page support: `sellerSlugs` / `inStockSellerSlugs` / `sellerOffers` in the document, `sellerSlug` search filter, the price-sort limitation; shop endpoint as the database fallback; cover image limited to active media; description text read from TipTap docs. **Needs a full reindex** (`pnpm --filter @shopnetic/search-indexer reindex`).
 - 2026-11-17 — Search API hardening for the storefront listing redesign: `distinct` per product with exhaustive pagination, brand filter/facet by slug with display names and disjunctive counts, price `facetStats`, escaped filter values, `503 SEARCH_UNAVAILABLE` on engine failure, `productId` filterable and `priceRangeMinor.max` sortable in the indexer settings; documented the per-checkout `MEILISEARCH_HOST` pitfall.
 - 2026-10-09 — Synchronized Section 7 Buy-Box algorithm with promotional window comparison (`saleStartsAt..saleEndsAt`) and backorder qualification (`totalAvailable > 0 || backorder`). Relocated Category Hierarchy UI Tests Specification to `plan/26-catalog-options-variants-brands.md` Section 15 to unify catalog testing matrices.
 - 2026-08-31 — Initial draft.

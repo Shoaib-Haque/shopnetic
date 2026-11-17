@@ -237,6 +237,14 @@ describe('SearchService', () => {
 });
 
 describe('buildSearchFilter', () => {
+  it('scopes to a shop, and "in stock" to that shop’s stock', () => {
+    const base = { sortBy: 'relevance' as const, page: 1, limit: 24, sellerSlug: 'apex-sellers' };
+    expect(buildSearchFilter(base)).toContain('sellerSlugs = "apex-sellers"');
+    const inStock = buildSearchFilter({ ...base, inStockOnly: true });
+    expect(inStock).toContain('inStockSellerSlugs = "apex-sellers"');
+    expect(inStock).not.toContain('inStock = true');
+  });
+
   it('filters by brand slug', () => {
     expect(
       buildSearchFilter({ sortBy: 'relevance', page: 1, limit: 24, brandSlugs: ['nike', 'bose'] }),

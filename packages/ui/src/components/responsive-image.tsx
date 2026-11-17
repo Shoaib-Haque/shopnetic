@@ -1,3 +1,7 @@
+'use client';
+
+// Client component: load/error state, blurhash decode via <canvas>. Server
+// components (product cards, rails) render it as a client leaf.
 import * as React from 'react';
 import { decode, isBlurhashValid } from 'blurhash';
 import { getResponsiveImageSources, type MediaVariants } from '@shopnetic/contracts';
