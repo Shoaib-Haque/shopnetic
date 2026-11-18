@@ -47,6 +47,18 @@ export const cartItemAlertSchema = z.object({
 });
 export type CartItemAlert = z.infer<typeof cartItemAlertSchema>;
 
+export const priceChangedAlertPayloadSchema = z.object({
+  oldPriceMinor: z.number().int().optional(),
+  newPriceMinor: z.number().int().optional(),
+});
+export type PriceChangedAlertPayload = z.infer<typeof priceChangedAlertPayloadSchema>;
+
+export const qtyReducedAlertPayloadSchema = z.object({
+  requestedQty: z.number().int().optional(),
+  clampedQty: z.number().int().optional(),
+});
+export type QtyReducedAlertPayload = z.infer<typeof qtyReducedAlertPayloadSchema>;
+
 export const cartLineItemSchema = z.object({
   id: z.string().uuid(),
   offerId: z.string().uuid(),

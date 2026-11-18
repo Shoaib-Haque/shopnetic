@@ -86,7 +86,8 @@ export function UnavailableItemsSection({
                     <span className="text-xs text-destructive font-medium">{reason}</span>
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">
-                    {formatMoney(item.unitPriceMinor, item.currency, locale)} · Qty: {item.qty}
+                    {formatMoney(item.unitPriceMinor, item.currency, locale)} ·{' '}
+                    {t('qtyLabel', { count: item.qty })}
                   </div>
                 </div>
               </div>
@@ -95,7 +96,7 @@ export function UnavailableItemsSection({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs"
+                  className="h-11 min-h-[44px] px-3.5 text-xs inline-flex items-center"
                   onClick={() => onSaveForLater(item.id)}
                   disabled={isBusy}
                 >
@@ -105,7 +106,7 @@ export function UnavailableItemsSection({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 text-xs text-destructive"
+                  className="h-11 min-h-[44px] px-3.5 text-xs text-destructive hover:bg-destructive/10 inline-flex items-center"
                   onClick={() => onRemove(item.id)}
                   disabled={isBusy}
                 >

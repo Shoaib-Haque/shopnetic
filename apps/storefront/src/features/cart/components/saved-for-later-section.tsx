@@ -71,21 +71,22 @@ export function SavedForLaterSection({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs gap-1"
+                  className="h-11 min-h-[44px] px-3.5 text-xs gap-1.5 inline-flex items-center"
                   onClick={() => onMoveToCart(item.id)}
                   disabled={isBusy}
                 >
-                  <ShoppingCart className="h-3.5 w-3.5" />
+                  <ShoppingCart className="h-4 w-4" />
                   {t('moveToCart')}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 text-xs text-muted-foreground hover:text-destructive"
+                  className="h-11 min-h-[44px] px-3 text-xs text-muted-foreground hover:text-destructive inline-flex items-center"
                   onClick={() => onRemoveSaved(item.id)}
                   disabled={isBusy}
+                  aria-label={t('itemRemoved')}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
             </div>

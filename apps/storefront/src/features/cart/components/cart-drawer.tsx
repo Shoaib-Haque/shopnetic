@@ -23,7 +23,7 @@ export interface AddedItemDetails {
   qty: number;
   currency: 'USD';
   wasClamped?: boolean | undefined;
-  availableStock?: number | undefined;
+  clampedLimit?: number | undefined;
 }
 
 interface CartDrawerProps {
@@ -75,16 +75,18 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
                   <p className="mt-0.5 text-xs text-muted-foreground">{addedItem.variantTitle}</p>
                 )}
                 <div className="mt-1 flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">Qty: {addedItem.qty}</span>
+                  <span className="text-muted-foreground">
+                    {t('qtyLabel', { count: addedItem.qty })}
+                  </span>
                   <span className="font-bold text-foreground">
                     {formatMoney(addedItem.priceMinor, addedItem.currency, locale)}
                   </span>
                 </div>
 
-                {addedItem.wasClamped && addedItem.availableStock != null && (
+                {addedItem.wasClamped && addedItem.clampedLimit != null && (
                   <div className="mt-2 flex items-center gap-1.5 rounded-sm bg-amber-500/10 p-1.5 text-[11px] text-amber-700 dark:text-amber-300">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    <span>{t('clampedWarning', { count: addedItem.availableStock })}</span>
+                    <span>{t('clampedWarning', { count: addedItem.clampedLimit })}</span>
                   </div>
                 )}
               </div>
@@ -107,7 +109,7 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
         <div className="border-t border-border p-4 space-y-2 bg-card">
           <Link
             href={`/${locale}/cart`}
-            className="inline-flex w-full h-10 items-center justify-center gap-1.5 rounded-full border border-input bg-background px-4 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+            className="inline-flex w-full h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-input bg-background px-4 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
             onClick={() => onOpenChange(false)}
           >
             {t('viewCart')}
@@ -117,7 +119,7 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
           {isSignedIn ? (
             <Button
               disabled
-              className="w-full h-10 rounded-full font-semibold opacity-60 cursor-not-allowed"
+              className="w-full h-11 min-h-[44px] rounded-full font-semibold opacity-60 cursor-not-allowed"
               title={tSummary('checkoutOpensSoon')}
             >
               {tSummary('checkoutOpensSoon')}
@@ -125,7 +127,7 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
           ) : (
             <Link
               href={`/${locale}/login?next=/${locale}/cart`}
-              className="inline-flex w-full h-10 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              className="inline-flex w-full h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
               onClick={() => onOpenChange(false)}
             >
               {tSummary('checkoutGuest')}

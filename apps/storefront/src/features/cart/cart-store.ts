@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useSyncExternalStore } from 'react';
+import { cartSummaryEnvelopeSchema } from '@shopnetic/contracts';
 
 export interface CartState {
   itemCount: number;
@@ -38,10 +39,12 @@ export const cartStore = {
     try {
       const res = await fetch('/api/cart/summary', { cache: 'no-store' });
       if (res.ok) {
-        const json = (await res.json()) as { data?: { itemCount?: number } };
-        const count = json.data?.itemCount ?? 0;
-        cartStore.setItemCount(count);
-        return count;
+        const parsed = cartSummaryEnvelopeSchema.safeParse(await res.json());
+        if (parsed.success) {
+          const count = parsed.data.data.itemCount;
+          cartStore.setItemCount(count);
+          return count;
+        }
       }
     } catch {
       // Non-blocking: background sync failure should not throw

@@ -62,11 +62,12 @@ export function useCartUndoDelete({
     (id: string) => {
       const title = itemTitleOf(id);
 
-      // Settle any previously pending delete immediately
+      // Settle any previously pending delete immediately and dismiss its undo toast (P11)
       for (const [existingId, timer] of pendingCommitTimers.current.entries()) {
         if (existingId !== id) {
           clearTimeout(timer);
           pendingCommitTimers.current.delete(existingId);
+          notify.dismissUndo();
           void onCommitDelete(existingId);
         }
       }

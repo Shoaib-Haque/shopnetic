@@ -28,6 +28,7 @@
       "increaseQty": "Increase quantity",
       "saveForLater": "Save for later",
       "remove": "Remove",
+      "undo": "Undo",
       "itemRemoved": "Removed from cart",
       "itemRestored": "Restored to cart",
       "wasPrice": "was {price}",
@@ -51,13 +52,15 @@
     "unavailable": {
       "title": "Unavailable Items",
       "badge": "Unavailable",
-      "explanation": "These items cannot be ordered right now and are excluded from your order summary."
+      "explanation": "These items cannot be ordered right now and are excluded from your order summary.",
+      "qtyLabel": "Qty: {count}"
     },
     "savedForLater": {
       "title": "Saved for Later ({count})",
       "empty": "No items saved for later.",
       "moveToCart": "Move to Cart",
       "movedToCart": "Moved to cart",
+      "savedSuccess": "Saved for later",
       "itemRemoved": "Removed from saved items"
     },
     "drawer": {
@@ -65,6 +68,7 @@
       "viewCart": "View Cart",
       "subtotal": "Cart subtotal ({count, plural, one {# item} other {# items}}):",
       "clampedWarning": "Only {count} available in stock",
+      "qtyLabel": "Qty: {count}",
       "close": "Close mini-cart"
     },
     "stickyBar": {
@@ -72,8 +76,34 @@
       "adding": "Adding...",
       "added": "Added to cart"
     },
+    "conditions": {
+      "new": "New",
+      "refurbished_like_new": "Refurbished – like new",
+      "refurbished_good": "Refurbished – good",
+      "used_like_new": "Used – like new",
+      "used_good": "Used – good",
+      "used_fair": "Used – fair"
+    },
+    "errors": {
+      "title": "Unable to load cart",
+      "loadFailed": "We couldn't load your cart right now. Please try again.",
+      "updateQtyFailed": "Failed to update quantity",
+      "updateQtyNetwork": "Network error updating quantity",
+      "addToCartFailed": "Could not add item to cart",
+      "addToCartNetwork": "Network error adding item to cart",
+      "conflict": "Cart was updated in another window. Refreshing...",
+      "saveForLaterFailed": "Could not save item for later",
+      "moveToCartFailed": "Could not move item to cart",
+      "removeFailed": "Could not remove item",
+      "acknowledgeFailed": "Could not acknowledge update",
+      "retry": "Try again",
+      "offlineTitle": "You are offline",
+      "offlineDescription": "Please check your internet connection to view or update your cart.",
+      "offlineBanner": "You are offline. Cart changes are disabled until your connection is restored."
+    },
     "common": {
-      "undo": "Undo"
+      "undo": "Undo",
+      "retry": "Try again"
     }
   }
 }

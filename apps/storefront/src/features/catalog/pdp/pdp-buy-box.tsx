@@ -1,10 +1,16 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ShieldCheck, ShoppingCart, Store, Truck } from 'lucide-react';
-import { formatMoney, type CartResponse, type StorefrontProductOffer } from '@shopnetic/contracts';
+import {
+  formatMoney,
+  cartEnvelopeSchema,
+  qtyReducedAlertPayloadSchema,
+  type CartResponse,
+  type StorefrontProductOffer,
+} from '@shopnetic/contracts';
 import { Button, PriceTag, notify } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { cartStore } from '@/features/cart/cart-store';
@@ -124,15 +130,40 @@ export function PdpBuyBox() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [addedItem, setAddedItem] = useState<AddedItemDetails | null>(null);
   const [cartData, setCartData] = useState<CartResponse | null>(null);
+  const buyBoxRef = useRef<HTMLDivElement>(null);
+  const [isBuyBoxVisible, setIsBuyBoxVisible] = useState(true);
+
+  useEffect(() => {
+    const el = buyBoxRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsBuyBoxVisible(entry?.isIntersecting ?? true);
+      },
+      { threshold: 0.1 },
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const handleAddToCart = useCallback(async () => {
     if (!offer || !offer.inStock || adding) return;
     setAdding(true);
 
     try {
+      const idempotencyKey =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
       const res = await fetch('/api/cart/items', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': idempotencyKey,
+        },
         body: JSON.stringify({ offerId: offer.id, qty: 1 }),
       });
 
@@ -141,13 +172,19 @@ export function PdpBuyBox() {
         return;
       }
 
-      const json = (await res.json()) as { data?: CartResponse };
-      if (json.data) {
-        setCartData(json.data);
-        cartStore.setItemCount(json.data.itemCount);
+      const parsed = cartEnvelopeSchema.safeParse(await res.json());
+      if (parsed.success) {
+        const cart = parsed.data.data;
+        setCartData(cart);
+        cartStore.setItemCount(cart.itemCount);
 
-        const line = json.data.groups.flatMap((g) => g.items).find((i) => i.offerId === offer.id);
-        const wasClamped = line?.alerts.some((a) => a.changeType === 'qty_reduced');
+        const line = cart.groups.flatMap((g) => g.items).find((i) => i.offerId === offer.id);
+        const freshAlert = line?.alerts.find(
+          (a) => a.changeType === 'qty_reduced' && Date.now() - Date.parse(a.createdAt) < 10000,
+        );
+        const clampedData = freshAlert
+          ? qtyReducedAlertPayloadSchema.safeParse(freshAlert.newValue).data
+          : undefined;
 
         const variantTitle = variant?.optionValues?.length
           ? variant.optionValues
@@ -164,8 +201,8 @@ export function PdpBuyBox() {
           priceMinor: effectivePriceMinor(offer),
           qty: line?.qty ?? 1,
           currency: 'USD',
-          wasClamped,
-          availableStock: offer.availableQuantity,
+          wasClamped: Boolean(freshAlert),
+          clampedLimit: clampedData?.clampedQty,
         });
 
         setDrawerOpen(true);
@@ -175,11 +212,11 @@ export function PdpBuyBox() {
     } finally {
       setAdding(false);
     }
-  }, [adding, offer, product, variant, locale]);
+  }, [adding, offer, product, variant, locale, gallery]);
 
   return (
     <>
-      <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 shadow-sm">
+      <div ref={buyBoxRef} className="flex flex-col gap-4 rounded-lg border bg-card p-4 shadow-sm">
         {offer ? (
           <>
             <div className="flex flex-col gap-1">
@@ -272,23 +309,31 @@ export function PdpBuyBox() {
         )}
       </div>
 
-      {/* Mobile Sticky Buy Bar (<768px only, safe-area aware, z-30 strictly below toasts) */}
-      {offer && offer.inStock && (
+      {/* Mobile Sticky Buy Bar (<768px only, safe-area aware, z-30 strictly below toasts, shown only when buy box out of view) */}
+      {!isBuyBoxVisible && offer && offer.inStock && (
         <div className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-between gap-3 border-t border-border bg-background/95 backdrop-blur-sm px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-lg md:hidden">
-          <div className="flex flex-col min-w-0">
-            <span className="text-xs font-semibold text-foreground truncate">
-              {product?.titleI18n ? localized(product.titleI18n, locale, 'Product') : 'Product'}
-            </span>
-            <span className="text-sm font-bold text-foreground">
-              {formatMoney(effectivePriceMinor(offer), offer.currency, locale)}
-            </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {gallery[0]?.url && (
+              <img
+                src={gallery[0].url}
+                alt=""
+                className="size-10 rounded-md object-cover border border-border shrink-0"
+              />
+            )}
+            <div className="flex flex-col min-w-0">
+              <span className="text-xs font-semibold text-foreground truncate max-w-[140px] sm:max-w-[200px]">
+                {product?.titleI18n ? localized(product.titleI18n, locale, 'Product') : 'Product'}
+              </span>
+              <span className="text-sm font-bold text-foreground">
+                {formatMoney(effectivePriceMinor(offer), offer.currency, locale)}
+              </span>
+            </div>
           </div>
           <Button
-            size="sm"
             onClick={handleAddToCart}
             disabled={adding}
             loading={adding}
-            className="h-10 rounded-full px-5 text-xs font-semibold shrink-0 gap-1.5"
+            className="h-11 min-h-[44px] rounded-full px-5 text-sm font-semibold shrink-0 gap-1.5"
           >
             <ShoppingCart className="h-4 w-4" />
             {t('addToCart')}

@@ -23,7 +23,8 @@ import { CartSummarySidebar } from './cart-summary-sidebar';
 import { SellerCartGroup } from './seller-cart-group';
 import { UnavailableItemsSection } from './unavailable-items-section';
 import { CartDrawer } from './cart-drawer';
-import type { CartLineItem } from '@shopnetic/contracts';
+import { SavedForLaterSection } from './saved-for-later-section';
+import { savedItemsEnvelopeSchema, type CartLineItem, type SavedItem } from '@shopnetic/contracts';
 
 const messages = { ...commonMessages, ...cartMessages };
 
@@ -93,7 +94,7 @@ describe('Cart UI Components', () => {
     expect(html).not.toContain('Dismiss All');
   });
 
-  it('CartSummarySidebar displays subtotal, shipping notice, and checkout CTA', () => {
+  it('CartSummarySidebar displays subtotal, shipping notice, and checkout CTA without unbacked buyer protection claim', () => {
     const html = wrap(
       <CartSummarySidebar
         itemCount={2}
@@ -108,6 +109,8 @@ describe('Cart UI Components', () => {
     expect(html).toContain('Calculated at checkout');
     expect(html).toContain('Sign in to check out');
     expect(html).toContain('/en/login?next=/en/cart');
+    // Ensure "Shopnetic Buyer Protection" is NOT present (P7)
+    expect(html).not.toContain('Shopnetic Buyer Protection');
   });
 
   it('SellerCartGroup renders seller header and per-seller subtotal', () => {
@@ -177,7 +180,7 @@ describe('Cart UI Components', () => {
           qty: 1,
           currency: 'USD',
           wasClamped: true,
-          availableStock: 1,
+          clampedLimit: 1,
         }}
         cart={null}
         locale="en"
@@ -187,5 +190,71 @@ describe('Cart UI Components', () => {
     expect(html).toContain('Wireless Headphones');
     expect(html).toContain('View Cart');
     expect(html).toContain('Only 1 available in stock');
+  });
+
+  it('SavedForLaterSection renders items parsed from real API envelope schema (P1)', () => {
+    // Real API envelope format: { data: SavedItem[] }
+    const rawApiEnvelope = {
+      data: [
+        {
+          id: '019340f1-0000-7000-8000-000000000001',
+          offerId: '019340f1-0000-7000-8000-000000000002',
+          variantId: '019340f1-0000-7000-8000-000000000003',
+          sellerId: '019340f1-0000-7000-8000-000000000004',
+          savedPriceMinor: 2500,
+          currency: 'USD',
+          snapshot: {
+            productTitle: { en: 'Saved Wireless Earbuds' },
+            variantTitle: 'White',
+            sku: 'EAR-WHT',
+            mediaStorageKey: null,
+            sellerName: 'Sound Pros',
+            condition: 'new',
+          },
+          createdAt: new Date().toISOString(),
+          alerts: [],
+        },
+      ],
+    };
+
+    const parsed = savedItemsEnvelopeSchema.safeParse(rawApiEnvelope);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+
+    const savedItems: SavedItem[] = parsed.data.data;
+    const html = wrap(
+      <SavedForLaterSection
+        savedItems={savedItems}
+        locale="en"
+        onMoveToCart={vi.fn()}
+        onRemoveSaved={vi.fn()}
+      />,
+    );
+    expect(html).toContain('Saved for Later (1)');
+    expect(html).toContain('Saved Wireless Earbuds');
+    expect(html).toContain('Move to Cart');
+    expect(html).toContain('$25.00');
+  });
+
+  it('CartLineItem renders stepper and quick action buttons with >= 44px tap targets (P5)', () => {
+    const html = wrap(
+      <SellerCartGroup
+        sellerId="seller-1"
+        sellerName="Audio Direct"
+        subtotalMinor={5000}
+        currency="USD"
+        items={[mockLineItem]}
+        locale="en"
+        onUpdateQty={vi.fn()}
+        onRemove={vi.fn()}
+        onSaveForLater={vi.fn()}
+        onAcknowledgeAlert={vi.fn()}
+      />,
+    );
+    // Check for min-h-[44px] and min-w-[44px] on stepper buttons
+    expect(html).toContain('min-w-[44px]');
+    expect(html).toContain('min-h-[44px]');
+    expect(html).toContain('Save for later');
+    expect(html).toContain('Remove');
   });
 });

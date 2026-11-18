@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ShieldCheck, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { formatMoney } from '@shopnetic/contracts';
 import { Button } from '@shopnetic/ui';
 import { useSession } from '@/features/auth/session-store';
@@ -93,11 +93,6 @@ export function CartSummarySidebar({
             {t('resolveAlertsWarning')}
           </p>
         )}
-      </div>
-
-      <div className="mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-        <ShieldCheck className="h-4 w-4 text-primary" />
-        <span>Shopnetic Buyer Protection</span>
       </div>
     </div>
   );

@@ -13,6 +13,7 @@ export const CLIENT_MESSAGE_PATHS = [
   'common.errorTitle',
   'common.errorBody',
   'common.retry',
+  'common.undo',
   'auth',
   'catalog.card',
   'catalog.listing',
