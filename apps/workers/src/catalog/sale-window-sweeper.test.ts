@@ -17,6 +17,7 @@ describe('sweepSaleWindows', () => {
   let mockRedis: Partial<Redis>;
   let mockSearchQueue: Partial<Queue<SearchIndexJob>>;
   let mockLogger: SaleWindowLogger;
+  let mockRecalc: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     mockPrisma = {
@@ -27,12 +28,14 @@ describe('sweepSaleWindows', () => {
       set: vi.fn().mockResolvedValue('OK'),
     };
     mockSearchQueue = {
-      addBulk: vi.fn().mockResolvedValue([]),
+      add: vi.fn().mockResolvedValue({} as never),
     };
     mockLogger = {
       info: vi.fn(),
       warn: vi.fn(),
+      error: vi.fn(),
     };
+    mockRecalc = vi.fn().mockResolvedValue(undefined);
   });
 
   it('uses 24h lookback when watermark key is missing in Redis', async () => {
@@ -45,12 +48,14 @@ describe('sweepSaleWindows', () => {
       env: { SALE_WINDOW_LOOKBACK_HOURS: 24, SALE_WINDOW_OVERLAP_MS: 60_000 },
       logger: mockLogger,
       now,
+      recalculateFn: mockRecalc,
     });
 
     expect(result.from).toEqual(new Date('2026-11-17T12:00:00.000Z'));
     expect(result.to).toEqual(now);
     expect(mockRedis.set).toHaveBeenCalledWith(SALE_WINDOW_REDIS_KEY, now.getTime().toString());
-    expect(mockSearchQueue.addBulk).not.toHaveBeenCalled();
+    expect(mockSearchQueue.add).not.toHaveBeenCalled();
+    expect(mockRecalc).not.toHaveBeenCalled();
   });
 
   it('uses lastRun - overlapMs when watermark key exists in Redis', async () => {
@@ -64,6 +69,7 @@ describe('sweepSaleWindows', () => {
       env: { SALE_WINDOW_LOOKBACK_HOURS: 24, SALE_WINDOW_OVERLAP_MS: 60_000 }, // 1 min overlap
       logger: mockLogger,
       now,
+      recalculateFn: mockRecalc,
     });
 
     // 11:55:00 - 1 min = 11:54:00
@@ -72,7 +78,7 @@ describe('sweepSaleWindows', () => {
     expect(mockRedis.set).toHaveBeenCalledWith(SALE_WINDOW_REDIS_KEY, now.getTime().toString());
   });
 
-  it('enqueues variant upsert jobs with deterministic deduplicated jobId', async () => {
+  it('recalculates buybox then enqueues variant upsert jobs with retry backoff', async () => {
     (mockRedis.get as ReturnType<typeof vi.fn>).mockResolvedValue(null);
     (mockPrisma.$queryRaw as ReturnType<typeof vi.fn>).mockResolvedValue([
       { variant_id: '018f0000-0000-7000-8000-000000000001' },
@@ -86,34 +92,65 @@ describe('sweepSaleWindows', () => {
       env: { SALE_WINDOW_LOOKBACK_HOURS: 24, SALE_WINDOW_OVERLAP_MS: 60_000 },
       logger: mockLogger,
       now,
+      recalculateFn: mockRecalc,
     });
 
     expect(result.variantsDispatched).toBe(2);
-    expect(mockSearchQueue.addBulk).toHaveBeenCalledTimes(1);
-    expect(mockSearchQueue.addBulk).toHaveBeenCalledWith([
+    expect(mockRecalc).toHaveBeenCalledTimes(2);
+    expect(mockRecalc).toHaveBeenNthCalledWith(
+      1,
+      mockPrisma,
+      '018f0000-0000-7000-8000-000000000001',
+    );
+    expect(mockRecalc).toHaveBeenNthCalledWith(
+      2,
+      mockPrisma,
+      '018f0000-0000-7000-8000-000000000002',
+    );
+
+    expect(mockSearchQueue.add).toHaveBeenCalledTimes(2);
+    expect(mockSearchQueue.add).toHaveBeenNthCalledWith(
+      1,
+      'variant.sale_window_transition',
       {
-        name: 'variant.sale_window_transition',
-        data: {
-          action: 'upsert',
-          variantId: '018f0000-0000-7000-8000-000000000001',
-        },
-        opts: {
-          jobId: `sale_window_018f0000-0000-7000-8000-000000000001_${nowEpochMinute}`,
-          removeOnComplete: true,
-        },
+        action: 'upsert',
+        variantId: '018f0000-0000-7000-8000-000000000001',
       },
       {
-        name: 'variant.sale_window_transition',
-        data: {
-          action: 'upsert',
-          variantId: '018f0000-0000-7000-8000-000000000002',
-        },
-        opts: {
-          jobId: `sale_window_018f0000-0000-7000-8000-000000000002_${nowEpochMinute}`,
-          removeOnComplete: true,
-        },
+        jobId: `sale_window_018f0000-0000-7000-8000-000000000001_${nowEpochMinute}`,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 1000 },
+        removeOnComplete: true,
       },
-    ]);
+    );
     expect(mockRedis.set).toHaveBeenCalledWith(SALE_WINDOW_REDIS_KEY, now.getTime().toString());
+  });
+
+  it('keeps the watermark in Redis when a recalculation fails', async () => {
+    (mockRedis.get as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    (mockPrisma.$queryRaw as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { variant_id: '018f0000-0000-7000-8000-000000000001' },
+      { variant_id: '018f0000-0000-7000-8000-000000000002' },
+    ]);
+
+    mockRecalc
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('DB transaction deadlock'));
+
+    const result = await sweepSaleWindows({
+      prisma: mockPrisma as PrismaClient,
+      redis: mockRedis as Redis,
+      searchIndexQueue: mockSearchQueue as Queue<SearchIndexJob>,
+      env: { SALE_WINDOW_LOOKBACK_HOURS: 24, SALE_WINDOW_OVERLAP_MS: 60_000 },
+      logger: mockLogger,
+      now,
+      recalculateFn: mockRecalc,
+    });
+
+    expect(result.variantsDispatched).toBe(1);
+    expect(mockLogger.error).toHaveBeenCalledTimes(1);
+    expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+    // CRITICAL: Redis watermark must NOT advance when any variant failed
+    expect(mockRedis.set).not.toHaveBeenCalled();
   });
 });

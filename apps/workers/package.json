@@ -14,6 +14,7 @@
     "test": "vitest run --passWithNoTests",
     "media:backfill-exif": "tsx --env-file-if-exists=.env scripts/backfill-strip-image-exif.ts",
     "media:backfill-blurhash": "tsx --env-file-if-exists=.env scripts/backfill-media-blurhash.ts",
+    "catalog:recalc-promotions": "tsx --env-file-if-exists=.env scripts/recalculate-promotional-buyboxes.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {

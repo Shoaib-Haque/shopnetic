@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import type { Queue } from 'bullmq';
 import type { SearchIndexJob } from '@shopnetic/events';
 import type { WorkersEnv } from '../config/env.js';
+import { recalculateBuybox } from '../catalog-import/recalculate-buybox.js';
 
 export const SALE_WINDOW_REDIS_KEY = 'search:sale-window:last-run';
 export const SALE_WINDOW_SCHEDULER_ID = 'sale-window-sweeper';
@@ -11,7 +12,10 @@ export const SALE_WINDOW_QUEUE_NAME = 'sale-window-sweep';
 export interface SaleWindowLogger {
   info(obj: Record<string, unknown>, msg?: string): void;
   warn(obj: Record<string, unknown>, msg?: string): void;
+  error(obj: Record<string, unknown>, msg?: string): void;
 }
+
+export type RecalculateBuyboxFn = (prisma: PrismaClient, variantId: string) => Promise<void>;
 
 export interface SweepSaleWindowsParams {
   prisma: PrismaClient;
@@ -20,6 +24,7 @@ export interface SweepSaleWindowsParams {
   env: Pick<WorkersEnv, 'SALE_WINDOW_LOOKBACK_HOURS' | 'SALE_WINDOW_OVERLAP_MS'>;
   logger?: SaleWindowLogger;
   now?: Date;
+  recalculateFn?: RecalculateBuyboxFn;
 }
 
 export interface SweepSaleWindowsResult {
@@ -46,6 +51,7 @@ export async function sweepSaleWindows({
   env,
   logger,
   now = new Date(),
+  recalculateFn,
 }: SweepSaleWindowsParams): Promise<SweepSaleWindowsResult> {
   const watermarkStr = await redis.get(SALE_WINDOW_REDIS_KEY);
   const lookbackMs = (env.SALE_WINDOW_LOOKBACK_HOURS ?? 24) * 60 * 60 * 1000;
@@ -71,32 +77,63 @@ export async function sweepSaleWindows({
   `;
 
   const nowEpochMinute = Math.floor(now.getTime() / 60_000);
+  const recalc = recalculateFn ?? recalculateBuybox;
 
-  if (rows.length > 0) {
-    const jobs = rows.map((row) => ({
-      name: 'variant.sale_window_transition',
-      data: {
-        action: 'upsert' as const,
-        variantId: row.variant_id,
-      },
-      opts: {
-        jobId: `sale_window_${row.variant_id}_${nowEpochMinute}`,
-        removeOnComplete: true,
-      },
-    }));
-    await searchIndexQueue.addBulk(jobs);
+  let hasFailures = false;
+  let variantsDispatched = 0;
+
+  for (const row of rows) {
+    try {
+      // 1. Recalculate buy-box for the transitioned variant
+      await recalc(prisma, row.variant_id);
+
+      // 2. Enqueue search index upsert job with 3 attempts and exponential backoff
+      await searchIndexQueue.add(
+        'variant.sale_window_transition',
+        {
+          action: 'upsert',
+          variantId: row.variant_id,
+        },
+        {
+          jobId: `sale_window_${row.variant_id}_${nowEpochMinute}`,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+          removeOnComplete: true,
+        },
+      );
+      variantsDispatched++;
+    } catch (err) {
+      hasFailures = true;
+      logger?.error(
+        { variantId: row.variant_id, err },
+        'failed to recalculate buybox or enqueue search upsert for transitioning variant',
+      );
+    }
   }
 
-  await redis.set(SALE_WINDOW_REDIS_KEY, now.getTime().toString());
+  // Only advance watermark if all transitioned variants were successfully processed
+  if (!hasFailures) {
+    await redis.set(SALE_WINDOW_REDIS_KEY, now.getTime().toString());
+    logger?.info(
+      {
+        variantsCount: rows.length,
+        variantsDispatched,
+        from: from.toISOString(),
+        to: to.toISOString(),
+      },
+      'sale window sweep completed successfully',
+    );
+  } else {
+    logger?.warn(
+      {
+        variantsCount: rows.length,
+        variantsDispatched,
+        from: from.toISOString(),
+        to: to.toISOString(),
+      },
+      'sale window sweep completed with failures; watermark was NOT advanced to allow retry on next cycle',
+    );
+  }
 
-  logger?.info(
-    {
-      variantsCount: rows.length,
-      from: from.toISOString(),
-      to: to.toISOString(),
-    },
-    'sale window sweep completed',
-  );
-
-  return { variantsDispatched: rows.length, from, to };
+  return { variantsDispatched, from, to };
 }

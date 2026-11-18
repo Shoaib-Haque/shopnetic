@@ -159,4 +159,160 @@ describe('recalculateBuybox worker utility', () => {
       }),
     });
   });
+
+  it('drops buybox winning price and min price to sale price when sale starts', async () => {
+    const mockUpsert = vi.fn().mockResolvedValue({});
+    const mockExecuteRaw = vi.fn().mockResolvedValue(1);
+
+    const variantId = 'var-sale-start';
+    const mockTx: BuyboxRecalculateTx = {
+      $executeRaw: mockExecuteRaw,
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: variantId,
+          product: { currency: 'USD' },
+        }),
+      },
+      offer: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'offer-promo',
+            sellerId: 'seller-1',
+            variantId,
+            priceMinor: 2000n,
+            salePriceMinor: 1400n,
+            saleStartsAt: new Date(Date.now() - 3600_000), // started 1h ago
+            saleEndsAt: new Date(Date.now() + 3600_000), // ends in 1h
+            currency: 'USD',
+            handlingDays: 1,
+            createdAt: new Date('2026-01-01'),
+            stocks: [{ onHand: 10, reserved: 0, backorder: false }],
+          },
+        ]),
+      },
+      seller: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'seller-1' }]),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'seller-1',
+          legalName: 'Apex Sellers LLC',
+          shop: { displayName: 'Apex Sellers' },
+        }),
+      },
+      buybox: {
+        upsert: mockUpsert,
+      },
+    };
+
+    const mockPrisma: BuyboxRecalculateDb = {
+      $transaction: vi
+        .fn()
+        .mockImplementation(
+          async <T>(callback: (tx: BuyboxRecalculateTx) => Promise<T>): Promise<T> => {
+            return callback(mockTx);
+          },
+        ),
+    };
+
+    await recalculateBuybox(mockPrisma, variantId);
+
+    expect(mockUpsert).toHaveBeenCalledWith({
+      where: { variantId },
+      update: expect.objectContaining({
+        winningOfferId: 'offer-promo',
+        winningPriceMinor: 1400n,
+        minPriceMinor: 1400n,
+        maxPriceMinor: 1400n,
+      }),
+      create: expect.objectContaining({
+        variantId,
+        winningOfferId: 'offer-promo',
+        winningPriceMinor: 1400n,
+      }),
+    });
+  });
+
+  it('reverts buybox winning price and min price to regular price when sale expires', async () => {
+    const mockUpsert = vi.fn().mockResolvedValue({});
+    const mockExecuteRaw = vi.fn().mockResolvedValue(1);
+
+    const variantId = 'var-sale-expired';
+    const mockTx: BuyboxRecalculateTx = {
+      $executeRaw: mockExecuteRaw,
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: variantId,
+          product: { currency: 'USD' },
+        }),
+      },
+      offer: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'offer-expired-promo',
+            sellerId: 'seller-1',
+            variantId,
+            priceMinor: 2000n,
+            salePriceMinor: 1400n,
+            saleStartsAt: new Date('2026-09-01'),
+            saleEndsAt: new Date('2026-10-31'), // EXPIRED!
+            currency: 'USD',
+            handlingDays: 2,
+            createdAt: new Date('2026-01-01'),
+            stocks: [{ onHand: 10, reserved: 0, backorder: false }],
+          },
+          {
+            id: 'offer-regular-competitor',
+            sellerId: 'seller-2',
+            variantId,
+            priceMinor: 1800n,
+            salePriceMinor: null,
+            currency: 'USD',
+            handlingDays: 2,
+            createdAt: new Date('2026-01-02'),
+            stocks: [{ onHand: 5, reserved: 0, backorder: false }],
+          },
+        ]),
+      },
+      seller: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'seller-1' }, { id: 'seller-2' }]),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'seller-2',
+          legalName: 'Beta LLC',
+          shop: { displayName: 'Beta Shop' },
+        }),
+      },
+      buybox: {
+        upsert: mockUpsert,
+      },
+    };
+
+    const mockPrisma: BuyboxRecalculateDb = {
+      $transaction: vi
+        .fn()
+        .mockImplementation(
+          async <T>(callback: (tx: BuyboxRecalculateTx) => Promise<T>): Promise<T> => {
+            return callback(mockTx);
+          },
+        ),
+    };
+
+    await recalculateBuybox(mockPrisma, variantId);
+
+    // Because seller 1's sale expired, seller 1's effective price is 2000n.
+    // Seller 2 wins at 1800n! Min price is 1800n, max price is 2000n.
+    expect(mockUpsert).toHaveBeenCalledWith({
+      where: { variantId },
+      update: expect.objectContaining({
+        winningOfferId: 'offer-regular-competitor',
+        winningSellerId: 'seller-2',
+        winningPriceMinor: 1800n,
+        minPriceMinor: 1800n,
+        maxPriceMinor: 2000n,
+      }),
+      create: expect.objectContaining({
+        variantId,
+        winningOfferId: 'offer-regular-competitor',
+        winningPriceMinor: 1800n,
+      }),
+    });
+  });
 });

@@ -215,6 +215,75 @@ describe('document-builder', () => {
     ]);
     expect(doc?.priceRangeMinor).toEqual({ min: 2000, max: 2000 });
   });
+
+  it('reverts buyBoxPriceMinor, buyBoxWinnerOfferId, and priceRangeMinor when buybox row reflects an expired sale', async () => {
+    const mockPrisma = {
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'var-expired',
+          status: 'active',
+          deletedAt: null,
+          productId: 'prod-1',
+          skuCode: 'SKU-EXPIRED',
+          createdAt: new Date('2026-01-01'),
+          updatedAt: new Date('2026-01-02'),
+          product: {
+            id: 'prod-1',
+            status: 'active',
+            deletedAt: null,
+            slug: 'product-expired-sale',
+            titleI18n: { en: 'Product Expired Sale' },
+            descriptionI18n: { en: 'Description' },
+            currency: 'USD',
+            categoryId: 'cat-1',
+            category: { slug: 'cases', nameI18n: { en: 'Cases' } },
+            brand: { id: 'b-1', name: 'Brand', slug: 'brand' },
+          },
+          optionValues: [],
+        }),
+      },
+      offer: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'offer-1',
+            sellerId: 'seller-1',
+            priceMinor: 2000,
+            salePriceMinor: 1400,
+            saleStartsAt: new Date('2026-09-01'),
+            saleEndsAt: new Date('2026-10-31'), // EXPIRED
+            currency: 'USD',
+            stocks: [{ onHand: 10, reserved: 0, backorder: false }],
+          },
+        ]),
+      },
+      seller: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ id: 'seller-1', shop: { slug: 'apex', deletedAt: null } }]),
+      },
+      buybox: {
+        findUnique: vi.fn().mockResolvedValue({
+          variantId: 'var-expired',
+          minPriceMinor: 2000, // Recalculated from expired 1400 to 2000
+          maxPriceMinor: 2000,
+          sellerCount: 1,
+          winningOfferId: 'offer-1',
+          winningPriceMinor: 2000, // Reverted from 1400 to 2000
+          winningCurrency: 'USD',
+          winningSellerName: 'Apex',
+        }),
+      },
+      mediaAsset: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'cases' }]),
+    } as object as PrismaClient;
+
+    const doc = await buildSearchDocumentForVariant(mockPrisma, 'var-expired');
+    expect(doc?.buyBoxPriceMinor).toBe(2000);
+    expect(doc?.priceRangeMinor).toEqual({ min: 2000, max: 2000 });
+    expect(doc?.buyBoxWinnerOfferId).toBe('offer-1');
+  });
 });
 
 describe('bestOfferPerSeller', () => {
