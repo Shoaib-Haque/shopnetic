@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { serverEnv } from '@/config/server-env';
 import { parseStaffSetCookie } from '@/features/staff-auth/parse-set-cookie';
 import { readTokens } from '@/features/staff-auth/tokens';
@@ -97,32 +98,57 @@ export interface RefreshedTokens {
   refreshToken?: string;
 }
 
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/**
+ * Per-process single-flight in-flight refreshes keyed by token hash.
+ * Multiple concurrent BFF proxy calls (e.g. initial mount firing category list + target highlight)
+ * share the single in-flight refresh promise instead of racing duplicate rotation requests to the API.
+ * The promise is deleted immediately once settled.
+ */
+const inFlightStaffRefreshes = new Map<string, Promise<RefreshedTokens | null>>();
+
 /**
  * Exchange the staff refresh cookie for a fresh access token. This **rotates**
  * `sn_srt` (identity API reuse-detection), so the caller must persist the
  * returned `refreshToken`. Returns `null` when the session is no longer valid.
  */
 export async function refreshStaffTokens(refreshToken: string): Promise<RefreshedTokens | null> {
-  let res: Response;
-  try {
-    res = await fetch(REFRESH_URL, {
-      method: 'POST',
-      headers: { accept: 'application/json', cookie: `sn_srt=${refreshToken}` },
-      cache: 'no-store',
-    });
-  } catch {
-    return null;
-  }
-  if (res.status !== 200) return null;
+  const key = hashToken(refreshToken);
+  const existing = inFlightStaffRefreshes.get(key);
+  if (existing) return existing;
 
-  const tokens = readTokens(safeJson(await res.text()));
-  if (!tokens) return null;
-  const rotated = parseStaffSetCookie(res.headers.getSetCookie?.() ?? []);
-  return {
-    accessToken: tokens.accessToken,
-    expiresIn: tokens.expiresIn,
-    ...(rotated.value !== undefined ? { refreshToken: rotated.value } : {}),
-  };
+  const promise = (async () => {
+    let res: Response;
+    try {
+      res = await fetch(REFRESH_URL, {
+        method: 'POST',
+        headers: { accept: 'application/json', cookie: `sn_srt=${refreshToken}` },
+        cache: 'no-store',
+      });
+    } catch {
+      return null;
+    }
+    if (res.status !== 200) return null;
+
+    const tokens = readTokens(safeJson(await res.text()));
+    if (!tokens) return null;
+    const rotated = parseStaffSetCookie(res.headers.getSetCookie?.() ?? []);
+    return {
+      accessToken: tokens.accessToken,
+      expiresIn: tokens.expiresIn,
+      ...(rotated.value !== undefined ? { refreshToken: rotated.value } : {}),
+    };
+  })();
+
+  inFlightStaffRefreshes.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightStaffRefreshes.delete(key);
+  }
 }
 
 function safeJson(text: string): unknown {

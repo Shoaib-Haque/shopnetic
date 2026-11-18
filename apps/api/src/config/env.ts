@@ -31,6 +31,7 @@ const envSchema = z.object({
   // Refresh sessions + email verification.
   AUTH_REFRESH_TTL_DAYS: z.coerce.number().int().positive().max(400).default(30),
   AUTH_STAFF_REFRESH_TTL_HOURS: z.coerce.number().int().positive().max(72).default(8),
+  REFRESH_ROTATION_GRACE_SECONDS: z.coerce.number().int().min(0).max(300).default(15),
   VERIFICATION_TTL_HOURS: z.coerce.number().int().positive().max(168).default(24),
   /** Short on purpose — a live reset link is a bigger risk than an
    * email-verify link, which only confirms address ownership. */

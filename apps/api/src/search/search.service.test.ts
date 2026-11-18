@@ -16,6 +16,7 @@ describe('SearchService', () => {
     JWT_ACCESS_TTL_SECONDS: 900,
     AUTH_REFRESH_TTL_DAYS: 30,
     AUTH_STAFF_REFRESH_TTL_HOURS: 8,
+    REFRESH_ROTATION_GRACE_SECONDS: 15,
     VERIFICATION_TTL_HOURS: 24,
     PASSWORD_RESET_TTL_HOURS: 1,
     TOTP_ISSUER: 'Shopnetic',
@@ -72,6 +73,67 @@ describe('SearchService', () => {
     const service = makeService();
     await service.triggerReindex();
     expect(mockQueue.enqueueReindexAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('suggest(): one distinct query, scoped by department, shaped by buildSuggestResponse', async () => {
+    const service = makeService();
+    const mockSearch = vi.fn().mockResolvedValue({
+      hits: [
+        {
+          productId: 'p1',
+          slug: 'classic-cotton-tee',
+          title: 'Classic Cotton Tee',
+          titleI18n: { en: 'Classic Cotton Tee' },
+          brandName: 'Nike',
+          categoryName: 'T-Shirts',
+          categoryPath: ['fashion', 'mens-clothing', 't-shirts'],
+          primaryImageUrl: null,
+          buyBoxPriceMinor: 1535,
+          buyBoxCurrency: 'USD',
+          priceRangeMinor: { min: 1535, max: 3486 },
+        },
+      ],
+      facetDistribution: { categoryPath: { fashion: 9, 'mens-clothing': 4, 't-shirts': 3 } },
+    });
+    // @ts-expect-error accessing private property for mock
+    service.client.index = vi.fn().mockReturnValue({ search: mockSearch });
+
+    const res = await service.suggest({ q: 'tee', categoryPath: 'fashion', locale: 'en' });
+
+    const args = mockSearch.mock.calls[0];
+    expect(args?.[0]).toBe('tee');
+    expect(args?.[1]).toMatchObject({ distinct: 'productId', facets: ['categoryPath'] });
+    expect(args?.[1].filter).toBe('isActive = true AND categoryPath = "fashion"');
+    expect(res.products).toEqual([
+      {
+        productId: 'p1',
+        slug: 'classic-cotton-tee',
+        title: 'Classic Cotton Tee',
+        imageUrl: null,
+        priceMinor: 1535,
+        currency: 'USD',
+      },
+    ]);
+    expect(res.categories).toEqual([
+      {
+        slug: 't-shirts',
+        path: ['fashion', 'mens-clothing', 't-shirts'],
+        name: 'T-Shirts',
+        count: 3,
+      },
+    ]);
+    expect(res.suggestions).toEqual([{ text: 'Classic Cotton Tee', highlight: [[15, 18]] }]);
+  });
+
+  it('suggest(): engine failure is a 503, not an empty panel', async () => {
+    const service = makeService();
+    // @ts-expect-error accessing private property for mock
+    service.client.index = vi.fn().mockReturnValue({
+      search: vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED')),
+    });
+    const err = await service.suggest({ q: 'tee', locale: 'en' }).catch((e) => e);
+    expect(err).toBeInstanceOf(AppError);
+    expect(err.status).toBe(503);
   });
 
   it('handles search queries and builds correct filter clauses', async () => {

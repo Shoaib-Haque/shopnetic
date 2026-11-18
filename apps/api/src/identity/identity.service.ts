@@ -16,7 +16,7 @@ import { PasswordService } from './password.service.js';
 import { VerificationService } from './verification.service.js';
 import { MailService } from './mail.service.js';
 import { SessionService, type SessionContext, type IssuedSession } from './session.service.js';
-import { AccessTokenService } from './access-token.service.js';
+import { AccessTokenService, STOREFRONT_AUDIENCE } from './access-token.service.js';
 import { DomainEvent } from '@shopnetic/events';
 import { writeIdentityOutbox } from './identity-outbox.js';
 
@@ -177,9 +177,7 @@ export class IdentityService {
     presentedToken: string,
     ctx: SessionContext,
   ): Promise<{ tokens: LoginResult['tokens']; session: IssuedSession }> {
-    const session = await this.sessions.rotate(presentedToken, ctx);
-    const tokens = await this.accessTokens.issue(session.accountId, session.sessionId);
-    return { tokens, session };
+    return this.sessions.rotate(presentedToken, ctx, STOREFRONT_AUDIENCE);
   }
 
   async logout(presentedToken: string | undefined): Promise<void> {

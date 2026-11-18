@@ -94,13 +94,7 @@ export class StaffAuthService {
     presentedToken: string,
     ctx: SessionContext,
   ): Promise<{ tokens: StaffSessionResponse['tokens']; session: IssuedSession }> {
-    const session = await this.sessions.rotate(presentedToken, ctx);
-    const tokens = await this.accessTokens.issue(
-      session.accountId,
-      session.sessionId,
-      STAFF_AUDIENCE,
-    );
-    return { tokens, session };
+    return this.sessions.rotate(presentedToken, ctx, STAFF_AUDIENCE);
   }
 
   async logout(presentedToken: string | undefined): Promise<void> {

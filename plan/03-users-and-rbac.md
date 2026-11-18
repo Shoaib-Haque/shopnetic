@@ -210,6 +210,13 @@ needs that security visibility even though it can't itself manage staff.
   small and stale grants are impossible.
 - Refresh token: opaque, httpOnly cookie, 30-day sliding, **rotated on every
   use**, family-revoked on reuse detection.
+- **Refresh Token Rotation Grace Window & Idempotency (RFC 6819 / OAuth 2.0 BCP)**:
+  - **Atomic Rotation**: When rotating, `SessionService.rotate()` executes an atomic `updateMany` requiring `count === 1` where `replacedById IS NULL` and `revokedAt IS NULL`. If concurrent requests race, the losing request catches `ConcurrentRotationRaceError`, rolls back, and reads the cached tokens from Redis.
+  - **Redis Grace Cache**: Winning rotations cache `{ accessToken, refreshToken, expiresIn, sessionId, refreshExpiresAt }` encrypted via `SecretBoxService` (AES-256-GCM) at `refresh:grace:<oldTokenHash>` with a 15-second TTL (configured via `REFRESH_ROTATION_GRACE_SECONDS=15`, `0` = disabled).
+  - **Idempotent Return**: Replaying an already-rotated token within the 15s grace window returns the cached token pair without creating a duplicate session, revoking the family, or logging a security alert.
+  - **Reuse Enforcement**: If presented after the grace window (>15s) or if revoked for reasons other than `'rotation'`, the entire family is revoked (`reuse_detected`) and `identity.token_reuse_detected` is recorded in the audit log.
+  - **Security Risk & Trade-off**: The 15s replay window allows an attacker with a captured token to refresh only within 15s of legitimate use (yielding the same active token). This trade-off prevents false logouts caused by browser concurrency (e.g. multiple tabs or simultaneous RSC fetches) while preserving full family-revocation security against stale token theft.
+  - **BFF Single-Flight**: Both Admin and Storefront BFFs maintain an in-memory `Map<hash(refreshToken), Promise>` to coalesce concurrent server-side requests within the same Node process into a single upstream refresh call.
 - Staff sessions: shorter refresh (8h, `sn_srt` cookie), **mandatory TOTP**
   (implemented), step-up re-auth for sensitive actions (deferred until the first
   such action exists). Staff login is two-legged: `POST …/staff/auth/login`
@@ -293,6 +300,7 @@ Group 5: Network, Loading & Resiliency Tests
 | **2.1** | Active Sessions View | Session manager | View active sessions in staff sessions page (`/staff/sessions`). | Lists active device sessions with browser, OS, IP address, and "This device" marker. | `tmp/admin/staff/03-staff-sessions.png` |
 | **2.2** | Remote Session Revocation | Session revocation | Click "Log out" on an alternate device session. | Revokes session instantly via API; target device refresh cookie `sn_srt` is invalidated. | `tmp/admin/staff/03-staff-sessions.png` |
 | **2.3** | Revoke All Other Sessions | Bulk revocation | Click "Log out other devices". | Terminates all sessions except current active session; audit event logged. | `tmp/admin/staff/03-staff-sessions.png` |
+| **2.4** | Idle Session Refresh Grace (No False Token Reuse) | BFF Refresh & Grace Window | Leave admin dashboard idle >15 min (access token `sn_sat` expires); navigate to Audit Log (`/audit-log`). | BFF transparently refreshes session using single-flight and rotation grace window; page loads without redirecting to login, and no `identity.token_reuse_detected` audit event is emitted. | `tmp/admin/staff/02-audit-log.png` |
 
 ---
 
@@ -329,5 +337,6 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-18 — Documented refresh token rotation grace window (`REFRESH_ROTATION_GRACE_SECONDS=15`), BFF single-flight deduplication, security risk assessment, and UI Test 2.4.
 - 2026-10-09 — Added Section 7 UI Tests Specification (Dual-Plane Authentication & RBAC Invariants) and Build progress summary.
 - 2026-08-31 — Initial draft.

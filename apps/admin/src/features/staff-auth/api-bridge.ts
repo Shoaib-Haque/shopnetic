@@ -1,10 +1,17 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { serverEnv } from '@/config/server-env';
 import { parseStaffSetCookie } from './parse-set-cookie';
 
 export { parseStaffSetCookie };
 
 const BASE = `${serverEnv.API_BASE_URL}/identity/v1/staff`;
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+const inFlightStaffAuthRefreshes = new Map<string, Promise<StaffApiResult>>();
 
 interface HeaderReader {
   get(name: string): string | null;
@@ -27,6 +34,23 @@ interface CallOptions {
 
 /** Server-only bridge from the admin BFF to the identity staff API. */
 export async function callStaffApi(path: string, opts: CallOptions): Promise<StaffApiResult> {
+  if (path === '/auth/token/refresh' && opts.refreshToken) {
+    const key = hashToken(opts.refreshToken);
+    const inFlight = inFlightStaffAuthRefreshes.get(key);
+    if (inFlight) return inFlight;
+
+    const promise = performCallStaffApi(path, opts);
+    inFlightStaffAuthRefreshes.set(key, promise);
+    try {
+      return await promise;
+    } finally {
+      inFlightStaffAuthRefreshes.delete(key);
+    }
+  }
+  return performCallStaffApi(path, opts);
+}
+
+async function performCallStaffApi(path: string, opts: CallOptions): Promise<StaffApiResult> {
   const headers: Record<string, string> = { accept: 'application/json' };
   if (opts.json !== undefined) headers['content-type'] = 'application/json';
   if (opts.refreshToken) headers['cookie'] = `sn_srt=${opts.refreshToken}`;

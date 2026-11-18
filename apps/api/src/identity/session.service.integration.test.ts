@@ -1,7 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { RedisService } from '../redis/redis.service.js';
+import { SecretBoxService } from '../crypto/secret-box.service.js';
+import type { AccessTokenService } from './access-token.service.js';
+import type { ApiEnv } from '../config/env.js';
+import { hashOpaqueToken } from './opaque-token.js';
+import { AppError } from '../common/app-error.js';
 import { SessionService } from './session.service.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
@@ -9,6 +16,9 @@ const hasDb = Boolean(process.env['DATABASE_URL']);
 describe.skipIf(!hasDb)('SessionService (integration)', () => {
   let prisma: PrismaClient;
   let sessions: SessionService;
+  let sessionsWithGrace: SessionService;
+  let redis: RedisService;
+  let crypto: SecretBoxService;
   let accountId: string;
   let otherAccountId: string;
   const stamp = Date.now();
@@ -17,6 +27,37 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
     prisma = getPrismaClient();
     const px = prisma as PrismaService;
     sessions = new SessionService(px, { AUTH_REFRESH_TTL_DAYS: 30 } as never, new AuditService(px));
+
+    redis = new RedisService({
+      REDIS_URL: process.env['REDIS_URL'] ?? 'redis://localhost:6380',
+    } as ApiEnv);
+    await redis.onModuleInit();
+
+    crypto = new SecretBoxService({
+      NODE_ENV: 'test',
+      TOTP_ENC_KEY: Buffer.alloc(32, 1).toString('base64'),
+    } as ApiEnv);
+
+    const mockAccessTokens: Pick<AccessTokenService, 'issue'> = {
+      issue: vi.fn().mockImplementation(async (_accId: string, sId: string) => ({
+        accessToken: `access-token-${sId}`,
+        tokenType: 'Bearer' as const,
+        expiresIn: 900,
+      })),
+    };
+
+    sessionsWithGrace = new SessionService(
+      px,
+      {
+        AUTH_REFRESH_TTL_DAYS: 30,
+        REFRESH_ROTATION_GRACE_SECONDS: 15,
+        JWT_ACCESS_TTL_SECONDS: 900,
+      } as ApiEnv,
+      new AuditService(px),
+      redis,
+      crypto,
+      mockAccessTokens,
+    );
 
     const account = await prisma.account.create({
       data: { email: `itest-session-${stamp}@shopnetic.test`, plane: 'staff', status: 'active' },
@@ -33,6 +74,9 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
   });
 
   afterAll(async () => {
+    if (redis) {
+      await redis.onModuleDestroy();
+    }
     if (!prisma) return;
     const ids = [accountId, otherAccountId].filter(Boolean);
     await prisma.session.deleteMany({ where: { accountId: { in: ids } } });
@@ -186,5 +230,142 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
     } while (cursor && guard < 20);
 
     for (const c of created) expect(seen.has(c.sessionId)).toBe(true);
+  });
+
+  describe('refresh rotation with grace window', () => {
+    it('concurrent rotate x2 -> one new session, both callers get the same tokens, family intact', async () => {
+      const initial = await sessionsWithGrace.create(accountId, {});
+      const token = initial.refreshToken;
+
+      const [res1, res2] = await Promise.all([
+        sessionsWithGrace.rotate(token, { ip: '127.0.0.1' }),
+        sessionsWithGrace.rotate(token, { ip: '127.0.0.1' }),
+      ]);
+
+      expect(res1.session.sessionId).toBe(res2.session.sessionId);
+      expect(res1.session.refreshToken).toBe(res2.session.refreshToken);
+      expect(res1.tokens.accessToken).toBe(res2.tokens.accessToken);
+      expect(res1.tokens.expiresIn).toBe(900);
+
+      const initialSession = await prisma.session.findUniqueOrThrow({
+        where: { id: initial.sessionId },
+      });
+      const dbSessions = await prisma.session.findMany({
+        where: { familyId: initialSession.familyId },
+      });
+      // Exactly 2 sessions in this family: initial (rotated) and next (active)
+      expect(dbSessions).toHaveLength(2);
+
+      const oldSession = dbSessions.find((s) => s.id === initial.sessionId);
+      expect(oldSession?.revokedAt).not.toBeNull();
+      expect(oldSession?.revokedReason).toBe('rotation');
+      expect(oldSession?.replacedById).toBe(res1.session.sessionId);
+
+      const newSession = dbSessions.find((s) => s.id === res1.session.sessionId);
+      expect(newSession?.revokedAt).toBeNull();
+      expect(newSession?.replacedById).toBeNull();
+    });
+
+    it('reuse after grace window (expired grace key) -> family revoked + audit', async () => {
+      const initial = await sessionsWithGrace.create(accountId, {});
+      const rotated = await sessionsWithGrace.rotate(initial.refreshToken, {});
+
+      // Simulate grace window expiration by deleting the Redis grace key
+      const tokenHash = hashOpaqueToken(initial.refreshToken);
+      await redis.client.del(`refresh:grace:${tokenHash}`);
+
+      // Presenting the rotated token again after grace window triggers reuse detection
+      let err: unknown;
+      try {
+        await sessionsWithGrace.rotate(initial.refreshToken, {});
+      } catch (e) {
+        err = e;
+      }
+
+      expect(err).toBeInstanceOf(AppError);
+      if (err instanceof AppError) {
+        expect(err.code).toBe('SESSION_REVOKED');
+        expect(err.status).toBe(401);
+      }
+
+      // Verify the active session in the family was revoked with reuse_detected
+      const rotatedSession = await prisma.session.findUniqueOrThrow({
+        where: { id: rotated.session.sessionId },
+      });
+      expect(rotatedSession.revokedAt).not.toBeNull();
+      expect(rotatedSession.revokedReason).toBe('reuse_detected');
+
+      // Verify no active session remains in this family
+      const initialRow = await prisma.session.findUniqueOrThrow({
+        where: { id: initial.sessionId },
+      });
+      const activeCount = await prisma.session.count({
+        where: { familyId: initialRow.familyId, revokedAt: null },
+      });
+      expect(activeCount).toBe(0);
+
+      // Verify audit record was created
+      const auditEvent = await prisma.auditEvent.findFirst({
+        where: {
+          action: 'identity.token_reuse_detected',
+          targetType: 'session_family',
+          actorAccountId: accountId,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(auditEvent).not.toBeNull();
+      expect(auditEvent?.reason).toBe('rotated-out refresh token was presented again');
+    });
+
+    it('step-1 guard: updateMany count 0 rolls back and safely returns grace tokens', async () => {
+      const initial = await sessionsWithGrace.create(accountId, {});
+      const tokenHash = hashOpaqueToken(initial.refreshToken);
+      const replacementId = randomUUID();
+      const initialSession = await prisma.session.findUniqueOrThrow({
+        where: { id: initial.sessionId },
+      });
+
+      const dummyReplacement = await prisma.session.create({
+        data: {
+          id: replacementId,
+          accountId,
+          familyId: initialSession.familyId,
+          refreshTokenHash: hashOpaqueToken(randomUUID()),
+          issuedAt: new Date(),
+          lastUsedAt: new Date(),
+          expiresAt: new Date(Date.now() + 86400000),
+        },
+      });
+
+      // Pre-populate the grace key as if a concurrent winner committed just before
+      const gracePayload = {
+        sessionId: dummyReplacement.id,
+        accessToken: 'grace-winner-access-token',
+        refreshToken: 'grace-winner-refresh-token',
+        expiresIn: 900,
+        refreshExpiresAt: new Date(Date.now() + 86400000).toISOString(),
+      };
+      await redis.client.set(
+        `refresh:grace:${tokenHash}`,
+        crypto.encrypt(JSON.stringify(gracePayload)),
+        'EX',
+        15,
+      );
+
+      // Mutate the session row so updateMany matches 0 rows (simulating another tx committed rotation)
+      await prisma.session.update({
+        where: { id: initial.sessionId },
+        data: {
+          replacedById: dummyReplacement.id,
+          revokedAt: new Date(),
+          revokedReason: 'rotation',
+        },
+      });
+
+      const res = await sessionsWithGrace.rotate(initial.refreshToken, {});
+      expect(res.session.sessionId).toBe(dummyReplacement.id);
+      expect(res.session.refreshToken).toBe('grace-winner-refresh-token');
+      expect(res.tokens.accessToken).toBe('grace-winner-access-token');
+    });
   });
 });
