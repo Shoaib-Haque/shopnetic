@@ -212,3 +212,40 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
    - *Current State*: Checkout total reflects product prices, coupons, shipping, and tax; no trade-in tender exists.
    - *Specification*: Interactive device diagnostic and computer-vision appraisal flow in checkout drawer deducting instant credit from total, backed by a contingent credit card pre-authorization hold released upon simultaneous courier exchange.
 
+---
+
+## 13. UI Tests Specification (Shopping Cart Page, Mini-Cart Drawer & PDP Buy Bar)
+
+Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart/v1`), Postgres 16+ `cart` schema, and Redis 7+.
+
+### Group 1: Desktop & Mobile Cart Core Experience
+
+| # | Scenario | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|
+| **1.1** | Empty Cart State (Desktop & Mobile 390px) | Navigate to `/en/cart` without items in cart. | Clean layout renders empty cart icon, localized heading ("Your cart is empty"), message, and primary "Continue shopping" button linking to `/en/search`. Saved items section renders below if saved items exist. | `tmp/storefront/12b/cart-empty-desktop.png`, `tmp/storefront/12b/cart-empty-mobile-390.png` |
+| **1.2** | PDP Mobile Sticky Buy Bar (<768px) | View PDP on mobile viewport (<768px). | Bottom sticky bar displays product thumbnail, title, price, and active "Add to Cart" button. Uses `pb-safe` for mobile home indicator padding and stays at `z-30` strictly beneath toast notifications (`z-50`). Hidden on viewport widths >= 768px. | `tmp/storefront/12b/pdp-sticky-buy-bar-390.png` |
+| **1.3** | Mini-Cart Drawer on Add to Cart | Click "Add to Cart" on PDP buy box or sticky buy bar. | Slide-over drawer opens showing "Added to Cart" header, item thumbnail, variant details, unit price, updated cart subtotal, "View Cart" navigation link, and Phase 14 checkout button. Drawer only opens on explicit Add to Cart actions. | `tmp/storefront/12b/mini-cart-drawer-desktop.png` |
+| **1.4** | Multi-Seller Cart Grouping & Subtotals | Add items from different sellers to cart. | Items are partitioned into distinct seller cards with verified store icon, seller name, individual item lines, and per-seller subtotal line (`Subtotal (N items): $X.XX`). Header cart button badge updates dynamically with active item count. | `tmp/storefront/12b/cart-active-desktop.png`, `tmp/storefront/12b/cart-active-mobile-390.png` |
+| **1.5** | Stepper Quantity Controls & Boundary Clamping | Adjust quantity via `[-]` and `[+]` stepper buttons. | Stepper bounds quantity between `minQty` (default 1) and `maxQty` (minimum of `offer.maxQty`, stock, and platform cap 10). Reaching boundary disables buttons. Updates recalculate subtotals optimistically with backend concurrency protection. | `cart-line-item.tsx` verified |
+| **1.6** | Price Change Alerts & Was $X Strikethrough | View cart after offer price change. | Price drop shows "Price dropped by $X" badge and renders previous price as "was $X" strikethrough. Price increase renders yellow banner with "Review" action button and row-level "Accept new price" / "Remove" actions; checkout is blocked until accepted. | `tmp/storefront/12b/cart-alerts-and-unavailable.png` |
+| **1.7** | Unavailable Items Demotion & Reason Badges | View cart with out-of-stock or paused items. | Items are demoted to a distinct dimmed section beneath active groups with status reason badge. Excluded from subtotals and badge counts. Provides "Save for later" and "Remove" options. | `tmp/storefront/12b/cart-alerts-and-unavailable.png` |
+| **1.8** | Soft Deletion with 20s Undo Toast | Click "Remove" on an active cart item. | Item disappears instantly; subtotal, badge count, and checkout readiness update immediately. 20s undo toast appears. Clicking "Undo" restores the item. | `cart-view.tsx` verified |
+| **1.9** | Save for Later & Move to Cart Workflow | Click "Save for later" on active or unavailable item. | Item moves to `cart.saved_item` section (max 100). "Move to Cart" button checks live stock and moves item back into active seller groups. | `saved-for-later-section.tsx` verified |
+| **1.10** | Order Summary Sidebar & Phase 14 Checkout Gate | Inspect order summary sidebar as guest and signed-in buyer. | Computes subtotal, tax/shipping notices, and total. Guests see "Sign in to check out" linking to `/login?next=/cart`. Authenticated buyers see disabled button with "Checkout opens soon" text. | `tmp/storefront/12b/cart-active-desktop.png` |
+
+### Group 2: Loading, Error & Network Resiliency Tests
+
+| # | Scenario | Injection / Dev Condition | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|
+| **2.1** | Cart Loading Skeleton Geometry Match | Inject delay via `DEV_RESPONSE_DELAY_MS` or network latency. | Layout displays geometry-matched skeleton pulse cards for seller groups, line items, and summary sidebar without layout shifts. | `tmp/storefront/12b/cart-loading-skeleton.png` |
+| **2.2** | Synthetic Server 500 Fault | Inject `DEV_FAULT_STATUS=500` on `/cart/v1`. | UI renders localized error state with working "Try again" retry trigger without blank screens or uncaught exceptions. | `tmp/storefront/12b/cart-error-500.png` |
+| **2.3** | Offline Disconnection Guidance | DevTools set to Offline mode. | UI detects offline status and displays localized offline connection guidance advising network verification. | `tmp/storefront/12b/cart-offline.png` |
+| **2.4** | Pending Delete Flush on Pagehide / Navigation | Trigger delete on cart item, then navigate away or close window. | Pending deletion is immediately transmitted via `fetch(..., { method: 'DELETE', keepalive: true })`, committing the database removal so the item does not reappear upon return. | `use-cart-undo-delete.ts` verified |
+
+---
+
+## Changelog
+
+- 2026-11-18 — Phase 12b (Storefront Shopping Cart UI, Mini-Cart Drawer & PDP Buy Bar): implemented full storefront cart UI, mini-cart drawer opened on Add to Cart, PDP mobile sticky buy bar, multi-seller cart cards with per-seller subtotals, stepper controls bounded by `minQty`/`maxQty`, price drop "was $X" strikethrough, price increase review and acceptance flow, soft delete with 20s undo and keepalive beacon flush, saved for later management, Phase 14 checkout button gating, and daily cart purge sweeper cron registration.
+- 2026-11-18 — Phase 12a (Cart data model + API contracts): established PostgreSQL schema `cart` (`cart`, `cart_item`, `saved_item`, `cart_item_alert`, `outbox`), partial unique indexes for active cart & saved items, target check constraint on alerts, contracts in `@shopnetic/contracts/cart`, 10-line cap (D7), USD-only launch currency (D1), and path migration for `sn_rt` to `/api` with short-lived `sn_at` cookie.
+

@@ -34,6 +34,11 @@ import {
   SALE_WINDOW_SCHEDULER_ID,
   sweepSaleWindows,
 } from './catalog/sale-window-sweeper.js';
+import {
+  CART_PURGE_QUEUE_NAME,
+  CART_PURGE_SCHEDULER_ID,
+  sweepAbandonedGuestCarts,
+} from './cart/cart-purge-sweeper.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -248,6 +253,38 @@ function main(): void {
     },
   );
 
+  const cartPurgeQueue = new Queue(CART_PURGE_QUEUE_NAME, { connection });
+  const cartPurgeWorker = new Worker(
+    CART_PURGE_QUEUE_NAME,
+    async () => {
+      await sweepAbandonedGuestCarts({
+        prisma,
+        retentionDays: 30,
+        logger: log,
+      });
+    },
+    {
+      connection,
+      concurrency: 1,
+    },
+  );
+  cartPurgeWorker.on('completed', () => log.info('cart purge sweeper worker completed'));
+  cartPurgeWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'cart purge sweeper worker failed'),
+  );
+
+  void cartPurgeQueue.upsertJobScheduler(
+    CART_PURGE_SCHEDULER_ID,
+    { pattern: '0 3 * * *' },
+    {
+      name: 'sweep',
+      opts: {
+        removeOnComplete: { count: 50 },
+        removeOnFail: { count: 200 },
+      },
+    },
+  );
+
   const shutdown = async () => {
     log.info('shutting down workers process...');
     await outboxRelay.stop();
@@ -261,11 +298,13 @@ function main(): void {
       domainEventWorker.close(),
       bulkImportWorker.close(),
       saleWindowSweepWorker.close(),
+      cartPurgeWorker.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),
       searchIndexQueue.close(),
       saleWindowSweepQueue.close(),
+      cartPurgeQueue.close(),
     ]);
     await connection.quit();
     process.exit(0);

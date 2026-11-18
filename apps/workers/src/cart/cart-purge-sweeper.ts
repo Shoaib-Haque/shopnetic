@@ -1,5 +1,8 @@
 import type { Prisma } from '@shopnetic/db';
 
+export const CART_PURGE_QUEUE_NAME = 'cart-purge-sweep';
+export const CART_PURGE_SCHEDULER_ID = 'cart-purge-daily';
+
 export interface CartPurgeLogger {
   info(obj: Record<string, unknown>, msg?: string): void;
   warn(obj: Record<string, unknown>, msg?: string): void;

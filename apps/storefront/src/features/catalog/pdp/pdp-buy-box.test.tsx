@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import type { StorefrontProductDetail, StorefrontVariant } from '@shopnetic/contracts';
 import catalogMessages from '../../../../messages/en/catalog.json';
+import cartMessages from '../../../../messages/en/cart.json';
 import { PdpBuyBox, SaleEndsLine, formatSaleEndDate } from './pdp-buy-box';
 import { PdpSelectionProvider } from './pdp-selection';
 
@@ -37,7 +38,11 @@ function render(variant: StorefrontVariant): string {
   };
 
   return renderToStaticMarkup(
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={catalogMessages}>
+    <NextIntlClientProvider
+      locale="en"
+      timeZone="UTC"
+      messages={{ ...catalogMessages, ...cartMessages }}
+    >
       <PdpSelectionProvider product={product} locale="en" initialVariantId={variant.id}>
         <PdpBuyBox />
       </PdpSelectionProvider>
@@ -143,7 +148,11 @@ describe('SaleEndsLine', () => {
     initialMounted?: boolean;
   }): string {
     return renderToStaticMarkup(
-      <NextIntlClientProvider locale="en" timeZone="UTC" messages={catalogMessages}>
+      <NextIntlClientProvider
+        locale="en"
+        timeZone="UTC"
+        messages={{ ...catalogMessages, ...cartMessages }}
+      >
         <SaleEndsLine locale="en" {...props} />
       </NextIntlClientProvider>,
     );

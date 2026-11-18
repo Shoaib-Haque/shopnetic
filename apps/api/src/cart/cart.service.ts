@@ -1,7 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import type { Prisma } from '@shopnetic/db';
 import {
   cartItemSnapshotSchema,
+  PLATFORM_LINE_QTY_CAP,
+  MAX_CART_LINES,
+  MAX_SAVED_ITEMS,
   type AddToCartDto,
   type CartItemSnapshot,
   type CartResponse,
@@ -19,10 +22,9 @@ import { IdempotencyService } from '../common/idempotency.service.js';
 import { writeCartOutbox } from './cart-outbox.js';
 import { CartRevalidationService } from './cart-revalidation.service.js';
 import { getOwnerKey, type CartOwner } from './cart.types.js';
+import { API_ENV, type ApiEnv } from '../config/env.js';
 
-export const PLATFORM_LINE_QTY_CAP = 10;
-export const MAX_CART_LINES = 50;
-export const MAX_SAVED_ITEMS = 100;
+export { PLATFORM_LINE_QTY_CAP, MAX_CART_LINES, MAX_SAVED_ITEMS };
 
 @Injectable()
 export class CartService {
@@ -35,7 +37,15 @@ export class CartService {
     private readonly variantService: VariantService,
     private readonly revalidationService: CartRevalidationService,
     private readonly idempotency: IdempotencyService,
+    @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
   ) {}
+
+  private getLineCap(): number {
+    return Math.min(
+      PLATFORM_LINE_QTY_CAP,
+      Math.max(1, this.env?.CART_LINE_QTY_CAP ?? PLATFORM_LINE_QTY_CAP),
+    );
+  }
 
   private emptyCartResponse(): CartResponse {
     return {
@@ -140,18 +150,15 @@ export class CartService {
       throw new AppError('STOCK_INSUFFICIENT', 422, { detail: 'Item is out of stock' });
     }
 
+    const lineCap = this.getLineCap();
     const minQty = offer.minQty ?? 1;
-    if (minQty > PLATFORM_LINE_QTY_CAP || minQty > availableStock) {
+    if (minQty > lineCap || minQty > availableStock) {
       throw new AppError('QTY_UNAVAILABLE', 422, {
         detail: `Minimum order quantity (${minQty}) exceeds available stock or platform cap`,
       });
     }
 
-    const maxCap = Math.min(
-      offer.maxQty ?? PLATFORM_LINE_QTY_CAP,
-      availableStock,
-      PLATFORM_LINE_QTY_CAP,
-    );
+    const maxCap = Math.min(offer.maxQty ?? lineCap, availableStock, lineCap);
     let requestedQty = Math.max(dto.qty, minQty);
     let wasClamped = false;
     if (requestedQty > maxCap) {
@@ -313,11 +320,8 @@ export class CartService {
     const offer = await this.offerService.get(item.offerId);
     const availableStock = Math.max(0, offer.totalAvailable);
     const minQty = offer.minQty ?? 1;
-    const maxCap = Math.min(
-      offer.maxQty ?? PLATFORM_LINE_QTY_CAP,
-      availableStock,
-      PLATFORM_LINE_QTY_CAP,
-    );
+    const lineCap = this.getLineCap();
+    const maxCap = Math.min(offer.maxQty ?? lineCap, availableStock, lineCap);
 
     let finalQty = Math.max(dto.qty, minQty);
     let wasClamped = false;
@@ -690,154 +694,164 @@ export class CartService {
       return { merged: false, itemCount: 0 };
     }
 
-    const mergedCount = await this.prisma.$transaction(async (tx) => {
-      let buyerCart = await tx.cart.findFirst({
-        where: { accountId, status: 'active' },
-        include: { items: true },
-      });
+    const lineCap = this.getLineCap();
 
-      if (!buyerCart) {
-        buyerCart = await tx.cart.create({
-          data: {
-            accountId,
-            currency: 'USD',
-            status: 'active',
-          },
+    try {
+      const mergedCount = await this.prisma.$transaction(async (tx) => {
+        let buyerCart = await tx.cart.findFirst({
+          where: { accountId, status: 'active' },
           include: { items: true },
         });
-      }
 
-      // Bump buyer cart updatedAt (M4)
-      await tx.cart.update({
-        where: { id: buyerCart.id },
-        data: { updatedAt: new Date() },
-      });
-
-      for (const guestItem of guestCart.items) {
-        let availableStock = 10;
-        let maxOfferQty = 10;
-        try {
-          const liveOffer = await this.offerService.get(guestItem.offerId);
-          availableStock = Math.max(0, liveOffer.totalAvailable);
-          maxOfferQty = liveOffer.maxQty ?? PLATFORM_LINE_QTY_CAP;
-        } catch {
-          // keep fallback limits
+        if (!buyerCart) {
+          buyerCart = await tx.cart.create({
+            data: {
+              accountId,
+              currency: 'USD',
+              status: 'active',
+            },
+            include: { items: true },
+          });
         }
 
-        const cap = Math.min(maxOfferQty, availableStock, PLATFORM_LINE_QTY_CAP);
-        const existingBuyerItem = buyerCart.items.find((i) => i.offerId === guestItem.offerId);
+        // Bump buyer cart updatedAt (M4)
+        await tx.cart.update({
+          where: { id: buyerCart.id },
+          data: { updatedAt: new Date() },
+        });
 
-        if (existingBuyerItem) {
-          const sumQty = existingBuyerItem.qty + guestItem.qty;
-          const clampedQty = Math.min(sumQty, cap);
-
-          await tx.cartItem.update({
-            where: { id: existingBuyerItem.id },
-            data: { qty: clampedQty, updatedAt: new Date() },
-          });
-
-          if (clampedQty < sumQty) {
-            await tx.cartItemAlert.create({
-              data: {
-                cartId: buyerCart.id,
-                cartItemId: existingBuyerItem.id,
-                changeType: 'qty_reduced',
-                severity: 'info',
-                oldValue: { combinedQty: sumQty },
-                newValue: { clampedQty },
-              },
-            });
+        for (const guestItem of guestCart.items) {
+          let availableStock = 10;
+          let maxOfferQty = 10;
+          try {
+            const liveOffer = await this.offerService.get(guestItem.offerId);
+            availableStock = Math.max(0, liveOffer.totalAvailable);
+            maxOfferQty = liveOffer.maxQty ?? lineCap;
+          } catch {
+            // keep fallback limits
           }
-        } else {
-          // M13: Only create new line if stock is available and cart lines < 50
-          if (cap > 0 && buyerCart.items.length < MAX_CART_LINES) {
-            const clampedQty = Math.min(guestItem.qty, cap);
-            const newLine = await tx.cartItem.create({
-              data: {
-                cartId: buyerCart.id,
-                offerId: guestItem.offerId,
-                variantId: guestItem.variantId,
-                sellerId: guestItem.sellerId,
-                qty: clampedQty,
-                addedPriceMinor: guestItem.addedPriceMinor,
-                currency: 'USD',
-                snapshot: guestItem.snapshot as Prisma.InputJsonValue,
-              },
+
+          const cap = Math.min(maxOfferQty, availableStock, lineCap);
+          const existingBuyerItem = buyerCart.items.find((i) => i.offerId === guestItem.offerId);
+
+          if (existingBuyerItem) {
+            const sumQty = existingBuyerItem.qty + guestItem.qty;
+            const clampedQty = Math.min(sumQty, cap);
+
+            await tx.cartItem.update({
+              where: { id: existingBuyerItem.id },
+              data: { qty: clampedQty, updatedAt: new Date() },
             });
 
-            if (clampedQty < guestItem.qty) {
+            if (clampedQty < sumQty) {
               await tx.cartItemAlert.create({
                 data: {
                   cartId: buyerCart.id,
-                  cartItemId: newLine.id,
+                  cartItemId: existingBuyerItem.id,
                   changeType: 'qty_reduced',
                   severity: 'info',
-                  oldValue: { guestQty: guestItem.qty },
+                  oldValue: { combinedQty: sumQty },
                   newValue: { clampedQty },
                 },
               });
             }
+          } else {
+            // M13: Only create new line if stock is available and cart lines < 50
+            if (cap > 0 && buyerCart.items.length < MAX_CART_LINES) {
+              const clampedQty = Math.min(guestItem.qty, cap);
+              const newLine = await tx.cartItem.create({
+                data: {
+                  cartId: buyerCart.id,
+                  offerId: guestItem.offerId,
+                  variantId: guestItem.variantId,
+                  sellerId: guestItem.sellerId,
+                  qty: clampedQty,
+                  addedPriceMinor: guestItem.addedPriceMinor,
+                  currency: 'USD',
+                  snapshot: guestItem.snapshot as Prisma.InputJsonValue,
+                },
+              });
 
-            buyerCart.items.push(newLine);
+              if (clampedQty < guestItem.qty) {
+                await tx.cartItemAlert.create({
+                  data: {
+                    cartId: buyerCart.id,
+                    cartItemId: newLine.id,
+                    changeType: 'qty_reduced',
+                    severity: 'info',
+                    oldValue: { guestQty: guestItem.qty },
+                    newValue: { clampedQty },
+                  },
+                });
+              }
+
+              buyerCart.items.push(newLine);
+            }
           }
         }
-      }
 
-      // Drop guest alerts to prevent orphan references to inactive guest cart items (M3)
-      await tx.cartItemAlert.deleteMany({
-        where: { cartId: guestCart.id },
-      });
+        // Drop guest alerts to prevent orphan references to inactive guest cart items (M3)
+        await tx.cartItemAlert.deleteMany({
+          where: { cartId: guestCart.id },
+        });
 
-      // M2: Re-parent guest saved items safely without unique constraint collision (saved_item_account_offer_uq)
-      const guestSavedItems = await tx.savedItem.findMany({
-        where: { anonTokenHash },
-      });
-      const buyerSavedItems = await tx.savedItem.findMany({
-        where: { accountId },
-        select: { id: true, offerId: true },
-      });
-      const buyerOfferIds = new Set(buyerSavedItems.map((s) => s.offerId));
-      let buyerSavedCount = buyerSavedItems.length;
+        // M2: Re-parent guest saved items safely without unique constraint collision (saved_item_account_offer_uq)
+        const guestSavedItems = await tx.savedItem.findMany({
+          where: { anonTokenHash },
+        });
+        const buyerSavedItems = await tx.savedItem.findMany({
+          where: { accountId },
+          select: { id: true, offerId: true },
+        });
+        const buyerOfferIds = new Set(buyerSavedItems.map((s) => s.offerId));
+        let buyerSavedCount = buyerSavedItems.length;
 
-      for (const guestSaved of guestSavedItems) {
-        if (buyerOfferIds.has(guestSaved.offerId)) {
-          // Buyer already saved this offer -> delete duplicate guest saved item
-          await tx.savedItem.delete({ where: { id: guestSaved.id } });
-        } else if (buyerSavedCount < MAX_SAVED_ITEMS) {
-          // Re-parent to buyer account
-          await tx.savedItem.update({
-            where: { id: guestSaved.id },
-            data: { accountId, anonTokenHash: null },
-          });
-          buyerOfferIds.add(guestSaved.offerId);
-          buyerSavedCount++;
-        } else {
-          // Exceeds 100 limit -> delete excess guest saved item
-          await tx.savedItem.delete({ where: { id: guestSaved.id } });
+        for (const guestSaved of guestSavedItems) {
+          if (buyerOfferIds.has(guestSaved.offerId)) {
+            // Buyer already saved this offer -> delete duplicate guest saved item
+            await tx.savedItem.delete({ where: { id: guestSaved.id } });
+          } else if (buyerSavedCount < MAX_SAVED_ITEMS) {
+            // Re-parent to buyer account
+            await tx.savedItem.update({
+              where: { id: guestSaved.id },
+              data: { accountId, anonTokenHash: null },
+            });
+            buyerOfferIds.add(guestSaved.offerId);
+            buyerSavedCount++;
+          } else {
+            // Exceeds 100 limit -> delete excess guest saved item
+            await tx.savedItem.delete({ where: { id: guestSaved.id } });
+          }
         }
+
+        // Mark guest cart as merged
+        await tx.cart.update({
+          where: { id: guestCart.id },
+          data: { status: 'merged' },
+        });
+
+        await writeCartOutbox(tx, 'cart', 'cart.merged', buyerCart.id, {
+          cartId: buyerCart.id,
+          accountId,
+          sourceAnonTokenHash: anonTokenHash,
+          guestItemCount: guestCart.items.length,
+        });
+
+        const totalItems = await tx.cartItem.findMany({
+          where: { cartId: buyerCart.id },
+          select: { qty: true },
+        });
+        return totalItems.reduce((sum, i) => sum + i.qty, 0);
+      });
+
+      return { merged: true, itemCount: mergedCount };
+    } catch (err) {
+      if ((err as { code?: string })?.code === 'P2002') {
+        this.logger.warn(`Concurrent merge collision for account ${accountId}: ${err}`);
+        return { merged: false, itemCount: 0 };
       }
-
-      // Mark guest cart as merged
-      await tx.cart.update({
-        where: { id: guestCart.id },
-        data: { status: 'merged' },
-      });
-
-      await writeCartOutbox(tx, 'cart', 'cart.merged', buyerCart.id, {
-        cartId: buyerCart.id,
-        accountId,
-        sourceAnonTokenHash: anonTokenHash,
-        guestItemCount: guestCart.items.length,
-      });
-
-      const totalItems = await tx.cartItem.findMany({
-        where: { cartId: buyerCart.id },
-        select: { qty: true },
-      });
-      return totalItems.reduce((sum, i) => sum + i.qty, 0);
-    });
-
-    return { merged: true, itemCount: mergedCount };
+      throw err;
+    }
   }
 
   /** Background maintenance: Purge abandoned guest carts older than specified days (default 30). */

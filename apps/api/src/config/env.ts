@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MEDIA_REKOGNITION_MIN_CONFIDENCE } from '@shopnetic/contracts';
+import { MEDIA_REKOGNITION_MIN_CONFIDENCE, PLATFORM_LINE_QTY_CAP } from '@shopnetic/contracts';
 
 /**
  * API process environment, parsed once at boot (plan/CODING-RULES.md section B4).
@@ -125,6 +125,14 @@ const envSchema = z.object({
   MEILISEARCH_HOST: z.string().default('http://localhost:7700'),
   MEILISEARCH_API_KEY: z.string().default('shopnetic_master_key_dev'),
   MEILISEARCH_INDEX_PRODUCTS: z.string().default('products'),
+
+  // Cart configuration
+  CART_LINE_QTY_CAP: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(PLATFORM_LINE_QTY_CAP)
+    .default(PLATFORM_LINE_QTY_CAP),
 });
 
 export type ApiEnv = z.infer<typeof envSchema>;

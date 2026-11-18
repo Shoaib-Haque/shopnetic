@@ -57,7 +57,7 @@ export async function StorefrontHeader({ categories, locale }: StorefrontHeaderP
 
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
             <AccountMenu locale={locale} />
-            <CartButton />
+            <CartButton locale={locale} />
           </div>
         </div>
 

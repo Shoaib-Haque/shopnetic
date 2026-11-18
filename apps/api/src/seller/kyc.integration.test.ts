@@ -50,6 +50,7 @@ const testEnv: ApiEnv = {
   MEILISEARCH_HOST: 'http://localhost:7700',
   MEILISEARCH_API_KEY: 'shopnetic_master_key_dev',
   MEILISEARCH_INDEX_PRODUCTS: 'products',
+  CART_LINE_QTY_CAP: 10,
 };
 
 describe.skipIf(!hasDb)('KycService (integration)', () => {

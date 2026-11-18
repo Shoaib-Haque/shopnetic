@@ -3,21 +3,28 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ShoppingCart } from 'lucide-react';
+import { useCartCount } from '@/features/cart/cart-store';
 
-interface CartButtonProps {
-  /** Item count. Phase 12 feeds this; until then the cart isn't live (`href` absent). */
+export interface CartButtonProps {
+  /** Item count. If omitted, tracks the live cart store. */
   count?: number;
-  /** Cart page URL once it exists (Phase 12). Without it the icon is a non-interactive "coming soon". */
+  /** Cart page URL once it exists. */
   href?: string;
+  /** Current route locale, used to build `/${locale}/cart` if href is omitted. */
+  locale?: string;
 }
 
 /**
  * Header cart entry. The badge is hidden at 0 and announced politely when it
- * changes. Designed now so Phase 12 only passes `count` + `href`.
+ * changes. Links to the live shopping cart page.
  */
-export function CartButton({ count = 0, href }: CartButtonProps) {
+export function CartButton({ count: propCount, href: propHref, locale }: CartButtonProps) {
   const t = useTranslations('common.header');
-  const label = href ? t('cartCount', { count }) : t('cartSoon');
+  const storeCount = useCartCount();
+  const count = propCount ?? storeCount;
+
+  const targetHref = propHref ?? (locale ? `/${locale}/cart` : undefined);
+  const label = targetHref ? t('cartCount', { count }) : t('cartSoon');
   const body = (
     <>
       <ShoppingCart className="h-6 w-6" aria-hidden="true" />
@@ -37,7 +44,7 @@ export function CartButton({ count = 0, href }: CartButtonProps) {
   const cls =
     'relative flex min-h-11 min-w-11 items-center justify-center rounded px-1.5 ring-1 ring-transparent transition focus-visible:outline-none focus-visible:ring-background';
 
-  if (!href) {
+  if (!targetHref) {
     return (
       <span role="img" aria-label={label} title={label} className={`${cls} opacity-70`}>
         {body}
@@ -45,7 +52,7 @@ export function CartButton({ count = 0, href }: CartButtonProps) {
     );
   }
   return (
-    <Link href={href} aria-label={label} className={`${cls} hover:ring-background/60`}>
+    <Link href={targetHref} aria-label={label} className={`${cls} hover:ring-background/60`}>
       {body}
     </Link>
   );

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { RedisService } from '../redis/redis.service.js';
 import { AppError } from './app-error.js';
@@ -23,6 +23,8 @@ const idempotencyEntrySchema = z.discriminatedUnion('status', [
 
 @Injectable()
 export class IdempotencyService {
+  private readonly logger = new Logger(IdempotencyService.name);
+
   constructor(private readonly redis: RedisService) {}
 
   async run<T>(
@@ -43,14 +45,21 @@ export class IdempotencyService {
       .digest('hex');
     const redisKey = `idempotency:${scope}:${ownerKey}:${key}`;
 
-    // Atomically attempt to set a pending marker with a 30s timeout
-    const acquired = await this.redis.client.set(
-      redisKey,
-      JSON.stringify({ status: 'pending', requestHash: bodyHash }),
-      'EX',
-      30,
-      'NX',
-    );
+    let acquired: string | null = null;
+    try {
+      // Atomically attempt to set a pending marker with a 30s timeout
+      acquired = await this.redis.client.set(
+        redisKey,
+        JSON.stringify({ status: 'pending', requestHash: bodyHash }),
+        'EX',
+        30,
+        'NX',
+      );
+    } catch (redisErr) {
+      this.logger.warn(`Idempotency guard unavailable due to Redis set error: ${redisErr}`);
+      const result = await execute();
+      return { result, isReplay: false };
+    }
 
     if (acquired === 'OK') {
       try {
@@ -78,7 +87,15 @@ export class IdempotencyService {
     }
 
     // Key already existed -> fetch and inspect
-    const existing = await this.redis.client.get(redisKey);
+    let existing: string | null = null;
+    try {
+      existing = await this.redis.client.get(redisKey);
+    } catch (redisErr) {
+      this.logger.warn(`Idempotency guard unavailable due to Redis get error: ${redisErr}`);
+      const result = await execute();
+      return { result, isReplay: false };
+    }
+
     if (!existing) {
       // Race: pending key expired or was deleted right after NX check; re-execute
       const result = await execute();

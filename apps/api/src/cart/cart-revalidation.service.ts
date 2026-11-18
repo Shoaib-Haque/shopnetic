@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import type { Cart, CartItem, CartItemAlert, CartItemAlertChangeType, Prisma } from '@shopnetic/db';
 import {
   cartItemSnapshotSchema,
+  PLATFORM_LINE_QTY_CAP,
   type CartLineItem,
   type CartResponse,
   type SellerCartGroup,
@@ -10,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { OfferService } from '../inventory/offer.service.js';
 import { SellerService } from '../seller/seller.service.js';
 import { AppError } from '../common/app-error.js';
+import { API_ENV, type ApiEnv } from '../config/env.js';
 
 interface CartWithItemsAndAlerts extends Cart {
   items: CartItem[];
@@ -24,9 +26,14 @@ export class CartRevalidationService {
     private readonly prisma: PrismaService,
     private readonly offerService: OfferService,
     private readonly sellerService: SellerService,
+    @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
   ) {}
 
   async revalidate(cart: CartWithItemsAndAlerts): Promise<CartResponse> {
+    const lineCap = Math.min(
+      PLATFORM_LINE_QTY_CAP,
+      Math.max(1, this.env?.CART_LINE_QTY_CAP ?? PLATFORM_LINE_QTY_CAP),
+    );
     const availableLines: CartLineItem[] = [];
     const unavailableLines: CartLineItem[] = [];
 
@@ -36,11 +43,15 @@ export class CartRevalidationService {
       let livePriceMinor = item.addedPriceMinor;
       let currentSellerName = '';
       let isSellerApproved = true;
+      let offerMinQty = 1;
+      let offerMaxQty: number | null = null;
 
       try {
         const offer = await this.offerService.get(item.offerId);
         currentSellerName = offer.sellerName;
         availableStock = Math.max(0, offer.totalAvailable);
+        offerMinQty = offer.minQty ?? 1;
+        offerMaxQty = offer.maxQty ?? null;
 
         try {
           const seller = await this.sellerService.get(offer.sellerId);
@@ -150,6 +161,10 @@ export class CartRevalidationService {
       const unitPriceNumber = Number(isAvailable ? livePriceMinor : item.addedPriceMinor);
       const lineTotalNumber = unitPriceNumber * item.qty;
 
+      const minQty = Math.max(1, offerMinQty);
+      const maxAllowed = offerMaxQty !== null ? Math.min(offerMaxQty, lineCap) : lineCap;
+      const maxQty = isAvailable ? Math.max(0, Math.min(maxAllowed, availableStock)) : 0;
+
       const lineItem: CartLineItem = {
         id: item.id,
         offerId: item.offerId,
@@ -163,6 +178,8 @@ export class CartRevalidationService {
         snapshot,
         isAvailable,
         availableStock,
+        minQty,
+        maxQty,
         alerts: itemAlerts.map((a) => ({
           id: a.id,
           cartItemId: a.cartItemId,

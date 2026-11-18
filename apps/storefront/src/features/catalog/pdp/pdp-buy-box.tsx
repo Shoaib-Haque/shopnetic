@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ShieldCheck, ShoppingCart, Store, Truck } from 'lucide-react';
-import { formatMoney, type StorefrontProductOffer } from '@shopnetic/contracts';
-import { Button, PriceTag, StatusBadge } from '@shopnetic/ui';
+import { formatMoney, type CartResponse, type StorefrontProductOffer } from '@shopnetic/contracts';
+import { Button, PriceTag, notify } from '@shopnetic/ui';
+import { localized } from '@/lib/localized';
+import { cartStore } from '@/features/cart/cart-store';
+import { CartDrawer, type AddedItemDetails } from '@/features/cart/components/cart-drawer';
 import { usePdpSelection } from './pdp-selection';
 import { buyBoxOffer, effectivePriceMinor } from './variant-model';
 
@@ -109,107 +112,198 @@ function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: 
   );
 }
 
-/** Price, stock, delivery, seller and the (not yet live) cart CTA for the selected variant. */
+/** Price, stock, delivery, seller and cart CTA for the selected variant. */
 export function PdpBuyBox() {
   const t = useTranslations('catalog.pdp');
-  const { variant, locale } = usePdpSelection();
+  const { product, variant, gallery, locale } = usePdpSelection();
   const offer = buyBoxOffer(variant);
   const others = (variant?.offers ?? []).filter((o) => o.id !== offer?.id);
   const conditionLabel = (c: string) => (isConditionKey(c) ? t(`conditions.${c}`) : c);
 
+  const [adding, setAdding] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [addedItem, setAddedItem] = useState<AddedItemDetails | null>(null);
+  const [cartData, setCartData] = useState<CartResponse | null>(null);
+
+  const handleAddToCart = useCallback(async () => {
+    if (!offer || !offer.inStock || adding) return;
+    setAdding(true);
+
+    try {
+      const res = await fetch('/api/cart/items', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ offerId: offer.id, qty: 1 }),
+      });
+
+      if (!res.ok) {
+        notify.error('Could not add item to cart');
+        return;
+      }
+
+      const json = (await res.json()) as { data?: CartResponse };
+      if (json.data) {
+        setCartData(json.data);
+        cartStore.setItemCount(json.data.itemCount);
+
+        const line = json.data.groups.flatMap((g) => g.items).find((i) => i.offerId === offer.id);
+        const wasClamped = line?.alerts.some((a) => a.changeType === 'qty_reduced');
+
+        const variantTitle = variant?.optionValues?.length
+          ? variant.optionValues
+              .map((v) => localized(v.optionValueName, locale, v.optionValueCode))
+              .join(', ')
+          : undefined;
+
+        setAddedItem({
+          productTitle: product?.titleI18n
+            ? localized(product.titleI18n, locale, 'Product')
+            : 'Product',
+          variantTitle,
+          mediaUrl: gallery[0]?.url ?? null,
+          priceMinor: effectivePriceMinor(offer),
+          qty: line?.qty ?? 1,
+          currency: 'USD',
+          wasClamped,
+          availableStock: offer.availableQuantity,
+        });
+
+        setDrawerOpen(true);
+      }
+    } catch {
+      notify.error('Network error adding item to cart');
+    } finally {
+      setAdding(false);
+    }
+  }, [adding, offer, product, variant, locale]);
+
   return (
-    <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 shadow-sm">
-      {offer ? (
-        <>
-          <div className="flex flex-col gap-1">
-            <PriceTag
-              amountMinor={effectivePriceMinor(offer)}
-              compareAtMinor={offer.salePriceMinor != null ? offer.priceMinor : null}
-              compareAtLabel={t('listPrice')}
-              currency={offer.currency}
-              locale={locale}
-              size="lg"
-            />
-            {offer.saleEndsAt && <SaleEndsLine saleEndsAt={offer.saleEndsAt} locale={locale} />}
-            {offer.inStock ? (
-              <p className="text-sm font-semibold text-success">
-                {offer.availableQuantity > 0 && offer.availableQuantity <= LOW_STOCK
-                  ? t('lowStock', { count: offer.availableQuantity })
-                  : t('inStock')}
-              </p>
-            ) : (
-              <p className="text-sm font-semibold text-destructive">{t('outOfStock')}</p>
-            )}
-          </div>
+    <>
+      <div className="flex flex-col gap-4 rounded-lg border bg-card p-4 shadow-sm">
+        {offer ? (
+          <>
+            <div className="flex flex-col gap-1">
+              <PriceTag
+                amountMinor={effectivePriceMinor(offer)}
+                compareAtMinor={offer.salePriceMinor != null ? offer.priceMinor : null}
+                compareAtLabel={t('listPrice')}
+                currency={offer.currency}
+                locale={locale}
+                size="lg"
+              />
+              {offer.saleEndsAt && <SaleEndsLine saleEndsAt={offer.saleEndsAt} locale={locale} />}
+              {offer.inStock ? (
+                <p className="text-sm font-semibold text-success">
+                  {offer.availableQuantity > 0 && offer.availableQuantity <= LOW_STOCK
+                    ? t('lowStock', { count: offer.availableQuantity })
+                    : t('inStock')}
+                </p>
+              ) : (
+                <p className="text-sm font-semibold text-destructive">{t('outOfStock')}</p>
+              )}
+            </div>
 
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-            <dt className="flex items-center gap-1.5 text-muted-foreground">
-              <Truck className="h-4 w-4" aria-hidden="true" />
-              {t('delivery')}
-            </dt>
-            <dd>{t('shipsIn', { days: offer.handlingDays })}</dd>
-            <dt className="flex items-center gap-1.5 text-muted-foreground">
-              <Store className="h-4 w-4" aria-hidden="true" />
-              {t('soldBy')}
-            </dt>
-            <dd>
-              <SellerName offer={offer} locale={locale} />
-            </dd>
-            <dt className="text-muted-foreground">{t('condition')}</dt>
-            <dd>{conditionLabel(offer.condition)}</dd>
-          </dl>
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t('noOffers')}</p>
-      )}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="flex items-center gap-1.5 text-muted-foreground">
+                <Truck className="h-4 w-4" aria-hidden="true" />
+                {t('delivery')}
+              </dt>
+              <dd>{t('shipsIn', { days: offer.handlingDays })}</dd>
+              <dt className="flex items-center gap-1.5 text-muted-foreground">
+                <Store className="h-4 w-4" aria-hidden="true" />
+                {t('soldBy')}
+              </dt>
+              <dd>
+                <SellerName offer={offer} locale={locale} />
+              </dd>
+              <dt className="text-muted-foreground">{t('condition')}</dt>
+              <dd>{conditionLabel(offer.condition)}</dd>
+            </dl>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t('noOffers')}</p>
+        )}
 
-      <div className="flex flex-col items-center gap-2">
-        {/* Cart/checkout is phase 2 of the roadmap; the CTA is visibly present but inert. */}
-        <Button
-          disabled
-          aria-disabled="true"
-          className="h-11 w-full rounded-full text-sm font-semibold"
-        >
-          <ShoppingCart className="mr-2 h-4 w-4" aria-hidden="true" />
-          {t('addToCart')}
-        </Button>
-        <StatusBadge tone="neutral">{t('comingSoon')}</StatusBadge>
+        <div className="flex flex-col items-center gap-2">
+          <Button
+            onClick={handleAddToCart}
+            disabled={!offer || !offer.inStock || adding}
+            loading={adding}
+            className="h-11 w-full rounded-full text-sm font-semibold gap-2"
+          >
+            <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+            {t('addToCart')}
+          </Button>
+        </div>
+
+        {others.length > 0 && (
+          // Native disclosure: works before hydration and without JS.
+          <details className="group border-t pt-3 text-sm">
+            <summary className="cursor-pointer list-none font-medium text-primary hover:underline [&::-webkit-details-marker]:hidden">
+              {t('otherOffersCount', {
+                count: others.length,
+                price: formatMoney(
+                  Math.min(...others.map(effectivePriceMinor)),
+                  others[0]?.currency,
+                  locale,
+                ),
+              })}
+            </summary>
+            <ul className="mt-2 divide-y">
+              {others.map((o) => (
+                <li key={o.id} className="flex items-start justify-between gap-3 py-2">
+                  <div className="flex flex-col gap-0.5">
+                    <SellerName offer={o} locale={locale} />
+                    <span className="text-xs text-muted-foreground">
+                      {conditionLabel(o.condition)} · {t('shipsIn', { days: o.handlingDays })}
+                      {!o.inStock && ` · ${t('outOfStock')}`}
+                    </span>
+                  </div>
+                  <PriceTag
+                    amountMinor={effectivePriceMinor(o)}
+                    currency={o.currency}
+                    locale={locale}
+                    size="sm"
+                  />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
 
-      {others.length > 0 && (
-        // Native disclosure: works before hydration and without JS.
-        <details className="group border-t pt-3 text-sm">
-          <summary className="cursor-pointer list-none font-medium text-primary hover:underline [&::-webkit-details-marker]:hidden">
-            {t('otherOffersCount', {
-              count: others.length,
-              price: formatMoney(
-                Math.min(...others.map(effectivePriceMinor)),
-                others[0]?.currency,
-                locale,
-              ),
-            })}
-          </summary>
-          <ul className="mt-2 divide-y">
-            {others.map((o) => (
-              <li key={o.id} className="flex items-start justify-between gap-3 py-2">
-                <div className="flex flex-col gap-0.5">
-                  <SellerName offer={o} locale={locale} />
-                  <span className="text-xs text-muted-foreground">
-                    {conditionLabel(o.condition)} · {t('shipsIn', { days: o.handlingDays })}
-                    {!o.inStock && ` · ${t('outOfStock')}`}
-                  </span>
-                </div>
-                <PriceTag
-                  amountMinor={effectivePriceMinor(o)}
-                  currency={o.currency}
-                  locale={locale}
-                  size="sm"
-                />
-              </li>
-            ))}
-          </ul>
-        </details>
+      {/* Mobile Sticky Buy Bar (<768px only, safe-area aware, z-30 strictly below toasts) */}
+      {offer && offer.inStock && (
+        <div className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-between gap-3 border-t border-border bg-background/95 backdrop-blur-sm px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-lg md:hidden">
+          <div className="flex flex-col min-w-0">
+            <span className="text-xs font-semibold text-foreground truncate">
+              {product?.titleI18n ? localized(product.titleI18n, locale, 'Product') : 'Product'}
+            </span>
+            <span className="text-sm font-bold text-foreground">
+              {formatMoney(effectivePriceMinor(offer), offer.currency, locale)}
+            </span>
+          </div>
+          <Button
+            size="sm"
+            onClick={handleAddToCart}
+            disabled={adding}
+            loading={adding}
+            className="h-10 rounded-full px-5 text-xs font-semibold shrink-0 gap-1.5"
+          >
+            <ShoppingCart className="h-4 w-4" />
+            {t('addToCart')}
+          </Button>
+        </div>
       )}
-    </div>
+
+      {/* Mini-Cart Drawer (opens on Add to Cart) */}
+      <CartDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        addedItem={addedItem}
+        cart={cartData}
+        locale={locale}
+      />
+    </>
   );
 }

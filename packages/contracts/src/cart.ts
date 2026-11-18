@@ -60,6 +60,8 @@ export const cartLineItemSchema = z.object({
   snapshot: cartItemSnapshotSchema,
   isAvailable: z.boolean(),
   availableStock: z.number().int().min(0),
+  minQty: z.number().int().min(1),
+  maxQty: z.number().int().min(0),
   alerts: z.array(cartItemAlertSchema),
   updatedAt: z.string().datetime(),
 });

@@ -51,6 +51,9 @@ describe('pickClientMessages', () => {
         addToCart: 'Add to Cart',
       },
     },
+    cart: {
+      title: 'Shopping Cart',
+    },
   };
 
   it('picks client namespaces and preserves structure', () => {
@@ -66,6 +69,7 @@ describe('pickClientMessages', () => {
     expect(picked).toHaveProperty('catalog.listing.loadMore', 'Load more');
     expect(picked).toHaveProperty('catalog.search.placeholder', 'Search…');
     expect(picked).toHaveProperty('catalog.pdp.addToCart', 'Add to Cart');
+    expect(picked).toHaveProperty('cart.title', 'Shopping Cart');
 
     // Server-only keys are excluded
     expect(picked).not.toHaveProperty('common.appName');

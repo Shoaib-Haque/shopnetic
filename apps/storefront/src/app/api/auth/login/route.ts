@@ -3,7 +3,12 @@ import { NextResponse } from 'next/server';
 import { loginRequestSchema } from '@shopnetic/contracts';
 import { serverEnv } from '@/config/server-env';
 import { callAuthApi } from '@/features/auth/api-bridge';
-import { ANON_COOKIE, applyAuthCookies, clearAnonCookie } from '@/features/auth/session-cookie';
+import {
+  ANON_COOKIE,
+  appendLegacySessionExpiry,
+  applyAuthCookies,
+  clearAnonCookie,
+} from '@/features/auth/session-cookie';
 import { readTokens } from '@/features/auth/tokens';
 
 export async function POST(req: Request): Promise<NextResponse> {
@@ -42,6 +47,7 @@ export async function POST(req: Request): Promise<NextResponse> {
         });
         if (mergeRes.ok) {
           clearAnonCookie(res);
+          appendLegacySessionExpiry(res);
         }
       } catch {
         // Best-effort: merge error/timeout never fails login; sn_anon stays for retry

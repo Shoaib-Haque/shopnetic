@@ -101,9 +101,8 @@ describe.skipIf(!hasDb)('StaffAccountsService (integration)', () => {
   });
 
   it('lists staff accounts, including the freshly created target with its role', async () => {
-    // generous limit — this test only cares that the target shows up
-    // correctly, not about pagination itself (see the dedicated test below)
-    const { accounts: list } = await accounts.list(undefined, 100);
+    // Search specifically for the target to avoid page-1 truncation in shared/dirty DBs
+    const { accounts: list } = await accounts.list(undefined, 100, targetEmail);
     const found = list.find((a) => a.id === targetId);
     expect(found).toBeDefined();
     expect(found?.roles).toEqual(['ADMIN']);

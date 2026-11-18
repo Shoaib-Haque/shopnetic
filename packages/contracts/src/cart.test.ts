@@ -96,6 +96,8 @@ describe('Cart Contracts', () => {
               },
               isAvailable: true,
               availableStock: 10,
+              minQty: 1,
+              maxQty: 10,
               alerts: [],
               updatedAt: new Date().toISOString(),
             },

@@ -11,6 +11,7 @@ import { postJson } from '../submit';
 import { authErrorKey, extractErrorCode } from '../error-copy';
 import { ResendVerification } from './resend-verification';
 import { loadSession } from '../session-store';
+import { cartStore } from '@/features/cart/cart-store';
 
 /** `next` is already validated server-side (`safeNextPath`). */
 export function LoginForm({ locale, next }: { locale: string; next?: string }) {
@@ -42,6 +43,7 @@ export function LoginForm({ locale, next }: { locale: string; next?: string }) {
           if (res.ok) {
             // Header islands keep their session in memory across soft navigation — re-read it.
             void loadSession(true);
+            void cartStore.refetchSummary();
             router.replace(next ?? `/${locale}`);
             router.refresh();
             return;

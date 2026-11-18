@@ -1,0 +1,79 @@
+{
+  "cart": {
+    "title": "Shopping Cart",
+    "empty": {
+      "title": "Your cart is empty",
+      "description": "Looks like you have not added any items yet. Discover products and deals across our marketplace.",
+      "continueShopping": "Continue shopping"
+    },
+    "summary": {
+      "heading": "Order Summary",
+      "subtotal": "Subtotal ({count, plural, one {# item} other {# items}})",
+      "shipping": "Shipping",
+      "shippingNotice": "Calculated at checkout",
+      "tax": "Estimated Tax",
+      "taxNotice": "Calculated at checkout",
+      "total": "Estimated Total",
+      "checkoutGuest": "Sign in to check out",
+      "checkoutOpensSoon": "Checkout opens soon",
+      "resolveAlertsWarning": "Review items needing attention before proceeding"
+    },
+    "sellerGroup": {
+      "soldBy": "Sold by",
+      "sellerSubtotal": "Seller subtotal"
+    },
+    "line": {
+      "quantity": "Quantity",
+      "decreaseQty": "Decrease quantity",
+      "increaseQty": "Increase quantity",
+      "saveForLater": "Save for later",
+      "remove": "Remove",
+      "itemRemoved": "Removed from cart",
+      "itemRestored": "Restored to cart",
+      "wasPrice": "was {price}",
+      "onlyLeft": "Only {count} left in stock",
+      "condition": "Condition: {condition}"
+    },
+    "alerts": {
+      "bannerHeading": "Some items in your cart need attention",
+      "reviewButton": "Review",
+      "acknowledgeInfo": "Dismiss notices",
+      "resolveAlertsWarning": "Review items needing attention before proceeding",
+      "priceIncreased": "Price increased from {oldPrice} to {newPrice}",
+      "acceptNewPrice": "Accept new price",
+      "priceDecreased": "Price dropped from {oldPrice} to {newPrice}",
+      "qtyReduced": "Quantity adjusted to {count} based on available seller stock",
+      "outOfStock": "This item is currently out of stock",
+      "listingPaused": "This listing is temporarily unavailable",
+      "listingRemoved": "This listing is no longer available",
+      "sellerSuspended": "This seller is currently unavailable"
+    },
+    "unavailable": {
+      "title": "Unavailable Items",
+      "badge": "Unavailable",
+      "explanation": "These items cannot be ordered right now and are excluded from your order summary."
+    },
+    "savedForLater": {
+      "title": "Saved for Later ({count})",
+      "empty": "No items saved for later.",
+      "moveToCart": "Move to Cart",
+      "movedToCart": "Moved to cart",
+      "itemRemoved": "Removed from saved items"
+    },
+    "drawer": {
+      "title": "Added to Cart",
+      "viewCart": "View Cart",
+      "subtotal": "Cart subtotal ({count, plural, one {# item} other {# items}}):",
+      "clampedWarning": "Only {count} available in stock",
+      "close": "Close mini-cart"
+    },
+    "stickyBar": {
+      "addToCart": "Add to Cart",
+      "adding": "Adding...",
+      "added": "Added to cart"
+    },
+    "common": {
+      "undo": "Undo"
+    }
+  }
+}
