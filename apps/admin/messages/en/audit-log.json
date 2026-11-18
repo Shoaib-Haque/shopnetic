@@ -37,7 +37,7 @@
       "spec": "Specifications",
       "onHand": "On-hand Stock",
       "safetyStock": "Safety Stock",
-      "backorder": "Backorder Limit"
+      "backorder": "Backorder allowed"
     },
     "filter": {
       "title": "Filters",

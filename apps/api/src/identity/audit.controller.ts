@@ -231,6 +231,7 @@ export class AuditController {
       stocks,
       kycDocs,
       importJobs,
+      optionValues,
     ] = await Promise.all([
       this.prisma.account.findMany({
         where: { id: { in: ids } },
@@ -315,6 +316,14 @@ export class AuditController {
           totalRows: true,
         },
       }),
+      this.prisma.optionValue.findMany({
+        where: { id: { in: ids } },
+        select: {
+          id: true,
+          code: true,
+          labelI18n: true,
+        },
+      }),
     ]);
 
     const names: Record<string, string> = {};
@@ -338,6 +347,10 @@ export class AuditController {
     for (const ot of optionTypes) {
       const i18n = ot.nameI18n as Record<string, string> | null;
       names[ot.id] = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? ot.id;
+    }
+    for (const ov of optionValues) {
+      const i18n = ov.labelI18n as Record<string, string> | null;
+      names[ov.id] = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? ov.code;
     }
     for (const vs of valueSets) {
       names[vs.id] = vs.name;

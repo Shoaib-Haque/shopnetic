@@ -726,5 +726,28 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
       expect(targets).toContain('identity.itest_scoped_probe:itest_scoped_widget');
       expect(targets).not.toContain('identity.staff_role_changed:itest_scoped_widget');
     });
+
+    it('resolves option values in meta.names when referenced in audit event payloads', async () => {
+      const optionValue = await prisma.optionValue.findFirst({
+        select: { id: true, code: true, labelI18n: true },
+      });
+      if (!optionValue) return;
+
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'catalog.product_options_changed',
+        targetType: 'product_option',
+        targetId: 'target-po-123',
+        after: {
+          requiredValueId: optionValue.id,
+        },
+      });
+
+      const res = await controller.list(req, superAdmin, undefined, '20');
+      expect(res.meta.names).toBeDefined();
+      const expectedLabel =
+        (optionValue.labelI18n as Record<string, string>)?.['en'] ?? optionValue.code;
+      expect(res.meta.names?.[optionValue.id]).toBe(expectedLabel);
+    });
   });
 });

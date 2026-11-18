@@ -952,28 +952,89 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     expect(screen.getAllByText('"old-slug"')).toHaveLength(2);
     expect(screen.getAllByText('"new-slug"')).toHaveLength(2);
   });
+
+  it('renders non-entity ID keys (e.g. sessionId, requestId) plain without suffix even when unresolved', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          id: 'ev-session',
+          targetType: 'session',
+          targetId: 'sess-unresolved-123',
+          action: 'identity.staff_session_revoked',
+          before: null,
+          after: { sessionId: 'sess-unresolved-123', requestId: 'req-456' },
+        }),
+      ],
+      names: {},
+      nextCursor: undefined,
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    await screen.findAllByText('identity.staff_session_revoked');
+
+    fireEvent.click(
+      within(tableRowFor('identity.staff_session_revoked')).getByRole('button', {
+        name: 'View details',
+      }),
+    );
+
+    // sessionId and requestId in payload render plain because they are not in RESOLVED_ENTITY_ID_KEYS
+    const pres = await screen.findAllByText((content) =>
+      content.includes('"sessionId": "sess-unresolved-123"'),
+    );
+    expect(pres.length).toBeGreaterThan(0);
+    expect(pres[0]?.textContent).toContain('"requestId": "req-456"');
+    expect(pres[0]?.textContent).not.toContain('(deleted / not found)');
+  });
 });
 
 describe('humanizeField', () => {
-  it('translates known keys using the provided t function', () => {
-    const mockT = (key: string) => {
-      const messages: Record<string, string> = {
-        'fields.brandId': 'Brand Label',
-        'fields.titleI18n': 'Localized Title',
-        'fields.spec': 'Spec Sheet',
-      };
-      return messages[key] ?? key;
-    };
+  it('translates known keys using the provided t function with t.has', () => {
+    const mockT = Object.assign(
+      (key: string) => {
+        const messages: Record<string, string> = {
+          'fields.brandId': 'Brand Label',
+          'fields.titleI18n': 'Localized Title',
+          'fields.spec': 'Spec Sheet',
+        };
+        return messages[key] ?? `auditLog.${key}`;
+      },
+      {
+        has: (key: string) => ['fields.brandId', 'fields.titleI18n', 'fields.spec'].includes(key),
+      },
+    );
 
     expect(humanizeField('brandId', mockT)).toBe('Brand Label');
     expect(humanizeField('titleI18n', mockT)).toBe('Localized Title');
     expect(humanizeField('spec.color', mockT)).toBe('Spec Sheet.color');
   });
 
-  it('falls back to default map when t is not provided or key is untranslated', () => {
-    expect(humanizeField('brandId')).toBe('Brand');
-    expect(humanizeField('titleI18n')).toBe('Title');
-    expect(humanizeField('spec.dimensions')).toBe('Specifications.dimensions');
+  it('returns raw field name when t.has returns false without calling t or logging warning', () => {
+    const calls: string[] = [];
+    const mockT = Object.assign(
+      (key: string) => {
+        calls.push(key);
+        return `auditLog.${key}`;
+      },
+      {
+        has: (key: string) => key === 'fields.titleI18n',
+      },
+    );
+
+    expect(humanizeField('unclassifiedField', mockT)).toBe('unclassifiedField');
+    // Ensure t was not even called for missing key
+    expect(calls).not.toContain('fields.unclassifiedField');
+  });
+
+  it('returns raw field name when next-intl missing message fallback is returned without t.has', () => {
+    const mockT = (key: string) => `auditLog.${key}`;
+    expect(humanizeField('unknownField', mockT)).toBe('unknownField');
+  });
+
+  it('returns raw field when t is not provided', () => {
+    expect(humanizeField('brandId')).toBe('brandId');
+    expect(humanizeField('titleI18n')).toBe('titleI18n');
+    expect(humanizeField('spec.dimensions')).toBe('spec.dimensions');
     expect(humanizeField('completelyUnknownField')).toBe('completelyUnknownField');
   });
 });

@@ -136,6 +136,33 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   return null;
 }
 
+export const RESOLVED_ENTITY_ID_KEYS = new Set([
+  'targetId',
+  'target_id',
+  'accountId',
+  'actorId',
+  'brandId',
+  'categoryId',
+  'productId',
+  'sellerId',
+  'optionTypeId',
+  'optionValueId',
+  'requiredValueId',
+  'valueId',
+  'valueSetId',
+  'variantId',
+  'mediaAssetId',
+  'imageId',
+  'videoId',
+  'warehouseId',
+  'offerId',
+  'stockId',
+  'kycDocumentId',
+  'importJobId',
+  'draftId',
+  'shadowDraftId',
+]);
+
 function TargetCell({
   event,
   names,
@@ -543,44 +570,31 @@ function formatPrice(minor: number): string {
   return `$${(minor / 100).toFixed(2)}`;
 }
 
-export function humanizeField(field: string, t?: (key: string) => string): string {
+export type AuditLogTranslator = {
+  (key: string): string;
+  has?(key: string): boolean;
+};
+
+export function humanizeField(field: string, t?: AuditLogTranslator): string {
   const baseKey = field.split('.')[0] ?? field;
   if (t) {
+    const key = `fields.${baseKey}`;
     try {
-      const translated = t(`fields.${baseKey}`);
-      if (translated && !translated.startsWith('fields.')) {
-        const rest = field.slice(baseKey.length);
-        return `${translated}${rest}`;
+      const hasKey = typeof t.has === 'function' ? t.has(key) : true;
+      if (hasKey) {
+        const translated = t(key);
+        if (
+          translated &&
+          !translated.startsWith('fields.') &&
+          !translated.startsWith('auditLog.fields.')
+        ) {
+          const rest = field.slice(baseKey.length);
+          return `${translated}${rest}`;
+        }
       }
     } catch {
-      // fallback to map
+      // Ignored: fallback to returning raw field
     }
-  }
-  const map: Record<string, string> = {
-    titleI18n: 'Title',
-    title: 'Title',
-    descriptionI18n: 'Description',
-    description: 'Description',
-    brandId: 'Brand',
-    brand: 'Brand',
-    categoryId: 'Category',
-    category: 'Category',
-    slug: 'Slug',
-    currency: 'Currency',
-    basePriceMinor: 'Base Price',
-    basePrice: 'Base Price',
-    priceMinor: 'Price',
-    price: 'Price',
-    condition: 'Condition',
-    conditionNotes: 'Condition Notes',
-    spec: 'Specifications',
-    onHand: 'On-hand Stock',
-    safetyStock: 'Safety Stock',
-    backorder: 'Backorder Limit',
-  };
-  if (map[baseKey]) {
-    const rest = field.slice(baseKey.length);
-    return `${map[baseKey]}${rest}`;
   }
   return field;
 }
@@ -589,15 +603,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isIdKey(path?: string): boolean {
+export function isIdKey(path?: string): boolean {
   if (!path) return false;
   const leaf = path.split('.').pop() ?? path;
-  return (
-    leaf === 'targetId' ||
-    leaf === 'target_id' ||
-    (leaf.endsWith('Id') && leaf.length > 2) ||
-    (leaf.endsWith('_id') && leaf.length > 3)
-  );
+  return RESOLVED_ENTITY_ID_KEYS.has(leaf);
 }
 
 function resolveAuditPayload(
