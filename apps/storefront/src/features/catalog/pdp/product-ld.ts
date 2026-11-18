@@ -23,6 +23,7 @@ function offerLd(offer: StorefrontProductOffer, url: string) {
     url,
     price: minorToDecimal(effectivePriceMinor(offer), offer.currency),
     priceCurrency: offer.currency,
+    ...(offer.saleEndsAt ? { priceValidUntil: offer.saleEndsAt.slice(0, 10) } : {}),
     availability: offer.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
     itemCondition: itemCondition(offer.condition),
     seller: { '@type': 'Organization', name: offer.sellerName },

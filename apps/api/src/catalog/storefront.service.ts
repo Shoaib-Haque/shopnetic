@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  activeSalePriceMinor,
   SHOP_PAGE_SIZE,
   mediaVariantsSchema,
   productDescriptionValueSchema,
@@ -194,6 +195,7 @@ export class StorefrontService {
     });
 
     // Build storefront variants
+    const now = new Date();
     const variants: StorefrontVariant[] = product.variants.map((variant) => {
       const variantOffers = offers.filter((o) => o.variantId === variant.id);
       const buybox = buyboxMap.get(variant.id);
@@ -203,6 +205,7 @@ export class StorefrontService {
         const onHand = o.stocks.reduce((acc, s) => acc + Math.max(0, s.onHand - s.reserved), 0);
         const allowsBackorder = o.stocks.some((s) => s.backorder);
         const inStock = onHand > 0 || allowsBackorder;
+        const activeSale = activeSalePriceMinor(o, now);
 
         return {
           id: o.id,
@@ -212,7 +215,9 @@ export class StorefrontService {
           isSellerVerified: seller?.kycStatus === 'verified',
           variantId: o.variantId,
           priceMinor: Number(o.priceMinor),
-          salePriceMinor: o.salePriceMinor != null ? Number(o.salePriceMinor) : null,
+          salePriceMinor: activeSale != null ? Number(activeSale) : null,
+          saleEndsAt:
+            activeSale != null && o.saleEndsAt != null ? o.saleEndsAt.toISOString() : null,
           currency: o.currency,
           condition: o.condition,
           conditionNotes: o.conditionNotes,
@@ -324,6 +329,7 @@ export class StorefrontService {
       throw new NotFoundException(`Shop not found: ${slug}`);
     }
     const seller = shop.seller;
+    const now = new Date();
 
     const orderByClause =
       query.sort === 'price_asc'
@@ -353,8 +359,23 @@ export class StorefrontService {
             p.title_i18n AS product_title_i18n,
             p.created_at AS product_created_at,
             b.name AS brand_name,
-            COALESCE(o.sale_price_minor, o.price_minor)::bigint AS price_minor,
-            (CASE WHEN o.sale_price_minor IS NOT NULL THEN o.price_minor ELSE NULL END)::bigint AS list_price_minor,
+            COALESCE(
+              CASE
+                WHEN o.sale_price_minor IS NOT NULL
+                  AND (o.sale_starts_at IS NULL OR o.sale_starts_at <= ${now})
+                  AND (o.sale_ends_at IS NULL OR o.sale_ends_at >= ${now})
+                THEN o.sale_price_minor
+                ELSE NULL
+              END,
+              o.price_minor
+            )::bigint AS price_minor,
+            (CASE
+              WHEN o.sale_price_minor IS NOT NULL
+                AND (o.sale_starts_at IS NULL OR o.sale_starts_at <= ${now})
+                AND (o.sale_ends_at IS NULL OR o.sale_ends_at >= ${now})
+              THEN o.price_minor
+              ELSE NULL
+            END)::bigint AS list_price_minor,
             o.currency,
             (COALESCE(SUM(GREATEST(0, s.on_hand - s.reserved)), 0) > 0 OR BOOL_OR(COALESCE(s.backorder, false))) AS in_stock
           FROM "inventory"."offer" o
@@ -366,7 +387,16 @@ export class StorefrontService {
             AND o.status = 'active'
             AND o.deleted_at IS NULL
           GROUP BY v.product_id, p.slug, p.title_i18n, p.created_at, b.name, o.id
-          ORDER BY v.product_id, in_stock DESC, COALESCE(o.sale_price_minor, o.price_minor) ASC, o.id ASC
+          ORDER BY v.product_id, in_stock DESC, COALESCE(
+            CASE
+              WHEN o.sale_price_minor IS NOT NULL
+                AND (o.sale_starts_at IS NULL OR o.sale_starts_at <= ${now})
+                AND (o.sale_ends_at IS NULL OR o.sale_ends_at >= ${now})
+              THEN o.sale_price_minor
+              ELSE NULL
+            END,
+            o.price_minor
+          ) ASC, o.id ASC
         )
         SELECT *
         FROM product_best_offers

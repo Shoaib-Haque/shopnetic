@@ -65,6 +65,7 @@
       "valueOutOfStock": "out of stock",
       "valueUnavailable": "not available with your other choices",
       "listPrice": "List:",
+      "saleEnds": "Sale ends {date}",
       "inStock": "In Stock",
       "lowStock": "Only {count} left in stock",
       "outOfStock": "Currently unavailable",

@@ -652,9 +652,12 @@ The following specifications from `plan/gemini/comprehensive_architectural_bluep
       arrow keys, and plays `kind=video` assets with a native `<video controls>` + poster. The
       product endpoint now returns only `active` media with alt text, responsive `variants`
       (absolute URLs) and blurhash, and the selected variant's images go into `Product` JSON-LD.
-    - *Still missing*: HLS/DASH adaptive playback (item 7's renditions aren't rendered yet —
-      the native player gets the source file), `offer`-owned seller media ("images from this
-      seller") and the buyer media filters.
+    - *Deferred (blocked on transcoding pipeline output and seller offer-media upload pipeline)*:
+      HLS/DASH adaptive playback and `offer`-owned seller media ("images from this seller") are
+      deferred. There is currently no active data for either (0 media rows have `streamingManifests`
+      and 0 have `owner_type = offer`, and no seller offer-media upload workflow exists yet). When
+      built: `hls.js` will be dynamically imported only when an HLS manifest exists, Safari will use
+      native HLS playback, with graceful fallback to source MP4.
     - *Current State*: `apps/storefront/src/components/product-media.tsx` is a 42-line single-image
       `ResponsiveImage` wrapper only — no multi-asset gallery/carousel, no video playback at all, no
       HLS/DASH player (so item 7's transcoding output, once built, has nothing to render it on
@@ -1494,6 +1497,8 @@ Group 6: Network, Loading & Resiliency Tests
 - 2026-11-02 — Hardened Variant Card Metrics Layout & Re-Creation on Combination Deletion (Scenarios 3.13, 3.14): updated `ProductVariantsDialog` responsive card view layout to shift GTIN/barcode, weight, and dimensions to the full right with `text-right` directly underneath the active status badge while maintaining SKU code left-aligned with `min-w-0`; resolved combination deletion bug where products in categories lacking explicit `CategoryOption` records defaulted `variantAxes` to empty (`maxCombos: 1`), permanently locking `allCombosGenerated` to true; added fallback across `ProductVariantsDialog`, `GeneratorModal`, and `VariantFormModal` to treat assigned product options as variant axes when `categoryOptions.length === 0`; added corresponding fallback in backend `VariantService.validateSelections` (`categoryOptionCount === 0`); seeded category options for `color` and `size` on `fx-rtx-series` fixtures; added 3 unit tests in `product-variants-dialog.test.tsx` (all 24 passing, 689/689 admin unit tests clean); and verified typecheck, lint, and formatting.
 
 - 2026-11-02 — Wired Cursor-Based Infinite Scroll Pagination to SellerCombobox (Scenario 5.22): integrated shared `useScrollLoad` and `useDebouncedSearch` into `SellerCombobox` for Create Offer and New Warehouse modals; auto-detects `max-h-56` listbox container as scroll root; fetches initial page with limit=50 and appends subsequent pages via sentinel intersection observer without row duplication; merges known/selected sellers for off-page label resolution; clamped ArrowDown keyboard navigation at the boundary of currently loaded items; added 3 unit tests in `seller-combobox.test.tsx` (26/26 passed; 686/686 admin unit tests clean); updated Section 10 UI Tests Specification (Scenario 5.22).
+
+- 2026-11-18 — Storefront Phase 9: In Section 9.1 Item 14, documented deferral of HLS/DASH video playback and seller offer-owned media (blocked on transcoding pipeline output and seller offer-media upload pipeline, with 0 active rows having manifests or offer owners).
 
 - 2026-11-02 — Enhanced Offers, Stock & Combobox Navigation Resilience (Scenarios 5.28, 5.29, 5.30): raised `ProductOffersDialog` responsive card breakpoint to `<1024px` (`lg:hidden`), ensuring the 680px table never clips horizontally on viewports under 1024px; replaced manual "Load more offers" button with real scroll sentinel (`IntersectionObserver` with rootMargin) for continuous infinite scroll down; fixed search input icon collision typo (`pl-8.5` -> `pl-9`); implemented comprehensive keyboard navigation (ArrowDown, ArrowUp, Enter to select, Escape to close, mouse hover sync) and active option scroll-into-view (`scrollIntoView({ block: 'nearest' })`) across all 4 catalog comboboxes (`SellerCombobox`, `CountryCombobox`, `CategoryCombobox`, `BrandCombobox`, including None/Unbranded option); added `isoDateTimeSchema` (1970–2100) and `restockEtaSchema` (1970–2100 + `target >= today` past-date floor) with backend `RESTOCK_ETA_PAST` (422) in `ErrorCode` and localized inline error feedback across `OfferFormModal` and `StockAdjustModal`; defaulted `sellerId` to empty ("Select seller…") on modal open in create mode; tightened `VariantService.list` slice logic and regression tests; updated Section 10 UI Tests Specification (Scenarios 5.28, 5.29, 5.30); and verified all 673 admin unit tests, 41 API unit tests, and 230 API integration tests pass clean.
 

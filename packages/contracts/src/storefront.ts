@@ -11,6 +11,7 @@ export const storefrontProductOfferSchema = z.object({
   variantId: z.string().uuid(),
   priceMinor: z.number().int().nonnegative(),
   salePriceMinor: z.number().int().nonnegative().nullable().default(null),
+  saleEndsAt: z.string().datetime().nullable().default(null),
   currency: z.string(),
   condition: z.string(),
   conditionNotes: z.string().nullable().default(null),

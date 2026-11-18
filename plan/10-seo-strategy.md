@@ -56,16 +56,20 @@ product summary, deduped), canonical, Open Graph (title, description, image,
 | Site | `Organization` + `WebSite` with `SearchAction` (sitelinks search box) |
 | Help articles | `FAQPage` / `Article` where apt |
 
-**PDP status (2026-11-17):** title `{Product} — {Brand} | Shopnetic`,
+**PDP status (2026-11-18):** title `{Product} — {Brand} | Shopnetic`,
 description = the product description's text (≤ 155 chars), canonical =
 `/{locale}/p/{slug}` for every `?v=` URL, OG image = the selected variant's
 first image (`og:type` stays `website` — Next's metadata API has no `product`
 type). JSON-LD: `Product` for the variant on screen (`sku`, its images, one
 `Offer` per seller with decimal `price`, `availability`, `itemCondition`,
-`seller`; `aggregateRating` only when reviews exist) + `BreadcrumbList`, all
-through the escaping `JsonLd` helper. `priceValidUntil` / `shippingDetails` /
-`Review` are not emitted yet (no data). An API outage renders a 500, never a
-404 (section 10).
+`seller`; `priceValidUntil` emitted as `YYYY-MM-DD` whenever an offer's
+promotional sale is currently active; `aggregateRating` only when reviews
+exist) + `BreadcrumbList`, all through the escaping `JsonLd` helper.
+In the buy box, active promotional sales display a visual "Sale ends {date}"
+caption matching `saleEndsAt`. Adaptive HLS/DASH video playback and seller
+offer-owned media are deferred (blocked on transcoding pipeline output and
+seller offer-media upload pipeline). `shippingDetails` and `Review` are not
+emitted yet (no data). An API outage renders a 500, never a 404 (section 10).
 
 **Shop status (2026-11-17):** `/shop/{slug}` emits `Store` (name, url,
 description, logo/image when set, `address.addressCountry`) + `BreadcrumbList`;

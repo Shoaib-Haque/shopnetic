@@ -29,6 +29,11 @@ import { createBulkImportStorage } from './catalog-import/bulk-import-storage.js
 import { processBulkImportJob } from './catalog-import/bulk-import-processor.js';
 import { OutboxRelay } from './outbox/outbox-relay.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
+import {
+  SALE_WINDOW_QUEUE_NAME,
+  SALE_WINDOW_SCHEDULER_ID,
+  sweepSaleWindows,
+} from './catalog/sale-window-sweeper.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -209,6 +214,40 @@ function main(): void {
   });
   outboxRelay.start();
 
+  const saleWindowSweepQueue = new Queue(SALE_WINDOW_QUEUE_NAME, { connection });
+  const saleWindowSweepWorker = new Worker(
+    SALE_WINDOW_QUEUE_NAME,
+    async () => {
+      await sweepSaleWindows({
+        prisma,
+        redis: connection,
+        searchIndexQueue,
+        env,
+        logger: log,
+      });
+    },
+    {
+      connection,
+      concurrency: 1,
+    },
+  );
+  saleWindowSweepWorker.on('completed', () => log.info('sale window sweep worker completed'));
+  saleWindowSweepWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'sale window sweep worker failed'),
+  );
+
+  void saleWindowSweepQueue.upsertJobScheduler(
+    SALE_WINDOW_SCHEDULER_ID,
+    { every: env.SALE_WINDOW_SWEEP_MS },
+    {
+      name: 'sweep',
+      opts: {
+        removeOnComplete: { count: 50 },
+        removeOnFail: { count: 200 },
+      },
+    },
+  );
+
   const shutdown = async () => {
     log.info('shutting down workers process...');
     await outboxRelay.stop();
@@ -221,10 +260,12 @@ function main(): void {
       videoTranscodeWorker.close(),
       domainEventWorker.close(),
       bulkImportWorker.close(),
+      saleWindowSweepWorker.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),
       searchIndexQueue.close(),
+      saleWindowSweepQueue.close(),
     ]);
     await connection.quit();
     process.exit(0);

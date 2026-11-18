@@ -23,6 +23,14 @@ type ConditionKey = (typeof CONDITION_KEYS)[number];
 const isConditionKey = (c: string): c is ConditionKey =>
   (CONDITION_KEYS as readonly string[]).includes(c);
 
+function formatSaleEndDate(isoString: string, locale: string): string {
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(isoString));
+  } catch {
+    return isoString.slice(0, 10);
+  }
+}
+
 function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: string }) {
   const t = useTranslations('catalog.pdp');
   return (
@@ -65,6 +73,11 @@ export function PdpBuyBox() {
               locale={locale}
               size="lg"
             />
+            {offer.saleEndsAt && (
+              <p className="text-xs font-medium text-warning">
+                {t('saleEnds', { date: formatSaleEndDate(offer.saleEndsAt, locale) })}
+              </p>
+            )}
             {offer.inStock ? (
               <p className="text-sm font-semibold text-success">
                 {offer.availableQuantity > 0 && offer.availableQuantity <= LOW_STOCK

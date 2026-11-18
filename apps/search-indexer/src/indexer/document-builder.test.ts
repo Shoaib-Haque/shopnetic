@@ -149,6 +149,72 @@ describe('document-builder', () => {
       },
     ]);
   });
+
+  it('ignores expired sales and treats them as regular prices', async () => {
+    const mockPrisma = {
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'var-1',
+          skuCode: 'SKU-1',
+          status: 'active',
+          deletedAt: null,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+          updatedAt: new Date('2026-01-02T00:00:00Z'),
+          product: {
+            id: 'prod-1',
+            slug: 'phone-case',
+            status: 'active',
+            deletedAt: null,
+            titleI18n: { en: 'Phone Case' },
+            descriptionI18n: { en: 'Rugged phone case' },
+            categoryId: 'cat-cases',
+            category: { slug: 'cases', nameI18n: { en: 'Cases' } },
+            brand: null,
+          },
+          optionValues: [],
+        }),
+      },
+      offer: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            sellerId: 'seller-expired',
+            priceMinor: 2000,
+            salePriceMinor: 1400,
+            saleStartsAt: new Date('2026-10-01T00:00:00Z'),
+            saleEndsAt: new Date('2026-10-15T00:00:00Z'), // Ended in October
+            currency: 'USD',
+            stocks: [{ onHand: 5, reserved: 0, backorder: false }],
+          },
+        ]),
+      },
+      seller: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'seller-expired', shop: { slug: 'expired-shop', deletedAt: null } },
+          ]),
+      },
+      buybox: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      mediaAsset: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      $queryRawUnsafe: vi.fn().mockResolvedValue([{ slug: 'cases' }]),
+    } as object as PrismaClient;
+
+    const doc = await buildSearchDocumentForVariant(mockPrisma, 'var-1');
+    expect(doc?.sellerOffers).toEqual([
+      {
+        sellerSlug: 'expired-shop',
+        priceMinor: 2000,
+        listPriceMinor: null,
+        currency: 'USD',
+        inStock: true,
+      },
+    ]);
+    expect(doc?.priceRangeMinor).toEqual({ min: 2000, max: 2000 });
+  });
 });
 
 describe('bestOfferPerSeller', () => {

@@ -171,7 +171,7 @@ evaluation (nDCG). Guard against feedback loops (popular gets more popular).
 ### v1 Implemented Algorithm (`apps/api/src/inventory/buybox.service.ts`) — Built
 In the modular monolith backend, Buy-Box evaluation is computed synchronously upon offer and inventory transactions and cached in `inventory.buybox`:
 1. **Candidate Pool**: Active offers (`status = 'active'`, `deletedAt IS NULL`) qualifying under `totalAvailable > 0 || backorder` (where backorder allows listings to qualify even when available on-hand stock is 0, via `o.stocks.some(s => s.backorder)`).
-2. **Pricing Resolution**: Evaluates promotional window (`saleStartsAt <= now` and `saleEndsAt >= now`). When within an active promotional window and `salePriceMinor` is configured, `effectivePrice = salePriceMinor`; otherwise falls back cleanly to regular `priceMinor`.
+2. **Pricing Resolution**: Evaluates promotional window (`saleStartsAt <= now` and `saleEndsAt >= now`) via the shared pure helper `activeSalePriceMinor(offer, now)` in `@shopnetic/contracts`. When within an active promotional window and `salePriceMinor` is configured, `effectivePrice = salePriceMinor`; otherwise falls back cleanly to regular `priceMinor`. Used identically across `buybox.service.ts`, `storefront.service.ts` (PDP offers & shop SQL grouping), and `document-builder.ts` (search index documents).
 3. **Winner Ranking**:
    - Primary: Lowest `effectivePrice`.
    - Secondary: Highest `totalAvailable` (stock depth).
@@ -210,6 +210,7 @@ merchandised pins.
 
 ## Changelog
 
+- 2026-11-18 — Storefront Phase 9 (Sale-window correctness & search freshness): unified promotional sale price calculation across BuyBox, PDP offers, shop SQL grouping, and Meilisearch document builder via shared pure helper `activeSalePriceMinor(offer, now)` in `@shopnetic/contracts`; bound JS `${now}` in shop PostgreSQL queries; added periodic BullMQ job scheduler (`sale-window-sweeper` in `apps/workers`) with Redis watermark (`search:sale-window:last-run`) and lookback to automatically dispatch deduplicated variant upsert jobs to `search_index` queue as sale windows start or end.
 - 2026-11-17 — Storefront Phase 8 (Search freshness & shop SQL grouping): added `reindex_seller` BullMQ action to `SearchIndexJob` (`packages/events`); wired `seller.status_changed` and `seller.created` in outbox relay to enqueue `reindex_seller`; implemented `handleReindexSeller` in search indexer to batch-refresh variant documents when seller status changes; migrated shop endpoint (`/catalog/v1/sellers/:slug`) from in-memory grouping to PostgreSQL `DISTINCT ON (v.product_id)` in CTE `product_best_offers` with outer sorts and `LIMIT/OFFSET`.
 - 2026-11-17 — Housekeeping: added `apps/search-indexer/.env.example` and isolation docs; seeded default variant `JEANS-SLIM-32` and retail offer for `slim-fit-jeans`; tracked seed media fixtures in `apps/api/public/seed-media/` with `CREDITS.md`.
 - 2026-11-17 — Shop page support: `sellerSlugs` / `inStockSellerSlugs` / `sellerOffers` in the document, `sellerSlug` search filter, the price-sort limitation; shop endpoint as the database fallback; cover image limited to active media; description text read from TipTap docs. **Needs a full reindex** (`pnpm --filter @shopnetic/search-indexer reindex`).

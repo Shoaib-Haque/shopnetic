@@ -98,6 +98,7 @@ function variant(
         variantId: id,
         priceMinor: 100,
         salePriceMinor: null,
+        saleEndsAt: null,
         currency: 'USD',
         condition: 'new',
         conditionNotes: null,

@@ -49,6 +49,11 @@ const envSchema = z.object({
     .default(1000),
   OUTBOX_RELAY_BATCH_SIZE: z.preprocess((v) => (v ? Number(v) : 50), z.number()).default(50),
   OUTBOX_START_AT: z.string().optional(),
+
+  // Sale Window Freshness Sweeper (plan/31, plan/11)
+  SALE_WINDOW_SWEEP_MS: z.preprocess((v) => (v ? Number(v) : 300_000), z.number()).default(300_000),
+  SALE_WINDOW_LOOKBACK_HOURS: z.preprocess((v) => (v ? Number(v) : 24), z.number()).default(24),
+  SALE_WINDOW_OVERLAP_MS: z.preprocess((v) => (v ? Number(v) : 60_000), z.number()).default(60_000),
 });
 
 export type WorkersEnv = z.infer<typeof envSchema>;

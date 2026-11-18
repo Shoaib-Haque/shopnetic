@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@shopnetic/db';
 import {
+  activeSalePriceMinor,
   docToPlainText,
   productDescriptionValueSchema,
   type SearchDocument,
@@ -60,6 +61,7 @@ export async function buildSearchDocumentForVariant(
   // Calculate availability and price range across active offers
   let inStock = false;
   const prices: number[] = [];
+  const now = new Date();
 
   for (const offer of offers) {
     const available = offer.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
@@ -68,7 +70,8 @@ export async function buildSearchDocumentForVariant(
       inStock = true;
     }
 
-    const price = Number(offer.salePriceMinor ?? offer.priceMinor);
+    const effectivePrice = activeSalePriceMinor(offer, now) ?? offer.priceMinor;
+    const price = Number(effectivePrice);
     if (Number.isFinite(price) && price >= 0) {
       prices.push(price);
     }
@@ -88,11 +91,12 @@ export async function buildSearchDocumentForVariant(
       const sellerSlug = shopSlugBySeller.get(o.sellerId);
       if (!sellerSlug) return [];
       const available = o.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
-      const onSale = o.salePriceMinor != null;
+      const activeSale = activeSalePriceMinor(o, now);
+      const onSale = activeSale != null;
       return [
         {
           sellerSlug,
-          priceMinor: Number(o.salePriceMinor ?? o.priceMinor),
+          priceMinor: Number(activeSale ?? o.priceMinor),
           listPriceMinor: onSale ? Number(o.priceMinor) : null,
           currency: o.currency,
           inStock: available > 0 || o.stocks.some((s) => s.backorder),

@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { currencySchema, type Buybox, type SellerBuyboxStanding } from '@shopnetic/contracts';
+import {
+  activeSalePriceMinor,
+  currencySchema,
+  type Buybox,
+  type SellerBuyboxStanding,
+} from '@shopnetic/contracts';
 import type { Prisma } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
@@ -70,14 +75,7 @@ export class BuyboxService {
 
     const now = new Date();
     const getEffectivePrice = (o: (typeof offers)[0]): bigint => {
-      if (o.salePriceMinor != null) {
-        const started = !o.saleStartsAt || o.saleStartsAt <= now;
-        const notEnded = !o.saleEndsAt || o.saleEndsAt >= now;
-        if (started && notEnded) {
-          return o.salePriceMinor;
-        }
-      }
-      return o.priceMinor;
+      return activeSalePriceMinor(o, now) ?? o.priceMinor;
     };
 
     const withAvailability = offers.map((o) => {
