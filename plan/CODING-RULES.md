@@ -561,6 +561,76 @@ via `AuditController.list()`'s batch entity name resolution map (`meta.names`),
 resolving Target column IDs and nested diff UUIDs to human-readable names with
 tooltips for developer reference.
 
+### G13. Mobile-first: design at 390px, touch targets ≥ 44px
+
+Buyer-facing UI is designed at **390px wide first**, then widened (768px,
+1024px, 1440px). At every width:
+- **Tap targets ≥ 44×44px** (WCAG 2.2 "Target Size" asks 24px; we hold 44px
+  for buyer UI). Icon-only buttons get `min-h-11 min-w-11`, not just padding.
+- **No horizontal page scroll.** Wide content (tables, rails, category strips)
+  scrolls inside its own container; a strip that scrolls shows a fade edge so
+  it reads as "more this way".
+- **Thumb reach:** the primary action on a phone sits low (sticky bar, bottom
+  sheet) or in the first screen; sticky bars respect
+  `env(safe-area-inset-*)`.
+- **Phones get the phone pattern:** filters/menus become a drawer, a search
+  panel becomes a full-screen sheet with Back, not a squeezed desktop popover.
+
+Admin/seller are desktop-first but must still work (no broken layout, no
+off-screen controls) at 768px.
+
+### G14. Motion budget: short, purposeful, interruptible
+
+G11 says *that* state changes animate; this says *how much*:
+- **Duration:** 150–200ms ease-out for popovers, menus, toasts; up to 300ms
+  for full-height drawers/sheets. Nothing user-triggered over 300ms.
+- **Only `transform` and `opacity`** — never animate `width`/`height`/`top`
+  on content that other content flows around (layout shift, jank). The one
+  existing exception is G11's measured height technique.
+- **No motion on first paint** of server-rendered content (no fade-in of
+  the product grid on load).
+- **Reduced motion** is handled globally (`tokens.css`, see G11) — don't
+  re-implement it; don't add motion that bypasses it (e.g. JS-driven
+  scroll animations).
+- **Zero CLS from interaction:** opening a menu, loading the session, or
+  swapping a skeleton for content must not move anything else. A
+  placeholder occupies the final footprint (C5).
+
+### G15. Imagery: fixed frames, honest placeholders, no layout shift
+
+- **Every image sits in a fixed-ratio frame** (`aspect-square`,
+  `aspect-[4/3]`…) with `object-contain` for products (never crop a product)
+  and `object-cover` only for decorative/hero art. The frame exists before
+  the image loads → no layout shift.
+- **One placeholder per kind**, from `@shopnetic/ui`
+  (`DUMMY_MEDIA_PLACEHOLDER` for products). No letter tiles, random stock
+  photos or empty grey boxes standing in for real content in a design
+  that ships — if a category has no image, design the card to look
+  intentional without one (icon + name), don't fake an image.
+- **Loading priority:** the LCP (Largest Contentful Paint) image (hero / first PDP image / first row
+  of a listing) is `fetchPriority="high"` + eager; everything else lazy.
+  `sizes` is set so phones don't download desktop images.
+- **Alt text:** product/content images describe the thing (`alt={title}`);
+  decorative images and thumbnails next to the same text use `alt=""`.
+
+### G16. Visual hierarchy: one primary action, scannable prices, readable text
+
+- **One primary (filled) button per view/region.** Secondary actions are
+  outline/ghost; destructive actions are never the visual default.
+- **Prices:** `PriceTag` everywhere, `tabular-nums`, sale price first and
+  strongest, list price struck through and muted, currency from `Intl` —
+  never hand-formatted.
+- **Card anatomy is fixed** per card type (image → brand → title (2 lines
+  max) → rating → price → meta) so grids scan in a straight line.
+- **Readable text:** body ≥ 14px on phones (16px for long text), line length
+  ≤ ~75 characters for prose (`max-w-prose`), muted text still ≥ 4.5:1.
+- **Non-text contrast ≥ 3:1** for icons, borders of inputs, focus rings and
+  overlay controls — check them **on the surface they actually sit on**
+  (a muted close "×" on a dark header band fails even though the same
+  token passes on white).
+- **Section rhythm:** spacing between sections comes from the spacing scale
+  and is the same on every page of the same type.
+
 ---
 
 ## H. API, data & state
@@ -1016,6 +1086,7 @@ compose file.
 - [ ] Structured logger only (no `console.*`); logs correlatable; no PII/secrets (O).
 - [ ] Tokens only (no magic colors/sizes); buyer/seller/admin visually consistent.
 - [ ] a11y: keyboard, focus ring, roles/labels, aria-busy/live.
+- [ ] Design (G13–G16): checked at 390 / 768 / 1440 px — ≥44px targets, no horizontal scroll, fixed image frames, one primary action, non-text contrast on the real surface; no CLS from interaction (VERIFY_RULES section 9).
 - [ ] Tests at the right layer; invariants covered; regression test for any bug fixed.
 - [ ] Cache reads have invalidation; contract changes versioned.
 - [ ] Admin visibility/moderation + reporting hooks added if user-facing.
@@ -4907,3 +4978,12 @@ compose file.
   - Resolved UUID reference fields in diff view and pre-formatted `*PriceMinor` / `*AmountMinor` fields as human-friendly currency (`$XX.XX`).
   - Added deep links for `product` and `product_shadow_draft` targets, and added `product_shadow_draft` to the Target Type filter dropdown.
   - Distinguish active filter empty state (`noMatch`) from overall empty state (`empty`).
+- 2026-11-18 — Added G13 (mobile-first at 390px, ≥44px targets, no horizontal
+  scroll, phone patterns), G14 (motion budget: 150–300ms, transform/opacity only,
+  no first-paint motion, zero CLS from interaction), G15 (fixed image frames,
+  one placeholder per kind — no letter tiles/fake images, LCP priority, alt text)
+  and G16 (one primary action, PriceTag/tabular prices, fixed card anatomy,
+  readable text, non-text contrast checked on the real surface). PR checklist
+  gained a design line pointing at VERIFY_RULES section 9. Source: Phase 10–11
+  design standard + issues found in the 2026-11-18 Chrome pass (36px account
+  icon, low-contrast drawer close button).

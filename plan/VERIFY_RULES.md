@@ -68,3 +68,20 @@ Analyze the implementation plan and codebase against every item below, identifyi
 ## 8. Answer Engine Optimization (AEO) & AI Readability:**
 * **Extended Schema Markup:** Verify implementation of rich structured data beyond basic products—specifically `FAQPage`, `Review`, and attribute-rich JSON-LD tables that AI agents (Gemini, ChatGPT, Perplexity) parse for direct citations.
 * **Conversational Content Structure:** Check that product and category templates support direct Q&A blocks and clean, parsable specification matrices rather than unstructured text walls.
+
+## 9. UI Design & UX Quality Check (run when a batch changes user-facing UI)
+Rules being checked: `CODING-RULES.md` section G (G1–G16), C5, E1–E5. Shorthand used here: **CLS** = Cumulative Layout Shift (content jumping after it appeared); **LCP** = Largest Contentful Paint (when the main image/text finishes rendering); **AA** = WCAG 2.2 level AA.
+
+* **Viewports — every changed page at 390, 768 and 1440 px.** If the browser window can't be resized, load the page in a same-origin `<iframe>` of that width. Save one screenshot per page per width under `tmp/<app>/<phase>/` (`<page>-<width>.png`).
+* **Mechanical checks (run in the page, report numbers, not impressions):**
+   * No horizontal page scroll: `document.documentElement.scrollWidth <= innerWidth`.
+   * Tap targets: every visible `a, button, [role=button], input, select, [role=option], [role=menuitem]` is ≥ 44×44 px on buyer UI at 390 px (list the offenders with their size).
+   * Interaction CLS: a `PerformanceObserver({type:'layout-shift'})` running while you open/close menus, drawers, search panels and while the session/skeletons resolve must report ~0 (`hadRecentInput` shifts excluded).
+   * Images: each product/content image has a fixed-ratio frame before load, correct `alt` (G15), only the LCP image is eager/high priority.
+   * Contrast: text ≥ 4.5:1 (large ≥ 3:1); icons, input borders, focus rings and overlay controls ≥ 3:1 **measured on the surface they sit on** (dark bands, images, muted panels) — not just against white.
+* **Keyboard & screen reader path:** Tab through header → main content → footer; every control reachable, visible focus ring, logical order. Menus/drawers/dialogs: focus moves in, is trapped, Esc closes, focus returns to the trigger. Comboboxes: arrows move `aria-activedescendant`, result count announced via `aria-live`. Nothing important is signalled by color alone.
+* **States — every data view and async control, all four designed:** loading (skeleton in the final footprint), empty (explains + offers the next action), error (friendly message + retry, existing content kept), offline (distinct from server error). Drive them with `x-debug-delay` / `x-debug-fault` / `DEV_*` flags / DevTools offline (restore flags afterwards). Async buttons: spinner + disabled + no double submit.
+* **Visual consistency (G1–G5, G13–G16):** tokens only (grep the diff for hex colors and arbitrary `[..px]` values); one primary button per region; prices via `PriceTag`; card anatomy identical across rails/grids/shop; type scale and section spacing the same as sibling pages; no letter-tile or fake-image placeholders in shipped designs; phones use the phone pattern (drawer, full-screen sheet, sticky bar with safe-area).
+* **Motion (G11, G14):** disclosures animate 150–300 ms with transform/opacity only; directional icons rotate with state; no motion on first paint; nothing bypasses the global reduced-motion rule.
+* **Copy & i18n:** no hard-coded strings (L1); button verbs and empty/error tone match existing pages; long names (the `FX Ultra Long Category Name…` / RTL / CJK seed fixtures) truncate or wrap cleanly at 390 px.
+* **Report format:** a "Design check" section listing each finding as `severity — page @ width — rule (e.g. G13) — measured value — screenshot path — suggested fix`, then a short "looks right" list. Severity: HIGH = blocks a task (unreachable control, broken layout, unreadable text); MED = rule violation a user will notice (target < 44 px, contrast < threshold, CLS on interaction, inconsistent card); LOW = polish.

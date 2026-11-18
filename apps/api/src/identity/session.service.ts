@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { z } from 'zod';
 import type { Session } from '@shopnetic/db';
 import type { AuthTokens, StaffSession } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -61,13 +62,14 @@ export interface RotatedSessionResult {
   tokens: AuthTokens;
 }
 
-interface GracePayload {
-  sessionId: string;
-  accessToken: string;
-  refreshToken: string;
-  expiresIn: number;
-  refreshExpiresAt: string;
-}
+const gracePayloadSchema = z.object({
+  sessionId: z.string(),
+  accessToken: z.string(),
+  refreshToken: z.string(),
+  expiresIn: z.number().int(),
+  refreshExpiresAt: z.string(),
+});
+type GracePayload = z.infer<typeof gracePayloadSchema>;
 
 class ConcurrentRotationRaceError extends Error {
   constructor() {
@@ -89,9 +91,9 @@ export class SessionService {
     private readonly prisma: PrismaService,
     @Inject(API_ENV) private readonly env: ApiEnv,
     private readonly audit: AuditService,
-    @Optional() private readonly redis?: RedisService,
-    @Optional() private readonly crypto?: SecretBoxService,
-    @Optional() private readonly accessTokens?: Pick<AccessTokenService, 'issue'>,
+    private readonly redis: RedisService,
+    private readonly crypto: SecretBoxService,
+    private readonly accessTokens: AccessTokenService,
   ) {}
 
   /** `refreshTtlMs` overrides the default (buyer) 30-day lifetime — staff pass 8h. */
@@ -118,6 +120,64 @@ export class SessionService {
     return { sessionId: session.id, accountId, refreshToken, refreshExpiresAt };
   }
 
+  private async tryReadGracePayload(
+    graceKey: string,
+    accountId: string,
+    familyId: string,
+    maxAttempts = 1,
+  ): Promise<RotatedSessionResult | null> {
+    const graceTtl = this.env.REFRESH_ROTATION_GRACE_SECONDS ?? 15;
+    if (graceTtl <= 0) return null;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const cachedEncrypted = await this.redis.client.get(graceKey);
+        if (cachedEncrypted) {
+          const decrypted = this.crypto.decrypt(cachedEncrypted);
+          const parsed = gracePayloadSchema.safeParse(JSON.parse(decrypted));
+          if (parsed.success) {
+            const cached = parsed.data;
+            // K2: Check replacement session is still active (logout invalidates it)
+            const replacement = await this.prisma.session.findUnique({
+              where: { id: cached.sessionId },
+            });
+            if (
+              !replacement ||
+              replacement.revokedAt !== null ||
+              replacement.expiresAt <= new Date()
+            ) {
+              throw new AppError('REFRESH_TOKEN_INVALID', 401, { detail: 'session revoked' });
+            }
+
+            this.logger.debug(
+              `idempotent refresh rotation returned from grace window for family ${familyId}`,
+            );
+            return {
+              session: {
+                sessionId: cached.sessionId,
+                accountId,
+                refreshToken: cached.refreshToken,
+                refreshExpiresAt: new Date(cached.refreshExpiresAt),
+              },
+              tokens: {
+                accessToken: cached.accessToken,
+                tokenType: 'Bearer',
+                expiresIn: cached.expiresIn,
+              },
+            };
+          }
+        }
+      } catch (err) {
+        if (err instanceof AppError) throw err;
+        /* retry on decrypt/parse transient error */
+      }
+      if (attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    }
+    return null;
+  }
+
   async rotate(
     presentedToken: string,
     ctx: SessionContext,
@@ -136,31 +196,20 @@ export class SessionService {
     }
 
     if (session.revokedAt || session.replacedById) {
-      if (session.revokedReason === 'rotation' && graceTtl > 0 && this.redis && this.crypto) {
-        try {
-          const cachedEncrypted = await this.redis.client.get(graceKey);
-          if (cachedEncrypted) {
-            const decrypted = this.crypto.decrypt(cachedEncrypted);
-            const cached = JSON.parse(decrypted) as GracePayload;
-            this.logger.debug(
-              `idempotent refresh rotation returned from grace window for family ${session.familyId}`,
-            );
-            return {
-              session: {
-                sessionId: cached.sessionId,
-                accountId: session.accountId,
-                refreshToken: cached.refreshToken,
-                refreshExpiresAt: new Date(cached.refreshExpiresAt),
-              },
-              tokens: {
-                accessToken: cached.accessToken,
-                tokenType: 'Bearer',
-                expiresIn: cached.expiresIn,
-              },
-            };
+      if (session.revokedReason === 'rotation' && graceTtl > 0) {
+        const revokedTimestamp = session.revokedAt?.getTime() ?? 0;
+        const elapsedSec = (Date.now() - revokedTimestamp) / 1000;
+        // K3: Poll briefly within the grace window to close commit->Redis gap
+        if (elapsedSec <= graceTtl) {
+          const graceResult = await this.tryReadGracePayload(
+            graceKey,
+            session.accountId,
+            session.familyId,
+            20,
+          );
+          if (graceResult) {
+            return graceResult;
           }
-        } catch (err) {
-          this.logger.warn(`failed to read or decrypt grace window token: ${err}`);
         }
       }
 
@@ -231,32 +280,14 @@ export class SessionService {
       nextSessionId = next.id;
     } catch (err) {
       if (err instanceof ConcurrentRotationRaceError) {
-        if (graceTtl > 0 && this.redis && this.crypto) {
-          for (let attempt = 0; attempt < 20; attempt++) {
-            try {
-              const cachedEncrypted = await this.redis.client.get(graceKey);
-              if (cachedEncrypted) {
-                const decrypted = this.crypto.decrypt(cachedEncrypted);
-                const cached = JSON.parse(decrypted) as GracePayload;
-                return {
-                  session: {
-                    sessionId: cached.sessionId,
-                    accountId: session.accountId,
-                    refreshToken: cached.refreshToken,
-                    refreshExpiresAt: new Date(cached.refreshExpiresAt),
-                  },
-                  tokens: {
-                    accessToken: cached.accessToken,
-                    tokenType: 'Bearer',
-                    expiresIn: cached.expiresIn,
-                  },
-                };
-              }
-            } catch {
-              /* retry */
-            }
-            await new Promise((r) => setTimeout(r, 25));
-          }
+        const graceResult = await this.tryReadGracePayload(
+          graceKey,
+          session.accountId,
+          session.familyId,
+          20,
+        );
+        if (graceResult) {
+          return graceResult;
         }
       }
       throw err;
@@ -264,15 +295,9 @@ export class SessionService {
 
     const aud =
       audience ?? (session.account?.plane === 'staff' ? STAFF_AUDIENCE : STOREFRONT_AUDIENCE);
-    const tokens = this.accessTokens
-      ? await this.accessTokens.issue(session.accountId, nextSessionId, aud)
-      : {
-          accessToken: 'fallback-access-token',
-          tokenType: 'Bearer' as const,
-          expiresIn: this.env.JWT_ACCESS_TTL_SECONDS ?? 900,
-        };
+    const tokens = await this.accessTokens.issue(session.accountId, nextSessionId, aud);
 
-    if (graceTtl > 0 && this.redis && this.crypto) {
+    if (graceTtl > 0) {
       try {
         const gracePayload: GracePayload = {
           sessionId: nextSessionId,

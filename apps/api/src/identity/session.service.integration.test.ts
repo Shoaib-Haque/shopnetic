@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
-import type { AccessTokenService } from './access-token.service.js';
+import { AccessTokenService } from './access-token.service.js';
+import { JwksService } from '../crypto/jwks.service.js';
 import type { ApiEnv } from '../config/env.js';
 import { hashOpaqueToken } from './opaque-token.js';
 import { AppError } from '../common/app-error.js';
@@ -26,7 +27,6 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
   beforeAll(async () => {
     prisma = getPrismaClient();
     const px = prisma as PrismaService;
-    sessions = new SessionService(px, { AUTH_REFRESH_TTL_DAYS: 30 } as never, new AuditService(px));
 
     redis = new RedisService({
       REDIS_URL: process.env['REDIS_URL'] ?? 'redis://localhost:6380',
@@ -38,13 +38,29 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
       TOTP_ENC_KEY: Buffer.alloc(32, 1).toString('base64'),
     } as ApiEnv);
 
-    const mockAccessTokens: Pick<AccessTokenService, 'issue'> = {
-      issue: vi.fn().mockImplementation(async (_accId: string, sId: string) => ({
-        accessToken: `access-token-${sId}`,
-        tokenType: 'Bearer' as const,
-        expiresIn: 900,
-      })),
-    };
+    const jwks = new JwksService({
+      NODE_ENV: 'test',
+      JWT_ISSUER: 'https://shopnetic.test',
+      JWT_ACCESS_TTL_SECONDS: 900,
+    } as ApiEnv);
+    await jwks.onModuleInit();
+
+    const accessTokens = new AccessTokenService({ JWT_ACCESS_TTL_SECONDS: 900 } as ApiEnv, jwks);
+
+    const audit = new AuditService(px);
+
+    sessions = new SessionService(
+      px,
+      {
+        AUTH_REFRESH_TTL_DAYS: 30,
+        REFRESH_ROTATION_GRACE_SECONDS: 0,
+        JWT_ACCESS_TTL_SECONDS: 900,
+      } as ApiEnv,
+      audit,
+      redis,
+      crypto,
+      accessTokens,
+    );
 
     sessionsWithGrace = new SessionService(
       px,
@@ -53,10 +69,10 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
         REFRESH_ROTATION_GRACE_SECONDS: 15,
         JWT_ACCESS_TTL_SECONDS: 900,
       } as ApiEnv,
-      new AuditService(px),
+      audit,
       redis,
       crypto,
-      mockAccessTokens,
+      accessTokens,
     );
 
     const account = await prisma.account.create({
@@ -366,6 +382,101 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
       expect(res.session.sessionId).toBe(dummyReplacement.id);
       expect(res.session.refreshToken).toBe('grace-winner-refresh-token');
       expect(res.tokens.accessToken).toBe('grace-winner-access-token');
+    });
+
+    it('grace path throws REFRESH_TOKEN_INVALID (401) if replacement session was logged out within grace window without revoking family', async () => {
+      const logoutAccount = await prisma.account.create({
+        data: {
+          email: `itest-logout-grace-${Date.now()}@shopnetic.test`,
+          plane: 'staff',
+          status: 'active',
+        },
+      });
+      try {
+        const initial = await sessionsWithGrace.create(logoutAccount.id, {});
+        const rotated = await sessionsWithGrace.rotate(initial.refreshToken, {});
+
+        // User logs out the new active session within the 15s grace window
+        await sessionsWithGrace.revokeOwnSession(logoutAccount.id, rotated.session.sessionId);
+
+        // Replaying the old token within 15s must recognize the replacement is dead
+        let err: unknown;
+        try {
+          await sessionsWithGrace.rotate(initial.refreshToken, {});
+        } catch (e) {
+          err = e;
+        }
+
+        expect(err).toBeInstanceOf(AppError);
+        if (err instanceof AppError) {
+          expect(err.code).toBe('REFRESH_TOKEN_INVALID');
+          expect(err.status).toBe(401);
+        }
+
+        // Assert that this does NOT trigger a token_reuse_detected audit event
+        const reuseEvent = await prisma.auditEvent.findFirst({
+          where: {
+            action: 'identity.token_reuse_detected',
+            targetType: 'session_family',
+            actorAccountId: logoutAccount.id,
+          },
+        });
+        expect(reuseEvent).toBeNull();
+      } finally {
+        await prisma.session.deleteMany({ where: { accountId: logoutAccount.id } });
+        await prisma.auditEvent.deleteMany({ where: { actorAccountId: logoutAccount.id } });
+        await prisma.account.deleteMany({ where: { id: logoutAccount.id } });
+      }
+    });
+
+    it('reuse branch polls Redis and recovers during the commit-to-redis window', async () => {
+      const initial = await sessionsWithGrace.create(accountId, {});
+      const tokenHash = hashOpaqueToken(initial.refreshToken);
+
+      const nextSession = await prisma.session.create({
+        data: {
+          accountId,
+          familyId: (await prisma.session.findUniqueOrThrow({ where: { id: initial.sessionId } }))
+            .familyId,
+          refreshTokenHash: hashOpaqueToken(randomUUID()),
+          issuedAt: new Date(),
+          lastUsedAt: new Date(),
+          expiresAt: new Date(Date.now() + 86400000),
+        },
+      });
+
+      // Mark old session rotated in DB, but Redis grace key is not yet set
+      await prisma.session.update({
+        where: { id: initial.sessionId },
+        data: {
+          revokedAt: new Date(),
+          revokedReason: 'rotation',
+          replacedById: nextSession.id,
+        },
+      });
+
+      // After 30ms, simulate winner setting grace key in Redis
+      setTimeout(async () => {
+        const gracePayload = {
+          sessionId: nextSession.id,
+          accessToken: 'winner-delayed-access-token',
+          refreshToken: 'winner-delayed-refresh-token',
+          expiresIn: 900,
+          refreshExpiresAt: new Date(Date.now() + 86400000).toISOString(),
+        };
+        await redis.client.set(
+          `refresh:grace:${tokenHash}`,
+          crypto.encrypt(JSON.stringify(gracePayload)),
+          'EX',
+          15,
+        );
+      }, 30);
+
+      // Calling rotate() hits the reuse branch, polls Redis, finds the key and returns tokens
+      const res = await sessionsWithGrace.rotate(initial.refreshToken, {});
+      expect(res.session.sessionId).toBe(nextSession.id);
+      expect(res.session.refreshToken).toBe('winner-delayed-refresh-token');
+      expect(res.tokens.accessToken).toBe('winner-delayed-access-token');
     });
   });
 });

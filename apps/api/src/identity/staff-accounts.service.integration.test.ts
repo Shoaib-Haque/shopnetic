@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { ApiEnv } from '../config/env.js';
 import { AuditService } from '../audit/audit.service.js';
+import { RedisService } from '../redis/redis.service.js';
+import { SecretBoxService } from '../crypto/secret-box.service.js';
+import { AccessTokenService } from './access-token.service.js';
+import { JwksService } from '../crypto/jwks.service.js';
 import { SessionService } from './session.service.js';
 import { StaffAccountsService } from './staff-accounts.service.js';
 
@@ -11,6 +16,7 @@ describe.skipIf(!hasDb)('StaffAccountsService (integration)', () => {
   let prisma: PrismaClient;
   let sessions: SessionService;
   let accounts: StaffAccountsService;
+  let redis: RedisService;
   let superAdminId: string;
   let targetId: string;
   const stamp = Date.now();
@@ -21,7 +27,34 @@ describe.skipIf(!hasDb)('StaffAccountsService (integration)', () => {
     prisma = getPrismaClient();
     const px = prisma as PrismaService;
     const audit = new AuditService(px);
-    sessions = new SessionService(px, { AUTH_REFRESH_TTL_DAYS: 30 } as never, audit);
+
+    redis = new RedisService({
+      REDIS_URL: process.env['REDIS_URL'] ?? 'redis://localhost:6380',
+    } as ApiEnv);
+    await redis.onModuleInit();
+
+    const crypto = new SecretBoxService({
+      NODE_ENV: 'test',
+      TOTP_ENC_KEY: Buffer.alloc(32, 1).toString('base64'),
+    } as ApiEnv);
+
+    const jwks = new JwksService({
+      NODE_ENV: 'test',
+      JWT_ISSUER: 'https://shopnetic.test',
+      JWT_ACCESS_TTL_SECONDS: 900,
+    } as ApiEnv);
+    await jwks.onModuleInit();
+
+    const accessTokens = new AccessTokenService({ JWT_ACCESS_TTL_SECONDS: 900 } as ApiEnv, jwks);
+
+    sessions = new SessionService(
+      px,
+      { AUTH_REFRESH_TTL_DAYS: 30 } as ApiEnv,
+      audit,
+      redis,
+      crypto,
+      accessTokens,
+    );
     accounts = new StaffAccountsService(px, sessions, audit);
 
     const [adminRole, superRole] = await Promise.all([
@@ -53,6 +86,9 @@ describe.skipIf(!hasDb)('StaffAccountsService (integration)', () => {
   });
 
   afterAll(async () => {
+    if (redis) {
+      await redis.onModuleDestroy();
+    }
     if (!prisma) return;
     const ids = [superAdminId, targetId].filter(Boolean);
     await prisma.session.deleteMany({ where: { accountId: { in: ids } } });

@@ -5,6 +5,7 @@ import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { ApiEnv } from '../config/env.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { RedisService } from '../redis/redis.service.js';
 import { JwksService } from '../crypto/jwks.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { PasswordService } from './password.service.js';
@@ -37,6 +38,7 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
   let invites: StaffInviteService;
   let staffAuth: StaffAuthService;
   let passwords: PasswordService;
+  let redis: RedisService;
   let staffRoleId: string;
   let inviterId: string;
   let accountId = '';
@@ -53,13 +55,19 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
     prisma = getPrismaClient();
     const px = prisma as PrismaService;
 
+    redis = new RedisService({
+      REDIS_URL: process.env['REDIS_URL'] ?? 'redis://localhost:6380',
+    } as ApiEnv);
+    await redis.onModuleInit();
+
     const jwks = new JwksService(env);
     await jwks.onModuleInit();
     const audit = new AuditService(px);
     passwords = new PasswordService(env);
-    const totp = new TotpService(px, new SecretBoxService(env), env);
-    const sessions = new SessionService(px, env, audit);
+    const secretBox = new SecretBoxService(env);
+    const totp = new TotpService(px, secretBox, env);
     const accessTokens = new AccessTokenService(env, jwks);
+    const sessions = new SessionService(px, env, audit, redis, secretBox, accessTokens);
 
     const capturingMail = {
       sendStaffInvite: (_to: string, url: string): Promise<void> => {
@@ -101,6 +109,9 @@ describe.skipIf(!hasDb)('staff plane (integration)', () => {
   });
 
   afterAll(async () => {
+    if (redis) {
+      await redis.onModuleDestroy();
+    }
     if (!prisma) return;
     const emails = [staffEmail, `itest-inviter-${stamp}@shopnetic.test`, ...extraInviteEmails];
     const ids = (await prisma.account.findMany({ where: { email: { in: emails } } })).map(
