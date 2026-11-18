@@ -186,7 +186,9 @@ Verified in `apps/storefront` (port 3000) against `apps/api` catalog & merchandi
 
 ```
 Group 5: Storefront Home & Merchandising Rails
+Group 5b: Header — Account Menu, Cart Entry, Mobile Navigation & Account Page
 Group 6: Full-Text Search & Faceted Category Browsing
+Group 6b: Header Search Autocomplete
 Group 7: Product Detail Page (PDP), Buy-Box Card & Variant Picker
 Group 8: Public Seller Storefront & Merchant Directory
 Group 9: SEO Infrastructure, Dynamic Sitemap & Schema.org JSON-LD
@@ -212,6 +214,25 @@ Group 10: Network, Loading & Synthetic Fault Resiliency Tests
 
 ---
 
+#### Group 5b: Header — Account Menu, Cart Entry, Mobile Navigation & Account Page
+
+Phase 10 (2026-11-18). Seed buyer `buyer@shopnetic.test`. The header stays a server component; the account menu, cart button and mobile drawer are client islands sharing one `/api/auth/session` read (`features/auth/session-store.ts`). The refresh cookie `sn_rt` is path-scoped to `/api/auth`, so per-viewer UI (header, `/account`) reads the session client-side — pages never receive it.
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **5b.1** | No flash of the wrong state | Any page, hard reload | Watch the right side of the dark header while the page loads. | A fixed-size skeleton chip until the session is known, then "Hello, sign in" or "Hello, {name}" — no layout shift, never the wrong state first. Server render is always the skeleton (pages stay cacheable). | `header-islands.test.tsx` |
+| **5b.2** | Signed-out account menu | `/en/search?q=tee` | Click "Hello, sign in / Account ▾". | Menu with **Sign in** (primary) and "New customer? Create an account". Sign in links to `/en/login?next=<current path + query>`; focus moves into the menu; Esc closes and returns focus to the button. | `tmp/storefront/phase-10/p10-01-account-menu-signed-out.png` |
+| **5b.3** | Sign in returns you where you were | From 5b.2 | Sign in as the seed buyer. | Lands back on `/en/search?q=tee` (not home); header reads "Hello, buyer". `next` only accepts a same-site path under the locale (no `//host`, `\`, other locale, or auth pages) — anything else goes home (`next-path.test.ts`). | live check |
+| **5b.4** | Signed-in account menu | Any page, signed in | Open the account menu. | Email label, **Your account** → `/en/account`, **Orders** disabled with "soon", **Sign out**. | `tmp/storefront/phase-10/p10-02-account-menu-signed-in.png` |
+| **5b.5** | Account page | `/en/account` | Open while signed in; then while signed out. | Signed in: "Signed in as {email}", Email verified / not verified, "Your orders" placeholder, Sign out. `robots: noindex, nofollow`. Signed out: skeleton, then redirect to `/en/login?next=/en/account`. | `tmp/storefront/phase-10/p10-03-account-page.jpg` |
+| **5b.6** | Sign out everywhere at once | Account menu, drawer or `/account` | Click Sign out. | Button shows "Signing out…" (no double submit); every header island flips to "Hello, sign in" immediately; lands on `/en`; `/api/auth/session` returns no user. | live check |
+| **5b.7** | Cart entry (pre-cart) | Header | Inspect the cart icon. | Non-interactive "Cart — coming soon" until Phase 12 passes `href` + `count`; wired version is a link with a polite live count, badge hidden at 0, `99+` above 99. | `header-islands.test.tsx` |
+| **5b.8** | Mobile header (390px) | Any page at 390px | Inspect the top bar. | Hamburger · logo · account icon · cart, search row below; every target ≥ 44×44px; category strip scrolls with fade edges; no horizontal page scroll. | `tmp/storefront/phase-10/p10-04-mobile-header-390.png` |
+| **5b.9** | Mobile drawer | 390px, tap ☰ | Open, Tab around, press Esc. | Left drawer: greeting, account links (or Sign in / Create account), Shop by category (long names truncate), Help (Sell on Shopnetic, Sign out). Focus trapped inside; Esc closes and focus returns to ☰; every link closes the drawer. | `tmp/storefront/phase-10/p10-05-mobile-drawer-390.png` |
+| **5b.10** | Footer | Any page | Inspect the bottom band. | "English · USD"; Privacy notice / Conditions of use shown as text "(coming soon)" — no dead links; "Your account" → `/en/account`. | `tmp/storefront/phase-10/p10-03-account-page.jpg` |
+
+---
+
 #### Group 6: Full-Text Search & Faceted Category Browsing
 
 | # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
@@ -230,6 +251,23 @@ Group 10: Network, Loading & Synthetic Fault Resiliency Tests
 | **6.12** | Mobile Filters Drawer | Listing at 390px | Tap "Filters (n)". | Toolbar (count, Filters, Sort) fits with no horizontal scroll; drawer slides in from the right with the same facet panel; choosing a filter navigates and closes it. | `tmp/storefront/redesign/p2-08-mobile-toolbar-and-drawer.jpg` |
 | **6.13** | Progressive "Load More" & Auto-Load | Search, Category or Shop listing | Click "Load more products" on page 1; scroll past page 2. | First page renders SSR with numbered `<a href>` pagination fallback; clicking "Load more" fetches `/api/search` and appends cards without CLS; pages 3–4 auto-load via IntersectionObserver; URL updates shallowly (`replaceState`); Back navigation restores scroll and loaded items from `sessionStorage`. On deep link (`?page=N` where `initialPage > 1`), a "Back to page 1" banner is displayed at the top and numbered `<Pagination>` remains visible below the stream. | Verified via BFF proxy and `listing-grid-stream.test.tsx` |
 | **6.14** | Relative Hard Cap & Resiliency | Listing with > 240 items | Scroll/load 10 pages relative to initial page (`page - initialPage + 1 >= 10`). | Auto-load pauses; displays "Showing {count} of {total} products — refine your filters or go to page {nextPage}" with link to deeper server-rendered pages. On network failure or offline, displays inline retry without dropping loaded cards. | Verified via `listing-grid-stream.test.tsx` and unit tests |
+
+---
+
+#### Group 6b: Header Search Autocomplete
+
+Phase 11 (2026-11-18). `GET /catalog/v1/search/suggest` via BFF `/api/search/suggest` (plan/11 section 5). WAI-ARIA combobox.
+
+| # | Test Scenario | Target Feature / Route | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **6b.1** | Suggestions panel | Header search, desktop | Type `tee`. | Panel under the field (never covers it): **Suggestions** (matched words bold), **Categories** ("tee in T-Shirts"), **Products** (thumb, title, price), "See all results for “tee”". One product row per product. | `tmp/storefront/phase-11/p11-01-desktop-suggest-tee.jpg` |
+| **6b.2** | No request per keystroke | Same | Type `cotton` quickly. | Exactly one `/api/search/suggest` call (150ms debounce, older request aborted); answers cached per query+department, so backspacing is instant. | live check (1 request for 6 keys) |
+| **6b.3** | Keyboard | Same | ↓ ↓, Enter; then Esc. | Focus stays in the input; `aria-activedescendant` follows the highlighted row; Enter opens it (suggestion → search, category → `/c/<path>`, product → PDP); Enter with nothing highlighted submits the typed text; Esc closes, a second Esc clears; ↑ from the input wraps to the last row. | `combobox-model.test.ts`; live check |
+| **6b.4** | Screen reader | Same | Listen after typing. | Polite announcement "{n} suggestions available. Use up and down arrows to browse."; listbox has a label; groups are labelled. | live check |
+| **6b.5** | Recent searches | Empty field, after a search | Focus the empty field. | "Recent searches" (max 6, newest first, case-insensitively unique) with **Clear** and per-row ×; Delete removes the highlighted one. Stored in localStorage; blocked/corrupt storage = no list, no error. | `tmp/storefront/phase-11/p11-02-recent-searches.jpg`; `recent-searches.test.ts` |
+| **6b.6** | Department scope | Header select = Fashion | Type `tee`. | Only Fashion results; "See all" → `/en/search?q=tee&categoryPath=fashion`. | live check |
+| **6b.7** | Mobile sheet | 390px | Focus the search row and type. | Full-screen sheet with Back (←), page scroll locked behind it, results under the field; Back closes and restores scroll. | `tmp/storefront/phase-11/p11-03-mobile-sheet.png` |
+| **6b.8** | Short / long input | Type `a`, or > 64 chars | — | No request under 2 characters (recent searches stay); the BFF rejects bad input with `400 INVALID_QUERY` and never calls the API. | `suggest/route.test.ts` |
 
 ---
 
@@ -301,11 +339,17 @@ Layout (desktop): gallery (left) · brand link, title, variant picker and "About
 | **10.2d** | Search Down on a Shop Page | Search request fails (injected: storefront `searchProducts` returns `null` for a shop). | The store header still renders; the grid becomes the shop endpoint's products (database, newest first) under "Search and filters for this store are temporarily unavailable — showing all of its products." — not an error card, not "no products". Shop API down or malformed → error boundary (500), never a 404 (`api.test.ts`). | `tmp/storefront/redesign/p4-05-search-down-db-fallback.jpg` |
 | **10.3** | Synthetic 500 Server Fault | Inject `x-debug-fault: 500` on catalog API routes. | Next.js public error boundary (`error.tsx`) catches error gracefully and displays user-friendly "Something went wrong" message with a working "Try again" retry button. | `tmp/storefront/01-home.png` |
 | **10.4** | Complete Offline Mode | DevTools network set to Offline. | UI preserves rendered shell and displays localized offline connection guidance. | `tmp/storefront/01-home.png` |
+| **10.5** | Autocomplete: engine down | Suggest returns 5xx (or `x-debug-fault: 500` on the BFF). | Panel shows "Suggestions are unavailable right now. Press Enter to search." — the field keeps working; errors are never cached (`Cache-Control` only on 200). | `suggest/route.test.ts`; live check |
+| **10.6** | Autocomplete: slow engine | `x-debug-delay: 2500` on the BFF / slow response. | Spinner in the field, previous results stay visible; BFF gives `504 UPSTREAM_TIMEOUT` after `SEARCH_SUGGEST_TIMEOUT_MS` (1.5s) instead of hanging. | live check: 504 at 1.505s |
+| **10.7** | Autocomplete: offline | DevTools offline, type in the search. | "You're offline. Suggestions will come back when you reconnect." — distinct from the server-error message. | `tmp/storefront/phase-11/p11-04-offline-state.png` |
+| **10.8** | Header session read fails | `/api/auth/session` fails / offline. | Header shows the signed-out state ("Hello, sign in"); never an error in the header. | `session-store.test.ts` |
 
 ---
 
 ## Changelog
 
+- 2026-11-18 — Storefront Phase 11 (header search autocomplete): added Group 6b (suggestions/categories/products panel, debounce + abort, keyboard, screen-reader count, recent searches, department scope, mobile sheet, input limits) and Group 10.5–10.7 (engine down, slow engine → 504, offline).
+- 2026-11-18 — Storefront Phase 10 (header completion): added Group 5b (session skeleton without layout shift, signed-out/in account menu, sign-in `next` return, minimal `/account` page, shared sign-out, pre-cart cart entry, 390px header, left mobile drawer, footer locale line + legal placeholders) and 10.8 (session read failure → signed-out header). Note: `sn_rt` is path-scoped to `/api/auth`, so per-viewer pages read the session client-side.
 - 2026-11-18 — Finding F7 documentation: documented in Group 7.10 that when the PDP promotional countdown reaches 0 without a page reload, the countdown line hides cleanly while the displayed price updates on subsequent page reload or navigation.
 - 2026-11-18 — Storefront Phase 9 (PDP Buy Box "Sale ends" UTC alignment & countdown): updated Group 7.10: formatted "Sale ends {date}" with explicit `timeZone: 'UTC'` to align with schema `priceValidUntil` and prevent SSR/hydration mismatch near UTC midnight; added client-side transition to relative countdown ("Ends in {hours}h {minutes}m") when < 48h away, auto-updating every minute and hiding at 0.
 - 2026-11-18 — Storefront Phase 6 (Listing stream deep link & relative hard cap): updated Group 6.13 and 6.14: retained numbered `<Pagination>` on deep links (`initialPage > 1`) until further streaming (`page > initialPage`), added "Back to page 1" banner linking to page 1 via `t('backToFirst')`, corrected auto-load scroll range documentation to pages 3–4, and enforced relative hard cap `page - initialPage + 1 >= 10`.

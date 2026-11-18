@@ -14,7 +14,22 @@
       "resultsTitle": "Results for “{q}”",
       "zeroResults": "No matching products found",
       "zeroResultsHint": "Try checking your spelling or using more general terms.",
-      "clear": "Clear search"
+      "clear": "Clear search",
+      "suggestLabel": "Search suggestions",
+      "recentTitle": "Recent searches",
+      "recentClear": "Clear",
+      "recentRemove": "Remove “{q}” from recent searches",
+      "suggestionsTitle": "Suggestions",
+      "categoriesTitle": "Categories",
+      "productsTitle": "Products",
+      "inCategory": "in {name}",
+      "seeAll": "See all results for “{q}”",
+      "noSuggestions": "No suggestions — press Enter to search for “{q}”",
+      "suggestError": "Suggestions are unavailable right now. Press Enter to search.",
+      "suggestOffline": "You're offline. Suggestions will come back when you reconnect.",
+      "resultsCount": "{count, plural, =0 {No suggestions} one {1 suggestion available} other {# suggestions available}}. Use up and down arrows to browse.",
+      "back": "Back",
+      "noPrice": "Currently unavailable"
     },
     "filter": {
       "title": "Filters",

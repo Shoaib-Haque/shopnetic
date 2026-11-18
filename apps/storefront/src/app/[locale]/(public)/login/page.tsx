@@ -3,8 +3,12 @@ import Link from 'next/link';
 import { AuthCard } from '@/features/auth/components/auth-card';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { LoginForm } from '@/features/auth/components/login-form';
+import { safeNextPath } from '@/features/auth/next-path';
 
-type Props = { params: Promise<{ locale: string }> };
+type Props = {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
@@ -12,8 +16,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t('login.title'), robots: { index: false, follow: true } };
 }
 
-export default async function LoginPage({ params }: Props) {
+export default async function LoginPage({ params, searchParams }: Props) {
   const { locale } = await params;
+  const next = safeNextPath(locale, (await searchParams)['next']);
   setRequestLocale(locale);
   const t = await getTranslations('auth');
 
@@ -29,7 +34,7 @@ export default async function LoginPage({ params }: Props) {
         </>
       }
     >
-      <LoginForm locale={locale} />
+      <LoginForm locale={locale} next={next} />
     </AuthCard>
   );
 }

@@ -35,10 +35,15 @@ export const DrawerClose = RDialog.Close;
 export interface DrawerContentProps extends ComponentPropsWithoutRef<typeof RDialog.Content> {
   /** Already-localized label for the close button (defaults to "Close"). */
   closeLabel?: string;
+  /** Edge the panel slides in from. Defaults to `right` (detail/edit panels); `left` is for navigation. */
+  side?: 'left' | 'right';
 }
 
 export const DrawerContent = forwardRef<ElementRef<typeof RDialog.Content>, DrawerContentProps>(
-  function DrawerContent({ className, children, closeLabel = 'Close', ...props }, ref) {
+  function DrawerContent(
+    { className, children, closeLabel = 'Close', side = 'right', ...props },
+    ref,
+  ) {
     return (
       <RDialog.Portal>
         <RDialog.Overlay
@@ -50,9 +55,13 @@ export const DrawerContent = forwardRef<ElementRef<typeof RDialog.Content>, Draw
         <RDialog.Content
           ref={ref}
           className={cn(
-            'fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col border-l border-border',
+            'fixed inset-y-0 z-50 flex w-full max-w-sm flex-col border-border',
             'bg-background shadow-xl transition-transform duration-300 ease-out focus:outline-none',
-            'data-[state=closed]:translate-x-full data-[state=open]:translate-x-0',
+            'motion-reduce:transition-none',
+            side === 'left'
+              ? 'left-0 border-r data-[state=closed]:-translate-x-full'
+              : 'right-0 border-l data-[state=closed]:translate-x-full',
+            'data-[state=open]:translate-x-0',
             className,
           )}
           {...props}

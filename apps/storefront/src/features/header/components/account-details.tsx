@@ -1,0 +1,70 @@
+'use client';
+
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { BadgeCheck, MailWarning, Package } from 'lucide-react';
+import { useSession } from '@/features/auth/session-store';
+import { SignOutButton } from './sign-out-button';
+
+/**
+ * Account page body. The refresh cookie is scoped to `/api/auth` (it never
+ * reaches page requests), so the viewer is read client-side through the auth
+ * BFF — same source as the header. Signed-out visitors go to sign-in and come
+ * back here.
+ */
+export function AccountDetails({ locale }: { locale: string }) {
+  const t = useTranslations('common.accountPage');
+  const session = useSession();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (session.status === 'anon') {
+      router.replace(`/${locale}/login?next=${encodeURIComponent(`/${locale}/account`)}`);
+    }
+  }, [session.status, locale, router]);
+
+  if (session.status !== 'user') {
+    return (
+      <div className="grid gap-4 sm:grid-cols-2" aria-busy="true">
+        <div className="h-28 animate-pulse rounded-lg bg-muted sm:col-span-2" />
+        <div className="h-32 animate-pulse rounded-lg bg-muted" />
+        <div className="h-32 animate-pulse rounded-lg bg-muted" />
+      </div>
+    );
+  }
+
+  const { user } = session;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <section className="rounded-lg border border-border bg-background p-5 sm:col-span-2">
+        <h2 className="text-sm font-semibold text-muted-foreground">{t('signedInAs')}</h2>
+        <p className="mt-1 break-all text-lg font-semibold">{user.email}</p>
+        <p
+          className={`mt-2 flex items-center gap-1.5 text-sm ${user.emailVerified ? 'text-success' : 'text-warning'}`}
+        >
+          {user.emailVerified ? (
+            <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <MailWarning className="h-4 w-4" aria-hidden="true" />
+          )}
+          {user.emailVerified ? t('emailVerified') : t('emailNotVerified')}
+        </p>
+      </section>
+
+      <section className="rounded-lg border border-border bg-background p-5">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Package className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+          {t('ordersTitle')}
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">{t('ordersSoon')}</p>
+      </section>
+
+      <section className="rounded-lg border border-border bg-background p-5">
+        <h2 className="font-semibold">{t('securityTitle')}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{t('signOutHint')}</p>
+        <SignOutButton locale={locale} className="mt-4 min-h-11 w-full sm:w-auto" />
+      </section>
+    </div>
+  );
+}

@@ -1,37 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest, NextResponse } from 'next/server';
 import { searchQueryRequestSchema } from '@shopnetic/contracts';
-import { isProd, serverEnv } from '@/config/server-env';
+import { serverEnv } from '@/config/server-env';
+import {
+  makeErrorResponse,
+  proxyCatalogSearch,
+  requestIdOf,
+} from '@/features/catalog/bff/search-proxy';
 
-export const ERROR_BASE = 'https://errors.shopnetic.com/';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function makeErrorResponse(
-  status: number,
-  code: string,
-  title: string,
-  requestId: string,
-): NextResponse {
-  return NextResponse.json(
-    {
-      error: {
-        type: `${ERROR_BASE}${code.toLowerCase()}`,
-        title,
-        status,
-        code,
-        requestId,
-      },
-    },
-    {
-      status,
-      headers: {
-        'x-request-id': requestId,
-      },
-    },
-  );
-}
+export { ERROR_BASE } from '@/features/catalog/bff/search-proxy';
 
 /**
  * BFF search route proxying requests to NestJS `GET /catalog/v1/search`.
@@ -40,10 +16,7 @@ function makeErrorResponse(
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const { searchParams } = request.nextUrl;
-  const requestId =
-    request.headers.get('x-request-id') ??
-    request.headers.get('x-correlation-id') ??
-    `req_${crypto.randomUUID()}`;
+  const requestId = requestIdOf(request);
 
   const rawParams: Record<string, unknown> = {};
   for (const [key, val] of searchParams.entries()) {
@@ -83,63 +56,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (query.page) upstreamQs.set('page', String(query.page));
   if (query.limit) upstreamQs.set('limit', String(query.limit));
 
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'x-request-id': requestId,
-  };
-
-  // Forward correlation header
-  const correlationId = request.headers.get('x-correlation-id');
-  if (correlationId) headers['x-correlation-id'] = correlationId;
-
-  // Forward dev debug headers only outside production
-  if (!isProd) {
-    const debugDelay = request.headers.get('x-debug-delay');
-    if (debugDelay) headers['x-debug-delay'] = debugDelay;
-    const debugFault = request.headers.get('x-debug-fault');
-    if (debugFault) headers['x-debug-fault'] = debugFault;
-  }
-
-  try {
-    const upstreamRes = await fetch(
-      `${serverEnv.API_BASE_URL}/catalog/v1/search?${upstreamQs.toString()}`,
-      {
-        headers,
-        cache: 'no-store',
-        signal: AbortSignal.timeout(serverEnv.SEARCH_BFF_TIMEOUT_MS),
-      },
-    );
-
-    const data: unknown = await upstreamRes.json();
-    const bodyRequestId =
-      isRecord(data) && isRecord(data['error']) && typeof data['error']['requestId'] === 'string'
-        ? data['error']['requestId']
-        : undefined;
-    const resHeaders: Record<string, string> = {
-      'x-request-id': bodyRequestId ?? upstreamRes.headers.get('x-request-id') ?? requestId,
-    };
-    return NextResponse.json(data, {
-      status: upstreamRes.status,
-      headers: resHeaders,
-    });
-  } catch (err: unknown) {
-    const isTimeout =
-      err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-
-    if (isTimeout) {
-      return makeErrorResponse(
-        504,
-        'UPSTREAM_TIMEOUT',
-        'Upstream search service timed out',
-        requestId,
-      );
-    }
-
-    return makeErrorResponse(
-      503,
-      'SEARCH_UNAVAILABLE',
-      'Catalog search is temporarily unavailable',
-      requestId,
-    );
-  }
+  return proxyCatalogSearch(request, {
+    path: '/catalog/v1/search',
+    query: upstreamQs,
+    requestId,
+    timeoutMs: serverEnv.SEARCH_BFF_TIMEOUT_MS,
+  });
 }

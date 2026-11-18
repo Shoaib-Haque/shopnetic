@@ -10,6 +10,8 @@ const schema = z.object({
   NEXT_PUBLIC_SITE_URL: z.string().url().default('http://localhost:3000'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   SEARCH_BFF_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  /** Header autocomplete upstream timeout — short, a stale panel is worse than none. */
+  SEARCH_SUGGEST_TIMEOUT_MS: z.coerce.number().int().positive().default(1500),
 });
 
 export const serverEnv = schema.parse(process.env);

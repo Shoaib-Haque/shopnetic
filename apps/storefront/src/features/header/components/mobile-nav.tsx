@@ -1,0 +1,160 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { ChevronRight, Menu, UserRound } from 'lucide-react';
+import {
+  Drawer,
+  DrawerBody,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+  Spinner,
+} from '@shopnetic/ui';
+import { displayNameOf, useSession } from '@/features/auth/session-store';
+import { useSignOut } from './use-sign-out';
+
+export interface MobileNavCategory {
+  slug: string;
+  name: string;
+}
+
+interface MobileNavProps {
+  locale: string;
+  categories: MobileNavCategory[];
+  sellerAppUrl: string;
+}
+
+const rowClass =
+  'flex min-h-11 w-full items-center justify-between rounded px-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+
+/**
+ * Below `md`: hamburger → left drawer with account, categories and help.
+ * Radix Dialog gives focus trap, Esc and focus return to the hamburger.
+ * Every link closes the drawer (soft navigation keeps the layout mounted).
+ */
+export function MobileNav({ locale, categories, sellerAppUrl }: MobileNavProps) {
+  const t = useTranslations('common.header');
+  const tAccount = useTranslations('common.account');
+  const session = useSession();
+  const [open, setOpen] = useState(false);
+  const { signOut, busy } = useSignOut(locale);
+  const close = () => setOpen(false);
+
+  const heading =
+    session.status === 'user'
+      ? tAccount('greetingUser', { name: displayNameOf(session.user) })
+      : tAccount('greetingGuest');
+
+  return (
+    <Drawer open={open} onOpenChange={setOpen}>
+      <DrawerTrigger
+        aria-label={t('openMenu')}
+        className="flex min-h-11 min-w-11 items-center justify-center rounded ring-1 ring-transparent transition hover:ring-background/60 focus-visible:outline-none focus-visible:ring-background md:hidden"
+      >
+        <Menu className="h-6 w-6" aria-hidden="true" />
+      </DrawerTrigger>
+
+      <DrawerContent side="left" closeLabel={t('closeMenu')} className="max-w-[85vw] sm:max-w-sm">
+        <DrawerHeader className="border-b border-border bg-muted/60 px-5 py-4 pr-14">
+          <DrawerTitle className="flex items-center gap-2 text-base">
+            <UserRound className="h-5 w-5" aria-hidden="true" />
+            <span className="truncate">
+              {session.status === 'loading' ? t('menuTitle') : heading}
+            </span>
+          </DrawerTitle>
+        </DrawerHeader>
+
+        <DrawerBody className="gap-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <nav aria-label={tAccount('menuLabel')} className="flex flex-col">
+            {session.status === 'user' ? (
+              <>
+                <Link href={`/${locale}/account`} onClick={close} className={rowClass}>
+                  {tAccount('yourAccount')}
+                </Link>
+                <span
+                  className={`${rowClass} cursor-default text-muted-foreground hover:bg-transparent`}
+                  aria-disabled="true"
+                >
+                  {tAccount('orders')}
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[11px]">
+                    {tAccount('soon')}
+                  </span>
+                </span>
+              </>
+            ) : session.status === 'anon' ? (
+              <>
+                <Link
+                  href={`/${locale}/login`}
+                  onClick={close}
+                  className={`${rowClass} font-semibold`}
+                >
+                  {tAccount('signIn')}
+                </Link>
+                <Link href={`/${locale}/register`} onClick={close} className={rowClass}>
+                  {tAccount('createAccount')}
+                </Link>
+              </>
+            ) : (
+              <span className="h-11 animate-pulse rounded bg-muted" aria-hidden="true" />
+            )}
+          </nav>
+
+          <nav
+            aria-label={t('shopByCategory')}
+            className="flex flex-col border-t border-border pt-4"
+          >
+            <h2 className="mb-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('shopByCategory')}
+            </h2>
+            <Link href={`/${locale}/search`} onClick={close} className={rowClass}>
+              {t('allCategories')}
+              <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            </Link>
+            {categories.map((c) => (
+              <Link
+                key={c.slug}
+                href={`/${locale}/c/${c.slug}`}
+                onClick={close}
+                className={rowClass}
+              >
+                <span className="truncate">{c.name}</span>
+                <ChevronRight
+                  className="h-4 w-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </Link>
+            ))}
+          </nav>
+
+          <nav aria-label={t('help')} className="flex flex-col border-t border-border pt-4">
+            <h2 className="mb-1 px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('help')}
+            </h2>
+            <a href={sellerAppUrl} className={rowClass}>
+              {t('sellOnShopnetic')}
+            </a>
+            {session.status === 'user' && (
+              <button
+                type="button"
+                className={rowClass}
+                disabled={busy}
+                onClick={async () => {
+                  await signOut();
+                  close();
+                }}
+              >
+                <span className="flex items-center gap-2">
+                  {busy && <Spinner className="h-4 w-4" />}
+                  {busy ? tAccount('signingOut') : tAccount('signOut')}
+                </span>
+              </button>
+            )}
+          </nav>
+        </DrawerBody>
+      </DrawerContent>
+    </Drawer>
+  );
+}

@@ -7,7 +7,12 @@ import type {
   SearchCategoryFacet,
   SearchBrandFacet,
   SearchFacetBucket,
+  SearchSuggestRequest,
+  SearchSuggestResponse,
+  SearchSuggestCategory,
+  SearchSuggestion,
 } from '@shopnetic/contracts';
+import { SEARCH_SUGGEST_LIMITS } from '@shopnetic/contracts';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -167,6 +172,52 @@ export class SearchService {
     };
   }
 
+  /**
+   * Header autocomplete (plan/11 "Autocomplete"). One Meilisearch query on the
+   * existing index: the top product hits feed the product rows, the category
+   * rows (their leaf categories, counted by the `categoryPath` facet) and the
+   * query completions (matching titles / brands / category names). No DB reads.
+   */
+  async suggest(request: SearchSuggestRequest): Promise<SearchSuggestResponse> {
+    const filter = buildSearchFilter(
+      request.categoryPath ? { categoryPath: request.categoryPath } : {},
+    );
+    let res;
+    try {
+      res = await this.client.index<SearchDocument>(this.indexUid).search(request.q, {
+        filter,
+        limit: SUGGEST_HIT_POOL,
+        distinct: 'productId',
+        facets: ['categoryPath'],
+        attributesToRetrieve: [
+          'productId',
+          'slug',
+          'title',
+          'titleI18n',
+          'brandName',
+          'categoryName',
+          'categoryPath',
+          'primaryImageUrl',
+          'buyBoxPriceMinor',
+          'buyBoxCurrency',
+          'priceRangeMinor',
+        ],
+      });
+    } catch (err) {
+      log.error({ err, q: request.q }, 'error executing meilisearch suggest query');
+      throw new AppError('SEARCH_UNAVAILABLE', 503, {
+        detail: 'search engine unavailable',
+        cause: err,
+      });
+    }
+    return buildSuggestResponse(
+      request.q,
+      request.locale,
+      res.hits,
+      res.facetDistribution?.['categoryPath'] ?? {},
+    );
+  }
+
   /** Display names for brand facet slugs (the index only facets on slug). Best-effort. */
   private async brandNamesBySlug(slugs: string[]): Promise<Map<string, string>> {
     if (slugs.length === 0) return new Map();
@@ -225,7 +276,7 @@ export function quoteFilterValue(value: string): string {
 const ATTRIBUTE_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function buildSearchFilter(
-  request: SearchQueryRequest,
+  request: Partial<SearchQueryRequest>,
   opts: { omitBrands?: boolean } = {},
 ): string {
   const clauses: string[] = ['isActive = true'];
@@ -255,4 +306,130 @@ export function buildSearchFilter(
     }
   }
   return clauses.join(' AND ');
+}
+
+/** How many product hits one suggest query pulls to derive categories and completions from. */
+const SUGGEST_HIT_POOL = 12;
+
+type SuggestHit = Pick<
+  SearchDocument,
+  | 'productId'
+  | 'slug'
+  | 'title'
+  | 'titleI18n'
+  | 'brandName'
+  | 'categoryName'
+  | 'categoryPath'
+  | 'primaryImageUrl'
+  | 'buyBoxPriceMinor'
+  | 'buyBoxCurrency'
+  | 'priceRangeMinor'
+>;
+
+/** Lower-cased alphanumeric words of the query (same idea as the admin token search). */
+export function suggestTokens(q: string): string[] {
+  return q
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((t) => t.length > 0);
+}
+
+/**
+ * `[start, end)` ranges of `text` matching any query token at a word start
+ * (so "tee" highlights "Tee" in "Classic Cotton Tee", not inside "Steel").
+ * Overlapping ranges are merged.
+ */
+export function highlightRanges(text: string, tokens: string[]): Array<[number, number]> {
+  const lower = text.toLowerCase();
+  const ranges: Array<[number, number]> = [];
+  for (const tok of tokens) {
+    let from = 0;
+    while (from <= lower.length) {
+      const i = lower.indexOf(tok, from);
+      if (i < 0) break;
+      const prev = i === 0 ? '' : lower.charAt(i - 1);
+      if (i === 0 || !/[\p{L}\p{N}]/u.test(prev)) ranges.push([i, i + tok.length]);
+      from = i + 1;
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const r of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+    else merged.push([r[0], r[1]]);
+  }
+  return merged;
+}
+
+function localizedTitle(hit: SuggestHit, locale: string): string {
+  const fromLocale = hit.titleI18n?.[locale];
+  return typeof fromLocale === 'string' && fromLocale.length > 0 ? fromLocale : hit.title;
+}
+
+/** Pure: shapes the suggest response from the hit pool (unit-tested). */
+export function buildSuggestResponse(
+  query: string,
+  locale: string,
+  hits: SuggestHit[],
+  categoryCounts: Record<string, number>,
+): SearchSuggestResponse {
+  const tokens = suggestTokens(query);
+
+  // Completions: brand, title, category names that every query token starts a word in.
+  const suggestions: SearchSuggestion[] = [];
+  const seen = new Set<string>();
+  const consider = (text: string | null | undefined) => {
+    if (!text || suggestions.length >= SEARCH_SUGGEST_LIMITS.suggestions) return;
+    const key = text.trim().toLowerCase();
+    if (!key || seen.has(key)) return;
+    const highlight = highlightRanges(text, tokens);
+    const lower = text.toLowerCase();
+    const allTokensHit = tokens.every((tok) =>
+      highlight.some(([s, e]) => lower.slice(s, e).includes(tok)),
+    );
+    if (!allTokensHit) return;
+    seen.add(key);
+    suggestions.push({ text, highlight });
+  };
+  for (const hit of hits) consider(hit.brandName);
+  for (const hit of hits) consider(localizedTitle(hit, locale));
+  for (const hit of hits) consider(hit.categoryName);
+
+  // Categories: the leaf category of each hit, ranked by its facet count.
+  const categories: SearchSuggestCategory[] = [];
+  const leafSeen = new Set<string>();
+  for (const hit of hits) {
+    const path = hit.categoryPath ?? [];
+    const leaf = path[path.length - 1];
+    if (!leaf || leafSeen.has(leaf)) continue;
+    leafSeen.add(leaf);
+    categories.push({
+      slug: leaf,
+      path,
+      name: hit.categoryName || leaf,
+      count: categoryCounts[leaf] ?? 0,
+    });
+  }
+  categories.sort((a, b) => b.count - a.count);
+
+  // One row per product slug (a slug is unique per live product; this also hides
+  // stale index entries until orphan cleanup lands — plan/11 A7).
+  const bySlug = new Map<string, SuggestHit>();
+  for (const hit of hits) if (!bySlug.has(hit.slug)) bySlug.set(hit.slug, hit);
+  const products = [...bySlug.values()].slice(0, SEARCH_SUGGEST_LIMITS.products).map((hit) => ({
+    productId: hit.productId,
+    slug: hit.slug,
+    title: localizedTitle(hit, locale),
+    imageUrl: hit.primaryImageUrl ?? null,
+    priceMinor: hit.buyBoxPriceMinor ?? hit.priceRangeMinor?.min ?? null,
+    currency: hit.buyBoxCurrency || 'USD',
+  }));
+
+  return {
+    query,
+    suggestions,
+    categories: categories.slice(0, SEARCH_SUGGEST_LIMITS.categories),
+    products,
+  };
 }

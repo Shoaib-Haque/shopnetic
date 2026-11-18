@@ -8,6 +8,7 @@
 export const CLIENT_MESSAGE_PATHS = [
   'common.header',
   'common.account',
+  'common.accountPage',
   'common.carousel',
   'common.errorTitle',
   'common.errorBody',

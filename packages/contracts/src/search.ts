@@ -159,3 +159,69 @@ export const searchQueryResponseSchema = z.object({
 });
 
 export type SearchQueryResponse = z.infer<typeof searchQueryResponseSchema>;
+
+/**
+ * `GET /catalog/v1/search/suggest` — header autocomplete (plan/11 "Autocomplete").
+ * Small, not per-user, edge-cacheable. Owner-approved shape (D12, 2026-11-18).
+ */
+export const SEARCH_SUGGEST_MIN_LENGTH = 2;
+export const SEARCH_SUGGEST_MAX_LENGTH = 64;
+
+export const searchSuggestRequestSchema = z.object({
+  q: z.string().trim().min(SEARCH_SUGGEST_MIN_LENGTH).max(SEARCH_SUGGEST_MAX_LENGTH),
+  /** Department scope from the header select (a root category slug). */
+  categoryPath: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9-]{0,119}$/)
+    .optional(),
+  locale: z
+    .string()
+    .trim()
+    .regex(/^[a-z]{2}$/)
+    .optional()
+    .default('en'),
+});
+export type SearchSuggestRequest = z.infer<typeof searchSuggestRequestSchema>;
+
+/** `[start, end)` character ranges in `text` that match the query. */
+export const searchHighlightRangeSchema = z.tuple([
+  z.number().int().nonnegative(),
+  z.number().int().nonnegative(),
+]);
+
+export const searchSuggestionSchema = z.object({
+  text: z.string(),
+  highlight: z.array(searchHighlightRangeSchema),
+});
+export type SearchSuggestion = z.infer<typeof searchSuggestionSchema>;
+
+export const searchSuggestCategorySchema = z.object({
+  slug: z.string(),
+  /** Root → leaf slugs; the storefront URL is `/c/${path.join('/')}`. */
+  path: z.array(z.string()).min(1),
+  name: z.string(),
+  count: z.number().int().nonnegative(),
+});
+export type SearchSuggestCategory = z.infer<typeof searchSuggestCategorySchema>;
+
+export const searchSuggestProductSchema = z.object({
+  productId: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  imageUrl: z.string().nullable(),
+  /** Buy-box price (falls back to the lowest offer price); null when nothing is on offer. */
+  priceMinor: z.number().int().nonnegative().nullable(),
+  currency: z.string(),
+});
+export type SearchSuggestProduct = z.infer<typeof searchSuggestProductSchema>;
+
+export const SEARCH_SUGGEST_LIMITS = { suggestions: 5, categories: 3, products: 4 } as const;
+
+export const searchSuggestResponseSchema = z.object({
+  query: z.string(),
+  suggestions: z.array(searchSuggestionSchema).max(SEARCH_SUGGEST_LIMITS.suggestions),
+  categories: z.array(searchSuggestCategorySchema).max(SEARCH_SUGGEST_LIMITS.categories),
+  products: z.array(searchSuggestProductSchema).max(SEARCH_SUGGEST_LIMITS.products),
+});
+export type SearchSuggestResponse = z.infer<typeof searchSuggestResponseSchema>;

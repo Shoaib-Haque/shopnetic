@@ -17,12 +17,30 @@
       "categoryNav": "Shop by category",
       "searchScope": "Search in",
       "searchScopeAll": "All departments",
-      "searchSubmit": "Search"
+      "searchSubmit": "Search",
+      "openMenu": "Open menu",
+      "menuTitle": "Menu",
+      "closeMenu": "Close menu",
+      "shopByCategory": "Shop by category",
+      "help": "Help & settings",
+      "cart": "Cart",
+      "cartCount": "{count, plural, =0 {Cart, empty} one {Cart, 1 item} other {Cart, # items}}",
+      "cartSoon": "Cart — coming soon",
+      "sellOnShopnetic": "Sell on Shopnetic"
     },
     "account": {
       "greetingGuest": "Hello, sign in",
       "greetingUser": "Hello, {name}",
-      "accountLabel": "Account"
+      "accountLabel": "Account",
+      "menuLabel": "Account menu",
+      "signIn": "Sign in",
+      "newCustomer": "New customer?",
+      "createAccount": "Create an account",
+      "yourAccount": "Your account",
+      "orders": "Orders",
+      "soon": "soon",
+      "signOut": "Sign out",
+      "signingOut": "Signing out…"
     },
     "carousel": {
       "prev": "Previous items",
@@ -39,10 +57,26 @@
       "help": "Let us help you",
       "account": "Your account",
       "register": "Create an account",
-      "copyright": "© {year} Shopnetic. All rights reserved."
+      "copyright": "© {year} Shopnetic. All rights reserved.",
+      "localeLine": "English · USD",
+      "privacy": "Privacy notice",
+      "terms": "Conditions of use",
+      "comingSoon": "coming soon",
+      "legal": "Legal"
     },
     "breadcrumb": "Breadcrumb",
     "notFoundHome": "Go to the home page",
-    "notFoundBrowse": "Browse all products"
+    "notFoundBrowse": "Browse all products",
+    "accountPage": {
+      "metaTitle": "Your account — Shopnetic",
+      "title": "Your account",
+      "signedInAs": "Signed in as",
+      "emailVerified": "Email verified",
+      "emailNotVerified": "Email not verified",
+      "ordersTitle": "Your orders",
+      "ordersSoon": "Order history will appear here once checkout opens.",
+      "securityTitle": "Sign-in & security",
+      "signOutHint": "Signs you out on this device."
+    }
   }
 }

@@ -10,8 +10,10 @@ import { Button, Field, Input, PasswordInput } from '@shopnetic/ui';
 import { postJson } from '../submit';
 import { authErrorKey, extractErrorCode } from '../error-copy';
 import { ResendVerification } from './resend-verification';
+import { loadSession } from '../session-store';
 
-export function LoginForm({ locale }: { locale: string }) {
+/** `next` is already validated server-side (`safeNextPath`). */
+export function LoginForm({ locale, next }: { locale: string; next?: string }) {
   const t = useTranslations('auth');
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
@@ -38,7 +40,9 @@ export function LoginForm({ locale }: { locale: string }) {
           setSubmitting(false);
 
           if (res.ok) {
-            router.replace(`/${locale}`);
+            // Header islands keep their session in memory across soft navigation — re-read it.
+            void loadSession(true);
+            router.replace(next ?? `/${locale}`);
             router.refresh();
             return;
           }

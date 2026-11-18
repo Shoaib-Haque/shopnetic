@@ -33,7 +33,7 @@ export async function StorefrontFooter({ locale }: StorefrontFooterProps) {
       {
         title: t('footer.help'),
         links: [
-          { label: t('footer.account'), href: `/${locale}/login` },
+          { label: t('footer.account'), href: `/${locale}/account` },
           { label: t('footer.register'), href: `/${locale}/register` },
         ],
       },
@@ -85,6 +85,18 @@ export async function StorefrontFooter({ locale }: StorefrontFooterProps) {
             </span>
             {t('appName')}
           </Link>
+          <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+            <li>{t('footer.localeLine')}</li>
+            {/* No pages yet — shown as text, never as dead links. */}
+            <li>
+              {t('footer.privacy')}{' '}
+              <span className="text-background/50">({t('footer.comingSoon')})</span>
+            </li>
+            <li>
+              {t('footer.terms')}{' '}
+              <span className="text-background/50">({t('footer.comingSoon')})</span>
+            </li>
+          </ul>
           <p>{t('footer.copyright', { year: new Date().getFullYear() })}</p>
         </div>
       </div>
