@@ -2,8 +2,32 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { serverEnv } from '@/config/server-env';
 import { parseRefreshSetCookie } from './parse-set-cookie';
+import { readTokens } from './tokens';
 
 export { parseRefreshSetCookie };
+
+export interface RefreshedBuyerSession {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+}
+
+export async function refreshBuyerTokens(token: string): Promise<RefreshedBuyerSession | null> {
+  const result = await callAuthApi('/token/refresh', {
+    method: 'POST',
+    refreshToken: token,
+  });
+  if (result.status !== 200 || !result.refreshToken) {
+    return null;
+  }
+  const tokens = readTokens(result.body);
+  if (!tokens) return null;
+  return {
+    accessToken: tokens.accessToken,
+    refreshToken: result.refreshToken,
+    expiresIn: tokens.expiresIn,
+  };
+}
 
 const BASE = `${serverEnv.API_BASE_URL}/identity/v1/auth`;
 

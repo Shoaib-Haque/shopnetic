@@ -134,12 +134,19 @@ second list anywhere else.
 |---|---|---|
 | Shape | "process N things reliably as they arrive" | "run this one thing on a schedule" |
 | Backlog handling | per-item retry/backoff, bad items isolated to the DLQ | no per-item retry concept |
-| Example here | mail send, webhook delivery, reindex | nightly reconciliation, TTL/token cleanup, kicking off a payout cycle |
+| Example here | mail send, webhook delivery, reindex | nightly reconciliation, TTL/token cleanup, kicking off a payout cycle, purge abandoned guest carts |
 
 They compose: a cron trigger can **enqueue** a batch of queue jobs (e.g. "at
 02:00, enqueue one `payout.execute` job per seller due") — cron decides
 *when*, the queue makes *each item* reliable. Never build a bespoke retry
 loop inside a cron job's own code — that's reinventing the queue, worse.
+
+### Standing Repeatable / Scheduled Jobs
+
+- **`purge-abandoned-guest-carts` (Phase 12a, `plan/12`)**: runs daily at 03:00 UTC.
+  Purges inactive guest carts (`account_id IS NULL AND anon_token_hash IS NOT NULL AND status = 'active' AND updated_at < NOW() - INTERVAL '30 days'`)
+  and orphan guest saved items (`account_id IS NULL AND anon_token_hash IS NOT NULL AND updated_at < NOW() - INTERVAL '30 days'`). Cascades to alerts.
+- **`sale-window-sweeper` (Phase 9, `plan/11`)**: periodic sweep detecting expired and active sale windows, triggering buy-box recalculation and search index updates.
 
 ## 7. When to reach for this — checklist
 

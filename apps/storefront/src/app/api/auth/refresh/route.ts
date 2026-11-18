@@ -3,8 +3,8 @@ import { NextResponse } from 'next/server';
 import { callAuthApi } from '@/features/auth/api-bridge';
 import {
   SESSION_COOKIE,
-  clearSessionCookie,
-  setSessionCookie,
+  applyAuthCookies,
+  clearAllAuthCookies,
 } from '@/features/auth/session-cookie';
 
 export async function POST(): Promise<NextResponse> {
@@ -18,7 +18,10 @@ export async function POST(): Promise<NextResponse> {
   const res = NextResponse.json(result.status === 200 ? { data: { ok: true } } : result.body, {
     status: result.status,
   });
-  if (result.status === 200 && result.refreshToken) setSessionCookie(res, result.refreshToken);
-  else clearSessionCookie(res);
+  if (result.status === 200 && result.refreshToken) {
+    applyAuthCookies(res, result.refreshToken, result.body);
+  } else {
+    clearAllAuthCookies(res);
+  }
   return res;
 }

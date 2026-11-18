@@ -8,24 +8,43 @@ sub-orders, coordinated by a **saga** with explicit compensations.
 
 ## 1. Cart
 
-- **Guest cart**: keyed by `anon_id` cookie, stored in Redis (+ periodic Postgres
-  snapshot). TTL ~30 days.
-- **User cart**: Postgres, one `active` cart per account.
-- **Merge on login**: union by (offer_id); qty = max or sum (decide — leaning
-  sum, capped at max_qty); re-price; report removed/limited items.
-- Each `cart_item` stores `added_price`; on every cart view we revalidate price &
-  availability against current offers and surface deltas — we never silently
+- **Guest cart**: keyed by a random 32-byte crypto token in an HTTP-only `sn_anon`
+  cookie (path `/api`, 30-day sliding TTL). Stored directly in PostgreSQL
+  `cart.cart` using `anon_token_hash` (`account_id IS NULL`), with lazy row
+  creation (created only on the first item add).
+- **User cart**: stored in PostgreSQL `cart.cart` with `account_id`, exactly one
+  `active` cart per account (enforced via partial unique index).
+- **Merge on sign-in (D6, D10)**: triggered by Storefront BFF on successful sign-in
+  when `sn_anon` is present. Sums quantities, then clamps in strict order:
+  `offer.maxQty` → available stock → platform cap (10). Clamped lines receive a
+  `qty_reduced` notice. Best-effort: merge failure/timeout never fails login;
+  `sn_anon` is expired only on 2xx merge response. Merging an already-merged token
+  is a safe 200 no-op.
+- **Line limits & Caps (D7)**: platform line qty cap = 10 (`PLATFORM_LINE_QTY_CAP`).
+  If `offer.minQty > 10` or `offer.minQty > availableStock`, adding is rejected
+  with `422 QTY_UNAVAILABLE`. Max 50 lines per cart; max 100 saved items.
+- **Save for later (D8)**: included in first cart release (`cart.saved_item`). Lines
+  move between cart and saved; saved items receive `plan/29` change alerts too.
+- **Baseline snapshots & revalidation (`29`)**: each `cart_item` stores `added_price_minor`
+  and snapshot JSON (product title, variant title, SKU, media key, seller name,
+  `offerCondition`). On every cart view, we revalidate price & stock against live
+  service interfaces (no cross-schema joins) and surface deltas — we never silently
   change the price the user saw.
-- Cart grouped by seller in UI; per-seller subtotal, shipping, promo.
-- Cart is **not** a stock reservation. Stock is only held during checkout.
+  - Price drop: baseline auto-updates to lower price + `price_decreased` info alert.
+  - Price rise: baseline stays at old price + `price_increased` action-required alert;
+    checkout blocked until accepted.
+- **Mini-cart drawer (D9)**: Add to Cart opens a right-side drawer (desktop & mobile)
+  showing the added line, subtotal, "Go to cart" and "Continue shopping".
+- **Cart grouped by seller**: UI groups lines by `seller_id`; per-seller subtotal.
+- **Cart is not a stock reservation**: stock is only held during checkout (D11: 15-min hold).
 
 ### Cart edge cases
 - Offer paused/deleted → line marked unavailable, excluded from totals, kept
   visible with reason.
-- Seller on vacation → same.
+- Seller on vacation / suspended → line moved to unavailable, excluded from totals.
 - Qty > available → clamp to available with notice.
 - Price changed → show old→new, require acknowledge before checkout.
-- Currency mismatch (future multi-currency) → block, force single currency.
+- Currency mismatch → launch region is USD (D1); non-USD offers rejected with 422.
 
 ## 2. Checkout flow (steps)
 

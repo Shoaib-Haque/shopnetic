@@ -185,10 +185,11 @@ Price resolution for (seller, variant):
 
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
-| `cart` | account_id (nullable), anon_id (nullable), currency, status (`active/ordered/abandoned`) | One active per owner. |
-| `cart_item` | cart_id, offer_id, variant_id, seller_id, qty, added_price_minor, added_qty, snapshot (jsonb), added_at | Baseline snapshot to detect drift (`29`). |
-| `saved_item` | account_id, offer_id, added_price_minor, added_at | Save-for-later / wishlist; feeds back-in-stock / price-drop (`29`, `27`). |
-| `cart_item_alert` | cart_id, cart_item_id/saved_item_id, change_type, old_value (jsonb), new_value (jsonb), severity (`info/action_required/blocking`), first_shown_at, acknowledged_at, resolved_at, superseded_by_id | One-time "your cart changed" notices (`29`). |
+| `cart` | account_id (nullable), anon_token_hash (nullable, varchar 64), currency (default USD), status (`active/ordered/abandoned/merged`), updated_at | Built (Phase 12a). Exactly one active cart per account / per guest (partial unique index). |
+| `cart_item` | cart_id, offer_id, variant_id, seller_id, qty, added_price_minor, currency, snapshot (jsonb: productTitle, variantTitle, sku, mediaKey, sellerName, condition), created_at, updated_at | Baseline snapshot to detect price/stock drift (`29`). Unique on `(cart_id, offer_id)`. |
+| `saved_item` | account_id (nullable), anon_token_hash (nullable), offer_id, variant_id, seller_id, saved_price_minor, currency, snapshot (jsonb), created_at, updated_at | Save-for-later / wishlist (`12` §D8, `29`). Unique on `(account_id, offer_id)` / `(anon_token_hash, offer_id)`. |
+| `cart_item_alert` | cart_id (nullable), cart_item_id (nullable), saved_item_id (nullable), change_type, severity (`info/action_required/blocking`), old_value (jsonb), new_value (jsonb), first_shown_at, acknowledged_at, resolved_at, superseded_by_id | One-time "your cart changed" notices (`29`). CHECK: exactly one of `cart_item_id` or `saved_item_id`. `onDelete: Cascade`. |
+| `outbox` | id, aggregate_type, aggregate_id, event_type, payload, headers, attempts, created_at, published_at | Transactional outbox table for cart events (`cart.item_added`, `cart.merged`, `cart.cleared`). |
 
 ## Context: Pricing & Promotions (`promo`)
 

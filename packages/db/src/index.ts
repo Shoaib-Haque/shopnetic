@@ -45,6 +45,11 @@ export type {
   Buybox,
   InventoryOutbox,
   ProductShadowDraft,
+  Cart,
+  CartItem,
+  SavedItem,
+  CartItemAlert,
+  CartOutbox,
 } from '@prisma/client';
 
 export {
@@ -71,6 +76,9 @@ export {
   OfferStatus,
   ShadowDraftStatus,
   ShadowDraftOwnerType,
+  CartStatus,
+  CartItemAlertChangeType,
+  CartItemAlertSeverity,
 } from '@prisma/client';
 
 /**
@@ -78,4 +86,4 @@ export {
  * context as its models land (plan/07). Planned full set: identity, catalog,
  * inventory, orders, payments, seller, cart, promo, …
  */
-export const DATABASE_SCHEMAS = ['identity', 'catalog', 'seller', 'inventory'] as const;
+export const DATABASE_SCHEMAS = ['identity', 'catalog', 'seller', 'inventory', 'cart'] as const;

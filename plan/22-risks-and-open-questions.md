@@ -10,18 +10,18 @@ When answered, record it as an ADR and delete/collapse the entry here.
 
 | # | Question | Options / lean | Needed by | Owner |
 |---|----------|----------------|-----------|-------|
-| Q1 | **Launch country / region** (drives payment provider, tax rules, KYC, currency, shipping carriers, COD availability, legal entity) | Must be answered first — everything downstream depends on it | Phase 0 | — |
-| Q2 | **Payment provider** | Marketplace-capable (Stripe Connect / Adyen for Platforms / regional). Fallback: plain gateway + self-run escrow + bank payout API. Depends on Q1. | Phase 2 start | — |
-| Q3 | **Payment capture timing** | Lean: authorize at placement, capture-on-ship per sub-order, escrow from capture. Alt: capture-now into escrow. Depends on provider caps. See `12` section 7. | Phase 2 start | — |
-| Q4 | **Guest checkout** | Lean: require account but 1-step signup from cart. Alt: true guest with post-purchase account claim. | Phase 2 start | — |
+| Q1 | ~~**Launch country / region**~~ **Decided 2026-11-18** (D1): USA, currency USD. Single currency at launch; non-USD lines blocked (plan/12). | Decided: USA, USD | Phase 0 | 2026-11-18 |
+| Q2 | ~~**Payment provider**~~ **Decided 2026-11-18** (D2): Stripe Connect in test mode behind `PaymentProvider` interface. Sellers onboard as connected accounts. | Decided: Stripe Connect | Phase 2 start | 2026-11-18 |
+| Q3 | ~~**Payment capture timing**~~ **Decided 2026-11-18** (D3): Authorize at order placement, capture per sub-order when seller ships. Escrow starts at capture. | Decided: Authorize on placement, capture on ship | Phase 2 start | 2026-11-18 |
+| Q4 | ~~**Guest checkout**~~ **Decided 2026-11-18** (D10): No true guest checkout. Guests build cart via `sn_anon` cookie; sign-in or 1-step signup required at checkout; guest cart merges into account cart. | Decided: No true guest checkout; 1-step auth at checkout | Phase 2 start | 2026-11-18 |
 | Q5 | **Search engine for launch** | Lean: Meilisearch (fast to ship) behind a `SearchService` interface. Alt: OpenSearch now if team comfortable + scale/relevance needs it. See `11`. | Phase 1 | — |
 | Q6 | **Search index granularity** | Lean: per-variant document (enables size/color facets + price ranges). Alt: per-product. | Phase 1 | — |
 | Q7 | **Message broker** | Lean: RabbitMQ. Alt: NATS (lighter ops). Kafka only if replay/throughput later demands. In-process events acceptable until first extraction. | Phase 1 | — |
 | Q8 | **BFF vs API Gateway first** | Lean: Next.js route handlers as BFF for storefront + a Nest BFF for admin/seller; add Kong/Traefik gateway when service count grows. | Phase 1 | — |
 | Q9 | **Cloud provider** | AWS / GCP / Azure — pick based on team familiarity + managed service fit (esp. marketplace payments, managed search, managed broker). | Phase 0 | — |
 | Q10 | **Self-hosted observability (Grafana stack) vs SaaS (Datadog/Grafana Cloud/Honeycomb)** | Lean: SaaS early (less ops), revisit on cost. | Phase 0 | — |
-| Q11 | **Tax computation**: build simple single-jurisdiction rules vs integrate a tax service (TaxJar/Avalara) | Lean: simple rules for launch region, abstract behind a `TaxService`. | Phase 2 | — |
-| Q12 | **Cart quantity merge on login**: sum vs max | Lean: sum, capped at `max_qty`. | Phase 2 | — |
+| Q11 | ~~**Tax computation**~~ **Decided 2026-11-18** (D4): Stripe Tax (platform is marketplace facilitator) behind `TaxService` interface. Tax computed on shipping address at checkout. | Decided: Stripe Tax | Phase 2 | 2026-11-18 |
+| Q12 | ~~**Cart quantity merge on login**~~ **Decided 2026-11-18** (D6): Sum quantities, then clamp (offer.maxQty -> available stock -> platform cap 10). Notice on clamped lines. | Decided: Sum then clamp | Phase 2 | 2026-11-18 |
 | Q13 | **Reviews**: allow reviews without purchase (unverified, labeled) or verified-only | Lean: verified-purchase only at launch. | Phase 2 | — |
 | Q14 | **New base-product creation**: seller-proposes + admin-approves (quality) vs seller-creates-directly (speed) | Lean: propose + approve, with fast-track for trusted sellers later. | Phase 1 | — |
 | Q15 | **COD** support at launch? | Depends on Q1 region norms. Adds reconciliation + fraud complexity. | Phase 2 | — |
@@ -37,7 +37,7 @@ When answered, record it as an ADR and delete/collapse the entry here.
 | Q25 | **i18n content storage** (`24` section 5): JSONB localized columns (Approach A) vs `*_translation` tables (Approach B), per entity | Lean: JSONB now (single locale), switch high-volume entities to tables when multi-locale lands | Phase 1 | — |
 | Q26 | ~~Whether sellers can propose new Option Values~~ **Decided 2026-09-25** (`26` section 1.1): yes, gated by admin approval, same shape as Brand/Product. Still open: the normalization mechanism itself — free text + normalization dictionary vs. a curated master palette sellers map onto | Lean: curated master palette + alias, keeps facets clean | Phase 1 | — |
 | Q27 | **Variant count cap per product** (`26` section 9) | Lean: warn at 100, block at 500 combinations; tune | Phase 1 | — |
-| Q28 | **Guest checkout account requirement** already Q4 — confirm interaction with cart-merge + `29` alerts | see Q4 | Phase 2 | — |
+| Q28 | ~~**Guest checkout account requirement**~~ **Decided 2026-11-18** (D10): Confirmed interaction with cart-merge + `29` alerts — see Q4/D10. | Decided: see Q4 | Phase 2 | 2026-11-18 |
 | Q29 | **Admin base-path obfuscation** (`23` section 3): rotate `ADMIN_BASE_PATH` per environment only, or also periodically in prod? | Lean: per-env + on suspected exposure; not on a timer | Phase 0 | — |
 | Q30 | **Analytics warehouse** timing (`30` section 8): how long can Postgres summary tables serve reporting before ClickHouse/BigQuery is needed? | Revisit when daily rollup runtime or dashboard latency degrades | Phase 3–4 | — |
 | Q31 | ~~Restricted-brand enforcement mechanism~~ **Decided 2026-10-08** (`32` section 3): gate at submission/moderation (status `pending`, "Pending Review"); do not block draft form. Existing approved products stay active unless revoked by sweep | See `plan/32-catalog-lifecycle-and-product-guards.md` | Phase 1–2 | — |

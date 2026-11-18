@@ -12,8 +12,17 @@ Related: `16-security.md`, `06-features-admin.md`, `04-features-buyer.md`
 
 Legend — in the tables below: **✅** = allowed / applies · **—** = not
 applicable / not allowed · **⚠️** = allowed with a caveat (noted in the row).
-Cookie names: **`sn_rt`** = buyer refresh token · **`sn_srt`** = staff refresh
-token · **`sn_sat`** = staff access token (all httpOnly; see `16-security.md`).
+Cookie names: **`sn_rt`** = buyer refresh token · **`sn_at`** = buyer access token · **`sn_anon`** = guest cart token · **`sn_srt`** = staff refresh token · **`sn_sat`** = staff access token (all httpOnly; see `16-security.md`).
+
+### Cookie Table
+
+| Cookie Name | Purpose | Scope / Path | HttpOnly | SameSite | Max-Age | Owner App |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `sn_rt` | Buyer refresh token (rotating, path moved from `/api/auth` to `/api`) | `/api` | Yes | Lax | 30 days | `apps/storefront` |
+| `sn_at` | Buyer access token (short-lived) | `/api` | Yes | Lax | 15 mins (900s) | `apps/storefront` |
+| `sn_anon` | Guest cart anon token (random 32-byte crypto token) | `/api` | Yes | Lax | 30 days | `apps/storefront` |
+| `sn_srt` | Staff refresh token (rotating) | `/api` | Yes | Lax | 8 hours | `apps/admin` |
+| `sn_sat` | Staff access token (short-lived) | `/api` | Yes | Lax | 15 mins (900s) | `apps/admin` |
 
 ## 1. Actor model
 

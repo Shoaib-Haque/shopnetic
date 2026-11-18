@@ -18,3 +18,4 @@ export * from './search.js';
 export * from './pricing.js';
 export * from './buybox.js';
 export * from './storefront.js';
+export * from './cart.js';

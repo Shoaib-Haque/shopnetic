@@ -50,6 +50,10 @@ export const DomainEvent = {
   // seller
   SELLER_CREATED: 'seller.created',
   SELLER_STATUS_CHANGED: 'seller.status_changed',
+  // cart
+  CART_ITEM_ADDED: 'cart.item_added',
+  CART_MERGED: 'cart.merged',
+  CART_CLEARED: 'cart.cleared',
   // orders
   ORDER_PLACED: 'orders.order_placed',
   SUBORDER_SHIPPED: 'orders.suborder_shipped',
@@ -87,7 +91,7 @@ export const QueueName = {
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
-export type OutboxSourceSchema = 'catalog' | 'inventory' | 'seller' | 'identity';
+export type OutboxSourceSchema = 'catalog' | 'inventory' | 'seller' | 'identity' | 'cart';
 
 export interface DomainEventJob<TPayload = Record<string, unknown>> {
   id: string;

@@ -348,6 +348,7 @@ Layout (desktop): gallery (left) · brand link, title, variant picker and "About
 
 ## Changelog
 
+- 2026-11-18 — Phase 12a (Cart data model + API contracts): established PostgreSQL schema `cart` (`cart`, `cart_item`, `saved_item`, `cart_item_alert`, `outbox`), partial unique indexes for active cart & saved items, target check constraint on alerts, contracts in `@shopnetic/contracts/cart`, 10-line cap (D7), USD-only launch currency (D1), and path migration for `sn_rt` to `/api` with short-lived `sn_at` cookie.
 - 2026-11-18 — Storefront Phase 11 (header search autocomplete): added Group 6b (suggestions/categories/products panel, debounce + abort, keyboard, screen-reader count, recent searches, department scope, mobile sheet, input limits) and Group 10.5–10.7 (engine down, slow engine → 504, offline).
 - 2026-11-18 — Storefront Phase 10 (header completion): added Group 5b (session skeleton without layout shift, signed-out/in account menu, sign-in `next` return, minimal `/account` page, shared sign-out, pre-cart cart entry, 390px header, left mobile drawer, footer locale line + legal placeholders) and 10.8 (session read failure → signed-out header). Note: `sn_rt` is path-scoped to `/api/auth`, so per-viewer pages read the session client-side.
 - 2026-11-18 — Finding F7 documentation: documented in Group 7.10 that when the PDP promotional countdown reaches 0 without a page reload, the countdown line hides cleanly while the displayed price updates on subsequent page reload or navigation.

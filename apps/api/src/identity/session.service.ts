@@ -210,6 +210,9 @@ export class SessionService {
           if (graceResult) {
             return graceResult;
           }
+          this.logger.warn(
+            `grace window poll gave up for family ${session.familyId} within window (${elapsedSec.toFixed(1)}s <= ${graceTtl}s) — possible Redis outage or cache write failure`,
+          );
         }
       }
 

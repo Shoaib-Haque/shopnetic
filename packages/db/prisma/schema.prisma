@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1168,4 +1168,151 @@ model ImportJob {
   @@index([actorId, status])
   @@map("import_job")
   @@schema("inventory")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Context: Shopping Cart  (plan/07 §"cart", plan/12, plan/29)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum CartStatus {
+  active
+  ordered
+  abandoned
+  merged
+
+  @@schema("cart")
+}
+
+enum CartItemAlertChangeType {
+  price_decreased
+  price_increased
+  out_of_stock
+  qty_reduced
+  listing_paused
+  listing_removed
+  product_removed
+  seller_suspended
+  option_changed
+
+  @@schema("cart")
+}
+
+enum CartItemAlertSeverity {
+  info
+  action_required
+  blocking
+
+  @@schema("cart")
+}
+
+/// One active cart per authenticated account or guest anon token hash.
+model Cart {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  accountId     String?    @map("account_id") @db.Uuid
+  anonTokenHash String?    @map("anon_token_hash") @db.VarChar(64)
+  currency      String     @default("USD") @db.Char(3)
+  status        CartStatus @default(active)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime?  @map("deleted_at") @db.Timestamptz(6)
+
+  items  CartItem[]
+  alerts CartItemAlert[]
+
+  // Note: Partial unique indexes on (account_id) WHERE status='active' AND (anon_token_hash) WHERE status='active'
+  // are created via hand-written SQL in the migration (Prisma 6.3 syntax limitation).
+  @@index([accountId], map: "cart_account_id_idx")
+  @@index([anonTokenHash], map: "cart_anon_token_hash_idx")
+  @@index([status, updatedAt], map: "cart_status_updated_idx")
+  @@map("cart")
+  @@schema("cart")
+}
+
+/// Individual item line in a cart.
+model CartItem {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  cartId          String   @map("cart_id") @db.Uuid
+  offerId         String   @map("offer_id") @db.Uuid
+  variantId       String   @map("variant_id") @db.Uuid
+  sellerId        String   @map("seller_id") @db.Uuid
+  qty             Int      @default(1)
+  addedPriceMinor BigInt   @map("added_price_minor")
+  currency        String   @db.Char(3)
+  snapshot        Json     @db.JsonB
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  cart   Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  alerts CartItemAlert[]
+
+  @@unique([cartId, offerId], map: "cart_item_cart_offer_uq")
+  @@index([cartId, sellerId], map: "cart_item_cart_seller_idx")
+  @@map("cart_item")
+  @@schema("cart")
+}
+
+/// Save-for-later / Wishlist items tied to an account or guest session (plan/12 §D8).
+model SavedItem {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  accountId       String?  @map("account_id") @db.Uuid
+  anonTokenHash   String?  @map("anon_token_hash") @db.VarChar(64)
+  offerId         String   @map("offer_id") @db.Uuid
+  variantId       String   @map("variant_id") @db.Uuid
+  sellerId        String   @map("seller_id") @db.Uuid
+  savedPriceMinor BigInt   @map("saved_price_minor")
+  currency        String   @db.Char(3)
+  snapshot        Json     @db.JsonB
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  alerts CartItemAlert[]
+
+  // Note: Partial unique indexes on (account_id, offer_id) and (anon_token_hash, offer_id)
+  // are created via hand-written SQL in the migration.
+  @@index([accountId], map: "saved_item_account_idx")
+  @@index([anonTokenHash], map: "saved_item_anon_token_hash_idx")
+  @@map("saved_item")
+  @@schema("cart")
+}
+
+/// Discrepancy notices (price drift, stock reductions, seller pausing) (plan/29).
+model CartItemAlert {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  cartId         String?                 @map("cart_id") @db.Uuid
+  cartItemId     String?                 @map("cart_item_id") @db.Uuid
+  savedItemId    String?                 @map("saved_item_id") @db.Uuid
+  changeType     CartItemAlertChangeType @map("change_type")
+  severity       CartItemAlertSeverity
+  oldValue       Json                    @map("old_value") @db.JsonB
+  newValue       Json                    @map("new_value") @db.JsonB
+  firstShownAt   DateTime?               @map("first_shown_at") @db.Timestamptz(6)
+  acknowledgedAt DateTime?               @map("acknowledged_at") @db.Timestamptz(6)
+  resolvedAt     DateTime?               @map("resolved_at") @db.Timestamptz(6)
+  supersededById String?                 @map("superseded_by_id") @db.Uuid
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  cart      Cart?      @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  cartItem  CartItem?  @relation(fields: [cartItemId], references: [id], onDelete: Cascade)
+  savedItem SavedItem? @relation(fields: [savedItemId], references: [id], onDelete: Cascade)
+
+  @@index([cartId, acknowledgedAt], map: "cart_item_alert_unacked_idx")
+  @@map("cart_item_alert")
+  @@schema("cart")
+}
+
+/// Transactional outbox for the cart context (plan/02 §4).
+model CartOutbox {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id")
+  eventType     String    @map("event_type")
+  payload       Json      @db.JsonB
+  headers       Json?     @db.JsonB
+  attempts      Int       @default(0)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+
+  @@index([publishedAt])
+  @@map("outbox")
+  @@schema("cart")
 }

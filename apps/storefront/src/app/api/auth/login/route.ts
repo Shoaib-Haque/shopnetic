@@ -1,7 +1,10 @@
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { loginRequestSchema } from '@shopnetic/contracts';
+import { serverEnv } from '@/config/server-env';
 import { callAuthApi } from '@/features/auth/api-bridge';
-import { setSessionCookie } from '@/features/auth/session-cookie';
+import { ANON_COOKIE, applyAuthCookies, clearAnonCookie } from '@/features/auth/session-cookie';
+import { readTokens } from '@/features/auth/tokens';
 
 export async function POST(req: Request): Promise<NextResponse> {
   const parsed = loginRequestSchema.safeParse(await req.json().catch(() => null));
@@ -16,11 +19,35 @@ export async function POST(req: Request): Promise<NextResponse> {
   });
 
   // The access token stays server-side; the browser only gets the user + a
-  // storefront-scoped refresh cookie.
+  // storefront-scoped refresh cookie + access token cookie.
   if (result.status === 200 && result.refreshToken) {
     const user = (result.body as { data?: { user?: unknown } } | null)?.data?.user ?? null;
     const res = NextResponse.json({ data: { user } }, { status: 200 });
-    setSessionCookie(res, result.refreshToken);
+    applyAuthCookies(res, result.refreshToken, result.body);
+
+    // Best-effort cart merge if sn_anon cookie is present
+    const jar = await cookies();
+    const anonToken = jar.get(ANON_COOKIE)?.value;
+    const tokens = readTokens(result.body);
+    if (anonToken && tokens?.accessToken) {
+      try {
+        const mergeRes = await fetch(`${serverEnv.API_BASE_URL}/cart/v1/cart/merge`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${tokens.accessToken}`,
+            'x-anon-token': anonToken,
+          },
+          signal: AbortSignal.timeout(3000),
+        });
+        if (mergeRes.ok) {
+          clearAnonCookie(res);
+        }
+      } catch {
+        // Best-effort: merge error/timeout never fails login; sn_anon stays for retry
+      }
+    }
+
     return res;
   }
 

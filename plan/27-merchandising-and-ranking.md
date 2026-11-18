@@ -60,8 +60,8 @@ Browser/App  ──emit──►  /api/events (BFF, batched, sampled for high-fr
   `product_click`, `pdp_view`, `add_to_cart`, `search`, `filter_apply`,
   `media_open`, `dwell` (on unload). Batched, `navigator.sendBeacon`, sampled for
   impressions.
-- Server enriches with `order`, `refund`, `review`, `return` events from the
-  domain bus — never trust the client for money/outcome signals.
+- Server enriches with `order`, `refund`, `review`, `return`, and verified `cart.item_added` (from the `cart.outbox` domain stream, Phase 12a) events from the
+  domain bus — never trust the client for money/outcome signals. Cart outbox events feed the verified `atc` (add-to-cart) conversion signal in `ranking_feature_product`.
 - Bot / self-traffic filtered (seller viewing own product, known crawlers,
   velocity anomalies) before rollups.
 - Privacy: per-user signals keyed by `userId` only with consent; otherwise
