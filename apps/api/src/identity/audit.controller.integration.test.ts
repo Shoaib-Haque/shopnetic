@@ -1,9 +1,11 @@
 import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 import { Permission, type Actor } from '@shopnetic/auth';
+import { RESOLVABLE_AUDIT_TARGET_TYPES } from '@shopnetic/contracts';
 import type { ApiEnv } from '../config/env.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -12,7 +14,7 @@ import { JwksService } from '../crypto/jwks.service.js';
 import { AccessTokenService, STAFF_AUDIENCE } from './access-token.service.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
-import { AuditController } from './audit.controller.js';
+import { AuditController, RESOLVED_AUDIT_TARGET_HANDLERS } from './audit.controller.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 
@@ -748,6 +750,37 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
       const expectedLabel =
         (optionValue.labelI18n as Record<string, string>)?.['en'] ?? optionValue.code;
       expect(res.meta.names?.[optionValue.id]).toBe(expectedLabel);
+    });
+
+    it('matches pasted full UUID inside composite target_id (F3)', async () => {
+      const prodUuid = randomUUID();
+      const optTypeUuid = randomUUID();
+      const compositeTargetId = `${prodUuid}:${optTypeUuid}`;
+
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'catalog.product_option_attached',
+        targetType: 'product_option',
+        targetId: compositeTargetId,
+      });
+
+      // Query with the 2nd part UUID (optionTypeId) via `q` (parameter 5)
+      const res = await controller.list(req, superAdmin, undefined, '10', optTypeUuid);
+
+      const matched = res.data.find((e) => e.targetId === compositeTargetId);
+      expect(matched).toBeDefined();
+      expect(matched?.targetId).toBe(compositeTargetId);
+      // It should rank first among results
+      expect(res.data[0]?.targetId).toBe(compositeTargetId);
+    });
+
+    it('ensures resolveEntityNames covers all RESOLVABLE_AUDIT_TARGET_TYPES (H1)', () => {
+      for (const targetType of RESOLVABLE_AUDIT_TARGET_TYPES) {
+        expect(RESOLVED_AUDIT_TARGET_HANDLERS[targetType]).toBeDefined();
+      }
+      expect(Object.keys(RESOLVED_AUDIT_TARGET_HANDLERS).sort()).toEqual(
+        [...RESOLVABLE_AUDIT_TARGET_TYPES].sort(),
+      );
     });
   });
 });

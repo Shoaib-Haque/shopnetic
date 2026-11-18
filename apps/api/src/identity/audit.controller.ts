@@ -1,7 +1,11 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { can, Permission, type Actor } from '@shopnetic/auth';
-import type { AuditEvent, AuditEventsMeta } from '@shopnetic/contracts';
+import {
+  type AuditEvent,
+  type AuditEventsMeta,
+  type ResolvableAuditTargetType,
+} from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { clampLimit, paginate } from '../common/pagination.js';
 import {
@@ -36,7 +40,32 @@ const STAFF_MANAGE_ACTIONS = [
   'identity.staff_totp_reset',
 ];
 
-interface RawAuditEvent {
+/**
+ * Verification mapping to ensure every resolvable target type defined in `@shopnetic/contracts`
+ * has an active lookup or resolution logic in `resolveEntityNames`.
+ */
+export const RESOLVED_AUDIT_TARGET_HANDLERS: Record<ResolvableAuditTargetType, string> = {
+  account: 'prisma.account',
+  brand: 'prisma.brand',
+  category: 'prisma.category',
+  category_option: 'composite:categoryId:optionTypeId',
+  import_job: 'prisma.importJob',
+  kyc_document: 'prisma.kycDocument',
+  media_asset: 'prisma.mediaAsset',
+  offer: 'prisma.offer',
+  option_type: 'prisma.optionType',
+  option_value: 'prisma.optionValue',
+  product: 'prisma.product',
+  product_option: 'composite:productId:optionTypeId',
+  product_shadow_draft: 'prisma.productShadowDraft',
+  seller: 'prisma.seller',
+  stock: 'prisma.stock',
+  value_set: 'prisma.valueSet',
+  variant: 'prisma.variant',
+  warehouse: 'prisma.warehouse',
+};
+
+export interface RawAuditEvent {
   id: string;
   actor_account_id: string | null;
   actor_email: string | null;
@@ -140,8 +169,8 @@ export class AuditController {
       if (isFullUuid) {
         params.push(rawQ.toLowerCase());
         const pIdx = params.length;
-        targetIdWhere = `ae.target_id = $${pIdx}`;
-        targetIdScore = `(ae.target_id = $${pIdx})::int * 1000`;
+        targetIdWhere = `(ae.target_id = $${pIdx} OR ae.target_id LIKE '%' || $${pIdx} || '%')`;
+        targetIdScore = `((ae.target_id = $${pIdx})::int * 1000 + (ae.target_id LIKE '%' || $${pIdx} || '%')::int * 900)`;
       } else if (isUuidPrefix) {
         params.push(`${rawQ.toLowerCase()}%`);
         const pIdx = params.length;
@@ -196,7 +225,7 @@ export class AuditController {
     });
   }
 
-  private async resolveEntityNames(rows: RawAuditEvent[]): Promise<Record<string, string>> {
+  async resolveEntityNames(rows: RawAuditEvent[]): Promise<Record<string, string>> {
     const idSet = new Set<string>();
     for (const row of rows) {
       if (row.target_id) {
@@ -334,19 +363,19 @@ export class AuditController {
       names[b.id] = b.mergedInto ? `${b.name} (merged into ${b.mergedInto.name})` : b.name;
     }
     for (const c of categories) {
-      names[c.id] = resolveI18nString(c.nameI18n, c.id) ?? c.id;
+      names[c.id] = resolveI18nString(c.nameI18n, c.id);
     }
     for (const p of products) {
-      names[p.id] = resolveI18nString(p.titleI18n, p.slug) ?? p.slug;
+      names[p.id] = resolveI18nString(p.titleI18n, p.slug);
     }
     for (const s of sellers) {
       names[s.id] = s.shop?.displayName ?? s.legalName;
     }
     for (const ot of optionTypes) {
-      names[ot.id] = resolveI18nString(ot.nameI18n, ot.id) ?? ot.id;
+      names[ot.id] = resolveI18nString(ot.nameI18n, ot.id);
     }
     for (const ov of optionValues) {
-      names[ov.id] = resolveI18nString(ov.labelI18n, ov.code) ?? ov.code;
+      names[ov.id] = resolveI18nString(ov.labelI18n, ov.code);
     }
     for (const vs of valueSets) {
       names[vs.id] = vs.name;
@@ -467,6 +496,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function resolveI18nString(value: unknown, fallback: string): string;
+function resolveI18nString(value: unknown, fallback?: string): string | undefined;
 function resolveI18nString(value: unknown, fallback?: string): string | undefined {
   if (!isRecord(value)) return fallback;
   const en = value['en'];

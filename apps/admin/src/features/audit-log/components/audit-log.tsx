@@ -140,9 +140,6 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   return null;
 }
 
-export const RESOLVED_ENTITY_ID_KEYS = RESOLVED_AUDIT_ENTITY_ID_KEYS_SET;
-export const RESOLVABLE_TARGET_TYPES = RESOLVABLE_AUDIT_TARGET_TYPES_SET;
-
 function TargetCell({
   event,
   names,
