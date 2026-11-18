@@ -78,10 +78,10 @@ Hybrid pagination — SEO-safe first, then progressive:
 2. After the first page, a **"Load more" button** appends the next page (client
    fetch, keeps scroll position, updates URL `?page=` via shallow replace).
 3. After 1–2 manual "Load more", switch to **auto-load on scroll** (Intersection
-   Observer) for a bounded number of additional pages.
-4. **Hard stop** at a cap (config, e.g. **10 pages / ~240 items**): show
+   Observer) for a bounded number of additional pages (actual range: pages 3–4 auto-load; page 1 requires manual click to reach page 2, and page 5+ returns to manual "Load more").
+4. **Hard stop** at a relative cap (config, e.g. **10 streamed pages / ~240 items**, `page - initialPage + 1 >= 10`): show
    "Showing 240 of 5,312 — refine your filters or go to page N" with a link to
-   deeper numbered pages (still server-rendered, still crawlable). Prevents
+   deeper numbered pages (still server-rendered, still crawlable). On deep links (`?page=N` where `initialPage > 1`), a "Back to page 1" banner is displayed at the top, and the numbered `<Pagination>` is kept visible below the stream so shoppers can jump across pages. Prevents
    infinite-scroll perf death + crawl traps.
 5. **Back navigation** restores scroll position and already-loaded items
    (cache the list in `sessionStorage` keyed by the URL, or Next's router cache).
@@ -90,11 +90,12 @@ Hybrid pagination — SEO-safe first, then progressive:
 7. Facet change / sort change = new query = back to step 1 (fresh SSR-ish load,
    `no-store` for search, ISR for clean category — `10`).
 
-**Status (2026-11-17, storefront redesign phase 2 & phase 6):** steps 1 through 5 and 7
+**Status (2026-11-18, storefront redesign phase 6 & review):** steps 1 through 5 and 7
 are built — SSR first page with real numbered `<a href>` pagination that keeps
-every filter (steps 1, 7); progressive client "Load more" button on page 1 and
-auto-load on scroll for pages 2–4 (steps 2, 3) backed by `/api/search` BFF proxy;
-hard cap at page 10 (240 items) with link to deeper server pages (step 4);
+every filter (steps 1, 7); progressive client "Load more" button on page 1,
+auto-load on scroll for pages 3–4 (steps 2, 3) backed by `/api/search` BFF proxy;
+relative hard cap at 10 streamed pages (`page - initialPage + 1 >= 10`) with link to deeper server pages (step 4);
+deep link support on `?page=N` retaining numbered `<Pagination>` below the stream and adding "Back to page 1" banner;
 `sessionStorage` back-navigation restoration (step 5); and inline retry banner
 with offline detection on network failure. Each facet/sort/query change remounts
 `<Suspense key={url}>` around the results so the listing skeleton replaces stale

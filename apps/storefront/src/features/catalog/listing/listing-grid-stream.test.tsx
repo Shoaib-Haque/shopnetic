@@ -97,4 +97,25 @@ describe('ListingGridStream', () => {
     expect(html).toContain('Test Product 1');
     expect(html).toContain('$39.99');
   });
+
+  it('renders "Back to page 1" banner and retains numbered pagination when initialPage > 1', () => {
+    const html = render({
+      initialPage: 2,
+      params: { ...defaultParams, page: 2 },
+    });
+
+    expect(html).toContain('Back to page 1');
+    expect(html).toContain('href="/en/search"');
+    expect(html).toContain('Server Numbered Pagination');
+  });
+
+  it('omits "Back to page 1" banner on page 1', () => {
+    const html = render({
+      initialPage: 1,
+      params: { ...defaultParams, page: 1 },
+    });
+
+    expect(html).not.toContain('Back to page 1');
+    expect(html).toContain('Server Numbered Pagination');
+  });
 });

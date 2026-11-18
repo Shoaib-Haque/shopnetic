@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { AlertCircle, ChevronRight, Loader2, WifiOff } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Loader2, WifiOff } from 'lucide-react';
 import {
   getCurrencyFactor,
   type SearchDocument,
@@ -13,9 +13,9 @@ import { Button } from '@shopnetic/ui';
 import { ProductCard } from '../components/product-card';
 import { LISTING_PAGE_SIZE, listingHref, type ListingParams } from './params';
 
-/** Bounded auto-load: pages 2 to 4 auto-load on scroll; page 5+ requires clicking "Load more". */
+/** Bounded auto-load: pages 3 to 4 auto-load on scroll; page 5+ requires clicking "Load more". */
 export const AUTO_LOAD_PAGE_CAP = 4;
-/** Hard cap: stop loading more at page 10 (~240 items) to prevent browser memory exhaustion. */
+/** Hard cap: maximum number of streamed pages loaded in one session (10 pages / ~240 items). */
 export const HARD_CAP_PAGE = 10;
 
 interface ListingGridStreamProps {
@@ -102,7 +102,7 @@ export function ListingGridStream({
   }, [hits, mounted, page, initialPage, storageKey]);
 
   const loadNextPage = useCallback(async () => {
-    if (loadingRef.current || page >= totalPages || page >= HARD_CAP_PAGE) return;
+    if (loadingRef.current || page >= totalPages || page - initialPage + 1 >= HARD_CAP_PAGE) return;
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setError({ kind: 'offline' });
@@ -164,12 +164,13 @@ export function ListingGridStream({
     } finally {
       setLoading(false);
     }
-  }, [basePath, page, params, shopSlug, totalPages]);
+  }, [basePath, initialPage, page, params, shopSlug, totalPages]);
 
   // IntersectionObserver for auto-load between page 2 and AUTO_LOAD_PAGE_CAP
   useEffect(() => {
     if (!mounted) return;
     if (page < 2 || page >= AUTO_LOAD_PAGE_CAP || page >= totalPages) return;
+    if (page - initialPage + 1 >= HARD_CAP_PAGE) return;
     if (loading || error) return;
 
     const sentinel = sentinelRef.current;
@@ -186,10 +187,25 @@ export function ListingGridStream({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [error, loadNextPage, loading, mounted, page, totalPages]);
+  }, [error, initialPage, loadNextPage, loading, mounted, page, totalPages]);
+
+  const isHardCapped = page - initialPage + 1 >= HARD_CAP_PAGE;
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Deep-link banner: when arriving on page 2+, provide navigation back to page 1 */}
+      {initialPage > 1 && (
+        <div className="flex items-center justify-between rounded-md border border-border/60 bg-muted/30 px-4 py-2.5 text-sm">
+          <Link
+            href={listingHref(basePath, params, { page: 1 })}
+            className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            <span>{t('backToPage1')}</span>
+          </Link>
+        </div>
+      )}
+
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
         {hits.map((product, i) => (
           <li key={product.id}>
@@ -202,9 +218,6 @@ export function ListingGridStream({
           </li>
         ))}
       </ul>
-
-      {/* Before mount (SSR): render children (numbered <Pagination>) for no-JS and SEO crawlers */}
-      {!mounted && children}
 
       {/* After hydration: progressive stream controls */}
       {mounted && (
@@ -247,8 +260,8 @@ export function ListingGridStream({
             </div>
           )}
 
-          {/* Hard Stop UI when reaching HARD_CAP_PAGE */}
-          {page >= HARD_CAP_PAGE && page < totalPages && (
+          {/* Hard Stop UI when reaching HARD_CAP_PAGE relative cap */}
+          {isHardCapped && page < totalPages && (
             <div className="flex flex-col items-center gap-2 rounded-md border bg-card p-5 text-center text-sm shadow-sm">
               <p className="text-muted-foreground">
                 {t('hardCapNotice', {
@@ -269,10 +282,10 @@ export function ListingGridStream({
 
           {/* Manual "Load More" Button:
               - On Page 1 (before auto-load)
-              - On Page 5..9 (after auto-load limit up to hard cap) */}
+              - On Page 5+ up to relative hard cap */}
           {!loading &&
             !error &&
-            page < HARD_CAP_PAGE &&
+            !isHardCapped &&
             page < totalPages &&
             (page === 1 || page >= AUTO_LOAD_PAGE_CAP) && (
               <Button
@@ -287,14 +300,22 @@ export function ListingGridStream({
             )}
 
           {/* Auto-Load Sentinel (Pages 2 to AUTO_LOAD_PAGE_CAP - 1) */}
-          {!loading && !error && page >= 2 && page < AUTO_LOAD_PAGE_CAP && page < totalPages && (
-            <div ref={sentinelRef} className="h-10 w-full" aria-hidden="true" />
-          )}
+          {!loading &&
+            !error &&
+            !isHardCapped &&
+            page >= 2 &&
+            page < AUTO_LOAD_PAGE_CAP &&
+            page < totalPages && (
+              <div ref={sentinelRef} className="h-10 w-full" aria-hidden="true" />
+            )}
 
           {/* No-JS fallback preserved in noscript */}
           <noscript className="w-full">{children}</noscript>
         </div>
       )}
+
+      {/* Numbered <Pagination>: rendered in SSR (for SEO & no-JS) and kept visible on deep links (initialPage > 1) */}
+      {(!mounted || initialPage > 1) && <div className="w-full pt-2">{children}</div>}
     </div>
   );
 }
