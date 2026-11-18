@@ -23,7 +23,7 @@ export interface DiffEntry {
 const EXCLUDED_KEYS = new Set(['id', 'updatedAt']);
 
 function isProductDescriptionDoc(v: unknown): v is ProductDescriptionDoc {
-  return typeof v === 'object' && v !== null && (v as { type?: unknown }).type === 'doc';
+  return typeof v === 'object' && v !== null && 'type' in v && v.type === 'doc';
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {

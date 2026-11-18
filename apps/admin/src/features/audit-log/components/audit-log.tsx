@@ -149,11 +149,15 @@ function TargetCell({
   basePath: string;
   className?: string;
 }) {
+  const t = useTranslations('auditLog');
   if (!event.targetType) return <span className={className}>—</span>;
   const resolvedName = event.targetId ? names[event.targetId] : undefined;
+  const unresolvedSuffix = t('unresolvedIdSuffix');
   const label = resolvedName
     ? `${event.targetType}: ${resolvedName}`
-    : `${event.targetType}${event.targetId ? `:${event.targetId}` : ''}`;
+    : event.targetId
+      ? `${event.targetType}: ${event.targetId} ${unresolvedSuffix}`
+      : event.targetType;
   const href = targetHref(event, locale, basePath);
   const content = href ? (
     <Link href={href} className={cn(className, 'underline-offset-2 hover:underline')}>
@@ -539,8 +543,19 @@ function formatPrice(minor: number): string {
   return `$${(minor / 100).toFixed(2)}`;
 }
 
-export function humanizeField(field: string): string {
+export function humanizeField(field: string, t?: (key: string) => string): string {
   const baseKey = field.split('.')[0] ?? field;
+  if (t) {
+    try {
+      const translated = t(`fields.${baseKey}`);
+      if (translated && !translated.startsWith('fields.')) {
+        const rest = field.slice(baseKey.length);
+        return `${translated}${rest}`;
+      }
+    } catch {
+      // fallback to map
+    }
+  }
   const map: Record<string, string> = {
     titleI18n: 'Title',
     title: 'Title',
@@ -570,7 +585,27 @@ export function humanizeField(field: string): string {
   return field;
 }
 
-function resolveAuditPayload(payload: unknown, names?: Record<string, string>): unknown {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isIdKey(path?: string): boolean {
+  if (!path) return false;
+  const leaf = path.split('.').pop() ?? path;
+  return (
+    leaf === 'targetId' ||
+    leaf === 'target_id' ||
+    (leaf.endsWith('Id') && leaf.length > 2) ||
+    (leaf.endsWith('_id') && leaf.length > 3)
+  );
+}
+
+function resolveAuditPayload(
+  payload: unknown,
+  names?: Record<string, string>,
+  t?: (key: string) => string,
+  unresolvedSuffix?: string,
+): unknown {
   if (!payload || typeof payload !== 'object') {
     if (typeof payload === 'string' && names?.[payload]) {
       return `${names[payload]} (${payload})`;
@@ -578,16 +613,25 @@ function resolveAuditPayload(payload: unknown, names?: Record<string, string>): 
     return payload;
   }
   if (Array.isArray(payload)) {
-    return payload.map((item) => resolveAuditPayload(item, names));
+    return payload.map((item) => resolveAuditPayload(item, names, t, unresolvedSuffix));
+  }
+  if (!isRecord(payload)) {
+    return payload;
   }
   const out: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(payload as Record<string, unknown>)) {
+  for (const [key, val] of Object.entries(payload)) {
     if (key === 'changedFields' && Array.isArray(val)) {
-      out[key] = val.map((f) => (typeof f === 'string' ? humanizeField(f) : f));
-    } else if (typeof val === 'string' && names?.[val]) {
-      out[key] = `${names[val]} (${val})`;
+      out[key] = val.map((f) => (typeof f === 'string' ? humanizeField(f, t) : f));
+    } else if (typeof val === 'string') {
+      if (names?.[val]) {
+        out[key] = `${names[val]} (${val})`;
+      } else if (unresolvedSuffix && isIdKey(key)) {
+        out[key] = `${val} ${unresolvedSuffix}`;
+      } else {
+        out[key] = val;
+      }
     } else {
-      out[key] = resolveAuditPayload(val, names);
+      out[key] = resolveAuditPayload(val, names, t, unresolvedSuffix);
     }
   }
   return out;
@@ -595,7 +639,13 @@ function resolveAuditPayload(payload: unknown, names?: Record<string, string>): 
 
 /** `undefined` (a field only present on one side — added/removed by this
  * edit) renders as an em dash rather than the literal text "undefined". */
-function renderDiffValue(v: unknown, path?: string, names?: Record<string, string>): ReactNode {
+function renderDiffValue(
+  v: unknown,
+  path?: string,
+  names?: Record<string, string>,
+  t?: (key: string) => string,
+  unresolvedSuffix?: string,
+): ReactNode {
   if (v === undefined) return '—';
   if (
     typeof v === 'number' &&
@@ -604,26 +654,36 @@ function renderDiffValue(v: unknown, path?: string, names?: Record<string, strin
   ) {
     return formatPrice(v);
   }
-  if (typeof v === 'string' && names && names[v]) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="cursor-help underline decoration-dotted">
-            {JSON.stringify(names[v])}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>{v}</TooltipContent>
-      </Tooltip>
-    );
+  if (typeof v === 'string') {
+    if (names && names[v]) {
+      return (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="cursor-help underline decoration-dotted">
+              {JSON.stringify(names[v])}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{v}</TooltipContent>
+        </Tooltip>
+      );
+    }
+    if (unresolvedSuffix && isIdKey(path)) {
+      return JSON.stringify(`${v} ${unresolvedSuffix}`);
+    }
   }
   if (Array.isArray(v)) {
     if (path === 'changedFields' || path?.endsWith('changedFields')) {
-      const humanized = v.map((item) => (typeof item === 'string' ? humanizeField(item) : item));
+      const humanized = v.map((item) => (typeof item === 'string' ? humanizeField(item, t) : item));
       return JSON.stringify(humanized);
     }
-    const resolved = v.map((item) =>
-      typeof item === 'string' && names?.[item] ? names[item] : item,
-    );
+    const resolved = v.map((item) => {
+      if (typeof item === 'string') {
+        if (names?.[item]) return names[item];
+        if (unresolvedSuffix && isIdKey(path)) return `${item} ${unresolvedSuffix}`;
+        return item;
+      }
+      return item;
+    });
     return JSON.stringify(resolved);
   }
   return JSON.stringify(v);
@@ -631,6 +691,7 @@ function renderDiffValue(v: unknown, path?: string, names?: Record<string, strin
 
 function AuditEventDetail({ event, names }: { event: AuditEvent; names: Record<string, string> }) {
   const t = useTranslations('auditLog');
+  const unresolvedSuffix = t('unresolvedIdSuffix');
   // A genuine update (both sides present) shows only what changed — an
   // audit log's job is "what did this person change," not "reproduce the
   // exact record" (see plan/CODING-RULES.md's dated entry on this page).
@@ -666,11 +727,11 @@ function AuditEventDetail({ event, names }: { event: AuditEvent; names: Record<s
                   <span className="text-foreground">{c.path}</span>
                   {': '}
                   <span className="break-words text-destructive line-through">
-                    {renderDiffValue(c.before, c.path, names)}
+                    {renderDiffValue(c.before, c.path, names, t, unresolvedSuffix)}
                   </span>
                   {' → '}
                   <span className="break-words text-success">
-                    {renderDiffValue(c.after, c.path, names)}
+                    {renderDiffValue(c.after, c.path, names, t, unresolvedSuffix)}
                   </span>
                 </li>
               ))}
@@ -684,7 +745,11 @@ function AuditEventDetail({ event, names }: { event: AuditEvent; names: Record<s
               <div>
                 <p className="mb-1 font-medium">{t('before')}</p>
                 <pre className="whitespace-pre-wrap break-words rounded bg-background p-2">
-                  {JSON.stringify(resolveAuditPayload(event.before, names), null, 2)}
+                  {JSON.stringify(
+                    resolveAuditPayload(event.before, names, t, unresolvedSuffix),
+                    null,
+                    2,
+                  )}
                 </pre>
               </div>
             )}
@@ -692,7 +757,11 @@ function AuditEventDetail({ event, names }: { event: AuditEvent; names: Record<s
               <div>
                 <p className="mb-1 font-medium">{t('after')}</p>
                 <pre className="whitespace-pre-wrap break-words rounded bg-background p-2">
-                  {JSON.stringify(resolveAuditPayload(event.after, names), null, 2)}
+                  {JSON.stringify(
+                    resolveAuditPayload(event.after, names, t, unresolvedSuffix),
+                    null,
+                    2,
+                  )}
                 </pre>
               </div>
             )}

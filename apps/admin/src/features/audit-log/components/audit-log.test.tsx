@@ -5,7 +5,7 @@ import type { AuditEvent } from '@shopnetic/contracts';
 import { renderAdmin } from '@/test/render';
 import { triggerIntersection } from '@/test/intersection-observer';
 import { listAuditEvents } from '../api';
-import { AuditLog } from './audit-log';
+import { AuditLog, humanizeField } from './audit-log';
 
 vi.mock('../api', () => ({ listAuditEvents: vi.fn() }));
 
@@ -629,7 +629,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const links = await screen.findAllByText('category:cat-9');
+    const links = await screen.findAllByText('category: cat-9 (deleted / not found)');
     for (const link of links) {
       expect(link.closest('a')).toHaveAttribute(
         'href',
@@ -647,7 +647,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const links = await screen.findAllByText('brand:brand-9');
+    const links = await screen.findAllByText('brand: brand-9 (deleted / not found)');
     for (const link of links) {
       expect(link.closest('a')).toHaveAttribute(
         'href',
@@ -676,13 +676,13 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    for (const link of await screen.findAllByText('brand:brand-1')) {
+    for (const link of await screen.findAllByText('brand: brand-1 (deleted / not found)')) {
       expect(link.closest('a')).toHaveAttribute(
         'href',
         '/en/x7f2k9t3m1qp/catalog/brands?highlight=brand-1',
       );
     }
-    for (const link of await screen.findAllByText('brand:brand-2')) {
+    for (const link of await screen.findAllByText('brand: brand-2 (deleted / not found)')) {
       expect(link.closest('a')).toHaveAttribute(
         'href',
         '/en/x7f2k9t3m1qp/catalog/brands?highlight=brand-2',
@@ -699,7 +699,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const links = await screen.findAllByText('account:acc-9');
+    const links = await screen.findAllByText('account: acc-9 (deleted / not found)');
     for (const link of links) {
       expect(link.closest('a')).toHaveAttribute('href', '/en/x7f2k9t3m1qp/staff?highlight=acc-9');
     }
@@ -714,7 +714,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const texts = await screen.findAllByText('account:acc-9');
+    const texts = await screen.findAllByText('account: acc-9 (deleted / not found)');
     for (const text of texts) expect(text.closest('a')).toBeNull();
   });
 
@@ -731,7 +731,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const texts = await screen.findAllByText('session_family:sf-1');
+    const texts = await screen.findAllByText('session_family: sf-1 (deleted / not found)');
     for (const text of texts) expect(text.closest('a')).toBeNull();
   });
 
@@ -748,7 +748,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const texts = await screen.findAllByText('product:p-1');
+    const texts = await screen.findAllByText('product: p-1 (deleted / not found)');
     for (const text of texts) {
       expect(text.closest('a')).toHaveAttribute(
         'href',
@@ -770,7 +770,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const texts = await screen.findAllByText('product_shadow_draft:psd-1');
+    const texts = await screen.findAllByText('product_shadow_draft: psd-1 (deleted / not found)');
     for (const text of texts) {
       expect(text.closest('a')).toHaveAttribute(
         'href',
@@ -846,7 +846,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const texts = await screen.findAllByText('option_type:ot-1');
+    const texts = await screen.findAllByText('option_type: ot-1 (deleted / not found)');
     for (const text of texts) {
       expect(text.closest('a')).toHaveAttribute(
         'href',
@@ -875,13 +875,13 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    for (const text of await screen.findAllByText('option_type:ot-2')) {
+    for (const text of await screen.findAllByText('option_type: ot-2 (deleted / not found)')) {
       expect(text.closest('a')).toHaveAttribute(
         'href',
         '/en/x7f2k9t3m1qp/catalog/option-types?highlight=ot-2',
       );
     }
-    for (const text of await screen.findAllByText('option_type:ot-3')) {
+    for (const text of await screen.findAllByText('option_type: ot-3 (deleted / not found)')) {
       expect(text.closest('a')).toHaveAttribute(
         'href',
         '/en/x7f2k9t3m1qp/catalog/option-types?highlight=ot-3',
@@ -898,7 +898,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    for (const text of await screen.findAllByText('value_set:vs-1')) {
+    for (const text of await screen.findAllByText('value_set: vs-1 (deleted / not found)')) {
       expect(text.closest('a')).toHaveAttribute(
         'href',
         '/en/x7f2k9t3m1qp/catalog/value-sets?status=all&highlight=vs-1',
@@ -918,5 +918,62 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     // here is the Target cell's (desktop + mobile)
     expect(dashes.length).toBeGreaterThan(0);
     for (const dash of dashes) expect(dash.closest('a')).toBeNull();
+  });
+
+  it('renders "(deleted / not found)" fallback for unresolved *Id keys in diff, but leaves non-ID keys plain', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          id: 'diff-evt-unresolved',
+          targetType: 'product',
+          targetId: 'p-100',
+          action: 'catalog.product_updated',
+          before: { brandId: 'b-missing-old', slug: 'old-slug' },
+          after: { brandId: 'b-missing-new', slug: 'new-slug' },
+        }),
+      ],
+      names: { 'p-100': 'Existing Product' },
+      nextCursor: undefined,
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    await screen.findAllByText('catalog.product_updated');
+    fireEvent.click(
+      within(tableRowFor('catalog.product_updated')).getByRole('button', {
+        name: 'View details',
+      }),
+    );
+
+    // brandId is an *Id key and missing from names -> renders fallback suffix
+    expect(await screen.findAllByText('"b-missing-old (deleted / not found)"')).toHaveLength(2);
+    expect(screen.getAllByText('"b-missing-new (deleted / not found)"')).toHaveLength(2);
+
+    // slug is a regular text field -> renders raw string without fallback suffix
+    expect(screen.getAllByText('"old-slug"')).toHaveLength(2);
+    expect(screen.getAllByText('"new-slug"')).toHaveLength(2);
+  });
+});
+
+describe('humanizeField', () => {
+  it('translates known keys using the provided t function', () => {
+    const mockT = (key: string) => {
+      const messages: Record<string, string> = {
+        'fields.brandId': 'Brand Label',
+        'fields.titleI18n': 'Localized Title',
+        'fields.spec': 'Spec Sheet',
+      };
+      return messages[key] ?? key;
+    };
+
+    expect(humanizeField('brandId', mockT)).toBe('Brand Label');
+    expect(humanizeField('titleI18n', mockT)).toBe('Localized Title');
+    expect(humanizeField('spec.color', mockT)).toBe('Spec Sheet.color');
+  });
+
+  it('falls back to default map when t is not provided or key is untranslated', () => {
+    expect(humanizeField('brandId')).toBe('Brand');
+    expect(humanizeField('titleI18n')).toBe('Title');
+    expect(humanizeField('spec.dimensions')).toBe('Specifications.dimensions');
+    expect(humanizeField('completelyUnknownField')).toBe('completelyUnknownField');
   });
 });
