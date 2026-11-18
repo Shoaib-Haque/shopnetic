@@ -17,6 +17,8 @@ interface SellerCartGroupProps {
   onSaveForLater: (id: string) => Promise<void>;
   onAcknowledgeAlert: (alertId: string) => Promise<void>;
   isBusy?: boolean;
+  /** Lines with a request in flight (per-line spinner). */
+  busyItemIds?: ReadonlySet<string>;
 }
 
 export function SellerCartGroup({
@@ -30,6 +32,7 @@ export function SellerCartGroup({
   onSaveForLater,
   onAcknowledgeAlert,
   isBusy = false,
+  busyItemIds,
 }: SellerCartGroupProps) {
   const t = useTranslations('cart.sellerGroup');
 
@@ -69,6 +72,7 @@ export function SellerCartGroup({
             onSaveForLater={onSaveForLater}
             onAcknowledgeAlert={onAcknowledgeAlert}
             isBusy={isBusy}
+            isSaving={busyItemIds?.has(item.id) ?? false}
           />
         ))}
       </div>

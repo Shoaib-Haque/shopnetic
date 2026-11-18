@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle, RefreshCw, WifiOff } from 'lucide-react';
@@ -132,46 +132,75 @@ export function CartView({ locale }: CartViewProps) {
     undoLabel: t('line.undo'),
   });
 
-  // Quantity update handler with optimistic update and concurrency handling (P10)
+  // Quantity updates: one PATCH in flight per line. A change made while that line is saving is
+  // queued (latest value wins) and sent with the fresh updatedAt once the first one returns.
+  const qtyInFlightRef = useRef<Set<string>>(new Set());
+  const queuedQtyRef = useRef<Map<string, number>>(new Map());
+
   const handleUpdateQty = useCallback(
     async (id: string, qty: number, expectedUpdatedAt: string) => {
-      if (busyItemIds.has(id) || isOffline) return;
+      if (isOffline) return;
+      if (qtyInFlightRef.current.has(id)) {
+        queuedQtyRef.current.set(id, qty);
+        return;
+      }
+      qtyInFlightRef.current.add(id);
       setItemBusy(id, true);
 
+      let nextQty: number | undefined = qty;
+      let nextUpdatedAt = expectedUpdatedAt;
       try {
-        const res = await fetch(`/api/cart/items/${id}`, {
-          method: 'PATCH',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ qty, expectedUpdatedAt }),
-        });
+        while (nextQty !== undefined) {
+          const res = await fetch(`/api/cart/items/${id}`, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ qty: nextQty, expectedUpdatedAt: nextUpdatedAt }),
+          });
 
-        if (res.status === 409) {
-          notify.info(t('errors.conflict'));
-          await loadCartData();
-          return;
-        }
+          if (res.status === 409) {
+            queuedQtyRef.current.delete(id);
+            notify.info(t('errors.conflict'));
+            await loadCartData();
+            return;
+          }
 
-        if (!res.ok) {
-          notify.error(t('errors.updateQtyFailed'));
-          await loadCartData();
-          return;
-        }
+          if (!res.ok) {
+            queuedQtyRef.current.delete(id);
+            notify.error(t('errors.updateQtyFailed'));
+            await loadCartData();
+            return;
+          }
 
-        const parsed = cartEnvelopeSchema.safeParse(await res.json());
-        if (parsed.success) {
-          setCart(parsed.data.data);
-          cartStore.setItemCount(parsed.data.data.itemCount);
-        } else {
-          await loadCartData();
+          const parsed = cartEnvelopeSchema.safeParse(await res.json());
+          if (!parsed.success) {
+            queuedQtyRef.current.delete(id);
+            await loadCartData();
+            return;
+          }
+          const fresh = parsed.data.data;
+          const freshLine = fresh.groups.flatMap((g) => g.items).find((i) => i.id === id);
+          const queued = queuedQtyRef.current.get(id);
+          queuedQtyRef.current.delete(id);
+
+          if (queued !== undefined && freshLine && queued !== freshLine.qty) {
+            nextQty = queued;
+            nextUpdatedAt = freshLine.updatedAt;
+          } else {
+            nextQty = undefined;
+            setCart(fresh);
+            cartStore.setItemCount(fresh.itemCount);
+          }
         }
       } catch {
+        queuedQtyRef.current.delete(id);
         notify.error(t('errors.updateQtyNetwork'));
         await loadCartData();
       } finally {
+        qtyInFlightRef.current.delete(id);
         setItemBusy(id, false);
       }
     },
-    [busyItemIds, isOffline, loadCartData, t],
+    [isOffline, loadCartData, t],
   );
 
   // Save for later handler
@@ -440,6 +469,7 @@ export function CartView({ locale }: CartViewProps) {
                   onSaveForLater={handleSaveForLater}
                   onAcknowledgeAlert={handleAcknowledgeAlert}
                   isBusy={isOffline}
+                  busyItemIds={busyItemIds}
                 />
               ))}
             </div>

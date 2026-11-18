@@ -206,6 +206,26 @@ describe('Storefront proxyCartRequest', () => {
     });
   });
 
+  describe('Dev debug headers (12c)', () => {
+    it('forwards x-debug-delay / x-debug-fault upstream outside production', async () => {
+      mockCookiesStore.set(ANON_COOKIE, 'a'.repeat(64));
+      mockFetch.mockResolvedValueOnce({ status: 500, text: async () => '{"error":{}}' });
+
+      const req = new NextRequest('http://localhost:3000/api/cart', {
+        headers: { 'x-debug-delay': '800', 'x-debug-fault': '500' },
+      });
+      const res = await proxyCartRequest('', req, { method: 'GET' });
+
+      expect(res.status).toBe(500);
+      const headers = (mockFetch.mock.calls[0]?.[1] as RequestInit | undefined)?.headers as Record<
+        string,
+        string
+      >;
+      expect(headers['x-debug-delay']).toBe('800');
+      expect(headers['x-debug-fault']).toBe('500');
+    });
+  });
+
   describe('Authenticated Buyer & Silent Refresh', () => {
     it('calls upstream with Bearer token when sn_at exists', async () => {
       mockCookiesStore.set(ACCESS_COOKIE, 'valid-buyer-access-token');

@@ -84,7 +84,7 @@ export function SavedForLaterSection({
                   className="h-11 min-h-[44px] px-3 text-xs text-muted-foreground hover:text-destructive inline-flex items-center"
                   onClick={() => onRemoveSaved(item.id)}
                   disabled={isBusy}
-                  aria-label={t('itemRemoved')}
+                  aria-label={t('removeLabel')}
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>

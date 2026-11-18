@@ -257,4 +257,60 @@ describe('Cart UI Components', () => {
     expect(html).toContain('Save for later');
     expect(html).toContain('Remove');
   });
+  it('CartLineItem shows a per-line spinner instead of the qty while that line is saving (12c)', () => {
+    const props = {
+      sellerId: 'seller-1',
+      sellerName: 'Audio Direct',
+      subtotalMinor: 5000,
+      currency: 'USD' as const,
+      items: [mockLineItem],
+      locale: 'en',
+      onUpdateQty: vi.fn(),
+      onRemove: vi.fn(),
+      onSaveForLater: vi.fn(),
+      onAcknowledgeAlert: vi.fn(),
+    };
+    const idle = wrap(<SellerCartGroup {...props} />);
+    expect(idle).toContain('aria-busy="false"');
+    expect(idle).not.toContain('Updating quantity');
+
+    const saving = wrap(<SellerCartGroup {...props} busyItemIds={new Set([mockLineItem.id])} />);
+    expect(saving).toContain('aria-busy="true"');
+    expect(saving).toContain('Updating quantity');
+  });
+
+  it('SavedForLaterSection trash button has an action label, not a past-tense status (12c)', () => {
+    const saved = savedItemsEnvelopeSchema.parse({
+      data: [
+        {
+          id: '01a1ee00-0000-7000-8000-000000000101',
+          offerId: '01a1ee00-0000-7000-8000-000000000102',
+          variantId: '01a1ee00-0000-7000-8000-000000000103',
+          sellerId: '01a1ee00-0000-7000-8000-000000000104',
+          savedPriceMinor: 2500,
+          currency: 'USD',
+          snapshot: {
+            productTitle: { en: 'Saved Earbuds' },
+            variantTitle: 'Black',
+            sku: 'SKU-1',
+            mediaStorageKey: null,
+            sellerName: 'Audio Direct',
+            condition: 'new',
+          },
+          createdAt: '2026-11-18T10:00:00.000Z',
+          alerts: [],
+        },
+      ],
+    }).data;
+    const html = wrap(
+      <SavedForLaterSection
+        savedItems={saved}
+        locale="en"
+        onMoveToCart={vi.fn()}
+        onRemoveSaved={vi.fn()}
+      />,
+    );
+    expect(html).toContain('aria-label="Remove from saved items"');
+    expect(html).not.toContain('aria-label="Removed from saved items"');
+  });
 });

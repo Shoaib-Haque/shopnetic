@@ -18,6 +18,14 @@ interface CartWithItemsAndAlerts extends Cart {
   alerts: CartItemAlert[];
 }
 
+/** Reasons a line is unavailable; a line carries at most one of these open at a time. */
+const BLOCKING_TYPES: CartItemAlertChangeType[] = [
+  'listing_removed',
+  'seller_suspended',
+  'listing_paused',
+  'out_of_stock',
+];
+
 @Injectable()
 export class CartRevalidationService {
   private readonly logger = new Logger(CartRevalidationService.name);
@@ -68,6 +76,14 @@ export class CartRevalidationService {
         } else if (!isSellerApproved) {
           isAvailable = false;
           await this.ensureAlert(cart.id, item.id, 'seller_suspended', 'blocking', {}, {});
+        } else if (
+          offer.status === 'out_of_stock' ||
+          (offer.status === 'active' && availableStock <= 0)
+        ) {
+          // Inventory flips the offer to out_of_stock when stock hits 0 — tell the buyer that,
+          // not "paused".
+          isAvailable = false;
+          await this.ensureAlert(cart.id, item.id, 'out_of_stock', 'blocking', {}, {});
         } else if (offer.status !== 'active' || !offer.isProductLive) {
           isAvailable = false;
           await this.ensureAlert(cart.id, item.id, 'listing_paused', 'blocking', {}, {});
@@ -132,8 +148,9 @@ export class CartRevalidationService {
               { newPriceMinor: Number(livePriceMinor) },
             );
           } else {
-            // Prices are equal -> resolve price alerts if any exist
-            await this.resolveAlerts(item.id, ['price_increased', 'price_decreased']);
+            // Prices are equal. A pending rise went back down -> resolve it. A drop is already in
+            // the baseline, so its info alert ("was $X") stays until the buyer acknowledges it.
+            await this.resolveAlerts(item.id, ['price_increased']);
           }
         }
       } catch (err) {
@@ -281,6 +298,11 @@ export class CartRevalidationService {
     });
   }
 
+  /**
+   * Open `changeType` on the line unless one is already open. Serialized per line with a
+   * transaction-scoped advisory lock: the header badge and the cart page revalidate the same
+   * cart in parallel, and a plain find-then-create opened duplicate alerts.
+   */
   private async ensureAlert(
     cartId: string,
     cartItemId: string,
@@ -289,20 +311,35 @@ export class CartRevalidationService {
     oldValue: Record<string, unknown>,
     newValue: Record<string, unknown>,
   ): Promise<void> {
-    const existing = await this.prisma.cartItemAlert.findFirst({
-      where: { cartItemId, changeType, acknowledgedAt: null, resolvedAt: null },
-    });
-    if (!existing) {
-      await this.prisma.cartItemAlert.create({
-        data: {
-          cartId,
-          cartItemId,
-          changeType,
-          severity,
-          oldValue: oldValue as Prisma.InputJsonValue,
-          newValue: newValue as Prisma.InputJsonValue,
-        },
+    await this.prisma.$transaction(async (tx) => {
+      // Wrapped in a sub-select: Prisma cannot deserialize the `void` result of the lock call.
+      await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${cartItemId}))) AS l`;
+
+      // A line has at most one blocking reason: opening one closes the others (a paused offer
+      // that then runs out of stock reports "out of stock" only).
+      if (severity === 'blocking') {
+        const others = BLOCKING_TYPES.filter((t) => t !== changeType);
+        await tx.cartItemAlert.updateMany({
+          where: { cartItemId, changeType: { in: others }, acknowledgedAt: null, resolvedAt: null },
+          data: { resolvedAt: new Date(), acknowledgedAt: new Date() },
+        });
+      }
+
+      const existing = await tx.cartItemAlert.findFirst({
+        where: { cartItemId, changeType, acknowledgedAt: null, resolvedAt: null },
       });
-    }
+      if (!existing) {
+        await tx.cartItemAlert.create({
+          data: {
+            cartId,
+            cartItemId,
+            changeType,
+            severity,
+            oldValue: oldValue as Prisma.InputJsonValue,
+            newValue: newValue as Prisma.InputJsonValue,
+          },
+        });
+      }
+    });
   }
 }

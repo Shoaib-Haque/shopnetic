@@ -8,7 +8,7 @@ import {
   priceChangedAlertPayloadSchema,
   type CartLineItem as CartLineItemType,
 } from '@shopnetic/contracts';
-import { Button, StatusBadge } from '@shopnetic/ui';
+import { Button, Spinner, StatusBadge } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { ProductMedia } from '@/components/product-media';
 
@@ -20,6 +20,8 @@ interface CartLineItemProps {
   onSaveForLater: (id: string) => Promise<void>;
   onAcknowledgeAlert: (alertId: string) => Promise<void>;
   isBusy?: boolean;
+  /** A request for this line is in flight. */
+  isSaving?: boolean;
 }
 
 export function CartLineItem({
@@ -30,6 +32,7 @@ export function CartLineItem({
   onSaveForLater,
   onAcknowledgeAlert,
   isBusy = false,
+  isSaving = false,
 }: CartLineItemProps) {
   const t = useTranslations('cart.line');
   const tAlerts = useTranslations('cart.alerts');
@@ -42,9 +45,10 @@ export function CartLineItem({
   const [localQty, setLocalQty] = useState(item.qty);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Follow the server value, but not while the user is mid-change (pending debounce or save).
   useEffect(() => {
-    setLocalQty(item.qty);
-  }, [item.qty]);
+    if (!isSaving && !debounceTimerRef.current) setLocalQty(item.qty);
+  }, [item.qty, isSaving]);
 
   useEffect(() => {
     return () => {
@@ -61,6 +65,7 @@ export function CartLineItem({
       clearTimeout(debounceTimerRef.current);
     }
     debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
       void onUpdateQty(item.id, next, item.updatedAt);
     }, 400);
   };
@@ -160,10 +165,11 @@ export function CartLineItem({
                 <Minus className="h-4 w-4" />
               </Button>
               <span
-                className="w-10 text-center text-sm font-semibold tabular-nums"
+                className="flex w-10 items-center justify-center text-sm font-semibold tabular-nums"
                 aria-label={`${t('quantity')}: ${localQty}`}
+                aria-busy={isSaving}
               >
-                {localQty}
+                {isSaving ? <Spinner label={t('updating')} /> : localQty}
               </span>
               <Button
                 variant="ghost"

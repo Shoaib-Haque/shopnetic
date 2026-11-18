@@ -121,6 +121,7 @@ function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: 
 /** Price, stock, delivery, seller and cart CTA for the selected variant. */
 export function PdpBuyBox() {
   const t = useTranslations('catalog.pdp');
+  const tCartErrors = useTranslations('cart.errors');
   const { product, variant, gallery, locale } = usePdpSelection();
   const offer = buyBoxOffer(variant);
   const others = (variant?.offers ?? []).filter((o) => o.id !== offer?.id);
@@ -168,7 +169,7 @@ export function PdpBuyBox() {
       });
 
       if (!res.ok) {
-        notify.error('Could not add item to cart');
+        notify.error(tCartErrors('addToCartFailed'));
         return;
       }
 
@@ -208,11 +209,11 @@ export function PdpBuyBox() {
         setDrawerOpen(true);
       }
     } catch {
-      notify.error('Network error adding item to cart');
+      notify.error(tCartErrors('addToCartNetwork'));
     } finally {
       setAdding(false);
     }
-  }, [adding, offer, product, variant, locale, gallery]);
+  }, [adding, offer, product, variant, locale, gallery, tCartErrors]);
 
   return (
     <>

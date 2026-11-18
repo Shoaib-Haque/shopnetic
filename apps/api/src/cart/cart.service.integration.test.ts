@@ -402,6 +402,80 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
       // Unpause offer
       await prisma.offer.update({ where: { id: offer1Id }, data: { status: 'active' } });
     });
+
+    it('keeps the price_decreased info alert open on later views until acknowledged', async () => {
+      const owner: CartOwner = { accountId: null, anonTokenHash: s('anon-reval-drop-sticky') };
+      await cartService.addItem(owner, { offerId: offer1Id, qty: 1 }); // $100.00
+      await offerService.update(offer1Id, { priceMinor: '8000' }, staffActor, { ip: '127.0.0.1' });
+
+      try {
+        const first = await cartService.getCart(owner);
+        expect(first.unacknowledgedAlerts.some((a) => a.changeType === 'price_decreased')).toBe(
+          true,
+        );
+
+        // Second view: live price == (lowered) baseline -> the drop note must still be there.
+        const second = await cartService.getCart(owner);
+        const drop = second.unacknowledgedAlerts.find((a) => a.changeType === 'price_decreased');
+        expect(drop).toBeDefined();
+        expect(second.canCheckout).toBe(true); // info only, never blocks
+
+        const acked = await cartService.acknowledgeAlert(owner, drop!.id);
+        expect(acked.unacknowledgedAlerts.some((a) => a.changeType === 'price_decreased')).toBe(
+          false,
+        );
+      } finally {
+        await offerService.update(offer1Id, { priceMinor: '10000' }, staffActor, {
+          ip: '127.0.0.1',
+        });
+      }
+    });
+
+    it('opens exactly one blocking alert under parallel revalidation, and one reason at a time', async () => {
+      const owner: CartOwner = { accountId: null, anonTokenHash: s('anon-reval-parallel') };
+      await cartService.addItem(owner, { offerId: offer1Id, qty: 1 });
+      const openFor = async (changeType: 'listing_paused' | 'out_of_stock') =>
+        prisma.cartItemAlert.count({
+          where: {
+            changeType,
+            acknowledgedAt: null,
+            resolvedAt: null,
+            cart: { anonTokenHash: s('anon-reval-parallel') },
+          },
+        });
+
+      try {
+        // Header badge + cart page + other tabs revalidate at the same moment.
+        await prisma.offer.update({ where: { id: offer1Id }, data: { status: 'paused' } });
+        await Promise.all(Array.from({ length: 5 }, () => cartService.getCart(owner)));
+        expect(await openFor('listing_paused')).toBe(1);
+
+        // Reason changes paused -> out of stock: the paused alert is closed, not left alongside.
+        await prisma.offer.update({ where: { id: offer1Id }, data: { status: 'out_of_stock' } });
+        await Promise.all(Array.from({ length: 5 }, () => cartService.getCart(owner)));
+        expect(await openFor('out_of_stock')).toBe(1);
+        expect(await openFor('listing_paused')).toBe(0);
+      } finally {
+        await prisma.offer.update({ where: { id: offer1Id }, data: { status: 'active' } });
+      }
+    });
+
+    it('reports an offer flipped to out_of_stock as out_of_stock, not listing_paused', async () => {
+      const owner: CartOwner = { accountId: null, anonTokenHash: s('anon-reval-oos-status') };
+      await cartService.addItem(owner, { offerId: offer1Id, qty: 1 });
+      await prisma.offer.update({ where: { id: offer1Id }, data: { status: 'out_of_stock' } });
+
+      try {
+        const cart = await cartService.getCart(owner);
+        expect(cart.unavailableItems).toHaveLength(1);
+        expect(cart.canCheckout).toBe(false);
+        const types = cart.unacknowledgedAlerts.map((a) => a.changeType);
+        expect(types).toContain('out_of_stock');
+        expect(types).not.toContain('listing_paused');
+      } finally {
+        await prisma.offer.update({ where: { id: offer1Id }, data: { status: 'active' } });
+      }
+    });
   });
 
   describe('Cart Merge on Login', () => {

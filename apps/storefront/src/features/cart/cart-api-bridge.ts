@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import type { CartEnvelope, CartSummaryEnvelope, SavedItemsEnvelope } from '@shopnetic/contracts';
-import { serverEnv } from '@/config/server-env';
+import { isProd, serverEnv } from '@/config/server-env';
 import { refreshBuyerTokens } from '@/features/auth/api-bridge';
 import {
   ACCESS_COOKIE,
@@ -115,6 +115,14 @@ export async function proxyCartRequest(
     const idempotencyKey = opts.idempotencyKey ?? req.headers.get('idempotency-key');
     if (idempotencyKey) {
       headers['idempotency-key'] = idempotencyKey;
+    }
+
+    // Dev-only: forward the API's debug delay/fault headers (same as the search proxy).
+    if (!isProd) {
+      const debugDelay = req.headers.get('x-debug-delay');
+      if (debugDelay) headers['x-debug-delay'] = debugDelay;
+      const debugFault = req.headers.get('x-debug-fault');
+      if (debugFault) headers['x-debug-fault'] = debugFault;
     }
 
     const ua = req.headers.get('user-agent');

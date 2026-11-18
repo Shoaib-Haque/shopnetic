@@ -33,7 +33,8 @@
       "itemRestored": "Restored to cart",
       "wasPrice": "was {price}",
       "onlyLeft": "Only {count} left in stock",
-      "condition": "Condition: {condition}"
+      "condition": "Condition: {condition}",
+      "updating": "Updating quantity…"
     },
     "alerts": {
       "bannerHeading": "Some items in your cart need attention",
@@ -61,7 +62,8 @@
       "moveToCart": "Move to Cart",
       "movedToCart": "Moved to cart",
       "savedSuccess": "Saved for later",
-      "itemRemoved": "Removed from saved items"
+      "itemRemoved": "Removed from saved items",
+      "removeLabel": "Remove from saved items"
     },
     "drawer": {
       "title": "Added to Cart",
