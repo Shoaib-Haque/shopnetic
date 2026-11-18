@@ -66,7 +66,9 @@ type). JSON-LD: `Product` for the variant on screen (`sku`, its images, one
 promotional sale is currently active; `aggregateRating` only when reviews
 exist) + `BreadcrumbList`, all through the escaping `JsonLd` helper.
 In the buy box, active promotional sales display a visual "Sale ends {date}"
-caption matching `saleEndsAt`. Adaptive HLS/DASH video playback and seller
+caption matching `saleEndsAt` (formatted with explicit UTC matching JSON-LD `priceValidUntil`;
+transitions client-side to relative countdown "Ends in {hours}h {minutes}m" when < 48h away,
+auto-updating once a minute and hiding at 0). Adaptive HLS/DASH video playback and seller
 offer-owned media are deferred (blocked on transcoding pipeline output and
 seller offer-media upload pipeline). `shippingDetails` and `Review` are not
 emitted yet (no data). An API outage renders a 500, never a 404 (section 10).

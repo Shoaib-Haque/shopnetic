@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ShieldCheck, ShoppingCart, Store, Truck } from 'lucide-react';
@@ -23,12 +24,68 @@ type ConditionKey = (typeof CONDITION_KEYS)[number];
 const isConditionKey = (c: string): c is ConditionKey =>
   (CONDITION_KEYS as readonly string[]).includes(c);
 
-function formatSaleEndDate(isoString: string, locale: string): string {
+export function formatSaleEndDate(isoString: string, locale: string): string {
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(isoString));
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+      new Date(isoString),
+    );
   } catch {
     return isoString.slice(0, 10);
   }
+}
+
+export const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+
+export function SaleEndsLine({
+  saleEndsAt,
+  locale,
+  now: propNow,
+  initialMounted = false,
+}: {
+  saleEndsAt: string;
+  locale: string;
+  now?: number;
+  initialMounted?: boolean;
+}) {
+  const t = useTranslations('catalog.pdp');
+  const [mounted, setMounted] = useState(initialMounted);
+  const [currentNow, setCurrentNow] = useState(() => propNow ?? Date.now());
+
+  useEffect(() => {
+    setMounted(true);
+    if (propNow != null) return;
+    const interval = setInterval(() => {
+      setCurrentNow(Date.now());
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [propNow]);
+
+  const effectiveNow = propNow ?? currentNow;
+  const diffMs = new Date(saleEndsAt).getTime() - effectiveNow;
+
+  // After mount, hide the line once the sale has expired
+  if (mounted && diffMs <= 0) {
+    return null;
+  }
+
+  // After mount, show relative countdown if under 48 hours away
+  if (mounted && diffMs < FORTY_EIGHT_HOURS_MS) {
+    const totalMinutes = Math.floor(diffMs / 60000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return (
+      <p className="text-xs font-medium text-warning">
+        {t('saleEndsCountdown', { hours, minutes })}
+      </p>
+    );
+  }
+
+  // SSR first paint or >= 48 hours away: format with UTC
+  return (
+    <p className="text-xs font-medium text-warning">
+      {t('saleEnds', { date: formatSaleEndDate(saleEndsAt, locale) })}
+    </p>
+  );
 }
 
 function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: string }) {
@@ -73,11 +130,7 @@ export function PdpBuyBox() {
               locale={locale}
               size="lg"
             />
-            {offer.saleEndsAt && (
-              <p className="text-xs font-medium text-warning">
-                {t('saleEnds', { date: formatSaleEndDate(offer.saleEndsAt, locale) })}
-              </p>
-            )}
+            {offer.saleEndsAt && <SaleEndsLine saleEndsAt={offer.saleEndsAt} locale={locale} />}
             {offer.inStock ? (
               <p className="text-sm font-semibold text-success">
                 {offer.availableQuantity > 0 && offer.availableQuantity <= LOW_STOCK

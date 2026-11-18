@@ -66,6 +66,7 @@
       "valueUnavailable": "not available with your other choices",
       "listPrice": "List:",
       "saleEnds": "Sale ends {date}",
+      "saleEndsCountdown": "{hours, plural, =0 {Ends in {minutes}m} other {Ends in {hours}h {minutes}m}}",
       "inStock": "In Stock",
       "lowStock": "Only {count} left in stock",
       "outOfStock": "Currently unavailable",
