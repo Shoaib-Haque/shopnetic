@@ -73,11 +73,12 @@ offer-owned media are deferred (blocked on transcoding pipeline output and
 seller offer-media upload pipeline). `shippingDetails` and `Review` are not
 emitted yet (no data). An API outage renders a 500, never a 404 (section 10).
 
-**Shop status (2026-11-17):** `/shop/{slug}` emits `Store` (name, url,
+**Shop status (2026-11-17, updated 2026-11-18):** `/shop/{slug}` emits `Store` (name, url,
 description, logo/image when set, `address.addressCountry`) + `BreadcrumbList`;
 `AggregateRating` waits for seller reviews. Title `{Shop} | Shopnetic`,
-description from the shop description (≤ 155). Clean shop URL indexable;
-in-store search and filters `noindex, follow`; unapproved shops 404.
+description from the shop description (≤ 155). Clean shop URL (page 1, unfiltered) indexable;
+paginated pages (`?page=2+`) and in-store search/filters emit self-referencing canonicals with
+`robots: { index: false, follow: true }` (`noindex, follow`); unapproved shops 404.
 
 Rules: only mark up content visible on the page; keep prices/availability
 accurate (feeds Google Merchant-style rich results); validate in CI with a
@@ -131,6 +132,14 @@ not just lab.
   with canonical = clean category URL; the clean page 1 is `index,follow`.
   Category paths are validated against the tree: unknown slug → real 404,
   leaf-only or wrong-parent path → 308 to the one canonical path (query kept).
+  **Decided for shop listings (2026-11-18, Finding A9):** identical rule applies
+  to seller storefronts (`/shop/{slug}`). Page 1 without active filters or search query is
+  `index: true, follow: true` with clean canonical (`/shop/{slug}`). Paginated pages
+  (`?page=N` where N >= 2) emit self-referencing canonicals (`/shop/{slug}?page=N`)
+  paired with `robots: { index: false, follow: true }` (`noindex, follow`). Any active
+  facet filters or in-store search queries emit `noindex, follow`. This preserves crawler
+  product discovery and deep link equity across paginated offers while preventing thin,
+  duplicate paginated listing cards from polluting search engine indexes.
 - Thin seller stores / empty categories: `noindex` until they have content.
 - Absolute URLs via `metadataBase`: `apps/storefront/src/app/layout.tsx` exports `metadataBase` configured from `serverEnv.NEXT_PUBLIC_SITE_URL` so all relative canonical paths and OpenGraph tags resolve to absolute URLs across Home, Category, PDP, and Shop pages.
 
@@ -154,3 +163,11 @@ not just lab.
 - Session IDs / filter combos in canonical URLs.
 - 302 where 301 is meant.
 - Soft 404s (200 status on "not found" content).
+
+---
+
+## Changelog
+
+- 2026-11-18 — Finding A9 documentation: documented shop and category pagination SEO strategy — self-referencing canonicals (`?page=N`) paired with `robots: { index: false, follow: true }` (`noindex, follow`) on `page >= 2` and filtered views to allow deep link crawling without indexing thin paginated result sets.
+- 2026-11-18 — Storefront Phase 9: Added Section 4 details for PDP "Sale ends" countdown (client-side render after SSR first paint with UTC date; auto-updating once a minute and hiding at 0).
+- 2026-11-17 — Storefront Phase 8: Added Section 4 Shop status metadata (`Store` schema, `BreadcrumbList`, indexable clean URL, `noindex, follow` on search/filters).

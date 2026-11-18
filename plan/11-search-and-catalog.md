@@ -131,7 +131,8 @@ Catalog/Inventory/Reviews events  ──►  RabbitMQ  ──►  Indexer worker
 - **Full reindex** job (scheduled weekly + on-demand) rebuilds from Postgres via
   a stable cursor; zero-downtime via alias swap (`products_v2` → alias
   `products`).
-- Backfill/repair job compares counts + checksums, fixes drift.
+- **Orphan document cleanup (Finding A7)**: Full catalog reindexing must purge obsolete or hard-deleted documents from Meilisearch. Standard in-place document addition does not prune variants removed, deactivated, or pruned by seed/migration resets. Full reindexing addresses this via an isolated timestamped temporary index (`products_tmp_<timestamp>`), copying settings/filterable/sortable attributes, streaming all active variants from PostgreSQL, and executing an atomic index swap via Meilisearch `swapIndexes([ { indexes: ['products', 'products_tmp_<timestamp>'] } ])` before dropping the old index. Alternatively, single-index reindexers execute a diff-and-delete sweep (`deleteDocuments` for all Meilisearch IDs absent from the current DB snapshot).
+- **Backfill/repair** job compares counts + checksums, fixes drift.
 - Indexer is idempotent; out-of-order events resolved by `updatedAt`/version.
 - DLQ + alert on indexing failures; stale-document age metric.
 
@@ -210,6 +211,7 @@ merchandised pins.
 
 ## Changelog
 
+- 2026-11-18 — Finding A7 documentation: documented search index orphan document cleanup strategy using atomic temporary index swap (`swapIndexes`) or diff-and-delete sweep during full reindexing.
 - 2026-11-18 — Storefront Phase 9 (Buy-box recalculation on sale transition & card price reversion): updated Section 7: `sale-window-sweeper` now recalculates `inventory.buybox` for each transitioned variant before enqueuing `variant.sale_window_transition` search upserts (`attempts: 3` with backoff); added Redis watermark failure guard; added dev script `catalog:recalc-promotions` to recompute promotional buyboxes across the catalog.
 - 2026-11-18 — Storefront Phase 9 (Sale-window correctness & search freshness): unified promotional sale price calculation across BuyBox, PDP offers, shop SQL grouping, and Meilisearch document builder via shared pure helper `activeSalePriceMinor(offer, now)` in `@shopnetic/contracts`; bound JS `${now}` in shop PostgreSQL queries; added periodic BullMQ job scheduler (`sale-window-sweeper` in `apps/workers`) with Redis watermark (`search:sale-window:last-run`) and lookback to automatically dispatch deduplicated variant upsert jobs to `search_index` queue as sale windows start or end.
 - 2026-11-17 — Storefront Phase 8 (Search freshness & shop SQL grouping): added `reindex_seller` BullMQ action to `SearchIndexJob` (`packages/events`); wired `seller.status_changed` and `seller.created` in outbox relay to enqueue `reindex_seller`; implemented `handleReindexSeller` in search indexer to batch-refresh variant documents when seller status changes; migrated shop endpoint (`/catalog/v1/sellers/:slug`) from in-memory grouping to PostgreSQL `DISTINCT ON (v.product_id)` in CTE `product_best_offers` with outer sorts and `LIMIT/OFFSET`.
