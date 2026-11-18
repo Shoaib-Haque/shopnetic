@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   activeSalePriceMinor,
   currencySchema,
+  resolveBuybox,
   type Buybox,
   type SellerBuyboxStanding,
 } from '@shopnetic/contracts';
@@ -71,91 +72,18 @@ export class BuyboxService {
           })
         : [];
     const approvedSellerIds = new Set(approvedSellers.map((s) => s.id));
-    const offers = rawOffers.filter((o) => approvedSellerIds.has(o.sellerId));
 
-    const now = new Date();
-    const getEffectivePrice = (o: (typeof offers)[0]): bigint => {
-      return activeSalePriceMinor(o, now) ?? o.priceMinor;
-    };
-
-    const withAvailability = offers.map((o) => {
-      const totalAvailable = o.stocks.reduce(
-        (sum, s) => sum + Math.max(0, s.onHand - s.reserved),
-        0,
-      );
-      const allowsBackorder = o.stocks.some((s) => s.backorder);
-      return {
-        offer: o,
-        effectivePrice: getEffectivePrice(o),
-        totalAvailable,
-        allowsBackorder,
-      };
+    const resolved = resolveBuybox({
+      offers: rawOffers,
+      approvedSellerIds,
+      productCurrency: variant?.product?.currency,
+      now: new Date(),
     });
-
-    const qualifyingOffers = withAvailability.filter(
-      (item) => item.totalAvailable > 0 || item.allowsBackorder,
-    );
-
-    // Buy-Box currency scoping & normalization:
-    // Raw prices in different currencies (e.g. 500 JPY vs 500 USD cents) cannot be compared
-    // directly as identical minor units without FX rates. Competition is scoped to the product's
-    // catalog reference currency (defaulting to 'USD'). If no qualifying offers exist in the
-    // reference currency, fallback to the currency with the most qualifying active offers.
-    const productCurrency = variant?.product?.currency ?? 'USD';
-    const activeCurrencies = qualifyingOffers.map((q) => q.offer.currency);
-    const hasProductCurrencyOffers = activeCurrencies.includes(productCurrency);
-
-    let targetCurrency: string | null = null;
-    if (qualifyingOffers.length > 0) {
-      if (hasProductCurrencyOffers) {
-        targetCurrency = productCurrency;
-      } else {
-        const currencyCounts = new Map<string, number>();
-        for (const curr of activeCurrencies) {
-          currencyCounts.set(curr, (currencyCounts.get(curr) ?? 0) + 1);
-        }
-        let maxCount = 0;
-        for (const [curr, count] of currencyCounts.entries()) {
-          if (count > maxCount) {
-            maxCount = count;
-            targetCurrency = curr;
-          }
-        }
-      }
-    }
-
-    const sameCurrencyQualifying = targetCurrency
-      ? qualifyingOffers.filter((item) => item.offer.currency === targetCurrency)
-      : [];
-
-    // Candidates: in-stock or backorder-tolerant active offers in targetCurrency qualify for the buybox.
-    // If no active offer qualifies, there is no winning offer.
-    const sorted = [...sameCurrencyQualifying].sort((a, b) => {
-      if (a.effectivePrice < b.effectivePrice) return -1;
-      if (a.effectivePrice > b.effectivePrice) return 1;
-      // Secondary: higher total available
-      if (a.totalAvailable > b.totalAvailable) return -1;
-      if (a.totalAvailable < b.totalAvailable) return 1;
-      // Tertiary: lower handling days
-      if (a.offer.handlingDays < b.offer.handlingDays) return -1;
-      if (a.offer.handlingDays > b.offer.handlingDays) return 1;
-      return a.offer.createdAt.getTime() - b.offer.createdAt.getTime();
-    });
-
-    const winner = sorted[0];
-
-    const sameCurrencyOffers = targetCurrency
-      ? offers.filter((o) => o.currency === targetCurrency)
-      : offers;
-    const allPrices = sameCurrencyOffers.map(getEffectivePrice);
-    const minPriceMinor = allPrices.length > 0 ? allPrices.reduce((m, p) => (p < m ? p : m)) : null;
-    const maxPriceMinor = allPrices.length > 0 ? allPrices.reduce((m, p) => (p > m ? p : m)) : null;
-    const sellerCount = new Set(offers.map((o) => o.sellerId)).size;
 
     let winningSellerName: string | null = null;
-    if (winner) {
+    if (resolved.winner) {
       const seller = await client.seller.findUnique({
-        where: { id: winner.offer.sellerId },
+        where: { id: resolved.winner.offer.sellerId },
         include: { shop: true },
       });
       winningSellerName = seller?.shop?.displayName ?? seller?.legalName ?? null;
@@ -164,26 +92,26 @@ export class BuyboxService {
     const updated = await client.buybox.upsert({
       where: { variantId },
       update: {
-        winningOfferId: winner ? winner.offer.id : null,
-        winningSellerId: winner ? winner.offer.sellerId : null,
+        winningOfferId: resolved.winningOfferId,
+        winningSellerId: resolved.winningSellerId,
         winningSellerName,
-        winningPriceMinor: winner ? winner.effectivePrice : null,
-        winningCurrency: winner ? winner.offer.currency : null,
-        sellerCount,
-        minPriceMinor,
-        maxPriceMinor,
+        winningPriceMinor: resolved.winningPriceMinor,
+        winningCurrency: resolved.winningCurrency,
+        sellerCount: resolved.sellerCount,
+        minPriceMinor: resolved.minPriceMinor,
+        maxPriceMinor: resolved.maxPriceMinor,
         computedAt: new Date(),
       },
       create: {
         variantId,
-        winningOfferId: winner ? winner.offer.id : null,
-        winningSellerId: winner ? winner.offer.sellerId : null,
+        winningOfferId: resolved.winningOfferId,
+        winningSellerId: resolved.winningSellerId,
         winningSellerName,
-        winningPriceMinor: winner ? winner.effectivePrice : null,
-        winningCurrency: winner ? winner.offer.currency : null,
-        sellerCount,
-        minPriceMinor,
-        maxPriceMinor,
+        winningPriceMinor: resolved.winningPriceMinor,
+        winningCurrency: resolved.winningCurrency,
+        sellerCount: resolved.sellerCount,
+        minPriceMinor: resolved.minPriceMinor,
+        maxPriceMinor: resolved.maxPriceMinor,
         computedAt: new Date(),
       },
     });
@@ -255,14 +183,7 @@ export class BuyboxService {
       saleStartsAt: Date | null;
       saleEndsAt: Date | null;
     }): bigint => {
-      if (o.salePriceMinor != null) {
-        const started = !o.saleStartsAt || o.saleStartsAt <= now;
-        const notEnded = !o.saleEndsAt || o.saleEndsAt >= now;
-        if (started && notEnded) {
-          return o.salePriceMinor;
-        }
-      }
-      return o.priceMinor;
+      return activeSalePriceMinor(o, now) ?? o.priceMinor;
     };
 
     const myPrice = getEffectivePrice(offer);
