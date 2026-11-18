@@ -4,6 +4,10 @@ import { isProd, serverEnv } from '@/config/server-env';
 
 export const ERROR_BASE = 'https://errors.shopnetic.com/';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function makeErrorResponse(
   status: number,
   code: string,
@@ -39,7 +43,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const requestId =
     request.headers.get('x-request-id') ??
     request.headers.get('x-correlation-id') ??
-    crypto.randomUUID();
+    `req_${crypto.randomUUID()}`;
 
   const rawParams: Record<string, unknown> = {};
   for (const [key, val] of searchParams.entries()) {
@@ -107,8 +111,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
 
     const data: unknown = await upstreamRes.json();
+    const bodyRequestId =
+      isRecord(data) && isRecord(data['error']) && typeof data['error']['requestId'] === 'string'
+        ? data['error']['requestId']
+        : undefined;
     const resHeaders: Record<string, string> = {
-      'x-request-id': upstreamRes.headers.get('x-request-id') ?? requestId,
+      'x-request-id': bodyRequestId ?? upstreamRes.headers.get('x-request-id') ?? requestId,
     };
     return NextResponse.json(data, {
       status: upstreamRes.status,

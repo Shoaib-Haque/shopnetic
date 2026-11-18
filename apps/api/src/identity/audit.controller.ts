@@ -65,6 +65,7 @@ export const RESOLVED_AUDIT_TARGET_HANDLERS: Record<ResolvableAuditTargetType, s
   warehouse: 'prisma.warehouse',
 };
 
+/** @internal exported for tests */
 export interface RawAuditEvent {
   id: string;
   actor_account_id: string | null;
@@ -225,6 +226,7 @@ export class AuditController {
     });
   }
 
+  /** @internal exported for tests */
   async resolveEntityNames(rows: RawAuditEvent[]): Promise<Record<string, string>> {
     const idSet = new Set<string>();
     for (const row of rows) {

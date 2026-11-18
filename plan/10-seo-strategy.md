@@ -127,6 +127,7 @@ not just lab.
   Q&A, reviews, spec tables to increase unique content.
 - Pagination pages: `noindex,follow` beyond page 1 OR self-canonical with unique
   intro — decide per template; never canonical page N → page 1.
+  *Intentional strategy note (Finding F8):* While standard SEO guidelines caution against pairing self-referencing canonicals with `noindex`, this combination (`self-canonical + noindex, follow`) is intentional for now across category and seller storefront paginated views (`?page=N` where N >= 2). It allows search crawlers to discover and follow product links into deep listing pages while preventing thin, duplicate paginated card grids from polluting search engine indexes. This decision will be revisited when category pages transition to full multi-page indexing.
   **Decided for category listings (2026-11-17):** page 2+ is `noindex,follow`
   with a self-canonical (`/c/…?page=N`); any filter or query → `noindex,follow`
   with canonical = clean category URL; the clean page 1 is `index,follow`.
@@ -168,6 +169,7 @@ not just lab.
 
 ## Changelog
 
+- 2026-11-18 — Finding F8 documentation: clarified pagination rationale noting that self-canonical + noindex,follow on page 2+ is intentional for current catalog phase, to be revisited when category pages transition to full multi-page indexing.
 - 2026-11-18 — Finding A9 documentation: documented shop and category pagination SEO strategy — self-referencing canonicals (`?page=N`) paired with `robots: { index: false, follow: true }` (`noindex, follow`) on `page >= 2` and filtered views to allow deep link crawling without indexing thin paginated result sets.
 - 2026-11-18 — Storefront Phase 9: Added Section 4 details for PDP "Sale ends" countdown (client-side render after SSR first paint with UTC date; auto-updating once a minute and hiding at 0).
 - 2026-11-17 — Storefront Phase 8: Added Section 4 Shop status metadata (`Store` schema, `BreadcrumbList`, indexable clean URL, `noindex, follow` on search/filters).

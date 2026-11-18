@@ -81,7 +81,7 @@ Hybrid pagination — SEO-safe first, then progressive:
    Observer) for a bounded number of additional pages (actual range: pages 3–4 auto-load; page 1 requires manual click to reach page 2, and page 5+ returns to manual "Load more").
 4. **Hard stop** at a relative cap (config, e.g. **10 streamed pages / ~240 items**, `page - initialPage + 1 >= 10`): show
    "Showing 240 of 5,312 — refine your filters or go to page N" with a link to
-   deeper numbered pages (still server-rendered, still crawlable). On deep links (`?page=N` where `initialPage > 1`), a "Back to page 1" banner is displayed at the top, and the numbered `<Pagination>` is kept visible below the stream so shoppers can jump across pages. Prevents
+   deeper numbered pages (still server-rendered, still crawlable). On deep links (`?page=N` where `initialPage > 1`), a "Back to page 1" banner is displayed at the top, and the numbered `<Pagination>` is kept visible below the stream while on `initialPage` so shoppers can jump across pages (hidden once subsequent pages are streamed to avoid showing a stale active page indicator). Prevents
    infinite-scroll perf death + crawl traps.
 5. **Back navigation** restores scroll position and already-loaded items
    (cache the list in `sessionStorage` keyed by the URL, or Next's router cache).
@@ -95,7 +95,7 @@ are built — SSR first page with real numbered `<a href>` pagination that keeps
 every filter (steps 1, 7); progressive client "Load more" button on page 1,
 auto-load on scroll for pages 3–4 (steps 2, 3) backed by `/api/search` BFF proxy;
 relative hard cap at 10 streamed pages (`page - initialPage + 1 >= 10`) with link to deeper server pages (step 4);
-deep link support on `?page=N` retaining numbered `<Pagination>` below the stream and adding "Back to page 1" banner;
+deep link support on `?page=N` retaining numbered `<Pagination>` while on initial page (hiding once streamed) and adding "Back to page 1" banner (reusing `t('backToFirst')`);
 `sessionStorage` back-navigation restoration (step 5); and inline retry banner
 with offline detection on network failure. Each facet/sort/query change remounts
 `<Suspense key={url}>` around the results so the listing skeleton replaces stale

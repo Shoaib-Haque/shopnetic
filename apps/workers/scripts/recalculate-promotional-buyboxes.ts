@@ -73,6 +73,10 @@ async function main() {
   await searchIndexQueue.close();
   await redis.quit();
   await prisma.$disconnect();
+
+  if (errorCount > 0) {
+    process.exitCode = 1;
+  }
 }
 
 main().catch((err) => {

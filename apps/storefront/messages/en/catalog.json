@@ -143,7 +143,6 @@
       "categoryNotFound": "Category not found — Shopnetic",
       "pastEnd": "There are no more results on this page.",
       "backToFirst": "Back to page 1",
-      "backToPage1": "Back to page 1",
       "total": "{total, plural, =0 {No results} one {1 result} other {# results}}",
       "loadMore": "Load more products",
       "loadingMore": "Loading more products…",

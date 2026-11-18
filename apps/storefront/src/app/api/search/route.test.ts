@@ -125,4 +125,31 @@ describe('GET /api/search (BFF proxy)', () => {
     });
     expect(res.headers.get('x-request-id')).toBe('req-unreachable-1');
   });
+
+  it('sets x-request-id header from body.error.requestId when forwarding upstream error envelope', async () => {
+    const upstreamErrorBody = {
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid parameter',
+        status: 400,
+        requestId: 'req_upstream_nested_999',
+      },
+    };
+    const mockUpstreamResponse = new Response(JSON.stringify(upstreamErrorBody), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    globalThis.fetch = vi.fn().mockResolvedValue(mockUpstreamResponse);
+
+    const req = new NextRequest('http://localhost:3000/api/search?q=shoes', {
+      headers: { 'x-request-id': 'req_client_initial_111' },
+    });
+    const res = await GET(req);
+
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error.requestId).toBe('req_upstream_nested_999');
+    expect(res.headers.get('x-request-id')).toBe('req_upstream_nested_999');
+  });
 });

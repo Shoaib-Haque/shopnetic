@@ -209,7 +209,7 @@ export function ListingGridStream({
             className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            <span>{t('backToPage1')}</span>
+            <span>{t('backToFirst')}</span>
           </Link>
         </div>
       )}
@@ -322,8 +322,10 @@ export function ListingGridStream({
         </div>
       )}
 
-      {/* Numbered <Pagination>: rendered in SSR (for SEO & no-JS) and kept visible on deep links (initialPage > 1) */}
-      {(!mounted || initialPage > 1) && <div className="w-full pt-2">{children}</div>}
+      {/* Numbered <Pagination>: rendered in SSR (for SEO & no-JS) and kept on deep links while on initialPage, hidden once streamed further */}
+      {(!mounted || (initialPage > 1 && page === initialPage)) && (
+        <div className="w-full pt-2">{children}</div>
+      )}
     </div>
   );
 }
