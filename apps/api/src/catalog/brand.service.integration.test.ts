@@ -367,6 +367,30 @@ describe.skipIf(!hasDb)('BrandService (integration)', () => {
     expect(ids).not.toContain(noMatch.id);
   });
 
+  it('q ranks whole-token word boundary match above substring — "fx 1" puts Brand 1 ahead of Brand 10/21', async () => {
+    const marker = `wt${stamp}`;
+    const brand1 = await svc.create(
+      { name: `${marker} Live Brand 1`, slug: s('wt-b1') },
+      actor,
+      {},
+    );
+    const brand10 = await svc.create(
+      { name: `${marker} Live Brand 10`, slug: s('wt-b10') },
+      actor,
+      {},
+    );
+    const brand21 = await svc.create(
+      { name: `${marker} Live Brand 21`, slug: s('wt-b21') },
+      actor,
+      {},
+    );
+
+    const { items } = await svc.list({ q: `${marker} 1` });
+    const ids = items.map((b) => b.id);
+    expect(ids.indexOf(brand1.id)).toBeLessThan(ids.indexOf(brand10.id));
+    expect(ids.indexOf(brand1.id)).toBeLessThan(ids.indexOf(brand21.id));
+  });
+
   it('remove() blocks brand deletion when live products reference it (BRAND_HAS_PRODUCTS)', async () => {
     const b = await svc.create({ name: s('block-host'), slug: s('block-host') }, actor, {});
     const p1 = await products.create(

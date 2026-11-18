@@ -87,8 +87,13 @@ export class AuditController {
       ? (domainRaw as Domain)
       : undefined;
 
+    const rawQ = q?.trim() ?? '';
+    const isFullUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawQ);
+    const isUuidPrefix =
+      !isFullUuid && /^[0-9a-f-]{8,}$/i.test(rawQ) && rawQ.replace(/-/g, '').length >= 8;
+
     const tokens = q ? tokenizeForSql(q) : [];
-    const isSearch = tokens.length > 0;
+    const isSearch = tokens.length > 0 || isFullUuid || isUuidPrefix;
 
     const params: unknown[] = [];
     const where: string[] = [];
@@ -129,17 +134,43 @@ export class AuditController {
     }
     let scoreExpr = '0';
     if (isSearch) {
+      // If raw query matches full UUID or >= 8-char hex prefix, filter ae.target_id directly (= or LIKE) and rank first
+      let targetIdWhere: string | undefined;
+      let targetIdScore: string | undefined;
+      if (isFullUuid) {
+        params.push(rawQ.toLowerCase());
+        const pIdx = params.length;
+        targetIdWhere = `ae.target_id = $${pIdx}`;
+        targetIdScore = `(ae.target_id = $${pIdx})::int * 1000`;
+      } else if (isUuidPrefix) {
+        params.push(`${rawQ.toLowerCase()}%`);
+        const pIdx = params.length;
+        targetIdWhere = `ae.target_id LIKE $${pIdx}`;
+        targetIdScore = `(ae.target_id LIKE $${pIdx})::int * 1000`;
+      }
+
       // Only predictable, known-shape columns/keys — not a general JSON
       // search (plan/16-security.md section 8 leaves deep investigation to
-      // the SIEM). `after`/`before ->> 'email'` is the one JSON key worth
-      // including: it's the only place a *marketplace* signup's email lives
-      // (`account_registered` has no other admin lookup surface yet).
-      const haystack = `lower(coalesce(acc.email, '') || ' ' || coalesce(ae.target_id, '') || ' ' ||
+      // the SIEM). Target_id (UUID) is deliberately excluded from the general text
+      // haystack so single digits/short tokens (e.g. '1') do not match random UUIDs.
+      // Explicit targetId searches (full UUID or >=8 hex prefix) are handled via targetIdWhere above.
+      const haystack = `lower(coalesce(acc.email, '') || ' ' ||
         ae.action || ' ' || coalesce(ae.reason, '') || ' ' ||
         coalesce(ae.after->>'email', '') || ' ' || coalesce(ae.before->>'email', ''))`;
-      const { whereSql, scoreSql } = buildTokenSearch(tokens, haystack, params);
-      where.push(whereSql);
-      scoreExpr = scoreSql;
+
+      if (tokens.length > 0) {
+        const { whereSql, scoreSql } = buildTokenSearch(tokens, haystack, params);
+        if (targetIdWhere && targetIdScore) {
+          where.push(`(${targetIdWhere} OR ${whereSql})`);
+          scoreExpr = `(${targetIdScore} + ${scoreSql})`;
+        } else {
+          where.push(whereSql);
+          scoreExpr = scoreSql;
+        }
+      } else if (targetIdWhere && targetIdScore) {
+        where.push(targetIdWhere);
+        scoreExpr = targetIdScore;
+      }
     }
 
     const offset = isSearch ? rankedOffsetFromCursor(cursor) : 0;

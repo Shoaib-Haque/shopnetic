@@ -603,6 +603,45 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
 
       await prisma.auditEvent.deleteMany({ where: { targetId: 'itest-json-email-target' } });
     });
+
+    it('pasted full UUID or >=8 hex prefix matches target_id directly and ranks first', async () => {
+      const targetUuid = '01a1432c-753e-7020-a0ed-0a8f6e855bde';
+      const noiseUuid = '01a1432c-7540-7d21-b1b5-a19cc3622221';
+
+      await audit.record({
+        actorAccountId: actorId,
+        action: 'itest.audit_target_match',
+        targetType: 'brand',
+        targetId: targetUuid,
+        reason: 'target matching probe',
+      });
+      await audit.record({
+        actorAccountId: null,
+        action: 'itest.audit_target_noise',
+        targetType: 'brand',
+        targetId: noiseUuid,
+        reason: 'target noise probe',
+      });
+
+      // 1. Full UUID matches target_id and ranks first
+      const fullRes = await controller.list(req, superAdmin, undefined, '10', targetUuid);
+      expect(fullRes.data[0]?.targetId).toBe(targetUuid);
+      expect(fullRes.data[0]?.action).toBe('itest.audit_target_match');
+
+      // 2. 8-char hex prefix matches target_id and ranks first
+      const prefixRes = await controller.list(req, superAdmin, undefined, '10', '01a1432c-753e');
+      expect(prefixRes.data[0]?.targetId).toBe(targetUuid);
+
+      // 3. Single digit "1" does not match random UUIDs (target_id excluded from general text haystack)
+      const digitRes = await controller.list(req, superAdmin, undefined, '50', '1');
+      const matchedActions = digitRes.data.map((e) => e.action);
+      // Noise UUID contains '1's throughout ('01a1432c-7540-7d21-b1b5-a19cc3622221'), but its action & reason do not
+      expect(matchedActions).not.toContain('itest.audit_target_noise');
+
+      await prisma.auditEvent.deleteMany({
+        where: { action: { in: ['itest.audit_target_match', 'itest.audit_target_noise'] } },
+      });
+    });
   });
 
   describe('auditlog:read partial/full scoping (plan/03 section 4)', () => {

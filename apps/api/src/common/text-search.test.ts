@@ -52,20 +52,24 @@ describe('text-search', () => {
       const res = buildTokenSearch(['cotton'], 'lower(name)', params);
 
       expect(res.whereSql).toBe('((lower(name) LIKE $2))');
-      expect(res.scoreSql).toBe('(lower(name) LIKE $2)::int');
-      expect(params).toEqual(['existing-param', '%cotton%']);
+      expect(res.scoreSql).toBe(
+        "(lower(name) LIKE $2)::int + ((lower(name) ~* ('\\m' || $3 || '\\M'))::int * 15)",
+      );
+      expect(params).toEqual(['existing-param', '%cotton%', 'cotton']);
     });
 
-    it('builds multi-token search with phrase and all-token boost', () => {
+    it('builds multi-token search with whole-token, phrase, and all-token boost', () => {
       const params: unknown[] = [];
       const res = buildTokenSearch(['cotton', 'tee'], 'haystack', params);
 
       expect(res.whereSql).toBe('((haystack LIKE $1) OR (haystack LIKE $2))');
-      // Contains token 1, token 2, all-tokens match (* 5), and full phrase (* 10)
+      // Contains token 1, token 2, whole-token word boundary boosts (* 15), all-tokens match (* 5), and full phrase (* 10)
       expect(res.scoreSql).toContain('(haystack LIKE $1)::int + (haystack LIKE $2)::int');
+      expect(res.scoreSql).toContain("((haystack ~* ('\\m' || $3 || '\\M'))::int * 15)");
+      expect(res.scoreSql).toContain("((haystack ~* ('\\m' || $4 || '\\M'))::int * 15)");
       expect(res.scoreSql).toContain('(((haystack LIKE $1) AND (haystack LIKE $2))::int * 5)');
-      expect(res.scoreSql).toContain('((haystack LIKE $3)::int * 10)');
-      expect(params).toEqual(['%cotton%', '%tee%', '%cotton tee%']);
+      expect(res.scoreSql).toContain('((haystack LIKE $5)::int * 10)');
+      expect(params).toEqual(['%cotton%', '%tee%', 'cotton', 'tee', '%cotton tee%']);
     });
 
     it('builds multi-tier weighted search when primarySql is provided', () => {
@@ -85,29 +89,50 @@ describe('text-search', () => {
       expect(res.scoreSql).toContain('(lower(title || slug) LIKE $2)::int');
       expect(res.scoreSql).toContain('(lower(title || slug) LIKE $3)::int');
 
+      // 1b. Whole-token word boundary boosts ($4, $5, $6 with * 15)
+      expect(res.scoreSql).toContain(
+        "((lower(title || slug) ~* ('\\m' || $4 || '\\M'))::int * 15)",
+      );
+      expect(res.scoreSql).toContain(
+        "((lower(title || slug) ~* ('\\m' || $5 || '\\M'))::int * 15)",
+      );
+      expect(res.scoreSql).toContain(
+        "((lower(title || slug) ~* ('\\m' || $6 || '\\M'))::int * 15)",
+      );
+
       // 2. Multi-token all-tokens bonus
       expect(res.scoreSql).toContain(
         '(((lower(title || slug) LIKE $1) AND (lower(title || slug) LIKE $2) AND (lower(title || slug) LIKE $3))::int * 5)',
       );
 
-      // 3. Haystack full phrase ($4)
-      expect(res.scoreSql).toContain('((lower(title || slug) LIKE $4)::int * 10)');
+      // 3. Haystack full phrase ($7)
+      expect(res.scoreSql).toContain('((lower(title || slug) LIKE $7)::int * 10)');
 
       // 4. PrimarySql per-token boost ($1, $2, $3 with * 2)
       expect(res.scoreSql).toContain('((lower(title) LIKE $1)::int * 2)');
       expect(res.scoreSql).toContain('((lower(title) LIKE $2)::int * 2)');
       expect(res.scoreSql).toContain('((lower(title) LIKE $3)::int * 2)');
 
-      // 5. PrimarySql full phrase boost ($4 with * 10)
-      expect(res.scoreSql).toContain('((lower(title) LIKE $4)::int * 10)');
+      // 5. PrimarySql full phrase boost ($7 with * 10)
+      expect(res.scoreSql).toContain('((lower(title) LIKE $7)::int * 10)');
 
-      // 6. PrimarySql prefix match ($5 with * 10)
-      expect(res.scoreSql).toContain('((lower(title) LIKE $5)::int * 10)');
+      // 6. PrimarySql prefix match ($8 with * 10)
+      expect(res.scoreSql).toContain('((lower(title) LIKE $8)::int * 10)');
 
-      // 7. PrimarySql exact match ($6 with * 20)
-      expect(res.scoreSql).toContain('((lower(title) = $6)::int * 20)');
+      // 7. PrimarySql exact match ($9 with * 20)
+      expect(res.scoreSql).toContain('((lower(title) = $9)::int * 20)');
 
-      expect(params).toEqual(['%fx%', '%vol%', '%21%', '%fx vol 21%', 'fx vol 21%', 'fx vol 21']);
+      expect(params).toEqual([
+        '%fx%',
+        '%vol%',
+        '%21%',
+        'fx',
+        'vol',
+        '21',
+        '%fx vol 21%',
+        'fx vol 21%',
+        'fx vol 21',
+      ]);
     });
   });
 

@@ -44,9 +44,10 @@ export interface BuildTokenSearchOptions {
  *
  * Scoring tiers:
  * 1. Base: Each token match in `haystackSql` (+1 point each).
- * 2. All-tokens bonus: If >1 token and all tokens match (+5 points).
- * 3. Full phrase in haystack: If >1 token and full consecutive phrase matches (+10 points).
- * 4. Primary field (if provided):
+ * 2. Whole-token word boundary match in `haystackSql` (+15 points each).
+ * 3. All-tokens bonus: If >1 token and all tokens match (+5 points).
+ * 4. Full phrase in haystack: If >1 token and full consecutive phrase matches (+10 points).
+ * 5. Primary field (if provided):
  *    - Token match in primary field: (+2 points each).
  *    - Full phrase in primary field: (+10 points).
  *    - Prefix match (primary field starts with phrase): (+10 points).
@@ -77,6 +78,13 @@ export function buildTokenSearch(
 
   // A. Base: per-token match in haystack (1 point each)
   scoreParts.push(...matchExprs.map((e) => `${e}::int`));
+
+  // A2. Whole-token word boundary boost in haystack (+15 points each)
+  tokens.forEach((tok) => {
+    params.push(tok);
+    const pIdx = params.length;
+    scoreParts.push(`((${haystackSql} ~* ('\\m' || $${pIdx} || '\\M'))::int * 15)`);
+  });
 
   const fullPhrase = tokens.join(' ');
   let phraseParamIndex: number | undefined;
