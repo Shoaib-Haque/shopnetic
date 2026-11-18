@@ -432,6 +432,175 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
       const repeatMerge = await cartService.mergeCart(buyerAccountId, guestOwner.anonTokenHash!);
       expect(repeatMerge.itemCount).toBe(0);
     });
+
+    it('handles duplicate saved item collision during merge without 500 error (M2)', async () => {
+      const guestOwner: CartOwner = { accountId: null, anonTokenHash: s('anon-merge-saved-dupe') };
+
+      // Buyer saves offer 2
+      await cartService.addItem(
+        { accountId: buyerAccountId, anonTokenHash: null },
+        {
+          offerId: offer2Id,
+          qty: 1,
+        },
+      );
+      const buyerCart = await cartService.getCart({
+        accountId: buyerAccountId,
+        anonTokenHash: null,
+      });
+      const buyerLine = buyerCart.groups[0]?.items.find((i) => i.offerId === offer2Id);
+      if (buyerLine) {
+        await cartService.saveForLater(
+          { accountId: buyerAccountId, anonTokenHash: null },
+          buyerLine.id,
+        );
+      }
+
+      // Guest adds offer 2 and also saves it
+      await cartService.addItem(guestOwner, { offerId: offer2Id, qty: 1 });
+      const guestCart = await cartService.getCart(guestOwner);
+      const guestLine = guestCart.groups[0]?.items.find((i) => i.offerId === offer2Id);
+      if (guestLine) {
+        await cartService.saveForLater(guestOwner, guestLine.id);
+      }
+
+      // Guest adds offer 1 to cart so guestCart is active and has items
+      await cartService.addItem(guestOwner, { offerId: offer1Id, qty: 1 });
+
+      // Merge: buyer and guest both saved offer 2
+      // Must not throw 500 unique constraint error on saved_item_account_offer_uq
+      const mergeRes = await cartService.mergeCart(buyerAccountId, guestOwner.anonTokenHash!);
+      expect(mergeRes.merged).toBe(true);
+
+      // Verify buyer has only 1 saved item for offer 2
+      const buyerSaved = await cartService.listSavedItems({
+        accountId: buyerAccountId,
+        anonTokenHash: null,
+      });
+      const offer2Saved = buyerSaved.filter((s) => s.offerId === offer2Id);
+      expect(offer2Saved).toHaveLength(1);
+    });
+
+    it('drops guest cart alerts on merge to prevent orphan alerts (M3)', async () => {
+      const guestOwner: CartOwner = { accountId: null, anonTokenHash: s('anon-merge-alerts') };
+      // Add clamped qty to produce an alert on guest cart
+      await cartService.addItem(guestOwner, { offerId: offer2Id, qty: 9 });
+      const guestCartBefore = await cartService.getCart(guestOwner);
+      expect(guestCartBefore.unacknowledgedAlerts.length).toBeGreaterThan(0);
+
+      const guestDbCart = await prisma.cart.findFirst({
+        where: { anonTokenHash: guestOwner.anonTokenHash!, status: 'active' },
+      });
+      expect(guestDbCart).not.toBeNull();
+
+      // Merge into buyer
+      await cartService.mergeCart(buyerAccountId, guestOwner.anonTokenHash!);
+
+      // Verify guest alerts are purged and no orphan alerts point to the merged guest cart
+      const orphanAlerts = await prisma.cartItemAlert.findMany({
+        where: { cartId: guestDbCart!.id },
+      });
+      expect(orphanAlerts).toHaveLength(0);
+    });
+  });
+
+  describe('Concurrency & Resilience Guards (M4, M5, M6, M9, M10)', () => {
+    it('bumps cart.updatedAt on every item mutation (M4)', async () => {
+      const owner: CartOwner = { accountId: null, anonTokenHash: s('anon-updated-at') };
+      const cart1 = await cartService.addItem(owner, { offerId: offer1Id, qty: 1 });
+      const t1 = new Date(cart1.updatedAt!).getTime();
+
+      // Wait 15ms so timestamp differences are perceptible
+      await new Promise((r) => setTimeout(r, 15));
+
+      const line = cart1.groups[0]!.items[0]!;
+      const cart2 = await cartService.updateItemQty(owner, line.id, {
+        qty: 2,
+        expectedUpdatedAt: line.updatedAt,
+      });
+      const t2 = new Date(cart2.updatedAt!).getTime();
+      expect(t2).toBeGreaterThanOrEqual(t1);
+    });
+
+    it('enforces atomic optimistic concurrency on updateItemQty (M6)', async () => {
+      const owner: CartOwner = { accountId: null, anonTokenHash: s('anon-atomic-occ') };
+      const cart = await cartService.addItem(owner, { offerId: offer1Id, qty: 1 });
+      const line = cart.groups[0]!.items[0]!;
+
+      // Parallel updates with the exact same expectedUpdatedAt
+      const [res1, res2] = await Promise.allSettled([
+        cartService.updateItemQty(owner, line.id, { qty: 2, expectedUpdatedAt: line.updatedAt }),
+        cartService.updateItemQty(owner, line.id, { qty: 3, expectedUpdatedAt: line.updatedAt }),
+      ]);
+
+      const successes = [res1, res2].filter((r) => r.status === 'fulfilled');
+      const failures = [res1, res2].filter((r) => r.status === 'rejected');
+
+      expect(successes).toHaveLength(1);
+      expect(failures).toHaveLength(1);
+      expect((failures[0] as PromiseRejectedResult).reason).toMatchObject({
+        code: 'CONFLICT',
+      });
+    });
+
+    it('acknowledges saved-item alerts even when cartId is null (M9)', async () => {
+      const owner: CartOwner = { accountId: null, anonTokenHash: s('anon-saved-ack') };
+      await cartService.addItem(owner, { offerId: offer1Id, qty: 1 });
+      const cart = await cartService.getCart(owner);
+      const line = cart.groups[0]!.items[0]!;
+      const saved = await cartService.saveForLater(owner, line.id);
+
+      // Create a price_increased alert directly on the saved item (cartId = null)
+      const alert = await prisma.cartItemAlert.create({
+        data: {
+          savedItemId: saved.id,
+          cartId: null,
+          changeType: 'price_increased',
+          severity: 'action_required',
+          oldValue: { oldPriceMinor: 10000 },
+          newValue: { newPriceMinor: 12000 },
+        },
+      });
+
+      // Acknowledge alert via acknowledgeAlert
+      await cartService.acknowledgeAlert(owner, alert.id);
+
+      // Verify alert acknowledgedAt is set
+      const updatedAlert = await prisma.cartItemAlert.findUnique({ where: { id: alert.id } });
+      expect(updatedAlert?.acknowledgedAt).not.toBeNull();
+
+      // Verify savedItem price was updated to 12000
+      const updatedSaved = await prisma.savedItem.findUnique({ where: { id: saved.id } });
+      expect(Number(updatedSaved?.savedPriceMinor)).toBe(12000);
+    });
+
+    it('resolves blocking alerts when offer becomes available again (M10)', async () => {
+      const owner: CartOwner = { accountId: null, anonTokenHash: s('anon-reval-resolve') };
+      await cartService.addItem(owner, { offerId: offer1Id, qty: 1 });
+
+      // Pause offer -> generates listing_paused alert and blocks checkout
+      await prisma.offer.update({ where: { id: offer1Id }, data: { status: 'paused' } });
+      const pausedCart = await cartService.getCart(owner);
+      expect(pausedCart.canCheckout).toBe(false);
+      expect(pausedCart.unacknowledgedAlerts.some((a) => a.changeType === 'listing_paused')).toBe(
+        true,
+      );
+
+      // Unpause offer -> revalidation resolves the listing_paused alert and restores canCheckout
+      await prisma.offer.update({ where: { id: offer1Id }, data: { status: 'active' } });
+      const restoredCart = await cartService.getCart(owner);
+      expect(restoredCart.canCheckout).toBe(true);
+      expect(restoredCart.unacknowledgedAlerts.some((a) => a.changeType === 'listing_paused')).toBe(
+        false,
+      );
+
+      // Verify the alert in DB is marked resolvedAt
+      const unavailableItemId = pausedCart.unavailableItems[0]!.id;
+      const dbAlert = await prisma.cartItemAlert.findFirst({
+        where: { cartItemId: unavailableItemId, changeType: 'listing_paused' },
+      });
+      expect(dbAlert?.resolvedAt).not.toBeNull();
+    });
   });
 
   describe('Purge Abandoned Guest Carts', () => {

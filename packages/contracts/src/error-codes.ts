@@ -152,6 +152,7 @@ export const ErrorCode = {
   QTY_UNAVAILABLE: 'QTY_UNAVAILABLE',
   CURRENCY_MISMATCH: 'CURRENCY_MISMATCH',
   IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
+  IDEMPOTENCY_IN_PROGRESS: 'IDEMPOTENCY_IN_PROGRESS',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

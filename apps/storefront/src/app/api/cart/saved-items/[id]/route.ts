@@ -7,7 +7,7 @@ interface RouteContext {
 
 export async function DELETE(req: NextRequest, ctx: RouteContext) {
   const { id } = await ctx.params;
-  return proxyCartRequest(`/cart/saved-items/${id}`, req, {
+  return proxyCartRequest(`/saved-items/${id}`, req, {
     method: 'DELETE',
   });
 }

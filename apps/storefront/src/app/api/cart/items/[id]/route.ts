@@ -12,12 +12,12 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
   const parsed = updateCartItemQtySchema.safeParse(json);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: { code: 'VALIDATION_ERROR', details: parsed.error.issues } },
+      { error: { code: 'VALIDATION_ERROR', message: 'Invalid cart payload' } },
       { status: 422 },
     );
   }
 
-  return proxyCartRequest(`/cart/items/${id}`, req, {
+  return proxyCartRequest(`/items/${id}`, req, {
     method: 'PATCH',
     body: parsed.data,
   });
@@ -25,7 +25,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 
 export async function DELETE(req: NextRequest, ctx: RouteContext) {
   const { id } = await ctx.params;
-  return proxyCartRequest(`/cart/items/${id}`, req, {
+  return proxyCartRequest(`/items/${id}`, req, {
     method: 'DELETE',
   });
 }

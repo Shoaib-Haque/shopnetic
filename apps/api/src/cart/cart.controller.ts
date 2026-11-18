@@ -6,6 +6,7 @@ import {
   Headers,
   HttpCode,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Req,
@@ -44,12 +45,12 @@ export class CartController {
 
     const authHeader = req.headers.authorization;
     if (authHeader?.startsWith('Bearer ')) {
-      const token = authHeader.slice(7);
+      const token = authHeader.slice(7).trim();
       try {
         const claims = await this.jwks.verifyAccessToken(token, STOREFRONT_AUDIENCE);
         accountId = claims.accountId;
       } catch {
-        // Bearer validation failure -> falls through to guest/anonymous
+        throw AppError.unauthenticated('UNAUTHENTICATED', 'Invalid or expired access token');
       }
     }
 
@@ -94,7 +95,7 @@ export class CartController {
   @RateLimit({ name: 'cart:mutate', limit: 60, windowSeconds: 60 })
   async updateItemQty(
     @Req() req: Request,
-    @Param('id') itemId: string,
+    @Param('id', ParseUUIDPipe) itemId: string,
     @Body() body: UpdateCartItemQtyDto,
   ): Promise<CartEnvelope> {
     const owner = await this.resolveOwner(req);
@@ -107,7 +108,7 @@ export class CartController {
   @HttpCode(204)
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'cart:mutate', limit: 60, windowSeconds: 60 })
-  async removeItem(@Req() req: Request, @Param('id') itemId: string): Promise<void> {
+  async removeItem(@Req() req: Request, @Param('id', ParseUUIDPipe) itemId: string): Promise<void> {
     const owner = await this.resolveOwner(req);
     await this.cartService.removeItem(owner, itemId);
   }
@@ -115,7 +116,7 @@ export class CartController {
   @Post('items/:id/save-for-later')
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'cart:mutate', limit: 60, windowSeconds: 60 })
-  async saveForLater(@Req() req: Request, @Param('id') itemId: string) {
+  async saveForLater(@Req() req: Request, @Param('id', ParseUUIDPipe) itemId: string) {
     const owner = await this.resolveOwner(req);
     const data = await this.cartService.saveForLater(owner, itemId);
     return { data };
@@ -133,7 +134,7 @@ export class CartController {
   @RateLimit({ name: 'cart:mutate', limit: 60, windowSeconds: 60 })
   async moveSavedToCart(
     @Req() req: Request,
-    @Param('id') savedItemId: string,
+    @Param('id', ParseUUIDPipe) savedItemId: string,
   ): Promise<CartEnvelope> {
     const owner = await this.resolveOwner(req);
     const data = await this.cartService.moveSavedToCart(owner, savedItemId);
@@ -144,13 +145,19 @@ export class CartController {
   @HttpCode(204)
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'cart:mutate', limit: 60, windowSeconds: 60 })
-  async removeSavedItem(@Req() req: Request, @Param('id') savedItemId: string): Promise<void> {
+  async removeSavedItem(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) savedItemId: string,
+  ): Promise<void> {
     const owner = await this.resolveOwner(req);
     await this.cartService.removeSavedItem(owner, savedItemId);
   }
 
   @Post('alerts/:id/acknowledge')
-  async acknowledgeAlert(@Req() req: Request, @Param('id') alertId: string): Promise<CartEnvelope> {
+  async acknowledgeAlert(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) alertId: string,
+  ): Promise<CartEnvelope> {
     const owner = await this.resolveOwner(req);
     const data = await this.cartService.acknowledgeAlert(owner, alertId);
     return { data };

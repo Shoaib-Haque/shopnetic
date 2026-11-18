@@ -1,5 +1,5 @@
 import 'server-only';
-import { randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import type { CartEnvelope, CartSummaryEnvelope, SavedItemsEnvelope } from '@shopnetic/contracts';
@@ -9,6 +9,7 @@ import {
   ACCESS_COOKIE,
   ANON_COOKIE,
   SESSION_COOKIE,
+  appendLegacySessionExpiry,
   clearAllAuthCookies,
   setAccessCookie,
   setAnonCookie,
@@ -60,22 +61,29 @@ export async function proxyCartRequest(
   const refresh = jar.get(SESSION_COOKIE)?.value;
   let anon = jar.get(ANON_COOKIE)?.value;
 
+  // Normalize subpath so callers passing '/items' or legacy '/cart/items' both resolve relative to /cart/v1
+  const normalizedSubpath = subpath.startsWith('/cart/')
+    ? subpath.slice(5)
+    : subpath === '/cart'
+      ? ''
+      : subpath;
+
   // Rule 6: If no auth cookies and no anon cookie, GET endpoints return empty state
   // without creating a cart, database row, or cookie.
   const hasUserSession = Boolean(access || refresh);
   if (!hasUserSession && !anon) {
-    if (subpath === '/cart') {
+    if (normalizedSubpath === '' || normalizedSubpath === '/') {
       return NextResponse.json(EMPTY_CART_ENVELOPE, { status: 200 });
     }
-    if (subpath === '/cart/summary') {
+    if (normalizedSubpath === '/summary') {
       return NextResponse.json(EMPTY_SUMMARY_ENVELOPE, { status: 200 });
     }
-    if (subpath === '/cart/saved-items') {
+    if (normalizedSubpath === '/saved-items') {
       return NextResponse.json(EMPTY_SAVED_ENVELOPE, { status: 200 });
     }
-    // If this is an add mutation and anon token is missing, generate one now
+    // If this is an add mutation and anon token is missing, generate 32 random bytes
     if (opts.createAnonIfMissing) {
-      anon = randomUUID();
+      anon = randomBytes(32).toString('hex');
     }
   }
 
@@ -124,7 +132,7 @@ export async function proxyCartRequest(
     }
 
     try {
-      const res = await fetch(`${BASE}${subpath}`, init);
+      const res = await fetch(`${BASE}${normalizedSubpath}`, init);
       const text = await res.text();
       let body: unknown = null;
       if (text) {
@@ -177,8 +185,10 @@ export async function proxyCartRequest(
   }
   if (rotatedRefresh) {
     setSessionCookie(res, rotatedRefresh);
+    appendLegacySessionExpiry(res);
   }
-  if (newlyCreatedAnon) {
+  // M1: Only persist sn_anon cookie if the add mutation succeeded (2xx)
+  if (newlyCreatedAnon && result.status >= 200 && result.status < 300) {
     setAnonCookie(res, newlyCreatedAnon);
   }
   if (result.status === 401 && hasUserSession && !rotatedRefresh) {

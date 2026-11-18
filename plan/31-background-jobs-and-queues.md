@@ -146,6 +146,7 @@ loop inside a cron job's own code — that's reinventing the queue, worse.
 - **`purge-abandoned-guest-carts` (Phase 12a, `plan/12`)**: runs daily at 03:00 UTC.
   Purges inactive guest carts (`account_id IS NULL AND anon_token_hash IS NOT NULL AND status = 'active' AND updated_at < NOW() - INTERVAL '30 days'`)
   and orphan guest saved items (`account_id IS NULL AND anon_token_hash IS NOT NULL AND updated_at < NOW() - INTERVAL '30 days'`). Cascades to alerts.
+  *(Worker sweep implemented in `apps/workers/src/cart/cart-purge-sweeper.ts` via `sweepAbandonedGuestCarts()`; production BullMQ repeatable cron scheduler registration is deferred until Phase 15 background jobs bootstrap).*
 - **`sale-window-sweeper` (Phase 9, `plan/11`)**: periodic sweep detecting expired and active sale windows, triggering buy-box recalculation and search index updates.
 
 ## 7. When to reach for this — checklist

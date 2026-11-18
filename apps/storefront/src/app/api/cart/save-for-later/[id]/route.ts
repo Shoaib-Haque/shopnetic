@@ -7,7 +7,7 @@ interface RouteContext {
 
 export async function POST(req: NextRequest, ctx: RouteContext) {
   const { id } = await ctx.params;
-  return proxyCartRequest(`/cart/save-for-later/${id}`, req, {
+  return proxyCartRequest(`/items/${id}/save-for-later`, req, {
     method: 'POST',
   });
 }

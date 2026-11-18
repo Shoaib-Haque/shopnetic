@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { Cart, CartItem, CartItemAlert, Prisma } from '@shopnetic/db';
+import type { Cart, CartItem, CartItemAlert, CartItemAlertChangeType, Prisma } from '@shopnetic/db';
 import {
   cartItemSnapshotSchema,
   type CartLineItem,
@@ -9,6 +9,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OfferService } from '../inventory/offer.service.js';
 import { SellerService } from '../seller/seller.service.js';
+import { AppError } from '../common/app-error.js';
 
 interface CartWithItemsAndAlerts extends Cart {
   items: CartItem[];
@@ -63,8 +64,17 @@ export class CartRevalidationService {
           isAvailable = false;
           await this.ensureAlert(cart.id, item.id, 'out_of_stock', 'blocking', {}, {});
         } else {
+          // Conditions cleared: resolve any stale blocking alerts
+          await this.resolveAlerts(item.id, [
+            'listing_removed',
+            'seller_suspended',
+            'listing_paused',
+            'out_of_stock',
+          ]);
+
           // Check stock clamping
           if (availableStock < item.qty) {
+            const previousQty = item.qty;
             const clampedQty = availableStock;
             await this.prisma.cartItem.update({
               where: { id: item.id },
@@ -76,7 +86,7 @@ export class CartRevalidationService {
               item.id,
               'qty_reduced',
               'action_required',
-              { previousQty: item.qty },
+              { previousQty },
               { availableStock: clampedQty },
             );
           }
@@ -85,6 +95,7 @@ export class CartRevalidationService {
           livePriceMinor = BigInt(offer.salePriceMinor ?? offer.priceMinor);
           if (livePriceMinor < item.addedPriceMinor) {
             // Price drop -> update baseline automatically + info alert
+            await this.resolveAlerts(item.id, ['price_increased']);
             await this.prisma.cartItem.update({
               where: { id: item.id },
               data: { addedPriceMinor: livePriceMinor },
@@ -100,6 +111,7 @@ export class CartRevalidationService {
             item.addedPriceMinor = livePriceMinor;
           } else if (livePriceMinor > item.addedPriceMinor) {
             // Price rise -> keep baseline until acknowledged + action_required alert
+            await this.resolveAlerts(item.id, ['price_decreased']);
             await this.ensureAlert(
               cart.id,
               item.id,
@@ -108,17 +120,26 @@ export class CartRevalidationService {
               { oldPriceMinor: Number(item.addedPriceMinor) },
               { newPriceMinor: Number(livePriceMinor) },
             );
+          } else {
+            // Prices are equal -> resolve price alerts if any exist
+            await this.resolveAlerts(item.id, ['price_increased', 'price_decreased']);
           }
         }
       } catch (err) {
         this.logger.debug(`Offer ${item.offerId} not accessible during revalidation: ${err}`);
         isAvailable = false;
-        await this.ensureAlert(cart.id, item.id, 'listing_removed', 'blocking', {}, {});
+        const isNotFound =
+          (err instanceof AppError &&
+            (err.code === 'NOT_FOUND' || err.code === 'OFFER_NOT_FOUND')) ||
+          (err as { status?: number }).status === 404;
+        if (isNotFound) {
+          await this.ensureAlert(cart.id, item.id, 'listing_removed', 'blocking', {}, {});
+        }
       }
 
       // Load item alerts
       const itemAlerts = await this.prisma.cartItemAlert.findMany({
-        where: { cartItemId: item.id, acknowledgedAt: null },
+        where: { cartItemId: item.id, acknowledgedAt: null, resolvedAt: null },
       });
 
       const snapshot = cartItemSnapshotSchema.parse(item.snapshot);
@@ -163,9 +184,9 @@ export class CartRevalidationService {
       }
     }
 
-    // Refresh unacknowledged cart alerts
+    // Refresh unacknowledged and unresolved cart alerts
     const unacknowledgedAlerts = await this.prisma.cartItemAlert.findMany({
-      where: { cartId: cart.id, acknowledgedAt: null },
+      where: { cartId: cart.id, acknowledgedAt: null, resolvedAt: null },
     });
 
     // Group available lines by seller
@@ -226,6 +247,23 @@ export class CartRevalidationService {
     };
   }
 
+  private async resolveAlerts(
+    cartItemId: string,
+    changeTypes: CartItemAlertChangeType[],
+  ): Promise<void> {
+    await this.prisma.cartItemAlert.updateMany({
+      where: {
+        cartItemId,
+        changeType: { in: changeTypes },
+        resolvedAt: null,
+      },
+      data: {
+        resolvedAt: new Date(),
+        acknowledgedAt: new Date(),
+      },
+    });
+  }
+
   private async ensureAlert(
     cartId: string,
     cartItemId: string,
@@ -235,7 +273,7 @@ export class CartRevalidationService {
     newValue: Record<string, unknown>,
   ): Promise<void> {
     const existing = await this.prisma.cartItemAlert.findFirst({
-      where: { cartItemId, changeType, acknowledgedAt: null },
+      where: { cartItemId, changeType, acknowledgedAt: null, resolvedAt: null },
     });
     if (!existing) {
       await this.prisma.cartItemAlert.create({

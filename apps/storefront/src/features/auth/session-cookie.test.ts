@@ -84,6 +84,10 @@ describe('Storefront session-cookie helpers', () => {
     expect(res.cookies.get(SESSION_COOKIE)?.value).toBe('rotated-refresh-token');
     expect(res.cookies.get(ACCESS_COOKIE)?.value).toBe('jwt-access');
     expect(res.cookies.get(ACCESS_COOKIE)?.maxAge).toBe(900);
+    const setCookies = res.headers.getSetCookie();
+    expect(setCookies.some((c) => c.includes('Path=/api/auth') && c.includes('Max-Age=0'))).toBe(
+      true,
+    );
   });
 
   it('clearAllAuthCookies clears both refresh and access cookies', () => {
@@ -92,5 +96,9 @@ describe('Storefront session-cookie helpers', () => {
 
     expect(res.cookies.get(SESSION_COOKIE)?.maxAge).toBe(0);
     expect(res.cookies.get(ACCESS_COOKIE)?.maxAge).toBe(0);
+    const setCookies = res.headers.getSetCookie();
+    expect(setCookies.some((c) => c.includes('Path=/api/auth') && c.includes('Max-Age=0'))).toBe(
+      true,
+    );
   });
 });

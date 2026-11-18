@@ -7,12 +7,12 @@ export async function POST(req: NextRequest) {
   const parsed = addToCartSchema.safeParse(json);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: { code: 'VALIDATION_ERROR', details: parsed.error.issues } },
+      { error: { code: 'VALIDATION_ERROR', message: 'Invalid cart payload' } },
       { status: 422 },
     );
   }
 
-  return proxyCartRequest('/cart/items', req, {
+  return proxyCartRequest('/items', req, {
     method: 'POST',
     body: parsed.data,
     createAnonIfMissing: true,

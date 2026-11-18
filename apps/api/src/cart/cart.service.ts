@@ -2,9 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@shopnetic/db';
 import {
   cartItemSnapshotSchema,
-  MAX_CART_LINES,
-  MAX_SAVED_ITEMS,
-  PLATFORM_LINE_QTY_CAP,
   type AddToCartDto,
   type CartItemSnapshot,
   type CartResponse,
@@ -14,14 +11,18 @@ import {
   type UpdateCartItemQtyDto,
 } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { OfferService } from '../inventory/offer.service.js';
+import { VariantService } from '../catalog/variant.service.js';
+import { SellerService } from '../seller/seller.service.js';
 import { AppError } from '../common/app-error.js';
 import { IdempotencyService } from '../common/idempotency.service.js';
-import { OfferService } from '../inventory/offer.service.js';
-import { SellerService } from '../seller/seller.service.js';
-import { VariantService } from '../catalog/variant.service.js';
-import { CartRevalidationService } from './cart-revalidation.service.js';
 import { writeCartOutbox } from './cart-outbox.js';
+import { CartRevalidationService } from './cart-revalidation.service.js';
 import { getOwnerKey, type CartOwner } from './cart.types.js';
+
+export const PLATFORM_LINE_QTY_CAP = 10;
+export const MAX_CART_LINES = 50;
+export const MAX_SAVED_ITEMS = 100;
 
 @Injectable()
 export class CartService {
@@ -62,7 +63,7 @@ export class CartService {
         : { anonTokenHash: owner.anonTokenHash!, status: 'active' },
       include: {
         items: true,
-        alerts: { where: { acknowledgedAt: null } },
+        alerts: { where: { acknowledgedAt: null, resolvedAt: null } },
       },
     });
 
@@ -78,27 +79,15 @@ export class CartService {
       return { itemCount: 0 };
     }
 
-    const cart = await this.prisma.cart.findFirst({
-      where: owner.accountId
-        ? { accountId: owner.accountId, status: 'active' }
-        : { anonTokenHash: owner.anonTokenHash!, status: 'active' },
-      select: {
-        items: { select: { qty: true } },
-      },
-    });
-
-    if (!cart) {
-      return { itemCount: 0 };
-    }
-
-    const itemCount = cart.items.reduce((sum, i) => sum + i.qty, 0);
-    return { itemCount };
+    const cart = await this.getCart(owner);
+    return { itemCount: cart.itemCount };
   }
 
   async addItem(
     owner: CartOwner,
     dto: AddToCartDto,
     idempotencyKey?: string,
+    options?: { deleteSavedItemId?: string },
   ): Promise<CartResponse> {
     if (!owner.accountId && !owner.anonTokenHash) {
       throw AppError.unauthenticated('UNAUTHENTICATED', 'missing cart owner credentials');
@@ -112,14 +101,18 @@ export class CartService {
       ownerKey,
       dto,
       async () => {
-        return this.executeAddItem(owner, dto);
+        return this.executeAddItem(owner, dto, options);
       },
     );
 
     return result;
   }
 
-  private async executeAddItem(owner: CartOwner, dto: AddToCartDto): Promise<CartResponse> {
+  private async executeAddItem(
+    owner: CartOwner,
+    dto: AddToCartDto,
+    options?: { deleteSavedItemId?: string },
+  ): Promise<CartResponse> {
     const offer = await this.offerService.get(dto.offerId);
 
     if (offer.currency !== 'USD') {
@@ -272,6 +265,16 @@ export class CartService {
         }
       }
 
+      if (options?.deleteSavedItemId) {
+        await tx.savedItem.delete({ where: { id: options.deleteSavedItemId } });
+      }
+
+      // Bump cart updatedAt in same transaction (M4)
+      await tx.cart.update({
+        where: { id: cart.id },
+        data: { updatedAt: new Date() },
+      });
+
       await writeCartOutbox(tx, 'cart', 'cart.item_added', cart.id, {
         cartId: cart.id,
         offerId: offer.id,
@@ -307,12 +310,6 @@ export class CartService {
       throw new AppError('CART_ITEM_NOT_FOUND', 404, { detail: 'Cart item not found' });
     }
 
-    if (item.updatedAt.toISOString() !== dto.expectedUpdatedAt) {
-      throw new AppError('CONFLICT', 409, {
-        detail: 'Cart item was modified concurrently; please refresh your cart',
-      });
-    }
-
     const offer = await this.offerService.get(item.offerId);
     const availableStock = Math.max(0, offer.totalAvailable);
     const minQty = offer.minQty ?? 1;
@@ -330,9 +327,25 @@ export class CartService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.cartItem.update({
-        where: { id: item.id },
+      // Atomic optimistic concurrency guard (M6)
+      const updateRes = await tx.cartItem.updateMany({
+        where: {
+          id: item.id,
+          updatedAt: new Date(dto.expectedUpdatedAt),
+        },
         data: { qty: finalQty, updatedAt: new Date() },
+      });
+
+      if (updateRes.count === 0) {
+        throw new AppError('CONFLICT', 409, {
+          detail: 'Cart item was modified concurrently; please refresh your cart',
+        });
+      }
+
+      // Bump cart updatedAt in same transaction (M4)
+      await tx.cart.update({
+        where: { id: item.cartId },
+        data: { updatedAt: new Date() },
       });
 
       if (wasClamped) {
@@ -368,8 +381,13 @@ export class CartService {
 
     if (!item) return;
 
-    await this.prisma.cartItem.delete({
-      where: { id: item.id },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.cartItem.delete({ where: { id: item.id } });
+      // Bump cart updatedAt in same transaction (M4)
+      await tx.cart.update({
+        where: { id: item.cartId },
+        data: { updatedAt: new Date() },
+      });
     });
   }
 
@@ -385,7 +403,7 @@ export class CartService {
           ? { accountId: owner.accountId, status: 'active' }
           : { anonTokenHash: owner.anonTokenHash!, status: 'active' },
       },
-      include: { alerts: { where: { acknowledgedAt: null } } },
+      include: { alerts: { where: { acknowledgedAt: null, resolvedAt: null } } },
     });
 
     if (!item) {
@@ -450,6 +468,12 @@ export class CartService {
 
       await tx.cartItem.delete({ where: { id: item.id } });
 
+      // Bump cart updatedAt in same transaction (M4)
+      await tx.cart.update({
+        where: { id: item.cartId },
+        data: { updatedAt: new Date() },
+      });
+
       return {
         id: saved.id,
         offerId: saved.offerId,
@@ -483,7 +507,7 @@ export class CartService {
       where: owner.accountId
         ? { accountId: owner.accountId }
         : { anonTokenHash: owner.anonTokenHash! },
-      include: { alerts: { where: { acknowledgedAt: null } } },
+      include: { alerts: { where: { acknowledgedAt: null, resolvedAt: null } } },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -528,10 +552,14 @@ export class CartService {
       throw new AppError('SAVED_ITEM_NOT_FOUND', 404, { detail: 'Saved item not found' });
     }
 
-    await this.addItem(owner, { offerId: saved.offerId, qty: 1 });
-    await this.prisma.savedItem.delete({ where: { id: saved.id } });
-
-    return this.getCart(owner);
+    // Atomic addItem + savedItem delete in a single transaction (M13)
+    return this.executeAddItem(
+      owner,
+      { offerId: saved.offerId, qty: 1 },
+      {
+        deleteSavedItemId: saved.id,
+      },
+    );
   }
 
   async removeSavedItem(owner: CartOwner, savedItemId: string): Promise<void> {
@@ -557,12 +585,22 @@ export class CartService {
       throw AppError.unauthenticated('UNAUTHENTICATED', 'missing cart owner credentials');
     }
 
+    // Alert can belong to an active cart OR a saved item of the owner (M9)
     const alert = await this.prisma.cartItemAlert.findFirst({
       where: {
         id: alertId,
-        cart: owner.accountId
-          ? { accountId: owner.accountId, status: 'active' }
-          : { anonTokenHash: owner.anonTokenHash!, status: 'active' },
+        OR: [
+          {
+            cart: owner.accountId
+              ? { accountId: owner.accountId, status: 'active' }
+              : { anonTokenHash: owner.anonTokenHash!, status: 'active' },
+          },
+          {
+            savedItem: owner.accountId
+              ? { accountId: owner.accountId }
+              : { anonTokenHash: owner.anonTokenHash! },
+          },
+        ],
       },
     });
 
@@ -574,14 +612,21 @@ export class CartService {
         data: { acknowledgedAt: new Date() },
       });
 
-      if (alert.changeType === 'price_increased' && alert.cartItemId) {
+      if (alert.changeType === 'price_increased') {
         const newValueObj = alert.newValue as Record<string, unknown> | null;
         const newPrice = newValueObj?.['newPriceMinor'];
         if (typeof newPrice === 'number') {
-          await tx.cartItem.update({
-            where: { id: alert.cartItemId },
-            data: { addedPriceMinor: BigInt(newPrice) },
-          });
+          if (alert.cartItemId) {
+            await tx.cartItem.update({
+              where: { id: alert.cartItemId },
+              data: { addedPriceMinor: BigInt(newPrice) },
+            });
+          } else if (alert.savedItemId) {
+            await tx.savedItem.update({
+              where: { id: alert.savedItemId },
+              data: { savedPriceMinor: BigInt(newPrice) },
+            });
+          }
         }
       }
     });
@@ -598,7 +643,7 @@ export class CartService {
       where: owner.accountId
         ? { accountId: owner.accountId, status: 'active' }
         : { anonTokenHash: owner.anonTokenHash!, status: 'active' },
-      include: { alerts: { where: { acknowledgedAt: null } } },
+      include: { alerts: { where: { acknowledgedAt: null, resolvedAt: null } } },
     });
 
     if (!cart) return this.emptyCartResponse();
@@ -631,7 +676,7 @@ export class CartService {
       where: { anonTokenHash, status: 'active' },
       include: {
         items: true,
-        alerts: { where: { acknowledgedAt: null } },
+        alerts: { where: { acknowledgedAt: null, resolvedAt: null } },
       },
     });
 
@@ -661,6 +706,12 @@ export class CartService {
           include: { items: true },
         });
       }
+
+      // Bump buyer cart updatedAt (M4)
+      await tx.cart.update({
+        where: { id: buyerCart.id },
+        data: { updatedAt: new Date() },
+      });
 
       for (const guestItem of guestCart.items) {
         let availableStock = 10;
@@ -698,35 +749,73 @@ export class CartService {
             });
           }
         } else {
-          const clampedQty = Math.min(guestItem.qty, cap);
-          await tx.cartItem.create({
-            data: {
-              cartId: buyerCart.id,
-              offerId: guestItem.offerId,
-              variantId: guestItem.variantId,
-              sellerId: guestItem.sellerId,
-              qty: clampedQty,
-              addedPriceMinor: guestItem.addedPriceMinor,
-              currency: 'USD',
-              snapshot: guestItem.snapshot as Prisma.InputJsonValue,
-            },
-          });
+          // M13: Only create new line if stock is available and cart lines < 50
+          if (cap > 0 && buyerCart.items.length < MAX_CART_LINES) {
+            const clampedQty = Math.min(guestItem.qty, cap);
+            const newLine = await tx.cartItem.create({
+              data: {
+                cartId: buyerCart.id,
+                offerId: guestItem.offerId,
+                variantId: guestItem.variantId,
+                sellerId: guestItem.sellerId,
+                qty: clampedQty,
+                addedPriceMinor: guestItem.addedPriceMinor,
+                currency: 'USD',
+                snapshot: guestItem.snapshot as Prisma.InputJsonValue,
+              },
+            });
+
+            if (clampedQty < guestItem.qty) {
+              await tx.cartItemAlert.create({
+                data: {
+                  cartId: buyerCart.id,
+                  cartItemId: newLine.id,
+                  changeType: 'qty_reduced',
+                  severity: 'info',
+                  oldValue: { guestQty: guestItem.qty },
+                  newValue: { clampedQty },
+                },
+              });
+            }
+
+            buyerCart.items.push(newLine);
+          }
         }
       }
 
-      // Re-parent unacknowledged alerts from guest to buyer cart
-      for (const alert of guestCart.alerts) {
-        await tx.cartItemAlert.update({
-          where: { id: alert.id },
-          data: { cartId: buyerCart.id },
-        });
-      }
-
-      // Re-parent guest saved items to the buyer account
-      await tx.savedItem.updateMany({
-        where: { anonTokenHash },
-        data: { accountId, anonTokenHash: null },
+      // Drop guest alerts to prevent orphan references to inactive guest cart items (M3)
+      await tx.cartItemAlert.deleteMany({
+        where: { cartId: guestCart.id },
       });
+
+      // M2: Re-parent guest saved items safely without unique constraint collision (saved_item_account_offer_uq)
+      const guestSavedItems = await tx.savedItem.findMany({
+        where: { anonTokenHash },
+      });
+      const buyerSavedItems = await tx.savedItem.findMany({
+        where: { accountId },
+        select: { id: true, offerId: true },
+      });
+      const buyerOfferIds = new Set(buyerSavedItems.map((s) => s.offerId));
+      let buyerSavedCount = buyerSavedItems.length;
+
+      for (const guestSaved of guestSavedItems) {
+        if (buyerOfferIds.has(guestSaved.offerId)) {
+          // Buyer already saved this offer -> delete duplicate guest saved item
+          await tx.savedItem.delete({ where: { id: guestSaved.id } });
+        } else if (buyerSavedCount < MAX_SAVED_ITEMS) {
+          // Re-parent to buyer account
+          await tx.savedItem.update({
+            where: { id: guestSaved.id },
+            data: { accountId, anonTokenHash: null },
+          });
+          buyerOfferIds.add(guestSaved.offerId);
+          buyerSavedCount++;
+        } else {
+          // Exceeds 100 limit -> delete excess guest saved item
+          await tx.savedItem.delete({ where: { id: guestSaved.id } });
+        }
+      }
 
       // Mark guest cart as merged
       await tx.cart.update({

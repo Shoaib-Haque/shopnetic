@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
 import { RedisService } from '../redis/redis.service.js';
 import { AppError } from './app-error.js';
 
@@ -7,6 +8,18 @@ export interface IdempotencyResult<T> {
   result: T;
   isReplay: boolean;
 }
+
+const idempotencyEntrySchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('pending'),
+    requestHash: z.string(),
+  }),
+  z.object({
+    status: z.literal('completed'),
+    requestHash: z.string(),
+    result: z.unknown(),
+  }),
+]);
 
 @Injectable()
 export class IdempotencyService {
@@ -30,35 +43,76 @@ export class IdempotencyService {
       .digest('hex');
     const redisKey = `idempotency:${scope}:${ownerKey}:${key}`;
 
-    const existing = await this.redis.client.get(redisKey);
-    if (existing) {
+    // Atomically attempt to set a pending marker with a 30s timeout
+    const acquired = await this.redis.client.set(
+      redisKey,
+      JSON.stringify({ status: 'pending', requestHash: bodyHash }),
+      'EX',
+      30,
+      'NX',
+    );
+
+    if (acquired === 'OK') {
       try {
-        const parsed = JSON.parse(existing) as { requestHash: string; result: T };
-        if (parsed.requestHash !== bodyHash) {
-          throw new AppError('IDEMPOTENCY_CONFLICT', 422, {
-            detail: 'Idempotency-Key reuse with different request payload',
-          });
+        const result = await execute();
+        try {
+          await this.redis.client.set(
+            redisKey,
+            JSON.stringify({ status: 'completed', requestHash: bodyHash, result }),
+            'EX',
+            ttlSeconds,
+          );
+        } catch {
+          // Redis write failure should not fail the main request
         }
-        return { result: parsed.result, isReplay: true };
+        return { result, isReplay: false };
       } catch (err) {
-        if (err instanceof AppError) throw err;
-        // transient parse error -> proceed to execute
+        // If execution failed, clear the pending key so caller can retry
+        try {
+          await this.redis.client.del(redisKey);
+        } catch {
+          // ignore cleanup failure
+        }
+        throw err;
       }
     }
 
-    const result = await execute();
-
-    try {
-      await this.redis.client.set(
-        redisKey,
-        JSON.stringify({ requestHash: bodyHash, result }),
-        'EX',
-        ttlSeconds,
-      );
-    } catch {
-      // Redis write failure should not fail the main request
+    // Key already existed -> fetch and inspect
+    const existing = await this.redis.client.get(redisKey);
+    if (!existing) {
+      // Race: pending key expired or was deleted right after NX check; re-execute
+      const result = await execute();
+      return { result, isReplay: false };
     }
 
-    return { result, isReplay: false };
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(existing);
+    } catch {
+      throw new AppError('IDEMPOTENCY_CONFLICT', 422, {
+        detail: 'Malformed idempotency cache entry',
+      });
+    }
+
+    const parsed = idempotencyEntrySchema.safeParse(rawJson);
+    if (!parsed.success) {
+      throw new AppError('IDEMPOTENCY_CONFLICT', 422, {
+        detail: 'Invalid idempotency cache structure',
+      });
+    }
+
+    if (parsed.data.requestHash !== bodyHash) {
+      throw new AppError('IDEMPOTENCY_CONFLICT', 422, {
+        detail: 'Idempotency-Key reuse with different request payload',
+      });
+    }
+
+    if (parsed.data.status === 'pending') {
+      throw new AppError('IDEMPOTENCY_IN_PROGRESS', 409, {
+        detail: 'A request with this Idempotency-Key is currently in progress',
+      });
+    }
+
+    return { result: parsed.data.result as T, isReplay: true };
   }
 }

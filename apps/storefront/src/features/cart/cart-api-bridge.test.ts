@@ -34,9 +34,9 @@ describe('Storefront proxyCartRequest', () => {
   });
 
   describe('Fast-path for guest with no cookies', () => {
-    it('returns empty cart envelope without calling upstream or setting cookies on GET /cart', async () => {
+    it('returns empty cart envelope without calling upstream or setting cookies on GET ""', async () => {
       const req = new NextRequest('http://localhost:3000/api/cart');
-      const res = await proxyCartRequest('/cart', req, { method: 'GET' });
+      const res = await proxyCartRequest('', req, { method: 'GET' });
 
       expect(res.status).toBe(200);
       const json = await res.json();
@@ -46,9 +46,9 @@ describe('Storefront proxyCartRequest', () => {
       expect(res.cookies.get(ANON_COOKIE)).toBeUndefined();
     });
 
-    it('returns empty summary envelope without calling upstream or setting cookies on GET /cart/summary', async () => {
+    it('returns empty summary envelope without calling upstream or setting cookies on GET /summary', async () => {
       const req = new NextRequest('http://localhost:3000/api/cart/summary');
-      const res = await proxyCartRequest('/cart/summary', req, { method: 'GET' });
+      const res = await proxyCartRequest('/summary', req, { method: 'GET' });
 
       expect(res.status).toBe(200);
       const json = await res.json();
@@ -57,9 +57,9 @@ describe('Storefront proxyCartRequest', () => {
       expect(res.cookies.get(ANON_COOKIE)).toBeUndefined();
     });
 
-    it('returns empty saved items envelope without calling upstream on GET /cart/saved-items', async () => {
+    it('returns empty saved items envelope without calling upstream on GET /saved-items', async () => {
       const req = new NextRequest('http://localhost:3000/api/cart/saved-items');
-      const res = await proxyCartRequest('/cart/saved-items', req, { method: 'GET' });
+      const res = await proxyCartRequest('/saved-items', req, { method: 'GET' });
 
       expect(res.status).toBe(200);
       const json = await res.json();
@@ -69,7 +69,7 @@ describe('Storefront proxyCartRequest', () => {
   });
 
   describe('First Add to Cart by Guest', () => {
-    it('generates sn_anon, passes x-anon-token, and sets sn_anon cookie on response', async () => {
+    it('generates 32-byte hex sn_anon, passes x-anon-token, and sets sn_anon cookie on 2xx', async () => {
       mockFetch.mockResolvedValueOnce({
         status: 201,
         text: async () => JSON.stringify({ data: { id: 'cart-1', itemCount: 1 } }),
@@ -81,7 +81,7 @@ describe('Storefront proxyCartRequest', () => {
         body: JSON.stringify({ offerId: '01a1ede8-be36-77d3-864f-750c13f4c432', qty: 1 }),
       });
 
-      const res = await proxyCartRequest('/cart/items', req, {
+      const res = await proxyCartRequest('/items', req, {
         method: 'POST',
         body: { offerId: '01a1ede8-be36-77d3-864f-750c13f4c432', qty: 1 },
         createAnonIfMissing: true,
@@ -96,10 +96,113 @@ describe('Storefront proxyCartRequest', () => {
         string
       >;
       expect(fetchHeaders?.['x-anon-token']).toBeDefined();
+      // 32 bytes hex = 64 characters
+      expect(fetchHeaders?.['x-anon-token']?.length).toBe(64);
 
       const anonCookie = res.cookies.get(ANON_COOKIE);
       expect(anonCookie).toBeDefined();
       expect(anonCookie?.value).toBe(fetchHeaders?.['x-anon-token']);
+    });
+
+    it('does NOT set sn_anon cookie if add to cart upstream returns 4xx error (M1)', async () => {
+      mockFetch.mockResolvedValueOnce({
+        status: 422,
+        text: async () => JSON.stringify({ error: { code: 'QTY_UNAVAILABLE' } }),
+      });
+
+      const req = new NextRequest('http://localhost:3000/api/cart/items', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ offerId: '01a1ede8-be36-77d3-864f-750c13f4c432', qty: 50 }),
+      });
+
+      const res = await proxyCartRequest('/items', req, {
+        method: 'POST',
+        body: { offerId: '01a1ede8-be36-77d3-864f-750c13f4c432', qty: 50 },
+        createAnonIfMissing: true,
+      });
+
+      expect(res.status).toBe(422);
+      expect(res.cookies.get(ANON_COOKIE)).toBeUndefined();
+    });
+  });
+
+  describe('Exact Upstream URL Mapping (M1)', () => {
+    it('calls exact upstream URL for every cart subpath', async () => {
+      mockCookiesStore.set(ANON_COOKIE, 'dummy-anon-token');
+
+      const testCases: Array<{
+        subpath: string;
+        method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+        expectedUrl: string;
+      }> = [
+        { subpath: '', method: 'GET', expectedUrl: 'http://localhost:4000/cart/v1' },
+        {
+          subpath: '/summary',
+          method: 'GET',
+          expectedUrl: 'http://localhost:4000/cart/v1/summary',
+        },
+        { subpath: '/items', method: 'POST', expectedUrl: 'http://localhost:4000/cart/v1/items' },
+        {
+          subpath: '/items/01a1ede8-be36-77d3-864f-750c13f4c432',
+          method: 'PATCH',
+          expectedUrl: 'http://localhost:4000/cart/v1/items/01a1ede8-be36-77d3-864f-750c13f4c432',
+        },
+        {
+          subpath: '/items/01a1ede8-be36-77d3-864f-750c13f4c432',
+          method: 'DELETE',
+          expectedUrl: 'http://localhost:4000/cart/v1/items/01a1ede8-be36-77d3-864f-750c13f4c432',
+        },
+        {
+          subpath: '/items/01a1ede8-be36-77d3-864f-750c13f4c432/save-for-later',
+          method: 'POST',
+          expectedUrl:
+            'http://localhost:4000/cart/v1/items/01a1ede8-be36-77d3-864f-750c13f4c432/save-for-later',
+        },
+        {
+          subpath: '/saved-items',
+          method: 'GET',
+          expectedUrl: 'http://localhost:4000/cart/v1/saved-items',
+        },
+        {
+          subpath: '/saved-items/01a1ede8-be36-77d3-864f-750c13f4c432',
+          method: 'DELETE',
+          expectedUrl:
+            'http://localhost:4000/cart/v1/saved-items/01a1ede8-be36-77d3-864f-750c13f4c432',
+        },
+        {
+          subpath: '/saved-items/01a1ede8-be36-77d3-864f-750c13f4c432/move-to-cart',
+          method: 'POST',
+          expectedUrl:
+            'http://localhost:4000/cart/v1/saved-items/01a1ede8-be36-77d3-864f-750c13f4c432/move-to-cart',
+        },
+        {
+          subpath: '/alerts/01a1ede8-be36-77d3-864f-750c13f4c432/acknowledge',
+          method: 'POST',
+          expectedUrl:
+            'http://localhost:4000/cart/v1/alerts/01a1ede8-be36-77d3-864f-750c13f4c432/acknowledge',
+        },
+        {
+          subpath: '/alerts/acknowledge-all',
+          method: 'POST',
+          expectedUrl: 'http://localhost:4000/cart/v1/alerts/acknowledge-all',
+        },
+      ];
+
+      for (const tc of testCases) {
+        mockFetch.mockResolvedValueOnce({
+          status: 200,
+          text: async () => JSON.stringify({ data: {} }),
+        });
+
+        const req = new NextRequest(`http://localhost:3000/api/cart${tc.subpath}`);
+        await proxyCartRequest(tc.subpath, req, { method: tc.method });
+
+        expect(mockFetch).toHaveBeenLastCalledWith(
+          tc.expectedUrl,
+          expect.objectContaining({ method: tc.method }),
+        );
+      }
     });
   });
 
@@ -113,7 +216,7 @@ describe('Storefront proxyCartRequest', () => {
       });
 
       const req = new NextRequest('http://localhost:3000/api/cart');
-      const res = await proxyCartRequest('/cart', req, { method: 'GET' });
+      const res = await proxyCartRequest('', req, { method: 'GET' });
 
       expect(res.status).toBe(200);
       expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -146,7 +249,7 @@ describe('Storefront proxyCartRequest', () => {
       });
 
       const req = new NextRequest('http://localhost:3000/api/cart');
-      const res = await proxyCartRequest('/cart', req, { method: 'GET' });
+      const res = await proxyCartRequest('', req, { method: 'GET' });
 
       expect(res.status).toBe(200);
       expect(mockRefreshBuyerTokens).toHaveBeenCalledWith('active-refresh-token');

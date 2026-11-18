@@ -40,6 +40,10 @@ function getLegacyExpiryHeader(): string {
   return `${SESSION_COOKIE}=; Path=${LEGACY_COOKIE_PATH}; Max-Age=0; HttpOnly; SameSite=Lax${secureFlag}`;
 }
 
+export function appendLegacySessionExpiry(res: NextResponse): void {
+  res.headers.append('set-cookie', getLegacyExpiryHeader());
+}
+
 export function setSessionCookie(res: NextResponse, value: string): void {
   // Set the modern /api scoped cookie
   res.cookies.set(SESSION_COOKIE, value, {
@@ -47,7 +51,7 @@ export function setSessionCookie(res: NextResponse, value: string): void {
     maxAge: MAX_AGE_SECONDS,
   });
   // Expire the legacy /api/auth scoped cookie via header so browsers drop the old path
-  res.headers.append('set-cookie', getLegacyExpiryHeader());
+  appendLegacySessionExpiry(res);
 }
 
 export function clearSessionCookie(res: NextResponse): void {
@@ -55,7 +59,7 @@ export function clearSessionCookie(res: NextResponse): void {
     ...base,
     maxAge: 0,
   });
-  res.headers.append('set-cookie', getLegacyExpiryHeader());
+  appendLegacySessionExpiry(res);
 }
 
 export function setAccessCookie(res: NextResponse, value: string, expiresInSeconds?: number): void {
@@ -91,14 +95,22 @@ export function clearAnonCookie(res: NextResponse): void {
 }
 
 export function applyAuthCookies(res: NextResponse, refreshToken: string, body: unknown): void {
-  setSessionCookie(res, refreshToken);
+  res.cookies.set(SESSION_COOKIE, refreshToken, {
+    ...base,
+    maxAge: MAX_AGE_SECONDS,
+  });
   const tokens = readTokens(body);
   if (tokens) {
     setAccessCookie(res, tokens.accessToken, tokens.expiresIn);
   }
+  appendLegacySessionExpiry(res);
 }
 
 export function clearAllAuthCookies(res: NextResponse): void {
-  clearSessionCookie(res);
+  res.cookies.set(SESSION_COOKIE, '', {
+    ...base,
+    maxAge: 0,
+  });
   clearAccessCookie(res);
+  appendLegacySessionExpiry(res);
 }

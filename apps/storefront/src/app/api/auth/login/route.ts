@@ -31,7 +31,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     const tokens = readTokens(result.body);
     if (anonToken && tokens?.accessToken) {
       try {
-        const mergeRes = await fetch(`${serverEnv.API_BASE_URL}/cart/v1/cart/merge`, {
+        const mergeRes = await fetch(`${serverEnv.API_BASE_URL}/cart/v1/merge`, {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
