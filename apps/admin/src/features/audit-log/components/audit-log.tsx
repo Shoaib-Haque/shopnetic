@@ -5,7 +5,11 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
-import type { AuditEvent } from '@shopnetic/contracts';
+import {
+  RESOLVABLE_AUDIT_TARGET_TYPES_SET,
+  RESOLVED_AUDIT_ENTITY_ID_KEYS_SET,
+  type AuditEvent,
+} from '@shopnetic/contracts';
 import {
   Button,
   Input,
@@ -136,32 +140,8 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   return null;
 }
 
-export const RESOLVED_ENTITY_ID_KEYS = new Set([
-  'targetId',
-  'target_id',
-  'accountId',
-  'actorId',
-  'brandId',
-  'categoryId',
-  'productId',
-  'sellerId',
-  'optionTypeId',
-  'optionValueId',
-  'requiredValueId',
-  'valueId',
-  'valueSetId',
-  'variantId',
-  'mediaAssetId',
-  'imageId',
-  'videoId',
-  'warehouseId',
-  'offerId',
-  'stockId',
-  'kycDocumentId',
-  'importJobId',
-  'draftId',
-  'shadowDraftId',
-]);
+export const RESOLVED_ENTITY_ID_KEYS = RESOLVED_AUDIT_ENTITY_ID_KEYS_SET;
+export const RESOLVABLE_TARGET_TYPES = RESOLVABLE_AUDIT_TARGET_TYPES_SET;
 
 function TargetCell({
   event,
@@ -179,11 +159,14 @@ function TargetCell({
   const t = useTranslations('auditLog');
   if (!event.targetType) return <span className={className}>—</span>;
   const resolvedName = event.targetId ? names[event.targetId] : undefined;
-  const unresolvedSuffix = t('unresolvedIdSuffix');
+  const isResolvable = event.targetType
+    ? RESOLVABLE_AUDIT_TARGET_TYPES_SET.has(event.targetType)
+    : false;
+  const unresolvedSuffix = isResolvable ? ` ${t('unresolvedIdSuffix')}` : '';
   const label = resolvedName
     ? `${event.targetType}: ${resolvedName}`
     : event.targetId
-      ? `${event.targetType}: ${event.targetId} ${unresolvedSuffix}`
+      ? `${event.targetType}: ${event.targetId}${unresolvedSuffix}`
       : event.targetType;
   const href = targetHref(event, locale, basePath);
   const content = href ? (
@@ -572,29 +555,15 @@ function formatPrice(minor: number): string {
 
 export type AuditLogTranslator = {
   (key: string): string;
-  has?(key: string): boolean;
+  has(key: string): boolean;
 };
 
 export function humanizeField(field: string, t?: AuditLogTranslator): string {
   const baseKey = field.split('.')[0] ?? field;
-  if (t) {
-    const key = `fields.${baseKey}`;
-    try {
-      const hasKey = typeof t.has === 'function' ? t.has(key) : true;
-      if (hasKey) {
-        const translated = t(key);
-        if (
-          translated &&
-          !translated.startsWith('fields.') &&
-          !translated.startsWith('auditLog.fields.')
-        ) {
-          const rest = field.slice(baseKey.length);
-          return `${translated}${rest}`;
-        }
-      }
-    } catch {
-      // Ignored: fallback to returning raw field
-    }
+  if (t && t.has(`fields.${baseKey}`)) {
+    const translated = t(`fields.${baseKey}`);
+    const rest = field.slice(baseKey.length);
+    return `${translated}${rest}`;
   }
   return field;
 }
@@ -606,13 +575,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function isIdKey(path?: string): boolean {
   if (!path) return false;
   const leaf = path.split('.').pop() ?? path;
-  return RESOLVED_ENTITY_ID_KEYS.has(leaf);
+  return RESOLVED_AUDIT_ENTITY_ID_KEYS_SET.has(leaf);
 }
 
 function resolveAuditPayload(
   payload: unknown,
   names?: Record<string, string>,
-  t?: (key: string) => string,
+  t?: AuditLogTranslator,
   unresolvedSuffix?: string,
 ): unknown {
   if (!payload || typeof payload !== 'object') {
@@ -652,7 +621,7 @@ function renderDiffValue(
   v: unknown,
   path?: string,
   names?: Record<string, string>,
-  t?: (key: string) => string,
+  t?: AuditLogTranslator,
   unresolvedSuffix?: string,
 ): ReactNode {
   if (v === undefined) return '—';

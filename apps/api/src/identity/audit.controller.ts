@@ -334,40 +334,33 @@ export class AuditController {
       names[b.id] = b.mergedInto ? `${b.name} (merged into ${b.mergedInto.name})` : b.name;
     }
     for (const c of categories) {
-      const i18n = c.nameI18n as Record<string, string> | null;
-      names[c.id] = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? c.id;
+      names[c.id] = resolveI18nString(c.nameI18n, c.id) ?? c.id;
     }
     for (const p of products) {
-      const i18n = p.titleI18n as Record<string, string> | null;
-      names[p.id] = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? p.slug;
+      names[p.id] = resolveI18nString(p.titleI18n, p.slug) ?? p.slug;
     }
     for (const s of sellers) {
       names[s.id] = s.shop?.displayName ?? s.legalName;
     }
     for (const ot of optionTypes) {
-      const i18n = ot.nameI18n as Record<string, string> | null;
-      names[ot.id] = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? ot.id;
+      names[ot.id] = resolveI18nString(ot.nameI18n, ot.id) ?? ot.id;
     }
     for (const ov of optionValues) {
-      const i18n = ov.labelI18n as Record<string, string> | null;
-      names[ov.id] = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? ov.code;
+      names[ov.id] = resolveI18nString(ov.labelI18n, ov.code) ?? ov.code;
     }
     for (const vs of valueSets) {
       names[vs.id] = vs.name;
     }
     for (const d of drafts) {
-      const i18n = d.product?.titleI18n as Record<string, string> | null;
-      const title = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? d.product?.slug;
+      const title = resolveI18nString(d.product?.titleI18n, d.product?.slug);
       names[d.id] = title ? `Draft: ${title}` : d.id;
     }
     for (const v of variants) {
-      const i18n = v.product?.titleI18n as Record<string, string> | null;
-      const title = i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? v.product?.slug;
+      const title = resolveI18nString(v.product?.titleI18n, v.product?.slug);
       names[v.id] = title ? (v.skuCode ? `${title} (${v.skuCode})` : title) : (v.skuCode ?? v.id);
     }
     for (const m of mediaAssets) {
-      const alt = m.altI18n as Record<string, string> | null;
-      const altText = alt?.['en'] ?? (alt ? Object.values(alt)[0] : undefined);
+      const altText = resolveI18nString(m.altI18n);
       names[m.id] = altText
         ? `Media: ${altText}`
         : `Media: ${m.fileKey.split('/').pop() ?? m.fileKey} (${m.kind})`;
@@ -414,9 +407,7 @@ export class AuditController {
         },
       });
       for (const v of extraVariants) {
-        const i18n = v.product?.titleI18n as Record<string, string> | null;
-        const title =
-          i18n?.['en'] ?? (i18n ? Object.values(i18n)[0] : undefined) ?? v.product?.slug;
+        const title = resolveI18nString(v.product?.titleI18n, v.product?.slug);
         names[v.id] = title ? (v.skuCode ? `${title} (${v.skuCode})` : title) : (v.skuCode ?? v.id);
       }
     }
@@ -470,6 +461,20 @@ export class AuditController {
     }
     return names;
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function resolveI18nString(value: unknown, fallback?: string): string | undefined {
+  if (!isRecord(value)) return fallback;
+  const en = value['en'];
+  if (typeof en === 'string' && en.length > 0) return en;
+  for (const v of Object.values(value)) {
+    if (typeof v === 'string' && v.length > 0) return v;
+  }
+  return fallback;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -44,3 +44,73 @@ export const auditEventsMetaSchema = z.object({
   names: z.record(z.string(), z.string()).optional(),
 });
 export type AuditEventsMeta = z.infer<typeof auditEventsMetaSchema>;
+
+/**
+ * Target types whose entities the audit log resolver actively covers and resolves in `meta.names`.
+ * When an event's `targetType` is in this list but its `targetId` is absent from `meta.names`,
+ * it indicates the entity was deleted or not found, warranting the "(deleted / not found)" suffix.
+ * Target types not in this list (e.g. `session`, `session_family`, `email`) cannot be resolved from
+ * catalog/identity tables and must render their targetId plain.
+ */
+export const RESOLVABLE_AUDIT_TARGET_TYPES = [
+  'account',
+  'brand',
+  'category',
+  'category_option',
+  'import_job',
+  'kyc_document',
+  'media_asset',
+  'offer',
+  'option_type',
+  'option_value',
+  'product',
+  'product_option',
+  'product_shadow_draft',
+  'seller',
+  'stock',
+  'value_set',
+  'variant',
+  'warehouse',
+] as const;
+
+export type ResolvableAuditTargetType = (typeof RESOLVABLE_AUDIT_TARGET_TYPES)[number];
+
+export const RESOLVABLE_AUDIT_TARGET_TYPES_SET = new Set<string>(RESOLVABLE_AUDIT_TARGET_TYPES);
+
+/**
+ * Entity ID keys in audit payloads and diffs that the audit log resolver actively covers and attempts
+ * to resolve in `meta.names`. Only these keys receive the "(deleted / not found)" suffix when absent.
+ * Non-entity or un-resolved ID types (e.g. requestId, sessionId, familyId) render plain.
+ */
+export const RESOLVED_AUDIT_ENTITY_ID_KEYS = [
+  'targetId',
+  'target_id',
+  'accountId',
+  'actorId',
+  'brandId',
+  'mergedIntoBrandId',
+  'categoryId',
+  'productId',
+  'sellerId',
+  'proposedBySellerId',
+  'optionTypeId',
+  'optionValueId',
+  'requiredValueId',
+  'valueId',
+  'valueSetId',
+  'variantId',
+  'mediaAssetId',
+  'imageId',
+  'videoId',
+  'warehouseId',
+  'offerId',
+  'stockId',
+  'kycDocumentId',
+  'importJobId',
+  'draftId',
+  'shadowDraftId',
+] as const;
+
+export type ResolvedAuditEntityIdKey = (typeof RESOLVED_AUDIT_ENTITY_ID_KEYS)[number];
+
+export const RESOLVED_AUDIT_ENTITY_ID_KEYS_SET = new Set<string>(RESOLVED_AUDIT_ENTITY_ID_KEYS);

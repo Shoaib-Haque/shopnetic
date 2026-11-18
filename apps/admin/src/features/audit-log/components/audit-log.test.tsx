@@ -718,7 +718,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     for (const text of texts) expect(text.closest('a')).toBeNull();
   });
 
-  it('a targetType with no admin page yet (e.g. session_family) stays plain text', async () => {
+  it('a targetType with no admin page yet (e.g. session_family) stays plain text and renders plain ID without false deleted suffix', async () => {
     mockedListAuditEvents.mockResolvedValueOnce({
       events: [
         event({
@@ -731,8 +731,41 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    const texts = await screen.findAllByText('session_family: sf-1 (deleted / not found)');
+    const texts = await screen.findAllByText('session_family: sf-1');
     for (const text of texts) expect(text.closest('a')).toBeNull();
+    expect(
+      screen.queryByText(/session_family: sf-1 \(deleted \/ not found\)/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders session and email targets plain without false "(deleted / not found)" suffix', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          id: 'ev-session',
+          targetType: 'session',
+          targetId: '01a1ed3f-session-id',
+          action: 'identity.staff_logged_in',
+        }),
+        event({
+          id: 'ev-email',
+          targetType: 'email',
+          targetId: 'admin@shopnetic.com',
+          action: 'identity.staff_invited',
+        }),
+      ],
+      nextCursor: undefined,
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    expect(await screen.findAllByText('session: 01a1ed3f-session-id')).toHaveLength(2);
+    expect(screen.getAllByText('email: admin@shopnetic.com')).toHaveLength(2);
+    expect(
+      screen.queryByText(/01a1ed3f-session-id \(deleted \/ not found\)/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/admin@shopnetic.com \(deleted \/ not found\)/),
+    ).not.toBeInTheDocument();
   });
 
   it('a product row links to Catalog Products with a highlight param', async () => {
@@ -1024,11 +1057,6 @@ describe('humanizeField', () => {
     expect(humanizeField('unclassifiedField', mockT)).toBe('unclassifiedField');
     // Ensure t was not even called for missing key
     expect(calls).not.toContain('fields.unclassifiedField');
-  });
-
-  it('returns raw field name when next-intl missing message fallback is returned without t.has', () => {
-    const mockT = (key: string) => `auditLog.${key}`;
-    expect(humanizeField('unknownField', mockT)).toBe('unknownField');
   });
 
   it('returns raw field when t is not provided', () => {
