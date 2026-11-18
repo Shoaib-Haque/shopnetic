@@ -7,6 +7,8 @@ export const LISTING_PAGE_SIZE = 24;
 export const LISTING_MAX_PAGE = Math.floor(5000 / LISTING_PAGE_SIZE);
 /** Prices in the URL are major units (what the shopper typed: `minPrice=10` = $10). */
 export const LISTING_MAX_PRICE = 1_000_000;
+/** Single-currency marketplace for now — URL prices are major units of this currency. */
+export const MARKETPLACE_CURRENCY = 'USD';
 
 /**
  * Listing state as it lives in the URL (plan/09 section 4 — URL state is

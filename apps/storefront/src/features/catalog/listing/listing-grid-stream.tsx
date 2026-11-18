@@ -4,14 +4,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, WifiOff } from 'lucide-react';
-import {
-  getCurrencyFactor,
-  type SearchDocument,
-  type SearchQueryResponse,
-} from '@shopnetic/contracts';
+import { getCurrencyFactor, type SearchDocument } from '@shopnetic/contracts';
 import { Button } from '@shopnetic/ui';
 import { ProductCard } from '../components/product-card';
-import { LISTING_PAGE_SIZE, listingHref, type ListingParams } from './params';
+import { LISTING_PAGE_SIZE, MARKETPLACE_CURRENCY, listingHref, type ListingParams } from './params';
 
 /** Bounded auto-load: pages 3 to 4 auto-load on scroll; page 5+ requires clicking "Load more". */
 export const AUTO_LOAD_PAGE_CAP = 4;
@@ -34,6 +30,18 @@ interface ListingGridStreamProps {
 interface StreamError {
   kind: 'offline' | 'server';
   message?: string;
+}
+
+function isSearchData(v: unknown): v is { data: { hits: SearchDocument[] } } {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    'data' in v &&
+    typeof v.data === 'object' &&
+    v.data !== null &&
+    'hits' in v.data &&
+    Array.isArray(v.data.hits)
+  );
 }
 
 /**
@@ -113,7 +121,7 @@ export function ListingGridStream({
     setError(null);
 
     const nextPage = page + 1;
-    const factor = getCurrencyFactor('USD');
+    const factor = getCurrencyFactor(MARKETPLACE_CURRENCY);
     const sp = new URLSearchParams();
     if (params.q) sp.set('q', params.q);
     if (params.categoryPath) sp.set('categoryPath', params.categoryPath);
@@ -141,8 +149,8 @@ export function ListingGridStream({
         return;
       }
 
-      const json = (await res.json()) as { data?: SearchQueryResponse };
-      const newHits = json.data?.hits ?? [];
+      const json: unknown = await res.json();
+      const newHits = isSearchData(json) ? json.data.hits : [];
 
       if (newHits.length > 0) {
         setHits((prev) => {

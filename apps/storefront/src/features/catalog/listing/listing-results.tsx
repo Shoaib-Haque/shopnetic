@@ -13,14 +13,14 @@ import { Pagination } from './pagination';
 import { SortSelect } from './sort-select';
 import {
   LISTING_PAGE_SIZE,
+  MARKETPLACE_CURRENCY,
   hasActiveFilters,
   listingHref,
   withoutFilter,
   type ListingParams,
 } from './params';
 
-/** Single-currency marketplace for now — URL prices are major units of this currency. */
-export const MARKETPLACE_CURRENCY = 'USD';
+export { MARKETPLACE_CURRENCY } from './params';
 
 export type ListingScope =
   | { kind: 'search' }

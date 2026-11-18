@@ -1,6 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { searchQueryRequestSchema } from '@shopnetic/contracts';
-import { serverEnv } from '@/config/server-env';
+import { isProd, serverEnv } from '@/config/server-env';
+
+export const ERROR_BASE = 'https://errors.shopnetic.com/';
+
+function makeErrorResponse(
+  status: number,
+  code: string,
+  title: string,
+  requestId: string,
+): NextResponse {
+  return NextResponse.json(
+    {
+      error: {
+        type: `${ERROR_BASE}${code.toLowerCase()}`,
+        title,
+        status,
+        code,
+        requestId,
+      },
+    },
+    {
+      status,
+      headers: {
+        'x-request-id': requestId,
+      },
+    },
+  );
+}
 
 /**
  * BFF search route proxying requests to NestJS `GET /catalog/v1/search`.
@@ -9,16 +36,22 @@ import { serverEnv } from '@/config/server-env';
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const { searchParams } = request.nextUrl;
+  const requestId =
+    request.headers.get('x-request-id') ??
+    request.headers.get('x-correlation-id') ??
+    crypto.randomUUID();
 
   const rawParams: Record<string, unknown> = {};
   for (const [key, val] of searchParams.entries()) {
     if (key === 'brandIds' || key === 'brandSlugs') {
-      const existing = (rawParams[key] as string[] | undefined) ?? [];
+      const cur = rawParams[key];
+      const existing = Array.isArray(cur) ? cur : [];
       existing.push(val);
       rawParams[key] = existing;
     } else if (key === 'brand') {
       // Map storefront URL '?brand=' to 'brandSlugs'
-      const existing = (rawParams.brandSlugs as string[] | undefined) ?? [];
+      const cur = rawParams.brandSlugs;
+      const existing = Array.isArray(cur) ? cur : [];
       existing.push(val);
       rawParams.brandSlugs = existing;
     } else {
@@ -28,17 +61,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const parsed = searchQueryRequestSchema.safeParse(rawParams);
   if (!parsed.success) {
-    return NextResponse.json(
-      {
-        error: {
-          code: 'INVALID_QUERY',
-          message: 'Invalid search query parameters',
-          status: 400,
-          issues: parsed.error.issues,
-        },
-      },
-      { status: 400 },
-    );
+    return makeErrorResponse(400, 'INVALID_QUERY', 'Invalid search query parameters', requestId);
   }
 
   const query = parsed.data;
@@ -58,15 +81,20 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'x-request-id': requestId,
   };
 
-  // Forward dev debug and correlation headers
-  const debugDelay = request.headers.get('x-debug-delay');
-  if (debugDelay) headers['x-debug-delay'] = debugDelay;
-  const debugFault = request.headers.get('x-debug-fault');
-  if (debugFault) headers['x-debug-fault'] = debugFault;
+  // Forward correlation header
   const correlationId = request.headers.get('x-correlation-id');
   if (correlationId) headers['x-correlation-id'] = correlationId;
+
+  // Forward dev debug headers only outside production
+  if (!isProd) {
+    const debugDelay = request.headers.get('x-debug-delay');
+    if (debugDelay) headers['x-debug-delay'] = debugDelay;
+    const debugFault = request.headers.get('x-debug-fault');
+    if (debugFault) headers['x-debug-fault'] = debugFault;
+  }
 
   try {
     const upstreamRes = await fetch(
@@ -74,21 +102,36 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       {
         headers,
         cache: 'no-store',
+        signal: AbortSignal.timeout(serverEnv.SEARCH_BFF_TIMEOUT_MS),
       },
     );
 
-    const data = await upstreamRes.json();
-    return NextResponse.json(data, { status: upstreamRes.status });
-  } catch {
-    return NextResponse.json(
-      {
-        error: {
-          code: 'SEARCH_UNAVAILABLE',
-          message: 'Catalog search is temporarily unavailable',
-          status: 503,
-        },
-      },
-      { status: 503 },
+    const data: unknown = await upstreamRes.json();
+    const resHeaders: Record<string, string> = {
+      'x-request-id': upstreamRes.headers.get('x-request-id') ?? requestId,
+    };
+    return NextResponse.json(data, {
+      status: upstreamRes.status,
+      headers: resHeaders,
+    });
+  } catch (err: unknown) {
+    const isTimeout =
+      err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+
+    if (isTimeout) {
+      return makeErrorResponse(
+        504,
+        'UPSTREAM_TIMEOUT',
+        'Upstream search service timed out',
+        requestId,
+      );
+    }
+
+    return makeErrorResponse(
+      503,
+      'SEARCH_UNAVAILABLE',
+      'Catalog search is temporarily unavailable',
+      requestId,
     );
   }
 }

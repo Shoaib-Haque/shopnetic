@@ -9,6 +9,7 @@ const schema = z.object({
   /** Public origin — absolute URLs in JSON-LD, sitemap, robots. */
   NEXT_PUBLIC_SITE_URL: z.string().url().default('http://localhost:3000'),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  SEARCH_BFF_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
 });
 
 export const serverEnv = schema.parse(process.env);

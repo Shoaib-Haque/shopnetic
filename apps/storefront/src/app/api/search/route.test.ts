@@ -66,22 +66,63 @@ describe('GET /api/search (BFF proxy)', () => {
     expect(calledUrl).toContain('page=2');
   });
 
-  it('returns 400 when query parameter validation fails', async () => {
-    const req = new NextRequest('http://localhost:3000/api/search?page=-5');
+  it('returns 400 RFC-9457 envelope without leaking raw issues when validation fails', async () => {
+    const req = new NextRequest('http://localhost:3000/api/search?page=-5', {
+      headers: { 'x-correlation-id': 'req-invalid-1' },
+    });
     const res = await GET(req);
     expect(res.status).toBe(400);
     const json = await res.json();
-    expect(json.error.code).toBe('INVALID_QUERY');
+    expect(json.error).toEqual({
+      type: 'https://errors.shopnetic.com/invalid_query',
+      title: 'Invalid search query parameters',
+      status: 400,
+      code: 'INVALID_QUERY',
+      requestId: 'req-invalid-1',
+    });
+    expect(json.error.issues).toBeUndefined();
+    expect(res.headers.get('x-request-id')).toBe('req-invalid-1');
+  });
+
+  it('returns 504 UPSTREAM_TIMEOUT error envelope when upstream fetch times out', async () => {
+    const timeoutErr = new Error('The operation was aborted');
+    timeoutErr.name = 'TimeoutError';
+    globalThis.fetch = vi.fn().mockRejectedValue(timeoutErr);
+
+    const req = new NextRequest('http://localhost:3000/api/search?q=jacket', {
+      headers: { 'x-request-id': 'req-timeout-1' },
+    });
+    const res = await GET(req);
+
+    expect(res.status).toBe(504);
+    const json = await res.json();
+    expect(json.error).toEqual({
+      type: 'https://errors.shopnetic.com/upstream_timeout',
+      title: 'Upstream search service timed out',
+      status: 504,
+      code: 'UPSTREAM_TIMEOUT',
+      requestId: 'req-timeout-1',
+    });
+    expect(res.headers.get('x-request-id')).toBe('req-timeout-1');
   });
 
   it('returns 503 error envelope when upstream catalog search is unreachable', async () => {
     globalThis.fetch = vi.fn().mockRejectedValue(new Error('Connection refused'));
 
-    const req = new NextRequest('http://localhost:3000/api/search?q=jeans');
+    const req = new NextRequest('http://localhost:3000/api/search?q=jeans', {
+      headers: { 'x-request-id': 'req-unreachable-1' },
+    });
     const res = await GET(req);
 
     expect(res.status).toBe(503);
     const json = await res.json();
-    expect(json.error.code).toBe('SEARCH_UNAVAILABLE');
+    expect(json.error).toEqual({
+      type: 'https://errors.shopnetic.com/search_unavailable',
+      title: 'Catalog search is temporarily unavailable',
+      status: 503,
+      code: 'SEARCH_UNAVAILABLE',
+      requestId: 'req-unreachable-1',
+    });
+    expect(res.headers.get('x-request-id')).toBe('req-unreachable-1');
   });
 });
