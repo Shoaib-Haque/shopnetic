@@ -191,7 +191,7 @@ export function OrderConfirmationView({
             <div className="md:col-span-2 space-y-4">
               <h2 className="text-base font-bold text-foreground">{t('itemsOrdered')}</h2>
 
-              {order.subOrders.map((sub) => (
+              {order.subOrders.map((sub, idx) => (
                 <div
                   key={sub.id}
                   className="rounded-lg border border-border bg-card p-5 space-y-4 shadow-xs"
@@ -200,9 +200,14 @@ export function OrderConfirmationView({
                     <span className="text-xs font-semibold text-foreground">
                       {t('soldBy', { sellerName: sub.sellerName })}
                     </span>
-                    <span className="text-xs text-muted-foreground font-mono">
-                      Sub-order #{sub.id.slice(-8)}
-                    </span>
+                    {order.subOrders.length > 1 && (
+                      <span className="text-xs text-muted-foreground font-medium">
+                        {t('shipmentCount', {
+                          current: idx + 1,
+                          total: order.subOrders.length,
+                        })}
+                      </span>
+                    )}
                   </div>
 
                   <div className="divide-y divide-border/60">

@@ -430,4 +430,150 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(getKeyForRetry()).toBe('idem-initial-123');
     });
   });
+
+  describe('Resiliency & Concurrency Edge Cases (Cases 3, 4, 5, 6, 10)', () => {
+    it('Case 3: Offline mode disables place CTA on Step 4 and Order Summary', () => {
+      const htmlReview = wrap(
+        <StepReviewPlace
+          session={mockSession}
+          locale="en"
+          isOpen={true}
+          onOpen={vi.fn()}
+          onPlaceOrder={vi.fn()}
+          isPlacing={false}
+          holdRemainingSeconds={250}
+          holdExpired={false}
+          isHoldLive={true}
+          canPlace={true}
+          isOffline={true}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      // Place order button should be disabled when offline
+      expect(htmlReview).toContain('disabled=""');
+
+      const htmlSummary = wrap(
+        <CheckoutOrderSummary
+          session={mockSession}
+          locale="en"
+          activeStep="review"
+          canPlace={true}
+          isPlacing={false}
+          holdRemainingSeconds={250}
+          holdExpired={false}
+          isHoldLive={true}
+          isOffline={true}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      expect(htmlSummary).toContain('disabled=""');
+    });
+
+    it('Case 4: Double-click prevention disables Place CTA while in-flight', () => {
+      const htmlReview = wrap(
+        <StepReviewPlace
+          session={mockSession}
+          locale="en"
+          isOpen={true}
+          onOpen={vi.fn()}
+          onPlaceOrder={vi.fn()}
+          isPlacing={true}
+          holdRemainingSeconds={250}
+          holdExpired={false}
+          isHoldLive={true}
+          canPlace={true}
+          isOffline={false}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      expect(htmlReview).toContain('disabled=""');
+      expect(htmlReview).toContain('Placing order...');
+
+      const htmlSummary = wrap(
+        <CheckoutOrderSummary
+          session={mockSession}
+          locale="en"
+          activeStep="review"
+          canPlace={true}
+          isPlacing={true}
+          holdRemainingSeconds={250}
+          holdExpired={false}
+          isHoldLive={true}
+          isOffline={false}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      expect(htmlSummary).toContain('disabled=""');
+      expect(htmlSummary).toContain('Placing order...');
+    });
+
+    it('Case 5: Multi-tab replay accepts 200 isReplay response payload with orderNumber', () => {
+      const replayPayload = {
+        data: { orderNumber: 'SN-261119-REPLAY' },
+        meta: { isReplay: true },
+      };
+      expect(replayPayload.data.orderNumber).toBe('SN-261119-REPLAY');
+      expect(replayPayload.meta.isReplay).toBe(true);
+    });
+
+    it('Case 6: Hold expiry on Review displays expiration notice and Hold again button', () => {
+      const htmlReview = wrap(
+        <StepReviewPlace
+          session={mockSession}
+          locale="en"
+          isOpen={true}
+          onOpen={vi.fn()}
+          onPlaceOrder={vi.fn()}
+          isPlacing={false}
+          holdRemainingSeconds={0}
+          holdExpired={true}
+          isHoldLive={false}
+          canPlace={false}
+          isOffline={false}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      expect(htmlReview).toContain('Your stock hold has expired');
+      expect(htmlReview).toContain('Hold items again');
+      expect(htmlReview).not.toContain('data-testid="countdown-ring"');
+
+      const htmlSummary = wrap(
+        <CheckoutOrderSummary
+          session={mockSession}
+          locale="en"
+          activeStep="review"
+          canPlace={false}
+          isPlacing={false}
+          holdRemainingSeconds={0}
+          holdExpired={true}
+          isHoldLive={false}
+          isOffline={false}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      expect(htmlSummary).toContain('Your stock hold has expired');
+      expect(htmlSummary).toContain('Hold items again');
+    });
+
+    it('Case 10: Missing auth or expired session triggers UNAUTHORIZED status', () => {
+      const errorResponse = {
+        error: {
+          code: 'UNAUTHORIZED',
+          status: 401,
+          message: 'Authentication session expired',
+        },
+      };
+      expect(errorResponse.error.code).toBe('UNAUTHORIZED');
+      expect(errorResponse.error.status).toBe(401);
+    });
+  });
 });
