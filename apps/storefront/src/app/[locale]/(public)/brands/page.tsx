@@ -97,7 +97,7 @@ export default async function BrandDirectoryPage({ params }: Props) {
                     <a
                       key={letter}
                       href={`#letter-${letter === '#' ? 'num' : letter}`}
-                      className="flex h-9 w-9 items-center justify-center rounded-md font-semibold text-foreground transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-8 sm:w-8 sm:text-sm"
+                      className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-sm font-semibold text-foreground transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
                       {letter}
                     </a>
@@ -105,7 +105,7 @@ export default async function BrandDirectoryPage({ params }: Props) {
                     <span
                       key={letter}
                       aria-disabled="true"
-                      className="flex h-9 w-9 cursor-not-allowed items-center justify-center rounded-md text-xs font-semibold text-muted-foreground/30 sm:h-8 sm:w-8 sm:text-sm"
+                      className="flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-not-allowed items-center justify-center rounded-md text-xs font-semibold text-muted-foreground/30"
                     >
                       {letter}
                     </span>
@@ -127,7 +127,7 @@ export default async function BrandDirectoryPage({ params }: Props) {
                     <div className="flex items-baseline gap-2 border-b pb-2">
                       <h2 className="text-xl font-bold text-foreground">{letter}</h2>
                       <span className="text-xs text-muted-foreground">
-                        {list.length} {list.length === 1 ? 'brand' : 'brands'}
+                        {t('brandCount', { count: list.length })}
                       </span>
                     </div>
 
@@ -151,6 +151,8 @@ export default async function BrandDirectoryPage({ params }: Props) {
                                 <img
                                   src={brand.logoUrl}
                                   alt={t('logoAlt', { name: displayName })}
+                                  width={48}
+                                  height={48}
                                   className="max-h-12 max-w-full object-contain"
                                 />
                               ) : (

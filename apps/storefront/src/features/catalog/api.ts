@@ -136,19 +136,16 @@ export async function fetchSellerBySlug(
 
 /**
  * Brand directory (`/brands`). Returns all active brands with live product count > 0.
+ * Throws on API outage or non-2xx so Next.js renders error boundary (B5).
  */
 export async function fetchBrandDirectory(): Promise<StorefrontBrandItem[]> {
-  try {
-    const res = await fetch(`${serverEnv.API_BASE_URL}/catalog/v1/brands`, {
-      next: { revalidate: 300, tags: ['brands'] },
-    });
-    if (!res.ok) return [];
-    const json: unknown = await res.json();
-    const parsed = brandDirectoryEnvelopeSchema.safeParse(json);
-    return parsed.success ? parsed.data.data.brands : [];
-  } catch {
-    return [];
-  }
+  const data = await readEntity(
+    'brands directory',
+    `${serverEnv.API_BASE_URL}/catalog/v1/brands`,
+    brandDirectoryEnvelopeSchema,
+    { revalidate: 300, tags: ['brands'] },
+  );
+  return data?.brands ?? [];
 }
 
 /**

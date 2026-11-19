@@ -61,7 +61,7 @@ export function ProductTile({ data, locale, priority = false, className }: Produ
     >
       <Link
         href={`/${locale}/p/${data.slug}`}
-        className="absolute inset-0 z-0 rounded-md"
+        className="absolute inset-0 z-[1] rounded-md"
         aria-hidden="true"
         tabIndex={-1}
       />
@@ -94,9 +94,9 @@ export function ProductTile({ data, locale, priority = false, className }: Produ
           (data.brandSlug ? (
             <Link
               href={`/${locale}/brands/${data.brandSlug}`}
-              className="relative z-10 w-fit truncate text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:underline"
+              className="relative z-10 inline-flex items-center min-h-[44px] min-w-[44px] max-w-full -my-2 py-2 text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:underline"
             >
-              {data.brandName}
+              <span className="truncate">{data.brandName}</span>
             </Link>
           ) : (
             <p className="truncate text-xs text-muted-foreground">{data.brandName}</p>

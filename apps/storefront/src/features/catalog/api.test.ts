@@ -156,13 +156,13 @@ describe('fetchBrandDirectory', () => {
     expect(out[0]?.productCount).toBe(15);
   });
 
-  it('returns empty array on 500 or fetch error', async () => {
+  it('throws on 500 or fetch error so Next.js renders error boundary (B5)', async () => {
     mockFetch(async () => new Response('{}', { status: 500 }));
-    await expect(fetchBrandDirectory()).resolves.toEqual([]);
+    await expect(fetchBrandDirectory()).rejects.toThrow();
     mockFetch(async () => {
       throw new TypeError('offline');
     });
-    await expect(fetchBrandDirectory()).resolves.toEqual([]);
+    await expect(fetchBrandDirectory()).rejects.toThrow();
   });
 });
 

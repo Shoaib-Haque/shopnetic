@@ -136,6 +136,7 @@ export async function upsertBrand(
     status?: 'pending' | 'active' | 'rejected';
     displayName?: string;
     archived?: boolean;
+    mergedIntoBrandId?: string | null;
   },
 ): Promise<string> {
   const data = {
@@ -143,6 +144,7 @@ export async function upsertBrand(
     status: spec.status ?? 'active',
     deletedAt: spec.archived ? new Date() : null,
     ...(spec.displayName ? { displayNameI18n: en(spec.displayName) } : {}),
+    ...(spec.mergedIntoBrandId !== undefined ? { mergedIntoBrandId: spec.mergedIntoBrandId } : {}),
   };
   const brand = await prisma.brand.upsert({
     where: { slug: spec.slug },

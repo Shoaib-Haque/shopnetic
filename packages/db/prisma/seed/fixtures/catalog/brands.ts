@@ -68,4 +68,13 @@ export async function seedFixtureBrands(prisma: PrismaClient, ctx: SeedCtx): Pro
       archived: true,
     });
   }
+
+  // ── merged brand fixture (Phase 13: 308 redirect testing) ─────────────────
+  const targetLiveBrandId = ctx.brand.get('fx-live-brand-1') ?? ctx.brand.get('fx-no-aliases');
+  await upsertBrand(prisma, ctx, {
+    slug: 'fx-merged-brand',
+    name: 'Merged Legacy Brand',
+    archived: true,
+    mergedIntoBrandId: targetLiveBrandId ?? null,
+  });
 }

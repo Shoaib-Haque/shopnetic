@@ -72,6 +72,9 @@ export async function setupMeilisearchIndex(
     pagination: {
       maxTotalHits: 5000,
     },
+    faceting: {
+      maxValuesPerFacet: 10000,
+    },
   });
 
   log.info({ indexUid }, 'meilisearch index settings configured successfully');

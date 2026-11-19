@@ -318,14 +318,24 @@ export async function ListingResults({
                 : scope.kind === 'shop'
                   ? t('seller.noListings')
                   : scope.kind === 'brand'
-                    ? t('brands.empty')
+                    ? t('brands.noProducts')
                     : t('search.zeroResultsHint')}
             </p>
             <Link
-              href={hasActiveFilters(params) ? clearAllHref : `/${locale}/search`}
+              href={
+                hasActiveFilters(params)
+                  ? clearAllHref
+                  : scope.kind === 'brand'
+                    ? `/${locale}/brands`
+                    : `/${locale}/search`
+              }
               className="text-sm font-medium text-primary hover:underline"
             >
-              {hasActiveFilters(params) ? t('filter.clearAll') : t('listing.browseAll')}
+              {hasActiveFilters(params)
+                ? t('filter.clearAll')
+                : scope.kind === 'brand'
+                  ? t('brands.browseAllBrands')
+                  : t('listing.browseAll')}
             </Link>
           </div>
         )}

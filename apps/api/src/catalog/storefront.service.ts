@@ -183,8 +183,7 @@ export class StorefrontService {
       throw new NotFoundException(`Brand not found or inactive: ${slug}`);
     }
 
-    const productCounts = await this.searchService.getBrandProductCounts();
-    const productCount = productCounts[brand.slug] ?? 0;
+    const productCount = await this.searchService.getBrandProductCount(brand.slug);
 
     return {
       kind: 'canonical',

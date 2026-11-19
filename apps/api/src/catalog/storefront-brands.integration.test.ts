@@ -35,12 +35,13 @@ describe.skipIf(!hasDb)('StorefrontService brands endpoints (integration)', () =
     mergedSourceSlug = s('beats-old');
     chainedMergeSlug = s('beats-v1');
 
-    // Mock searchService returning brandSlug facet distribution
+    // Mock searchService returning brandSlug facet distribution and single brand count
     const mockSearchService = {
       getBrandProductCounts: async () => ({
         [activeBrandSlug]: 12,
         [zeroProductBrandSlug]: 0,
       }),
+      getBrandProductCount: async (slug: string) => (slug === activeBrandSlug ? 12 : 0),
     } as SearchService;
 
     service = new StorefrontService(prisma as PrismaService, env, mockSearchService);

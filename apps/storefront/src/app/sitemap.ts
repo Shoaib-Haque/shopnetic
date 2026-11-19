@@ -35,7 +35,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // Brands Directory & Active Brand Pages
-  const brands = await fetchBrandDirectory();
+  let brands: Awaited<ReturnType<typeof fetchBrandDirectory>> = [];
+  try {
+    brands = await fetchBrandDirectory();
+  } catch {
+    // Gracefully degrade sitemap if catalog API is temporarily down (B5)
+  }
   for (const locale of locales) {
     entries.push({
       url: `${siteUrl}/${locale}/brands`,

@@ -175,10 +175,12 @@ export class SearchService {
   /**
    * Facet distribution of product counts per brand slug across live indexed products.
    * Single Meilisearch query without retrieving document bodies (hitsPerPage: 0).
+   * Filtered by `isActive = true` (B10). Throws 503 if engine is unavailable (B5).
    */
   async getBrandProductCounts(): Promise<Record<string, number>> {
     try {
       const res = await this.client.index<SearchDocument>(this.indexUid).search('', {
+        filter: 'isActive = true',
         page: 1,
         hitsPerPage: 0,
         distinct: 'productId',
@@ -187,7 +189,33 @@ export class SearchService {
       return res.facetDistribution?.['brandSlug'] ?? {};
     } catch (err) {
       log.error({ err }, 'error executing meilisearch brand facet distribution query');
-      return {};
+      throw new AppError('SEARCH_UNAVAILABLE', 503, {
+        detail: 'Search engine unavailable while fetching brand product counts',
+        cause: err,
+      });
+    }
+  }
+
+  /**
+   * Product count for a single brand slug across live indexed products.
+   * Uses filter: 'brandSlug = "<brandSlug>" AND isActive = true' with hitsPerPage: 0 (B11).
+   * Throws 503 if engine is unavailable (B5).
+   */
+  async getBrandProductCount(brandSlug: string): Promise<number> {
+    try {
+      const res = await this.client.index<SearchDocument>(this.indexUid).search('', {
+        filter: `brandSlug = "${brandSlug}" AND isActive = true`,
+        page: 1,
+        hitsPerPage: 0,
+        distinct: 'productId',
+      });
+      return res.totalHits ?? 0;
+    } catch (err) {
+      log.error({ err, brandSlug }, 'error executing meilisearch brand product count query');
+      throw new AppError('SEARCH_UNAVAILABLE', 503, {
+        detail: `Search engine unavailable while fetching product count for brand ${brandSlug}`,
+        cause: err,
+      });
     }
   }
 

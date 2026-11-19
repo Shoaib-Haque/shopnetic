@@ -297,6 +297,69 @@ describe('SearchService', () => {
       { id: 'gone-brand', slug: 'gone-brand', name: 'gone-brand', count: 2 },
     ]);
   });
+
+  describe('getBrandProductCounts & getBrandProductCount (B5, B10, B11)', () => {
+    it('queries getBrandProductCounts with isActive = true and returns facet distribution', async () => {
+      const service = makeService();
+      const mockSearch = vi.fn().mockResolvedValue({
+        facetDistribution: { brandSlug: { nike: 5, bose: 3 } },
+      });
+      // @ts-expect-error accessing private property for mock
+      service.client.index = vi.fn().mockReturnValue({ search: mockSearch });
+
+      const counts = await service.getBrandProductCounts();
+      expect(counts).toEqual({ nike: 5, bose: 3 });
+      expect(mockSearch).toHaveBeenCalledWith('', {
+        filter: 'isActive = true',
+        page: 1,
+        hitsPerPage: 0,
+        distinct: 'productId',
+        facets: ['brandSlug'],
+      });
+    });
+
+    it('throws SEARCH_UNAVAILABLE (503) when getBrandProductCounts engine fails', async () => {
+      const service = makeService();
+      // @ts-expect-error accessing private property for mock
+      service.client.index = vi.fn().mockReturnValue({
+        search: vi.fn().mockRejectedValue(new Error('Meili down')),
+      });
+
+      await expect(service.getBrandProductCounts()).rejects.toMatchObject({
+        code: 'SEARCH_UNAVAILABLE',
+        status: 503,
+      });
+    });
+
+    it('queries getBrandProductCount with brand filter and returns totalHits', async () => {
+      const service = makeService();
+      const mockSearch = vi.fn().mockResolvedValue({ totalHits: 7 });
+      // @ts-expect-error accessing private property for mock
+      service.client.index = vi.fn().mockReturnValue({ search: mockSearch });
+
+      const count = await service.getBrandProductCount('bose');
+      expect(count).toBe(7);
+      expect(mockSearch).toHaveBeenCalledWith('', {
+        filter: 'brandSlug = "bose" AND isActive = true',
+        page: 1,
+        hitsPerPage: 0,
+        distinct: 'productId',
+      });
+    });
+
+    it('throws SEARCH_UNAVAILABLE (503) when getBrandProductCount engine fails', async () => {
+      const service = makeService();
+      // @ts-expect-error accessing private property for mock
+      service.client.index = vi.fn().mockReturnValue({
+        search: vi.fn().mockRejectedValue(new Error('Meili down')),
+      });
+
+      await expect(service.getBrandProductCount('bose')).rejects.toMatchObject({
+        code: 'SEARCH_UNAVAILABLE',
+        status: 503,
+      });
+    });
+  });
 });
 
 describe('buildSearchFilter', () => {

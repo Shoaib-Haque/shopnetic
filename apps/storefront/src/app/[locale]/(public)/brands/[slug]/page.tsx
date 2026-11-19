@@ -29,8 +29,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 
   const detail = await fetchBrandBySlug(slug);
   if (!detail || detail.kind === 'redirect') {
+    const t = await getTranslations({ locale, namespace: 'catalog.brands' });
     return {
-      title: 'Brand — Shopnetic',
+      title: `${t('brandFallbackTitle')} — Shopnetic`,
       robots: { index: false, follow: false },
     };
   }
@@ -120,6 +121,8 @@ export default async function BrandDetailPage({ params, searchParams }: Props) {
               <img
                 src={brand.logoUrl}
                 alt={t('logoAlt', { name: displayName })}
+                width={64}
+                height={64}
                 className="max-h-16 max-w-full object-contain"
               />
             ) : (

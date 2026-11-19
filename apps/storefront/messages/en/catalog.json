@@ -178,13 +178,15 @@
       "directoryMetaDescription": "Browse all brands available on Shopnetic. Find trusted brands and products from independent sellers.",
       "brandMetaTitle": "{name} — Shop {name} on Shopnetic",
       "brandMetaDescription": "Shop products from {name} on Shopnetic. Compare offers, prices and availability from independent sellers.",
+      "brandFallbackTitle": "Brand",
       "allBrands": "Brands",
+      "brandCount": "{count, plural, one {# brand} other {# brands}}",
       "productCount": "{count, plural, =0 {No products} one {# product} other {# products}}",
       "empty": "No brands found.",
+      "noProducts": "This brand has no products right now.",
+      "browseAllBrands": "Browse all brands",
       "jumpTo": "Jump to letter",
-      "logoAlt": "{name} logo",
-      "browseBrand": "Browse {name} products",
-      "backToBrands": "All brands"
+      "logoAlt": "{name} logo"
     }
   }
 }
