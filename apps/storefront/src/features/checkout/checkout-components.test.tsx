@@ -7,17 +7,24 @@ vi.mock('@shopnetic/ui', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('@shopnetic/ui');
   return {
     ...actual,
-    AnimatedCollapse: ({ children, open }: { children: React.ReactNode; open?: boolean }) =>
-      open ? <div data-collapse-open>{children}</div> : null,
-    MotionButton: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-      <button {...props}>{children}</button>
-    ),
-    CountdownRing: ({ remainingSeconds }: { remainingSeconds: number }) => (
-      <div data-testid="countdown-ring">{remainingSeconds}s</div>
-    ),
     ResponsiveImage: ({ alt }: { alt: string }) => <img alt={alt} />,
   };
 });
+
+vi.mock('@shopnetic/ui/motion', () => ({
+  AnimatedCollapse: ({ children, open }: { children: React.ReactNode; open?: boolean }) =>
+    open ? <div data-collapse-open>{children}</div> : null,
+  MotionButton: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...props}>{children}</button>
+  ),
+  CountdownRing: ({ remainingSeconds }: { remainingSeconds: number }) => (
+    <div data-testid="countdown-ring">{remainingSeconds}s</div>
+  ),
+  FadeIn: ({ children, className }: { children: React.ReactNode; className?: string }) => (
+    <div className={className}>{children}</div>
+  ),
+  SuccessCheckBurst: () => <div data-testid="success-check-burst" />,
+}));
 
 import checkoutMessages from '../../../messages/en/checkout.json';
 import commonMessages from '../../../messages/en/common.json';
@@ -204,7 +211,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
   });
 
   describe('Step 3: Payment Method', () => {
-    it('renders test mode badge and test cards', () => {
+    it('renders test mode badge and test cards with buyer-friendly labels', () => {
       const html = wrap(
         <StepPayment
           selectedMethod="pm_card_visa"
@@ -218,8 +225,9 @@ describe('Checkout Component Tests & Step State Machine', () => {
 
       expect(html).toContain('Test mode');
       expect(html).toContain('Visa – Authorized (Success)');
-      expect(html).toContain('Card Declined (Error)');
-      expect(html).toContain('Insufficient Funds (Error)');
+      expect(html).toContain('Approved (Test)');
+      expect(html).toContain('Card Declined (Test)');
+      expect(html).toContain('Insufficient Funds (Test)');
       expect(html).toContain('Continue to review');
     });
   });
@@ -325,6 +333,86 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(html).toContain('$4.62');
       expect(html).toContain('Order total:');
       expect(html).toContain('$60.61');
+    });
+
+    it('shows step-appropriate advancement CTA on Steps 1 to 3 and place on Step 4', () => {
+      const htmlStep1 = wrap(
+        <CheckoutOrderSummary
+          session={mockSession}
+          locale="en"
+          activeStep="shipping"
+          canContinueStep={true}
+          onContinueStep={vi.fn()}
+          canPlace={false}
+          isPlacing={false}
+          holdRemainingSeconds={null}
+          holdExpired={false}
+          isHoldLive={false}
+          isOffline={false}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      expect(htmlStep1).toContain('Continue to delivery');
+
+      const htmlStep2 = wrap(
+        <CheckoutOrderSummary
+          session={mockSession}
+          locale="en"
+          activeStep="delivery"
+          canContinueStep={true}
+          onContinueStep={vi.fn()}
+          canPlace={false}
+          isPlacing={false}
+          holdRemainingSeconds={null}
+          holdExpired={false}
+          isHoldLive={false}
+          isOffline={false}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      expect(htmlStep2).toContain('Continue to payment');
+
+      const htmlStep3 = wrap(
+        <CheckoutOrderSummary
+          session={mockSession}
+          locale="en"
+          activeStep="payment"
+          canContinueStep={true}
+          onContinueStep={vi.fn()}
+          canPlace={false}
+          isPlacing={false}
+          holdRemainingSeconds={null}
+          holdExpired={false}
+          isHoldLive={false}
+          isOffline={false}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      expect(htmlStep3).toContain('Continue to review');
+
+      const htmlStep4 = wrap(
+        <CheckoutOrderSummary
+          session={mockSession}
+          locale="en"
+          activeStep="review"
+          canPlace={true}
+          isPlacing={false}
+          holdRemainingSeconds={600}
+          holdExpired={false}
+          isHoldLive={true}
+          isOffline={false}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+      expect(htmlStep4).toContain('Place your order');
     });
   });
 

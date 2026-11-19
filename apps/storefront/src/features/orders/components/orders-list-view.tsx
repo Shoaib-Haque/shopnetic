@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { ArrowRight, ShoppingBag, AlertCircle } from 'lucide-react';
 import { formatMoney, type OrderSummaryView } from '@shopnetic/contracts';
 import { Button, StatusBadge, ResponsiveImage, Skeleton } from '@shopnetic/ui';
+import { FadeIn } from '@shopnetic/ui/motion';
 
 export function OrdersListView({ locale }: { locale: string }) {
   const t = useTranslations('orders.account');
@@ -138,7 +139,7 @@ export function OrdersListView({ locale }: { locale: string }) {
   }
 
   return (
-    <div className="space-y-4">
+    <FadeIn className="space-y-4">
       {orders.map((order) => {
         const placedDate = new Intl.DateTimeFormat(locale, {
           dateStyle: 'medium',
@@ -221,6 +222,6 @@ export function OrdersListView({ locale }: { locale: string }) {
           </Button>
         </div>
       )}
-    </div>
+    </FadeIn>
   );
 }

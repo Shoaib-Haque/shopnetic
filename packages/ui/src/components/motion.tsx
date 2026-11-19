@@ -2,7 +2,9 @@
 
 import { forwardRef, type ReactNode } from 'react';
 import {
-  motion,
+  m,
+  LazyMotion,
+  domAnimation,
   AnimatePresence,
   useReducedMotion,
   type HTMLMotionProps,
@@ -11,7 +13,16 @@ import {
 import { cn } from '../lib/cn';
 import { Button, type ButtonProps } from './button';
 
-export { motion, AnimatePresence, useReducedMotion };
+export { m, m as motion, LazyMotion, domAnimation, AnimatePresence, useReducedMotion };
+
+/** Standard Motion Provider wrapping tree with domAnimation (approx. 5KB initial) */
+export function MotionProvider({ children }: { children: ReactNode }) {
+  return (
+    <LazyMotion features={domAnimation} strict={false}>
+      {children}
+    </LazyMotion>
+  );
+}
 
 /** Spring configuration settling in <= 400ms */
 export const SPRING_TRANSITION: Transition = {
@@ -43,15 +54,17 @@ export const MotionButton = forwardRef<HTMLButtonElement, MotionButtonProps>(fun
   const isDisabled = disabled ?? loading;
 
   return (
-    <motion.div
-      className="inline-flex"
-      {...(!isDisabled && !shouldReduceMotion ? { whileTap: { scale: tapScale } } : {})}
-      transition={SPRING_TRANSITION}
-    >
-      <Button ref={ref} disabled={disabled} loading={loading ?? false} {...props}>
-        {children}
-      </Button>
-    </motion.div>
+    <LazyMotion features={domAnimation} strict={false}>
+      <m.div
+        className="inline-flex"
+        {...(!isDisabled && !shouldReduceMotion ? { whileTap: { scale: tapScale } } : {})}
+        transition={SPRING_TRANSITION}
+      >
+        <Button ref={ref} disabled={disabled} loading={loading ?? false} {...props}>
+          {children}
+        </Button>
+      </m.div>
+    </LazyMotion>
   );
 });
 
@@ -73,34 +86,36 @@ export function AnimatedCollapse({ open, children, className }: AnimatedCollapse
   }
 
   return (
-    <AnimatePresence initial={false}>
-      {open && (
-        <motion.div
-          initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
-          animate={{
-            height: 'auto',
-            opacity: 1,
-            overflow: 'visible',
-            transition: {
-              height: { duration: 0.25, ease: [0.16, 1, 0.3, 1] },
-              opacity: { duration: 0.2, delay: 0.05 },
-            },
-          }}
-          exit={{
-            height: 0,
-            opacity: 0,
-            overflow: 'hidden',
-            transition: {
-              height: { duration: 0.2, ease: [0.16, 1, 0.3, 1] },
-              opacity: { duration: 0.15 },
-            },
-          }}
-          className={className}
-        >
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <LazyMotion features={domAnimation} strict={false}>
+      <AnimatePresence initial={false}>
+        {open && (
+          <m.div
+            initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
+            animate={{
+              height: 'auto',
+              opacity: 1,
+              overflow: 'visible',
+              transition: {
+                height: { duration: 0.25, ease: [0.16, 1, 0.3, 1] },
+                opacity: { duration: 0.2, delay: 0.05 },
+              },
+            }}
+            exit={{
+              height: 0,
+              opacity: 0,
+              overflow: 'hidden',
+              transition: {
+                height: { duration: 0.2, ease: [0.16, 1, 0.3, 1] },
+                opacity: { duration: 0.15 },
+              },
+            }}
+            className={className}
+          >
+            {children}
+          </m.div>
+        )}
+      </AnimatePresence>
+    </LazyMotion>
   );
 }
 
@@ -110,7 +125,7 @@ export interface FadeInProps extends HTMLMotionProps<'div'> {
 }
 
 /**
- * Subtle transform/opacity fade-in container.
+ * Subtle transform/opacity fade-in container for skeleton to content transitions.
  */
 export function FadeIn({ children, className, delay = 0, ...props }: FadeInProps) {
   const shouldReduceMotion = useReducedMotion();
@@ -120,16 +135,18 @@ export function FadeIn({ children, className, delay = 0, ...props }: FadeInProps
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
-      transition={{ duration: 0.2, delay, ease: [0.16, 1, 0.3, 1] }}
-      className={className}
-      {...props}
-    >
-      {children}
-    </motion.div>
+    <LazyMotion features={domAnimation} strict={false}>
+      <m.div
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={{ duration: 0.2, delay, ease: [0.16, 1, 0.3, 1] }}
+        className={className}
+        {...props}
+      >
+        {children}
+      </m.div>
+    </LazyMotion>
   );
 }
 
@@ -159,6 +176,7 @@ export function CountdownRing({
 
   return (
     <svg
+      data-testid="countdown-ring"
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}
@@ -220,33 +238,35 @@ export function SuccessCheckBurst({ size = 56, className }: { size?: number; cla
   }
 
   return (
-    <motion.div
-      initial={{ scale: 0, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-      className={cn(
-        'inline-flex items-center justify-center rounded-full bg-success/15 text-success',
-        className,
-      )}
-      style={{ width: size, height: size }}
-    >
-      <motion.svg
-        width={size * 0.5}
-        height={size * 0.5}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+    <LazyMotion features={domAnimation} strict={false}>
+      <m.div
+        initial={{ scale: 0, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 350, damping: 25 }}
+        className={cn(
+          'inline-flex items-center justify-center rounded-full bg-success/15 text-success',
+          className,
+        )}
+        style={{ width: size, height: size }}
       >
-        <motion.path
-          d="M4 12l5 5L20 6"
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 0.3, delay: 0.15, ease: 'easeOut' }}
-        />
-      </motion.svg>
-    </motion.div>
+        <m.svg
+          width={size * 0.5}
+          height={size * 0.5}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <m.path
+            d="M4 12l5 5L20 6"
+            initial={{ pathLength: 0 }}
+            animate={{ pathLength: 1 }}
+            transition={{ duration: 0.3, delay: 0.15, ease: 'easeOut' }}
+          />
+        </m.svg>
+      </m.div>
+    </LazyMotion>
   );
 }

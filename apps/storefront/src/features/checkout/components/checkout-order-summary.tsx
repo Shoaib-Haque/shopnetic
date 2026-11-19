@@ -1,13 +1,17 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { ShieldCheck } from 'lucide-react';
 import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
-import { MotionButton, CountdownRing } from '@shopnetic/ui';
+import { MotionButton, CountdownRing } from '@shopnetic/ui/motion';
+
+export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
 export interface CheckoutOrderSummaryProps {
   session: CheckoutSessionView;
   locale: string;
+  activeStep?: CheckoutStep;
+  canContinueStep?: boolean;
+  onContinueStep?: () => void;
   isPlacing: boolean;
   holdRemainingSeconds: number | null;
   holdExpired: boolean;
@@ -22,6 +26,9 @@ export interface CheckoutOrderSummaryProps {
 export function CheckoutOrderSummary({
   session,
   locale,
+  activeStep = 'review',
+  canContinueStep = true,
+  onContinueStep,
   isPlacing,
   holdRemainingSeconds,
   holdExpired,
@@ -34,6 +41,7 @@ export function CheckoutOrderSummary({
 }: CheckoutOrderSummaryProps) {
   const t = useTranslations('checkout.summary');
   const tReview = useTranslations('checkout.steps.review');
+  const tPayment = useTranslations('checkout.steps.payment');
   const tErrors = useTranslations('checkout.errors');
 
   // Format remaining seconds mm:ss
@@ -67,8 +75,8 @@ export function CheckoutOrderSummary({
         </div>
       )}
 
-      {/* Hold Expired Warning */}
-      {holdExpired && (
+      {/* Hold Expired Warning (only on review step when a hold was previously active) */}
+      {activeStep === 'review' && holdExpired && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-2">
           <p className="font-semibold text-destructive">{tReview('holdExpired')}</p>
           <MotionButton
@@ -77,7 +85,7 @@ export function CheckoutOrderSummary({
             variant="outline"
             loading={isHolding}
             onClick={onRehold}
-            className="w-full text-xs h-8"
+            className="w-full text-xs h-11 min-h-[44px]"
           >
             {tReview('holdAgain')}
           </MotionButton>
@@ -119,24 +127,54 @@ export function CheckoutOrderSummary({
         </div>
       </div>
 
-      {/* Primary Place Order CTA */}
+      {/* Step Action CTA: advances current step, or places order if on Step 4 */}
       <div className="space-y-3 pt-2">
-        <MotionButton
-          type="button"
-          onClick={onPlaceOrder}
-          disabled={!canPlace || isPlacing || holdExpired || isOffline}
-          loading={isPlacing}
-          className="w-full h-12 rounded-full font-bold text-base shadow-sm"
-        >
-          {isPlacing ? tReview('placing') : tReview('placeOrder')}
-        </MotionButton>
+        {activeStep === 'shipping' && (
+          <MotionButton
+            type="button"
+            onClick={onContinueStep}
+            disabled={!canContinueStep || isOffline}
+            className="w-full h-12 min-h-[44px] rounded-full font-bold text-base shadow-sm"
+          >
+            Continue to delivery
+          </MotionButton>
+        )}
+
+        {activeStep === 'delivery' && (
+          <MotionButton
+            type="button"
+            onClick={onContinueStep}
+            disabled={isOffline}
+            className="w-full h-12 min-h-[44px] rounded-full font-bold text-base shadow-sm"
+          >
+            Continue to payment
+          </MotionButton>
+        )}
+
+        {activeStep === 'payment' && (
+          <MotionButton
+            type="button"
+            onClick={onContinueStep}
+            disabled={isOffline}
+            className="w-full h-12 min-h-[44px] rounded-full font-bold text-base shadow-sm"
+          >
+            {tPayment('continueToReview')}
+          </MotionButton>
+        )}
+
+        {activeStep === 'review' && (
+          <MotionButton
+            type="button"
+            onClick={onPlaceOrder}
+            disabled={!canPlace || isPlacing || holdExpired || isOffline}
+            loading={isPlacing}
+            className="w-full h-12 min-h-[44px] rounded-full font-bold text-base shadow-sm"
+          >
+            {isPlacing ? tReview('placing') : tReview('placeOrder')}
+          </MotionButton>
+        )}
 
         {isOffline && <p className="text-xs text-center text-destructive">{tErrors('offline')}</p>}
-
-        <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground pt-1">
-          <ShieldCheck className="h-4 w-4 text-success" />
-          <span>Encrypted 256-bit secure checkout</span>
-        </div>
 
         <p className="text-[11px] text-center text-muted-foreground leading-tight">
           {tReview('termsNotice')}

@@ -12,8 +12,15 @@
       "soldBy": "Sold by {sellerName}",
       "unitPrice": "Price: {price}",
       "qty": "Qty: {qty}",
+      "subtotal": "Items subtotal",
+      "shipping": "Shipping",
+      "free": "FREE",
+      "tax": "Estimated tax",
+      "total": "Grand Total",
       "continueShopping": "Continue shopping",
-      "viewOrders": "View your orders"
+      "viewOrders": "View your orders",
+      "notFound": "Order not found",
+      "notFoundDesc": "We couldn't find the requested order. It may belong to another account or the order number is incorrect."
     },
     "account": {
       "title": "Your Orders",
@@ -39,13 +46,27 @@
       "backToOrders": "Back to orders",
       "orderNumber": "Order #{orderNumber}",
       "placedOn": "Placed on {date}",
+      "shippingTo": "Shipping Address",
+      "paymentSummary": "Payment Summary",
+      "itemsOrdered": "Items Ordered",
+      "shipsInDays": "Ships in {days, plural, one {# day} other {# days}}",
+      "soldBy": "Sold by {sellerName}",
+      "unitPrice": "Price: {price}",
+      "qty": "Qty: {qty}",
+      "subtotal": "Items subtotal",
+      "shipping": "Shipping",
+      "free": "FREE",
+      "tax": "Estimated tax",
+      "total": "Grand Total",
       "timeline": {
         "heading": "Order Timeline",
         "placed": "Order placed",
         "confirmed": "Order confirmed",
         "shipped": "Shipped",
         "delivered": "Delivered"
-      }
+      },
+      "notFound": "Order not found",
+      "notFoundDesc": "We couldn't find the requested order. It may belong to another account or the order number is incorrect."
     }
   }
 }

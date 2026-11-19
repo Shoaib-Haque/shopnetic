@@ -100,6 +100,7 @@
         "used_fair": "Used – fair"
       },
       "addToCart": "Add to Cart",
+      "addedToCart": "Added to Cart",
       "comingSoon": "Ordering coming soon",
       "otherOffersCount": "{count, plural, one {# other seller} other {# other sellers}} from {price}",
       "description": "About this item",

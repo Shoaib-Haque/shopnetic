@@ -7,7 +7,8 @@ import { z } from 'zod';
 import { useTranslations } from 'next-intl';
 import { Check, Plus } from 'lucide-react';
 import { US_STATES, type AddressView } from '@shopnetic/contracts';
-import { Button, Input, Field, AnimatedCollapse, notify } from '@shopnetic/ui';
+import { Button, Input, Field, notify } from '@shopnetic/ui';
+import { AnimatedCollapse } from '@shopnetic/ui/motion';
 
 const addressFormSchema = z.object({
   fullName: z.string().trim().min(1).max(100),
@@ -153,7 +154,7 @@ export function StepShippingAddress({
             variant="ghost"
             size="sm"
             onClick={onOpen}
-            className="text-primary hover:text-primary/90 font-medium h-9 px-3"
+            className="text-primary hover:text-primary/90 font-medium h-11 min-h-[44px] min-w-[44px] px-3"
           >
             {t('change')}
           </Button>
@@ -221,7 +222,7 @@ export function StepShippingAddress({
                             e.stopPropagation();
                             void handleCardSelect(addr.id);
                           }}
-                          className="h-8 text-xs font-medium"
+                          className="h-11 min-h-[44px] text-xs font-semibold px-4"
                         >
                           {t('deliverHere')}
                         </Button>
@@ -246,7 +247,7 @@ export function StepShippingAddress({
                   variant="outline"
                   size="sm"
                   onClick={() => setShowAddForm(true)}
-                  className="gap-1.5 h-9"
+                  className="gap-1.5 h-11 min-h-[44px] px-4"
                 >
                   <Plus className="h-4 w-4" />
                   {t('addNew')}
@@ -344,7 +345,11 @@ export function StepShippingAddress({
               </div>
 
               <div className="flex items-center gap-3 pt-2">
-                <Button type="submit" loading={savingAddress} className="h-10 px-5 font-semibold">
+                <Button
+                  type="submit"
+                  loading={savingAddress}
+                  className="h-11 min-h-[44px] px-6 font-semibold"
+                >
                   {t('saveAddress')}
                 </Button>
                 {addresses.length > 0 && (
@@ -352,7 +357,7 @@ export function StepShippingAddress({
                     type="button"
                     variant="ghost"
                     onClick={() => setShowAddForm(false)}
-                    className="h-10 px-4"
+                    className="h-11 min-h-[44px] px-5"
                   >
                     {t('cancel')}
                   </Button>

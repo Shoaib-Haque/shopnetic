@@ -40,6 +40,10 @@ export const apiErrorSchema = z.object({
       errors: z.array(fieldErrorSchema).optional(),
       requestId: z.string(),
       correlationId: z.string().optional(),
+      declineCode: z.string().optional(),
+      session: z.unknown().optional(),
+      lines: z.array(z.object({ offerId: z.string(), available: z.number() })).optional(),
+      lineIds: z.array(z.string()).optional(),
     })
     .passthrough(),
 });

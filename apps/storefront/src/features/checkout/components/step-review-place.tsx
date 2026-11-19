@@ -2,13 +2,8 @@
 
 import { useTranslations } from 'next-intl';
 import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
-import {
-  Button,
-  MotionButton,
-  AnimatedCollapse,
-  ResponsiveImage,
-  CountdownRing,
-} from '@shopnetic/ui';
+import { Button, ResponsiveImage } from '@shopnetic/ui';
+import { MotionButton, AnimatedCollapse, CountdownRing } from '@shopnetic/ui/motion';
 
 export interface StepReviewPlaceProps {
   session: CheckoutSessionView;
@@ -78,7 +73,7 @@ export function StepReviewPlace({
             variant="ghost"
             size="sm"
             onClick={onOpen}
-            className="text-primary hover:text-primary/90 font-medium h-9 px-3"
+            className="text-primary hover:text-primary/90 font-medium h-11 min-h-[44px] min-w-[44px] px-3"
           >
             Review
           </Button>
@@ -109,7 +104,7 @@ export function StepReviewPlace({
                 variant="outline"
                 loading={isHolding}
                 onClick={onRehold}
-                className="text-xs h-9 px-4"
+                className="text-xs h-11 min-h-[44px] px-4"
               >
                 {t('holdAgain')}
               </MotionButton>

@@ -2,7 +2,8 @@
 
 import { useTranslations } from 'next-intl';
 import { Check, CreditCard, ShieldAlert } from 'lucide-react';
-import { Button, StatusBadge, AnimatedCollapse } from '@shopnetic/ui';
+import { Button, StatusBadge } from '@shopnetic/ui';
+import { AnimatedCollapse } from '@shopnetic/ui/motion';
 
 export type PaymentMethodRef =
   | 'pm_card_visa'
@@ -66,7 +67,7 @@ export function StepPayment({
             variant="ghost"
             size="sm"
             onClick={onOpen}
-            className="text-primary hover:text-primary/90 font-medium h-9 px-3"
+            className="text-primary hover:text-primary/90 font-medium h-11 min-h-[44px] min-w-[44px] px-3"
           >
             {t('change')}
           </Button>
@@ -115,7 +116,7 @@ export function StepPayment({
                       {t('visaSuccess')}
                     </span>
                     <span className="text-[11px] font-medium text-success bg-success/10 px-1.5 py-0.5 rounded">
-                      201 Created
+                      Approved (Test)
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">{t('visaSuccessDesc')}</p>
@@ -144,7 +145,7 @@ export function StepPayment({
                       {t('chargeDeclined')}
                     </span>
                     <span className="text-[11px] font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
-                      402 Decline
+                      Card Declined (Test)
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">{t('chargeDeclinedDesc')}</p>
@@ -173,7 +174,7 @@ export function StepPayment({
                       {t('insufficientFunds')}
                     </span>
                     <span className="text-[11px] font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
-                      402 Insufficient
+                      Insufficient Funds (Test)
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">{t('insufficientFundsDesc')}</p>
@@ -183,7 +184,11 @@ export function StepPayment({
           </div>
 
           <div className="pt-2">
-            <Button type="button" onClick={onContinue} className="h-10 px-6 font-semibold">
+            <Button
+              type="button"
+              onClick={onContinue}
+              className="h-11 min-h-[44px] px-6 font-semibold"
+            >
               {t('continueToReview')}
             </Button>
           </div>

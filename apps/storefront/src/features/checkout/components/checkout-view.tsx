@@ -5,13 +5,17 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, AlertTriangle, ShieldCheck, ShoppingCart } from 'lucide-react';
+import { z } from 'zod';
 import {
   formatMoney,
+  apiErrorSchema,
+  checkoutSessionViewSchema,
   type AddressView,
   type CheckoutSessionView,
   type StockUnavailableResponse,
 } from '@shopnetic/contracts';
-import { Button, MotionButton, notify } from '@shopnetic/ui';
+import { Button, notify } from '@shopnetic/ui';
+import { MotionButton, FadeIn } from '@shopnetic/ui/motion';
 import { useSession } from '@/features/auth/session-store';
 import { cartStore } from '@/features/cart/cart-store';
 import { CheckoutSkeleton } from './checkout-skeleton';
@@ -305,12 +309,16 @@ export function CheckoutView({ locale }: { locale: string }) {
     await handleHoldStock(session.id);
   };
 
-  // Place order saga
+  // Place order saga (strictly accessible on review step)
   const handlePlaceOrder = async () => {
     if (!session || isPlacing || isOffline) return;
+    if (activeStep !== 'review') {
+      notify.error('Please review your order before placing');
+      return;
+    }
 
-    // If hold expired, re-hold first
-    if (holdExpired) {
+    // If hold expired or not yet acquired, hold first
+    if (holdExpired || !holdExpiresAt) {
       const holdOk = await handleHoldStock(session.id);
       if (!holdOk) return;
     }
@@ -335,32 +343,31 @@ export function CheckoutView({ locale }: { locale: string }) {
           }),
         });
 
-        const json = (await res.json().catch(() => null)) as {
-          data?: { orderNumber: string };
-          meta?: { isReplay?: boolean };
-          error?: {
-            code?: string;
-            message?: string;
-            extra?: {
-              declineCode?: string;
-              session?: CheckoutSessionView;
-              lines?: { offerId: string; available: number }[];
-              lineIds?: string[];
-            };
-          };
-        } | null;
+        const rawJson: unknown = await res.json().catch(() => null);
 
-        // Success: 201 or 200 replay
-        if (res.ok && json?.data?.orderNumber) {
+        // Success: 201 or 200 replay with orderNumber
+        const placeSuccessSchema = z.object({
+          data: z.object({ orderNumber: z.string() }),
+          meta: z.object({ isReplay: z.boolean().optional() }).optional(),
+        });
+        const successParsed = placeSuccessSchema.safeParse(rawJson);
+        if (res.ok && successParsed.success) {
           // Sync cart summary in client store
           void cartStore.refetchSummary();
 
-          router.push(`/${locale}/orders/${json.data.orderNumber}/confirmation`);
+          router.push(`/${locale}/orders/${successParsed.data.data.orderNumber}/confirmation`);
           return true;
         }
 
-        // Handle specific error codes
-        const code = json?.error?.code;
+        // Validate error against API error schema (flattened envelope, no .extra)
+        const errorParsed = apiErrorSchema.safeParse(rawJson);
+        if (!errorParsed.success) {
+          notify.error(tErrors('generic'));
+          return false;
+        }
+
+        const err = errorParsed.data.error;
+        const code = err.code;
 
         if (code === 'IDEMPOTENCY_IN_PROGRESS') {
           if (attempts < 3) {
@@ -373,8 +380,9 @@ export function CheckoutView({ locale }: { locale: string }) {
         }
 
         if (code === 'TOTAL_CHANGED') {
-          const freshSession = json?.error?.extra?.session;
-          if (freshSession) {
+          const freshSessionParsed = checkoutSessionViewSchema.safeParse(err.session);
+          if (freshSessionParsed.success) {
+            const freshSession = freshSessionParsed.data;
             const oldTotal = session.grandTotalMinor;
             const newTotal = freshSession.grandTotalMinor;
             setSession(freshSession);
@@ -389,7 +397,7 @@ export function CheckoutView({ locale }: { locale: string }) {
         }
 
         if (code === 'PAYMENT_DECLINED') {
-          const declineCode = json?.error?.extra?.declineCode;
+          const declineCode = err.declineCode;
           // Hold was released server-side
           setHoldExpired(true);
           setActiveStep('payment');
@@ -409,7 +417,7 @@ export function CheckoutView({ locale }: { locale: string }) {
         }
 
         if (code === 'STOCK_UNAVAILABLE') {
-          const lines = json?.error?.extra?.lines ?? [];
+          const lines = err.lines ?? [];
           const map: Record<string, number> = {};
           lines.forEach((l) => {
             map[l.offerId] = l.available;
@@ -430,10 +438,14 @@ export function CheckoutView({ locale }: { locale: string }) {
           return false;
         }
 
-        notify.error(json?.error?.message ?? tErrors('generic'));
+        notify.error(err.detail ?? err.title ?? tErrors('generic'));
         return false;
       } catch {
-        notify.error(tErrors('offline'));
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          notify.error(tErrors('offline'));
+        } else {
+          notify.error(tErrors('generic'));
+        }
         return false;
       }
     };
@@ -498,10 +510,33 @@ export function CheckoutView({ locale }: { locale: string }) {
     );
   }
 
-  const canPlace = completedSteps.shipping && Boolean(session.addressId);
+  const canPlace =
+    activeStep === 'review' &&
+    Boolean(completedSteps.shipping) &&
+    Boolean(completedSteps.delivery) &&
+    Boolean(completedSteps.payment) &&
+    Boolean(session.addressId) &&
+    Boolean(paymentMethod) &&
+    Boolean(holdExpiresAt && !holdExpired);
+
+  const handleContinueCurrentStep = () => {
+    if (activeStep === 'shipping') {
+      if (selectedAddressId) {
+        setCompletedSteps((prev) => ({ ...prev, shipping: true }));
+        setActiveStep('delivery');
+      } else {
+        notify.error('Please select or add a shipping address');
+      }
+    } else if (activeStep === 'delivery') {
+      setCompletedSteps((prev) => ({ ...prev, delivery: true }));
+      setActiveStep('payment');
+    } else if (activeStep === 'payment') {
+      void handleEnterReviewStep();
+    }
+  };
 
   return (
-    <div className="space-y-6">
+    <FadeIn className="space-y-6">
       {/* Top Navigation Bar */}
       <div className="flex items-center justify-between border-b border-border pb-4">
         <button
@@ -513,9 +548,9 @@ export function CheckoutView({ locale }: { locale: string }) {
           <span>{tErrors('backToCart')}</span>
         </button>
 
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ShieldCheck className="h-4 w-4 text-success" />
-          <span className="hidden sm:inline">256-Bit SSL Encrypted Checkout</span>
+          <span className="hidden sm:inline">Secure Checkout</span>
         </div>
       </div>
 
@@ -629,6 +664,9 @@ export function CheckoutView({ locale }: { locale: string }) {
           <CheckoutOrderSummary
             session={session}
             locale={locale}
+            activeStep={activeStep}
+            canContinueStep={activeStep === 'shipping' ? Boolean(selectedAddressId) : true}
+            onContinueStep={handleContinueCurrentStep}
             isPlacing={isPlacing}
             holdRemainingSeconds={holdRemainingSeconds}
             holdExpired={holdExpired}
@@ -708,6 +746,6 @@ export function CheckoutView({ locale }: { locale: string }) {
           </div>
         </div>
       </div>
-    </div>
+    </FadeIn>
   );
 }

@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens.css": "./src/tokens.css",
-    "./tailwind": "./src/tailwind-preset.ts"
+    "./tailwind": "./src/tailwind-preset.ts",
+    "./motion": "./src/motion.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ShieldCheck, ShoppingCart, Store, Truck } from 'lucide-react';
+import { ShieldCheck, ShoppingCart, Store, Truck, Check } from 'lucide-react';
 import {
   formatMoney,
   cartEnvelopeSchema,
@@ -13,7 +13,8 @@ import {
   type CartResponse,
   type StorefrontProductOffer,
 } from '@shopnetic/contracts';
-import { MotionButton, PriceTag, notify } from '@shopnetic/ui';
+import { PriceTag, notify } from '@shopnetic/ui';
+import { MotionButton } from '@shopnetic/ui/motion';
 import { localized } from '@/lib/localized';
 import { cartStore } from '@/features/cart/cart-store';
 import { CartDrawer, type AddedItemDetails } from '@/features/cart/components/cart-drawer';
@@ -131,6 +132,7 @@ export function PdpBuyBox() {
   const conditionLabel = (c: string) => (isConditionKey(c) ? t(`conditions.${c}`) : c);
 
   const [adding, setAdding] = useState(false);
+  const [justAdded, setJustAdded] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [addedItem, setAddedItem] = useState<AddedItemDetails | null>(null);
   const [cartData, setCartData] = useState<CartResponse | null>(null);
@@ -216,6 +218,8 @@ export function PdpBuyBox() {
           clampedLimit: clampedData?.clampedQty,
         });
 
+        setJustAdded(true);
+        setTimeout(() => setJustAdded(false), 1500);
         setDrawerOpen(true);
       }
     } catch {
@@ -279,8 +283,17 @@ export function PdpBuyBox() {
             loading={adding}
             className="h-11 w-full rounded-full text-sm font-semibold gap-2"
           >
-            <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-            {t('addToCart')}
+            {justAdded ? (
+              <>
+                <Check className="h-4 w-4 text-success" aria-hidden="true" />
+                {t('addedToCart')}
+              </>
+            ) : (
+              <>
+                <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+                {t('addToCart')}
+              </>
+            )}
           </MotionButton>
         </div>
 
@@ -346,8 +359,17 @@ export function PdpBuyBox() {
             loading={adding}
             className="h-11 min-h-[44px] rounded-full px-5 text-sm font-semibold shrink-0 gap-1.5"
           >
-            <ShoppingCart className="h-4 w-4" />
-            {t('addToCart')}
+            {justAdded ? (
+              <>
+                <Check className="h-4 w-4 text-success" />
+                {t('addedToCart')}
+              </>
+            ) : (
+              <>
+                <ShoppingCart className="h-4 w-4" />
+                {t('addToCart')}
+              </>
+            )}
           </MotionButton>
         </div>
       )}

@@ -3,7 +3,8 @@
 import { useTranslations } from 'next-intl';
 import { Check, Truck } from 'lucide-react';
 import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
-import { Button, AnimatedCollapse, ResponsiveImage } from '@shopnetic/ui';
+import { Button, ResponsiveImage } from '@shopnetic/ui';
+import { AnimatedCollapse } from '@shopnetic/ui/motion';
 
 export interface StepDeliveryProps {
   session: CheckoutSessionView;
@@ -48,7 +49,7 @@ export function StepDelivery({
             variant="ghost"
             size="sm"
             onClick={onOpen}
-            className="text-primary hover:text-primary/90 font-medium h-9 px-3"
+            className="text-primary hover:text-primary/90 font-medium h-11 min-h-[44px] min-w-[44px] px-3"
           >
             {t('change')}
           </Button>
@@ -141,7 +142,11 @@ export function StepDelivery({
           })}
 
           <div className="pt-2">
-            <Button type="button" onClick={onContinue} className="h-10 px-6 font-semibold">
+            <Button
+              type="button"
+              onClick={onContinue}
+              className="h-11 min-h-[44px] px-6 font-semibold"
+            >
               Continue to payment
             </Button>
           </div>
