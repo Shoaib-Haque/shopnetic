@@ -183,6 +183,7 @@
       "brandCount": "{count, plural, one {# brand} other {# brands}}",
       "productCount": "{count, plural, =0 {No products} one {# product} other {# products}}",
       "empty": "No brands found.",
+      "noProductsTitle": "No products available",
       "noProducts": "This brand has no products right now.",
       "browseAllBrands": "Browse all brands",
       "jumpTo": "Jump to letter",

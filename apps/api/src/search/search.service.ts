@@ -204,7 +204,7 @@ export class SearchService {
   async getBrandProductCount(brandSlug: string): Promise<number> {
     try {
       const res = await this.client.index<SearchDocument>(this.indexUid).search('', {
-        filter: `brandSlug = "${brandSlug}" AND isActive = true`,
+        filter: `brandSlug = ${quoteFilterValue(brandSlug)} AND isActive = true`,
         page: 1,
         hitsPerPage: 0,
         distinct: 'productId',

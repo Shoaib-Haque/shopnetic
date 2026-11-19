@@ -311,7 +311,11 @@ export async function ListingResults({
         ) : (
           <div className="flex flex-col items-center gap-3 rounded-md border border-dashed bg-background px-6 py-16 text-center">
             <PackageOpen className="h-10 w-10 text-muted-foreground/60" aria-hidden="true" />
-            <h2 className="text-base font-semibold">{t('search.zeroResults')}</h2>
+            <h2 className="text-base font-semibold">
+              {scope.kind === 'brand' && !hasActiveFilters(params)
+                ? t('brands.noProductsTitle')
+                : t('search.zeroResults')}
+            </h2>
             <p className="max-w-sm text-sm text-muted-foreground">
               {hasActiveFilters(params)
                 ? t('listing.zeroWithFilters')

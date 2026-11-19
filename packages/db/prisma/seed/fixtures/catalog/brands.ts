@@ -70,7 +70,8 @@ export async function seedFixtureBrands(prisma: PrismaClient, ctx: SeedCtx): Pro
   }
 
   // ── merged brand fixture (Phase 13: 308 redirect testing) ─────────────────
-  const targetLiveBrandId = ctx.brand.get('fx-live-brand-1') ?? ctx.brand.get('fx-no-aliases');
+  // Target points to fx-no-aliases (has live products) so the 308 landing page displays products (N2)
+  const targetLiveBrandId = ctx.brand.get('fx-no-aliases');
   await upsertBrand(prisma, ctx, {
     slug: 'fx-merged-brand',
     name: 'Merged Legacy Brand',

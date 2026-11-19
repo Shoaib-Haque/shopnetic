@@ -124,15 +124,15 @@ describe('ProductCard', () => {
     expect(html).not.toContain('offers from');
   });
 
-  it('renders overlay link at z-[1] so image is clickable and brand link has >= 44px tap target (B1, B2, B6)', () => {
+  it('renders overlay link at z-[1] and brand link with self-start, w-fit and truncation (B1, B2, N1)', () => {
     const html = render(dummyProduct);
 
     // B1: Card overlay link sits at z-[1] (above the relative image container at stack level 0)
     expect(html).toContain('z-[1]');
 
-    // B6: Brand link has >= 44px tap target
-    expect(html).toContain('min-h-[44px]');
-    expect(html).toContain('min-w-[44px]');
+    // N1: Brand link uses self-start and w-fit so it does not stretch across the card
+    expect(html).toContain('self-start');
+    expect(html).toContain('w-fit');
 
     // B2: Brand link constrains width and truncates
     expect(html).toContain('max-w-full');

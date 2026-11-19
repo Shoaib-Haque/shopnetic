@@ -27,7 +27,17 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const { locale, slug } = await params;
   setRequestLocale(locale);
 
-  const detail = await fetchBrandBySlug(slug);
+  let detail: Awaited<ReturnType<typeof fetchBrandBySlug>> = null;
+  try {
+    detail = await fetchBrandBySlug(slug);
+  } catch {
+    const t = await getTranslations({ locale, namespace: 'catalog.brands' });
+    return {
+      title: `${t('brandFallbackTitle')} — Shopnetic`,
+      robots: { index: false, follow: false },
+    };
+  }
+
   if (!detail || detail.kind === 'redirect') {
     const t = await getTranslations({ locale, namespace: 'catalog.brands' });
     return {
