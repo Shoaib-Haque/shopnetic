@@ -162,7 +162,7 @@ export function CheckoutView({ locale }: { locale: string }) {
           }
           setInitError(
             sessionRes.status === 429 || sessionJson?.error?.code === 'RATE_LIMITED'
-              ? 'Too many requests. Please wait a moment and try again.'
+              ? tErrors('rateLimited')
               : (sessionJson?.error?.message ?? tErrors('load')),
           );
           return;
@@ -276,7 +276,14 @@ export function CheckoutView({ locale }: { locale: string }) {
 
         if (!res.ok) {
           if (json?.error?.code === 'STOCK_UNAVAILABLE') {
-            const lines = (json.error.extra as StockUnavailableResponse | undefined)?.lines ?? [];
+            setHoldExpired(false);
+            setHoldRemainingSeconds(null);
+            setHoldExpiresAt(null);
+            setHoldFailed(false);
+            const lines =
+              (json.error as { lines?: { offerId: string; available: number }[] })?.lines ??
+              (json.error.extra as StockUnavailableResponse | undefined)?.lines ??
+              [];
             const map: Record<string, number> = {};
             lines.forEach((l) => {
               map[l.offerId] = l.available;
@@ -337,155 +344,159 @@ export function CheckoutView({ locale }: { locale: string }) {
   const handlePlaceOrder = async () => {
     if (!session || isPlacing || placingRef.current || isOffline) return;
     if (activeStep !== 'review') {
-      notify.error('Please review your order before placing');
+      notify.error(tErrors('reviewOrderFirst'));
       return;
-    }
-
-    // If hold expired, failed, or not yet acquired, hold first
-    if (holdExpired || !holdExpiresAt || holdFailed) {
-      const holdOk = await handleHoldStock(session.id);
-      if (!holdOk) return;
     }
 
     placingRef.current = true;
     setIsPlacing(true);
     setPlaceErrorBanner(null);
 
-    const idempotencyKey = idempotencyKeyRef.current;
-    let attempts = 0;
-
-    const executePlace = async (): Promise<boolean> => {
-      try {
-        const res = await fetch(`/api/checkout/sessions/${session.id}/place`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'idempotency-key': idempotencyKey,
-          },
-          body: JSON.stringify({
-            paymentMethodRef: paymentMethod,
-            expectedGrandTotalMinor: session.grandTotalMinor,
-          }),
-        });
-
-        const rawJson: unknown = await res.json().catch(() => null);
-
-        // Success: 201 or 200 replay with orderNumber
-        const placeSuccessSchema = z.object({
-          data: z.object({ orderNumber: z.string() }),
-          meta: z.object({ isReplay: z.boolean().optional() }).optional(),
-        });
-        const successParsed = placeSuccessSchema.safeParse(rawJson);
-        if (res.ok && successParsed.success) {
-          // Sync cart summary in client store
-          void cartStore.refetchSummary();
-
-          router.push(`/${locale}/orders/${successParsed.data.data.orderNumber}/confirmation`);
-          return true;
-        }
-
-        // Validate error against API error schema (flattened envelope, no .extra)
-        if (res.status === 401) {
-          router.push(`/${locale}/login?next=/${locale}/checkout`);
-          return false;
-        }
-
-        const errorParsed = apiErrorSchema.safeParse(rawJson);
-        if (!errorParsed.success) {
-          notify.error(tErrors('place'));
-          return false;
-        }
-
-        const err = errorParsed.data.error;
-        const code = err.code;
-
-        if (code === 'UNAUTHORIZED') {
-          router.push(`/${locale}/login?next=/${locale}/checkout`);
-          return false;
-        }
-
-        if (code === 'IDEMPOTENCY_IN_PROGRESS') {
-          if (attempts < 3) {
-            attempts++;
-            await new Promise((r) => setTimeout(r, 1000));
-            return executePlace();
-          }
-          notify.error(tErrors('inProgress'));
-          return false;
-        }
-
-        if (code === 'TOTAL_CHANGED') {
-          const freshSessionParsed = checkoutSessionViewSchema.safeParse(err.session);
-          if (freshSessionParsed.success) {
-            const freshSession = freshSessionParsed.data;
-            const oldTotal = session.grandTotalMinor;
-            const newTotal = freshSession.grandTotalMinor;
-            setSession(freshSession);
-            setPlaceErrorBanner({
-              type: 'total_changed',
-              message: tErrors('totalChanged'),
-              oldTotal,
-              newTotal,
-            });
-          }
-          return false;
-        }
-
-        if (code === 'PAYMENT_DECLINED') {
-          const declineCode = err.declineCode;
-          // Hold was released server-side
-          setHoldExpired(true);
-          setActiveStep('payment');
-          setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
-          notify.error(
-            declineCode === 'insufficient_funds'
-              ? tErrors('insufficientFunds')
-              : tErrors('paymentDeclined'),
-          );
-          return false;
-        }
-
-        if (code === 'HOLD_EXPIRED') {
-          setHoldExpired(true);
-          notify.error(tErrors('holdExpired'));
-          return false;
-        }
-
-        if (code === 'STOCK_UNAVAILABLE') {
-          const lines = err.lines ?? [];
-          const map: Record<string, number> = {};
-          lines.forEach((l) => {
-            map[l.offerId] = l.available;
-          });
-          setStockUnavailableMap(map);
-          setPlaceErrorBanner({
-            type: 'stock_unavailable',
-            message: tErrors('stockUnavailable'),
-          });
-          return false;
-        }
-
-        if (code === 'CART_BLOCKED') {
-          setPlaceErrorBanner({
-            type: 'cart_blocked',
-            message: tErrors('cartBlocked'),
-          });
-          return false;
-        }
-
-        notify.error(err.detail ?? err.title ?? tErrors('place'));
-        return false;
-      } catch (err) {
-        if (err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-          notify.error(tErrors('offline'));
-        } else {
-          notify.error(tErrors('place'));
-        }
-        return false;
-      }
-    };
-
     try {
+      // If hold expired, failed, or not yet acquired, hold first
+      if (holdExpired || !holdExpiresAt || holdFailed) {
+        const holdOk = await handleHoldStock(session.id);
+        if (!holdOk) return;
+      }
+
+      const idempotencyKey = idempotencyKeyRef.current;
+      let attempts = 0;
+
+      const executePlace = async (): Promise<boolean> => {
+        try {
+          const res = await fetch(`/api/checkout/sessions/${session.id}/place`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'idempotency-key': idempotencyKey,
+            },
+            body: JSON.stringify({
+              paymentMethodRef: paymentMethod,
+              expectedGrandTotalMinor: session.grandTotalMinor,
+            }),
+          });
+
+          const rawJson: unknown = await res.json().catch(() => null);
+
+          // Success: 201 or 200 replay with orderNumber
+          const placeSuccessSchema = z.object({
+            data: z.object({ orderNumber: z.string() }),
+            meta: z.object({ isReplay: z.boolean().optional() }).optional(),
+          });
+          const successParsed = placeSuccessSchema.safeParse(rawJson);
+          if (res.ok && successParsed.success) {
+            // Sync cart summary in client store
+            void cartStore.refetchSummary();
+
+            router.push(`/${locale}/orders/${successParsed.data.data.orderNumber}/confirmation`);
+            return true;
+          }
+
+          // Validate error against API error schema (flattened envelope, no .extra)
+          if (res.status === 401) {
+            router.push(`/${locale}/login?next=/${locale}/checkout`);
+            return false;
+          }
+
+          const errorParsed = apiErrorSchema.safeParse(rawJson);
+          if (!errorParsed.success) {
+            notify.error(tErrors('place'));
+            return false;
+          }
+
+          const err = errorParsed.data.error;
+          const code = err.code;
+
+          if (code === 'UNAUTHORIZED') {
+            router.push(`/${locale}/login?next=/${locale}/checkout`);
+            return false;
+          }
+
+          if (code === 'IDEMPOTENCY_IN_PROGRESS') {
+            if (attempts < 3) {
+              attempts++;
+              await new Promise((r) => setTimeout(r, 1000));
+              return executePlace();
+            }
+            notify.error(tErrors('inProgress'));
+            return false;
+          }
+
+          if (code === 'TOTAL_CHANGED') {
+            const freshSessionParsed = checkoutSessionViewSchema.safeParse(err.session);
+            if (freshSessionParsed.success) {
+              const freshSession = freshSessionParsed.data;
+              const oldTotal = session.grandTotalMinor;
+              const newTotal = freshSession.grandTotalMinor;
+              setSession(freshSession);
+              setPlaceErrorBanner({
+                type: 'total_changed',
+                message: tErrors('totalChanged'),
+                oldTotal,
+                newTotal,
+              });
+            }
+            return false;
+          }
+
+          if (code === 'PAYMENT_DECLINED') {
+            const declineCode = err.declineCode;
+            // Hold was released server-side
+            setHoldExpired(true);
+            setActiveStep('payment');
+            setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+            notify.error(
+              declineCode === 'insufficient_funds'
+                ? tErrors('insufficientFunds')
+                : tErrors('paymentDeclined'),
+            );
+            return false;
+          }
+
+          if (code === 'HOLD_EXPIRED') {
+            setHoldExpired(true);
+            notify.error(tErrors('holdExpired'));
+            return false;
+          }
+
+          if (code === 'STOCK_UNAVAILABLE') {
+            setHoldExpired(false);
+            setHoldRemainingSeconds(null);
+            setHoldExpiresAt(null);
+            setHoldFailed(false);
+            const lines = err.lines ?? [];
+            const map: Record<string, number> = {};
+            lines.forEach((l) => {
+              map[l.offerId] = l.available;
+            });
+            setStockUnavailableMap(map);
+            setPlaceErrorBanner({
+              type: 'stock_unavailable',
+              message: tErrors('stockUnavailable'),
+            });
+            return false;
+          }
+
+          if (code === 'CART_BLOCKED') {
+            setPlaceErrorBanner({
+              type: 'cart_blocked',
+              message: tErrors('cartBlocked'),
+            });
+            return false;
+          }
+
+          notify.error(err.detail ?? err.title ?? tErrors('place'));
+          return false;
+        } catch (err) {
+          if (err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+            notify.error(tErrors('offline'));
+          } else {
+            notify.error(tErrors('place'));
+          }
+          return false;
+        }
+      };
+
       await executePlace();
     } finally {
       placingRef.current = false;
@@ -546,6 +557,10 @@ export function CheckoutView({ locale }: { locale: string }) {
     );
   }
 
+  const isStockUnavailable =
+    placeErrorBanner?.type === 'stock_unavailable' ||
+    Boolean(stockUnavailableMap && Object.keys(stockUnavailableMap).length > 0);
+
   const canPlace =
     activeStep === 'review' &&
     Boolean(completedSteps.shipping) &&
@@ -553,7 +568,9 @@ export function CheckoutView({ locale }: { locale: string }) {
     Boolean(completedSteps.payment) &&
     Boolean(session.addressId) &&
     Boolean(paymentMethod) &&
-    Boolean(holdExpiresAt && !holdExpired && !holdFailed);
+    Boolean(holdExpiresAt && !holdExpired && !holdFailed) &&
+    !isStockUnavailable &&
+    placeErrorBanner?.type !== 'cart_blocked';
 
   const handleContinueCurrentStep = () => {
     if (activeStep === 'shipping') {
@@ -694,6 +711,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             isHolding={isHolding}
             holdFailed={holdFailed}
             stockUnavailableMap={stockUnavailableMap}
+            isStockUnavailable={isStockUnavailable}
           />
         </div>
 
@@ -715,6 +733,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             onRehold={() => void handleHoldStock(session.id)}
             isHolding={isHolding}
             holdFailed={holdFailed}
+            isStockUnavailable={isStockUnavailable}
           />
         </div>
       </div>

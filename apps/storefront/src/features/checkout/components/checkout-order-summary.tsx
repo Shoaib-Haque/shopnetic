@@ -22,6 +22,7 @@ export interface CheckoutOrderSummaryProps {
   onRehold: () => void;
   isHolding: boolean;
   holdFailed?: boolean;
+  isStockUnavailable?: boolean;
 }
 
 export function CheckoutOrderSummary({
@@ -40,6 +41,7 @@ export function CheckoutOrderSummary({
   onRehold,
   isHolding,
   holdFailed = false,
+  isStockUnavailable = false,
 }: CheckoutOrderSummaryProps) {
   const t = useTranslations('checkout.summary');
   const tReview = useTranslations('checkout.steps.review');
@@ -78,7 +80,7 @@ export function CheckoutOrderSummary({
       )}
 
       {/* Hold Expired Warning (only on review step when a hold was previously active) */}
-      {activeStep === 'review' && holdExpired && (
+      {activeStep === 'review' && !isStockUnavailable && holdExpired && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-2">
           <p className="font-semibold text-destructive">{tReview('holdExpired')}</p>
           <MotionButton

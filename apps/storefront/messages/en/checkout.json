@@ -97,7 +97,9 @@
       "reviewCartFirst": "Review the changes in your cart first.",
       "inProgress": "Order placement is in progress. Please wait a moment...",
       "updateCart": "Update cart",
-      "backToCart": "Back to cart"
+      "backToCart": "Back to cart",
+      "rateLimited": "Too many requests. Please wait a moment and try again.",
+      "reviewOrderFirst": "Please review your order before placing."
     }
   }
 }

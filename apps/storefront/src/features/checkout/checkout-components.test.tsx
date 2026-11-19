@@ -17,9 +17,13 @@ beforeEach(() => {
   }
 });
 
+const originalFetch = globalThis.fetch;
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+  globalThis.fetch = originalFetch;
   mockSessionUserStatus = 'user';
 });
 
@@ -708,6 +712,142 @@ describe('Checkout Component Tests & Step State Machine', () => {
       );
       expect(htmlSummary).toContain('Your stock hold has expired');
       expect(htmlSummary).toContain('Hold items again');
+    });
+
+    it('Case 7 & N1: STOCK_UNAVAILABLE clears hold-expired state, renders line callout, and leaves Update cart as sole action', async () => {
+      let holdCallCount = 0;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/checkout/sessions' && (!init || init.method === 'POST')) {
+          return new Response(JSON.stringify({ data: { ...mockSession, addressId: 'addr-1' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === '/api/addresses') {
+          return new Response(JSON.stringify({ data: [mockAddress] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.includes('/hold')) {
+          holdCallCount++;
+          if (holdCallCount === 1) {
+            // Initial transition to review: hold expires immediately
+            return new Response(
+              JSON.stringify({
+                data: { holdExpiresAt: new Date(Date.now() - 1000).toISOString() },
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            );
+          }
+          // Second call (buyer clicks "Hold items again"): 409 STOCK_UNAVAILABLE
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: 'STOCK_UNAVAILABLE',
+                status: 409,
+                message: 'Some items in your cart have limited stock. Please adjust quantities.',
+                lines: [{ offerId: mockSession.lines[0]!.offerId, available: 0 }],
+              },
+            }),
+            { status: 409, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 200 });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+
+      // Advance to payment
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to payment').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to payment')[0]!);
+
+      // Advance to review (triggers hold #1 which returns expired hold)
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to review').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to review')[0]!);
+
+      // Hold expired warning and "Hold items again" are initially visible
+      await waitFor(() => {
+        expect(screen.getAllByText('Your stock hold has expired.').length).toBeGreaterThan(0);
+        expect(screen.getAllByRole('button', { name: /Hold items again/i }).length).toBeGreaterThan(
+          0,
+        );
+      });
+
+      // Click "Hold items again" -> triggers hold #2 which returns 409 STOCK_UNAVAILABLE
+      const reholdBtn = screen.getAllByRole('button', { name: /Hold items again/i })[0]!;
+      fireEvent.click(reholdBtn);
+
+      // Verify N1:
+      // 1. Hold-expired state is cleared (hold-expired banners & "Hold items again" buttons gone)
+      // 2. Top warning banner is shown with "Update cart"
+      // 3. Line callout "Only 0 available" is rendered on the item
+      // 4. Place order button is disabled
+      await waitFor(() => {
+        expect(
+          screen.getByText('Some items in your cart have limited stock. Please adjust quantities.'),
+        ).toBeDefined();
+        expect(screen.getByRole('link', { name: /Update cart/i })).toBeDefined();
+        expect(screen.getByText('Only 0 available')).toBeDefined();
+        expect(screen.queryByText('Your stock hold has expired.')).toBeNull();
+        expect(screen.queryByRole('button', { name: /Hold items again/i })).toBeNull();
+      });
+
+      // Place order buttons should be disabled
+      const placeButtons = screen.getAllByRole('button', { name: /Place your order/i });
+      placeButtons.forEach((btn) => {
+        expect((btn as HTMLButtonElement).disabled).toBe(true);
+      });
+    });
+
+    it('Case 7b & N1: StepReviewPlace and CheckoutOrderSummary hide holdExpired when isStockUnavailable is true', () => {
+      const htmlReview = wrap(
+        <StepReviewPlace
+          session={mockSession}
+          locale="en"
+          isOpen={true}
+          onOpen={vi.fn()}
+          onPlaceOrder={vi.fn()}
+          isPlacing={false}
+          holdRemainingSeconds={0}
+          holdExpired={true}
+          isHoldLive={false}
+          canPlace={false}
+          isOffline={false}
+          onRehold={vi.fn()}
+          isHolding={false}
+          isStockUnavailable={true}
+          stockUnavailableMap={{ [mockSession.lines[0]!.offerId]: 0 }}
+        />,
+      );
+      expect(htmlReview).not.toContain('Your stock hold has expired');
+      expect(htmlReview).not.toContain('Hold items again');
+      expect(htmlReview).toContain('Only 0 available');
+
+      const htmlSummary = wrap(
+        <CheckoutOrderSummary
+          session={mockSession}
+          locale="en"
+          activeStep="review"
+          canPlace={false}
+          isPlacing={false}
+          holdRemainingSeconds={0}
+          holdExpired={true}
+          isHoldLive={false}
+          isOffline={false}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          isHolding={false}
+          isStockUnavailable={true}
+        />,
+      );
+      expect(htmlSummary).not.toContain('Your stock hold has expired');
+      expect(htmlSummary).not.toContain('Hold items again');
     });
 
     it('Case 10: 401 UNAUTHORIZED triggers redirect to login with next param', async () => {

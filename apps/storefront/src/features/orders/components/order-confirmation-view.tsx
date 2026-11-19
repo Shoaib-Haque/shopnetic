@@ -74,11 +74,11 @@ export function OrderConfirmationView({
 
   useEffect(() => {
     if (isNotFound) {
-      document.title = 'Order not found | Shopnetic';
+      document.title = t('titleNotFound');
     } else if (order) {
-      document.title = `Order ${order.orderNumber} Confirmed | Shopnetic`;
+      document.title = t('title', { orderNumber: order.orderNumber });
     }
-  }, [isNotFound, order]);
+  }, [isNotFound, order, t]);
 
   if (loading) {
     return (

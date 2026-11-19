@@ -21,6 +21,7 @@ export interface StepReviewPlaceProps {
   isHolding: boolean;
   holdFailed?: boolean;
   stockUnavailableMap?: Record<string, number>;
+  isStockUnavailable?: boolean;
 }
 
 export function StepReviewPlace({
@@ -39,10 +40,15 @@ export function StepReviewPlace({
   isHolding,
   holdFailed = false,
   stockUnavailableMap,
+  isStockUnavailable = false,
 }: StepReviewPlaceProps) {
   const t = useTranslations('checkout.steps.review');
   const tDelivery = useTranslations('checkout.steps.delivery');
   const tErrors = useTranslations('checkout.errors');
+
+  const hasStockUnavailable = Boolean(
+    isStockUnavailable || (stockUnavailableMap && Object.keys(stockUnavailableMap).length > 0),
+  );
 
   const formatCountdown = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -98,7 +104,7 @@ export function StepReviewPlace({
           )}
 
           {/* Hold Expired Warning */}
-          {holdExpired && (
+          {!hasStockUnavailable && holdExpired && (
             <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs space-y-3">
               <p className="font-semibold text-destructive">{t('holdExpired')}</p>
               <MotionButton
