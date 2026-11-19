@@ -109,7 +109,8 @@ Avoid a global store as a dumping ground. Prefer server state + URL state.
 ### 5.1 Deferred storefront UX (owner, 2026-11-19) — each starts after its dependency
 
 The visual refresh (Phase 14.5) covers type, surfaces, motion, View Transitions,
-optimistic UI, rich type-ahead and mobile app feel. These wait for data they need:
+optimistic UI, rich type-ahead and mobile app feel. Its full spec (tokens,
+components, page specs, batches) is `40-storefront-visual-refresh.md`. These wait for data they need:
 
 | Item | Depends on |
 |------|-----------|
@@ -200,5 +201,7 @@ Measured on mobile viewport simulation (Moto G Power, 4G simulated throttling vi
 ---
 
 ## Changelog
+
+- 2026-11-19 — Section 5.1 links the Phase 14.5 build spec (`40`).
 
 - 2026-11-19 — Added section 5.1: deferred storefront UX items and their dependencies.

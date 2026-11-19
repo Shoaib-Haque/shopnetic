@@ -51,7 +51,7 @@ Related: `03-users-and-rbac.md`, `11-search-and-catalog.md`, `12-cart-checkout-o
 
 ## Buyer — UX polish roadmap (owner, 2026-11-19)
 
-**Phase 14.5 visual refresh** (after 14c, before reviews). Tokens only, no new heavy libraries, CLS 0, `prefers-reduced-motion` respected:
+**Phase 14.5 visual refresh** (after 14c, before reviews). Full build spec: `40-storefront-visual-refresh.md` (tokens, page specs, batches, Group 16 UI tests). Tokens only, no new heavy libraries, CLS 0, `prefers-reduced-motion` respected:
 
 | Feature | Notes |
 |---------|-------|
@@ -59,8 +59,8 @@ Related: `03-users-and-rbac.md`, `11-search-and-catalog.md`, `12-cart-checkout-o
 | Optimistic UI | Add-to-cart, quantity change, save-for-later/wishlist update instantly (`useOptimistic`); rollback + toast on failure. |
 | Rich type-ahead | Product thumbnails + price in suggestions, recent (local) + trending searches, ⌘K / "/" focuses search. |
 | Mobile app feel | Sticky bottom add-to-cart bar on PDP, swipeable gallery with pinch-zoom, press-scale button feedback. Pull-to-refresh / bottom nav: owner call. |
-| Micro-delights | Animated number roll on totals/prices, wishlist heart burst, layout-matched shimmer skeletons, one-time subtle scroll-reveal on rails. |
-| Carried over from 14b | Fly-to-cart, quick-add fade-in, filter chips/results layout animation, sheet drag-to-close (rows 14.9, 14.10). |
+| Micro-delights | Animated number roll on totals, (wishlist heart burst deferred to the wishlist phase — `40` D3), layout-matched shimmer skeletons, one-time subtle scroll-reveal on rails. |
+| Carried over from 14b | Fly-to-cart, (quick-add deferred — needs `variantCount` in the index, `40` section 6.10), filter chips/results layout animation, sheet drag-to-close (rows 14.9, 14.10). |
 
 **Later — each starts after its dependency** (detail in `09` section 5.1):
 
@@ -449,7 +449,7 @@ Verified in `apps/storefront` against `apps/api` checkout sessions, stock hold r
 | **14.12** | Optimistic Cart & Wishlist | `PdpBuyBox`, `CartLineItem` | Add to cart / change qty / save for later (also with `x-debug-delay: 3000`). | Planned — Phase 14.5. UI updates instantly; on failure rolls back and shows a toast; no double request. | Planned — Phase 14.5 |
 | **14.13** | Rich Type-ahead & Shortcut | `SearchBar` | Type a query; press ⌘K or "/". | Planned — Phase 14.5. Suggestions show thumbnail + price; recent and trending searches when empty; shortcut focuses search. | Planned — Phase 14.5 |
 | **14.14** | Mobile Sticky Buy Bar & Swipe Gallery | `PdpBuyBox`, `PdpGallery` | At 390px scroll past the buy box; swipe/pinch the gallery. | Planned — Phase 14.5. Sticky bottom add-to-cart bar appears; gallery swipes and pinch-zooms; 44px targets. | Planned — Phase 14.5 |
-| **14.15** | Number Roll, Heart Burst & Scroll Reveal | `PriceTag`, wishlist button, rails | Change qty; toggle wishlist; scroll a rail into view. | Planned — Phase 14.5. Totals roll to new value; heart bursts once; rails reveal once, subtly; all static with reduced motion. | Planned — Phase 14.5 |
+| **14.15** | Number Roll, Heart Burst & Scroll Reveal | `PriceTag`, wishlist button, rails | Change qty; toggle wishlist; scroll a rail into view. | Planned — Phase 14.5. Totals roll to new value; heart burst deferred (`40` D3); rails reveal once, subtly; all static with reduced motion. | Planned — Phase 14.5 |
 
 ---
 
@@ -475,6 +475,7 @@ Verified in `apps/storefront` against `apps/api` checkout sessions, stock hold r
 
 ## Changelog
 
+- 2026-11-19 — Phase 14.5 build spec moved to `40-storefront-visual-refresh.md`; heart burst and card quick-add marked deferred (owner decisions D3, section 6.10).
 - 2026-11-19 — Added "Buyer — UX polish roadmap": Phase 14.5 items (View Transitions, optimistic UI, rich type-ahead, mobile app feel, micro-delights) and later items with dependencies (personal rails, trust UI, tracking timeline, PWA; see `09` section 5.1). Planned UI test rows 14.11–14.15.
 - 2026-11-19 — Phase 14c (Checkout Resiliency, Concurrency & Fault Sweep):
   - Executed 13-case resiliency sweep covering artificial latency (`x-debug-delay: 3000`), synthetic faults (500/503/429), true offline disconnection (`navigator.onLine === false`), double-click submission prevention, multi-tab session replay, warehouse hold expiration and re-hold, out-of-stock concurrency conflicts, price changes (`TOTAL_CHANGED`), payment decline recovery, silent cookie refresh and login redirect, order confirmation/detail error states, prefers-reduced-motion, and BullMQ hold release sweeper.

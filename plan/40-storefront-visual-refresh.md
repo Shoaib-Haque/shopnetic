@@ -1,0 +1,698 @@
+# 40 — Storefront Visual Refresh (Phase 14.5)
+
+> Owner: product owner · Written 2026-11-19 · Status: **ready to build**
+> Starts after 14c (closed 2026-11-19), before Phase 15 (reviews).
+> Related: `04` (buyer features, Group 14 rows 14.9–14.15), `09` section 5 (design system),
+> `28` (page loading), `CODING-RULES.md` section G (design rules G1–G16), `VERIFY_RULES.md`.
+
+Notation used in this file: "section N" = a numbered section of the named doc;
+"390 / 1440" = viewport widths in CSS pixels used for every screenshot;
+"RM" = `prefers-reduced-motion: reduce`.
+
+---
+
+## 0. Purpose and scope
+
+Make the storefront look and feel like a 2026 marketplace instead of a working
+prototype, **without changing what it does**. This is a frontend-only phase,
+with two exceptions: the demo seed images (batch 0), and possibly one read
+endpoint for home category images (section 5.2).
+
+**In scope:** header, home, search/category listing, product page (PDP), cart and
+mini-cart, checkout and confirmation (visual only), orders, brands, shop page,
+auth pages, empty/error/404 states, footer, dark mode, and the motion items
+listed in section 6.
+
+**Out of scope (do not build in 14.5):**
+- wishlist and the heart burst (no wishlist feature yet; owner, 2026-11-19)
+- card quick-add (needs a `variantCount` field in the search index; see section 6.10)
+- personal rails, trust UI, the tracking timeline and PWA (`09` section 5.1)
+- seller and admin portal changes (`05` section 12)
+- any change to checkout logic, cart logic, API contracts or DB schema
+  (apart from the batch-0 seed and the section 5.2 endpoint)
+
+### 0.1 Owner decisions (2026-11-19)
+
+| # | Decision |
+|---|----------|
+| D1 | Font: **Inter**, self-hosted with `next/font/google` (downloaded at build time, no runtime Google request), variable weight, `display: swap`, latin subset. |
+| D2 | Dark mode: **follow the system by default + a manual toggle** (System / Light / Dark) in the account menu and the mobile nav. The choice is saved per browser. No flash of the wrong theme. |
+| D3 | Wishlist and heart burst are **dropped from 14.5**. They come with a wishlist phase. |
+| D4 | **Batch 0 adds realistic demo product images** to the `demo` seed profile. Fixtures keep their edge-case media. |
+| D5 | Pull-to-refresh and a bottom tab bar: **not built** (they fight browser gestures; the header is already sticky). |
+| D6 | Brand fallback: restyled **monogram tile** (section 4.8), not a plain grey letter. |
+
+---
+
+## 1. Rules for the implementer (non-negotiable)
+
+1. **Tokens only.** Every colour, radius, shadow, duration, easing and font size
+   comes from section 3. No hex values, no `text-[13px]`, no `shadow-[...]`, no
+   `duration-[...]` in feature code (`CODING-RULES` G1). If a token is missing,
+   add it to section 3 and the preset first.
+2. **No new heavy libraries.** Allowed: what is installed now (`motion` via
+   `@shopnetic/ui/motion`, embla carousel, lucide icons) plus `next/font`.
+   Anything else needs owner approval.
+3. **Admin and seller must not change visually.** New tokens are *additive*. Do
+   not change the values of existing shared tokens (`--radius`, `--primary`,
+   `--muted`, …). Storefront-only overrides go in
+   `apps/storefront/src/styles/globals.css`. Batch 1 proves this with admin
+   before/after screenshots (section 9.2).
+4. **Server-first stays.** No `'use client'` on pages, layouts or indexable
+   sections (`CODING-RULES` C1). Motion lives in small leaf islands.
+5. **CLS 0 from this phase.** Every image has a fixed frame (aspect ratio or
+   width/height). Fonts use `next/font` size-adjust. Skeletons match the final
+   layout box for box.
+6. **RM is respected everywhere.** Every animation has a static end state, and
+   with RM the end state appears immediately (`CODING-RULES` G11, G14).
+7. **WCAG 2.2 AA.** Text contrast ≥ 4.5:1 (≥ 3:1 for ≥ 24px or bold ≥ 18.66px),
+   in both themes. Focus rings are always visible. Targets are ≥ 44px
+   (`CODING-RULES` G13).
+8. **No text smaller than 12px.** `text-[11px]` and `text-[10px]` are removed
+   everywhere in the storefront.
+9. **i18n.** No new hard-coded copy (`CODING-RULES` L1). Every new string goes
+   into `apps/storefront/messages/en/*.json`.
+10. **No fake trust claims.** Copy states only what is true today (no "buyer
+    protection", "free returns" or "secure SSL 256-bit" unless the feature
+    exists).
+11. **One batch = one commit = one verification round** (section 8). Don't
+    start batch N+1 before batch N is verified.
+
+---
+
+## 2. Design direction
+
+**Calm, bright, product-first.** Less chrome, more product. Content sits on
+white rounded surfaces over a very light grey canvas. Tonal teal-tint bands
+separate home sections instead of borders. One clear primary action per view.
+Prices are large and scannable. Motion is quick and physical (springs on
+press, soft fades); it shows what changed and never decorates.
+
+What changes, in short:
+
+| Area | Today | After 14.5 |
+|------|-------|-----------|
+| Type | System font, many 11–12px grey labels, weak heading scale | Inter, a 7-step scale (section 3.1), headings clearly larger, ≥ 12px floor |
+| Surfaces | 1px rings on every card, flat | No ring in light mode; shadow on hover; 14px radius; tonal bands |
+| Density | 5-column grids, tight gaps | 4 columns max, 24px gaps on desktop |
+| Imagery | One placeholder photo everywhere, letter tiles | Real demo photos, category image tiles, monogram brand tiles |
+| Nav | Fixture categories in the strip | Curated top categories; the rest under "All" |
+| Dark | Not reachable | System + toggle, every page checked |
+| Motion | Basic | View transitions, optimistic cart, number roll, sheet drag, chips reflow, rail reveal |
+
+---
+
+## 3. Design tokens (exact values)
+
+All new CSS variables go in `packages/ui/src/tokens.css` (shared, additive) and
+are mapped in `packages/config/tailwind/preset.js`. Storefront-only overrides go
+in `apps/storefront/src/styles/globals.css`.
+
+### 3.1 Typography
+
+Font: Inter variable via `next/font/google` in
+`apps/storefront/src/app/[locale]/layout.tsx`, exposed as `--font-sans` and
+used by the preset's `fontFamily.sans`. Fallback stack: `system-ui,
+-apple-system, 'Segoe UI', Roboto, sans-serif`. Admin and seller keep the
+system font until their refresh: the variable is only set on the storefront
+`<html>`.
+
+| Tailwind class | Size / line height | Weight | Tracking | Use |
+|----------------|-------------------|--------|----------|-----|
+| `text-display` | `clamp(2rem, 1.25rem + 3vw, 3rem)` / 1.1 | 700 | -0.02em | Home hero headline only |
+| `text-h1` | `clamp(1.625rem, 1.3rem + 1.2vw, 2rem)` / 1.2 | 700 | -0.015em | Page title (PDP title, "Results for…", "Your cart") |
+| `text-h2` | `clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem)` / 1.3 | 600 | -0.01em | Section headings, rail titles |
+| `text-h3` | 1.125rem / 1.55rem | 600 | 0 | Card group titles, step titles |
+| `text-body` | 1rem / 1.5rem | 400 | 0 | Default paragraph |
+| `text-body-sm` | 0.875rem / 1.25rem | 400/500 | 0 | Card titles, secondary copy, form labels |
+| `text-caption` | 0.75rem / 1rem | 500 | 0.01em | Brand above title, seller line, badges. **Minimum size.** |
+
+Prices: `PriceTag` uses `font-semibold tabular-nums`; sizes `sm` = body
+(card), `md` = h3 (cart line), `lg` = h1 (PDP buy box).
+
+### 3.2 Colour — new surface tokens
+
+Existing semantic tokens are unchanged. Add:
+
+| Token | Light (HSL) | Dark (HSL) | Use |
+|-------|-------------|-----------|-----|
+| `--canvas` | `210 33% 98%` | `222 47% 7%` | Page background behind surfaces |
+| `--surface` | `0 0% 100%` | `222 40% 11%` | Cards, panels, buy box, header dropdowns |
+| `--surface-sunken` | `210 40% 96%` | `222 35% 14%` | Image wells, inputs on surfaces, skeleton base |
+| `--band` | `199 45% 96%` | `199 40% 12%` | Tonal section bands on home and the hero |
+| `--header` | `222 47% 11%` | `222 47% 6%` | Top bar background (already dark; tokenised) |
+| `--strip` | `199 62% 34%` | `199 55% 22%` | Department strip (brand teal) |
+
+Storefront-only dark override (in storefront `globals.css`, under `.dark`):
+`--primary: 199 60% 52%; --primary-foreground: 222 47% 11%; --ring: 199 60% 52%`
+keeps the brand teal in dark mode instead of the shared near-white. Contrast:
+teal on `--canvas` (dark) is about 6:1 and dark text on the teal button is
+about 5.8:1, so both pass AA. Admin dark keeps its current tokens.
+
+Tailwind mapping: `bg-canvas`, `bg-surface`, `bg-surface-sunken`, `bg-band`,
+`bg-header`, `bg-strip`.
+
+### 3.3 Radius
+
+| Token | Value | Tailwind | Use |
+|-------|-------|----------|-----|
+| `--radius-card` | `0.875rem` (14px) | `rounded-card` | Product cards, panels, home tiles, buy box |
+| `--radius-control` | `0.625rem` (10px) | `rounded-control` | Buttons, inputs, selects, chips container |
+| `--radius-pill` | `9999px` | `rounded-full` (existing) | Chips, badges, count pills |
+
+Existing `rounded-lg/md/sm` stay (admin uses them).
+
+### 3.4 Elevation
+
+| Token | Light | Dark | Tailwind |
+|-------|-------|------|----------|
+| `--shadow-1` | `0 1px 2px hsl(222 47% 11% / 0.06), 0 1px 3px hsl(222 47% 11% / 0.04)` | `0 0 0 1px hsl(var(--border))` | `shadow-1` (resting raised surface) |
+| `--shadow-2` | `0 10px 28px -10px hsl(222 47% 11% / 0.20)` | `0 0 0 1px hsl(199 60% 52% / 0.35)` | `shadow-2` (hover lift, sticky bars) |
+| `--shadow-3` | `0 24px 56px -16px hsl(222 47% 11% / 0.30)` | `0 24px 56px -16px hsl(0 0% 0% / 0.6)` | `shadow-3` (drawers, popovers, sheets) |
+
+In dark mode, edges come from the 1px ring (shadows don't show on dark).
+
+### 3.5 Spacing and layout
+
+- Base unit 4px (Tailwind default). No new spacing values.
+- Page container: `mx-auto max-w-screen-2xl px-4 md:px-6 lg:px-8` (header and
+  content share it, so edges line up).
+- Section rhythm on home: `py-10 md:py-14` per band; `gap-y-10 md:gap-y-14`
+  between stacked sections.
+- Grid gaps: `gap-3` (390) → `gap-4` (md) → `gap-6` (lg+).
+- Surface padding: `p-4 md:p-6` for panels; `p-3` for product cards.
+
+### 3.6 Motion
+
+| Token | Value | Tailwind / export | Use |
+|-------|-------|-------------------|-----|
+| `--dur-fast` | `150ms` | `duration-fast` | Hover, press, colour changes |
+| `--dur-base` | `220ms` | `duration-base` | Fades, collapses, chip enter/exit |
+| `--dur-slow` | `320ms` | `duration-slow` | Sheets, drawers, view transitions, reveal |
+| `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | `ease-out-soft` | Default for enter |
+| `--ease-in-out` | `cubic-bezier(0.4, 0, 0.2, 1)` | `ease-in-out-soft` | Moves, morphs |
+| Spring | existing `SPRING_TRANSITION` in `@shopnetic/ui/motion` | — | Press, badge pop, drag release |
+
+Rule: nothing longer than 320ms except the one-time confirmation burst
+(existing). Exit is faster than enter (about 70% of the enter duration).
+
+### 3.7 Z-index
+
+| Layer | Value |
+|-------|-------|
+| sticky (facets, mobile buy bar) | 20 |
+| header | 30 |
+| drawer / sheet + backdrop | 40 |
+| modal | 50 |
+| toast | 60 |
+
+Add these to the preset as `z-sticky`, `z-header`, `z-drawer`, `z-modal`,
+`z-toast`, and replace raw `z-30` / `z-50` in the storefront.
+
+---
+
+## 4. Shared components (`@shopnetic/ui`)
+
+Reuse first (`CODING-RULES` D2). New or changed components, with the exact API:
+
+### 4.1 `Surface` (new) — `components/surface.tsx`
+`<Surface as?="div"|"section"|"article" variant="flat"|"raised"|"interactive" padding="none"|"sm"|"md">`
+- flat: `bg-surface rounded-card`
+- raised: adds `shadow-1`
+- interactive: raised + pointer-fine hover `shadow-2` and `-translate-y-0.5`
+  (`duration-fast ease-out-soft`), `focus-within:ring-2 ring-ring`; RM = no
+  translate
+
+### 4.2 `SectionHeader` (new)
+`<SectionHeader title subtitle? action?={{ href, label }} as?="h2"|"h3" />`
+Title in `text-h2`; the action is a right-aligned link with an arrow icon and
+a 44px target.
+
+### 4.3 `EmptyState` (new; replaces the ad-hoc empty states)
+`<EmptyState illustration="cart"|"search"|"orders"|"error"|"notFound"|"offline" title description action?={{ href|onClick, label }} />`
+- Illustrations: 6 inline SVGs in `packages/ui/src/illustrations/`, one style:
+  1.5px rounded strokes in `currentColor` (`text-muted-foreground`) plus one
+  fill in `hsl(var(--primary) / 0.12)`. 160×120 viewBox, ≤ 3 KB each,
+  `aria-hidden`. Original drawings; no stock or third-party art.
+- Layout: centred, max width 28rem, illustration → `text-h3` title →
+  `text-body-sm` description → one primary button.
+
+### 4.4 `Skeleton` — add `variant="shimmer"`
+A gradient sweep (`--surface-sunken` → `--surface` → `--surface-sunken`), 1.4s
+linear infinite. With RM: a static `--surface-sunken` block. Skeletons must copy
+the real component's box sizes (card skeleton = card aspect + 3 text lines).
+
+### 4.5 `NumberRoll` (new, in `@shopnetic/ui/motion`)
+`<NumberRoll value={minor} format={(n) => string} />`
+- When the value changes, each changed digit rolls vertically (`duration-base`)
+  and unchanged digits stay still. Uses tabular numbers, so width doesn't jump.
+- A11y: the formatted final value is in an `sr-only` span; the animated digits
+  are `aria-hidden`.
+- RM or first render: no animation.
+- Used for: cart subtotal/total, checkout order total, the header cart count.
+
+### 4.6 `Reveal` (new, in `@shopnetic/ui/motion`)
+`<Reveal once>`: fades in with opacity 0→1 and translateY 8px→0
+(`duration-slow ease-out-soft`) the first time it is 15% in view
+(IntersectionObserver). **Never** used on above-the-fold content or the LCP
+element. With RM, or without IntersectionObserver, it renders visible.
+
+### 4.7 `Drawer` — add drag-to-close for `side="bottom"`
+Uses motion `drag="y"` with `dragConstraints={{ top: 0 }}`. Closes if dragged
+more than 25% of the sheet height or released faster than 500 px/s; otherwise
+springs back. It has a visible grab handle (36×4px pill). Keyboard and Escape
+close still work. With RM: no drag animation, but the handle still works as a
+close button.
+
+### 4.8 `Monogram` (new)
+`<Monogram name size="sm"|"md"|"lg" />`: 1–2 initials (first letters of the
+first two words) on a deterministic tint (hash of the name → one of 6 teal and
+neutral tints from the tokens), `rounded-card`, `text-h2` weight 600. Used when
+a brand has no logo and when a category has no image.
+
+### 4.9 `Kbd` (new)
+`<Kbd>⌘K</Kbd>`: a small key hint (`text-caption`, `bg-surface-sunken`,
+`rounded`, 1px border). It shows "Ctrl K" on non-Apple platforms (detected on
+the client after mount, so there is no hydration mismatch).
+
+### 4.10 Changes to existing components
+- `Button`: `rounded-control`, height 44 (default) / 40 (`sm`, never on touch
+  primary actions); press feedback `active:scale-[0.98]` (`duration-fast`;
+  none with RM). The primary button colour stays `--primary`.
+- `Input` / `Select` / `SearchInput`: `rounded-control`, height 44,
+  `bg-surface`, a focus ring with 2px offset.
+- `StatusBadge`: `rounded-full`, `text-caption`, tinted backgrounds (the
+  `*-muted` tokens).
+- `PriceTag`: sizes as in section 3.1; struck-through compare-at price in
+  `text-muted-foreground`; the "% off" badge only when the compare-at price is real.
+
+Every new component gets a unit test (render + RM path) in `packages/ui`.
+
+---
+
+## 5. Page specifications
+
+For every page: design at 390 first, then check 768 and 1440 (`CODING-RULES`
+G13). "AC" = acceptance criteria that the verifier checks.
+
+### 5.1 Header (all pages)
+- Top bar `bg-header`, height 56 (390) / 64 (lg). Logo, department-scoped search
+  (`rounded-control`, height 44, grows to fill), account menu, cart with a
+  `NumberRoll` count badge.
+- Search shows a `Kbd` "/" hint on lg+ when empty. Pressing `/` (outside an
+  input) or `⌘K` / `Ctrl K` focuses it and opens suggestions (section 6.3).
+- Department strip `bg-strip`, height 44. **Curated list:** a new
+  `apps/storefront/src/config/nav.ts` exports `NAV_CATEGORY_SLUGS` (ordered
+  top-level slugs). The strip shows those that exist and are active, as many as
+  fit, and the rest go into "All". Fixture/test categories are not in the list,
+  so they never appear in the strip. They stay reachable by URL and inside the
+  "All" menu.
+- The account menu gets a "Theme" submenu (System / Light / Dark). The mobile
+  nav gets the same as a 3-option segmented control.
+- AC:
+  - no horizontal scroll at 390
+  - header height is the same before and after hydration
+  - no fixture categories in the strip
+  - the theme choice survives a reload with no flash
+
+### 5.2 Home
+Order of sections:
+1. **Hero** (`bg-band`, full width):
+   - lg+: 2 columns, text left and an image composition right. 390: a single
+     column, text above the image.
+   - Headline `text-display`, sub-copy `text-body` (max 2 lines), primary CTA
+     "Shop all products" and a secondary text link "Browse brands".
+   - The image is one static file in `apps/storefront/public/home/hero.avif`
+     (+ `.webp` fallback), ≤ 120 KB, explicit width/height, `priority`. It is
+     the LCP element, so no `Reveal` here.
+2. **Department tiles**: one `Surface interactive` per curated department.
+   - Each tile shows 4 sub-category image cells (2×2): an aspect-square image
+     well on `bg-surface-sunken` plus a caption, and a "Shop <dept>" link.
+   - Cell image = the primary image of that sub-category's top product.
+     Fetched **in one round trip**: use the existing multi-search in
+     `apps/api/src/search/search.service.ts`. If no public endpoint exposes it,
+     add `GET /v1/catalog/home/department-tiles` (contract in
+     `@shopnetic/contracts` first, `CODING-RULES` H1). The page is ISR-cached
+     for 300s like today.
+   - A sub-category with no image → `Monogram`.
+   - Grid: 2 columns (390), 3 (md), 4 (xl).
+3. **Rails** (existing data): each in a band, alternating `bg-canvas` /
+   `bg-band`, with a `SectionHeader` and "View all". Rails below the fold are
+   wrapped in `Reveal once`.
+4. **Seller band**: keep the copy; restyle it as a `Surface` with an icon
+   list.
+5. **Footer**: tokenised, `text-body-sm`, 44px link targets, "Back to top"
+   kept.
+
+AC:
+- LCP ≤ 2.5s mobile (Lighthouse, review stack)
+- CLS 0
+- one request for the department tiles (network log)
+- no letter tiles where an image exists
+
+### 5.3 Search and category listing
+- Title `text-h1` ("Results for “tee”" / category name) + result count
+  (`text-body-sm`, muted) + sort select on the right.
+- lg+: a facet column 264px, `sticky top-[header+16px]`, on `bg-surface`
+  `rounded-card` `p-4`. Facet group titles are `text-body-sm` font 600.
+- Below lg: a "Filters (n)" button opens the bottom sheet `Drawer` with
+  drag-to-close (section 4.7).
+- **Active filter chips** row above the grid: `rounded-full` chips with an ×,
+  plus "Clear all"; enter/exit and reflow animation (section 6.5).
+- Grid: `grid-cols-2 md:grid-cols-3 xl:grid-cols-4`, gaps as in section 3.5.
+- **Product card** (`ProductTile`):
+  - `Surface interactive`, `p-3`, no ring in light mode
+  - image well: aspect-square, `bg-surface-sunken`, `rounded-[calc(var(--radius-card)-4px)]`,
+    `object-contain p-3`; on pointer-fine hover, scale 1.03 (`duration-slow`)
+  - brand `text-caption` muted → title `text-body-sm` font 500, 2 lines →
+    rating (only when count > 0) → price `PriceTag sm` → seller line
+    `text-caption` muted
+  - the out-of-stock badge stays top-left
+  - `view-transition-name` on the image (section 6.1)
+- Skeleton: shimmer cards with the same boxes.
+- Zero results: `EmptyState illustration="search"` with a "Clear filters" or
+  "Browse all" action.
+- AC:
+  - 4 columns max at 1440
+  - no text < 12px
+  - card height equal within a row
+  - chips reflow with no layout shift outside the chips row
+
+### 5.4 Product page (PDP)
+- 390: gallery → title block → buy box → details. lg+: gallery (7/12, sticky,
+  `top-[header+16px]`) | info column (5/12), where the buy box is a `Surface
+  raised` `p-6`.
+- Title `text-h1`; brand link above it in `text-body-sm`; rating row only when
+  count > 0.
+- Gallery:
+  - main stage `rounded-card` on `bg-surface-sunken`, aspect-square, cross-fade
+    on change (existing)
+  - thumbnails 64px `rounded-control` with a 2px ring when active
+  - mobile: horizontal swipe (embla) with dots, pinch-to-zoom (section 6.6)
+- Variant picker: swatches 44px circles with a ring when selected; size chips
+  `rounded-control` 44px high; unavailable options shown struck through and
+  still focusable, with an explanation.
+- Buy box: price `PriceTag lg`, then the stock line, delivery line, sold-by and
+  condition as a 2-column key/value list in `text-body-sm`, then quantity +
+  "Add to cart" (full width, 48px) with optimistic behaviour (section 6.2) and
+  fly-to-cart (section 6.4).
+- **Mobile sticky buy bar** (exists): restyle to `bg-surface/95 backdrop-blur`,
+  `shadow-2`, safe-area padding; price + "Add to cart". It shows once the main
+  button scrolls out of view.
+- Sections below ("About this item", "Product details", rails): `SectionHeader`
+  + `Surface flat` panels, `py-10` rhythm.
+- AC:
+  - gallery and buy box have no layout shift
+  - sticky bar never covers a toast or the footer links (z-sticky < z-toast;
+    bottom padding added)
+  - swipe works on touch, arrows on desktop
+
+### 5.5 Cart page and mini-cart drawer
+- Title `text-h1` "Your cart (n)". Seller groups are `Surface raised` with a
+  `text-h3` seller name and a per-seller subtotal.
+- Line: 96px image well (72 at 390), title `text-body-sm` 500, variant caption,
+  quantity stepper (44px buttons), line total `PriceTag md` on the right,
+  "Save for later" / "Remove" as text buttons.
+- Summary sidebar: `Surface raised` sticky on lg+; subtotal, shipping and total
+  use `NumberRoll`. On 390 the summary sits below the lines, plus a sticky
+  bottom checkout bar.
+- Quantity change, remove and save-for-later are optimistic (section 6.2). The
+  existing 20s undo toast stays.
+- Empty cart: `EmptyState illustration="cart"`.
+- Mini-cart drawer: right side on lg+, bottom sheet with drag-to-close below lg.
+- AC:
+  - totals roll; with RM they jump straight to the final value
+  - a failed mutation rolls the line back and shows a toast
+  - one request per user action (network log)
+
+### 5.6 Checkout, confirmation and orders (visual only)
+- No logic changes: 14c behaviour is frozen. Only tokens, surfaces and type.
+- Step cards become `Surface raised`; step titles `text-h3`; the order summary
+  uses `NumberRoll` for the total.
+- Confirmation: keep `SuccessCheckBurst`; the order number in `text-h2`
+  tabular-nums.
+- Orders list/detail: rows as `Surface flat` cards on 390, a table on lg+;
+  `EmptyState illustration="orders"`.
+- **Also fix the 14c leftovers here** (section 8, batch 1 list).
+- AC: all 14c tests (`checkout-components.test.tsx`) still pass unchanged
+  except for selector-only updates.
+
+### 5.7 Brands directory and brand page
+- Directory: logo-first cards, `Surface interactive`, logo in a 4:3 well
+  (`object-contain p-4`), name `text-body-sm` 500, product count caption. No
+  logo → `Monogram` (D6). The A–Z jump bar keeps its 44px targets.
+- Brand page: header band with the logo/monogram, name `text-h1`, count; then
+  the listing grid from section 5.3.
+
+### 5.8 Shop (seller) page
+- Header band: shop name `text-h1`, short description, product count. Grid as
+  in section 5.3, showing that shop's offer (existing behaviour).
+
+### 5.9 Auth pages (login, register, verify email)
+- Centred `Surface raised` card, max width 28rem, on `bg-canvas`; title
+  `text-h2`; inputs and buttons at 44px. No logic change.
+
+### 5.10 Error, 404 and offline
+- Route `error.tsx`, `not-found.tsx` and the listing "search unavailable"
+  state use `EmptyState` (`error` / `notFound` / `offline`) with one action.
+- `apps/storefront/src/app/global-error.tsx` and `not-found.tsx` (root) keep
+  inline styles (no providers available there), but use the same copy and
+  layout.
+
+---
+
+## 6. Motion and interaction specifications
+
+All motion follows section 3.6. With RM, every item below shows its end state
+immediately.
+
+### 6.1 View Transitions (items 10 and 11)
+- Goal: the card image morphs into the PDP gallery stage, and back on browser
+  Back. Other navigations get a 150ms cross-fade.
+- Implementation: progressive enhancement with the browser View Transitions API.
+  - Enable Next's `experimental.viewTransition` **if** it works with Next
+    16.3.3 + React 19.2.8 without canary packages.
+  - Otherwise, use a small client `TransitionLink` (storefront feature
+    component) that calls `document.startViewTransition(() => router.push(href))`
+    when supported and RM is off, and a normal `Link` otherwise.
+- Names: `view-transition-name: product-<slug>` on the card image and the PDP
+  main stage image (only the first image). Names must be unique per page, so
+  apply them only to cards in the viewport, or just on the clicked card before
+  navigating.
+- Timebox: **1 day.** If neither approach works cleanly (flicker, broken Back,
+  hydration warnings), ship the cross-fade only, record it in the report, and
+  mark 14.11 "Deferred: <reason>". Do not ship a broken morph.
+- AC:
+  - Chrome: the morph is visible; Firefox/Safari without support navigate
+    instantly
+  - no console errors
+  - Back restores the scroll position
+
+### 6.2 Optimistic UI (item 12)
+- Add to cart (PDP), quantity change, remove and save-for-later.
+- Use React `useOptimistic` inside the existing cart store flow
+  (`features/cart/cart-store.ts`). The store stays the source of truth: apply
+  the optimistic patch, call the API, then **reconcile with the server
+  response**. On error: roll back the patch, show `notify.error` with
+  per-operation copy (`CODING-RULES` F5), and send no retry automatically.
+- Keep the existing guards: one request in flight per line (serialise rapid
+  quantity clicks into the final value, as Phase 12c already does).
+- AC (with `x-debug-delay: 3000`):
+  - the UI updates in < 100ms
+  - the count badge rolls
+  - with `x-debug-fault: 500` the line returns to the old value, a toast
+    appears, and the DB is unchanged
+
+### 6.3 Rich type-ahead (item 13)
+- The suggestion panel (existing `search-bar.tsx`, `use-suggest.ts`) gets
+  product rows with a 40px thumbnail, title (1 line), and price (`PriceTag sm`).
+  The data must come from the existing suggest response. If it lacks image or
+  price, extend the suggest contract in `@shopnetic/contracts` and the API
+  (fields already exist in the search document).
+- Empty query + focus: "Recent searches" (existing local store, max 5, each
+  with a remove ×) and "Trending" (top 5 from the API if an endpoint exists;
+  otherwise **omit the Trending block**; no hard-coded list).
+- Shortcuts: `/` and `⌘K`/`Ctrl K` (ignored while typing in another input or
+  textarea).
+- Keyboard and screen-reader behaviour from Group 6b stays unchanged.
+- AC:
+  - thumbnails have a fixed size (no shift)
+  - arrow keys move through all rows
+  - Escape closes
+  - the shortcut doesn't fire inside the checkout address form
+
+### 6.4 Fly-to-cart (carried over from 14b)
+- On a successful add from the PDP or the sticky bar, a 48px clone of the main
+  image flies on a curved path to the header cart icon (`duration-slow`,
+  `ease-in-out-soft`), fading to 0.2 scale; then the badge pops (existing).
+- The clone is `position: fixed`, `pointer-events: none`, `aria-hidden`, and
+  removed on animation end.
+- With RM, or when the cart icon is off-screen: no flight, only the badge pop.
+
+### 6.5 Filter chips reflow (14.9)
+- Chips enter with fade + scale 0.9→1 (`duration-base`) and exit faster. The
+  remaining chips slide into place with motion `layout`. The grid below doesn't
+  move because the chips row has a fixed min-height of 40px.
+
+### 6.6 Mobile gallery swipe and pinch (item 14)
+- Swipe: embla (existing `Carousel`) on < lg, with snap and dots.
+- Pinch-zoom: open a full-screen viewer (existing fullscreen button) that allows
+  native pinch (`touch-action: pinch-zoom`) and double-tap to toggle 2×.
+  Swiping down closes it (the same drag rule as section 4.7).
+- AC: no accidental horizontal page scroll during a swipe; the viewer traps
+  focus and Escape closes it.
+
+### 6.7 Press feedback (item 14)
+- `Button` and `MotionButton`: scale 0.98 on press (spring). Cards don't scale
+  on press (that fights scroll).
+
+### 6.8 Number roll (item 15)
+See section 4.5. Used for cart totals, the checkout total and the cart badge.
+Product prices on cards and the PDP **don't roll** (they don't change in
+place).
+
+### 6.9 Shimmer skeletons and scroll reveal (item 15)
+- Every existing skeleton switches to `variant="shimmer"` and must match its
+  real component's boxes.
+- `Reveal once` only on home rails and PDP rails below the fold.
+
+### 6.10 Deferred from the original list (recorded so nobody builds them)
+- Heart burst: needs the wishlist (D3).
+- Card quick-add: the search document is per product with no variant count, so
+  quick-add could silently add a default variant. It needs a `variantCount`
+  index field first.
+- Pull-to-refresh and a bottom tab bar (D5).
+
+---
+
+## 7. Dark mode
+
+- `next-themes` is **not** added. Instead, use a tiny inline script in
+  `<head>` (storefront root layout) that reads the `sn-theme` value
+  (`system|light|dark`) from localStorage (in try/catch) and `matchMedia`, then
+  sets `class="dark"` on `<html>` before first paint.
+  `suppressHydrationWarning` goes on `<html>` only.
+- The toggle is a client island updating localStorage + the class; "System"
+  removes the key and follows `matchMedia` changes live.
+- Every page in the screenshot set (section 9.1) is captured in dark too.
+  Check:
+  - no white flashes
+  - images on `bg-surface-sunken`
+  - focus rings visible
+  - badges readable
+  - the teal primary used (section 3.2)
+- AC: reload in dark shows no light frame (record a performance trace or a
+  slowed screen recording); contrast passes axe.
+
+---
+
+## 8. Batches (one commit each, verify before the next)
+
+| Batch | Content | Main files | Done when |
+|-------|---------|-----------|-----------|
+| **0 — Demo imagery** | About 40 CC0 or permissively licensed product photos (white or light background, square, ≥ 1200px, compressed to ≤ 150 KB WebP) assigned per product in the `demo` seed. Credits listed in `apps/api/public/seed-media/CREDITS.md`. Hero image chosen (section 5.2). Fixtures untouched. | `packages/db/prisma/seed/demo/media.ts`, `apps/api/public/seed-media/`, `apps/storefront/public/home/` | Every demo product has a distinct, fitting photo; `db:seed:dev` re-run on the review DB by the owner (no `db:reset`) |
+| **1 — Foundations** | Tokens (section 3), Inter, preset mapping, z-index scale, Button/Input/Badge/PriceTag changes (section 4.10), `Surface`, `SectionHeader`, `Kbd`, `Monogram`, theme script + toggle (section 7), 11px/10px text removed. **Plus the 14c leftovers:** remaining hard-coded strings (`checkout-view.tsx` 246/254/581/760, `step-shipping-address.tsx` 105/117, `order-confirmation-view.tsx` 65/135/167, "Qty:" in `step-review-place.tsx`, the metadata titles in `confirmation/page.tsx` and `account/orders/[orderNumber]/page.tsx`); the `as` cast at `checkout-view.tsx:283` (use `apiErrorSchema.safeParse`); the sweep script saving and restoring the original `on_hand` (not 100); with the owner's OK, fix main-DB offer `01a1eccf…` stock and the residue row `01a1ee7c-a650…` (reserved=2, no held rows); re-capture 14c evidence 08 (old ≠ new total) and 10 (network log showing 401 → refresh → 200). | `packages/ui`, `packages/config/tailwind`, storefront layout/globals, header | Admin and seller screenshots unchanged (section 9.2); storefront compiles with no 10/11px classes (`grep` = 0) |
+| **2 — Header, home, footer, nav** | Sections 5.1, 5.2 (incl. department tiles + endpoint if needed), footer, `Reveal`, `EmptyState` + illustrations | `features/catalog/components/storefront-header.tsx`, `features/home`, `config/nav.ts` | Section 5.1 / 5.2 ACs; Lighthouse mobile home ≥ previous score and LCP ≤ 2.5s |
+| **3 — Listing and cards** | Section 5.3, shimmer skeletons, chips reflow (6.5), bottom sheet drag (4.7), brands and shop pages (5.7, 5.8) | `features/catalog/listing/*`, `product-card.tsx`, brands, shop | Section 5.3 ACs |
+| **4 — PDP** | Section 5.4, swipe/pinch viewer (6.6), sticky bar restyle, fly-to-cart (6.4), View Transitions (6.1, timeboxed) | `features/catalog/pdp/*` | Section 5.4 + 6.1 ACs |
+| **5 — Cart, checkout, orders, auth, errors** | Sections 5.5, 5.6, 5.9, 5.10, optimistic UI (6.2), `NumberRoll` (4.5) | `features/cart/*`, `features/checkout/*` (visual only), `features/orders/*`, auth, error pages | Section 5.5 / 6.2 ACs; all 14c tests green |
+| **6 — Type-ahead and final sweep** | Section 6.3, dark-mode pass on every page, full before/after screenshot set, Lighthouse and axe on 6 key pages, plan docs updated | `search-bar.tsx`, `use-suggest.ts`, plans | Section 9 complete; Group 16 rows all "Pass" |
+
+Suggested commit subjects (Conventional Commits, no attribution trailers):
+0. `chore(db): add licensed demo product photos to the demo seed`
+1. `feat(ui,storefront): design tokens, inter font, theme toggle and core primitives`
+2. `feat(storefront): refresh header, home and footer`
+3. `feat(storefront,ui): refresh listing, product cards, brands and shop pages`
+4. `feat(storefront): refresh product page with gallery gestures and view transitions`
+5. `feat(storefront,ui): refresh cart, checkout and orders with optimistic updates`
+6. `feat(storefront): rich search suggestions and dark mode sweep`
+
+---
+
+## 9. Verification protocol (agy must provide; Claude re-checks live)
+
+### 9.1 Screenshot set (before and after, per batch for the pages it touches)
+Pages: home · category listing (`/c/fashion`) · search (`?q=tee`, with one
+filter applied) · PDP (multi-variant tee) · cart (2 sellers) · mini-cart ·
+checkout step 4 · confirmation · orders list · brands directory · brand page ·
+shop page · login · 404 · zero results.
+Each at **390 and 1440**, **light and dark** (dark from batch 1 on). Saved as
+`tmp/storefront/14.5/<batch>/<page>-<width>-<theme>-<before|after>.png`.
+Every file must be md5-unique and show the claimed state (`VERIFY_RULES`
+section 10).
+
+### 9.2 Regression guard
+- Admin: login, categories list, product edit; seller: dashboard. Before and
+  after batch 1 at 1440. They must be pixel-identical, apart from intended
+  data differences.
+- `pnpm typecheck`, `pnpm lint`, `pnpm test` all green; `format:check` clean.
+
+### 9.3 Performance and accessibility
+- Lighthouse mobile on home, listing and PDP (review stack, production build if
+  available): LCP ≤ 2.5s, CLS ≤ 0.01 (target 0), TBT not worse than before
+  by more than 10%. JS for the route ≤ 170 KB gzip (`09` section 7). Report the
+  numbers before and after.
+- axe (browser extension or `@axe-core/cli`) on the same 3 pages in both
+  themes: 0 serious/critical issues.
+- Keyboard pass: header → search → suggestions → card → PDP → add → cart →
+  checkout, with focus always visible.
+
+### 9.4 Motion evidence
+For View Transitions, fly-to-cart, the sheet drag, number roll and chips:
+a short GIF or a 3-frame screenshot sequence, plus the same flow with RM
+showing the end state immediately.
+
+### 9.5 Report shape
+Per batch:
+- summary
+- files
+- UI Tests (rows from section 10 with Pass / Fail / Deferred)
+- Loading/Error/Resiliency (delay, 500, offline for anything that fetches)
+- screenshots with md5
+- Lighthouse/axe numbers
+- which cases ran live, which are code-only, and which were not run
+- the suggested commit
+
+---
+
+## 10. UI Tests Specification — Group 16: Visual refresh (14.5)
+
+Resiliency rows are at the end.
+
+| # | Scenario | Steps | Expected |
+|---|----------|-------|----------|
+| 16.1 | Tokens and type | Inspect home, listing, PDP at 390/1440 | Inter loaded; headings use the section 3.1 scale; no computed font-size < 12px (`getComputedStyle` sweep) |
+| 16.2 | Admin unchanged | Admin login, categories, product edit at 1440 before/after batch 1 | Identical screenshots |
+| 16.3 | Curated nav | Load home | Strip shows only `NAV_CATEGORY_SLUGS`; fixtures absent from the strip, present in "All" |
+| 16.4 | Theme toggle | Pick Dark, reload; pick System with the OS set to dark/light | Correct theme, no light flash, persists; System follows the OS live |
+| 16.5 | Hero and LCP | Lighthouse mobile home | LCP element = hero image; LCP ≤ 2.5s; CLS 0 |
+| 16.6 | Department tiles | Load home, inspect the network | 1 request for tiles; images shown; a sub-category without an image shows a monogram |
+| 16.7 | Rail reveal | Scroll home slowly; repeat with RM | Rails fade in once; never re-animate; with RM visible immediately |
+| 16.8 | Listing grid | `/search?q=tee` at 1440, 768, 390 | 4 / 3 / 2 columns; equal card heights per row; no horizontal scroll |
+| 16.9 | Card hover | Hover a card (mouse); tap on touch | Lift + shadow-2 on mouse only; no sticky hover on touch |
+| 16.10 | Filter chips reflow | Apply 3 filters, remove the middle one | Chips animate; the grid's top edge doesn't move |
+| 16.11 | Bottom sheet drag | At 390 open Filters, drag down 30%; drag 10% and release | Closes; springs back |
+| 16.12 | Card → PDP morph | Click a card image, then Back (Chrome) | Image morphs both ways; scroll restored; Firefox navigates instantly |
+| 16.13 | PDP gallery gestures | At 390 swipe the gallery, open the viewer, pinch, double-tap, swipe down | Swipes with dots; zooms; closes; focus returns to the trigger |
+| 16.14 | Fly-to-cart | Add from the PDP; repeat with RM | Clone flies to the cart and the badge pops; with RM, only the badge updates |
+| 16.15 | Sticky buy bar | At 390 scroll past "Add to cart" | Bar appears with price + button; never covers toasts or the footer |
+| 16.16 | Optimistic quantity | Cart, `x-debug-delay: 3000`, click + | Quantity and total update instantly; total rolls; 1 request |
+| 16.17 | Number roll a11y | Change quantity with a screen reader | Final total announced once; animated digits hidden |
+| 16.18 | Type-ahead rich rows | Type "tee" | Rows show a 40px thumbnail + price; arrow keys cycle; Enter opens the PDP |
+| 16.19 | Search shortcut | Press `/` on home; press `⌘K`/`Ctrl K`; press `/` inside the address form | Search focused in the first two; nothing in the third |
+| 16.20 | Empty states | Empty cart, zero results, no orders, 404 | `EmptyState` with the right illustration and one action |
+| 16.21 | Dark sweep | Every page in section 9.1 in dark | Readable, teal primary, axe 0 serious |
+| 16.22 | Keyboard pass | Full flow from section 9.3 | Focus always visible; no traps |
+| 16.23 | Shimmer skeletons | Listing and cart with `x-debug-delay: 3000` | Shimmer boxes match the final layout (overlay check); with RM static |
+| 16.24 | Optimistic rollback | Cart + with `x-debug-fault: 500` | Line returns to the old quantity; per-operation toast; DB unchanged |
+| 16.25 | Tiles fault | Department-tiles request returns 500 | Home still renders; tiles fall back to monograms or the section hides; no crash |
+| 16.26 | Offline | Go offline, change quantity / search | `errors.offline` copy; no optimistic change left behind |
+
+---
+
+## Changelog
+
+- 2026-11-19 — Created. Owner decisions D1–D6 (Inter, system + toggle dark mode,
+  wishlist and heart burst deferred, demo imagery batch 0, no pull-to-refresh or
+  bottom nav, monogram brand fallback). Tokens, components, page specs, motion
+  specs, 7 batches, verification protocol and Group 16 UI tests defined.
