@@ -21,6 +21,7 @@ export interface CheckoutOrderSummaryProps {
   onPlaceOrder: () => void;
   onRehold: () => void;
   isHolding: boolean;
+  holdFailed?: boolean;
 }
 
 export function CheckoutOrderSummary({
@@ -38,6 +39,7 @@ export function CheckoutOrderSummary({
   onPlaceOrder,
   onRehold,
   isHolding,
+  holdFailed = false,
 }: CheckoutOrderSummaryProps) {
   const t = useTranslations('checkout.summary');
   const tReview = useTranslations('checkout.steps.review');
@@ -88,6 +90,23 @@ export function CheckoutOrderSummary({
             className="w-full text-xs h-11 min-h-[44px]"
           >
             {tReview('holdAgain')}
+          </MotionButton>
+        </div>
+      )}
+
+      {/* Hold Failed Warning (M3) */}
+      {activeStep === 'review' && holdFailed && (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-2">
+          <p className="font-semibold text-destructive">{tErrors('hold')}</p>
+          <MotionButton
+            type="button"
+            size="sm"
+            variant="outline"
+            loading={isHolding}
+            onClick={onRehold}
+            className="w-full text-xs h-11 min-h-[44px]"
+          >
+            Try again
           </MotionButton>
         </div>
       )}
@@ -166,7 +185,7 @@ export function CheckoutOrderSummary({
           <MotionButton
             type="button"
             onClick={onPlaceOrder}
-            disabled={!canPlace || isPlacing || holdExpired || isOffline}
+            disabled={!canPlace || isPlacing || holdExpired || holdFailed || isOffline}
             loading={isPlacing}
             className="w-full h-12 min-h-[44px] rounded-full font-bold text-base shadow-sm"
           >

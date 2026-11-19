@@ -130,6 +130,10 @@ a crawlable fallback).
 JSON-LD per `10-seo-strategy.md`. CI guards this — don't fight the guard, fix the
 page.
 
+Metadata never claims a state the data hasn't confirmed. A title built from a
+URL param ("Order SN-… Confirmed") must fall back to a neutral or "not found"
+title when the record is missing or belongs to someone else (2026-11-19, 14c).
+
 ### C5. No layout shift, no client-only content on money pages
 Reserve space for images/media. Primary content of PDP/category/home is in the
 server HTML.
@@ -209,6 +213,13 @@ revert the UI **and** show an error toast explaining what happened.
 Disabled button (UX) **and** idempotency key on the request (correctness, see
 `08` section 6). Never rely on the disabled button alone.
 
+The client guard must be **synchronous**: a `useRef` flag set at the top of the
+handler and cleared in `finally`. A React state flag (`isPlacing`) alone is not a
+guard — rapid clicks fire before the re-render, so N clicks send N requests
+(seen 2026-11-19: 9 clicks → 9 `POST /place`; only the server key saved it).
+Applies to every async CTA, not just Place. Test it by firing 3 clicks
+synchronously and asserting exactly 1 fetch.
+
 ### E4. Skeletons for first load, spinners for actions
 Route/section first load → skeleton matching final layout (no CLS).
 User-triggered action → spinner on the control. Don't blank the whole screen for
@@ -274,6 +285,19 @@ connection". Pure server/transport failures with the same remedy — 500 / 502 /
 if a per-code message wouldn't change what the user does; a surface owner (e.g.
 a back-office list) can take that trade. Offline still gets its own line even
 then, because "check your connection" ≠ "retry".
+
+More rules (2026-11-19, 14c):
+- **Copy names the operation that failed.** Loading a page, reserving stock and
+  placing an order fail differently for the user; "Something went wrong while
+  placing your order" on a page that failed to *load* is wrong. One generic
+  key per operation, not one for the whole flow.
+- **A network `TypeError` is offline**, even while `navigator.onLine` is still
+  `true` (flaky Wi-Fi, captive portal) — map it to `errors.offline`, not the
+  server message.
+- **A failed prerequisite never leaves the user stuck.** If a step's
+  precondition fails (e.g. the stock hold), show a persistent inline error with
+  a retry for *that* step — never only a toast with the next CTA silently
+  disabled.
 
 ### F6. Money/stock/permission checks are server-side, always
 Client-side checks are UX hints. The server re-validates price, stock, coupons,
@@ -4991,3 +5015,7 @@ compose file.
   gained a design line pointing at VERIFY_RULES section 9. Source: Phase 10–11
   design standard + issues found in the 2026-11-18 Chrome pass (36px account
   icon, low-contrast drawer close button).
+- 2026-11-19 — E3: client double-submit guard must be a synchronous ref, not
+  only React state. F5: per-operation error copy, network `TypeError` →
+  offline, failed prerequisite gets a persistent inline retry. C4: metadata
+  never claims an unconfirmed state. Source: Phase 14c verification (M1–M3, L1, L2).

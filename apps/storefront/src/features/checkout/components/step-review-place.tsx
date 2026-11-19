@@ -19,6 +19,7 @@ export interface StepReviewPlaceProps {
   isOffline: boolean;
   onRehold: () => void;
   isHolding: boolean;
+  holdFailed?: boolean;
   stockUnavailableMap?: Record<string, number>;
 }
 
@@ -36,9 +37,11 @@ export function StepReviewPlace({
   isOffline,
   onRehold,
   isHolding,
+  holdFailed = false,
   stockUnavailableMap,
 }: StepReviewPlaceProps) {
   const t = useTranslations('checkout.steps.review');
+  const tDelivery = useTranslations('checkout.steps.delivery');
   const tErrors = useTranslations('checkout.errors');
 
   const formatCountdown = (secs: number) => {
@@ -111,6 +114,23 @@ export function StepReviewPlace({
             </div>
           )}
 
+          {/* Hold Failed Warning (M3) */}
+          {holdFailed && (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs space-y-3">
+              <p className="font-semibold text-destructive">{tErrors('hold')}</p>
+              <MotionButton
+                type="button"
+                size="sm"
+                variant="outline"
+                loading={isHolding}
+                onClick={onRehold}
+                className="text-xs h-11 min-h-[44px] px-4"
+              >
+                Try again
+              </MotionButton>
+            </div>
+          )}
+
           {/* Shipment groups */}
           <div className="space-y-4">
             {session.groups.map((group) => (
@@ -120,7 +140,9 @@ export function StepReviewPlace({
               >
                 <div className="flex items-center justify-between border-b border-border pb-2 text-xs">
                   <span className="font-bold text-foreground">{group.sellerName}</span>
-                  <span className="text-muted-foreground">Ships in {group.handlingDays} days</span>
+                  <span className="text-muted-foreground">
+                    {tDelivery('handling', { days: group.handlingDays })}
+                  </span>
                 </div>
 
                 <div className="divide-y divide-border/60">
@@ -169,7 +191,7 @@ export function StepReviewPlace({
             <MotionButton
               type="button"
               onClick={onPlaceOrder}
-              disabled={!canPlace || isPlacing || holdExpired || isOffline}
+              disabled={!canPlace || isPlacing || holdExpired || holdFailed || isOffline}
               loading={isPlacing}
               className="w-full h-12 rounded-full font-bold text-base shadow-sm"
             >

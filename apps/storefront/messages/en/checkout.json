@@ -84,6 +84,9 @@
     },
     "errors": {
       "generic": "Something went wrong while placing your order. Please try again.",
+      "load": "We couldn't load checkout. Please try again.",
+      "hold": "We couldn't reserve your items. Please try again.",
+      "place": "Something went wrong while placing your order. Please try again.",
       "offline": "You are currently offline. Check your internet connection before placing your order.",
       "holdExpired": "Your stock hold has expired. Please hold items again before placing your order.",
       "paymentDeclined": "Your card was declined. Please choose another payment method.",

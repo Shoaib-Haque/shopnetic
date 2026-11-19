@@ -15,6 +15,7 @@ export default defineConfig({
     jsx: 'automatic',
   },
   test: {
+    environment: 'jsdom',
     exclude: ['**/node_modules/**', '**/.next/**'],
   },
 });

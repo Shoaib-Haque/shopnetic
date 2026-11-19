@@ -45,6 +45,27 @@ money/trust journeys. Every bug fixed gets a regression test.
 12. RBAC: seller cannot touch another seller's offer/order (403/404); demoted staff
     blocked mid-session.
 
+### 2.1 Checkout E2E — first Playwright suite (owner, 2026-11-19)
+
+Checkout bugs have so far been caught only by manual verification. Add a
+Playwright suite (storefront + API + DB + Redis + workers, seeded buyer) that
+runs in CI before any further checkout work:
+
+1. Happy path, multi-seller: place → confirmation shows "Shipment n of N"; DB has
+   1 order, 1 authorization per sub-order, holds `committed`, stock −qty once.
+2. Rapid Place (3 synchronous clicks + Enter) → exactly 1 `POST /place`, 1 order.
+3. Two tabs on one session → tab B lands on tab A's confirmation, no 2nd order.
+4. Hold expiry (TTL forced short) → "hold expired" banner → Hold again → place OK;
+   sweeper releases expired holds and `stock.reserved` returns to the held sum.
+5. Decline → back to payment → approved card → place OK.
+6. Price change below the review threshold → `TOTAL_CHANGED` banner → place at new total.
+7. Stock taken by another buyer → `STOCK_UNAVAILABLE` on the right line.
+8. Faults on load / hold / place (`x-debug-fault`) → operation-specific copy + retry,
+   never stuck; offline → `errors.offline`, retry reuses the same Idempotency-Key.
+9. Token expiry → silent refresh; no refresh cookie → `/login?next=/checkout`.
+
+Assertions check the DB and the network log, not only the DOM.
+
 ## 3. Correctness-critical property/edge tests
 
 - **Ledger**: every journal sums to zero; account balance == Σ entries; no
@@ -159,3 +180,9 @@ updated, security scan clean. Canary in prod with automated SLO-based rollback.
 Each bounded context owns its unit/integration/contract tests. A small shared
 suite owns cross-cutting E2E journeys. QA/dev-in-test focuses on exploratory +
 journey design, not gatekeeping every PR.
+
+---
+
+## Changelog
+
+- 2026-11-19 — Added section 2.1: checkout Playwright E2E suite (first E2E suite), from the Phase 14c verification.

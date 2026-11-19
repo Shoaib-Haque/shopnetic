@@ -85,3 +85,12 @@ Rules being checked: `CODING-RULES.md` section G (G1–G16), C5, E1–E5. Shorth
 * **Motion (G11, G14):** disclosures animate 150–300 ms with transform/opacity only; directional icons rotate with state; no motion on first paint; nothing bypasses the global reduced-motion rule.
 * **Copy & i18n:** no hard-coded strings (L1); button verbs and empty/error tone match existing pages; long names (the `FX Ultra Long Category Name…` / RTL / CJK seed fixtures) truncate or wrap cleanly at 390 px.
 * **Report format:** a "Design check" section listing each finding as `severity — page @ width — rule (e.g. G13) — measured value — screenshot path — suggested fix`, then a short "looks right" list. Severity: HIGH = blocks a task (unreachable control, broken layout, unreadable text); MED = rule violation a user will notice (target < 44 px, contrast < threshold, CLS on interaction, inconsistent card); LOW = polish.
+
+## 10. Evidence integrity (owner, 2026-11-19)
+A verification claim counts only with evidence that could not exist unless the step really ran:
+* **Screenshots:** one real capture per state, named for that state. No reused, copied or relabelled files — check with `md5sum tmp/<app>/<phase>/*.png | sort` (duplicate hashes = invalid evidence). The screenshot must visibly show the claimed state (banner, spinner, error copy), not a neighbouring step.
+* **Money / stock / orders / concurrency claims:** attach the DB rows that prove it — order count per session, authorizations per sub-order, reservation status changes and `stock.reserved` vs. held sum — with timestamps inside the test window.
+* **"No double request" / idempotency claims:** attach the network log — request count and the `Idempotency-Key` on each request.
+* **Tests must exercise behaviour:** render the real component or call the real handler with mocked I/O. A test that builds a literal object and asserts its own fields (`expect(payload.meta.isReplay).toBe(true)`) proves nothing and does not count toward coverage of a case.
+* **Report what failed.** A sweep that finds nothing to fix is suspicious; say which cases were run live, which were code-only, and which were not run.
+* The verifier spot-checks at least the concurrency, expiry and fault cases live on the review stack and the md5 list, and treats any fabricated artifact as a HIGH process finding.

@@ -72,6 +72,14 @@ export function OrderConfirmationView({
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (isNotFound) {
+      document.title = 'Order not found | Shopnetic';
+    } else if (order) {
+      document.title = `Order ${order.orderNumber} Confirmed | Shopnetic`;
+    }
+  }, [isNotFound, order]);
+
   if (loading) {
     return (
       <main className="py-8 sm:py-12 min-h-[calc(100vh-140px)]">

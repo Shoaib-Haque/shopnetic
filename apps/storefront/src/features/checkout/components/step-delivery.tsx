@@ -13,6 +13,7 @@ export interface StepDeliveryProps {
   isCompleted: boolean;
   onOpen: () => void;
   onContinue: () => void;
+  isOffline?: boolean;
 }
 
 export function StepDelivery({
@@ -22,6 +23,7 @@ export function StepDelivery({
   isCompleted,
   onOpen,
   onContinue,
+  isOffline = false,
 }: StepDeliveryProps) {
   const t = useTranslations('checkout.steps.delivery');
 
@@ -145,6 +147,7 @@ export function StepDelivery({
             <Button
               type="button"
               onClick={onContinue}
+              disabled={isOffline}
               className="h-11 min-h-[44px] px-6 font-semibold"
             >
               Continue to payment

@@ -1,13 +1,58 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+
+beforeEach(() => {
+  mockSessionUserStatus = 'user';
+  pushMock.mockClear();
+  replaceMock.mockClear();
+  if (typeof window !== 'undefined' && window.navigator) {
+    Object.defineProperty(window.navigator, 'onLine', {
+      value: true,
+      configurable: true,
+      writable: true,
+    });
+  }
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  mockSessionUserStatus = 'user';
+});
+
+const pushMock = vi.fn();
+const replaceMock = vi.fn();
+const mockRouter = { push: pushMock, replace: replaceMock, refresh: vi.fn() };
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => mockRouter,
+}));
+
+let mockSessionUserStatus: 'user' | 'anon' | 'loading' = 'user';
+
+vi.mock('@/features/auth/session-store', () => ({
+  useSession: () =>
+    mockSessionUserStatus === 'user'
+      ? {
+          status: 'user',
+          user: { id: 'usr-1', email: 'buyer@shopnetic.test', plane: 'marketplace' },
+        }
+      : { status: mockSessionUserStatus },
+  loadSession: vi.fn(),
+}));
 
 vi.mock('@shopnetic/ui', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('@shopnetic/ui');
   return {
     ...actual,
     ResponsiveImage: ({ alt }: { alt: string }) => <img alt={alt} />,
+    notify: {
+      error: vi.fn(),
+      success: vi.fn(),
+    },
   };
 });
 
@@ -33,12 +78,21 @@ import { StepDelivery } from './components/step-delivery';
 import { StepPayment } from './components/step-payment';
 import { StepReviewPlace } from './components/step-review-place';
 import { CheckoutOrderSummary } from './components/checkout-order-summary';
+import { CheckoutView } from './components/checkout-view';
 import type { AddressView, CheckoutSessionView } from '@shopnetic/contracts';
 
 const messages = { ...commonMessages, ...checkoutMessages };
 
 function wrap(ui: React.ReactElement): string {
   return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
+}
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
       {ui}
     </NextIntlClientProvider>,
@@ -472,54 +526,146 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(htmlSummary).toContain('disabled=""');
     });
 
-    it('Case 4: Double-click prevention disables Place CTA while in-flight', () => {
-      const htmlReview = wrap(
-        <StepReviewPlace
-          session={mockSession}
-          locale="en"
-          isOpen={true}
-          onOpen={vi.fn()}
-          onPlaceOrder={vi.fn()}
-          isPlacing={true}
-          holdRemainingSeconds={250}
-          holdExpired={false}
-          isHoldLive={true}
-          canPlace={true}
-          isOffline={false}
-          onRehold={vi.fn()}
-          isHolding={false}
-        />,
-      );
-      expect(htmlReview).toContain('disabled=""');
-      expect(htmlReview).toContain('Placing order...');
+    it('Case 4 & M1: placingRef double-submit guard prevents multiple concurrent place requests', async () => {
+      let placeCallCount = 0;
+      let resolvePlace: (val: unknown) => void;
+      const placePromise = new Promise((resolve) => {
+        resolvePlace = resolve;
+      });
 
-      const htmlSummary = wrap(
-        <CheckoutOrderSummary
-          session={mockSession}
-          locale="en"
-          activeStep="review"
-          canPlace={true}
-          isPlacing={true}
-          holdRemainingSeconds={250}
-          holdExpired={false}
-          isHoldLive={true}
-          isOffline={false}
-          onPlaceOrder={vi.fn()}
-          onRehold={vi.fn()}
-          isHolding={false}
-        />,
-      );
-      expect(htmlSummary).toContain('disabled=""');
-      expect(htmlSummary).toContain('Placing order...');
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/checkout/sessions' && (!init || init.method === 'POST')) {
+          return new Response(JSON.stringify({ data: { ...mockSession, addressId: 'addr-1' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === '/api/addresses') {
+          return new Response(JSON.stringify({ data: [mockAddress] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.includes('/hold')) {
+          return new Response(
+            JSON.stringify({
+              data: { holdExpiresAt: new Date(Date.now() + 900000).toISOString() },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.includes('/place')) {
+          placeCallCount++;
+          await placePromise;
+          return new Response(JSON.stringify({ data: { orderNumber: 'SN-261119-M1TEST' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response('{}', { status: 200 });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+
+      // Wait for session and address to load (starts at delivery)
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to payment').length).toBeGreaterThan(0);
+      });
+
+      // Move from delivery to payment
+      fireEvent.click(screen.getAllByText('Continue to payment')[0]!);
+
+      // Move from payment to review (triggers hold)
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to review').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to review')[0]!);
+
+      // Wait for review step and Place order button
+      await waitFor(() => {
+        const placeButtons = screen.getAllByRole('button', { name: /Place your order/i });
+        expect(placeButtons.length).toBeGreaterThan(0);
+      });
+
+      const placeBtn = screen.getAllByRole('button', { name: /Place your order/i })[0]!;
+
+      // 3 synchronous clicks in rapid succession before any re-render
+      fireEvent.click(placeBtn);
+      fireEvent.click(placeBtn);
+      fireEvent.click(placeBtn);
+
+      // placingRef synchronously blocks the 2nd and 3rd clicks
+      expect(placeCallCount).toBe(1);
+
+      // Resolve the in-flight place promise and restore fetch
+      resolvePlace!({});
+      globalThis.fetch = originalFetch;
     });
 
-    it('Case 5: Multi-tab replay accepts 200 isReplay response payload with orderNumber', () => {
-      const replayPayload = {
-        data: { orderNumber: 'SN-261119-REPLAY' },
-        meta: { isReplay: true },
-      };
-      expect(replayPayload.data.orderNumber).toBe('SN-261119-REPLAY');
-      expect(replayPayload.meta.isReplay).toBe(true);
+    it('Case 5: Multi-tab replay navigates router to confirmation view', async () => {
+      pushMock.mockClear();
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/checkout/sessions' && (!init || init.method === 'POST')) {
+          return new Response(JSON.stringify({ data: { ...mockSession, addressId: 'addr-1' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === '/api/addresses') {
+          return new Response(JSON.stringify({ data: [mockAddress] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.includes('/hold')) {
+          return new Response(
+            JSON.stringify({
+              data: { holdExpiresAt: new Date(Date.now() + 900000).toISOString() },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.includes('/place')) {
+          return new Response(
+            JSON.stringify({
+              data: { orderNumber: 'SN-261119-REPLAY' },
+              meta: { isReplay: true },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 200 });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to payment').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to payment')[0]!);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to review').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to review')[0]!);
+
+      await waitFor(() => {
+        const placeButtons = screen.getAllByRole('button', { name: /Place your order/i });
+        expect(placeButtons.length).toBeGreaterThan(0);
+      });
+
+      const placeBtn = screen.getAllByRole('button', { name: /Place your order/i })[0]!;
+      fireEvent.click(placeBtn);
+
+      await waitFor(() => {
+        expect(pushMock).toHaveBeenCalledWith('/en/orders/SN-261119-REPLAY/confirmation');
+      });
+
+      globalThis.fetch = originalFetch;
     });
 
     it('Case 6: Hold expiry on Review displays expiration notice and Hold again button', () => {
@@ -564,16 +710,42 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(htmlSummary).toContain('Hold items again');
     });
 
-    it('Case 10: Missing auth or expired session triggers UNAUTHORIZED status', () => {
-      const errorResponse = {
-        error: {
-          code: 'UNAUTHORIZED',
-          status: 401,
-          message: 'Authentication session expired',
-        },
-      };
-      expect(errorResponse.error.code).toBe('UNAUTHORIZED');
-      expect(errorResponse.error.status).toBe(401);
+    it('Case 10: 401 UNAUTHORIZED triggers redirect to login with next param', async () => {
+      pushMock.mockClear();
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 'UNAUTHORIZED',
+              status: 401,
+              message: 'Authentication session expired',
+            },
+          }),
+          { status: 401, headers: { 'content-type': 'application/json' } },
+        );
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+
+      await waitFor(() => {
+        expect(pushMock).toHaveBeenCalledWith('/en/login?next=/en/checkout');
+      });
+
+      globalThis.fetch = originalFetch;
+    });
+
+    it('Case 10b: Unauthenticated session renders guest sign-in screen linking to login', async () => {
+      mockSessionUserStatus = 'anon';
+      renderWithIntl(<CheckoutView locale="en" />);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Sign in to check out').length).toBeGreaterThan(0);
+      });
+
+      const link = screen.getByRole('link', { name: /Sign in to check out/i });
+      expect(link.getAttribute('href')).toContain('/en/login?next=/en/checkout');
+      mockSessionUserStatus = 'user';
     });
   });
 });

@@ -58,9 +58,11 @@ export function CheckoutView({ locale }: { locale: string }) {
   const [holdRemainingSeconds, setHoldRemainingSeconds] = useState<number | null>(null);
   const [holdExpired, setHoldExpired] = useState(false);
   const [isHolding, setIsHolding] = useState(false);
+  const [holdFailed, setHoldFailed] = useState(false);
 
   // Place order state
   const [isPlacing, setIsPlacing] = useState(false);
+  const placingRef = useRef(false);
   const [placeErrorBanner, setPlaceErrorBanner] = useState<{
     type: 'total_changed' | 'stock_unavailable' | 'cart_blocked' | 'generic';
     message: string;
@@ -88,7 +90,7 @@ export function CheckoutView({ locale }: { locale: string }) {
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
-    setIsOffline(!window.navigator.onLine);
+    setIsOffline(typeof window !== 'undefined' && window.navigator.onLine === false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
@@ -145,6 +147,10 @@ export function CheckoutView({ locale }: { locale: string }) {
         } | null;
 
         if (!sessionRes.ok) {
+          if (sessionRes.status === 401 || sessionJson?.error?.code === 'UNAUTHORIZED') {
+            router.push(`/${locale}/login?next=/${locale}/checkout`);
+            return;
+          }
           if (sessionJson?.error?.code === 'CART_EMPTY') {
             router.replace(`/${locale}/cart`);
             return;
@@ -154,13 +160,17 @@ export function CheckoutView({ locale }: { locale: string }) {
             router.replace(`/${locale}/cart`);
             return;
           }
-          setInitError(sessionJson?.error?.message ?? tErrors('generic'));
+          setInitError(
+            sessionRes.status === 429 || sessionJson?.error?.code === 'RATE_LIMITED'
+              ? 'Too many requests. Please wait a moment and try again.'
+              : (sessionJson?.error?.message ?? tErrors('load')),
+          );
           return;
         }
 
         const sess = sessionJson?.data;
         if (!sess) {
-          setInitError(tErrors('generic'));
+          setInitError(tErrors('load'));
           return;
         }
 
@@ -192,8 +202,14 @@ export function CheckoutView({ locale }: { locale: string }) {
           // If address exists but not set on session, set it
           void handleSelectAddress(initialAddressId, sess.id);
         }
-      } catch {
-        if (isMounted) setInitError(tErrors('generic'));
+      } catch (err) {
+        if (isMounted) {
+          if (err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+            setInitError(tErrors('offline'));
+          } else {
+            setInitError(tErrors('load'));
+          }
+        }
       } finally {
         if (isMounted) setLoadingInitial(false);
       }
@@ -204,7 +220,7 @@ export function CheckoutView({ locale }: { locale: string }) {
     return () => {
       isMounted = false;
     };
-  }, [sessionUser.status, locale, router, tErrors]);
+  }, [sessionUser.status, locale, router]);
 
   // Set Address handler
   const handleSelectAddress = async (addressId: string, customSessionId?: string) => {
@@ -281,18 +297,26 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
-          notify.error(json?.error?.message ?? tErrors('generic'));
+          setHoldFailed(true);
+          notify.error(json?.error?.message ?? tErrors('hold'));
           return false;
         }
 
         if (json?.data?.holdExpiresAt) {
           setHoldExpiresAt(new Date(json.data.holdExpiresAt));
           setHoldExpired(false);
+          setHoldFailed(false);
           return true;
         }
+        setHoldFailed(true);
         return false;
-      } catch {
-        notify.error(tErrors('offline'));
+      } catch (err) {
+        setHoldFailed(true);
+        if (err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+          notify.error(tErrors('offline'));
+        } else {
+          notify.error(tErrors('hold'));
+        }
         return false;
       } finally {
         setIsHolding(false);
@@ -311,18 +335,19 @@ export function CheckoutView({ locale }: { locale: string }) {
 
   // Place order saga (strictly accessible on review step)
   const handlePlaceOrder = async () => {
-    if (!session || isPlacing || isOffline) return;
+    if (!session || isPlacing || placingRef.current || isOffline) return;
     if (activeStep !== 'review') {
       notify.error('Please review your order before placing');
       return;
     }
 
-    // If hold expired or not yet acquired, hold first
-    if (holdExpired || !holdExpiresAt) {
+    // If hold expired, failed, or not yet acquired, hold first
+    if (holdExpired || !holdExpiresAt || holdFailed) {
       const holdOk = await handleHoldStock(session.id);
       if (!holdOk) return;
     }
 
+    placingRef.current = true;
     setIsPlacing(true);
     setPlaceErrorBanner(null);
 
@@ -360,14 +385,24 @@ export function CheckoutView({ locale }: { locale: string }) {
         }
 
         // Validate error against API error schema (flattened envelope, no .extra)
+        if (res.status === 401) {
+          router.push(`/${locale}/login?next=/${locale}/checkout`);
+          return false;
+        }
+
         const errorParsed = apiErrorSchema.safeParse(rawJson);
         if (!errorParsed.success) {
-          notify.error(tErrors('generic'));
+          notify.error(tErrors('place'));
           return false;
         }
 
         const err = errorParsed.data.error;
         const code = err.code;
+
+        if (code === 'UNAUTHORIZED') {
+          router.push(`/${locale}/login?next=/${locale}/checkout`);
+          return false;
+        }
 
         if (code === 'IDEMPOTENCY_IN_PROGRESS') {
           if (attempts < 3) {
@@ -438,13 +473,13 @@ export function CheckoutView({ locale }: { locale: string }) {
           return false;
         }
 
-        notify.error(err.detail ?? err.title ?? tErrors('generic'));
+        notify.error(err.detail ?? err.title ?? tErrors('place'));
         return false;
-      } catch {
-        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      } catch (err) {
+        if (err instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine)) {
           notify.error(tErrors('offline'));
         } else {
-          notify.error(tErrors('generic'));
+          notify.error(tErrors('place'));
         }
         return false;
       }
@@ -453,6 +488,7 @@ export function CheckoutView({ locale }: { locale: string }) {
     try {
       await executePlace();
     } finally {
+      placingRef.current = false;
       setIsPlacing(false);
     }
   };
@@ -502,7 +538,7 @@ export function CheckoutView({ locale }: { locale: string }) {
     return (
       <div className="max-w-md mx-auto py-12 px-4 text-center space-y-4">
         <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
-        <h2 className="text-lg font-bold text-foreground">{initError ?? tErrors('generic')}</h2>
+        <h2 className="text-lg font-bold text-foreground">{initError ?? tErrors('load')}</h2>
         <Button onClick={() => window.location.reload()} variant="outline">
           Try again
         </Button>
@@ -517,7 +553,7 @@ export function CheckoutView({ locale }: { locale: string }) {
     Boolean(completedSteps.payment) &&
     Boolean(session.addressId) &&
     Boolean(paymentMethod) &&
-    Boolean(holdExpiresAt && !holdExpired);
+    Boolean(holdExpiresAt && !holdExpired && !holdFailed);
 
   const handleContinueCurrentStep = () => {
     if (activeStep === 'shipping') {
@@ -621,6 +657,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             isOpen={activeStep === 'delivery'}
             isCompleted={completedSteps.delivery}
             onOpen={() => setActiveStep('delivery')}
+            isOffline={isOffline}
             onContinue={() => {
               setCompletedSteps((prev) => ({ ...prev, delivery: true }));
               setActiveStep('payment');
@@ -655,6 +692,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             isOffline={isOffline}
             onRehold={() => void handleHoldStock(session.id)}
             isHolding={isHolding}
+            holdFailed={holdFailed}
             stockUnavailableMap={stockUnavailableMap}
           />
         </div>
@@ -676,6 +714,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             onPlaceOrder={() => void handlePlaceOrder()}
             onRehold={() => void handleHoldStock(session.id)}
             isHolding={isHolding}
+            holdFailed={holdFailed}
           />
         </div>
       </div>
@@ -716,6 +755,7 @@ export function CheckoutView({ locale }: { locale: string }) {
                   setCompletedSteps((prev) => ({ ...prev, delivery: true }));
                   setActiveStep('payment');
                 }}
+                disabled={isOffline}
                 className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
               >
                 Payment
@@ -726,6 +766,7 @@ export function CheckoutView({ locale }: { locale: string }) {
               <Button
                 type="button"
                 onClick={() => void handleEnterReviewStep()}
+                disabled={isOffline}
                 className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
               >
                 Review
@@ -736,7 +777,7 @@ export function CheckoutView({ locale }: { locale: string }) {
               <MotionButton
                 type="button"
                 onClick={() => void handlePlaceOrder()}
-                disabled={!canPlace || isPlacing || holdExpired || isOffline}
+                disabled={!canPlace || isPlacing || holdExpired || holdFailed || isOffline}
                 loading={isPlacing}
                 className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
               >

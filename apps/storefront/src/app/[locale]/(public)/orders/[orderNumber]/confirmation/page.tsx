@@ -12,7 +12,7 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { orderNumber } = await params;
   return {
-    title: `Order ${orderNumber} Confirmed | Shopnetic`,
+    title: `Order ${orderNumber} | Shopnetic`,
     robots: { index: false, follow: false },
   };
 }
