@@ -94,9 +94,9 @@ export function ProductTile({ data, locale, priority = false, className }: Produ
           (data.brandSlug ? (
             <Link
               href={`/${locale}/brands/${data.brandSlug}`}
-              className="relative z-10 self-start w-fit max-w-full text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:underline"
+              className="relative z-10 block self-start w-fit max-w-full truncate text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:underline"
             >
-              <span className="truncate min-w-0">{data.brandName}</span>
+              {data.brandName}
             </Link>
           ) : (
             <p className="truncate text-xs text-muted-foreground">{data.brandName}</p>
