@@ -74,15 +74,9 @@ export function MobileNav({ locale, categories, sellerAppUrl }: MobileNavProps) 
                 <Link href={`/${locale}/account`} onClick={close} className={rowClass}>
                   {tAccount('yourAccount')}
                 </Link>
-                <span
-                  className={`${rowClass} cursor-default text-muted-foreground hover:bg-transparent`}
-                  aria-disabled="true"
-                >
+                <Link href={`/${locale}/account/orders`} onClick={close} className={rowClass}>
                   {tAccount('orders')}
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[11px]">
-                    {tAccount('soon')}
-                  </span>
-                </span>
+                </Link>
               </>
             ) : session.status === 'anon' ? (
               <>

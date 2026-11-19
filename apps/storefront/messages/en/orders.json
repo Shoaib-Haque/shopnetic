@@ -1,0 +1,51 @@
+{
+  "orders": {
+    "confirmation": {
+      "heading": "Order placed, thank you!",
+      "subheading": "We sent a confirmation email to {email}.",
+      "orderNumber": "Order #{orderNumber}",
+      "placedAt": "Placed on {date}",
+      "shippingTo": "Shipping Address",
+      "paymentSummary": "Payment Summary",
+      "itemsOrdered": "Items Ordered",
+      "shipsInDays": "Ships in {days, plural, one {# day} other {# days}}",
+      "soldBy": "Sold by {sellerName}",
+      "unitPrice": "Price: {price}",
+      "qty": "Qty: {qty}",
+      "continueShopping": "Continue shopping",
+      "viewOrders": "View your orders"
+    },
+    "account": {
+      "title": "Your Orders",
+      "subtitle": "Track, view and manage your marketplace purchases.",
+      "empty": {
+        "title": "No orders placed yet",
+        "description": "When you purchase items on Shopnetic, your orders will appear here.",
+        "startShopping": "Start shopping"
+      },
+      "orderCard": {
+        "orderNumber": "Order #{orderNumber}",
+        "placedOn": "Placed on {date}",
+        "total": "Total",
+        "status": "Status",
+        "viewDetails": "View order details",
+        "itemsCount": "{count, plural, one {# item} other {# items}}"
+      },
+      "loadMore": "Load more orders",
+      "loadingMore": "Loading..."
+    },
+    "detail": {
+      "title": "Order Details",
+      "backToOrders": "Back to orders",
+      "orderNumber": "Order #{orderNumber}",
+      "placedOn": "Placed on {date}",
+      "timeline": {
+        "heading": "Order Timeline",
+        "placed": "Order placed",
+        "confirmed": "Order confirmed",
+        "shipped": "Shipped",
+        "delivered": "Delivered"
+      }
+    }
+  }
+}

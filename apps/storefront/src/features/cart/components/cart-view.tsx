@@ -520,16 +520,19 @@ export function CartView({ locale }: CartViewProps) {
               </span>
             </div>
             {isSignedIn ? (
-              <Button
-                disabled
-                className="h-11 min-h-[44px] rounded-full px-6 font-semibold opacity-60 cursor-not-allowed"
-                title={t('summary.checkoutOpensSoon')}
+              <Link
+                href={`/${locale}/checkout`}
+                className={`inline-flex h-11 min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors ${
+                  !canCheckout || totalItemCount === 0 || isOffline
+                    ? 'pointer-events-none opacity-50'
+                    : ''
+                }`}
               >
-                {t('summary.checkoutOpensSoon')}
-              </Button>
+                {t('summary.checkout')}
+              </Link>
             ) : (
               <Link
-                href={`/${locale}/login?next=/${locale}/cart`}
+                href={`/${locale}/login?next=/${locale}/checkout`}
                 className={`inline-flex h-11 min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors ${
                   !canCheckout || totalItemCount === 0 || isOffline
                     ? 'pointer-events-none opacity-50'

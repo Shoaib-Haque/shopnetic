@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ShoppingCart } from 'lucide-react';
@@ -22,6 +23,18 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
   const t = useTranslations('common.header');
   const storeCount = useCartCount();
   const count = propCount ?? storeCount;
+  const [pulsing, setPulsing] = useState(false);
+  const prevCountRef = useRef(count);
+
+  useEffect(() => {
+    if (prevCountRef.current !== count && count > 0) {
+      setPulsing(true);
+      const timer = setTimeout(() => setPulsing(false), 300);
+      return () => clearTimeout(timer);
+    }
+    prevCountRef.current = count;
+    return undefined;
+  }, [count]);
 
   const targetHref = propHref ?? (locale ? `/${locale}/cart` : undefined);
   const label = targetHref ? t('cartCount', { count }) : t('cartSoon');
@@ -32,7 +45,9 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
         aria-live="polite"
         className={
           count > 0
-            ? 'absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] font-bold leading-5 text-primary-foreground tabular-nums'
+            ? `absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] font-bold leading-5 text-primary-foreground tabular-nums transition-transform duration-200 motion-reduce:transition-none motion-reduce:transform-none ${
+                pulsing ? 'scale-125' : 'scale-100'
+              }`
             : 'sr-only'
         }
       >

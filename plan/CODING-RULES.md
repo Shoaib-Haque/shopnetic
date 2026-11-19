@@ -579,22 +579,25 @@ Buyer-facing UI is designed at **390px wide first**, then widened (768px,
 Admin/seller are desktop-first but must still work (no broken layout, no
 off-screen controls) at 768px.
 
-### G14. Motion budget: short, purposeful, interruptible
+### G14. Motion & Delight: purposeful motion on interactions is expected (owner 2026-11-19)
 
-G11 says *that* state changes animate; this says *how much*:
-- **Duration:** 150–200ms ease-out for popovers, menus, toasts; up to 300ms
-  for full-height drawers/sheets. Nothing user-triggered over 300ms.
-- **Only `transform` and `opacity`** — never animate `width`/`height`/`top`
-  on content that other content flows around (layout shift, jank). The one
-  existing exception is G11's measured height technique.
-- **No motion on first paint** of server-rendered content (no fade-in of
-  the product grid on load).
-- **Reduced motion** is handled globally (`tokens.css`, see G11) — don't
-  re-implement it; don't add motion that bypasses it (e.g. JS-driven
-  scroll animations).
-- **Zero CLS from interaction:** opening a menu, loading the session, or
-  swapping a skeleton for content must not move anything else. A
-  placeholder occupies the final footprint (C5).
+Purposeful motion on user interactions is expected across the marketplace. Motion is wrapped via `@shopnetic/ui` (`framer-motion`) — feature code never imports animation libraries directly.
+
+- **Expected interactions:**
+  - **Buttons & CTAs:** subtle spring press/scale feedback (`MotionButton`), success check state on Add to Cart, fly-to-cart thumbnail and header badge bump.
+  - **Cards & Listings:** hover lift + subtle image zoom on pointer-fine desktop devices; quick-add action fade-in.
+  - **Galleries & Media:** image cross-fading; progressive view transitions across page navigations where supported.
+  - **Filtering & Search:** animated facet drawer/slide, tag chips animating in/out, layout animation reflows without visual jump.
+  - **Loaders:** skeleton shimmers, smooth fade-in from skeleton to resolved content.
+  - **Checkout:** animated step expand/collapse, summary slide, stock hold countdown ring in the last 5 minutes, and single-shot order confirmation check burst.
+  - **Mobile:** bottom sheets with drag-to-close gesture, spring physics on tap targets.
+- **Budget & Rules:**
+  - **Duration:** 150–300ms ease-out (springs settle ≤ 400ms).
+  - **Properties:** Transform and opacity only — never animate width, height, or margins on content that other elements flow around (prevents layout shift / jank). Measured height in collapsible containers is encapsulated in `AnimatedCollapse`.
+  - **No motion on first paint** of server-rendered content (no jarring fade-ins on SSR).
+  - **Respect reduced motion:** `useReducedMotion()` and CSS media queries disable all motion immediately.
+  - **Zero CLS from interaction:** opening menus or animating states must not cause content jumps.
+  - **Low-end device resilience:** animations must run smoothly without frame drops (verified under 4× CPU throttling).
 
 ### G15. Imagery: fixed frames, honest placeholders, no layout shift
 
@@ -4978,6 +4981,7 @@ compose file.
   - Resolved UUID reference fields in diff view and pre-formatted `*PriceMinor` / `*AmountMinor` fields as human-friendly currency (`$XX.XX`).
   - Added deep links for `product` and `product_shadow_draft` targets, and added `product_shadow_draft` to the Target Type filter dropdown.
   - Distinguish active filter empty state (`noMatch`) from overall empty state (`empty`).
+- 2026-11-19 — Updated G14: purposeful motion on interactions is expected (owner 2026-11-19), wrapped via @shopnetic/ui with framer-motion (MotionButton, AnimatedCollapse, FadeIn, CountdownRing, SuccessCheckBurst).
 - 2026-11-18 — Added G13 (mobile-first at 390px, ≥44px targets, no horizontal
   scroll, phone patterns), G14 (motion budget: 150–300ms, transform/opacity only,
   no first-paint motion, zero CLS from interaction), G15 (fixed image frames,

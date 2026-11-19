@@ -73,11 +73,8 @@ export function AccountMenu({ locale }: { locale: string }) {
             <DropdownMenuItem asChild className="min-h-11">
               <Link href={`/${locale}/account`}>{t('yourAccount')}</Link>
             </DropdownMenuItem>
-            <DropdownMenuItem disabled className="min-h-11 justify-between">
-              {t('orders')}
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                {t('soon')}
-              </span>
+            <DropdownMenuItem asChild className="min-h-11">
+              <Link href={`/${locale}/account/orders`}>{t('orders')}</Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem

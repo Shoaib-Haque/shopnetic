@@ -1,0 +1,100 @@
+{
+  "checkout": {
+    "title": "Checkout",
+    "steps": {
+      "shipping": {
+        "title": "1. Shipping Address",
+        "savedTitle": "Your saved addresses",
+        "addNew": "Add a new address",
+        "deliverHere": "Deliver to this address",
+        "defaultBadge": "Default",
+        "change": "Change",
+        "fullName": "Full name",
+        "line1": "Street address",
+        "line2": "Apt, suite, unit, building (optional)",
+        "city": "City",
+        "state": "State",
+        "selectState": "Select a state",
+        "postalCode": "ZIP Code",
+        "phone": "Phone number (optional)",
+        "phoneHelper": "Format: +1 followed by 10 digits (e.g. +15551234567)",
+        "isDefault": "Make this my default address",
+        "saveAddress": "Use this address",
+        "saving": "Saving...",
+        "cancel": "Cancel",
+        "addressLimit": "You have reached the limit of 20 saved addresses. Please select an existing address or delete one.",
+        "validation": {
+          "fullNameRequired": "Full name must be between 1 and 100 characters",
+          "line1Required": "Street address must be between 1 and 100 characters",
+          "cityRequired": "City must be between 1 and 60 characters",
+          "stateRequired": "Please select a valid US state",
+          "postalCodeInvalid": "ZIP code must be 5 digits or ZIP+4 (e.g. 78701 or 78701-1234)",
+          "phoneInvalid": "Phone must be in E.164 format (+1 followed by 10 digits)"
+        }
+      },
+      "delivery": {
+        "title": "2. Delivery Review",
+        "change": "Change",
+        "sellerHeading": "Sold & shipped by {sellerName}",
+        "handling": "Ships in {days, plural, one {# day} other {# days}}",
+        "shippingCost": "Shipping: {cost}",
+        "freeShipping": "FREE Shipping",
+        "freeOverThreshold": "Free shipping on orders over {amount}",
+        "qtyLabel": "Qty: {qty}"
+      },
+      "payment": {
+        "title": "3. Payment Method",
+        "change": "Change",
+        "testModeBadge": "Test mode",
+        "testCardsHeading": "Select a simulation test card",
+        "visaSuccess": "Visa – Authorized (Success)",
+        "visaSuccessDesc": "Simulates successful pre-authorization (pm_card_visa)",
+        "chargeDeclined": "Card Declined (Error)",
+        "chargeDeclinedDesc": "Simulates payment decline by issuer (pm_card_chargeDeclined)",
+        "insufficientFunds": "Insufficient Funds (Error)",
+        "insufficientFundsDesc": "Simulates card with insufficient balance (pm_card_insufficientFunds)",
+        "sandboxNote": "This is a safe sandbox checkout environment. No real funds or real credit cards are processed.",
+        "continueToReview": "Continue to review"
+      },
+      "review": {
+        "title": "4. Review & Place Order",
+        "placeOrder": "Place your order",
+        "placing": "Placing order...",
+        "holdCountdown": "Items held for {time}",
+        "holdExpired": "Your stock hold has expired.",
+        "holdAgain": "Hold items again",
+        "holding": "Holding items...",
+        "stockUnavailableLine": "Only {available} available",
+        "termsNotice": "By placing your order, you agree to Shopnetic's terms of service and marketplace policies."
+      }
+    },
+    "summary": {
+      "heading": "Order Summary",
+      "items": "Items ({count}):",
+      "shipping": "Shipping & handling:",
+      "tax": "Estimated tax:",
+      "total": "Order total:",
+      "free": "FREE"
+    },
+    "guest": {
+      "title": "Sign in to check out",
+      "subtitle": "Sign in with your Shopnetic buyer account to access your saved addresses and secure checkout.",
+      "signInButton": "Sign in to check out",
+      "createAccount": "New to Shopnetic? Create an account"
+    },
+    "errors": {
+      "generic": "Something went wrong while placing your order. Please try again.",
+      "offline": "You are currently offline. Check your internet connection before placing your order.",
+      "holdExpired": "Your stock hold has expired. Please hold items again before placing your order.",
+      "paymentDeclined": "Your card was declined. Please choose another payment method.",
+      "insufficientFunds": "Your card has insufficient funds. Please choose another payment method.",
+      "totalChanged": "Prices or taxes changed — review your new total before placing.",
+      "stockUnavailable": "Some items in your cart have limited stock. Please adjust quantities.",
+      "cartBlocked": "Some items in your cart are no longer available. Please review changes in your cart.",
+      "reviewCartFirst": "Review the changes in your cart first.",
+      "inProgress": "Order placement is in progress. Please wait a moment...",
+      "updateCart": "Update cart",
+      "backToCart": "Back to cart"
+    }
+  }
+}

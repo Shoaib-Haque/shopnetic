@@ -55,7 +55,7 @@ export function ProductTile({ data, locale, priority = false, className }: Produ
   return (
     <div
       className={cn(
-        'group relative flex h-full flex-col rounded-md bg-background p-3 ring-1 ring-border/70 transition-shadow duration-200 hover:shadow-lg focus-within:ring-2 focus-within:ring-ring',
+        'group relative flex h-full flex-col rounded-md bg-background p-3 ring-1 ring-border/70 transition-all duration-200 motion-reduce:transition-none motion-reduce:transform-none [@media(pointer:fine)]:hover:-translate-y-0.5 [@media(pointer:fine)]:hover:shadow-md focus-within:ring-2 focus-within:ring-ring',
         className,
       )}
     >

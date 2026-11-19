@@ -1,0 +1,713 @@
+'use client';
+
+import { useEffect, useState, useRef, useCallback } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { ArrowLeft, AlertTriangle, ShieldCheck, ShoppingCart } from 'lucide-react';
+import {
+  formatMoney,
+  type AddressView,
+  type CheckoutSessionView,
+  type StockUnavailableResponse,
+} from '@shopnetic/contracts';
+import { Button, MotionButton, notify } from '@shopnetic/ui';
+import { useSession } from '@/features/auth/session-store';
+import { cartStore } from '@/features/cart/cart-store';
+import { CheckoutSkeleton } from './checkout-skeleton';
+import { StepShippingAddress } from './step-shipping-address';
+import { StepDelivery } from './step-delivery';
+import { StepPayment, type PaymentMethodRef } from './step-payment';
+import { StepReviewPlace } from './step-review-place';
+import { CheckoutOrderSummary } from './checkout-order-summary';
+
+export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
+
+export interface CheckoutViewProps {
+  locale: string;
+}
+
+export function CheckoutView({ locale }: { locale: string }) {
+  const t = useTranslations('checkout');
+  const tErrors = useTranslations('checkout.errors');
+  const tGuest = useTranslations('checkout.guest');
+  const router = useRouter();
+  const sessionUser = useSession();
+
+  // State machine
+  const [loadingInitial, setLoadingInitial] = useState(true);
+  const [initError, setInitError] = useState<string | null>(null);
+  const [session, setSession] = useState<CheckoutSessionView | null>(null);
+  const [addresses, setAddresses] = useState<AddressView[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodRef>('pm_card_visa');
+  const [activeStep, setActiveStep] = useState<CheckoutStep>('shipping');
+  const [completedSteps, setCompletedSteps] = useState<Record<CheckoutStep, boolean>>({
+    shipping: false,
+    delivery: false,
+    payment: false,
+    review: false,
+  });
+
+  // Stock hold state
+  const [holdExpiresAt, setHoldExpiresAt] = useState<Date | null>(null);
+  const [holdRemainingSeconds, setHoldRemainingSeconds] = useState<number | null>(null);
+  const [holdExpired, setHoldExpired] = useState(false);
+  const [isHolding, setIsHolding] = useState(false);
+
+  // Place order state
+  const [isPlacing, setIsPlacing] = useState(false);
+  const [placeErrorBanner, setPlaceErrorBanner] = useState<{
+    type: 'total_changed' | 'stock_unavailable' | 'cart_blocked' | 'generic';
+    message: string;
+    oldTotal?: number;
+    newTotal?: number;
+  } | null>(null);
+  const [stockUnavailableMap, setStockUnavailableMap] = useState<Record<string, number>>({});
+  const [isOffline, setIsOffline] = useState(false);
+
+  // Idempotency key reference: preserved across network retries, regenerated on changes
+  const idempotencyKeyRef = useRef<string>(
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+  );
+
+  const resetIdempotencyKey = useCallback(() => {
+    idempotencyKeyRef.current =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  }, []);
+
+  // Offline detection
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    setIsOffline(!window.navigator.onLine);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Countdown timer effect
+  useEffect(() => {
+    if (!holdExpiresAt) {
+      setHoldRemainingSeconds(null);
+      return;
+    }
+
+    const updateTimer = () => {
+      const diffMs = holdExpiresAt.getTime() - Date.now();
+      const secs = Math.max(0, Math.floor(diffMs / 1000));
+      setHoldRemainingSeconds(secs);
+      if (secs <= 0) {
+        setHoldExpired(true);
+      }
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
+  }, [holdExpiresAt]);
+
+  // Initial load: create or reuse session & load addresses
+  useEffect(() => {
+    if (sessionUser.status === 'loading') return;
+    if (sessionUser.status !== 'user') {
+      setLoadingInitial(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    async function initCheckout() {
+      try {
+        setLoadingInitial(true);
+        setInitError(null);
+
+        // 1. POST /api/checkout/sessions
+        const sessionRes = await fetch('/api/checkout/sessions', {
+          method: 'POST',
+          headers: { accept: 'application/json' },
+        });
+
+        const sessionJson = (await sessionRes.json().catch(() => null)) as {
+          data?: CheckoutSessionView;
+          error?: { code?: string; message?: string; extra?: { lineIds?: string[] } };
+        } | null;
+
+        if (!sessionRes.ok) {
+          if (sessionJson?.error?.code === 'CART_EMPTY') {
+            router.replace(`/${locale}/cart`);
+            return;
+          }
+          if (sessionJson?.error?.code === 'CART_BLOCKED') {
+            notify.error(tErrors('reviewCartFirst'));
+            router.replace(`/${locale}/cart`);
+            return;
+          }
+          setInitError(sessionJson?.error?.message ?? tErrors('generic'));
+          return;
+        }
+
+        const sess = sessionJson?.data;
+        if (!sess) {
+          setInitError(tErrors('generic'));
+          return;
+        }
+
+        if (!isMounted) return;
+        setSession(sess);
+
+        // 2. GET /api/addresses
+        const addrRes = await fetch('/api/addresses', {
+          headers: { accept: 'application/json' },
+        });
+        const addrJson = (await addrRes.json().catch(() => null)) as {
+          data?: AddressView[];
+        } | null;
+
+        const addrList = addrJson?.data ?? [];
+        if (!isMounted) return;
+        setAddresses(addrList);
+
+        // Determine selected address
+        const defaultAddr = addrList.find((a) => a.isDefault) ?? addrList[0] ?? null;
+        const initialAddressId = sess.addressId ?? defaultAddr?.id ?? null;
+        setSelectedAddressId(initialAddressId);
+
+        // Advance steps based on session state
+        if (sess.addressId) {
+          setCompletedSteps((prev) => ({ ...prev, shipping: true }));
+          setActiveStep('delivery');
+        } else if (initialAddressId) {
+          // If address exists but not set on session, set it
+          void handleSelectAddress(initialAddressId, sess.id);
+        }
+      } catch {
+        if (isMounted) setInitError(tErrors('generic'));
+      } finally {
+        if (isMounted) setLoadingInitial(false);
+      }
+    }
+
+    void initCheckout();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [sessionUser.status, locale, router, tErrors]);
+
+  // Set Address handler
+  const handleSelectAddress = async (addressId: string, customSessionId?: string) => {
+    const sId = customSessionId ?? session?.id;
+    if (!sId) return;
+
+    resetIdempotencyKey();
+    setSelectedAddressId(addressId);
+
+    try {
+      const res = await fetch(`/api/checkout/sessions/${sId}/address`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ addressId }),
+      });
+
+      const json = (await res.json().catch(() => null)) as {
+        data?: CheckoutSessionView;
+        error?: { code?: string; message?: string };
+      } | null;
+
+      if (!res.ok || !json?.data) {
+        notify.error(json?.error?.message ?? 'Failed to update delivery address');
+        return;
+      }
+
+      setSession(json.data);
+      setCompletedSteps((prev) => ({ ...prev, shipping: true }));
+      setActiveStep('delivery');
+    } catch {
+      notify.error('Network error updating shipping address');
+    }
+  };
+
+  // Hold Stock handler
+  const handleHoldStock = useCallback(
+    async (sId: string) => {
+      setIsHolding(true);
+      try {
+        const res = await fetch(`/api/checkout/sessions/${sId}/hold`, {
+          method: 'POST',
+          headers: { accept: 'application/json' },
+        });
+
+        const json = (await res.json().catch(() => null)) as {
+          data?: { holdExpiresAt: string };
+          error?: {
+            code?: string;
+            message?: string;
+            extra?: { lines?: { offerId: string; available: number }[]; lineIds?: string[] };
+          };
+        } | null;
+
+        if (!res.ok) {
+          if (json?.error?.code === 'STOCK_UNAVAILABLE') {
+            const lines = (json.error.extra as StockUnavailableResponse | undefined)?.lines ?? [];
+            const map: Record<string, number> = {};
+            lines.forEach((l) => {
+              map[l.offerId] = l.available;
+            });
+            setStockUnavailableMap(map);
+            setPlaceErrorBanner({
+              type: 'stock_unavailable',
+              message: tErrors('stockUnavailable'),
+            });
+            return false;
+          }
+
+          if (json?.error?.code === 'CART_BLOCKED') {
+            setPlaceErrorBanner({
+              type: 'cart_blocked',
+              message: tErrors('cartBlocked'),
+            });
+            return false;
+          }
+
+          notify.error(json?.error?.message ?? tErrors('generic'));
+          return false;
+        }
+
+        if (json?.data?.holdExpiresAt) {
+          setHoldExpiresAt(new Date(json.data.holdExpiresAt));
+          setHoldExpired(false);
+          return true;
+        }
+        return false;
+      } catch {
+        notify.error(tErrors('offline'));
+        return false;
+      } finally {
+        setIsHolding(false);
+      }
+    },
+    [tErrors],
+  );
+
+  // Transition to review step triggers hold
+  const handleEnterReviewStep = async () => {
+    if (!session) return;
+    setCompletedSteps((prev) => ({ ...prev, payment: true }));
+    setActiveStep('review');
+    await handleHoldStock(session.id);
+  };
+
+  // Place order saga
+  const handlePlaceOrder = async () => {
+    if (!session || isPlacing || isOffline) return;
+
+    // If hold expired, re-hold first
+    if (holdExpired) {
+      const holdOk = await handleHoldStock(session.id);
+      if (!holdOk) return;
+    }
+
+    setIsPlacing(true);
+    setPlaceErrorBanner(null);
+
+    const idempotencyKey = idempotencyKeyRef.current;
+    let attempts = 0;
+
+    const executePlace = async (): Promise<boolean> => {
+      try {
+        const res = await fetch(`/api/checkout/sessions/${session.id}/place`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'idempotency-key': idempotencyKey,
+          },
+          body: JSON.stringify({
+            paymentMethodRef: paymentMethod,
+            expectedGrandTotalMinor: session.grandTotalMinor,
+          }),
+        });
+
+        const json = (await res.json().catch(() => null)) as {
+          data?: { orderNumber: string };
+          meta?: { isReplay?: boolean };
+          error?: {
+            code?: string;
+            message?: string;
+            extra?: {
+              declineCode?: string;
+              session?: CheckoutSessionView;
+              lines?: { offerId: string; available: number }[];
+              lineIds?: string[];
+            };
+          };
+        } | null;
+
+        // Success: 201 or 200 replay
+        if (res.ok && json?.data?.orderNumber) {
+          // Sync cart summary in client store
+          void cartStore.refetchSummary();
+
+          router.push(`/${locale}/orders/${json.data.orderNumber}/confirmation`);
+          return true;
+        }
+
+        // Handle specific error codes
+        const code = json?.error?.code;
+
+        if (code === 'IDEMPOTENCY_IN_PROGRESS') {
+          if (attempts < 3) {
+            attempts++;
+            await new Promise((r) => setTimeout(r, 1000));
+            return executePlace();
+          }
+          notify.error(tErrors('inProgress'));
+          return false;
+        }
+
+        if (code === 'TOTAL_CHANGED') {
+          const freshSession = json?.error?.extra?.session;
+          if (freshSession) {
+            const oldTotal = session.grandTotalMinor;
+            const newTotal = freshSession.grandTotalMinor;
+            setSession(freshSession);
+            setPlaceErrorBanner({
+              type: 'total_changed',
+              message: tErrors('totalChanged'),
+              oldTotal,
+              newTotal,
+            });
+          }
+          return false;
+        }
+
+        if (code === 'PAYMENT_DECLINED') {
+          const declineCode = json?.error?.extra?.declineCode;
+          // Hold was released server-side
+          setHoldExpired(true);
+          setActiveStep('payment');
+          setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+          notify.error(
+            declineCode === 'insufficient_funds'
+              ? tErrors('insufficientFunds')
+              : tErrors('paymentDeclined'),
+          );
+          return false;
+        }
+
+        if (code === 'HOLD_EXPIRED') {
+          setHoldExpired(true);
+          notify.error(tErrors('holdExpired'));
+          return false;
+        }
+
+        if (code === 'STOCK_UNAVAILABLE') {
+          const lines = json?.error?.extra?.lines ?? [];
+          const map: Record<string, number> = {};
+          lines.forEach((l) => {
+            map[l.offerId] = l.available;
+          });
+          setStockUnavailableMap(map);
+          setPlaceErrorBanner({
+            type: 'stock_unavailable',
+            message: tErrors('stockUnavailable'),
+          });
+          return false;
+        }
+
+        if (code === 'CART_BLOCKED') {
+          setPlaceErrorBanner({
+            type: 'cart_blocked',
+            message: tErrors('cartBlocked'),
+          });
+          return false;
+        }
+
+        notify.error(json?.error?.message ?? tErrors('generic'));
+        return false;
+      } catch {
+        notify.error(tErrors('offline'));
+        return false;
+      }
+    };
+
+    try {
+      await executePlace();
+    } finally {
+      setIsPlacing(false);
+    }
+  };
+
+  // Back to cart with optional session abandon
+  const handleBackToCart = async () => {
+    if (session) {
+      await fetch(`/api/checkout/sessions/${session.id}`, { method: 'DELETE' }).catch(() => {});
+    }
+    router.push(`/${locale}/cart`);
+  };
+
+  // If visitor is unauthenticated, render guest step
+  if (!loadingInitial && sessionUser.status !== 'user') {
+    return (
+      <div className="max-w-md mx-auto py-12 px-4 text-center space-y-6">
+        <div className="h-16 w-16 mx-auto rounded-full bg-primary/10 flex items-center justify-center text-primary">
+          <ShoppingCart className="h-8 w-8" />
+        </div>
+        <div className="space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{tGuest('title')}</h1>
+          <p className="text-sm text-muted-foreground">{tGuest('subtitle')}</p>
+        </div>
+        <div className="space-y-3 pt-2">
+          <Link
+            href={`/${locale}/login?next=/${locale}/checkout`}
+            className="inline-flex w-full h-11 min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs"
+          >
+            {tGuest('signInButton')}
+          </Link>
+          <Link
+            href={`/${locale}/register?next=/${locale}/checkout`}
+            className="inline-flex w-full h-11 min-h-[44px] items-center justify-center rounded-full border border-border bg-background px-6 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+          >
+            {tGuest('createAccount')}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadingInitial) {
+    return <CheckoutSkeleton />;
+  }
+
+  if (initError || !session) {
+    return (
+      <div className="max-w-md mx-auto py-12 px-4 text-center space-y-4">
+        <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
+        <h2 className="text-lg font-bold text-foreground">{initError ?? tErrors('generic')}</h2>
+        <Button onClick={() => window.location.reload()} variant="outline">
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  const canPlace = completedSteps.shipping && Boolean(session.addressId);
+
+  return (
+    <div className="space-y-6">
+      {/* Top Navigation Bar */}
+      <div className="flex items-center justify-between border-b border-border pb-4">
+        <button
+          type="button"
+          onClick={handleBackToCart}
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors min-h-[44px]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>{tErrors('backToCart')}</span>
+        </button>
+
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <ShieldCheck className="h-4 w-4 text-success" />
+          <span className="hidden sm:inline">256-Bit SSL Encrypted Checkout</span>
+        </div>
+      </div>
+
+      {/* Place Order Error Banner */}
+      {placeErrorBanner && (
+        <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 space-y-2">
+          <div className="flex items-center gap-2 text-warning font-semibold text-sm">
+            <AlertTriangle className="h-4 w-4" />
+            <span>{placeErrorBanner.message}</span>
+          </div>
+
+          {placeErrorBanner.type === 'total_changed' &&
+            placeErrorBanner.oldTotal !== undefined &&
+            placeErrorBanner.newTotal !== undefined && (
+              <p className="text-xs text-muted-foreground">
+                Old Total: {formatMoney(placeErrorBanner.oldTotal, session.currency, locale)} → New
+                Total:{' '}
+                <span className="font-bold text-foreground">
+                  {formatMoney(placeErrorBanner.newTotal, session.currency, locale)}
+                </span>
+              </p>
+            )}
+
+          {placeErrorBanner.type === 'stock_unavailable' && (
+            <div className="pt-1">
+              <Link
+                href={`/${locale}/cart`}
+                className="text-xs font-semibold text-primary underline"
+              >
+                {tErrors('updateCart')}
+              </Link>
+            </div>
+          )}
+
+          {placeErrorBanner.type === 'cart_blocked' && (
+            <div className="pt-1">
+              <Link
+                href={`/${locale}/cart`}
+                className="text-xs font-semibold text-primary underline"
+              >
+                {tErrors('updateCart')}
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Main Grid: Steps Left, Order Summary Right */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-8 space-y-4">
+          {/* Step 1: Shipping Address */}
+          <StepShippingAddress
+            addresses={addresses}
+            selectedAddressId={selectedAddressId}
+            isOpen={activeStep === 'shipping'}
+            isCompleted={completedSteps.shipping}
+            onOpen={() => setActiveStep('shipping')}
+            onSelectAddress={(addrId) => handleSelectAddress(addrId)}
+            onAddressCreated={(newAddr) => {
+              setAddresses((prev) => [newAddr, ...prev]);
+            }}
+          />
+
+          {/* Step 2: Delivery Review */}
+          <StepDelivery
+            session={session}
+            locale={locale}
+            isOpen={activeStep === 'delivery'}
+            isCompleted={completedSteps.delivery}
+            onOpen={() => setActiveStep('delivery')}
+            onContinue={() => {
+              setCompletedSteps((prev) => ({ ...prev, delivery: true }));
+              setActiveStep('payment');
+            }}
+          />
+
+          {/* Step 3: Payment Method */}
+          <StepPayment
+            selectedMethod={paymentMethod}
+            isOpen={activeStep === 'payment'}
+            isCompleted={completedSteps.payment}
+            onOpen={() => setActiveStep('payment')}
+            onSelectMethod={(method) => {
+              resetIdempotencyKey();
+              setPaymentMethod(method);
+            }}
+            onContinue={() => void handleEnterReviewStep()}
+          />
+
+          {/* Step 4: Review & Place Order */}
+          <StepReviewPlace
+            session={session}
+            locale={locale}
+            isOpen={activeStep === 'review'}
+            onOpen={() => setActiveStep('review')}
+            onPlaceOrder={() => void handlePlaceOrder()}
+            isPlacing={isPlacing}
+            holdRemainingSeconds={holdRemainingSeconds}
+            holdExpired={holdExpired}
+            isHoldLive={Boolean(holdExpiresAt && !holdExpired)}
+            canPlace={canPlace}
+            isOffline={isOffline}
+            onRehold={() => void handleHoldStock(session.id)}
+            isHolding={isHolding}
+            stockUnavailableMap={stockUnavailableMap}
+          />
+        </div>
+
+        {/* Right Sticky Order Summary */}
+        <div className="lg:col-span-4">
+          <CheckoutOrderSummary
+            session={session}
+            locale={locale}
+            isPlacing={isPlacing}
+            holdRemainingSeconds={holdRemainingSeconds}
+            holdExpired={holdExpired}
+            isHoldLive={Boolean(holdExpiresAt && !holdExpired)}
+            canPlace={canPlace}
+            isOffline={isOffline}
+            onPlaceOrder={() => void handlePlaceOrder()}
+            onRehold={() => void handleHoldStock(session.id)}
+            isHolding={isHolding}
+          />
+        </div>
+      </div>
+
+      {/* Mobile Sticky Bottom Action Bar (<1024px) */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 backdrop-blur-md px-4 py-3 shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-between gap-4 max-w-lg mx-auto">
+          <div>
+            <span className="text-xs text-muted-foreground">{t('summary.total')}</span>
+            <p className="text-lg font-extrabold text-foreground tracking-tight">
+              {formatMoney(session.grandTotalMinor, session.currency, locale)}
+            </p>
+          </div>
+
+          <div className="flex-1 max-w-[200px]">
+            {activeStep === 'shipping' && (
+              <Button
+                type="button"
+                onClick={() => {
+                  if (selectedAddressId) {
+                    setCompletedSteps((prev) => ({ ...prev, shipping: true }));
+                    setActiveStep('delivery');
+                  } else {
+                    notify.error('Please select or add a shipping address');
+                  }
+                }}
+                disabled={!selectedAddressId}
+                className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
+              >
+                Continue
+              </Button>
+            )}
+
+            {activeStep === 'delivery' && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setCompletedSteps((prev) => ({ ...prev, delivery: true }));
+                  setActiveStep('payment');
+                }}
+                className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
+              >
+                Payment
+              </Button>
+            )}
+
+            {activeStep === 'payment' && (
+              <Button
+                type="button"
+                onClick={() => void handleEnterReviewStep()}
+                className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
+              >
+                Review
+              </Button>
+            )}
+
+            {activeStep === 'review' && (
+              <MotionButton
+                type="button"
+                onClick={() => void handlePlaceOrder()}
+                disabled={!canPlace || isPlacing || holdExpired || isOffline}
+                loading={isPlacing}
+                className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
+              >
+                {isPlacing ? t('steps.review.placing') : t('steps.review.placeOrder')}
+              </MotionButton>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

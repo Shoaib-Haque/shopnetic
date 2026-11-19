@@ -389,7 +389,59 @@ Layout (desktop): gallery (left) · brand link, title, variant picker and "About
 
 ---
 
+## UI Tests Specification (Checkout, Orders & Motion)
+
+### Group 13: Checkout Stepper & Order Placement Flow
+
+Verified in `apps/storefront` against `apps/api` checkout sessions, stock hold reservations, address management, fake payment provider simulation, and order confirmation.
+
+| # | Scenario | Route | Action / Trigger | Expected Result | Verified Artifact / Test |
+|---|---|---|---|---|---|
+| **13.1** | Guest Authentication Intercept | `/[locale]/checkout` | Visit `/en/checkout` while signed out or unauthenticated. | Displays clean guest sign-in screen with "Sign in to check out" CTA linking to `/en/login?next=/en/checkout` with post-login redirect retention. | `tmp/storefront/14/01-guest-checkout-desktop.png`, `tmp/storefront/14/01-guest-checkout-mobile-390.png` |
+| **13.2** | Empty Cart Redirect Gate | `/[locale]/checkout` | Visit `/en/checkout` with empty buyer cart. | BFF session initialization detects `CART_EMPTY` and cleanly redirects buyer back to `/[locale]/cart`. | `checkout-view.tsx` redirect test |
+| **13.3** | Step 1: Shipping Address Selection & Creation | `/[locale]/checkout` | Expand Step 1; pick default address or add new via form. | Displays saved address cards with radio indicator and "Default" badge; inline collapse allows adding new address with US state selection, ZIP code, and E.164 phone validation; enforces 20 address cap with `ADDRESS_LIMIT` warning. | `tmp/storefront/14/02-checkout-step1-addresses-desktop.png`, `tmp/storefront/14/02-checkout-step1-addresses-mobile-390.png` |
+| **13.4** | Step 2: Multi-Seller Delivery Review | `/[locale]/checkout` | Save shipping address and advance to Step 2. | Shows per-seller delivery groups with estimated handling days and calculated shipping cost (or "FREE Shipping" when $0). | `tmp/storefront/14/03-checkout-step2-delivery-desktop.png`, `tmp/storefront/14/03-checkout-step2-delivery-mobile-390.png` |
+| **13.5** | Step 3: Payment Method Simulation Cards | `/[locale]/checkout` | Advance to Step 3. | Displays "Test mode" badge and selectable simulation payment cards (Visa Success `pm_card_visa`, Card Declined `pm_card_chargeDeclined`, Insufficient Funds `pm_card_insufficientFunds`). | `tmp/storefront/14/04-checkout-step3-payment-desktop.png`, `tmp/storefront/14/04-checkout-step3-payment-mobile-390.png` |
+| **13.6** | Step 4: Review, Stock Hold & Order Summary | `/[locale]/checkout` | Advance to Step 4. | Automatically triggers `POST /sessions/:id/hold` to reserve warehouse stock; renders interactive CountdownRing during the last 5 minutes of hold; sticky summary shows items subtotal, shipping, estimated tax, and grand total. | `tmp/storefront/14/05-checkout-step4-review-desktop.png`, `tmp/storefront/14/05-checkout-step4-review-mobile-390.png` |
+| **13.7** | Idempotent Order Placement Saga | `/[locale]/checkout` | Click "Place your order" CTA. | Forwards unique `Idempotency-Key` across retries; displays loading spinner and disables double-click; places order and redirects to order confirmation upon authorization. | `tmp/storefront/14/06-order-placed-desktop.png` |
+| **13.8** | Order Confirmation Page & Check Burst | `/[locale]/orders/[orderNumber]/confirmation` | Direct visit after placement. | Displays animated `SuccessCheckBurst` checkmark, Crockford Base32 order number, email delivery banner, per-seller order groups, and "Continue shopping" / "View your orders" actions. | `tmp/storefront/14/07-order-confirmation-desktop.png`, `tmp/storefront/14/07-order-confirmation-mobile-390.png` |
+| **13.9** | Order History List & Detail Views | `/[locale]/account/orders` | Visit `/en/account/orders` and detail `/en/account/orders/:orderNumber`. | Displays chronological orders list with status badge, item thumbnails, and "Load more" cursor pagination; detail view shows sub-order breakdown, shipping address, and tracking status timeline. | `tmp/storefront/14/08-account-orders-desktop.png`, `tmp/storefront/14/08-account-orders-mobile-390.png` |
+
+---
+
+### Group 14: Motion & Delight Micro-interactions (G14)
+
+| # | Scenario | Component | Action / Trigger | Expected Result | Verified Artifact / Test |
+|---|---|---|---|---|---|
+| **14.1** | Add to Cart Spring & Header Pulse | `MotionButton`, `CartButton` | Click "Add to Cart" on PDP. | Button springs on tap (`scale: 0.97`); header cart quantity badge expands with animated pop/pulse (`scale: 1.25` -> `1.0`); respects `prefers-reduced-motion`. | `pdp-buy-box.tsx`, `cart-button.tsx` |
+| **14.2** | Product Card Pointer-Fine Hover Lift | `ProductTile` | Hover over card on desktop (`@media(pointer:fine)`). | Smooth 200ms lift (`-2px`, `shadow-md`); no sticky hover effect on mobile touch devices. | `product-card.tsx` |
+| **14.3** | Gallery Cross-Fade Transition | `Stage` | Switch variant or click gallery thumbnail on PDP. | Gallery stage smoothly cross-fades image transition without abrupt layout shift or hydration flicker. | `pdp-gallery.tsx` |
+| **14.4** | Checkout Step Accordion Smooth Collapse | `AnimatedCollapse` | Switch between checkout steps 1 through 4. | Previous step smoothly collapses (`height: 0, opacity: 0`) while target step expands (`height: auto, opacity: 1`) using 220ms ease-out spring physics. | `checkout-view.tsx` |
+| **14.5** | Stock Hold Countdown Ring | `CountdownRing` | Enter Step 4 during last 5 minutes of stock reservation. | SVG circular path dynamically animates dashoffset showing proportional remaining hold time; smoothly alerts user before expiration. | `step-review-place.tsx` |
+| **14.6** | Order Confirmation Checkmark Burst | `SuccessCheckBurst` | Land on order confirmation screen. | SVG checkmark path smoothly draws with stroke-dashoffset spring burst and celebratory pulse on initial mount. | `confirmation/page.tsx` |
+
+---
+
+### Group 15: Checkout Resiliency, Fault Injection & Offline Modes
+
+| # | Scenario | Condition / Fault Injection | Expected Result | Verified Artifact / Test |
+|---|---|---|---|---|
+| **15.1** | Stock Hold Expiration | Stock hold expires (`holdExpired = true`). | UI disables place CTA, highlights hold expiration banner, and offers "Hold items again" action to renew warehouse reservation. | `tmp/storefront/14/resiliency-hold-expired.png` |
+| **15.2** | Payment Decline Handling | Simulate declined card (`pm_card_chargeDeclined`). | API returns 402 `PAYMENT_DECLINED`; UI re-opens Step 3 with localized card declined error message; allows selecting another card. | `tmp/storefront/14/resiliency-payment-declined.png` |
+| **15.3** | Price / Tax Concurrency Conflict | Stale total passed (`TOTAL_CHANGED` 409). | UI refreshes session totals, presents alert banner explaining price update, and asks buyer to review new total before re-submitting. | `tmp/storefront/14/resiliency-total-changed.png` |
+| **15.4** | Limited Stock Unavailable | Insufficient warehouse stock (`STOCK_UNAVAILABLE`). | Shows line-level warning callout "Only N available" under affected items and link to `/cart` to adjust quantities. | `tmp/storefront/14/resiliency-stock-unavailable.png` |
+| **15.5** | Upstream 500 Fault Injection | Inject `x-debug-fault: 500` through Checkout BFF proxy. | UI catches RFC-9457 error and displays user-friendly localized error alert without blank screen or uncaught crash. | `tmp/storefront/14/resiliency-error-500.png` |
+| **15.6** | True Offline Disconnection | Set browser to Offline mode in DevTools. | Detects `navigator.onLine === false`; disables order placement CTA; renders clear offline connection guidance instructing user to check connection. | `tmp/storefront/14/resiliency-offline.png` |
+
+---
+
 ## Changelog
+
+- 2026-11-19 — Phase 14b (Storefront Checkout UI, Order Confirmation, Order History & Motion):
+  - Added UI Test Specifications Group 13 (Checkout Stepper & Order Placement Flow), Group 14 (Motion & Delight Micro-interactions), and Group 15 (Checkout Resiliency, Fault Injection & Offline Modes).
+  - Implemented 4-step accordion checkout with guest auth gating, US address validation, per-seller shipping review, simulation payment cards, 15-minute stock hold countdown ring, and idempotent placement saga.
+  - Server-rendered order confirmation with `SuccessCheckBurst` animation, buyer order history list (`/account/orders`) with cursor pagination, and order detail view with timeline.
+  - Motion primitives integrated in `@shopnetic/ui` with `framer-motion` (40.4 KB gzipped), honoring `prefers-reduced-motion` everywhere.
 
 - 2026-11-19 — Phase 13: card brand link truncation moved onto the link itself (`block … truncate`); the inner inline span could not clip, so long brand names overflowed the card and caused horizontal scroll at 390 px. Row 12.6 gains the live overflow check and records the owner-approved tap-target exception for the card brand link.
 - 2026-11-19 — Phase 13 Review Findings Polish (N1–N7): fixed brand link click bounding in ProductTile with `self-start w-fit max-w-full` and dropped vertical height padding (N1/N6); repointed `fx-merged-brand` seed fixture to `fx-no-aliases` with live products for canonical 308 redirect testing (N2); re-captured distinct verified screenshots for pdp-brand-link, brand-redirect-308, and resiliency-error-500 (N3); quoted filter value in `getBrandProductCount` (N4); wrapped brand `generateMetadata` in `try/catch` to ensure route error boundary renders styled `PublicError` on 500 (N5); added dedicated `catalog.brands.noProductsTitle` translation for brand empty states (N7).

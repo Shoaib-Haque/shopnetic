@@ -108,7 +108,7 @@ describe('Cart UI Components', () => {
     expect(html).toContain('$50.00');
     expect(html).toContain('Calculated at checkout');
     expect(html).toContain('Sign in to check out');
-    expect(html).toContain('/en/login?next=/en/cart');
+    expect(html).toContain('/en/login?next=/en/checkout');
     // Ensure "Shopnetic Buyer Protection" is NOT present (P7)
     expect(html).not.toContain('Shopnetic Buyer Protection');
   });

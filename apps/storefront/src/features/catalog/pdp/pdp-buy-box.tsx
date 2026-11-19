@@ -9,10 +9,11 @@ import {
   formatMoney,
   cartEnvelopeSchema,
   qtyReducedAlertPayloadSchema,
+  apiErrorSchema,
   type CartResponse,
   type StorefrontProductOffer,
 } from '@shopnetic/contracts';
-import { Button, PriceTag, notify } from '@shopnetic/ui';
+import { MotionButton, PriceTag, notify } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { cartStore } from '@/features/cart/cart-store';
 import { CartDrawer, type AddedItemDetails } from '@/features/cart/components/cart-drawer';
@@ -171,10 +172,9 @@ export function PdpBuyBox() {
       });
 
       if (!res.ok) {
-        const errorData = (await res.json().catch(() => null)) as {
-          error?: { code?: string; message?: string };
-        } | null;
-        if (errorData?.error?.code === 'OFFER_NOT_FOUND') {
+        const errorJson = await res.json().catch(() => null);
+        const parsedError = apiErrorSchema.safeParse(errorJson);
+        if (parsedError.success && parsedError.data.error.code === 'OFFER_NOT_FOUND') {
           router.refresh();
           notify.error(tCartErrors('offerNotFound'));
           return;
@@ -273,7 +273,7 @@ export function PdpBuyBox() {
         )}
 
         <div className="flex flex-col items-center gap-2">
-          <Button
+          <MotionButton
             onClick={handleAddToCart}
             disabled={!offer || !offer.inStock || adding}
             loading={adding}
@@ -281,7 +281,7 @@ export function PdpBuyBox() {
           >
             <ShoppingCart className="h-4 w-4" aria-hidden="true" />
             {t('addToCart')}
-          </Button>
+          </MotionButton>
         </div>
 
         {others.length > 0 && (
@@ -340,7 +340,7 @@ export function PdpBuyBox() {
               </span>
             </div>
           </div>
-          <Button
+          <MotionButton
             onClick={handleAddToCart}
             disabled={adding}
             loading={adding}
@@ -348,7 +348,7 @@ export function PdpBuyBox() {
           >
             <ShoppingCart className="h-4 w-4" />
             {t('addToCart')}
-          </Button>
+          </MotionButton>
         </div>
       )}
 

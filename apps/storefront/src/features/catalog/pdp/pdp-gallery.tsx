@@ -61,6 +61,7 @@ function Stage({
       onPointerLeave={() => setOrigin(null)}
     >
       <ResponsiveImage
+        key={item.id}
         src={item.url}
         variants={item.variants}
         blurhash={item.blurhash}
@@ -70,7 +71,7 @@ function Stage({
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
         pictureClassName="block h-full w-full"
-        className="h-full w-full object-contain transition-transform duration-150 ease-out"
+        className="h-full w-full object-contain transition-all duration-200 ease-out motion-reduce:transition-none"
         style={origin ? { transform: 'scale(2)', transformOrigin: origin } : undefined}
       />
     </div>

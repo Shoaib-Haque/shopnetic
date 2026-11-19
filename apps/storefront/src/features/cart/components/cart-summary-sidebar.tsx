@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ArrowRight } from 'lucide-react';
 import { formatMoney } from '@shopnetic/contracts';
-import { Button } from '@shopnetic/ui';
 import { useSession } from '@/features/auth/session-store';
 
 interface CartSummarySidebarProps {
@@ -27,8 +26,6 @@ export function CartSummarySidebar({
   const t = useTranslations('cart.summary');
   const session = useSession();
   const isSignedIn = session.status === 'user';
-
-  const checkoutPath = `/${locale}/login?next=/${locale}/cart`;
 
   return (
     <div className="rounded-lg border border-border bg-card p-5 shadow-xs sticky top-20">
@@ -69,16 +66,18 @@ export function CartSummarySidebar({
       {/* CTA Button */}
       <div className="mt-6 flex flex-col gap-2">
         {isSignedIn ? (
-          <Button
-            disabled
-            className="w-full h-11 rounded-full font-semibold opacity-60 cursor-not-allowed"
-            title={t('checkoutOpensSoon')}
+          <Link
+            href={`/${locale}/checkout`}
+            className={`inline-flex w-full h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors ${
+              !canCheckout || itemCount === 0 ? 'pointer-events-none opacity-50' : ''
+            }`}
           >
-            {t('checkoutOpensSoon')}
-          </Button>
+            {t('checkout')}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
         ) : (
           <Link
-            href={checkoutPath}
+            href={`/${locale}/login?next=/${locale}/checkout`}
             className={`inline-flex w-full h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors ${
               !canCheckout || itemCount === 0 ? 'pointer-events-none opacity-50' : ''
             }`}

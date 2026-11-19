@@ -20,6 +20,8 @@ export const CLIENT_MESSAGE_PATHS = [
   'catalog.search',
   'catalog.pdp',
   'cart',
+  'checkout',
+  'orders',
 ] as const;
 
 export function pickClientMessages(

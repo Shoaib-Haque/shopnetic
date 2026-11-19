@@ -1,0 +1,194 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+import { Check, CreditCard, ShieldAlert } from 'lucide-react';
+import { Button, StatusBadge, AnimatedCollapse } from '@shopnetic/ui';
+
+export type PaymentMethodRef =
+  | 'pm_card_visa'
+  | 'pm_card_chargeDeclined'
+  | 'pm_card_insufficientFunds';
+
+export interface StepPaymentProps {
+  selectedMethod: PaymentMethodRef;
+  isOpen: boolean;
+  isCompleted: boolean;
+  onOpen: () => void;
+  onSelectMethod: (method: PaymentMethodRef) => void;
+  onContinue: () => void;
+}
+
+export function StepPayment({
+  selectedMethod,
+  isOpen,
+  isCompleted,
+  onOpen,
+  onSelectMethod,
+  onContinue,
+}: StepPaymentProps) {
+  const t = useTranslations('checkout.steps.payment');
+
+  const getMethodSummary = (method: PaymentMethodRef) => {
+    switch (method) {
+      case 'pm_card_visa':
+        return t('visaSuccess');
+      case 'pm_card_chargeDeclined':
+        return t('chargeDeclined');
+      case 'pm_card_insufficientFunds':
+        return t('insufficientFunds');
+    }
+  };
+
+  return (
+    <section className="rounded-lg border border-border bg-card p-4 sm:p-6 shadow-xs">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span
+            className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+              isCompleted
+                ? 'bg-success text-success-foreground'
+                : isOpen
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground'
+            }`}
+          >
+            {isCompleted ? <Check className="h-4 w-4" /> : '3'}
+          </span>
+          <div className="flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-foreground">{t('title')}</h2>
+            <StatusBadge tone="neutral">{t('testModeBadge')}</StatusBadge>
+          </div>
+        </div>
+
+        {isCompleted && !isOpen && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onOpen}
+            className="text-primary hover:text-primary/90 font-medium h-9 px-3"
+          >
+            {t('change')}
+          </Button>
+        )}
+      </div>
+
+      {/* Completed summary line */}
+      {!isOpen && isCompleted && (
+        <div className="mt-2 text-sm text-muted-foreground pl-10 flex items-center gap-2">
+          <CreditCard className="h-4 w-4 text-muted-foreground" />
+          <span className="font-medium text-foreground">{getMethodSummary(selectedMethod)}</span>
+        </div>
+      )}
+
+      {/* Open step content */}
+      <AnimatedCollapse open={isOpen} className="mt-4 pl-0 sm:pl-10">
+        <div className="space-y-4">
+          <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 flex items-start gap-2.5 text-xs text-muted-foreground">
+            <ShieldAlert className="h-4 w-4 text-warning shrink-0 mt-0.5" />
+            <p>{t('sandboxNote')}</p>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-foreground">{t('testCardsHeading')}</h3>
+
+            <div className="space-y-2">
+              {/* Option 1: Visa Success */}
+              <label
+                className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-all ${
+                  selectedMethod === 'pm_card_visa'
+                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                    : 'border-border hover:border-primary/50 bg-background'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="pm_card_visa"
+                  checked={selectedMethod === 'pm_card_visa'}
+                  onChange={() => onSelectMethod('pm_card_visa')}
+                  className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                />
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      {t('visaSuccess')}
+                    </span>
+                    <span className="text-[11px] font-medium text-success bg-success/10 px-1.5 py-0.5 rounded">
+                      201 Created
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t('visaSuccessDesc')}</p>
+                </div>
+              </label>
+
+              {/* Option 2: Declined */}
+              <label
+                className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-all ${
+                  selectedMethod === 'pm_card_chargeDeclined'
+                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                    : 'border-border hover:border-primary/50 bg-background'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="pm_card_chargeDeclined"
+                  checked={selectedMethod === 'pm_card_chargeDeclined'}
+                  onChange={() => onSelectMethod('pm_card_chargeDeclined')}
+                  className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                />
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      {t('chargeDeclined')}
+                    </span>
+                    <span className="text-[11px] font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
+                      402 Decline
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t('chargeDeclinedDesc')}</p>
+                </div>
+              </label>
+
+              {/* Option 3: Insufficient Funds */}
+              <label
+                className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-all ${
+                  selectedMethod === 'pm_card_insufficientFunds'
+                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                    : 'border-border hover:border-primary/50 bg-background'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="pm_card_insufficientFunds"
+                  checked={selectedMethod === 'pm_card_insufficientFunds'}
+                  onChange={() => onSelectMethod('pm_card_insufficientFunds')}
+                  className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                />
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      {t('insufficientFunds')}
+                    </span>
+                    <span className="text-[11px] font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
+                      402 Insufficient
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t('insufficientFundsDesc')}</p>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <Button type="button" onClick={onContinue} className="h-10 px-6 font-semibold">
+              {t('continueToReview')}
+            </Button>
+          </div>
+        </div>
+      </AnimatedCollapse>
+    </section>
+  );
+}

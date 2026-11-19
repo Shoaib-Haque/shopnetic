@@ -41,7 +41,7 @@ export function FilterDrawer({ children, label, closeLabel, activeCount }: Filte
           )}
         </Button>
       </DrawerTrigger>
-      <DrawerContent closeLabel={closeLabel} aria-describedby={undefined}>
+      <DrawerContent side="left" closeLabel={closeLabel} aria-describedby={undefined}>
         <DrawerHeader>
           <DrawerTitle>{label}</DrawerTitle>
         </DrawerHeader>

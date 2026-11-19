@@ -82,3 +82,19 @@ export {
   decodeBlurhashToDataUrl,
   type ResponsiveImageProps,
 } from './components/responsive-image';
+export {
+  motion,
+  AnimatePresence,
+  useReducedMotion,
+  MotionButton,
+  AnimatedCollapse,
+  FadeIn,
+  CountdownRing,
+  SuccessCheckBurst,
+  SPRING_TRANSITION,
+  SMOOTH_TRANSITION,
+  type MotionButtonProps,
+  type AnimatedCollapseProps,
+  type FadeInProps,
+  type CountdownRingProps,
+} from './components/motion';

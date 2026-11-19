@@ -1,0 +1,196 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
+import {
+  Button,
+  MotionButton,
+  AnimatedCollapse,
+  ResponsiveImage,
+  CountdownRing,
+} from '@shopnetic/ui';
+
+export interface StepReviewPlaceProps {
+  session: CheckoutSessionView;
+  locale: string;
+  isOpen: boolean;
+  onOpen: () => void;
+  onPlaceOrder: () => void;
+  isPlacing: boolean;
+  holdRemainingSeconds: number | null;
+  holdExpired: boolean;
+  isHoldLive: boolean;
+  canPlace: boolean;
+  isOffline: boolean;
+  onRehold: () => void;
+  isHolding: boolean;
+  stockUnavailableMap?: Record<string, number>;
+}
+
+export function StepReviewPlace({
+  session,
+  locale,
+  isOpen,
+  onOpen,
+  onPlaceOrder,
+  isPlacing,
+  holdRemainingSeconds,
+  holdExpired,
+  isHoldLive,
+  canPlace,
+  isOffline,
+  onRehold,
+  isHolding,
+  stockUnavailableMap,
+}: StepReviewPlaceProps) {
+  const t = useTranslations('checkout.steps.review');
+  const tErrors = useTranslations('checkout.errors');
+
+  const formatCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  const showCountdown =
+    isHoldLive &&
+    holdRemainingSeconds !== null &&
+    holdRemainingSeconds > 0 &&
+    holdRemainingSeconds <= 300;
+
+  return (
+    <section className="rounded-lg border border-border bg-card p-4 sm:p-6 shadow-xs">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span
+            className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+              isOpen ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+            }`}
+          >
+            4
+          </span>
+          <h2 className="text-base sm:text-lg font-bold text-foreground">{t('title')}</h2>
+        </div>
+
+        {!isOpen && canPlace && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onOpen}
+            className="text-primary hover:text-primary/90 font-medium h-9 px-3"
+          >
+            Review
+          </Button>
+        )}
+      </div>
+
+      <AnimatedCollapse open={isOpen} className="mt-4 pl-0 sm:pl-10">
+        <div className="space-y-6">
+          {/* Stock Hold Countdown Indicator (shown in last 5 minutes) */}
+          {showCountdown && (
+            <div className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
+              <CountdownRing remainingSeconds={holdRemainingSeconds} totalSeconds={300} size={28} />
+              <div>
+                <p className="font-semibold text-warning">
+                  {t('holdCountdown', { time: formatCountdown(holdRemainingSeconds) })}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Hold Expired Warning */}
+          {holdExpired && (
+            <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs space-y-3">
+              <p className="font-semibold text-destructive">{t('holdExpired')}</p>
+              <MotionButton
+                type="button"
+                size="sm"
+                variant="outline"
+                loading={isHolding}
+                onClick={onRehold}
+                className="text-xs h-9 px-4"
+              >
+                {t('holdAgain')}
+              </MotionButton>
+            </div>
+          )}
+
+          {/* Shipment groups */}
+          <div className="space-y-4">
+            {session.groups.map((group) => (
+              <div
+                key={group.sellerId}
+                className="rounded-lg border border-border bg-background p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between border-b border-border pb-2 text-xs">
+                  <span className="font-bold text-foreground">{group.sellerName}</span>
+                  <span className="text-muted-foreground">Ships in {group.handlingDays} days</span>
+                </div>
+
+                <div className="divide-y divide-border/60">
+                  {group.lines.map((line) => {
+                    const title = line.title;
+                    const unavailable = stockUnavailableMap?.[line.offerId];
+                    return (
+                      <div
+                        key={line.id}
+                        className="py-2.5 first:pt-0 last:pb-0 flex items-center gap-3"
+                      >
+                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded border border-border bg-muted/30">
+                          <ResponsiveImage
+                            fileKey={line.mediaKey}
+                            alt={title}
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-medium text-foreground line-clamp-1">
+                            {title}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Qty: {line.qty} •{' '}
+                            {formatMoney(line.unitPriceMinor, session.currency, locale)}
+                          </p>
+                          {unavailable !== undefined && (
+                            <p className="text-[11px] font-semibold text-destructive mt-0.5">
+                              {t('stockUnavailableLine', { available: unavailable })}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right text-xs font-semibold text-foreground shrink-0">
+                          {formatMoney(line.lineTotalMinor, session.currency, locale)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Mobile-only Place Order CTA (desktop uses sidebar) */}
+          <div className="block lg:hidden space-y-3 pt-2">
+            <MotionButton
+              type="button"
+              onClick={onPlaceOrder}
+              disabled={!canPlace || isPlacing || holdExpired || isOffline}
+              loading={isPlacing}
+              className="w-full h-12 rounded-full font-bold text-base shadow-sm"
+            >
+              {isPlacing ? t('placing') : t('placeOrder')}
+            </MotionButton>
+
+            {isOffline && (
+              <p className="text-xs text-center text-destructive">{tErrors('offline')}</p>
+            )}
+
+            <p className="text-[11px] text-center text-muted-foreground leading-tight">
+              {t('termsNotice')}
+            </p>
+          </div>
+        </div>
+      </AnimatedCollapse>
+    </section>
+  );
+}
