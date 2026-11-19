@@ -12,6 +12,8 @@ import {
   type StorefrontVariant,
   type StorefrontProductOffer,
   type StorefrontMediaAsset,
+  type StorefrontBrandItem,
+  type StorefrontBrandDetail,
   type SearchDocument,
   type LocalizedText,
 } from '@shopnetic/contracts';
@@ -100,6 +102,101 @@ export class StorefrontService {
       path: r.path,
       position: r.position,
     }));
+  }
+
+  async getBrandDirectory(): Promise<{ brands: StorefrontBrandItem[] }> {
+    const dbBrands = await this.prisma.brand.findMany({
+      where: {
+        status: 'active',
+        deletedAt: null,
+      },
+      orderBy: [{ name: 'asc' }],
+    });
+
+    if (dbBrands.length === 0) {
+      return { brands: [] };
+    }
+
+    const productCounts = await this.searchService.getBrandProductCounts();
+
+    const brands: StorefrontBrandItem[] = [];
+    for (const b of dbBrands) {
+      const count = productCounts[b.slug] ?? 0;
+      if (count <= 0) continue;
+      brands.push({
+        id: b.id,
+        name: b.name,
+        slug: b.slug,
+        displayNameI18n: (b.displayNameI18n as LocalizedText | null) ?? null,
+        logoUrl: b.logoKey ? this.resolveMediaUrl(b.logoKey) : null,
+        productCount: count,
+      });
+    }
+
+    return { brands };
+  }
+
+  async getBrandBySlug(slug: string): Promise<StorefrontBrandDetail> {
+    const brand = await this.prisma.brand.findUnique({
+      where: { slug },
+      include: {
+        mergedInto: true,
+      },
+    });
+
+    if (!brand) {
+      throw new NotFoundException(`Brand not found: ${slug}`);
+    }
+
+    // A merged brand has mergedIntoBrandId (and is typically soft-deleted)
+    if (brand.mergedIntoBrandId) {
+      const visited = new Set<string>([brand.id]);
+      let current = brand.mergedInto;
+      let depth = 0;
+      while (current && depth < 10) {
+        if (visited.has(current.id)) break;
+        visited.add(current.id);
+
+        if (current.status === 'active' && current.deletedAt === null) {
+          if (!current.mergedIntoBrandId) {
+            return {
+              kind: 'redirect',
+              canonicalSlug: current.slug,
+            };
+          }
+        }
+
+        if (current.mergedIntoBrandId) {
+          current = await this.prisma.brand.findUnique({
+            where: { id: current.mergedIntoBrandId },
+            include: { mergedInto: true },
+          });
+        } else {
+          break;
+        }
+        depth++;
+      }
+      throw new NotFoundException(`Merged brand target not active: ${slug}`);
+    }
+
+    if (brand.deletedAt !== null || brand.status !== 'active') {
+      throw new NotFoundException(`Brand not found or inactive: ${slug}`);
+    }
+
+    const productCounts = await this.searchService.getBrandProductCounts();
+    const productCount = productCounts[brand.slug] ?? 0;
+
+    return {
+      kind: 'canonical',
+      brand: {
+        id: brand.id,
+        name: brand.name,
+        slug: brand.slug,
+        displayNameI18n: (brand.displayNameI18n as LocalizedText | null) ?? null,
+        logoUrl: brand.logoKey ? this.resolveMediaUrl(brand.logoKey) : null,
+        productCount,
+      },
+    };
   }
 
   async getProductBySlug(slug: string): Promise<StorefrontProductDetail> {

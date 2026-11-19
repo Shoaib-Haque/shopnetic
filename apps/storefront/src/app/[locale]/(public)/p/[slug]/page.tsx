@@ -151,7 +151,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
               <div className="flex flex-col gap-1.5">
                 {product.brandName && product.brandSlug && (
                   <Link
-                    href={`/${locale}/search?brand=${encodeURIComponent(product.brandSlug)}`}
+                    href={`/${locale}/brands/${encodeURIComponent(product.brandSlug)}`}
                     className="w-fit text-sm text-primary hover:underline"
                   >
                     {t('brandStore', { brand: product.brandName })}

@@ -29,6 +29,8 @@ interface FacetPanelProps {
   currencySymbol: string;
   /** Off in a shop: the index filters on the buy-box price, not the shop's own. */
   showPrice?: boolean;
+  /** Off on a brand page: products are already scoped to one brand. */
+  showBrands?: boolean;
   /** Unique per render (desktop aside vs mobile drawer) so input ids don't collide. */
   idPrefix: string;
 }
@@ -48,6 +50,7 @@ export async function FacetPanel({
   departments,
   currencySymbol,
   showPrice = true,
+  showBrands = true,
   idPrefix,
 }: FacetPanelProps) {
   const t = await getTranslations('catalog.filter');
@@ -118,7 +121,7 @@ export async function FacetPanel({
         />
       </FacetSection>
 
-      {brands.length > 0 && (
+      {showBrands && brands.length > 0 && (
         <FacetSection title={t('brands')}>
           <ul className="space-y-1.5">{visibleBrands.map(brandLink)}</ul>
           {moreBrands.length > 0 && (

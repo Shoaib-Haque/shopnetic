@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-const { fetchMerchandisingRails, fetchProductBySlug, fetchSellerBySlug } = await import('./api');
+const {
+  fetchMerchandisingRails,
+  fetchProductBySlug,
+  fetchSellerBySlug,
+  fetchBrandDirectory,
+  fetchBrandBySlug,
+} = await import('./api');
 
 const okRails = { newArrivals: [], deals: [], trending: [] };
 
@@ -123,5 +129,91 @@ describe('fetchSellerBySlug', () => {
     await expect(fetchSellerBySlug('gone')).resolves.toBeNull();
     mockFetch(async () => new Response('{}', { status: 500 }));
     await expect(fetchSellerBySlug('apex')).rejects.toThrow('500');
+  });
+});
+
+describe('fetchBrandDirectory', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const brands = [
+    {
+      id: '00000000-0000-4000-8000-000000000001',
+      name: 'Apple',
+      slug: 'apple',
+      displayNameI18n: { en: 'Apple' },
+      logoUrl: 'https://cdn.example.com/apple.png',
+      productCount: 15,
+    },
+  ];
+
+  it('returns active brands on 200', async () => {
+    mockFetch(async () => new Response(JSON.stringify({ data: { brands } }), { status: 200 }));
+    const out = await fetchBrandDirectory();
+    expect(out).toHaveLength(1);
+    expect(out[0]?.slug).toBe('apple');
+    expect(out[0]?.productCount).toBe(15);
+  });
+
+  it('returns empty array on 500 or fetch error', async () => {
+    mockFetch(async () => new Response('{}', { status: 500 }));
+    await expect(fetchBrandDirectory()).resolves.toEqual([]);
+    mockFetch(async () => {
+      throw new TypeError('offline');
+    });
+    await expect(fetchBrandDirectory()).resolves.toEqual([]);
+  });
+});
+
+describe('fetchBrandBySlug', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const canonicalBrand = {
+    kind: 'canonical',
+    brand: {
+      id: '00000000-0000-4000-8000-000000000001',
+      name: 'Bose',
+      slug: 'bose',
+      displayNameI18n: null,
+      logoUrl: null,
+      productCount: 8,
+    },
+  };
+
+  const redirectBrand = {
+    kind: 'redirect',
+    canonicalSlug: 'bose',
+  };
+
+  it('parses a canonical brand response', async () => {
+    mockFetch(async () => new Response(JSON.stringify({ data: canonicalBrand }), { status: 200 }));
+    const out = await fetchBrandBySlug('bose');
+    expect(out?.kind).toBe('canonical');
+    if (out?.kind === 'canonical') {
+      expect(out.brand.name).toBe('Bose');
+      expect(out.brand.productCount).toBe(8);
+    }
+  });
+
+  it('parses a redirect brand response', async () => {
+    mockFetch(async () => new Response(JSON.stringify({ data: redirectBrand }), { status: 200 }));
+    const out = await fetchBrandBySlug('bose-old');
+    expect(out?.kind).toBe('redirect');
+    if (out?.kind === 'redirect') {
+      expect(out.canonicalSlug).toBe('bose');
+    }
+  });
+
+  it('returns null on 404 (brand not found or inactive)', async () => {
+    mockFetch(async () => new Response('{}', { status: 404 }));
+    await expect(fetchBrandBySlug('unknown')).resolves.toBeNull();
+  });
+
+  it('throws on server outage or network failure', async () => {
+    mockFetch(async () => new Response('{}', { status: 503 }));
+    await expect(fetchBrandBySlug('bose')).rejects.toThrow('503');
   });
 });

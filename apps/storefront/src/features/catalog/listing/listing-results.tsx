@@ -27,7 +27,9 @@ export type ListingScope =
   /** Root→leaf chain of the category being browsed. */
   | { kind: 'category'; chain: CategoryItem[] }
   /** One shop's products; cards show that shop's price (plan/04 Group 8). */
-  | { kind: 'shop'; sellerSlug: string };
+  | { kind: 'shop'; sellerSlug: string }
+  /** One brand's products (plan/04 Group 12). */
+  | { kind: 'brand'; brandSlug: string; brandName: string };
 
 interface ListingResultsProps {
   locale: string;
@@ -79,7 +81,12 @@ export async function ListingResults({
     q: params.q,
     categoryPath: leaf?.slug ?? params.categoryPath,
     sellerSlug: scope.kind === 'shop' ? scope.sellerSlug : undefined,
-    brandSlugs: params.brands.length > 0 ? params.brands : undefined,
+    brandSlugs:
+      scope.kind === 'brand'
+        ? [scope.brandSlug]
+        : params.brands.length > 0
+          ? params.brands
+          : undefined,
     minPrice: params.minPrice !== undefined ? Math.round(params.minPrice * factor) : undefined,
     maxPrice: params.maxPrice !== undefined ? Math.round(params.maxPrice * factor) : undefined,
     inStockOnly: params.inStockOnly || undefined,
@@ -145,11 +152,13 @@ export async function ListingResults({
       href: listingHref(basePath, params, withoutFilter(params, 'categoryPath')),
     });
   }
-  for (const slug of params.brands) {
-    chips.push({
-      label: brandName(slug),
-      href: listingHref(basePath, params, withoutFilter(params, 'brand', slug)),
-    });
+  if (scope.kind !== 'brand') {
+    for (const slug of params.brands) {
+      chips.push({
+        label: brandName(slug),
+        href: listingHref(basePath, params, withoutFilter(params, 'brand', slug)),
+      });
+    }
   }
   if (params.minPrice !== undefined || params.maxPrice !== undefined) {
     const label =
@@ -182,6 +191,7 @@ export async function ListingResults({
       departments={departments}
       currencySymbol={currencySymbol}
       showPrice={scope.kind !== 'shop'}
+      showBrands={scope.kind !== 'brand'}
       idPrefix={idPrefix}
     />
   );
@@ -279,6 +289,7 @@ export async function ListingResults({
             basePath={basePath}
             params={params}
             {...(scope.kind === 'shop' ? { shopSlug: scope.sellerSlug } : {})}
+            {...(scope.kind === 'brand' ? { brandSlug: scope.brandSlug } : {})}
           >
             <Pagination
               page={params.page}
@@ -306,7 +317,9 @@ export async function ListingResults({
                 ? t('listing.zeroWithFilters')
                 : scope.kind === 'shop'
                   ? t('seller.noListings')
-                  : t('search.zeroResultsHint')}
+                  : scope.kind === 'brand'
+                    ? t('brands.empty')
+                    : t('search.zeroResultsHint')}
             </p>
             <Link
               href={hasActiveFilters(params) ? clearAllHref : `/${locale}/search`}

@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { routing } from '@/i18n/routing';
-import { fetchCategories, searchProducts } from '@/features/catalog/api';
+import { fetchBrandDirectory, fetchCategories, searchProducts } from '@/features/catalog/api';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = (process.env['NEXT_PUBLIC_SITE_URL'] || 'http://localhost:3000').replace(
@@ -27,6 +27,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const locale of locales) {
       entries.push({
         url: `${siteUrl}/${locale}/c/${cat.slug}`,
+        lastModified: new Date(),
+        changeFrequency: 'daily',
+        priority: 0.8,
+      });
+    }
+  }
+
+  // Brands Directory & Active Brand Pages
+  const brands = await fetchBrandDirectory();
+  for (const locale of locales) {
+    entries.push({
+      url: `${siteUrl}/${locale}/brands`,
+      lastModified: new Date(),
+      changeFrequency: 'daily',
+      priority: 0.8,
+    });
+  }
+  for (const brand of brands) {
+    for (const locale of locales) {
+      entries.push({
+        url: `${siteUrl}/${locale}/brands/${brand.slug}`,
         lastModified: new Date(),
         changeFrequency: 'daily',
         priority: 0.8,

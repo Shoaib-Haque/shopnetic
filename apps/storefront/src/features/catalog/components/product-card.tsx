@@ -25,6 +25,7 @@ export interface ProductTileData {
   slug: string;
   title: string;
   brandName: string | null;
+  brandSlug?: string | null;
   imageUrl: string | null;
   priceMinor: number | null;
   /** Struck-through regular price when on sale. */
@@ -45,20 +46,25 @@ interface ProductTileProps {
 }
 
 /**
- * Listing/rail product tile. Server-rendered (indexable title + price); the
- * whole tile is one link so there are no nested interactive targets.
+ * Listing/rail product tile. Server-rendered (indexable title + price);
+ * card overlay provides primary click target while brand link remains interactive.
  */
 export function ProductTile({ data, locale, priority = false, className }: ProductTileProps) {
   const t = useTranslations('catalog.card');
 
   return (
-    <Link
-      href={`/${locale}/p/${data.slug}`}
+    <div
       className={cn(
-        'group flex h-full flex-col rounded-md bg-background p-3 ring-1 ring-border/70 transition-shadow duration-200 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'group relative flex h-full flex-col rounded-md bg-background p-3 ring-1 ring-border/70 transition-shadow duration-200 hover:shadow-lg focus-within:ring-2 focus-within:ring-ring',
         className,
       )}
     >
+      <Link
+        href={`/${locale}/p/${data.slug}`}
+        className="absolute inset-0 z-0 rounded-md"
+        aria-hidden="true"
+        tabIndex={-1}
+      />
       <div className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded bg-muted/40">
         {data.imageUrl ? (
           <ResponsiveImage
@@ -77,18 +83,31 @@ export function ProductTile({ data, locale, priority = false, className }: Produ
           />
         )}
         {!data.inStock && (
-          <span className="absolute left-2 top-2">
+          <span className="absolute left-2 top-2 z-10">
             <StatusBadge tone="danger">{t('outOfStock')}</StatusBadge>
           </span>
         )}
       </div>
 
       <div className="flex flex-1 flex-col gap-1">
-        {data.brandName && (
-          <p className="truncate text-xs text-muted-foreground">{data.brandName}</p>
-        )}
+        {data.brandName &&
+          (data.brandSlug ? (
+            <Link
+              href={`/${locale}/brands/${data.brandSlug}`}
+              className="relative z-10 w-fit truncate text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:underline"
+            >
+              {data.brandName}
+            </Link>
+          ) : (
+            <p className="truncate text-xs text-muted-foreground">{data.brandName}</p>
+          ))}
         <h3 className="line-clamp-2 text-sm leading-snug text-foreground group-hover:text-primary group-hover:underline">
-          {data.title}
+          <Link
+            href={`/${locale}/p/${data.slug}`}
+            className="relative z-10 focus-visible:outline-none"
+          >
+            {data.title}
+          </Link>
         </h3>
 
         {data.ratingCount > 0 && (
@@ -116,7 +135,7 @@ export function ProductTile({ data, locale, priority = false, className }: Produ
           )}
         </div>
       </div>
-    </Link>
+    </div>
   );
 }
 
@@ -156,6 +175,7 @@ export function ProductCard({
         slug: product.slug,
         title: product.title,
         brandName: product.brandName,
+        brandSlug: product.brandSlug,
         imageUrl: product.primaryImageUrl,
         priceMinor:
           shopOffer?.priceMinor ??

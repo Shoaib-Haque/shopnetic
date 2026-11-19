@@ -4,6 +4,8 @@ import { z } from 'zod';
 import {
   storefrontProductDetailSchema,
   storefrontSellerProfileSchema,
+  storefrontBrandDirectorySchema,
+  storefrontBrandDetailSchema,
   type StorefrontShopQuery,
 } from '@shopnetic/contracts';
 import type {
@@ -12,11 +14,15 @@ import type {
   SearchQueryResponse,
   StorefrontProductDetail,
   StorefrontSellerProfile,
+  StorefrontBrandItem,
+  StorefrontBrandDetail,
   LocalizedText,
 } from '@shopnetic/contracts';
 
 const productEnvelopeSchema = z.object({ data: storefrontProductDetailSchema });
 const sellerEnvelopeSchema = z.object({ data: storefrontSellerProfileSchema });
+const brandDirectoryEnvelopeSchema = z.object({ data: storefrontBrandDirectorySchema });
+const brandDetailEnvelopeSchema = z.object({ data: storefrontBrandDetailSchema });
 
 export interface CategoryItem {
   id: string;
@@ -125,6 +131,36 @@ export async function fetchSellerBySlug(
     `${serverEnv.API_BASE_URL}/catalog/v1/sellers/${encodeURIComponent(slug)}?${qs.toString()}`,
     sellerEnvelopeSchema,
     { revalidate: 300, tags: [`seller:${slug}`] },
+  );
+}
+
+/**
+ * Brand directory (`/brands`). Returns all active brands with live product count > 0.
+ */
+export async function fetchBrandDirectory(): Promise<StorefrontBrandItem[]> {
+  try {
+    const res = await fetch(`${serverEnv.API_BASE_URL}/catalog/v1/brands`, {
+      next: { revalidate: 300, tags: ['brands'] },
+    });
+    if (!res.ok) return [];
+    const json: unknown = await res.json();
+    const parsed = brandDirectoryEnvelopeSchema.safeParse(json);
+    return parsed.success ? parsed.data.data.brands : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Public brand detail or redirect target (`/brands/:slug`).
+ * Returns null if brand not found or inactive. Throws on API outage.
+ */
+export async function fetchBrandBySlug(slug: string): Promise<StorefrontBrandDetail | null> {
+  return readEntity(
+    `brand ${slug}`,
+    `${serverEnv.API_BASE_URL}/catalog/v1/brands/${encodeURIComponent(slug)}`,
+    brandDetailEnvelopeSchema,
+    { revalidate: 300, tags: [`brand:${slug}`] },
   );
 }
 

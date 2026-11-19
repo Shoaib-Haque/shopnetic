@@ -11,6 +11,7 @@
     "retry": "Try again",
     "undo": "Undo",
     "home": "Home",
+    "brands": "Brands",
     "skipToContent": "Skip to main content",
     "header": {
       "homeLabel": "Shopnetic home",
@@ -51,6 +52,7 @@
       "backToTop": "Back to top",
       "shop": "Shop",
       "allProducts": "All products",
+      "brands": "All brands",
       "newArrivals": "New arrivals",
       "deals": "Today's deals",
       "sell": "Make money with us",

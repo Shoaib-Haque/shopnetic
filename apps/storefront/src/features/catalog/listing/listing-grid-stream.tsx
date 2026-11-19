@@ -23,6 +23,7 @@ interface ListingGridStreamProps {
   basePath: string;
   params: ListingParams;
   shopSlug?: string;
+  brandSlug?: string;
   /** No-JS SSR fallback (the numbered <Pagination>). */
   children?: ReactNode;
 }
@@ -62,6 +63,7 @@ export function ListingGridStream({
   basePath,
   params,
   shopSlug,
+  brandSlug,
   children,
 }: ListingGridStreamProps) {
   const t = useTranslations('catalog.listing');
@@ -126,7 +128,11 @@ export function ListingGridStream({
     if (params.q) sp.set('q', params.q);
     if (params.categoryPath) sp.set('categoryPath', params.categoryPath);
     if (shopSlug) sp.set('sellerSlug', shopSlug);
-    for (const b of params.brands) sp.append('brandSlugs', b);
+    if (brandSlug) {
+      sp.append('brandSlugs', brandSlug);
+    } else {
+      for (const b of params.brands) sp.append('brandSlugs', b);
+    }
     if (params.minPrice !== undefined) {
       sp.set('minPrice', String(Math.round(params.minPrice * factor)));
     }

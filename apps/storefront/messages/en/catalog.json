@@ -171,6 +171,20 @@
       "previous": "Previous",
       "next": "Next",
       "page": "Page {page}"
+    },
+    "brands": {
+      "directoryTitle": "All Brands",
+      "directoryMetaTitle": "All Brands — Shopnetic",
+      "directoryMetaDescription": "Browse all brands available on Shopnetic. Find trusted brands and products from independent sellers.",
+      "brandMetaTitle": "{name} — Shop {name} on Shopnetic",
+      "brandMetaDescription": "Shop products from {name} on Shopnetic. Compare offers, prices and availability from independent sellers.",
+      "allBrands": "Brands",
+      "productCount": "{count, plural, =0 {No products} one {# product} other {# products}}",
+      "empty": "No brands found.",
+      "jumpTo": "Jump to letter",
+      "logoAlt": "{name} logo",
+      "browseBrand": "Browse {name} products",
+      "backToBrands": "All brands"
     }
   }
 }

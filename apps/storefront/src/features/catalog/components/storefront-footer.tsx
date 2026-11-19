@@ -20,6 +20,7 @@ export async function StorefrontFooter({ locale }: StorefrontFooterProps) {
         title: t('footer.shop'),
         links: [
           { label: t('footer.allProducts'), href: `/${locale}/search` },
+          { label: t('footer.brands'), href: `/${locale}/brands` },
           { label: t('footer.newArrivals'), href: `/${locale}/search?sortBy=newest` },
           { label: t('footer.deals'), href: `/${locale}/search?sortBy=price_asc&inStockOnly=true` },
         ],

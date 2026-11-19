@@ -173,6 +173,25 @@ export class SearchService {
   }
 
   /**
+   * Facet distribution of product counts per brand slug across live indexed products.
+   * Single Meilisearch query without retrieving document bodies (hitsPerPage: 0).
+   */
+  async getBrandProductCounts(): Promise<Record<string, number>> {
+    try {
+      const res = await this.client.index<SearchDocument>(this.indexUid).search('', {
+        page: 1,
+        hitsPerPage: 0,
+        distinct: 'productId',
+        facets: ['brandSlug'],
+      });
+      return res.facetDistribution?.['brandSlug'] ?? {};
+    } catch (err) {
+      log.error({ err }, 'error executing meilisearch brand facet distribution query');
+      return {};
+    }
+  }
+
+  /**
    * Header autocomplete (plan/11 "Autocomplete"). One Meilisearch query on the
    * existing index: the top product hits feed the product rows, the category
    * rows (their leaf categories, counted by the `categoryPath` facet) and the

@@ -23,6 +23,18 @@ export class StorefrontController {
     return ok(req, categories);
   }
 
+  @Get('brands')
+  async getBrandDirectory(@Req() req: Request) {
+    const directory = await this.storefrontService.getBrandDirectory();
+    return ok(req, directory);
+  }
+
+  @Get('brands/:slug')
+  async getBrand(@Req() req: Request, @Param('slug') slug: string) {
+    const detail = await this.storefrontService.getBrandBySlug(slug);
+    return ok(req, detail);
+  }
+
   @Get('products/:slug')
   async getProduct(@Req() req: Request, @Param('slug') slug: string) {
     const product = await this.storefrontService.getProductBySlug(slug);

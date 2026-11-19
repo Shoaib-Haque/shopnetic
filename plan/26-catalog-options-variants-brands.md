@@ -1280,6 +1280,8 @@ Group 6: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-19 — Storefront Phase 13 (Brand Directory & Brand Pages): implemented public storefront endpoints `GET /catalog/v1/brands` and `GET /catalog/v1/brands/:slug` in `StorefrontController` resolving canonical live brand with Meilisearch product counts and 308 permanent redirect following `mergedIntoBrandId` chains; added storefront Brand Directory (`/[locale]/brands`) with A–Z jump bar and Brand Page (`/[locale]/brands/[slug]`) with `ListingResults` scoped to `{ kind: 'brand' }`.
+
 - 2026-11-17 — Storefront PDP (redesign phase 3): section 4 records how the buyer picker resolves combinations and the new `options` / `selectedVariantId` read-model fields; section 9 item 14 marked partly built (variant gallery, magnifier, viewer, native video; HLS/DASH and offer media still open). Product endpoint now filters media to `active`. Demo seed gains colour-tagged media (`packages/db/prisma/seed/demo/media.ts`).
 
 - 2026-11-12 — Review Queue Counter Badge, Table Densification, Entity Resolution & Stale Reason Cleanup:

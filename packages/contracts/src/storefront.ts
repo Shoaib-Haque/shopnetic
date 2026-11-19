@@ -171,3 +171,48 @@ export const storefrontSellerProfileSchema = z.object({
 });
 
 export type StorefrontSellerProfile = z.infer<typeof storefrontSellerProfileSchema>;
+
+/**
+ * Public brand entry in the brand directory (`/brands`).
+ * Only active brands with productCount > 0 are included.
+ */
+export const storefrontBrandItemSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  slug: z.string(),
+  displayNameI18n: localizedTextSchema.nullable().default(null),
+  logoUrl: z.string().nullable().default(null),
+  productCount: z.number().int().positive(),
+});
+
+export type StorefrontBrandItem = z.infer<typeof storefrontBrandItemSchema>;
+
+export const storefrontBrandDirectorySchema = z.object({
+  brands: z.array(storefrontBrandItemSchema),
+});
+
+export type StorefrontBrandDirectory = z.infer<typeof storefrontBrandDirectorySchema>;
+
+/**
+ * Response for `GET /catalog/v1/brands/:slug`.
+ * Discriminated union handling canonical brand resolution vs 308 redirect target.
+ */
+export const storefrontBrandDetailSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('canonical'),
+    brand: z.object({
+      id: z.string().uuid(),
+      name: z.string(),
+      slug: z.string(),
+      displayNameI18n: localizedTextSchema.nullable().default(null),
+      logoUrl: z.string().nullable().default(null),
+      productCount: z.number().int().nonnegative(),
+    }),
+  }),
+  z.object({
+    kind: z.literal('redirect'),
+    canonicalSlug: z.string(),
+  }),
+]);
+
+export type StorefrontBrandDetail = z.infer<typeof storefrontBrandDetailSchema>;
