@@ -49,6 +49,28 @@ Related: `03-users-and-rbac.md`, `11-search-and-catalog.md`, `12-cart-checkout-o
 | Compare products | Up to N in a category. |
 | Stock/threshold nudges | "Only 3 left", "Ships in 2 days". |
 
+## Buyer — UX polish roadmap (owner, 2026-11-19)
+
+**Phase 14.5 visual refresh** (after 14c, before reviews). Tokens only, no new heavy libraries, CLS 0, `prefers-reduced-motion` respected:
+
+| Feature | Notes |
+|---------|-------|
+| View Transitions | Product image morphs card → PDP and back; list ↔ detail. Instant when unsupported or reduced motion. |
+| Optimistic UI | Add-to-cart, quantity change, save-for-later/wishlist update instantly (`useOptimistic`); rollback + toast on failure. |
+| Rich type-ahead | Product thumbnails + price in suggestions, recent (local) + trending searches, ⌘K / "/" focuses search. |
+| Mobile app feel | Sticky bottom add-to-cart bar on PDP, swipeable gallery with pinch-zoom, press-scale button feedback. Pull-to-refresh / bottom nav: owner call. |
+| Micro-delights | Animated number roll on totals/prices, wishlist heart burst, layout-matched shimmer skeletons, one-time subtle scroll-reveal on rails. |
+| Carried over from 14b | Fly-to-cart, quick-add fade-in, filter chips/results layout animation, sheet drag-to-close (rows 14.9, 14.10). |
+
+**Later — each starts after its dependency** (detail in `09` section 5.1):
+
+| Feature | Depends on |
+|---------|-----------|
+| Personal rails: recently viewed, "continue where you left off", personalised home rails | Event capture + candidate generators (`27`, `30`) |
+| Trust UI: delivery-date estimate ("Get it by Thu"), low-stock chip, seller trust badges on cards | Shipping rate engine (`39`), seller health metrics (`05` section 11) |
+| Visual order-tracking timeline | Order lifecycle, seller pack/ship (`12` section 4) |
+| Installable PWA (manifest, offline shell, add-to-home-screen) | Phase 14.5 done, order pages stable (`28`) |
+
 ## Buyer — cart & checkout (full flow in `12`)
 
 | Step | Notes / edge cases |
@@ -421,8 +443,13 @@ Verified in `apps/storefront` against `apps/api` checkout sessions, stock hold r
 | **14.6** | Order Confirmation Checkmark Burst | `SuccessCheckBurst` | Land on order confirmation screen. | SVG checkmark path smoothly draws with stroke-dashoffset spring burst and celebratory pulse on initial mount. | `order-confirmation-view.tsx` |
 | **14.7** | Skeleton-to-Content Fade | `FadeIn` | Client island loads resolved data (Checkout, Orders List, Order Confirmation, Order Detail). | Smooth 200ms opacity fade (`opacity: 0 -> 1`) prevents jarring visual content jumps after skeleton unmounts. | `checkout-view.tsx`, `orders-list-view.tsx` |
 | **14.8** | Mobile Filter Drawer & Sheet Motion | `DrawerContent` | Open / dismiss facet drawer or cart drawer on mobile viewports (<1024px). | Smooth 300ms ease-out horizontal slide (`translate-x`) with backdrop fade; respects touch boundaries and safe-area insets. | `filter-drawer.tsx`, `cart-drawer.tsx` |
-| **14.9** | Active Filter Chips Layout Reflow | `FilterChips` | Add or remove a faceted filter tag in search results. | Chips mount with gentle fade/scale spring; sibling search results reflow without layout shift (zero CLS). | `catalog/listing/` |
-| **14.10** | Cross-Page View Transitions | `Link` / Next.js | Navigate between listing, PDP, cart, and checkout. | Page cross-fade view transitions where supported by modern browsers; degrades gracefully to instant navigation. | `layout.tsx` |
+| **14.9** | Active Filter Chips Layout Reflow | `FilterChips` | Add or remove a faceted filter tag in search results. | Planned — Phase 14.5. Chips mount with gentle fade/scale spring; sibling search results reflow without layout shift (zero CLS). | Planned — Phase 14.5 |
+| **14.10** | Cross-Page View Transitions | `Link` / Next.js | Navigate between listing, PDP, cart, and checkout. | Planned — Phase 14.5. Page cross-fade view transitions where supported by modern browsers; degrades gracefully to instant navigation. | Planned — Phase 14.5 |
+| **14.11** | Card → PDP Image Morph | `ProductTile`, `PdpGallery` | Click a product card, then go back. | Planned — Phase 14.5. Card image morphs into the PDP gallery stage via View Transitions and back; instant with reduced motion or no support. | Planned — Phase 14.5 |
+| **14.12** | Optimistic Cart & Wishlist | `PdpBuyBox`, `CartLineItem` | Add to cart / change qty / save for later (also with `x-debug-delay: 3000`). | Planned — Phase 14.5. UI updates instantly; on failure rolls back and shows a toast; no double request. | Planned — Phase 14.5 |
+| **14.13** | Rich Type-ahead & Shortcut | `SearchBar` | Type a query; press ⌘K or "/". | Planned — Phase 14.5. Suggestions show thumbnail + price; recent and trending searches when empty; shortcut focuses search. | Planned — Phase 14.5 |
+| **14.14** | Mobile Sticky Buy Bar & Swipe Gallery | `PdpBuyBox`, `PdpGallery` | At 390px scroll past the buy box; swipe/pinch the gallery. | Planned — Phase 14.5. Sticky bottom add-to-cart bar appears; gallery swipes and pinch-zooms; 44px targets. | Planned — Phase 14.5 |
+| **14.15** | Number Roll, Heart Burst & Scroll Reveal | `PriceTag`, wishlist button, rails | Change qty; toggle wishlist; scroll a rail into view. | Planned — Phase 14.5. Totals roll to new value; heart bursts once; rails reveal once, subtly; all static with reduced motion. | Planned — Phase 14.5 |
 
 ---
 
@@ -430,16 +457,30 @@ Verified in `apps/storefront` against `apps/api` checkout sessions, stock hold r
 
 | # | Scenario | Condition / Fault Injection | Expected Result | Verified Artifact / Test |
 |---|---|---|---|---|
-| **15.1** | Stock Hold Expiration | Stock hold expires (`holdExpired = true`). | UI disables place CTA, highlights hold expiration banner, and offers "Hold items again" action to renew warehouse reservation. | `tmp/storefront/14/resiliency-hold-expired.png` |
-| **15.2** | Payment Decline Handling | Simulate declined card (`pm_card_chargeDeclined`). | API returns 402 `PAYMENT_DECLINED`; UI re-opens Step 3 with localized card declined error message; allows selecting another card. | `tmp/storefront/14/resiliency-payment-declined.png` |
-| **15.3** | Price / Tax Concurrency Conflict | Stale total passed (`TOTAL_CHANGED` 409). | UI refreshes session totals, presents alert banner explaining price update, and asks buyer to review new total before re-submitting. | `tmp/storefront/14/resiliency-total-changed.png` |
-| **15.4** | Limited Stock Unavailable | Insufficient warehouse stock (`STOCK_UNAVAILABLE`). | Shows line-level warning callout "Only N available" under affected items and link to `/cart` to adjust quantities. | `tmp/storefront/14/resiliency-stock-unavailable.png` |
-| **15.5** | Upstream 500 Fault Injection | Inject `x-debug-fault: 500` through Checkout BFF proxy. | UI catches RFC-9457 error and displays user-friendly localized error alert without blank screen or uncaught crash. | `tmp/storefront/14/resiliency-error-500.png` |
-| **15.6** | True Offline Disconnection | Set browser to Offline mode in DevTools. | Detects `navigator.onLine === false`; disables order placement CTA; renders clear offline connection guidance instructing user to check connection. | `tmp/storefront/14/resiliency-offline.png` |
+| **15.1** | Artificial Latency / Delay Injection | Inject `x-debug-delay: 3000` via checkout BFF. | Skeleton renders in exact final footprint with zero layout shift; interactive buttons display spinner and disable duplicate clicks. | `tmp/storefront/14c/01-delay-skeleton-1440.png`, `tmp/storefront/14c/01-delay-spinner-1440.png` |
+| **15.2** | Upstream 500 / 503 / 429 Fault Injection | Inject `x-debug-fault: 500` and `429` through BFF. | UI catches error envelope, retains existing input/step state, and presents localized retry guidance without blank page or uncaught crash. | `tmp/storefront/14c/02-fault-500-1440.png`, `tmp/storefront/14c/02-fault-429-1440.png` |
+| **15.3** | True Offline Disconnection | DevTools network set to Offline. | UI detects `navigator.onLine === false`; disables order placement CTA; renders clear offline connection guidance; reconnecting reuses same Idempotency-Key. | `tmp/storefront/14c/03-offline-review-1440.png`, `tmp/storefront/14c/03-offline-reconnected-place-1440.png` |
+| **15.4** | Double-Click Place Submission | Rapid double-click or Enter keypress on Place CTA. | `isPlacing` state immediately disables button and shows spinner; exactly one authorization and stock decrement occurs. | `tmp/storefront/14c/04-double-click-placing-1440.png` |
+| **15.5** | Multi-Tab Concurrency Replay | Place in Tab A, then place same session in Tab B. | Tab B receives 200 replay (`isReplay: true`) and lands on Tab A's confirmation view without duplicate charge or "hold expired" error. | `tmp/storefront/14c/05-two-tabs-replay-1440.png` |
+| **15.6** | Warehouse Stock Hold Expiration | Stock hold expires on Review step (`holdExpired = true`). | Countdown ring disappears; warning banner alerts buyer that hold has expired; CTA switches to "Hold items again" to renew warehouse hold. | `tmp/storefront/14c/06-hold-expired-banner-1440.png`, `tmp/storefront/14c/06-rehold-restored-1440.png` |
+| **15.7** | Limited Stock Taken by Another Buyer | Offer stock emptied while buyer is on review step. | Re-holding or placing returns 409 `STOCK_UNAVAILABLE`; UI displays "Only N available" line-level callout with direct link to update cart. | `tmp/storefront/14c/07-stock-unavailable-1440.png` |
+| **15.8** | Price / Tax Concurrency Conflict | Stale session total passed (`TOTAL_CHANGED` 409). | Alert banner presents old total -> new total update; refreshes session financial breakdown and enables buyer to place at confirmed amount. | `tmp/storefront/14c/08-total-changed-banner-1440.png` |
+| **15.9** | Payment Decline Transition | Declined card (`pm_card_chargeDeclined`) simulation. | API returns 402 `PAYMENT_DECLINED`; UI re-opens Step 3 with localized decline toast; switching to approved card re-holds stock and places successfully. | `tmp/storefront/14c/09-payment-declined-return-1440.png`, `tmp/storefront/14c/09-payment-approved-confirmation-1440.png` |
+| **15.10** | Session Expiry & Silent Token Refresh | Expire `sn_at` cookie on review step. | Place order triggers silent token rotation using `sn_rt` via BFF and succeeds; deleting `sn_rt` cleanly redirects to `/login?next=/checkout`. | `tmp/storefront/14c/10-session-silent-refresh-1440.png`, `tmp/storefront/14c/10-session-expired-redirect-1440.png` |
+| **15.11** | Order Confirmation & Detail Errors | Upstream 500 or unknown order on confirmation / detail. | 500 renders user-friendly error with "Try again" action; unknown or unauthorized order returns localized 404 "Order not found" with view orders CTA. | `tmp/storefront/14c/11-order-error-500-1440.png`, `tmp/storefront/14c/11-order-not-found-1440.png` |
+| **15.12** | Prefers-Reduced-Motion Emulation | Emulate `prefers-reduced-motion: reduce` in browser. | Accordion step transitions, countdown ring progress, and success checkmark burst remain static without animations. | `tmp/storefront/14c/12-reduced-motion-steps-1440.png`, `tmp/storefront/14c/12-reduced-motion-confirmation-1440.png` |
+| **15.13** | Stock Hold Sweeper Background Job | Expired hold reservation TTL elapsed. | BullMQ sweeper job finds expired reservations, flips status to `released`, and decrements `stock.reserved` atomically within 1 minute. | `apps/workers/src/checkout/checkout-hold-sweeper.ts` |
 
 ---
 
 ## Changelog
+
+- 2026-11-19 — Added "Buyer — UX polish roadmap": Phase 14.5 items (View Transitions, optimistic UI, rich type-ahead, mobile app feel, micro-delights) and later items with dependencies (personal rails, trust UI, tracking timeline, PWA; see `09` section 5.1). Planned UI test rows 14.11–14.15.
+- 2026-11-19 — Phase 14c (Checkout Resiliency, Concurrency & Fault Sweep):
+  - Executed 13-case resiliency sweep covering artificial latency (`x-debug-delay: 3000`), synthetic faults (500/503/429), true offline disconnection (`navigator.onLine === false`), double-click submission prevention, multi-tab session replay, warehouse hold expiration and re-hold, out-of-stock concurrency conflicts, price changes (`TOTAL_CHANGED`), payment decline recovery, silent cookie refresh and login redirect, order confirmation/detail error states, prefers-reduced-motion, and BullMQ hold release sweeper.
+  - Verified outcomes with artifacts captured in `tmp/storefront/14c/` at 1440px and 390px viewports.
+  - Added automated unit tests in `checkout-components.test.tsx` verifying cases 3, 4, 5, 6, and 10.
+  - G2/G3 Polish: marked unbuilt motion items 14.9 and 14.10 as "Planned — Phase 14.5"; removed internal sub-order UUIDs from confirmation and order detail pages in favor of seller name and "Shipment 1 of N".
 
 - 2026-11-19 — Phase 14b (Storefront Checkout UI, Order Confirmation, Order History & Motion):
   - Added UI Test Specifications Group 13 (Checkout Stepper & Order Placement Flow), Group 14 (Motion & Delight Micro-interactions), and Group 15 (Checkout Resiliency, Fault Injection & Offline Modes).

@@ -241,6 +241,19 @@ The following specifications from `plan/gemini/comprehensive_architectural_bluep
 
 ---
 
+## 12. Seller Portal UX refresh (owner, 2026-11-19) — planned for the next seller-portal phase
+
+Not built yet. Do these when work returns to `apps/seller`; tokens and `@shopnetic/ui` only, motion via `@shopnetic/ui/motion`, `prefers-reduced-motion` respected.
+
+1. **Dashboard:** KPI tiles (sales, orders, AOV, Buy Box win rate) with change vs. previous period, sales/orders sparklines, alert cards (low stock, offers out of stock, pending actions). Real numbers come with section 7 / section 11 item 2.
+2. **Data tables:** column sort, density toggle, saved views, sticky header, inline edit of price and stock, bulk-select action bar.
+3. **Keyboard:** ⌘K command palette (go to page, find offer/SKU, quick actions) and documented shortcuts.
+4. **Feedback:** optimistic updates on offer/stock edits with rollback; soft-delete with undo toasts (CODING-RULES G8/G9).
+5. **Onboarding delight:** progress ring + setup checklist, a short success moment on approval.
+6. **Notification centre:** bell with unread count and live updates (needs `15` realtime; section 10 events).
+7. **Shell & theme:** collapsible sidebar matching admin, dark mode toggle (preset already supports `darkMode: 'class'`).
+8. **Mobile-first task views:** check orders, adjust stock, reply to buyers from a phone (390px), 44px targets.
+
 ## UI Tests Specification (Seller Portal Onboarding & Shop Setup)
 
 ### Comprehensive Seller Portal UI Test Suite (Sorted & Grouped)
@@ -400,6 +413,7 @@ Group 9: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-19 — Added section 12: Seller Portal UX refresh (dashboard charts, tables, command palette, optimistic UI, onboarding, notification centre, dark mode, mobile), planned for the next seller-portal phase.
 - 2026-11-13 — Implemented Seller Portal Phase 2 (Bulk CSV Import/Export, Catalog Health Analytics, KYC Document Upload Pipeline):
   - Phase 2a Bulk CSV Import/Export: Shared BullMQ async worker engine (`QueueName.BULK_IMPORT`), partial-failure tolerance (valid rows commit, invalid rows report line numbers and error reasons), storage service signed HMAC endpoints, 5MB file size limit and 2,000 row cap, Seller & Admin UI modals with progress bars and CSV export.
   - Phase 2b Catalog Health Analytics: `CatalogHealthService` computing Buy Box win rate %, listing completeness %, inventory breakdown, zero competitor data leakage guarantee, Seller dashboard widget, Admin inspect modal Section 1.5.

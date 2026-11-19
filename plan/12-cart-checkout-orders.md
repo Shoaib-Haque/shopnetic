@@ -250,6 +250,12 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-11-19 — Phase 14c (Checkout Resiliency, Concurrency & Fault Sweep):
+  - Executed 13-case resiliency sweep covering artificial latency (`x-debug-delay: 3000`), synthetic faults (500/503/429), true offline disconnection (`navigator.onLine === false`), double-click submission prevention, multi-tab session replay, warehouse hold expiration and re-hold, out-of-stock concurrency conflicts, price changes (`TOTAL_CHANGED`), payment decline recovery, silent cookie refresh and login redirect, order confirmation/detail error states, prefers-reduced-motion, and BullMQ hold release sweeper.
+  - Verified outcomes with artifacts captured in `tmp/storefront/14c/` at 1440px and 390px viewports.
+  - Added automated unit tests in `checkout-components.test.tsx` verifying cases 3, 4, 5, 6, and 10.
+  - G2/G3 Polish: marked unbuilt motion items 14.9 and 14.10 as "Planned — Phase 14.5"; removed internal sub-order UUIDs from confirmation and order detail pages in favor of seller name and "Shipment 1 of N".
+
 - 2026-11-19 — Phase 14b (Storefront Checkout UI, Order Confirmation, Order History & Motion):
   - Storefront Checkout BFF (`app/api/`): added silent refresh with `sn_rt`/`sn_at` cookies, RFC-9457 error translation, `x-debug-delay` / `x-debug-fault` proxy forwarding outside production, and strict `no-store` headers for `/api/addresses`, `/api/checkout/sessions`, and `/api/orders`.
   - Checkout Page (`/[locale]/checkout`): 4-step accordion flow with guest sign-in intercept (`/login?next=/checkout`), US address management with react-hook-form + contracts Zod schema and 20-address cap, multi-seller delivery breakdown with handling times and flat shipping calculation, test card payment simulation (Visa Authorized `pm_card_visa`, Card Declined `pm_card_chargeDeclined`, Insufficient Funds `pm_card_insufficientFunds`), 15-minute stock hold reservation with CountdownRing, and idempotent order placement saga. Responsive desktop (left steps, right sticky summary) and mobile 390px (stacked with sticky safe-area bottom bar).

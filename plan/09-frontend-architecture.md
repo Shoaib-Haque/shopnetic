@@ -106,6 +106,18 @@ Avoid a global store as a dumping ground. Prefer server state + URL state.
 - Feedback: toasts for async results; inline errors for forms; optimistic UI with
   rollback + toast on failure.
 
+### 5.1 Deferred storefront UX (owner, 2026-11-19) — each starts after its dependency
+
+The visual refresh (Phase 14.5) covers type, surfaces, motion, View Transitions,
+optimistic UI, rich type-ahead and mobile app feel. These wait for data they need:
+
+| Item | Depends on |
+|------|-----------|
+| Personal rails: recently viewed, "continue where you left off", personalised home rails | Event capture + candidate generators (`27`, `30`) |
+| Trust UI: delivery-date estimate ("Get it by Thu"), low-stock chip, seller trust badges on cards | Shipping rate engine (`39`), seller health metrics (`05` section 11) |
+| Visual order-tracking timeline (placed → packed → shipped → delivered) | Order lifecycle, seller pack/ship (`12` section 4) |
+| Installable PWA: manifest, offline shell, add-to-home-screen | Phase 14.5 done and order pages stable (`28`) |
+
 ## 6. Responsive / device strategy
 
 - **Mobile-first** Tailwind breakpoints: `sm 640 / md 768 / lg 1024 / xl 1280 / 2xl 1536`.
@@ -184,3 +196,9 @@ Measured on mobile viewport simulation (Moto G Power, 4G simulated throttling vi
 - Absolute imports via workspace aliases; no deep relative `../../..`.
 - ESLint rules: no direct `fetch` to service URLs from client, no `any`,
   exhaustive deps, RSC/`use client` lint plugin.
+
+---
+
+## Changelog
+
+- 2026-11-19 — Added section 5.1: deferred storefront UX items and their dependencies.
