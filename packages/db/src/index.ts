@@ -50,6 +50,17 @@ export type {
   SavedItem,
   CartItemAlert,
   CartOutbox,
+  Address,
+  ShippingPolicy,
+  StockReservation,
+  CheckoutSession,
+  CheckoutLine,
+  Order,
+  SubOrder,
+  OrderLine,
+  OrderEvent,
+  OrderOutbox,
+  PaymentAuthorization,
 } from '@prisma/client';
 
 export {
@@ -79,6 +90,12 @@ export {
   CartStatus,
   CartItemAlertChangeType,
   CartItemAlertSeverity,
+  StockReservationStatus,
+  CheckoutSessionStatus,
+  OrderStatus,
+  SubOrderStatus,
+  PaymentProviderType,
+  PaymentAuthorizationStatus,
 } from '@prisma/client';
 
 /**
@@ -86,4 +103,12 @@ export {
  * context as its models land (plan/07). Planned full set: identity, catalog,
  * inventory, orders, payments, seller, cart, promo, …
  */
-export const DATABASE_SCHEMAS = ['identity', 'catalog', 'seller', 'inventory', 'cart'] as const;
+export const DATABASE_SCHEMAS = [
+  'identity',
+  'catalog',
+  'seller',
+  'inventory',
+  'cart',
+  'orders',
+  'payment',
+] as const;

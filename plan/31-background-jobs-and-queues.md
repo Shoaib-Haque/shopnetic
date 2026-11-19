@@ -188,6 +188,7 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-11-19 — Phase 14a: Added BullMQ repeatable job `checkout-hold-sweeper` (every minute) in `apps/workers/src/checkout/checkout-hold-sweeper.ts` to release expired `held` stock reservations and expire stale `open` checkout sessions. Added `orders` schema to `OutboxRelay` poll schemas (now 6 schemas total) and added `order.placed` handler in `domain-event-processor.ts` enqueuing formatted order confirmation emails to `mailQueue` via Mailpit.
 - 2026-11-18 — Finding F4 documentation: documented partial indexes recommendation on `inventory.offer(sale_starts_at)` and `(sale_ends_at)` `WHERE sale_* IS NOT NULL` and watermark lookback cap / failure alerting for `sale-window-sweep`.
 - 2026-11-18 — Finding A8 documentation: documented `seller.profile_updated` outbox event routing through outbox relay to `search_index` queue (`reindex_seller` action) to synchronize search index documents (`sellerSlugs`, `buyBoxWinningSellerName`, `sellerOffers`) upon seller store name or slug changes.
 - 2026-11-18 — Storefront Phase 9: Added periodic sale window freshness scheduler (`sale-window-sweep`) via BullMQ `upsertJobScheduler` (id `sale-window-sweeper`) in `apps/workers`. Uses persisted Redis watermark `search:sale-window:last-run` with configurable overlap (`SALE_WINDOW_OVERLAP_MS`) and lookback (`SALE_WINDOW_LOOKBACK_HOURS`) to sweep transitioning offers and dispatch deduplicated variant upsert jobs to `search_index` queue.

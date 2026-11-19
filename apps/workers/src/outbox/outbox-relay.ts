@@ -16,6 +16,7 @@ export const OUTBOX_SCHEMAS: readonly OutboxSourceSchema[] = [
   'seller',
   'identity',
   'cart',
+  'orders',
 ] as const;
 
 export interface RawOutboxRow {
@@ -236,6 +237,7 @@ export class OutboxRelay {
       seller: 0,
       identity: 0,
       cart: 0,
+      orders: 0,
     };
 
     for (const schema of OUTBOX_SCHEMAS) {

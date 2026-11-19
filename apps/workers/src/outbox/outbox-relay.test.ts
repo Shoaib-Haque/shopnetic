@@ -45,7 +45,7 @@ describe('OutboxRelay', () => {
     vi.useRealTimers();
   });
 
-  it('polls each of the 4 outbox schemas with FOR UPDATE SKIP LOCKED', async () => {
+  it('polls each of the 6 outbox schemas with FOR UPDATE SKIP LOCKED', async () => {
     const relay = new OutboxRelay(mockDb, mockQueue, mockLogger, {
       batchSize: 25,
       pollIntervalMs: 500,
@@ -54,9 +54,9 @@ describe('OutboxRelay', () => {
     const result = await relay.pollOnce();
 
     expect(result.totalDispatched).toBe(0);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(5);
-    // Verified 5 schemas: catalog, inventory, seller, identity, cart
-    expect(mockTx.$queryRawUnsafe).toHaveBeenCalledTimes(5);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(6);
+    // Verified 6 schemas: catalog, inventory, seller, identity, cart, orders
+    expect(mockTx.$queryRawUnsafe).toHaveBeenCalledTimes(6);
     expect(mockTx.$queryRawUnsafe).toHaveBeenNthCalledWith(
       1,
       expect.stringContaining('FROM "catalog"."outbox"'),
@@ -80,6 +80,11 @@ describe('OutboxRelay', () => {
     expect(mockTx.$queryRawUnsafe).toHaveBeenNthCalledWith(
       5,
       expect.stringContaining('FROM "cart"."outbox"'),
+      25,
+    );
+    expect(mockTx.$queryRawUnsafe).toHaveBeenNthCalledWith(
+      6,
+      expect.stringContaining('FROM "orders"."outbox"'),
       25,
     );
   });
@@ -175,8 +180,8 @@ describe('OutboxRelay', () => {
       expect.objectContaining({ schema: 'catalog', err: 'catalog db locked' }),
       'Outbox relay error polling schema',
     );
-    // Still checked the remaining 4 schemas
-    expect(mockTx.$queryRawUnsafe).toHaveBeenCalledTimes(5);
+    // Still checked the remaining 5 schemas
+    expect(mockTx.$queryRawUnsafe).toHaveBeenCalledTimes(6);
   });
 
   it('does not start timer if enabled is false', () => {
@@ -205,22 +210,22 @@ describe('OutboxRelay', () => {
 
     // Initial immediate tick (dispatched 0 rows -> idle cadence 2000ms scheduled)
     await vi.advanceTimersByTimeAsync(0);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(5);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(6);
 
     // After 1000ms (still idle), no tick yet
     await vi.advanceTimersByTimeAsync(1000);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(5);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(6);
 
     // At 2000ms, second tick fires
     await vi.advanceTimersByTimeAsync(1000);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(10);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(12);
 
     await relay.stop();
     expect(mockLogger.info).toHaveBeenCalledWith('Outbox relay stopped');
 
     // No further ticks after stop
     await vi.advanceTimersByTimeAsync(5000);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(10);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(12);
   });
 
   it('immediately drains when a full batch is encountered', async () => {
@@ -253,11 +258,11 @@ describe('OutboxRelay', () => {
     relay.start();
     // First tick fires immediately (0ms) and processes 10 rows (full batch)
     await vi.advanceTimersByTimeAsync(0);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(5);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(6);
 
     // Next tick fires immediately (0ms delay) to drain remaining rows
     await vi.advanceTimersByTimeAsync(1);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(10);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(12);
 
     await relay.stop();
   });
@@ -303,15 +308,15 @@ describe('OutboxRelay', () => {
     relay.start();
     // First tick fires immediately (0ms) and dispatches 2 rows (0 < 2 < 10)
     await vi.advanceTimersByTimeAsync(0);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(5);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(6);
 
     // At 250ms (before active 500ms interval), second tick has not fired yet
     await vi.advanceTimersByTimeAsync(250);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(5);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(6);
 
     // At 500ms total, active cadence triggers the second tick
     await vi.advanceTimersByTimeAsync(250);
-    expect(mockDb.$transaction).toHaveBeenCalledTimes(10);
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(12);
 
     await relay.stop();
   });

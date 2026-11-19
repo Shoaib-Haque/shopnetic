@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -54,6 +54,7 @@ model Account {
   invitesSent        StaffInvite[]       @relation("InviteInvitedBy")
   inviteAccepted     StaffInvite?        @relation("InviteAcceptedBy")
   auditEvents        AuditEvent[]        @relation("AuditActor")
+  addresses          Address[]
 
   @@index([deletedAt])
   @@map("account")
@@ -327,6 +328,32 @@ enum GrantScopeType {
   seller
   global
 
+  @@schema("identity")
+}
+
+/// Saved shipping / billing addresses for marketplace accounts.
+model Address {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  accountId  String    @map("account_id") @db.Uuid
+  fullName   String    @map("full_name") @db.VarChar(100)
+  line1      String    @db.VarChar(100)
+  line2      String?   @db.VarChar(100)
+  city       String    @db.VarChar(60)
+  state      String    @db.Char(2)
+  postalCode String    @map("postal_code") @db.VarChar(10)
+  phone      String?   @db.VarChar(20)
+  country    String    @default("US") @db.Char(2)
+  isDefault  Boolean   @default(false) @map("is_default")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  // Note: Partial unique index (one default address per account WHERE deleted_at IS NULL)
+  // and CHECK constraints are created via hand-written SQL in migration.
+  @@index([accountId], map: "address_account_id_idx")
+  @@map("address")
   @@schema("identity")
 }
 
@@ -898,8 +925,9 @@ model Seller {
   updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime?    @map("deleted_at") @db.Timestamptz(6)
 
-  shop         Shop?
-  kycDocuments KycDocument[]
+  shop           Shop?
+  kycDocuments   KycDocument[]
+  shippingPolicy ShippingPolicy?
 
   @@index([status])
   @@index([deletedAt])
@@ -1003,6 +1031,20 @@ model SellerOutbox {
   @@schema("seller")
 }
 
+/// Flat shipping rate policy per seller (plan/12 §D4, plan/39).
+model ShippingPolicy {
+  sellerId      String   @id @map("seller_id") @db.Uuid
+  flatRateMinor BigInt   @map("flat_rate_minor")
+  freeOverMinor BigInt?  @map("free_over_minor")
+  currency      String   @default("USD") @db.Char(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@map("shipping_policy")
+  @@schema("seller")
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Context: Inventory & Offers  (plan/07 §"inventory", plan/26 §6)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1092,6 +1134,8 @@ model Stock {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  reservations StockReservation[]
+
   @@unique([offerId, warehouseId])
   @@index([warehouseId])
   @@map("stock")
@@ -1167,6 +1211,34 @@ model ImportJob {
   @@index([sellerId, status])
   @@index([actorId, status])
   @@map("import_job")
+  @@schema("inventory")
+}
+
+enum StockReservationStatus {
+  held
+  committed
+  released
+
+  @@schema("inventory")
+}
+
+/// Atomic stock reservation with TTL hold (plan/12 §D11, plan/12 §2).
+model StockReservation {
+  id        String                 @id @default(uuid(7)) @db.Uuid
+  sessionId String                 @map("session_id") @db.Uuid
+  stockId   String                 @map("stock_id") @db.Uuid
+  offerId   String                 @map("offer_id") @db.Uuid
+  qty       Int
+  status    StockReservationStatus @default(held)
+  expiresAt DateTime               @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  stock Stock @relation(fields: [stockId], references: [id], onDelete: Cascade)
+
+  @@index([status, expiresAt], map: "stock_res_status_expires_idx")
+  @@index([sessionId], map: "stock_res_session_idx")
+  @@map("stock_reservation")
   @@schema("inventory")
 }
 
@@ -1315,4 +1387,223 @@ model CartOutbox {
   @@index([publishedAt])
   @@map("outbox")
   @@schema("cart")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Context: Orders & Checkout  (plan/07 §"orders", plan/12)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum CheckoutSessionStatus {
+  open
+  placed
+  abandoned
+  expired
+
+  @@schema("orders")
+}
+
+enum OrderStatus {
+  placed
+
+  @@schema("orders")
+}
+
+enum SubOrderStatus {
+  pending
+
+  @@schema("orders")
+}
+
+/// Ephemeral checkout snapshot of the buyer's cart with address and hold TTL (plan/12 §2).
+model CheckoutSession {
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  accountId          String                @map("account_id") @db.Uuid
+  status             CheckoutSessionStatus @default(open)
+  addressId          String?               @map("address_id") @db.Uuid
+  addressSnapshot    Json?                 @map("address_snapshot") @db.JsonB
+  currency           String                @default("USD") @db.Char(3)
+  itemsSubtotalMinor BigInt                @default(0) @map("items_subtotal_minor")
+  shippingTotalMinor BigInt                @default(0) @map("shipping_total_minor")
+  taxTotalMinor      BigInt                @default(0) @map("tax_total_minor")
+  grandTotalMinor    BigInt                @default(0) @map("grand_total_minor")
+  holdExpiresAt      DateTime?             @map("hold_expires_at") @db.Timestamptz(6)
+  expiresAt          DateTime              @map("expires_at") @db.Timestamptz(6)
+  orderId            String?               @map("order_id") @db.Uuid
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lines CheckoutLine[]
+
+  @@index([accountId, status], map: "checkout_session_account_status_idx")
+  @@index([status, expiresAt], map: "checkout_session_status_expires_idx")
+  @@map("checkout_session")
+  @@schema("orders")
+}
+
+/// Frozen cart line item captured in a checkout session.
+model CheckoutLine {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  sessionId          String          @map("session_id") @db.Uuid
+  cartItemId         String          @map("cart_item_id") @db.Uuid
+  offerId            String          @map("offer_id") @db.Uuid
+  sellerId           String          @map("seller_id") @db.Uuid
+  variantId          String          @map("variant_id") @db.Uuid
+  productId          String          @map("product_id") @db.Uuid
+  qty                Int
+  unitPriceMinor     BigInt          @map("unit_price_minor")
+  titleSnapshot      Json            @map("title_snapshot") @db.JsonB
+  mediaKey           String?         @map("media_key")
+  sellerNameSnapshot String          @map("seller_name_snapshot")
+
+  session CheckoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId], map: "checkout_line_session_id_idx")
+  @@map("checkout_line")
+  @@schema("orders")
+}
+
+/// Top-level order encompassing multi-seller checkout placement (plan/12 §3).
+model Order {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  orderNumber        String      @unique @map("order_number") @db.VarChar(32)
+  accountId          String      @map("account_id") @db.Uuid
+  checkoutSessionId  String      @unique @map("checkout_session_id") @db.Uuid
+  idempotencyKey     String      @unique @map("idempotency_key") @db.VarChar(128)
+  status             OrderStatus @default(placed)
+  currency           String      @default("USD") @db.Char(3)
+  itemsSubtotalMinor BigInt      @map("items_subtotal_minor")
+  shippingTotalMinor BigInt      @map("shipping_total_minor")
+  taxTotalMinor      BigInt      @map("tax_total_minor")
+  grandTotalMinor    BigInt      @map("grand_total_minor")
+  shippingAddress    Json        @map("shipping_address") @db.JsonB
+  placedAt           DateTime    @default(now()) @map("placed_at") @db.Timestamptz(6)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subOrders SubOrder[]
+  events    OrderEvent[]
+
+  @@index([accountId, placedAt(sort: Desc)], map: "order_account_placed_idx")
+  @@map("order")
+  @@schema("orders")
+}
+
+/// Per-seller fulfilment slice of an order (plan/12 §4).
+model SubOrder {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  orderId            String         @map("order_id") @db.Uuid
+  sellerId           String         @map("seller_id") @db.Uuid
+  sellerNameSnapshot String         @map("seller_name_snapshot")
+  status             SubOrderStatus @default(pending)
+  itemsSubtotalMinor BigInt         @map("items_subtotal_minor")
+  shippingMinor      BigInt         @map("shipping_minor")
+  taxMinor           BigInt         @map("tax_minor")
+  totalMinor         BigInt         @map("total_minor")
+  handlingDays       Int            @default(1) @map("handling_days")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  order  Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines  OrderLine[]
+  events OrderEvent[]
+
+  @@index([orderId], map: "sub_order_order_id_idx")
+  @@index([sellerId, status], map: "sub_order_seller_status_idx")
+  @@map("sub_order")
+  @@schema("orders")
+}
+
+/// Individual item line within a seller's sub-order.
+model OrderLine {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  subOrderId     String   @map("sub_order_id") @db.Uuid
+  offerId        String   @map("offer_id") @db.Uuid
+  variantId      String   @map("variant_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  titleSnapshot  Json     @map("title_snapshot") @db.JsonB
+  mediaKey       String?  @map("media_key")
+  qty            Int
+  unitPriceMinor BigInt   @map("unit_price_minor")
+  lineTotalMinor BigInt   @map("line_total_minor")
+  taxMinor       BigInt   @map("tax_minor")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  subOrder SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+
+  @@index([subOrderId], map: "order_line_sub_order_id_idx")
+  @@map("order_line")
+  @@schema("orders")
+}
+
+/// Append-only audit timeline of order transitions and domain events.
+model OrderEvent {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  orderId    String    @map("order_id") @db.Uuid
+  subOrderId String?   @map("sub_order_id") @db.Uuid
+  type       String    @db.VarChar(64)
+  payload    Json      @db.JsonB
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  subOrder SubOrder? @relation(fields: [subOrderId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt], map: "order_event_order_idx")
+  @@index([subOrderId], map: "order_event_sub_order_idx")
+  @@map("order_event")
+  @@schema("orders")
+}
+
+/// Transactional outbox for the orders context (plan/02 §4).
+model OrderOutbox {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id")
+  eventType     String    @map("event_type")
+  payload       Json      @db.JsonB
+  headers       Json?     @db.JsonB
+  attempts      Int       @default(0)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+
+  @@index([publishedAt])
+  @@map("outbox")
+  @@schema("orders")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Context: Payments  (plan/07 §"payment", plan/13)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum PaymentProviderType {
+  fake
+  stripe
+
+  @@schema("payment")
+}
+
+enum PaymentAuthorizationStatus {
+  authorized
+  declined
+  voided
+
+  @@schema("payment")
+}
+
+/// Sub-order payment authorization record (plan/13 §2).
+model PaymentAuthorization {
+  id            String                     @id @default(uuid(7)) @db.Uuid
+  subOrderId    String                     @unique @map("sub_order_id") @db.Uuid
+  provider      PaymentProviderType
+  providerRef   String                     @map("provider_ref") @db.VarChar(128)
+  amountMinor   BigInt                     @map("amount_minor")
+  currency      String                     @default("USD") @db.Char(3)
+  status        PaymentAuthorizationStatus
+  declineCode   String?                    @map("decline_code") @db.VarChar(64)
+  authorizedAt  DateTime?                  @map("authorized_at") @db.Timestamptz(6)
+  authExpiresAt DateTime?                  @map("auth_expires_at") @db.Timestamptz(6)
+  createdAt     DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([providerRef], map: "payment_auth_provider_ref_idx")
+  @@map("authorization")
+  @@schema("payment")
 }

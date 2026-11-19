@@ -19,3 +19,6 @@ export * from './pricing.js';
 export * from './buybox.js';
 export * from './storefront.js';
 export * from './cart.js';
+export * from './address.js';
+export * from './checkout.js';
+export * from './orders.js';

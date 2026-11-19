@@ -40,6 +40,49 @@ export async function seedDemoIdentity(
     password: '12345678',
     roles: [Role.BUYER],
   });
+
+  const buyerAccountId = ctx.account.get('buyer@shopnetic.test');
+  if (buyerAccountId) {
+    const defaultAddr = await prisma.address.findFirst({
+      where: { accountId: buyerAccountId, isDefault: true, deletedAt: null },
+    });
+    if (!defaultAddr) {
+      await prisma.address.create({
+        data: {
+          accountId: buyerAccountId,
+          fullName: 'Jane Buyer',
+          line1: '123 Market St',
+          line2: 'Apt 4B',
+          city: 'San Francisco',
+          state: 'CA',
+          postalCode: '94105',
+          phone: '+14155552671',
+          country: 'US',
+          isDefault: true,
+        },
+      });
+    }
+
+    const secondaryAddr = await prisma.address.findFirst({
+      where: { accountId: buyerAccountId, isDefault: false, deletedAt: null },
+    });
+    if (!secondaryAddr) {
+      await prisma.address.create({
+        data: {
+          accountId: buyerAccountId,
+          fullName: 'Jane Buyer',
+          line1: '456 Tech Parkway',
+          line2: null,
+          city: 'Seattle',
+          state: 'WA',
+          postalCode: '98101',
+          phone: '+12065551982',
+          country: 'US',
+          isDefault: false,
+        },
+      });
+    }
+  }
   await upsertAccount(prisma, ctx, {
     email: 'seller@shopnetic.test',
     plane: 'marketplace',

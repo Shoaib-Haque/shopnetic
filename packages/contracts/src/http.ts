@@ -29,16 +29,18 @@ export const fieldErrorSchema = z.object({
 export type FieldError = z.infer<typeof fieldErrorSchema>;
 
 export const apiErrorSchema = z.object({
-  error: z.object({
-    type: z.string(),
-    title: z.string(),
-    status: z.number().int(),
-    /** stable machine code — drives client handling + i18n lookup */
-    code: z.string(),
-    detail: z.string().optional(),
-    errors: z.array(fieldErrorSchema).optional(),
-    requestId: z.string(),
-    correlationId: z.string().optional(),
-  }),
+  error: z
+    .object({
+      type: z.string(),
+      title: z.string(),
+      status: z.number().int(),
+      /** stable machine code — drives client handling + i18n lookup */
+      code: z.string(),
+      detail: z.string().optional(),
+      errors: z.array(fieldErrorSchema).optional(),
+      requestId: z.string(),
+      correlationId: z.string().optional(),
+    })
+    .passthrough(),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;

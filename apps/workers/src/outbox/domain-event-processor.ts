@@ -1,7 +1,36 @@
 import type { Job } from 'bullmq';
 import { z } from 'zod';
-import type { DomainEventJob } from '@shopnetic/events';
+import type { DomainEventJob, MailSendJob } from '@shopnetic/events';
 import type { PrismaClient } from '@shopnetic/db';
+
+export const orderPlacedPayloadSchema = z.object({
+  orderId: z.string(),
+  orderNumber: z.string(),
+  accountId: z.string(),
+  email: z.string().email(),
+  itemsSubtotalMinor: z.number(),
+  shippingTotalMinor: z.number(),
+  taxTotalMinor: z.number(),
+  grandTotalMinor: z.number(),
+  shippingAddress: z.object({
+    fullName: z.string(),
+    line1: z.string(),
+    line2: z.string().nullable().optional(),
+    city: z.string(),
+    state: z.string(),
+    postalCode: z.string(),
+    country: z.string(),
+  }),
+  lines: z.array(
+    z.object({
+      offerId: z.string(),
+      title: z.unknown(),
+      qty: z.number(),
+      unitPriceMinor: z.number(),
+      sellerName: z.string(),
+    }),
+  ),
+});
 
 export const draftApprovedPayloadSchema = z.object({
   draftId: z.string().optional(),
@@ -62,10 +91,15 @@ export interface DomainEventProcessResult {
   eventType: string;
 }
 
+export interface MailQueueClient {
+  add(name: string, data: MailSendJob): Promise<unknown>;
+}
+
 export type DomainEventHandler = (
   job: DomainEventJob,
   log: DomainEventLogger,
   prisma: PrismaClient | DomainEventDbClient,
+  mailQueue?: MailQueueClient,
 ) => Promise<DomainEventProcessResult>;
 
 function parsePayload<T>(
@@ -212,11 +246,83 @@ async function handleDraftCancelled(
   };
 }
 
+async function handleOrderPlaced(
+  job: DomainEventJob,
+  log: DomainEventLogger,
+  _prisma: PrismaClient | DomainEventDbClient,
+  mailQueue?: MailQueueClient,
+): Promise<DomainEventProcessResult> {
+  const payload = parsePayload(orderPlacedPayloadSchema, job, log);
+  if (!('orderNumber' in payload) || !payload.orderNumber) {
+    return {
+      handled: false,
+      action: 'order_placed_payload_invalid',
+      eventId: job.id,
+      eventType: job.eventType,
+    };
+  }
+
+  const linesText = payload.lines
+    .map((l) => {
+      const title =
+        typeof l.title === 'string'
+          ? l.title
+          : ((l.title as Record<string, string>)?.en ?? 'Product');
+      return `- ${l.qty}x ${title} (${l.sellerName}) — $${(l.unitPriceMinor / 100).toFixed(2)} ea`;
+    })
+    .join('\n');
+
+  const addr = payload.shippingAddress;
+  const addressText = `${addr.fullName}\n${addr.line1}${addr.line2 ? `\n${addr.line2}` : ''}\n${addr.city}, ${addr.state} ${addr.postalCode}\n${addr.country}`;
+
+  const text = `Thank you for your order!
+
+Order Number: ${payload.orderNumber}
+
+Items:
+${linesText}
+
+Shipping Address:
+${addressText}
+
+Order Summary:
+Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}
+Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}
+Estimated Tax: $${(payload.taxTotalMinor / 100).toFixed(2)}
+Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}
+`;
+
+  if (mailQueue) {
+    await mailQueue.add('send', {
+      to: payload.email,
+      subject: `Order Confirmation — ${payload.orderNumber}`,
+      text,
+    });
+    log.info(
+      { orderNumber: payload.orderNumber, to: payload.email },
+      'order confirmation email enqueued to mail queue',
+    );
+  } else {
+    log.warn(
+      { orderNumber: payload.orderNumber },
+      'mailQueue not provided to domainEventProcessor; skipped email enqueue',
+    );
+  }
+
+  return {
+    handled: true,
+    action: 'order_placed_confirmation_email_enqueued',
+    eventId: job.id,
+    eventType: job.eventType,
+  };
+}
+
 const EVENT_HANDLERS: Record<string, DomainEventHandler> = {
   'catalog.draft_approved': handleDraftApproved,
   'catalog.draft_rejected': handleDraftRejected,
   'catalog.draft_partially_approved': handleDraftPartiallyApproved,
   'catalog.draft_cancelled': handleDraftCancelled,
+  'order.placed': handleOrderPlaced,
 };
 
 /**
@@ -225,13 +331,14 @@ const EVENT_HANDLERS: Record<string, DomainEventHandler> = {
 export function processDomainEventJob(
   prisma: PrismaClient | DomainEventDbClient,
   log: DomainEventLogger,
+  mailQueue?: MailQueueClient,
 ): (job: Job<DomainEventJob>) => Promise<DomainEventProcessResult> {
   return async (job: Job<DomainEventJob>): Promise<DomainEventProcessResult> => {
     const data = job.data;
     const handler = EVENT_HANDLERS[data.eventType];
 
     if (handler) {
-      return handler(data, log, prisma);
+      return handler(data, log, prisma, mailQueue);
     }
 
     // Default sink for other domain events across all contexts

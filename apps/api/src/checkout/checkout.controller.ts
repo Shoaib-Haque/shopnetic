@@ -1,0 +1,123 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import type { Actor } from '@shopnetic/auth';
+import {
+  placeOrderSchema,
+  setSessionAddressSchema,
+  type CheckoutSessionView,
+  type HoldResponse,
+  type OrderDetailView,
+} from '@shopnetic/contracts';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { CurrentActor } from '../auth/current-actor.decorator.js';
+import { ok } from '../common/envelope.js';
+import { RateLimit } from '../common/rate-limit.decorator.js';
+import { RateLimitGuard } from '../common/rate-limit.guard.js';
+import { AppError } from '../common/app-error.js';
+import { CheckoutService } from './checkout.service.js';
+
+@Controller('checkout/v1/sessions')
+@UseGuards(AuthGuard)
+export class CheckoutController {
+  constructor(private readonly checkoutService: CheckoutService) {}
+
+  @Post()
+  async createSession(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+  ): Promise<{ data: CheckoutSessionView; meta: { requestId: string } }> {
+    const data = await this.checkoutService.createSession(actor.accountId);
+    return ok(req, data);
+  }
+
+  @Get(':id')
+  async getSession(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ data: CheckoutSessionView; meta: { requestId: string } }> {
+    const data = await this.checkoutService.getSession(actor.accountId, id);
+    return ok(req, data);
+  }
+
+  @Put(':id/address')
+  async setAddress(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ): Promise<{ data: CheckoutSessionView; meta: { requestId: string } }> {
+    const input = setSessionAddressSchema.parse(body);
+    const data = await this.checkoutService.setAddress(actor.accountId, id, input.addressId);
+    return ok(req, data);
+  }
+
+  @Post(':id/hold')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'checkout:hold', limit: 30, windowSeconds: 60 })
+  async holdStock(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ data: HoldResponse; meta: { requestId: string } }> {
+    const data = await this.checkoutService.holdStock(actor.accountId, id);
+    return ok(req, data);
+  }
+
+  @Post(':id/place')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'checkout:place', limit: 20, windowSeconds: 60 })
+  async placeOrder(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() body: unknown,
+  ): Promise<{ data: OrderDetailView; meta: { requestId: string } }> {
+    if (!idempotencyKey || idempotencyKey.trim().length === 0) {
+      throw new AppError('VALIDATION_ERROR', 400, {
+        detail: 'Idempotency-Key header is required to place an order',
+      });
+    }
+
+    const input = placeOrderSchema.parse(body);
+    const correlationId = req.headers['x-correlation-id'];
+    const meta = {
+      ...(req.ip ? { ip: req.ip } : {}),
+      ...(typeof correlationId === 'string' ? { correlationId } : {}),
+    };
+
+    const data = await this.checkoutService.placeOrder(
+      actor.accountId,
+      id,
+      idempotencyKey.trim(),
+      input,
+      meta,
+    );
+    return ok(req, data);
+  }
+
+  @Delete(':id')
+  @HttpCode(200)
+  async abandonSession(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ data: { success: true }; meta: { requestId: string } }> {
+    await this.checkoutService.abandonSession(actor.accountId, id);
+    return ok(req, { success: true });
+  }
+}

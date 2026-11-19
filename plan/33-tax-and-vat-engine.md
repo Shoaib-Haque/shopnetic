@@ -190,3 +190,10 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
    - *Current State*: Sales tax and VAT engine computes domestic and regional consumption taxes based on destination ZIP/country and tax categories.
    - *Specification*: Cross-border landed cost calculation computing international freight, customs tariffs via 6-to-10 digit HS codes, import VAT/GST, and clearance brokerage fees upfront. Includes optional "Customs Clearance Guarantee" policy where the platform absorbs duty revisions or clearance demurrage variances.
 
+---
+
+## Changelog
+
+- 2026-11-19 — Phase 14a: Implemented `TaxService` with swappable `TAX_PROVIDER` (fake default in dev/test, configurable `TAX_FAKE_RATE_BPS=825` for 8.25% half-up tax calculation on items and shipping; Stripe Tax deferred to Phase 14d). Tax is quoted per sub-order and stored as an explicit line item.
+
+

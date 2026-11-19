@@ -13,6 +13,11 @@ import { InventoryModule } from './inventory/inventory.module.js';
 import { CartModule } from './cart/cart.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { SearchModule } from './search/search.module.js';
+import { ShippingModule } from './shipping/shipping.module.js';
+import { TaxModule } from './tax/tax.module.js';
+import { PaymentModule } from './payment/payment.module.js';
+import { CheckoutModule } from './checkout/checkout.module.js';
+import { OrdersModule } from './orders/orders.module.js';
 import { HealthController } from './health/health.controller.js';
 import { CorrelationMiddleware } from './common/correlation.middleware.js';
 
@@ -37,6 +42,11 @@ import { CorrelationMiddleware } from './common/correlation.middleware.js';
     CartModule,
     StorageModule,
     SearchModule,
+    ShippingModule,
+    TaxModule,
+    PaymentModule,
+    CheckoutModule,
+    OrdersModule,
   ],
   controllers: [HealthController],
 })

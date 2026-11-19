@@ -14,13 +14,21 @@ import { TotpService } from './totp.service.js';
 import { StaffAuthService } from './staff-auth.service.js';
 import { StaffInviteService } from './staff-invite.service.js';
 import { StaffAccountsService } from './staff-accounts.service.js';
+import { AddressService } from './address.service.js';
+import { AddressController } from './address.controller.js';
 
 /**
  * Identity & Access context (plan/03). Depends on the global Prisma, Redis,
  * Config, Crypto, Auth and Audit modules.
  */
 @Module({
-  controllers: [IdentityController, MeController, AuditController, StaffController],
+  controllers: [
+    IdentityController,
+    MeController,
+    AuditController,
+    StaffController,
+    AddressController,
+  ],
   providers: [
     IdentityService,
     PasswordService,
@@ -33,7 +41,8 @@ import { StaffAccountsService } from './staff-accounts.service.js';
     StaffAuthService,
     StaffInviteService,
     StaffAccountsService,
+    AddressService,
   ],
-  exports: [IdentityService],
+  exports: [IdentityService, AddressService],
 })
 export class IdentityModule {}

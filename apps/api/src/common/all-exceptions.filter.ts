@@ -54,6 +54,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         correlationId,
         ...(mapped.detail ? { detail: mapped.detail } : {}),
         ...(mapped.fields ? { errors: mapped.fields } : {}),
+        ...(mapped.extra ? mapped.extra : {}),
       },
     };
 
@@ -67,6 +68,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     detail?: string;
     fields?: ApiError['error']['errors'];
     headers?: Record<string, string>;
+    extra?: Record<string, unknown>;
   } {
     if (exception instanceof AppError) {
       return {
@@ -76,6 +78,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ...(exception.detail !== undefined ? { detail: exception.detail } : {}),
         ...(exception.fields !== undefined ? { fields: exception.fields } : {}),
         ...(exception.headers !== undefined ? { headers: exception.headers } : {}),
+        ...(exception.extra !== undefined ? { extra: exception.extra } : {}),
       };
     }
 

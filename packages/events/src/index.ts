@@ -91,7 +91,13 @@ export const QueueName = {
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
-export type OutboxSourceSchema = 'catalog' | 'inventory' | 'seller' | 'identity' | 'cart';
+export type OutboxSourceSchema =
+  | 'catalog'
+  | 'inventory'
+  | 'seller'
+  | 'identity'
+  | 'cart'
+  | 'orders';
 
 export interface DomainEventJob<TPayload = Record<string, unknown>> {
   id: string;

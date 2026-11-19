@@ -4,6 +4,7 @@ import { createLogger } from '@shopnetic/observability';
 import {
   QueueName,
   type DomainEventJob,
+  type MailSendJob,
   type SearchIndexJob,
   type VideoModerationJob,
   type VideoTranscodeJob,
@@ -39,6 +40,11 @@ import {
   CART_PURGE_SCHEDULER_ID,
   sweepAbandonedGuestCarts,
 } from './cart/cart-purge-sweeper.js';
+import {
+  CHECKOUT_HOLD_QUEUE_NAME,
+  CHECKOUT_HOLD_SCHEDULER_ID,
+  sweepCheckoutHolds,
+} from './checkout/checkout-hold-sweeper.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -179,9 +185,11 @@ function main(): void {
     connection,
   });
 
+  const mailQueue = new Queue<MailSendJob>(QueueName.MAIL, { connection });
+
   const domainEventWorker = new Worker(
     QueueName.DOMAIN_EVENTS,
-    processDomainEventJob(prisma, log),
+    processDomainEventJob(prisma, log, mailQueue),
     {
       connection,
       concurrency: 5,
@@ -285,6 +293,37 @@ function main(): void {
     },
   );
 
+  const checkoutHoldSweepQueue = new Queue(CHECKOUT_HOLD_QUEUE_NAME, { connection });
+  const checkoutHoldSweepWorker = new Worker(
+    CHECKOUT_HOLD_QUEUE_NAME,
+    async () => {
+      await sweepCheckoutHolds({
+        prisma,
+        logger: log,
+      });
+    },
+    {
+      connection,
+      concurrency: 1,
+    },
+  );
+  checkoutHoldSweepWorker.on('completed', () => log.info('checkout hold sweeper worker completed'));
+  checkoutHoldSweepWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'checkout hold sweeper worker failed'),
+  );
+
+  void checkoutHoldSweepQueue.upsertJobScheduler(
+    CHECKOUT_HOLD_SCHEDULER_ID,
+    { every: 60_000 },
+    {
+      name: 'sweep',
+      opts: {
+        removeOnComplete: { count: 50 },
+        removeOnFail: { count: 200 },
+      },
+    },
+  );
+
   const shutdown = async () => {
     log.info('shutting down workers process...');
     await outboxRelay.stop();
@@ -299,12 +338,15 @@ function main(): void {
       bulkImportWorker.close(),
       saleWindowSweepWorker.close(),
       cartPurgeWorker.close(),
+      checkoutHoldSweepWorker.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),
       searchIndexQueue.close(),
       saleWindowSweepQueue.close(),
       cartPurgeQueue.close(),
+      checkoutHoldSweepQueue.close(),
+      mailQueue.close(),
     ]);
     await connection.quit();
     process.exit(0);

@@ -1,0 +1,89 @@
+import { z } from 'zod';
+import { addressViewSchema } from './address.js';
+
+export const checkoutSessionStatusSchema = z.enum(['open', 'placed', 'abandoned', 'expired']);
+export type CheckoutSessionStatus = z.infer<typeof checkoutSessionStatusSchema>;
+
+export const checkoutLineViewSchema = z.object({
+  id: z.string().uuid(),
+  cartItemId: z.string().uuid(),
+  offerId: z.string().uuid(),
+  sellerId: z.string().uuid(),
+  variantId: z.string().uuid(),
+  productId: z.string().uuid(),
+  qty: z.number().int().min(1),
+  unitPriceMinor: z.number().int().min(0),
+  lineTotalMinor: z.number().int().min(0),
+  title: z.string(),
+  mediaKey: z.string().nullable(),
+  sellerName: z.string(),
+});
+export type CheckoutLineView = z.infer<typeof checkoutLineViewSchema>;
+
+export const sellerCheckoutGroupSchema = z.object({
+  sellerId: z.string().uuid(),
+  sellerName: z.string(),
+  itemsSubtotalMinor: z.number().int().min(0),
+  shippingMinor: z.number().int().min(0),
+  taxMinor: z.number().int().min(0),
+  totalMinor: z.number().int().min(0),
+  handlingDays: z.number().int().min(1),
+  lines: z.array(checkoutLineViewSchema),
+});
+export type SellerCheckoutGroup = z.infer<typeof sellerCheckoutGroupSchema>;
+
+export const checkoutSessionViewSchema = z.object({
+  id: z.string().uuid(),
+  status: checkoutSessionStatusSchema,
+  currency: z.literal('USD'),
+  addressId: z.string().uuid().nullable(),
+  address: addressViewSchema.nullable(),
+  itemsSubtotalMinor: z.number().int().min(0),
+  shippingTotalMinor: z.number().int().min(0),
+  taxTotalMinor: z.number().int().min(0),
+  grandTotalMinor: z.number().int().min(0),
+  holdExpiresAt: z.string().datetime().nullable(),
+  expiresAt: z.string().datetime(),
+  orderId: z.string().uuid().nullable(),
+  groups: z.array(sellerCheckoutGroupSchema),
+  lines: z.array(checkoutLineViewSchema),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type CheckoutSessionView = z.infer<typeof checkoutSessionViewSchema>;
+
+export const setSessionAddressSchema = z.object({
+  addressId: z.string().uuid(),
+});
+export type SetSessionAddressInput = z.infer<typeof setSessionAddressSchema>;
+
+export const holdResponseSchema = z.object({
+  holdExpiresAt: z.string().datetime(),
+});
+export type HoldResponse = z.infer<typeof holdResponseSchema>;
+
+export const placeOrderSchema = z.object({
+  paymentMethodRef: z.string().trim().min(1),
+  expectedGrandTotalMinor: z.number().int().min(0),
+});
+export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
+
+export const stockUnavailableLineSchema = z.object({
+  offerId: z.string().uuid(),
+  available: z.number().int().min(0),
+});
+
+export const stockUnavailableResponseSchema = z.object({
+  lines: z.array(stockUnavailableLineSchema),
+});
+export type StockUnavailableResponse = z.infer<typeof stockUnavailableResponseSchema>;
+
+export const cartBlockedResponseSchema = z.object({
+  lineIds: z.array(z.string().uuid()),
+});
+export type CartBlockedResponse = z.infer<typeof cartBlockedResponseSchema>;
+
+export const paymentDeclinedResponseSchema = z.object({
+  declineCode: z.string(),
+});
+export type PaymentDeclinedResponse = z.infer<typeof paymentDeclinedResponseSchema>;

@@ -189,3 +189,10 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
    - *Current State*: Payouts are restricted to third-party merchant seller accounts.
    - *Specification*: Micro-payout ledger for neighborhood Community Pickup Point Managers accruing basis-point commissions per parcel received, staged, and scanned out via buyer QR verification pass.
 
+---
+
+## Changelog
+
+- 2026-11-19 — Phase 14a: Implemented swappable `PaymentProvider` DI interface and `FakePaymentProvider` (refuses boot in production; simulates `pm_card_visa`, `pm_card_chargeDeclined`, `pm_card_insufficientFunds`, and synchronous `void()` on place-order failure rollback). Payment authorizations persisted to `payment.authorization` table. Stripe adapter deferred to Phase 14d.
+
+

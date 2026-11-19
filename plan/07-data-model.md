@@ -329,4 +329,5 @@ Price resolution for (seller, variant):
 
 ## Changelog
 
+- 2026-11-19 — Phase 14a: Added `identity.address` (USPS state CHECK, E.164 phone, default address partial unique index, account limit <= 20), `seller.shipping_policy` (flat rate + free over threshold), `inventory.stock_reservation` (CAS stock hold), `orders` schema (`checkout_session`, `checkout_line`, `order`, `sub_order`, `order_line`, `order_event`, `outbox`), and `payment` schema (`authorization`).
 - _(date)_ — Initial draft.

@@ -13,6 +13,7 @@ export interface AppErrorOptions {
   fields?: AppErrorFieldIssue[];
   /** e.g. `Retry-After` seconds for a 429. */
   headers?: Record<string, string>;
+  extra?: Record<string, unknown>;
   cause?: unknown;
 }
 
@@ -27,6 +28,7 @@ export class AppError extends Error {
   readonly detail?: string;
   readonly fields?: AppErrorFieldIssue[];
   readonly headers?: Record<string, string>;
+  readonly extra?: Record<string, unknown>;
 
   constructor(code: ErrorCode, status: number, opts: AppErrorOptions = {}) {
     super(opts.detail ?? code, opts.cause === undefined ? undefined : { cause: opts.cause });
@@ -36,6 +38,7 @@ export class AppError extends Error {
     if (opts.detail !== undefined) this.detail = opts.detail;
     if (opts.fields !== undefined) this.fields = opts.fields;
     if (opts.headers !== undefined) this.headers = opts.headers;
+    if (opts.extra !== undefined) this.extra = opts.extra;
   }
 
   static unauthenticated(code: ErrorCode = 'UNAUTHENTICATED', detail?: string): AppError {

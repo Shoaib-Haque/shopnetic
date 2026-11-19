@@ -184,6 +184,7 @@ Group 4: Resiliency & Edge Cases
 
 ## Changelog
 
+- 2026-11-19 — Phase 14a: Implemented `seller.shipping_policy` table (`flat_rate_minor`, `free_over_minor`, `currency`), `ShippingPolicyService` per-seller flat rate calculation, and fallback to `SHIPPING_DEFAULT_FLAT_MINOR` ($5.99). Seeded Shopnetic Retail at $4.99 / free over $35.00, and other sellers at $5.99 / none. Full multi-zone rate tables remain scheduled for MVP.
 - 2026-11-13 — Initial draft. Filled a gap identified during a real-world marketplace feature sweep:
   `plan/12` and `plan/00` both assumed a working shipping-rate engine existed, but no doc specced it —
   everything written here was previously undocumented. Explicitly scoped apart from `38`'s DDP/customs
