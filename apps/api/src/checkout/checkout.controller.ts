@@ -10,9 +10,10 @@ import {
   Post,
   Put,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import {
   placeOrderSchema,
@@ -82,6 +83,7 @@ export class CheckoutController {
   @RateLimit({ name: 'checkout:place', limit: 20, windowSeconds: 60 })
   async placeOrder(
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
     @CurrentActor() actor: Actor,
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
@@ -100,14 +102,15 @@ export class CheckoutController {
       ...(typeof correlationId === 'string' ? { correlationId } : {}),
     };
 
-    const data = await this.checkoutService.placeOrder(
+    const result = await this.checkoutService.placeOrder(
       actor.accountId,
       id,
       idempotencyKey.trim(),
       input,
       meta,
     );
-    return ok(req, data);
+    res.status(result.isReplay ? 200 : 201);
+    return ok(req, result.order);
   }
 
   @Delete(':id')

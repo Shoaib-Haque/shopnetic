@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import type { Prisma } from '@shopnetic/db';
 import {
   cartItemSnapshotSchema,
+  effectivePriceMinor,
   PLATFORM_LINE_QTY_CAP,
   MAX_CART_LINES,
   MAX_SAVED_ITEMS,
@@ -188,7 +189,12 @@ export class CartService {
       condition: offer.condition,
     };
 
-    const effectivePrice = BigInt(offer.salePriceMinor ?? offer.priceMinor);
+    const effectivePrice = effectivePriceMinor({
+      priceMinor: BigInt(offer.priceMinor),
+      salePriceMinor: offer.salePriceMinor != null ? BigInt(offer.salePriceMinor) : null,
+      saleStartsAt: offer.saleStartsAt,
+      saleEndsAt: offer.saleEndsAt,
+    });
 
     await this.prisma.$transaction(async (tx) => {
       let cart = await tx.cart.findFirst({

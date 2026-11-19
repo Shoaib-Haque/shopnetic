@@ -55,6 +55,11 @@ const testEnv: ApiEnv = {
   MEILISEARCH_API_KEY: 'shopnetic_master_key_dev',
   MEILISEARCH_INDEX_PRODUCTS: 'products',
   CART_LINE_QTY_CAP: 10,
+  PAYMENT_PROVIDER: 'fake',
+  TAX_PROVIDER: 'fake',
+  TAX_FAKE_RATE_BPS: 825,
+  SHIPPING_DEFAULT_FLAT_MINOR: 500,
+  CHECKOUT_HOLD_TTL_MINUTES: 15,
 };
 
 describe.skipIf(!hasDb)('BulkOfferService (integration)', () => {

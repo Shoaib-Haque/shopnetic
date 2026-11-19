@@ -10,8 +10,9 @@ export interface CheckoutHoldLogger {
 }
 
 export interface CheckoutHoldPrismaClient {
-  stockReservation: Pick<Prisma.StockReservationDelegate, 'findMany' | 'update'>;
+  stockReservation: Pick<Prisma.StockReservationDelegate, 'findMany'>;
   checkoutSession: Pick<Prisma.CheckoutSessionDelegate, 'updateMany'>;
+  $queryRaw<T = unknown>(query: TemplateStringsArray, ...values: unknown[]): Promise<T>;
   $executeRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<number>;
 }
 
@@ -45,17 +46,25 @@ export async function sweepCheckoutHolds({
 
   let releasedCount = 0;
   for (const r of expiredReservations) {
-    await prisma.$executeRaw`
-      UPDATE "inventory"."stock"
-      SET "reserved" = GREATEST(0, "reserved" - ${r.qty})
-      WHERE "id" = ${r.stockId}::uuid
+    // Atomically update only if status is still 'held', returning the affected row
+    const flippedRows = await prisma.$queryRaw<{ id: string; stock_id: string; qty: number }[]>`
+      UPDATE "inventory"."stock_reservation"
+      SET "status" = 'released', "updated_at" = ${now}
+      WHERE "id" = ${r.id}::uuid
+        AND "status" = 'held'
+      RETURNING "id", "stock_id", "qty";
     `;
 
-    await prisma.stockReservation.update({
-      where: { id: r.id },
-      data: { status: 'released' },
-    });
-    releasedCount++;
+    if (flippedRows.length > 0 && flippedRows[0]) {
+      const row = flippedRows[0];
+      await prisma.$executeRaw`
+        UPDATE "inventory"."stock"
+        SET "reserved" = GREATEST(0, "reserved" - ${row.qty}),
+            "updated_at" = ${now}
+        WHERE "id" = ${row.stock_id}::uuid;
+      `;
+      releasedCount++;
+    }
   }
 
   // 2) Find and expire open sessions past expiresAt

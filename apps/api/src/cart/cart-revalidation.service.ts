@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import type { Cart, CartItem, CartItemAlert, CartItemAlertChangeType, Prisma } from '@shopnetic/db';
 import {
   cartItemSnapshotSchema,
+  effectivePriceMinor,
   PLATFORM_LINE_QTY_CAP,
   type CartLineItem,
   type CartResponse,
@@ -119,7 +120,12 @@ export class CartRevalidationService {
           }
 
           // Check price drift
-          livePriceMinor = BigInt(offer.salePriceMinor ?? offer.priceMinor);
+          livePriceMinor = effectivePriceMinor({
+            priceMinor: BigInt(offer.priceMinor),
+            salePriceMinor: offer.salePriceMinor != null ? BigInt(offer.salePriceMinor) : null,
+            saleStartsAt: offer.saleStartsAt,
+            saleEndsAt: offer.saleEndsAt,
+          });
           if (livePriceMinor < item.addedPriceMinor) {
             // Price drop -> update baseline automatically + info alert
             await this.resolveAlerts(item.id, ['price_increased']);

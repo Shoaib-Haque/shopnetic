@@ -8,6 +8,7 @@ import type {
 
 @Injectable()
 export class FakePaymentProvider implements PaymentProvider, OnModuleInit {
+  readonly name = 'fake' as const;
   private readonly logger = new Logger(FakePaymentProvider.name);
   readonly voidedRefs = new Set<string>();
 

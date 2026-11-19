@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeSalePriceMinor } from './pricing.js';
+import { activeSalePriceMinor, effectivePriceMinor } from './pricing.js';
 
 describe('activeSalePriceMinor', () => {
   const baseNow = new Date('2026-11-18T10:00:00.000Z');
@@ -103,5 +103,25 @@ describe('activeSalePriceMinor', () => {
         baseNow,
       ),
     ).toBe(888);
+  });
+
+  describe('effectivePriceMinor', () => {
+    it('returns salePriceMinor when active, otherwise priceMinor', () => {
+      const offer = {
+        priceMinor: 79999n,
+        salePriceMinor: 74999n,
+        saleStartsAt: null,
+        saleEndsAt: null,
+      };
+      expect(effectivePriceMinor(offer, baseNow)).toBe(74999n);
+
+      const expiredOffer = {
+        priceMinor: 79999n,
+        salePriceMinor: 74999n,
+        saleStartsAt: null,
+        saleEndsAt: new Date('2026-11-18T09:00:00.000Z'),
+      };
+      expect(effectivePriceMinor(expiredOffer, baseNow)).toBe(79999n);
+    });
   });
 });

@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { AddressView } from '@shopnetic/contracts';
+import { API_ENV, type ApiEnv } from '../config/env.js';
 
 export interface TaxQuoteSubOrder {
   itemsMinor: bigint;
@@ -15,8 +16,10 @@ export interface TaxQuoteParams {
 export class TaxService {
   private readonly logger = new Logger(TaxService.name);
 
+  constructor(@Optional() @Inject(API_ENV) private readonly env?: ApiEnv) {}
+
   quote(params: TaxQuoteParams): bigint[] {
-    const rateBps = Number(process.env.TAX_FAKE_RATE_BPS ?? '825');
+    const rateBps = this.env?.TAX_FAKE_RATE_BPS ?? 825;
 
     return params.subOrders.map((subOrder) => {
       const taxableMinor = subOrder.itemsMinor + subOrder.shippingMinor;

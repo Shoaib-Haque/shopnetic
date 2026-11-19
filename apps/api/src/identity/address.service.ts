@@ -9,7 +9,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
-import type { Address } from '@shopnetic/db';
+import { Prisma, type Address } from '@shopnetic/db';
 
 export function toAddressView(addr: Address): AddressView {
   return {
@@ -56,51 +56,61 @@ export class AddressService {
     input: CreateAddressInput,
     meta?: { ip?: string; correlationId?: string },
   ): Promise<AddressView> {
-    const count = await this.prisma.address.count({
-      where: { accountId, deletedAt: null },
-    });
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        // Serialize mutations per account to avoid race on 20-limit and isDefault unique index
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('address_account_' || ${accountId}))`;
 
-    if (count >= ADDRESS_MAX_PER_ACCOUNT) {
-      throw new AppError('ADDRESS_LIMIT', 422, {
-        detail: `Max live addresses limit (${ADDRESS_MAX_PER_ACCOUNT}) reached`,
-      });
-    }
-
-    const created = await this.prisma.$transaction(async (tx) => {
-      if (input.isDefault) {
-        await tx.address.updateMany({
-          where: { accountId, deletedAt: null, isDefault: true },
-          data: { isDefault: false },
+        const count = await tx.address.count({
+          where: { accountId, deletedAt: null },
         });
-      }
 
-      return tx.address.create({
-        data: {
-          accountId,
-          fullName: input.fullName,
-          line1: input.line1,
-          line2: input.line2 ?? null,
-          city: input.city,
-          state: input.state,
-          postalCode: input.postalCode,
-          phone: input.phone ?? null,
-          country: 'US',
-          isDefault: input.isDefault ?? false,
-        },
+        if (count >= ADDRESS_MAX_PER_ACCOUNT) {
+          throw new AppError('ADDRESS_LIMIT', 422, {
+            detail: `Max live addresses limit (${ADDRESS_MAX_PER_ACCOUNT}) reached`,
+          });
+        }
+
+        if (input.isDefault) {
+          await tx.address.updateMany({
+            where: { accountId, deletedAt: null, isDefault: true },
+            data: { isDefault: false },
+          });
+        }
+
+        return tx.address.create({
+          data: {
+            accountId,
+            fullName: input.fullName,
+            line1: input.line1,
+            line2: input.line2 ?? null,
+            city: input.city,
+            state: input.state,
+            postalCode: input.postalCode,
+            phone: input.phone ?? null,
+            country: 'US',
+            isDefault: input.isDefault ?? false,
+          },
+        });
       });
-    });
 
-    await this.audit.record({
-      actorAccountId: accountId,
-      action: 'identity.address_created',
-      targetType: 'address',
-      targetId: created.id,
-      after: toAddressView(created),
-      ...(meta?.ip ? { ip: meta.ip } : {}),
-      ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
+      await this.audit.record({
+        actorAccountId: accountId,
+        action: 'identity.address_created',
+        targetType: 'address',
+        targetId: created.id,
+        after: toAddressView(created),
+        ...(meta?.ip ? { ip: meta.ip } : {}),
+        ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
+      });
 
-    return toAddressView(created);
+      return toAddressView(created);
+    } catch (err: unknown) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw AppError.conflict('CONFLICT', 'Default address update conflict. Please retry.');
+      }
+      throw err;
+    }
   }
 
   async update(
@@ -109,54 +119,65 @@ export class AddressService {
     input: UpdateAddressInput,
     meta?: { ip?: string; correlationId?: string },
   ): Promise<AddressView> {
-    const existing = await this.prisma.address.findFirst({
-      where: { id, accountId, deletedAt: null },
-    });
+    try {
+      const { updated, existing } = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('address_account_' || ${accountId}))`;
 
-    if (!existing) {
-      throw new AppError('ADDRESS_NOT_FOUND', 404, { detail: 'Address not found' });
-    }
-
-    if (existing.updatedAt.toISOString() !== input.expectedUpdatedAt) {
-      throw AppError.conflict('CONFLICT', 'Address has been modified since it was loaded');
-    }
-
-    const updated = await this.prisma.$transaction(async (tx) => {
-      if (input.isDefault === true) {
-        await tx.address.updateMany({
-          where: { accountId, deletedAt: null, isDefault: true, id: { not: id } },
-          data: { isDefault: false },
+        const existingRecord = await tx.address.findFirst({
+          where: { id, accountId, deletedAt: null },
         });
-      }
 
-      const { expectedUpdatedAt: _expectedUpdatedAt, ...data } = input;
-      return tx.address.update({
-        where: { id },
-        data: {
-          ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
-          ...(data.line1 !== undefined ? { line1: data.line1 } : {}),
-          ...(data.line2 !== undefined ? { line2: data.line2 } : {}),
-          ...(data.city !== undefined ? { city: data.city } : {}),
-          ...(data.state !== undefined ? { state: data.state } : {}),
-          ...(data.postalCode !== undefined ? { postalCode: data.postalCode } : {}),
-          ...(data.phone !== undefined ? { phone: data.phone } : {}),
-          ...(data.isDefault !== undefined ? { isDefault: data.isDefault } : {}),
-        },
+        if (!existingRecord) {
+          throw new AppError('ADDRESS_NOT_FOUND', 404, { detail: 'Address not found' });
+        }
+
+        if (existingRecord.updatedAt.toISOString() !== input.expectedUpdatedAt) {
+          throw AppError.conflict('CONFLICT', 'Address has been modified since it was loaded');
+        }
+
+        if (input.isDefault === true) {
+          await tx.address.updateMany({
+            where: { accountId, deletedAt: null, isDefault: true, id: { not: id } },
+            data: { isDefault: false },
+          });
+        }
+
+        const { expectedUpdatedAt: _expectedUpdatedAt, ...data } = input;
+        const updatedRecord = await tx.address.update({
+          where: { id },
+          data: {
+            ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
+            ...(data.line1 !== undefined ? { line1: data.line1 } : {}),
+            ...(data.line2 !== undefined ? { line2: data.line2 } : {}),
+            ...(data.city !== undefined ? { city: data.city } : {}),
+            ...(data.state !== undefined ? { state: data.state } : {}),
+            ...(data.postalCode !== undefined ? { postalCode: data.postalCode } : {}),
+            ...(data.phone !== undefined ? { phone: data.phone } : {}),
+            ...(data.isDefault !== undefined ? { isDefault: data.isDefault } : {}),
+          },
+        });
+
+        return { updated: updatedRecord, existing: existingRecord };
       });
-    });
 
-    await this.audit.record({
-      actorAccountId: accountId,
-      action: 'identity.address_updated',
-      targetType: 'address',
-      targetId: updated.id,
-      before: toAddressView(existing),
-      after: toAddressView(updated),
-      ...(meta?.ip ? { ip: meta.ip } : {}),
-      ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
+      await this.audit.record({
+        actorAccountId: accountId,
+        action: 'identity.address_updated',
+        targetType: 'address',
+        targetId: updated.id,
+        before: toAddressView(existing),
+        after: toAddressView(updated),
+        ...(meta?.ip ? { ip: meta.ip } : {}),
+        ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
+      });
 
-    return toAddressView(updated);
+      return toAddressView(updated);
+    } catch (err: unknown) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw AppError.conflict('CONFLICT', 'Default address update conflict. Please retry.');
+      }
+      throw err;
+    }
   }
 
   async delete(
@@ -165,24 +186,30 @@ export class AddressService {
     input: DeleteAddressInput,
     meta?: { ip?: string; correlationId?: string },
   ): Promise<void> {
-    const existing = await this.prisma.address.findFirst({
-      where: { id, accountId, deletedAt: null },
-    });
+    const { deleted, existing } = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('address_account_' || ${accountId}))`;
 
-    if (!existing) {
-      throw new AppError('ADDRESS_NOT_FOUND', 404, { detail: 'Address not found' });
-    }
+      const existingRecord = await tx.address.findFirst({
+        where: { id, accountId, deletedAt: null },
+      });
 
-    if (existing.updatedAt.toISOString() !== input.expectedUpdatedAt) {
-      throw AppError.conflict('CONFLICT', 'Address has been modified since it was loaded');
-    }
+      if (!existingRecord) {
+        throw new AppError('ADDRESS_NOT_FOUND', 404, { detail: 'Address not found' });
+      }
 
-    const deleted = await this.prisma.address.update({
-      where: { id },
-      data: {
-        deletedAt: new Date(),
-        isDefault: false,
-      },
+      if (existingRecord.updatedAt.toISOString() !== input.expectedUpdatedAt) {
+        throw AppError.conflict('CONFLICT', 'Address has been modified since it was loaded');
+      }
+
+      const deletedRecord = await tx.address.update({
+        where: { id },
+        data: {
+          deletedAt: new Date(),
+          isDefault: false,
+        },
+      });
+
+      return { deleted: deletedRecord, existing: existingRecord };
     });
 
     await this.audit.record({

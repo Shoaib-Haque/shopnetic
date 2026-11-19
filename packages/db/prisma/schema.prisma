@@ -1234,7 +1234,7 @@ model StockReservation {
   createdAt DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  stock Stock @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  stock Stock @relation(fields: [stockId], references: [id], onDelete: Restrict)
 
   @@index([status, expiresAt], map: "stock_res_status_expires_idx")
   @@index([sessionId], map: "stock_res_session_idx")

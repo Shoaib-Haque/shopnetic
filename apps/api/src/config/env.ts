@@ -133,6 +133,13 @@ const envSchema = z.object({
     .min(1)
     .max(PLATFORM_LINE_QTY_CAP)
     .default(PLATFORM_LINE_QTY_CAP),
+
+  // Checkout, Payments & Tax Engine (Phase 14)
+  PAYMENT_PROVIDER: z.enum(['fake', 'stripe']).default('fake'),
+  TAX_PROVIDER: z.enum(['fake', 'stripe_tax']).default('fake'),
+  TAX_FAKE_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(825),
+  SHIPPING_DEFAULT_FLAT_MINOR: z.coerce.number().int().min(0).default(599),
+  CHECKOUT_HOLD_TTL_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
 });
 
 export type ApiEnv = z.infer<typeof envSchema>;
@@ -168,6 +175,9 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
     !parsed.data.STORAGE_HMAC_SECRET
   ) {
     throw new Error('STORAGE_HMAC_SECRET must be configured in production for local storage');
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.PAYMENT_PROVIDER === 'fake') {
+    throw new Error('PAYMENT_PROVIDER=fake must not be used in production');
   }
   return parsed.data;
 }

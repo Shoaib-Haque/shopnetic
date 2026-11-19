@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   addressViewSchema,
+  effectivePriceMinor,
   type AddressView,
   type CheckoutLineView,
   type CheckoutSessionView,
@@ -17,11 +18,14 @@ import { TaxService } from '../tax/tax.service.js';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../payment/payment-provider.interface.js';
 import { generateOrderNumber } from '../orders/order-number.js';
 import { toAddressView } from '../identity/address.service.js';
-import type { CheckoutLine, CheckoutSession, Prisma } from '@shopnetic/db';
+import { API_ENV, type ApiEnv } from '../config/env.js';
+import { RedisService } from '../redis/redis.service.js';
+import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
 
 export function toCheckoutSessionView(
   session: CheckoutSession & { lines: CheckoutLine[] },
   address: AddressView | null = null,
+  groupMeta?: Map<string, { shippingMinor: number; taxMinor: number; handlingDays: number }>,
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -62,15 +66,20 @@ export function toCheckoutSessionView(
 
   const groups: SellerCheckoutGroup[] = Array.from(sellerMap.entries()).map(([sellerId, group]) => {
     const itemsSubtotalMinor = group.lines.reduce((acc, l) => acc + l.lineTotalMinor, 0);
-    // Rough allocation or proportional if session totals are distributed
+    const meta = groupMeta?.get(sellerId);
+    const shippingMinor = meta ? meta.shippingMinor : 0;
+    const taxMinor = meta ? meta.taxMinor : 0;
+    const handlingDays = meta ? meta.handlingDays : 1;
+    const totalMinor = itemsSubtotalMinor + shippingMinor + taxMinor;
+
     return {
       sellerId,
       sellerName: group.sellerName,
       itemsSubtotalMinor,
-      shippingMinor: 0, // Computed in detail when address is set
-      taxMinor: 0,
-      totalMinor: itemsSubtotalMinor,
-      handlingDays: 1,
+      shippingMinor,
+      taxMinor,
+      totalMinor,
+      handlingDays,
       lines: group.lines,
     };
   });
@@ -105,7 +114,90 @@ export class CheckoutService {
     private readonly taxService: TaxService,
     @Inject(PAYMENT_PROVIDER) private readonly paymentProvider: PaymentProvider,
     private readonly audit: AuditService,
+    @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly redis: RedisService,
   ) {}
+
+  private async enrichSessionView(
+    session: CheckoutSession & { lines: CheckoutLine[] },
+    address: AddressView | null = null,
+  ): Promise<CheckoutSessionView> {
+    const offerIds = session.lines.map((l) => l.offerId);
+    const offers = await this.prisma.offer.findMany({
+      where: { id: { in: offerIds } },
+      select: { id: true, handlingDays: true },
+    });
+    const offerMap = new Map(offers.map((o) => [o.id, o.handlingDays]));
+
+    // Group lines by seller
+    const sellerSubtotals = new Map<string, bigint>();
+    const sellerOfferIds = new Map<string, string[]>();
+
+    for (const line of session.lines) {
+      const cur = sellerSubtotals.get(line.sellerId) ?? 0n;
+      sellerSubtotals.set(line.sellerId, cur + line.unitPriceMinor * BigInt(line.qty));
+
+      let oList = sellerOfferIds.get(line.sellerId);
+      if (!oList) {
+        oList = [];
+        sellerOfferIds.set(line.sellerId, oList);
+      }
+      oList.push(line.offerId);
+    }
+
+    const groupMeta = new Map<
+      string,
+      { shippingMinor: number; taxMinor: number; handlingDays: number }
+    >();
+
+    if (address) {
+      const sellerList = Array.from(sellerSubtotals.keys());
+      const subOrderTaxInputs: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
+      const shippingBySeller = new Map<string, bigint>();
+
+      for (const sellerId of sellerList) {
+        const itemsMinor = sellerSubtotals.get(sellerId) ?? 0n;
+        const shipQuote = await this.shippingService.calculateShipping(sellerId, itemsMinor);
+        shippingBySeller.set(sellerId, shipQuote.shippingMinor);
+        subOrderTaxInputs.push({
+          itemsMinor,
+          shippingMinor: shipQuote.shippingMinor,
+        });
+      }
+
+      const taxQuotes = this.taxService.quote({
+        address,
+        subOrders: subOrderTaxInputs,
+      });
+
+      for (let i = 0; i < sellerList.length; i++) {
+        const sellerId = sellerList[i]!;
+        const shipMinor = shippingBySeller.get(sellerId) ?? 0n;
+        const taxMinor = taxQuotes[i] ?? 0n;
+        const lineOffers = sellerOfferIds.get(sellerId) ?? [];
+        const handlingDays = Math.max(...lineOffers.map((oid) => offerMap.get(oid) ?? 1), 1);
+
+        groupMeta.set(sellerId, {
+          shippingMinor: Number(shipMinor),
+          taxMinor: Number(taxMinor),
+          handlingDays,
+        });
+      }
+    } else {
+      for (const [sellerId] of sellerSubtotals.entries()) {
+        const lineOffers = sellerOfferIds.get(sellerId) ?? [];
+        const handlingDays = Math.max(...lineOffers.map((oid) => offerMap.get(oid) ?? 1), 1);
+
+        groupMeta.set(sellerId, {
+          shippingMinor: 0,
+          taxMinor: 0,
+          handlingDays,
+        });
+      }
+    }
+
+    return toCheckoutSessionView(session, address, groupMeta);
+  }
 
   async createSession(accountId: string): Promise<CheckoutSessionView> {
     const cart = await this.prisma.cart.findFirst({
@@ -113,7 +205,9 @@ export class CheckoutService {
       include: {
         items: {
           include: {
-            alerts: true,
+            alerts: {
+              where: { resolvedAt: null },
+            },
           },
         },
       },
@@ -155,45 +249,78 @@ export class CheckoutService {
     });
     const variantProductMap = new Map(variants.map((v) => [v.id, v.productId]));
 
-    // Check for an existing open, unexpired session for the account
-    const existingSession = await this.prisma.checkoutSession.findFirst({
-      where: {
-        accountId,
-        status: 'open',
-        expiresAt: { gt: new Date() },
-      },
-      include: { lines: true },
-    });
-
-    if (existingSession) {
-      // Compare lines and quantities
-      const existingKey = existingSession.lines
-        .map((l) => `${l.offerId}:${l.qty}:${l.unitPriceMinor}`)
-        .sort()
-        .join('|');
-      const currentKey = cart.items
-        .map((i) => `${i.offerId}:${i.qty}:${i.addedPriceMinor}`)
-        .sort()
-        .join('|');
-
-      if (existingKey === currentKey) {
-        // Reuse session
-        return toCheckoutSessionView(existingSession);
-      }
-
-      // Abandon old session and release any holds
-      await this.abandonSessionInternal(existingSession.id);
-    }
-
-    // Create a new session
-    const itemsSubtotalMinor = cart.items.reduce(
-      (acc, item) => acc + item.addedPriceMinor * BigInt(item.qty),
-      0n,
-    );
-
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 60 minutes
 
     const session = await this.prisma.$transaction(async (tx) => {
+      // Single open session invariant per account via advisory transaction lock
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('checkout_session_account_' || ${accountId}));`;
+
+      // Check for an existing open, unexpired session for the account
+      const existingSession = await tx.checkoutSession.findFirst({
+        where: {
+          accountId,
+          status: 'open',
+          expiresAt: { gt: new Date() },
+        },
+        include: { lines: true },
+      });
+
+      if (existingSession) {
+        // Compare lines and quantities
+        const existingKey = existingSession.lines
+          .map((l) => `${l.offerId}:${l.qty}:${l.unitPriceMinor}`)
+          .sort()
+          .join('|');
+        const currentKey = cart.items
+          .map((i) => `${i.offerId}:${i.qty}:${i.addedPriceMinor}`)
+          .sort()
+          .join('|');
+
+        if (existingKey === currentKey) {
+          // Reuse existing session
+          return existingSession;
+        }
+
+        // Abandon old session and release any holds
+        const held = await tx.stockReservation.findMany({
+          where: { sessionId: existingSession.id, status: 'held' },
+        });
+
+        for (const r of held) {
+          await tx.$executeRaw`
+            UPDATE "inventory"."stock"
+            SET "reserved" = GREATEST(0, "reserved" - ${r.qty})
+            WHERE "id" = ${r.stockId}::uuid
+          `;
+        }
+
+        if (held.length > 0) {
+          await tx.stockReservation.updateMany({
+            where: { sessionId: existingSession.id, status: 'held' },
+            data: { status: 'released' },
+          });
+        }
+
+        await tx.checkoutSession.update({
+          where: { id: existingSession.id },
+          data: { status: 'abandoned', holdExpiresAt: null },
+        });
+      }
+
+      const offerIds = cart.items.map((i) => i.offerId);
+      const liveOffers = await tx.offer.findMany({
+        where: { id: { in: offerIds } },
+      });
+      const offerMap = new Map(liveOffers.map((o) => [o.id, o]));
+      const now = new Date();
+
+      // Create a new session
+      const itemsSubtotalMinor = cart.items.reduce((acc, item) => {
+        const off = offerMap.get(item.offerId);
+        const price = off ? BigInt(effectivePriceMinor(off, now)) : item.addedPriceMinor;
+        return acc + price * BigInt(item.qty);
+      }, 0n);
+
       const created = await tx.checkoutSession.create({
         data: {
           accountId,
@@ -213,6 +340,8 @@ export class CheckoutService {
         const mediaKey = (snap.mediaStorageKey as string) ?? null;
         const sellerNameSnapshot = (snap.sellerName as string) ?? 'Seller';
         const productId = variantProductMap.get(item.variantId) ?? item.variantId;
+        const off = offerMap.get(item.offerId);
+        const unitPriceMinor = off ? BigInt(effectivePriceMinor(off, now)) : item.addedPriceMinor;
 
         await tx.checkoutLine.create({
           data: {
@@ -223,7 +352,7 @@ export class CheckoutService {
             variantId: item.variantId,
             productId,
             qty: item.qty,
-            unitPriceMinor: item.addedPriceMinor,
+            unitPriceMinor,
             titleSnapshot: titleSnapshot as object,
             mediaKey,
             sellerNameSnapshot,
@@ -237,7 +366,7 @@ export class CheckoutService {
       });
     });
 
-    return toCheckoutSessionView(session);
+    return this.enrichSessionView(session, null);
   }
 
   async getSession(accountId: string, sessionId: string): Promise<CheckoutSessionView> {
@@ -260,7 +389,7 @@ export class CheckoutService {
       if (addr) addressView = toAddressView(addr);
     }
 
-    return toCheckoutSessionView(session, addressView);
+    return this.enrichSessionView(session, addressView);
   }
 
   async setAddress(
@@ -330,7 +459,7 @@ export class CheckoutService {
       include: { lines: true },
     });
 
-    return toCheckoutSessionView(updated, addressView);
+    return this.enrichSessionView(updated, addressView);
   }
 
   async holdStock(accountId: string, sessionId: string): Promise<HoldResponse> {
@@ -350,75 +479,47 @@ export class CheckoutService {
       return { holdExpiresAt: session.holdExpiresAt.toISOString() };
     }
 
-    const holdTtlMinutes = Number(process.env.CHECKOUT_HOLD_TTL_MINUTES ?? '15');
+    // Recheck offer and seller status (C5)
+    const offerIds = session.lines.map((l) => l.offerId);
+    const liveOffers = await this.prisma.offer.findMany({
+      where: { id: { in: offerIds } },
+    });
+    const offerMap = new Map(liveOffers.map((o) => [o.id, o]));
+
+    const sellerIds = [...new Set(session.lines.map((l) => l.sellerId))];
+    const liveSellers = await this.prisma.seller.findMany({
+      where: { id: { in: sellerIds } },
+    });
+    const sellerMap = new Map(liveSellers.map((s) => [s.id, s]));
+
+    const invalidLineIds: string[] = [];
+    for (const line of session.lines) {
+      const offer = offerMap.get(line.offerId);
+      const seller = sellerMap.get(line.sellerId);
+      if (
+        !offer ||
+        offer.deletedAt !== null ||
+        offer.status !== 'active' ||
+        offer.currency !== 'USD' ||
+        !seller ||
+        seller.deletedAt !== null ||
+        seller.status !== 'approved'
+      ) {
+        invalidLineIds.push(line.id);
+      }
+    }
+
+    if (invalidLineIds.length > 0) {
+      throw new AppError('CART_BLOCKED', 409, {
+        detail: 'Some items in the cart are no longer available or the seller is not active',
+        extra: { lineIds: invalidLineIds },
+      });
+    }
+
+    const holdTtlMinutes = this.env.CHECKOUT_HOLD_TTL_MINUTES;
     const expiresAt = new Date(Date.now() + holdTtlMinutes * 60 * 1000);
 
-    const reservationsMade: { stockId: string; qty: number }[] = [];
-    const shortLines: { offerId: string; available: number }[] = [];
-
-    // Attempt atomic holds per line
-    for (const line of session.lines) {
-      const stocks = await this.prisma.stock.findMany({
-        where: { offerId: line.offerId },
-        include: { warehouse: true },
-      });
-
-      // Sort: default warehouse first, then by createdAt ASC
-      stocks.sort((a, b) => {
-        if (a.warehouse.isDefault && !b.warehouse.isDefault) return -1;
-        if (!a.warehouse.isDefault && b.warehouse.isDefault) return 1;
-        return a.createdAt.getTime() - b.createdAt.getTime();
-      });
-
-      let remaining = line.qty;
-      let availableTotal = 0;
-
-      for (const stock of stocks) {
-        const available = Math.max(0, stock.onHand - stock.reserved);
-        availableTotal += available;
-
-        if (remaining > 0 && available > 0) {
-          const allocate = Math.min(remaining, available);
-
-          // Atomic CAS update on stock
-          const count = await this.prisma.$executeRaw`
-            UPDATE "inventory"."stock"
-            SET "reserved" = "reserved" + ${allocate}
-            WHERE "id" = ${stock.id}::uuid AND ("on_hand" - "reserved") >= ${allocate}
-          `;
-
-          if (count === 1) {
-            remaining -= allocate;
-            reservationsMade.push({ stockId: stock.id, qty: allocate });
-          }
-        }
-      }
-
-      if (remaining > 0) {
-        shortLines.push({
-          offerId: line.offerId,
-          available: availableTotal,
-        });
-      }
-    }
-
-    if (shortLines.length > 0) {
-      // Rollback allocations taken during this attempt
-      for (const res of reservationsMade) {
-        await this.prisma.$executeRaw`
-          UPDATE "inventory"."stock"
-          SET "reserved" = GREATEST(0, "reserved" - ${res.qty})
-          WHERE "id" = ${res.stockId}::uuid
-        `;
-      }
-
-      throw new AppError('STOCK_UNAVAILABLE', 409, {
-        detail: 'Some items in the cart are no longer available in the requested quantity',
-        extra: { lines: shortLines },
-      });
-    }
-
-    // Persist reservations in inventory.stock_reservation
+    // Hold allocation CAS + stock_reservation insert in a single transaction (C8)
     await this.prisma.$transaction(async (tx) => {
       // First release any older held reservations for this session if any
       const oldHeld = await tx.stockReservation.findMany({
@@ -437,16 +538,67 @@ export class CheckoutService {
         });
       }
 
-      for (const res of reservationsMade) {
-        const stock = await tx.stock.findUniqueOrThrow({
-          where: { id: res.stockId },
+      const reservationsMade: { stockId: string; offerId: string; qty: number }[] = [];
+      const shortLines: { offerId: string; available: number }[] = [];
+
+      for (const line of session.lines) {
+        const stocks = await tx.stock.findMany({
+          where: { offerId: line.offerId },
+          include: { warehouse: true },
         });
 
+        // Sort: default warehouse first, then by createdAt ASC
+        stocks.sort((a, b) => {
+          if (a.warehouse.isDefault && !b.warehouse.isDefault) return -1;
+          if (!a.warehouse.isDefault && b.warehouse.isDefault) return 1;
+          return a.createdAt.getTime() - b.createdAt.getTime();
+        });
+
+        let remaining = line.qty;
+        let availableTotal = 0;
+
+        for (const stock of stocks) {
+          const available = Math.max(0, stock.onHand - stock.reserved);
+          availableTotal += available;
+
+          if (remaining > 0 && available > 0) {
+            const allocate = Math.min(remaining, available);
+
+            // Atomic CAS update on stock
+            const count = await tx.$executeRaw`
+              UPDATE "inventory"."stock"
+              SET "reserved" = "reserved" + ${allocate}
+              WHERE "id" = ${stock.id}::uuid AND ("on_hand" - "reserved") >= ${allocate}
+            `;
+
+            if (count === 1) {
+              remaining -= allocate;
+              reservationsMade.push({ stockId: stock.id, offerId: line.offerId, qty: allocate });
+            }
+          }
+        }
+
+        if (remaining > 0) {
+          shortLines.push({
+            offerId: line.offerId,
+            available: availableTotal,
+          });
+        }
+      }
+
+      if (shortLines.length > 0) {
+        throw new AppError('STOCK_UNAVAILABLE', 409, {
+          detail: 'Some items in the cart are no longer available in the requested quantity',
+          extra: { lines: shortLines },
+        });
+      }
+
+      for (const res of reservationsMade) {
         await tx.stockReservation.create({
           data: {
             sessionId,
             stockId: res.stockId,
-            offerId: stock.offerId,
+            offerId: res.offerId,
             qty: res.qty,
             status: 'held',
             expiresAt,
@@ -469,397 +621,544 @@ export class CheckoutService {
     idempotencyKey: string,
     input: PlaceOrderInput,
     meta?: { ip?: string; correlationId?: string },
-  ): Promise<OrderDetailView> {
-    // 1) Replay check: if order exists with this idempotency key
-    const existingOrder = await this.prisma.order.findUnique({
-      where: { idempotencyKey },
-      include: {
-        subOrders: {
-          include: { lines: true },
-        },
-        events: true,
-      },
-    });
+  ): Promise<{ order: OrderDetailView; isReplay: boolean }> {
+    // 1) Redis SET NX pending lock to serialize concurrent attempts (C3)
+    const lockKey = `checkout:place:${accountId}:${idempotencyKey}`;
+    const acquired = await this.redis.client.set(lockKey, 'pending', 'EX', 60, 'NX');
 
-    if (existingOrder) {
-      if (existingOrder.accountId !== accountId) {
-        throw new AppError('IDEMPOTENCY_CONFLICT', 409, {
-          detail: 'Idempotency key already used by another account',
-        });
-      }
-      return this.toOrderDetailView(existingOrder);
-    }
-
-    // Find session
-    const session = await this.prisma.checkoutSession.findFirst({
-      where: { id: sessionId, accountId, status: 'open' },
-      include: { lines: true },
-    });
-
-    if (!session) {
-      throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {
-        detail: 'Open checkout session not found',
-      });
-    }
-
-    if (!session.addressSnapshot || !session.addressId) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: 'Shipping address is required before placing order',
-      });
-    }
-
-    // 2) Hold check: missing or expired hold → 409 HOLD_EXPIRED
-    if (!session.holdExpiresAt || session.holdExpiresAt <= new Date()) {
-      throw new AppError('HOLD_EXPIRED', 409, {
-        detail: 'Stock hold has expired. Please hold again.',
-      });
-    }
-
-    // 3) Re-price the lines and recompute shipping/tax
-    const offerIds = session.lines.map((l) => l.offerId);
-    const liveOffers = await this.prisma.offer.findMany({
-      where: { id: { in: offerIds } },
-    });
-    const offerPriceMap = new Map(liveOffers.map((o) => [o.id, o.priceMinor]));
-
-    let freshItemsSubtotal = 0n;
-    const sellerSubtotals = new Map<string, bigint>();
-    const sellerLines = new Map<string, (typeof session.lines)[number][]>();
-
-    for (const line of session.lines) {
-      const livePrice = offerPriceMap.get(line.offerId) ?? line.unitPriceMinor;
-      const lineTotal = livePrice * BigInt(line.qty);
-      freshItemsSubtotal += lineTotal;
-
-      const currentSellerTotal = sellerSubtotals.get(line.sellerId) ?? 0n;
-      sellerSubtotals.set(line.sellerId, currentSellerTotal + lineTotal);
-
-      let groupLines = sellerLines.get(line.sellerId);
-      if (!groupLines) {
-        groupLines = [];
-        sellerLines.set(line.sellerId, groupLines);
-      }
-      groupLines.push({ ...line, unitPriceMinor: livePrice });
-    }
-
-    const addressView = addressViewSchema.parse(session.addressSnapshot);
-
-    let freshShippingTotal = 0n;
-    const subOrderBreakdowns: {
-      sellerId: string;
-      sellerName: string;
-      itemsMinor: bigint;
-      shippingMinor: bigint;
-      taxMinor: bigint;
-      totalMinor: bigint;
-      handlingDays: number;
-      lines: (typeof session.lines)[number][];
-    }[] = [];
-
-    const subOrderTaxInputs: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
-
-    for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
-      const shipQuote = await this.shippingService.calculateShipping(sellerId, itemsMinor);
-      freshShippingTotal += shipQuote.shippingMinor;
-      subOrderTaxInputs.push({
-        itemsMinor,
-        shippingMinor: shipQuote.shippingMinor,
-      });
-
-      const lines = sellerLines.get(sellerId) ?? [];
-      const sellerName = lines[0]?.sellerNameSnapshot ?? 'Seller';
-
-      subOrderBreakdowns.push({
-        sellerId,
-        sellerName,
-        itemsMinor,
-        shippingMinor: shipQuote.shippingMinor,
-        taxMinor: 0n, // set next
-        totalMinor: 0n,
-        handlingDays: 1,
-        lines,
-      });
-    }
-
-    const taxQuotes = this.taxService.quote({
-      address: addressView,
-      subOrders: subOrderTaxInputs,
-    });
-
-    let freshTaxTotal = 0n;
-    for (let i = 0; i < subOrderBreakdowns.length; i++) {
-      const tax = taxQuotes[i] ?? 0n;
-      const b = subOrderBreakdowns[i]!;
-      b.taxMinor = tax;
-      b.totalMinor = b.itemsMinor + b.shippingMinor + tax;
-      freshTaxTotal += tax;
-    }
-
-    const freshGrandTotal = freshItemsSubtotal + freshShippingTotal + freshTaxTotal;
-
-    if (freshGrandTotal !== BigInt(input.expectedGrandTotalMinor)) {
-      // Grand total changed! Update session and throw 409 TOTAL_CHANGED
-      const updatedSession = await this.prisma.checkoutSession.update({
-        where: { id: sessionId },
-        data: {
-          itemsSubtotalMinor: freshItemsSubtotal,
-          shippingTotalMinor: freshShippingTotal,
-          taxTotalMinor: freshTaxTotal,
-          grandTotalMinor: freshGrandTotal,
-        },
-        include: { lines: true },
-      });
-
-      throw new AppError('TOTAL_CHANGED', 409, {
-        detail: 'Order total has changed. Please review before placing.',
-        extra: { session: toCheckoutSessionView(updatedSession, addressView) },
-      });
-    }
-
-    // 4) Authorize each sub-order via PaymentProvider
-    const authorizations: {
-      subOrderId: string;
-      sellerId: string;
-      providerRef: string;
-      amountMinor: bigint;
-      authExpiresAt: Date;
-    }[] = [];
-
-    for (const subOrder of subOrderBreakdowns) {
-      const tempSubOrderId = `sub_${subOrder.sellerId}`;
-      const authRes = await this.paymentProvider.authorize({
-        subOrderId: tempSubOrderId,
-        amountMinor: subOrder.totalMinor,
-        currency: 'USD',
-        paymentMethodRef: input.paymentMethodRef,
-        idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}`,
-      });
-
-      if (authRes.status === 'declined') {
-        // Void any successful authorizations so far
-        for (const auth of authorizations) {
-          await this.paymentProvider.void(auth.providerRef);
-        }
-
-        // Release holds
-        await this.releaseHoldsInternal(sessionId);
-
-        // Keep session open, throw 402 PAYMENT_DECLINED
-        throw new AppError('PAYMENT_DECLINED', 402, {
-          detail: 'Payment authorization declined',
-          extra: { declineCode: authRes.declineCode },
-        });
-      }
-
-      authorizations.push({
-        subOrderId: tempSubOrderId,
-        sellerId: subOrder.sellerId,
-        providerRef: authRes.providerRef,
-        amountMinor: subOrder.totalMinor,
-        authExpiresAt: authRes.authExpiresAt,
-      });
-    }
-
-    // 5) Execute atomic placement transaction
-    const orderNumber = generateOrderNumber();
-
-    try {
-      const order = await this.prisma.$transaction(async (tx) => {
-        // Create Order
-        const newOrder = await tx.order.create({
-          data: {
-            orderNumber,
-            accountId,
-            checkoutSessionId: sessionId,
-            idempotencyKey,
-            status: 'placed',
-            currency: 'USD',
-            itemsSubtotalMinor: freshItemsSubtotal,
-            shippingTotalMinor: freshShippingTotal,
-            taxTotalMinor: freshTaxTotal,
-            grandTotalMinor: freshGrandTotal,
-            shippingAddress: addressView as Prisma.InputJsonObject,
-            placedAt: new Date(),
-          },
-        });
-
-        // Create SubOrders, Lines, and Authorizations
-        for (const b of subOrderBreakdowns) {
-          const subOrder = await tx.subOrder.create({
-            data: {
-              orderId: newOrder.id,
-              sellerId: b.sellerId,
-              sellerNameSnapshot: b.sellerName,
-              status: 'pending',
-              itemsSubtotalMinor: b.itemsMinor,
-              shippingMinor: b.shippingMinor,
-              taxMinor: b.taxMinor,
-              totalMinor: b.totalMinor,
-              handlingDays: b.handlingDays,
-            },
-          });
-
-          for (const line of b.lines) {
-            const lineTotal = line.unitPriceMinor * BigInt(line.qty);
-            const lineTax = b.itemsMinor > 0n ? (lineTotal * b.taxMinor) / b.itemsMinor : 0n;
-
-            await tx.orderLine.create({
-              data: {
-                subOrderId: subOrder.id,
-                offerId: line.offerId,
-                variantId: line.variantId,
-                productId: line.productId,
-                titleSnapshot: line.titleSnapshot as object,
-                mediaKey: line.mediaKey,
-                qty: line.qty,
-                unitPriceMinor: line.unitPriceMinor,
-                lineTotalMinor: lineTotal,
-                taxMinor: lineTax,
-              },
-            });
-          }
-
-          const authInfo = authorizations.find((a) => a.sellerId === b.sellerId);
-          if (authInfo) {
-            await tx.paymentAuthorization.create({
-              data: {
-                subOrderId: subOrder.id,
-                provider: 'fake',
-                providerRef: authInfo.providerRef,
-                amountMinor: authInfo.amountMinor,
-                currency: 'USD',
-                status: 'authorized',
-                authorizedAt: new Date(),
-                authExpiresAt: authInfo.authExpiresAt,
-              },
-            });
-          }
-        }
-
-        // Commit stock reservations: held -> committed, stock on_hand -= q, reserved -= q
-        const reservations = await tx.stockReservation.findMany({
-          where: { sessionId, status: 'held' },
-        });
-
-        for (const r of reservations) {
-          await tx.stockReservation.update({
-            where: { id: r.id },
-            data: { status: 'committed' },
-          });
-
-          await tx.$executeRaw`
-            UPDATE "inventory"."stock"
-            SET "on_hand" = "on_hand" - ${r.qty},
-                "reserved" = GREATEST(0, "reserved" - ${r.qty})
-            WHERE "id" = ${r.stockId}::uuid
-          `;
-        }
-
-        // Update session: status placed, orderId
-        await tx.checkoutSession.update({
-          where: { id: sessionId },
-          data: {
-            status: 'placed',
-            orderId: newOrder.id,
-          },
-        });
-
-        // Delete purchased cart lines from buyer's active cart
-        const cart = await tx.cart.findFirst({
-          where: { accountId, status: 'active' },
-        });
-
-        if (cart) {
-          await tx.cartItem.deleteMany({
-            where: {
-              cartId: cart.id,
-              offerId: { in: offerIds },
-            },
-          });
-        }
-
-        // Append order_event
-        await tx.orderEvent.create({
-          data: {
-            orderId: newOrder.id,
-            type: 'placed',
-            payload: {
-              orderNumber: newOrder.orderNumber,
-              grandTotalMinor: Number(newOrder.grandTotalMinor),
-              subOrdersCount: subOrderBreakdowns.length,
-            },
-          },
-        });
-
-        // Write to orders.outbox
-        const buyerAccount = await tx.account.findUnique({
-          where: { id: accountId },
-          select: { email: true },
-        });
-
-        await tx.orderOutbox.create({
-          data: {
-            aggregateType: 'order',
-            aggregateId: newOrder.id,
-            eventType: 'order.placed',
-            payload: {
-              orderId: newOrder.id,
-              orderNumber: newOrder.orderNumber,
-              accountId,
-              email: buyerAccount?.email ?? 'buyer@shopnetic.test',
-              itemsSubtotalMinor: Number(newOrder.itemsSubtotalMinor),
-              shippingTotalMinor: Number(newOrder.shippingTotalMinor),
-              taxTotalMinor: Number(newOrder.taxTotalMinor),
-              grandTotalMinor: Number(newOrder.grandTotalMinor),
-              shippingAddress: addressView,
-              lines: session.lines.map((l) => ({
-                offerId: l.offerId,
-                title: l.titleSnapshot,
-                qty: l.qty,
-                unitPriceMinor: Number(l.unitPriceMinor),
-                sellerName: l.sellerNameSnapshot,
-              })),
-            },
-          },
-        });
-
-        return tx.order.findUniqueOrThrow({
-          where: { id: newOrder.id },
+    if (!acquired) {
+      // Another request is in-flight; poll up to 4s (20 x 200ms) for completion
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        const order = await this.prisma.order.findUnique({
+          where: { idempotencyKey },
           include: {
-            subOrders: {
-              include: { lines: true },
-            },
+            subOrders: { include: { lines: true } },
             events: true,
           },
         });
+        if (order) {
+          if (order.accountId !== accountId) {
+            throw new AppError('IDEMPOTENCY_CONFLICT', 409, {
+              detail: 'Idempotency key already used by another account',
+            });
+          }
+          return { order: this.toOrderDetailView(order), isReplay: true };
+        }
+      }
+      throw new AppError('IDEMPOTENCY_IN_PROGRESS', 409, {
+        detail: 'Order placement in progress for this idempotency key',
       });
+    }
 
-      await this.audit.record({
-        actorAccountId: accountId,
-        action: 'orders.order_placed',
-        targetType: 'order',
-        targetId: order.id,
-        after: {
-          orderNumber: order.orderNumber,
-          grandTotalMinor: Number(order.grandTotalMinor),
+    try {
+      // 2) Replay check: if order exists with this idempotency key
+      const existingOrder = await this.prisma.order.findUnique({
+        where: { idempotencyKey },
+        include: {
+          subOrders: {
+            include: { lines: true },
+          },
+          events: true,
         },
-        ...(meta?.ip ? { ip: meta.ip } : {}),
-        ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
       });
 
-      return this.toOrderDetailView(order);
-    } catch (err) {
-      this.logger.error(`Failed to place order tx: ${err}`);
-
-      // Void payment authorizations on failure
-      for (const auth of authorizations) {
-        await this.paymentProvider.void(auth.providerRef);
+      if (existingOrder) {
+        if (existingOrder.accountId !== accountId) {
+          throw new AppError('IDEMPOTENCY_CONFLICT', 409, {
+            detail: 'Idempotency key already used by another account',
+          });
+        }
+        return { order: this.toOrderDetailView(existingOrder), isReplay: true };
       }
 
-      // Release holds
-      await this.releaseHoldsInternal(sessionId);
+      // Find session
+      const session = await this.prisma.checkoutSession.findFirst({
+        where: { id: sessionId, accountId, status: 'open' },
+        include: { lines: true },
+      });
 
-      throw err;
+      if (!session) {
+        throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {
+          detail: 'Open checkout session not found',
+        });
+      }
+
+      if (!session.addressSnapshot || !session.addressId) {
+        throw new AppError('VALIDATION_ERROR', 400, {
+          detail: 'Shipping address is required before placing order',
+        });
+      }
+
+      // 3) Hold check: missing or expired hold → 409 HOLD_EXPIRED
+      if (!session.holdExpiresAt || session.holdExpiresAt <= new Date()) {
+        throw new AppError('HOLD_EXPIRED', 409, {
+          detail: 'Stock hold has expired. Please hold again.',
+        });
+      }
+
+      // 4) Recheck offer and seller status (C5)
+      const offerIds = session.lines.map((l) => l.offerId);
+      const liveOffers = await this.prisma.offer.findMany({
+        where: { id: { in: offerIds } },
+      });
+      const offerMap = new Map(liveOffers.map((o) => [o.id, o]));
+
+      const sellerIds = [...new Set(session.lines.map((l) => l.sellerId))];
+      const liveSellers = await this.prisma.seller.findMany({
+        where: { id: { in: sellerIds } },
+      });
+      const sellerMap = new Map(liveSellers.map((s) => [s.id, s]));
+
+      const invalidLineIds: string[] = [];
+      for (const line of session.lines) {
+        const offer = offerMap.get(line.offerId);
+        const seller = sellerMap.get(line.sellerId);
+        if (
+          !offer ||
+          offer.deletedAt !== null ||
+          offer.status !== 'active' ||
+          offer.currency !== 'USD' ||
+          !seller ||
+          seller.deletedAt !== null ||
+          seller.status !== 'approved'
+        ) {
+          invalidLineIds.push(line.id);
+        }
+      }
+
+      if (invalidLineIds.length > 0) {
+        throw new AppError('CART_BLOCKED', 409, {
+          detail: 'Some items in the cart are no longer available or the seller is not active',
+          extra: { lineIds: invalidLineIds },
+        });
+      }
+
+      // 5) Re-price lines with effectivePriceMinor (C1) and recompute shipping/tax
+      const now = new Date();
+      let freshItemsSubtotal = 0n;
+      const sellerSubtotals = new Map<string, bigint>();
+      const sellerLines = new Map<string, (typeof session.lines)[number][]>();
+
+      for (const line of session.lines) {
+        const offer = offerMap.get(line.offerId);
+        const livePrice = offer ? BigInt(effectivePriceMinor(offer, now)) : line.unitPriceMinor;
+        const lineTotal = livePrice * BigInt(line.qty);
+        freshItemsSubtotal += lineTotal;
+
+        const currentSellerTotal = sellerSubtotals.get(line.sellerId) ?? 0n;
+        sellerSubtotals.set(line.sellerId, currentSellerTotal + lineTotal);
+
+        let groupLines = sellerLines.get(line.sellerId);
+        if (!groupLines) {
+          groupLines = [];
+          sellerLines.set(line.sellerId, groupLines);
+        }
+        groupLines.push({ ...line, unitPriceMinor: livePrice });
+      }
+
+      const addressView = addressViewSchema.parse(session.addressSnapshot);
+
+      let freshShippingTotal = 0n;
+      const subOrderBreakdowns: {
+        sellerId: string;
+        sellerName: string;
+        itemsMinor: bigint;
+        shippingMinor: bigint;
+        taxMinor: bigint;
+        totalMinor: bigint;
+        handlingDays: number;
+        lines: (typeof session.lines)[number][];
+      }[] = [];
+
+      const subOrderTaxInputs: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
+
+      for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
+        const shipQuote = await this.shippingService.calculateShipping(sellerId, itemsMinor);
+        freshShippingTotal += shipQuote.shippingMinor;
+        subOrderTaxInputs.push({
+          itemsMinor,
+          shippingMinor: shipQuote.shippingMinor,
+        });
+
+        const lines = sellerLines.get(sellerId) ?? [];
+        const sellerName = lines[0]?.sellerNameSnapshot ?? 'Seller';
+        const handlingDays = Math.max(
+          ...lines.map((l) => offerMap.get(l.offerId)?.handlingDays ?? 1),
+          1,
+        );
+
+        subOrderBreakdowns.push({
+          sellerId,
+          sellerName,
+          itemsMinor,
+          shippingMinor: shipQuote.shippingMinor,
+          taxMinor: 0n, // set next
+          totalMinor: 0n,
+          handlingDays,
+          lines,
+        });
+      }
+
+      const taxQuotes = this.taxService.quote({
+        address: addressView,
+        subOrders: subOrderTaxInputs,
+      });
+
+      let freshTaxTotal = 0n;
+      for (let i = 0; i < subOrderBreakdowns.length; i++) {
+        const tax = taxQuotes[i] ?? 0n;
+        const b = subOrderBreakdowns[i]!;
+        b.taxMinor = tax;
+        b.totalMinor = b.itemsMinor + b.shippingMinor + tax;
+        freshTaxTotal += tax;
+      }
+
+      const freshGrandTotal = freshItemsSubtotal + freshShippingTotal + freshTaxTotal;
+
+      if (freshGrandTotal !== BigInt(input.expectedGrandTotalMinor)) {
+        // Grand total changed! Update session and lines, then throw 409 TOTAL_CHANGED
+        const updatedSession = await this.prisma.$transaction(async (tx) => {
+          for (const line of session.lines) {
+            const offer = offerMap.get(line.offerId);
+            const livePrice = offer ? BigInt(effectivePriceMinor(offer, now)) : line.unitPriceMinor;
+            if (livePrice !== line.unitPriceMinor) {
+              await tx.checkoutLine.update({
+                where: { id: line.id },
+                data: { unitPriceMinor: livePrice },
+              });
+            }
+          }
+
+          return tx.checkoutSession.update({
+            where: { id: sessionId },
+            data: {
+              itemsSubtotalMinor: freshItemsSubtotal,
+              shippingTotalMinor: freshShippingTotal,
+              taxTotalMinor: freshTaxTotal,
+              grandTotalMinor: freshGrandTotal,
+            },
+            include: { lines: true },
+          });
+        });
+
+        const enriched = await this.enrichSessionView(updatedSession, addressView);
+
+        throw new AppError('TOTAL_CHANGED', 409, {
+          detail: 'Order total has changed. Please review before placing.',
+          extra: { session: enriched },
+        });
+      }
+
+      // 6) Authorize each sub-order via PaymentProvider
+      const authorizations: {
+        subOrderId: string;
+        sellerId: string;
+        providerRef: string;
+        amountMinor: bigint;
+        authExpiresAt: Date;
+      }[] = [];
+
+      for (const subOrder of subOrderBreakdowns) {
+        const tempSubOrderId = `sub_${subOrder.sellerId}`;
+        const authRes = await this.paymentProvider.authorize({
+          subOrderId: tempSubOrderId,
+          amountMinor: subOrder.totalMinor,
+          currency: 'USD',
+          paymentMethodRef: input.paymentMethodRef,
+          idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}`,
+        });
+
+        if (authRes.status === 'declined') {
+          // Void any successful authorizations so far
+          for (const auth of authorizations) {
+            await this.paymentProvider.void(auth.providerRef);
+          }
+
+          // Release holds
+          await this.releaseHoldsInternal(sessionId);
+
+          // Keep session open, throw 402 PAYMENT_DECLINED
+          throw new AppError('PAYMENT_DECLINED', 402, {
+            detail: 'Payment authorization declined',
+            extra: { declineCode: authRes.declineCode },
+          });
+        }
+
+        authorizations.push({
+          subOrderId: tempSubOrderId,
+          sellerId: subOrder.sellerId,
+          providerRef: authRes.providerRef,
+          amountMinor: subOrder.totalMinor,
+          authExpiresAt: authRes.authExpiresAt,
+        });
+      }
+
+      // 7) Execute atomic placement transaction
+      const orderNumber = generateOrderNumber();
+
+      try {
+        const order = await this.prisma.$transaction(async (tx) => {
+          // Commit stock reservations atomically: held -> committed where expires_at > now() (C2)
+          const committed = await tx.$queryRaw<
+            { id: string; stock_id: string; qty: number; offer_id: string }[]
+          >`
+            UPDATE "inventory"."stock_reservation"
+            SET "status" = 'committed'
+            WHERE "session_id" = ${sessionId}::uuid
+              AND "status" = 'held'
+              AND "expires_at" > NOW()
+            RETURNING "id", "stock_id", "qty", "offer_id"
+          `;
+
+          // Verify full coverage of required quantities per offer
+          const requiredByOffer = new Map<string, number>();
+          for (const line of session.lines) {
+            requiredByOffer.set(line.offerId, (requiredByOffer.get(line.offerId) ?? 0) + line.qty);
+          }
+          const committedByOffer = new Map<string, number>();
+          for (const c of committed) {
+            committedByOffer.set(c.offer_id, (committedByOffer.get(c.offer_id) ?? 0) + c.qty);
+          }
+
+          for (const [offId, reqQty] of requiredByOffer.entries()) {
+            const got = committedByOffer.get(offId) ?? 0;
+            if (got < reqQty) {
+              throw new AppError('HOLD_EXPIRED', 409, {
+                detail: 'Stock hold has expired. Please hold again.',
+              });
+            }
+          }
+
+          // Decrement stock on_hand and reserved for committed rows
+          for (const c of committed) {
+            await tx.$executeRaw`
+              UPDATE "inventory"."stock"
+              SET "on_hand" = "on_hand" - ${c.qty},
+                  "reserved" = GREATEST(0, "reserved" - ${c.qty})
+              WHERE "id" = ${c.stock_id}::uuid
+            `;
+          }
+
+          // Create Order
+          const newOrder = await tx.order.create({
+            data: {
+              orderNumber,
+              accountId,
+              checkoutSessionId: sessionId,
+              idempotencyKey,
+              status: 'placed',
+              currency: 'USD',
+              itemsSubtotalMinor: freshItemsSubtotal,
+              shippingTotalMinor: freshShippingTotal,
+              taxTotalMinor: freshTaxTotal,
+              grandTotalMinor: freshGrandTotal,
+              shippingAddress: addressView as Prisma.InputJsonObject,
+              placedAt: new Date(),
+            },
+          });
+
+          // Create SubOrders, Lines, and Authorizations
+          for (const b of subOrderBreakdowns) {
+            const subOrder = await tx.subOrder.create({
+              data: {
+                orderId: newOrder.id,
+                sellerId: b.sellerId,
+                sellerNameSnapshot: b.sellerName,
+                status: 'pending',
+                itemsSubtotalMinor: b.itemsMinor,
+                shippingMinor: b.shippingMinor,
+                taxMinor: b.taxMinor,
+                totalMinor: b.totalMinor,
+                handlingDays: b.handlingDays,
+              },
+            });
+
+            // Proportional line tax with remainder allocated to last line (C10)
+            let accumulatedLineTax = 0n;
+            for (let i = 0; i < b.lines.length; i++) {
+              const line = b.lines[i]!;
+              const lineTotal = line.unitPriceMinor * BigInt(line.qty);
+              let lineTax: bigint;
+              if (i === b.lines.length - 1) {
+                lineTax = b.taxMinor - accumulatedLineTax;
+              } else {
+                lineTax = b.itemsMinor > 0n ? (lineTotal * b.taxMinor) / b.itemsMinor : 0n;
+                accumulatedLineTax += lineTax;
+              }
+
+              // Update checkout_line unitPriceMinor if re-priced (C1)
+              await tx.checkoutLine.update({
+                where: { id: line.id },
+                data: { unitPriceMinor: line.unitPriceMinor },
+              });
+
+              await tx.orderLine.create({
+                data: {
+                  subOrderId: subOrder.id,
+                  offerId: line.offerId,
+                  variantId: line.variantId,
+                  productId: line.productId,
+                  titleSnapshot: line.titleSnapshot as object,
+                  mediaKey: line.mediaKey,
+                  qty: line.qty,
+                  unitPriceMinor: line.unitPriceMinor,
+                  lineTotalMinor: lineTotal,
+                  taxMinor: lineTax,
+                },
+              });
+            }
+
+            const authInfo = authorizations.find((a) => a.sellerId === b.sellerId);
+            if (authInfo) {
+              await tx.paymentAuthorization.create({
+                data: {
+                  subOrderId: subOrder.id,
+                  provider: this.paymentProvider.name,
+                  providerRef: authInfo.providerRef,
+                  amountMinor: authInfo.amountMinor,
+                  currency: 'USD',
+                  status: 'authorized',
+                  authorizedAt: new Date(),
+                  authExpiresAt: authInfo.authExpiresAt,
+                },
+              });
+            }
+          }
+
+          // Update session: status placed, orderId
+          await tx.checkoutSession.update({
+            where: { id: sessionId },
+            data: {
+              status: 'placed',
+              orderId: newOrder.id,
+              itemsSubtotalMinor: freshItemsSubtotal,
+              shippingTotalMinor: freshShippingTotal,
+              taxTotalMinor: freshTaxTotal,
+              grandTotalMinor: freshGrandTotal,
+            },
+          });
+
+          // Delete purchased cart lines from buyer's active cart
+          const cart = await tx.cart.findFirst({
+            where: { accountId, status: 'active' },
+          });
+
+          if (cart) {
+            await tx.cartItem.deleteMany({
+              where: {
+                cartId: cart.id,
+                offerId: { in: offerIds },
+              },
+            });
+          }
+
+          // Append order_event
+          await tx.orderEvent.create({
+            data: {
+              orderId: newOrder.id,
+              type: 'placed',
+              payload: {
+                orderNumber: newOrder.orderNumber,
+                grandTotalMinor: Number(newOrder.grandTotalMinor),
+                subOrdersCount: subOrderBreakdowns.length,
+              },
+            },
+          });
+
+          // Write to orders.outbox (C9: fail if buyer email missing, no hardcoded test fallback)
+          const buyerAccount = await tx.account.findUnique({
+            where: { id: accountId },
+            select: { email: true },
+          });
+
+          if (!buyerAccount?.email) {
+            throw new AppError('NOT_FOUND', 404, { detail: 'Buyer email not found' });
+          }
+
+          await tx.orderOutbox.create({
+            data: {
+              aggregateType: 'order',
+              aggregateId: newOrder.id,
+              eventType: 'order.placed',
+              payload: {
+                orderId: newOrder.id,
+                orderNumber: newOrder.orderNumber,
+                accountId,
+                email: buyerAccount.email,
+                itemsSubtotalMinor: Number(newOrder.itemsSubtotalMinor),
+                shippingTotalMinor: Number(newOrder.shippingTotalMinor),
+                taxTotalMinor: Number(newOrder.taxTotalMinor),
+                grandTotalMinor: Number(newOrder.grandTotalMinor),
+                shippingAddress: addressView,
+                lines: session.lines.map((l) => ({
+                  offerId: l.offerId,
+                  title: l.titleSnapshot,
+                  qty: l.qty,
+                  unitPriceMinor: Number(l.unitPriceMinor),
+                  sellerName: l.sellerNameSnapshot,
+                })),
+              },
+            },
+          });
+
+          return tx.order.findUniqueOrThrow({
+            where: { id: newOrder.id },
+            include: {
+              subOrders: {
+                include: { lines: true },
+              },
+              events: true,
+            },
+          });
+        });
+
+        await this.audit.record({
+          actorAccountId: accountId,
+          action: 'orders.order_placed',
+          targetType: 'order',
+          targetId: order.id,
+          after: {
+            orderNumber: order.orderNumber,
+            grandTotalMinor: Number(order.grandTotalMinor),
+          },
+          ...(meta?.ip ? { ip: meta.ip } : {}),
+          ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
+        });
+
+        return { order: this.toOrderDetailView(order), isReplay: false };
+      } catch (err) {
+        this.logger.error(`Failed to place order tx: ${err}`);
+
+        // Void payment authorizations on failure (C12)
+        for (const auth of authorizations) {
+          await this.paymentProvider.void(auth.providerRef).catch(() => {});
+        }
+
+        // On P2002 conflict (concurrent place), check if order already exists (C3)
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          const existing = await this.prisma.order.findFirst({
+            where: {
+              OR: [{ idempotencyKey }, { checkoutSessionId: sessionId }],
+            },
+            include: {
+              subOrders: { include: { lines: true } },
+              events: true,
+            },
+          });
+          if (existing && existing.accountId === accountId) {
+            return { order: this.toOrderDetailView(existing), isReplay: true };
+          }
+        }
+
+        // Release remaining holds
+        await this.releaseHoldsInternal(sessionId).catch(() => {});
+
+        throw err;
+      }
+    } finally {
+      // Clear Redis lock
+      await this.redis.client.del(lockKey).catch(() => {});
     }
   }
 

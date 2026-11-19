@@ -39,3 +39,20 @@ export function activeSalePriceMinor<T extends bigint | number>(
 
   return started && notEnded ? offer.salePriceMinor : null;
 }
+
+export interface PriceableOffer<T extends bigint | number = bigint | number>
+  extends SaleWindowOffer<T> {
+  priceMinor: T;
+}
+
+/**
+ * Returns the effective price for an offer:
+ * if an active promotional sale price applies, returns `salePriceMinor`, otherwise `priceMinor`.
+ */
+export function effectivePriceMinor<T extends bigint | number>(
+  offer: PriceableOffer<T>,
+  now: Date = new Date(),
+): T {
+  const sale = activeSalePriceMinor(offer, now);
+  return sale !== null ? sale : offer.priceMinor;
+}

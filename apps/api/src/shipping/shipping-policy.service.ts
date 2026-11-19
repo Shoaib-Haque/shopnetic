@@ -1,5 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { API_ENV, type ApiEnv } from '../config/env.js';
 
 export interface SellerShippingQuote {
   flatRateMinor: bigint;
@@ -22,13 +23,19 @@ export interface ShippingPolicyDbClient {
 
 @Injectable()
 export class ShippingPolicyService {
-  constructor(@Inject(PrismaService) private readonly prisma: ShippingPolicyDbClient) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: ShippingPolicyDbClient,
+    @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
+  ) {}
 
   async calculateShipping(
     sellerId: string,
     itemsSubtotalMinor: bigint,
   ): Promise<SellerShippingQuote> {
-    const defaultFlatMinor = BigInt(process.env.SHIPPING_DEFAULT_FLAT_MINOR ?? '599');
+    const defaultFlatMinor =
+      this.env?.SHIPPING_DEFAULT_FLAT_MINOR !== undefined
+        ? BigInt(this.env.SHIPPING_DEFAULT_FLAT_MINOR)
+        : 599n;
 
     const policy = await this.prisma.shippingPolicy.findUnique({
       where: { sellerId },

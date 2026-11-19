@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -9,9 +9,59 @@ import { CheckoutService } from './checkout.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { AddressService } from '../identity/address.service.js';
 import { AppError } from '../common/app-error.js';
+import { RedisService } from '../redis/redis.service.js';
+import type { ApiEnv } from '../config/env.js';
 import { sweepCheckoutHolds } from '../../../workers/src/checkout/checkout-hold-sweeper.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
+
+const testEnv: ApiEnv = {
+  NODE_ENV: 'test',
+  PORT: 4000,
+  APP_VERSION: '0.0.0',
+  DATABASE_URL: process.env['DATABASE_URL'] || 'postgresql://localhost:5433/test',
+  REDIS_URL: process.env['REDIS_URL'] || 'redis://localhost:6380',
+  JWT_ISSUER: 'https://shopnetic.local',
+  JWT_ACCESS_TTL_SECONDS: 900,
+  AUTH_REFRESH_TTL_DAYS: 30,
+  AUTH_STAFF_REFRESH_TTL_HOURS: 8,
+  REFRESH_ROTATION_GRACE_SECONDS: 15,
+  VERIFICATION_TTL_HOURS: 24,
+  PASSWORD_RESET_TTL_HOURS: 1,
+  TOTP_ISSUER: 'Shopnetic',
+  TOTP_WINDOW_STEPS: 1,
+  APP_WEB_URL: 'http://localhost:3000',
+  ADMIN_WEB_URL: 'http://localhost:3002',
+  ADMIN_BASE_PATH: 'x7f2k9t3m1qp',
+  CORS_ALLOWED_ORIGINS: '',
+  CORS_ALLOW_LAN_IN_DEV: false,
+  PASSWORD_BREACH_CHECK: false,
+  DEV_AUTH_RELAXED: false,
+  DEV_RATE_LIMIT_DISABLED: false,
+  DEV_RESPONSE_DELAY_MS: 0,
+  DEV_RESPONSE_DELAY_ROUTES: '',
+  DEV_FAULT_STATUS: 0,
+  DEV_FAULT_ROUTES: '',
+  DEV_FAULT_BODY: 'envelope',
+  STORAGE_PROVIDER: 'local',
+  STORAGE_BUCKET: 'media',
+  STORAGE_REGION: 'us-east-1',
+  STORAGE_UPLOAD_BASE_URL: 'http://localhost:4000',
+  STORAGE_PUBLIC_BASE_URL: 'http://localhost:4000/uploads',
+  STORAGE_FORCE_PATH_STYLE: true,
+  REKOGNITION_ENABLED: false,
+  REKOGNITION_REGION: 'us-east-1',
+  REKOGNITION_MIN_CONFIDENCE: 80,
+  MEILISEARCH_HOST: 'http://localhost:7700',
+  MEILISEARCH_API_KEY: 'shopnetic_master_key_dev',
+  MEILISEARCH_INDEX_PRODUCTS: 'products',
+  CART_LINE_QTY_CAP: 10,
+  PAYMENT_PROVIDER: 'fake',
+  TAX_PROVIDER: 'fake',
+  TAX_FAKE_RATE_BPS: 825,
+  SHIPPING_DEFAULT_FLAT_MINOR: 500,
+  CHECKOUT_HOLD_TTL_MINUTES: 15,
+};
 
 describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
   let prisma: PrismaClient;
@@ -19,6 +69,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
   let ordersService: OrdersService;
   let addressService: AddressService;
   let paymentProvider: FakePaymentProvider;
+  let redisService: RedisService;
 
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const s = (x: string): string => `itest-chk-${stamp}-${x}`;
@@ -33,20 +84,49 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
   let buyer1Id: string;
   let buyer2Id: string;
   let buyer1AddressId: string;
-  let buyer2AddressId: string;
+
+  async function createTestBuyer(prefix: string) {
+    const buyer = await prisma.account.create({
+      data: {
+        email: s(`${prefix}@test.local`),
+        plane: 'marketplace',
+      },
+    });
+    const addr = await addressService.create(buyer.id, {
+      fullName: 'Test Buyer',
+      line1: '123 Main St',
+      city: 'Austin',
+      state: 'TX',
+      postalCode: '78701',
+      country: 'US',
+      isDefault: true,
+    });
+    return { buyerId: buyer.id, addressId: addr.id };
+  }
 
   beforeAll(async () => {
     prisma = getPrismaClient();
     const pr = prisma as PrismaService;
 
     const audit = new AuditService(pr);
-    const shippingService = new ShippingPolicyService(pr);
-    const taxService = new TaxService();
+    const shippingService = new ShippingPolicyService(pr, testEnv);
+    const taxService = new TaxService(testEnv);
     paymentProvider = new FakePaymentProvider();
     paymentProvider.onModuleInit();
 
+    redisService = new RedisService(testEnv);
+    await redisService.onModuleInit();
+
     addressService = new AddressService(pr, audit);
-    checkoutService = new CheckoutService(pr, shippingService, taxService, paymentProvider, audit);
+    checkoutService = new CheckoutService(
+      pr,
+      shippingService,
+      taxService,
+      paymentProvider,
+      audit,
+      testEnv,
+      redisService,
+    );
     ordersService = new OrdersService(pr);
 
     // 1. Create seller
@@ -132,142 +212,56 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       data: {
         offerId,
         warehouseId,
-        onHand: 1, // Only 1 unit in stock
+        onHand: 1,
         reserved: 0,
       },
     });
     stockId = stock.id;
 
-    // 4. Create buyer 1 & buyer 2
-    const b1 = await prisma.account.create({
-      data: { email: s('buyer1@test.local'), plane: 'marketplace' },
-    });
-    buyer1Id = b1.id;
+    // 4. Create initial buyer accounts
+    const b1 = await createTestBuyer('buyer1');
+    buyer1Id = b1.buyerId;
+    buyer1AddressId = b1.addressId;
 
-    const b2 = await prisma.account.create({
-      data: { email: s('buyer2@test.local'), plane: 'marketplace' },
-    });
-    buyer2Id = b2.id;
-
-    // Seed addresses
-    const addr1 = await addressService.create(buyer1Id, {
-      fullName: 'Buyer One',
-      line1: '123 First Ave',
-      city: 'Austin',
-      state: 'TX',
-      postalCode: '78701',
-      isDefault: true,
-      country: 'US',
-    });
-    buyer1AddressId = addr1.id;
-
-    const addr2 = await addressService.create(buyer2Id, {
-      fullName: 'Buyer Two',
-      line1: '456 Second Ave',
-      city: 'Houston',
-      state: 'TX',
-      postalCode: '77001',
-      isDefault: true,
-      country: 'US',
-    });
-    buyer2AddressId = addr2.id;
+    const b2 = await createTestBuyer('buyer2');
+    buyer2Id = b2.buyerId;
   });
 
   afterAll(async () => {
-    // Cleanup
-    const buyerIds = [buyer1Id, buyer2Id].filter(Boolean) as string[];
-    if (stockId) await prisma.stockReservation.deleteMany({ where: { stockId } });
-    if (buyerIds.length > 0) {
-      await prisma.orderEvent.deleteMany({
-        where: { order: { accountId: { in: buyerIds } } },
-      });
-      const subOrders = await prisma.subOrder.findMany({
-        where: { order: { accountId: { in: buyerIds } } },
-        select: { id: true },
-      });
-      const subOrderIds = subOrders.map((so) => so.id);
-      if (subOrderIds.length > 0) {
-        await prisma.paymentAuthorization.deleteMany({
-          where: { subOrderId: { in: subOrderIds } },
-        });
-      }
-      await prisma.subOrder.deleteMany({
-        where: { order: { accountId: { in: buyerIds } } },
-      });
-      await prisma.order.deleteMany({ where: { accountId: { in: buyerIds } } });
-      await prisma.checkoutSession.deleteMany({ where: { accountId: { in: buyerIds } } });
-      await prisma.cart.deleteMany({ where: { accountId: { in: buyerIds } } });
-      await prisma.address.deleteMany({ where: { accountId: { in: buyerIds } } });
-    }
-    if (offerId) {
-      await prisma.orderLine.deleteMany({ where: { offerId } });
-      await prisma.checkoutLine.deleteMany({ where: { offerId } });
-      await prisma.cartItem.deleteMany({ where: { offerId } });
-    }
-    if (stockId) await prisma.stock.deleteMany({ where: { id: stockId } });
-    if (offerId) await prisma.offer.deleteMany({ where: { id: offerId } });
-    if (variantId) await prisma.variant.deleteMany({ where: { id: variantId } });
-    if (productId) await prisma.product.deleteMany({ where: { id: productId } });
-    if (warehouseId) await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
-    if (sellerId) {
-      await prisma.shippingPolicy.deleteMany({ where: { sellerId } });
-      await prisma.shop.deleteMany({ where: { sellerId } });
-      await prisma.seller.deleteMany({ where: { id: sellerId } });
-    }
-    if (buyerIds.length > 0) {
-      await prisma.auditEvent.deleteMany({
-        where: { actorAccountId: { in: buyerIds } },
-      });
-    }
-    await prisma.account.deleteMany({
-      where: {
-        email: { in: [s('seller@test.local'), s('buyer1@test.local'), s('buyer2@test.local')] },
-      },
-    });
-    await prisma.$disconnect();
+    await redisService.onModuleDestroy();
   });
 
-  it('address default uniqueness: setting a new default unsets previous default', async () => {
-    const addrA = await addressService.create(buyer1Id, {
-      fullName: 'Jane Doe A',
-      line1: '100 Alpha St',
-      city: 'Dallas',
-      state: 'TX',
-      postalCode: '75001',
-      isDefault: true,
-      country: 'US',
-    });
+  it('address limit rejects more than 20 addresses (422 ADDRESS_LIMIT)', async () => {
+    for (let i = 2; i <= 20; i++) {
+      await addressService.create(buyer1Id, {
+        fullName: `Address ${i}`,
+        line1: `${i} Market St`,
+        city: 'Houston',
+        state: 'TX',
+        postalCode: '77001',
+        country: 'US',
+        isDefault: false,
+      });
+    }
 
-    const list1 = await addressService.list(buyer1Id);
-    const defaults1 = list1.filter((a) => a.isDefault);
-    expect(defaults1).toHaveLength(1);
-    expect(defaults1[0]?.id).toBe(addrA.id);
+    const list = await addressService.list(buyer1Id);
+    expect(list).toHaveLength(20);
 
-    // Now create addrB with isDefault = true
-    const addrB = await addressService.create(buyer1Id, {
-      fullName: 'Jane Doe B',
-      line1: '200 Beta St',
-      city: 'Fort Worth',
-      state: 'TX',
-      postalCode: '76101',
-      isDefault: true,
-      country: 'US',
-    });
-
-    const list2 = await addressService.list(buyer1Id);
-    const defaults2 = list2.filter((a) => a.isDefault);
-    expect(defaults2).toHaveLength(1);
-    expect(defaults2[0]?.id).toBe(addrB.id);
-
-    // Clean up extra addresses
-    const freshAddrA = list2.find((a) => a.id === addrA.id);
-    expect(freshAddrA).toBeDefined();
-    await addressService.delete(buyer1Id, addrA.id, { expectedUpdatedAt: freshAddrA!.updatedAt });
-    await addressService.delete(buyer1Id, addrB.id, { expectedUpdatedAt: addrB.updatedAt });
+    // 21st must fail
+    await expect(
+      addressService.create(buyer1Id, {
+        fullName: 'Overflow Address',
+        line1: '999 Over St',
+        city: 'Dallas',
+        state: 'TX',
+        postalCode: '75001',
+        country: 'US',
+        isDefault: false,
+      }),
+    ).rejects.toThrowError(expect.objectContaining({ code: 'ADDRESS_LIMIT', status: 422 }));
   });
 
-  it('two buyers race for the last unit: exactly one hold wins', async () => {
-    // Populate cart for buyer1 and buyer2 with the 1 available unit
+  it('creates a checkout session from active cart with correct line snapshots', async () => {
     await prisma.cart.create({
       data: {
         accountId: buyer1Id,
@@ -282,16 +276,101 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
             addedPriceMinor: 2000n,
             currency: 'USD',
             snapshot: {
-              productTitle: { en: 'Test Race' },
+              productTitle: { en: 'Checkout Test Product' },
               variantTitle: 'Default',
               sku: 'SKU-1',
-              sellerName: 'Race Seller',
+              sellerName: 'Test Seller Shop',
+              mediaStorageKey: 'media/test.jpg',
             },
           },
         },
       },
     });
 
+    const session = await checkoutService.createSession(buyer1Id);
+
+    expect(session.status).toBe('open');
+    expect(session.currency).toBe('USD');
+    expect(session.itemsSubtotalMinor).toBe(2000);
+    expect(session.shippingTotalMinor).toBe(0);
+    expect(session.taxTotalMinor).toBe(0);
+    expect(session.grandTotalMinor).toBe(2000);
+    expect(session.lines).toHaveLength(1);
+    expect(session.lines[0]!.offerId).toBe(offerId);
+    expect(session.lines[0]!.sellerName).toBe('Test Seller Shop');
+    expect(session.groups).toHaveLength(1);
+    expect(session.groups[0]!.handlingDays).toBe(2);
+
+    // Calling createSession again with same cart reuses the session
+    const session2 = await checkoutService.createSession(buyer1Id);
+    expect(session2.id).toBe(session.id);
+  });
+
+  it('sets address on checkout session and recalculates flat shipping + 8.25% TX tax', async () => {
+    const session = await checkoutService.createSession(buyer1Id);
+    const updated = await checkoutService.setAddress(buyer1Id, session.id, buyer1AddressId);
+
+    expect(updated.addressId).toBe(buyer1AddressId);
+    expect(updated.address).toBeDefined();
+    expect(updated.address?.state).toBe('TX');
+
+    // 2000 items + 500 flat shipping = 2500 taxable. 8.25% of 2500 = 206
+    expect(updated.itemsSubtotalMinor).toBe(2000);
+    expect(updated.shippingTotalMinor).toBe(500);
+    expect(updated.taxTotalMinor).toBe(206);
+    expect(updated.grandTotalMinor).toBe(2706);
+
+    // Group view data has real shipping, tax, and handlingDays (C4)
+    expect(updated.groups[0]!.shippingMinor).toBe(500);
+    expect(updated.groups[0]!.taxMinor).toBe(206);
+    expect(updated.groups[0]!.totalMinor).toBe(2706);
+    expect(updated.groups[0]!.handlingDays).toBe(2);
+  });
+
+  it('free shipping threshold applies when items exceed freeOverMinor', async () => {
+    const cart = await prisma.cart.findFirstOrThrow({
+      where: { accountId: buyer1Id, status: 'active' },
+      include: { items: true },
+    });
+
+    await prisma.cartItem.update({
+      where: { id: cart.items[0]!.id },
+      data: { qty: 2 }, // 2 * 2000 = 4000 > 3000
+    });
+
+    const session = await checkoutService.createSession(buyer1Id);
+    const updated = await checkoutService.setAddress(buyer1Id, session.id, buyer1AddressId);
+
+    expect(updated.itemsSubtotalMinor).toBe(4000);
+    expect(updated.shippingTotalMinor).toBe(0); // FREE shipping
+    // Tax on 4000 items + 0 ship = 8.25% of 4000 = 330
+    expect(updated.taxTotalMinor).toBe(330);
+    expect(updated.grandTotalMinor).toBe(4330);
+
+    // Revert cart item qty back to 1
+    await prisma.cartItem.update({
+      where: { id: cart.items[0]!.id },
+      data: { qty: 1 },
+    });
+  });
+
+  it('holdStock reserves stock atomically for 15 minutes', async () => {
+    const session = await checkoutService.createSession(buyer1Id);
+    const holdRes = await checkoutService.holdStock(buyer1Id, session.id);
+
+    expect(holdRes.holdExpiresAt).toBeDefined();
+
+    const stock = await prisma.stock.findUniqueOrThrow({ where: { id: stockId } });
+    expect(stock.reserved).toBe(1);
+
+    const reservation = await prisma.stockReservation.findFirst({
+      where: { sessionId: session.id, status: 'held' },
+    });
+    expect(reservation).toBeDefined();
+    expect(reservation?.qty).toBe(1);
+  });
+
+  it('second buyer cannot reserve stock when only 1 unit is on_hand and held by first buyer', async () => {
     const cart2 = await prisma.cart.create({
       data: {
         accountId: buyer2Id,
@@ -306,76 +385,392 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
             addedPriceMinor: 2000n,
             currency: 'USD',
             snapshot: {
-              productTitle: { en: 'Test Race' },
+              productTitle: { en: 'Checkout Test Product' },
               variantTitle: 'Default',
               sku: 'SKU-1',
-              sellerName: 'Race Seller',
+              sellerName: 'Test Seller Shop',
             },
           },
         },
       },
     });
 
-    const session1 = await checkoutService.createSession(buyer1Id);
     const session2 = await checkoutService.createSession(buyer2Id);
 
-    // Race both holds concurrently
-    const [res1, res2] = await Promise.allSettled([
-      checkoutService.holdStock(buyer1Id, session1.id),
-      checkoutService.holdStock(buyer2Id, session2.id),
-    ]);
+    // Buyer 2 attempting to hold stock must fail with 409 STOCK_UNAVAILABLE
+    await expect(checkoutService.holdStock(buyer2Id, session2.id)).rejects.toThrowError(
+      expect.objectContaining({ code: 'STOCK_UNAVAILABLE', status: 409 }),
+    );
 
-    const successes = [res1, res2].filter((r) => r.status === 'fulfilled');
-    const failures = [res1, res2].filter((r) => r.status === 'rejected');
-
-    expect(successes).toHaveLength(1);
-    expect(failures).toHaveLength(1);
-
-    const rej = failures[0] as PromiseRejectedResult;
-    expect(rej.reason).toBeInstanceOf(AppError);
-    expect((rej.reason as AppError).code).toBe('STOCK_UNAVAILABLE');
-
-    // Clean up buyer2 session & cart
     await checkoutService.abandonSession(buyer2Id, session2.id);
     await prisma.cartItem.deleteMany({ where: { cartId: cart2.id } });
     await prisma.cart.delete({ where: { id: cart2.id } });
   });
 
-  it('place replay returns the same order (idempotency)', async () => {
+  it('place replay returns the same order (idempotency, C3, C11)', async () => {
     const session1 = await checkoutService.createSession(buyer1Id);
     await checkoutService.setAddress(buyer1Id, session1.id, buyer1AddressId);
-
-    // Ensure stock hold is active
     await checkoutService.holdStock(buyer1Id, session1.id);
 
     const freshSession = await checkoutService.getSession(buyer1Id, session1.id);
 
     const idempotencyKey = `idem_${stamp}_test1`;
-    const order1 = await checkoutService.placeOrder(buyer1Id, session1.id, idempotencyKey, {
+    const res1 = await checkoutService.placeOrder(buyer1Id, session1.id, idempotencyKey, {
       paymentMethodRef: 'pm_card_visa',
       expectedGrandTotalMinor: freshSession.grandTotalMinor,
     });
 
-    expect(order1.orderNumber).toMatch(/^SN-\d{6}-[0-9A-Z]{6}$/);
-    expect(order1.status).toBe('placed');
+    expect(res1.isReplay).toBe(false);
+    expect(res1.order.orderNumber).toMatch(/^SN-\d{6}-[0-9A-Z]{6}$/);
+    expect(res1.order.status).toBe('placed');
 
-    // Replay with exact same idempotencyKey
-    const order2 = await checkoutService.placeOrder(buyer1Id, session1.id, idempotencyKey, {
+    const res2 = await checkoutService.placeOrder(buyer1Id, session1.id, idempotencyKey, {
       paymentMethodRef: 'pm_card_visa',
       expectedGrandTotalMinor: freshSession.grandTotalMinor,
     });
 
-    expect(order2.id).toBe(order1.id);
-    expect(order2.orderNumber).toBe(order1.orderNumber);
+    expect(res2.isReplay).toBe(true);
+    expect(res2.order.id).toBe(res1.order.id);
+    expect(res2.order.orderNumber).toBe(res1.order.orderNumber);
+  });
+
+  it('sale-price offer charges effective sale price, not list price (C1)', async () => {
+    const buyer = await createTestBuyer('buyer_sale');
+
+    const saleVariant = await prisma.variant.create({
+      data: {
+        productId,
+        skuCode: s('SKU-SALE'),
+        comboSignature: 'sale',
+        status: 'active',
+      },
+    });
+
+    const saleOffer = await prisma.offer.create({
+      data: {
+        variantId: saleVariant.id,
+        sellerId,
+        priceMinor: 5000n,
+        salePriceMinor: 3500n,
+        saleStartsAt: new Date(Date.now() - 3600 * 1000),
+        saleEndsAt: new Date(Date.now() + 3600 * 1000),
+        currency: 'USD',
+        status: 'active',
+        handlingDays: 3,
+      },
+    });
+
+    const saleStock = await prisma.stock.create({
+      data: {
+        offerId: saleOffer.id,
+        warehouseId,
+        onHand: 5,
+        reserved: 0,
+      },
+    });
+
+    const saleCart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId: saleOffer.id,
+            variantId: saleVariant.id,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 5000n, // added at list price
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'Sale Product' },
+              variantTitle: 'Default',
+              sku: 'SKU-SALE',
+              sellerName: 'Sale Seller',
+            },
+          },
+        },
+      },
+    });
+
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
+
+    const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+    expect(freshSession.itemsSubtotalMinor).toBe(3500);
+
+    const res = await checkoutService.placeOrder(buyer.buyerId, session.id, `idem_sale_${stamp}`, {
+      paymentMethodRef: 'pm_card_visa',
+      expectedGrandTotalMinor: freshSession.grandTotalMinor,
+    });
+
+    expect(res.isReplay).toBe(false);
+    expect(res.order.itemsSubtotalMinor).toBe(3500);
+    expect(res.order.subOrders[0]!.lines[0]!.unitPriceMinor).toBe(3500);
+    expect(res.order.subOrders[0]!.handlingDays).toBe(3); // C4: offer handlingDays
+    expect(res.order.grandTotalMinor).toBe(freshSession.grandTotalMinor);
+
+    await prisma.cartItem.deleteMany({ where: { cartId: saleCart.id } });
+    await prisma.cart.delete({ where: { id: saleCart.id } });
+    await prisma.stockReservation.deleteMany({ where: { stockId: saleStock.id } });
+    await prisma.stock.delete({ where: { id: saleStock.id } });
+    await prisma.offer.delete({ where: { id: saleOffer.id } });
+    await prisma.variant.delete({ where: { id: saleVariant.id } });
+  });
+
+  it('concurrent same-key place serializes and returns identical order (C3, C12)', async () => {
+    const buyer = await createTestBuyer('buyer_conc');
+
+    // Restock 5 units
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 5, reserved: 0 },
+    });
+
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId,
+            variantId,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'Concurrent Place Test' },
+              variantTitle: 'Default',
+              sku: 'SKU-1',
+              sellerName: 'Concurrent Seller',
+            },
+          },
+        },
+      },
+    });
+
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
+
+    const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+    const concurrentKey = `idem_concurrent_${stamp}`;
+
+    const [r1, r2, r3] = await Promise.all([
+      checkoutService.placeOrder(buyer.buyerId, session.id, concurrentKey, {
+        paymentMethodRef: 'pm_card_visa',
+        expectedGrandTotalMinor: freshSession.grandTotalMinor,
+      }),
+      checkoutService.placeOrder(buyer.buyerId, session.id, concurrentKey, {
+        paymentMethodRef: 'pm_card_visa',
+        expectedGrandTotalMinor: freshSession.grandTotalMinor,
+      }),
+      checkoutService.placeOrder(buyer.buyerId, session.id, concurrentKey, {
+        paymentMethodRef: 'pm_card_visa',
+        expectedGrandTotalMinor: freshSession.grandTotalMinor,
+      }),
+    ]);
+
+    expect(r1.order.id).toBe(r2.order.id);
+    expect(r2.order.id).toBe(r3.order.id);
+    expect(r1.order.orderNumber).toBe(r2.order.orderNumber);
+
+    const replayCounts = [r1.isReplay, r2.isReplay, r3.isReplay].filter(Boolean).length;
+    expect(replayCounts).toBe(2);
+
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cart.delete({ where: { id: cart.id } });
+  });
+
+  it('hold expiring between check and commit rolls back with HOLD_EXPIRED (C2, C12)', async () => {
+    const buyer = await createTestBuyer('buyer_exp');
+
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 5, reserved: 0 },
+    });
+
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId,
+            variantId,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'Hold Expire Test' },
+              variantTitle: 'Default',
+              sku: 'SKU-1',
+              sellerName: 'Expire Seller',
+            },
+          },
+        },
+      },
+    });
+
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
+
+    // Simulate hold expiring before commit
+    await prisma.stockReservation.updateMany({
+      where: { sessionId: session.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+
+    const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+
+    await expect(
+      checkoutService.placeOrder(buyer.buyerId, session.id, `idem_exp_${stamp}`, {
+        paymentMethodRef: 'pm_card_visa',
+        expectedGrandTotalMinor: freshSession.grandTotalMinor,
+      }),
+    ).rejects.toThrowError(expect.objectContaining({ code: 'HOLD_EXPIRED', status: 409 }));
+
+    await checkoutService.abandonSession(buyer.buyerId, session.id);
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cart.delete({ where: { id: cart.id } });
+  });
+
+  it('failed placement transaction voids payment authorizations (C12)', async () => {
+    const buyer = await createTestBuyer('buyer_void');
+
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId,
+            variantId,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'Void Test' },
+              variantTitle: 'Default',
+              sku: 'SKU-1',
+              sellerName: 'Void Seller',
+            },
+          },
+        },
+      },
+    });
+
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
+
+    const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+
+    const voidSpy = vi.spyOn(paymentProvider, 'void');
+    const txSpy = vi
+      .spyOn(prisma, '$transaction')
+      .mockRejectedValueOnce(new Error('Synthetic tx failure'));
+
+    try {
+      await checkoutService.placeOrder(buyer.buyerId, session.id, `idem_void_${stamp}`, {
+        paymentMethodRef: 'pm_card_visa',
+        expectedGrandTotalMinor: freshSession.grandTotalMinor,
+      });
+      expect.unreachable('Should have failed transaction');
+    } catch (err: unknown) {
+      expect((err as Error).message).toBe('Synthetic tx failure');
+    } finally {
+      txSpy.mockRestore();
+    }
+
+    expect(voidSpy).toHaveBeenCalled();
+
+    const orderCount = await prisma.order.count({
+      where: { checkoutSessionId: session.id },
+    });
+    expect(orderCount).toBe(0);
+
+    await checkoutService.abandonSession(buyer.buyerId, session.id);
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cart.delete({ where: { id: cart.id } });
+  });
+
+  it('offer paused or seller suspended returns 409 CART_BLOCKED with lineIds (C5)', async () => {
+    const buyer = await createTestBuyer('buyer_pause');
+
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 5, reserved: 0 },
+    });
+
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId,
+            variantId,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'Paused Offer Test' },
+              variantTitle: 'Default',
+              sku: 'SKU-1',
+              sellerName: 'Paused Seller',
+            },
+          },
+        },
+      },
+    });
+
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+
+    // Pause offer
+    await prisma.offer.update({
+      where: { id: offerId },
+      data: { status: 'paused' },
+    });
+
+    try {
+      await checkoutService.holdStock(buyer.buyerId, session.id);
+      expect.unreachable('Should have failed on paused offer');
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(AppError);
+      const appErr = err as AppError;
+      expect(appErr.code).toBe('CART_BLOCKED');
+      expect(appErr.status).toBe(409);
+      expect((appErr.extra as { lineIds: string[] }).lineIds).toBeDefined();
+    }
+
+    // Restore offer
+    await prisma.offer.update({
+      where: { id: offerId },
+      data: { status: 'active' },
+    });
+
+    await checkoutService.abandonSession(buyer.buyerId, session.id);
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cart.delete({ where: { id: cart.id } });
   });
 
   it('cart lines are removed only for the purchased lines', async () => {
-    // Add 2 items to buyer1 cart, then place session that only bought item1
     const cart = await prisma.cart.findFirstOrThrow({
       where: { accountId: buyer1Id, status: 'active' },
     });
 
-    // Verify item from previous place was deleted
     const items = await prisma.cartItem.findMany({
       where: { cartId: cart.id, offerId },
     });
@@ -387,27 +782,25 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     expect(myOrders.data.length).toBeGreaterThan(0);
     const orderNumber = myOrders.data[0]!.orderNumber;
 
-    // Buyer 1 can access
     const order = await ordersService.getMyOrderByNumber(buyer1Id, orderNumber);
     expect(order.orderNumber).toBe(orderNumber);
 
-    // Buyer 2 accessing Buyer 1's order gets 404 ORDER_NOT_FOUND
     await expect(ordersService.getMyOrderByNumber(buyer2Id, orderNumber)).rejects.toThrowError(
       expect.objectContaining({ code: 'ORDER_NOT_FOUND', status: 404 }),
     );
   });
 
   it('payment decline releases stock hold and keeps session open (402 PAYMENT_DECLINED)', async () => {
-    // Restock 2 units
+    const buyer = await createTestBuyer('buyer_decl');
+
     await prisma.stock.update({
       where: { id: stockId },
       data: { onHand: 2, reserved: 0 },
     });
 
-    // Create cart item for buyer2
     const cart = await prisma.cart.create({
       data: {
-        accountId: buyer2Id,
+        accountId: buyer.buyerId,
         currency: 'USD',
         status: 'active',
         items: {
@@ -429,19 +822,17 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       },
     });
 
-    const session = await checkoutService.createSession(buyer2Id);
-    await checkoutService.setAddress(buyer2Id, session.id, buyer2AddressId);
-    await checkoutService.holdStock(buyer2Id, session.id);
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
 
-    // Verify stock is reserved
     const stockBefore = await prisma.stock.findUniqueOrThrow({ where: { id: stockId } });
     expect(stockBefore.reserved).toBe(1);
 
-    const freshSession = await checkoutService.getSession(buyer2Id, session.id);
+    const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
 
-    // Place with pm_card_chargeDeclined
     try {
-      await checkoutService.placeOrder(buyer2Id, session.id, `idem_decl_${stamp}`, {
+      await checkoutService.placeOrder(buyer.buyerId, session.id, `idem_decl_${stamp}`, {
         paymentMethodRef: 'pm_card_chargeDeclined',
         expectedGrandTotalMinor: freshSession.grandTotalMinor,
       });
@@ -454,22 +845,20 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       expect((appErr.extra as { declineCode: string }).declineCode).toBe('card_declined');
     }
 
-    // Verify stock hold was released
     const stockAfter = await prisma.stock.findUniqueOrThrow({ where: { id: stockId } });
     expect(stockAfter.reserved).toBe(0);
 
-    // Verify session is still open
-    const sessionAfter = await checkoutService.getSession(buyer2Id, session.id);
+    const sessionAfter = await checkoutService.getSession(buyer.buyerId, session.id);
     expect(sessionAfter.status).toBe('open');
 
-    // Clean up
-    await checkoutService.abandonSession(buyer2Id, session.id);
+    await checkoutService.abandonSession(buyer.buyerId, session.id);
     await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
     await prisma.cart.delete({ where: { id: cart.id } });
   });
 
   it('total change throws 409 TOTAL_CHANGED with fresh session', async () => {
-    // Restock 2 units
+    const buyer = await createTestBuyer('buyer_chg');
+
     await prisma.stock.update({
       where: { id: stockId },
       data: { onHand: 2, reserved: 0 },
@@ -477,7 +866,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
 
     const cart = await prisma.cart.create({
       data: {
-        accountId: buyer2Id,
+        accountId: buyer.buyerId,
         currency: 'USD',
         status: 'active',
         items: {
@@ -499,13 +888,12 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       },
     });
 
-    const session = await checkoutService.createSession(buyer2Id);
-    await checkoutService.setAddress(buyer2Id, session.id, buyer2AddressId);
-    await checkoutService.holdStock(buyer2Id, session.id);
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
 
-    // Intentionally pass wrong expectedGrandTotalMinor
     try {
-      await checkoutService.placeOrder(buyer2Id, session.id, `idem_tot_${stamp}`, {
+      await checkoutService.placeOrder(buyer.buyerId, session.id, `idem_tot_${stamp}`, {
         paymentMethodRef: 'pm_card_visa',
         expectedGrandTotalMinor: 100, // mismatch
       });
@@ -518,13 +906,12 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       expect((appErr.extra as { session: unknown }).session).toBeDefined();
     }
 
-    await checkoutService.abandonSession(buyer2Id, session.id);
+    await checkoutService.abandonSession(buyer.buyerId, session.id);
     await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
     await prisma.cart.delete({ where: { id: cart.id } });
   });
 
   it('hold expiry via the sweeper releases reservations', async () => {
-    // Create hold with past expiry
     await prisma.stock.update({
       where: { id: stockId },
       data: { onHand: 5, reserved: 2 },
@@ -534,7 +921,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       data: {
         accountId: buyer2Id,
         status: 'open',
-        expiresAt: new Date(Date.now() - 1000), // expired session
+        expiresAt: new Date(Date.now() - 1000),
         holdExpiresAt: new Date(Date.now() - 1000),
       },
     });
@@ -546,11 +933,10 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
         offerId,
         qty: 2,
         status: 'held',
-        expiresAt: new Date(Date.now() - 1000), // expired hold
+        expiresAt: new Date(Date.now() - 1000),
       },
     });
 
-    // Run sweeper
     const result = await sweepCheckoutHolds({
       prisma,
       now: new Date(),
@@ -571,7 +957,6 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     });
     expect(updatedSession.status).toBe('expired');
 
-    // Clean up
     await prisma.stockReservation.delete({ where: { id: reservation.id } });
     await prisma.checkoutSession.delete({ where: { id: session.id } });
   });

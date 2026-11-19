@@ -18,6 +18,7 @@ export type AuthorizeResult =
     };
 
 export interface PaymentProvider {
+  readonly name: 'fake' | 'stripe';
   authorize(params: AuthorizeParams): Promise<AuthorizeResult>;
   void(providerRef: string): Promise<void>;
 }
