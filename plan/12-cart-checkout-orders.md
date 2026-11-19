@@ -250,6 +250,12 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-11-19 — Phase 14a Migration & Concurrency Polish (D1–D5 resolution):
+  - Database Migration (D1): restored `20261119100000_checkout_and_orders/migration.sql` byte-for-byte to resolve Prisma migration checksum mismatch; encapsulated `address_phone_check` and `stock_reservation_stock_id_fkey` (`ON DELETE RESTRICT`) in an additive, idempotent migration `20261119120000_checkout_constraints`.
+  - Multi-Tab Session Placement (D2): multi-tab placement requests for the same session ID with differing idempotency keys detect an already-placed session (both upfront and inside the placement transaction via `SessionAlreadyPlacedError`), void provisional payment authorizations, and return the existing order with 200 replay (`isReplay: true`) preventing false `HOLD_EXPIRED` 409 errors.
+  - Redis Lock Waiters (D3): polling loop in `placeOrder` retries acquiring the Redis pending lock (`SET NX`) when the in-flight winner fails and releases the key, continuing placement instead of failing after 4s.
+  - Atomic Sweeper CTE (D4): updated `sweepCheckoutHolds` to combine stock reservation status flip (`status = 'released'`) and stock reserved decrement (`reserved = GREATEST(0, reserved - qty)`) in a single atomic PostgreSQL CTE statement, eliminating two-phase leak hazards on worker crash.
+  - PDP Add to Cart Refresh (D5): added localized `cart.errors.offerNotFound` toast and `router.refresh()` in PDP buy box when adding a stale or updated offer to cart.
 - 2026-11-19 — Phase 14a Verification Polish (C1–C13 resolution):
   - Money & Stock: shared `effectivePriceMinor` helper used across cart, revalidation, and checkout so promotional sale prices are honoured at placement and lines/totals agree (C1); atomic stock commit in place tx with full-coverage assertion preventing oversell races with hold sweeper (C2); atomic CAS hold + reservation insert in a single database transaction (C8); Redis `SET NX` pending lock + poll concurrency control and P2002 conflict handling returning 200 replay (C3, C11).
   - Sub-order & Session grouping: real per-seller `shippingMinor`, `taxMinor`, and `handlingDays = max(offer.handlingDays)` populated in `toCheckoutSessionView` and `SubOrder` records (C4); proportional line tax with remainder allocated to the last line so lines sum to sub-order tax (C10).

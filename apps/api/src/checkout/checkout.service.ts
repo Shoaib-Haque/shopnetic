@@ -104,6 +104,13 @@ export function toCheckoutSessionView(
   };
 }
 
+class SessionAlreadyPlacedError extends Error {
+  constructor(readonly orderId: string) {
+    super('Session already placed');
+    this.name = 'SessionAlreadyPlacedError';
+  }
+}
+
 @Injectable()
 export class CheckoutService {
   private readonly logger = new Logger(CheckoutService.name);
@@ -622,9 +629,9 @@ export class CheckoutService {
     input: PlaceOrderInput,
     meta?: { ip?: string; correlationId?: string },
   ): Promise<{ order: OrderDetailView; isReplay: boolean }> {
-    // 1) Redis SET NX pending lock to serialize concurrent attempts (C3)
+    // 1) Redis SET NX pending lock to serialize concurrent attempts (C3, D3)
     const lockKey = `checkout:place:${accountId}:${idempotencyKey}`;
-    const acquired = await this.redis.client.set(lockKey, 'pending', 'EX', 60, 'NX');
+    let acquired = await this.redis.client.set(lockKey, 'pending', 'EX', 60, 'NX');
 
     if (!acquired) {
       // Another request is in-flight; poll up to 4s (20 x 200ms) for completion
@@ -645,10 +652,18 @@ export class CheckoutService {
           }
           return { order: this.toOrderDetailView(order), isReplay: true };
         }
+        // If winner failed and released the lock, try acquiring the lock (D3)
+        const retryAcquired = await this.redis.client.set(lockKey, 'pending', 'EX', 60, 'NX');
+        if (retryAcquired) {
+          acquired = retryAcquired;
+          break;
+        }
       }
-      throw new AppError('IDEMPOTENCY_IN_PROGRESS', 409, {
-        detail: 'Order placement in progress for this idempotency key',
-      });
+      if (!acquired) {
+        throw new AppError('IDEMPOTENCY_IN_PROGRESS', 409, {
+          detail: 'Order placement in progress for this idempotency key',
+        });
+      }
     }
 
     try {
@@ -672,17 +687,38 @@ export class CheckoutService {
         return { order: this.toOrderDetailView(existingOrder), isReplay: true };
       }
 
-      // Find session
-      const session = await this.prisma.checkoutSession.findFirst({
-        where: { id: sessionId, accountId, status: 'open' },
+      // Check if session is already placed (e.g. from another tab with different idempotency key) (D2)
+      const existingSession = await this.prisma.checkoutSession.findFirst({
+        where: { id: sessionId, accountId },
         include: { lines: true },
       });
 
-      if (!session) {
+      if (!existingSession) {
+        throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {
+          detail: 'Checkout session not found',
+        });
+      }
+
+      if (existingSession.status === 'placed' && existingSession.orderId) {
+        const order = await this.prisma.order.findUnique({
+          where: { id: existingSession.orderId },
+          include: {
+            subOrders: { include: { lines: true } },
+            events: true,
+          },
+        });
+        if (order && order.accountId === accountId) {
+          return { order: this.toOrderDetailView(order), isReplay: true };
+        }
+      }
+
+      if (existingSession.status !== 'open') {
         throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {
           detail: 'Open checkout session not found',
         });
       }
+
+      const session = existingSession;
 
       if (!session.addressSnapshot || !session.addressId) {
         throw new AppError('VALIDATION_ERROR', 400, {
@@ -924,6 +960,14 @@ export class CheckoutService {
           for (const [offId, reqQty] of requiredByOffer.entries()) {
             const got = committedByOffer.get(offId) ?? 0;
             if (got < reqQty) {
+              // Check if session was already placed concurrently by another tab/request (D2)
+              const checkSession = await tx.checkoutSession.findUnique({
+                where: { id: sessionId },
+                select: { status: true, orderId: true },
+              });
+              if (checkSession?.status === 'placed' && checkSession.orderId) {
+                throw new SessionAlreadyPlacedError(checkSession.orderId);
+              }
               throw new AppError('HOLD_EXPIRED', 409, {
                 detail: 'Stock hold has expired. Please hold again.',
               });
@@ -1135,7 +1179,21 @@ export class CheckoutService {
           await this.paymentProvider.void(auth.providerRef).catch(() => {});
         }
 
-        // On P2002 conflict (concurrent place), check if order already exists (C3)
+        // Handle concurrent session placement by another tab (D2)
+        if (err instanceof SessionAlreadyPlacedError) {
+          const placedOrder = await this.prisma.order.findUnique({
+            where: { id: err.orderId },
+            include: {
+              subOrders: { include: { lines: true } },
+              events: true,
+            },
+          });
+          if (placedOrder && placedOrder.accountId === accountId) {
+            return { order: this.toOrderDetailView(placedOrder), isReplay: true };
+          }
+        }
+
+        // On P2002 conflict (concurrent place), check if order already exists (C3, D2)
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
           const existing = await this.prisma.order.findFirst({
             where: {
@@ -1157,8 +1215,10 @@ export class CheckoutService {
         throw err;
       }
     } finally {
-      // Clear Redis lock
-      await this.redis.client.del(lockKey).catch(() => {});
+      // Clear Redis lock only if acquired
+      if (acquired) {
+        await this.redis.client.del(lockKey).catch(() => {});
+      }
     }
   }
 

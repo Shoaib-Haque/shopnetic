@@ -13,7 +13,7 @@ export interface CheckoutHoldPrismaClient {
   stockReservation: Pick<Prisma.StockReservationDelegate, 'findMany'>;
   checkoutSession: Pick<Prisma.CheckoutSessionDelegate, 'updateMany'>;
   $queryRaw<T = unknown>(query: TemplateStringsArray, ...values: unknown[]): Promise<T>;
-  $executeRaw(query: TemplateStringsArray, ...values: unknown[]): Promise<number>;
+  $executeRaw?(query: TemplateStringsArray, ...values: unknown[]): Promise<number>;
 }
 
 export interface SweepCheckoutHoldsParams {
@@ -46,23 +46,24 @@ export async function sweepCheckoutHolds({
 
   let releasedCount = 0;
   for (const r of expiredReservations) {
-    // Atomically update only if status is still 'held', returning the affected row
-    const flippedRows = await prisma.$queryRaw<{ id: string; stock_id: string; qty: number }[]>`
-      UPDATE "inventory"."stock_reservation"
-      SET "status" = 'released', "updated_at" = ${now}
-      WHERE "id" = ${r.id}::uuid
-        AND "status" = 'held'
-      RETURNING "id", "stock_id", "qty";
+    // Atomically release reservation and decrement stock reserved in a single CTE statement (D4)
+    const flippedRows = await prisma.$queryRaw<{ id: string }[]>`
+      WITH flipped AS (
+        UPDATE "inventory"."stock_reservation"
+        SET "status" = 'released', "updated_at" = ${now}
+        WHERE "id" = ${r.id}::uuid
+          AND "status" = 'held'
+        RETURNING "stock_id", "qty"
+      )
+      UPDATE "inventory"."stock" s
+      SET "reserved" = GREATEST(0, s."reserved" - f."qty"),
+          "updated_at" = ${now}
+      FROM flipped f
+      WHERE s."id" = f."stock_id"
+      RETURNING s."id";
     `;
 
-    if (flippedRows.length > 0 && flippedRows[0]) {
-      const row = flippedRows[0];
-      await prisma.$executeRaw`
-        UPDATE "inventory"."stock"
-        SET "reserved" = GREATEST(0, "reserved" - ${row.qty}),
-            "updated_at" = ${now}
-        WHERE "id" = ${row.stock_id}::uuid;
-      `;
+    if (flippedRows.length > 0) {
       releasedCount++;
     }
   }

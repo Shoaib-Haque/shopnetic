@@ -46,7 +46,6 @@ CREATE TABLE "identity"."address" (
     CONSTRAINT "address_city_check" CHECK (char_length("city") >= 1 AND char_length("city") <= 60),
     CONSTRAINT "address_state_check" CHECK ("state" IN ('AL','AK','AZ','AR','CA','CO','CT','DE','DC','FL','GA','HI','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY')),
     CONSTRAINT "address_postal_code_check" CHECK ("postal_code" ~ '^[0-9]{5}(-[0-9]{4})?$'),
-    CONSTRAINT "address_phone_check" CHECK ("phone" IS NULL OR "phone" ~ '^\+[1-9]\d{1,14}$'),
     CONSTRAINT "address_country_check" CHECK ("country" = 'US')
 );
 
@@ -262,7 +261,7 @@ ALTER TABLE "identity"."address" ADD CONSTRAINT "address_account_id_fkey" FOREIG
 
 ALTER TABLE "seller"."shipping_policy" ADD CONSTRAINT "shipping_policy_seller_id_fkey" FOREIGN KEY ("seller_id") REFERENCES "seller"."seller"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
-ALTER TABLE "inventory"."stock_reservation" ADD CONSTRAINT "stock_reservation_stock_id_fkey" FOREIGN KEY ("stock_id") REFERENCES "inventory"."stock"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "inventory"."stock_reservation" ADD CONSTRAINT "stock_reservation_stock_id_fkey" FOREIGN KEY ("stock_id") REFERENCES "inventory"."stock"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "orders"."checkout_line" ADD CONSTRAINT "checkout_line_session_id_fkey" FOREIGN KEY ("session_id") REFERENCES "orders"."checkout_session"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

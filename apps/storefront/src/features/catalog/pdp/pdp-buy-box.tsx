@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ShieldCheck, ShoppingCart, Store, Truck } from 'lucide-react';
 import {
@@ -120,6 +121,7 @@ function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: 
 
 /** Price, stock, delivery, seller and cart CTA for the selected variant. */
 export function PdpBuyBox() {
+  const router = useRouter();
   const t = useTranslations('catalog.pdp');
   const tCartErrors = useTranslations('cart.errors');
   const { product, variant, gallery, locale } = usePdpSelection();
@@ -169,6 +171,14 @@ export function PdpBuyBox() {
       });
 
       if (!res.ok) {
+        const errorData = (await res.json().catch(() => null)) as {
+          error?: { code?: string; message?: string };
+        } | null;
+        if (errorData?.error?.code === 'OFFER_NOT_FOUND') {
+          router.refresh();
+          notify.error(tCartErrors('offerNotFound'));
+          return;
+        }
         notify.error(tCartErrors('addToCartFailed'));
         return;
       }
@@ -213,7 +223,7 @@ export function PdpBuyBox() {
     } finally {
       setAdding(false);
     }
-  }, [adding, offer, product, variant, locale, gallery, tCartErrors]);
+  }, [adding, offer, product, variant, locale, gallery, tCartErrors, router]);
 
   return (
     <>

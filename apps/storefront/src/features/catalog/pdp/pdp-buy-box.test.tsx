@@ -1,7 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+}));
 import type { StorefrontProductDetail, StorefrontVariant } from '@shopnetic/contracts';
 import catalogMessages from '../../../../messages/en/catalog.json';
 import cartMessages from '../../../../messages/en/cart.json';

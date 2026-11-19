@@ -93,6 +93,7 @@
       "updateQtyNetwork": "Network error updating quantity",
       "addToCartFailed": "Could not add item to cart",
       "addToCartNetwork": "Network error adding item to cart",
+      "offerNotFound": "This item was updated — try again",
       "conflict": "Cart was updated in another window. Refreshing...",
       "saveForLaterFailed": "Could not save item for later",
       "moveToCartFailed": "Could not move item to cart",

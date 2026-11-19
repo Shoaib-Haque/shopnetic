@@ -3,11 +3,10 @@ import { sweepCheckoutHolds, type CheckoutHoldPrismaClient } from './checkout-ho
 
 describe('sweepCheckoutHolds', () => {
   it('releases expired held reservations and expires stale open sessions', async () => {
-    const executeRawMock = vi.fn().mockResolvedValue(1);
     const queryRawMock = vi
       .fn()
-      .mockResolvedValueOnce([{ id: 'res-1', stock_id: 'stock-1', qty: 2 }])
-      .mockResolvedValueOnce([{ id: 'res-2', stock_id: 'stock-2', qty: 1 }]);
+      .mockResolvedValueOnce([{ id: 'stock-1' }])
+      .mockResolvedValueOnce([{ id: 'stock-2' }]);
     const updateSessionMock = vi.fn().mockResolvedValue({ count: 2 });
 
     const mockPrisma: CheckoutHoldPrismaClient = {
@@ -21,7 +20,6 @@ describe('sweepCheckoutHolds', () => {
         updateMany: updateSessionMock,
       },
       $queryRaw: queryRawMock,
-      $executeRaw: executeRawMock,
     };
 
     const res = await sweepCheckoutHolds({
@@ -33,7 +31,6 @@ describe('sweepCheckoutHolds', () => {
     expect(res.expiredSessions).toBe(2);
 
     expect(queryRawMock).toHaveBeenCalledTimes(2);
-    expect(executeRawMock).toHaveBeenCalledTimes(2);
     expect(updateSessionMock).toHaveBeenCalledWith({
       where: {
         status: 'open',
@@ -46,7 +43,6 @@ describe('sweepCheckoutHolds', () => {
   });
 
   it('skips stock decrement if reservation status was already committed by place order', async () => {
-    const executeRawMock = vi.fn().mockResolvedValue(0);
     // queryRaw returns empty array because status was no longer 'held'
     const queryRawMock = vi.fn().mockResolvedValue([]);
     const updateSessionMock = vi.fn().mockResolvedValue({ count: 0 });
@@ -59,7 +55,6 @@ describe('sweepCheckoutHolds', () => {
         updateMany: updateSessionMock,
       },
       $queryRaw: queryRawMock,
-      $executeRaw: executeRawMock,
     };
 
     const res = await sweepCheckoutHolds({
@@ -67,7 +62,6 @@ describe('sweepCheckoutHolds', () => {
     });
 
     expect(res.releasedReservations).toBe(0);
-    expect(executeRawMock).not.toHaveBeenCalled();
   });
 
   it('handles empty sweeps without errors', async () => {

@@ -960,4 +960,141 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     await prisma.stockReservation.delete({ where: { id: reservation.id } });
     await prisma.checkoutSession.delete({ where: { id: session.id } });
   });
+
+  it('multi-tab placing same session with different idempotency keys returns existing order (D2)', async () => {
+    const buyer = await createTestBuyer('buyer_tabs');
+
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 10, reserved: 0 },
+    });
+
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId,
+            variantId,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'Multi-Tab Test' },
+              variantTitle: 'Default',
+              sku: 'SKU-1',
+              sellerName: 'Tab Seller',
+            },
+          },
+        },
+      },
+    });
+
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
+
+    const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+
+    // Concurrent place with two distinct keys (e.g. Tab A and Tab B)
+    const keyTabA = `idem_tabA_${stamp}`;
+    const keyTabB = `idem_tabB_${stamp}`;
+
+    const [resA, resB] = await Promise.all([
+      checkoutService.placeOrder(buyer.buyerId, session.id, keyTabA, {
+        paymentMethodRef: 'pm_card_visa',
+        expectedGrandTotalMinor: freshSession.grandTotalMinor,
+      }),
+      checkoutService.placeOrder(buyer.buyerId, session.id, keyTabB, {
+        paymentMethodRef: 'pm_card_visa',
+        expectedGrandTotalMinor: freshSession.grandTotalMinor,
+      }),
+    ]);
+
+    expect(resA.order.orderNumber).toBe(resB.order.orderNumber);
+    // One was the original creator, the other was a replay
+    const replays = [resA.isReplay, resB.isReplay];
+    expect(replays).toContain(true);
+    expect(replays).toContain(false);
+
+    // Stock decremented exactly by 1, not 2
+    const stock = await prisma.stock.findUniqueOrThrow({ where: { id: stockId } });
+    expect(stock.onHand).toBe(9);
+    expect(stock.reserved).toBe(0);
+
+    // Subsequent call after placement from a third tab with yet another key also gets replay (D2)
+    const keyTabC = `idem_tabC_${stamp}`;
+    const resC = await checkoutService.placeOrder(buyer.buyerId, session.id, keyTabC, {
+      paymentMethodRef: 'pm_card_visa',
+      expectedGrandTotalMinor: freshSession.grandTotalMinor,
+    });
+    expect(resC.isReplay).toBe(true);
+    expect(resC.order.orderNumber).toBe(resA.order.orderNumber);
+
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cart.delete({ where: { id: cart.id } });
+  });
+
+  it('redis lock waiter retries and acquires when winner releases lock without order (D3)', async () => {
+    const buyer = await createTestBuyer('buyer_lock');
+
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 10, reserved: 0 },
+    });
+
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId,
+            variantId,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'Lock Retry Test' },
+              variantTitle: 'Default',
+              sku: 'SKU-1',
+              sellerName: 'Lock Seller',
+            },
+          },
+        },
+      },
+    });
+
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
+
+    const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+    const key = `idem_lock_${stamp}`;
+
+    // Simulate lock acquired by a failed process
+    const lockKey = `checkout:place:${buyer.buyerId}:${key}`;
+    await redisService.client.set(lockKey, 'pending', 'EX', 60, 'NX');
+
+    // Release lock after 300ms so the waiter's loop can acquire it on retry
+    setTimeout(async () => {
+      await redisService.client.del(lockKey);
+    }, 300);
+
+    const res = await checkoutService.placeOrder(buyer.buyerId, session.id, key, {
+      paymentMethodRef: 'pm_card_visa',
+      expectedGrandTotalMinor: freshSession.grandTotalMinor,
+    });
+
+    expect(res.isReplay).toBe(false);
+    expect(res.order.orderNumber).toBeDefined();
+
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cart.delete({ where: { id: cart.id } });
+  });
 });
