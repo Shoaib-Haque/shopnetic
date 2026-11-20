@@ -8,7 +8,7 @@ import {
   priceChangedAlertPayloadSchema,
   type CartLineItem as CartLineItemType,
 } from '@shopnetic/contracts';
-import { Button, Spinner, StatusBadge } from '@shopnetic/ui';
+import { Button, PriceTag, StatusBadge } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { ProductMedia } from '@/components/product-media';
 
@@ -16,6 +16,8 @@ interface CartLineItemProps {
   item: CartLineItemType;
   locale: string;
   onUpdateQty: (id: string, qty: number, expectedUpdatedAt: string) => Promise<void>;
+  /** Called on every click, before the debounce: the parent shows the new totals at once (plan/40 section 6.2). */
+  onPreviewQty?: ((id: string, qty: number) => void) | undefined;
   onRemove: (id: string) => void;
   onSaveForLater: (id: string) => Promise<void>;
   onAcknowledgeAlert: (alertId: string) => Promise<void>;
@@ -28,6 +30,7 @@ export function CartLineItem({
   item,
   locale,
   onUpdateQty,
+  onPreviewQty,
   onRemove,
   onSaveForLater,
   onAcknowledgeAlert,
@@ -60,6 +63,7 @@ export function CartLineItem({
     const next = Math.max(item.minQty, Math.min(item.maxQty, localQty + delta));
     if (next === localQty) return;
     setLocalQty(next);
+    onPreviewQty?.(item.id, next);
 
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
@@ -102,107 +106,115 @@ export function CartLineItem({
       : conditionKey
     : '';
 
+  const actionBtn =
+    'h-11 px-2 text-body-sm font-medium text-muted-foreground hover:bg-transparent hover:underline';
+
   return (
-    <div
-      id={`cart-item-${item.id}`}
-      className="flex flex-col gap-3 py-4 border-b border-border last:border-none"
-    >
-      <div className="flex gap-4">
-        {/* Media Thumbnail */}
-        <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md border bg-muted">
+    <div id={`cart-item-${item.id}`} className="flex flex-col gap-3 py-4">
+      <div className="flex gap-3 sm:gap-4">
+        {/* Image well: 72px at 390, 96px from sm (plan/40 section 5.5). */}
+        <div className="relative size-[4.5rem] shrink-0 overflow-hidden rounded-control bg-surface-sunken sm:size-24">
           <ProductMedia
             fileKey={snapshot.mediaStorageKey}
             alt={productTitle}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain p-1.5"
           />
         </div>
 
-        {/* Item Details */}
-        <div className="flex flex-1 flex-col justify-between">
-          <div>
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="text-sm font-semibold text-foreground line-clamp-2">{productTitle}</h3>
-              <div className="text-right">
-                <div className="text-sm font-bold text-foreground">
-                  {formatMoney(item.unitPriceMinor, item.currency, locale)}
-                </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="line-clamp-2 text-body-sm font-medium text-foreground">
+                {productTitle}
+              </h3>
+              {snapshot.variantTitle ? (
+                <p className="mt-0.5 text-caption text-muted-foreground">{snapshot.variantTitle}</p>
+              ) : null}
+              <p className="mt-0.5 text-caption text-muted-foreground">
+                {formatMoney(item.unitPriceMinor, item.currency, locale)}
                 {priceDropAlert && oldPriceMinor != null && oldPriceMinor > item.unitPriceMinor ? (
-                  <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
-                    <TrendingDown className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                  <span className="ml-1.5 inline-flex items-center gap-1">
+                    <TrendingDown className="size-3 text-success" aria-hidden="true" />
                     <span className="line-through">
                       {formatMoney(oldPriceMinor, item.currency, locale)}
                     </span>
-                  </div>
+                  </span>
                 ) : null}
-              </div>
+              </p>
+              {snapshot.condition && snapshot.condition !== 'new' ? (
+                <div className="mt-1">
+                  <StatusBadge tone="neutral">
+                    {t('condition', { condition: conditionLabel })}
+                  </StatusBadge>
+                </div>
+              ) : null}
             </div>
-
-            {snapshot.variantTitle ? (
-              <p className="mt-0.5 text-xs text-muted-foreground">{snapshot.variantTitle}</p>
-            ) : null}
-
-            {snapshot.condition && snapshot.condition !== 'new' ? (
-              <div className="mt-1">
-                <StatusBadge tone="neutral">
-                  {t('condition', { condition: conditionLabel })}
-                </StatusBadge>
-              </div>
-            ) : null}
+            {/* Line total updates with the stepper, before the server answers (plan/40 section 6.2). */}
+            <PriceTag
+              amountMinor={item.unitPriceMinor * localQty}
+              currency={item.currency}
+              locale={locale}
+              size="md"
+              className="shrink-0"
+            />
           </div>
 
-          {/* Stepper + Actions (P5: all tap targets >= 44px) */}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            {/* Quantity Stepper */}
-            <div className="flex items-center rounded-md border border-input bg-background shadow-xs">
+          {/* Stepper + text actions (all targets 44px) */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center rounded-control border border-input bg-surface">
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-11 w-11 min-w-[44px] min-h-[44px] p-0 flex items-center justify-center"
+                className="flex size-11 min-h-[44px] min-w-[44px] items-center justify-center p-0"
                 onClick={() => changeQty(-1)}
                 disabled={!canDecrease}
                 aria-label={t('decreaseQty')}
               >
-                <Minus className="h-4 w-4" />
+                <Minus className="size-4" />
               </Button>
               <span
-                className="flex w-10 items-center justify-center text-sm font-semibold tabular-nums"
+                className="flex w-10 items-center justify-center text-body-sm font-semibold tabular-nums"
                 aria-label={`${t('quantity')}: ${localQty}`}
                 aria-busy={isSaving}
               >
-                {isSaving ? <Spinner label={t('updating')} /> : localQty}
+                {localQty}
+                {isSaving && (
+                  <span role="status" className="sr-only">
+                    {t('updating')}
+                  </span>
+                )}
               </span>
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-11 w-11 min-w-[44px] min-h-[44px] p-0 flex items-center justify-center"
+                className="flex size-11 min-h-[44px] min-w-[44px] items-center justify-center p-0"
                 onClick={() => changeQty(1)}
                 disabled={!canIncrease}
                 aria-label={t('increaseQty')}
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="size-4" />
               </Button>
             </div>
 
-            {/* Quick Actions (P5: >= 44px hit targets) */}
             <div className="flex items-center gap-1">
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-11 min-h-[44px] px-3 text-xs sm:text-sm text-muted-foreground hover:text-foreground inline-flex items-center"
+                className={`${actionBtn} min-h-[44px] hover:text-foreground`}
                 onClick={() => onSaveForLater(item.id)}
                 disabled={isBusy}
               >
-                <Bookmark className="mr-1.5 h-4 w-4" />
+                <Bookmark className="mr-1 size-4" aria-hidden="true" />
                 {t('saveForLater')}
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-11 min-h-[44px] px-3 text-xs sm:text-sm text-muted-foreground hover:text-destructive inline-flex items-center"
+                className={`${actionBtn} min-h-[44px] hover:text-destructive`}
                 onClick={() => onRemove(item.id)}
                 disabled={isBusy}
               >
-                <Trash2 className="mr-1.5 h-4 w-4" />
+                <Trash2 className="mr-1 size-4" aria-hidden="true" />
                 {t('remove')}
               </Button>
             </div>
@@ -214,10 +226,10 @@ export function CartLineItem({
       {priceRiseAlert && riseOldPrice != null && riseNewPrice != null ? (
         <div
           role="alert"
-          className="mt-2 flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground sm:flex-row sm:items-center sm:justify-between"
+          className="mt-1 flex flex-col gap-2 rounded-control bg-warning-muted p-3 text-body-sm text-foreground sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
             <span>
               {tAlerts('priceIncreased', {
                 oldPrice: formatMoney(riseOldPrice, item.currency, locale),
@@ -229,7 +241,7 @@ export function CartLineItem({
             <Button
               variant="outline"
               size="sm"
-              className="h-11 min-h-[44px] px-4 text-xs font-semibold"
+              className="h-11 min-h-[44px] px-4 font-semibold"
               onClick={() => onAcknowledgeAlert(priceRiseAlert.id)}
               disabled={isBusy}
             >
@@ -238,7 +250,7 @@ export function CartLineItem({
             <Button
               variant="ghost"
               size="sm"
-              className="h-11 min-h-[44px] px-4 text-xs text-destructive hover:bg-destructive/10"
+              className="h-11 min-h-[44px] px-4 text-destructive hover:bg-destructive/10"
               onClick={() => onRemove(item.id)}
               disabled={isBusy}
             >
@@ -250,7 +262,7 @@ export function CartLineItem({
 
       {/* Info Qty Reduced Alert */}
       {qtyReducedAlert ? (
-        <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+        <div className="text-caption text-warning">
           {tAlerts('qtyReduced', { count: localQty })}
         </div>
       ) : null}

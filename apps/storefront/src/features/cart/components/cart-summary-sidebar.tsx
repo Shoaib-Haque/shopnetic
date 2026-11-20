@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ArrowRight } from 'lucide-react';
 import { formatMoney } from '@shopnetic/contracts';
+import { Surface, buttonVariants, cn } from '@shopnetic/ui';
+import { NumberRoll } from '@shopnetic/ui/motion';
 import { useSession } from '@/features/auth/session-store';
 
 interface CartSummarySidebarProps {
@@ -27,72 +29,56 @@ export function CartSummarySidebar({
   const session = useSession();
   const isSignedIn = session.status === 'user';
 
+  const money = (n: number) => formatMoney(n, currency, locale);
+  const disabled = !canCheckout || itemCount === 0;
+  const cta = cn(
+    buttonVariants({ size: 'lg' }),
+    'h-12 w-full gap-1.5 font-semibold',
+    disabled && 'pointer-events-none opacity-50',
+  );
+
   return (
-    <div className="rounded-lg border border-border bg-card p-5 shadow-xs sticky top-20">
-      <h2 className="text-base font-bold text-foreground border-b border-border pb-3">
-        {t('heading')}
-      </h2>
+    <Surface as="aside" variant="raised" padding="md" className="lg:sticky lg:top-4">
+      <h2 className="border-b border-border pb-3 text-h3 text-foreground">{t('heading')}</h2>
 
-      <div className="mt-4 space-y-2.5 text-sm">
-        {/* Subtotal */}
+      <dl className="mt-4 space-y-3 text-body-sm">
         <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">{t('subtotal', { count: itemCount })}</span>
-          <span className="font-semibold text-foreground">
-            {formatMoney(subtotalMinor, currency, locale)}
-          </span>
+          <dt className="text-muted-foreground">{t('subtotal', { count: itemCount })}</dt>
+          <dd className="font-semibold text-foreground">
+            <NumberRoll value={subtotalMinor} format={money} />
+          </dd>
         </div>
-
-        {/* Shipping */}
-        <div className="flex items-center justify-between text-xs sm:text-sm">
-          <span className="text-muted-foreground">{t('shipping')}</span>
-          <span className="text-muted-foreground italic">{t('shippingNotice')}</span>
+        <div className="flex items-center justify-between">
+          <dt className="text-muted-foreground">{t('shipping')}</dt>
+          <dd className="text-muted-foreground">{t('shippingNotice')}</dd>
         </div>
-
-        {/* Tax */}
-        <div className="flex items-center justify-between text-xs sm:text-sm">
-          <span className="text-muted-foreground">{t('tax')}</span>
-          <span className="text-muted-foreground italic">{t('taxNotice')}</span>
+        <div className="flex items-center justify-between">
+          <dt className="text-muted-foreground">{t('tax')}</dt>
+          <dd className="text-muted-foreground">{t('taxNotice')}</dd>
         </div>
-
-        {/* Estimated Total */}
-        <div className="border-t border-border pt-3 flex items-center justify-between text-base font-bold">
-          <span className="text-foreground">{t('total')}</span>
-          <span className="text-primary text-lg">
-            {formatMoney(subtotalMinor, currency, locale)}
-          </span>
+        <div className="flex items-center justify-between border-t border-border pt-3">
+          <dt className="text-body font-semibold text-foreground">{t('total')}</dt>
+          <dd className="text-h3 text-foreground">
+            <NumberRoll value={subtotalMinor} format={money} />
+          </dd>
         </div>
-      </div>
+      </dl>
 
-      {/* CTA Button */}
       <div className="mt-6 flex flex-col gap-2">
-        {isSignedIn ? (
-          <Link
-            href={`/${locale}/checkout`}
-            className={`inline-flex w-full h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors ${
-              !canCheckout || itemCount === 0 ? 'pointer-events-none opacity-50' : ''
-            }`}
-          >
-            {t('checkout')}
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        ) : (
-          <Link
-            href={`/${locale}/login?next=/${locale}/checkout`}
-            className={`inline-flex w-full h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors ${
-              !canCheckout || itemCount === 0 ? 'pointer-events-none opacity-50' : ''
-            }`}
-          >
-            {t('checkoutGuest')}
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        )}
+        <Link
+          href={isSignedIn ? `/${locale}/checkout` : `/${locale}/login?next=/${locale}/checkout`}
+          aria-disabled={disabled || undefined}
+          tabIndex={disabled ? -1 : undefined}
+          className={cta}
+        >
+          {isSignedIn ? t('checkout') : t('checkoutGuest')}
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </Link>
 
         {hasUnacknowledgedAlerts && (
-          <p className="text-center text-xs text-amber-600 dark:text-amber-400">
-            {t('resolveAlertsWarning')}
-          </p>
+          <p className="text-center text-caption text-warning">{t('resolveAlertsWarning')}</p>
         )}
       </div>
-    </div>
+    </Surface>
   );
 }

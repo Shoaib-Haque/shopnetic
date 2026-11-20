@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, RefreshCw, WifiOff } from 'lucide-react';
+import { WifiOff } from 'lucide-react';
 import {
   formatMoney,
   cartEnvelopeSchema,
@@ -11,7 +11,8 @@ import {
   type CartResponse,
   type SavedItem,
 } from '@shopnetic/contracts';
-import { Button, notify } from '@shopnetic/ui';
+import { EmptyState, buttonVariants, cn, notify } from '@shopnetic/ui';
+import { NumberRoll } from '@shopnetic/ui/motion';
 import { useSession } from '@/features/auth/session-store';
 import { cartStore } from '../cart-store';
 import { useCartUndoDelete } from '../hooks/use-cart-undo-delete';
@@ -39,6 +40,28 @@ export function CartView({ locale }: CartViewProps) {
   const [isAcknowledgingAlerts, setIsAcknowledgingAlerts] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(false);
+  // Optimistic UI (plan/40 section 6.2): quantities shown before the server
+  // confirms, and lines hidden while "save for later" is in flight. The server
+  // response replaces them; a failure drops them (rollback) and shows a toast.
+  const [qtyOverrides, setQtyOverrides] = useState<ReadonlyMap<string, number>>(new Map());
+  const [pendingSaveIds, setPendingSaveIds] = useState<ReadonlySet<string>>(new Set());
+
+  const setOverride = useCallback((id: string, qty: number | undefined) => {
+    setQtyOverrides((prev) => {
+      const next = new Map(prev);
+      if (qty === undefined) next.delete(id);
+      else next.set(id, qty);
+      return next;
+    });
+  }, []);
+  const setPendingSave = (id: string, pending: boolean) => {
+    setPendingSaveIds((prev) => {
+      const next = new Set(prev);
+      if (pending) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
 
   const setItemBusy = (id: string, busy: boolean) => {
     setBusyItemIds((prev) => {
@@ -159,6 +182,7 @@ export function CartView({ locale }: CartViewProps) {
 
           if (res.status === 409) {
             queuedQtyRef.current.delete(id);
+            setOverride(id, undefined);
             notify.info(t('errors.conflict'));
             await loadCartData();
             return;
@@ -166,6 +190,7 @@ export function CartView({ locale }: CartViewProps) {
 
           if (!res.ok) {
             queuedQtyRef.current.delete(id);
+            setOverride(id, undefined); // rollback
             notify.error(t('errors.updateQtyFailed'));
             await loadCartData();
             return;
@@ -174,6 +199,7 @@ export function CartView({ locale }: CartViewProps) {
           const parsed = cartEnvelopeSchema.safeParse(await res.json());
           if (!parsed.success) {
             queuedQtyRef.current.delete(id);
+            setOverride(id, undefined);
             await loadCartData();
             return;
           }
@@ -187,20 +213,27 @@ export function CartView({ locale }: CartViewProps) {
             nextUpdatedAt = freshLine.updatedAt;
           } else {
             nextQty = undefined;
+            // Reconcile: the server's cart replaces the optimistic value.
             setCart(fresh);
+            setOverride(id, undefined);
             cartStore.setItemCount(fresh.itemCount);
           }
         }
       } catch {
         queuedQtyRef.current.delete(id);
-        notify.error(t('errors.updateQtyNetwork'));
+        setOverride(id, undefined); // rollback
+        notify.error(
+          typeof navigator !== 'undefined' && !navigator.onLine
+            ? t('errors.offlineBanner')
+            : t('errors.updateQtyNetwork'),
+        );
         await loadCartData();
       } finally {
         qtyInFlightRef.current.delete(id);
         setItemBusy(id, false);
       }
     },
-    [isOffline, loadCartData, t],
+    [isOffline, loadCartData, setOverride, t],
   );
 
   // Save for later handler
@@ -208,6 +241,7 @@ export function CartView({ locale }: CartViewProps) {
     async (id: string) => {
       if (busyItemIds.has(id) || isOffline) return;
       setItemBusy(id, true);
+      setPendingSave(id, true); // optimistic: the line leaves the cart at once
 
       try {
         const res = await fetch(`/api/cart/save-for-later/${id}`, {
@@ -223,6 +257,8 @@ export function CartView({ locale }: CartViewProps) {
       } catch {
         notify.error(t('errors.saveForLaterFailed'));
       } finally {
+        // Success: the reloaded cart no longer has it. Failure: it comes back.
+        setPendingSave(id, false);
         setItemBusy(id, false);
       }
     },
@@ -341,7 +377,14 @@ export function CartView({ locale }: CartViewProps) {
   const rawGroups = cart?.groups ?? [];
   const activeGroups = rawGroups
     .map((group) => {
-      const filteredItems = group.items.filter((item) => !isPendingDelete(item.id));
+      const filteredItems = group.items
+        .filter((item) => !isPendingDelete(item.id) && !pendingSaveIds.has(item.id))
+        .map((item) => {
+          const qty = qtyOverrides.get(item.id);
+          return qty === undefined
+            ? item
+            : { ...item, qty, lineTotalMinor: item.unitPriceMinor * qty };
+        });
       const groupSubtotal = filteredItems.reduce((sum, item) => sum + item.lineTotalMinor, 0);
       return {
         ...group,
@@ -384,46 +427,45 @@ export function CartView({ locale }: CartViewProps) {
   // Full-page offline view only if initial load failed offline (P9)
   if (isOffline && !cart) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card p-8 text-center sm:p-12">
-          <WifiOff className="h-12 w-12 text-muted-foreground" />
-          <h2 className="mt-4 text-lg font-bold text-foreground">{t('errors.offlineTitle')}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t('errors.offlineDescription')}</p>
-          <Button onClick={() => void loadCartData()} className="mt-6 gap-2">
-            <RefreshCw className="h-4 w-4" />
-            {t('errors.retry')}
-          </Button>
-        </div>
+      <div className="mx-auto max-w-screen-2xl px-4 py-16 md:px-6 lg:px-8">
+        <EmptyState
+          illustration="offline"
+          title={t('errors.offlineTitle')}
+          description={t('errors.offlineDescription')}
+          action={{ label: t('errors.retry'), onClick: () => void loadCartData() }}
+        />
       </div>
     );
   }
 
   if (error && !cart) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="flex flex-col items-center justify-center rounded-lg border border-destructive/20 bg-destructive/10 p-8 text-center sm:p-12">
-          <AlertTriangle className="h-12 w-12 text-destructive" />
-          <h2 className="mt-4 text-lg font-bold text-foreground">{t('errors.title')}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{error}</p>
-          <Button onClick={() => void loadCartData()} className="mt-6 gap-2">
-            <RefreshCw className="h-4 w-4" />
-            {t('errors.retry')}
-          </Button>
-        </div>
+      <div role="alert" className="mx-auto max-w-screen-2xl px-4 py-16 md:px-6 lg:px-8">
+        <EmptyState
+          illustration="error"
+          title={t('errors.title')}
+          description={error}
+          action={{ label: t('errors.retry'), onClick: () => void loadCartData() }}
+        />
       </div>
     );
   }
 
+  const checkoutDisabled = !canCheckout || totalItemCount === 0 || isOffline;
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 pb-32 lg:pb-8 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl mb-6">
-        {t('title')}
+    <div className="mx-auto max-w-screen-2xl px-4 py-6 pb-32 md:px-6 lg:px-8 lg:pb-10">
+      <h1 className="mb-6 text-h1 text-foreground">
+        {isCartEmpty ? t('title') : t('titleCount', { count: totalItemCount })}
       </h1>
 
       {/* Offline Status Warning Banner (P9: keep cart visible, show banner, disable mutations) */}
       {isOffline && (
-        <div className="mb-6 flex items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
-          <WifiOff className="h-4 w-4 shrink-0" />
+        <div
+          role="status"
+          className="mb-6 flex items-center gap-2 rounded-card bg-warning-muted p-4 text-body-sm text-foreground"
+        >
+          <WifiOff className="size-4 shrink-0 text-warning" aria-hidden="true" />
           <span>{t('errors.offlineBanner')}</span>
         </div>
       )}
@@ -451,9 +493,9 @@ export function CartView({ locale }: CartViewProps) {
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
           {/* Active Cart Line Items */}
-          <div className="lg:col-span-8 space-y-6">
+          <div className="space-y-6 lg:col-span-8">
             <div id="cart-active-groups" className="space-y-6">
               {activeGroups.map((group) => (
                 <SellerCartGroup
@@ -465,6 +507,7 @@ export function CartView({ locale }: CartViewProps) {
                   items={group.items}
                   locale={locale}
                   onUpdateQty={handleUpdateQty}
+                  onPreviewQty={(id, qty) => setOverride(id, qty)}
                   onRemove={stageDelete}
                   onSaveForLater={handleSaveForLater}
                   onAcknowledgeAlert={handleAcknowledgeAlert}
@@ -507,41 +550,34 @@ export function CartView({ locale }: CartViewProps) {
         </div>
       )}
 
-      {/* Mobile Sticky Checkout Bar (<1024px, safe-area aware) (P6) */}
+      {/* Mobile sticky checkout bar (< lg, safe-area aware), plan/40 section 5.5. */}
       {!isCartEmpty && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 bg-background/95 backdrop-blur-sm border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))] z-30 shadow-lg">
+        <div className="fixed inset-x-0 bottom-0 z-sticky bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2 backdrop-blur lg:hidden">
           <div className="flex items-center justify-between gap-4">
-            <div>
-              <span className="text-xs text-muted-foreground block">
+            <div className="min-w-0">
+              <span className="block text-caption text-muted-foreground">
                 {t('summary.subtotal', { count: totalItemCount })}
               </span>
-              <span className="text-lg font-bold text-foreground">
-                {formatMoney(totalSubtotal, 'USD', locale)}
-              </span>
+              <NumberRoll
+                value={totalSubtotal}
+                format={(n) => formatMoney(n, 'USD', locale)}
+                className="text-h3 text-foreground"
+              />
             </div>
-            {isSignedIn ? (
-              <Link
-                href={`/${locale}/checkout`}
-                className={`inline-flex h-11 min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors ${
-                  !canCheckout || totalItemCount === 0 || isOffline
-                    ? 'pointer-events-none opacity-50'
-                    : ''
-                }`}
-              >
-                {t('summary.checkout')}
-              </Link>
-            ) : (
-              <Link
-                href={`/${locale}/login?next=/${locale}/checkout`}
-                className={`inline-flex h-11 min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors ${
-                  !canCheckout || totalItemCount === 0 || isOffline
-                    ? 'pointer-events-none opacity-50'
-                    : ''
-                }`}
-              >
-                {t('summary.checkoutGuest')}
-              </Link>
-            )}
+            <Link
+              href={
+                isSignedIn ? `/${locale}/checkout` : `/${locale}/login?next=/${locale}/checkout`
+              }
+              aria-disabled={checkoutDisabled || undefined}
+              tabIndex={checkoutDisabled ? -1 : undefined}
+              className={cn(
+                buttonVariants({ size: 'lg' }),
+                'h-12 shrink-0 px-5 font-semibold',
+                checkoutDisabled && 'pointer-events-none opacity-50',
+              )}
+            >
+              {isSignedIn ? t('summary.checkout') : t('summary.checkoutGuest')}
+            </Link>
           </div>
         </div>
       )}

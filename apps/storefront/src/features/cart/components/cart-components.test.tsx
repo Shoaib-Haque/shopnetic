@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 
 vi.mock('@shopnetic/ui', async () => {
@@ -24,6 +25,7 @@ import { SellerCartGroup } from './seller-cart-group';
 import { UnavailableItemsSection } from './unavailable-items-section';
 import { CartDrawer } from './cart-drawer';
 import { SavedForLaterSection } from './saved-for-later-section';
+import { CartLineItem as CartLineItemView } from './cart-line-item';
 import { savedItemsEnvelopeSchema, type CartLineItem, type SavedItem } from '@shopnetic/contracts';
 
 const messages = { ...commonMessages, ...cartMessages };
@@ -312,5 +314,40 @@ describe('Cart UI Components', () => {
     );
     expect(html).toContain('aria-label="Remove from saved items"');
     expect(html).not.toContain('aria-label="Removed from saved items"');
+  });
+
+  it('CartLineItem is optimistic: qty and line total change on click, one debounced request (plan/40 6.2)', () => {
+    vi.useFakeTimers();
+    const onPreviewQty = vi.fn();
+    const onUpdateQty = vi.fn(() => Promise.resolve());
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartLineItemView
+          item={mockLineItem}
+          locale="en"
+          onUpdateQty={onUpdateQty}
+          onPreviewQty={onPreviewQty}
+          onRemove={vi.fn()}
+          onSaveForLater={vi.fn(() => Promise.resolve())}
+          onAcknowledgeAlert={vi.fn(() => Promise.resolve())}
+        />
+      </NextIntlClientProvider>,
+    );
+    const plus = screen.getByRole('button', { name: 'Increase quantity' });
+    fireEvent.click(plus);
+    fireEvent.click(plus);
+    // Instant: preview per click, new qty shown, line total 4 × $25.00.
+    expect(onPreviewQty).toHaveBeenNthCalledWith(1, 'item-1', 3);
+    expect(onPreviewQty).toHaveBeenNthCalledWith(2, 'item-1', 4);
+    expect(screen.getByLabelText('Quantity: 4')).toBeDefined();
+    expect(document.body.textContent).toContain('$100.00');
+    expect(onUpdateQty).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    // One request for the final value.
+    expect(onUpdateQty).toHaveBeenCalledTimes(1);
+    expect(onUpdateQty).toHaveBeenCalledWith('item-1', 4, mockLineItem.updatedAt);
+    vi.useRealTimers();
   });
 });

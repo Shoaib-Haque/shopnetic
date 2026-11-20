@@ -1,6 +1,7 @@
 {
   "cart": {
     "title": "Shopping Cart",
+    "titleCount": "Your cart ({count})",
     "empty": {
       "title": "Your cart is empty",
       "description": "Looks like you have not added any items yet. Discover products and deals across our marketplace.",

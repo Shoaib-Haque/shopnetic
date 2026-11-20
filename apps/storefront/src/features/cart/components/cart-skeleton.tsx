@@ -1,75 +1,58 @@
 import { Skeleton } from '@shopnetic/ui';
 
-export function CartSkeleton() {
+/** One seller group, box for box with `SellerCartGroup` + `CartLineItem` (plan/40 section 4.4). */
+function GroupSkeleton({ titleWidth }: { titleWidth: string }) {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <Skeleton className="h-8 w-48 mb-8" />
-
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Main Cart Items Skeleton */}
-        <div className="lg:col-span-8 space-y-6">
-          {/* Seller Group 1 */}
-          <div className="rounded-lg border border-border bg-card p-5 space-y-4">
-            <div className="flex justify-between items-center pb-3 border-b border-border">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-4 w-24" />
+    <div className="rounded-card bg-surface p-4 shadow-1 md:p-6">
+      <div className="flex items-center justify-between border-b border-border pb-3">
+        <Skeleton variant="shimmer" className={`h-6 ${titleWidth}`} />
+        <Skeleton variant="shimmer" className="h-5 w-28" />
+      </div>
+      <div className="flex gap-3 py-4 sm:gap-4">
+        <Skeleton variant="shimmer" className="size-[4.5rem] shrink-0 rounded-control sm:size-24" />
+        <div className="flex flex-1 flex-col gap-2">
+          <div className="flex justify-between gap-3">
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Skeleton variant="shimmer" className="h-4 w-3/4" />
+              <Skeleton variant="shimmer" className="h-4 w-1/3" />
             </div>
-            <div className="flex gap-4 py-2">
-              <Skeleton className="h-20 w-20 rounded-md shrink-0" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-3/4" />
-                <Skeleton className="h-3 w-1/4" />
-                <div className="flex justify-between items-center pt-2">
-                  <Skeleton className="h-8 w-24 rounded-md" />
-                  <Skeleton className="h-5 w-16" />
-                </div>
-              </div>
-            </div>
+            <Skeleton variant="shimmer" className="h-7 w-20" />
           </div>
-
-          {/* Seller Group 2 */}
-          <div className="rounded-lg border border-border bg-card p-5 space-y-4">
-            <div className="flex justify-between items-center pb-3 border-b border-border">
-              <Skeleton className="h-4 w-36" />
-              <Skeleton className="h-4 w-24" />
-            </div>
-            <div className="flex gap-4 py-2">
-              <Skeleton className="h-20 w-20 rounded-md shrink-0" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-2/3" />
-                <Skeleton className="h-3 w-1/3" />
-                <div className="flex justify-between items-center pt-2">
-                  <Skeleton className="h-8 w-24 rounded-md" />
-                  <Skeleton className="h-5 w-16" />
-                </div>
-              </div>
-            </div>
+          <div className="flex items-center justify-between">
+            <Skeleton variant="shimmer" className="h-11 w-32 rounded-control" />
+            <Skeleton variant="shimmer" className="h-5 w-40" />
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
 
-        {/* Sidebar Skeleton */}
+export function CartSkeleton() {
+  return (
+    <div className="mx-auto max-w-screen-2xl px-4 py-6 md:px-6 lg:px-8" aria-busy="true">
+      <Skeleton variant="shimmer" className="mb-6 h-9 w-56" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="space-y-6 lg:col-span-8">
+          <GroupSkeleton titleWidth="w-40" />
+          <GroupSkeleton titleWidth="w-48" />
+        </div>
         <div className="lg:col-span-4">
-          <div className="rounded-lg border border-border bg-card p-5 space-y-4">
-            <Skeleton className="h-5 w-32 pb-2" />
-            <div className="space-y-3 pt-2">
-              <div className="flex justify-between">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-4 w-16" />
-              </div>
-              <div className="flex justify-between">
-                <Skeleton className="h-4 w-16" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-              <div className="flex justify-between">
-                <Skeleton className="h-4 w-16" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-              <div className="flex justify-between pt-3 border-t border-border">
-                <Skeleton className="h-6 w-24" />
-                <Skeleton className="h-6 w-20" />
+          <div className="space-y-4 rounded-card bg-surface p-4 shadow-1 md:p-6">
+            <Skeleton variant="shimmer" className="h-7 w-40" />
+            <div className="space-y-3 pt-1">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex justify-between">
+                  <Skeleton variant="shimmer" className="h-5 w-28" />
+                  <Skeleton variant="shimmer" className="h-5 w-24" />
+                </div>
+              ))}
+              <div className="flex justify-between border-t border-border pt-3">
+                <Skeleton variant="shimmer" className="h-6 w-32" />
+                <Skeleton variant="shimmer" className="h-7 w-24" />
               </div>
             </div>
-            <Skeleton className="h-11 w-full rounded-full mt-4" />
+            <Skeleton variant="shimmer" className="mt-2 h-12 w-full rounded-control" />
           </div>
         </div>
       </div>

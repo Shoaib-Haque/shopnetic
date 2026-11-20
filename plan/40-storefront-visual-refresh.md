@@ -735,3 +735,17 @@ Resiliency rows are at the end.
   uses the Web Animations API with a 450ms cap; the header is not sticky, so from
   the sticky bar it is usually badge-only. `@shopnetic/ui` re-exports
   `useEmblaCarousel` and `shouldCloseSheet`.
+- 2026-11-20 — Batch 5 split into 5a (NumberRoll, cart page, mini-cart, optimistic
+  UI) and 5b (checkout, confirmation, orders, auth, error pages). 5a built.
+  Optimistic quantity (section 6.2) uses a per-line override map in `CartView`,
+  not `useOptimistic`: the stepper debounces clicks (400ms) into one request, and
+  `useOptimistic` only holds a value while an async transition is pending, so it
+  cannot cover the debounce window. Same contract: apply on click, reconcile with
+  the server cart, roll back + per-operation toast on failure, one request in
+  flight per line. Save-for-later hides the line until the server answers. PDP
+  add-to-cart counts +1 when the fly-to-cart lands and reconciles with the server
+  count. The qty no longer turns into a spinner while saving (it shows the
+  optimistic value; "Updating quantity…" is a screen-reader status). Header cart
+  badge, seller subtotal, summary subtotal/total, mobile checkout bar and
+  mini-cart subtotal use `NumberRoll`. Mini-cart: right panel on lg+, bottom sheet
+  below (`useSyncExternalStore` on `(min-width: 1024px)`).

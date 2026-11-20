@@ -29,12 +29,10 @@ export function SavedForLaterSection({
   }
 
   return (
-    <div className="mt-8 rounded-lg border border-border bg-card p-4 shadow-2xs sm:p-5">
+    <div className="rounded-card bg-surface p-4 shadow-1 md:p-6">
       <div className="flex items-center gap-2 border-b border-border pb-3">
         <Bookmark className="h-4 w-4 text-primary" />
-        <h2 className="text-sm font-bold text-foreground">
-          {t('title', { count: savedItems.length })}
-        </h2>
+        <h2 className="text-h3 text-foreground">{t('title', { count: savedItems.length })}</h2>
       </div>
 
       <div className="mt-3 divide-y divide-border">
@@ -47,21 +45,23 @@ export function SavedForLaterSection({
               className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex items-center gap-3">
-                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md border bg-muted">
+                <div className="relative size-16 shrink-0 overflow-hidden rounded-control bg-surface-sunken">
                   <ProductMedia
                     fileKey={item.snapshot.mediaStorageKey}
                     alt={productTitle}
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-contain p-1"
                   />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground line-clamp-1">
+                  <h3 className="line-clamp-1 text-body-sm font-medium text-foreground">
                     {productTitle}
                   </h3>
                   {item.snapshot.variantTitle ? (
-                    <p className="text-xs text-muted-foreground">{item.snapshot.variantTitle}</p>
+                    <p className="text-caption text-muted-foreground">
+                      {item.snapshot.variantTitle}
+                    </p>
                   ) : null}
-                  <div className="mt-1 text-xs font-semibold text-foreground">
+                  <div className="mt-1 text-body-sm font-semibold tabular-nums text-foreground">
                     {formatMoney(item.savedPriceMinor, 'USD', locale)}
                   </div>
                 </div>
@@ -71,7 +71,7 @@ export function SavedForLaterSection({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-11 min-h-[44px] px-3.5 text-xs gap-1.5 inline-flex items-center"
+                  className="inline-flex h-11 min-h-[44px] items-center gap-1.5 px-3.5"
                   onClick={() => onMoveToCart(item.id)}
                   disabled={isBusy}
                 >
@@ -81,7 +81,7 @@ export function SavedForLaterSection({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-11 min-h-[44px] px-3 text-xs text-muted-foreground hover:text-destructive inline-flex items-center"
+                  className="inline-flex h-11 min-h-[44px] items-center px-3 text-muted-foreground hover:text-destructive"
                   onClick={() => onRemoveSaved(item.id)}
                   disabled={isBusy}
                   aria-label={t('removeLabel')}

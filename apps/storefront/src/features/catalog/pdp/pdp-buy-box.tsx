@@ -156,6 +156,22 @@ export function PdpBuyBox() {
     if (!offer || !offer.inStock || adding) return;
     setAdding(true);
 
+    // Optimistic add (plan/40 section 6.2): the image flies to the cart right
+    // away and the badge counts +1 when it lands, before the server answers.
+    // The server's count then reconciles it; a failure rolls it back.
+    const prevCount = cartStore.getState().itemCount;
+    let settled = false;
+    const stageImage = document.querySelector<HTMLImageElement>(
+      '[data-pdp-stage-slug] [aria-hidden="false"] img',
+    );
+    const flight = flyToCart(stageImage).then(() => {
+      if (!settled) cartStore.setItemCount(prevCount + 1);
+    });
+    const rollback = () => {
+      settled = true;
+      cartStore.setItemCount(prevCount);
+    };
+
     try {
       const idempotencyKey =
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -172,6 +188,7 @@ export function PdpBuyBox() {
       });
 
       if (!res.ok) {
+        rollback();
         const errorJson = await res.json().catch(() => null);
         const parsedError = apiErrorSchema.safeParse(errorJson);
         if (parsedError.success && parsedError.data.error.code === 'OFFER_NOT_FOUND') {
@@ -184,50 +201,52 @@ export function PdpBuyBox() {
       }
 
       const parsed = cartEnvelopeSchema.safeParse(await res.json());
-      if (parsed.success) {
-        const cart = parsed.data.data;
-        setCartData(cart);
-
-        const line = cart.groups.flatMap((g) => g.items).find((i) => i.offerId === offer.id);
-        const freshAlert = line?.alerts.find(
-          (a) => a.changeType === 'qty_reduced' && Date.now() - Date.parse(a.createdAt) < 10000,
-        );
-        const clampedData = freshAlert
-          ? qtyReducedAlertPayloadSchema.safeParse(freshAlert.newValue).data
-          : undefined;
-
-        const variantTitle = variant?.optionValues?.length
-          ? variant.optionValues
-              .map((v) => localized(v.optionValueName, locale, v.optionValueCode))
-              .join(', ')
-          : undefined;
-
-        setAddedItem({
-          productTitle: product?.titleI18n
-            ? localized(product.titleI18n, locale, 'Product')
-            : 'Product',
-          variantTitle,
-          mediaUrl: gallery[0]?.url ?? null,
-          priceMinor: effectivePriceMinor(offer),
-          qty: line?.qty ?? 1,
-          currency: 'USD',
-          wasClamped: Boolean(freshAlert),
-          clampedLimit: clampedData?.clampedQty,
-        });
-
-        setJustAdded(true);
-        setTimeout(() => setJustAdded(false), 1500);
-        // Fly the image to the header cart first (plan/40 section 6.4), then
-        // update the count (the badge pops) and open the mini-cart. No flight
-        // with reduced motion or an off-screen cart icon: both happen at once.
-        const stageImage = document.querySelector<HTMLImageElement>(
-          '[data-pdp-stage-slug] [aria-hidden="false"] img',
-        );
-        await flyToCart(stageImage);
-        cartStore.setItemCount(cart.itemCount);
-        setDrawerOpen(true);
+      if (!parsed.success) {
+        // Added, but the body is unreadable: let the summary endpoint decide the count.
+        settled = true;
+        void cartStore.refetchSummary();
+        return;
       }
+      const cart = parsed.data.data;
+      setCartData(cart);
+
+      const line = cart.groups.flatMap((g) => g.items).find((i) => i.offerId === offer.id);
+      const freshAlert = line?.alerts.find(
+        (a) => a.changeType === 'qty_reduced' && Date.now() - Date.parse(a.createdAt) < 10000,
+      );
+      const clampedData = freshAlert
+        ? qtyReducedAlertPayloadSchema.safeParse(freshAlert.newValue).data
+        : undefined;
+
+      const variantTitle = variant?.optionValues?.length
+        ? variant.optionValues
+            .map((v) => localized(v.optionValueName, locale, v.optionValueCode))
+            .join(', ')
+        : undefined;
+
+      setAddedItem({
+        productTitle: product?.titleI18n
+          ? localized(product.titleI18n, locale, 'Product')
+          : 'Product',
+        variantTitle,
+        mediaUrl: gallery[0]?.url ?? null,
+        priceMinor: effectivePriceMinor(offer),
+        qty: line?.qty ?? 1,
+        currency: 'USD',
+        wasClamped: Boolean(freshAlert),
+        clampedLimit: clampedData?.clampedQty,
+      });
+
+      setJustAdded(true);
+      setTimeout(() => setJustAdded(false), 1500);
+      // Let the flight land first, then reconcile with the server count and
+      // open the mini-cart.
+      await flight;
+      settled = true;
+      cartStore.setItemCount(cart.itemCount);
+      setDrawerOpen(true);
     } catch {
+      rollback();
       notify.error(tCartErrors('addToCartNetwork'));
     } finally {
       setAdding(false);

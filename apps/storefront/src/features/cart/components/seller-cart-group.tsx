@@ -3,6 +3,8 @@
 import { useTranslations } from 'next-intl';
 import { Store } from 'lucide-react';
 import { formatMoney, type CartLineItem as CartLineItemType } from '@shopnetic/contracts';
+import { Surface } from '@shopnetic/ui';
+import { NumberRoll } from '@shopnetic/ui/motion';
 import { CartLineItem } from './cart-line-item';
 
 interface SellerCartGroupProps {
@@ -13,6 +15,7 @@ interface SellerCartGroupProps {
   items: CartLineItemType[];
   locale: string;
   onUpdateQty: (id: string, qty: number, expectedUpdatedAt: string) => Promise<void>;
+  onPreviewQty?: ((id: string, qty: number) => void) | undefined;
   onRemove: (id: string) => void;
   onSaveForLater: (id: string) => Promise<void>;
   onAcknowledgeAlert: (alertId: string) => Promise<void>;
@@ -28,6 +31,7 @@ export function SellerCartGroup({
   items,
   locale,
   onUpdateQty,
+  onPreviewQty,
   onRemove,
   onSaveForLater,
   onAcknowledgeAlert,
@@ -41,26 +45,24 @@ export function SellerCartGroup({
   }
 
   return (
-    <div className="rounded-lg border border-border bg-card p-4 shadow-2xs sm:p-5">
-      {/* Group Header */}
+    <Surface as="section" variant="raised" padding="md">
+      {/* Group header: seller name (h3) + per-seller subtotal (plan/40 section 5.5). */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-        <div className="flex items-center gap-2">
-          <Store className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          <span className="text-sm font-semibold text-foreground">
-            {t('soldBy')}: <span className="text-primary">{sellerName}</span>
-          </span>
-        </div>
-
-        {/* Per-seller Subtotal */}
-        <div className="text-xs font-medium text-muted-foreground sm:text-sm">
+        <h2 className="flex items-center gap-2 text-h3 text-foreground">
+          <Store className="size-5 text-muted-foreground" aria-hidden="true" />
+          <span className="sr-only">{t('soldBy')}: </span>
+          {sellerName}
+        </h2>
+        <div className="text-body-sm text-muted-foreground">
           {t('sellerSubtotal')}:{' '}
-          <span className="font-semibold text-foreground">
-            {formatMoney(subtotalMinor, currency, locale)}
-          </span>
+          <NumberRoll
+            value={subtotalMinor}
+            format={(n) => formatMoney(n, currency, locale)}
+            className="font-semibold text-foreground"
+          />
         </div>
       </div>
 
-      {/* Items in Seller Group */}
       <div className="divide-y divide-border">
         {items.map((item) => (
           <CartLineItem
@@ -68,6 +70,7 @@ export function SellerCartGroup({
             item={item}
             locale={locale}
             onUpdateQty={onUpdateQty}
+            onPreviewQty={onPreviewQty}
             onRemove={onRemove}
             onSaveForLater={onSaveForLater}
             onAcknowledgeAlert={onAcknowledgeAlert}
@@ -76,6 +79,6 @@ export function SellerCartGroup({
           />
         ))}
       </div>
-    </div>
+    </Surface>
   );
 }

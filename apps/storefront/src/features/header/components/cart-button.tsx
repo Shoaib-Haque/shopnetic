@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ShoppingCart } from 'lucide-react';
+import { NumberRoll } from '@shopnetic/ui/motion';
 import { useCartCount } from '@/features/cart/cart-store';
 
 export interface CartButtonProps {
@@ -51,7 +52,12 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
             : 'sr-only'
         }
       >
-        {count > 0 ? (count > 99 ? '99+' : count) : ''}
+        {count > 0 ? (
+          // Rolls on change (plan/40 section 4.5); the final value is announced once.
+          <NumberRoll value={Math.min(count, 100)} format={(n) => (n > 99 ? '99+' : String(n))} />
+        ) : (
+          ''
+        )}
       </span>
       <span className="ml-1 hidden text-sm font-bold lg:inline">{t('cart')}</span>
     </>

@@ -50,14 +50,14 @@ export function UnavailableItemsSection({
   };
 
   return (
-    <div className="mt-8 rounded-lg border border-border bg-muted/40 p-4 shadow-2xs sm:p-5">
+    <div className="rounded-card bg-surface p-4 shadow-1 md:p-6">
       <div className="flex items-center gap-2 border-b border-border pb-3">
-        <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+        <AlertCircle className="h-4 w-4 text-warning" />
         <h2 className="text-sm font-bold text-foreground">
           {t('title')} ({items.length})
         </h2>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">{t('explanation')}</p>
+      <p className="mt-1 text-caption text-muted-foreground">{t('explanation')}</p>
 
       <div className="mt-3 divide-y divide-border">
         {items.map((item) => {
@@ -83,9 +83,9 @@ export function UnavailableItemsSection({
                   </h3>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2">
                     <StatusBadge tone="danger">{t('badge')}</StatusBadge>
-                    <span className="text-xs text-destructive font-medium">{reason}</span>
+                    <span className="text-caption text-destructive font-medium">{reason}</span>
                   </div>
-                  <div className="mt-1 text-xs text-muted-foreground">
+                  <div className="mt-1 text-caption text-muted-foreground">
                     {formatMoney(item.unitPriceMinor, item.currency, locale)} ·{' '}
                     {t('qtyLabel', { count: item.qty })}
                   </div>
@@ -96,7 +96,7 @@ export function UnavailableItemsSection({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-11 min-h-[44px] px-3.5 text-xs inline-flex items-center"
+                  className="h-11 min-h-[44px] px-3.5 text-caption inline-flex items-center"
                   onClick={() => onSaveForLater(item.id)}
                   disabled={isBusy}
                 >
@@ -106,7 +106,7 @@ export function UnavailableItemsSection({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-11 min-h-[44px] px-3.5 text-xs text-destructive hover:bg-destructive/10 inline-flex items-center"
+                  className="h-11 min-h-[44px] px-3.5 text-caption text-destructive hover:bg-destructive/10 inline-flex items-center"
                   onClick={() => onRemove(item.id)}
                   disabled={isBusy}
                 >

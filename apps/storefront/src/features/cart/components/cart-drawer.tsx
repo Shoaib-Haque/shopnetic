@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { useSyncExternalStore } from 'react';
 import { ShoppingBag, ArrowRight, AlertTriangle } from 'lucide-react';
 import { formatMoney, type CartResponse } from '@shopnetic/contracts';
 import {
@@ -11,7 +12,10 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerBody,
+  buttonVariants,
+  cn,
 } from '@shopnetic/ui';
+import { NumberRoll } from '@shopnetic/ui/motion';
 import { ProductMedia } from '@/components/product-media';
 import { useSession } from '@/features/auth/session-store';
 
@@ -34,11 +38,29 @@ interface CartDrawerProps {
   locale: string;
 }
 
+const LG = '(min-width: 1024px)';
+const subscribeLg = (cb: () => void) => {
+  const mq = window.matchMedia(LG);
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+};
+
+/** Right panel on lg+, bottom sheet with drag-to-close below (plan/40 section 5.5). */
+function useDrawerSide(): 'right' | 'bottom' {
+  const lg = useSyncExternalStore(
+    subscribeLg,
+    () => window.matchMedia(LG).matches,
+    () => true, // server: the drawer is never open on first paint
+  );
+  return lg ? 'right' : 'bottom';
+}
+
 export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: CartDrawerProps) {
   const t = useTranslations('cart.drawer');
   const tSummary = useTranslations('cart.summary');
   const session = useSession();
   const isSignedIn = session.status === 'user';
+  const side = useDrawerSide();
 
   const subtotalMinor =
     cart?.subtotalMinor ?? (addedItem ? addedItem.priceMinor * addedItem.qty : 0);
@@ -46,11 +68,15 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent side="right" closeLabel={t('close')} className="flex flex-col">
+      <DrawerContent
+        side={side}
+        closeLabel={t('close')}
+        className={cn('flex flex-col', side === 'right' && 'bg-surface shadow-3')}
+      >
         <DrawerHeader className="border-b border-border pb-4">
-          <DrawerTitle className="flex items-center gap-2 text-base font-bold text-foreground">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <ShoppingBag className="h-4 w-4" />
+          <DrawerTitle className="flex items-center gap-2 text-h3 text-foreground">
+            <span className="flex size-8 items-center justify-center rounded-full bg-success-muted text-success">
+              <ShoppingBag className="size-4" aria-hidden="true" />
             </span>
             <span aria-live="polite">{t('title')}</span>
           </DrawerTitle>
@@ -58,34 +84,36 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
 
         <DrawerBody className="flex-1 overflow-y-auto p-4 space-y-4">
           {addedItem && (
-            <div className="flex gap-3 rounded-lg border border-border bg-card p-3 shadow-2xs">
-              <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md border bg-muted">
+            <div className="flex gap-3">
+              <div className="relative size-16 shrink-0 overflow-hidden rounded-control bg-surface-sunken">
                 <ProductMedia
                   src={addedItem.mediaUrl}
                   alt={addedItem.productTitle}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-contain p-1"
                 />
               </div>
 
               <div className="flex-1 min-w-0">
-                <h4 className="text-sm font-semibold text-foreground line-clamp-2">
+                <h4 className="line-clamp-2 text-body-sm font-medium text-foreground">
                   {addedItem.productTitle}
                 </h4>
                 {addedItem.variantTitle && (
-                  <p className="mt-0.5 text-xs text-muted-foreground">{addedItem.variantTitle}</p>
+                  <p className="mt-0.5 text-caption text-muted-foreground">
+                    {addedItem.variantTitle}
+                  </p>
                 )}
-                <div className="mt-1 flex items-center justify-between text-xs">
+                <div className="mt-1 flex items-center justify-between text-body-sm">
                   <span className="text-muted-foreground">
                     {t('qtyLabel', { count: addedItem.qty })}
                   </span>
-                  <span className="font-bold text-foreground">
+                  <span className="font-semibold tabular-nums text-foreground">
                     {formatMoney(addedItem.priceMinor, addedItem.currency, locale)}
                   </span>
                 </div>
 
                 {addedItem.wasClamped && addedItem.clampedLimit != null && (
-                  <div className="mt-2 flex items-center gap-1.5 rounded-sm bg-amber-500/10 p-1.5 text-caption text-amber-700 dark:text-amber-300">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <div className="mt-2 flex items-center gap-1.5 rounded-control bg-warning-muted p-2 text-caption text-foreground">
+                    <AlertTriangle className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
                     <span>{t('clampedWarning', { count: addedItem.clampedLimit })}</span>
                   </div>
                 )}
@@ -94,32 +122,34 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
           )}
 
           {/* Subtotal Summary */}
-          <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-2 text-sm">
+          <div className="space-y-1 rounded-card bg-surface-sunken p-4 text-body-sm">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{t('subtotal', { count: itemCount })}</span>
-              <span className="font-bold text-foreground text-base">
-                {formatMoney(subtotalMinor, 'USD', locale)}
-              </span>
+              <NumberRoll
+                value={subtotalMinor}
+                format={(n) => formatMoney(n, 'USD', locale)}
+                className="text-h3 text-foreground"
+              />
             </div>
-            <p className="text-xs text-muted-foreground italic">{tSummary('shippingNotice')}</p>
+            <p className="text-caption text-muted-foreground">{tSummary('shippingNotice')}</p>
           </div>
         </DrawerBody>
 
         {/* Drawer Footer Actions */}
-        <div className="border-t border-border p-4 space-y-2 bg-card">
+        <div className="space-y-2 border-t border-border p-4">
           <Link
             href={`/${locale}/cart`}
-            className="inline-flex w-full h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-input bg-background px-4 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+            className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-full gap-1.5')}
             onClick={() => onOpenChange(false)}
           >
             {t('viewCart')}
-            <ArrowRight className="h-4 w-4" />
+            <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
 
           {isSignedIn ? (
             <Button
               disabled
-              className="w-full h-11 min-h-[44px] rounded-full font-semibold opacity-60 cursor-not-allowed"
+              className="h-11 w-full cursor-not-allowed font-semibold opacity-60"
               title={tSummary('checkoutOpensSoon')}
             >
               {tSummary('checkoutOpensSoon')}
@@ -127,11 +157,11 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
           ) : (
             <Link
               href={`/${locale}/login?next=/${locale}/cart`}
-              className="inline-flex w-full h-11 min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              className={cn(buttonVariants({ size: 'lg' }), 'w-full gap-1.5 font-semibold')}
               onClick={() => onOpenChange(false)}
             >
               {tSummary('checkoutGuest')}
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           )}
         </div>
