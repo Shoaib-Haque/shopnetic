@@ -197,7 +197,7 @@ export function CheckoutOrderSummary({
 
         {isOffline && <p className="text-xs text-center text-destructive">{tErrors('offline')}</p>}
 
-        <p className="text-[11px] text-center text-muted-foreground leading-tight">
+        <p className="text-caption text-center text-muted-foreground leading-tight">
           {tReview('termsNotice')}
         </p>
       </div>

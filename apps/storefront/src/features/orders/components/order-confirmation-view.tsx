@@ -62,7 +62,7 @@ export function OrderConfirmationView({
         }
       }
     } catch {
-      setError('Failed to load order confirmation. Please try again.');
+      setError(t('errorLoad'));
     } finally {
       setLoading(false);
     }
@@ -132,9 +132,9 @@ export function OrderConfirmationView({
       <main className="py-12 min-h-[calc(100vh-140px)]">
         <Container className="max-w-md text-center space-y-4">
           <AlertCircle className="h-12 w-12 text-destructive mx-auto" />
-          <h1 className="text-lg font-bold text-foreground">{error ?? 'Something went wrong'}</h1>
+          <h1 className="text-lg font-bold text-foreground">{error ?? t('errorGeneric')}</h1>
           <Button onClick={() => void loadData()} variant="outline">
-            Try again
+            {t('tryAgain')}
           </Button>
         </Container>
       </main>
@@ -162,9 +162,7 @@ export function OrderConfirmationView({
                 {t('heading')}
               </h1>
               <p className="text-sm text-muted-foreground">
-                {buyerEmail
-                  ? t('subheading', { email: buyerEmail })
-                  : 'Your order has been placed and confirmed.'}
+                {buyerEmail ? t('subheading', { email: buyerEmail }) : t('subheadingPlaced')}
               </p>
             </div>
 

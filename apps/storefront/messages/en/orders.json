@@ -22,6 +22,10 @@
       "viewOrders": "View your orders",
       "notFound": "Order not found",
       "notFoundDesc": "We couldn't find the requested order. It may belong to another account or the order number is incorrect.",
+      "errorLoad": "Failed to load order confirmation. Please try again.",
+      "errorGeneric": "Something went wrong",
+      "tryAgain": "Try again",
+      "subheadingPlaced": "Your order has been placed and confirmed.",
       "title": "Order {orderNumber} | Shopnetic",
       "titleNotFound": "Order not found | Shopnetic"
     },
@@ -46,6 +50,7 @@
     },
     "detail": {
       "title": "Order Details",
+      "metaTitle": "Order {orderNumber} Details | Shopnetic",
       "backToOrders": "Back to orders",
       "orderNumber": "Order #{orderNumber}",
       "placedOn": "Placed on {date}",

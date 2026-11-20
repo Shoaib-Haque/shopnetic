@@ -16,18 +16,16 @@ export interface PriceTagProps {
 }
 
 const SIZES = {
-  sm: { whole: 'text-lg', small: 'text-[0.6rem] leading-none' },
-  md: { whole: 'text-2xl', small: 'text-xs leading-none' },
-  lg: { whole: 'text-3xl', small: 'text-sm leading-none' },
+  sm: { whole: 'text-body font-semibold', small: 'text-caption font-medium' },
+  md: { whole: 'text-h3 font-semibold', small: 'text-body-sm font-medium' },
+  lg: { whole: 'text-h1 font-bold', small: 'text-body font-semibold' },
 } as const;
 
 /**
- * One price display (plan/CODING-RULES.md section D3, plan/09 section 5 "PriceTag").
- * Marketplace-style split rendering — small raised currency symbol and
- * fraction around a large whole amount — built from `Intl.NumberFormat`
- * parts so symbol position and separators follow the locale. The full
- * formatted value is exposed once to assistive tech; the split visual is
- * `aria-hidden`.
+ * One price display (plan/CODING-RULES.md section D3, plan/09 section 5 "PriceTag", plan/40 section 3.1 & 4.10).
+ * Split rendering — raised currency symbol and fraction around whole amount,
+ * built from `Intl.NumberFormat` parts so symbol position and separators follow the locale.
+ * Full formatted value is in `sr-only`; split visual is `aria-hidden`.
  */
 export function PriceTag({
   amountMinor,
@@ -46,15 +44,21 @@ export function PriceTag({
   const s = SIZES[size];
 
   const showCompare = compareAtMinor != null && compareAtMinor > amountMinor;
+  const discountPercent = showCompare
+    ? Math.round(((compareAtMinor - amountMinor) / compareAtMinor) * 100)
+    : 0;
 
   return (
     <span className={cn('inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5', className)}>
       <span className="sr-only">{full}</span>
-      <span aria-hidden="true" className="inline-flex items-start font-semibold text-foreground">
+      <span
+        aria-hidden="true"
+        className="inline-flex items-start font-semibold tabular-nums text-foreground"
+      >
         {parts.map((p, i) => {
           if (p.type === 'currency' || p.type === 'fraction') {
             return (
-              <span key={i} className={cn('mt-[0.2em] font-medium', s.small)}>
+              <span key={i} className={cn('mt-[0.15em] font-medium', s.small)}>
                 {p.value}
               </span>
             );
@@ -68,9 +72,16 @@ export function PriceTag({
         })}
       </span>
       {showCompare && (
-        <span className="text-xs text-muted-foreground">
-          {compareAtLabel ? `${compareAtLabel} ` : null}
-          <s>{formatter.format(compareAtMinor / factor)}</s>
+        <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
+          <s>
+            {compareAtLabel ? `${compareAtLabel} ` : null}
+            {formatter.format(compareAtMinor / factor)}
+          </s>
+          {discountPercent > 0 && (
+            <span className="inline-flex items-center rounded-full bg-success-muted px-1.5 py-0.5 text-caption font-semibold text-success">
+              -{discountPercent}%
+            </span>
+          )}
         </span>
       )}
     </span>

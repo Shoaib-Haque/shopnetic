@@ -51,6 +51,7 @@ export function StepShippingAddress({
   onAddressCreated,
 }: StepShippingAddressProps) {
   const t = useTranslations('checkout.steps.shipping');
+  const tErrors = useTranslations('checkout.errors');
   const [showAddForm, setShowAddForm] = useState(addresses.length === 0);
   const [savingAddress, setSavingAddress] = useState(false);
   const [selectingId, setSelectingId] = useState<string | null>(null);
@@ -102,7 +103,7 @@ export function StepShippingAddress({
           notify.error(t('addressLimit'));
           return;
         }
-        notify.error(json?.error?.message ?? 'Failed to save address');
+        notify.error(json?.error?.message ?? tErrors('saveAddressFailed'));
         return;
       }
 
@@ -114,7 +115,7 @@ export function StepShippingAddress({
         await onSelectAddress(created.id);
       }
     } catch {
-      notify.error('Network error saving address');
+      notify.error(tErrors('saveAddressNetwork'));
     } finally {
       setSavingAddress(false);
     }
@@ -195,7 +196,7 @@ export function StepShippingAddress({
                         <div className="flex items-center justify-between">
                           <span className="font-semibold text-foreground">{addr.fullName}</span>
                           {addr.isDefault && (
-                            <span className="text-[11px] font-medium bg-muted text-muted-foreground rounded px-1.5 py-0.5">
+                            <span className="text-caption font-medium bg-muted text-muted-foreground rounded px-1.5 py-0.5">
                               {t('defaultBadge')}
                             </span>
                           )}

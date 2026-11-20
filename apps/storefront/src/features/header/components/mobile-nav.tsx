@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ChevronRight, Menu, UserRound } from 'lucide-react';
+import { ChevronRight, Laptop, Menu, Moon, Sun, UserRound } from 'lucide-react';
 import {
   Drawer,
   DrawerBody,
@@ -12,8 +12,10 @@ import {
   DrawerTitle,
   DrawerTrigger,
   Spinner,
+  cn,
 } from '@shopnetic/ui';
 import { displayNameOf, useSession } from '@/features/auth/session-store';
+import { useTheme } from '@/features/theme/use-theme';
 import { useSignOut } from './use-sign-out';
 
 export interface MobileNavCategory {
@@ -39,6 +41,7 @@ export function MobileNav({ locale, categories, sellerAppUrl }: MobileNavProps) 
   const t = useTranslations('common.header');
   const tAccount = useTranslations('common.account');
   const session = useSession();
+  const { theme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const { signOut, busy } = useSignOut(locale);
   const close = () => setOpen(false);
@@ -147,6 +150,52 @@ export function MobileNav({ locale, categories, sellerAppUrl }: MobileNavProps) 
               </button>
             )}
           </nav>
+          <div className="flex flex-col border-t border-border pt-4">
+            <h2 className="mb-2 px-2 text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+              {tAccount('theme')}
+            </h2>
+            <div className="flex rounded-control bg-surface-sunken p-1 border border-border">
+              <button
+                type="button"
+                onClick={() => setTheme('system')}
+                className={cn(
+                  'flex flex-1 items-center justify-center gap-1.5 rounded-sm py-1.5 text-caption font-medium transition-colors',
+                  theme === 'system'
+                    ? 'bg-surface text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Laptop className="size-3.5" aria-hidden="true" />
+                <span>{tAccount('themeSystem')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('light')}
+                className={cn(
+                  'flex flex-1 items-center justify-center gap-1.5 rounded-sm py-1.5 text-caption font-medium transition-colors',
+                  theme === 'light'
+                    ? 'bg-surface text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Sun className="size-3.5" aria-hidden="true" />
+                <span>{tAccount('themeLight')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                className={cn(
+                  'flex flex-1 items-center justify-center gap-1.5 rounded-sm py-1.5 text-caption font-medium transition-colors',
+                  theme === 'dark'
+                    ? 'bg-surface text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Moon className="size-3.5" aria-hidden="true" />
+                <span>{tAccount('themeDark')}</span>
+              </button>
+            </div>
+          </div>
         </DrawerBody>
       </DrawerContent>
     </Drawer>

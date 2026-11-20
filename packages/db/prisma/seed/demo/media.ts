@@ -92,7 +92,7 @@ export async function seedDemoMedia(
           ownerType: 'product',
           ownerId,
           OR: LEGACY_FIXTURE_KEYS.map((k) => ({
-            fileKey: { contains: k },
+            fileKey: { endsWith: '/' + k },
           })),
         },
       });
@@ -429,5 +429,5 @@ export async function seedDemoMedia(
     position: 0,
   });
 
-  log.info({ products: 36, assets: 43 }, 'demo media seeded');
+  log.info({ products: 36, assets: 44 }, 'demo media seeded');
 }

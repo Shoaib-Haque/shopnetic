@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { OrderDetailView } from '@/features/orders/components/order-detail-view';
 
 export const dynamic = 'force-dynamic';
@@ -10,9 +10,10 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { orderNumber } = await params;
+  const { locale, orderNumber } = await params;
+  const t = await getTranslations({ locale, namespace: 'orders.detail' });
   return {
-    title: `Order ${orderNumber} Details | Shopnetic`,
+    title: t('metaTitle', { orderNumber }),
     robots: { index: false, follow: false },
   };
 }

@@ -3,17 +3,21 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ChevronDown, UserRound } from 'lucide-react';
+import { Check, ChevronDown, Laptop, Moon, Sun, UserRound } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Spinner,
 } from '@shopnetic/ui';
 import { displayNameOf, useSession } from '@/features/auth/session-store';
+import { useTheme } from '@/features/theme/use-theme';
 import { useSignOut } from './use-sign-out';
 
 const triggerClass =
@@ -27,6 +31,7 @@ const triggerClass =
 export function AccountMenu({ locale }: { locale: string }) {
   const t = useTranslations('common.account');
   const session = useSession();
+  const { theme, setTheme } = useTheme();
   // Return URL after sign-in — captured when the menu opens so it includes the query string.
   const [returnTo, setReturnTo] = useState('');
   const { signOut, busy } = useSignOut(locale);
@@ -55,7 +60,11 @@ export function AccountMenu({ locale }: { locale: string }) {
         if (open) setReturnTo(`${window.location.pathname}${window.location.search}`);
       }}
     >
-      <DropdownMenuTrigger className={triggerClass} aria-label={`${greeting} — ${t('menuLabel')}`}>
+      <DropdownMenuTrigger
+        data-testid="account-menu-trigger"
+        className={triggerClass}
+        aria-label={`${greeting} — ${t('menuLabel')}`}
+      >
         <UserRound className="h-6 w-6 sm:hidden" aria-hidden="true" />
         <span className="hidden flex-col sm:flex">
           <span className="max-w-40 truncate text-xs text-background/80">{greeting}</span>
@@ -103,6 +112,48 @@ export function AccountMenu({ locale }: { locale: string }) {
             </DropdownMenuItem>
           </div>
         )}
+        <DropdownMenuSeparator />
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger data-testid="account-theme-trigger" className="min-h-11">
+            <span className="flex items-center gap-2">
+              <Sun className="h-4 w-4 dark:hidden" aria-hidden="true" />
+              <Moon className="hidden h-4 w-4 dark:block" aria-hidden="true" />
+              <span>{t('theme')}</span>
+            </span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-36">
+            <DropdownMenuItem
+              className="flex min-h-10 items-center justify-between"
+              onClick={() => setTheme('system')}
+            >
+              <span className="flex items-center gap-2">
+                <Laptop className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <span>{t('themeSystem')}</span>
+              </span>
+              {theme === 'system' && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="flex min-h-10 items-center justify-between"
+              onClick={() => setTheme('light')}
+            >
+              <span className="flex items-center gap-2">
+                <Sun className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <span>{t('themeLight')}</span>
+              </span>
+              {theme === 'light' && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="flex min-h-10 items-center justify-between"
+              onClick={() => setTheme('dark')}
+            >
+              <span className="flex items-center gap-2">
+                <Moon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <span>{t('themeDark')}</span>
+              </span>
+              {theme === 'dark' && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
       </DropdownMenuContent>
     </DropdownMenu>
   );

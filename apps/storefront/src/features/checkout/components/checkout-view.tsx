@@ -12,7 +12,6 @@ import {
   checkoutSessionViewSchema,
   type AddressView,
   type CheckoutSessionView,
-  type StockUnavailableResponse,
 } from '@shopnetic/contracts';
 import { Button, notify } from '@shopnetic/ui';
 import { MotionButton, FadeIn } from '@shopnetic/ui/motion';
@@ -243,7 +242,7 @@ export function CheckoutView({ locale }: { locale: string }) {
       } | null;
 
       if (!res.ok || !json?.data) {
-        notify.error(json?.error?.message ?? 'Failed to update delivery address');
+        notify.error(json?.error?.message ?? tErrors('updateAddressFailed'));
         return;
       }
 
@@ -251,7 +250,7 @@ export function CheckoutView({ locale }: { locale: string }) {
       setCompletedSteps((prev) => ({ ...prev, shipping: true }));
       setActiveStep('delivery');
     } catch {
-      notify.error('Network error updating shipping address');
+      notify.error(tErrors('updateAddressNetwork'));
     }
   };
 
@@ -280,10 +279,8 @@ export function CheckoutView({ locale }: { locale: string }) {
             setHoldRemainingSeconds(null);
             setHoldExpiresAt(null);
             setHoldFailed(false);
-            const lines =
-              (json.error as { lines?: { offerId: string; available: number }[] })?.lines ??
-              (json.error.extra as StockUnavailableResponse | undefined)?.lines ??
-              [];
+            const parsedError = apiErrorSchema.safeParse(json);
+            const lines = parsedError.success ? (parsedError.data.error.lines ?? []) : [];
             const map: Record<string, number> = {};
             lines.forEach((l) => {
               map[l.offerId] = l.available;
@@ -578,7 +575,7 @@ export function CheckoutView({ locale }: { locale: string }) {
         setCompletedSteps((prev) => ({ ...prev, shipping: true }));
         setActiveStep('delivery');
       } else {
-        notify.error('Please select or add a shipping address');
+        notify.error(tErrors('selectShippingAddress'));
       }
     } else if (activeStep === 'delivery') {
       setCompletedSteps((prev) => ({ ...prev, delivery: true }));
@@ -757,13 +754,13 @@ export function CheckoutView({ locale }: { locale: string }) {
                     setCompletedSteps((prev) => ({ ...prev, shipping: true }));
                     setActiveStep('delivery');
                   } else {
-                    notify.error('Please select or add a shipping address');
+                    notify.error(tErrors('selectShippingAddress'));
                   }
                 }}
                 disabled={!selectedAddressId}
                 className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
               >
-                Continue
+                {t('steps.shipping.continue')}
               </Button>
             )}
 

@@ -21,8 +21,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       ref={ref}
       aria-invalid={invalid ?? undefined}
       className={cn(
-        'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm',
-        'placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:shadow-[0_0_0_4px_hsl(var(--ring)/0.15)]',
+        'flex h-[var(--control-height,2.5rem)] w-full rounded-[var(--control-radius,0.625rem)] border border-input bg-surface px-3 py-2 text-sm',
+        'placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:shadow-[0_0_0_4px_hsl(var(--ring)/0.15)]',
         'disabled:cursor-not-allowed disabled:opacity-75 disabled:bg-muted/40',
         invalid && 'border-destructive focus-visible:ring-destructive',
         className,

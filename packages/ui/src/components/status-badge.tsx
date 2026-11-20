@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 const TONES = {
   success: 'bg-success-muted text-success ring-success/30',
   warning: 'bg-warning-muted text-warning ring-warning/30',
-  danger: 'bg-destructive/10 text-destructive ring-destructive/30',
+  danger: 'bg-destructive-muted text-destructive ring-destructive/30',
   neutral: 'bg-muted text-muted-foreground ring-border',
 } as const;
 
@@ -26,7 +26,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-caption font-medium ring-1 ring-inset',
         TONES[tone],
         className,
       )}

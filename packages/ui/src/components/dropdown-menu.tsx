@@ -2,6 +2,7 @@
 
 import { forwardRef, type ComponentPropsWithoutRef, type ElementRef } from 'react';
 import * as RDropdown from '@radix-ui/react-dropdown-menu';
+import { ChevronRight } from 'lucide-react';
 import { cn } from '../lib/cn';
 
 /**
@@ -72,6 +73,44 @@ export const DropdownMenuSeparator = forwardRef<
     <RDropdown.Separator
       ref={ref}
       className={cn('-mx-1 my-1 h-px bg-border', className)}
+      {...props}
+    />
+  );
+});
+
+export const DropdownMenuSub = RDropdown.Sub;
+
+export const DropdownMenuSubTrigger = forwardRef<
+  ElementRef<typeof RDropdown.SubTrigger>,
+  ComponentPropsWithoutRef<typeof RDropdown.SubTrigger> & { inset?: boolean }
+>(function DropdownMenuSubTrigger({ className, inset, children, ...props }, ref) {
+  return (
+    <RDropdown.SubTrigger
+      ref={ref}
+      className={cn(
+        'flex cursor-pointer select-none items-center justify-between rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-muted data-[state=open]:bg-muted',
+        inset && 'pl-8',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <ChevronRight className="ml-auto size-4" aria-hidden="true" />
+    </RDropdown.SubTrigger>
+  );
+});
+
+export const DropdownMenuSubContent = forwardRef<
+  ElementRef<typeof RDropdown.SubContent>,
+  ComponentPropsWithoutRef<typeof RDropdown.SubContent>
+>(function DropdownMenuSubContent({ className, ...props }, ref) {
+  return (
+    <RDropdown.SubContent
+      ref={ref}
+      className={cn(
+        'sn-popover z-50 min-w-32 overflow-hidden rounded-md border border-border bg-background p-1 text-sm shadow-md',
+        className,
+      )}
       {...props}
     />
   );

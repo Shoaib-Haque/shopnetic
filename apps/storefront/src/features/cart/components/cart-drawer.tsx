@@ -84,7 +84,7 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
                 </div>
 
                 {addedItem.wasClamped && addedItem.clampedLimit != null && (
-                  <div className="mt-2 flex items-center gap-1.5 rounded-sm bg-amber-500/10 p-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                  <div className="mt-2 flex items-center gap-1.5 rounded-sm bg-amber-500/10 p-1.5 text-caption text-amber-700 dark:text-amber-300">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     <span>{t('clampedWarning', { count: addedItem.clampedLimit })}</span>
                   </div>

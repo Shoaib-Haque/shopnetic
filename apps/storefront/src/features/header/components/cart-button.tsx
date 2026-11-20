@@ -45,7 +45,7 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
         aria-live="polite"
         className={
           count > 0
-            ? `absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] font-bold leading-5 text-primary-foreground tabular-nums transition-transform duration-200 motion-reduce:transition-none motion-reduce:transform-none ${
+            ? `absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-primary px-1 text-center text-caption font-bold leading-5 text-primary-foreground tabular-nums transition-transform duration-200 motion-reduce:transition-none motion-reduce:transform-none ${
                 pulsing ? 'scale-125' : 'scale-100'
               }`
             : 'sr-only'

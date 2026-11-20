@@ -171,12 +171,12 @@ export function StepReviewPlace({
                           <p className="text-xs font-medium text-foreground line-clamp-1">
                             {title}
                           </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            Qty: {line.qty} •{' '}
+                          <p className="text-xs text-muted-foreground">
+                            {t('qtyLabel', { qty: line.qty })} •{' '}
                             {formatMoney(line.unitPriceMinor, session.currency, locale)}
                           </p>
                           {unavailable !== undefined && (
-                            <p className="text-[11px] font-semibold text-destructive mt-0.5">
+                            <p className="text-xs font-semibold text-destructive mt-0.5">
                               {t('stockUnavailableLine', { available: unavailable })}
                             </p>
                           )}
@@ -208,7 +208,7 @@ export function StepReviewPlace({
               <p className="text-xs text-center text-destructive">{tErrors('offline')}</p>
             )}
 
-            <p className="text-[11px] text-center text-muted-foreground leading-tight">
+            <p className="text-caption text-center text-muted-foreground leading-tight">
               {t('termsNotice')}
             </p>
           </div>

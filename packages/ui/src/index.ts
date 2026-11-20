@@ -17,6 +17,9 @@ export {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 } from './components/dropdown-menu';
 export { Toaster, notify, toast, TimerBar } from './components/toast';
 export { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from './components/tooltip';
@@ -82,3 +85,11 @@ export {
   decodeBlurhashToDataUrl,
   type ResponsiveImageProps,
 } from './components/responsive-image';
+export { Surface, type SurfaceProps } from './components/surface';
+export {
+  SectionHeader,
+  type SectionHeaderProps,
+  type SectionHeaderAction,
+} from './components/section-header';
+export { Kbd, type KbdProps } from './components/kbd';
+export { Monogram, type MonogramProps } from './components/monogram';

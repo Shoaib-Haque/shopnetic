@@ -155,20 +155,20 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                 <span>{t('timeline.placed')}</span>
               </div>
               <div className="flex items-center gap-2 text-muted-foreground">
-                <div className="h-4 w-4 rounded-full border border-border flex items-center justify-center shrink-0">
-                  <span className="text-[10px] font-bold">2</span>
+                <div className="size-4.5 rounded-full border border-border flex items-center justify-center shrink-0">
+                  <span className="text-caption font-bold leading-none">2</span>
                 </div>
                 <span>{t('timeline.confirmed')}</span>
               </div>
               <div className="flex items-center gap-2 text-muted-foreground">
-                <div className="h-4 w-4 rounded-full border border-border flex items-center justify-center shrink-0">
-                  <span className="text-[10px] font-bold">3</span>
+                <div className="size-4.5 rounded-full border border-border flex items-center justify-center shrink-0">
+                  <span className="text-caption font-bold leading-none">3</span>
                 </div>
                 <span>{t('timeline.shipped')}</span>
               </div>
               <div className="flex items-center gap-2 text-muted-foreground">
-                <div className="h-4 w-4 rounded-full border border-border flex items-center justify-center shrink-0">
-                  <span className="text-[10px] font-bold">4</span>
+                <div className="size-4.5 rounded-full border border-border flex items-center justify-center shrink-0">
+                  <span className="text-caption font-bold leading-none">4</span>
                 </div>
                 <span>{t('timeline.delivered')}</span>
               </div>

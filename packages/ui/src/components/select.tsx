@@ -29,8 +29,8 @@ export const SelectTrigger = forwardRef<
       ref={ref}
       aria-invalid={invalid ?? undefined}
       className={cn(
-        'flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm',
-        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:shadow-[0_0_0_4px_hsl(var(--ring)/0.15)]',
+        'flex h-[var(--control-height,2.5rem)] w-full items-center justify-between gap-2 rounded-[var(--control-radius,0.625rem)] border border-input bg-surface px-3 text-sm',
+        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:shadow-[0_0_0_4px_hsl(var(--ring)/0.15)]',
         'disabled:cursor-not-allowed disabled:opacity-75 disabled:bg-muted/40',
         '[&>span]:min-w-0 [&>span]:flex-1 [&>span]:truncate [&>span]:text-left',
         invalid && 'border-destructive focus-visible:ring-destructive',

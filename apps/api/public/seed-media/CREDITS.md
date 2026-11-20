@@ -41,7 +41,7 @@ The following 40 assets are square (1200×1200px), compressed (≤ 150 KB WebP),
 
 - `tee-classic-black.webp`: [Rare By Circle Classic Logo T-Shirt 1.jpg](https://commons.wikimedia.org/wiki/File%3ARare_By_Circle_Classic_Logo_T-Shirt_1.jpg) by **Badislavius** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `ae74c8fe7f264433b82089c498172972`)
 - `tee-classic-white.webp`: [A white shirt on a white background](https://unsplash.com/photos/a-white-shirt-on-a-white-background-4rUYuwJ2vGw) by **mockupbee** — [Unsplash License](https://unsplash.com/license) (MD5: `a50449412c20e69644d17b004383b644`)
-- `tee-classic-blue.webp`: [Blue T-shirt](https://www.flickr.com/photos/ir0cko/2455148799) by **ir0cko (Randy Aquilizan)** — [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) (MD5: `aeecb8a4e3cca6c8d4e8e00f9c1b4472`)
+- `tee-classic-blue.webp`: [New Blank Front - Royal Blue](https://www.flickr.com/photos/68525400@N00/3474684206) by **ir0cko (Randy Aquilizan)** — [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) (MD5: `0583b5e2e2b257b448fee6b7087685f0`)
 - `tee-athletic-performance.webp`: [Sports T-Shirt.png](https://commons.wikimedia.org/wiki/File:Sports_T-Shirt.png) by **Kuttos2** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `bcb3e7cbb69ba596202a3e782b7b3c1c`)
 - `tee-vintage-graphic.webp`: [Rare By Circle "The best dead in the world" T-Shirt.jpg](https://commons.wikimedia.org/wiki/File%3ARare_By_Circle_%22The_best_dead_in_the_world%22_T-Shirt.jpg) by **Badislavius** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `82b9f4da611d114644121c053f5ce7ae`)
 
@@ -67,7 +67,7 @@ The following 40 assets are square (1200×1200px), compressed (≤ 150 KB WebP),
 ### Electronics: Phones
 
 - `phone-galaxy-s.webp`: [NEXUS 5-front PNr°0410.jpg](https://commons.wikimedia.org/wiki/File%3ANEXUS_5-front_PNr%C2%B00410.jpg) by **D-Kuru** — [CC BY-SA 3.0 at](https://creativecommons.org/licenses/by-sa/3.0/at/deed.en) (MD5: `5e641aeceb75ab587d68bb2c3c0d896c`)
-- `phone-galaxy-white.webp`: [Samsung Galaxy A51 front.png](https://commons.wikimedia.org/wiki/File:Samsung_Galaxy_A51_front.png) by **Marcusph** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (MD5: `8e62cec38fbeb70320bde1639932eacb`)
+- `phone-galaxy-white.webp`: [LG G2 mini (White).jpg](https://commons.wikimedia.org/wiki/File:LG_G2_mini_%28White%29.jpg) by **LG전자** — [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) (MD5: `d095c3d9bc7e84d4517d60f756711ed4`)
 - `phone-iphone-15.webp`: [Apple iPhone 15 Pro.jpg](https://commons.wikimedia.org/wiki/File%3AApple_iPhone_15_Pro.jpg) by **IPHONE 15** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `4e50617f8177b0d5484c1de8e16c31ef`)
 - `phone-pixel-8.webp`: [Google Pixel 8 Rose front.jpg](https://commons.wikimedia.org/wiki/File:Google_Pixel_8_Rose_front.jpg) by **IXTA9839** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (MD5: `69def1e4e637aa1ce92bd5da8c5a43da`)
 
@@ -85,9 +85,9 @@ The following 40 assets are square (1200×1200px), compressed (≤ 150 KB WebP),
 
 ### Electronics: Audio — Speakers
 
-- `speaker-jbl-charge.webp`: [Gray jbl portable speaker on white table](https://unsplash.com/photos/gray-jbl-portable-speaker-on-white-table-A7gYj3Cshk0) by **Matthew Ball** — [Unsplash License](https://unsplash.com/license) (MD5: `3b8ef9fd247c2f2995380cf6d58e3379`)
+- `speaker-jbl-charge.webp`: [A black portable jbl speaker hanging against a white background](https://unsplash.com/photos/a-black-portable-jbl-speaker-hanging-against-a-white-background-FOwbo2-oN-k) by **Nowbelov** — [Unsplash License](https://unsplash.com/license) (MD5: `abc5cdc8f3ec8d6103145f9a1fd24452`)
 - `speaker-bose-soundlink.webp`: [A close up of a speaker on a white background](https://unsplash.com/photos/a-close-up-of-a-speaker-on-a-white-background-fP2_k6Fv1o8) by **gomi** — [Unsplash License](https://unsplash.com/license) (MD5: `a58f5cae655a5fb21a42691014348d29`)
-- `speaker-sonos-smart.webp`: [Echo Dot (3rd Gen) 01.jpg](https://commons.wikimedia.org/wiki/File:Echo_Dot_%283rd_Gen%29_01.jpg) by **Samuel Wiki** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `4657b3b7e844e445f09cadbb136e49f0`)
+- `speaker-sonos-smart.webp`: [White and black round speaker](https://unsplash.com/photos/white-and-black-round-speaker-Fj7l30GcAEQ) by **Nicolas Lafargue** — [Unsplash License](https://unsplash.com/license) (MD5: `ce9ebfeab7c2b3429976fa075f7d83c2`)
 
 ### Home & Kitchen: Cookware
 
@@ -104,12 +104,12 @@ The following 40 assets are square (1200×1200px), compressed (≤ 150 KB WebP),
 ### Sports & Outdoors: Fitness
 
 - `fitness-dumbbells-set.webp`: [A pair of black dumbs sitting on top of each other](https://unsplash.com/photos/a-pair-of-black-dumbs-sitting-on-top-of-each-other-2M_sA_pT3qQ) by **VD Photography** — [Unsplash License](https://unsplash.com/license) (MD5: `299261251138a219ef24bdb7a230e663`)
-- `fitness-yoga-mat.webp`: [Yoga mat strap.jpg](https://commons.wikimedia.org/wiki/File:Yoga_mat_strap.jpg) by **Andrey Romanenko** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `9dd0818b32afe085528994025335e814`)
+- `fitness-yoga-mat.webp`: [Rolled and tied teal yoga mat](https://www.rawpixel.com/image/11524307/rolled-and-tied-teal-yoga-mat) by **rawpixel** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `d837550b3cb9dee757e5243238e1ce7d`)
 - `fitness-resistance-bands.webp`: [Strength band.png](https://commons.wikimedia.org/wiki/File%3AStrength_band.png) by **Tiia Monto** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `3aec0460d40f5e92f1715f11bb39c763`)
 
 ### Sports & Outdoors: Camping
 
-- `camping-dome-tent.webp`: [White dome tent.png](https://commons.wikimedia.org/wiki/File:White_dome_tent.png) by **DONANENTHUSIAST** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `58cb88e6b9ee969eb649c1d633869918`)
+- `camping-dome-tent.webp`: [Dome Tent (CDM11452CT).png](https://commons.wikimedia.org/wiki/File:Dome_Tent_%28CDM11452CT%29.png) by **ModalPeak** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (MD5: `fae40833903e0cbc1e4da48e831dd33e`)
 - `camping-sleeping-bag.webp`: [Compactsleepingbag - sleeping bag without background.png](https://commons.wikimedia.org/wiki/File:Compactsleepingbag_-_sleeping_bag_without_background.png) by **James086 and Itai** — [Public domain](https://creativecommons.org/publicdomain/zero/1.0/) (MD5: `2d7159e010a0c630bc8ec5e39301ab62`)
 - `camping-hiking-backpack.webp`: [Quechua backpack - A.jpg](https://commons.wikimedia.org/wiki/File%3AQuechua_backpack_-_A.jpg) by **Fructibus** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `b3c0aa66e55d21a7335deb77f429fb52`)
 

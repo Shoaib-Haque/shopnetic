@@ -22,6 +22,7 @@
         "saveAddress": "Use this address",
         "saving": "Saving...",
         "cancel": "Cancel",
+        "continue": "Continue",
         "addressLimit": "You have reached the limit of 20 saved addresses. Please select an existing address or delete one.",
         "validation": {
           "fullNameRequired": "Full name must be between 1 and 100 characters",
@@ -64,6 +65,7 @@
         "holdExpired": "Your stock hold has expired.",
         "holdAgain": "Hold items again",
         "holding": "Holding items...",
+        "qtyLabel": "Qty: {qty}",
         "stockUnavailableLine": "Only {available} available",
         "termsNotice": "By placing your order, you agree to Shopnetic's terms of service and marketplace policies."
       }
@@ -99,7 +101,12 @@
       "updateCart": "Update cart",
       "backToCart": "Back to cart",
       "rateLimited": "Too many requests. Please wait a moment and try again.",
-      "reviewOrderFirst": "Please review your order before placing."
+      "reviewOrderFirst": "Please review your order before placing.",
+      "updateAddressFailed": "Failed to update delivery address",
+      "updateAddressNetwork": "Network error updating shipping address",
+      "selectShippingAddress": "Please select or add a shipping address",
+      "saveAddressFailed": "Failed to save address",
+      "saveAddressNetwork": "Network error saving address"
     }
   }
 }

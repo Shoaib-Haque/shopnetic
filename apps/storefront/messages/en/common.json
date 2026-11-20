@@ -41,7 +41,11 @@
       "orders": "Orders",
       "soon": "soon",
       "signOut": "Sign out",
-      "signingOut": "Signing out…"
+      "signingOut": "Signing out…",
+      "theme": "Theme",
+      "themeSystem": "System",
+      "themeLight": "Light",
+      "themeDark": "Dark"
     },
     "carousel": {
       "prev": "Previous items",

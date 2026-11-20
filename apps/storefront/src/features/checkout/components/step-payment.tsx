@@ -115,7 +115,7 @@ export function StepPayment({
                     <span className="text-sm font-semibold text-foreground">
                       {t('visaSuccess')}
                     </span>
-                    <span className="text-[11px] font-medium text-success bg-success/10 px-1.5 py-0.5 rounded">
+                    <span className="text-caption font-medium text-success bg-success/10 px-1.5 py-0.5 rounded">
                       Approved (Test)
                     </span>
                   </div>
@@ -144,7 +144,7 @@ export function StepPayment({
                     <span className="text-sm font-semibold text-foreground">
                       {t('chargeDeclined')}
                     </span>
-                    <span className="text-[11px] font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
+                    <span className="text-caption font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
                       Card Declined (Test)
                     </span>
                   </div>
@@ -173,7 +173,7 @@ export function StepPayment({
                     <span className="text-sm font-semibold text-foreground">
                       {t('insufficientFunds')}
                     </span>
-                    <span className="text-[11px] font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
+                    <span className="text-caption font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
                       Insufficient Funds (Test)
                     </span>
                   </div>
