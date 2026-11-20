@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { AlertTriangle } from 'lucide-react';
 import { getCurrencyFactor, type SearchQueryResponse } from '@shopnetic/contracts';
 import { searchProducts, type CategoryItem } from '../api';
-import { EmptyState, Surface } from '@shopnetic/ui';
+import { EmptyState, Surface, buttonVariants } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { JsonLd, absoluteUrl } from '@/lib/json-ld';
 import { FacetPanel, type DepartmentNav } from './facet-panel';
@@ -108,22 +107,19 @@ export async function ListingResults({
   if (!result && fallback) return <>{fallback}</>;
   if (!result) {
     // Failure is not "no results" (section E5) — say so, offer a retry.
+    // EmptyState "offline" (plan/40 section 5.10); the retry stays a plain <a>:
+    // a full reload re-runs the server fetch even for the same URL.
     return (
-      <section
-        role="alert"
-        className="flex flex-col items-center gap-3 rounded-card bg-surface px-6 py-16 text-center shadow-1"
-      >
-        <AlertTriangle className="h-10 w-10 text-warning" aria-hidden="true" />
-        <h2 className="text-lg font-semibold">{t('listing.errorTitle')}</h2>
-        <p className="max-w-md text-sm text-muted-foreground">{t('listing.errorBody')}</p>
-        {/* Full reload on purpose: re-runs the server fetch even for the same URL. */}
-        <a
-          href={selfHref}
-          className="inline-flex h-11 items-center rounded-control border bg-surface px-4 text-sm font-medium hover:bg-muted"
-        >
+      <Surface role="alert" className="flex flex-col items-center pb-8 pt-6">
+        <EmptyState
+          illustration="offline"
+          title={t('listing.errorTitle')}
+          description={t('listing.errorBody')}
+        />
+        <a href={selfHref} className={buttonVariants()}>
           {t('listing.retry')}
         </a>
-      </section>
+      </Surface>
     );
   }
 

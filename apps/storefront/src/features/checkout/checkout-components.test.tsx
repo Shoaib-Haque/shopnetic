@@ -73,6 +73,10 @@ vi.mock('@shopnetic/ui/motion', () => ({
   CountdownRing: ({ remainingSeconds }: { remainingSeconds: number }) => (
     <div data-testid="countdown-ring">{remainingSeconds}s</div>
   ),
+  // 14.5 batch 5b: the summary total now rolls; render the final text.
+  NumberRoll: ({ value, format }: { value: number; format: (n: number) => string }) => (
+    <span>{format(value)}</span>
+  ),
   FadeIn: ({ children, className }: { children: React.ReactNode; className?: string }) => (
     <div className={className}>{children}</div>
   ),

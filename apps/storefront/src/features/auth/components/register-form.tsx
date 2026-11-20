@@ -23,7 +23,7 @@ export function RegisterForm() {
 
   if (submittedEmail) {
     return (
-      <p className="text-sm text-muted-foreground" role="status">
+      <p className="text-body-sm text-muted-foreground" role="status">
         {t('register.checkEmail', { email: submittedEmail })}
       </p>
     );
@@ -32,7 +32,7 @@ export function RegisterForm() {
   return (
     <form
       noValidate
-      className="flex w-full max-w-sm flex-col gap-4"
+      className="flex w-full flex-col gap-4"
       onSubmit={handleSubmit(async (values) => {
         setSubmitting(true);
         setFormError(null);
@@ -79,7 +79,7 @@ export function RegisterForm() {
       </Field>
 
       {formError ? (
-        <p className="text-sm text-destructive" role="alert">
+        <p className="text-body-sm text-destructive" role="alert">
           {formError}
         </p>
       ) : null}

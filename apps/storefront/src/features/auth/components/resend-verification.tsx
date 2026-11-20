@@ -14,7 +14,7 @@ export function ResendVerification({ defaultEmail = '' }: { defaultEmail?: strin
 
   if (sent) {
     return (
-      <p className="text-sm text-muted-foreground" role="status">
+      <p className="text-body-sm text-muted-foreground" role="status">
         {t('resend.done')}
       </p>
     );
@@ -23,7 +23,7 @@ export function ResendVerification({ defaultEmail = '' }: { defaultEmail?: strin
   return (
     <form
       noValidate
-      className="flex w-full max-w-sm flex-col gap-3"
+      className="flex w-full flex-col gap-3"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);

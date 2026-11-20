@@ -749,3 +749,19 @@ Resiliency rows are at the end.
   badge, seller subtotal, summary subtotal/total, mobile checkout bar and
   mini-cart subtotal use `NumberRoll`. Mini-cart: right panel on lg+, bottom sheet
   below (`useSyncExternalStore` on `(min-width: 1024px)`).
+- 2026-11-20 — Batch 5b built (visual only; no checkout/order logic changed).
+  Checkout, confirmation and orders moved to tokens (surfaces without rings,
+  type scale, control radius on CTAs) by a whole-token class pass, then by hand:
+  step titles `text-h3`, checkout total `NumberRoll`, confirmation order number
+  `text-h2 tabular-nums`, orders list as cards below lg and a table on lg+,
+  `EmptyState` for no orders / load error. The orders list's hard-coded strings
+  ("Placed", "Try again", load errors, image alt) moved to `orders.json`.
+  Auth pages: `AuthCard` is a raised surface, max 28rem, `text-h2` title.
+  Errors: route `error.tsx` and `not-found.tsx` use `EmptyState` (one action,
+  `titleAs="h1"` — new additive prop); the listing "search unavailable" state uses
+  `EmptyState offline` with its full-reload retry link; root `global-error.tsx`
+  and `not-found.tsx` keep inline styles with the same copy and centred card.
+  Every storefront skeleton is now `variant="shimmer"`. The 14c checkout tests
+  pass with no assertion changes; their `@shopnetic/ui/motion` mock gained a
+  `NumberRoll` stub.
+

@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
-import { MotionButton, CountdownRing } from '@shopnetic/ui/motion';
+import { MotionButton, CountdownRing, NumberRoll } from '@shopnetic/ui/motion';
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
@@ -62,14 +62,12 @@ export function CheckoutOrderSummary({
     holdRemainingSeconds <= 300;
 
   return (
-    <div className="rounded-lg border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5 sticky top-20">
-      <h2 className="text-base font-bold text-foreground border-b border-border pb-3">
-        {t('heading')}
-      </h2>
+    <div className="rounded-card bg-surface p-5 sm:p-6 shadow-1 space-y-5 sticky top-20">
+      <h2 className="text-h3 text-foreground border-b border-border pb-3">{t('heading')}</h2>
 
       {/* Stock Hold Countdown Indicator (shown in last 5 minutes) */}
       {showCountdown && (
-        <div className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground animate-pulse">
+        <div className="flex items-center gap-3 rounded-card border border-warning/40 bg-warning-muted p-3 text-caption text-warning-foreground animate-pulse">
           <CountdownRing remainingSeconds={holdRemainingSeconds} totalSeconds={300} size={28} />
           <div>
             <p className="font-semibold text-warning">
@@ -81,7 +79,7 @@ export function CheckoutOrderSummary({
 
       {/* Hold Expired Warning (only on review step when a hold was previously active) */}
       {activeStep === 'review' && !isStockUnavailable && holdExpired && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-2">
+        <div className="rounded-card border border-destructive/40 bg-destructive-muted p-3 text-caption space-y-2">
           <p className="font-semibold text-destructive">{tReview('holdExpired')}</p>
           <MotionButton
             type="button"
@@ -89,7 +87,7 @@ export function CheckoutOrderSummary({
             variant="outline"
             loading={isHolding}
             onClick={onRehold}
-            className="w-full text-xs h-11 min-h-[44px]"
+            className="w-full text-caption h-11 min-h-[44px]"
           >
             {tReview('holdAgain')}
           </MotionButton>
@@ -98,7 +96,7 @@ export function CheckoutOrderSummary({
 
       {/* Hold Failed Warning (M3) */}
       {activeStep === 'review' && holdFailed && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-2">
+        <div className="rounded-card border border-destructive/40 bg-destructive-muted p-3 text-caption space-y-2">
           <p className="font-semibold text-destructive">{tErrors('hold')}</p>
           <MotionButton
             type="button"
@@ -106,7 +104,7 @@ export function CheckoutOrderSummary({
             variant="outline"
             loading={isHolding}
             onClick={onRehold}
-            className="w-full text-xs h-11 min-h-[44px]"
+            className="w-full text-caption h-11 min-h-[44px]"
           >
             Try again
           </MotionButton>
@@ -114,7 +112,7 @@ export function CheckoutOrderSummary({
       )}
 
       {/* Totals Table */}
-      <div className="space-y-2.5 text-sm">
+      <div className="space-y-2.5 text-body-sm">
         <div className="flex items-center justify-between">
           <span className="text-muted-foreground">
             {t('items', { count: session.lines.length })}
@@ -124,7 +122,7 @@ export function CheckoutOrderSummary({
           </span>
         </div>
 
-        <div className="flex items-center justify-between text-xs sm:text-sm">
+        <div className="flex items-center justify-between text-caption sm:text-body-sm">
           <span className="text-muted-foreground">{t('shipping')}</span>
           <span className="font-medium text-foreground">
             {session.shippingTotalMinor === 0
@@ -133,18 +131,21 @@ export function CheckoutOrderSummary({
           </span>
         </div>
 
-        <div className="flex items-center justify-between text-xs sm:text-sm">
+        <div className="flex items-center justify-between text-caption sm:text-body-sm">
           <span className="text-muted-foreground">{t('tax')}</span>
           <span className="font-medium text-foreground">
             {formatMoney(session.taxTotalMinor, session.currency, locale)}
           </span>
         </div>
 
-        <div className="border-t border-border pt-3 flex items-center justify-between text-base font-bold">
-          <span className="text-foreground">{t('total')}</span>
-          <span className="text-primary text-xl font-extrabold tracking-tight">
-            {formatMoney(session.grandTotalMinor, session.currency, locale)}
-          </span>
+        <div className="flex items-center justify-between border-t border-border pt-3">
+          <span className="text-body font-semibold text-foreground">{t('total')}</span>
+          {/* Rolls when shipping/tax change the total (plan/40 sections 4.5, 5.6). */}
+          <NumberRoll
+            value={session.grandTotalMinor}
+            format={(n) => formatMoney(n, session.currency, locale)}
+            className="text-h3 text-foreground"
+          />
         </div>
       </div>
 
@@ -155,7 +156,7 @@ export function CheckoutOrderSummary({
             type="button"
             onClick={onContinueStep}
             disabled={!canContinueStep || isOffline}
-            className="w-full h-12 min-h-[44px] rounded-full font-bold text-base shadow-sm"
+            className="w-full h-12 min-h-[44px] font-semibold text-body shadow-1"
           >
             Continue to delivery
           </MotionButton>
@@ -166,7 +167,7 @@ export function CheckoutOrderSummary({
             type="button"
             onClick={onContinueStep}
             disabled={isOffline}
-            className="w-full h-12 min-h-[44px] rounded-full font-bold text-base shadow-sm"
+            className="w-full h-12 min-h-[44px] font-semibold text-body shadow-1"
           >
             Continue to payment
           </MotionButton>
@@ -177,7 +178,7 @@ export function CheckoutOrderSummary({
             type="button"
             onClick={onContinueStep}
             disabled={isOffline}
-            className="w-full h-12 min-h-[44px] rounded-full font-bold text-base shadow-sm"
+            className="w-full h-12 min-h-[44px] font-semibold text-body shadow-1"
           >
             {tPayment('continueToReview')}
           </MotionButton>
@@ -189,13 +190,15 @@ export function CheckoutOrderSummary({
             onClick={onPlaceOrder}
             disabled={!canPlace || isPlacing || holdExpired || holdFailed || isOffline}
             loading={isPlacing}
-            className="w-full h-12 min-h-[44px] rounded-full font-bold text-base shadow-sm"
+            className="w-full h-12 min-h-[44px] font-semibold text-body shadow-1"
           >
             {isPlacing ? tReview('placing') : tReview('placeOrder')}
           </MotionButton>
         )}
 
-        {isOffline && <p className="text-xs text-center text-destructive">{tErrors('offline')}</p>}
+        {isOffline && (
+          <p className="text-caption text-center text-destructive">{tErrors('offline')}</p>
+        )}
 
         <p className="text-caption text-center text-muted-foreground leading-tight">
           {tReview('termsNotice')}

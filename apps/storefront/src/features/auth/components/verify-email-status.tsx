@@ -36,7 +36,7 @@ export function VerifyEmailStatus({ token, locale }: { token: string | null; loc
 
   if (state === 'checking') {
     return (
-      <div className="flex items-center gap-3 text-sm text-muted-foreground">
+      <div className="flex items-center gap-3 text-body-sm text-muted-foreground">
         <Spinner className="size-5" />
         {t('verify.checking')}
       </div>
@@ -46,8 +46,8 @@ export function VerifyEmailStatus({ token, locale }: { token: string | null; loc
   if (state === 'ok') {
     return (
       <div className="flex flex-col items-start gap-3">
-        <p className="text-sm">{t('verify.success')}</p>
-        <Link href={`/${locale}/login`} className="text-sm font-medium underline">
+        <p className="text-body-sm">{t('verify.success')}</p>
+        <Link href={`/${locale}/login`} className="text-body-sm font-medium underline">
           {t('verify.goToLogin')}
         </Link>
       </div>
@@ -56,10 +56,10 @@ export function VerifyEmailStatus({ token, locale }: { token: string | null; loc
 
   return (
     <div className="flex flex-col items-start gap-4">
-      <p className="text-sm text-destructive" role="alert">
+      <p className="text-body-sm text-destructive" role="alert">
         {t(errorKey)}
       </p>
-      <p className="text-sm text-muted-foreground">{t('verify.resendPrompt')}</p>
+      <p className="text-body-sm text-muted-foreground">{t('verify.resendPrompt')}</p>
       <ResendVerification />
     </div>
   );

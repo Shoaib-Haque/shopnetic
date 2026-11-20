@@ -32,6 +32,8 @@ export interface EmptyStateProps extends HTMLAttributes<HTMLDivElement> {
   description: string;
   action?: EmptyStateAction;
   className?: string;
+  /** Heading level of the title (default h3). Use h1 when the empty state *is* the page (404, error). */
+  titleAs?: 'h1' | 'h2' | 'h3';
 }
 
 const ILLUSTRATIONS = {
@@ -54,6 +56,7 @@ export function EmptyState({
   description,
   action,
   className,
+  titleAs: Title = 'h3',
   ...props
 }: EmptyStateProps) {
   const SvgComponent = ILLUSTRATIONS[illustration] ?? SearchIllustration;
@@ -70,7 +73,7 @@ export function EmptyState({
         <SvgComponent className="size-auto max-w-[160px]" />
       </div>
 
-      <h3 className="text-h3 text-foreground mt-4 font-semibold tracking-tight">{title}</h3>
+      <Title className="text-h3 text-foreground mt-4 font-semibold tracking-tight">{title}</Title>
 
       <p className="text-body-sm text-muted-foreground mt-2 max-w-sm">{description}</p>
 

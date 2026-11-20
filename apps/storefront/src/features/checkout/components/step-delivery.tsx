@@ -28,11 +28,11 @@ export function StepDelivery({
   const t = useTranslations('checkout.steps.delivery');
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4 sm:p-6 shadow-xs">
+    <section className="rounded-card bg-surface p-4 sm:p-6 shadow-1">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+            className={`flex h-7 w-7 items-center justify-center rounded-full text-caption font-bold ${
               isCompleted
                 ? 'bg-success text-success-foreground'
                 : isOpen
@@ -42,7 +42,7 @@ export function StepDelivery({
           >
             {isCompleted ? <Check className="h-4 w-4" /> : '2'}
           </span>
-          <h2 className="text-base sm:text-lg font-bold text-foreground">{t('title')}</h2>
+          <h2 className="text-h3 text-foreground">{t('title')}</h2>
         </div>
 
         {isCompleted && !isOpen && (
@@ -60,7 +60,7 @@ export function StepDelivery({
 
       {/* Completed summary line */}
       {!isOpen && isCompleted && (
-        <div className="mt-2 text-sm text-muted-foreground pl-10 flex items-center gap-2">
+        <div className="mt-2 text-body-sm text-muted-foreground pl-10 flex items-center gap-2">
           <Truck className="h-4 w-4 text-muted-foreground" />
           <span>
             {session.groups.length} {session.groups.length === 1 ? 'shipment' : 'shipments'} • Total
@@ -80,21 +80,21 @@ export function StepDelivery({
             return (
               <div
                 key={group.sellerId}
-                className="rounded-lg border border-border bg-background p-4 space-y-4"
+                className="rounded-card border border-border bg-background p-4 space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border pb-3 gap-1">
                   <div>
-                    <h3 className="text-sm font-bold text-foreground">
+                    <h3 className="text-body-sm font-bold text-foreground">
                       {t('sellerHeading', { sellerName: group.sellerName })}
                     </h3>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-caption text-muted-foreground">
                       {t('handling', { days: group.handlingDays })}
                     </p>
                   </div>
 
                   <div className="text-left sm:text-right">
                     <span
-                      className={`text-sm font-semibold ${isFree ? 'text-success' : 'text-foreground'}`}
+                      className={`text-body-sm font-semibold ${isFree ? 'text-success' : 'text-foreground'}`}
                     >
                       {isFree
                         ? t('freeShipping')
@@ -114,7 +114,7 @@ export function StepDelivery({
                         key={line.id}
                         className="py-3 first:pt-0 last:pb-0 flex items-center gap-3"
                       >
-                        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-md border border-border bg-muted/30">
+                        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-control border border-border bg-surface-sunken">
                           <ResponsiveImage
                             fileKey={line.mediaKey}
                             alt={title}
@@ -123,16 +123,16 @@ export function StepDelivery({
                         </div>
 
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-foreground line-clamp-1">
+                          <p className="text-body-sm font-medium text-foreground line-clamp-1">
                             {title}
                           </p>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-caption text-muted-foreground">
                             {t('qtyLabel', { qty: line.qty })} •{' '}
                             {formatMoney(line.unitPriceMinor, session.currency, locale)} each
                           </p>
                         </div>
 
-                        <div className="text-right text-sm font-semibold text-foreground shrink-0">
+                        <div className="text-right text-body-sm font-semibold text-foreground shrink-0">
                           {formatMoney(line.lineTotalMinor, session.currency, locale)}
                         </div>
                       </div>

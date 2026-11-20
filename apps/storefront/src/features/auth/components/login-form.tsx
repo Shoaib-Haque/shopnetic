@@ -29,7 +29,7 @@ export function LoginForm({ locale, next }: { locale: string; next?: string }) {
   } = useForm<LoginRequest>({ resolver: zodResolver(loginRequestSchema), mode: 'onTouched' });
 
   return (
-    <div className="flex w-full max-w-sm flex-col gap-4">
+    <div className="flex w-full flex-col gap-4">
       <form
         noValidate
         className="flex flex-col gap-4"
@@ -83,7 +83,7 @@ export function LoginForm({ locale, next }: { locale: string; next?: string }) {
         </Field>
 
         {formError ? (
-          <p className="text-sm text-destructive" role="alert">
+          <p className="text-body-sm text-destructive" role="alert">
             {formError}
           </p>
         ) : null}
@@ -94,8 +94,8 @@ export function LoginForm({ locale, next }: { locale: string; next?: string }) {
       </form>
 
       {needsVerification ? (
-        <div className="border-t pt-4">
-          <p className="mb-2 text-sm text-muted-foreground">{t('login.resendPrompt')}</p>
+        <div className="border-t border-border pt-4">
+          <p className="mb-2 text-body-sm text-muted-foreground">{t('login.resendPrompt')}</p>
           <ResendVerification defaultEmail={getValues('email') ?? ''} />
         </div>
       ) : null}

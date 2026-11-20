@@ -532,19 +532,19 @@ export function CheckoutView({ locale }: { locale: string }) {
           <ShoppingCart className="h-8 w-8" />
         </div>
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{tGuest('title')}</h1>
-          <p className="text-sm text-muted-foreground">{tGuest('subtitle')}</p>
+          <h1 className="text-h1 text-foreground">{tGuest('title')}</h1>
+          <p className="text-body-sm text-muted-foreground">{tGuest('subtitle')}</p>
         </div>
         <div className="space-y-3 pt-2">
           <Link
             href={`/${locale}/login?next=/${locale}/checkout`}
-            className="inline-flex w-full h-11 min-h-[44px] items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs"
+            className="inline-flex w-full h-11 min-h-[44px] items-center justify-center rounded-control bg-primary px-6 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors shadow-1"
           >
             {tGuest('signInButton')}
           </Link>
           <Link
             href={`/${locale}/register?next=/${locale}/checkout`}
-            className="inline-flex w-full h-11 min-h-[44px] items-center justify-center rounded-full border border-border bg-background px-6 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+            className="inline-flex w-full h-11 min-h-[44px] items-center justify-center rounded-control border border-border bg-background px-6 text-body-sm font-semibold text-foreground hover:bg-muted transition-colors"
           >
             {tGuest('createAccount')}
           </Link>
@@ -561,7 +561,7 @@ export function CheckoutView({ locale }: { locale: string }) {
     return (
       <div className="max-w-md mx-auto py-12 px-4 text-center space-y-4">
         <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
-        <h2 className="text-lg font-bold text-foreground">{initError ?? tErrors('load')}</h2>
+        <h2 className="text-h3 text-foreground">{initError ?? tErrors('load')}</h2>
         <Button onClick={() => window.location.reload()} variant="outline">
           Try again
         </Button>
@@ -607,13 +607,13 @@ export function CheckoutView({ locale }: { locale: string }) {
         <button
           type="button"
           onClick={handleBackToCart}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors min-h-[44px]"
+          className="inline-flex items-center gap-1.5 text-body-sm font-medium text-muted-foreground hover:text-foreground transition-colors min-h-[44px]"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{tErrors('backToCart')}</span>
         </button>
 
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-caption text-muted-foreground">
           <ShieldCheck className="h-4 w-4 text-success" />
           <span className="hidden sm:inline">Secure Checkout</span>
         </div>
@@ -621,8 +621,8 @@ export function CheckoutView({ locale }: { locale: string }) {
 
       {/* Place Order Error Banner */}
       {placeErrorBanner && (
-        <div className="rounded-lg border border-warning/40 bg-warning/10 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-warning font-semibold text-sm">
+        <div className="rounded-card border border-warning/40 bg-warning-muted p-4 space-y-2">
+          <div className="flex items-center gap-2 text-warning font-semibold text-body-sm">
             <AlertTriangle className="h-4 w-4" />
             <span>{placeErrorBanner.message}</span>
           </div>
@@ -630,7 +630,7 @@ export function CheckoutView({ locale }: { locale: string }) {
           {placeErrorBanner.type === 'total_changed' &&
             placeErrorBanner.oldTotal !== undefined &&
             placeErrorBanner.newTotal !== undefined && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-caption text-muted-foreground">
                 Old Total: {formatMoney(placeErrorBanner.oldTotal, session.currency, locale)} → New
                 Total:{' '}
                 <span className="font-bold text-foreground">
@@ -643,7 +643,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             <div className="pt-1">
               <Link
                 href={`/${locale}/cart`}
-                className="text-xs font-semibold text-primary underline"
+                className="text-caption font-semibold text-primary underline"
               >
                 {tErrors('updateCart')}
               </Link>
@@ -654,7 +654,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             <div className="pt-1">
               <Link
                 href={`/${locale}/cart`}
-                className="text-xs font-semibold text-primary underline"
+                className="text-caption font-semibold text-primary underline"
               >
                 {tErrors('updateCart')}
               </Link>
@@ -751,10 +751,10 @@ export function CheckoutView({ locale }: { locale: string }) {
       </div>
 
       {/* Mobile Sticky Bottom Action Bar (<1024px) */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 backdrop-blur-md px-4 py-3 shadow-lg pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 backdrop-blur-md px-4 py-3 shadow-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center justify-between gap-4 max-w-lg mx-auto">
           <div>
-            <span className="text-xs text-muted-foreground">{t('summary.total')}</span>
+            <span className="text-caption text-muted-foreground">{t('summary.total')}</span>
             <p className="text-lg font-extrabold text-foreground tracking-tight">
               {formatMoney(session.grandTotalMinor, session.currency, locale)}
             </p>
@@ -773,7 +773,7 @@ export function CheckoutView({ locale }: { locale: string }) {
                   }
                 }}
                 disabled={!selectedAddressId}
-                className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
+                className="w-full h-11 min-h-[44px] font-semibold text-body-sm shadow-1"
               >
                 {t('steps.shipping.continue')}
               </Button>
@@ -787,7 +787,7 @@ export function CheckoutView({ locale }: { locale: string }) {
                   setActiveStep('payment');
                 }}
                 disabled={isOffline}
-                className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
+                className="w-full h-11 min-h-[44px] font-semibold text-body-sm shadow-1"
               >
                 Payment
               </Button>
@@ -798,7 +798,7 @@ export function CheckoutView({ locale }: { locale: string }) {
                 type="button"
                 onClick={() => void handleEnterReviewStep()}
                 disabled={isOffline}
-                className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
+                className="w-full h-11 min-h-[44px] font-semibold text-body-sm shadow-1"
               >
                 Review
               </Button>
@@ -810,7 +810,7 @@ export function CheckoutView({ locale }: { locale: string }) {
                 onClick={() => void handlePlaceOrder()}
                 disabled={!canPlace || isPlacing || holdExpired || holdFailed || isOffline}
                 loading={isPlacing}
-                className="w-full h-11 min-h-[44px] rounded-full font-bold text-sm shadow-xs"
+                className="w-full h-11 min-h-[44px] font-semibold text-body-sm shadow-1"
               >
                 {isPlacing ? t('steps.review.placing') : t('steps.review.placeOrder')}
               </MotionButton>

@@ -46,7 +46,17 @@
         "itemsCount": "{count, plural, one {# item} other {# items}}"
       },
       "loadMore": "Load more orders",
-      "loadingMore": "Loading..."
+      "loadingMore": "Loading...",
+      "loadFailed": "Failed to load your orders. Please try again.",
+      "loadMoreFailed": "Failed to load more orders.",
+      "retry": "Try again",
+      "statusPlaced": "Placed",
+      "itemImageAlt": "Item in order {orderNumber}",
+      "table": {
+        "order": "Order",
+        "placed": "Date placed",
+        "items": "Items"
+      }
     },
     "detail": {
       "title": "Order Details",

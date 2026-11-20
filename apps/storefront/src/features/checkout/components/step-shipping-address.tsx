@@ -132,11 +132,11 @@ export function StepShippingAddress({
   };
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4 sm:p-6 shadow-xs">
+    <section className="rounded-card bg-surface p-4 sm:p-6 shadow-1">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+            className={`flex h-7 w-7 items-center justify-center rounded-full text-caption font-bold ${
               isCompleted
                 ? 'bg-success text-success-foreground'
                 : isOpen
@@ -146,7 +146,7 @@ export function StepShippingAddress({
           >
             {isCompleted ? <Check className="h-4 w-4" /> : '1'}
           </span>
-          <h2 className="text-base sm:text-lg font-bold text-foreground">{t('title')}</h2>
+          <h2 className="text-h3 text-foreground">{t('title')}</h2>
         </div>
 
         {isCompleted && !isOpen && (
@@ -164,7 +164,7 @@ export function StepShippingAddress({
 
       {/* Completed summary line */}
       {!isOpen && isCompleted && selectedAddress && (
-        <div className="mt-2 text-sm text-muted-foreground pl-10">
+        <div className="mt-2 text-body-sm text-muted-foreground pl-10">
           <span className="font-semibold text-foreground">{selectedAddress.fullName}</span>,{' '}
           {selectedAddress.line1}
           {selectedAddress.line2 ? `, ${selectedAddress.line2}` : ''}, {selectedAddress.city},{' '}
@@ -177,7 +177,7 @@ export function StepShippingAddress({
         <div className="space-y-4">
           {addresses.length > 0 && (
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-foreground">{t('savedTitle')}</h3>
+              <h3 className="text-body-sm font-semibold text-foreground">{t('savedTitle')}</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {addresses.map((addr) => {
                   const isSelected = addr.id === selectedAddressId;
@@ -186,7 +186,7 @@ export function StepShippingAddress({
                     <div
                       key={addr.id}
                       onClick={() => void handleCardSelect(addr.id)}
-                      className={`relative flex flex-col justify-between rounded-lg border p-4 cursor-pointer transition-all ${
+                      className={`relative flex flex-col justify-between rounded-card border p-4 cursor-pointer transition-all ${
                         isSelected
                           ? 'border-primary bg-primary/5 ring-1 ring-primary'
                           : 'border-border hover:border-primary/50 bg-background'
@@ -201,15 +201,15 @@ export function StepShippingAddress({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-caption text-muted-foreground">
                           {addr.line1}
                           {addr.line2 ? `, ${addr.line2}` : ''}
                         </p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-caption text-muted-foreground">
                           {addr.city}, {addr.state} {addr.postalCode}
                         </p>
                         {addr.phone && (
-                          <p className="text-xs text-muted-foreground">{addr.phone}</p>
+                          <p className="text-caption text-muted-foreground">{addr.phone}</p>
                         )}
                       </div>
 
@@ -223,7 +223,7 @@ export function StepShippingAddress({
                             e.stopPropagation();
                             void handleCardSelect(addr.id);
                           }}
-                          className="h-11 min-h-[44px] text-xs font-semibold px-4"
+                          className="h-11 min-h-[44px] text-caption font-semibold px-4"
                         >
                           {t('deliverHere')}
                         </Button>
@@ -239,7 +239,7 @@ export function StepShippingAddress({
           {!showAddForm && addresses.length > 0 ? (
             <div>
               {addresses.length >= 20 ? (
-                <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
+                <div className="rounded-control border border-warning/40 bg-warning-muted p-3 text-caption text-warning-foreground">
                   {t('addressLimit')}
                 </div>
               ) : (
@@ -256,15 +256,15 @@ export function StepShippingAddress({
               )}
             </div>
           ) : addresses.length >= 20 ? (
-            <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
+            <div className="rounded-control border border-warning/40 bg-warning-muted p-3 text-caption text-warning-foreground">
               {t('addressLimit')}
             </div>
           ) : (
             <form
               onSubmit={handleSubmit(onSubmitNewAddress)}
-              className="rounded-lg border border-border/80 bg-background p-4 sm:p-5 space-y-4"
+              className="rounded-card border border-border/80 bg-background p-4 sm:p-5 space-y-4"
             >
-              <h3 className="text-sm font-semibold text-foreground">{t('addNew')}</h3>
+              <h3 className="text-body-sm font-semibold text-foreground">{t('addNew')}</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field
@@ -314,7 +314,7 @@ export function StepShippingAddress({
                   <select
                     id="state"
                     {...register('state')}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className="flex h-10 w-full rounded-control border border-input bg-background px-3 py-2 text-body-sm ring-offset-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   >
                     {US_STATES.map((st) => (
                       <option key={st} value={st}>
@@ -340,7 +340,10 @@ export function StepShippingAddress({
                   {...register('isDefault')}
                   className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
                 />
-                <label htmlFor="isDefault" className="text-xs text-muted-foreground cursor-pointer">
+                <label
+                  htmlFor="isDefault"
+                  className="text-caption text-muted-foreground cursor-pointer"
+                >
                   {t('isDefault')}
                 </label>
               </div>

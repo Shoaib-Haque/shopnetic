@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Surface } from '@shopnetic/ui';
 
 /**
  * Centered single-column card for sign-in / register / verify pages — the
@@ -15,12 +16,15 @@ export function AuthCard({
   footer?: ReactNode;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-col gap-4 px-3 py-10">
-      <div className="flex flex-col gap-5 rounded-lg border bg-background p-6 shadow-sm">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+    // Centred raised surface, max 28rem, on the page canvas (plan/40 section 5.9).
+    <main className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 py-10 md:py-16">
+      <Surface variant="raised" className="flex flex-col gap-5 p-6 md:p-8">
+        <h1 className="text-h2 text-foreground">{title}</h1>
         {children}
-      </div>
-      {footer ? <div className="text-center text-sm text-muted-foreground">{footer}</div> : null}
+      </Surface>
+      {footer ? (
+        <div className="text-center text-body-sm text-muted-foreground">{footer}</div>
+      ) : null}
     </main>
   );
 }

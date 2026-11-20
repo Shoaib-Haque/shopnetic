@@ -41,11 +41,11 @@ export function StepPayment({
   };
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4 sm:p-6 shadow-xs">
+    <section className="rounded-card bg-surface p-4 sm:p-6 shadow-1">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+            className={`flex h-7 w-7 items-center justify-center rounded-full text-caption font-bold ${
               isCompleted
                 ? 'bg-success text-success-foreground'
                 : isOpen
@@ -56,7 +56,7 @@ export function StepPayment({
             {isCompleted ? <Check className="h-4 w-4" /> : '3'}
           </span>
           <div className="flex items-center gap-2">
-            <h2 className="text-base sm:text-lg font-bold text-foreground">{t('title')}</h2>
+            <h2 className="text-h3 text-foreground">{t('title')}</h2>
             <StatusBadge tone="neutral">{t('testModeBadge')}</StatusBadge>
           </div>
         </div>
@@ -76,7 +76,7 @@ export function StepPayment({
 
       {/* Completed summary line */}
       {!isOpen && isCompleted && (
-        <div className="mt-2 text-sm text-muted-foreground pl-10 flex items-center gap-2">
+        <div className="mt-2 text-body-sm text-muted-foreground pl-10 flex items-center gap-2">
           <CreditCard className="h-4 w-4 text-muted-foreground" />
           <span className="font-medium text-foreground">{getMethodSummary(selectedMethod)}</span>
         </div>
@@ -85,18 +85,18 @@ export function StepPayment({
       {/* Open step content */}
       <AnimatedCollapse open={isOpen} className="mt-4 pl-0 sm:pl-10">
         <div className="space-y-4">
-          <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 flex items-start gap-2.5 text-xs text-muted-foreground">
+          <div className="rounded-card border border-warning/40 bg-warning/5 p-3 flex items-start gap-2.5 text-caption text-muted-foreground">
             <ShieldAlert className="h-4 w-4 text-warning shrink-0 mt-0.5" />
             <p>{t('sandboxNote')}</p>
           </div>
 
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-foreground">{t('testCardsHeading')}</h3>
+            <h3 className="text-body-sm font-semibold text-foreground">{t('testCardsHeading')}</h3>
 
             <div className="space-y-2">
               {/* Option 1: Visa Success */}
               <label
-                className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-all ${
+                className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
                   selectedMethod === 'pm_card_visa'
                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                     : 'border-border hover:border-primary/50 bg-background'
@@ -112,20 +112,20 @@ export function StepPayment({
                 />
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">
+                    <span className="text-body-sm font-semibold text-foreground">
                       {t('visaSuccess')}
                     </span>
-                    <span className="text-caption font-medium text-success bg-success/10 px-1.5 py-0.5 rounded">
+                    <span className="text-caption font-medium text-success bg-success-muted px-1.5 py-0.5 rounded">
                       Approved (Test)
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground">{t('visaSuccessDesc')}</p>
+                  <p className="text-caption text-muted-foreground">{t('visaSuccessDesc')}</p>
                 </div>
               </label>
 
               {/* Option 2: Declined */}
               <label
-                className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-all ${
+                className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
                   selectedMethod === 'pm_card_chargeDeclined'
                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                     : 'border-border hover:border-primary/50 bg-background'
@@ -141,20 +141,20 @@ export function StepPayment({
                 />
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">
+                    <span className="text-body-sm font-semibold text-foreground">
                       {t('chargeDeclined')}
                     </span>
-                    <span className="text-caption font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
+                    <span className="text-caption font-medium text-destructive bg-destructive-muted px-1.5 py-0.5 rounded">
                       Card Declined (Test)
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground">{t('chargeDeclinedDesc')}</p>
+                  <p className="text-caption text-muted-foreground">{t('chargeDeclinedDesc')}</p>
                 </div>
               </label>
 
               {/* Option 3: Insufficient Funds */}
               <label
-                className={`flex items-start gap-3 rounded-lg border p-3.5 cursor-pointer transition-all ${
+                className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
                   selectedMethod === 'pm_card_insufficientFunds'
                     ? 'border-primary bg-primary/5 ring-1 ring-primary'
                     : 'border-border hover:border-primary/50 bg-background'
@@ -170,14 +170,14 @@ export function StepPayment({
                 />
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">
+                    <span className="text-body-sm font-semibold text-foreground">
                       {t('insufficientFunds')}
                     </span>
-                    <span className="text-caption font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
+                    <span className="text-caption font-medium text-destructive bg-destructive-muted px-1.5 py-0.5 rounded">
                       Insufficient Funds (Test)
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground">{t('insufficientFundsDesc')}</p>
+                  <p className="text-caption text-muted-foreground">{t('insufficientFundsDesc')}</p>
                 </div>
               </label>
             </div>

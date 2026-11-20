@@ -190,6 +190,23 @@ describe('UI Primitives (plan/40 section 4)', () => {
   });
 
   describe('EmptyState (plan/40 section 4.3)', () => {
+    it('titleAs sets the heading level (h3 by default, h1 when it is the page)', () => {
+      const { container, rerender } = render(
+        <EmptyState illustration="notFound" title="Page not found" description="Gone." />,
+      );
+      expect(container.querySelector('h3')?.textContent).toBe('Page not found');
+      rerender(
+        <EmptyState
+          illustration="notFound"
+          title="Page not found"
+          description="Gone."
+          titleAs="h1"
+        />,
+      );
+      expect(container.querySelector('h1')?.textContent).toBe('Page not found');
+      expect(container.querySelector('h3')).toBeNull();
+    });
+
     it('renders with cart illustration, title, description', () => {
       render(
         <EmptyState illustration="cart" title="No products yet" description="Check back soon." />,

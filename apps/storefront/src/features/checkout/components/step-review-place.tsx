@@ -63,17 +63,17 @@ export function StepReviewPlace({
     holdRemainingSeconds <= 300;
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4 sm:p-6 shadow-xs">
+    <section className="rounded-card bg-surface p-4 sm:p-6 shadow-1">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+            className={`flex h-7 w-7 items-center justify-center rounded-full text-caption font-bold ${
               isOpen ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
             }`}
           >
             4
           </span>
-          <h2 className="text-base sm:text-lg font-bold text-foreground">{t('title')}</h2>
+          <h2 className="text-h3 text-foreground">{t('title')}</h2>
         </div>
 
         {!isOpen && canPlace && (
@@ -93,7 +93,7 @@ export function StepReviewPlace({
         <div className="space-y-6">
           {/* Stock Hold Countdown Indicator (shown in last 5 minutes) */}
           {showCountdown && (
-            <div className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
+            <div className="flex items-center gap-3 rounded-card border border-warning/40 bg-warning-muted p-3 text-caption text-warning-foreground">
               <CountdownRing remainingSeconds={holdRemainingSeconds} totalSeconds={300} size={28} />
               <div>
                 <p className="font-semibold text-warning">
@@ -105,7 +105,7 @@ export function StepReviewPlace({
 
           {/* Hold Expired Warning */}
           {!hasStockUnavailable && holdExpired && (
-            <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs space-y-3">
+            <div className="rounded-card border border-destructive/40 bg-destructive-muted p-4 text-caption space-y-3">
               <p className="font-semibold text-destructive">{t('holdExpired')}</p>
               <MotionButton
                 type="button"
@@ -113,7 +113,7 @@ export function StepReviewPlace({
                 variant="outline"
                 loading={isHolding}
                 onClick={onRehold}
-                className="text-xs h-11 min-h-[44px] px-4"
+                className="text-caption h-11 min-h-[44px] px-4"
               >
                 {t('holdAgain')}
               </MotionButton>
@@ -122,7 +122,7 @@ export function StepReviewPlace({
 
           {/* Hold Failed Warning (M3) */}
           {holdFailed && (
-            <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-xs space-y-3">
+            <div className="rounded-card border border-destructive/40 bg-destructive-muted p-4 text-caption space-y-3">
               <p className="font-semibold text-destructive">{tErrors('hold')}</p>
               <MotionButton
                 type="button"
@@ -130,7 +130,7 @@ export function StepReviewPlace({
                 variant="outline"
                 loading={isHolding}
                 onClick={onRehold}
-                className="text-xs h-11 min-h-[44px] px-4"
+                className="text-caption h-11 min-h-[44px] px-4"
               >
                 Try again
               </MotionButton>
@@ -142,9 +142,9 @@ export function StepReviewPlace({
             {session.groups.map((group) => (
               <div
                 key={group.sellerId}
-                className="rounded-lg border border-border bg-background p-4 space-y-3"
+                className="rounded-card border border-border bg-background p-4 space-y-3"
               >
-                <div className="flex items-center justify-between border-b border-border pb-2 text-xs">
+                <div className="flex items-center justify-between border-b border-border pb-2 text-caption">
                   <span className="font-bold text-foreground">{group.sellerName}</span>
                   <span className="text-muted-foreground">
                     {tDelivery('handling', { days: group.handlingDays })}
@@ -160,7 +160,7 @@ export function StepReviewPlace({
                         key={line.id}
                         className="py-2.5 first:pt-0 last:pb-0 flex items-center gap-3"
                       >
-                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded border border-border bg-muted/30">
+                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded border border-border bg-surface-sunken">
                           <ResponsiveImage
                             fileKey={line.mediaKey}
                             alt={title}
@@ -168,20 +168,20 @@ export function StepReviewPlace({
                           />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-medium text-foreground line-clamp-1">
+                          <p className="text-caption font-medium text-foreground line-clamp-1">
                             {title}
                           </p>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-caption text-muted-foreground">
                             {t('qtyLabel', { qty: line.qty })} •{' '}
                             {formatMoney(line.unitPriceMinor, session.currency, locale)}
                           </p>
                           {unavailable !== undefined && (
-                            <p className="text-xs font-semibold text-destructive mt-0.5">
+                            <p className="text-caption font-semibold text-destructive mt-0.5">
                               {t('stockUnavailableLine', { available: unavailable })}
                             </p>
                           )}
                         </div>
-                        <div className="text-right text-xs font-semibold text-foreground shrink-0">
+                        <div className="text-right text-caption font-semibold text-foreground shrink-0">
                           {formatMoney(line.lineTotalMinor, session.currency, locale)}
                         </div>
                       </div>
@@ -199,13 +199,13 @@ export function StepReviewPlace({
               onClick={onPlaceOrder}
               disabled={!canPlace || isPlacing || holdExpired || holdFailed || isOffline}
               loading={isPlacing}
-              className="w-full h-12 rounded-full font-bold text-base shadow-sm"
+              className="w-full h-12 font-semibold text-body shadow-1"
             >
               {isPlacing ? t('placing') : t('placeOrder')}
             </MotionButton>
 
             {isOffline && (
-              <p className="text-xs text-center text-destructive">{tErrors('offline')}</p>
+              <p className="text-caption text-center text-destructive">{tErrors('offline')}</p>
             )}
 
             <p className="text-caption text-center text-muted-foreground leading-tight">
