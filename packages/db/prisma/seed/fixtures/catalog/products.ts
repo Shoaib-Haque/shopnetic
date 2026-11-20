@@ -49,19 +49,13 @@ const MANY_OPTION_TYPES: { typeCode: string; valueCodes: string[] }[] = [
   { typeCode: 'fx-water-resistance-rating', valueCodes: ['ipx4', 'ipx7', 'ip68'] },
 ];
 
+/**
+ * Fixture categories only. Demo categories already have demo products for the
+ * admin category filter; volume fixtures there would leak test products and
+ * their placeholder photos into the storefront's department tiles and listings
+ * (plan/40 batch 2 verification, finding D1).
+ */
 const VOLUME_CATEGORIES = [
-  'phones',
-  'laptops',
-  'headphones',
-  'speakers',
-  't-shirts',
-  'jeans',
-  'dresses',
-  'shoes',
-  'cookware',
-  'small-appliances',
-  'fitness',
-  'camping',
   'fx-rtx-series',
   'fx-long-90',
   'fx-long-200',

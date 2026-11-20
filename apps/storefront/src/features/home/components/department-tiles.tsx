@@ -59,7 +59,7 @@ export async function DepartmentTiles({ tiles, locale }: DepartmentTilesProps) {
                 padding="sm"
                 className="flex w-full flex-col gap-3 sm:p-4"
               >
-                <h3 className="line-clamp-1 text-h3 text-foreground">{deptName}</h3>
+                <h3 className="line-clamp-2 text-h3 text-foreground">{deptName}</h3>
                 {tile.subCategories.length > 0 ? (
                   <ul className="grid flex-1 grid-cols-2 gap-2 sm:gap-3">
                     {tile.subCategories.slice(0, CELLS).map((sub) => {
