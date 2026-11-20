@@ -35,41 +35,41 @@ The following SVG assets are original Shopnetic demonstration mockups:
 
 ## Demo Catalog Product Photography (WebP — Phase 14.5 Refresh)
 
-The following 40 assets are square (1200×1200px), compressed (≤ 150 KB WebP), product photographs on neutral white backgrounds for the 12 leaf demo categories. Every asset is strictly licensed under CC0 / Public Domain or Creative Commons Attribution (CC BY / CC BY-SA):
+The following 40 assets are square (1200×1200px), compressed (≤ 150 KB WebP), product photographs on neutral white backgrounds for the 12 leaf demo categories. Every asset is strictly licensed under CC0 / Public Domain or Creative Commons Attribution (CC BY / CC BY-SA) or Unsplash License:
 
 ### Fashion: Men's Clothing — T-Shirts
 
 - `tee-classic-black.webp`: [Rare By Circle Classic Logo T-Shirt 1.jpg](https://commons.wikimedia.org/wiki/File%3ARare_By_Circle_Classic_Logo_T-Shirt_1.jpg) by **Badislavius** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `ae74c8fe7f264433b82089c498172972`)
-- `tee-classic-white.webp`: [GlobeTeeFront-i0427clb.png](https://commons.wikimedia.org/wiki/File%3AGlobeTeeFront-i0427clb.png) by **Daniel Furon under contract for the Wikimedia Foundation** — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) (MD5: `8569665fd1b84c6967c967b9641ab0a6`)
-- `tee-classic-blue.webp`: [BlueIEditShirt-plainBackground.jpeg](https://commons.wikimedia.org/wiki/File%3ABlueIEditShirt-plainBackground.jpeg) by **Daniel Furon under contract for the Wikimedia Foundation** — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) (MD5: `fc6a23de9ffb95eba159f9129fe4a35e`)
-- `tee-athletic-performance.webp`: [Maglia corta atletica CARIRI circa 2005 - fronte 01.jpg](https://commons.wikimedia.org/wiki/File%3AMaglia_corta_atletica_CARIRI_circa_2005_-_fronte_01.jpg) by **Alessandro Antonelli** — [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) (MD5: `8300b1ee64c7634a1073608faad12be7`)
+- `tee-classic-white.webp`: [A white shirt on a white background](https://unsplash.com/photos/a-white-shirt-on-a-white-background-4rUYuwJ2vGw) by **mockupbee** — [Unsplash License](https://unsplash.com/license) (MD5: `a50449412c20e69644d17b004383b644`)
+- `tee-classic-blue.webp`: [Blue T-shirt](https://www.flickr.com/photos/ir0cko/2455148799) by **ir0cko (Randy Aquilizan)** — [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) (MD5: `aeecb8a4e3cca6c8d4e8e00f9c1b4472`)
+- `tee-athletic-performance.webp`: [Sports T-Shirt.png](https://commons.wikimedia.org/wiki/File:Sports_T-Shirt.png) by **Kuttos2** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `bcb3e7cbb69ba596202a3e782b7b3c1c`)
 - `tee-vintage-graphic.webp`: [Rare By Circle "The best dead in the world" T-Shirt.jpg](https://commons.wikimedia.org/wiki/File%3ARare_By_Circle_%22The_best_dead_in_the_world%22_T-Shirt.jpg) by **Badislavius** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `82b9f4da611d114644121c053f5ce7ae`)
 
 ### Fashion: Men's Clothing — Jeans
 
 - `jeans-levis-slim.webp`: [Stretch Jeans from AKINGS.jpg](https://commons.wikimedia.org/wiki/File%3AStretch_Jeans_from_AKINGS.jpg) by **CMFong2** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `8f126fe619b08faca687779d2d9745c8`)
-- `jeans-classic-straight.webp`: [Hüfthose.jpg](https://commons.wikimedia.org/wiki/File%3AH%C3%BCfthose.jpg) by **molcatron / Alejandro Páez from mexico, mexico.** — [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) (MD5: `9833b467922661814ff5160e4bd41017`)
+- `jeans-classic-straight.webp`: [Jeans Gul&Blå i modellen Dallas.jpg](https://commons.wikimedia.org/wiki/File:Jeans_Gul%26Bl%C3%A5_i_modellen_Dallas.jpg) by **Eriksson Elisabeth** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (MD5: `bbb65a11a0138c2f2d81a417afec7535`)
 - `jeans-relaxed-taper.webp`: [Jeans BW 2 (3213391837).jpg](https://commons.wikimedia.org/wiki/File%3AJeans_BW_2_%283213391837%29.jpg) by **THOR** — [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) (MD5: `c8e41f10ad5085524ad683f98a820d29`)
 
 ### Fashion: Women's Clothing — Dresses
 
-- `dress-summer-floral.webp`: [Red-Dress.jpg](https://commons.wikimedia.org/wiki/File%3ARed-Dress.jpg) by **Vanessa Teves** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `a9000df8b694a2ff52d1e7ec45697ccb`)
-- `dress-linen-midi.webp`: [Australian Army Medical Women's Service linen dress v2.png](https://commons.wikimedia.org/wiki/File%3AAustralian_Army_Medical_Women%27s_Service_linen_dress_v2.png) by **Gjw9999** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `a27d9f8e876a56c5016d0f02649da0c8`)
+- `dress-summer-floral.webp`: [Dress (AM 11988-1).jpg](https://commons.wikimedia.org/wiki/File:Dress_%28AM_11988-1%29.jpg) by **Auckland Museum** — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (MD5: `9cb0ecde9a5952da507a27c619dcf341`)
+- `dress-linen-midi.webp`: [Grey Linen Pleated Dress designed by Sybil Connolly - Full Length Front.jpg](https://commons.wikimedia.org/wiki/File:Grey_Linen_Pleated_Dress_designed_by_Sybil_Connolly_-_Full_Length_Front.jpg) by **Hunt Museum and Inés Rivilla López** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (MD5: `d1ed156bd2e2b10e94342a14b6746024`)
 - `dress-evening-cocktail.webp`: [EZURI- Czarna sukienka z kolią 4288.jpg](https://commons.wikimedia.org/wiki/File%3AEZURI-_Czarna_sukienka_z_koli%C4%85_4288.jpg) by **EZURI** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `69279afa346ed6d2a3c76b4f0e847a0f`)
 
 ### Fashion: Shoes
 
 - `shoes-running-sneakers.webp`: [Campus Martin Running Shoes.jpg](https://commons.wikimedia.org/wiki/File%3ACampus_Martin_Running_Shoes.jpg) by **dfgfdd** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `9660ce8d4e77c0f4d01c6fdd9e4f3681`)
-- `shoes-trail-runner.webp`: [Altra trail running shoe, Lone Peak, side view.jpg](https://commons.wikimedia.org/wiki/File%3AAltra_trail_running_shoe%2C_Lone_Peak%2C_side_view.jpg) by **IceCreamForEveryone** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `34544bd29eba9f5f58afcabd8ace81a1`)
-- `shoes-court-sneakers.webp`: [Adidas Stan Smith wht-blk.jpg](https://commons.wikimedia.org/wiki/File%3AAdidas_Stan_Smith_wht-blk.jpg) by **Blunt.** — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) (MD5: `054e4b784be43ebb375c5dfaebfbaf40`)
+- `shoes-trail-runner.webp`: [Merrell Vapor Glove 3.png](https://commons.wikimedia.org/wiki/File:Merrell_Vapor_Glove_3.png) by **Tiia Monto** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (MD5: `4f1d2dac7fd52d4d12897514d3a60595`)
+- `shoes-court-sneakers.webp`: [Haxby Collective (24185585463).jpg](https://commons.wikimedia.org/wiki/File:Haxby_Collective_%2824185585463%29.jpg) by **Robert Sheie** — [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) (MD5: `db3ed0ea2e275f21a43725f7e6f43b59`)
 - `shoes-leather-oxford.webp`: [ABO shoes.jpg](https://commons.wikimedia.org/wiki/File%3AABO_shoes.jpg) by **Kosmonaut Kosmonaut** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `1603c29b971fbb1216376b5901823493`)
 
 ### Electronics: Phones
 
 - `phone-galaxy-s.webp`: [NEXUS 5-front PNr°0410.jpg](https://commons.wikimedia.org/wiki/File%3ANEXUS_5-front_PNr%C2%B00410.jpg) by **D-Kuru** — [CC BY-SA 3.0 at](https://creativecommons.org/licenses/by-sa/3.0/at/deed.en) (MD5: `5e641aeceb75ab587d68bb2c3c0d896c`)
-- `phone-galaxy-white.webp`: [LG G2 mini (White).jpg](https://commons.wikimedia.org/wiki/File%3ALG_G2_mini_%28White%29.jpg) by **LG전자** — [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) (MD5: `d6968c570ea08d87c76414fa662bfbac`)
+- `phone-galaxy-white.webp`: [Samsung Galaxy A51 front.png](https://commons.wikimedia.org/wiki/File:Samsung_Galaxy_A51_front.png) by **Marcusph** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (MD5: `8e62cec38fbeb70320bde1639932eacb`)
 - `phone-iphone-15.webp`: [Apple iPhone 15 Pro.jpg](https://commons.wikimedia.org/wiki/File%3AApple_iPhone_15_Pro.jpg) by **IPHONE 15** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `4e50617f8177b0d5484c1de8e16c31ef`)
-- `phone-pixel-8.webp`: [Galaxy J SC-02F Lapis Blue 1.jpg](https://commons.wikimedia.org/wiki/File%3AGalaxy_J_SC-02F_Lapis_Blue_1.jpg) by **Qurren (talk) Taken with Canon IXY 430F (Digital IXUS 245 HS)** — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) (MD5: `746dbe256bdf7dedd6f9f42f933f5c59`)
+- `phone-pixel-8.webp`: [Google Pixel 8 Rose front.jpg](https://commons.wikimedia.org/wiki/File:Google_Pixel_8_Rose_front.jpg) by **IXTA9839** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (MD5: `69def1e4e637aa1ce92bd5da8c5a43da`)
 
 ### Electronics: Laptops
 
@@ -79,15 +79,15 @@ The following 40 assets are square (1200×1200px), compressed (≤ 150 KB WebP),
 
 ### Electronics: Audio — Headphones
 
-- `headphones-airpods-max.webp`: [Apple AirPods Max 2.jpg](https://commons.wikimedia.org/wiki/File%3AApple_AirPods_Max_2.jpg) by **SimonWaldherr** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `1bd6bd7c2e8a6f1deda4c2b6045078ba`)
+- `headphones-airpods-max.webp`: [Apple airpods max 1.jpg](https://commons.wikimedia.org/wiki/File:Apple_airpods_max_1.jpg) by **Raimond Spekking** — [CC BY-SA 3.0 de](https://creativecommons.org/licenses/by-sa/3.0/de/) (MD5: `50cd65801ddbedb39a60cf819b7e9ea7`)
 - `headphones-sony-wh1000.webp`: [Sony-WH-1000XM3-kabellose-Bluetooth-Noise-Cancelling-Kopfhoerer.jpg](https://commons.wikimedia.org/wiki/File%3ASony-WH-1000XM3-kabellose-Bluetooth-Noise-Cancelling-Kopfhoerer.jpg) by **www.digitalpush.net** — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) (MD5: `83a2f53aa20a164746e1e9c13883cac3`)
 - `headphones-bose-qc.webp`: [Bose QuietComfort 25 Acoustic Noise Cancelling Headphones.jpg](https://commons.wikimedia.org/wiki/File%3ABose_QuietComfort_25_Acoustic_Noise_Cancelling_Headphones.jpg) by **Florian Fuchs** — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) (MD5: `adad53c0f7fefcc4b112a66d78e37e97`)
 
 ### Electronics: Audio — Speakers
 
-- `speaker-jbl-charge.webp`: [JBL Charge 4 1v2.jpg](https://commons.wikimedia.org/wiki/File%3AJBL_Charge_4_1v2.jpg) by **Singlespeedfahrer** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `1f6f2a68609e76f92a51229aa7275bda`)
-- `speaker-bose-soundlink.webp`: [BOSE SoundLink mini.jpg](https://commons.wikimedia.org/wiki/File%3ABOSE_SoundLink_mini.jpg) by **hystiff** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `faf20154e374ad0ad61ce2f2b7a82dd6`)
-- `speaker-sonos-smart.webp`: [Sonos One Speaker (49671374307).jpg](https://commons.wikimedia.org/wiki/File%3ASonos_One_Speaker_%2849671374307%29.jpg) by **Ajay Suresh from New York, NY, USA** — [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) (MD5: `041124dcddf5d21382376ce5f88205ae`)
+- `speaker-jbl-charge.webp`: [Gray jbl portable speaker on white table](https://unsplash.com/photos/gray-jbl-portable-speaker-on-white-table-A7gYj3Cshk0) by **Matthew Ball** — [Unsplash License](https://unsplash.com/license) (MD5: `3b8ef9fd247c2f2995380cf6d58e3379`)
+- `speaker-bose-soundlink.webp`: [A close up of a speaker on a white background](https://unsplash.com/photos/a-close-up-of-a-speaker-on-a-white-background-fP2_k6Fv1o8) by **gomi** — [Unsplash License](https://unsplash.com/license) (MD5: `a58f5cae655a5fb21a42691014348d29`)
+- `speaker-sonos-smart.webp`: [Echo Dot (3rd Gen) 01.jpg](https://commons.wikimedia.org/wiki/File:Echo_Dot_%283rd_Gen%29_01.jpg) by **Samuel Wiki** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `4657b3b7e844e445f09cadbb136e49f0`)
 
 ### Home & Kitchen: Cookware
 
@@ -103,15 +103,14 @@ The following 40 assets are square (1200×1200px), compressed (≤ 150 KB WebP),
 
 ### Sports & Outdoors: Fitness
 
-- `fitness-dumbbells-set.webp`: [2026-09-16 Hantelgewicht HOP SPORT 2,5kg HOF8645 RAW-Export.png](https://commons.wikimedia.org/wiki/File%3A2026-09-16_Hantelgewicht_HOP_SPORT_2%2C5kg_HOF8645_RAW-Export.png) by **PantheraLeo1359531** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `9d201d8fce20fbf9faac8fb88e324109`)
-- `fitness-yoga-mat.webp`: [Cotton Yoga Mats.png](https://commons.wikimedia.org/wiki/File%3ACotton_Yoga_Mats.png) by **Sha89sha** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `90f29648512f7afd515619870a8264c3`)
+- `fitness-dumbbells-set.webp`: [A pair of black dumbs sitting on top of each other](https://unsplash.com/photos/a-pair-of-black-dumbs-sitting-on-top-of-each-other-2M_sA_pT3qQ) by **VD Photography** — [Unsplash License](https://unsplash.com/license) (MD5: `299261251138a219ef24bdb7a230e663`)
+- `fitness-yoga-mat.webp`: [Yoga mat strap.jpg](https://commons.wikimedia.org/wiki/File:Yoga_mat_strap.jpg) by **Andrey Romanenko** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `9dd0818b32afe085528994025335e814`)
 - `fitness-resistance-bands.webp`: [Strength band.png](https://commons.wikimedia.org/wiki/File%3AStrength_band.png) by **Tiia Monto** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `3aec0460d40f5e92f1715f11bb39c763`)
 
 ### Sports & Outdoors: Camping
 
-- `camping-dome-tent.webp`: [Camping tent on tarp.jpg](https://commons.wikimedia.org/wiki/File%3ACamping_tent_on_tarp.jpg) by **Eden Aviv** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `7506bcd3ab6e9242c490474bfb1d8a01`)
-- `camping-sleeping-bag.webp`: [Compactsleepingbag - sleeping bag without background.png](https://commons.wikimedia.org/wiki/File%3ACompactsleepingbag_-_sleeping_bag_without_background.png) by **Compactsleepingbag.jpg: User:James086
-  derivative work: Itai (talk)** — [Public domain](https://creativecommons.org/publicdomain/zero/1.0/) (MD5: `2d7159e010a0c630bc8ec5e39301ab62`)
+- `camping-dome-tent.webp`: [White dome tent.png](https://commons.wikimedia.org/wiki/File:White_dome_tent.png) by **DONANENTHUSIAST** — [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) (MD5: `58cb88e6b9ee969eb649c1d633869918`)
+- `camping-sleeping-bag.webp`: [Compactsleepingbag - sleeping bag without background.png](https://commons.wikimedia.org/wiki/File:Compactsleepingbag_-_sleeping_bag_without_background.png) by **James086 and Itai** — [Public domain](https://creativecommons.org/publicdomain/zero/1.0/) (MD5: `2d7159e010a0c630bc8ec5e39301ab62`)
 - `camping-hiking-backpack.webp`: [Quechua backpack - A.jpg](https://commons.wikimedia.org/wiki/File%3AQuechua_backpack_-_A.jpg) by **Fructibus** — [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en) (MD5: `b3c0aa66e55d21a7335deb77f429fb52`)
 
 ## Storefront Home Hero Imagery

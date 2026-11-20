@@ -51,18 +51,50 @@ const DEMO_PRODUCT_SLUGS = [
   'hiking-backpack-45l',
 ] as const;
 
+/**
+ * Legacy fixture keys that were seeded prior to the Phase 14.5 WebP packshot
+ * refresh. Targeted purge avoids touching non-fixture assets or admin uploads (resolving C9).
+ */
+const LEGACY_FIXTURE_KEYS = [
+  'tshirt.jpg',
+  'dress.jpg',
+  'jeans.jpg',
+  'headphones.jpg',
+  'phone.jpg',
+  'backpack.jpg',
+  'gadget.jpg',
+  'laptop.jpg',
+  'blender.jpg',
+  'dumbbell.jpg',
+  'speaker.jpg',
+  'tent.jpg',
+  'cookware.jpg',
+  'shoes.jpg',
+  'tee-black.svg',
+  'tee-white.svg',
+  'tee-blue.svg',
+  'phone-black.svg',
+  'phone-white.svg',
+] as const;
+
 export async function seedDemoMedia(
   prisma: PrismaClient,
   ctx: SeedCtx,
   log: SeedLog,
 ): Promise<void> {
-  // Purge legacy/fixture media on all demo products so that the demo packshots
-  // become the exclusive primary media at position: 0 (resolving C2).
+  // Purge legacy fixture media on all demo products so that the demo packshots
+  // become the exclusive primary media at position: 0 without purging user uploads (resolving C9).
   for (const slug of DEMO_PRODUCT_SLUGS) {
     const ownerId = ctx.product.get(slug);
     if (ownerId) {
       await prisma.mediaAsset.deleteMany({
-        where: { ownerType: 'product', ownerId },
+        where: {
+          ownerType: 'product',
+          ownerId,
+          OR: LEGACY_FIXTURE_KEYS.map((k) => ({
+            fileKey: { contains: k },
+          })),
+        },
       });
     }
   }
@@ -74,6 +106,7 @@ export async function seedDemoMedia(
     fileKey: seedMediaUrl('tee-classic-black.webp'),
     alt: 'Classic Cotton Tee in black, front view',
     position: 0,
+    tags: color('black'),
   });
   await upsertMediaAsset(prisma, ctx, {
     productSlug: tee,
@@ -96,6 +129,14 @@ export async function seedDemoMedia(
     position: 3,
     tags: color('blue'),
   });
+  // Still in moderation — proves moderation-hidden media never reaches buyers (plan/26 section 5, resolving C10).
+  await upsertMediaAsset(prisma, ctx, {
+    productSlug: tee,
+    fileKey: seedMediaUrl('tee-vintage-graphic.webp'),
+    alt: 'Pending moderation sample image',
+    position: 4,
+    status: 'pending',
+  });
 
   // ── 2. Galaxy S Flagship (color-tagged gallery) ───────────────────────────
   const phone = 'galaxy-s-flagship';
@@ -104,6 +145,7 @@ export async function seedDemoMedia(
     fileKey: seedMediaUrl('phone-galaxy-s.webp'),
     alt: 'Galaxy S Flagship in black, front view',
     position: 0,
+    tags: color('black'),
   });
   await upsertMediaAsset(prisma, ctx, {
     productSlug: phone,
