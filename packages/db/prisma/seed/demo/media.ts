@@ -8,15 +8,65 @@
 import type { PrismaClient } from '../../../src/index.js';
 import type { SeedCtx, SeedLog } from '../ctx.js';
 import { upsertMediaAsset } from '../factories.js';
-import { SEED_PHOTO, seedMediaUrl } from '../fixtures/seed-media.js';
+import { seedMediaUrl } from '../fixtures/seed-media.js';
 
 const color = (valueCode: string) => [{ typeCode: 'color', valueCode }];
+
+const DEMO_PRODUCT_SLUGS = [
+  'classic-cotton-tee',
+  'galaxy-s-flagship',
+  'quiet-comfort-headphones',
+  'slim-fit-jeans',
+  'iphone-15-pro',
+  'pixel-8-pro',
+  'macbook-air-m2',
+  'thinkpad-x1-carbon',
+  'dell-xps-13',
+  'airpods-max-silver',
+  'sony-wh1000xm4',
+  'jbl-charge-5',
+  'bose-soundlink-flex',
+  'sonos-smart-speaker',
+  'vintage-graphic-tee',
+  'athletic-tech-tee',
+  'classic-straight-jeans',
+  'relaxed-taper-jeans',
+  'summer-floral-dress',
+  'sleeveless-linen-dress',
+  'evening-cocktail-dress',
+  'pro-runner-sneakers',
+  'classic-court-sneakers',
+  'leather-oxford-shoes',
+  'cast-iron-skillet-12in',
+  'stainless-steel-stockpot',
+  'nonstick-ceramic-pan',
+  'countertop-blender',
+  'artisan-stand-mixer',
+  'digital-air-fryer',
+  'adjustable-dumbbell-pair',
+  'high-density-yoga-mat',
+  'resistance-bands-set',
+  'waterproof-dome-tent',
+  'ultralight-sleeping-bag',
+  'hiking-backpack-45l',
+] as const;
 
 export async function seedDemoMedia(
   prisma: PrismaClient,
   ctx: SeedCtx,
   log: SeedLog,
 ): Promise<void> {
+  // Purge legacy/fixture media on all demo products so that the demo packshots
+  // become the exclusive primary media at position: 0 (resolving C2).
+  for (const slug of DEMO_PRODUCT_SLUGS) {
+    const ownerId = ctx.product.get(slug);
+    if (ownerId) {
+      await prisma.mediaAsset.deleteMany({
+        where: { ownerType: 'product', ownerId },
+      });
+    }
+  }
+
   // ── 1. Classic Cotton Tee (multi-variant color-tagged gallery) ─────────────
   const tee = 'classic-cotton-tee';
   await upsertMediaAsset(prisma, ctx, {
@@ -24,7 +74,6 @@ export async function seedDemoMedia(
     fileKey: seedMediaUrl('tee-classic-black.webp'),
     alt: 'Classic Cotton Tee in black, front view',
     position: 0,
-    tags: color('black'),
   });
   await upsertMediaAsset(prisma, ctx, {
     productSlug: tee,
@@ -47,20 +96,6 @@ export async function seedDemoMedia(
     position: 3,
     tags: color('blue'),
   });
-  await upsertMediaAsset(prisma, ctx, {
-    productSlug: tee,
-    fileKey: SEED_PHOTO.tshirt,
-    alt: 'Classic Cotton Tee lifestyle photo',
-    position: 4,
-  });
-  // Still in moderation — must not appear on the PDP.
-  await upsertMediaAsset(prisma, ctx, {
-    productSlug: tee,
-    fileKey: SEED_PHOTO.dress,
-    alt: 'Pending review image',
-    position: 5,
-    status: 'pending',
-  });
 
   // ── 2. Galaxy S Flagship (color-tagged gallery) ───────────────────────────
   const phone = 'galaxy-s-flagship';
@@ -69,7 +104,6 @@ export async function seedDemoMedia(
     fileKey: seedMediaUrl('phone-galaxy-s.webp'),
     alt: 'Galaxy S Flagship in black, front view',
     position: 0,
-    tags: color('black'),
   });
   await upsertMediaAsset(prisma, ctx, {
     productSlug: phone,
@@ -84,12 +118,6 @@ export async function seedDemoMedia(
     alt: 'Galaxy S Flagship in white, front view',
     position: 2,
     tags: color('white'),
-  });
-  await upsertMediaAsset(prisma, ctx, {
-    productSlug: phone,
-    fileKey: SEED_PHOTO.phone,
-    alt: 'Galaxy S Flagship lineup',
-    position: 3,
   });
 
   // ── 3. QuietComfort Headphones ────────────────────────────────────────────
@@ -359,5 +387,5 @@ export async function seedDemoMedia(
     position: 0,
   });
 
-  log.info({ products: 36, assets: 44 }, 'demo media seeded');
+  log.info({ products: 36, assets: 43 }, 'demo media seeded');
 }
