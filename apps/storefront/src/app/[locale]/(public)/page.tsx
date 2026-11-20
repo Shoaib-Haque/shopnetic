@@ -2,12 +2,18 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { hasLocale } from 'next-intl';
-import { ShoppingBag, Store } from 'lucide-react';
+import { ArrowRight, PackageCheck, Store, Truck } from 'lucide-react';
+import { EmptyState, Reveal, Surface, cn } from '@shopnetic/ui';
 import { routing } from '@/i18n/routing';
 import { serverEnv } from '@/config/server-env';
-import { fetchCategories, fetchMerchandisingRails } from '@/features/catalog/api';
+import { NAV_CATEGORY_SLUGS } from '@/config/nav';
+import {
+  fetchCategories,
+  fetchDepartmentTiles,
+  fetchMerchandisingRails,
+} from '@/features/catalog/api';
 import { ProductRail } from '@/features/catalog/components/product-rail';
-import { CategoryCards } from '@/features/home/components/category-cards';
+import { DepartmentTiles, fallbackTiles } from '@/features/home/components/department-tiles';
 import { Container } from '@/components/layout/container';
 
 export const revalidate = 300;
@@ -26,100 +32,168 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
+const ctaPrimary =
+  'inline-flex h-11 items-center justify-center rounded-control bg-primary px-6 text-body-sm font-semibold text-primary-foreground shadow-1 transition-[background-color,transform] duration-fast ease-out-soft hover:bg-primary/90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-band';
+
+/** Home (plan/40 section 5.2): hero → department tiles → rails in bands → seller band. */
 export default async function HomePage({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('catalog');
   const tCommon = await getTranslations('common');
 
-  const [rails, categories] = await Promise.all([fetchMerchandisingRails(), fetchCategories()]);
+  const [rails, categories, tiles] = await Promise.all([
+    fetchMerchandisingRails(),
+    fetchCategories(),
+    fetchDepartmentTiles(NAV_CATEGORY_SLUGS),
+  ]);
   const { newArrivals = [], deals = [], trending = [] } = rails ?? {};
   const hasProducts = newArrivals.length > 0 || deals.length > 0 || trending.length > 0;
   // Rails fetch failed → render no rails at all (not the "empty catalog" message).
   const railsFailed = rails === null;
 
+  const railBands = [
+    {
+      key: 'trending',
+      title: t('rails.trending'),
+      subtitle: t('rails.trendingSub'),
+      products: trending,
+      href: `/${locale}/search?sortBy=best_selling`,
+    },
+    {
+      key: 'deals',
+      title: t('rails.deals'),
+      subtitle: t('rails.dealsSub'),
+      products: deals,
+      href: `/${locale}/search?sortBy=price_asc&inStockOnly=true`,
+    },
+    {
+      key: 'new',
+      title: t('rails.newArrivals'),
+      subtitle: t('rails.newArrivalsSub'),
+      products: newArrivals,
+      href: `/${locale}/search?sortBy=newest`,
+    },
+  ].filter((r) => r.products.length > 0);
+
+  const sellerPoints = [
+    { icon: Store, label: t('home.sellPointShop') },
+    { icon: PackageCheck, label: t('home.sellPointOffers') },
+    { icon: Truck, label: t('home.sellPointOrders') },
+  ];
+
   return (
     <main>
-      {/* Hero band — full-bleed; department cards overlap its lower edge. */}
-      <section className="bg-gradient-to-b from-primary via-primary/60 to-transparent pb-28 pt-10 text-white sm:pb-36 sm:pt-14">
-        <Container>
-          <div className="max-w-2xl space-y-3">
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl text-white">
-              {t('home.heroTitle')}
-            </h1>
-            <p className="text-base text-white/90 sm:text-lg">{tCommon('tagline')}</p>
-            <div className="pt-2">
-              <Link
-                href={`/${locale}/search`}
-                className="inline-flex h-11 items-center justify-center rounded-md bg-white px-6 text-sm font-semibold text-slate-900 shadow-sm transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary dark:bg-primary dark:text-slate-950 dark:hover:bg-primary/90"
-              >
+      {/* 1. Hero — the image is the LCP element: eager, high priority, no Reveal. */}
+      <section className="bg-band">
+        <Container className="grid items-center gap-6 py-8 sm:py-10 lg:grid-cols-2 lg:gap-12 lg:py-14">
+          <div className="max-w-xl space-y-4">
+            <h1 className="text-display text-foreground">{t('home.heroTitle')}</h1>
+            <p className="line-clamp-2 text-body text-muted-foreground">{tCommon('tagline')}</p>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">
+              <Link href={`/${locale}/search`} className={ctaPrimary}>
                 {t('home.heroCta')}
+              </Link>
+              <Link
+                href={`/${locale}/brands`}
+                className="inline-flex min-h-11 items-center gap-1.5 text-body-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {t('home.heroBrands')}
+                <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
             </div>
           </div>
+          <picture className="block overflow-hidden rounded-card shadow-2">
+            <source srcSet="/home/hero.avif" type="image/avif" />
+            <img
+              src="/home/hero.webp"
+              alt={t('home.heroImageAlt')}
+              width={1440}
+              height={960}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              className="aspect-[3/2] h-auto w-full object-cover"
+            />
+          </picture>
         </Container>
       </section>
 
-      <Container className="-mt-24 flex flex-col gap-5 sm:-mt-28">
-        <CategoryCards categories={categories} locale={locale} />
+      {/* 2. Department tiles — one request; monograms if it fails. */}
+      <Container className="py-6 sm:py-8">
+        <DepartmentTiles tiles={tiles ?? fallbackTiles(categories)} locale={locale} />
+      </Container>
 
-        {hasProducts ? (
-          <>
-            <ProductRail
-              title={t('rails.trending')}
-              subtitle={t('rails.trendingSub')}
-              products={trending}
-              locale={locale}
-              viewAllHref={`/${locale}/search?sortBy=best_selling`}
-              priority
-            />
-            <ProductRail
-              title={t('rails.deals')}
-              subtitle={t('rails.dealsSub')}
-              products={deals}
-              locale={locale}
-              viewAllHref={`/${locale}/search?sortBy=price_asc&inStockOnly=true`}
-            />
-            <ProductRail
-              title={t('rails.newArrivals')}
-              subtitle={t('rails.newArrivalsSub')}
-              products={newArrivals}
-              locale={locale}
-              viewAllHref={`/${locale}/search?sortBy=newest`}
-            />
-          </>
-        ) : railsFailed ? null : (
-          <section className="flex flex-col items-center gap-3 rounded-md bg-background px-6 py-14 text-center shadow-sm">
-            <ShoppingBag className="h-10 w-10 text-muted-foreground/60" aria-hidden="true" />
-            <h2 className="text-lg font-semibold">{t('home.emptyTitle')}</h2>
-            <p className="max-w-md text-sm text-muted-foreground">{t('home.emptyBody')}</p>
-            <Link
-              href={`/${locale}/search`}
-              className="text-sm font-medium text-primary hover:underline"
-            >
-              {t('home.heroCta')}
-            </Link>
-          </section>
-        )}
+      {/* 3. Rails, each in its own band (canvas / band alternating), revealed on scroll. */}
+      {hasProducts
+        ? railBands.map((rail, i) => (
+            <section key={rail.key} className={cn('py-6 sm:py-8', i % 2 === 0 && 'bg-band')}>
+              <Container>
+                <Reveal>
+                  <ProductRail
+                    variant="band"
+                    title={rail.title}
+                    subtitle={rail.subtitle}
+                    products={rail.products}
+                    locale={locale}
+                    viewAllHref={rail.href}
+                  />
+                </Reveal>
+              </Container>
+            </section>
+          ))
+        : !railsFailed && (
+            <Container className="py-6">
+              <Surface variant="raised">
+                <EmptyState
+                  illustration="search"
+                  title={t('home.emptyTitle')}
+                  description={t('home.emptyBody')}
+                  action={{ label: t('home.heroCta'), href: `/${locale}/search` }}
+                />
+              </Surface>
+            </Container>
+          )}
 
-        {/* Seller acquisition band */}
-        <section className="flex flex-col items-start gap-4 rounded-md bg-background p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Store className="h-6 w-6" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="text-lg font-bold tracking-tight">{t('home.sellTitle')}</h2>
-              <p className="text-sm text-muted-foreground">{t('home.sellBody')}</p>
-            </div>
-          </div>
-          <a
-            href={serverEnv.SELLER_APP_URL}
-            className="inline-flex h-10 shrink-0 items-center justify-center rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      {/* 4. Seller band */}
+      <Container className="py-6 sm:py-8">
+        <Reveal>
+          <Surface
+            as="section"
+            variant="raised"
+            padding="md"
+            className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between"
           >
-            {t('home.sellCta')}
-          </a>
-        </section>
+            <div className="flex items-start gap-4">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Store className="size-6" aria-hidden="true" />
+              </span>
+              <div className="space-y-3">
+                <div>
+                  <h2 className="text-h2 text-foreground">{t('home.sellTitle')}</h2>
+                  <p className="text-body-sm text-muted-foreground">{t('home.sellBody')}</p>
+                </div>
+                <ul className="grid gap-2 sm:grid-cols-3 sm:gap-4">
+                  {sellerPoints.map(({ icon: Icon, label }) => (
+                    <li
+                      key={label}
+                      className="flex items-center gap-2 text-body-sm text-foreground"
+                    >
+                      <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                      {label}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <a
+              href={serverEnv.SELLER_APP_URL}
+              className="inline-flex h-11 shrink-0 items-center justify-center self-start rounded-control bg-primary px-6 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:self-center"
+            >
+              {t('home.sellCta')}
+            </a>
+          </Surface>
+        </Reveal>
       </Container>
     </main>
   );

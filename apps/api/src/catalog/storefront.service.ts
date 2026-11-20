@@ -1,6 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   activeSalePriceMinor,
+  localizedTextSchema,
   SHOP_PAGE_SIZE,
   mediaVariantsSchema,
   productDescriptionValueSchema,
@@ -16,8 +17,14 @@ import {
   type StorefrontBrandDetail,
   type SearchDocument,
   type LocalizedText,
+  type DepartmentTile,
+  type HomeDepartmentTilesResponse,
+  type DepartmentTileSubCategory,
 } from '@shopnetic/contracts';
 import { Prisma } from '@shopnetic/db';
+
+/** Sub-category cells per department tile (2×2, plan/40 section 5.2). */
+const TILE_CELLS = 4;
 import { PrismaService } from '../prisma/prisma.service.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { SearchService } from '../search/search.service.js';
@@ -551,6 +558,48 @@ export class StorefrontService {
         inStock: r.in_stock,
       })),
     };
+  }
+
+  /**
+   * Home department tiles (plan/40 section 5.2). `departments` is the storefront's
+   * curated, ordered root list (apps/storefront/src/config/nav.ts). Each active
+   * root gets up to 4 active children (by position); the cell image is the top
+   * product image of that child, all fetched in ONE multi-search round trip.
+   */
+  async getDepartmentTiles(departments: readonly string[]): Promise<HomeDepartmentTilesResponse> {
+    const cats = await this.prisma.category.findMany({
+      where: { deletedAt: null, isActive: true },
+      select: { id: true, slug: true, nameI18n: true, parentId: true, position: true },
+      orderBy: { position: 'asc' },
+    });
+    const name = (raw: unknown, slug: string): LocalizedText => {
+      const parsed = localizedTextSchema.safeParse(raw);
+      return parsed.success ? parsed.data : { en: slug };
+    };
+
+    const roots = departments.flatMap((slug) => {
+      const root = cats.find((c) => c.slug === slug && c.parentId === null);
+      if (!root) return [];
+      const children = cats.filter((c) => c.parentId === root.id).slice(0, TILE_CELLS);
+      return [{ root, children }];
+    });
+
+    const images = await this.searchService.getDepartmentTileImages(
+      roots.flatMap((r) => r.children.map((c) => c.slug)),
+    );
+
+    const tiles: DepartmentTile[] = roots.map(({ root, children }) => ({
+      departmentSlug: root.slug,
+      departmentNameI18n: name(root.nameI18n, root.slug),
+      subCategories: children.map(
+        (c): DepartmentTileSubCategory => ({
+          slug: c.slug,
+          nameI18n: name(c.nameI18n, c.slug),
+          imageUrl: images.get(c.slug) ?? null,
+        }),
+      ),
+    }));
+    return { tiles };
   }
 }
 

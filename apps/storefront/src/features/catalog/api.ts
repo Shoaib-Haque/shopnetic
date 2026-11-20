@@ -6,6 +6,8 @@ import {
   storefrontSellerProfileSchema,
   storefrontBrandDirectorySchema,
   storefrontBrandDetailSchema,
+  homeDepartmentTilesResponseSchema,
+  type DepartmentTile,
   type StorefrontShopQuery,
 } from '@shopnetic/contracts';
 import type {
@@ -65,6 +67,30 @@ export async function fetchMerchandisingRails(): Promise<MerchandisingRails | nu
     if (!res.ok) return null;
     const json = (await res.json()) as { data?: MerchandisingRails };
     return json.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const departmentTilesEnvelopeSchema = z.object({ data: homeDepartmentTilesResponseSchema });
+
+/**
+ * Home department tiles for the curated roots (plan/40 section 5.2), one request.
+ * `null` = the fetch failed or the shape is wrong — the page falls back to
+ * image-less tiles built from the category tree instead of hiding the section.
+ */
+export async function fetchDepartmentTiles(
+  departments: readonly string[],
+): Promise<DepartmentTile[] | null> {
+  if (departments.length === 0) return [];
+  const qs = new URLSearchParams({ departments: departments.join(',') });
+  try {
+    const res = await fetch(`${serverEnv.API_BASE_URL}/catalog/v1/home/department-tiles?${qs}`, {
+      next: { revalidate: 300, tags: ['merchandising', 'categories'] },
+    });
+    if (!res.ok) return null;
+    const parsed = departmentTilesEnvelopeSchema.safeParse(await res.json());
+    return parsed.success ? parsed.data.data.tiles : null;
   } catch {
     return null;
   }

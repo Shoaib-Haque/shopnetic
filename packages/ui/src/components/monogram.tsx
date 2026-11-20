@@ -4,6 +4,8 @@ export interface MonogramProps {
   name: string;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
+  /** Hide from assistive tech when a visible caption already names it. */
+  decorative?: boolean;
 }
 
 const SIZES = {
@@ -34,7 +36,7 @@ function hashString(str: string): number {
  * Monogram primitive (plan/40 section 4.8 & D6).
  * Renders 1–2 initials on a deterministic tint derived from brand/category name.
  */
-export function Monogram({ name, size = 'md', className }: MonogramProps) {
+export function Monogram({ name, size = 'md', className, decorative = false }: MonogramProps) {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const initials =
     words.length > 0
@@ -55,8 +57,7 @@ export function Monogram({ name, size = 'md', className }: MonogramProps) {
         tint,
         className,
       )}
-      aria-label={name}
-      role="img"
+      {...(decorative ? { 'aria-hidden': true } : { 'aria-label': name, role: 'img' })}
     >
       {initials}
     </span>

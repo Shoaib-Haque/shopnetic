@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import type { SearchDocument } from '@shopnetic/contracts';
-import { Carousel } from '@shopnetic/ui';
+import { Carousel, SectionHeader } from '@shopnetic/ui';
 import { ProductCard } from './product-card';
 
 interface ProductRailProps {
@@ -12,6 +12,12 @@ interface ProductRailProps {
   viewAllHref?: string;
   /** First rail on the page gets eager images (LCP, plan/28 section 7). */
   priority?: boolean;
+  /**
+   * `card` (default): its own white card (PDP and other pages).
+   * `band`: no card — the home page puts each rail in a full-width tonal band
+   * with a SectionHeader (plan/40 section 5.2).
+   */
+  variant?: 'card' | 'band';
 }
 
 /**
@@ -26,10 +32,38 @@ export async function ProductRail({
   locale,
   viewAllHref,
   priority = false,
+  variant = 'card',
 }: ProductRailProps) {
   if (products.length === 0) return null;
   const t = await getTranslations('common.carousel');
   const tRails = await getTranslations('catalog.rails');
+
+  if (variant === 'band') {
+    return (
+      <div>
+        <SectionHeader
+          title={title}
+          subtitle={subtitle}
+          {...(viewAllHref ? { action: { href: viewAllHref, label: tRails('viewAll') } } : {})}
+        />
+        <Carousel
+          ariaLabel={title}
+          prevLabel={t('prev')}
+          nextLabel={t('next')}
+          slideClassName="basis-[46%] sm:basis-1/3 lg:basis-1/4"
+        >
+          {products.map((product, i) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              locale={locale}
+              priority={priority && i < 4}
+            />
+          ))}
+        </Carousel>
+      </div>
+    );
+  }
 
   return (
     <section className="rounded-md bg-background p-4 shadow-sm sm:p-5">

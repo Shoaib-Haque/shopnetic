@@ -308,6 +308,41 @@ export class SearchService {
     log.info('reindex requested via admin api; enqueuing reindex_all job');
     await this.searchIndexQueue.enqueueReindexAll();
   }
+
+  /**
+   * Fetches the top-ranked product image for each given sub-category slug via one
+   * multiSearch round-trip (plan/40 section 5.2).
+   * Returns a Map<slug, imageUrl|null>; missing slugs map to null.
+   * Never throws — search downtime is non-fatal for department tiles.
+   */
+  async getDepartmentTileImages(subSlugs: readonly string[]): Promise<Map<string, string | null>> {
+    const result = new Map<string, string | null>();
+    if (subSlugs.length === 0) return result;
+
+    const queries = subSlugs.map((slug) => ({
+      indexUid: this.indexUid,
+      q: '',
+      filter: `categoryPath = ${quoteFilterValue(slug)}`,
+      // A few hits so a product without a photo doesn't force a monogram.
+      hitsPerPage: 6,
+      attributesToRetrieve: ['primaryImageUrl'],
+    }));
+
+    try {
+      const { results } = await this.client.multiSearch({ queries });
+      results.forEach((res, idx) => {
+        const slug = subSlugs[idx];
+        if (slug === undefined) return;
+        const url = res.hits
+          .map((h) => h['primaryImageUrl'])
+          .find((u): u is string => typeof u === 'string' && u.length > 0);
+        result.set(slug, url ?? null);
+      });
+    } catch (err) {
+      log.warn({ err }, 'getDepartmentTileImages: search unavailable, tiles will use Monograms');
+    }
+    return result;
+  }
 }
 
 /**

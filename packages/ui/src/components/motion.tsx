@@ -14,6 +14,7 @@ import { cn } from '../lib/cn';
 import { Button, type ButtonProps } from './button';
 
 export { m, m as motion, LazyMotion, domAnimation, AnimatePresence, useReducedMotion };
+export { Reveal, type RevealProps } from './reveal';
 
 /** Standard Motion Provider wrapping tree with domAnimation (approx. 5KB initial) */
 export function MotionProvider({ children }: { children: ReactNode }) {

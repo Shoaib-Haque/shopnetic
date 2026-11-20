@@ -40,23 +40,24 @@ export async function StorefrontFooter({ locale }: StorefrontFooterProps) {
       },
     ];
 
+  // 44px tap targets (plan/40 section 5.2); `bg-header` stays dark in both themes.
   const linkClass =
-    'rounded text-background/75 transition-colors hover:text-background hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-background';
+    'inline-flex min-h-11 items-center rounded-control text-white/75 transition-colors hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 
   return (
-    <footer className="mt-12 w-full bg-foreground text-background">
+    <footer className="mt-12 w-full bg-header text-body-sm text-white">
       <a
         href="#top"
-        className="block bg-background/10 py-3 text-center text-sm font-medium transition-colors hover:bg-background/15 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-background"
+        className="flex min-h-11 items-center justify-center bg-white/10 font-medium transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
       >
         {t('footer.backToTop')}
       </a>
 
-      <div className="mx-auto grid max-w-screen-xl grid-cols-2 gap-8 px-4 py-10 sm:grid-cols-3 sm:px-6">
+      <div className="mx-auto grid max-w-screen-xl grid-cols-2 gap-6 px-4 py-8 sm:grid-cols-3 sm:px-6">
         {columns.map((col) => (
           <div key={col.title}>
-            <h2 className="mb-3 text-sm font-bold">{col.title}</h2>
-            <ul className="space-y-2 text-sm">
+            <h2 className="mb-1 font-semibold text-white">{col.title}</h2>
+            <ul>
               {col.links.map((l) => (
                 <li key={l.label}>
                   {l.external ? (
@@ -75,13 +76,13 @@ export async function StorefrontFooter({ locale }: StorefrontFooterProps) {
         ))}
       </div>
 
-      <div className="border-t border-background/15">
-        <div className="mx-auto flex max-w-screen-xl flex-col items-center gap-3 px-4 py-6 text-xs text-background/70 sm:flex-row sm:justify-between sm:px-6">
+      <div className="border-t border-white/15">
+        <div className="mx-auto flex max-w-screen-xl flex-col items-center gap-3 px-4 py-6 text-caption text-white/70 sm:flex-row sm:justify-between sm:px-6">
           <Link
             href={`/${locale}`}
-            className="flex items-center gap-2 font-bold text-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-background"
+            className="flex min-h-11 items-center gap-2 rounded-control text-body-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded bg-primary text-primary-foreground">
+            <span className="flex size-6 items-center justify-center rounded-control bg-primary text-primary-foreground">
               <ShoppingBag className="h-4 w-4" aria-hidden="true" />
             </span>
             {t('appName')}
@@ -91,11 +92,10 @@ export async function StorefrontFooter({ locale }: StorefrontFooterProps) {
             {/* No pages yet — shown as text, never as dead links. */}
             <li>
               {t('footer.privacy')}{' '}
-              <span className="text-background/50">({t('footer.comingSoon')})</span>
+              <span className="text-white/60">({t('footer.comingSoon')})</span>
             </li>
             <li>
-              {t('footer.terms')}{' '}
-              <span className="text-background/50">({t('footer.comingSoon')})</span>
+              {t('footer.terms')} <span className="text-white/60">({t('footer.comingSoon')})</span>
             </li>
           </ul>
           <p>{t('footer.copyright', { year: new Date().getFullYear() })}</p>

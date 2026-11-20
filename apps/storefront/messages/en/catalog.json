@@ -132,7 +132,13 @@
       "emptyBody": "Sellers are adding products right now. Check back soon or browse what's already available.",
       "sellTitle": "Sell on Shopnetic",
       "sellBody": "Reach buyers across the marketplace — list your products in minutes.",
-      "sellCta": "Start selling"
+      "sellCta": "Start selling",
+      "heroBrands": "Browse brands",
+      "heroImageAlt": "A selection of everyday products from Shopnetic sellers",
+      "departmentsTitle": "Shop by department",
+      "sellPointShop": "Your own shop page",
+      "sellPointOffers": "Manage offers and stock",
+      "sellPointOrders": "Track orders in one place"
     },
     "card": {
       "outOfStock": "Out of stock",

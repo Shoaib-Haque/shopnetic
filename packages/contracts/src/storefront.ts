@@ -216,3 +216,44 @@ export const storefrontBrandDetailSchema = z.discriminatedUnion('kind', [
 ]);
 
 export type StorefrontBrandDetail = z.infer<typeof storefrontBrandDetailSchema>;
+
+// --- Home department tiles (plan/40 section 5.2) ---
+/**
+ * `GET /catalog/v1/home/department-tiles?departments=a,b,c` — the storefront's
+ * curated, ordered root slugs (comma-separated, 1–8). Unknown or inactive
+ * slugs are skipped, never an error.
+ */
+export const homeDepartmentTilesQuerySchema = z.object({
+  departments: z
+    .string()
+    .max(400)
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().min(1).max(64)).min(1).max(8)),
+});
+
+export type HomeDepartmentTilesQuery = z.infer<typeof homeDepartmentTilesQuerySchema>;
+
+export const departmentTileSubCategorySchema = z.object({
+  slug: z.string(),
+  nameI18n: localizedTextSchema,
+  imageUrl: z.string().nullable().default(null),
+});
+
+export const departmentTileSchema = z.object({
+  departmentSlug: z.string(),
+  departmentNameI18n: localizedTextSchema,
+  subCategories: z.array(departmentTileSubCategorySchema),
+});
+
+export const homeDepartmentTilesResponseSchema = z.object({
+  tiles: z.array(departmentTileSchema),
+});
+
+export type DepartmentTileSubCategory = z.infer<typeof departmentTileSubCategorySchema>;
+export type DepartmentTile = z.infer<typeof departmentTileSchema>;
+export type HomeDepartmentTilesResponse = z.infer<typeof homeDepartmentTilesResponseSchema>;

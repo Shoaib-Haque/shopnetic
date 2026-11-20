@@ -11,11 +11,19 @@ import {
   type FocusEvent,
   type FormEvent,
   type KeyboardEvent,
+  type RefObject,
 } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { ArrowLeft, Clock, LayoutGrid, Search, X } from 'lucide-react';
-import { DUMMY_MEDIA_PLACEHOLDER, PriceTag, ResponsiveImage, SearchInput, cn } from '@shopnetic/ui';
+import {
+  DUMMY_MEDIA_PLACEHOLDER,
+  Kbd,
+  PriceTag,
+  ResponsiveImage,
+  SearchInput,
+  cn,
+} from '@shopnetic/ui';
 import type { SearchSuggestResponse } from '@shopnetic/contracts';
 import {
   addRecentSearch,
@@ -61,6 +69,40 @@ function Highlighted({ text, ranges }: { text: string; ranges: Array<[number, nu
       )}
     </>
   );
+}
+
+/** True when focus is in a field where "/" must type a slash. */
+function isTypingTarget(el: Element | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  return (
+    el.isContentEditable ||
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement
+  );
+}
+
+/**
+ * "/" (outside a field) or Ctrl/⌘ K focuses the search (plan/40 section 5.1).
+ * The header renders the form twice (desktop + phone row); only the visible
+ * one reacts.
+ */
+function useSearchShortcut(inputRef: RefObject<HTMLInputElement | null>, onFocus: () => void) {
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const input = inputRef.current;
+      if (!input || input.offsetParent === null || e.defaultPrevented) return;
+      const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+      const cmdK = e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey;
+      if (slash && isTypingTarget(document.activeElement)) return;
+      if (!slash && !cmdK) return;
+      e.preventDefault();
+      input.focus();
+      onFocus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [inputRef, onFocus]);
 }
 
 function useIsSmallScreen(): boolean {
@@ -137,6 +179,8 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
     setOpen(false);
     setActiveIndex(-1);
   }, []);
+  const openPanel = useCallback(() => setOpen(true), []);
+  useSearchShortcut(inputRef, openPanel);
 
   const searchHref = (text: string) => {
     const params = new URLSearchParams();
@@ -267,7 +311,7 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
         method="GET"
         role="search"
         className={cn(
-          'flex h-10 w-full shrink-0 overflow-hidden rounded-md bg-background text-foreground ring-offset-2 ring-offset-foreground focus-within:ring-2 focus-within:ring-ring',
+          'flex h-11 w-full shrink-0 overflow-hidden rounded-control bg-background text-foreground ring-offset-2 ring-offset-header focus-within:ring-2 focus-within:ring-ring',
           sheet && 'ring-1 ring-border ring-offset-0',
         )}
       >
@@ -312,6 +356,7 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
           isLoading={suggest.status === 'loading'}
           placeholder={tSearch('placeholder')}
           aria-label={tSearch('placeholder')}
+          aria-keyshortcuts="/ Control+K Meta+K"
           clearLabel={tSearch('clear')}
           role="combobox"
           aria-autocomplete="list"
@@ -321,8 +366,13 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
           autoComplete="off"
           enterKeyHint="search"
           className="min-w-0 flex-1"
-          inputClassName="h-10 rounded-none border-0 bg-background shadow-none focus-visible:ring-0 focus-visible:shadow-none"
+          inputClassName="h-11 rounded-none border-0 bg-background shadow-none focus-visible:ring-0 focus-visible:shadow-none"
         />
+        {!q && !sheet && (
+          <span className="hidden items-center pr-2 lg:flex" aria-hidden="true">
+            <Kbd>/</Kbd>
+          </span>
+        )}
         <button
           type="submit"
           aria-label={t('searchSubmit')}

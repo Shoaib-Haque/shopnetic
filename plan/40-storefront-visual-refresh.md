@@ -331,7 +331,7 @@ Order of sections:
    - Cell image = the primary image of that sub-category's top product.
      Fetched **in one round trip**: use the existing multi-search in
      `apps/api/src/search/search.service.ts`. If no public endpoint exposes it,
-     add `GET /v1/catalog/home/department-tiles` (contract in
+     add `GET /catalog/v1/home/department-tiles?departments=<curated slugs>` (contract in
      `@shopnetic/contracts` first, `CODING-RULES` H1). The page is ISR-cached
      for 300s like today.
    - A sub-category with no image → `Monogram`.
@@ -663,7 +663,7 @@ Resiliency rows are at the end.
 |---|----------|-------|----------|
 | 16.1 | Tokens and type | Inspect home, listing, PDP at 390/1440 | Inter loaded; headings use the section 3.1 scale; no computed font-size < 12px (`getComputedStyle` sweep) |
 | 16.2 | Admin unchanged | Admin login, categories, product edit at 1440 before/after batch 1 | Identical screenshots |
-| 16.3 | Curated nav | Load home | Strip shows only `NAV_CATEGORY_SLUGS`; fixtures absent from the strip, present in "All" |
+| 16.3 | Curated nav | Load home at 1440 and 390; open "All" | Strip shows only `NAV_CATEGORY_SLUGS` (first two at 390, no strip scroll); "All" lists curated first, then every other root incl. fixtures; header 108px at 1440 (64 + 44) |
 | 16.4 | Theme toggle | Pick Dark, reload; pick System with the OS set to dark/light | Correct theme, no light flash, persists; System follows the OS live |
 | 16.5 | Hero and LCP | Lighthouse mobile home | LCP element = hero image; LCP ≤ 2.5s; CLS 0 |
 | 16.6 | Department tiles | Load home, inspect the network | 1 request for tiles; images shown; a sub-category without an image shows a monogram |
@@ -696,3 +696,10 @@ Resiliency rows are at the end.
   wishlist and heart burst deferred, demo imagery batch 0, no pull-to-refresh or
   bottom nav, monogram brand fallback). Tokens, components, page specs, motion
   specs, 7 batches, verification protocol and Group 16 UI tests defined.
+- 2026-11-20 — Batch 2 built. Department tiles endpoint is
+  `GET /catalog/v1/home/department-tiles?departments=a,b,c`: the storefront
+  passes `NAV_CATEGORY_SLUGS` (single source), the API takes up to 4 active
+  children per active root by position and one Meilisearch multi-search for the
+  cell images (first hit with a photo). On failure the home builds image-less
+  tiles from the category tree (monograms). Strip shows the first two curated
+  departments below `sm`; the rest are in "All". `Monogram` gained `decorative`.

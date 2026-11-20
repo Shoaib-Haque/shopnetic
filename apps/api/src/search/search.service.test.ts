@@ -365,6 +365,47 @@ describe('SearchService', () => {
       });
     });
   });
+  describe('getDepartmentTileImages (plan/40 section 5.2)', () => {
+    it('sends ONE multiSearch with a category filter per slug and picks the first hit with an image', async () => {
+      const service = makeService();
+      const multiSearch = vi.fn().mockResolvedValue({
+        results: [
+          { hits: [{ primaryImageUrl: null }, { primaryImageUrl: 'http://x/phone.webp' }] },
+          { hits: [] },
+        ],
+      });
+      // @ts-expect-error accessing private property for mock
+      service.client.multiSearch = multiSearch;
+
+      const images = await service.getDepartmentTileImages(['phones', 'audio']);
+
+      expect(multiSearch).toHaveBeenCalledTimes(1);
+      const { queries } = multiSearch.mock.calls[0]?.[0] as { queries: Array<{ filter: string }> };
+      expect(queries.map((q) => q.filter)).toEqual([
+        'categoryPath = "phones"',
+        'categoryPath = "audio"',
+      ]);
+      expect(images.get('phones')).toBe('http://x/phone.webp');
+      expect(images.get('audio')).toBeNull();
+    });
+
+    it('returns an empty map (monogram fallback) when the engine is down, never throws', async () => {
+      const service = makeService();
+      // @ts-expect-error accessing private property for mock
+      service.client.multiSearch = vi.fn().mockRejectedValue(new Error('Meili down'));
+      const images = await service.getDepartmentTileImages(['phones']);
+      expect(images.size).toBe(0);
+    });
+
+    it('skips the engine for an empty slug list', async () => {
+      const service = makeService();
+      const multiSearch = vi.fn();
+      // @ts-expect-error accessing private property for mock
+      service.client.multiSearch = multiSearch;
+      expect((await service.getDepartmentTileImages([])).size).toBe(0);
+      expect(multiSearch).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('buildSearchFilter', () => {

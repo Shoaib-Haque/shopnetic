@@ -93,3 +93,11 @@ export {
 } from './components/section-header';
 export { Kbd, type KbdProps } from './components/kbd';
 export { Monogram, type MonogramProps } from './components/monogram';
+export { Reveal, type RevealProps } from './components/reveal';
+export {
+  EmptyState,
+  type EmptyStateProps,
+  type EmptyStateAction,
+  type EmptyStateIllustration,
+} from './components/empty-state';
+export * from './illustrations';
