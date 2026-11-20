@@ -55,6 +55,10 @@
   --control-radius: calc(var(--radius) - 2px);
   --control-height: 2.5rem;
   --control-height-sm: 2rem;
+  --control-active-scale: 1;
+  --control-bg: hsl(var(--background));
+  --control-ring-offset: 0px;
+  --status-danger-bg: hsl(var(--destructive) / 0.1);
 }
 
 .dark {

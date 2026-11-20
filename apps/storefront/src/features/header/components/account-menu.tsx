@@ -21,7 +21,7 @@ import { useTheme } from '@/features/theme/use-theme';
 import { useSignOut } from './use-sign-out';
 
 const triggerClass =
-  'flex min-h-11 min-w-11 items-center justify-center gap-1 rounded px-1.5 py-1 text-left leading-tight sm:justify-start ring-1 ring-transparent transition hover:ring-background/60 focus-visible:outline-none focus-visible:ring-background';
+  'flex min-h-11 min-w-11 items-center justify-center gap-1 rounded px-1.5 py-1 text-left leading-tight sm:justify-start ring-1 ring-transparent transition hover:ring-white/60 focus-visible:outline-none focus-visible:ring-white';
 
 /**
  * Header account entry (client island; the header itself stays cacheable).
@@ -40,10 +40,10 @@ export function AccountMenu({ locale }: { locale: string }) {
     return (
       <span className="flex h-11 w-11 items-center sm:w-28" aria-hidden="true">
         <span className="hidden flex-col gap-1.5 sm:flex">
-          <span className="h-2.5 w-20 animate-pulse rounded bg-background/20" />
-          <span className="h-3 w-14 animate-pulse rounded bg-background/30" />
+          <span className="h-2.5 w-20 animate-pulse rounded bg-white/20" />
+          <span className="h-3 w-14 animate-pulse rounded bg-white/30" />
         </span>
-        <span className="h-6 w-6 animate-pulse rounded-full bg-background/20 sm:hidden" />
+        <span className="h-6 w-6 animate-pulse rounded-full bg-white/20 sm:hidden" />
       </span>
     );
   }
@@ -53,6 +53,50 @@ export function AccountMenu({ locale }: { locale: string }) {
     ? t('greetingUser', { name: displayNameOf(session.user) })
     : t('greetingGuest');
   const next = returnTo ? `?next=${encodeURIComponent(returnTo)}` : '';
+
+  const themeSubmenu = (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger data-testid="account-theme-trigger" className="min-h-11">
+        <span className="flex items-center gap-2">
+          <Sun className="h-4 w-4 dark:hidden" aria-hidden="true" />
+          <Moon className="hidden h-4 w-4 dark:block" aria-hidden="true" />
+          <span>{t('theme')}</span>
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-36">
+        <DropdownMenuItem
+          className="flex min-h-10 items-center justify-between"
+          onClick={() => setTheme('system')}
+        >
+          <span className="flex items-center gap-2">
+            <Laptop className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <span>{t('themeSystem')}</span>
+          </span>
+          {theme === 'system' && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="flex min-h-10 items-center justify-between"
+          onClick={() => setTheme('light')}
+        >
+          <span className="flex items-center gap-2">
+            <Sun className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <span>{t('themeLight')}</span>
+          </span>
+          {theme === 'light' && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="flex min-h-10 items-center justify-between"
+          onClick={() => setTheme('dark')}
+        >
+          <span className="flex items-center gap-2">
+            <Moon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <span>{t('themeDark')}</span>
+          </span>
+          {theme === 'dark' && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
+        </DropdownMenuItem>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
 
   return (
     <DropdownMenu
@@ -67,10 +111,10 @@ export function AccountMenu({ locale }: { locale: string }) {
       >
         <UserRound className="h-6 w-6 sm:hidden" aria-hidden="true" />
         <span className="hidden flex-col sm:flex">
-          <span className="max-w-40 truncate text-xs text-background/80">{greeting}</span>
+          <span className="max-w-40 truncate text-xs text-white/80">{greeting}</span>
           <span className="flex items-center gap-0.5 text-sm font-bold">
             {t('accountLabel')}
-            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            <ChevronDown className="h-3.5 w-3.5 text-white/80" aria-hidden="true" />
           </span>
         </span>
       </DropdownMenuTrigger>
@@ -86,6 +130,8 @@ export function AccountMenu({ locale }: { locale: string }) {
               <Link href={`/${locale}/account/orders`}>{t('orders')}</Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            {themeSubmenu}
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               className="min-h-11"
               disabled={busy}
@@ -99,61 +145,23 @@ export function AccountMenu({ locale }: { locale: string }) {
             </DropdownMenuItem>
           </>
         ) : (
-          <div className="flex flex-col gap-2 p-2">
-            <DropdownMenuItem
-              asChild
-              className="min-h-11 justify-center bg-primary font-semibold text-primary-foreground focus:bg-primary/90"
-            >
-              <Link href={`/${locale}/login${next}`}>{t('signIn')}</Link>
-            </DropdownMenuItem>
-            <p className="px-1 text-xs text-muted-foreground">{t('newCustomer')} </p>
-            <DropdownMenuItem asChild className="min-h-11 justify-center border border-border">
-              <Link href={`/${locale}/register`}>{t('createAccount')}</Link>
-            </DropdownMenuItem>
-          </div>
+          <>
+            <div className="flex flex-col gap-2 p-2">
+              <DropdownMenuItem
+                asChild
+                className="min-h-11 justify-center bg-primary font-semibold text-primary-foreground focus:bg-primary/90"
+              >
+                <Link href={`/${locale}/login${next}`}>{t('signIn')}</Link>
+              </DropdownMenuItem>
+              <p className="px-1 text-xs text-muted-foreground">{t('newCustomer')} </p>
+              <DropdownMenuItem asChild className="min-h-11 justify-center border border-border">
+                <Link href={`/${locale}/register`}>{t('createAccount')}</Link>
+              </DropdownMenuItem>
+            </div>
+            <DropdownMenuSeparator />
+            {themeSubmenu}
+          </>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger data-testid="account-theme-trigger" className="min-h-11">
-            <span className="flex items-center gap-2">
-              <Sun className="h-4 w-4 dark:hidden" aria-hidden="true" />
-              <Moon className="hidden h-4 w-4 dark:block" aria-hidden="true" />
-              <span>{t('theme')}</span>
-            </span>
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-36">
-            <DropdownMenuItem
-              className="flex min-h-10 items-center justify-between"
-              onClick={() => setTheme('system')}
-            >
-              <span className="flex items-center gap-2">
-                <Laptop className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span>{t('themeSystem')}</span>
-              </span>
-              {theme === 'system' && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="flex min-h-10 items-center justify-between"
-              onClick={() => setTheme('light')}
-            >
-              <span className="flex items-center gap-2">
-                <Sun className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span>{t('themeLight')}</span>
-              </span>
-              {theme === 'light' && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="flex min-h-10 items-center justify-between"
-              onClick={() => setTheme('dark')}
-            >
-              <span className="flex items-center gap-2">
-                <Moon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span>{t('themeDark')}</span>
-              </span>
-              {theme === 'dark' && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
-            </DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
       </DropdownMenuContent>
     </DropdownMenu>
   );

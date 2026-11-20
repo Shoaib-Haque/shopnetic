@@ -31,14 +31,14 @@ export type FieldError = z.infer<typeof fieldErrorSchema>;
 export const apiErrorSchema = z.object({
   error: z
     .object({
-      type: z.string().optional(),
-      title: z.string().optional(),
-      status: z.number().int().optional(),
+      type: z.string(),
+      title: z.string(),
+      status: z.number().int(),
       /** stable machine code — drives client handling + i18n lookup */
-      code: z.string().optional(),
+      code: z.string(),
       detail: z.string().optional(),
       errors: z.array(fieldErrorSchema).optional(),
-      requestId: z.string().optional(),
+      requestId: z.string(),
       correlationId: z.string().optional(),
       declineCode: z.string().optional(),
       session: z.unknown().optional(),

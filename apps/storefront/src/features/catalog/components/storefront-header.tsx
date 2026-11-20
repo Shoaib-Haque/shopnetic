@@ -36,14 +36,14 @@ export async function StorefrontHeader({ categories, locale }: StorefrontHeaderP
         {t('skipToContent')}
       </a>
 
-      <div className="bg-foreground text-background">
+      <div className="bg-header text-white">
         <div className="mx-auto flex max-w-screen-2xl items-center gap-1 px-2 py-1.5 sm:gap-4 sm:px-4 sm:py-2">
           <MobileNav locale={locale} categories={roots} sellerAppUrl={serverEnv.SELLER_APP_URL} />
 
           <Link
             href={`/${locale}`}
             aria-label={t('header.homeLabel')}
-            className="flex min-h-11 shrink-0 items-center gap-2 rounded px-1 py-1 text-lg font-black tracking-tight outline-none ring-1 ring-transparent transition hover:ring-background/60 focus-visible:ring-background"
+            className="flex min-h-11 shrink-0 items-center gap-2 rounded px-1 py-1 text-lg font-black tracking-tight outline-none ring-1 ring-transparent transition hover:ring-white/60 focus-visible:ring-white"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
               <ShoppingBag className="h-5 w-5" aria-hidden="true" />

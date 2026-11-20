@@ -26,6 +26,21 @@ import { CheckoutOrderSummary } from './checkout-order-summary';
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
+const stockUnavailablePayloadSchema = z.object({
+  error: z
+    .object({
+      lines: z
+        .array(
+          z.object({
+            offerId: z.string(),
+            available: z.number(),
+          }),
+        )
+        .optional(),
+    })
+    .passthrough(),
+});
+
 export interface CheckoutViewProps {
   locale: string;
 }
@@ -279,7 +294,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             setHoldRemainingSeconds(null);
             setHoldExpiresAt(null);
             setHoldFailed(false);
-            const parsedError = apiErrorSchema.safeParse(json);
+            const parsedError = stockUnavailablePayloadSchema.safeParse(json);
             const lines = parsedError.success ? (parsedError.data.error.lines ?? []) : [];
             const map: Record<string, number> = {};
             lines.forEach((l) => {

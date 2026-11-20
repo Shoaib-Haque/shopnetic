@@ -8,7 +8,8 @@ import { cn } from '../lib/cn';
 const TONES = {
   success: 'bg-success-muted text-success ring-success/30',
   warning: 'bg-warning-muted text-warning ring-warning/30',
-  danger: 'bg-destructive-muted text-destructive ring-destructive/30',
+  danger:
+    'bg-[var(--status-danger-bg,hsl(var(--destructive)/0.1))] text-destructive ring-destructive/30',
   neutral: 'bg-muted text-muted-foreground ring-border',
 } as const;
 

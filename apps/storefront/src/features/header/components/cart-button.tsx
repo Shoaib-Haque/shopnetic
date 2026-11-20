@@ -57,7 +57,7 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
     </>
   );
   const cls =
-    'relative flex min-h-11 min-w-11 items-center justify-center rounded px-1.5 ring-1 ring-transparent transition focus-visible:outline-none focus-visible:ring-background';
+    'relative flex min-h-11 min-w-11 items-center justify-center rounded px-1.5 ring-1 ring-transparent transition focus-visible:outline-none focus-visible:ring-white';
 
   if (!targetHref) {
     return (
@@ -67,7 +67,7 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
     );
   }
   return (
-    <Link href={targetHref} aria-label={label} className={`${cls} hover:ring-background/60`}>
+    <Link href={targetHref} aria-label={label} className={`${cls} hover:ring-white/60`}>
       {body}
     </Link>
   );

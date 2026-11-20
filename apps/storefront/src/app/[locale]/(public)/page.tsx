@@ -41,17 +41,17 @@ export default async function HomePage({ params }: Props) {
   return (
     <main>
       {/* Hero band — full-bleed; department cards overlap its lower edge. */}
-      <section className="bg-gradient-to-b from-primary via-primary/60 to-transparent pb-28 pt-10 text-primary-foreground sm:pb-36 sm:pt-14">
+      <section className="bg-gradient-to-b from-primary via-primary/60 to-transparent pb-28 pt-10 text-white sm:pb-36 sm:pt-14">
         <Container>
           <div className="max-w-2xl space-y-3">
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
+            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl text-white">
               {t('home.heroTitle')}
             </h1>
-            <p className="text-base text-primary-foreground/90 sm:text-lg">{tCommon('tagline')}</p>
+            <p className="text-base text-white/90 sm:text-lg">{tCommon('tagline')}</p>
             <div className="pt-2">
               <Link
                 href={`/${locale}/search`}
-                className="inline-flex h-11 items-center justify-center rounded-md bg-background px-6 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-background/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-background focus-visible:ring-offset-2 focus-visible:ring-offset-primary"
+                className="inline-flex h-11 items-center justify-center rounded-md bg-white px-6 text-sm font-semibold text-slate-900 shadow-sm transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary dark:bg-primary dark:text-slate-950 dark:hover:bg-primary/90"
               >
                 {t('home.heroCta')}
               </Link>

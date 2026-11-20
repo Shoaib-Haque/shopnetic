@@ -63,7 +63,11 @@ vi.mock('@shopnetic/ui', async () => {
 vi.mock('@shopnetic/ui/motion', () => ({
   AnimatedCollapse: ({ children, open }: { children: React.ReactNode; open?: boolean }) =>
     open ? <div data-collapse-open>{children}</div> : null,
-  MotionButton: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+  MotionButton: ({
+    children,
+    loading: _loading,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean }) => (
     <button {...props}>{children}</button>
   ),
   CountdownRing: ({ remainingSeconds }: { remainingSeconds: number }) => (

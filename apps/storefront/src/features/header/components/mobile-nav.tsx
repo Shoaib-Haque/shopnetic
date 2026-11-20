@@ -55,7 +55,7 @@ export function MobileNav({ locale, categories, sellerAppUrl }: MobileNavProps) 
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger
         aria-label={t('openMenu')}
-        className="flex min-h-11 min-w-11 items-center justify-center rounded ring-1 ring-transparent transition hover:ring-background/60 focus-visible:outline-none focus-visible:ring-background md:hidden"
+        className="flex min-h-11 min-w-11 items-center justify-center rounded ring-1 ring-transparent transition hover:ring-white/60 focus-visible:outline-none focus-visible:ring-white md:hidden"
       >
         <Menu className="h-6 w-6" aria-hidden="true" />
       </DrawerTrigger>
