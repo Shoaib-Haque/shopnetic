@@ -717,3 +717,21 @@ Resiliency rows are at the end.
   (section 6.1). Preset gained a `pointer-fine:` variant; `Surface interactive`
   now uses it (its hover classes never compiled before). `buttonVariants` moved
   to a server-safe module so `EmptyState` works in Server Components.
+- 2026-11-20 — Batch 4 built. View Transitions (section 6.1): Next 16.3.3 has no
+  `experimental.viewTransition` flag, but its bundled React exports
+  `ViewTransition` and App Router navigations are transitions, so the morph uses
+  `<ViewTransition name share="morph" default="none">` (`ProductMorph`) on the
+  card image and the first PDP stage image. Names must be unique per page, so
+  only the listing grid and the PDP related rail opt in (home rails can repeat a
+  product); the related rail also drops the viewed product by slug. Forward
+  morph and PDP → PDP work; **Back navigates instantly** (Next doesn't run
+  popstate as a view transition here) and restores scroll. The "150ms
+  cross-fade for other navigations" is not added: wrapping every page in a
+  ViewTransition would also animate listing Suspense reveals. Gallery: embla
+  stage (touch swipe only; mouse keeps the magnifier), dots below lg,
+  thumbnails on lg+. Viewer: `ModalContent size="screen"`, `touch-action:
+  pinch-zoom`, double-tap 2×, swipe down with the sheet rule; the expand button
+  is now a `ModalTrigger` so focus returns to it (it was lost before). Fly-to-cart
+  uses the Web Animations API with a 450ms cap; the header is not sticky, so from
+  the sticky bar it is usually badge-only. `@shopnetic/ui` re-exports
+  `useEmblaCarousel` and `shouldCloseSheet`.

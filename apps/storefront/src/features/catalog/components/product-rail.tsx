@@ -18,6 +18,8 @@ interface ProductRailProps {
    * with a SectionHeader (plan/40 section 5.2).
    */
   variant?: 'card' | 'band';
+  /** Card images morph into the PDP (plan/40 section 6.1); only where a product appears once per page. */
+  morph?: boolean;
 }
 
 /**
@@ -33,6 +35,7 @@ export async function ProductRail({
   viewAllHref,
   priority = false,
   variant = 'card',
+  morph = false,
 }: ProductRailProps) {
   if (products.length === 0) return null;
   const t = await getTranslations('common.carousel');
@@ -58,6 +61,7 @@ export async function ProductRail({
               product={product}
               locale={locale}
               priority={priority && i < 4}
+              morph={morph}
             />
           ))}
         </Carousel>
@@ -94,6 +98,7 @@ export async function ProductRail({
             product={product}
             locale={locale}
             priority={priority && i < 4}
+            morph={morph}
           />
         ))}
       </Carousel>

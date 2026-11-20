@@ -228,6 +228,7 @@ export function ListingGridStream({
               product={product}
               locale={locale}
               priority={i < 4}
+              morph
               {...(shopSlug ? { shopSlug } : {})}
             />
           </li>

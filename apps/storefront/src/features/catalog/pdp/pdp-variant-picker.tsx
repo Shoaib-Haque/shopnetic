@@ -50,7 +50,7 @@ export function PdpVariantPicker() {
             aria-labelledby={labelId}
             className="flex flex-col gap-2"
           >
-            <p id={labelId} className="text-sm">
+            <p id={labelId} className="text-body-sm">
               <span className="text-muted-foreground">{optionName}: </span>
               <span className="font-semibold">
                 {selectedValue
@@ -88,8 +88,11 @@ export function PdpVariantPicker() {
                         if (state !== 'selected') select(target.id);
                       }}
                       className={cn(
-                        'flex min-h-11 items-center justify-center rounded-md border bg-card text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                        isSwatch ? 'min-w-11 gap-2 px-2' : 'min-w-14 px-3 font-medium',
+                        'flex min-h-11 items-center justify-center border bg-surface text-body-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+                        // Swatches: 44px circles (a pill with the name from sm); sizes: chips (plan/40 section 5.4).
+                        isSwatch
+                          ? 'min-w-11 gap-2 rounded-full px-1.5 sm:pr-3'
+                          : 'min-w-14 rounded-control px-3 font-medium',
                         STATE_CLASS[state],
                       )}
                     >
@@ -108,7 +111,7 @@ export function PdpVariantPicker() {
                       <span
                         className={cn(
                           isSwatch && 'sr-only sm:not-sr-only sm:pr-1',
-                          state === 'outOfStock' && 'line-through',
+                          state !== 'available' && state !== 'selected' && 'line-through',
                         )}
                       >
                         {name}

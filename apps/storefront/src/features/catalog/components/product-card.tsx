@@ -10,6 +10,7 @@ import {
   Surface,
   cn,
 } from '@shopnetic/ui';
+import { ProductMorph } from '../view-transition/product-morph';
 
 interface ProductCardProps {
   product: SearchDocument;
@@ -19,6 +20,8 @@ interface ProductCardProps {
   /** On a shop page: show that shop's own offer (price, stock), not the buy-box winner's. */
   shopSlug?: string;
   className?: string;
+  /** Morph the image into the PDP gallery (plan/40 section 6.1); unique-per-page grids only. */
+  morph?: boolean;
 }
 
 /** What a tile shows — built from a search hit or a shop-endpoint product. */
@@ -44,6 +47,7 @@ interface ProductTileProps {
   locale: string;
   priority?: boolean;
   className?: string;
+  morph?: boolean;
 }
 
 /**
@@ -52,7 +56,13 @@ interface ProductTileProps {
  * the brand link stays separately interactive. Hover lift is mouse-only
  * (`Surface interactive`); no press scale on cards (it fights scrolling).
  */
-export function ProductTile({ data, locale, priority = false, className }: ProductTileProps) {
+export function ProductTile({
+  data,
+  locale,
+  priority = false,
+  className,
+  morph = false,
+}: ProductTileProps) {
   const t = useTranslations('catalog.card');
 
   return (
@@ -69,14 +79,17 @@ export function ProductTile({ data, locale, priority = false, className }: Produ
       />
       <div className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-[calc(var(--radius-card)-4px)] bg-surface-sunken">
         {data.imageUrl ? (
-          <ResponsiveImage
-            src={data.imageUrl}
-            alt={data.title}
-            loading={priority ? 'eager' : 'lazy'}
-            fetchPriority={priority ? 'high' : 'auto'}
-            sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 25vw"
-            className="h-full w-full object-contain p-3 transition-transform duration-slow ease-out-soft motion-safe:pointer-fine:group-hover:scale-[1.03]"
-          />
+          <ProductMorph slug={data.slug} enabled={morph}>
+            <ResponsiveImage
+              src={data.imageUrl}
+              alt={data.title}
+              loading={priority ? 'eager' : 'lazy'}
+              fetchPriority={priority ? 'high' : 'auto'}
+              sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 25vw"
+              pictureClassName="block h-full w-full"
+              className="h-full w-full object-contain p-3 transition-transform duration-slow ease-out-soft motion-safe:pointer-fine:group-hover:scale-[1.03]"
+            />
+          </ProductMorph>
         ) : (
           <img
             src={DUMMY_MEDIA_PLACEHOLDER}
@@ -148,6 +161,7 @@ export function ProductCard({
   priority = false,
   shopSlug,
   className,
+  morph = false,
 }: ProductCardProps) {
   const t = useTranslations('catalog.card');
 
@@ -172,6 +186,7 @@ export function ProductCard({
     <ProductTile
       locale={locale}
       priority={priority}
+      morph={morph}
       {...(className ? { className } : {})}
       data={{
         slug: product.slug,

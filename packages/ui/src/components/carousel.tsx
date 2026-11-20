@@ -2,6 +2,9 @@
 
 import { Children, useCallback, useEffect, useState, type ReactNode } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
+
+/** Re-exported so apps build custom embla layouts (PDP gallery) without importing embla directly (D1). */
+export { useEmblaCarousel };
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../lib/cn';
 

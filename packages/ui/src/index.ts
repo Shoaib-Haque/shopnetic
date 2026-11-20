@@ -57,6 +57,7 @@ export {
   DrawerTitle,
   DrawerBody,
   type DrawerContentProps,
+  shouldCloseSheet,
 } from './components/drawer';
 export {
   Popover,
@@ -79,7 +80,7 @@ export {
 } from './components/select';
 export { PriceTag, type PriceTagProps } from './components/price-tag';
 export { RatingStars, type RatingStarsProps } from './components/rating-stars';
-export { Carousel, type CarouselProps } from './components/carousel';
+export { Carousel, useEmblaCarousel, type CarouselProps } from './components/carousel';
 export {
   ResponsiveImage,
   DUMMY_MEDIA_PLACEHOLDER,

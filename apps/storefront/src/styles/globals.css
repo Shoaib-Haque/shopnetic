@@ -25,3 +25,25 @@
   --primary-foreground: 222 47% 11%;
   --ring: 199 60% 52%;
 }
+
+/* View transitions (plan/40 section 6.1): the card ⇄ PDP image pair
+   (`ProductMorph`, share="morph") morphs over --dur-slow; the page around it
+   cross-fades in --dur-fast. Reduced motion: no animation, instant swap. */
+::view-transition-group(.morph) {
+  animation-duration: var(--dur-slow);
+  animation-timing-function: var(--ease-in-out);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-fast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

@@ -1,6 +1,14 @@
 'use client';
 
-import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight, Expand, Play } from 'lucide-react';
 import type { StorefrontMediaAsset } from '@shopnetic/contracts';
@@ -9,13 +17,20 @@ import {
   Modal,
   ModalContent,
   ModalTitle,
+  ModalTrigger,
   ResponsiveImage,
   cn,
+  shouldCloseSheet,
+  useEmblaCarousel,
 } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
+import { ProductMorph } from '../view-transition/product-morph';
 import { usePdpSelection } from './pdp-selection';
 
-const STAGE_SIZES = '(max-width: 1024px) 100vw, 640px';
+const STAGE_SIZES = '(max-width: 1024px) 100vw, 720px';
+
+/** Mouse drags never move the stage (the hover magnifier owns the mouse); touch swipes do. */
+const touchOnly = (_: unknown, evt: MouseEvent | TouchEvent) => 'touches' in evt;
 
 function Stage({
   item,
@@ -34,7 +49,6 @@ function Stage({
   if (item.kind === 'video') {
     return (
       <video
-        key={item.id}
         src={item.url}
         poster={item.posterUrl ?? undefined}
         controls
@@ -61,7 +75,6 @@ function Stage({
       onPointerLeave={() => setOrigin(null)}
     >
       <ResponsiveImage
-        key={item.id}
         src={item.url}
         variants={item.variants}
         blurhash={item.blurhash}
@@ -71,7 +84,7 @@ function Stage({
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
         pictureClassName="block h-full w-full"
-        className="h-full w-full object-contain transition-all duration-200 ease-out motion-reduce:transition-none"
+        className="h-full w-full object-contain p-4 transition-transform duration-base ease-out-soft motion-reduce:transition-none"
         style={origin ? { transform: 'scale(2)', transformOrigin: origin } : undefined}
       />
     </div>
@@ -101,8 +114,8 @@ function Thumb({
         if (e.pointerType === 'mouse') onSelect();
       }}
       className={cn(
-        'relative h-14 w-14 shrink-0 overflow-hidden rounded-md border-2 bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-16 sm:w-16',
-        active ? 'border-primary' : 'border-border hover:border-foreground/40',
+        'relative size-16 shrink-0 overflow-hidden rounded-control bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        active ? 'ring-2 ring-primary' : 'ring-1 ring-border hover:ring-foreground/40',
       )}
     >
       <ResponsiveImage
@@ -110,25 +123,135 @@ function Thumb({
         variants={item.kind === 'image' ? item.variants : null}
         sizes="64px"
         alt=""
-        className="h-full w-full object-contain p-0.5"
+        className="h-full w-full object-contain p-1"
       />
       {item.kind === 'video' && (
         <span className="absolute inset-0 flex items-center justify-center bg-black/30">
-          <Play className="h-5 w-5 fill-white text-white" aria-hidden="true" />
+          <Play className="size-5 fill-white text-white" aria-hidden="true" />
         </span>
       )}
     </button>
   );
 }
 
+/**
+ * Full-screen image viewer (plan/40 section 6.6): native pinch-zoom
+ * (`touch-action: pinch-zoom`), double-tap / double-click toggles 2×, and a
+ * single-finger swipe down closes it with the bottom-sheet rule (25% of the
+ * height or > 500 px/s). Focus trap, Escape and focus return come from Modal.
+ */
+function ViewerImage({
+  item,
+  alt,
+  onClose,
+}: {
+  item: StorefrontMediaAsset;
+  alt: string;
+  onClose: () => void;
+}) {
+  const [zoom, setZoom] = useState<string | null>(null);
+  const [dragY, setDragY] = useState(0);
+  const pointers = useRef(new Set<number>());
+  const start = useRef<{ y: number; t: number } | null>(null);
+
+  const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (zoom) return setZoom(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    setZoom(
+      `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`,
+    );
+  };
+
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    pointers.current.add(e.pointerId);
+    // A second finger means pinch: hand the gesture to the browser.
+    start.current =
+      pointers.current.size === 1 && !zoom && e.pointerType !== 'mouse'
+        ? { y: e.clientY, t: e.timeStamp }
+        : null;
+  };
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!start.current || pointers.current.size > 1) return;
+    setDragY(Math.max(0, e.clientY - start.current.y));
+  };
+  const onUp = (e: PointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(e.pointerId);
+    const s = start.current;
+    start.current = null;
+    if (!s) return;
+    const dy = Math.max(0, e.clientY - s.y);
+    const dt = Math.max(1, e.timeStamp - s.t);
+    setDragY(0);
+    if (shouldCloseSheet(dy, (dy / dt) * 1000, e.currentTarget.offsetHeight)) onClose();
+  };
+
+  if (item.kind === 'video') {
+    return (
+      <video
+        src={item.url}
+        poster={item.posterUrl ?? undefined}
+        controls
+        playsInline
+        aria-label={alt}
+        className="h-full w-full bg-black object-contain"
+      />
+    );
+  }
+
+  return (
+    <div
+      className="h-full w-full overflow-hidden"
+      style={{ touchAction: 'pinch-zoom' }}
+      onDoubleClick={onDoubleClick}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onUp}
+      data-viewer-image=""
+    >
+      <ResponsiveImage
+        src={item.url}
+        variants={item.variants}
+        sizes="100vw"
+        alt={alt}
+        pictureClassName="block h-full w-full"
+        className="h-full w-full object-contain transition-transform duration-base ease-out-soft motion-reduce:transition-none"
+        style={{
+          ...(zoom ? { transform: 'scale(2)', transformOrigin: zoom } : {}),
+          ...(dragY ? { transform: `translateY(${dragY}px)`, transition: 'none' } : {}),
+        }}
+      />
+    </div>
+  );
+}
+
 /** Resets to the first item whenever the resolved gallery changes (see `key` below). */
 function GalleryView({ items, title }: { items: StorefrontMediaAsset[]; title: string }) {
   const t = useTranslations('catalog.pdp');
-  const { locale } = usePdpSelection();
+  const { locale, product } = usePdpSelection();
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
   const count = items.length;
   const current = items[index] ?? items[0];
+  const [viewportRef, api] = useEmblaCarousel({ loop: false, watchDrag: touchOnly });
+
+  useEffect(() => {
+    if (!api) return;
+    const onSelect = () => setIndex(api.selectedScrollSnap());
+    api.on('select', onSelect);
+    return () => {
+      api.off('select', onSelect);
+    };
+  }, [api]);
+
+  /** `jump` = no slide animation (thumb hover/click should feel instant). */
+  const show = useCallback(
+    (i: number, jump = false) => {
+      setIndex(i);
+      api?.scrollTo(i, jump);
+    },
+    [api],
+  );
 
   const altOf = (item: StorefrontMediaAsset, i: number) =>
     (item.altI18n ? localized(item.altI18n, locale, '') : '') ||
@@ -136,13 +259,13 @@ function GalleryView({ items, title }: { items: StorefrontMediaAsset[]; title: s
 
   if (!current) {
     return (
-      <div className="flex aspect-square w-full items-center justify-center rounded-lg border bg-card">
+      <div className="flex aspect-square w-full items-center justify-center rounded-card bg-surface-sunken">
         <img src={DUMMY_MEDIA_PLACEHOLDER} alt={t('noImage')} className="w-2/3 opacity-70" />
       </div>
     );
   }
 
-  const go = (delta: number) => setIndex((i) => (i + delta + count) % count);
+  const go = (delta: number) => show((index + delta + count) % count);
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     // The viewer is portaled, but React still bubbles its events to the gallery
@@ -164,80 +287,140 @@ function GalleryView({ items, title }: { items: StorefrontMediaAsset[]; title: s
             aria-label={label}
             onClick={() => go(d)}
             className={cn(
-              'absolute top-1/2 -translate-y-1/2 items-center justify-center rounded-full border bg-background/90 shadow-sm hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              big ? 'flex h-11 w-11' : 'flex h-9 w-9 lg:hidden',
+              'absolute top-1/2 z-10 size-11 -translate-y-1/2 items-center justify-center rounded-full bg-surface/90 shadow-1 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              // Inline: desktop arrows (touch swipes instead). Viewer: always.
+              big ? 'flex' : 'hidden pointer-fine:flex',
               side,
             )}
           >
-            <Icon className="h-5 w-5" aria-hidden="true" />
+            <Icon className="size-5" aria-hidden="true" />
           </button>
         ))}
       </>
     );
 
   return (
-    <section
-      aria-label={t('gallery')}
-      className="flex flex-col-reverse gap-3 sm:flex-row"
-      onKeyDown={onKey}
-    >
-      {count > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-1 sm:max-h-[560px] sm:flex-col sm:overflow-y-auto sm:overflow-x-visible sm:pb-0">
-          {items.map((item, i) => (
-            <Thumb
-              key={item.id}
-              item={item}
-              active={i === index}
-              onSelect={() => setIndex(i)}
-              label={
-                item.kind === 'video'
-                  ? t('showVideo', { n: i + 1, total: count })
-                  : t('showImage', { n: i + 1, total: count })
-              }
-            />
-          ))}
+    // Modal wraps the gallery so the expand button can be its Trigger: Radix
+    // returns focus to the Trigger on close (Escape, ×, swipe down).
+    <Modal open={open} onOpenChange={setOpen}>
+      <section
+        aria-label={t('gallery')}
+        className="flex flex-col gap-3 lg:flex-row-reverse"
+        onKeyDown={onKey}
+      >
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div
+            className="relative aspect-square w-full overflow-hidden rounded-card bg-surface-sunken"
+            data-pdp-stage-slug={product.slug}
+          >
+            <div ref={viewportRef} className="h-full overflow-hidden">
+              <div className="flex h-full touch-pan-y">
+                {items.map((item, i) => (
+                  <div
+                    key={item.id}
+                    role="group"
+                    aria-roledescription="slide"
+                    aria-hidden={i !== index}
+                    className="h-full min-w-0 shrink-0 grow-0 basis-full"
+                  >
+                    {/* Only the first image pairs with the card (plan/40 section 6.1). */}
+                    <ProductMorph slug={product.slug} enabled={i === 0}>
+                      <Stage item={item} alt={altOf(item, i)} priority={i === 0} zoomable />
+                    </ProductMorph>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {arrows(false)}
+            {current.kind === 'image' && (
+              <ModalTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t('openViewer')}
+                  className="absolute bottom-2 right-2 z-10 flex size-11 items-center justify-center rounded-full bg-surface/90 shadow-1 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Expand className="size-4" aria-hidden="true" />
+                </button>
+              </ModalTrigger>
+            )}
+            {count > 1 && (
+              <span
+                className="absolute left-2 top-2 z-10 rounded-full bg-surface/90 px-2 py-0.5 text-caption tabular-nums text-muted-foreground"
+                aria-hidden="true"
+              >
+                {index + 1} / {count}
+              </span>
+            )}
+          </div>
+
+          {count > 1 && (
+            // Dots below lg (swipe is the main gesture there); thumbnails on lg+.
+            <div className="flex justify-center lg:hidden">
+              {items.map((item, i) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-label={t('showImage', { n: i + 1, total: count })}
+                  aria-current={i === index ? 'true' : undefined}
+                  onClick={() => show(i)}
+                  className="flex size-6 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'block h-2 rounded-full transition-all duration-base ease-out-soft motion-reduce:transition-none',
+                      i === index ? 'w-4 bg-primary' : 'w-2 bg-muted-foreground/40',
+                    )}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
 
-      <div className="relative aspect-square w-full flex-1 overflow-hidden rounded-lg border bg-card">
-        <Stage item={current} alt={altOf(current, index)} priority={index === 0} zoomable />
-        {arrows(false)}
-        {current.kind === 'image' && (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-label={t('openViewer')}
-            className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full border bg-background/90 shadow-sm hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Expand className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
         {count > 1 && (
-          <span
-            className="absolute bottom-2 left-2 rounded bg-background/90 px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground"
-            aria-hidden="true"
-          >
-            {index + 1} / {count}
-          </span>
+          <div className="hidden max-h-[40rem] shrink-0 flex-col gap-2 overflow-y-auto p-0.5 lg:flex">
+            {items.map((item, i) => (
+              <Thumb
+                key={item.id}
+                item={item}
+                active={i === index}
+                onSelect={() => show(i, true)}
+                label={
+                  item.kind === 'video'
+                    ? t('showVideo', { n: i + 1, total: count })
+                    : t('showImage', { n: i + 1, total: count })
+                }
+              />
+            ))}
+          </div>
         )}
-      </div>
 
-      <Modal open={open} onOpenChange={setOpen}>
-        <ModalContent size="xl" closeLabel={t('closeViewer')} onKeyDown={onKey}>
+        <ModalContent
+          size="screen"
+          closeLabel={t('closeViewer')}
+          onKeyDown={onKey}
+          aria-describedby={undefined}
+        >
           <ModalTitle className="sr-only">{title}</ModalTitle>
-          <div className="relative aspect-square max-h-[80dvh] w-full p-4">
-            <Stage item={current} alt={altOf(current, index)} priority={false} zoomable={false} />
+          <div className="relative min-h-0 w-full flex-1 p-4">
+            <ViewerImage
+              key={current.id}
+              item={current}
+              alt={altOf(current, index)}
+              onClose={() => setOpen(false)}
+            />
             {arrows(true)}
           </div>
           <p
-            className="pb-3 text-center text-sm tabular-nums text-muted-foreground"
+            className="pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-body-sm tabular-nums text-muted-foreground"
             aria-live="polite"
           >
             {t('imageCounter', { n: index + 1, total: count })}
           </p>
         </ModalContent>
-      </Modal>
-    </section>
+      </section>
+    </Modal>
   );
 }
 

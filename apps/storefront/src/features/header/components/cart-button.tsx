@@ -61,13 +61,25 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
 
   if (!targetHref) {
     return (
-      <span role="img" aria-label={label} title={label} className={`${cls} opacity-70`}>
+      <span
+        role="img"
+        aria-label={label}
+        title={label}
+        className={`${cls} opacity-70`}
+        data-cart-target=""
+      >
         {body}
       </span>
     );
   }
   return (
-    <Link href={targetHref} aria-label={label} className={`${cls} hover:ring-white/60`}>
+    <Link
+      href={targetHref}
+      aria-label={label}
+      className={`${cls} hover:ring-white/60`}
+      // Fly-to-cart destination (plan/40 section 6.4).
+      data-cart-target=""
+    >
       {body}
     </Link>
   );

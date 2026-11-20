@@ -47,6 +47,8 @@ const SIZES = {
   md: 'max-w-lg',
   lg: 'max-w-2xl',
   xl: 'max-w-4xl',
+  /** Edge to edge (image viewers): no margin, no radius, full dynamic viewport. */
+  screen: 'h-dvh max-h-none max-w-none rounded-none border-0',
 } as const;
 
 export interface ModalContentProps extends ComponentPropsWithoutRef<typeof RDialog.Content> {
@@ -96,7 +98,12 @@ export const ModalContent = forwardRef<ElementRef<typeof RDialog.Content>, Modal
          * taller than that for a genuinely tall panel — which the *outer*
          * layer's own scroll then reaches every part of. */}
         <div className="fixed inset-0 z-50 overflow-y-auto">
-          <div className="flex min-h-full items-center justify-center p-4">
+          <div
+            className={cn(
+              'flex min-h-full items-center justify-center',
+              size === 'screen' ? 'p-0' : 'p-4',
+            )}
+          >
             <RDialog.Content
               ref={handleRef}
               className={cn(

@@ -13,11 +13,11 @@ import {
   type CartResponse,
   type StorefrontProductOffer,
 } from '@shopnetic/contracts';
-import { PriceTag, notify } from '@shopnetic/ui';
-import { MotionButton } from '@shopnetic/ui/motion';
+import { Button, PriceTag, Surface, notify } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { cartStore } from '@/features/cart/cart-store';
 import { CartDrawer, type AddedItemDetails } from '@/features/cart/components/cart-drawer';
+import { flyToCart } from '@/features/cart/fly-to-cart';
 import { usePdpSelection } from './pdp-selection';
 import { buyBoxOffer, effectivePriceMinor } from './variant-model';
 
@@ -86,15 +86,13 @@ export function SaleEndsLine({
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
     return (
-      <p className="text-xs font-medium text-warning">
-        {t('saleEndsCountdown', { hours, minutes })}
-      </p>
+      <p className="text-caption text-warning">{t('saleEndsCountdown', { hours, minutes })}</p>
     );
   }
 
   // SSR first paint or >= 48 hours away: format with UTC
   return (
-    <p className="text-xs font-medium text-warning">
+    <p className="text-caption text-warning">
       {t('saleEnds', { date: formatSaleEndDate(saleEndsAt, locale) })}
     </p>
   );
@@ -115,7 +113,7 @@ function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: 
         <span className="font-medium">{offer.sellerName}</span>
       )}
       {offer.isSellerVerified && (
-        <ShieldCheck className="h-4 w-4 text-success" role="img" aria-label={t('verifiedBadge')} />
+        <ShieldCheck className="size-4 text-success" role="img" aria-label={t('verifiedBadge')} />
       )}
     </span>
   );
@@ -189,7 +187,6 @@ export function PdpBuyBox() {
       if (parsed.success) {
         const cart = parsed.data.data;
         setCartData(cart);
-        cartStore.setItemCount(cart.itemCount);
 
         const line = cart.groups.flatMap((g) => g.items).find((i) => i.offerId === offer.id);
         const freshAlert = line?.alerts.find(
@@ -220,6 +217,14 @@ export function PdpBuyBox() {
 
         setJustAdded(true);
         setTimeout(() => setJustAdded(false), 1500);
+        // Fly the image to the header cart first (plan/40 section 6.4), then
+        // update the count (the badge pops) and open the mini-cart. No flight
+        // with reduced motion or an off-screen cart icon: both happen at once.
+        const stageImage = document.querySelector<HTMLImageElement>(
+          '[data-pdp-stage-slug] [aria-hidden="false"] img',
+        );
+        await flyToCart(stageImage);
+        cartStore.setItemCount(cart.itemCount);
         setDrawerOpen(true);
       }
     } catch {
@@ -229,12 +234,35 @@ export function PdpBuyBox() {
     }
   }, [adding, offer, product, variant, locale, gallery, tCartErrors, router]);
 
+  const cta = (full: boolean) => (
+    <Button
+      onClick={handleAddToCart}
+      disabled={!offer || !offer.inStock || adding}
+      loading={adding}
+      className={
+        full ? 'h-12 w-full gap-2 font-semibold' : 'h-11 shrink-0 gap-1.5 px-5 font-semibold'
+      }
+    >
+      {justAdded ? (
+        <>
+          <Check className="size-4" aria-hidden="true" />
+          {t('addedToCart')}
+        </>
+      ) : (
+        <>
+          <ShoppingCart className="size-4" aria-hidden="true" />
+          {t('addToCart')}
+        </>
+      )}
+    </Button>
+  );
+
   return (
     <>
-      <div ref={buyBoxRef} className="flex flex-col gap-4 rounded-lg border bg-card p-4 shadow-sm">
+      <Surface variant="raised" className="flex flex-col gap-5 p-6">
         {offer ? (
           <>
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5">
               <PriceTag
                 amountMinor={effectivePriceMinor(offer)}
                 compareAtMinor={offer.salePriceMinor != null ? offer.priceMinor : null}
@@ -245,24 +273,25 @@ export function PdpBuyBox() {
               />
               {offer.saleEndsAt && <SaleEndsLine saleEndsAt={offer.saleEndsAt} locale={locale} />}
               {offer.inStock ? (
-                <p className="text-sm font-semibold text-success">
+                <p className="text-body-sm font-semibold text-success">
                   {offer.availableQuantity > 0 && offer.availableQuantity <= LOW_STOCK
                     ? t('lowStock', { count: offer.availableQuantity })
                     : t('inStock')}
                 </p>
               ) : (
-                <p className="text-sm font-semibold text-destructive">{t('outOfStock')}</p>
+                <p className="text-body-sm font-semibold text-destructive">{t('outOfStock')}</p>
               )}
             </div>
 
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            {/* Delivery, sold-by and condition as a 2-column key/value list (plan/40 section 5.4). */}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-body-sm">
               <dt className="flex items-center gap-1.5 text-muted-foreground">
-                <Truck className="h-4 w-4" aria-hidden="true" />
+                <Truck className="size-4" aria-hidden="true" />
                 {t('delivery')}
               </dt>
               <dd>{t('shipsIn', { days: offer.handlingDays })}</dd>
               <dt className="flex items-center gap-1.5 text-muted-foreground">
-                <Store className="h-4 w-4" aria-hidden="true" />
+                <Store className="size-4" aria-hidden="true" />
                 {t('soldBy')}
               </dt>
               <dd>
@@ -273,34 +302,16 @@ export function PdpBuyBox() {
             </dl>
           </>
         ) : (
-          <p className="text-sm text-muted-foreground">{t('noOffers')}</p>
+          <p className="text-body-sm text-muted-foreground">{t('noOffers')}</p>
         )}
 
-        <div className="flex flex-col items-center gap-2">
-          <MotionButton
-            onClick={handleAddToCart}
-            disabled={!offer || !offer.inStock || adding}
-            loading={adding}
-            className="h-11 w-full rounded-full text-sm font-semibold gap-2"
-          >
-            {justAdded ? (
-              <>
-                <Check className="h-4 w-4 text-success" aria-hidden="true" />
-                {t('addedToCart')}
-              </>
-            ) : (
-              <>
-                <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-                {t('addToCart')}
-              </>
-            )}
-          </MotionButton>
-        </div>
+        {/* Observed: the sticky bar appears once this button leaves the viewport. */}
+        <div ref={buyBoxRef}>{cta(true)}</div>
 
         {others.length > 0 && (
           // Native disclosure: works before hydration and without JS.
-          <details className="group border-t pt-3 text-sm">
-            <summary className="cursor-pointer list-none font-medium text-primary hover:underline [&::-webkit-details-marker]:hidden">
+          <details className="group border-t border-border pt-4 text-body-sm">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center font-medium text-primary hover:underline [&::-webkit-details-marker]:hidden">
               {t('otherOffersCount', {
                 count: others.length,
                 price: formatMoney(
@@ -310,12 +321,12 @@ export function PdpBuyBox() {
                 ),
               })}
             </summary>
-            <ul className="mt-2 divide-y">
+            <ul className="mt-1 divide-y divide-border">
               {others.map((o) => (
                 <li key={o.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="flex flex-col gap-0.5">
                     <SellerName offer={o} locale={locale} />
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-caption text-muted-foreground">
                       {conditionLabel(o.condition)} · {t('shipsIn', { days: o.handlingDays })}
                       {!o.inStock && ` · ${t('outOfStock')}`}
                     </span>
@@ -331,46 +342,36 @@ export function PdpBuyBox() {
             </ul>
           </details>
         )}
-      </div>
+      </Surface>
 
-      {/* Mobile Sticky Buy Bar (<768px only, safe-area aware, z-30 strictly below toasts, shown only when buy box out of view) */}
+      {/* Mobile sticky buy bar (< md): shown once the main button scrolls out of
+          view. z-sticky (20) sits under drawers (40) and toasts (60); the page
+          adds bottom padding below md so it never covers the footer links. */}
       {!isBuyBoxVisible && offer && offer.inStock && (
-        <div className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-between gap-3 border-t border-border bg-background/95 backdrop-blur-sm px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-lg md:hidden">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div
+          data-sticky-buy-bar=""
+          className="fixed inset-x-0 bottom-0 z-sticky flex items-center justify-between gap-3 bg-surface/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-2 backdrop-blur md:hidden"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
             {gallery[0]?.url && (
               <img
                 src={gallery[0].url}
                 alt=""
-                className="size-10 rounded-md object-cover border border-border shrink-0"
+                width={40}
+                height={40}
+                className="size-10 shrink-0 rounded-control bg-surface-sunken object-contain"
               />
             )}
-            <div className="flex flex-col min-w-0">
-              <span className="text-xs font-semibold text-foreground truncate max-w-[140px] sm:max-w-[200px]">
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate text-caption text-muted-foreground">
                 {product?.titleI18n ? localized(product.titleI18n, locale, 'Product') : 'Product'}
               </span>
-              <span className="text-sm font-bold text-foreground">
+              <span className="text-body font-semibold tabular-nums text-foreground">
                 {formatMoney(effectivePriceMinor(offer), offer.currency, locale)}
               </span>
             </div>
           </div>
-          <MotionButton
-            onClick={handleAddToCart}
-            disabled={adding}
-            loading={adding}
-            className="h-11 min-h-[44px] rounded-full px-5 text-sm font-semibold shrink-0 gap-1.5"
-          >
-            {justAdded ? (
-              <>
-                <Check className="h-4 w-4 text-success" />
-                {t('addedToCart')}
-              </>
-            ) : (
-              <>
-                <ShoppingCart className="h-4 w-4" />
-                {t('addToCart')}
-              </>
-            )}
-          </MotionButton>
+          {cta(false)}
         </div>
       )}
 

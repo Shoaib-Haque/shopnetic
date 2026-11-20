@@ -9,7 +9,7 @@ import {
   type StorefrontProductDetail,
   type StorefrontVariant,
 } from '@shopnetic/contracts';
-import { RatingStars } from '@shopnetic/ui';
+import { RatingStars, SectionHeader, Surface } from '@shopnetic/ui';
 import { Container } from '@/components/layout/container';
 import { fetchCategories, fetchProductBySlug } from '@/features/catalog/api';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
@@ -111,7 +111,8 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
   const leafSlug = product.categoryPath[product.categoryPath.length - 1];
 
   return (
-    <main className="bg-background">
+    // Below md the sticky buy bar can cover the end of the page: reserve its height.
+    <main className="pb-24 md:pb-0">
       <JsonLd
         data={productLd({
           product,
@@ -122,15 +123,15 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
         })}
       />
       <JsonLd data={breadcrumbListLd(crumbs)} />
-      <Container className="flex flex-col gap-5 py-5">
+      <Container className="flex flex-col gap-6 py-6">
         <Breadcrumbs items={crumbs} />
 
         {staleParam && (
           <p
             role="status"
-            className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm"
+            className="flex items-center gap-2 rounded-card bg-surface px-4 py-3 text-body-sm shadow-1"
           >
-            <Info className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <Info className="size-4 shrink-0 text-primary" aria-hidden="true" />
             {t('staleVariant')}
           </p>
         )}
@@ -140,26 +141,25 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
           locale={locale}
           initialVariantId={variant?.id ?? null}
         >
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-12 lg:gap-8">
-            <div className="lg:col-span-5">
-              <div className="md:sticky md:top-4">
+          {/* 390: gallery → title → buy box. lg+: gallery 7/12 (sticky) | info 5/12 (plan/40 section 5.4). */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10">
+            <div className="lg:col-span-7">
+              <div className="lg:sticky lg:top-4">
                 <PdpGallery title={title} />
               </div>
             </div>
 
-            <div className="flex flex-col gap-4 lg:col-span-4">
-              <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-5 lg:col-span-5">
+              <div className="flex flex-col gap-2">
                 {product.brandName && product.brandSlug && (
                   <Link
                     href={`/${locale}/brands/${encodeURIComponent(product.brandSlug)}`}
-                    className="w-fit text-sm text-primary hover:underline"
+                    className="w-fit text-body-sm font-medium text-primary hover:underline"
                   >
                     {t('brandStore', { brand: product.brandName })}
                   </Link>
                 )}
-                <h1 className="text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
-                  {title}
-                </h1>
+                <h1 className="text-h1 text-foreground">{title}</h1>
                 {product.ratingCount > 0 && (
                   <RatingStars
                     value={product.ratingAvg}
@@ -168,52 +168,47 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
                   />
                 )}
               </div>
-              <hr />
               <PdpVariantPicker />
-              {doc && (
-                <section aria-labelledby="pdp-about" className="flex flex-col gap-2 border-t pt-4">
-                  <h2 id="pdp-about" className="text-base font-bold">
-                    {t('description')}
-                  </h2>
-                  <RichText
-                    doc={doc}
-                    className="flex flex-col gap-2 text-sm leading-relaxed [&_li]:mt-1"
-                  />
-                </section>
-              )}
-            </div>
-
-            <div className="md:col-span-2 lg:col-span-3">
-              <div className="lg:sticky lg:top-4">
-                <PdpBuyBox />
-              </div>
+              <PdpBuyBox />
             </div>
           </div>
         </PdpSelectionProvider>
 
+        {doc && (
+          <section className="pt-4">
+            <SectionHeader title={t('description')} />
+            <Surface padding="md">
+              <RichText
+                doc={doc}
+                className="flex max-w-prose flex-col gap-3 text-body [&_li]:mt-1"
+              />
+            </Surface>
+          </section>
+        )}
+
         {(product.brandName || leaf) && (
-          <section aria-labelledby="pdp-details" className="flex flex-col gap-2 border-t pt-5">
-            <h2 id="pdp-details" className="text-lg font-bold">
-              {t('details')}
-            </h2>
-            <dl className="grid max-w-xl grid-cols-[10rem_1fr] gap-y-2 text-sm">
-              {product.brandName && (
-                <>
-                  <dt className="text-muted-foreground">{t('brand')}</dt>
-                  <dd>{product.brandName}</dd>
-                </>
-              )}
-              {leaf && (
-                <>
-                  <dt className="text-muted-foreground">{t('category')}</dt>
-                  <dd>
-                    <Link href={leaf.href} className="text-primary hover:underline">
-                      {leaf.label}
-                    </Link>
-                  </dd>
-                </>
-              )}
-            </dl>
+          <section className="pt-4">
+            <SectionHeader title={t('details')} />
+            <Surface padding="md">
+              <dl className="grid max-w-xl grid-cols-[10rem_1fr] gap-y-3 text-body-sm">
+                {product.brandName && (
+                  <>
+                    <dt className="text-muted-foreground">{t('brand')}</dt>
+                    <dd>{product.brandName}</dd>
+                  </>
+                )}
+                {leaf && (
+                  <>
+                    <dt className="text-muted-foreground">{t('category')}</dt>
+                    <dd>
+                      <Link href={leaf.href} className="text-primary hover:underline">
+                        {leaf.label}
+                      </Link>
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </Surface>
           </section>
         )}
 
@@ -223,6 +218,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
             <RelatedRail
               locale={locale}
               productId={product.id}
+              productSlug={product.slug}
               categorySlug={leafSlug}
               title={t('moreInCategory', { category: leaf.label })}
               viewAllHref={leaf.href}
