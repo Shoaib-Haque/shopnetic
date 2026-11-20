@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import type { StorefrontBrandItem } from '@shopnetic/contracts';
+import { EmptyState, Monogram, Surface } from '@shopnetic/ui';
 import { Container } from '@/components/layout/container';
 import { fetchBrandDirectory } from '@/features/catalog/api';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
@@ -34,9 +35,10 @@ export default async function BrandDirectoryPage({ params }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [t, tc, brands] = await Promise.all([
+  const [t, tc, tl, brands] = await Promise.all([
     getTranslations({ locale, namespace: 'catalog.brands' }),
     getTranslations({ locale, namespace: 'common' }),
+    getTranslations({ locale, namespace: 'catalog.listing' }),
     fetchBrandDirectory(),
   ]);
 
@@ -68,26 +70,31 @@ export default async function BrandDirectoryPage({ params }: Props) {
   }
 
   return (
-    <main className="bg-background">
+    <main>
       <JsonLd data={breadcrumbListLd(crumbs)} />
       <Container className="flex flex-col gap-6 py-6">
         <Breadcrumbs items={crumbs} />
 
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{t('directoryTitle')}</h1>
-          <p className="text-sm text-muted-foreground">{t('directoryMetaDescription')}</p>
+          <h1 className="text-h1 text-foreground">{t('directoryTitle')}</h1>
+          <p className="text-body-sm text-muted-foreground">{t('directoryMetaDescription')}</p>
         </div>
 
         {brands.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16 text-center">
-            <p className="text-muted-foreground">{t('empty')}</p>
-          </div>
+          <Surface className="py-6">
+            <EmptyState
+              illustration="search"
+              title={t('empty')}
+              description={t('emptyHint')}
+              action={{ href: `/${locale}/search`, label: tl('browseAll') }}
+            />
+          </Surface>
         ) : (
           <div className="flex flex-col gap-8">
             {/* A–Z Alphabet Jump Bar */}
             <nav
               aria-label={t('jumpTo')}
-              className="sticky top-2 z-20 overflow-x-auto rounded-lg border bg-background/95 p-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/60"
+              className="sticky top-2 z-sticky overflow-x-auto rounded-card bg-surface/95 p-2 shadow-2 backdrop-blur"
             >
               <div className="flex min-w-max items-center justify-start gap-1 sm:justify-center">
                 {ALPHABET.map((letter) => {
@@ -97,7 +104,7 @@ export default async function BrandDirectoryPage({ params }: Props) {
                     <a
                       key={letter}
                       href={`#letter-${letter === '#' ? 'num' : letter}`}
-                      className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-sm font-semibold text-foreground transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      className="flex size-11 items-center justify-center rounded-control text-body-sm font-semibold text-foreground transition-colors duration-fast hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {letter}
                     </a>
@@ -105,7 +112,7 @@ export default async function BrandDirectoryPage({ params }: Props) {
                     <span
                       key={letter}
                       aria-disabled="true"
-                      className="flex h-11 w-11 min-h-[44px] min-w-[44px] cursor-not-allowed items-center justify-center rounded-md text-xs font-semibold text-muted-foreground/30"
+                      className="flex size-11 cursor-not-allowed items-center justify-center rounded-control text-caption text-muted-foreground/40"
                     >
                       {letter}
                     </span>
@@ -123,56 +130,58 @@ export default async function BrandDirectoryPage({ params }: Props) {
                 const sectionId = `letter-${letter === '#' ? 'num' : letter}`;
 
                 return (
-                  <section key={letter} id={sectionId} className="flex flex-col gap-4 scroll-mt-20">
-                    <div className="flex items-baseline gap-2 border-b pb-2">
-                      <h2 className="text-xl font-bold text-foreground">{letter}</h2>
-                      <span className="text-xs text-muted-foreground">
+                  <section key={letter} id={sectionId} className="flex scroll-mt-20 flex-col gap-4">
+                    <div className="flex items-baseline gap-2">
+                      <h2 className="text-h2 text-foreground">{letter}</h2>
+                      <span className="text-caption text-muted-foreground">
                         {t('brandCount', { count: list.length })}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-5 lg:gap-6 xl:grid-cols-6">
                       {list.map((brand) => {
                         const displayName = localized(brand.displayNameI18n, locale, brand.name);
-                        const initials = displayName
-                          .split(/\s+/)
-                          .slice(0, 2)
-                          .map((w: string) => w.charAt(0).toUpperCase())
-                          .join('');
-
                         return (
-                          <Link
-                            key={brand.id}
-                            href={`/${locale}/brands/${brand.slug}`}
-                            className="group flex flex-col items-center gap-3 rounded-lg border bg-card p-4 text-center transition-all hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                          >
-                            <div className="flex h-16 w-full items-center justify-center rounded bg-muted/40 p-2">
-                              {brand.logoUrl ? (
-                                <img
-                                  src={brand.logoUrl}
-                                  alt={t('logoAlt', { name: displayName })}
-                                  width={48}
-                                  height={48}
-                                  className="max-h-12 max-w-full object-contain"
-                                />
-                              ) : (
-                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
-                                  {initials || letter}
-                                </div>
-                              )}
-                            </div>
-                            <div className="flex flex-col gap-1">
-                              <span className="line-clamp-1 text-sm font-semibold text-foreground group-hover:text-primary group-hover:underline">
-                                {displayName}
-                              </span>
-                              <span className="text-xs text-muted-foreground">
-                                {t('productCount', { count: brand.productCount })}
-                              </span>
-                            </div>
-                          </Link>
+                          <li key={brand.id}>
+                            <Surface
+                              as="article"
+                              variant="interactive"
+                              padding="sm"
+                              className="group relative flex h-full flex-col gap-3"
+                            >
+                              {/* Logo-first card (plan/40 section 5.7); no logo → monogram (D6). */}
+                              <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[calc(var(--radius-card)-4px)] bg-surface-sunken">
+                                {brand.logoUrl ? (
+                                  <img
+                                    src={brand.logoUrl}
+                                    alt={t('logoAlt', { name: displayName })}
+                                    width={160}
+                                    height={120}
+                                    loading="lazy"
+                                    className="size-full object-contain p-4"
+                                  />
+                                ) : (
+                                  <Monogram name={displayName} size="lg" decorative />
+                                )}
+                              </div>
+                              <div className="flex flex-col gap-0.5">
+                                <h3 className="line-clamp-1 text-body-sm font-medium text-foreground pointer-fine:group-hover:text-primary pointer-fine:group-hover:underline">
+                                  <Link
+                                    href={`/${locale}/brands/${brand.slug}`}
+                                    className="after:absolute after:inset-0 after:rounded-card focus-visible:outline-none"
+                                  >
+                                    {displayName}
+                                  </Link>
+                                </h3>
+                                <span className="text-caption text-muted-foreground">
+                                  {t('productCount', { count: brand.productCount })}
+                                </span>
+                              </div>
+                            </Surface>
+                          </li>
                         );
                       })}
-                    </div>
+                    </ul>
                   </section>
                 );
               })}

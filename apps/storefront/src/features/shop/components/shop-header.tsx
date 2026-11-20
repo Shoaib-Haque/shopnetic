@@ -2,6 +2,7 @@ import Form from 'next/form';
 import { getTranslations } from 'next-intl/server';
 import { BadgeCheck, CalendarDays, MapPin, Search } from 'lucide-react';
 import type { StorefrontSellerProfile } from '@shopnetic/contracts';
+import { Monogram } from '@shopnetic/ui';
 
 interface ShopHeaderProps {
   shop: StorefrontSellerProfile;
@@ -19,7 +20,10 @@ function countryName(code: string, locale: string): string {
   }
 }
 
-/** Store banner, identity, trust facts and an in-store search box (GET form, works without JS). */
+/**
+ * Store header band (plan/40 section 5.8): banner, identity, trust facts and
+ * an in-store search box (GET form, works without JS).
+ */
 export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps) {
   const t = await getTranslations('catalog.seller');
   const since = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
@@ -27,15 +31,15 @@ export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps)
   );
 
   return (
-    <header className="overflow-hidden rounded-lg border bg-background shadow-sm">
+    <header className="overflow-hidden rounded-card bg-surface shadow-1">
       <div
         aria-hidden="true"
-        className="h-24 bg-gradient-to-r from-primary/80 to-primary bg-cover bg-center sm:h-32"
+        className="h-24 bg-band bg-cover bg-center sm:h-32"
         style={shop.bannerUrl ? { backgroundImage: `url("${shop.bannerUrl}")` } : undefined}
       />
       <div className="flex flex-col gap-4 px-4 pb-4 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:pb-5">
         <div className="flex items-end gap-4">
-          <div className="-mt-10 flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border-4 border-background bg-muted text-2xl font-bold text-primary shadow-sm">
+          <div className="-mt-10 flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-card border-4 border-surface bg-surface shadow-1">
             {shop.logoUrl ? (
               <img
                 src={shop.logoUrl}
@@ -43,20 +47,20 @@ export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps)
                 className="h-full w-full object-cover"
               />
             ) : (
-              <span aria-hidden="true">{shop.storeName.charAt(0).toUpperCase()}</span>
+              <Monogram name={shop.storeName} size="lg" decorative className="size-full" />
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-1 pt-2">
-            <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
+            <h1 className="flex flex-wrap items-center gap-2 text-h1 text-foreground">
               {shop.storeName}
               {shop.isVerified && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-success-muted px-2 py-0.5 text-xs font-medium text-success">
+                <span className="inline-flex items-center gap-1 rounded-full bg-success-muted px-2 py-0.5 text-caption text-success">
                   <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   {t('verified')}
                 </span>
               )}
             </h1>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-muted-foreground">
               <li>{t('productCount', { count: shop.productCount })}</li>
               <li className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
@@ -81,19 +85,19 @@ export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps)
             defaultValue={q}
             maxLength={200}
             placeholder={t('searchPlaceholder', { name: shop.storeName })}
-            className="h-10 min-w-0 flex-1 rounded-l-md border border-r-0 bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-11 min-w-0 flex-1 rounded-l-control border border-r-0 border-input bg-surface px-3 text-body-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <button
             type="submit"
             aria-label={t('searchSubmit')}
-            className="flex h-10 w-11 items-center justify-center rounded-r-md bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="flex h-11 w-11 items-center justify-center rounded-r-control bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <Search className="h-4 w-4" aria-hidden="true" />
           </button>
         </Form>
       </div>
       {shop.description && (
-        <p className="border-t px-4 py-3 text-sm text-muted-foreground sm:px-6">
+        <p className="border-t border-border px-4 py-3 text-body-sm text-muted-foreground sm:px-6">
           {shop.description}
         </p>
       )}

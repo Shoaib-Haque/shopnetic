@@ -1,7 +1,8 @@
 import type { HTMLAttributes } from 'react';
 import Link from 'next/link';
 import { cn } from '../lib/cn';
-import { Button, buttonVariants } from './button';
+import { Button } from './button';
+import { buttonVariants } from './button-variants';
 import {
   CartIllustration,
   SearchIllustration,

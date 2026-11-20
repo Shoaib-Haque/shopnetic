@@ -5,6 +5,7 @@ import {
   m,
   LazyMotion,
   domAnimation,
+  domMax,
   AnimatePresence,
   useReducedMotion,
   type HTMLMotionProps,
@@ -13,7 +14,7 @@ import {
 import { cn } from '../lib/cn';
 import { Button, type ButtonProps } from './button';
 
-export { m, m as motion, LazyMotion, domAnimation, AnimatePresence, useReducedMotion };
+export { m, m as motion, LazyMotion, domAnimation, domMax, AnimatePresence, useReducedMotion };
 export { Reveal, type RevealProps } from './reveal';
 
 /** Standard Motion Provider wrapping tree with domAnimation (approx. 5KB initial) */

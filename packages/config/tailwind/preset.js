@@ -115,7 +115,14 @@ const preset = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // `pointer-fine:` — hover effects only for a real mouse/trackpad, so touch
+    // taps never leave a "stuck" hover (plan/40 section 4.1, 16.9). Additive:
+    // nothing used it before, so admin/seller are unchanged.
+    ({ addVariant }) => {
+      addVariant('pointer-fine', '@media (pointer: fine)');
+    },
+  ],
 };
 
 export default preset;

@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
+import { Monogram } from '@shopnetic/ui';
 import { Container } from '@/components/layout/container';
 import { fetchBrandBySlug, fetchCategories } from '@/features/catalog/api';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
 import { ListingResults } from '@/features/catalog/listing/listing-results';
+import { ListingChips } from '@/features/catalog/listing/listing-chips';
 import { ListingSkeleton } from '@/features/catalog/listing/listing-skeleton';
 import {
   hasActiveFilters,
@@ -110,47 +112,44 @@ export default async function BrandDetailPage({ params, searchParams }: Props) {
     ...(brand.logoUrl ? { logo: brand.logoUrl, image: brand.logoUrl } : {}),
   };
 
-  const initials = displayName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w: string) => w.charAt(0).toUpperCase())
-    .join('');
-
   return (
-    <main className="bg-background">
+    <main>
       <JsonLd data={brandLd} />
       <JsonLd data={breadcrumbListLd(crumbs)} />
 
-      <Container className="flex flex-col gap-6 py-6">
+      <Container className="flex flex-col gap-4 py-6">
         <Breadcrumbs items={crumbs} />
 
-        {/* Brand Header */}
-        <div className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-sm sm:flex-row sm:items-center sm:gap-6">
-          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border bg-muted/30 p-2">
+        {/* Brand header band (plan/40 section 5.7): logo or monogram, name, count. */}
+        <header className="flex items-center gap-4 rounded-card bg-band p-4 sm:gap-6 md:p-6">
+          <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-card bg-surface shadow-1">
             {brand.logoUrl ? (
               <img
                 src={brand.logoUrl}
                 alt={t('logoAlt', { name: displayName })}
-                width={64}
-                height={64}
-                className="max-h-16 max-w-full object-contain"
+                width={80}
+                height={80}
+                className="size-full object-contain p-2"
               />
             ) : (
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-xl font-bold text-primary">
-                {initials || displayName.charAt(0).toUpperCase()}
-              </div>
+              <Monogram name={displayName} size="lg" decorative className="size-full" />
             )}
           </div>
-
-          <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              {displayName}
-            </h1>
-            <p className="text-sm text-muted-foreground">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="text-h1 text-foreground">{displayName}</h1>
+            <p className="text-body-sm text-muted-foreground">
               {t('productCount', { count: brand.productCount })}
             </p>
           </div>
-        </div>
+        </header>
+
+        <ListingChips
+          locale={locale}
+          basePath={basePath}
+          params={listingParams}
+          scope={{ categoryFixed: false, brandFixed: true }}
+          categories={categories}
+        />
 
         {/* Products Listing with Brand Scope */}
         <Suspense key={listingHref(basePath, listingParams)} fallback={<ListingSkeleton />}>

@@ -7,6 +7,7 @@ import { Container } from '@/components/layout/container';
 import { fetchCategories, fetchSellerBySlug } from '@/features/catalog/api';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
 import { ListingResults, sortsFor } from '@/features/catalog/listing/listing-results';
+import { ListingChips } from '@/features/catalog/listing/listing-chips';
 import { ListingSkeleton } from '@/features/catalog/listing/listing-skeleton';
 import {
   hasActiveFilters,
@@ -93,12 +94,19 @@ export default async function ShopPage({ params, searchParams }: Props) {
   ];
 
   return (
-    <main className="bg-background">
+    <main>
       <JsonLd data={storeLd(shop, basePath)} />
       <JsonLd data={breadcrumbListLd(crumbs)} />
-      <Container className="flex flex-col gap-5 py-5">
+      <Container className="flex flex-col gap-4 py-6">
         <Breadcrumbs items={crumbs} />
         <ShopHeader shop={shop} locale={locale} basePath={basePath} q={listing.q} />
+        <ListingChips
+          locale={locale}
+          basePath={basePath}
+          params={listing}
+          scope={{ categoryFixed: false, brandFixed: false }}
+          categories={categories}
+        />
         {/* Keyed by URL: every filter/sort/page/query change shows the skeleton (E4). */}
         <Suspense
           key={listingHref(basePath, listing, { page: listing.page })}

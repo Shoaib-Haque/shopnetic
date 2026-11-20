@@ -209,3 +209,54 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Shimmer skeleton (plan/40 section 4.4): a sunken → surface → sunken sweep,
+   1.4s linear. Reduced motion gets the static sunken block. */
+@keyframes sn-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.sn-shimmer {
+  background-color: hsl(var(--surface-sunken));
+  background-image: linear-gradient(
+    90deg,
+    hsl(var(--surface-sunken)) 0%,
+    hsl(var(--surface)) 50%,
+    hsl(var(--surface-sunken)) 100%
+  );
+  background-size: 200% 100%;
+  animation: sn-shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sn-shimmer {
+    animation: none;
+    background-image: none;
+  }
+}
+
+/* Bottom sheet enter (plan/40 section 4.7): slide up over --dur-slow. CSS, not
+   JS, so the open state never depends on animation frames. */
+@keyframes sn-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.sn-sheet-in {
+  animation: sn-sheet-in var(--dur-slow) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sn-sheet-in {
+    animation: none;
+  }
+}

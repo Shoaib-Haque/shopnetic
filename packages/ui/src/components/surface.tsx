@@ -18,7 +18,7 @@ const VARIANT_STYLES = {
   flat: 'bg-surface rounded-card',
   raised: 'bg-surface rounded-card shadow-1',
   interactive:
-    'bg-surface rounded-card shadow-1 transition-all duration-fast ease-out-soft @media(pointer:fine){hover:shadow-2 motion-safe:hover:-translate-y-0.5} focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background',
+    'bg-surface rounded-card shadow-1 transition-[box-shadow,transform] duration-fast ease-out-soft pointer-fine:hover:shadow-2 motion-safe:pointer-fine:hover:-translate-y-0.5 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background',
 } as const;
 
 /**

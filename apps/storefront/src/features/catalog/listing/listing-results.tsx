@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { AlertTriangle, PackageOpen, X } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { getCurrencyFactor, type SearchQueryResponse } from '@shopnetic/contracts';
 import { searchProducts, type CategoryItem } from '../api';
+import { EmptyState, Surface } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { JsonLd, absoluteUrl } from '@/lib/json-ld';
 import { FacetPanel, type DepartmentNav } from './facet-panel';
@@ -11,12 +12,12 @@ import { FilterDrawer } from './filter-drawer';
 import { ListingGridStream } from './listing-grid-stream';
 import { Pagination } from './pagination';
 import { SortSelect } from './sort-select';
+import { clearAllHref as clearAllHrefOf, countActiveChips, type ChipScope } from './filter-chips';
 import {
   LISTING_PAGE_SIZE,
   MARKETPLACE_CURRENCY,
   hasActiveFilters,
   listingHref,
-  withoutFilter,
   type ListingParams,
 } from './params';
 
@@ -49,6 +50,11 @@ const SORTS = [
   ['best_selling', 'bestSelling'],
 ] as const;
 
+/** Which filter axes a scope already fixes (they never show as chips). */
+export function chipScopeOf(scope: ListingScope): ChipScope {
+  return { categoryFixed: scope.kind === 'category', brandFixed: scope.kind === 'brand' };
+}
+
 /**
  * Sorts a scope can honour. Inside a shop the index can only sort by the
  * buy-box price, not that shop's, so price sorts (and "best selling" =
@@ -61,7 +67,9 @@ export function sortsFor(scope: ListingScope) {
 }
 
 /**
- * Fetch + render one listing state: facets, toolbar, chips, grid, pagination.
+ * Fetch + render one listing state: facets, toolbar, grid, pagination. The
+ * active-filter chips row lives in the page above this boundary
+ * (`ListingChips`) so it can animate across filter changes.
  * Rendered inside a `<Suspense key={url}>` by the page, so every filter/sort/
  * page change shows `ListingSkeleton` instead of leaving stale rows on screen.
  */
@@ -103,7 +111,7 @@ export async function ListingResults({
     return (
       <section
         role="alert"
-        className="flex flex-col items-center gap-3 rounded-md border border-dashed bg-background px-6 py-16 text-center"
+        className="flex flex-col items-center gap-3 rounded-card bg-surface px-6 py-16 text-center shadow-1"
       >
         <AlertTriangle className="h-10 w-10 text-warning" aria-hidden="true" />
         <h2 className="text-lg font-semibold">{t('listing.errorTitle')}</h2>
@@ -111,7 +119,7 @@ export async function ListingResults({
         {/* Full reload on purpose: re-runs the server fetch even for the same URL. */}
         <a
           href={selfHref}
-          className="inline-flex h-9 items-center rounded-md border bg-background px-4 text-sm font-medium hover:bg-muted"
+          className="inline-flex h-11 items-center rounded-control border bg-surface px-4 text-sm font-medium hover:bg-muted"
         >
           {t('listing.retry')}
         </a>
@@ -129,59 +137,8 @@ export async function ListingResults({
     anyDepartment: t('filter.anyDepartment'),
   });
   const currencySymbol = currencySymbolOf(MARKETPLACE_CURRENCY, locale);
-  const brandName = (slug: string) =>
-    result.facets.brands.find((b) => b.slug === slug)?.name ?? slug;
-  const categoryName = (slug: string) => {
-    const c = categories.find((x) => x.slug === slug);
-    return c ? localized(c.nameI18n, locale, slug) : slug;
-  };
-
-  // Whole amounts read "$15", not "$15.00", in a filter chip.
-  const money = (major: number) =>
-    new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: MARKETPLACE_CURRENCY,
-      ...(Number.isInteger(major) ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
-    }).format(major);
-
-  // Active-filter chips — each removes exactly one filter.
-  const chips: { label: string; href: string }[] = [];
-  if (scope.kind !== 'category' && params.categoryPath) {
-    chips.push({
-      label: categoryName(params.categoryPath),
-      href: listingHref(basePath, params, withoutFilter(params, 'categoryPath')),
-    });
-  }
-  if (scope.kind !== 'brand') {
-    for (const slug of params.brands) {
-      chips.push({
-        label: brandName(slug),
-        href: listingHref(basePath, params, withoutFilter(params, 'brand', slug)),
-      });
-    }
-  }
-  if (params.minPrice !== undefined || params.maxPrice !== undefined) {
-    const label =
-      params.minPrice !== undefined && params.maxPrice !== undefined
-        ? t('filter.priceBetween', { min: money(params.minPrice), max: money(params.maxPrice) })
-        : params.maxPrice !== undefined
-          ? t('filter.priceUnder', { max: money(params.maxPrice) })
-          : t('filter.priceOver', { min: money(params.minPrice ?? 0) });
-    chips.push({ label, href: listingHref(basePath, params, withoutFilter(params, 'price')) });
-  }
-  if (params.inStockOnly) {
-    chips.push({
-      label: t('filter.inStock'),
-      href: listingHref(basePath, params, withoutFilter(params, 'inStockOnly')),
-    });
-  }
-  const clearAllHref = listingHref(basePath, params, {
-    categoryPath: undefined,
-    brands: [],
-    minPrice: undefined,
-    maxPrice: undefined,
-    inStockOnly: false,
-  });
+  const activeCount = countActiveChips(params, chipScopeOf(scope));
+  const clearAllHref = clearAllHrefOf(basePath, params);
 
   const panel = (idPrefix: string) => (
     <FacetPanel
@@ -217,7 +174,10 @@ export async function ListingResults({
           }}
         />
       )}
-      <aside aria-label={t('filter.title')} className="hidden w-60 shrink-0 lg:block">
+      <aside
+        aria-label={t('filter.title')}
+        className="sticky top-4 hidden max-h-[calc(100dvh-2rem)] w-[16.5rem] shrink-0 self-start overflow-y-auto rounded-card bg-surface p-4 shadow-1 lg:block"
+      >
         {panel('desktop')}
       </aside>
 
@@ -225,8 +185,8 @@ export async function ListingResults({
         aria-label={t('listing.resultsLabel')}
         className="flex min-w-0 flex-1 flex-col gap-4"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-          <p className="text-sm text-muted-foreground" aria-live="polite">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+          <p className="text-body-sm text-muted-foreground" aria-live="polite">
             {result.hits.length > 0
               ? t('listing.range', { from, to, total: result.totalHits })
               : // Past the last page: a "193–13" range would be nonsense.
@@ -236,7 +196,7 @@ export async function ListingResults({
             <FilterDrawer
               label={t('filter.title')}
               closeLabel={t('filter.close')}
-              activeCount={chips.length}
+              activeCount={activeCount}
             >
               {panel('mobile')}
             </FilterDrawer>
@@ -251,33 +211,6 @@ export async function ListingResults({
             />
           </div>
         </div>
-
-        {chips.length > 0 && (
-          <ul className="flex flex-wrap items-center gap-2" aria-label={t('filter.active')}>
-            {chips.map((c) => (
-              <li key={c.href}>
-                <Link
-                  href={c.href}
-                  rel="nofollow"
-                  aria-label={t('filter.remove', { label: c.label })}
-                  className="inline-flex items-center gap-1 rounded-full border bg-background px-3 py-1 text-xs font-medium transition-colors hover:border-primary hover:text-primary"
-                >
-                  {c.label}
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-            <li>
-              <Link
-                href={clearAllHref}
-                rel="nofollow"
-                className="text-xs font-medium text-primary hover:underline"
-              >
-                {t('filter.clearAll')}
-              </Link>
-            </li>
-          </ul>
-        )}
 
         {result.hits.length > 0 ? (
           <ListingGridStream
@@ -299,49 +232,47 @@ export async function ListingResults({
           </ListingGridStream>
         ) : result.totalHits > 0 ? (
           // `?page=` beyond the last page (stale link / hand-edited URL) — not "nothing matches".
-          <div className="flex flex-col items-center gap-3 rounded-md border border-dashed bg-background px-6 py-16 text-center">
-            <p className="text-sm text-muted-foreground">{t('listing.pastEnd')}</p>
+          <Surface className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+            <p className="text-body-sm text-muted-foreground">{t('listing.pastEnd')}</p>
             <Link
               href={listingHref(basePath, params, { page: 1 })}
               className="text-sm font-medium text-primary hover:underline"
             >
               {t('listing.backToFirst')}
             </Link>
-          </div>
+          </Surface>
         ) : (
-          <div className="flex flex-col items-center gap-3 rounded-md border border-dashed bg-background px-6 py-16 text-center">
-            <PackageOpen className="h-10 w-10 text-muted-foreground/60" aria-hidden="true" />
-            <h2 className="text-base font-semibold">
-              {scope.kind === 'brand' && !hasActiveFilters(params)
-                ? t('brands.noProductsTitle')
-                : t('search.zeroResults')}
-            </h2>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              {hasActiveFilters(params)
-                ? t('listing.zeroWithFilters')
-                : scope.kind === 'shop'
-                  ? t('seller.noListings')
-                  : scope.kind === 'brand'
-                    ? t('brands.noProducts')
-                    : t('search.zeroResultsHint')}
-            </p>
-            <Link
-              href={
+          <Surface className="py-6">
+            <EmptyState
+              illustration="search"
+              title={
+                scope.kind === 'brand' && !hasActiveFilters(params)
+                  ? t('brands.noProductsTitle')
+                  : t('search.zeroResults')
+              }
+              description={
                 hasActiveFilters(params)
+                  ? t('listing.zeroWithFilters')
+                  : scope.kind === 'shop'
+                    ? t('seller.noListings')
+                    : scope.kind === 'brand'
+                      ? t('brands.noProducts')
+                      : t('search.zeroResultsHint')
+              }
+              action={{
+                href: hasActiveFilters(params)
                   ? clearAllHref
                   : scope.kind === 'brand'
                     ? `/${locale}/brands`
-                    : `/${locale}/search`
-              }
-              className="text-sm font-medium text-primary hover:underline"
-            >
-              {hasActiveFilters(params)
-                ? t('filter.clearAll')
-                : scope.kind === 'brand'
-                  ? t('brands.browseAllBrands')
-                  : t('listing.browseAll')}
-            </Link>
-          </div>
+                    : `/${locale}/search`,
+                label: hasActiveFilters(params)
+                  ? t('filter.clearAll')
+                  : scope.kind === 'brand'
+                    ? t('brands.browseAllBrands')
+                    : t('listing.browseAll'),
+              }}
+            />
+          </Surface>
         )}
       </section>
     </div>

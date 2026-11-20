@@ -7,6 +7,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, Loader2, WifiOff } from 'lucide
 import { getCurrencyFactor, type SearchDocument } from '@shopnetic/contracts';
 import { Button } from '@shopnetic/ui';
 import { ProductCard } from '../components/product-card';
+import { LISTING_GRID_CLASS } from './grid';
 import { LISTING_PAGE_SIZE, MARKETPLACE_CURRENCY, listingHref, type ListingParams } from './params';
 
 /** Bounded auto-load: pages 3 to 4 auto-load on scroll; page 5+ requires clicking "Load more". */
@@ -209,7 +210,7 @@ export function ListingGridStream({
     <div className="flex flex-col gap-6">
       {/* Deep-link banner: when arriving on page 2+, provide navigation back to page 1 */}
       {initialPage > 1 && (
-        <div className="flex items-center justify-between rounded-md border border-border/60 bg-muted/30 px-4 py-2.5 text-sm">
+        <div className="flex items-center justify-between rounded-card bg-surface px-4 py-2.5 text-body-sm shadow-1">
           <Link
             href={listingHref(basePath, params, { page: 1 })}
             className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
@@ -220,7 +221,7 @@ export function ListingGridStream({
         </div>
       )}
 
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+      <ul className={LISTING_GRID_CLASS}>
         {hits.map((product, i) => (
           <li key={product.id}>
             <ProductCard
@@ -276,7 +277,7 @@ export function ListingGridStream({
 
           {/* Hard Stop UI when reaching HARD_CAP_PAGE relative cap */}
           {isHardCapped && page < totalPages && (
-            <div className="flex flex-col items-center gap-2 rounded-md border bg-card p-5 text-center text-sm shadow-sm">
+            <div className="flex flex-col items-center gap-2 rounded-card bg-surface p-5 text-center text-body-sm shadow-1">
               <p className="text-muted-foreground">
                 {t('hardCapNotice', {
                   count: hits.length,

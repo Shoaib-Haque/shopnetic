@@ -6,6 +6,7 @@ import { Container } from '@/components/layout/container';
 import { fetchCategories, type CategoryItem } from '@/features/catalog/api';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
 import { ListingResults } from '@/features/catalog/listing/listing-results';
+import { ListingChips } from '@/features/catalog/listing/listing-chips';
 import { ListingSkeleton } from '@/features/catalog/listing/listing-skeleton';
 import {
   hasActiveFilters,
@@ -92,11 +93,18 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   ];
 
   return (
-    <main className="bg-background">
+    <main>
       <JsonLd data={breadcrumbListLd(crumbs)} />
-      <Container className="flex flex-col gap-4 py-5">
+      <Container className="flex flex-col gap-4 py-6">
         <Breadcrumbs items={crumbs} />
-        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{name}</h1>
+        <h1 className="text-h1 text-foreground">{name}</h1>
+        <ListingChips
+          locale={locale}
+          basePath={basePath}
+          params={listing}
+          scope={{ categoryFixed: true, brandFixed: false }}
+          categories={categories}
+        />
         <Suspense
           key={listingHref(basePath, listing, { page: listing.page })}
           fallback={<ListingSkeleton />}

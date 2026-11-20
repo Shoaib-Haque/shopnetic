@@ -31,7 +31,7 @@ describe('UI Primitives (plan/40 section 4)', () => {
       );
       const el = screen.getByTestId('surface-interactive');
       expect(el.className).toContain('shadow-1');
-      expect(el.className).toContain('transition-all');
+      expect(el.className).toContain('transition-[box-shadow,transform]');
       expect(el.className).toContain('focus-within:ring-2');
     });
 

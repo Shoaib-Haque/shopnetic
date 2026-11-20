@@ -7,6 +7,7 @@ import {
   PriceTag,
   RatingStars,
   StatusBadge,
+  Surface,
   cn,
 } from '@shopnetic/ui';
 
@@ -46,34 +47,35 @@ interface ProductTileProps {
 }
 
 /**
- * Listing/rail product tile. Server-rendered (indexable title + price);
- * card overlay provides primary click target while brand link remains interactive.
+ * Listing/rail product tile (plan/40 section 5.3). Server-rendered (indexable
+ * title + price); a full-card overlay link is the primary click target while
+ * the brand link stays separately interactive. Hover lift is mouse-only
+ * (`Surface interactive`); no press scale on cards (it fights scrolling).
  */
 export function ProductTile({ data, locale, priority = false, className }: ProductTileProps) {
   const t = useTranslations('catalog.card');
 
   return (
-    <div
-      className={cn(
-        'group relative flex h-full flex-col rounded-md bg-background p-3 ring-1 ring-border/70 transition-all duration-200 motion-reduce:transition-none motion-reduce:transform-none [@media(pointer:fine)]:hover:-translate-y-0.5 [@media(pointer:fine)]:hover:shadow-md focus-within:ring-2 focus-within:ring-ring',
-        className,
-      )}
+    <Surface
+      variant="interactive"
+      padding="sm"
+      className={cn('group relative flex h-full flex-col', className)}
     >
       <Link
         href={`/${locale}/p/${data.slug}`}
-        className="absolute inset-0 z-[1] rounded-md"
+        className="absolute inset-0 z-[1] rounded-card"
         aria-hidden="true"
         tabIndex={-1}
       />
-      <div className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded bg-muted/40">
+      <div className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-[calc(var(--radius-card)-4px)] bg-surface-sunken">
         {data.imageUrl ? (
           <ResponsiveImage
             src={data.imageUrl}
             alt={data.title}
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
-            className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.03]"
+            sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 25vw"
+            className="h-full w-full object-contain p-3 transition-transform duration-slow ease-out-soft motion-safe:pointer-fine:group-hover:scale-[1.03]"
           />
         ) : (
           <img
@@ -94,14 +96,14 @@ export function ProductTile({ data, locale, priority = false, className }: Produ
           (data.brandSlug ? (
             <Link
               href={`/${locale}/brands/${data.brandSlug}`}
-              className="relative z-10 block self-start w-fit max-w-full truncate text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:underline"
+              className="relative z-10 block w-fit max-w-full self-start truncate text-caption text-muted-foreground hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none"
             >
               {data.brandName}
             </Link>
           ) : (
-            <p className="truncate text-xs text-muted-foreground">{data.brandName}</p>
+            <p className="truncate text-caption text-muted-foreground">{data.brandName}</p>
           ))}
-        <h3 className="line-clamp-2 text-sm leading-snug text-foreground group-hover:text-primary group-hover:underline">
+        <h3 className="line-clamp-2 text-body-sm font-medium text-foreground pointer-fine:group-hover:text-primary pointer-fine:group-hover:underline">
           <Link
             href={`/${locale}/p/${data.slug}`}
             className="relative z-10 focus-visible:outline-none"
@@ -128,14 +130,14 @@ export function ProductTile({ data, locale, priority = false, className }: Produ
               size="sm"
             />
           ) : (
-            <span className="text-sm text-muted-foreground">{t('unavailable')}</span>
+            <span className="text-body-sm text-muted-foreground">{t('unavailable')}</span>
           )}
           {data.sellerLine && (
-            <p className="mt-1 truncate text-xs text-muted-foreground">{data.sellerLine}</p>
+            <p className="mt-1 truncate text-caption text-muted-foreground">{data.sellerLine}</p>
           )}
         </div>
       </div>
-    </div>
+    </Surface>
   );
 }
 

@@ -4,6 +4,7 @@ import { setRequestLocale, getTranslations } from 'next-intl/server';
 import { Container } from '@/components/layout/container';
 import { fetchCategories } from '@/features/catalog/api';
 import { ListingResults } from '@/features/catalog/listing/listing-results';
+import { ListingChips } from '@/features/catalog/listing/listing-chips';
 import { ListingSkeleton } from '@/features/catalog/listing/listing-skeleton';
 import {
   listingHref,
@@ -49,9 +50,16 @@ export default async function SearchPage({ params, searchParams }: Props) {
   const basePath = `/${locale}/search`;
 
   return (
-    <main className="bg-background">
-      <Container className="flex flex-col gap-4 py-5">
-        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{heading}</h1>
+    <main>
+      <Container className="flex flex-col gap-4 py-6">
+        <h1 className="text-h1 text-foreground">{heading}</h1>
+        <ListingChips
+          locale={locale}
+          basePath={basePath}
+          params={listing}
+          scope={{ categoryFixed: false, brandFixed: false }}
+          categories={categories}
+        />
         {/* Keyed by the full URL: any filter/sort/page change remounts the boundary → skeleton (E4). */}
         <Suspense
           key={listingHref(basePath, listing, { page: listing.page })}

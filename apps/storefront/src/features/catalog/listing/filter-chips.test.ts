@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { buildFilterChips, clearAllHref, countActiveChips } from './filter-chips';
+import { parseListingParams } from './params';
+
+const labels = {
+  categoryName: (s: string) => `cat:${s}`,
+  brandName: (s: string) => `brand:${s}`,
+  price: (min: number | undefined, max: number | undefined) => `${min ?? ''}-${max ?? ''}`,
+  inStock: 'In stock only',
+};
+const open = { categoryFixed: false, brandFixed: false };
+
+describe('buildFilterChips (plan/40 section 6.5)', () => {
+  const params = parseListingParams({
+    q: 'tee',
+    categoryPath: 'fashion',
+    brand: ['acme', 'zeta'],
+    minPrice: '10',
+    inStockOnly: 'true',
+    sortBy: 'newest',
+  });
+
+  it('one chip per filter, each href removes only that filter', () => {
+    const chips = buildFilterChips('/en/search', params, open, labels);
+    expect(chips.map((c) => c.key)).toEqual([
+      'category',
+      'brand:acme',
+      'brand:zeta',
+      'price',
+      'stock',
+    ]);
+    const acme = chips.find((c) => c.key === 'brand:acme');
+    expect(acme?.label).toBe('brand:acme');
+    expect(acme?.href).toContain('brand=zeta');
+    expect(acme?.href).not.toContain('brand=acme');
+    expect(acme?.href).toContain('q=tee');
+    expect(acme?.href).toContain('sortBy=newest');
+  });
+
+  it('keys stay stable when another filter is removed (chips animate, not remount)', () => {
+    const before = buildFilterChips('/en/search', params, open, labels).map((c) => c.key);
+    const after = buildFilterChips('/en/search', { ...params, brands: ['zeta'] }, open, labels).map(
+      (c) => c.key,
+    );
+    expect(after).toEqual(before.filter((k) => k !== 'brand:acme'));
+  });
+
+  it("the scope's fixed axis is never a chip", () => {
+    const keys = buildFilterChips(
+      '/en/brands/acme',
+      params,
+      { categoryFixed: true, brandFixed: true },
+      labels,
+    ).map((c) => c.key);
+    expect(keys).toEqual(['price', 'stock']);
+    expect(countActiveChips(params, { categoryFixed: true, brandFixed: true })).toBe(2);
+    expect(countActiveChips(params, open)).toBe(5);
+  });
+
+  it('clear all keeps the query and sort, drops every filter', () => {
+    expect(clearAllHref('/en/search', params)).toBe('/en/search?q=tee&sortBy=newest');
+  });
+});

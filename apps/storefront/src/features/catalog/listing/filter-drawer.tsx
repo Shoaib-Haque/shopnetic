@@ -21,8 +21,8 @@ interface FilterDrawerProps {
 }
 
 /**
- * Below `lg` the facet sidebar moves into a slide-in drawer (plan/09 section 6 —
- * filters in a sheet on mobile). The panel itself stays server-rendered; this
+ * Below `lg` the facet sidebar moves into a bottom sheet with drag-to-close
+ * (plan/09 section 6, plan/40 section 4.7). The panel itself stays server-rendered; this
  * island only owns open/closed. Picking a filter navigates, which remounts the
  * results and closes the drawer.
  */
@@ -31,17 +31,17 @@ export function FilterDrawer({ children, label, closeLabel, activeCount }: Filte
   return (
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>
-        <Button variant="outline" size="sm" className="h-9 lg:hidden">
-          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+        <Button variant="outline" className="lg:hidden">
+          <SlidersHorizontal className="size-4" aria-hidden="true" />
           {label}
           {activeCount > 0 && (
-            <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+            <span className="min-w-5 rounded-full bg-primary px-1.5 text-center text-caption text-primary-foreground">
               {activeCount}
             </span>
           )}
         </Button>
       </DrawerTrigger>
-      <DrawerContent side="left" closeLabel={closeLabel} aria-describedby={undefined}>
+      <DrawerContent side="bottom" closeLabel={closeLabel} aria-describedby={undefined}>
         <DrawerHeader>
           <DrawerTitle>{label}</DrawerTitle>
         </DrawerHeader>

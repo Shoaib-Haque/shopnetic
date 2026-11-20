@@ -122,7 +122,8 @@
       "searchSubmit": "Search",
       "products": "Products",
       "noListings": "This store has no products for sale right now.",
-      "fallbackNotice": "Search and filters for this store are temporarily unavailable — showing all of its products."
+      "fallbackNotice": "Search and filters for this store are temporarily unavailable — showing all of its products.",
+      "noListingsTitle": "Nothing for sale yet"
     },
     "home": {
       "heroTitle": "Everything you need, from sellers you can trust",
@@ -194,7 +195,8 @@
       "noProducts": "This brand has no products right now.",
       "browseAllBrands": "Browse all brands",
       "jumpTo": "Jump to letter",
-      "logoAlt": "{name} logo"
+      "logoAlt": "{name} logo",
+      "emptyHint": "Brands appear here as soon as sellers list their products."
     }
   }
 }

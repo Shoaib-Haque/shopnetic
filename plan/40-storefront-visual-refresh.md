@@ -703,3 +703,17 @@ Resiliency rows are at the end.
   cell images (first hit with a photo). On failure the home builds image-less
   tiles from the category tree (monograms). Strip shows the first two curated
   departments below `sm`; the rest are in "All". `Monogram` gained `decorative`.
+- 2026-11-20 — Batch 3 built. The active-filter chips row moved out of the
+  listing's keyed Suspense into the page (`ListingChips` server half +
+  `FilterChipsRow` client island), so it persists across filter changes and can
+  animate the reflow (section 6.5); chips are keyed by filter identity, not by
+  href. On lg+ the row is indented to line up with the grid. Brand chip labels
+  come from the brand directory (cached 300s; slug fallback). The header is not
+  sticky, so the facet column uses `sticky top-4` instead of
+  `top-[header+16px]`. The bottom sheet's enter animation is CSS
+  (`sn-sheet-in`) so the sheet is never stuck off-screen when JS animation
+  frames are throttled; drag starts from the 44px handle row only (the body
+  keeps native scroll). Card `view-transition-name` is left for batch 4
+  (section 6.1). Preset gained a `pointer-fine:` variant; `Surface interactive`
+  now uses it (its hover classes never compiled before). `buttonVariants` moved
+  to a server-safe module so `EmptyState` works in Server Components.

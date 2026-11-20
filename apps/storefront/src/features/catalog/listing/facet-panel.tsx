@@ -74,7 +74,7 @@ export async function FacetPanel({
   };
 
   return (
-    <div className="flex flex-col gap-6 text-sm">
+    <div className="flex flex-col gap-6 text-body-sm">
       {(departments.up || departments.current || departments.children.length > 0) && (
         <FacetSection title={t('department')}>
           <ul className="space-y-1.5">
@@ -103,7 +103,7 @@ export async function FacetPanel({
                 >
                   {d.name}
                   {d.count !== undefined && (
-                    <span className="ml-1 text-xs text-muted-foreground">({d.count})</span>
+                    <span className="ml-1 text-caption text-muted-foreground">({d.count})</span>
                   )}
                 </Link>
               </li>
@@ -168,7 +168,7 @@ export async function FacetPanel({
                 symbol={currencySymbol}
                 defaultValue={params.maxPrice}
               />
-              <Button type="submit" variant="outline" size="sm" className="h-9 shrink-0">
+              <Button type="submit" variant="outline" className="shrink-0">
                 {t('apply')}
               </Button>
             </div>
@@ -182,7 +182,7 @@ export async function FacetPanel({
 function FacetSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2 font-bold text-foreground">{title}</h3>
+      <h3 className="mb-2 text-body-sm font-semibold text-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -206,7 +206,7 @@ function FacetCheckLink({
     <Link
       href={href}
       rel="nofollow"
-      className="group flex items-center gap-2 rounded text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="group flex min-h-8 items-center gap-2 rounded text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       <span
         aria-hidden="true"
@@ -221,7 +221,7 @@ function FacetCheckLink({
       </span>
       <span className="group-hover:text-primary">{label}</span>
       {checked && <span className="sr-only">{selectedLabel}</span>}
-      {count !== undefined && <span className="text-xs text-muted-foreground">({count})</span>}
+      {count !== undefined && <span className="text-caption text-muted-foreground">({count})</span>}
     </Link>
   );
 }
@@ -241,11 +241,11 @@ function PriceInput({
 }) {
   return (
     <div className="min-w-0 flex-1">
-      <label htmlFor={id} className="mb-1 block text-xs text-muted-foreground">
+      <label htmlFor={id} className="mb-1 block text-caption text-muted-foreground">
         {label}
       </label>
-      <div className="flex h-9 items-center rounded-md border border-input bg-background px-2 focus-within:ring-1 focus-within:ring-ring">
-        <span className="mr-1 text-xs text-muted-foreground" aria-hidden="true">
+      <div className="flex h-11 items-center rounded-control border border-input bg-surface px-2 focus-within:ring-2 focus-within:ring-ring">
+        <span className="mr-1 text-caption text-muted-foreground" aria-hidden="true">
           {symbol}
         </span>
         <input
