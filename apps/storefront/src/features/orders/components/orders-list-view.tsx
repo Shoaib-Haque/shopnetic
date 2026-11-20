@@ -217,33 +217,32 @@ export function OrdersListView({ locale }: { locale: string }) {
               <th scope="col" className="px-4 py-3 font-medium">
                 {t('orderCard.status')}
               </th>
-              <th scope="col" className="px-4 py-3">
-                <span className="sr-only">{t('orderCard.viewDetails')}</span>
-              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {orders.map((order) => (
               <tr key={order.id} className="align-middle">
-                <th scope="row" className="px-4 py-3 font-semibold tabular-nums text-foreground">
-                  {order.orderNumber}
+                {/* The order number links to its details; no separate action column, so
+                    nothing wraps at the 4xl container width. */}
+                <th scope="row" className="whitespace-nowrap px-4 py-3">
+                  <Link
+                    href={detailsHref(order.orderNumber)}
+                    aria-label={`${t('orderCard.orderNumber', { orderNumber: order.orderNumber })} — ${t('orderCard.viewDetails')}`}
+                    className="inline-flex min-h-11 items-center gap-1 font-semibold tabular-nums text-foreground hover:text-primary hover:underline"
+                  >
+                    {order.orderNumber}
+                    <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
+                  </Link>
                 </th>
-                <td className="px-4 py-3 text-muted-foreground">{dateOf(order.placedAt)}</td>
-                <td className="px-4 py-3">{thumbs(order, 3)}</td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums text-foreground">
+                <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                  {dateOf(order.placedAt)}
+                </td>
+                <td className="px-4 py-3">{thumbs(order, 2)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums text-foreground">
                   {formatMoney(order.grandTotalMinor, order.currency, locale)}
                 </td>
                 <td className="px-4 py-3">
                   <StatusBadge tone="success">{t('statusPlaced')}</StatusBadge>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <Link
-                    href={detailsHref(order.orderNumber)}
-                    className="inline-flex min-h-11 items-center gap-1 font-medium text-primary hover:underline"
-                  >
-                    {t('orderCard.viewDetails')}
-                    <ArrowRight className="size-4" aria-hidden="true" />
-                  </Link>
                 </td>
               </tr>
             ))}
