@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { type ActorType, type SubOrderStatus } from '@shopnetic/contracts';
-import { canTransition, commissionMinor, rollupOrderStatus, shipBy } from './order-state.js';
+import {
+  canTransition,
+  commissionMinor,
+  rollupOrderStatus,
+  shipBy,
+  type TransitionResult,
+} from './order-state.js';
 
 describe('order-state rules', () => {
   describe('canTransition', () => {
@@ -17,65 +23,59 @@ describe('order-state rules', () => {
     const ALL_ACTORS: ActorType[] = ['buyer', 'seller', 'staff', 'system'];
     const ALL_LATE_OPTS: (boolean | undefined)[] = [undefined, false, true];
 
-    // Explicit allow list written independently in the test (plan/42 section 2 and section 5)
-    const EXPLICIT_ALLOWED_TRANSITIONS: {
-      from: SubOrderStatus;
-      to: SubOrderStatus;
-      actor: ActorType;
-      lateOnly?: boolean;
-    }[] = [
-      // pending -> confirmed (seller, system)
-      { from: 'pending', to: 'confirmed', actor: 'seller' },
-      { from: 'pending', to: 'confirmed', actor: 'system' },
-
-      // pending -> cancelled (buyer, seller, staff, system)
-      { from: 'pending', to: 'cancelled', actor: 'buyer' },
-      { from: 'pending', to: 'cancelled', actor: 'seller' },
-      { from: 'pending', to: 'cancelled', actor: 'staff' },
-      { from: 'pending', to: 'cancelled', actor: 'system' },
-
-      // confirmed -> packed (seller)
-      { from: 'confirmed', to: 'packed', actor: 'seller' },
-
-      // confirmed -> cancelled (buyer, seller, staff, system)
-      { from: 'confirmed', to: 'cancelled', actor: 'buyer' },
-      { from: 'confirmed', to: 'cancelled', actor: 'seller' },
-      { from: 'confirmed', to: 'cancelled', actor: 'staff' },
-      { from: 'confirmed', to: 'cancelled', actor: 'system' },
-
-      // packed -> picked_up (staff)
-      { from: 'packed', to: 'picked_up', actor: 'staff' },
-
-      // packed -> cancelled:
-      // seller, staff, system: any late value
-      { from: 'packed', to: 'cancelled', actor: 'seller' },
-      { from: 'packed', to: 'cancelled', actor: 'staff' },
-      { from: 'packed', to: 'cancelled', actor: 'system' },
-      // buyer: ONLY when late is true
-      { from: 'packed', to: 'cancelled', actor: 'buyer', lateOnly: true },
-
-      // picked_up -> delivered (staff)
-      { from: 'picked_up', to: 'delivered', actor: 'staff' },
-
-      // picked_up -> returning (staff)
-      { from: 'picked_up', to: 'returning', actor: 'staff' },
-
-      // returning -> returned (seller)
-      { from: 'returning', to: 'returned', actor: 'seller' },
-    ];
-
-    const explicitAllowSet = new Set<string>();
-    for (const rule of EXPLICIT_ALLOWED_TRANSITIONS) {
-      if (rule.lateOnly) {
-        explicitAllowSet.add(`${rule.from}->${rule.to}:${rule.actor}:true`);
-      } else {
-        explicitAllowSet.add(`${rule.from}->${rule.to}:${rule.actor}:undefined`);
-        explicitAllowSet.add(`${rule.from}->${rule.to}:${rule.actor}:false`);
-        explicitAllowSet.add(`${rule.from}->${rule.to}:${rule.actor}:true`);
+    // Explicit rule derivation for all combinations written independently in the test (plan/42 section 2 and section 5)
+    function getExpectedTransitionResult(
+      from: SubOrderStatus,
+      to: SubOrderStatus,
+      actor: ActorType,
+      late?: boolean,
+    ): TransitionResult {
+      if (from === to) return { allowed: false, code: 'SAME_STATUS' };
+      if (from === 'delivered' || from === 'returned' || from === 'cancelled') {
+        return { allowed: false, code: 'TERMINAL' };
       }
+      if (to === 'cancelled') {
+        if (from === 'picked_up' || from === 'returning') {
+          return { allowed: false, code: 'AFTER_PICKUP' };
+        }
+        if (from === 'pending' || from === 'confirmed') {
+          return { allowed: true };
+        }
+        if (from === 'packed') {
+          if (actor === 'buyer') {
+            return late ? { allowed: true } : { allowed: false, code: 'NOT_LATE' };
+          }
+          return { allowed: true };
+        }
+        return { allowed: false, code: 'INVALID_TRANSITION' };
+      }
+
+      // Valid forward edges with actor requirements
+      if (from === 'pending' && to === 'confirmed') {
+        return actor === 'seller' || actor === 'system'
+          ? { allowed: true }
+          : { allowed: false, code: 'WRONG_ACTOR' };
+      }
+      if (from === 'confirmed' && to === 'packed') {
+        return actor === 'seller' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
+      }
+      if (from === 'packed' && to === 'picked_up') {
+        return actor === 'staff' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
+      }
+      if (from === 'picked_up' && to === 'delivered') {
+        return actor === 'staff' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
+      }
+      if (from === 'picked_up' && to === 'returning') {
+        return actor === 'staff' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
+      }
+      if (from === 'returning' && to === 'returned') {
+        return actor === 'seller' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
+      }
+
+      return { allowed: false, code: 'INVALID_TRANSITION' };
     }
 
-    it('exhaustively validates all 768 combinations against explicit allow list (plan/42 section 2 and section 5)', () => {
+    it('exhaustively validates all 768 combinations against explicit allow list and expected rejection codes (plan/42 section 2 and section 5)', () => {
       let count = 0;
       for (const from of ALL_STATUSES) {
         for (const to of ALL_STATUSES) {
@@ -84,22 +84,8 @@ describe('order-state rules', () => {
               count++;
               const key = `${from}->${to}:${actor}:${String(late)}`;
               const res = canTransition(from, to, actor, late !== undefined ? { late } : undefined);
-              const expectedAllowed = explicitAllowSet.has(key);
-              if (expectedAllowed) {
-                expect(res.allowed, `Expected ${key} to be allowed`).toBe(true);
-              } else {
-                expect(res.allowed, `Expected ${key} to be rejected`).toBe(false);
-                if (!res.allowed) {
-                  expect([
-                    'SAME_STATUS',
-                    'TERMINAL',
-                    'AFTER_PICKUP',
-                    'NOT_LATE',
-                    'WRONG_ACTOR',
-                    'INVALID_TRANSITION',
-                  ]).toContain(res.code);
-                }
-              }
+              const expected = getExpectedTransitionResult(from, to, actor, late);
+              expect(res, `Mismatch on combination: ${key}`).toEqual(expected);
             }
           }
         }

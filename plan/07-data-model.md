@@ -221,7 +221,7 @@ Price resolution for (seller, variant):
 
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
-| `authorization` | order_id, sub_order_id, provider, provider_ref, payment_method_ref, amount_minor, currency, status, expires_at, updated_at | Pre-capture card authorization. |
+| `authorization` | sub_order_id (unique), provider, provider_ref, payment_method_ref, amount_minor, currency, status, decline_code, authorized_at, auth_expires_at, created_at, updated_at | Pre-capture card authorization. |
 | `capture` | id, sub_order_id (unique), authorization_id, amount_minor, currency, status (`pending/succeeded/failed`), provider_ref, failure_code, idempotency_key, attempts | Payment capture against sub-order (plan/42 section 3.6). |
 | `refund` | id, sub_order_id, authorization_id, amount_minor, currency, status (`pending/succeeded/failed`), reason, provider_ref, failure_code, idempotency_key, attempts | Refund record against sub-order (plan/42 section 3.7). |
 | `payment_intent` | order_id, amount, currency, provider, provider_ref, status, method_summary, idempotency_key | One per checkout attempt. |
@@ -333,6 +333,6 @@ Price resolution for (seller, variant):
 
 ## Changelog
 
-- 2026-11-24 — Phase 14.5 (OL-1a): Added `seller.shop.auto_accept_orders`, `orders.order.payment_method_type`, `orders.sub_order` lifecycle timestamps (`ship_by`, `confirmed_at`, `packed_at`, `picked_up_at`, `delivered_at`, `cancelled_at`, `returned_at`, `late_at`, `cancelled_by`, `cancel_reason`, `cancel_note`), commission snapshot (`commission_bps`, `commission_minor`), `orders.parcel`, `orders.delivery_attempt`, `payment.capture`, and `payment.refund`.
+- 2026-11-24 — Order lifecycle OL-1a: Added `seller.shop.auto_accept_orders`, `orders.order.payment_method_type`, `orders.sub_order` lifecycle timestamps (`ship_by`, `confirmed_at`, `packed_at`, `picked_up_at`, `delivered_at`, `cancelled_at`, `returned_at`, `late_at`, `cancelled_by`, `cancel_reason`, `cancel_note`), commission snapshot (`commission_bps`, `commission_minor`), `orders.parcel`, `orders.delivery_attempt`, `payment.capture`, and `payment.refund`.
 - 2026-11-19 — Phase 14a: Added `identity.address` (USPS state CHECK, E.164 phone, default address partial unique index, account limit <= 20), `seller.shipping_policy` (flat rate + free over threshold), `inventory.stock_reservation` (CAS stock hold), `orders` schema (`checkout_session`, `checkout_line`, `order`, `sub_order`, `order_line`, `order_event`, `outbox`), and `payment` schema (`authorization`).
 - _(date)_ — Initial draft.

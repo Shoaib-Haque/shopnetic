@@ -766,6 +766,91 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     }
   });
 
+  it('applies configured COMMISSION_DEFAULT_BPS when seller has no override (1999 -> bps 800, commission 160)', async () => {
+    const stamp = Date.now();
+    const buyer = await createTestBuyer(`buyer_comm_def_${stamp}`);
+
+    const customEnv = { ...testEnv, COMMISSION_DEFAULT_BPS: 800 };
+    const customCheckoutService = new CheckoutService(
+      prisma as PrismaService,
+      new ShippingPolicyService(prisma as PrismaService, testEnv),
+      new TaxService(testEnv),
+      paymentProvider,
+      new AuditService(prisma as PrismaService),
+      customEnv,
+      redisService,
+    );
+
+    await prisma.seller.update({
+      where: { id: sellerId },
+      data: { commissionOverrideBps: null },
+    });
+
+    await prisma.offer.update({
+      where: { id: offerId },
+      data: { priceMinor: 1999n },
+    });
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 5, reserved: 0 },
+    });
+
+    try {
+      const cart = await prisma.cart.create({
+        data: {
+          accountId: buyer.buyerId,
+          currency: 'USD',
+          status: 'active',
+          items: {
+            create: {
+              sellerId,
+              offerId,
+              variantId,
+              qty: 1,
+              addedPriceMinor: 1999n,
+              currency: 'USD',
+              snapshot: {
+                productTitle: { en: 'Comm Default Test' },
+                variantTitle: 'Default',
+                sku: 'SKU-DEF',
+                sellerName: 'Default Rate Seller',
+              },
+            },
+          },
+        },
+      });
+
+      const session = await customCheckoutService.createSession(buyer.buyerId);
+      await customCheckoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+      await customCheckoutService.holdStock(buyer.buyerId, session.id);
+
+      const freshSession = await customCheckoutService.getSession(buyer.buyerId, session.id);
+      const placed = await customCheckoutService.placeOrder(
+        buyer.buyerId,
+        session.id,
+        `idem_cdef_${stamp}`,
+        {
+          paymentMethodRef: 'pm_card_cdef',
+          expectedGrandTotalMinor: freshSession.grandTotalMinor,
+        },
+      );
+
+      const dbSub = await prisma.subOrder.findUniqueOrThrow({
+        where: { id: placed.order.subOrders[0]!.id },
+      });
+      expect(dbSub.commissionBps).toBe(800);
+      expect(dbSub.commissionMinor).toBe(160n);
+
+      await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+      await prisma.cart.delete({ where: { id: cart.id } });
+    } finally {
+      await prisma.offer.update({
+        where: { id: offerId },
+        data: { priceMinor: 2000n },
+      });
+    }
+  });
+
   it('applies seller commission override of 0 bps -> 0 (not default rate)', async () => {
     const stamp = Date.now();
     const buyer = await createTestBuyer(`buyer_comm0_${stamp}`);

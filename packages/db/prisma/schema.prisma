@@ -1562,7 +1562,7 @@ model Order {
   @@schema("orders")
 }
 
-/// Per-seller fulfilment slice of an order (plan/12 §4, plan/42).
+/// Per-seller fulfilment slice of an order (plan/12 section 4, plan/42).
 model SubOrder {
   id                 String         @id @default(uuid(7)) @db.Uuid
   orderId            String         @map("order_id") @db.Uuid
