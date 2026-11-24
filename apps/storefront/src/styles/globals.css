@@ -18,6 +18,7 @@
     /* Storefront light contrast overrides for WCAG AA compliance (plan/40 section 3.2 & H1) */
     --success: 142 76% 26%;
     --muted-foreground: 215 18% 40%;
+    --destructive: 0 72% 47%;
   }
 
   body {
@@ -34,6 +35,8 @@
   /* Dark mode contrast tokens: ensure >= 4.5:1 against dark surfaces (H1) */
   --success: 142 65% 42%;
   --muted-foreground: 215 20% 65%;
+  --destructive: 0 85% 70%;
+  --destructive-foreground: 222 47% 11%;
 }
 
 /* View transitions (plan/40 section 6.1): the card ⇄ PDP image pair

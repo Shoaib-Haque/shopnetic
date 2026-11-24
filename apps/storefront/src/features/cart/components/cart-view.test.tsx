@@ -201,6 +201,175 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
     expect(screen.queryByLabelText('Quantity: 4')).toBeNull();
   });
 
+  it('L1: clears override when in-flight queued quantity matches server clamped response, preventing stuck override on reload', async () => {
+    const ITEM2_ID = '019340f1-0000-7000-8000-000000000099';
+    const twoItemCart: CartResponse = {
+      ...mockCart,
+      itemCount: 2,
+      subtotalMinor: 3998,
+      groups: [
+        {
+          ...mockCart.groups[0]!,
+          itemCount: 2,
+          subtotalMinor: 3998,
+          items: [
+            mockCart.groups[0]!.items[0]!,
+            {
+              id: ITEM2_ID,
+              offerId: '019340f1-0000-7000-8000-000000000098',
+              variantId: '019340f1-0000-7000-8000-000000000097',
+              sellerId: SELLER_ID,
+              qty: 1,
+              unitPriceMinor: 1999,
+              addedPriceMinor: 1999,
+              currency: 'USD',
+              lineTotalMinor: 1999,
+              snapshot: {
+                productTitle: { en: 'Linen Cap' },
+                variantTitle: 'Beige / Medium',
+                sku: 'CAP-BEI-M',
+                mediaStorageKey: null,
+                sellerName: 'Acme Store',
+                condition: 'new',
+              },
+              isAvailable: true,
+              availableStock: 10,
+              minQty: 1,
+              maxQty: 10,
+              alerts: [],
+              updatedAt: '2026-11-20T10:00:00.000Z',
+            },
+          ],
+        },
+      ],
+    };
+
+    let patchCount = 0;
+    let resolvePatch1!: (res: Response) => void;
+    const patch1Promise = new Promise<Response>((resolve) => {
+      resolvePatch1 = resolve;
+    });
+
+    let currentServerCart = twoItemCart;
+
+    fetchSpy.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof url === 'string' && url.endsWith('/api/cart')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: currentServerCart }), { status: 200 }),
+        );
+      }
+      if (typeof url === 'string' && url.endsWith('/api/cart/saved-items')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+      }
+      if (
+        typeof url === 'string' &&
+        url.includes(`/api/cart/items/${ITEM_ID}`) &&
+        init?.method === 'PATCH'
+      ) {
+        patchCount++;
+        // Hold PATCH 1 open
+        return patch1Promise;
+      }
+      if (
+        typeof url === 'string' &&
+        url.includes(`/api/cart/save-for-later/${ITEM2_ID}`) &&
+        init?.method === 'POST'
+      ) {
+        return Promise.resolve(new Response(JSON.stringify({ success: true }), { status: 200 }));
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+
+    render(wrap(<CartView locale="en" />));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Organic Cotton T-Shirt').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Linen Cap').length).toBeGreaterThan(0);
+    });
+
+    vi.useFakeTimers();
+    const plusButtons = screen.getAllByRole('button', { name: 'Increase quantity' });
+    const minusButtons = screen.getAllByRole('button', { name: 'Decrease quantity' });
+    const plusItem1 = plusButtons[0]!;
+    const minusItem1 = minusButtons[0]!;
+
+    // 1. User clicks plus 3 times: 1 -> 2 -> 3 -> 4
+    fireEvent.click(plusItem1);
+    fireEvent.click(plusItem1);
+    fireEvent.click(plusItem1);
+
+    // Debounce fires and sends PATCH requesting 4
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(patchCount).toBe(1);
+
+    // 2. While PATCH 1 is held open, user presses minus twice: 4 -> 3 -> 2
+    fireEvent.click(minusItem1);
+    fireEvent.click(minusItem1);
+
+    // Debounce fires while PATCH 1 is still open; queues qty 2
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    // 3. Server responds to PATCH 1, clamping quantity to 2
+    const clampedCart: CartResponse = {
+      ...twoItemCart,
+      groups: [
+        {
+          ...twoItemCart.groups[0]!,
+          items: [
+            {
+              ...twoItemCart.groups[0]!.items[0]!,
+              qty: 2, // clamped by server to 2!
+              updatedAt: '2026-11-20T10:00:02.000Z',
+            },
+            twoItemCart.groups[0]!.items[1]!,
+          ],
+        },
+      ],
+    };
+    resolvePatch1(new Response(JSON.stringify({ data: clampedCart }), { status: 200 }));
+    vi.useRealTimers();
+
+    // Exactly 1 PATCH made, and quantity 2 is displayed
+    await waitFor(() => {
+      expect(patchCount).toBe(1);
+    });
+    expect(screen.getByLabelText('Quantity: 2')).toBeDefined();
+
+    // 4. Now trigger a cart reload via UI: save the second line for later.
+    // Prepare subsequent /api/cart reload to return quantity 1 for Item 1.
+    currentServerCart = {
+      ...mockCart,
+      itemCount: 1,
+      groups: [
+        {
+          ...mockCart.groups[0]!,
+          items: [
+            {
+              ...mockCart.groups[0]!.items[0]!,
+              qty: 1, // server returns 1 on reload!
+              updatedAt: '2026-11-20T10:00:10.000Z',
+            },
+          ],
+        },
+      ],
+    };
+
+    const saveForLaterButtons = screen.getAllByRole('button', { name: /Save for later/i });
+    const saveItem2 = saveForLaterButtons[1]!;
+    fireEvent.click(saveItem2);
+
+    // The reload must truthfully display quantity 1, proving the override was cleared
+    // by (freshLine && currentOverride === freshLine.qty) and not left stuck at 2.
+    await waitFor(() => {
+      expect(screen.getByLabelText('Quantity: 1')).toBeDefined();
+    });
+    expect(screen.queryByLabelText('Quantity: 2')).toBeNull();
+  });
+
   it('M1: uses fresh updatedAt from latestUpdatedAtRef on subsequent quantity updates', async () => {
     let patchCount = 0;
     const sentBodies: Array<{ qty: number; expectedUpdatedAt: string }> = [];
