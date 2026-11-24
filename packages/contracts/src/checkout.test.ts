@@ -101,6 +101,7 @@ describe('Checkout contracts', () => {
       id: '0193427c-0000-7000-8000-000000000002',
       orderNumber: 'SN-261119-ABCDEF',
       status: 'placed',
+      paymentMethodType: 'card',
       currency: 'USD',
       itemsSubtotalMinor: 5000,
       shippingTotalMinor: 599,

@@ -1072,7 +1072,7 @@
             "salePriceMax": "Sale price cannot exceed $999,999.00.",
             "dateInvalid": "Enter a valid date.",
             "saleEndBeforeStart": "Sale end date must be after the start date.",
-            "handlingDaysInvalid": "Handling days must be between 0 and 30.",
+            "handlingDaysInvalid": "Handling days must be between 0 and 5.",
             "minQtyInvalid": "Minimum order quantity must be a whole number.",
             "minQtyMin": "Minimum order quantity must be at least 1.",
             "minQtyMax": "Minimum order quantity cannot exceed 999,999.",

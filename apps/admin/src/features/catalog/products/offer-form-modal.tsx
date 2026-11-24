@@ -9,6 +9,7 @@ import { Building2, Plus, Sparkles } from 'lucide-react';
 import {
   OFFER_PRICE_MAX_MINOR,
   OFFER_QTY_MAX,
+  HANDLING_DAYS_MAX,
   type CreateOfferRequest,
   type Offer,
   type OfferCondition,
@@ -111,7 +112,7 @@ const offerFormSchema = z
       .string()
       .trim()
       .refine(
-        (v) => /^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= 30,
+        (v) => /^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= HANDLING_DAYS_MAX,
         'products.offers.form.err.handlingDaysInvalid',
       ),
     minQty: z

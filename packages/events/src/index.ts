@@ -55,8 +55,14 @@ export const DomainEvent = {
   CART_MERGED: 'cart.merged',
   CART_CLEARED: 'cart.cleared',
   // orders
-  ORDER_PLACED: 'orders.order_placed',
-  SUBORDER_SHIPPED: 'orders.suborder_shipped',
+  ORDER_PLACED: 'order.placed',
+  SUBORDER_CONFIRMED: 'suborder.confirmed',
+  SUBORDER_PACKED: 'suborder.packed',
+  SUBORDER_PICKED_UP: 'suborder.picked_up',
+  SUBORDER_DELIVERED: 'suborder.delivered',
+  SUBORDER_RETURNING: 'suborder.returning',
+  SUBORDER_RETURNED: 'suborder.returned',
+  SUBORDER_CANCELLED: 'suborder.cancelled',
 } as const;
 
 export type DomainEvent = (typeof DomainEvent)[keyof typeof DomainEvent];

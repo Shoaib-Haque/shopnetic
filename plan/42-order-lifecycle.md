@@ -1,6 +1,6 @@
 # 42 — Order Lifecycle, Delivery, COD and Ledger
 
-> Owner: product owner · Written 2026-11-24 · Status: **approved, not built** (decisions, tables and endpoints approved 2026-11-24)
+> Owner: product owner · Written 2026-11-24 · Status: **in progress** (OL-1a built)
 > Runs after Phase 14.5 and before Phase 15 (reviews).
 > Related: `12` (order states), `13` (money), `05` section 4 (seller), `03` (roles), `15` (notifications), `31` (jobs), `35` (reviews), `39` (shipping), `41` (manual tests).
 > Where this file and an older document disagree, this file wins.
@@ -167,10 +167,10 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 
 ## 9. Batches (one commit each; verified on review before the next)
 
-| Batch | Content |
-|---|---|
-| OL-1a | Migrations, contracts, state rules, event-name fix, handlingDays 5, commission snapshot, auto-accept at placement |
-| OL-1b | Platform shipping price: table, API, admin setting, checkout |
+| Batch | Content | Status |
+|---|---|---|
+| OL-1a | Migrations, contracts, state rules, event-name fix, handlingDays 5, commission snapshot, auto-accept at placement | Done |
+| OL-1b | Platform shipping price: table, API, admin setting, checkout | Planned |
 | OL-2 | Ledger schema + service, capture / void / refund in provider + fake, settle sweeper |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept |
 | OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign |

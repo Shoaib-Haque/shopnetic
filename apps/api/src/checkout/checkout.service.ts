@@ -10,6 +10,7 @@ import {
   type SellerCheckoutGroup,
   type OrderDetailView,
 } from '@shopnetic/contracts';
+import { DomainEvent } from '@shopnetic/events';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
@@ -18,6 +19,8 @@ import { TaxService } from '../tax/tax.service.js';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../payment/payment-provider.interface.js';
 import { generateOrderNumber } from '../orders/order-number.js';
 import { toAddressView } from '../identity/address.service.js';
+import { toOrderDetailView } from '../orders/order-mapper.js';
+import { commissionMinor, shipBy } from '../orders/order-state.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { RedisService } from '../redis/redis.service.js';
 import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
@@ -650,7 +653,7 @@ export class CheckoutService {
               detail: 'Idempotency key already used by another account',
             });
           }
-          return { order: this.toOrderDetailView(order), isReplay: true };
+          return { order: toOrderDetailView(order), isReplay: true };
         }
         // If winner failed and released the lock, try acquiring the lock (D3)
         const retryAcquired = await this.redis.client.set(lockKey, 'pending', 'EX', 60, 'NX');
@@ -684,7 +687,7 @@ export class CheckoutService {
             detail: 'Idempotency key already used by another account',
           });
         }
-        return { order: this.toOrderDetailView(existingOrder), isReplay: true };
+        return { order: toOrderDetailView(existingOrder), isReplay: true };
       }
 
       // Check if session is already placed (e.g. from another tab with different idempotency key) (D2)
@@ -708,7 +711,7 @@ export class CheckoutService {
           },
         });
         if (order && order.accountId === accountId) {
-          return { order: this.toOrderDetailView(order), isReplay: true };
+          return { order: toOrderDetailView(order), isReplay: true };
         }
       }
 
@@ -992,6 +995,7 @@ export class CheckoutService {
               checkoutSessionId: sessionId,
               idempotencyKey,
               status: 'placed',
+              paymentMethodType: 'card',
               currency: 'USD',
               itemsSubtotalMinor: freshItemsSubtotal,
               shippingTotalMinor: freshShippingTotal,
@@ -1002,21 +1006,52 @@ export class CheckoutService {
             },
           });
 
+          const commissionBps = this.env.COMMISSION_DEFAULT_BPS ?? 1000;
+
           // Create SubOrders, Lines, and Authorizations
           for (const b of subOrderBreakdowns) {
+            const shop = await tx.shop.findUnique({
+              where: { sellerId: b.sellerId },
+              select: { autoAcceptOrders: true },
+            });
+            const autoAccept = shop?.autoAcceptOrders ?? false;
+            const subOrderStatus = autoAccept ? 'confirmed' : 'pending';
+            const confirmedAt = autoAccept ? newOrder.placedAt : null;
+            const shipByDate = shipBy(newOrder.placedAt, b.handlingDays);
+            const commMinor = commissionMinor(b.itemsMinor, commissionBps);
+
             const subOrder = await tx.subOrder.create({
               data: {
                 orderId: newOrder.id,
                 sellerId: b.sellerId,
                 sellerNameSnapshot: b.sellerName,
-                status: 'pending',
+                status: subOrderStatus,
+                confirmedAt,
                 itemsSubtotalMinor: b.itemsMinor,
                 shippingMinor: b.shippingMinor,
                 taxMinor: b.taxMinor,
                 totalMinor: b.totalMinor,
                 handlingDays: b.handlingDays,
+                shipBy: shipByDate,
+                commissionBps,
+                commissionMinor: commMinor,
               },
             });
+
+            if (autoAccept) {
+              await tx.orderEvent.create({
+                data: {
+                  orderId: newOrder.id,
+                  subOrderId: subOrder.id,
+                  type: 'confirmed',
+                  actorType: 'system',
+                  payload: {
+                    autoAccepted: true,
+                    confirmedAt: newOrder.placedAt.toISOString(),
+                  },
+                },
+              });
+            }
 
             // Proportional line tax with remainder allocated to last line (C10)
             let accumulatedLineTax = 0n;
@@ -1065,6 +1100,7 @@ export class CheckoutService {
                   status: 'authorized',
                   authorizedAt: new Date(),
                   authExpiresAt: authInfo.authExpiresAt,
+                  paymentMethodRef: input.paymentMethodRef ?? null,
                 },
               });
             }
@@ -1102,6 +1138,8 @@ export class CheckoutService {
             data: {
               orderId: newOrder.id,
               type: 'placed',
+              actorType: 'buyer',
+              actorAccountId: accountId,
               payload: {
                 orderNumber: newOrder.orderNumber,
                 grandTotalMinor: Number(newOrder.grandTotalMinor),
@@ -1124,7 +1162,7 @@ export class CheckoutService {
             data: {
               aggregateType: 'order',
               aggregateId: newOrder.id,
-              eventType: 'order.placed',
+              eventType: DomainEvent.ORDER_PLACED,
               payload: {
                 orderId: newOrder.id,
                 orderNumber: newOrder.orderNumber,
@@ -1170,7 +1208,7 @@ export class CheckoutService {
           ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
         });
 
-        return { order: this.toOrderDetailView(order), isReplay: false };
+        return { order: toOrderDetailView(order), isReplay: false };
       } catch (err) {
         this.logger.error(`Failed to place order tx: ${err}`);
 
@@ -1189,7 +1227,7 @@ export class CheckoutService {
             },
           });
           if (placedOrder && placedOrder.accountId === accountId) {
-            return { order: this.toOrderDetailView(placedOrder), isReplay: true };
+            return { order: toOrderDetailView(placedOrder), isReplay: true };
           }
         }
 
@@ -1205,7 +1243,7 @@ export class CheckoutService {
             },
           });
           if (existing && existing.accountId === accountId) {
-            return { order: this.toOrderDetailView(existing), isReplay: true };
+            return { order: toOrderDetailView(existing), isReplay: true };
           }
         }
 
@@ -1269,96 +1307,5 @@ export class CheckoutService {
       where: { id: sessionId },
       data: { holdExpiresAt: null },
     });
-  }
-
-  private toOrderDetailView(order: {
-    id: string;
-    orderNumber: string;
-    status: 'placed';
-    currency: string;
-    itemsSubtotalMinor: bigint;
-    shippingTotalMinor: bigint;
-    taxTotalMinor: bigint;
-    grandTotalMinor: bigint;
-    shippingAddress: unknown;
-    placedAt: Date;
-    subOrders: {
-      id: string;
-      sellerId: string;
-      sellerNameSnapshot: string;
-      status: 'pending';
-      itemsSubtotalMinor: bigint;
-      shippingMinor: bigint;
-      taxMinor: bigint;
-      totalMinor: bigint;
-      handlingDays: number;
-      lines: {
-        id: string;
-        offerId: string;
-        variantId: string;
-        productId: string;
-        titleSnapshot: unknown;
-        mediaKey: string | null;
-        qty: number;
-        unitPriceMinor: bigint;
-        lineTotalMinor: bigint;
-        taxMinor: bigint;
-      }[];
-    }[];
-    events: {
-      id: string;
-      subOrderId: string | null;
-      type: string;
-      payload: unknown;
-      createdAt: Date;
-    }[];
-  }): OrderDetailView {
-    return {
-      id: order.id,
-      orderNumber: order.orderNumber,
-      status: order.status,
-      currency: 'USD',
-      itemsSubtotalMinor: Number(order.itemsSubtotalMinor),
-      shippingTotalMinor: Number(order.shippingTotalMinor),
-      taxTotalMinor: Number(order.taxTotalMinor),
-      grandTotalMinor: Number(order.grandTotalMinor),
-      shippingAddress: order.shippingAddress as AddressView,
-      placedAt: order.placedAt.toISOString(),
-      subOrders: order.subOrders.map((s) => ({
-        id: s.id,
-        sellerId: s.sellerId,
-        sellerName: s.sellerNameSnapshot,
-        status: s.status,
-        itemsSubtotalMinor: Number(s.itemsSubtotalMinor),
-        shippingMinor: Number(s.shippingMinor),
-        taxMinor: Number(s.taxMinor),
-        totalMinor: Number(s.totalMinor),
-        handlingDays: s.handlingDays,
-        lines: s.lines.map((l) => {
-          const t = l.titleSnapshot as Record<string, unknown> | null;
-          const title =
-            typeof t === 'string' ? t : typeof t?.en === 'string' ? (t.en as string) : 'Product';
-          return {
-            id: l.id,
-            offerId: l.offerId,
-            variantId: l.variantId,
-            productId: l.productId,
-            title,
-            mediaKey: l.mediaKey,
-            qty: l.qty,
-            unitPriceMinor: Number(l.unitPriceMinor),
-            lineTotalMinor: Number(l.lineTotalMinor),
-            taxMinor: Number(l.taxMinor),
-          };
-        }),
-      })),
-      events: order.events.map((e) => ({
-        id: e.id,
-        subOrderId: e.subOrderId,
-        type: e.type,
-        payload: e.payload as Record<string, unknown>,
-        createdAt: e.createdAt.toISOString(),
-      })),
-    };
   }
 }

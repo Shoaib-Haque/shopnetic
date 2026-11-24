@@ -1,11 +1,76 @@
 import { z } from 'zod';
 import { addressViewSchema } from './address.js';
 
-export const orderStatusSchema = z.enum(['placed']);
+export const orderStatusSchema = z.enum([
+  'placed',
+  'partially_shipped',
+  'shipped',
+  'partially_delivered',
+  'delivered',
+  'cancelled',
+  'returned',
+  'closed',
+]);
 export type OrderStatus = z.infer<typeof orderStatusSchema>;
 
-export const subOrderStatusSchema = z.enum(['pending']);
+export const subOrderStatusSchema = z.enum([
+  'pending',
+  'confirmed',
+  'packed',
+  'picked_up',
+  'delivered',
+  'returning',
+  'returned',
+  'cancelled',
+]);
 export type SubOrderStatus = z.infer<typeof subOrderStatusSchema>;
+
+export const paymentMethodTypeSchema = z.enum(['card', 'cod']);
+export type PaymentMethodType = z.infer<typeof paymentMethodTypeSchema>;
+
+export const actorTypeSchema = z.enum(['buyer', 'seller', 'staff', 'system']);
+export type ActorType = z.infer<typeof actorTypeSchema>;
+
+export const cancelReasonSchema = z.enum([
+  'out_of_stock',
+  'damaged',
+  'wrong_price',
+  'cannot_fulfil',
+  'buyer_request',
+  'changed_mind',
+  'late',
+  'hold_expired',
+  'capture_failed',
+  'other',
+]);
+export type CancelReason = z.infer<typeof cancelReasonSchema>;
+
+export const sellerCancelReasonSchema = z.enum([
+  'out_of_stock',
+  'damaged',
+  'wrong_price',
+  'cannot_fulfil',
+  'buyer_request',
+  'other',
+]);
+export type SellerCancelReason = z.infer<typeof sellerCancelReasonSchema>;
+
+export const buyerCancelReasonSchema = z.enum(['changed_mind', 'wrong_price', 'late', 'other']);
+export type BuyerCancelReason = z.infer<typeof buyerCancelReasonSchema>;
+
+export const staffCancelReasonSchema = z.enum([
+  'out_of_stock',
+  'damaged',
+  'wrong_price',
+  'cannot_fulfil',
+  'buyer_request',
+  'changed_mind',
+  'late',
+  'hold_expired',
+  'capture_failed',
+  'other',
+]);
+export type StaffCancelReason = z.infer<typeof staffCancelReasonSchema>;
 
 export const orderLineViewSchema = z.object({
   id: z.string().uuid(),
@@ -30,7 +95,14 @@ export const subOrderViewSchema = z.object({
   shippingMinor: z.number().int().min(0),
   taxMinor: z.number().int().min(0),
   totalMinor: z.number().int().min(0),
-  handlingDays: z.number().int().min(1),
+  handlingDays: z.number().int().min(0).max(30),
+  shipBy: z.string().datetime().nullable(),
+  confirmedAt: z.string().datetime().nullable(),
+  packedAt: z.string().datetime().nullable(),
+  pickedUpAt: z.string().datetime().nullable(),
+  deliveredAt: z.string().datetime().nullable(),
+  cancelledAt: z.string().datetime().nullable(),
+  cancelReason: cancelReasonSchema.nullable(),
   lines: z.array(orderLineViewSchema),
 });
 export type SubOrderView = z.infer<typeof subOrderViewSchema>;
@@ -40,6 +112,7 @@ export const orderEventViewSchema = z.object({
   subOrderId: z.string().uuid().nullable(),
   type: z.string(),
   payload: z.record(z.unknown()),
+  actorType: actorTypeSchema.nullable(),
   createdAt: z.string().datetime(),
 });
 export type OrderEventView = z.infer<typeof orderEventViewSchema>;
@@ -48,6 +121,7 @@ export const orderDetailViewSchema = z.object({
   id: z.string().uuid(),
   orderNumber: z.string(),
   status: orderStatusSchema,
+  paymentMethodType: paymentMethodTypeSchema,
   currency: z.literal('USD'),
   itemsSubtotalMinor: z.number().int().min(0),
   shippingTotalMinor: z.number().int().min(0),

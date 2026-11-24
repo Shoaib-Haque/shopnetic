@@ -4,6 +4,7 @@ import { currencySchema, productShadowDraftDtoSchema } from './catalog.js';
 export const OFFER_PRICE_MAX_MINOR = 99_999_900n; // $999,999.00
 export const OFFER_QTY_MAX = 999_999;
 export const STOCK_UNITS_MAX = 999_999;
+export const HANDLING_DAYS_MAX = 5;
 export const WAREHOUSE_NAME_MAX = 100;
 export const WAREHOUSE_LINE1_MAX = 200;
 export const WAREHOUSE_LINE2_MAX = 200;
@@ -197,7 +198,7 @@ export const createOfferRequestSchema = z.object({
     .optional(),
   condition: offerConditionSchema.default('new'),
   conditionNotes: z.string().trim().max(500).optional(),
-  handlingDays: z.number().int().min(0).max(30).default(1),
+  handlingDays: z.number().int().min(0).max(HANDLING_DAYS_MAX).default(1),
   minQty: z.number().int().min(1).max(OFFER_QTY_MAX).default(1),
   maxQty: z.number().int().min(1).max(OFFER_QTY_MAX).optional(),
   initialStock: z.number().int().min(0).max(STOCK_UNITS_MAX).default(0),
@@ -235,7 +236,7 @@ export const updateOfferRequestSchema = z.object({
     .optional(),
   condition: offerConditionSchema.optional(),
   conditionNotes: z.string().trim().max(500).nullable().optional(),
-  handlingDays: z.number().int().min(0).max(30).optional(),
+  handlingDays: z.number().int().min(0).max(HANDLING_DAYS_MAX).optional(),
   status: offerStatusSchema.optional(),
   minQty: z.number().int().min(1).max(OFFER_QTY_MAX).optional(),
   maxQty: z.number().int().min(1).max(OFFER_QTY_MAX).nullable().optional(),

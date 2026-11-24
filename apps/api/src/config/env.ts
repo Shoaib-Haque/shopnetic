@@ -140,6 +140,7 @@ const envSchema = z.object({
   TAX_FAKE_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(825),
   SHIPPING_DEFAULT_FLAT_MINOR: z.coerce.number().int().min(0).default(599),
   CHECKOUT_HOLD_TTL_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
+  COMMISSION_DEFAULT_BPS: z.coerce.number().int().min(0).max(10000).default(1000),
 });
 
 export type ApiEnv = z.infer<typeof envSchema>;

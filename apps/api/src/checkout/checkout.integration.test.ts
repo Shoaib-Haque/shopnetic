@@ -61,6 +61,7 @@ const testEnv: ApiEnv = {
   TAX_FAKE_RATE_BPS: 825,
   SHIPPING_DEFAULT_FLAT_MINOR: 500,
   CHECKOUT_HOLD_TTL_MINUTES: 15,
+  COMMISSION_DEFAULT_BPS: 1000,
 };
 
 describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
@@ -511,12 +512,109 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     expect(res.order.subOrders[0]!.handlingDays).toBe(3); // C4: offer handlingDays
     expect(res.order.grandTotalMinor).toBe(freshSession.grandTotalMinor);
 
+    // Verify OL-1a lifecycle fields: ship_by, commission snapshot, payment_method_ref, actorType
+    const dbSub = await prisma.subOrder.findUniqueOrThrow({
+      where: { id: res.order.subOrders[0]!.id },
+    });
+    expect(dbSub.commissionBps).toBe(1000);
+    expect(dbSub.commissionMinor).toBe(350n);
+    expect(dbSub.shipBy).toBeDefined();
+
+    const dbAuth = await prisma.paymentAuthorization.findUniqueOrThrow({
+      where: { subOrderId: dbSub.id },
+    });
+    expect(dbAuth.paymentMethodRef).toBe('pm_card_visa');
+
+    const placedEvent = await prisma.orderEvent.findFirstOrThrow({
+      where: { orderId: res.order.id, type: 'placed' },
+    });
+    expect(placedEvent.actorType).toBe('buyer');
+    expect(placedEvent.actorAccountId).toBe(buyer.buyerId);
+
     await prisma.cartItem.deleteMany({ where: { cartId: saleCart.id } });
     await prisma.cart.delete({ where: { id: saleCart.id } });
     await prisma.stockReservation.deleteMany({ where: { stockId: saleStock.id } });
     await prisma.stock.delete({ where: { id: saleStock.id } });
     await prisma.offer.delete({ where: { id: saleOffer.id } });
     await prisma.variant.delete({ where: { id: saleVariant.id } });
+  });
+
+  it('auto-accepts sub-order at placement when shop autoAcceptOrders is enabled (OL-D1)', async () => {
+    const stamp = Date.now();
+    const buyer = await createTestBuyer(`buyer_auto_${stamp}`);
+
+    // Enable auto-accept on the seller's shop
+    await prisma.shop.update({
+      where: { sellerId },
+      data: { autoAcceptOrders: true },
+    });
+
+    try {
+      await prisma.stock.update({
+        where: { id: stockId },
+        data: { onHand: 5, reserved: 0 },
+      });
+
+      await prisma.cart.create({
+        data: {
+          accountId: buyer.buyerId,
+          currency: 'USD',
+          status: 'active',
+          items: {
+            create: {
+              sellerId,
+              offerId,
+              variantId,
+              qty: 1,
+              addedPriceMinor: 2000n,
+              currency: 'USD',
+              snapshot: {
+                productTitle: { en: 'Auto-Accept Test' },
+                variantTitle: 'Default',
+                sku: 'SKU-AUTO',
+                sellerName: 'Auto Seller',
+              },
+            },
+          },
+        },
+      });
+
+      const session = await checkoutService.createSession(buyer.buyerId);
+      await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+      await checkoutService.holdStock(buyer.buyerId, session.id);
+
+      const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+      const placed = await checkoutService.placeOrder(
+        buyer.buyerId,
+        session.id,
+        `idem_auto_${stamp}`,
+        {
+          paymentMethodRef: 'pm_card_auto',
+          expectedGrandTotalMinor: freshSession.grandTotalMinor,
+        },
+      );
+
+      // Sub-order should immediately be confirmed (OL-D1)
+      const sub = placed.order.subOrders[0]!;
+      expect(sub.status).toBe('confirmed');
+      expect(sub.confirmedAt).toBeDefined();
+
+      const dbSub = await prisma.subOrder.findUniqueOrThrow({ where: { id: sub.id } });
+      expect(dbSub.status).toBe('confirmed');
+      expect(dbSub.confirmedAt).not.toBeNull();
+
+      const confEvent = await prisma.orderEvent.findFirstOrThrow({
+        where: { orderId: placed.order.id, type: 'confirmed' },
+      });
+      expect(confEvent.actorType).toBe('system');
+      expect(confEvent.subOrderId).toBe(sub.id);
+    } finally {
+      // Revert shop auto-accept setting
+      await prisma.shop.update({
+        where: { sellerId },
+        data: { autoAcceptOrders: false },
+      });
+    }
   });
 
   it('concurrent same-key place serializes and returns identical order (C3, C12)', async () => {

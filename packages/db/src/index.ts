@@ -61,6 +61,10 @@ export type {
   OrderEvent,
   OrderOutbox,
   PaymentAuthorization,
+  Parcel,
+  DeliveryAttempt,
+  PaymentCapture,
+  PaymentRefund,
 } from '@prisma/client';
 
 export {
@@ -96,6 +100,13 @@ export {
   SubOrderStatus,
   PaymentProviderType,
   PaymentAuthorizationStatus,
+  PaymentMethodType,
+  ActorType,
+  CancelReason,
+  DeliveryProofType,
+  DeliveryAttemptOutcome,
+  DeliveryAttemptReason,
+  PaymentOperationStatus,
 } from '@prisma/client';
 
 /**

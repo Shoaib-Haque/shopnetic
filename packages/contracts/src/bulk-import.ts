@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { currencySchema } from './currency.js';
-import { offerConditionSchema } from './inventory.js';
+import { offerConditionSchema, HANDLING_DAYS_MAX } from './inventory.js';
 
 export const BULK_IMPORT_MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const BULK_IMPORT_MAX_ROWS = 2000;
@@ -74,7 +74,7 @@ export const csvOfferRowSchema = z.object({
   currency: currencySchema,
   condition: offerConditionSchema.default('new'),
   conditionNotes: z.string().trim().max(500).optional(),
-  handlingDays: z.coerce.number().int().min(0).max(30).default(1),
+  handlingDays: z.coerce.number().int().min(0).max(HANDLING_DAYS_MAX).default(1),
   minQty: z.coerce.number().int().min(1).default(1),
   maxQty: z.coerce.number().int().min(1).optional(),
   warehouseName: z.string().trim().optional(),

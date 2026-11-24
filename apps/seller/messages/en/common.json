@@ -339,7 +339,7 @@
         "salePriceLower": "Sale price must be lower than the standard price.",
         "saleEndAfterStart": "Sale end date must be after the start date.",
         "conditionNotesMax": "Condition notes cannot exceed 500 characters.",
-        "handlingDaysInvalid": "Handling time must be an integer between 0 and 30 days.",
+        "handlingDaysInvalid": "Handling time must be an integer between 0 and 5 days.",
         "minQtyInvalid": "Minimum order quantity must be at least 1.",
         "maxQtyInvalid": "Maximum order quantity must be at least 1.",
         "maxQtyMinOrder": "Maximum order quantity cannot be less than minimum order quantity.",

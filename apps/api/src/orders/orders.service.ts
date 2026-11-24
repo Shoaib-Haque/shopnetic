@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import {
-  type AddressView,
   type OrderDetailView,
   type OrderSummaryView,
   type OrdersListResponse,
 } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
+import { toOrderDetailView } from './order-mapper.js';
 
 @Injectable()
 export class OrdersService {
@@ -96,52 +96,6 @@ export class OrdersService {
       throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'Order not found' });
     }
 
-    return {
-      id: o.id,
-      orderNumber: o.orderNumber,
-      status: o.status,
-      currency: 'USD',
-      itemsSubtotalMinor: Number(o.itemsSubtotalMinor),
-      shippingTotalMinor: Number(o.shippingTotalMinor),
-      taxTotalMinor: Number(o.taxTotalMinor),
-      grandTotalMinor: Number(o.grandTotalMinor),
-      shippingAddress: o.shippingAddress as AddressView,
-      placedAt: o.placedAt.toISOString(),
-      subOrders: o.subOrders.map((so) => ({
-        id: so.id,
-        sellerId: so.sellerId,
-        sellerName: so.sellerNameSnapshot,
-        status: so.status,
-        itemsSubtotalMinor: Number(so.itemsSubtotalMinor),
-        shippingMinor: Number(so.shippingMinor),
-        taxMinor: Number(so.taxMinor),
-        totalMinor: Number(so.totalMinor),
-        handlingDays: so.handlingDays,
-        lines: so.lines.map((l) => {
-          const t = l.titleSnapshot as Record<string, unknown> | null;
-          const title =
-            typeof t === 'string' ? t : typeof t?.en === 'string' ? (t.en as string) : 'Product';
-          return {
-            id: l.id,
-            offerId: l.offerId,
-            variantId: l.variantId,
-            productId: l.productId,
-            title,
-            mediaKey: l.mediaKey,
-            qty: l.qty,
-            unitPriceMinor: Number(l.unitPriceMinor),
-            lineTotalMinor: Number(l.lineTotalMinor),
-            taxMinor: Number(l.taxMinor),
-          };
-        }),
-      })),
-      events: o.events.map((e) => ({
-        id: e.id,
-        subOrderId: e.subOrderId,
-        type: e.type,
-        payload: e.payload as Record<string, unknown>,
-        createdAt: e.createdAt.toISOString(),
-      })),
-    };
+    return toOrderDetailView(o);
   }
 }

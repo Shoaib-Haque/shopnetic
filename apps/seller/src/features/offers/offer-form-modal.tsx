@@ -8,6 +8,7 @@ import { z } from 'zod';
 import {
   OFFER_PRICE_MAX_MINOR,
   OFFER_QTY_MAX,
+  HANDLING_DAYS_MAX,
   type CatalogSearchResultItem,
   type CatalogSearchResultVariant,
   type Offer,
@@ -92,7 +93,7 @@ const offerFormSchema = z
       .string()
       .trim()
       .refine(
-        (v) => /^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= 30,
+        (v) => /^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= HANDLING_DAYS_MAX,
         'form.err.handlingDaysInvalid',
       ),
     minQty: z
