@@ -12,6 +12,15 @@ export type SuggestOption =
  * Rows for the panel: recent searches when the field is empty; otherwise
  * completions → categories → products → "See all results". Nothing while a
  * first answer for a non-empty query hasn't arrived.
+ *
+ * Trending on empty focus (plan/40 section 6.3):
+ * The merchandising trending data is ISR-fetched for the home page RSC only.
+ * Surfacing it in the client-side search panel would require either a new
+ * /api/trending endpoint (rejected — adds a request on every page load) or
+ * threading the data through multiple server→client prop layers.
+ * Deferred: show only recent searches on empty focus until a lightweight
+ * trending suggestions endpoint exists (can reuse /api/search/suggest with
+ * an empty q and sort=best_selling, already proxied via the BFF).
  */
 export function buildSuggestOptions(
   query: string,

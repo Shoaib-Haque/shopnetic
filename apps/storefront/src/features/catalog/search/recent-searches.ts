@@ -4,7 +4,7 @@
  * simply mean "no recent searches", never an error.
  */
 const KEY = 'sn:recent-searches';
-export const RECENT_MAX = 6;
+export const RECENT_MAX = 5;
 
 function read(): string[] {
   try {
