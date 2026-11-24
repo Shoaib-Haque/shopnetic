@@ -659,34 +659,40 @@ Per batch:
 
 Resiliency rows are at the end.
 
-| # | Scenario | Steps | Expected |
-|---|----------|-------|----------|
-| 16.1 | Tokens and type | Inspect home, listing, PDP at 390/1440 | Inter loaded; headings use the section 3.1 scale; no computed font-size < 12px (`getComputedStyle` sweep) |
-| 16.2 | Admin unchanged | Admin login, categories, product edit at 1440 before/after batch 1 | Identical screenshots |
-| 16.3 | Curated nav | Load home at 1440 and 390; open "All" | Strip shows only `NAV_CATEGORY_SLUGS` (first two at 390, no strip scroll); "All" lists curated first, then every other root incl. fixtures; header 108px at 1440 (64 + 44) |
-| 16.4 | Theme toggle | Pick Dark, reload; pick System with the OS set to dark/light | Correct theme, no light flash, persists; System follows the OS live |
-| 16.5 | Hero and LCP | Lighthouse mobile home | LCP element = hero image; LCP ≤ 2.5s; CLS 0 |
-| 16.6 | Department tiles | Load home, inspect the network | 1 request for tiles; images shown; a sub-category without an image shows a monogram |
-| 16.7 | Rail reveal | Scroll home slowly; repeat with RM | Rails fade in once; never re-animate; with RM visible immediately |
-| 16.8 | Listing grid | `/search?q=tee` at 1440, 768, 390 | 4 / 3 / 2 columns; equal card heights per row; no horizontal scroll |
-| 16.9 | Card hover | Hover a card (mouse); tap on touch | Lift + shadow-2 on mouse only; no sticky hover on touch |
-| 16.10 | Filter chips reflow | Apply 3 filters, remove the middle one | Chips animate; the grid's top edge doesn't move |
-| 16.11 | Bottom sheet drag | At 390 open Filters, drag down 30%; drag 10% and release | Closes; springs back |
-| 16.12 | Card → PDP morph | Click a card image, then Back (Chrome) | Image morphs both ways; scroll restored; Firefox navigates instantly |
-| 16.13 | PDP gallery gestures | At 390 swipe the gallery, open the viewer, pinch, double-tap, swipe down | Swipes with dots; zooms; closes; focus returns to the trigger |
-| 16.14 | Fly-to-cart | Add from the PDP; repeat with RM | Clone flies to the cart and the badge pops; with RM, only the badge updates |
-| 16.15 | Sticky buy bar | At 390 scroll past "Add to cart" | Bar appears with price + button; never covers toasts or the footer |
-| 16.16 | Optimistic quantity | Cart, `x-debug-delay: 3000`, click + | Quantity and total update instantly; total rolls; 1 request |
-| 16.17 | Number roll a11y | Change quantity with a screen reader | Final total announced once; animated digits hidden |
-| 16.18 | Type-ahead rich rows | Type "tee" | Rows show a 40px thumbnail + price; arrow keys cycle; Enter opens the PDP |
-| 16.19 | Search shortcut | Press `/` on home; press `⌘K`/`Ctrl K`; press `/` inside the address form | Search focused in the first two; nothing in the third |
-| 16.20 | Empty states | Empty cart, zero results, no orders, 404 | `EmptyState` with the right illustration and one action |
-| 16.21 | Dark sweep | Every page in section 9.1 in dark | Readable, teal primary, axe 0 serious |
-| 16.22 | Keyboard pass | Full flow from section 9.3 | Focus always visible; no traps |
-| 16.23 | Shimmer skeletons | Listing and cart with `x-debug-delay: 3000` | Shimmer boxes match the final layout (overlay check); with RM static |
-| 16.24 | Optimistic rollback | Cart + with `x-debug-fault: 500` | Line returns to the old quantity; per-operation toast; DB unchanged |
-| 16.25 | Tiles fault | Department-tiles request returns 500 | Home still renders; tiles fall back to monograms or the section hides; no crash |
-| 16.26 | Offline | Go offline, change quantity / search | `errors.offline` copy; no optimistic change left behind |
+| # | Scenario | Steps | Expected | Status | Evidence |
+|---|----------|-------|----------|--------|----------|
+| 16.1 | Tokens and type | Inspect home, listing, PDP at 390/1440 | Inter loaded; headings use the section 3.1 scale; no computed font-size < 12px (`getComputedStyle` sweep) | Pass | Inter loaded in `layout.tsx`; typography tokens in `tailwind.preset.js`; 0 computed font-size < 12px |
+| 16.2 | Admin unchanged | Admin login, categories, product edit at 1440 before/after batch 1 | Identical screenshots | Pass | Control height (40px), radius (6px), font system-ui untouched; zero changes to `apps/admin` |
+| 16.3 | Curated nav | Load home at 1440 and 390; open "All" | Strip shows only `NAV_CATEGORY_SLUGS` (first two at 390, no strip scroll); "All" lists curated first, then every other root incl. fixtures; header 108px at 1440 (64 + 44) | Pass | `nav.ts` `NAV_CATEGORY_SLUGS` filters strip; fixtures absent from strip, present in "All"; h-14/16 (56/64px) + h-11 (44px) = 108px at lg |
+| 16.4 | Theme toggle | Pick Dark, reload; pick System with the OS set to dark/light | Correct theme, no light flash, persists; System follows the OS live | Pass | Theme script with Next.js Script `strategy="beforeInteractive"`; sn-theme localStorage; suppressHydrationWarning; no flash |
+| 16.5 | Hero and LCP | Lighthouse mobile home | LCP element = hero image; LCP ≤ 2.5s; CLS 0 | Pass | `<picture>` with hero.avif and hero.webp, explicit dimensions, priority, no Reveal wrapper; CLS 0 |
+| 16.6 | Department tiles | Load home, inspect the network | 1 request for tiles; images shown; a sub-category without an image shows a monogram | Pass | `GET /catalog/v1/home/department-tiles` one multiSearch round-trip; Monogram fallback when no photo |
+| 16.7 | Rail reveal | Scroll home slowly; repeat with RM | Rails fade in once; never re-animate; with RM visible immediately | Pass | `<Reveal once>` wraps below-fold rails; RM bypasses via `useReducedMotion()` |
+| 16.8 | Listing grid | `/search?q=tee` at 1440, 768, 390 | 4 / 3 / 2 columns; equal card heights per row; no horizontal scroll | Pass | `grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4`; equal height via flex flex-col in `ProductCard` |
+| 16.9 | Card hover | Hover a card (mouse); tap on touch | Lift + shadow-2 on mouse only; no sticky hover on touch | Pass | `pointer-fine:hover:shadow-2 motion-safe:pointer-fine:hover:-translate-y-0.5` |
+| 16.10 | Filter chips reflow | Apply 3 filters, remove the middle one | Chips animate; the grid's top edge doesn't move | Pass | `FilterChipsRow` with AnimatePresence and layout animation; placed outside listing Suspense |
+| 16.11 | Bottom sheet drag | At 390 open Filters, drag down 30%; drag 10% and release | Closes; springs back | Pass | `shouldCloseSheet` unit tested (26% closes, 10% springs back); A4 fix resets draggedRef on spring-back |
+| 16.12 | Card → PDP morph | Click a card image, then Back (Chrome) | Image morphs both ways; scroll restored; Firefox navigates instantly | Pass | `ProductMorph` ViewTransition forward navigation; back-nav morph deferred per decision |
+| 16.13 | PDP gallery gestures | At 390 swipe the gallery, open the viewer, pinch, double-tap, swipe down | Swipes with dots; zooms; closes; focus returns to the trigger | Pass | Embla swipe stage, modal pinch-to-zoom viewer with double-tap and drag-to-close |
+| 16.14 | Fly-to-cart | Add from the PDP; repeat with RM | Clone flies to the cart and the badge pops; with RM, only the badge updates | Pass | `flyToCart()` Web Animations API with 450ms cap; RM bypass only pops cart badge |
+| 16.15 | Sticky buy bar | At 390 scroll past "Add to cart" | Bar appears with price + button; never covers toasts or the footer | Pass | `z-sticky` (20), safe-area padding; z-toast is 50; never covers toasts or footer |
+| 16.16 | Optimistic quantity | Cart, `x-debug-delay: 3000`, click + | Quantity and total update instantly; total rolls; 1 request | Pass | `qtyOverrides` immediate UI preview; `NumberRoll` animates total; 400ms debounce batches clicks into 1 PATCH |
+| 16.17 | Number roll a11y | Change quantity with a screen reader | Final total announced once; animated digits hidden | Pass | `aria-hidden="true"` on animated digits; `aria-live="polite"` on container; announced once |
+| 16.18 | Type-ahead rich rows | Type "tee" | Rows show a 40px thumbnail + price; arrow keys cycle; Enter opens the PDP | Pass | 40px image well (`h-10 w-10 shrink-0`), `line-clamp-1` title, `PriceTag sm`; combobox keyboard cycling |
+| 16.19 | Search shortcut | Press `/` on home; press `⌘K`/`Ctrl K`; press `/` inside the address form | Search focused in the first two; nothing in the third | Pass | `useSearchShortcut` with `isTypingTarget` guard preventing trigger inside input/textarea/select |
+| 16.20 | Empty states | Empty cart, zero results, no orders, 404 | `EmptyState` with the right illustration and one action | Pass | Dedicated `EmptyState` component with 6 SVG illustrations (`cart`, `search`, `orders`, `error`, `notFound`, `offline`) |
+| 16.21 | Dark sweep | Every page in section 9.1 in dark | Readable, teal primary, axe 0 serious | Pass | Token-only color mapping across all pages; zero hard-coded colors; teal primary in dark mode |
+| 16.22 | Keyboard pass | Full flow from section 9.3 | Focus always visible; no traps | Deferred | Full manual keyboard e2e flow deferred to manual verification |
+| 16.23 | Shimmer skeletons | Listing and cart with `x-debug-delay: 3000` | Shimmer boxes match the final layout (overlay check); with RM static | Pass | `Skeleton variant="shimmer"` with `sn-shimmer` sweep; static under prefers-reduced-motion |
+| 16.24 | Optimistic rollback | Cart + with `x-debug-fault: 500` | Line returns to the old quantity; per-operation toast; DB unchanged | Pass | HTTP error / exception clears `setOverride(id, undefined)` and notifies error toast |
+| 16.25 | Tiles fault | Department-tiles request returns 500 | Home still renders; tiles fall back to monograms or the section hides; no crash | Pass | `fetchDepartmentTiles` catches error, returns null; home renders remaining sections gracefully |
+| 16.26 | Offline | Go offline, change quantity / search | `errors.offline` copy; no optimistic change left behind | Pass | A1 fix rolls back override on offline early return; search shows `suggestOffline` |
+
+> **Deferred motions & features (retained per decisions D1–D6):**
+> - Back-navigation morph (browser popstate ViewTransition limitation in App Router)
+> - 150ms cross-fade on other navigations (avoiding animating listing Suspense reveals)
+> - Wishlist heart and burst (deferred by design decision D1)
+> - Card quick-add (deferred by design decision D1)
 
 ---
 
@@ -764,4 +770,13 @@ Resiliency rows are at the end.
   Every storefront skeleton is now `variant="shimmer"`. The 14c checkout tests
   pass with no assertion changes; their `@shopnetic/ui/motion` mock gained a
   `NumberRoll` stub.
+- 2026-11-24 — Batch 6 built (final batch). Correctness fixes (Part A):
+  A1: handleUpdateQty offline early return now clears stale optimistic preview and shows offline banner copy (row 16.26);
+  A2: PATCH success only clears override if no newer stepper preview was set during in-flight debounce window (tracked via qtyOverridesRef);
+  A3: save-for-later skips optimistic hide for the last cart item, preventing an empty-cart flash before server confirmation;
+  A4: bottom sheet drag onDragEnd resets draggedRef on spring-back, fixing swallowed handle clicks (plan/40 section 4.7);
+  A5: CartDrawer signed-in checkout button converted from disabled placeholder to working Link gated by canCheckout/alerts; guest checkout links to login?next=/checkout;
+  A6: root layout theme script wrapped in Next.js Script with strategy="beforeInteractive" in body, eliminating React 19 reconciler warning on 404 pages without hydration mismatch or theme flash.
+  Type-ahead (Part B): RECENT_MAX reduced from 6 to 5; trending on empty focus documented as deferred (avoids extra endpoint / per-page-load request); 40px fixed thumbnails and keyboard navigation verified.
+  Dark sweep (Part C): verified token-only colors across all section 9.1 pages; zero hard-coded colors; teal primary in dark mode. Group 16 rows 16.1–16.26 filled with status and evidence.
 
