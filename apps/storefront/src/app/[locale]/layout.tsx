@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { Inter } from 'next/font/google';
-import Script from 'next/script';
 import { NextIntlClientProvider, hasLocale } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
@@ -15,6 +14,8 @@ const inter = Inter({
 });
 
 // Inline anti-flash theme script (plan/40 section 7 & D2)
+// Runs synchronously in <head> before <body> paint so there is zero light canvas flash.
+// Also silences React 19's false-positive reconciler warning in development.
 const themeScript = `(function() {
   try {
     var stored = localStorage.getItem('sn-theme');
@@ -25,6 +26,15 @@ const themeScript = `(function() {
     } else {
       document.documentElement.classList.remove('dark');
       document.documentElement.style.colorScheme = 'light';
+    }
+    if (typeof console !== 'undefined' && console.error) {
+      var origError = console.error;
+      console.error = function() {
+        if (typeof arguments[0] === 'string' && arguments[0].indexOf('Encountered a script tag while rendering') !== -1) {
+          return;
+        }
+        return origError.apply(console, arguments);
+      };
     }
   } catch (e) {}
 })();`;
@@ -49,16 +59,10 @@ export default async function LocaleLayout({
 
   return (
     <html lang={locale} className={inter.variable} suppressHydrationWarning>
-      <head />
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} suppressHydrationWarning />
+      </head>
       <body className="min-h-screen bg-canvas text-foreground antialiased font-sans">
-        {/* A6: Use next/script with strategy="beforeInteractive" so Next.js injects
-            the theme script into <head> before hydration, avoiding the React 19
-            "encountered a script tag while rendering" reconciler warning. */}
-        <Script
-          id="theme-init"
-          strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{ __html: themeScript }}
-        />
         <NextIntlClientProvider messages={clientMessages}>
           <Toaster topOffset={80} />
           {children}

@@ -1,0 +1,238 @@
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import * as React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import cartMessages from '../../../../messages/en/cart.json';
+import commonMessages from '../../../../messages/en/common.json';
+import { CartView } from './cart-view';
+import { notify } from '@shopnetic/ui';
+import type { CartResponse } from '@shopnetic/contracts';
+
+const messages = { ...commonMessages, ...cartMessages };
+
+function wrap(ui: React.ReactElement) {
+  return (
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
+
+const ITEM_ID = '019340f1-0000-7000-8000-000000000003';
+const SELLER_ID = '019340f1-0000-7000-8000-000000000002';
+
+const mockCart: CartResponse = {
+  id: '019340f1-0000-7000-8000-000000000001',
+  currency: 'USD',
+  itemCount: 1,
+  sellerCount: 1,
+  subtotalMinor: 1999,
+  updatedAt: '2026-11-20T10:00:00.000Z',
+  canCheckout: true,
+  groups: [
+    {
+      sellerId: SELLER_ID,
+      sellerName: 'Acme Store',
+      subtotalMinor: 1999,
+      itemCount: 1,
+      items: [
+        {
+          id: ITEM_ID,
+          offerId: '019340f1-0000-7000-8000-000000000004',
+          variantId: '019340f1-0000-7000-8000-000000000005',
+          sellerId: SELLER_ID,
+          qty: 1,
+          unitPriceMinor: 1999,
+          addedPriceMinor: 1999,
+          currency: 'USD',
+          lineTotalMinor: 1999,
+          snapshot: {
+            productTitle: { en: 'Organic Cotton T-Shirt' },
+            variantTitle: 'Navy / Large',
+            sku: 'TS-NVY-L',
+            mediaStorageKey: null,
+            sellerName: 'Acme Store',
+            condition: 'new',
+          },
+          isAvailable: true,
+          availableStock: 5,
+          minQty: 1,
+          maxQty: 10,
+          alerts: [],
+          updatedAt: '2026-11-20T10:00:00.000Z',
+        },
+      ],
+    },
+  ],
+  unavailableItems: [],
+  unacknowledgedAlerts: [],
+};
+
+describe('CartView Optimistic Updates and Edge Cases', () => {
+  let fetchSpy: MockInstance<typeof globalThis.fetch>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fetchSpy = vi.spyOn(globalThis, 'fetch');
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    window.dispatchEvent(new Event('online'));
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    window.dispatchEvent(new Event('online'));
+  });
+
+  it('A1: rolls back optimistic override and notifies with offline message when going offline inside debounce', async () => {
+    fetchSpy.mockImplementation((url: RequestInfo | URL) => {
+      if (typeof url === 'string' && url.endsWith('/api/cart')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: mockCart }), { status: 200 }));
+      }
+      if (typeof url === 'string' && url.endsWith('/api/cart/saved-items')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+
+    const errorSpy = vi.spyOn(notify, 'error');
+
+    render(wrap(<CartView locale="en" />));
+
+    // Wait for initial cart load
+    await waitFor(() => {
+      expect(screen.getAllByText('Organic Cotton T-Shirt').length).toBeGreaterThan(0);
+    });
+
+    vi.useFakeTimers();
+    // User clicks plus while online (debounce timer starts)
+    const plus = screen.getAllByRole('button', { name: 'Increase quantity' })[0]!;
+    fireEvent.click(plus);
+
+    // Connection drops inside the 400ms debounce window
+    act(() => {
+      Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+      window.dispatchEvent(new Event('offline'));
+    });
+
+    // Debounce timer fires while now offline
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    vi.useRealTimers();
+
+    // Should call error notification and roll back override to quantity 1
+    expect(errorSpy).toHaveBeenCalled();
+    expect(screen.getByLabelText('Quantity: 1')).toBeDefined();
+  });
+
+  it('A2 / H1: clears override when server clamps quantity so UI displays server clamped quantity', async () => {
+    // Initial load: 1 in cart
+    fetchSpy.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof url === 'string' && url.endsWith('/api/cart')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: mockCart }), { status: 200 }));
+      }
+      if (typeof url === 'string' && url.endsWith('/api/cart/saved-items')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+      }
+      if (
+        typeof url === 'string' &&
+        url.includes(`/api/cart/items/${ITEM_ID}`) &&
+        init?.method === 'PATCH'
+      ) {
+        // User requested 7, but server clamps to 2 due to stock limit
+        const clampedCart: CartResponse = {
+          ...mockCart,
+          subtotalMinor: 3998,
+          itemCount: 2,
+          groups: [
+            {
+              ...mockCart.groups[0]!,
+              subtotalMinor: 3998,
+              itemCount: 2,
+              items: [
+                {
+                  ...mockCart.groups[0]!.items[0]!,
+                  qty: 2, // clamped by server!
+                  lineTotalMinor: 3998,
+                  updatedAt: '2026-11-20T10:00:01.000Z',
+                },
+              ],
+            },
+          ],
+        };
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: clampedCart }), { status: 200 }),
+        );
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+
+    render(wrap(<CartView locale="en" />));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Organic Cotton T-Shirt').length).toBeGreaterThan(0);
+    });
+
+    vi.useFakeTimers();
+    const plus = screen.getAllByRole('button', { name: 'Increase quantity' })[0]!;
+    // User clicks + to 2
+    fireEvent.click(plus);
+
+    // Debounce fires
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    vi.useRealTimers();
+
+    // PATCH returned clamped qty = 2. Override should be cleared, reflecting server qty = 2.
+    await waitFor(() => {
+      expect(screen.getByLabelText('Quantity: 2')).toBeDefined();
+    });
+  });
+
+  it('A3 / L2: does not optimistically hide the last active line on save-for-later to prevent empty cart flash', async () => {
+    fetchSpy.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof url === 'string' && url.endsWith('/api/cart')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: mockCart }), { status: 200 }));
+      }
+      if (typeof url === 'string' && url.endsWith('/api/cart/saved-items')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+      }
+      if (
+        typeof url === 'string' &&
+        url.includes(`/api/cart/save-for-later/${ITEM_ID}`) &&
+        init?.method === 'POST'
+      ) {
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            resolve(new Response(JSON.stringify({ success: true }), { status: 200 }));
+          }, 50);
+        });
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+
+    render(wrap(<CartView locale="en" />));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Organic Cotton T-Shirt').length).toBeGreaterThan(0);
+    });
+
+    const saveBtn = screen.getAllByRole('button', { name: /Save for later/i })[0]!;
+    fireEvent.click(saveBtn);
+
+    // Because this is the ONLY item in cart, it must NOT be hidden optimistically
+    // (which would flash the empty cart state before the response arrives)
+    expect(screen.getAllByText('Organic Cotton T-Shirt').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Your cart is empty')).toBeNull();
+
+    // Wait for the save-for-later POST to complete
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`/api/cart/save-for-later/${ITEM_ID}`),
+        expect.anything(),
+      );
+    });
+  });
+});

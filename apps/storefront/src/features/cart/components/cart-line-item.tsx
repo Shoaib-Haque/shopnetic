@@ -8,7 +8,7 @@ import {
   priceChangedAlertPayloadSchema,
   type CartLineItem as CartLineItemType,
 } from '@shopnetic/contracts';
-import { Button, PriceTag, StatusBadge } from '@shopnetic/ui';
+import { Button, PriceTag, StatusBadge, cn } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { ProductMedia } from '@/components/product-media';
 
@@ -47,6 +47,13 @@ export function CartLineItem({
   // Debounced optimistic quantity state (P10)
   const [localQty, setLocalQty] = useState(item.qty);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  // Keep fresh item reference and update handler so timer reads latest updatedAt and isOffline state (M1, L1)
+  const itemRef = useRef(item);
+  const onUpdateQtyRef = useRef(onUpdateQty);
+  useEffect(() => {
+    itemRef.current = item;
+    onUpdateQtyRef.current = onUpdateQty;
+  });
 
   // Follow the server value, but not while the user is mid-change (pending debounce or save).
   useEffect(() => {
@@ -70,7 +77,7 @@ export function CartLineItem({
     }
     debounceTimerRef.current = setTimeout(() => {
       debounceTimerRef.current = null;
-      void onUpdateQty(item.id, next, item.updatedAt);
+      void onUpdateQtyRef.current(item.id, next, itemRef.current.updatedAt);
     }, 400);
   };
 
@@ -95,8 +102,9 @@ export function CartLineItem({
     (a) => a.changeType === 'qty_reduced' && !a.acknowledgedAt,
   );
 
-  const canDecrease = localQty > item.minQty && !isBusy;
-  const canIncrease = localQty < item.maxQty && !isBusy;
+  const isLineBusy = isBusy || isSaving;
+  const canDecrease = localQty > item.minQty && !isLineBusy;
+  const canIncrease = localQty < item.maxQty && !isLineBusy;
 
   // Localized condition label (P8)
   const conditionKey = snapshot.condition;
@@ -110,7 +118,10 @@ export function CartLineItem({
     'h-11 px-2 text-body-sm font-medium text-muted-foreground hover:bg-transparent hover:underline';
 
   return (
-    <div id={`cart-item-${item.id}`} className="flex flex-col gap-3 py-4">
+    <div
+      id={`cart-item-${item.id}`}
+      className={cn('flex flex-col gap-3 py-4 transition-opacity', isSaving && 'opacity-60')}
+    >
       <div className="flex gap-3 sm:gap-4">
         {/* Image well: 72px at 390, 96px from sm (plan/40 section 5.5). */}
         <div className="relative size-[4.5rem] shrink-0 overflow-hidden rounded-control bg-surface-sunken sm:size-24">
@@ -202,7 +213,7 @@ export function CartLineItem({
                 size="sm"
                 className={`${actionBtn} min-h-[44px] hover:text-foreground`}
                 onClick={() => onSaveForLater(item.id)}
-                disabled={isBusy}
+                disabled={isLineBusy}
               >
                 <Bookmark className="mr-1 size-4" aria-hidden="true" />
                 {t('saveForLater')}
@@ -212,7 +223,7 @@ export function CartLineItem({
                 size="sm"
                 className={`${actionBtn} min-h-[44px] hover:text-destructive`}
                 onClick={() => onRemove(item.id)}
-                disabled={isBusy}
+                disabled={isLineBusy}
               >
                 <Trash2 className="mr-1 size-4" aria-hidden="true" />
                 {t('remove')}

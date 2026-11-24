@@ -1,0 +1,101 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import * as React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import catalogMessages from '../../../../messages/en/catalog.json';
+import commonMessages from '../../../../messages/en/common.json';
+import { SearchBar } from './search-bar';
+
+const messages = { ...commonMessages, ...catalogMessages };
+
+// Mock router
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => '/en',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+function wrap(ui: React.ReactElement) {
+  return (
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
+
+describe('SearchBar Shortcut guards (M5)', () => {
+  beforeEach(() => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+  });
+
+  it('does NOT steal focus when user presses / or Ctrl+K or Cmd+K inside an input or textarea', () => {
+    render(
+      wrap(
+        <div>
+          <SearchBar locale="en" scopes={[]} />
+          <input data-testid="outside-input" type="text" />
+          <textarea data-testid="outside-textarea" />
+        </div>,
+      ),
+    );
+
+    const outsideInput = screen.getByTestId('outside-input') as HTMLInputElement;
+    outsideInput.focus();
+    expect(document.activeElement).toBe(outsideInput);
+
+    // Press "/" while typing in outside input
+    fireEvent.keyDown(document, { key: '/' });
+    expect(document.activeElement).toBe(outsideInput);
+
+    // Press "Ctrl+K" while typing in outside input
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    expect(document.activeElement).toBe(outsideInput);
+
+    // Press "Cmd+K" while typing in outside input
+    fireEvent.keyDown(document, { key: 'k', metaKey: true });
+    expect(document.activeElement).toBe(outsideInput);
+
+    const outsideTextarea = screen.getByTestId('outside-textarea') as HTMLTextAreaElement;
+    outsideTextarea.focus();
+    expect(document.activeElement).toBe(outsideTextarea);
+
+    // Press "Ctrl+K" while typing in textarea
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    expect(document.activeElement).toBe(outsideTextarea);
+  });
+
+  it('focuses search input when pressing / or Ctrl+K from non-typing element', () => {
+    const { container } = render(
+      wrap(
+        <div>
+          <SearchBar locale="en" scopes={[]} />
+          <button data-testid="outside-btn">Button</button>
+        </div>,
+      ),
+    );
+
+    const outsideBtn = screen.getByTestId('outside-btn');
+    outsideBtn.focus();
+
+    // Select the search input specifically
+    const searchInputs = container.querySelectorAll<HTMLInputElement>('input[name="q"]');
+    const searchInput = searchInputs[0]!;
+    // In jsdom offsetParent is null by default; mock it so input is treated as visible
+    Object.defineProperty(searchInput, 'offsetParent', {
+      value: document.body,
+      configurable: true,
+    });
+
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    expect(document.activeElement).toBe(searchInput);
+  });
+});

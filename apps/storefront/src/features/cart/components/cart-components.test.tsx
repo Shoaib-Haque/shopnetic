@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -26,9 +26,28 @@ import { UnavailableItemsSection } from './unavailable-items-section';
 import { CartDrawer } from './cart-drawer';
 import { SavedForLaterSection } from './saved-for-later-section';
 import { CartLineItem as CartLineItemView } from './cart-line-item';
-import { savedItemsEnvelopeSchema, type CartLineItem, type SavedItem } from '@shopnetic/contracts';
+import {
+  savedItemsEnvelopeSchema,
+  type CartLineItem,
+  type CartResponse,
+  type SavedItem,
+} from '@shopnetic/contracts';
+import { __resetSessionStoreForTests, __setSessionForTests } from '@/features/auth/session-store';
 
 const messages = { ...commonMessages, ...cartMessages };
+
+beforeEach(() => {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: true,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+});
 
 function wrap(ui: React.ReactElement): string {
   return renderToStaticMarkup(
@@ -195,6 +214,112 @@ describe('Cart UI Components', () => {
     expect(html).toContain('href="/en/login?next=/en/checkout"');
   });
 
+  it('CartDrawer enables checkout link to /checkout when signed in with items and no alerts (A5)', () => {
+    __setSessionForTests({
+      status: 'user',
+      user: { id: 'u1', email: 'buyer@example.com', emailVerified: true },
+    });
+
+    const activeCart: CartResponse = {
+      id: 'cart-1',
+      currency: 'USD',
+      subtotalMinor: 5000,
+      itemCount: 2,
+      sellerCount: 1,
+      updatedAt: '2026-11-20T10:00:00.000Z',
+      canCheckout: true,
+      groups: [
+        {
+          sellerId: 'seller-1',
+          sellerName: 'Audio Direct',
+          subtotalMinor: 5000,
+          itemCount: 1,
+          items: [mockLineItem],
+        },
+      ],
+      unavailableItems: [],
+      unacknowledgedAlerts: [],
+    };
+
+    const { container, unmount } = render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartDrawer
+          open={true}
+          onOpenChange={vi.fn()}
+          addedItem={null}
+          cart={activeCart}
+          locale="en"
+        />
+      </NextIntlClientProvider>,
+    );
+    const checkoutLink = container.querySelector('a[href="/en/checkout"]');
+    expect(checkoutLink).not.toBeNull();
+    expect(checkoutLink?.textContent).toContain('Proceed to checkout');
+    expect(checkoutLink?.getAttribute('aria-disabled')).toBeNull();
+    expect(checkoutLink?.classList.contains('opacity-50')).toBe(false);
+    expect(checkoutLink?.classList.contains('pointer-events-none')).toBe(false);
+    unmount();
+    __resetSessionStoreForTests();
+  });
+
+  it('CartDrawer disables checkout link when signed in but has action-required alerts (A5)', () => {
+    __setSessionForTests({
+      status: 'user',
+      user: { id: 'u1', email: 'buyer@example.com', emailVerified: true },
+    });
+
+    const alertedCart: CartResponse = {
+      id: 'cart-1',
+      currency: 'USD',
+      subtotalMinor: 5000,
+      itemCount: 2,
+      sellerCount: 1,
+      updatedAt: '2026-11-20T10:00:00.000Z',
+      canCheckout: false,
+      groups: [
+        {
+          sellerId: 'seller-1',
+          sellerName: 'Audio Direct',
+          subtotalMinor: 5000,
+          itemCount: 1,
+          items: [mockLineItem],
+        },
+      ],
+      unavailableItems: [],
+      unacknowledgedAlerts: [
+        {
+          id: 'alert-1',
+          cartItemId: 'item-1',
+          changeType: 'price_increased',
+          severity: 'action_required',
+          oldValue: {},
+          newValue: {},
+          acknowledgedAt: null,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    };
+
+    const { container, unmount } = render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartDrawer
+          open={true}
+          onOpenChange={vi.fn()}
+          addedItem={null}
+          cart={alertedCart}
+          locale="en"
+        />
+      </NextIntlClientProvider>,
+    );
+    const checkoutLink = container.querySelector('a[href="/en/checkout"]');
+    expect(checkoutLink).not.toBeNull();
+    expect(checkoutLink?.getAttribute('aria-disabled')).toBe('true');
+    expect(checkoutLink?.classList.contains('opacity-50')).toBe(true);
+    expect(checkoutLink?.classList.contains('pointer-events-none')).toBe(true);
+    unmount();
+    __resetSessionStoreForTests();
+  });
+
   it('SavedForLaterSection renders items parsed from real API envelope schema (P1)', () => {
     // Real API envelope format: { data: SavedItem[] }
     const rawApiEnvelope = {
@@ -321,7 +446,7 @@ describe('Cart UI Components', () => {
     vi.useFakeTimers();
     const onPreviewQty = vi.fn();
     const onUpdateQty = vi.fn(() => Promise.resolve());
-    render(
+    const { unmount } = render(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
         <CartLineItemView
           item={mockLineItem}
@@ -350,5 +475,55 @@ describe('Cart UI Components', () => {
     expect(onUpdateQty).toHaveBeenCalledTimes(1);
     expect(onUpdateQty).toHaveBeenCalledWith('item-1', 4, mockLineItem.updatedAt);
     vi.useRealTimers();
+    unmount();
+  });
+
+  it('CartLineItem uses latest updatedAt from item prop updates while debounce timer is in flight (M1)', () => {
+    vi.useFakeTimers();
+    const onPreviewQty = vi.fn();
+    const onUpdateQty = vi.fn(() => Promise.resolve());
+    const initialItem = { ...mockLineItem, updatedAt: '2026-11-20T10:00:00.000Z' };
+
+    const { rerender, unmount } = render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartLineItemView
+          item={initialItem}
+          locale="en"
+          onUpdateQty={onUpdateQty}
+          onPreviewQty={onPreviewQty}
+          onRemove={vi.fn()}
+          onSaveForLater={vi.fn(() => Promise.resolve())}
+          onAcknowledgeAlert={vi.fn(() => Promise.resolve())}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    const plus = screen.getByRole('button', { name: 'Increase quantity' });
+    fireEvent.click(plus); // triggers 400ms debounce timer
+
+    // Simulate prop update while debounce is pending (e.g. from an in-flight earlier response)
+    const freshUpdatedAt = '2026-11-20T10:00:01.000Z';
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartLineItemView
+          item={{ ...initialItem, updatedAt: freshUpdatedAt }}
+          locale="en"
+          onUpdateQty={onUpdateQty}
+          onPreviewQty={onPreviewQty}
+          onRemove={vi.fn()}
+          onSaveForLater={vi.fn(() => Promise.resolve())}
+          onAcknowledgeAlert={vi.fn(() => Promise.resolve())}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    expect(onUpdateQty).toHaveBeenCalledTimes(1);
+    expect(onUpdateQty).toHaveBeenCalledWith('item-1', 3, freshUpdatedAt);
+    vi.useRealTimers();
+    unmount();
   });
 });

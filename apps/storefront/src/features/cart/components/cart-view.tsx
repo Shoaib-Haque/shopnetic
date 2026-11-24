@@ -84,6 +84,10 @@ export function CartView({ locale }: CartViewProps) {
     };
   }, []);
 
+  // Tracks freshest known updatedAt per line (updated from cart load and PATCH responses)
+  // so a second debounce firing while a first PATCH was in flight sends the new updatedAt (M1).
+  const latestUpdatedAtRef = useRef<Map<string, string>>(new Map());
+
   const loadCartData = useCallback(async () => {
     try {
       setError(null);
@@ -111,6 +115,11 @@ export function CartView({ locale }: CartViewProps) {
 
       if (loadedCart) {
         cartStore.setItemCount(loadedCart.itemCount);
+        for (const group of loadedCart.groups) {
+          for (const item of group.items) {
+            latestUpdatedAtRef.current.set(item.id, item.updatedAt);
+          }
+        }
       }
     } catch {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -169,7 +178,7 @@ export function CartView({ locale }: CartViewProps) {
   const handleUpdateQty = useCallback(
     async (id: string, qty: number, expectedUpdatedAt: string) => {
       if (isOffline) {
-        // A5(A1): roll back stale optimistic preview and show offline toast
+        // A1: roll back stale optimistic preview and show offline toast
         setOverride(id, undefined);
         notify.error(t('errors.offlineBanner'));
         return;
@@ -182,13 +191,14 @@ export function CartView({ locale }: CartViewProps) {
       setItemBusy(id, true);
 
       let nextQty: number | undefined = qty;
-      let nextUpdatedAt = expectedUpdatedAt;
+      let nextUpdatedAt = latestUpdatedAtRef.current.get(id) ?? expectedUpdatedAt;
       try {
         while (nextQty !== undefined) {
+          const requestedQty = nextQty;
           const res = await fetch(`/api/cart/items/${id}`, {
             method: 'PATCH',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ qty: nextQty, expectedUpdatedAt: nextUpdatedAt }),
+            body: JSON.stringify({ qty: requestedQty, expectedUpdatedAt: nextUpdatedAt }),
           });
 
           if (res.status === 409) {
@@ -216,6 +226,9 @@ export function CartView({ locale }: CartViewProps) {
           }
           const fresh = parsed.data.data;
           const freshLine = fresh.groups.flatMap((g) => g.items).find((i) => i.id === id);
+          if (freshLine) {
+            latestUpdatedAtRef.current.set(id, freshLine.updatedAt);
+          }
           const queued = queuedQtyRef.current.get(id);
           queuedQtyRef.current.delete(id);
 
@@ -225,14 +238,13 @@ export function CartView({ locale }: CartViewProps) {
           } else {
             nextQty = undefined;
             // Reconcile: the server's cart replaces the optimistic value.
-            // A2: Only clear the override if the user has not already set a
-            // newer preview (i.e. a stepper click fired during the in-flight
-            // window). If the current override differs from the value we just
-            // saved, it belongs to a pending debounce — leave it in place to
-            // avoid a flicker.
+            // H1 / A2: Clear the override when it matches the requestedQty sent in this PATCH
+            // (or if undefined). When the server clamps quantity (e.g. 7 requested, 2 saved),
+            // matching requestedQty clears the override so freshLine.qty takes over truthfully.
+            // If the user clicked again during in-flight, currentOverride !== requestedQty,
+            // preserving the newer debounce preview.
             const currentOverride = qtyOverridesRef.current.get(id);
-            const savedQty = freshLine?.qty;
-            if (currentOverride === undefined || currentOverride === savedQty) {
+            if (currentOverride === undefined || currentOverride === requestedQty) {
               setOverride(id, undefined);
             }
             setCart(fresh);
@@ -262,13 +274,13 @@ export function CartView({ locale }: CartViewProps) {
       if (busyItemIds.has(id) || isOffline) return;
       setItemBusy(id, true);
 
-      // A3: skip optimistic hide when this is the last active item. Hiding
-      // it would briefly flash the empty-cart state before the server answers.
-      // The server response (via loadCartData) refreshes truthfully either way.
+      // A3 / L2: skip optimistic hide when this is the last active item.
+      // Filter out items pending undo-delete as well, so 2 items with 1 pending delete
+      // does not flash the empty-cart state before the server answers.
       const totalActiveItems = (cart?.groups ?? [])
         .flatMap((g) => g.items)
-        .filter((i) => !pendingSaveIds.has(i.id)).length;
-      const isLastItem = totalActiveItems === 1;
+        .filter((i) => !pendingSaveIds.has(i.id) && !isPendingDelete(i.id)).length;
+      const isLastItem = totalActiveItems <= 1;
       if (!isLastItem) setPendingSave(id, true); // optimistic: the line leaves the cart at once
 
       try {
@@ -290,7 +302,7 @@ export function CartView({ locale }: CartViewProps) {
         setItemBusy(id, false);
       }
     },
-    [busyItemIds, cart, isOffline, loadCartData, pendingSaveIds, t],
+    [busyItemIds, cart, isOffline, isPendingDelete, loadCartData, pendingSaveIds, t],
   );
 
   // Move saved item back to cart handler

@@ -92,9 +92,9 @@ function useSearchShortcut(inputRef: RefObject<HTMLInputElement | null>, onFocus
     const onKey = (e: globalThis.KeyboardEvent) => {
       const input = inputRef.current;
       if (!input || input.offsetParent === null || e.defaultPrevented) return;
+      if (isTypingTarget(document.activeElement)) return;
       const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
       const cmdK = e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey;
-      if (slash && isTypingTarget(document.activeElement)) return;
       if (!slash && !cmdK) return;
       e.preventDefault();
       input.focus();
@@ -447,7 +447,7 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
                               e.stopPropagation();
                               setRecent(removeRecentSearch(opt.text));
                             }}
-                            className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
+                            className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
                           >
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>

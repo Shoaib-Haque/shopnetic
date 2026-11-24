@@ -18,9 +18,9 @@ export type SuggestOption =
  * Surfacing it in the client-side search panel would require either a new
  * /api/trending endpoint (rejected — adds a request on every page load) or
  * threading the data through multiple server→client prop layers.
- * Deferred: show only recent searches on empty focus until a lightweight
- * trending suggestions endpoint exists (can reuse /api/search/suggest with
- * an empty q and sort=best_selling, already proxied via the BFF).
+ * Deferred: show only recent searches on empty focus until a dedicated
+ * trending suggestions endpoint exists (the suggest contract searchSuggestQuerySchema
+ * strictly requires min 2 characters, so empty q is not permitted on /api/search/suggest).
  */
 export function buildSuggestOptions(
   query: string,

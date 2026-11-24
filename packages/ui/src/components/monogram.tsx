@@ -16,7 +16,7 @@ const SIZES = {
 
 const TINTS = [
   'bg-primary/10 text-primary border border-primary/20',
-  'bg-strip/10 text-strip border border-strip/20',
+  'bg-strip/10 text-strip dark:text-primary border border-strip/20',
   'bg-band text-primary border border-band',
   'bg-surface-sunken text-foreground border border-border',
   'bg-muted text-muted-foreground border border-border',

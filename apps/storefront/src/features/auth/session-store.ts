@@ -81,3 +81,8 @@ export function __resetSessionStoreForTests(): void {
   loaded = false;
   listeners.clear();
 }
+
+export function __setSessionForTests(next: SessionState): void {
+  loaded = true;
+  set(next);
+}
