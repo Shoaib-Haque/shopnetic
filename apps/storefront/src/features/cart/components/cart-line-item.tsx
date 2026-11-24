@@ -8,7 +8,7 @@ import {
   priceChangedAlertPayloadSchema,
   type CartLineItem as CartLineItemType,
 } from '@shopnetic/contracts';
-import { Button, PriceTag, StatusBadge, cn } from '@shopnetic/ui';
+import { Button, PriceTag, StatusBadge } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { ProductMedia } from '@/components/product-media';
 
@@ -102,9 +102,9 @@ export function CartLineItem({
     (a) => a.changeType === 'qty_reduced' && !a.acknowledgedAt,
   );
 
+  const canDecrease = localQty > item.minQty && !isBusy;
+  const canIncrease = localQty < item.maxQty && !isBusy;
   const isLineBusy = isBusy || isSaving;
-  const canDecrease = localQty > item.minQty && !isLineBusy;
-  const canIncrease = localQty < item.maxQty && !isLineBusy;
 
   // Localized condition label (P8)
   const conditionKey = snapshot.condition;
@@ -118,10 +118,7 @@ export function CartLineItem({
     'h-11 px-2 text-body-sm font-medium text-muted-foreground hover:bg-transparent hover:underline';
 
   return (
-    <div
-      id={`cart-item-${item.id}`}
-      className={cn('flex flex-col gap-3 py-4 transition-opacity', isSaving && 'opacity-60')}
-    >
+    <div id={`cart-item-${item.id}`} className="flex flex-col gap-3 py-4">
       <div className="flex gap-3 sm:gap-4">
         {/* Image well: 72px at 390, 96px from sm (plan/40 section 5.5). */}
         <div className="relative size-[4.5rem] shrink-0 overflow-hidden rounded-control bg-surface-sunken sm:size-24">

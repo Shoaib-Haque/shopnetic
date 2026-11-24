@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import * as React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import cartMessages from '../../../../messages/en/cart.json';
 import commonMessages from '../../../../messages/en/common.json';
@@ -79,6 +79,8 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
   });
 
   afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
     fetchSpy.mockRestore();
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
     window.dispatchEvent(new Event('online'));
@@ -140,7 +142,7 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
         url.includes(`/api/cart/items/${ITEM_ID}`) &&
         init?.method === 'PATCH'
       ) {
-        // User requested 7, but server clamps to 2 due to stock limit
+        // User requested 4, but server clamps to 2 due to stock limit
         const clampedCart: CartResponse = {
           ...mockCart,
           subtotalMinor: 3998,
@@ -176,19 +178,102 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
 
     vi.useFakeTimers();
     const plus = screen.getAllByRole('button', { name: 'Increase quantity' })[0]!;
-    // User clicks + to 2
+    // User clicks + three times: 1 -> 2 -> 3 -> 4
+    fireEvent.click(plus);
+    fireEvent.click(plus);
     fireEvent.click(plus);
 
-    // Debounce fires
+    // Optimistic override preview reflects 4 before server responds
+    expect(screen.getByLabelText('Quantity: 4')).toBeDefined();
+
+    // Debounce fires and sends PATCH requesting 4
     act(() => {
       vi.advanceTimersByTime(400);
     });
     vi.useRealTimers();
 
-    // PATCH returned clamped qty = 2. Override should be cleared, reflecting server qty = 2.
+    // PATCH returned clamped qty = 2.
+    // Override 4 must be cleared because currentOverride matches requestedQty (4).
+    // The UI must truthfully display server clamped qty = 2, not stale requested 4.
     await waitFor(() => {
       expect(screen.getByLabelText('Quantity: 2')).toBeDefined();
     });
+    expect(screen.queryByLabelText('Quantity: 4')).toBeNull();
+  });
+
+  it('M1: uses fresh updatedAt from latestUpdatedAtRef on subsequent quantity updates', async () => {
+    let patchCount = 0;
+    const sentBodies: Array<{ qty: number; expectedUpdatedAt: string }> = [];
+
+    fetchSpy.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof url === 'string' && url.endsWith('/api/cart')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: mockCart }), { status: 200 }));
+      }
+      if (typeof url === 'string' && url.endsWith('/api/cart/saved-items')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+      }
+      if (
+        typeof url === 'string' &&
+        url.includes(`/api/cart/items/${ITEM_ID}`) &&
+        init?.method === 'PATCH'
+      ) {
+        patchCount++;
+        const body = JSON.parse(init.body as string) as { qty: number; expectedUpdatedAt: string };
+        sentBodies.push(body);
+
+        const updatedCart: CartResponse = {
+          ...mockCart,
+          groups: [
+            {
+              ...mockCart.groups[0]!,
+              items: [
+                {
+                  ...mockCart.groups[0]!.items[0]!,
+                  qty: body.qty,
+                  updatedAt: '2026-11-20T10:00:05.000Z', // New updatedAt from server!
+                },
+              ],
+            },
+          ],
+        };
+        return Promise.resolve(
+          new Response(JSON.stringify({ data: updatedCart }), { status: 200 }),
+        );
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+
+    render(wrap(<CartView locale="en" />));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Organic Cotton T-Shirt').length).toBeGreaterThan(0);
+    });
+
+    vi.useFakeTimers();
+    const plus = screen.getAllByRole('button', { name: 'Increase quantity' })[0]!;
+
+    // First update: 1 -> 2
+    fireEvent.click(plus);
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(patchCount).toBe(1);
+    expect(sentBodies[0]?.expectedUpdatedAt).toBe('2026-11-20T10:00:00.000Z');
+
+    // Second update: 2 -> 3
+    fireEvent.click(plus);
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => {
+      expect(patchCount).toBe(2);
+    });
+
+    // The second PATCH must have sent the fresh updatedAt ('2026-11-20T10:00:05.000Z')
+    // stored in latestUpdatedAtRef, avoiding 409 Conflict.
+    expect(sentBodies[1]?.expectedUpdatedAt).toBe('2026-11-20T10:00:05.000Z');
   });
 
   it('A3 / L2: does not optimistically hide the last active line on save-for-later to prevent empty cart flash', async () => {

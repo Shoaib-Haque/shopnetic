@@ -12,6 +12,10 @@
     --control-bg: hsl(var(--surface));
     --control-ring-offset: 2px;
     --status-danger-bg: hsl(var(--destructive-muted));
+
+    /* Storefront light contrast overrides for WCAG AA compliance (plan/40 section 3.2 & H1) */
+    --success: 142 76% 26%;
+    --muted-foreground: 215 18% 40%;
   }
 
   body {

@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import catalogMessages from '../../../../messages/en/catalog.json';
 import commonMessages from '../../../../messages/en/common.json';
@@ -37,8 +37,12 @@ describe('SearchBar Shortcut guards (M5)', () => {
     }));
   });
 
+  afterEach(() => {
+    cleanup();
+  });
+
   it('does NOT steal focus when user presses / or Ctrl+K or Cmd+K inside an input or textarea', () => {
-    render(
+    const { container } = render(
       wrap(
         <div>
           <SearchBar locale="en" scopes={[]} />
@@ -47,6 +51,17 @@ describe('SearchBar Shortcut guards (M5)', () => {
         </div>,
       ),
     );
+
+    // In jsdom offsetParent is null by default. Mock offsetParent so the search input is
+    // treated as visible, ensuring the shortcut handler does NOT return early on offsetParent,
+    // but genuinely tests the isTypingTarget activeElement guard.
+    const searchInputs = container.querySelectorAll<HTMLInputElement>('input[name="q"]');
+    for (const input of searchInputs) {
+      Object.defineProperty(input, 'offsetParent', {
+        value: document.body,
+        configurable: true,
+      });
+    }
 
     const outsideInput = screen.getByTestId('outside-input') as HTMLInputElement;
     outsideInput.focus();

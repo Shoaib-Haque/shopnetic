@@ -15,7 +15,6 @@ const inter = Inter({
 
 // Inline anti-flash theme script (plan/40 section 7 & D2)
 // Runs synchronously in <head> before <body> paint so there is zero light canvas flash.
-// Also silences React 19's false-positive reconciler warning in development.
 const themeScript = `(function() {
   try {
     var stored = localStorage.getItem('sn-theme');
@@ -26,15 +25,6 @@ const themeScript = `(function() {
     } else {
       document.documentElement.classList.remove('dark');
       document.documentElement.style.colorScheme = 'light';
-    }
-    if (typeof console !== 'undefined' && console.error) {
-      var origError = console.error;
-      console.error = function() {
-        if (typeof arguments[0] === 'string' && arguments[0].indexOf('Encountered a script tag while rendering') !== -1) {
-          return;
-        }
-        return origError.apply(console, arguments);
-      };
     }
   } catch (e) {}
 })();`;

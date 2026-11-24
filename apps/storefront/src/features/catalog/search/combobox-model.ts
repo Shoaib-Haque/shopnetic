@@ -19,7 +19,7 @@ export type SuggestOption =
  * /api/trending endpoint (rejected — adds a request on every page load) or
  * threading the data through multiple server→client prop layers.
  * Deferred: show only recent searches on empty focus until a dedicated
- * trending suggestions endpoint exists (the suggest contract searchSuggestQuerySchema
+ * trending suggestions endpoint exists (the suggest contract searchSuggestRequestSchema
  * strictly requires min 2 characters, so empty q is not permitted on /api/search/suggest).
  */
 export function buildSuggestOptions(
