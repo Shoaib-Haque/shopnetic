@@ -210,6 +210,7 @@ Price resolution for (seller, variant):
 | `sub_order` | order_id, seller_id, status (`pending/confirmed/packed/picked_up/delivered/returning/returned/cancelled`), shipping_address (jsonb snapshot), ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, cancelled_by, cancel_reason, cancel_note, commission_bps (0..10000), commission_minor (>= 0), totals | **Unit of fulfilment & settlement.** |
 | `parcel` | id, sub_order_id (unique), parcel_code (unique), assigned_to, assigned_at, code_hash, code_encrypted, code_tries, received_by, without_code_reason, flagged_at, proof_type (`code/override/cod_cash`) | Delivery parcel tracking (plan/42 section 3.3). |
 | `delivery_attempt` | id, parcel_id, attempt_no, staff_account_id, outcome (`delivered/failed/refused`), reason, note | Delivery attempt log per parcel (plan/42 section 3.4). |
+| `platform_shipping` | id (always 1), flat_rate_minor (0..100000), free_over_minor (nullable, 1..100000000), currency (`USD`), updated_by, updated_at | Platform shipping price, exactly one row; starts at 499 / 5000 (plan/42 OL-D18, OL-D27). Not read by checkout until the rest of OL-1b. |
 | `order_line` | sub_order_id, offer_id, variant_id, product_snapshot (jsonb: title/attrs/image), unit_price, qty, discount_alloc, tax_alloc, seller_id | Immutable snapshot. |
 | `order_event` | order_id/sub_order_id, type, payload, actor_type (`buyer/seller/staff/system`), actor_account_id, created_at | Status timeline. |
 | `shipment` | sub_order_id, carrier, tracking_no, status, shipped_at, delivered_at, line_qtys (jsonb) | Supports partial shipments. |
@@ -333,6 +334,7 @@ Price resolution for (seller, variant):
 
 ## Changelog
 
+- 2026-11-24 — Order lifecycle OL-1b (migration only): Added `orders.platform_shipping` with its one row.
 - 2026-11-24 — Order lifecycle OL-1a: Added `seller.shop.auto_accept_orders`, `orders.order.payment_method_type`, `orders.sub_order` lifecycle timestamps (`ship_by`, `confirmed_at`, `packed_at`, `picked_up_at`, `delivered_at`, `cancelled_at`, `returned_at`, `late_at`, `cancelled_by`, `cancel_reason`, `cancel_note`), commission snapshot (`commission_bps`, `commission_minor`), `orders.parcel`, `orders.delivery_attempt`, `payment.capture`, and `payment.refund`.
 - 2026-11-19 — Phase 14a: Added `identity.address` (USPS state CHECK, E.164 phone, default address partial unique index, account limit <= 20), `seller.shipping_policy` (flat rate + free over threshold), `inventory.stock_reservation` (CAS stock hold), `orders` schema (`checkout_session`, `checkout_line`, `order`, `sub_order`, `order_line`, `order_event`, `outbox`), and `payment` schema (`authorization`).
 - _(date)_ — Initial draft.

@@ -1662,6 +1662,19 @@ model OrderOutbox {
   @@schema("orders")
 }
 
+/// Platform shipping price, exactly one row (id = 1, DB CHECK) (plan/42 section 6, OL-D18, OL-D27).
+model PlatformShipping {
+  id            Int      @id @default(1) @db.SmallInt
+  flatRateMinor BigInt   @map("flat_rate_minor")
+  freeOverMinor BigInt?  @map("free_over_minor")
+  currency      String   @default("USD") @db.Char(3)
+  updatedBy     String?  @map("updated_by") @db.Uuid
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("platform_shipping")
+  @@schema("orders")
+}
+
 /// Delivery parcel tracking (plan/42 section 3.3).
 model Parcel {
   id                String             @id @default(uuid(7)) @db.Uuid
