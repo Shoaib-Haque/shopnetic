@@ -107,11 +107,12 @@ export function ProductTile({
       <div className="flex flex-1 flex-col gap-1">
         {data.brandName &&
           (data.brandSlug ? (
+            // 24px target (WCAG 2.5.8): grows up only, so the one-line title below keeps its spacing.
             <Link
               href={`/${locale}/brands/${data.brandSlug}`}
-              className="relative z-10 inline-flex self-start w-fit max-w-full min-h-6 min-w-6 items-center truncate text-caption text-muted-foreground hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none -my-1 py-1 -mx-1 px-1"
+              className="relative z-10 -mx-1 -mt-2 block w-fit min-w-6 max-w-full self-start truncate px-1 pt-2 text-caption text-muted-foreground hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none"
             >
-              {data.brandName}
+              <span className="block min-w-0 max-w-full truncate">{data.brandName}</span>
             </Link>
           ) : (
             <p className="truncate text-caption text-muted-foreground">{data.brandName}</p>
@@ -119,7 +120,7 @@ export function ProductTile({
         <h3 className="line-clamp-2 text-body-sm font-medium text-foreground pointer-fine:group-hover:text-primary pointer-fine:group-hover:underline">
           <Link
             href={`/${locale}/p/${data.slug}`}
-            className="relative z-10 focus-visible:outline-none"
+            className="relative z-10 block min-h-6 -my-0.5 py-0.5 focus-visible:outline-none"
           >
             {data.title}
           </Link>

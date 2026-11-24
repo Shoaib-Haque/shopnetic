@@ -1046,6 +1046,91 @@ describe('Checkout Component Tests & Step State Machine', () => {
       globalThis.fetch = originalFetch;
     });
 
+    it.each([
+      ['the payment step button', 0],
+      ['the order summary button', -1],
+    ])('Case 11c: continuing with %s clears the declined message', async (_label, index) => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/checkout/sessions' && (!init || init.method === 'POST')) {
+          return new Response(JSON.stringify({ data: { ...mockSession, addressId: 'addr-1' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === '/api/addresses') {
+          return new Response(JSON.stringify({ data: [mockAddress] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.includes('/hold')) {
+          return new Response(
+            JSON.stringify({
+              data: { holdExpiresAt: new Date(Date.now() + 900000).toISOString() },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.includes('/place')) {
+          return new Response(
+            JSON.stringify({
+              error: {
+                type: 'urn:problem-type:payment-declined',
+                title: 'Payment Declined',
+                code: 'PAYMENT_DECLINED',
+                status: 402,
+                requestId: 'req-1',
+                declineCode: 'card_declined',
+                message: 'Payment declined',
+              },
+            }),
+            { status: 402, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 200 });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+
+      // Wait for load, advance delivery -> payment
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to payment').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to payment')[0]!);
+
+      // Advance payment -> review
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to review').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to review')[0]!);
+
+      // Click Place your order
+      await waitFor(() => {
+        expect(screen.getAllByRole('button', { name: /Place your order/i }).length).toBeGreaterThan(
+          0,
+        );
+      });
+      const placeBtn = screen.getAllByRole('button', { name: /Place your order/i })[0]!;
+      fireEvent.click(placeBtn);
+
+      await screen.findByRole('alert');
+      fireEvent.click(screen.getAllByRole('button', { name: 'Continue to review' }).at(index)!);
+      await waitFor(() => {
+        expect(screen.getAllByRole('button', { name: /Place your order/i }).length).toBeGreaterThan(
+          0,
+        );
+      });
+
+      // Back to the payment step: the old message must not return.
+      fireEvent.click(screen.getAllByRole('button', { name: /^Change/ }).at(-1)!);
+      await screen.findAllByRole('button', { name: 'Continue to review' });
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      globalThis.fetch = originalFetch;
+    });
+
     it('Case 11b: 402 PAYMENT_DECLINED with insufficient_funds renders distinct message', async () => {
       const originalFetch = globalThis.fetch;
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1112,6 +1197,80 @@ describe('Checkout Component Tests & Step State Machine', () => {
         const alert = screen.getByRole('alert');
         expect(alert.textContent).toContain('insufficient funds');
         expect(document.activeElement).toBe(alert);
+      });
+
+      globalThis.fetch = originalFetch;
+    });
+
+    it('Case 11d: 500 on place shows localized message and does not leak raw server detail', async () => {
+      const { notify } = await import('@shopnetic/ui');
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/checkout/sessions' && (!init || init.method === 'POST')) {
+          return new Response(JSON.stringify({ data: { ...mockSession, addressId: 'addr-1' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === '/api/addresses') {
+          return new Response(JSON.stringify({ data: [mockAddress] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.includes('/hold')) {
+          return new Response(
+            JSON.stringify({
+              data: { holdExpiresAt: new Date(Date.now() + 900000).toISOString() },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.includes('/place')) {
+          return new Response(
+            JSON.stringify({
+              error: {
+                type: 'urn:problem-type:internal-server-error',
+                title: 'Internal Server Error',
+                code: 'INTERNAL_SERVER_ERROR',
+                status: 500,
+                requestId: 'req-500',
+                detail: 'Synthetic fault injected by DEV_FAULT_STATUS=500',
+              },
+            }),
+            { status: 500, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 200 });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to payment').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to payment')[0]!);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to review').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to review')[0]!);
+
+      await waitFor(() => {
+        expect(screen.getAllByRole('button', { name: /Place your order/i }).length).toBeGreaterThan(
+          0,
+        );
+      });
+      fireEvent.click(screen.getAllByRole('button', { name: /Place your order/i })[0]!);
+
+      await waitFor(() => {
+        expect(notify.error).toHaveBeenCalledWith(
+          'Something went wrong while placing your order. Please try again.',
+        );
+        expect(notify.error).not.toHaveBeenCalledWith(
+          expect.stringContaining('Synthetic fault injected'),
+        );
       });
 
       globalThis.fetch = originalFetch;

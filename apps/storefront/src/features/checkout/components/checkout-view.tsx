@@ -348,6 +348,7 @@ export function CheckoutView({ locale }: { locale: string }) {
   // Transition to review step triggers hold
   const handleEnterReviewStep = async () => {
     if (!session) return;
+    setPaymentError(null);
     setCompletedSteps((prev) => ({ ...prev, payment: true }));
     setActiveStep('review');
     await handleHoldStock(session.id);
@@ -498,6 +499,11 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
+          if (res.status >= 500) {
+            notify.error(tErrors('place'));
+            return false;
+          }
+
           notify.error(err.detail ?? err.title ?? tErrors('place'));
           return false;
         } catch (err) {
@@ -598,6 +604,7 @@ export function CheckoutView({ locale }: { locale: string }) {
       setCompletedSteps((prev) => ({ ...prev, delivery: true }));
       setActiveStep('payment');
     } else if (activeStep === 'payment') {
+      setPaymentError(null);
       void handleEnterReviewStep();
     }
   };
@@ -707,10 +714,7 @@ export function CheckoutView({ locale }: { locale: string }) {
               setPaymentMethod(method);
               setPaymentError(null);
             }}
-            onContinue={() => {
-              setPaymentError(null);
-              void handleEnterReviewStep();
-            }}
+            onContinue={() => void handleEnterReviewStep()}
             errorMessage={paymentError}
           />
 

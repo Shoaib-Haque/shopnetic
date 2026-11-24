@@ -47,7 +47,7 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
     <>
       <ShoppingCart className="h-6 w-6" aria-hidden="true" />
       <span
-        aria-live="polite"
+        aria-hidden="true"
         className={
           count > 0
             ? `absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-primary px-1 text-center text-caption font-bold leading-5 text-primary-foreground tabular-nums transition-transform duration-200 motion-reduce:transition-none motion-reduce:transform-none ${
@@ -57,13 +57,15 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
         }
       >
         {count > 0 ? (
-          // Rolls on change (plan/40 section 4.5); the final value is announced once.
+          // Rolls on change (plan/40 section 4.5). Hidden: the accessible name carries the count.
           <NumberRoll value={Math.min(count, 100)} format={(n) => (n > 99 ? '99+' : String(n))} />
         ) : (
           ''
         )}
       </span>
-      <span className="ml-1 hidden text-sm font-bold lg:inline">{t('cart')}</span>
+      <span aria-hidden="true" className="ml-1 hidden text-sm font-bold lg:inline">
+        {t('cart')}
+      </span>
     </>
   );
   const cls =
@@ -83,14 +85,21 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
     );
   }
   return (
-    <Link
-      href={targetHref}
-      aria-label={label}
-      className={`${cls} hover:ring-white/60`}
-      // Fly-to-cart destination (plan/40 section 6.4).
-      data-cart-target=""
-    >
-      {body}
-    </Link>
+    <>
+      <Link
+        href={targetHref}
+        className={`${cls} hover:ring-white/60`}
+        // Fly-to-cart destination (plan/40 section 6.4).
+        data-cart-target=""
+      >
+        {body}
+        {/* The link's name. Text, not aria-label: the badge digits sit between icon and label. */}
+        <span className="sr-only">{label}</span>
+      </Link>
+      {/* Outside the link, so it announces changes without adding to the link's text. */}
+      <span aria-live="polite" className="sr-only">
+        {label}
+      </span>
+    </>
   );
 }

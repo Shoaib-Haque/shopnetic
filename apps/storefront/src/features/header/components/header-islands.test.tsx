@@ -30,9 +30,14 @@ describe('CartButton', () => {
     expect(wrap(<CartButton href="/en/cart" count={0} />)).toContain('Cart, empty');
     const five = wrap(<CartButton href="/en/cart" count={5} />);
     expect(five).toContain('href="/en/cart"');
-    expect(five).toContain('aria-live="polite"');
-    expect(five).toContain('5 items, Cart');
-    expect(wrap(<CartButton href="/en/cart" count={150} />)).toContain('99+ items, Cart');
+    // The name is the link's only exposed text; the badge and visible "Cart" are hidden from it
+    // (WCAG 2.5.3). The live region sits outside the link.
+    expect(five).not.toContain('aria-label');
+    expect(five).toMatch(/<span class="sr-only">Cart, 5 items<\/span><\/a>/);
+    expect(five).toMatch(/<\/a><span aria-live="polite"[^>]*>Cart, 5 items<\/span>/);
+    expect(five).toMatch(/<span aria-hidden="true" class="absolute[^>]*>.*5/);
+    expect(five).toMatch(/<span aria-hidden="true"[^>]*>Cart<\/span>/);
+    expect(wrap(<CartButton href="/en/cart" count={150} />)).toContain('Cart, 99+ items');
   });
 });
 
