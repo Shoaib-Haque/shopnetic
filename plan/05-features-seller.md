@@ -123,6 +123,8 @@ stateDiagram-v2
 
 ## 4. Order Fulfilment
 
+> **2026-11-24:** see `42`: manual confirm with an auto-accept switch, pack, pickup by platform delivery staff, seller cancel with a reason before pickup. Carriers, tracking and partial shipments are out of scope.
+
 | Feature | Notes / Edge Cases |
 |---------|--------------------|
 | **Sub-order queue** | Filter by status, SLA countdown (handling-time breach highlighted). |
@@ -413,6 +415,7 @@ Group 9: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-24 — Section 4 points to `42`.
 - 2026-11-19 — Added section 12: Seller Portal UX refresh (dashboard charts, tables, command palette, optimistic UI, onboarding, notification centre, dark mode, mobile), planned for the next seller-portal phase.
 - 2026-11-13 — Implemented Seller Portal Phase 2 (Bulk CSV Import/Export, Catalog Health Analytics, KYC Document Upload Pipeline):
   - Phase 2a Bulk CSV Import/Export: Shared BullMQ async worker engine (`QueueName.BULK_IMPORT`), partial-failure tolerance (valid rows commit, invalid rows report line numbers and error reasons), storage service signed HMAC endpoints, 5MB file size limit and 2,000 row cap, Seller & Admin UI modals with progress bars and CSV export.

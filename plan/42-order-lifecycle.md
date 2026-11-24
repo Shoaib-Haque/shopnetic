@@ -1,0 +1,281 @@
+# 42 — Order Lifecycle, Delivery, COD and Ledger
+
+> Owner: product owner · Written 2026-11-24 · Status: **approved, not built** (decisions, tables and endpoints approved 2026-11-24)
+> Runs after Phase 14.5 and before Phase 15 (reviews).
+> Related: `12` (order states), `13` (money), `05` section 4 (seller), `03` (roles), `15` (notifications), `31` (jobs), `35` (reviews), `39` (shipping), `41` (manual tests).
+> Where this file and an older document disagree, this file wins.
+
+Owner decisions here are numbered OL-D1 … OL-D26; batches OL-1 … OL-10. Column "#" in section 1 is that decision number.
+Notation: "parcel" = everything one seller sends for one order (a sub-order). "Hold" = card authorization. "Capture" = taking the money.
+
+## 1. Owner decisions (2026-11-24)
+
+| # | Decision |
+|---|---|
+| OL-D1 | Seller confirms each order by hand; each seller can switch on auto-accept |
+| OL-D2 | Seller can cancel with a reason any time before pickup |
+| OL-D3 | Own delivery staff only (new role). No carriers, no tracking numbers; each parcel gets its own code |
+| OL-D4 | Delivery staff share one list and take parcels; admin can reassign |
+| OL-D5 | Card is captured when staff pick the parcel up; that is also "shipped" |
+| OL-D6 | Only staff mark delivered. Never automatic; overdue parcels are listed |
+| OL-D7 | Proof: paid online -> receiver name + 6-digit code shown to the buyer. COD -> receiver name + cash collected, no code |
+| OL-D8 | No code available -> finish with receiver name + reason, flagged and audited for admin |
+| OL-D9 | Failed delivery: up to 3 attempts with reasons, then return to seller + refund (amount: OL-D25); stock returns when the seller confirms receipt |
+| OL-D10 | Hold about to expire and not picked up: remind 2 days before, cancel 12 h before (void, stock back). Payment reference stored for later re-authorization |
+| OL-D11 | handlingDays limited to 5 everywhere (was 30) |
+| OL-D12 | Buyer cancels a whole parcel, until packed; also when packed if the order is late |
+| OL-D13 | Late (not packed by ship-by): red label, reminder the day before and on the day, buyer may cancel, recorded for a future seller score. No penalties |
+| OL-D14 | Full double-entry ledger + seller balance page. No payouts yet (Stripe Connect) |
+| OL-D15 | Commission 10% of items (not shipping, not tax); per-seller override kept; rate saved on each sub-order at placement |
+| OL-D16 | Escrow 7 days after delivery. Tax goes to a platform tax account (D4). Platform absorbs card fees |
+| OL-D17 | Platform delivers, so the shipping fee is platform revenue |
+| OL-D18 | Platform sets one shipping price (flat + free-over) per parcel. REPLACES D5 (there is no seller shipping screen today) |
+| OL-D19 | Whole USA, no area limits in this phase |
+| OL-D20 | Cash on delivery included in this phase (resolves Q15) |
+| OL-D21 | Email + bell (checked every 30–60 s) in seller and buyer apps. No sockets |
+| OL-D22 | 21 old review orders: one-time script run by the owner, no emails |
+| OL-D23 | COD has no amount limit (config value, empty = no limit) |
+| OL-D24 | 2 unpaid COD parcels (refused or 3 failed attempts) hide COD for that buyer until an admin clears it |
+| OL-D25 | Paid parcel refused by the buyer at the door: refund items + items tax, keep shipping + shipping tax. Every other failure reason: full refund |
+| OL-D26 | Delivery staff live in the admin app, phone first, staff plane with TOTP |
+
+## 2. Flow
+
+```
+pending -> confirmed -> packed -> picked_up -> delivered
+   |           |           |          |
+   |           |           |          +-> returning -> returned      (3 failed attempts or refused; card: refunded at "returning")
+   +-----------+-----------+-> cancelled                              (before pickup only; card: void)
+```
+
+| Step | Who | Card order | COD order |
+|---|---|---|---|
+| confirm | seller / auto-accept | | |
+| pack | seller | closes normal buyer cancel | same |
+| take | delivery staff | parcel assigned to one person | same |
+| pick up | that staff member, scans or types the parcel code | capture, then picked_up | picked_up (no money) |
+| attempt failed | staff + reason | count 1..3 | same |
+| deliver | staff | code + receiver name | exact cash confirmed + receiver name |
+| return to seller | staff after 3rd failure (or wrong address / refused: at once) | refund (OL-D25) | nothing to refund |
+| received back | seller | stock back (or "damaged": no stock) | same |
+
+Parent order status is calculated: placed, partially_shipped, shipped, partially_delivered, delivered, cancelled, returned, closed (mixed end states).
+
+## 3. Cash on delivery — rules
+
+- Buyer chooses "Cash on delivery" at checkout; email must be verified; no amount limit (OL-D23); whole order is COD, not mixed.
+- Each parcel is paid separately at the door, exact amount shown to staff; no change rounding, no partial payment.
+- No hold, so no expiry: a COD parcel not picked up within 7 days is cancelled the same way.
+- Refused or 3 failed attempts counts against the buyer: 2 unpaid COD parcels -> COD hidden for that buyer until an admin clears it.
+- Cash: staff see "cash to hand in"; a staff member with `cash:receive` confirms the amount; a difference is recorded, never edited away.
+- Money is in the ledger as "cash with staff" until handed in. Escrow release to the seller needs delivered + 7 days AND cash handed in.
+
+## 4. Ledger
+
+Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, commission_revenue, shipping_revenue, tax_payable.
+Every journal balances (checked in code AND by a database constraint trigger); entries are never updated or deleted; corrections are reversal journals.
+
+Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
+
+| Event | Debit | Credit |
+|---|---|---|
+| Pickup (card capture) | gateway_clearing 27.04 | escrow 19.99, shipping_revenue 4.99, tax_payable 2.06 |
+| COD delivered instead | cash_with_staff 27.04 | same three |
+| Cash handed in | cash_office 27.04 | cash_with_staff 27.04 |
+| Commission (with the sale) | escrow 2.00 | commission_revenue 2.00 |
+| Release, 7 days after delivered | escrow 17.99 | seller_available 17.99 |
+| Refund, failed delivery | escrow 19.99, shipping_revenue 4.99, tax_payable 2.06; commission reversed | gateway_clearing 27.04 |
+| Refund, buyer refused | escrow 19.99, tax_payable 1.65 (tax of the items); commission reversed | gateway_clearing 21.64 (platform keeps 4.99 + 0.41 tax) |
+
+Commission is rounded half-up to the cent per sub-order. Card fee: recorded with Stripe later (platform absorbs).
+
+## 5. Safety rules
+
+- Every outside payment call: (1) row lock + check + write `pending` with an idempotency key, commit; (2) call provider; (3) second transaction writes result, ledger, event, outbox, audit together.
+  A crash leaves `pending`; `payment-settle-sweeper` repeats with the same key. While pending, pickup / cancel / refund on that parcel answer 409.
+- Ship vs cancel: the row lock decides; exactly one wins. All changes use `expectedUpdatedAt`.
+- Capture declined at pickup: staff are told NOT to take the parcel; it stays packed; seller, buyer and admin are notified; buyer may cancel.
+- Delivery code: 6 digits, random, stored hashed (plus encrypted copy for showing the buyer), max 5 wrong tries per attempt, never sent to staff or seller APIs.
+- Buyer data: seller sees name and city only (they no longer ship); delivery staff see name, address, phone for parcels they have taken; hidden again 30 days after delivery.
+- Delivery staff are staff-plane accounts: invite only, TOTP, permissions `order:deliver` only. Cash office: `cash:receive`. Nobody can confirm their own cash.
+- Packed but not picked up in time is NOT the seller's lateness; it shows to admin as "waiting for pickup", red 48 h before hold expiry.
+
+## 6. Data model (expand-only; approved)
+
+| Change | Detail |
+|---|---|
+| `SubOrderStatus` add | confirmed, packed, picked_up, delivered, returning, returned, cancelled |
+| `OrderStatus` add | partially_shipped, shipped, partially_delivered, delivered, cancelled, returned, closed |
+| `orders.order` add | payment_method_type (card, cod; default card) |
+| `sub_order` add | ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, cancelled_by, cancel_reason, cancel_note (500), commission_bps, commission_minor |
+| new `orders.parcel` | sub_order_id UNIQUE, parcel_code UNIQUE, assigned_to, assigned_at, code_hash, code_encrypted, code_tries, received_by (100), without_code_reason, flagged_at, proof_type (code, override, cod_cash) |
+| new `orders.delivery_attempt` | parcel_id, attempt_no, staff_account_id, outcome, reason, note (500), created_at; UNIQUE (parcel_id, attempt_no) |
+| new `payment.capture`, `payment.refund` | sub_order_id, amount_minor (refund also reason), status (pending, succeeded, failed), provider_ref, idempotency_key UNIQUE, attempts, failure_code |
+| `payment.authorization` | status add captured, expired, void_pending; payment_method_ref, updated_at |
+| new schema `ledger` | account (code UNIQUE, type, owner), journal (type, ref_type, ref_id, UNIQUE per ref + type), entry (journal_id, account_id, debit_minor / credit_minor, checks) |
+| new `payment.cash_collection`, `payment.cash_handin` | parcel_id UNIQUE, staff, amount; hand-in: staff, expected, received, difference, confirmed_by |
+| new `identity.notification` | account_id, type, payload, read_at; index (account_id, read_at, created_at desc) |
+| `seller.shop` add | auto_accept_orders boolean default false |
+| new `orders.platform_shipping` | flat_rate_minor, free_over_minor, currency, updated_by; `seller.shipping_policy` kept, no longer read |
+| `order_event` add | actor_type, actor_account_id |
+| Roles / permissions | Role DELIVERY_STAFF; order:deliver, cash:receive, shipping:manage, ledger:read |
+
+## 7. API (contracts first; approved)
+
+| Endpoints | Permission |
+|---|---|
+| GET /seller/v1/orders, /:id; POST /:id/confirm, /pack, /cancel, /received-back; PATCH /seller/v1/shop auto_accept_orders; GET /seller/v1/balance, /balance/entries | seller.order:fulfil, own only; balance: seller owner |
+| POST /orders/v1/:no/sub-orders/:id/cancel; GET order detail gains status, timeline, delivery code | buyer, own only |
+| GET /delivery/v1/parcels (pool, mine), /:id; POST /:id/take, /release, /pickup, /attempt-failed, /deliver, /return; GET /delivery/v1/cash | order:deliver |
+| GET /admin/v1/orders, /:id; POST cancel, reassign, clear-cod-block; GET flagged, overdue; POST /admin/v1/cash/handins; GET /admin/v1/ledger; GET/PUT /admin/v1/shipping-price | order:manage, cash:receive, ledger:read, shipping:manage |
+| POST checkout sessions / place accepts payment method `cod` | buyer |
+| GET /notifications/v1, unread-count; POST read | signed in |
+
+Unknown or foreign ids -> 404. 409 CONFLICT, INVALID_TRANSITION, PAYMENT_PENDING; 402 CAPTURE_FAILED; 422 CODE_INVALID, CODE_LOCKED.
+
+## 8. Screens
+
+- Seller: Orders (tabs To confirm / To pack / Waiting for pickup / With delivery / Delivered / Cancelled / Returned), detail, Balance, auto-accept switch, bell.
+- Buyer: order detail with one card per seller (status, timeline, delivery code after pickup, Cancel), COD at checkout, bell.
+- Delivery staff (admin app, 390px first): To pick up / Mine / Cash. Big buttons, works on a phone.
+- Admin: Orders, flagged and overdue deliveries, cash hand-in, shipping price, ledger view.
+- All: skeleton, empty, error + retry, offline (buttons off), stale (409 -> that row refreshes). Rows update one by one, no list reload.
+
+Delivery staff, 390:
+```
+[To pick up 6] [Mine 4] [Cash $81.12]
+Parcel P-7F3K2   Shopnetic Retail, Austin
+ 2 items         Waiting since Nov 25
+                              [Take]
+-- Mine --
+P-7F3K2  Jane Buyer, 123 Market St, SF   [Call]
+ COLLECT $27.04 CASH        attempt 1 of 3
+ [Delivered]            [Could not deliver]
+```
+
+### Jobs and emails
+
+| Job | Every | Does |
+|---|---|---|
+| payment-settle-sweeper | 1 min | Repeats pending captures, voids and refunds with the same key |
+| order-deadline-sweeper | 1 h | Late flag, reminders, cancel before hold expiry (card) or after 7 days without pickup (COD), admin overdue mail. Ignores orders placed before OL-7 |
+| escrow-release | 1 h | Moves escrow to available after 7 days, COD only when the cash is handed in |
+
+Emails: buyer: confirmed, on its way (with where to find the code), delivered, attempt failed, cancelled, refunded. Seller: new order, cancelled by buyer / system,
+ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: daily overdue list. Each event sends once (outbox id is the key).
+
+## 9. Batches (one commit each; verified on review before the next)
+
+| Batch | Content |
+|---|---|
+| OL-1 | Migrations, contracts, state machine, event-name fix, handlingDays 5, commission snapshot, platform shipping price (API + admin setting + checkout) |
+| OL-2 | Ledger schema + service, capture / void / refund in provider + fake, settle sweeper |
+| OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept |
+| OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign |
+| OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps |
+| OL-6 | COD: checkout, collection, hand-in, limits and blocks |
+| OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script |
+| OL-8 | Bell + notifications (seller, buyer) |
+| OL-9 | Seller balance + escrow release job, admin ledger view |
+| OL-10 | Full resiliency and concurrency sweep, plan docs, manual tests (`41` + seller + delivery lists) |
+
+Capture and pickup go live only together (OL-4). OL-2 is the riskiest and is tested alone first.
+
+## 10. Must-have tests
+
+Two pickups at once = one capture. Pickup vs cancel race. Crash between capture and second transaction. Refund retried = one refund. Void fails then works.
+Every journal balances; replayed event makes no second journal. Stock back to the same rows, once. Commission rounding. COD difference recorded, own cash not confirmable.
+Wrong code 5 times locks. Code absent from staff and seller responses. Staff without the parcel cannot see the address. Foreign ids 404. Sweeper leaves old orders alone.
+Suspended seller can still confirm / pack. Cancel of 1 of 2 parcels: parent status, shipping and tax of the other unchanged.
+
+## 11. Risks
+
+1. Size: about 10 batches; reviews (Phase 15) wait for OL-4 at least (delivered orders exist then).
+2. Own delivery across the whole USA is a business promise; the software will not stop an order you cannot deliver (OL-D19).
+3. "Never automatic": a forgotten parcel blocks the seller's money and the buyer's review until staff act. Overdue list + daily email to admin from day 5 after pickup.
+4. Failed deliveries that are not the buyer's refusal refund shipping too: the platform loses the delivery cost. COD without a limit raises cash and refusal risk.
+5. D5 is replaced. Today seller rates exist only in the database and checkout (no seller screen or API edits them), so nothing disappears for sellers.
+6. Tax on shipping depends on the platform price now; the fake tax service keeps its rate.
+
+## 12. Out of scope (later)
+
+Returns after delivery and their refunds, single-item cancel, partial parcels, carriers and labels, delivery area limits, payouts, real Stripe and its fees,
+invoices and packing slips, sockets, disputes and chargebacks, seller health score, made-to-order goods (handling over 5 days), COD fee.
+
+## 13. Order UI Tests Specification
+
+Status column: Planned until the batch is built. Resiliency group last.
+
+### Group 1: Seller orders (OL-3)
+
+| # | Scenario | Steps | Expected | Status |
+|---|---|---|---|---|
+| 1.1 | New order appears | Buyer places an order | "To confirm" count +1; row with number, items, total, ship-by | Planned |
+| 1.2 | Confirm and pack | Confirm, then Mark as packed | Row moves tab by tab without a list reload; timeline updated | Planned |
+| 1.3 | Auto-accept | Switch on, place an order | Order starts in "To pack" | Planned |
+| 1.4 | Seller cancel | Cancel with each reason; "other" without a note | Reason required; hold released; stock back except out of stock / damaged | Planned |
+| 1.5 | Own orders only | Open another seller's order id | 404 | Planned |
+| 1.6 | Suspended seller | Suspend, then confirm and pack | Allowed | Planned |
+| 1.7 | Search and tabs | Search by order number; every tab | Right rows and counts; empty state per tab | Planned |
+
+### Group 2: Delivery staff (OL-4)
+
+| # | Scenario | Steps | Expected | Status |
+|---|---|---|---|---|
+| 2.1 | Take | Two staff press Take | One wins; the other is told and the row leaves | Planned |
+| 2.2 | Pick up | Type the parcel code | Card captured once; picked_up; wrong code refused | Planned |
+| 2.3 | Capture declined | Fake declined capture | "Do not take this parcel"; stays packed; seller and buyer told | Planned |
+| 2.4 | Deliver with code | Right code + receiver name | Delivered; proof stored | Planned |
+| 2.5 | Wrong code | 5 wrong codes | Locked for this attempt; finish with reason stays possible | Planned |
+| 2.6 | Without code | Reason + name | Delivered, flagged in admin, audited | Planned |
+| 2.7 | Failed attempts | 3 attempts with reasons | Returning; refund; seller sees it coming back | Planned |
+| 2.8 | Refused (paid) | Reason "refused" | Refund without shipping (OL-D25) | Planned |
+| 2.9 | Received back | Seller confirms ok / damaged | Stock back / not back; returned | Planned |
+| 2.10 | Privacy | Open a parcel not taken by me | No address or phone; code never shown | Planned |
+
+### Group 3: Buyer (OL-5)
+
+| # | Scenario | Steps | Expected | Status |
+|---|---|---|---|---|
+| 3.1 | Status per seller | Order from 2 sellers, move one | Each card has its own status; parent status right | Planned |
+| 3.2 | Delivery code | After pickup | 6-digit code shown on that parcel only | Planned |
+| 3.3 | Cancel | Until packed; after packed; packed and late | Allowed; refused; allowed | Planned |
+| 3.4 | Emails | Each step | One email per step, right text, "no charge" on cancel | Planned |
+
+### Group 4: COD (OL-6)
+
+| # | Scenario | Steps | Expected | Status |
+|---|---|---|---|---|
+| 4.1 | Place | Choose COD | No hold; order placed; unverified email refused | Planned |
+| 4.2 | Collect | Deliver | Exact amount shown; name required; no code asked | Planned |
+| 4.3 | Hand-in | Office confirms same / different amount | Cleared / difference recorded; own cash refused | Planned |
+| 4.4 | Refused twice | 2 unpaid parcels | COD hidden; admin clear brings it back | Planned |
+
+### Group 5: Deadlines, admin, balance, bell (OL-7 to OL-9)
+
+| # | Scenario | Steps | Expected | Status |
+|---|---|---|---|---|
+| 5.1 | Late | Pass ship-by | Red label; reminders sent once; buyer may cancel | Planned |
+| 5.2 | Hold expiry | Not picked up | Reminder, then cancel 12 h before; stock back | Planned |
+| 5.3 | Waiting for pickup | Packed, no pickup | Admin list, red 48 h before expiry; seller not late | Planned |
+| 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email; never auto-delivered | Planned |
+| 5.5 | Force cancel | Admin, with reason | Audited; hold released | Planned |
+| 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Planned |
+| 5.7 | Bell | New order, status change | Count within a minute; read clears; 99+ | Planned |
+| 5.8 | Shipping price | Admin changes it | New checkouts use it; placed orders unchanged | Planned |
+
+### Group 6: Loading, error and network resiliency (OL-10)
+
+| # | Scenario | Condition | Expected | Status |
+|---|---|---|---|---|
+| 6.1 | Loading | delay 3000 on every new route | Same-shape skeletons; buttons locked | Planned |
+| 6.2 | Faults | 500 / 429 / malformed body | Localized message + retry; no raw text | Planned |
+| 6.3 | Offline | DevTools offline | Offline message; actions off | Planned |
+| 6.4 | Stale row | Change in another tab | 409: that row refreshes + message | Planned |
+| 6.5 | Double submit | Double click every action | One change | Planned |
+| 6.6 | Races | Pickup vs cancel, 2 pickups, 2 delivers | Exactly one wins | Planned |
+| 6.7 | Crash mid-capture / refund | Kill API between steps | Sweeper finishes; one charge / refund | Planned |
+
+## Changelog
+
+- 2026-11-24 — Created from the approved proposal. Decisions OL-D1 to OL-D26. Replaces D5 (seller shipping rates) and `12` section 4 states.

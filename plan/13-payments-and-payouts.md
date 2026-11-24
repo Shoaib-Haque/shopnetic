@@ -45,6 +45,8 @@ tokenization / hosted fields / provider SDK only. PCI scope kept to SAQ-A.
 
 ## 4. Money flow (capture-on-ship variant — see `12` section 7)
 
+> **2026-11-24:** `42` section 4 fixes the accounts and journals: capture at pickup, commission 10% of items, tax to the platform, shipping fee to the platform, escrow 7 days after delivery, COD cash accounts. Payouts wait for Stripe Connect.
+
 ```
 Order placed:
   authorize(payment_intent, grandTotal)        [provider]
@@ -193,6 +195,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-11-24 — Ledger scope and rules approved in `42`.
 - 2026-11-19 — Phase 14a: Implemented swappable `PaymentProvider` DI interface and `FakePaymentProvider` (refuses boot in production; simulates `pm_card_visa`, `pm_card_chargeDeclined`, `pm_card_insufficientFunds`, and synchronous `void()` on place-order failure rollback). Payment authorizations persisted to `payment.authorization` table. Stripe adapter deferred to Phase 14d.
 
 

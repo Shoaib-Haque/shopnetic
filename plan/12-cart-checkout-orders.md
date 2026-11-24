@@ -94,6 +94,8 @@ Rules:
 
 ## 4. Order & sub-order lifecycle
 
+> **2026-11-24:** the built states, cancel and delivery rules are in `42-order-lifecycle.md` (own delivery staff, capture at pickup, delivered by staff only). Sections 4 to 7 below are background; `42` wins.
+
 ```
 sub_order:
   pending ──confirm──► confirmed ──pack──► packed ──ship──► shipped ──deliver──► delivered ──window closes──► completed
@@ -250,6 +252,7 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-11-24 — Sections 4–7: `42` is the approved order lifecycle; capture timing decided (at pickup by delivery staff).
 - 2026-11-19 — Phase 14c (Checkout Resiliency, Concurrency & Fault Sweep):
   - Executed 13-case resiliency sweep covering artificial latency (`x-debug-delay: 3000`), synthetic faults (500/503/429), true offline disconnection (`navigator.onLine === false`), double-click submission prevention, multi-tab session replay, warehouse hold expiration and re-hold, out-of-stock concurrency conflicts, price changes (`TOTAL_CHANGED`), payment decline recovery, silent cookie refresh and login redirect, order confirmation/detail error states, prefers-reduced-motion, and BullMQ hold release sweeper.
   - Verified outcomes with artifacts captured in `tmp/storefront/14c/` at 1440px and 390px viewports.

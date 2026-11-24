@@ -24,7 +24,7 @@ When answered, record it as an ADR and delete/collapse the entry here.
 | Q12 | ~~**Cart quantity merge on login**~~ **Decided 2026-11-18** (D6): Sum quantities, then clamp (offer.maxQty -> available stock -> platform cap 10). Notice on clamped lines. | Decided: Sum then clamp | Phase 2 | 2026-11-18 |
 | Q13 | **Reviews**: allow reviews without purchase (unverified, labeled) or verified-only | Lean: verified-purchase only at launch. | Phase 2 | — |
 | Q14 | **New base-product creation**: seller-proposes + admin-approves (quality) vs seller-creates-directly (speed) | Lean: propose + approve, with fast-track for trusted sellers later. | Phase 1 | — |
-| Q15 | **COD** support at launch? | Depends on Q1 region norms. Adds reconciliation + fraud complexity. | Phase 2 | — |
+| Q15 | ~~**COD** support at launch?~~ **Decided 2026-11-24** (`42` OL-D20, D23, D24): included in the order lifecycle phase, no amount limit, hidden after 2 unpaid parcels. | Decided: yes | Phase 2 | 2026-11-24 |
 | Q16 | **Escrow hold / review window length**, payout schedule (e.g. weekly T+2 after delivery), new-seller reserve % | Config values; need finance/ops input. | Phase 2 | — |
 | Q17 | **Commission model**: flat % vs per-category vs tiered by seller volume | Lean: per-category default + per-seller override, snapshot on order. | Phase 2 | — |
 | Q18 | **Domain / brand name** confirmed as "Shopnetic"? Affects domains, email sending domain, trademarks. | Phase 0 | — |
