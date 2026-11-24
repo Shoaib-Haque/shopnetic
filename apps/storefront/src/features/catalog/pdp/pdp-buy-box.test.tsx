@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { render as rtlRender, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
@@ -145,7 +145,7 @@ describe('PdpBuyBox', () => {
     expect(html).toContain('Apex Sellers');
   });
 
-  it('restores focus to Add to Cart button when mini-cart drawer closes via Esc (WCAG 2.4.3)', async () => {
+  describe('keyboard focus after add to cart (WCAG 2.4.3)', () => {
     const uuidVariant: StorefrontVariant = {
       id: '019340f1-0000-7000-8000-000000000005',
       sku: 'TEE-BLK-M',
@@ -223,53 +223,100 @@ describe('PdpBuyBox', () => {
       unacknowledgedAlerts: [],
     };
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
-      return new Response(JSON.stringify({ data: validCart }), {
-        status: 200,
+    let fetchSpy: MockInstance<typeof fetch>;
+    let resolveAdd: (res: Response) => void;
+
+    beforeEach(() => {
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() => new Promise<Response>((resolve) => (resolveAdd = resolve)));
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+      vi.restoreAllMocks();
+    });
+
+    const jsonResponse = (body: unknown, status: number) =>
+      new Response(JSON.stringify(body), {
+        status,
         headers: { 'Content-Type': 'application/json' },
+      });
+
+    /** Presses Add to Cart; the request stays open until `resolveAdd`. */
+    async function pressAdd(): Promise<HTMLElement> {
+      rtlRender(
+        <NextIntlClientProvider
+          locale="en"
+          timeZone="UTC"
+          messages={{ ...catalogMessages, ...cartMessages }}
+        >
+          <PdpSelectionProvider
+            product={{ ...baseProduct, variants: [uuidVariant], selectedVariantId: uuidVariant.id }}
+            locale="en"
+            initialVariantId={uuidVariant.id}
+          >
+            <PdpBuyBox />
+            <button type="button">Elsewhere</button>
+          </PdpSelectionProvider>
+        </NextIntlClientProvider>,
+      );
+      const button = screen.getByRole('button', { name: /Add to cart/i });
+      // A browser drops focus to <body> once the clicked button becomes disabled; jsdom keeps
+      // it there, so the test leaves focus on <body> from the start.
+      expect(document.activeElement).toBe(document.body);
+      fireEvent.click(button);
+      await waitFor(() => expect(button).toHaveProperty('disabled', true));
+      return button;
+    }
+
+    async function openDrawer(): Promise<HTMLElement> {
+      const button = await pressAdd();
+      resolveAdd(jsonResponse({ data: validCart }, 200));
+      await screen.findByRole('dialog');
+      return button;
+    }
+
+    it('restores focus to the Add to Cart button when the mini-cart closes via Esc', async () => {
+      const button = await openDrawer();
+
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(document.activeElement).toBe(button);
       });
     });
 
-    const product: StorefrontProductDetail = {
-      ...baseProduct,
-      variants: [uuidVariant],
-      selectedVariantId: uuidVariant.id,
-    };
+    it('does not pull focus back when the mini-cart closes by following View Cart', async () => {
+      const button = await openDrawer();
+      const buttonFocus = vi.spyOn(button, 'focus');
 
-    rtlRender(
-      <NextIntlClientProvider
-        locale="en"
-        timeZone="UTC"
-        messages={{ ...catalogMessages, ...cartMessages }}
-      >
-        <PdpSelectionProvider product={product} locale="en" initialVariantId={uuidVariant.id}>
-          <PdpBuyBox />
-        </PdpSelectionProvider>
-      </NextIntlClientProvider>,
-    );
+      fireEvent.click(screen.getByRole('link', { name: /View Cart/i }));
 
-    // Find the Add to Cart button
-    const addToCartBtn = screen.getByRole('button', { name: /Add to cart/i });
-    addToCartBtn.focus();
-    expect(document.activeElement).toBe(addToCartBtn);
-
-    // Open by keyboard: click or enter
-    fireEvent.click(addToCartBtn);
-
-    await waitFor(() => {
-      expect(screen.getByRole('dialog')).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 20)); // Radix restores on a timeout
+      expect(buttonFocus).not.toHaveBeenCalled();
     });
 
-    // Close with Escape key
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
+    it('restores focus to the Add to Cart button when the add fails', async () => {
+      const button = await pressAdd();
+      resolveAdd(jsonResponse({}, 500));
 
-    // Wait for drawer to close and assert focus returned to Add to Cart button
-    await waitFor(() => {
+      await waitFor(() => expect(document.activeElement).toBe(button));
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(document.activeElement).toBe(addToCartBtn);
     });
 
-    fetchSpy.mockRestore();
+    it('leaves focus alone when the add fails after the user moved it', async () => {
+      const button = await pressAdd();
+      const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+      elsewhere.focus();
+
+      resolveAdd(jsonResponse({}, 500));
+
+      await waitFor(() => expect(button).toHaveProperty('disabled', false));
+      expect(document.activeElement).toBe(elsewhere);
+    });
   });
 });
 

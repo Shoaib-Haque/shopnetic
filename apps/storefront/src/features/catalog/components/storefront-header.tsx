@@ -97,4 +97,4 @@ export async function StorefrontHeader({ categories, locale }: StorefrontHeaderP
 }
 
 const stripLink =
-  'flex h-11 min-h-[44px] items-center whitespace-nowrap rounded-control px-2.5 ring-1 ring-transparent transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-white';
+  'flex h-11 min-h-[44px] items-center whitespace-nowrap rounded-control px-2.5 ring-1 ring-inset ring-transparent transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-white';

@@ -256,26 +256,22 @@ export function PdpBuyBox() {
     }
   }, [adding, offer, product, variant, locale, gallery, tCartErrors, router]);
 
-  const handleCloseAutoFocus = useCallback((e: Event) => {
-    e.preventDefault();
-    const isVisible = (el: HTMLElement | null) => {
-      if (!el || !el.isConnected) return false;
-      return (
-        el.getClientRects().length > 0 ||
-        (typeof window !== 'undefined' && window.getComputedStyle(el).display !== 'none')
-      );
-    };
-
-    const target =
-      (isVisible(lastTriggerRef.current) ? lastTriggerRef.current : null) ??
-      (isVisible(mainButtonRef.current) ? mainButtonRef.current : null) ??
-      (isVisible(stickyButtonRef.current) ? stickyButtonRef.current : null) ??
-      lastTriggerRef.current ??
-      mainButtonRef.current ??
-      stickyButtonRef.current;
-
-    target?.focus();
+  // The Add button is disabled while a request runs, so the browser drops focus to <body>.
+  // Put it back on the button that started the add, or on a visible one (WCAG 2.4.3).
+  const focusAddButton = useCallback(() => {
+    const candidates = [lastTriggerRef.current, mainButtonRef.current, stickyButtonRef.current];
+    const target = candidates.find((el) => el && el.getClientRects().length > 0) ?? candidates[0];
+    target?.focus({ preventScroll: true });
   }, []);
+
+  // A failed add opens no mini-cart, so nothing else restores focus. Only when the
+  // user hasn't moved it meanwhile.
+  const wasAddingRef = useRef(false);
+  useEffect(() => {
+    const finished = wasAddingRef.current && !adding;
+    wasAddingRef.current = adding;
+    if (finished && !drawerOpen && document.activeElement === document.body) focusAddButton();
+  }, [adding, drawerOpen, focusAddButton]);
 
   const cta = (full: boolean) => (
     <Button
@@ -429,7 +425,7 @@ export function PdpBuyBox() {
         addedItem={addedItem}
         cart={cartData}
         locale={locale}
-        onCloseAutoFocus={handleCloseAutoFocus}
+        onCloseAutoFocus={focusAddButton}
       />
     </>
   );
