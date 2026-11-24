@@ -1,0 +1,310 @@
+# 41 — Storefront Manual UI Tests
+
+> Owner: product owner · Written 2026-11-24 · Run by hand against the review stack.
+> Source rows: `04` (Groups 1–15), `12` section 13, `40` Group 16. Those documents say what must be true; this one is the walk-through.
+> Seller and admin manual tests are kept outside git in `tmp/Manual_UI_tests.txt`.
+
+Notation: `T80` = manual test number (never reused). `[ ]` not run, `[x]` pass, `[F]` fail (add a note), `[-]` skipped.
+Numbers in brackets at the end of a test are plan rows: 1.1–15.13 and 5b/6b/8.6b/9.3b/10.1b-style rows = `04`, 16.x = `40`, "12-x.y" = `12`.
+"390", "768", "1440" = viewport widths in CSS pixels. "Fault" / "delay" = the fake server errors and slowness described below.
+
+Tests T1–T79 were written 2026-11-18 to 2026-11-20 and updated to the behaviour of 2026-11-24. T6–T10, T13, T28 and T30 are admin tests and are not in this file.
+
+## Rules for agents
+
+- A change to a storefront flow updates the tests here in the same change (`CODING-RULES.md` J5).
+- New tests take the next free number. Only the owner, or an agent that really ran the test, marks a box.
+
+## Setup
+
+- Storefront http://localhost:3010, admin http://localhost:3012 (admin@shopnetic.test), seller http://localhost:3011, Mailpit http://localhost:8026.
+- Buyer: buyer@shopnetic.test. Passwords: packages/db/prisma/seed/demo/identity.ts. Always use localhost (not 127.0.0.1) in one session.
+- Sizes: 1440 desktop, 768 tablet, 390 phone (DevTools Ctrl+Shift+M). Guest tests: private window.
+- Real phone: `http://YOUR-PC-IP:3010` on the same Wi-Fi. Product photos may not load there.
+- Restore every price, stock, seller status and DEV_* flag you change.
+
+## Review settings that change results
+
+`apps/api/.env` in review, checked 2026-11-24. Change, restart the API, test, change back.
+
+- T82 needs PASSWORD_BREACH_CHECK=true (now false).
+- T84 needs DEV_AUTH_RELAXED=false (now true: an unconfirmed buyer can sign in). Also affects admin TOTP, so put it back.
+- T85 and T89 need DEV_RATE_LIMIT_DISABLED=false (now true: no limits).
+- T64 is quicker with a shorter CHECKOUT_HOLD_TTL_MINUTES (default 15).
+
+## Faking a slow or broken server
+
+- Offline: DevTools > Network > Offline.
+- Cart, checkout, addresses, orders and search-box calls: paste in DevTools > Console, then act; reload the page to switch it off:
+
+```js
+(()=>{const f=window.fetch;window.fetch=(u,i={})=>{const h=new Headers(i.headers);h.set('x-debug-fault','500');return f(u,{...i,headers:h})}})()
+```
+
+  For slow use 'x-debug-delay','3000' instead.
+- Login, register, resend, and pages built on the server (home, listings, product, shop, brands): set DEV_FAULT_STATUS / DEV_FAULT_ROUTES or DEV_RESPONSE_DELAY_MS /
+  DEV_RESPONSE_DELAY_ROUTES in the review apps/api/.env, restart the API, put back to 0/empty after. Pages can be cached for minutes.
+
+## Tests
+
+Suggested order: A to N top to bottom. Resiliency tests are the last lines of each group. About 187 tests.
+
+### A. Register, verify, sign in, sign out (15)
+
+_Prep: Private window. Emails arrive in Mailpit: http://localhost:8026. Use a new address such as test1@example.test._
+
+- [ ] **T80** /en/register: white card, Email + Password ("At least 8 characters."), "Already have an account? Sign in". Submit empty -> one message per field. Bad email -> "Enter a valid email address." 7-character password -> "Use at least 8 characters." [1.1, 5.10]
+- [ ] **T81** Register a new email with a good password -> button "Creating account…", then "Almost there. We sent a confirmation link to …". Register the SAME email again -> the same message (must not reveal that it exists). [1.1, 1.2]
+- [ ] **T82** Very common password (e.g. password123) -> "This password has appeared in a data breach. Choose a different one." (needs internet; skip if the check is off). [1.1]
+- [ ] **T83** Show / hide password eye on login and register; 44px target; works by keyboard. [5.10]
+- [ ] **T84** Before confirming: sign in with that account -> "Confirm your email address before signing in." and the resend form. Send a new link -> "If that email has a pending account, a new confirmation link is on its way." and a second email in Mailpit. [3.1, 3.2]
+- [ ] **T85** Resend 6 times within an hour -> "Too many attempts. Please wait a bit and try again." (limit 5 per hour). [3.2, 3.3]
+- [ ] **T86** Open the newest link from Mailpit -> "Confirming your email…", then "Your email is confirmed. You can sign in now." + Go to sign in. Open the same link again -> "invalid or has already been used" + request a new one. [1.3]
+- [ ] **T87** /en/verify-email?token=abc -> invalid-link message, no crash. [1.3]
+- [ ] **T88** Sign in with the confirmed account -> lands on home, header "Hello, \<name\>". Wrong password -> "That email and password don't match." (same text for an unknown email). [2.1]
+- [ ] **T89** 11 wrong logins within 15 minutes -> "Too many attempts…" (limit 10). Do this last: it blocks your IP for 15 minutes. [3.3]
+- [ ] **T90** Sign out from the account menu, the phone drawer and /en/account (three times) -> "Signing out…", header back to "Hello, sign in", lands on home; Back button does not show account data. [2.3, 5b.6]
+- [ ] **T91** Open /en/login?next=//evil.com and ?next=/en/login, then sign in -> goes to home, never to another site or back to login. [5b.3]
+- [ ] **T27** Storefront idle: sign in, leave the tab > 15 min, then open the account menu / reload -> still signed in, no re-login. [2.2]
+- [ ] **T29** Logout in one tab: sign out in tab A, then click around in tab B -> tab B goes to the login page (no error page), and signing in again works.
+- [ ] **T92** Delay 1500 on login -> button spinner, cannot submit twice. 500 -> "Something went wrong. Please try again." Offline -> "We couldn't reach the server…". Same three on register and resend. [4.1, 4.2, 4.3]
+
+### B. Header, account menu, phone menu, footer (16)
+
+- [ ] **T93** Header on home at 1440: logo, department select + search, account, cart, teal strip. Total height 108px, no jump while loading. [5.1, 16.3]
+- [ ] **T94** Teal strip shows only Electronics, Fashion, Home & Kitchen, Sports & Outdoors (first two at 390, strip does not scroll). "All" opens a menu: those four first, then every other category. Each link opens its category. [5.2, 16.3]
+- [ ] **T95** Tab through the strip -> white focus ring complete on all four sides; each link 44px high. [16.22]
+- [ ] **T96** Press Tab once on any page -> "Skip to main content" (44px high). Enter -> next Tab is inside the page, not the header. Check home, cart and checkout. [16.22]
+- [ ] **T14** Signed out: header shows "Hello, sign in / Account". Open the menu -> Sign in + Create account. Reload: the account area shows a skeleton for a moment with no layout jump. [5b.1]
+- [ ] **T15** Open a product page, open the account menu -> Sign in -> log in -> you land back on the same product page (incl. its query string), not on home. [5b.3]
+- [ ] **T16** Signed in: header shows "Hello, <email name>". Menu -> Your account -> /en/account shows the email, "Email verified" and sign out. Sign out from the menu -> header returns to "Hello, sign in". Open /en/account signed out -> redirected to login?next=/en/account. [5b.4, 5b.5, 5b.6]
+- [ ] **T97** Signed-in menu: email, Your account, Orders (opens /en/account/orders), Theme, Sign out. Arrow keys move, Esc closes and focus returns to the button. [5b.2, 5b.4]
+- [ ] **T98** /en/account signed in: email, Email verified, orders card, sign-in & security, Sign out. Known: the orders text still says "once checkout opens" (outdated). [5b.5]
+- [ ] **T17** Cart icon: links to /en/cart and shows a count badge when the cart has items (no badge when empty). [5b.7]
+- [ ] **T99** Cart icon with 1 and with 3 items: badge rolls to the number, name read by a screen reader is "Cart, 3 items"; 100+ shows 99+. [5b.7]
+- [ ] **T18** 390px (DevTools phone): no horizontal scroll; tap the menu icon -> drawer slides from the LEFT with a light header; Esc / X closes it and focus returns to the menu button; every tap target >= 44px. [5b.8, 5b.9]
+- [ ] **T100** 390px drawer: greeting, Sign in / Create account or account links, categories (long names shortened), Help, Sell on Shopnetic, Theme, Sign out. Tab stays inside; any link closes it. [5b.8, 5b.9]
+- [ ] **T19** Footer: locale line visible; legal links show "coming soon"; "Your account" goes to /en/account. [5b.10]
+- [ ] **T101** Footer links all work (All products, All brands, New arrivals, Today's deals, Sell on Shopnetic, Your account, Create an account); "Back to top" scrolls up; no link to the staff admin. [5.8, 5b.10]
+- [ ] **T26** Session read fails (block /api/auth/session or go offline, reload) -> header shows "Hello, sign in", never an error. [10.8]
+
+### C. Theme and dark mode (5)
+
+- [ ] **T102** Account menu -> Theme -> Dark, reload on home, search, product, cart: dark from the first moment, no white flash. Light with the computer set to dark: no dark flash. [16.4]
+- [ ] **T103** Theme System, then switch the computer between light and dark with the page open -> page follows at once. Phone drawer has the same choice. [16.4]
+- [ ] **T104** Walk every page in dark: home, /en/c/fashion, /en/search?q=tee, a product, cart, mini-cart, checkout 4 steps, confirmation, orders, order detail, brands, a brand, a shop, login, register, 404, zero results -> everything readable, teal buttons. Known: pale haze behind the mini-cart. [16.21]
+- [ ] **T105** Red texts in both themes: "Out of stock" badge, login errors, address errors, declined payment, unavailable cart items, price-rise Remove (underline on hover, no red box). [16.21]
+- [ ] **T106** Admin and seller portals look the same as before (login, one list, one form). [16.2, 5.9]
+
+### D. Home page (9)
+
+- [ ] **T107** Hero: headline, Shop all products (-> /en/search), Browse brands (-> /en/brands), picture sharp, no jump while loading. [5.4, 16.5]
+- [ ] **T108** Department cards: four, each with sub-category tiles and "Shop \<name\>" at the bottom; a tile without a photo shows letters. DevTools Network: one tiles request from the server side, page shows no extra ones. Phone layout fits. [5.5, 16.6]
+- [ ] **T109** Rails Trending / Top Deals / New Arrivals: arrows page forward and back, first and last arrow fade out, "View all" works, swipe on a phone. [5.6]
+- [ ] **T110** Scroll slowly: each rail fades in once and never again on scrolling back. [16.7]
+- [ ] **T111** Product card: photo, brand, two-line title, split price, "N offers from" or "Sold by"; whole card opens the product, brand name opens the brand page. Long brand names end in "…" (The Extraordinarily Long… on /en/search). [5.7, 12.6]
+- [ ] **T112** Hover a card with the mouse -> small lift and shadow; tap on a phone -> no lift stays behind. [14.2, 16.9]
+- [ ] **T113** Sell on Shopnetic band opens the seller site. [5.8]
+- [ ] **T114** Home rails API failing (fault on /catalog/v1/merchandising): header, hero, departments and seller band still show, rails simply missing, no "New products are on their way". [10.1b]
+- [ ] **T115** Department tiles API failing (fault on /catalog/v1/home/department-tiles): home still works, tiles show letters or the section hides. [16.25]
+
+### E. Search box and suggestions (11)
+
+- [ ] **T20** Type "te" -> after a short pause a panel shows suggestions, up to 3 categories (with counts) and up to 4 products (image, price); matched text is bold. Type fast -> no flicker of old results. Product rows are 40px thumbnails. "See all results for …" is the last row. [6b.1, 16.18]
+- [ ] **T116** DevTools Network: type "cotton" quickly -> one suggest request; delete letters -> no new request for texts already typed. Type one letter -> no request. [6b.2, 6b.8]
+- [ ] **T21** Keyboard: Arrow Down/Up moves the highlight, Enter opens the highlighted item, Esc closes the panel, Tab leaves it. With nothing highlighted, Enter runs a normal search. [6b.3]
+- [ ] **T117** Press / on home and Ctrl+K -> search focused. Press / and Ctrl+K while in the price field, login email and checkout address -> nothing happens (the / is typed). [16.19, 14.13]
+- [ ] **T118** Keyboard: type "tee", arrows to a product, Enter -> product opens. Esc closes, second Esc clears. Clear (x) button is 44px. [6b.3, 16.18]
+- [ ] **T22** Pick a department in "All departments", then type -> suggestions are limited to that department. [6b.6]
+- [ ] **T23** Run 2–3 searches, then focus the empty field -> "Recent searches" list (max 5, newest first, no duplicates); remove one (44px target) / Clear all works; survives reload. [6b.5]
+- [ ] **T24** 390px: tap the search field -> full-screen search sheet, back/close returns to the page. [6b.7]
+- [ ] **T119** Pick Fashion, type "tee", Enter -> /en/search?q=tee&categoryPath=fashion; field and department stay filled; Back restores them. [5.3, 6b.6]
+- [ ] **T120** Screen reader (optional): after typing it says how many suggestions are available. [6b.4]
+- [ ] **T25** Errors: x-debug-fault 500 on /api/search/suggest -> "Suggestions are unavailable right now. Press Enter to search." (Enter still searches). Delay 2500ms -> spinner, then the error after ~1.5s. DevTools offline -> the offline message. Restore flags after. [10.5, 10.6, 10.7]
+
+### F. Listings: search results, categories, filters, sort, paging (23)
+
+- [ ] **T121** /en/search?q=tee: "Results for “tee”", count, each product once. 4 / 3 / 2 columns at 1440 / 768 / 390, equal card heights, no sideways scroll. [6.1, 16.8]
+- [ ] **T122** Sidebar: Department, Availability, Brands (first 8, "See N more" / "See less"), Price. Counts look right. [6.2]
+- [ ] **T123** Tick two brands (e.g. Nike and Adidas) -> both kept, results from both, two chips. [6.3]
+- [ ] **T124** Price 15 to 100 + Go -> chip "$15 – $100", other filters kept; 100 to 15 gets swapped; letters or negative numbers do nothing bad. [6.4]
+- [ ] **T125** In stock only -> chip, out-of-stock cards disappear. [6.2]
+- [ ] **T126** Three filters, remove the middle chip -> it fades out, others slide, grid top edge does not move. Clear all keeps the search text and sort. [6.5, 14.9, 16.10]
+- [ ] **T127** Every sort: Featured, Price low-high, high-low, Newest, Best Selling -> order correct, filters kept, back to page 1. [6.6]
+- [ ] **T128** Page links: 2, Next, Previous keep filters and sort; /en/search?page=999 -> "There are no more results on this page." + Back to page 1. [6.7]
+- [ ] **T1** Open /en/search?page=2 directly -> "Back to page 1" link at top (goes to /en/search), cards of page 2, numbered pagination visible at the bottom. Reload -> same (no dead end). [6.13]
+- [ ] **T2** Open /en/search -> "Load more products" -> page 2 appends, URL becomes ?page=2, numbered pagination hidden. Keep scrolling -> pages 3–4 auto-load, then "Load more" again from page 4; hard-cap notice after 10 pages. From a deep link (?page=2) scroll so page 3 streams in -> numbered pagination disappears, "Back to page 1" stays. (Needs a listing with 3+ pages; review has 35 products = 2 pages — use a broader catalog or more seed data.) [6.13, 6.14]
+- [ ] **T3** Change a filter after loading several pages -> grid resets to page 1 instantly (no stale rows). [10.2]
+- [ ] **T129** Load more, open a product, press Back -> same position and the same loaded products. [6.13]
+- [ ] **T130** More than 240 products (needs a large catalog): after 10 pages "Showing … refine your filters or go to page N". [6.14]
+- [ ] **T131** /en/c/fashion: breadcrumbs, title, department tree; open a sub-category and come back up. [6.8]
+- [ ] **T132** /en/c/t-shirts -> address becomes /en/c/fashion/mens-clothing/t-shirts; with ?brand=nike the query is kept. [6.9]
+- [ ] **T133** /en/c/nope, /en/p/nope, /en/shop/nope, /en/brands/nope, /en/account/orders/NOPE -> "Page not found" / "Order not found" inside the normal header. /en/nope -> plain light 404 page (accepted). [6.10, 7.15, 16.20]
+- [ ] **T134** /en/search?q=xyznonexistent99 -> "No matching products found", spelling hint, Browse all products; with filters -> "Try removing one." + Clear all filters. [6.11, 16.20]
+- [ ] **T135** Phone: Filters (n) sheet slides up from the bottom, choosing a filter applies it and closes; Sort works. [6.12, 14.8]
+- [x] **T136** Phone: drag the sheet down a little -> springs back; a third -> closes; tap the handle -> closes; tap the handle again after a spring-back -> still closes. (Passed by owner 2026-11-24.) [16.11]
+- [ ] **T137** Delay on /catalog/v1/search: change filter, sort, page -> shimmer boxes at once, no old rows, boxes match the final layout. [10.2, 16.23]
+- [ ] **T138** Search engine down or 500 on /catalog/v1/search -> "We couldn't load these products" + Try again, never "no results". [10.2b, 10.3]
+- [ ] **T11** Listing "Load more" with API fault (x-debug-fault 500 / DEV_FAULT_STATUS) -> friendly error + "Try again", existing cards stay. Offline (DevTools) -> offline message, not the generic one. Restore flags after. [6.14]
+- [ ] **T12** Slow API (DEV_RESPONSE_DELAY_MS > 5000 on search) -> "Load more" shows the error state after ~5s, no hang. [6.14]
+
+### G. Product page (20)
+
+_Prep: Main product: /en/p/classic-cotton-tee_
+
+- [ ] **T52** Classic Cotton Tee: choose Black / White / Blue -> URL gets ?v=…, main photo + thumbnails switch to that colour only (Black also shows the back view). Price/stock line update for the chosen size. [7.2, 7.7]
+- [ ] **T53** A size/colour combination that doesn't exist -> shown struck through/disabled with a short reason; still focusable by keyboard; choosing it never adds a non-existent variant to the cart. [7.3]
+- [ ] **T139** Open without ?v= -> first in-stock choice selected. On Black/S choose M -> instant, address gets ?v=…, Back button does not step through choices. [7.1, 7.2]
+- [ ] **T140** On Black/S pick Blue -> jumps to the nearest existing size. [7.3]
+- [ ] **T141** /en/p/galaxy-s-flagship -> Storage first, then Color with swatches; targets 44px. [7.4]
+- [ ] **T142** Copy a ?v= link into a private window -> same choice. ?v=00000000-0000-7000-8000-000000000000 -> default choice + "That option is no longer available — showing the closest match." [7.5, 7.6]
+- [ ] **T143** Switch Black, Blue, Black -> only that colour's photos; a size change keeps the current photo; photos cross-fade without a jump. [7.7, 14.3]
+- [ ] **T54** Gallery: click thumbnails, "View larger image" opens the zoom view, Esc closes. A pending (unmoderated) image never shows. [7.8]
+- [ ] **T144** Mouse over the main photo -> zoom under the pointer. Viewer: arrow keys move one photo, "Image 2 of 3", Esc closes and focus returns to the button. [7.8]
+- [x] **T145** Phone: swipe photos (dots follow), open viewer, pinch, double-tap, swipe down. (Passed by owner 2026-11-24.) [16.13, 14.14]
+- [ ] **T146** /en/p/quiet-comfort-headphones -> play-badge thumbnail starts a normal video player. [7.9]
+- [ ] **T147** Buy box: price, list price struck through when on sale, In Stock / Only N left, delivery, Sold by (opens the shop), condition, other sellers. [7.10]
+- [ ] **T4** Product whose sale has ended -> listing card + PDP show the regular / next-best price, not the old sale price (sweeper fixes it within ~5 min of the end time). [9.3b, 7.10]
+- [ ] **T5** PDP with a sale ending in more than 48h -> "Sale ends <date>" (UTC date). Less than 48h -> "Ends in Xh Ym", ticks each minute; at 0 the line disappears (price updates on reload). [7.10]
+- [ ] **T55** PDP with no sellable offer (e.g. /en/p/fx-vol-2) -> "No seller currently offers this option." or "Currently unavailable", Add to Cart disabled or absent; the card on listings shows "Out of stock". [7.10, 7.11]
+- [ ] **T148** About this item and Product details: headings and lists readable, outside links open normally. "More in \<category\>" rail when others exist. [7.12, 7.13]
+- [ ] **T149** Phone: one column, no sideways scroll. [7.14]
+- [ ] **T150** Card -> product: picture morphs into the gallery (Chrome). Back is instant (accepted). Firefox: instant both ways. Page changes cross-fade. [14.10, 14.11, 16.12]
+- [ ] **T151** fx-long-title, fx-emoji-title, fx-mega-variants, fx-no-variants pages -> layout holds, nothing overflows. [7.14]
+- [ ] **T152** Product API failing (500 on /catalog/v1/products) -> "Something went wrong" + Try again, header still there. [10.2c, 10.3]
+
+### H. Add to cart and mini-cart (8)
+
+_Prep: Guest, private window_
+
+- [ ] **T31** Guest, open a product (e.g. Classic Cotton Tee) -> Add to Cart -> drawer from the right: "Added to Cart", item, Qty, subtotal, "Calculated at checkout", View Cart, "Sign in to check out". Header badge = 1. Page doesn't navigate. [11.3, 12-1.3]
+- [ ] **T153** Add: a small copy of the photo flies to the cart icon, badge pops and rolls, then the drawer opens. [14.1, 16.14]
+- [ ] **T32** Add the same item 10+ times (or set qty high) -> drawer says "Only N available" when the qty was capped (max 10 per line). [11.3]
+- [ ] **T33** Header cart icon -> goes to /en/cart (does NOT open the drawer). [11.3]
+- [ ] **T154** Keyboard: Enter on Add to Cart, Tab stays inside the drawer, Esc -> focus back on Add to Cart. Same with the X and a click on the overlay. View Cart -> goes to the cart. [11.3, 16.22]
+- [ ] **T43** PDP under 768px: sticky bottom bar (thumb, price, Add to Cart) appears only when the main buy box is off screen; never covers toasts. [11.2, 12-1.2]
+- [ ] **T155** Sticky bar never covers toasts or the footer; its Add to Cart also gets focus back after closing. [11.2, 14.14, 16.15]
+- [ ] **T156** 500 on add -> "Could not add item to cart", no drawer, badge back, focus on Add to Cart. Offline -> "Network error adding item to cart". Delay 3000 + Enter twice -> one item only. [10.16]
+
+### I. Cart page (21)
+
+_Prep: Steps for price and stock changes use the admin; restore everything after._
+
+- [ ] **T157** Empty cart, desktop and phone: picture, title, Continue shopping (-> /en/search); saved items stay visible below. [11.1]
+- [ ] **T34** /en/cart with items from 2 sellers -> one card per seller ("Sold by", seller subtotal); summary shows subtotal, shipping/tax "Calculated at checkout"; no trust/claims text (no "Buyer Protection", no "Verified"). [11.4, 12-1.4]
+- [ ] **T35** Stepper: + / − change qty; − disabled at 1; + disabled at the limit; press + three times quickly -> ends at +3, totals and badge follow. Condition badge shows only for non-new items (e.g. "Refurbished – good"). [11.5, 12-1.5]
+- [ ] **T36** Remove -> line disappears, badge drops at once, toast "Removed from cart" with Undo + timer. Undo -> line + badge back. Remove again and wait 20s -> stays gone after reload. Remove, then leave the page immediately -> gone on return. [11.8, 10.12, 12-1.8, 12-2.4]
+- [ ] **T37** Save for later -> line moves to "Saved for Later (n)", toast "Saved for later". Move to Cart -> back in the cart. Trash on a saved item -> removed. Save every line -> page shows "Your cart is empty" with saved items still listed. [11.9, 12-1.9]
+- [ ] **T38** Guest, cart page: "Sign in to check out" (right-hand summary, phone bar and mini-cart) -> login page; after sign-in you land on checkout or the cart, never on home. Signed in: "Proceed to checkout" is enabled and goes to /en/checkout. [11.10, 12-1.10]
+- [ ] **T158** Delay 3000, press + three times quickly and again during the save -> number, line total and order total change at once and roll; + never greys out or loses focus; final number saved (reload to confirm). [10.14, 16.16, 14.12, 14.15]
+- [ ] **T159** Screen reader (optional): change a quantity -> whole final total, once, no single digits. [16.17]
+- [ ] **T39** Price rise: raise a cart item's offer price (<30%), reload cart -> amber row "Price increased from $X to $Y" with Accept new price / Remove; banner "Some items in your cart need attention" + Review (scrolls to it); checkout disabled. Accept -> row gone, new price used, checkout enabled. [11.6, 10.17, 12-1.6, 12-2.8]
+- [ ] **T40** Price drop: lower an offer price, reload -> new price with old price struck through; reload again -> still shown. [11.6, 10.17]
+- [ ] **T41** Out of stock: set an offer's stock to 0, reload -> line in "Unavailable items" with "out of stock" (not "paused"), not in totals, checkout disabled; Save for later or Remove clears it. Restore stock -> line returns to normal. Restore all prices/stock after T39–T41. [11.7, 10.17, 12-1.7]
+- [ ] **T42** Guest: add 2 items + save 1 for later -> sign in -> buyer cart contains them (quantities summed, max 10), saved item present once even if the buyer had already saved it; badge shows the merged count without reload. [11.4]
+- [ ] **T44** Cart: sticky bottom bar with subtotal + checkout button; all buttons >= 44px; no horizontal scroll. [11.4]
+- [ ] **T160** While a toast with Undo shows, remove a second line -> the first is committed, only one Undo toast. [11.8]
+- [ ] **T161** Remove, then close the tab at once -> still removed when you come back. [10.12]
+- [ ] **T162** Cart with a paused, removed and suspended-seller item -> each shows its own reason. [11.7]
+- [ ] **T163** Delay on cart load -> shimmer boxes match the final layout. [10.9, 16.23]
+- [ ] **T45** API down / 500 on cart load -> "Unable to load cart" + Try again (works after restore). 500 on + -> "Failed to update quantity", qty and totals roll back. 500 on Save for later / Move to Cart -> its own error toast, the line stays. [10.10, 10.13, 16.24, 12-2.2, 12-2.5]
+- [ ] **T46** Change a line's qty in tab A, then press + in tab B -> toast "Cart was updated in another window", tab B shows tab A's qty. [10.15, 12-2.7]
+- [ ] **T47** Offline after the cart loaded -> cart stays, offline banner, all buttons disabled; back online -> works. PDP Add to Cart offline -> "Network error adding item to cart", no drawer. [10.11, 16.26, 12-2.3]
+- [ ] **T164** Two tabs open a cart with an unavailable line at the same time -> one notice per line, no duplicates. [10.18]
+
+### J. Brands and shops (13)
+
+- [ ] **T48** /en/brands -> brands listed A–Z with logos; brands without a logo show a letter/placeholder (not a broken image). The A–Z jump bar scrolls to that letter; letters with no brands are disabled. All targets >= 44px at 390px. [12.1]
+- [ ] **T49** Click a brand -> /en/brands/\<slug\>: brand name + its products only; product cards open the right PDP. [12.2]
+- [ ] **T50** /en/brands/does-not-exist -> 404 page ("not found"), not an error page or an empty brand. [12.4]
+- [ ] **T51** Archived/restricted brand (admin) -> not in the directory; its URL gives 404. Restore it -> it comes back. [12.4]
+- [ ] **T165** /en/brands/fx-merged-brand -> address becomes /en/brands/fx-no-aliases. [12.3]
+- [ ] **T166** An active brand with no products (find one in admin) -> "No products available" page, not 404. [12.5]
+- [ ] **T167** Brand page: filters work, Brand filter is hidden; delay -> shimmer; 500 -> error + Try again. [12.2, 12.8]
+- [ ] **T168** /en/shop/shopnetic-retail and /en/shop/apex-sellers: header, product count, based in, selling since; the tee shows each shop's own price ($19.99 / $16.99 with list price struck). [8.1, 8.2]
+- [ ] **T169** Shop search "galaxy" -> 1 result, text kept, site search stays empty. Sort offers only Featured and Newest. [8.3, 8.4]
+- [ ] **T170** Shop filters: Electronics + In stock only -> chips; no price filter. Phone: 2 columns, no sideways scroll. [8.5, 8.8]
+- [ ] **T171** /en/shop/fx-seller-review, fx-seller-suspended, fx-seller-offboarding -> 404. [8.6]
+- [ ] **T172** Admin: suspend Apex Sellers -> its shop is 404 and its offers leave search within a minute; re-approve -> back. Restore after. [8.6b]
+- [ ] **T173** Search engine down, open a shop -> all its products under "Search and filters for this store are temporarily unavailable…". [10.2d]
+
+### K. Checkout (27)
+
+_Prep: buyer@shopnetic.test, items from 2 sellers. Test cards only; never type a real card._
+
+- [ ] **T56** Guest opens /en/checkout -> "Sign in to check out" card; sign in -> back on checkout (not home). "New to Shopnetic? Create an account" link works. [13.1]
+- [ ] **T174** Empty cart, open /en/checkout -> sent back to /en/cart. [13.2]
+- [ ] **T57** Step 1: saved addresses listed, the default has a "Default" badge. "Deliver to this address" -> step 2 opens, step 1 collapses with a "Change" link and the chosen address. [13.3]
+- [ ] **T58** "Add a new address": submit empty -> one message per field (name, street, city, state, ZIP). Bad ZIP "123" -> "ZIP code must be 5 digits or ZIP+4…". Bad phone "555" -> E.164 message. Valid -> "Use this address" saves it and continues; tick "Make this my default address" -> it becomes the default next time. Focus jumps to the first bad field. Cancel closes the form. [13.3]
+- [ ] **T175** 20 saved addresses -> "You have reached the limit of 20 saved addresses…". 101-character name, 61-character city -> field messages. [13.3]
+- [ ] **T59** Step 2 Delivery: one block per seller ("Sold & shipped by …", "Ships in N days", shipping cost or FREE). Summary: Items (n = total units, not lines), Shipping & handling, Estimated tax, Order total — numbers add up. [13.4]
+- [ ] **T60** Step 3 Payment: "Test mode" badge, 3 test cards. Pick "Visa – Authorized (Success)" -> "Continue to review". [13.5]
+- [ ] **T61** Step 4 Review: items per seller with "Qty: n", "Items held for mm:ss" countdown ticking, "Place your order". "Change" on any earlier step reopens it and keeps the other choices. [13.6]
+- [ ] **T62** Place your order -> button shows "Placing order..." and is disabled -> confirmation page. Cart badge goes to 0. [13.7]
+- [ ] **T63** Edge: change the shipping address on step 1 after reaching step 4 -> totals (shipping/tax) recalculate. [13.4]
+- [ ] **T176** Steps open and close smoothly; last 5 minutes of the hold show the countdown ring. [14.4, 14.5]
+- [ ] **T177** Reload on step 4 -> page recovers (no blank page, cart still there). Back to cart and return works. [13.6]
+- [ ] **T178** Phone: the same flow end to end; bottom button never hidden; no sideways scroll. [13.4, 13.5, 13.6]
+- [ ] **T179** Keyboard only: whole checkout from step 1 to Place your order, focus always visible. (Payment and order steps not walked yet.) [16.22]
+- [ ] **T64** Hold expiry: on step 4 wait for the countdown to end (or ask Claude to expire it) -> "Your stock hold has expired." + "Hold items again"; click it -> countdown restarts, address/payment choices kept, Place works. [15.6]
+- [ ] **T65** Stock taken: during step 4 set an item's stock below your qty -> Place -> "Some items in your cart have limited stock…" with "Only N available" on that line; no hold-expired banner at the same time. Fix qty -> place works. [15.7]
+- [ ] **T66** Price change: raise an offer price during step 4 -> Place -> "Prices or taxes changed — review your new total…" with Old Total -> New Total (different numbers). Place again -> succeeds with the new total. [15.8]
+- [ ] **T67** Card declined: choose "Card Declined (Error)" -> Place -> back on step 3 with a red message INSIDE the step ("Your card was declined. Please choose another payment method."), focused, no toast. Choose another card -> message gone. Decline again -> shown again. "Insufficient Funds" has its own text. Continue (step button AND order-summary button), then Change -> old message must not return. Visa Success -> Place works. [15.9]
+- [ ] **T68** Double click: click "Place your order" twice fast -> exactly one order (check Your Orders), no error toast. [15.4]
+- [ ] **T69** Two tabs: open step 4 in two tabs, Place in tab A, then Place in tab B -> tab B goes to the SAME confirmation (same order number), no second order. [15.5]
+- [ ] **T70** Offline on step 4 (DevTools Offline) -> Place -> "You are currently offline…", button usable again when online. [15.3]
+- [ ] **T71** Server faults on place: 500 -> toast "Something went wrong while placing your order. Please try again." (never raw server text), stays on checkout, retry works; 429 -> "Too many requests…". Delay 3000 -> spinner, no double submit. [15.2]
+- [ ] **T72** Session: stay on step 4 > 15 min (access token expires), then Place -> works without a re-login. [15.10]
+- [ ] **T180** On step 4 delete the sn_rt cookie and sn_at cookie (DevTools > Application), Place -> login, then back to checkout. [15.10]
+- [ ] **T181** 500 on hold (entering step 4) -> message + Try again, choices kept. Delay 3000 on every checkout call -> skeleton same size, buttons locked. [15.1, 15.2]
+- [ ] **T182** Abandon step 4 until the hold ends, wait a minute -> stock is free again (another buyer can add it). [15.13]
+- [ ] **T73** Reduced motion (OS setting on) -> step changes and the confirmation check appear instantly, no slide/burst. [15.12]
+
+### L. Orders (8)
+
+- [ ] **T74** Confirmation: "Order placed, thank you!", "Order #…", placed date and time with "UTC", shipping address, one block per seller ("Shipment 1 of 2", "Sold by …"), Payment Summary with Grand Total = checkout total. "View your orders" works. [13.8]
+- [ ] **T183** Confirmation check mark draws once; loading fades into content. [13.8, 14.6, 14.7]
+- [ ] **T75** Reload the confirmation page -> same data (not an error). Open another buyer's order number -> "Order not found". [15.11]
+- [ ] **T76** /en/account/orders -> newest first: "Order #…", date, item count, Total, Status, "View order details". More than one page -> "Load more orders" appends. [13.9]
+- [ ] **T77** New buyer with no orders -> "No orders placed yet" + "Start shopping". [16.20]
+- [ ] **T78** Order detail page -> same items/totals as the confirmation, status "Placed", timeline (Order placed / confirmed / shipped / delivered) with only "Order placed" done; unknown order number -> "Order not found" + link back. [13.9]
+- [ ] **T184** Orders list on a phone: no sideways scroll, order numbers not broken; desktop: table, the order number is the link. [13.9]
+- [ ] **T79** API down (x-debug-fault 500) on the orders list / confirmation -> error message + "Try again", no blank page. [15.11]
+
+### M. SEO and links (view page source or curl) (5)
+
+- [ ] **T185** /robots.txt blocks /api, account, cart, checkout, search and names the sitemap. /sitemap.xml lists home, categories, products, brands. [9.1, 9.2, 12.7]
+- [ ] **T186** Source of a product: JSON-LD Product with price and stock, title, description, canonical without ?v=. With ?v= -> that variant's data. [9.3, 7.5]
+- [ ] **T187** Source of /en/c/fashion: index; with a filter, ?page=2 and /en/search: noindex. Breadcrumb + item list data. [9.4, 9.5]
+- [ ] **T188** Source of a shop and a brand: Store / Brand + breadcrumb data; in-store search is noindex. [8.7, 12.7]
+- [ ] **T189** Set an offer's sale to end in a few minutes -> price and "Sale ends" in the page; after the end the regular price everywhere within about 5 minutes. [9.3b]
+
+### N. Accessibility, motion, speed (whole site) (6)
+
+- [ ] **T190** Reduced motion on (computer setting): rails visible at once, no flying photo, plain numbers, sheet and drawer appear at once, chips vanish at once, sheet does not drag. [14.7, 14.8, 14.15, 15.12, 16.7, 16.14]
+- [ ] **T191** axe DevTools extension on home, search, product, cart, checkout, orders, in light and dark -> 0 serious. [16.21]
+- [ ] **T192** Text size: nothing under 12px, Inter font on every page. [16.1]
+- [ ] **T193** Lighthouse mobile on a production build: LCP 2.5s or less, CLS 0. KNOWN FAIL 2026-11-24 (3.2–5.2s); separate task. [16.5]
+- [ ] **T194** Second browser pass: Firefox and Safari/iPhone - home, search, product, cart, checkout. [14.10]
+- [ ] **T195** Offline on any page: content stays, a connection message (not "something went wrong"); back online everything works. [10.4, 16.26]
+
+## Coverage
+
+Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
+- 8.9: SQL paging: integration tests only.
+- 10.1: architecture rule (no route loading file); status codes covered by the 404 tests.
+
+Same test under another number: 12-1.1 = 11.1, 12-2.1 = 10.9, 12-2.6 = 10.14.
+
+Not built, so no test: wishlist and heart burst, card quick-add, trending searches on an empty field, reviews and stars, forgot password /
+change password, order cancel / return / tracking, buyer messaging, coupons, guest checkout, /en/account address book.
+
+Known open: speed (T with "KNOWN FAIL"), pale mini-cart haze in dark, light plain 404 for /en/nope, dev-only script warning on in-app 404,
+account page text "once checkout opens", hard-coded "Payment" / "Review" on the phone checkout bar, screen reader 16.17 not run.
+
+Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Signed in as", 5b.4 Orders "soon", 5b.7 "coming soon", 6b.5 "max 6",
+7.11 disabled Add to Cart, 11.10 "Checkout opens soon", 15.9 "decline toast".
+
+## Changelog
+
+- 2026-11-24 — Created from the manual test list in `tmp/Manual_UI_tests.txt`: 187 tests covering all storefront rows of `04`, `12` and `40`. Owner passed T136 and T145 on a phone.

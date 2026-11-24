@@ -55,6 +55,7 @@ Start at `00-vision-and-scope.md`, then `01-tech-stack.md` and
 | `38-future-commerce-differentiators.md` | Crowdsourced group split-pay, DDP landed cost & customs insurance, community pickup points, instant AI trade-in, eco-box cross-docking, price drop protection, provenance badges |
 | `39-shipping-and-delivery-rate-engine.md` | Base freight/delivery fee calculation (seller zones, flat/weight-tier/price-threshold rates, per-sub-order quoting) — required-for-checkout infrastructure, distinct from `38`'s deferred DDP/customs layer |
 | `40-storefront-visual-refresh.md` | Phase 14.5 storefront visual refresh: exact tokens (type, surfaces, radius, elevation, motion), shared components, per-page specs, motion specs, dark mode, 7 batches, verification protocol and Group 16 UI tests |
+| `41-storefront-manual-tests.md` | Storefront manual UI tests: step-by-step walk-through with checkboxes, setup, fault injection help and coverage against `04`, `12` and `40` |
 | `adr/` | Architecture Decision Records — one file per irreversible decision (see `adr/README.md`) |
 
 ### ADRs written so far
