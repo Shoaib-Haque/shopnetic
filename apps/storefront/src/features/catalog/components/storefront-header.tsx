@@ -38,7 +38,7 @@ export async function StorefrontHeader({ categories, locale }: StorefrontHeaderP
     <header className="relative z-40 w-full">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:text-foreground"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:inline-flex focus:h-11 focus:min-h-[44px] focus:items-center focus:rounded focus:bg-background focus:px-3 focus:text-sm focus:text-foreground"
       >
         {t('skipToContent')}
       </a>
@@ -97,4 +97,4 @@ export async function StorefrontHeader({ categories, locale }: StorefrontHeaderP
 }
 
 const stripLink =
-  'flex h-9 items-center whitespace-nowrap rounded-control px-2.5 ring-1 ring-transparent transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-white';
+  'flex h-11 min-h-[44px] items-center whitespace-nowrap rounded-control px-2.5 ring-1 ring-transparent transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-white';

@@ -1,8 +1,12 @@
+import { useTranslations } from 'next-intl';
 import { Skeleton } from '@shopnetic/ui';
 
 export function CheckoutSkeleton() {
+  const t = useTranslations('checkout');
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 py-6">
+      <h1 className="sr-only">{t('title')}</h1>
       <div className="lg:col-span-8 space-y-4">
         {/* Step 1 Skeleton */}
         <div className="rounded-card bg-surface p-6 space-y-4 shadow-1">

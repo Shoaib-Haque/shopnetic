@@ -560,6 +560,7 @@ export function CheckoutView({ locale }: { locale: string }) {
   if (initError || !session) {
     return (
       <div className="max-w-md mx-auto py-12 px-4 text-center space-y-4">
+        <h1 className="sr-only">{t('title')}</h1>
         <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
         <h2 className="text-h3 text-foreground">{initError ?? tErrors('load')}</h2>
         <Button onClick={() => window.location.reload()} variant="outline">
@@ -602,6 +603,7 @@ export function CheckoutView({ locale }: { locale: string }) {
 
   return (
     <FadeIn className="space-y-6">
+      <h1 className="sr-only">{t('title')}</h1>
       {/* Top Navigation Bar */}
       <div className="flex items-center justify-between border-b border-border pb-4">
         <button

@@ -365,8 +365,8 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
           aria-activedescendant={activeId}
           autoComplete="off"
           enterKeyHint="search"
-          className="min-w-0 flex-1"
-          inputClassName="h-11 rounded-none border-0 bg-background shadow-none focus-visible:ring-0 focus-visible:shadow-none"
+          className="min-w-0 flex-1 [&>button]:h-11 [&>button]:w-11 [&>button]:right-0"
+          inputClassName="h-11 rounded-none border-0 bg-background shadow-none focus-visible:ring-0 focus-visible:shadow-none pr-11"
         />
         {!q && !sheet && (
           <span className="hidden items-center pr-2 lg:flex" aria-hidden="true">

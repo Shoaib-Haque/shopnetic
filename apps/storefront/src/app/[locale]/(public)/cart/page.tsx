@@ -23,7 +23,7 @@ export default async function CartPage({ params }: CartPageProps) {
   const { locale } = await params;
 
   return (
-    <main id="main" className="min-h-[calc(100vh-14rem)] bg-background">
+    <main className="min-h-[calc(100vh-14rem)] bg-canvas">
       <CartView locale={locale} />
     </main>
   );

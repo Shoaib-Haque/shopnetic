@@ -258,7 +258,7 @@ export function CartLineItem({
             <Button
               variant="ghost"
               size="sm"
-              className="h-11 min-h-[44px] px-4 text-destructive hover:bg-destructive/10"
+              className="h-11 min-h-[44px] px-4 text-destructive hover:bg-transparent hover:underline"
               onClick={() => onRemove(item.id)}
               disabled={isBusy}
             >

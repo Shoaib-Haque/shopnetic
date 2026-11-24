@@ -135,6 +135,9 @@ export function PdpBuyBox() {
   const [addedItem, setAddedItem] = useState<AddedItemDetails | null>(null);
   const [cartData, setCartData] = useState<CartResponse | null>(null);
   const buyBoxRef = useRef<HTMLDivElement>(null);
+  const mainButtonRef = useRef<HTMLButtonElement>(null);
+  const stickyButtonRef = useRef<HTMLButtonElement>(null);
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [isBuyBoxVisible, setIsBuyBoxVisible] = useState(true);
 
   useEffect(() => {
@@ -253,9 +256,34 @@ export function PdpBuyBox() {
     }
   }, [adding, offer, product, variant, locale, gallery, tCartErrors, router]);
 
+  const handleCloseAutoFocus = useCallback((e: Event) => {
+    e.preventDefault();
+    const isVisible = (el: HTMLElement | null) => {
+      if (!el || !el.isConnected) return false;
+      return (
+        el.getClientRects().length > 0 ||
+        (typeof window !== 'undefined' && window.getComputedStyle(el).display !== 'none')
+      );
+    };
+
+    const target =
+      (isVisible(lastTriggerRef.current) ? lastTriggerRef.current : null) ??
+      (isVisible(mainButtonRef.current) ? mainButtonRef.current : null) ??
+      (isVisible(stickyButtonRef.current) ? stickyButtonRef.current : null) ??
+      lastTriggerRef.current ??
+      mainButtonRef.current ??
+      stickyButtonRef.current;
+
+    target?.focus();
+  }, []);
+
   const cta = (full: boolean) => (
     <Button
-      onClick={handleAddToCart}
+      ref={full ? mainButtonRef : stickyButtonRef}
+      onClick={(e) => {
+        lastTriggerRef.current = e.currentTarget;
+        void handleAddToCart();
+      }}
       disabled={!offer || !offer.inStock || adding}
       loading={adding}
       className={
@@ -401,6 +429,7 @@ export function PdpBuyBox() {
         addedItem={addedItem}
         cart={cartData}
         locale={locale}
+        onCloseAutoFocus={handleCloseAutoFocus}
       />
     </>
   );

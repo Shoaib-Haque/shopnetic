@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { ShoppingBag, ArrowRight, AlertTriangle } from 'lucide-react';
 import { formatMoney, type CartResponse } from '@shopnetic/contracts';
 import {
@@ -35,6 +35,7 @@ interface CartDrawerProps {
   addedItem: AddedItemDetails | null;
   cart: CartResponse | null;
   locale: string;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 const LG = '(min-width: 1024px)';
@@ -54,12 +55,27 @@ function useDrawerSide(): 'right' | 'bottom' {
   return lg ? 'right' : 'bottom';
 }
 
-export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: CartDrawerProps) {
+export function CartDrawer({
+  open,
+  onOpenChange,
+  addedItem,
+  cart,
+  locale,
+  onCloseAutoFocus,
+}: CartDrawerProps) {
   const t = useTranslations('cart.drawer');
   const tSummary = useTranslations('cart.summary');
   const session = useSession();
   const isSignedIn = session.status === 'user';
   const side = useDrawerSide();
+
+  const isNavigatingRef = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      isNavigatingRef.current = false;
+    }
+  }, [open]);
 
   const subtotalMinor =
     cart?.subtotalMinor ?? (addedItem ? addedItem.priceMinor * addedItem.qty : 0);
@@ -78,6 +94,10 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
       <DrawerContent
         side={side}
         closeLabel={t('close')}
+        onCloseAutoFocus={(e) => {
+          if (isNavigatingRef.current) return;
+          onCloseAutoFocus?.(e);
+        }}
         className={cn('flex flex-col', side === 'right' && 'bg-surface shadow-3')}
       >
         <DrawerHeader className="border-b border-border pb-4">
@@ -147,7 +167,10 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
           <Link
             href={`/${locale}/cart`}
             className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-full gap-1.5')}
-            onClick={() => onOpenChange(false)}
+            onClick={() => {
+              isNavigatingRef.current = true;
+              onOpenChange(false);
+            }}
           >
             {t('viewCart')}
             <ArrowRight className="size-4" aria-hidden="true" />
@@ -164,7 +187,10 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
                 checkoutDisabled && 'pointer-events-none opacity-50',
               )}
               onClick={() => {
-                if (!checkoutDisabled) onOpenChange(false);
+                if (!checkoutDisabled) {
+                  isNavigatingRef.current = true;
+                  onOpenChange(false);
+                }
               }}
             >
               {tSummary('checkout')}
@@ -174,7 +200,10 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
             <Link
               href={`/${locale}/login?next=/${locale}/checkout`}
               className={cn(buttonVariants({ size: 'lg' }), 'w-full gap-1.5 font-semibold')}
-              onClick={() => onOpenChange(false)}
+              onClick={() => {
+                isNavigatingRef.current = true;
+                onOpenChange(false);
+              }}
             >
               {tSummary('checkoutGuest')}
               <ArrowRight className="size-4" aria-hidden="true" />

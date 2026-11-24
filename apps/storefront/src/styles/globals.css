@@ -35,7 +35,7 @@
   /* Dark mode contrast tokens: ensure >= 4.5:1 against dark surfaces (H1) */
   --success: 142 65% 42%;
   --muted-foreground: 215 20% 65%;
-  --destructive: 0 85% 70%;
+  --destructive: 0 85% 72%;
   --destructive-foreground: 222 47% 11%;
 }
 

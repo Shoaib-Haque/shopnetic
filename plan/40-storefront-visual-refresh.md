@@ -153,12 +153,12 @@ Storefront-only WCAG AA contrast token overrides (in storefront `globals.css`):
 - Light (`:root:not(.dark)`):
   - `--success: 142 76% 26%;` (success badge & text >= 4.5:1)
   - `--muted-foreground: 215 18% 40%;` (secondary text on sunken/band >= 4.5:1)
-  - `--destructive: 0 72% 47%;` (destructive text on surface 5.42:1, canvas 5.18:1, sunken/muted 4.94:1, band 4.99:1; danger StatusBadge 4.77:1; solid destructive button 5.42:1)
+  - `--destructive: 0 72% 47%;` (destructive text on surface 5.42:1, canvas 5.18:1, sunken/muted 4.94:1, band 4.99:1; danger StatusBadge 4.77:1)
 - Dark (`.dark`):
-  - `--success: 142 65% 42%;` (success text on dark surfaces >= 5.8:1)
+  - `--success: 142 65% 42%;` (success text on dark surfaces: canvas 6.85:1, surface 6.35:1, sunken 5.88:1, band 5.75:1, muted 5.12:1, success-muted 4.53:1)
   - `--muted-foreground: 215 20% 65%;` (muted text on dark surfaces >= 5.1:1)
-  - `--destructive: 0 85% 70%;` (destructive text on canvas 6.82:1, surface 6.32:1, sunken 5.86:1, band 5.72:1, muted 5.10:1; danger StatusBadge 5.33:1)
-  - `--destructive-foreground: 222 47% 11%;` (solid destructive button 6.35:1)
+  - `--destructive: 0 85% 72%;` (destructive text on canvas 7.29:1, surface 6.75:1, sunken 6.26:1, band 6.12:1, muted 5.45:1; danger StatusBadge on destructive-muted 5.70:1; warning-muted 4.79:1)
+  - `--destructive-foreground: 222 47% 11%;` (token pair for solid destructive background, 6.79:1)
 
 Tailwind mapping: `bg-canvas`, `bg-surface`, `bg-surface-sunken`, `bg-band`,
 `bg-header`, `bg-strip`.
@@ -469,7 +469,7 @@ AC:
 - `apps/storefront/src/app/global-error.tsx` and `not-found.tsx` (root) keep
   inline styles (no providers available there), but use the same copy and
   layout.
-- Known and accepted: root not-found (unmatched URL e.g. `/en/nope-404`) is always light per inline styles design; in-app 404 (e.g. `/en/p/bad-slug`) uses the themed `EmptyState`. Dev-only script-tag warning on in-app 404 pages is a known React 19 reconciler behavior in dev.
+- Known and accepted: root not-found (unmatched URL e.g. `/en/nope-404`) is always light per inline styles design; in-app 404 (e.g. `/en/p/bad-slug`) uses the themed `EmptyState`. Dev-only script-tag warning on in-app 404 pages is a known React 19 reconciler behavior: seen in dev; production not tested.
 
 ---
 
@@ -691,10 +691,10 @@ Resiliency rows are at the end.
 | 16.16 | Optimistic quantity | Cart, `x-debug-delay: 3000`, click + | Quantity and total update instantly; total rolls; 1 request | Deferred to manual verification | Code-verified: debounce batches clicks into 1 PATCH in `cart-line-item.tsx`, `qtyOverrides` provides immediate preview, `NumberRoll` animates total; live total rolling deferred to manual review |
 | 16.17 | Number roll a11y | Change quantity with a screen reader | Final total announced once; animated digits hidden | Deferred to manual verification | Code & unit tests: aria-hidden="true" on animated digits in NumberRoll, sr-only label on value; aria-live="polite" on header cart badge; real screen-reader run deferred to manual review |
 | 16.18 | Type-ahead rich rows | Type "tee" | Rows show a 40px thumbnail + price; arrow keys cycle; Enter opens the PDP | Deferred to manual verification | Code-verified: 40px image well (`h-10 w-10 shrink-0`), `line-clamp-1` title, `PriceTag sm`; combobox keyboard cycling; live UI check deferred to manual review |
-| 16.19 | Search shortcut | Press `/` on home; press `⌘K`/`Ctrl K`; press `/` inside the address form | Search focused in the first two; nothing in the third | Verified (unit test) | Unit tested in `search-bar.test.tsx`: `useSearchShortcut` focuses input on `/` or `Ctrl/Cmd+K` from non-typing targets and prevents focus theft inside input/textarea with mocked offsetParent |
+| 16.19 | Search shortcut | Press `/` on home; press `⌘K`/`Ctrl K`; press `/` inside the address form | Search focused in the first two; nothing in the third | Verified (unit test) | Unit tested in `search-bar.test.tsx`: `useSearchShortcut` focuses input on `/` or `Ctrl/Cmd+K` from non-typing targets and prevents focus theft inside input/textarea with mocked offsetParent; live-verified 2026-11-24 (report in tmp/claude.txt) |
 | 16.20 | Empty states | Empty cart, zero results, no orders, 404 | `EmptyState` with the right illustration and one action | Deferred to manual verification | Code-verified: Dedicated `EmptyState` component with 6 SVG illustrations (`cart`, `search`, `orders`, `error`, `notFound`, `offline`); live visual check deferred to manual review |
-| 16.21 | Dark sweep | Every page in section 9.1 in dark | Readable, teal primary, axe 0 serious | Deferred to manual verification | Computed contrast: Light destructive on surface 5.42:1, canvas 5.18:1, sunken/muted 4.94:1, band 4.99:1, danger badge 4.77:1, hover/10 4.62:1, solid button 5.42:1; Dark destructive on canvas 6.82:1, surface 6.32:1, sunken 5.86:1, band 5.72:1, muted 5.10:1, danger badge 5.33:1, hover/10 5.56:1, solid button 6.35:1. Dark success >= 5.8:1, muted >= 5.1:1. Token-only color mapping across all pages; dark tokens explicitly defined in `globals.css .dark` and light overrides scoped to `:root:not(.dark)`; dark Monogram strip tint dark:text-primary; modal/drawer overlay uses bg-foreground/40; live multi-page dark contrast sweep and axe audit deferred to manual browser verification |
-| 16.22 | Keyboard pass | Full flow from section 9.3 | Focus always visible; no traps | Deferred to manual verification | Full manual keyboard e2e flow deferred to manual verification |
+| 16.21 | Dark sweep | Every page in section 9.1 in dark | Readable, teal primary, axe 0 serious | Deferred to manual verification | Computed contrast: Light destructive on surface 5.42:1, canvas 5.18:1, sunken/muted 4.94:1, band 4.99:1, danger badge 4.77:1, hover/10 4.62:1; Dark destructive on canvas 7.29:1, surface 6.75:1, sunken 6.26:1, band 6.12:1, muted 5.45:1, warning-muted 4.79:1, danger badge on destructive-muted 5.70:1, hover/10 5.56:1. Dark success: canvas 6.85:1, surface 6.35:1, sunken 5.88:1, band 5.75:1, muted 5.12:1, success-muted 4.53:1; muted >= 5.1:1. Token-only color mapping across all pages; dark tokens explicitly defined in `globals.css .dark` and light overrides scoped to `:root:not(.dark)`; dark Monogram strip tint dark:text-primary; modal/drawer overlay uses bg-foreground/40; live multi-page dark contrast sweep and axe audit deferred to manual browser verification |
+| 16.22 | Keyboard pass | Full flow from section 9.3 | Focus always visible; no traps | Deferred to manual verification | Unit-tested & code-verified: mini-cart drawer focus restoration to Add to Cart button on Esc/close (WCAG 2.4.3, onCloseAutoFocus preventDefault); full manual keyboard e2e flow deferred to manual verification |
 | 16.23 | Shimmer skeletons | Listing and cart with `x-debug-delay: 3000` | Shimmer boxes match the final layout (overlay check); with RM static | Deferred to manual verification | Code-verified: `Skeleton variant="shimmer"` with `sn-shimmer` sweep; static under prefers-reduced-motion; live delay check deferred to manual review |
 | 16.24 | Optimistic rollback | Cart + with `x-debug-fault: 500` | Line returns to the old quantity; per-operation toast; DB unchanged | Verified (unit test) | Unit tested in `cart-view.test.tsx`: HTTP 500 error on quantity PATCH clears optimistic override and triggers error toast |
 | 16.25 | Tiles fault | Department-tiles request returns 500 | Home still renders; tiles fall back to monograms or the section hides; no crash | Deferred to manual verification | Code-verified: `fetchDepartmentTiles` catches error, returns null; home renders remaining sections gracefully; live fault check deferred to manual review |
@@ -708,7 +708,7 @@ Resiliency rows are at the end.
 
 > **Known and accepted items:**
 > - Root not-found (`apps/storefront/src/app/not-found.tsx`, unmatched URLs e.g. `/en/nope-404`) is always light per section 5.10 (uses self-contained inline styles without root layout/providers).
-> - Dev-only script-tag console warning + "1 Issue" dev overlay badge on in-app 404 pages is a known React 19 reconciler behavior in dev mode and does not occur in production.
+> - Dev-only script-tag console warning + "1 Issue" dev overlay badge on in-app 404 pages is a known React 19 reconciler behavior: seen in dev; production not tested.
 
 ---
 
@@ -799,4 +799,14 @@ Resiliency rows are at the end.
   Destructive contrast tokens scoped in storefront globals.css (:root:not(.dark) --destructive: 0 72% 47%; .dark --destructive: 0 85% 70%, --destructive-foreground: 222 47% 11%), resolving WCAG AA failures on danger status badges, form errors, out-of-stock copy, and dark toast/menu items without altering shared UI or admin/seller tokens.
   Unit test added in cart-view.test.tsx (L1) verifying that when an in-flight queued quantity matches a server-clamped response, the optimistic override is cleared, preventing stuck overrides on subsequent cart reloads (mutation verified).
   Group 16 row 16.21 updated with computed contrast ratios; root not-found light style and dev-only 404 script-tag warning noted as known and accepted.
+- 2026-11-24 — Batch 6 final fixes:
+  1. Mini-cart focus restoration (WCAG 2.4.3): CartDrawer forwards onCloseAutoFocus with preventDefault to restore focus to triggering Add to Cart button on Esc/close while allowing navigation clicks to proceed; verified with unit test and mutation test.
+  2. Duplicate id="main" removed from cart page (layout preserves skip target).
+  3. Cart page background aligned to bg-canvas.
+  4. Checkout view & skeleton add exactly one visually-hidden h1 for WCAG 1.3.1 across signed-in loading, empty, and active states.
+  5. Price-increase alert "Remove" button converted to hover:underline without hover:bg-destructive/10; storefront dark --destructive updated to 0 85% 72% (warning-muted 4.79:1, canvas 7.29:1).
+  6. Touch targets (G13): search bar clear button enlarged to 44x44 (pr-11), skip-link enlarged to 44px min-height, nav strip links and "All" trigger enlarged to 44px (h-11 min-h-[44px], header maintained at 108px at 1440); card brand link retained without layout shift.
+  7. Checkout order summary header displays total unit count summed across lines instead of line item count.
+  8. Plan 40 updated with contrast token ratios, dev-only script-tag note, and Group 16 test rows.
+
 

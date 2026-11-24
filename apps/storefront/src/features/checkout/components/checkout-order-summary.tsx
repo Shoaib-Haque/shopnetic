@@ -61,6 +61,8 @@ export function CheckoutOrderSummary({
     holdRemainingSeconds > 0 &&
     holdRemainingSeconds <= 300;
 
+  const totalUnits = session.lines.reduce((sum, line) => sum + line.qty, 0);
+
   return (
     <div className="rounded-card bg-surface p-5 sm:p-6 shadow-1 space-y-5 sticky top-20">
       <h2 className="text-h3 text-foreground border-b border-border pb-3">{t('heading')}</h2>
@@ -114,9 +116,7 @@ export function CheckoutOrderSummary({
       {/* Totals Table */}
       <div className="space-y-2.5 text-body-sm">
         <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">
-            {t('items', { count: session.lines.length })}
-          </span>
+          <span className="text-muted-foreground">{t('items', { count: totalUnits })}</span>
           <span className="font-medium text-foreground">
             {formatMoney(session.itemsSubtotalMinor, session.currency, locale)}
           </span>

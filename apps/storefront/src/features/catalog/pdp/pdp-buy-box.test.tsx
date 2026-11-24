@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { render as rtlRender, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 
 vi.mock('next/navigation', () => ({
@@ -55,6 +56,22 @@ function render(variant: StorefrontVariant): string {
 }
 
 describe('PdpBuyBox', () => {
+  beforeEach(() => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
   const activeSaleVariant: StorefrontVariant = {
     id: 'var-1',
     sku: 'TEE-BLK-M',
@@ -126,6 +143,133 @@ describe('PdpBuyBox', () => {
     const html = render(regularPriceVariant);
     expect(html).not.toContain('Sale ends');
     expect(html).toContain('Apex Sellers');
+  });
+
+  it('restores focus to Add to Cart button when mini-cart drawer closes via Esc (WCAG 2.4.3)', async () => {
+    const uuidVariant: StorefrontVariant = {
+      id: '019340f1-0000-7000-8000-000000000005',
+      sku: 'TEE-BLK-M',
+      comboSignature: '019340f1-0000-7000-8000-000000000005',
+      status: 'active',
+      optionValues: [],
+      buyBoxOfferId: '019340f1-0000-7000-8000-000000000004',
+      buyBoxPriceMinor: 1400,
+      inStock: true,
+      offers: [
+        {
+          id: '019340f1-0000-7000-8000-000000000004',
+          variantId: '019340f1-0000-7000-8000-000000000005',
+          sellerId: '019340f1-0000-7000-8000-000000000002',
+          sellerName: 'Apex Sellers',
+          sellerSlug: 'apex-sellers',
+          isSellerVerified: true,
+          priceMinor: 2000,
+          salePriceMinor: 1400,
+          saleEndsAt: '2026-11-25T12:00:00.000Z',
+          currency: 'USD',
+          condition: 'new',
+          conditionNotes: null,
+          handlingDays: 1,
+          inStock: true,
+          availableQuantity: 5,
+        },
+      ],
+    };
+
+    const validCart = {
+      id: '019340f1-0000-7000-8000-000000000001',
+      currency: 'USD',
+      itemCount: 1,
+      sellerCount: 1,
+      subtotalMinor: 1400,
+      updatedAt: '2026-11-20T10:00:00.000Z',
+      canCheckout: true,
+      groups: [
+        {
+          sellerId: '019340f1-0000-7000-8000-000000000002',
+          sellerName: 'Apex Sellers',
+          subtotalMinor: 1400,
+          itemCount: 1,
+          items: [
+            {
+              id: '019340f1-0000-7000-8000-000000000003',
+              offerId: '019340f1-0000-7000-8000-000000000004',
+              variantId: '019340f1-0000-7000-8000-000000000005',
+              sellerId: '019340f1-0000-7000-8000-000000000002',
+              qty: 1,
+              unitPriceMinor: 1400,
+              addedPriceMinor: 1400,
+              currency: 'USD',
+              lineTotalMinor: 1400,
+              snapshot: {
+                productTitle: { en: 'Test Tee' },
+                variantTitle: 'Medium',
+                sku: 'TEE-BLK-M',
+                mediaStorageKey: null,
+                sellerName: 'Apex Sellers',
+                condition: 'new',
+              },
+              isAvailable: true,
+              availableStock: 5,
+              minQty: 1,
+              maxQty: 10,
+              alerts: [],
+              updatedAt: '2026-11-20T10:00:00.000Z',
+            },
+          ],
+        },
+      ],
+      unavailableItems: [],
+      unacknowledgedAlerts: [],
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(JSON.stringify({ data: validCart }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const product: StorefrontProductDetail = {
+      ...baseProduct,
+      variants: [uuidVariant],
+      selectedVariantId: uuidVariant.id,
+    };
+
+    rtlRender(
+      <NextIntlClientProvider
+        locale="en"
+        timeZone="UTC"
+        messages={{ ...catalogMessages, ...cartMessages }}
+      >
+        <PdpSelectionProvider product={product} locale="en" initialVariantId={uuidVariant.id}>
+          <PdpBuyBox />
+        </PdpSelectionProvider>
+      </NextIntlClientProvider>,
+    );
+
+    // Find the Add to Cart button
+    const addToCartBtn = screen.getByRole('button', { name: /Add to cart/i });
+    addToCartBtn.focus();
+    expect(document.activeElement).toBe(addToCartBtn);
+
+    // Open by keyboard: click or enter
+    fireEvent.click(addToCartBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    });
+
+    // Close with Escape key
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
+
+    // Wait for drawer to close and assert focus returned to Add to Cart button
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(addToCartBtn);
+    });
+
+    fetchSpy.mockRestore();
   });
 });
 

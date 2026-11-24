@@ -401,6 +401,35 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(html).toContain('$60.61');
     });
 
+    it('counts total units across lines in the summary header (e.g. 1 line with quantity 4 shows Items (4))', () => {
+      const sessionWithQty4: CheckoutSessionView = {
+        ...mockSession,
+        lines: [
+          {
+            ...mockSession.lines[0]!,
+            qty: 4,
+          },
+        ],
+      };
+      const html = wrap(
+        <CheckoutOrderSummary
+          session={sessionWithQty4}
+          locale="en"
+          canPlace={true}
+          isPlacing={false}
+          holdRemainingSeconds={null}
+          holdExpired={false}
+          isHoldLive={false}
+          isOffline={false}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          isHolding={false}
+        />,
+      );
+
+      expect(html).toContain('Items (4):');
+    });
+
     it('shows step-appropriate advancement CTA on Steps 1 to 3 and place on Step 4', () => {
       const htmlStep1 = wrap(
         <CheckoutOrderSummary
