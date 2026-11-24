@@ -5,7 +5,7 @@
 > Related: `12` (order states), `13` (money), `05` section 4 (seller), `03` (roles), `15` (notifications), `31` (jobs), `35` (reviews), `39` (shipping), `41` (manual tests).
 > Where this file and an older document disagree, this file wins.
 
-Owner decisions here are numbered OL-D1 … OL-D26; batches OL-1 … OL-10. Column "#" in section 1 is that decision number.
+Owner decisions here are numbered OL-D1 … OL-D27; batches OL-1 … OL-10. Column "#" in section 1 is that decision number.
 Notation: "parcel" = everything one seller sends for one order (a sub-order). "Hold" = card authorization. "Capture" = taking the money.
 
 ## 1. Owner decisions (2026-11-24)
@@ -37,6 +37,7 @@ Notation: "parcel" = everything one seller sends for one order (a sub-order). "H
 | OL-D23 | COD has no amount limit (config value, empty = no limit) |
 | OL-D24 | 2 unpaid COD parcels (refused or 3 failed attempts) hide COD for that buyer until an admin clears it |
 | OL-D25 | Paid parcel refused by the buyer at the door: refund items + items tax, keep shipping + shipping tax. Every other failure reason: full refund |
+| OL-D27 | Platform shipping price at start: $4.99 per parcel, free when the parcel's items reach $50.00 |
 | OL-D26 | Delivery staff live in the admin app, phone first, staff plane with TOTP |
 
 ## 2. Flow
@@ -168,7 +169,8 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 
 | Batch | Content |
 |---|---|
-| OL-1 | Migrations, contracts, state machine, event-name fix, handlingDays 5, commission snapshot, platform shipping price (API + admin setting + checkout) |
+| OL-1a | Migrations, contracts, state rules, event-name fix, handlingDays 5, commission snapshot, auto-accept at placement |
+| OL-1b | Platform shipping price: table, API, admin setting, checkout |
 | OL-2 | Ledger schema + service, capture / void / refund in provider + fake, settle sweeper |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept |
 | OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign |
@@ -278,4 +280,4 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
-- 2026-11-24 — Created from the approved proposal. Decisions OL-D1 to OL-D26. Replaces D5 (seller shipping rates) and `12` section 4 states.
+- 2026-11-24 — Created from the approved proposal. Decisions OL-D1 to OL-D27. Replaces D5 (seller shipping rates) and `12` section 4 states.
