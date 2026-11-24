@@ -169,6 +169,9 @@ const BottomSheetContent = forwardRef<ElementRef<typeof RDialog.Content>, Bottom
         void animate(y, height, { duration: 0.15, ease: [0.4, 0, 1, 1] }).then(close);
         window.setTimeout(close, 220);
       } else {
+        // A4: reset draggedRef after spring-back so the NEXT handle tap is not
+        // swallowed by the stale `draggedRef.current === true` guard.
+        draggedRef.current = false;
         void animate(y, 0, SPRING_BACK);
       }
     };

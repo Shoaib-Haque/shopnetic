@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { Inter } from 'next/font/google';
+import Script from 'next/script';
 import { NextIntlClientProvider, hasLocale } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
@@ -48,10 +49,16 @@ export default async function LocaleLayout({
 
   return (
     <html lang={locale} className={inter.variable} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} suppressHydrationWarning />
-      </head>
+      <head />
       <body className="min-h-screen bg-canvas text-foreground antialiased font-sans">
+        {/* A6: Use next/script with strategy="beforeInteractive" so Next.js injects
+            the theme script into <head> before hydration, avoiding the React 19
+            "encountered a script tag while rendering" reconciler warning. */}
+        <Script
+          id="theme-init"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: themeScript }}
+        />
         <NextIntlClientProvider messages={clientMessages}>
           <Toaster topOffset={80} />
           {children}

@@ -192,6 +192,7 @@ describe('Cart UI Components', () => {
     expect(html).toContain('Wireless Headphones');
     expect(html).toContain('View Cart');
     expect(html).toContain('Only 1 available in stock');
+    expect(html).toContain('href="/en/login?next=/en/checkout"');
   });
 
   it('SavedForLaterSection renders items parsed from real API envelope schema (P1)', () => {

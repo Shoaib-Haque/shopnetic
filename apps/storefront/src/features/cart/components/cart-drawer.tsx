@@ -6,7 +6,6 @@ import { useSyncExternalStore } from 'react';
 import { ShoppingBag, ArrowRight, AlertTriangle } from 'lucide-react';
 import { formatMoney, type CartResponse } from '@shopnetic/contracts';
 import {
-  Button,
   Drawer,
   DrawerContent,
   DrawerHeader,
@@ -65,6 +64,14 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
   const subtotalMinor =
     cart?.subtotalMinor ?? (addedItem ? addedItem.priceMinor * addedItem.qty : 0);
   const itemCount = cart?.itemCount ?? addedItem?.qty ?? 0;
+
+  // A5: compute checkout gating from the cart — mirrors cart-view.tsx canCheckout logic.
+  const canCheckout = !!cart && cart.itemCount > 0;
+  // cart.unacknowledgedAlerts contains only alerts that need attention (action_required/blocking).
+  const hasActionAlerts = (cart?.unacknowledgedAlerts ?? []).some(
+    (a) => a.severity === 'action_required' || a.severity === 'blocking',
+  );
+  const checkoutDisabled = !canCheckout || hasActionAlerts;
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -147,16 +154,25 @@ export function CartDrawer({ open, onOpenChange, addedItem, cart, locale }: Cart
           </Link>
 
           {isSignedIn ? (
-            <Button
-              disabled
-              className="h-11 w-full cursor-not-allowed font-semibold opacity-60"
-              title={tSummary('checkoutOpensSoon')}
+            <Link
+              href={`/${locale}/checkout`}
+              aria-disabled={checkoutDisabled || undefined}
+              tabIndex={checkoutDisabled ? -1 : undefined}
+              className={cn(
+                buttonVariants({ size: 'lg' }),
+                'w-full gap-1.5 font-semibold',
+                checkoutDisabled && 'pointer-events-none opacity-50',
+              )}
+              onClick={() => {
+                if (!checkoutDisabled) onOpenChange(false);
+              }}
             >
-              {tSummary('checkoutOpensSoon')}
-            </Button>
+              {tSummary('checkout')}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
           ) : (
             <Link
-              href={`/${locale}/login?next=/${locale}/cart`}
+              href={`/${locale}/login?next=/${locale}/checkout`}
               className={cn(buttonVariants({ size: 'lg' }), 'w-full gap-1.5 font-semibold')}
               onClick={() => onOpenChange(false)}
             >

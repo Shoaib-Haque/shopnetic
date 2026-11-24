@@ -105,4 +105,22 @@ describe('Drawer side="bottom" (plan/40 section 4.7)', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('handle tap closes the sheet even after a short drag that springs back (A4)', () => {
+    mockReducedMotion(false);
+    render(<Sheet />);
+    const dialog = screen.getByRole('dialog');
+    const handle = dialog.querySelector('[data-sheet-handle]');
+    expect(handle).not.toBeNull();
+    // Simulate pointerdown on handle container then short move that springs back
+    const handleContainer = handle?.parentElement;
+    if (handleContainer) {
+      fireEvent.pointerDown(handleContainer, { clientY: 100 });
+      fireEvent.pointerMove(handleContainer, { clientY: 105 });
+      fireEvent.pointerUp(handleContainer);
+    }
+    // Now tapping the handle must close the dialog (draggedRef must be false)
+    fireEvent.click(handle as Element);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
