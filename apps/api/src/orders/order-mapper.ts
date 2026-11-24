@@ -7,6 +7,7 @@ import {
   type ActorType,
   type PaymentMethodType,
 } from '@shopnetic/contracts';
+import { isRecord } from '../common/is-record.js';
 
 export interface OrderDetailSource {
   id: string;
@@ -95,11 +96,8 @@ export function toOrderDetailView(order: OrderDetailSource): OrderDetailView {
         const title =
           typeof t === 'string'
             ? t
-            : typeof t === 'object' &&
-                t !== null &&
-                'en' in t &&
-                typeof (t as { en: unknown }).en === 'string'
-              ? (t as { en: string }).en
+            : isRecord(t) && typeof t['en'] === 'string'
+              ? t['en']
               : 'Product';
         return {
           id: l.id,
@@ -119,10 +117,7 @@ export function toOrderDetailView(order: OrderDetailSource): OrderDetailView {
       id: e.id,
       subOrderId: e.subOrderId,
       type: e.type,
-      payload:
-        typeof e.payload === 'object' && e.payload !== null
-          ? (e.payload as Record<string, unknown>)
-          : {},
+      payload: isRecord(e.payload) ? e.payload : {},
       actorType: e.actorType,
       createdAt: e.createdAt.toISOString(),
     })),

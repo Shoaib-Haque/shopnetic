@@ -15,6 +15,7 @@ import {
   rankedNextCursor,
 } from '../common/text-search.js';
 import { ok } from '../common/envelope.js';
+import { isRecord } from '../common/is-record.js';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
 import { RequirePermission } from '../auth/require-permission.decorator.js';
@@ -492,10 +493,6 @@ export class AuditController {
     }
     return names;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function resolveI18nString(value: unknown, fallback: string): string;

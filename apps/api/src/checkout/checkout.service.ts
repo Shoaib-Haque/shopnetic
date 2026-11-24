@@ -1024,9 +1024,12 @@ export class CheckoutService {
           // Create SubOrders, Lines, and Authorizations
           for (const b of subOrderBreakdowns) {
             const sellerRecord = sellerMap.get(b.sellerId);
+            // Never guess a commission rate: a missing seller fails the placement (and voids the hold).
+            if (!sellerRecord)
+              throw new Error(`Seller ${b.sellerId} not found while placing order`);
             const commissionBps =
-              sellerRecord?.commissionOverrideBps ?? this.env.COMMISSION_DEFAULT_BPS;
-            const autoAccept = sellerRecord?.shop?.autoAcceptOrders ?? false;
+              sellerRecord.commissionOverrideBps ?? this.env.COMMISSION_DEFAULT_BPS;
+            const autoAccept = sellerRecord.shop?.autoAcceptOrders ?? false;
             const subOrderStatus = autoAccept ? 'confirmed' : 'pending';
             const confirmedAt = autoAccept ? newOrder.placedAt : null;
             const shipByDate = shipBy(newOrder.placedAt, b.handlingDays);

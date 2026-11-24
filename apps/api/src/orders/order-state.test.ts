@@ -5,6 +5,7 @@ import {
   commissionMinor,
   rollupOrderStatus,
   shipBy,
+  type TransitionErrorCode,
   type TransitionResult,
 } from './order-state.js';
 
@@ -23,56 +24,40 @@ describe('order-state rules', () => {
     const ALL_ACTORS: ActorType[] = ['buyer', 'seller', 'staff', 'system'];
     const ALL_LATE_OPTS: (boolean | undefined)[] = [undefined, false, true];
 
-    // Explicit rule derivation for all combinations written independently in the test (plan/42 section 2 and section 5)
-    function getExpectedTransitionResult(
-      from: SubOrderStatus,
-      to: SubOrderStatus,
-      actor: ActorType,
-      late?: boolean,
-    ): TransitionResult {
-      if (from === to) return { allowed: false, code: 'SAME_STATUS' };
-      if (from === 'delivered' || from === 'returned' || from === 'cancelled') {
-        return { allowed: false, code: 'TERMINAL' };
+    // Written by hand from plan/42 section 2 and section 5 as data, not as branches, so a
+    // mistake in canTransition cannot be repeated here by copying its structure.
+    const EVERYONE: readonly ActorType[] = ALL_ACTORS;
+    const EDGES: Record<string, { actors: readonly ActorType[]; buyerOnlyWhenLate?: true }> = {
+      'pending->confirmed': { actors: ['seller', 'system'] },
+      'pending->cancelled': { actors: EVERYONE },
+      'confirmed->packed': { actors: ['seller'] },
+      'confirmed->cancelled': { actors: EVERYONE },
+      'packed->picked_up': { actors: ['staff'] },
+      'packed->cancelled': { actors: EVERYONE, buyerOnlyWhenLate: true },
+      'picked_up->delivered': { actors: ['staff'] },
+      'picked_up->returning': { actors: ['staff'] },
+      'returning->returned': { actors: ['seller'] },
+    };
+    // Rejections that belong to the pair itself; every other unlisted pair is INVALID_TRANSITION.
+    const PAIR_REJECTIONS: Record<string, TransitionErrorCode> = {
+      'picked_up->cancelled': 'AFTER_PICKUP',
+      'returning->cancelled': 'AFTER_PICKUP',
+    };
+    for (const status of ALL_STATUSES) {
+      for (const end of ['delivered', 'returned', 'cancelled']) {
+        PAIR_REJECTIONS[`${end}->${status}`] = 'TERMINAL';
       }
-      if (to === 'cancelled') {
-        if (from === 'picked_up' || from === 'returning') {
-          return { allowed: false, code: 'AFTER_PICKUP' };
-        }
-        if (from === 'pending' || from === 'confirmed') {
-          return { allowed: true };
-        }
-        if (from === 'packed') {
-          if (actor === 'buyer') {
-            return late ? { allowed: true } : { allowed: false, code: 'NOT_LATE' };
-          }
-          return { allowed: true };
-        }
-        return { allowed: false, code: 'INVALID_TRANSITION' };
-      }
+      PAIR_REJECTIONS[`${status}->${status}`] = 'SAME_STATUS';
+    }
 
-      // Valid forward edges with actor requirements
-      if (from === 'pending' && to === 'confirmed') {
-        return actor === 'seller' || actor === 'system'
-          ? { allowed: true }
-          : { allowed: false, code: 'WRONG_ACTOR' };
+    function expectedResult(pair: string, actor: ActorType, late?: boolean): TransitionResult {
+      const edge = EDGES[pair];
+      if (!edge) return { allowed: false, code: PAIR_REJECTIONS[pair] ?? 'INVALID_TRANSITION' };
+      if (!edge.actors.includes(actor)) return { allowed: false, code: 'WRONG_ACTOR' };
+      if (edge.buyerOnlyWhenLate && actor === 'buyer' && late !== true) {
+        return { allowed: false, code: 'NOT_LATE' };
       }
-      if (from === 'confirmed' && to === 'packed') {
-        return actor === 'seller' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
-      }
-      if (from === 'packed' && to === 'picked_up') {
-        return actor === 'staff' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
-      }
-      if (from === 'picked_up' && to === 'delivered') {
-        return actor === 'staff' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
-      }
-      if (from === 'picked_up' && to === 'returning') {
-        return actor === 'staff' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
-      }
-      if (from === 'returning' && to === 'returned') {
-        return actor === 'seller' ? { allowed: true } : { allowed: false, code: 'WRONG_ACTOR' };
-      }
-
-      return { allowed: false, code: 'INVALID_TRANSITION' };
+      return { allowed: true };
     }
 
     it('exhaustively validates all 768 combinations against explicit allow list and expected rejection codes (plan/42 section 2 and section 5)', () => {
@@ -84,7 +69,7 @@ describe('order-state rules', () => {
               count++;
               const key = `${from}->${to}:${actor}:${String(late)}`;
               const res = canTransition(from, to, actor, late !== undefined ? { late } : undefined);
-              const expected = getExpectedTransitionResult(from, to, actor, late);
+              const expected = expectedResult(`${from}->${to}`, actor, late);
               expect(res, `Mismatch on combination: ${key}`).toEqual(expected);
             }
           }
