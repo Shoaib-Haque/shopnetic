@@ -51,7 +51,7 @@ Related: `03-users-and-rbac.md`, `11-search-and-catalog.md`, `12-cart-checkout-o
 
 ## Buyer — UX polish roadmap (owner, 2026-11-19)
 
-**Phase 14.5 visual refresh** (after 14c, before reviews). Full build spec: `40-storefront-visual-refresh.md` (tokens, page specs, batches, Group 16 UI tests). Tokens only, no new heavy libraries, CLS 0, `prefers-reduced-motion` respected:
+**Phase 14.5 visual refresh** (closed 2026-11-24; order lifecycle comes next, then reviews). Full build spec: `40-storefront-visual-refresh.md` (tokens, page specs, batches, Group 16 UI tests). Tokens only, no new heavy libraries, CLS 0, `prefers-reduced-motion` respected:
 
 | Feature | Notes |
 |---------|-------|
@@ -443,13 +443,13 @@ Verified in `apps/storefront` against `apps/api` checkout sessions, stock hold r
 | **14.6** | Order Confirmation Checkmark Burst | `SuccessCheckBurst` | Land on order confirmation screen. | SVG checkmark path smoothly draws with stroke-dashoffset spring burst and celebratory pulse on initial mount. | `order-confirmation-view.tsx` |
 | **14.7** | Skeleton-to-Content Fade | `FadeIn` | Client island loads resolved data (Checkout, Orders List, Order Confirmation, Order Detail). | Smooth 200ms opacity fade (`opacity: 0 -> 1`) prevents jarring visual content jumps after skeleton unmounts. | `checkout-view.tsx`, `orders-list-view.tsx` |
 | **14.8** | Mobile Filter Drawer & Sheet Motion | `DrawerContent` | Open / dismiss facet drawer or cart drawer on mobile viewports (<1024px). | Smooth 300ms ease-out horizontal slide (`translate-x`) with backdrop fade; respects touch boundaries and safe-area insets. | `filter-drawer.tsx`, `cart-drawer.tsx` |
-| **14.9** | Active Filter Chips Layout Reflow | `FilterChips` | Add or remove a faceted filter tag in search results. | Planned — Phase 14.5. Chips mount with gentle fade/scale spring; sibling search results reflow without layout shift (zero CLS). | Planned — Phase 14.5 |
-| **14.10** | Cross-Page View Transitions | `Link` / Next.js | Navigate between listing, PDP, cart, and checkout. | Planned — Phase 14.5. Page cross-fade view transitions where supported by modern browsers; degrades gracefully to instant navigation. | Planned — Phase 14.5 |
-| **14.11** | Card → PDP Image Morph | `ProductTile`, `PdpGallery` | Click a product card, then go back. | Planned — Phase 14.5. Card image morphs into the PDP gallery stage via View Transitions and back; instant with reduced motion or no support. | Planned — Phase 14.5 |
-| **14.12** | Optimistic Cart & Wishlist | `PdpBuyBox`, `CartLineItem` | Add to cart / change qty / save for later (also with `x-debug-delay: 3000`). | Planned — Phase 14.5. UI updates instantly; on failure rolls back and shows a toast; no double request. | Planned — Phase 14.5 |
-| **14.13** | Rich Type-ahead & Shortcut | `SearchBar` | Type a query; press ⌘K or "/". | Planned — Phase 14.5. Suggestions show thumbnail + price; recent and trending searches when empty; shortcut focuses search. | Planned — Phase 14.5 |
-| **14.14** | Mobile Sticky Buy Bar & Swipe Gallery | `PdpBuyBox`, `PdpGallery` | At 390px scroll past the buy box; swipe/pinch the gallery. | Planned — Phase 14.5. Sticky bottom add-to-cart bar appears; gallery swipes and pinch-zooms; 44px targets. | Planned — Phase 14.5 |
-| **14.15** | Number Roll, Heart Burst & Scroll Reveal | `PriceTag`, wishlist button, rails | Change qty; toggle wishlist; scroll a rail into view. | Planned — Phase 14.5. Totals roll to new value; heart burst deferred (`40` D3); rails reveal once, subtly; all static with reduced motion. | Planned — Phase 14.5 |
+| **14.9** | Active Filter Chips Layout Reflow | `FilterChips` | Add or remove a faceted filter tag in search results. | Chips mount with gentle fade/scale spring; sibling search results reflow without layout shift (zero CLS). | Built in Phase 14.5 — results in `40` Group 16 |
+| **14.10** | Cross-Page View Transitions | `Link` / Next.js | Navigate between listing, PDP, cart, and checkout. | Page cross-fade view transitions where supported by modern browsers; degrades gracefully to instant navigation. | Built in Phase 14.5 — results in `40` Group 16 |
+| **14.11** | Card → PDP Image Morph | `ProductTile`, `PdpGallery` | Click a product card, then go back. | Card image morphs into the PDP gallery stage via View Transitions and back; instant with reduced motion or no support. | Built in Phase 14.5 — results in `40` Group 16; the Back morph is instant (App Router limit) |
+| **14.12** | Optimistic Cart & Wishlist | `PdpBuyBox`, `CartLineItem` | Add to cart / change qty / save for later (also with `x-debug-delay: 3000`). | UI updates instantly; on failure rolls back and shows a toast; no double request. | Built in Phase 14.5 — results in `40` Group 16; wishlist deferred (`40` D3) |
+| **14.13** | Rich Type-ahead & Shortcut | `SearchBar` | Type a query; press ⌘K or "/". | Suggestions show thumbnail + price; recent and trending searches when empty; shortcut focuses search. | Built in Phase 14.5 — results in `40` Group 16; trending on empty focus deferred |
+| **14.14** | Mobile Sticky Buy Bar & Swipe Gallery | `PdpBuyBox`, `PdpGallery` | At 390px scroll past the buy box; swipe/pinch the gallery. | Sticky bottom add-to-cart bar appears; gallery swipes and pinch-zooms; 44px targets. | Built in Phase 14.5 — results in `40` Group 16 |
+| **14.15** | Number Roll, Heart Burst & Scroll Reveal | `PriceTag`, wishlist button, rails | Change qty; toggle wishlist; scroll a rail into view. | Totals roll to new value; heart burst deferred (`40` D3); rails reveal once, subtly; all static with reduced motion. | Built in Phase 14.5 — results in `40` Group 16 |
 
 ---
 
@@ -475,6 +475,7 @@ Verified in `apps/storefront` against `apps/api` checkout sessions, stock hold r
 
 ## Changelog
 
+- 2026-11-24 — Phase 14.5 closed; rows 14.9–14.15 point to `40` Group 16 for results.
 - 2026-11-19 — Phase 14.5 build spec moved to `40-storefront-visual-refresh.md`; heart burst and card quick-add marked deferred (owner decisions D3, section 6.10).
 - 2026-11-19 — Added "Buyer — UX polish roadmap": Phase 14.5 items (View Transitions, optimistic UI, rich type-ahead, mobile app feel, micro-delights) and later items with dependencies (personal rails, trust UI, tracking timeline, PWA; see `09` section 5.1). Planned UI test rows 14.11–14.15.
 - 2026-11-19 — Phase 14c (Checkout Resiliency, Concurrency & Fault Sweep):
