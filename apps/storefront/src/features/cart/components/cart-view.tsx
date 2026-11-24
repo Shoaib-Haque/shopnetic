@@ -234,17 +234,20 @@ export function CartView({ locale }: CartViewProps) {
 
           if (queued !== undefined && freshLine && queued !== freshLine.qty) {
             nextQty = queued;
-            nextUpdatedAt = freshLine.updatedAt;
+            nextUpdatedAt = latestUpdatedAtRef.current.get(id) ?? expectedUpdatedAt;
           } else {
             nextQty = undefined;
             // Reconcile: the server's cart replaces the optimistic value.
-            // H1 / A2: Clear the override when it matches the requestedQty sent in this PATCH
-            // (or if undefined). When the server clamps quantity (e.g. 7 requested, 2 saved),
-            // matching requestedQty clears the override so freshLine.qty takes over truthfully.
-            // If the user clicked again during in-flight, currentOverride !== requestedQty,
+            // H1 / A2 / L1: Clear the override when it matches requestedQty (clears on clamped response),
+            // or if the current override already matches freshLine.qty (e.g. queued value equaled clamp limit).
+            // If the user clicked again during in-flight with a different target, currentOverride !== requestedQty,
             // preserving the newer debounce preview.
             const currentOverride = qtyOverridesRef.current.get(id);
-            if (currentOverride === undefined || currentOverride === requestedQty) {
+            if (
+              currentOverride === undefined ||
+              currentOverride === requestedQty ||
+              (freshLine && currentOverride === freshLine.qty)
+            ) {
               setOverride(id, undefined);
             }
             setCart(fresh);

@@ -204,6 +204,10 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
   it('M1: uses fresh updatedAt from latestUpdatedAtRef on subsequent quantity updates', async () => {
     let patchCount = 0;
     const sentBodies: Array<{ qty: number; expectedUpdatedAt: string }> = [];
+    let resolvePatch1!: (res: Response) => void;
+    const patch1Promise = new Promise<Response>((resolve) => {
+      resolvePatch1 = resolve;
+    });
 
     fetchSpy.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
       if (typeof url === 'string' && url.endsWith('/api/cart')) {
@@ -221,7 +225,12 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
         const body = JSON.parse(init.body as string) as { qty: number; expectedUpdatedAt: string };
         sentBodies.push(body);
 
-        const updatedCart: CartResponse = {
+        if (patchCount === 1) {
+          // Hold the first PATCH open so second debounce fires with stale line value
+          return patch1Promise;
+        }
+
+        const updatedCart2: CartResponse = {
           ...mockCart,
           groups: [
             {
@@ -230,14 +239,14 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
                 {
                   ...mockCart.groups[0]!.items[0]!,
                   qty: body.qty,
-                  updatedAt: '2026-11-20T10:00:05.000Z', // New updatedAt from server!
+                  updatedAt: '2026-11-20T10:00:10.000Z',
                 },
               ],
             },
           ],
         };
         return Promise.resolve(
-          new Response(JSON.stringify({ data: updatedCart }), { status: 200 }),
+          new Response(JSON.stringify({ data: updatedCart2 }), { status: 200 }),
         );
       }
       return Promise.resolve(new Response('{}', { status: 200 }));
@@ -257,14 +266,34 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
     act(() => {
       vi.advanceTimersByTime(400);
     });
+    // First PATCH is now in flight
     expect(patchCount).toBe(1);
     expect(sentBodies[0]?.expectedUpdatedAt).toBe('2026-11-20T10:00:00.000Z');
 
-    // Second update: 2 -> 3
+    // While PATCH 1 is held open, user clicks again: 2 -> 3
     fireEvent.click(plus);
+    // Debounce fires while PATCH 1 is still open; CartLineItem sends stale line value
     act(() => {
       vi.advanceTimersByTime(400);
     });
+
+    // Now resolve PATCH 1 with new updatedAt ('2026-11-20T10:00:05.000Z')
+    const updatedCart1: CartResponse = {
+      ...mockCart,
+      groups: [
+        {
+          ...mockCart.groups[0]!,
+          items: [
+            {
+              ...mockCart.groups[0]!.items[0]!,
+              qty: 2,
+              updatedAt: '2026-11-20T10:00:05.000Z',
+            },
+          ],
+        },
+      ],
+    };
+    resolvePatch1(new Response(JSON.stringify({ data: updatedCart1 }), { status: 200 }));
     vi.useRealTimers();
 
     await waitFor(() => {
@@ -274,6 +303,55 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
     // The second PATCH must have sent the fresh updatedAt ('2026-11-20T10:00:05.000Z')
     // stored in latestUpdatedAtRef, avoiding 409 Conflict.
     expect(sentBodies[1]?.expectedUpdatedAt).toBe('2026-11-20T10:00:05.000Z');
+  });
+
+  it('16.24: rolls back optimistic override and notifies error toast when PATCH returns 500', async () => {
+    fetchSpy.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof url === 'string' && url.endsWith('/api/cart')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: mockCart }), { status: 200 }));
+      }
+      if (typeof url === 'string' && url.endsWith('/api/cart/saved-items')) {
+        return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+      }
+      if (
+        typeof url === 'string' &&
+        url.includes(`/api/cart/items/${ITEM_ID}`) &&
+        init?.method === 'PATCH'
+      ) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: { message: 'Server error' } }), { status: 500 }),
+        );
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+
+    const errorSpy = vi.spyOn(notify, 'error');
+
+    render(wrap(<CartView locale="en" />));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Organic Cotton T-Shirt').length).toBeGreaterThan(0);
+    });
+
+    vi.useFakeTimers();
+    const plus = screen.getAllByRole('button', { name: 'Increase quantity' })[0]!;
+    fireEvent.click(plus);
+
+    // Optimistic override set to 2
+    expect(screen.getByLabelText('Quantity: 2')).toBeDefined();
+
+    // Debounce fires
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    vi.useRealTimers();
+
+    // After 500 error, override is cleared and rolls back to quantity 1
+    await waitFor(() => {
+      expect(errorSpy).toHaveBeenCalled();
+      expect(screen.getByLabelText('Quantity: 1')).toBeDefined();
+    });
+    expect(screen.queryByLabelText('Quantity: 2')).toBeNull();
   });
 
   it('A3 / L2: does not optimistically hide the last active line on save-for-later to prevent empty cart flash', async () => {

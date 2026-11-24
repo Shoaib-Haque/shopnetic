@@ -110,6 +110,15 @@ describe('SearchBar Shortcut guards (M5)', () => {
       configurable: true,
     });
 
+    // Press "/" from outside non-typing element
+    fireEvent.keyDown(document, { key: '/' });
+    expect(document.activeElement).toBe(searchInput);
+
+    // Return focus to outside button
+    outsideBtn.focus();
+    expect(document.activeElement).toBe(outsideBtn);
+
+    // Press "Ctrl+K" from outside non-typing element
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     expect(document.activeElement).toBe(searchInput);
   });
