@@ -296,6 +296,42 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(html).toContain('Insufficient Funds (Test)');
       expect(html).toContain('Continue to review');
     });
+
+    it('renders role="alert" with error message and focuses it when open', () => {
+      renderWithIntl(
+        <StepPayment
+          selectedMethod="pm_card_visa"
+          onSelectMethod={vi.fn()}
+          isOpen={true}
+          isCompleted={false}
+          onOpen={vi.fn()}
+          onContinue={vi.fn()}
+          errorMessage="Your card was declined. Please try another card or payment method."
+        />,
+      );
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toBeDefined();
+      expect(alert.textContent).toContain('Your card was declined');
+      expect(document.activeElement).toBe(alert);
+    });
+
+    it('renders insufficient funds message when provided', () => {
+      renderWithIntl(
+        <StepPayment
+          selectedMethod="pm_card_visa"
+          onSelectMethod={vi.fn()}
+          isOpen={true}
+          isCompleted={false}
+          onOpen={vi.fn()}
+          onContinue={vi.fn()}
+          errorMessage="Your card has insufficient funds. Please use a different card or account."
+        />,
+      );
+
+      const alert = screen.getByRole('alert');
+      expect(alert.textContent).toContain('insufficient funds');
+    });
   });
 
   describe('Step 4: Review & Place Order', () => {
@@ -923,6 +959,162 @@ describe('Checkout Component Tests & Step State Machine', () => {
       const link = screen.getByRole('link', { name: /Sign in to check out/i });
       expect(link.getAttribute('href')).toContain('/en/login?next=/en/checkout');
       mockSessionUserStatus = 'user';
+    });
+
+    it('Case 11: 402 PAYMENT_DECLINED resets active step to payment, displays role="alert" message, focuses it, and clears when method changed', async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/checkout/sessions' && (!init || init.method === 'POST')) {
+          return new Response(JSON.stringify({ data: { ...mockSession, addressId: 'addr-1' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === '/api/addresses') {
+          return new Response(JSON.stringify({ data: [mockAddress] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.includes('/hold')) {
+          return new Response(
+            JSON.stringify({
+              data: { holdExpiresAt: new Date(Date.now() + 900000).toISOString() },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.includes('/place')) {
+          return new Response(
+            JSON.stringify({
+              error: {
+                type: 'urn:problem-type:payment-declined',
+                title: 'Payment Declined',
+                code: 'PAYMENT_DECLINED',
+                status: 402,
+                requestId: 'req-1',
+                declineCode: 'card_declined',
+                message: 'Payment declined',
+              },
+            }),
+            { status: 402, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 200 });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+
+      // Wait for load, advance delivery -> payment
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to payment').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to payment')[0]!);
+
+      // Advance payment -> review
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to review').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to review')[0]!);
+
+      // Click Place your order
+      await waitFor(() => {
+        expect(screen.getAllByRole('button', { name: /Place your order/i }).length).toBeGreaterThan(
+          0,
+        );
+      });
+      const placeBtn = screen.getAllByRole('button', { name: /Place your order/i })[0]!;
+      fireEvent.click(placeBtn);
+
+      // Verify step resets to payment and role="alert" message is rendered and focused
+      await waitFor(() => {
+        const alert = screen.getByRole('alert');
+        expect(alert).toBeDefined();
+        expect(alert.textContent).toContain('Your card was declined');
+        expect(document.activeElement).toBe(alert);
+      });
+
+      // Verify selecting another payment method clears the alert
+      const declinedCardRadio = screen.getByLabelText(/Card Declined/i);
+      fireEvent.click(declinedCardRadio);
+
+      await waitFor(() => {
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      globalThis.fetch = originalFetch;
+    });
+
+    it('Case 11b: 402 PAYMENT_DECLINED with insufficient_funds renders distinct message', async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/checkout/sessions' && (!init || init.method === 'POST')) {
+          return new Response(JSON.stringify({ data: { ...mockSession, addressId: 'addr-1' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url === '/api/addresses') {
+          return new Response(JSON.stringify({ data: [mockAddress] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (url.includes('/hold')) {
+          return new Response(
+            JSON.stringify({
+              data: { holdExpiresAt: new Date(Date.now() + 900000).toISOString() },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url.includes('/place')) {
+          return new Response(
+            JSON.stringify({
+              error: {
+                type: 'urn:problem-type:payment-declined',
+                title: 'Payment Declined',
+                code: 'PAYMENT_DECLINED',
+                status: 402,
+                requestId: 'req-2',
+                declineCode: 'insufficient_funds',
+                message: 'Insufficient funds',
+              },
+            }),
+            { status: 402, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response('{}', { status: 200 });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to payment').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to payment')[0]!);
+
+      await waitFor(() => {
+        expect(screen.getAllByText('Continue to review').length).toBeGreaterThan(0);
+      });
+      fireEvent.click(screen.getAllByText('Continue to review')[0]!);
+
+      await waitFor(() => {
+        expect(screen.getAllByRole('button', { name: /Place your order/i }).length).toBeGreaterThan(
+          0,
+        );
+      });
+      fireEvent.click(screen.getAllByRole('button', { name: /Place your order/i })[0]!);
+
+      await waitFor(() => {
+        const alert = screen.getByRole('alert');
+        expect(alert.textContent).toContain('insufficient funds');
+        expect(document.activeElement).toBe(alert);
+      });
+
+      globalThis.fetch = originalFetch;
     });
   });
 });

@@ -109,7 +109,7 @@ export function ProductTile({
           (data.brandSlug ? (
             <Link
               href={`/${locale}/brands/${data.brandSlug}`}
-              className="relative z-10 block w-fit max-w-full self-start truncate text-caption text-muted-foreground hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none"
+              className="relative z-10 inline-flex self-start w-fit max-w-full min-h-6 min-w-6 items-center truncate text-caption text-muted-foreground hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none -my-1 py-1 -mx-1 px-1"
             >
               {data.brandName}
             </Link>

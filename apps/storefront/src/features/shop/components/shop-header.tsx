@@ -74,7 +74,12 @@ export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps)
           </div>
         </div>
 
-        <Form action={basePath} role="search" className="flex w-full sm:w-72">
+        <Form
+          action={basePath}
+          role="search"
+          aria-label={t('searchLabel')}
+          className="flex w-full sm:w-72"
+        >
           <label htmlFor="shop-search" className="sr-only">
             {t('searchLabel')}
           </label>

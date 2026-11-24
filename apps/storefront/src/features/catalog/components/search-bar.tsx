@@ -310,6 +310,7 @@ function SearchForm({ locale, scopes, initialQuery, initialScope }: SearchFormPr
         action={`/${locale}/search`}
         method="GET"
         role="search"
+        aria-label={t('searchLandmark')}
         className={cn(
           'flex h-11 w-full shrink-0 overflow-hidden rounded-control bg-background text-foreground ring-offset-2 ring-offset-header focus-within:ring-2 focus-within:ring-ring',
           sheet && 'ring-1 ring-border ring-offset-0',

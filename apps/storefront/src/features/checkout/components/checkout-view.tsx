@@ -59,6 +59,7 @@ export function CheckoutView({ locale }: { locale: string }) {
   const [addresses, setAddresses] = useState<AddressView[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodRef>('pm_card_visa');
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState<CheckoutStep>('shipping');
   const [completedSteps, setCompletedSteps] = useState<Record<CheckoutStep, boolean>>({
     shipping: false,
@@ -457,7 +458,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             setHoldExpired(true);
             setActiveStep('payment');
             setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
-            notify.error(
+            setPaymentError(
               declineCode === 'insufficient_funds'
                 ? tErrors('insufficientFunds')
                 : tErrors('paymentDeclined'),
@@ -704,8 +705,13 @@ export function CheckoutView({ locale }: { locale: string }) {
             onSelectMethod={(method) => {
               resetIdempotencyKey();
               setPaymentMethod(method);
+              setPaymentError(null);
             }}
-            onContinue={() => void handleEnterReviewStep()}
+            onContinue={() => {
+              setPaymentError(null);
+              void handleEnterReviewStep();
+            }}
+            errorMessage={paymentError}
           />
 
           {/* Step 4: Review & Place Order */}

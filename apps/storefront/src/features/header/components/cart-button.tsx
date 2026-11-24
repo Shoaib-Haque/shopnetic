@@ -38,7 +38,11 @@ export function CartButton({ count: propCount, href: propHref, locale }: CartBut
   }, [count]);
 
   const targetHref = propHref ?? (locale ? `/${locale}/cart` : undefined);
-  const label = targetHref ? t('cartCount', { count }) : t('cartSoon');
+  const label = targetHref
+    ? count > 99
+      ? t('cartCountOver99')
+      : t('cartCount', { count })
+    : t('cartSoon');
   const body = (
     <>
       <ShoppingCart className="h-6 w-6" aria-hidden="true" />

@@ -31,8 +31,8 @@ describe('CartButton', () => {
     const five = wrap(<CartButton href="/en/cart" count={5} />);
     expect(five).toContain('href="/en/cart"');
     expect(five).toContain('aria-live="polite"');
-    expect(five).toContain('Cart, 5 items');
-    expect(wrap(<CartButton href="/en/cart" count={150} />)).toContain('99+');
+    expect(five).toContain('5 items, Cart');
+    expect(wrap(<CartButton href="/en/cart" count={150} />)).toContain('99+ items, Cart');
   });
 });
 

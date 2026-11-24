@@ -15,6 +15,7 @@ export function CartEmptyState({ locale }: CartEmptyStateProps) {
     <Surface className="py-6">
       <EmptyState
         illustration="cart"
+        titleAs="h2"
         title={t('title')}
         description={t('description')}
         action={{ href: `/${locale}/search`, label: t('continueShopping') }}

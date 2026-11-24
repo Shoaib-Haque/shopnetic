@@ -182,7 +182,7 @@ export async function FacetPanel({
 function FacetSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2 text-body-sm font-semibold text-foreground">{title}</h3>
+      <h2 className="mb-2 text-body-sm font-semibold text-foreground">{title}</h2>
       {children}
     </section>
   );

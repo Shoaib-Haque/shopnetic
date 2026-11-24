@@ -1,7 +1,8 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
-import { Check, CreditCard, ShieldAlert } from 'lucide-react';
+import { AlertCircle, Check, CreditCard, ShieldAlert } from 'lucide-react';
 import { Button, StatusBadge } from '@shopnetic/ui';
 import { AnimatedCollapse } from '@shopnetic/ui/motion';
 
@@ -17,6 +18,7 @@ export interface StepPaymentProps {
   onOpen: () => void;
   onSelectMethod: (method: PaymentMethodRef) => void;
   onContinue: () => void;
+  errorMessage?: string | null;
 }
 
 export function StepPayment({
@@ -26,8 +28,16 @@ export function StepPayment({
   onOpen,
   onSelectMethod,
   onContinue,
+  errorMessage,
 }: StepPaymentProps) {
   const t = useTranslations('checkout.steps.payment');
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (errorMessage && isOpen) {
+      errorRef.current?.focus();
+    }
+  }, [errorMessage, isOpen]);
 
   const getMethodSummary = (method: PaymentMethodRef) => {
     switch (method) {
@@ -85,6 +95,21 @@ export function StepPayment({
       {/* Open step content */}
       <AnimatedCollapse open={isOpen} className="mt-4 pl-0 sm:pl-10">
         <div className="space-y-4">
+          {errorMessage && (
+            <div
+              ref={errorRef}
+              role="alert"
+              tabIndex={-1}
+              className="rounded-card border border-destructive/30 bg-destructive-muted p-3.5 flex items-start gap-2.5 text-body-sm font-medium text-destructive outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <AlertCircle
+                className="h-4 w-4 shrink-0 mt-0.5 text-destructive"
+                aria-hidden="true"
+              />
+              <p>{errorMessage}</p>
+            </div>
+          )}
+
           <div className="rounded-card border border-warning/40 bg-warning/5 p-3 flex items-start gap-2.5 text-caption text-muted-foreground">
             <ShieldAlert className="h-4 w-4 text-warning shrink-0 mt-0.5" />
             <p>{t('sandboxNote')}</p>

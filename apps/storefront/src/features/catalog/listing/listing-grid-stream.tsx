@@ -221,6 +221,7 @@ export function ListingGridStream({
         </div>
       )}
 
+      <h2 className="sr-only">{t('resultsLabel')}</h2>
       <ul className={LISTING_GRID_CLASS}>
         {hits.map((product, i) => (
           <li key={product.id}>

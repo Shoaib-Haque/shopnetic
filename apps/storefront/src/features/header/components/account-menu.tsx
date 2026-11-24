@@ -104,12 +104,11 @@ export function AccountMenu({ locale }: { locale: string }) {
         if (open) setReturnTo(`${window.location.pathname}${window.location.search}`);
       }}
     >
-      <DropdownMenuTrigger
-        data-testid="account-menu-trigger"
-        className={triggerClass}
-        aria-label={`${greeting} — ${t('menuLabel')}`}
-      >
+      <DropdownMenuTrigger data-testid="account-menu-trigger" className={triggerClass}>
         <UserRound className="h-6 w-6 sm:hidden" aria-hidden="true" />
+        <span className="sr-only sm:hidden">
+          {greeting} — {t('menuLabel')}
+        </span>
         <span className="hidden flex-col sm:flex">
           <span className="max-w-40 truncate text-xs text-white/80">{greeting}</span>
           <span className="flex items-center gap-0.5 text-sm font-bold">
