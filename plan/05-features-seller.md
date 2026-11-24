@@ -108,7 +108,7 @@ stateDiagram-v2
 
 | Feature | Notes / Edge Cases |
 |---------|--------------------|
-| **Find/attach to existing product** | Search catalog; if product exists, create an **offer** (price, condition, stock, handling time). Prevents duplicate catalog entries. Enforces single-sequence protection (`searchSeqRef`) against race conditions, and filters out products with 0 active variants to avoid dead-end cards. |
+| **Find/attach to existing product** | Search catalog; if product exists, create an **offer** (price, condition, stock, handling time). Maximum handling time is strictly capped at 5 days (`HANDLING_DAYS_MAX = 5`, plan/42 OL-D11). Prevents duplicate catalog entries. Enforces single-sequence protection (`searchSeqRef`) against race conditions, and filters out products with 0 active variants to avoid dead-end cards. |
 | **Propose new product** | If not in catalog: submit product data + images → Catalog moderation queue. Approved → becomes base product; seller's offer attaches. Requires `PRODUCT_PROPOSE` (`product:propose`) permission (backfilled via migration `20261113110000_backfill_product_propose_permission`). Propose modal renders full hierarchical category breadcrumbs (`Parent > Child > Grandchild`), dynamically supports category `brandRequirement` (`required`, `optional`, `none`) with active brand selection, and renders inline error callouts on API rejection. |
 | **Variants** | Choose variant axes (size, color…). Stock + price per SKU. Proposals automatically create initial default active variant with custom or generated SKU. |
 | **Media** | Images (min/max dimensions, no watermarks), alt text, ordering; optional video. |
@@ -128,7 +128,7 @@ stateDiagram-v2
 | Feature | Notes / Edge Cases |
 |---------|--------------------|
 | **Sub-order queue** | Filter by status, SLA countdown (handling-time breach highlighted). |
-| **Accept / confirm** | Optional auto-accept. Reject with reason → refund saga for that sub-order. |
+| **Accept / confirm** | Optional auto-accept (`seller.shop.auto_accept_orders` boolean flag, plan/42 OL-D1). When enabled, incoming sub-orders transition to `confirmed` automatically at placement time. Reject with reason → refund saga for that sub-order. |
 | **Pack & ship** | Mark packed → shipped; enter carrier + tracking (or buy label via Shipping integration). Print packing slip / invoice. |
 | **Partial shipment** | Ship available items now, rest later; each shipment tracked separately. |
 | **Cancellations** | Buyer-initiated (pre-ship) auto-approved; seller-initiated needs reason; both trigger refund + stock return + metric hit. |

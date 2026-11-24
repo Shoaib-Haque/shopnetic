@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ZodError } from 'zod';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
 import { AuditService } from '../audit/audit.service.js';
@@ -346,6 +347,44 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
           {},
         ),
       ).rejects.toMatchObject({ code: 'OFFER_VARIANT_INVALID' });
+    });
+
+    it('validates handlingDays on offer creation (6 -> field error naming handlingDays, 5 -> ok)', async () => {
+      let err: unknown;
+      try {
+        await offerService.create(
+          testSeller1Id,
+          {
+            variantId: testVariantId,
+            priceMinor: '1999',
+            currency: 'USD',
+            handlingDays: 6,
+          },
+          staffActor,
+          {},
+        );
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toBeDefined();
+      expect(err).toBeInstanceOf(ZodError);
+      const zodErr = err as ZodError;
+      const issue = zodErr.issues.find((i) => i.path.includes('handlingDays'));
+      expect(issue).toBeDefined();
+
+      const validOffer = await offerService.create(
+        testSeller2Id,
+        {
+          variantId: testVariantId,
+          priceMinor: '1999',
+          currency: 'USD',
+          handlingDays: 5,
+        },
+        staffActor,
+        {},
+      );
+      expect(validOffer.handlingDays).toBe(5);
+      await prisma.offer.delete({ where: { id: validOffer.id } });
     });
 
     it('creates offer with initial stock and calculates buybox', async () => {
@@ -702,6 +741,57 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
         {},
       );
       expect(updated.priceMinor).toBe('2600');
+    });
+
+    it('validates handlingDays on offer update (6 -> field error naming handlingDays, 5 -> ok)', async () => {
+      const current = await offerService.get(offer1Id);
+      let err: unknown;
+      try {
+        await offerService.update(
+          offer1Id,
+          {
+            handlingDays: 6,
+            expectedUpdatedAt: current.updatedAt,
+          },
+          staffActor,
+          {},
+        );
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toBeDefined();
+      expect(err).toBeInstanceOf(ZodError);
+      const zodErr = err as ZodError;
+      const issue = zodErr.issues.find((i) => i.path.includes('handlingDays'));
+      expect(issue).toBeDefined();
+
+      const updated = await offerService.update(
+        offer1Id,
+        {
+          handlingDays: 5,
+          expectedUpdatedAt: current.updatedAt,
+        },
+        staffActor,
+        {},
+      );
+      expect(updated.handlingDays).toBe(5);
+    });
+
+    it('loads an offer with handling_days 20 written by SQL in list query without error', async () => {
+      await prisma.$executeRawUnsafe(
+        `UPDATE inventory.offer SET handling_days = 20 WHERE id = $1::uuid`,
+        offer1Id,
+      );
+
+      const listResult = await offerService.list({ sellerId: testSeller1Id });
+      const found = listResult.items.find((o) => o.id === offer1Id);
+      expect(found).toBeDefined();
+      expect(found?.handlingDays).toBe(20);
+
+      await prisma.$executeRawUnsafe(
+        `UPDATE inventory.offer SET handling_days = 5 WHERE id = $1::uuid`,
+        offer1Id,
+      );
     });
 
     it('rejects offer update if salePriceMinor >= effective priceMinor', async () => {

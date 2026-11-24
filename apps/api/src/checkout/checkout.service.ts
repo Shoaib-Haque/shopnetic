@@ -1006,15 +1006,27 @@ export class CheckoutService {
             },
           });
 
-          const commissionBps = this.env.COMMISSION_DEFAULT_BPS ?? 1000;
+          const sellerIds = subOrderBreakdowns.map((b) => b.sellerId);
+          const sellers = await tx.seller.findMany({
+            where: { id: { in: sellerIds } },
+            select: {
+              id: true,
+              commissionOverrideBps: true,
+              shop: {
+                select: {
+                  autoAcceptOrders: true,
+                },
+              },
+            },
+          });
+          const sellerMap = new Map(sellers.map((s) => [s.id, s]));
 
           // Create SubOrders, Lines, and Authorizations
           for (const b of subOrderBreakdowns) {
-            const shop = await tx.shop.findUnique({
-              where: { sellerId: b.sellerId },
-              select: { autoAcceptOrders: true },
-            });
-            const autoAccept = shop?.autoAcceptOrders ?? false;
+            const sellerRecord = sellerMap.get(b.sellerId);
+            const commissionBps =
+              sellerRecord?.commissionOverrideBps ?? this.env.COMMISSION_DEFAULT_BPS;
+            const autoAccept = sellerRecord?.shop?.autoAcceptOrders ?? false;
             const subOrderStatus = autoAccept ? 'confirmed' : 'pending';
             const confirmedAt = autoAccept ? newOrder.placedAt : null;
             const shipByDate = shipBy(newOrder.placedAt, b.handlingDays);

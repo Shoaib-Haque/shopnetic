@@ -187,6 +187,12 @@ rejected at boot in production, no wiring outside `development`. Things it
 can't fake — a dead API (stop the process → BFF returns `502`), the browser
 being offline (DevTools → Network → Offline), a hung socket (`DEV_RESPONSE_DELAY_MS=60000`).
 
+## Configuration & Environment Variables
+
+Key configuration variables (configured in `.env` and validated by `apps/api/src/config/env.ts`):
+
+- `COMMISSION_DEFAULT_BPS` (integer, default `1000` = 10.00%): Default platform commission rate in basis points (bps) applied to sub-order items subtotals. Can be overridden per seller via `seller.commission_override_bps`. Valid range is `0..10000`.
+
 ## Security
 
 `helmet()` is wired first in `main.ts` — baseline headers (`X-Content-Type-Options`,

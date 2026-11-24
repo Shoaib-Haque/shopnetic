@@ -4,7 +4,7 @@ import { canTransition, commissionMinor, rollupOrderStatus, shipBy } from './ord
 
 describe('order-state rules', () => {
   describe('canTransition', () => {
-    const allStatuses: SubOrderStatus[] = [
+    const ALL_STATUSES: SubOrderStatus[] = [
       'pending',
       'confirmed',
       'packed',
@@ -14,135 +14,174 @@ describe('order-state rules', () => {
       'returned',
       'cancelled',
     ];
-    const allActors: ActorType[] = ['buyer', 'seller', 'staff', 'system'];
+    const ALL_ACTORS: ActorType[] = ['buyer', 'seller', 'staff', 'system'];
+    const ALL_LATE_OPTS: (boolean | undefined)[] = [undefined, false, true];
 
-    it('rejects transition from any status to itself', () => {
-      for (const status of allStatuses) {
-        for (const actor of allActors) {
-          const res = canTransition(status, status, actor);
-          expect(res.allowed).toBe(false);
-          if (!res.allowed) {
-            expect(res.reason).toContain('already in status');
-          }
-        }
+    // Explicit allow list written independently in the test (plan/42 section 2 and section 5)
+    const EXPLICIT_ALLOWED_TRANSITIONS: {
+      from: SubOrderStatus;
+      to: SubOrderStatus;
+      actor: ActorType;
+      lateOnly?: boolean;
+    }[] = [
+      // pending -> confirmed (seller, system)
+      { from: 'pending', to: 'confirmed', actor: 'seller' },
+      { from: 'pending', to: 'confirmed', actor: 'system' },
+
+      // pending -> cancelled (buyer, seller, staff, system)
+      { from: 'pending', to: 'cancelled', actor: 'buyer' },
+      { from: 'pending', to: 'cancelled', actor: 'seller' },
+      { from: 'pending', to: 'cancelled', actor: 'staff' },
+      { from: 'pending', to: 'cancelled', actor: 'system' },
+
+      // confirmed -> packed (seller)
+      { from: 'confirmed', to: 'packed', actor: 'seller' },
+
+      // confirmed -> cancelled (buyer, seller, staff, system)
+      { from: 'confirmed', to: 'cancelled', actor: 'buyer' },
+      { from: 'confirmed', to: 'cancelled', actor: 'seller' },
+      { from: 'confirmed', to: 'cancelled', actor: 'staff' },
+      { from: 'confirmed', to: 'cancelled', actor: 'system' },
+
+      // packed -> picked_up (staff)
+      { from: 'packed', to: 'picked_up', actor: 'staff' },
+
+      // packed -> cancelled:
+      // seller, staff, system: any late value
+      { from: 'packed', to: 'cancelled', actor: 'seller' },
+      { from: 'packed', to: 'cancelled', actor: 'staff' },
+      { from: 'packed', to: 'cancelled', actor: 'system' },
+      // buyer: ONLY when late is true
+      { from: 'packed', to: 'cancelled', actor: 'buyer', lateOnly: true },
+
+      // picked_up -> delivered (staff)
+      { from: 'picked_up', to: 'delivered', actor: 'staff' },
+
+      // picked_up -> returning (staff)
+      { from: 'picked_up', to: 'returning', actor: 'staff' },
+
+      // returning -> returned (seller)
+      { from: 'returning', to: 'returned', actor: 'seller' },
+    ];
+
+    const explicitAllowSet = new Set<string>();
+    for (const rule of EXPLICIT_ALLOWED_TRANSITIONS) {
+      if (rule.lateOnly) {
+        explicitAllowSet.add(`${rule.from}->${rule.to}:${rule.actor}:true`);
+      } else {
+        explicitAllowSet.add(`${rule.from}->${rule.to}:${rule.actor}:undefined`);
+        explicitAllowSet.add(`${rule.from}->${rule.to}:${rule.actor}:false`);
+        explicitAllowSet.add(`${rule.from}->${rule.to}:${rule.actor}:true`);
       }
-    });
+    }
 
-    it('rejects any transition out of terminal statuses (delivered, returned, cancelled)', () => {
-      const terminalStatuses: SubOrderStatus[] = ['delivered', 'returned', 'cancelled'];
-      for (const from of terminalStatuses) {
-        for (const to of allStatuses) {
-          if (from === to) continue;
-          for (const actor of allActors) {
-            const res = canTransition(from, to, actor);
-            expect(res.allowed).toBe(false);
-            if (!res.allowed) {
-              expect(res.reason).toContain('terminal status');
+    it('exhaustively validates all 768 combinations against explicit allow list (plan/42 section 2 and section 5)', () => {
+      let count = 0;
+      for (const from of ALL_STATUSES) {
+        for (const to of ALL_STATUSES) {
+          for (const actor of ALL_ACTORS) {
+            for (const late of ALL_LATE_OPTS) {
+              count++;
+              const key = `${from}->${to}:${actor}:${String(late)}`;
+              const res = canTransition(from, to, actor, late !== undefined ? { late } : undefined);
+              const expectedAllowed = explicitAllowSet.has(key);
+              if (expectedAllowed) {
+                expect(res.allowed, `Expected ${key} to be allowed`).toBe(true);
+              } else {
+                expect(res.allowed, `Expected ${key} to be rejected`).toBe(false);
+                if (!res.allowed) {
+                  expect([
+                    'SAME_STATUS',
+                    'TERMINAL',
+                    'AFTER_PICKUP',
+                    'NOT_LATE',
+                    'WRONG_ACTOR',
+                    'INVALID_TRANSITION',
+                  ]).toContain(res.code);
+                }
+              }
             }
           }
         }
       }
+      expect(count).toBe(768);
     });
 
-    describe('cancellations (-> cancelled)', () => {
-      it('allows cancellation from pending for all actors', () => {
-        for (const actor of allActors) {
-          expect(canTransition('pending', 'cancelled', actor)).toEqual({ allowed: true });
-        }
+    it('verifies specific error codes for invalid transitions', () => {
+      // SAME_STATUS
+      expect(canTransition('pending', 'pending', 'buyer')).toEqual({
+        allowed: false,
+        code: 'SAME_STATUS',
       });
 
-      it('allows cancellation from confirmed for all actors', () => {
-        for (const actor of allActors) {
-          expect(canTransition('confirmed', 'cancelled', actor)).toEqual({ allowed: true });
-        }
+      // TERMINAL
+      expect(canTransition('delivered', 'returned', 'staff')).toEqual({
+        allowed: false,
+        code: 'TERMINAL',
+      });
+      expect(canTransition('returned', 'pending', 'seller')).toEqual({
+        allowed: false,
+        code: 'TERMINAL',
+      });
+      expect(canTransition('cancelled', 'pending', 'buyer')).toEqual({
+        allowed: false,
+        code: 'TERMINAL',
       });
 
-      it('handles cancellation from packed: seller, staff, system allowed; buyer allowed only if late', () => {
-        // seller, staff, system
-        expect(canTransition('packed', 'cancelled', 'seller')).toEqual({ allowed: true });
-        expect(canTransition('packed', 'cancelled', 'staff')).toEqual({ allowed: true });
-        expect(canTransition('packed', 'cancelled', 'system')).toEqual({ allowed: true });
-
-        // buyer when not late
-        const notLateRes = canTransition('packed', 'cancelled', 'buyer', { late: false });
-        expect(notLateRes.allowed).toBe(false);
-        if (!notLateRes.allowed) {
-          expect(notLateRes.reason).toContain('unless it is late');
-        }
-
-        const defaultRes = canTransition('packed', 'cancelled', 'buyer');
-        expect(defaultRes.allowed).toBe(false);
-
-        // buyer when late
-        const lateRes = canTransition('packed', 'cancelled', 'buyer', { late: true });
-        expect(lateRes.allowed).toBe(true);
+      // AFTER_PICKUP
+      expect(canTransition('picked_up', 'cancelled', 'buyer')).toEqual({
+        allowed: false,
+        code: 'AFTER_PICKUP',
+      });
+      expect(canTransition('returning', 'cancelled', 'staff')).toEqual({
+        allowed: false,
+        code: 'AFTER_PICKUP',
       });
 
-      it('strictly forbids cancellation after pickup (picked_up, returning)', () => {
-        const postPickupStatuses: SubOrderStatus[] = ['picked_up', 'returning'];
-        for (const from of postPickupStatuses) {
-          for (const actor of allActors) {
-            const res = canTransition(from, 'cancelled', actor);
-            expect(res.allowed).toBe(false);
-            if (!res.allowed) {
-              expect(res.reason).toContain('after pickup');
-            }
-          }
-        }
+      // NOT_LATE
+      expect(canTransition('packed', 'cancelled', 'buyer', { late: false })).toEqual({
+        allowed: false,
+        code: 'NOT_LATE',
       });
-    });
-
-    describe('forward transitions', () => {
-      it('pending -> confirmed: only seller and system (auto-accept)', () => {
-        expect(canTransition('pending', 'confirmed', 'seller')).toEqual({ allowed: true });
-        expect(canTransition('pending', 'confirmed', 'system')).toEqual({ allowed: true });
-        expect(canTransition('pending', 'confirmed', 'buyer').allowed).toBe(false);
-        expect(canTransition('pending', 'confirmed', 'staff').allowed).toBe(false);
+      expect(canTransition('packed', 'cancelled', 'buyer')).toEqual({
+        allowed: false,
+        code: 'NOT_LATE',
       });
 
-      it('confirmed -> packed: only seller', () => {
-        expect(canTransition('confirmed', 'packed', 'seller')).toEqual({ allowed: true });
-        expect(canTransition('confirmed', 'packed', 'buyer').allowed).toBe(false);
-        expect(canTransition('confirmed', 'packed', 'staff').allowed).toBe(false);
-        expect(canTransition('confirmed', 'packed', 'system').allowed).toBe(false);
+      // WRONG_ACTOR
+      expect(canTransition('pending', 'confirmed', 'buyer')).toEqual({
+        allowed: false,
+        code: 'WRONG_ACTOR',
+      });
+      expect(canTransition('confirmed', 'packed', 'staff')).toEqual({
+        allowed: false,
+        code: 'WRONG_ACTOR',
+      });
+      expect(canTransition('packed', 'picked_up', 'seller')).toEqual({
+        allowed: false,
+        code: 'WRONG_ACTOR',
+      });
+      expect(canTransition('picked_up', 'delivered', 'buyer')).toEqual({
+        allowed: false,
+        code: 'WRONG_ACTOR',
+      });
+      expect(canTransition('returning', 'returned', 'staff')).toEqual({
+        allowed: false,
+        code: 'WRONG_ACTOR',
       });
 
-      it('packed -> picked_up: only staff', () => {
-        expect(canTransition('packed', 'picked_up', 'staff')).toEqual({ allowed: true });
-        expect(canTransition('packed', 'picked_up', 'seller').allowed).toBe(false);
-        expect(canTransition('packed', 'picked_up', 'buyer').allowed).toBe(false);
-        expect(canTransition('packed', 'picked_up', 'system').allowed).toBe(false);
+      // INVALID_TRANSITION
+      expect(canTransition('confirmed', 'delivered', 'staff')).toEqual({
+        allowed: false,
+        code: 'INVALID_TRANSITION',
       });
-
-      it('picked_up -> delivered: only staff', () => {
-        expect(canTransition('picked_up', 'delivered', 'staff')).toEqual({ allowed: true });
-        expect(canTransition('picked_up', 'delivered', 'seller').allowed).toBe(false);
-        expect(canTransition('picked_up', 'delivered', 'buyer').allowed).toBe(false);
-        expect(canTransition('picked_up', 'delivered', 'system').allowed).toBe(false);
+      expect(canTransition('packed', 'returned', 'seller')).toEqual({
+        allowed: false,
+        code: 'INVALID_TRANSITION',
       });
-
-      it('picked_up -> returning: only staff', () => {
-        expect(canTransition('picked_up', 'returning', 'staff')).toEqual({ allowed: true });
-        expect(canTransition('picked_up', 'returning', 'seller').allowed).toBe(false);
-        expect(canTransition('picked_up', 'returning', 'buyer').allowed).toBe(false);
-        expect(canTransition('picked_up', 'returning', 'system').allowed).toBe(false);
-      });
-
-      it('returning -> returned: only seller', () => {
-        expect(canTransition('returning', 'returned', 'seller')).toEqual({ allowed: true });
-        expect(canTransition('returning', 'returned', 'staff').allowed).toBe(false);
-        expect(canTransition('returning', 'returned', 'buyer').allowed).toBe(false);
-        expect(canTransition('returning', 'returned', 'system').allowed).toBe(false);
-      });
-
-      it('rejects invalid skips and backwards transitions', () => {
-        expect(canTransition('pending', 'packed', 'seller').allowed).toBe(false);
-        expect(canTransition('pending', 'picked_up', 'staff').allowed).toBe(false);
-        expect(canTransition('confirmed', 'picked_up', 'staff').allowed).toBe(false);
-        expect(canTransition('packed', 'delivered', 'staff').allowed).toBe(false);
-        expect(canTransition('packed', 'returning', 'staff').allowed).toBe(false);
-        expect(canTransition('packed', 'confirmed', 'seller').allowed).toBe(false);
-        expect(canTransition('picked_up', 'packed', 'seller').allowed).toBe(false);
+      expect(canTransition('pending', 'packed', 'seller')).toEqual({
+        allowed: false,
+        code: 'INVALID_TRANSITION',
       });
     });
   });
@@ -159,7 +198,24 @@ describe('order-state rules', () => {
       expect(rollupOrderStatus(['pending', 'confirmed', 'packed'])).toBe('placed');
     });
 
-    it('returns shipped when all non-cancelled sub-orders are picked_up or returning', () => {
+    it('drops cancelled and returned parts when active parts exist (plan/42 section 2)', () => {
+      // delivered + cancelled -> active is [delivered] -> delivered
+      expect(rollupOrderStatus(['delivered', 'cancelled'])).toBe('delivered');
+      // delivered + returned -> active is [delivered] -> delivered
+      expect(rollupOrderStatus(['delivered', 'returned'])).toBe('delivered');
+      // delivered + cancelled + returned -> active is [delivered] -> delivered
+      expect(rollupOrderStatus(['delivered', 'returned', 'cancelled'])).toBe('delivered');
+      // returned + pending / confirmed / packed -> active is [pending/confirmed/packed] -> placed
+      expect(rollupOrderStatus(['returned', 'pending'])).toBe('placed');
+      expect(rollupOrderStatus(['returned', 'confirmed'])).toBe('placed');
+      expect(rollupOrderStatus(['returned', 'packed'])).toBe('placed');
+      // picked_up + cancelled -> active is [picked_up] -> shipped
+      expect(rollupOrderStatus(['picked_up', 'cancelled'])).toBe('shipped');
+      // returning + cancelled -> active is [returning] -> shipped
+      expect(rollupOrderStatus(['returning', 'cancelled'])).toBe('shipped');
+    });
+
+    it('returns shipped when all active sub-orders are picked_up or returning', () => {
       expect(rollupOrderStatus(['picked_up'])).toBe('shipped');
       expect(rollupOrderStatus(['returning'])).toBe('shipped');
       expect(rollupOrderStatus(['picked_up', 'picked_up'])).toBe('shipped');
@@ -167,28 +223,23 @@ describe('order-state rules', () => {
       expect(rollupOrderStatus(['picked_up', 'cancelled'])).toBe('shipped');
     });
 
-    it('returns partially_shipped when only some sub-orders are shipped', () => {
+    it('returns partially_shipped when only some active sub-orders are shipped', () => {
       expect(rollupOrderStatus(['picked_up', 'pending'])).toBe('partially_shipped');
       expect(rollupOrderStatus(['picked_up', 'confirmed'])).toBe('partially_shipped');
       expect(rollupOrderStatus(['picked_up', 'packed'])).toBe('partially_shipped');
       expect(rollupOrderStatus(['returning', 'packed'])).toBe('partially_shipped');
     });
 
-    it('returns partially_delivered when some are delivered while others are in transit or pending', () => {
+    it('returns partially_delivered when some are delivered while others are active', () => {
       expect(rollupOrderStatus(['delivered', 'pending'])).toBe('partially_delivered');
       expect(rollupOrderStatus(['delivered', 'packed'])).toBe('partially_delivered');
       expect(rollupOrderStatus(['delivered', 'picked_up'])).toBe('partially_delivered');
       expect(rollupOrderStatus(['delivered', 'returning'])).toBe('partially_delivered');
     });
 
-    it('returns delivered when all sub-orders are delivered', () => {
+    it('returns delivered when all active sub-orders are delivered', () => {
       expect(rollupOrderStatus(['delivered'])).toBe('delivered');
       expect(rollupOrderStatus(['delivered', 'delivered'])).toBe('delivered');
-    });
-
-    it('returns returned when all sub-orders are returned', () => {
-      expect(rollupOrderStatus(['returned'])).toBe('returned');
-      expect(rollupOrderStatus(['returned', 'returned'])).toBe('returned');
     });
 
     it('returns cancelled when all sub-orders are cancelled', () => {
@@ -196,17 +247,22 @@ describe('order-state rules', () => {
       expect(rollupOrderStatus(['cancelled', 'cancelled'])).toBe('cancelled');
     });
 
-    it('returns closed when all sub-orders are terminal in mixed states', () => {
-      expect(rollupOrderStatus(['delivered', 'cancelled'])).toBe('closed');
-      expect(rollupOrderStatus(['delivered', 'returned'])).toBe('closed');
+    it('returns returned when all sub-orders are returned', () => {
+      expect(rollupOrderStatus(['returned'])).toBe('returned');
+      expect(rollupOrderStatus(['returned', 'returned'])).toBe('returned');
+    });
+
+    it('returns closed when no active sub-orders and mix of cancelled and returned', () => {
       expect(rollupOrderStatus(['returned', 'cancelled'])).toBe('closed');
-      expect(rollupOrderStatus(['delivered', 'returned', 'cancelled'])).toBe('closed');
+      expect(rollupOrderStatus(['cancelled', 'returned'])).toBe('closed');
     });
   });
 
   describe('commissionMinor', () => {
-    it('calculates 10% commission on $19.99 with half-up rounding (plan/42 §4: 200 minor units)', () => {
+    it('calculates commission with half-up rounding (plan/42 section 4: 200 minor units for $19.99 @ 10%)', () => {
       expect(commissionMinor(1999n, 1000)).toBe(200n);
+      expect(commissionMinor(1999n, 500)).toBe(100n);
+      expect(commissionMinor(1999n, 0)).toBe(0n);
     });
 
     it('handles rounding boundaries at half-cent', () => {
@@ -255,6 +311,11 @@ describe('order-state rules', () => {
       const placedAt = new Date('2026-11-24T12:00:00.000Z');
       const due = shipBy(placedAt, 0);
       expect(due.getTime()).toBe(placedAt.getTime());
+    });
+
+    it('throws on negative handlingDays', () => {
+      const placedAt = new Date('2026-11-24T12:00:00.000Z');
+      expect(() => shipBy(placedAt, -1)).toThrow(/cannot be negative/);
     });
   });
 });

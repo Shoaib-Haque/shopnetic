@@ -74,7 +74,12 @@ export const csvOfferRowSchema = z.object({
   currency: currencySchema,
   condition: offerConditionSchema.default('new'),
   conditionNotes: z.string().trim().max(500).optional(),
-  handlingDays: z.coerce.number().int().min(0).max(HANDLING_DAYS_MAX).default(1),
+  handlingDays: z.coerce
+    .number()
+    .int('handlingDays must be an integer')
+    .min(0, 'handlingDays must be between 0 and 5')
+    .max(HANDLING_DAYS_MAX, 'handlingDays must be between 0 and 5')
+    .default(1),
   minQty: z.coerce.number().int().min(1).default(1),
   maxQty: z.coerce.number().int().min(1).optional(),
   warehouseName: z.string().trim().optional(),

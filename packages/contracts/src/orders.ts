@@ -55,7 +55,7 @@ export const sellerCancelReasonSchema = z.enum([
 ]);
 export type SellerCancelReason = z.infer<typeof sellerCancelReasonSchema>;
 
-export const buyerCancelReasonSchema = z.enum(['changed_mind', 'wrong_price', 'late', 'other']);
+export const buyerCancelReasonSchema = z.enum(['changed_mind', 'late', 'other']);
 export type BuyerCancelReason = z.infer<typeof buyerCancelReasonSchema>;
 
 export const staffCancelReasonSchema = z.enum([
@@ -66,11 +66,12 @@ export const staffCancelReasonSchema = z.enum([
   'buyer_request',
   'changed_mind',
   'late',
-  'hold_expired',
-  'capture_failed',
   'other',
 ]);
 export type StaffCancelReason = z.infer<typeof staffCancelReasonSchema>;
+
+export const systemCancelReasonSchema = z.enum(['hold_expired', 'capture_failed', 'late', 'other']);
+export type SystemCancelReason = z.infer<typeof systemCancelReasonSchema>;
 
 export const orderLineViewSchema = z.object({
   id: z.string().uuid(),

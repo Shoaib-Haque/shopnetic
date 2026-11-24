@@ -1,6 +1,6 @@
 import type { Job } from 'bullmq';
 import { z } from 'zod';
-import type { DomainEventJob, MailSendJob } from '@shopnetic/events';
+import { type DomainEventJob, type MailSendJob, DomainEvent } from '@shopnetic/events';
 import type { PrismaClient } from '@shopnetic/db';
 
 export const orderPlacedPayloadSchema = z.object({
@@ -322,7 +322,7 @@ const EVENT_HANDLERS: Record<string, DomainEventHandler> = {
   'catalog.draft_rejected': handleDraftRejected,
   'catalog.draft_partially_approved': handleDraftPartiallyApproved,
   'catalog.draft_cancelled': handleDraftCancelled,
-  'order.placed': handleOrderPlaced,
+  [DomainEvent.ORDER_PLACED]: handleOrderPlaced,
 };
 
 /**

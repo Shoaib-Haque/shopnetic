@@ -1,10 +1,18 @@
 import { type ActorType, type OrderStatus, type SubOrderStatus } from '@shopnetic/contracts';
 
-export type TransitionResult = { allowed: true } | { allowed: false; reason: string };
+export type TransitionErrorCode =
+  | 'SAME_STATUS'
+  | 'TERMINAL'
+  | 'AFTER_PICKUP'
+  | 'NOT_LATE'
+  | 'WRONG_ACTOR'
+  | 'INVALID_TRANSITION';
+
+export type TransitionResult = { allowed: true } | { allowed: false; code: TransitionErrorCode };
 
 /**
  * Validates whether a sub-order transition from `from` to `to` by `actor` is permitted.
- * Rules derived from plan/42 §2 and §5.
+ * Rules derived from plan/42 section 2 and section 5.
  */
 export function canTransition(
   from: SubOrderStatus,
@@ -13,25 +21,19 @@ export function canTransition(
   opts?: { late?: boolean },
 ): TransitionResult {
   if (from === to) {
-    return { allowed: false, reason: `Sub-order is already in status '${from}'` };
+    return { allowed: false, code: 'SAME_STATUS' };
   }
 
   // Terminal statuses cannot transition to any other status
   if (from === 'delivered' || from === 'returned' || from === 'cancelled') {
-    return {
-      allowed: false,
-      reason: `Cannot transition out of terminal status '${from}'`,
-    };
+    return { allowed: false, code: 'TERMINAL' };
   }
 
   // Cancellations
   if (to === 'cancelled') {
     // Only permitted before pickup
     if (from === 'picked_up' || from === 'returning') {
-      return {
-        allowed: false,
-        reason: `Cannot cancel sub-order in status '${from}' after pickup`,
-      };
+      return { allowed: false, code: 'AFTER_PICKUP' };
     }
 
     if (from === 'pending' || from === 'confirmed') {
@@ -43,16 +45,13 @@ export function canTransition(
         if (opts?.late) {
           return { allowed: true };
         }
-        return {
-          allowed: false,
-          reason: 'Buyer cannot cancel a packed sub-order unless it is late',
-        };
+        return { allowed: false, code: 'NOT_LATE' };
       }
       // seller, staff, system may cancel packed before pickup
       return { allowed: true };
     }
 
-    return { allowed: false, reason: `Invalid cancellation from status '${from}'` };
+    return { allowed: false, code: 'INVALID_TRANSITION' };
   }
 
   // Forward progression
@@ -60,99 +59,103 @@ export function canTransition(
     case 'pending':
       if (to === 'confirmed') {
         if (actor === 'seller' || actor === 'system') return { allowed: true };
-        return { allowed: false, reason: `Actor '${actor}' cannot confirm a sub-order` };
+        return { allowed: false, code: 'WRONG_ACTOR' };
       }
       break;
 
     case 'confirmed':
       if (to === 'packed') {
         if (actor === 'seller') return { allowed: true };
-        return { allowed: false, reason: `Actor '${actor}' cannot pack a sub-order` };
+        return { allowed: false, code: 'WRONG_ACTOR' };
       }
       break;
 
     case 'packed':
       if (to === 'picked_up') {
         if (actor === 'staff') return { allowed: true };
-        return { allowed: false, reason: `Actor '${actor}' cannot pick up a sub-order` };
+        return { allowed: false, code: 'WRONG_ACTOR' };
       }
       break;
 
     case 'picked_up':
       if (to === 'delivered') {
         if (actor === 'staff') return { allowed: true };
-        return { allowed: false, reason: `Actor '${actor}' cannot mark a sub-order delivered` };
+        return { allowed: false, code: 'WRONG_ACTOR' };
       }
       if (to === 'returning') {
         if (actor === 'staff') return { allowed: true };
-        return { allowed: false, reason: `Actor '${actor}' cannot mark a sub-order as returning` };
+        return { allowed: false, code: 'WRONG_ACTOR' };
       }
       break;
 
     case 'returning':
       if (to === 'returned') {
         if (actor === 'seller') return { allowed: true };
-        return {
-          allowed: false,
-          reason: `Actor '${actor}' cannot confirm receipt of a returned sub-order`,
-        };
+        return { allowed: false, code: 'WRONG_ACTOR' };
       }
       break;
   }
 
-  return { allowed: false, reason: `Invalid status transition from '${from}' to '${to}'` };
+  return { allowed: false, code: 'INVALID_TRANSITION' };
 }
 
 /**
  * Calculates parent order status from the collection of its sub-order statuses.
- * plan/42 §2:
- * placed, partially_shipped, shipped, partially_delivered, delivered, cancelled, returned, closed
+ * plan/42 section 2:
+ * Drop cancelled and returned parts ("active" = the rest).
+ * - Empty -> placed
+ * - No active:
+ *   - all cancelled -> cancelled
+ *   - all returned -> returned
+ *   - mix -> closed
+ * - All active delivered -> delivered
+ * - Some delivered -> partially_delivered
+ * - All active picked_up/returning -> shipped
+ * - Some -> partially_shipped
+ * - Else placed
  */
 export function rollupOrderStatus(subStatuses: SubOrderStatus[]): OrderStatus {
   if (subStatuses.length === 0) {
     return 'placed';
   }
 
-  if (subStatuses.every((s) => s === 'cancelled')) {
-    return 'cancelled';
-  }
+  const active = subStatuses.filter((s) => s !== 'cancelled' && s !== 'returned');
 
-  if (subStatuses.every((s) => s === 'returned')) {
-    return 'returned';
-  }
-
-  if (subStatuses.every((s) => s === 'delivered')) {
-    return 'delivered';
-  }
-
-  const isTerminal = (s: SubOrderStatus) =>
-    s === 'delivered' || s === 'returned' || s === 'cancelled';
-  if (subStatuses.every(isTerminal)) {
+  if (active.length === 0) {
+    const allCancelled = subStatuses.every((s) => s === 'cancelled');
+    if (allCancelled) return 'cancelled';
+    const allReturned = subStatuses.every((s) => s === 'returned');
+    if (allReturned) return 'returned';
     return 'closed';
   }
 
-  if (subStatuses.some((s) => s === 'delivered')) {
+  if (active.every((s) => s === 'delivered')) {
+    return 'delivered';
+  }
+
+  if (active.some((s) => s === 'delivered')) {
     return 'partially_delivered';
   }
 
-  const nonCancelled = subStatuses.filter((s) => s !== 'cancelled');
-  const isShippedStage = (s: SubOrderStatus) =>
-    s === 'picked_up' || s === 'returning' || s === 'returned';
+  const isShippedStage = (s: SubOrderStatus) => s === 'picked_up' || s === 'returning';
 
-  if (nonCancelled.some(isShippedStage)) {
-    const allShipped = nonCancelled.every(isShippedStage);
-    return allShipped ? 'shipped' : 'partially_shipped';
+  if (active.every(isShippedStage)) {
+    return 'shipped';
+  }
+
+  if (active.some(isShippedStage)) {
+    return 'partially_shipped';
   }
 
   return 'placed';
 }
 
 /**
- * Computes platform commission on items subtotal in minor units (plan/42 §4 & §1).
+ * Computes platform commission on items subtotal in minor units (plan/42 section 4 and section 1).
  * Commission applies only to items, not shipping or tax.
  * Half-up rounding to the nearest minor unit (cent).
  */
-export function commissionMinor(itemsSubtotalMinor: bigint, bps: number = 1000): bigint {
+export function commissionMinor(itemsSubtotalMinor: bigint, bps: number): bigint {
   if (bps < 0 || bps > 10000) {
     throw new Error(`Invalid commission rate: ${bps} bps (must be 0..10000)`);
   }
@@ -166,8 +169,11 @@ export function commissionMinor(itemsSubtotalMinor: bigint, bps: number = 1000):
 }
 
 /**
- * Calculates the ship-by deadline given the placement timestamp and handling days.
+ * Calculates the ship-by deadline given the placement timestamp and handling days (plan/42 section 2).
  */
 export function shipBy(placedAt: Date, handlingDays: number): Date {
+  if (handlingDays < 0) {
+    throw new Error(`handlingDays cannot be negative: ${handlingDays}`);
+  }
   return new Date(placedAt.getTime() + handlingDays * 86_400_000);
 }

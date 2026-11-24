@@ -358,6 +358,24 @@ describe('OfferFormModal', () => {
       const maxMsg = 'Maximum order quantity cannot exceed 999,999.';
       expect(minMsg).not.toBe(maxMsg);
     });
+
+    it('loads an offer with handling_days 20 written by SQL and its edit form shows the field error', async () => {
+      const legacyOffer: Offer = {
+        ...sampleOffer,
+        handlingDays: 20,
+      };
+
+      renderModal({ offer: legacyOffer });
+
+      expect(screen.getByText('Edit Offer Listing')).toBeInTheDocument();
+
+      const submitBtn = screen.getByRole('button', { name: 'Save Offer' });
+      fireEvent.click(submitBtn);
+
+      await waitFor(() => {
+        expect(screen.getByText('Handling days must be between 0 and 5.')).toBeInTheDocument();
+      });
+    });
   });
 
   // -------------------------------------------------------------------------

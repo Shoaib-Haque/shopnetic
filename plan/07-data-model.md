@@ -48,7 +48,7 @@ raw-SQL migration.
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
 | `seller` | account_id, legal_name, type, country, status (`draft/in_review/approved/suspended/offboarding/closed`), commission_override_bps, reserve_bps | Built. One per seller account. |
-| `shop` | seller_id, slug (unique), display_name, logo_url, banner_url, description, vacation_until | Built. Public storefront. |
+| `shop` | seller_id, slug (unique), display_name, logo_url, banner_url, description, vacation_until, auto_accept_orders (bool default false) | Built. Public storefront and order acceptance preferences. |
 | `shop_policy` | shop_id, kind (`shipping/returns/cancellation/warranty`), body, version, effective_at | Versioned; feeds checkout & disputes. |
 | `kyc_document` | seller_id, kind, file_key, status, reviewed_by, reject_reason | |
 | `payout_account` | seller_id, provider_ref, last4, verification_status, verified_at | No raw bank numbers; provider tokenized. |
@@ -206,10 +206,12 @@ Price resolution for (seller, variant):
 
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
-| `order` | buyer_account_id, currency, status, placed_at, totals (items/discount/shipping/tax/grand), billing_address (jsonb snapshot), idempotency_key (unique) | Parent; rollup of sub-orders. |
-| `sub_order` | order_id, seller_id, status (`pending/confirmed/packed/shipped/delivered/cancelled/returned/refunded`), shipping_address (jsonb snapshot), shipping_method, handling_deadline, totals | **Unit of fulfilment & settlement.** |
+| `order` | buyer_account_id, currency, status, placed_at, totals (items/discount/shipping/tax/grand), billing_address (jsonb snapshot), idempotency_key (unique), payment_method_type (`card/cod`) | Parent; rollup of sub-orders (plan/42 section 2). |
+| `sub_order` | order_id, seller_id, status (`pending/confirmed/packed/picked_up/delivered/returning/returned/cancelled`), shipping_address (jsonb snapshot), ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, cancelled_by, cancel_reason, cancel_note, commission_bps (0..10000), commission_minor (>= 0), totals | **Unit of fulfilment & settlement.** |
+| `parcel` | id, sub_order_id (unique), parcel_code (unique), assigned_to, assigned_at, code_hash, code_encrypted, code_tries, received_by, without_code_reason, flagged_at, proof_type (`code/override/cod_cash`) | Delivery parcel tracking (plan/42 section 3.3). |
+| `delivery_attempt` | id, parcel_id, attempt_no, staff_account_id, outcome (`delivered/failed/refused`), reason, note | Delivery attempt log per parcel (plan/42 section 3.4). |
 | `order_line` | sub_order_id, offer_id, variant_id, product_snapshot (jsonb: title/attrs/image), unit_price, qty, discount_alloc, tax_alloc, seller_id | Immutable snapshot. |
-| `order_event` | order_id/sub_order_id, type, payload, actor, created_at | Status timeline. |
+| `order_event` | order_id/sub_order_id, type, payload, actor_type (`buyer/seller/staff/system`), actor_account_id, created_at | Status timeline. |
 | `shipment` | sub_order_id, carrier, tracking_no, status, shipped_at, delivered_at, line_qtys (jsonb) | Supports partial shipments. |
 | `return_request` | sub_order_id, lines (jsonb), reason, status, rma_no, resolution (`refund/replace/deny`), photos[] | |
 | `cancellation` | sub_order_id or line, initiated_by, reason, refund_amount | |
@@ -219,12 +221,14 @@ Price resolution for (seller, variant):
 
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
+| `authorization` | order_id, sub_order_id, provider, provider_ref, payment_method_ref, amount_minor, currency, status, expires_at, updated_at | Pre-capture card authorization. |
+| `capture` | id, sub_order_id (unique), authorization_id, amount_minor, currency, status (`pending/succeeded/failed`), provider_ref, failure_code, idempotency_key, attempts | Payment capture against sub-order (plan/42 section 3.6). |
+| `refund` | id, sub_order_id, authorization_id, amount_minor, currency, status (`pending/succeeded/failed`), reason, provider_ref, failure_code, idempotency_key, attempts | Refund record against sub-order (plan/42 section 3.7). |
 | `payment_intent` | order_id, amount, currency, provider, provider_ref, status, method_summary, idempotency_key | One per checkout attempt. |
 | `payment_transaction` | payment_intent_id, kind (`authorize/capture/refund/chargeback`), amount, provider_ref, status | |
 | `ledger_account` | owner_type (`platform/seller/buyer/gateway/escrow`), owner_id, currency | Double-entry accounts. |
 | `ledger_entry` | journal_id, ledger_account_id, direction (`debit/credit`), amount, currency | Sum per journal = 0. Append-only. |
 | `journal` | reason (`sale/commission/refund/payout/adjustment/chargeback`), ref_type, ref_id, created_at | Groups balanced entries. |
-| `refund` | sub_order_id, amount, reason, to (`original/store_credit`), status, ledger_journal_id | |
 | `store_credit` | account_id, balance, currency | Backed by ledger. |
 
 ## Context: Payouts (`payouts`)
@@ -329,5 +333,6 @@ Price resolution for (seller, variant):
 
 ## Changelog
 
+- 2026-11-24 — Phase 14.5 (OL-1a): Added `seller.shop.auto_accept_orders`, `orders.order.payment_method_type`, `orders.sub_order` lifecycle timestamps (`ship_by`, `confirmed_at`, `packed_at`, `picked_up_at`, `delivered_at`, `cancelled_at`, `returned_at`, `late_at`, `cancelled_by`, `cancel_reason`, `cancel_note`), commission snapshot (`commission_bps`, `commission_minor`), `orders.parcel`, `orders.delivery_attempt`, `payment.capture`, and `payment.refund`.
 - 2026-11-19 — Phase 14a: Added `identity.address` (USPS state CHECK, E.164 phone, default address partial unique index, account limit <= 20), `seller.shipping_policy` (flat rate + free over threshold), `inventory.stock_reservation` (CAS stock hold), `orders` schema (`checkout_session`, `checkout_line`, `order`, `sub_order`, `order_line`, `order_event`, `outbox`), and `payment` schema (`authorization`).
 - _(date)_ — Initial draft.

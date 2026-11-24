@@ -1233,15 +1233,6 @@ export class ShadowDraftService {
       if ('priceMinor' in snapshot) {
         data.priceMinor = BigInt(String(snapshot['priceMinor']));
       }
-      if ('handlingDays' in snapshot) {
-        const hd = Number(snapshot['handlingDays']);
-        if (hd < 0 || hd > 5) {
-          throw new AppError('VALIDATION_ERROR', 422, {
-            detail: 'handlingDays must be between 0 and 5',
-          });
-        }
-        data.handlingDays = hd;
-      }
 
       const updatedOffer = await tx.offer.update({
         where: { id: ownerId },

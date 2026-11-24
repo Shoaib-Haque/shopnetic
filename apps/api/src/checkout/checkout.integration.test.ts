@@ -518,7 +518,8 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     });
     expect(dbSub.commissionBps).toBe(1000);
     expect(dbSub.commissionMinor).toBe(350n);
-    expect(dbSub.shipBy).toBeDefined();
+    const dbOrder = await prisma.order.findUniqueOrThrow({ where: { id: res.order.id } });
+    expect(dbSub.shipBy?.getTime()).toBe(dbOrder.placedAt.getTime() + 3 * 86_400_000);
 
     const dbAuth = await prisma.paymentAuthorization.findUniqueOrThrow({
       where: { subOrderId: dbSub.id },
@@ -615,6 +616,474 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
         data: { autoAcceptOrders: false },
       });
     }
+  });
+
+  it('handles sub-order when auto-accept is OFF -> pending, confirmedAt null, no confirmed event', async () => {
+    const stamp = Date.now();
+    const buyer = await createTestBuyer(`buyer_noauto_${stamp}`);
+
+    await prisma.shop.update({
+      where: { sellerId },
+      data: { autoAcceptOrders: false },
+    });
+
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 5, reserved: 0 },
+    });
+
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            sellerId,
+            offerId,
+            variantId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'No Auto Accept' },
+              variantTitle: 'Default',
+              sku: 'SKU-NOAUTO',
+              sellerName: 'No Auto Seller',
+            },
+          },
+        },
+      },
+    });
+
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
+
+    const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+    const placed = await checkoutService.placeOrder(
+      buyer.buyerId,
+      session.id,
+      `idem_noauto_${stamp}`,
+      {
+        paymentMethodRef: 'pm_card_noauto',
+        expectedGrandTotalMinor: freshSession.grandTotalMinor,
+      },
+    );
+
+    const sub = placed.order.subOrders[0]!;
+    expect(sub.status).toBe('pending');
+    expect(sub.confirmedAt).toBeNull();
+
+    const dbSub = await prisma.subOrder.findUniqueOrThrow({ where: { id: sub.id } });
+    expect(dbSub.status).toBe('pending');
+    expect(dbSub.confirmedAt).toBeNull();
+
+    const confEvent = await prisma.orderEvent.findFirst({
+      where: { orderId: placed.order.id, type: 'confirmed' },
+    });
+    expect(confEvent).toBeNull();
+
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cart.delete({ where: { id: cart.id } });
+  });
+
+  it('applies seller commission override of 500 bps on 1999 -> 100', async () => {
+    const stamp = Date.now();
+    const buyer = await createTestBuyer(`buyer_comm500_${stamp}`);
+
+    await prisma.seller.update({
+      where: { id: sellerId },
+      data: { commissionOverrideBps: 500 },
+    });
+
+    await prisma.offer.update({
+      where: { id: offerId },
+      data: { priceMinor: 1999n },
+    });
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 5, reserved: 0 },
+    });
+
+    try {
+      const cart = await prisma.cart.create({
+        data: {
+          accountId: buyer.buyerId,
+          currency: 'USD',
+          status: 'active',
+          items: {
+            create: {
+              sellerId,
+              offerId,
+              variantId,
+              qty: 1,
+              addedPriceMinor: 1999n,
+              currency: 'USD',
+              snapshot: {
+                productTitle: { en: 'Comm 500 Test' },
+                variantTitle: 'Default',
+                sku: 'SKU-500',
+                sellerName: '500 Seller',
+              },
+            },
+          },
+        },
+      });
+
+      const session = await checkoutService.createSession(buyer.buyerId);
+      await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+      await checkoutService.holdStock(buyer.buyerId, session.id);
+
+      const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+      const placed = await checkoutService.placeOrder(
+        buyer.buyerId,
+        session.id,
+        `idem_c500_${stamp}`,
+        {
+          paymentMethodRef: 'pm_card_500',
+          expectedGrandTotalMinor: freshSession.grandTotalMinor,
+        },
+      );
+
+      const dbSub = await prisma.subOrder.findUniqueOrThrow({
+        where: { id: placed.order.subOrders[0]!.id },
+      });
+      expect(dbSub.commissionBps).toBe(500);
+      expect(dbSub.commissionMinor).toBe(100n);
+
+      await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+      await prisma.cart.delete({ where: { id: cart.id } });
+    } finally {
+      await prisma.seller.update({
+        where: { id: sellerId },
+        data: { commissionOverrideBps: null },
+      });
+      await prisma.offer.update({
+        where: { id: offerId },
+        data: { priceMinor: 2000n },
+      });
+    }
+  });
+
+  it('applies seller commission override of 0 bps -> 0 (not default rate)', async () => {
+    const stamp = Date.now();
+    const buyer = await createTestBuyer(`buyer_comm0_${stamp}`);
+
+    await prisma.seller.update({
+      where: { id: sellerId },
+      data: { commissionOverrideBps: 0 },
+    });
+
+    await prisma.offer.update({
+      where: { id: offerId },
+      data: { priceMinor: 1999n },
+    });
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 5, reserved: 0 },
+    });
+
+    try {
+      const cart = await prisma.cart.create({
+        data: {
+          accountId: buyer.buyerId,
+          currency: 'USD',
+          status: 'active',
+          items: {
+            create: {
+              sellerId,
+              offerId,
+              variantId,
+              qty: 1,
+              addedPriceMinor: 1999n,
+              currency: 'USD',
+              snapshot: {
+                productTitle: { en: 'Comm 0 Test' },
+                variantTitle: 'Default',
+                sku: 'SKU-0',
+                sellerName: '0 Seller',
+              },
+            },
+          },
+        },
+      });
+
+      const session = await checkoutService.createSession(buyer.buyerId);
+      await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+      await checkoutService.holdStock(buyer.buyerId, session.id);
+
+      const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+      const placed = await checkoutService.placeOrder(
+        buyer.buyerId,
+        session.id,
+        `idem_c0_${stamp}`,
+        {
+          paymentMethodRef: 'pm_card_0',
+          expectedGrandTotalMinor: freshSession.grandTotalMinor,
+        },
+      );
+
+      const dbSub = await prisma.subOrder.findUniqueOrThrow({
+        where: { id: placed.order.subOrders[0]!.id },
+      });
+      expect(dbSub.commissionBps).toBe(0);
+      expect(dbSub.commissionMinor).toBe(0n);
+
+      await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+      await prisma.cart.delete({ where: { id: cart.id } });
+    } finally {
+      await prisma.seller.update({
+        where: { id: sellerId },
+        data: { commissionOverrideBps: null },
+      });
+      await prisma.offer.update({
+        where: { id: offerId },
+        data: { priceMinor: 2000n },
+      });
+    }
+  });
+
+  it('handles two sellers in one order, one with an override -> each its own rate', async () => {
+    const stamp = Date.now();
+    const buyer = await createTestBuyer(`buyer_2sellers_${stamp}`);
+
+    // Seller 1 override = 500 bps, price = 1999n
+    await prisma.seller.update({
+      where: { id: sellerId },
+      data: { commissionOverrideBps: 500 },
+    });
+    await prisma.offer.update({
+      where: { id: offerId },
+      data: { priceMinor: 1999n },
+    });
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 5, reserved: 0 },
+    });
+
+    // Create Seller 2 with no override (null -> default 1000 bps)
+    const seller2Account = await prisma.account.create({
+      data: { email: s(`seller2_${stamp}@test.local`), plane: 'marketplace', status: 'active' },
+    });
+    const seller2 = await prisma.seller.create({
+      data: {
+        accountId: seller2Account.id,
+        legalName: 'Seller Two LLC',
+        type: 'business',
+        country: 'US',
+        status: 'approved',
+        commissionOverrideBps: null,
+        shop: { create: { slug: s(`shop2_${stamp}`), displayName: 'Shop 2' } },
+        shippingPolicy: { create: { flatRateMinor: 500n, freeOverMinor: 5000n } },
+      },
+    });
+    const wh2 = await prisma.warehouse.create({
+      data: {
+        sellerId: seller2.id,
+        name: 'Warehouse 2',
+        isDefault: true,
+        address: {
+          line1: '456 Second St',
+          city: 'Austin',
+          state: 'TX',
+          postalCode: '78701',
+          country: 'US',
+        },
+      },
+    });
+    const offer2 = await prisma.offer.create({
+      data: {
+        sellerId: seller2.id,
+        variantId,
+        priceMinor: 2000n,
+        currency: 'USD',
+        status: 'active',
+        handlingDays: 2,
+      },
+    });
+    const stock2 = await prisma.stock.create({
+      data: {
+        offerId: offer2.id,
+        warehouseId: wh2.id,
+        onHand: 10,
+        reserved: 0,
+      },
+    });
+
+    try {
+      const cart = await prisma.cart.create({
+        data: {
+          accountId: buyer.buyerId,
+          currency: 'USD',
+          status: 'active',
+          items: {
+            create: [
+              {
+                sellerId,
+                offerId,
+                variantId,
+                qty: 1,
+                addedPriceMinor: 1999n,
+                currency: 'USD',
+                snapshot: {
+                  productTitle: { en: 'Product Seller 1' },
+                  variantTitle: 'Default',
+                  sku: 'SKU-S1',
+                  sellerName: 'Seller 1',
+                },
+              },
+              {
+                sellerId: seller2.id,
+                offerId: offer2.id,
+                variantId,
+                qty: 1,
+                addedPriceMinor: 2000n,
+                currency: 'USD',
+                snapshot: {
+                  productTitle: { en: 'Product Seller 2' },
+                  variantTitle: 'Default',
+                  sku: 'SKU-S2',
+                  sellerName: 'Seller 2',
+                },
+              },
+            ],
+          },
+        },
+      });
+
+      const session = await checkoutService.createSession(buyer.buyerId);
+      await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+      await checkoutService.holdStock(buyer.buyerId, session.id);
+
+      const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+      const placed = await checkoutService.placeOrder(
+        buyer.buyerId,
+        session.id,
+        `idem_2sel_${stamp}`,
+        {
+          paymentMethodRef: 'pm_card_2s',
+          expectedGrandTotalMinor: freshSession.grandTotalMinor,
+        },
+      );
+
+      expect(placed.order.subOrders).toHaveLength(2);
+      const sub1 = placed.order.subOrders.find((s) => s.sellerId === sellerId)!;
+      const sub2 = placed.order.subOrders.find((s) => s.sellerId === seller2.id)!;
+
+      const dbSub1 = await prisma.subOrder.findUniqueOrThrow({ where: { id: sub1.id } });
+      const dbSub2 = await prisma.subOrder.findUniqueOrThrow({ where: { id: sub2.id } });
+
+      // Seller 1: override 500 bps on 1999 -> 100 minor units
+      expect(dbSub1.commissionBps).toBe(500);
+      expect(dbSub1.commissionMinor).toBe(100n);
+
+      // Seller 2: default 1000 bps on 2000 -> 200 minor units
+      expect(dbSub2.commissionBps).toBe(1000);
+      expect(dbSub2.commissionMinor).toBe(200n);
+
+      await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+      await prisma.cart.delete({ where: { id: cart.id } });
+    } finally {
+      await prisma.seller.update({
+        where: { id: sellerId },
+        data: { commissionOverrideBps: null },
+      });
+      await prisma.offer.update({
+        where: { id: offerId },
+        data: { priceMinor: 2000n },
+      });
+      await prisma.stockReservation.deleteMany({
+        where: { stockId: stock2.id },
+      });
+      await prisma.stock.delete({ where: { id: stock2.id } });
+      await prisma.offer.delete({ where: { id: offer2.id } });
+      await prisma.warehouse.delete({ where: { id: wh2.id } });
+      await prisma.shippingPolicy.deleteMany({ where: { sellerId: seller2.id } });
+      await prisma.shop.deleteMany({ where: { sellerId: seller2.id } });
+      await prisma.seller.delete({ where: { id: seller2.id } });
+      await prisma.account.delete({ where: { id: seller2Account.id } });
+    }
+  });
+
+  it('ensures JSON of placeOrder AND getMyOrderByNumber contains no internal or sensitive fields', async () => {
+    const stamp = Date.now();
+    const buyer = await createTestBuyer(`buyer_json_${stamp}`);
+
+    await prisma.stock.update({
+      where: { id: stockId },
+      data: { onHand: 5, reserved: 0 },
+    });
+
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            sellerId,
+            offerId,
+            variantId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'JSON Leak Check' },
+              variantTitle: 'Default',
+              sku: 'SKU-JSON',
+              sellerName: 'JSON Seller',
+            },
+          },
+        },
+      },
+    });
+
+    const session = await checkoutService.createSession(buyer.buyerId);
+    await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    await checkoutService.holdStock(buyer.buyerId, session.id);
+
+    const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+    const placed = await checkoutService.placeOrder(
+      buyer.buyerId,
+      session.id,
+      `idem_json_${stamp}`,
+      {
+        paymentMethodRef: 'pm_card_secret_123',
+        expectedGrandTotalMinor: freshSession.grandTotalMinor,
+      },
+    );
+
+    const orderDetail = await ordersService.getMyOrderByNumber(
+      buyer.buyerId,
+      placed.order.orderNumber,
+    );
+
+    const placeJson = JSON.stringify(placed.order);
+    const getJson = JSON.stringify(orderDetail);
+
+    const forbiddenTokens = [
+      'commission',
+      'bps',
+      'code_hash',
+      'codeHash',
+      'code_encrypted',
+      'codeEncrypted',
+      'provider_ref',
+      'providerRef',
+      'payment_method_ref',
+      'paymentMethodRef',
+      'actor_account_id',
+      'actorAccountId',
+    ];
+
+    for (const token of forbiddenTokens) {
+      expect(placeJson).not.toContain(token);
+      expect(getJson).not.toContain(token);
+    }
+
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cart.delete({ where: { id: cart.id } });
   });
 
   it('concurrent same-key place serializes and returns identical order (C3, C12)', async () => {

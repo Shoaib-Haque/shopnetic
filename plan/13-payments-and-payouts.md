@@ -47,6 +47,14 @@ tokenization / hosted fields / provider SDK only. PCI scope kept to SAQ-A.
 
 > **2026-11-24:** `42` section 4 fixes the accounts and journals: capture at pickup, commission 10% of items, tax to the platform, shipping fee to the platform, escrow 7 days after delivery, COD cash accounts. Payouts wait for Stripe Connect.
 
+### 4.1 Commission Snapshot & Override Rule (OL-D15, plan/42 section 4)
+- **Snapshot per sub-order**: Commission rate (`commission_bps`) and calculated minor units (`commission_minor`) are snapshotted onto each `orders.sub_order` row at order placement time inside the placement transaction.
+- **Override rule**: Rate is resolved per seller:
+  `commission_bps = seller.commission_override_bps ?? env.COMMISSION_DEFAULT_BPS`
+  Where `env.COMMISSION_DEFAULT_BPS` defaults to `1000` (10.00%). An explicit override of `0` bps means `0%` commission (not the default).
+- **Calculation formula**: Commission applies strictly to `items_subtotal_minor` (excluding shipping and tax), calculated using half-up integer rounding:
+  `commission_minor = (items_subtotal_minor * BigInt(bps) + 5000n) / 10000n`
+
 ```
 Order placed:
   authorize(payment_intent, grandTotal)        [provider]
@@ -195,6 +203,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-11-24 — Batch OL-1a: Implemented commission snapshot per sub-order, seller override rule (seller.commission_override_bps ?? env.COMMISSION_DEFAULT_BPS), and half-up rounding calculation.
 - 2026-11-24 — Ledger scope and rules approved in `42`.
 - 2026-11-19 — Phase 14a: Implemented swappable `PaymentProvider` DI interface and `FakePaymentProvider` (refuses boot in production; simulates `pm_card_visa`, `pm_card_chargeDeclined`, `pm_card_insufficientFunds`, and synchronous `void()` on place-order failure rollback). Payment authorizations persisted to `payment.authorization` table. Stripe adapter deferred to Phase 14d.
 

@@ -60,7 +60,18 @@ pending -> confirmed -> packed -> picked_up -> delivered
 | return to seller | staff after 3rd failure (or wrong address / refused: at once) | refund (OL-D25) | nothing to refund |
 | received back | seller | stock back (or "damaged": no stock) | same |
 
-Parent order status is calculated: placed, partially_shipped, shipped, partially_delivered, delivered, cancelled, returned, closed (mixed end states).
+Parent order status is calculated from its sub-order statuses via `rollupOrderStatus`:
+- Drop cancelled and returned parts ("active" = the rest).
+- If empty: `placed`.
+- If no active parts remain:
+  - all cancelled -> `cancelled`
+  - all returned -> `returned`
+  - mix of cancelled and returned -> `closed`
+- All active delivered -> `delivered`
+- Some delivered -> `partially_delivered`
+- All active picked_up/returning -> `shipped`
+- Some active picked_up/returning -> `partially_shipped`
+- Else -> `placed`
 
 ## 3. Cash on delivery — rules
 
@@ -280,4 +291,5 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-24 — Batch OL-1a built: lifecycle statuses, enums, tables (`orders.parcel`, `orders.delivery_attempt`, `payment.capture`, `payment.refund`), sub-order lifecycle fields, seller commission override rule (`seller.commission_override_bps ?? env.COMMISSION_DEFAULT_BPS`), handlingDays limit (5), `shop.auto_accept_orders`, outbox domain events, and state rules (`canTransition`, `rollupOrderStatus`, `commissionMinor`, `shipBy`).
 - 2026-11-24 — Created from the approved proposal. Decisions OL-D1 to OL-D27. Replaces D5 (seller shipping rates) and `12` section 4 states.

@@ -277,4 +277,33 @@ describe('OfferList', () => {
       );
     });
   });
+
+  it('loads an offer with handling_days 20 written by SQL and its edit form shows the field error', async () => {
+    const legacyOffer: Offer = {
+      ...baseOffers[0]!,
+      id: 'off-legacy-20',
+      productTitle: { en: 'Legacy 20-Day Product' },
+      handlingDays: 20,
+    };
+
+    renderSeller(
+      <OfferList initialOffers={[legacyOffer]} warehouses={baseWarehouses} locale="en" />,
+    );
+
+    expect(screen.getByText('Legacy 20-Day Product')).toBeInTheDocument();
+
+    const editBtn = screen.getByTitle('Edit Offer');
+    fireEvent.click(editBtn);
+
+    expect(screen.getByText('Edit Offer')).toBeInTheDocument();
+
+    const submitBtn = screen.getByRole('button', { name: 'Save Changes' });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Handling time must be an integer between 0 and 5 days.'),
+      ).toBeInTheDocument();
+    });
+  });
 });

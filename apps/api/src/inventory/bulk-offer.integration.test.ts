@@ -354,6 +354,37 @@ describe.skipIf(!hasDb)('BulkOfferService (integration)', () => {
       const row5Error = res.errors.find((e) => e.rowNumber === 5);
       expect(row5Error).toBeDefined();
     });
+
+    it('bulk import validates handlingDays (6 -> field error naming handlingDays, 5 -> ok)', async () => {
+      const fileKey = `import/test-handling-days-${stamp}.csv`;
+      const rows = [
+        [
+          'variantSku',
+          'priceMinor',
+          'currency',
+          'condition',
+          'conditionNotes',
+          'handlingDays',
+          'minQty',
+          'maxQty',
+          'warehouseName',
+          'initialStock',
+        ],
+        [publishedSku, '2999', 'USD', 'new', '', '5', '1', '10', warehouseName, '10'], // valid 5
+        [publishedSku, '2999', 'USD', 'new', '', '6', '1', '10', warehouseName, '10'], // invalid 6
+      ];
+      const csv = stringifyCsv(rows);
+      await storage.saveFile(fileKey, Buffer.from(csv));
+
+      const res = await service.dryRun(fileKey, sellerActor);
+      expect(res.totalRows).toBe(2);
+      expect(res.validRows).toBe(1);
+      expect(res.invalidRows).toBe(1);
+
+      const errRow = res.errors.find((e) => e.rowNumber === 3);
+      expect(errRow).toBeDefined();
+      expect(errRow?.error).toMatch(/handlingDays/i);
+    });
   });
 
   describe('commit and job polling', () => {

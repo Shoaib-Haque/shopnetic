@@ -12,7 +12,7 @@ export interface OrderDetailSource {
   id: string;
   orderNumber: string;
   status: OrderStatus;
-  paymentMethodType?: PaymentMethodType;
+  paymentMethodType: PaymentMethodType;
   currency: string;
   itemsSubtotalMinor: bigint;
   shippingTotalMinor: bigint;
@@ -30,13 +30,13 @@ export interface OrderDetailSource {
     taxMinor: bigint;
     totalMinor: bigint;
     handlingDays: number;
-    shipBy?: Date | null;
-    confirmedAt?: Date | null;
-    packedAt?: Date | null;
-    pickedUpAt?: Date | null;
-    deliveredAt?: Date | null;
-    cancelledAt?: Date | null;
-    cancelReason?: CancelReason | null;
+    shipBy: Date | null;
+    confirmedAt: Date | null;
+    packedAt: Date | null;
+    pickedUpAt: Date | null;
+    deliveredAt: Date | null;
+    cancelledAt: Date | null;
+    cancelReason: CancelReason | null;
     lines: {
       id: string;
       offerId: string;
@@ -55,7 +55,7 @@ export interface OrderDetailSource {
     subOrderId: string | null;
     type: string;
     payload: unknown;
-    actorType?: ActorType | null;
+    actorType: ActorType | null;
     createdAt: Date;
   }[];
 }
@@ -65,7 +65,7 @@ export function toOrderDetailView(order: OrderDetailSource): OrderDetailView {
     id: order.id,
     orderNumber: order.orderNumber,
     status: order.status,
-    paymentMethodType: order.paymentMethodType ?? 'card',
+    paymentMethodType: order.paymentMethodType,
     currency: 'USD',
     itemsSubtotalMinor: Number(order.itemsSubtotalMinor),
     shippingTotalMinor: Number(order.shippingTotalMinor),
@@ -89,11 +89,18 @@ export function toOrderDetailView(order: OrderDetailSource): OrderDetailView {
       pickedUpAt: s.pickedUpAt ? s.pickedUpAt.toISOString() : null,
       deliveredAt: s.deliveredAt ? s.deliveredAt.toISOString() : null,
       cancelledAt: s.cancelledAt ? s.cancelledAt.toISOString() : null,
-      cancelReason: s.cancelReason ?? null,
+      cancelReason: s.cancelReason,
       lines: s.lines.map((l) => {
-        const t = l.titleSnapshot as Record<string, unknown> | null;
+        const t = l.titleSnapshot;
         const title =
-          typeof t === 'string' ? t : typeof t?.en === 'string' ? (t.en as string) : 'Product';
+          typeof t === 'string'
+            ? t
+            : typeof t === 'object' &&
+                t !== null &&
+                'en' in t &&
+                typeof (t as { en: unknown }).en === 'string'
+              ? (t as { en: string }).en
+              : 'Product';
         return {
           id: l.id,
           offerId: l.offerId,
@@ -112,8 +119,11 @@ export function toOrderDetailView(order: OrderDetailSource): OrderDetailView {
       id: e.id,
       subOrderId: e.subOrderId,
       type: e.type,
-      payload: e.payload as Record<string, unknown>,
-      actorType: e.actorType ?? null,
+      payload:
+        typeof e.payload === 'object' && e.payload !== null
+          ? (e.payload as Record<string, unknown>)
+          : {},
+      actorType: e.actorType,
       createdAt: e.createdAt.toISOString(),
     })),
   };

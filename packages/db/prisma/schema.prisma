@@ -1662,7 +1662,7 @@ model OrderOutbox {
   @@schema("orders")
 }
 
-/// Delivery parcel tracking (plan/42 §3.3).
+/// Delivery parcel tracking (plan/42 section 3.3).
 model Parcel {
   id                String             @id @default(uuid(7)) @db.Uuid
   subOrderId        String             @unique @map("sub_order_id") @db.Uuid
@@ -1687,7 +1687,7 @@ model Parcel {
   @@schema("orders")
 }
 
-/// Delivery attempt history per parcel (plan/42 §3.4).
+/// Delivery attempt history per parcel (plan/42 section 3.4).
 model DeliveryAttempt {
   id             String                 @id @default(uuid(7)) @db.Uuid
   parcelId       String                 @map("parcel_id") @db.Uuid
@@ -1706,7 +1706,7 @@ model DeliveryAttempt {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Context: Payments  (plan/07 §"payment", plan/13, plan/42 §3)
+// Context: Payments  (plan/07 section "payment", plan/13, plan/42 section 3)
 // ─────────────────────────────────────────────────────────────────────────────
 
 enum PaymentProviderType {
@@ -1735,7 +1735,7 @@ enum PaymentOperationStatus {
   @@schema("payment")
 }
 
-/// Sub-order payment authorization record (plan/13 §2, plan/42 §3.5).
+/// Sub-order payment authorization record (plan/13 section 2, plan/42 section 3.5).
 model PaymentAuthorization {
   id               String                     @id @default(uuid(7)) @db.Uuid
   subOrderId       String                     @unique @map("sub_order_id") @db.Uuid
@@ -1759,7 +1759,7 @@ model PaymentAuthorization {
   @@schema("payment")
 }
 
-/// Capture record against an authorization or sub-order (plan/42 §3.6).
+/// Capture record against an authorization or sub-order (plan/42 section 3.6).
 model PaymentCapture {
   id              String                 @id @default(uuid(7)) @db.Uuid
   subOrderId      String                 @unique @map("sub_order_id") @db.Uuid
@@ -1781,7 +1781,7 @@ model PaymentCapture {
   @@schema("payment")
 }
 
-/// Refund record against an authorization or sub-order (plan/42 §3.7).
+/// Refund record against an authorization or sub-order (plan/42 section 3.7).
 model PaymentRefund {
   id              String                 @id @default(uuid(7)) @db.Uuid
   subOrderId      String                 @map("sub_order_id") @db.Uuid
