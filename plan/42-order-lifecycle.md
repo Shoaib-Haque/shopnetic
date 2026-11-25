@@ -206,7 +206,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | OL-1b | Platform shipping price: table, API, admin setting, checkout | Done |
 | OL-2a | Ledger schema + service in new shared package `packages/payments` (no payment calls) | Done |
 | OL-2b | Capture / void / refund in provider + fake, settle sweeper | Done |
-| OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Built, review open |
+| OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Done |
 | OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign | Planned |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Planned |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Planned |
@@ -319,6 +319,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-3 reviewed (agy) and closed: sellers who were never approved are refused (403); a deleted offer is not put back on sale when units return.
 - 2026-11-25 — OL-3 built (by Claude). Owner decisions: cancel at once, parcel code shown when packed, auto-accept switch on the Orders page. Own endpoint for the switch instead of PATCH shop; tab "With delivery" also holds parcels coming back.
 - 2026-11-25 — OL-2b reviewed (agy) and closed: a void of a hold that has run out no longer calls the provider.
 - 2026-11-25 — OL-2b built (by Claude): payment operations, settle sweeper, retry columns (migration `payment_operation_retry`, not in the approved section 6 list: `try_no`, `next_attempt_at`, `void_*`).

@@ -8,6 +8,7 @@ import {
   type PaymentMethodType,
 } from '@shopnetic/contracts';
 import { isRecord } from '../common/is-record.js';
+import { lineTitle } from './line-title.js';
 
 export interface OrderDetailSource {
   id: string;
@@ -92,19 +93,12 @@ export function toOrderDetailView(order: OrderDetailSource): OrderDetailView {
       cancelledAt: s.cancelledAt ? s.cancelledAt.toISOString() : null,
       cancelReason: s.cancelReason,
       lines: s.lines.map((l) => {
-        const t = l.titleSnapshot;
-        const title =
-          typeof t === 'string'
-            ? t
-            : isRecord(t) && typeof t['en'] === 'string'
-              ? t['en']
-              : 'Product';
         return {
           id: l.id,
           offerId: l.offerId,
           variantId: l.variantId,
           productId: l.productId,
-          title,
+          title: lineTitle(l.titleSnapshot),
           mediaKey: l.mediaKey,
           qty: l.qty,
           unitPriceMinor: Number(l.unitPriceMinor),

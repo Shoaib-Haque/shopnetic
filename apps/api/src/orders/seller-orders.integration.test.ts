@@ -401,6 +401,21 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
     });
   });
 
+  it.each(['draft', 'in_review'] as const)('a %s seller has no access', async (status) => {
+    const { id: sellerId, actor } = other;
+    await prisma.seller.update({ where: { id: sellerId }, data: { status } });
+    try {
+      const refused = { code: 'SELLER_NOT_APPROVED', status: 403 };
+      await expect(list('to_confirm', {}, actor)).rejects.toMatchObject(refused);
+      await expect(service.getSettings(actor)).rejects.toMatchObject(refused);
+      await expect(
+        service.updateSettings(actor, { autoAcceptOrders: true }, meta),
+      ).rejects.toMatchObject(refused);
+    } finally {
+      await prisma.seller.update({ where: { id: sellerId }, data: { status: 'approved' } });
+    }
+  });
+
   describe('confirm and pack', () => {
     it('confirm writes status, event, outbox and audit', async () => {
       const o = await place();
@@ -616,6 +631,24 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
         expect(offer.status).toBe('paused');
       } finally {
         await prisma.offer.update({ where: { id: mine.offerId }, data: { status: 'active' } });
+      }
+    });
+
+    it('a deleted offer is not put back on sale, the units still return', async () => {
+      const o = await place();
+      const before = await onHand();
+      const at = { status: 'out_of_stock' as const, deletedAt: new Date() };
+      await prisma.offer.update({ where: { id: mine.offerId }, data: at });
+      try {
+        await service.cancel(mine.actor, o.id, cancelBody(o.stampOf), meta);
+        const offer = await prisma.offer.findUniqueOrThrow({ where: { id: mine.offerId } });
+        expect(offer.status).toBe('out_of_stock');
+        expect(await onHand()).toBe(before + 2);
+      } finally {
+        await prisma.offer.update({
+          where: { id: mine.offerId },
+          data: { status: 'active', deletedAt: null },
+        });
       }
     });
 

@@ -19,13 +19,13 @@ import {
 import { DomainEvent } from '@shopnetic/events';
 import type { VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
-import { isRecord } from '../common/is-record.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { canTransition, rollupOrderStatus } from './order-state.js';
+import { lineTitle } from './line-title.js';
 import { generateParcelCode } from './parcel-code.js';
 
 const include = {
@@ -78,6 +78,9 @@ export class SellerOrdersService {
     });
     if (!seller || seller.deletedAt) {
       throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'seller not found' });
+    }
+    if (seller.status === 'draft' || seller.status === 'in_review') {
+      throw new AppError('SELLER_NOT_APPROVED', 403, { detail: 'seller was never approved' });
     }
     if (seller.status === 'approved') {
       assertCan(actor, Permission.SELLER_ORDER_FULFIL, { sellerId: seller.id });
@@ -150,7 +153,7 @@ export class SellerOrdersService {
       cancelNote: sub.cancelNote,
       lines: sub.lines.map((l) => ({
         id: l.id,
-        title: titleOf(l.titleSnapshot),
+        title: lineTitle(l.titleSnapshot),
         mediaKey: l.mediaKey,
         qty: l.qty,
         unitPriceMinor: Number(l.unitPriceMinor),
@@ -395,11 +398,6 @@ function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, '\\$&');
 }
 
-function titleOf(snapshot: unknown): string {
-  if (typeof snapshot === 'string') return snapshot;
-  return isRecord(snapshot) && typeof snapshot['en'] === 'string' ? snapshot['en'] : 'Product';
-}
-
 function toSummary(sub: SubOrderRow): SellerOrderSummary {
   // Name and city only: the platform delivers, the seller never needs the address.
   const address = addressViewSchema
@@ -416,7 +414,7 @@ function toSummary(sub: SubOrderRow): SellerOrderSummary {
     buyerName: address.success ? address.data.fullName : '',
     buyerCity: address.success ? address.data.city : '',
     itemCount: sub.lines.reduce((n, l) => n + l.qty, 0),
-    firstItemTitle: titleOf(sub.lines[0]?.titleSnapshot),
+    firstItemTitle: lineTitle(sub.lines[0]?.titleSnapshot),
     lineCount: sub.lines.length,
     itemsSubtotalMinor: Number(sub.itemsSubtotalMinor),
     commissionMinor: sub.commissionMinor === null ? null : Number(sub.commissionMinor),

@@ -449,7 +449,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | OL-1b Platform shipping price | Shipped | `42` | Verified on 2026-11-25 (27c2d14). |
 | OL-2a Ledger schema and service | Shipped | `42` section 9 | |
 | OL-2b Capture, void, refund, settle sweeper | Shipped | `42` section 9 | |
-| OL-3 Seller orders: list, confirm, pack, cancel, auto-accept | Building | `42` section 9 | |
+| OL-3 Seller orders: list, confirm, pack, cancel, auto-accept | Shipped | `42` section 9 | |
 | OL-4 Delivery role and staff pages | Planned, scheduled | `42` section 9 | |
 | OL-5 Buyer statuses, timeline, delivery code, cancel, emails | Planned, scheduled | `42` section 9 | |
 | OL-6 Cash on delivery | Planned, scheduled | `42` section 9 | |

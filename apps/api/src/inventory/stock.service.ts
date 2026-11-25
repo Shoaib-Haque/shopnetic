@@ -285,8 +285,10 @@ export class StockService {
   ): Promise<OfferStatus> {
     const offer = await tx.offer.findUniqueOrThrow({
       where: { id: offerId },
-      select: { status: true, variantId: true, sellerId: true },
+      select: { status: true, variantId: true, sellerId: true, deletedAt: true },
     });
+    // A deleted offer is never put back on sale.
+    if (offer.deletedAt) return offer.status;
     if (offer.status !== 'active' && offer.status !== 'out_of_stock') return offer.status;
 
     const stocks = await tx.stock.findMany({ where: { offerId } });
