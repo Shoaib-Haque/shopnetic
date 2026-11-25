@@ -50,7 +50,6 @@
       "loadFailed": "Failed to load your orders. Please try again.",
       "loadMoreFailed": "Failed to load more orders.",
       "retry": "Try again",
-      "statusPlaced": "Placed",
       "itemImageAlt": "Item in order {orderNumber}",
       "table": {
         "order": "Order",
@@ -77,19 +76,121 @@
       "free": "FREE",
       "tax": "Estimated tax",
       "total": "Grand Total",
-      "timeline": {
-        "heading": "Order Timeline",
-        "placed": "Order placed",
-        "confirmed": "Order confirmed",
-        "shipped": "Shipped",
-        "delivered": "Delivered"
-      },
       "notFound": "Order not found",
       "notFoundDesc": "We couldn't find the requested order. It may belong to another account or the order number is incorrect.",
       "deliveryCode": {
         "title": "Delivery code",
         "body": "Tell this code to our delivery staff when you receive this parcel. Do not share it before."
+      },
+      "errorLoad": "We could not load this order. Please try again.",
+      "tryAgain": "Try again",
+      "offline": "You appear to be offline. Check your connection and try again.",
+      "parcelStatus": {
+        "pending": "Waiting for seller",
+        "confirmed": "Confirmed",
+        "packed": "Packed",
+        "picked_up": "On its way",
+        "delivered": "Delivered",
+        "returning": "Going back to seller",
+        "returned": "Returned to seller",
+        "cancelled": "Cancelled"
+      },
+      "late": "Late",
+      "steps": {
+        "label": "Parcel progress",
+        "placed": "Placed",
+        "confirmed": "Confirmed",
+        "packed": "Packed",
+        "picked_up": "On its way",
+        "delivered": "Delivered",
+        "done": "done"
+      },
+      "notice": {
+        "late": "This parcel is late. The seller should have sent it by {date}. You can still cancel it.",
+        "paymentFailed": "Your card was declined when we wanted to pick up this parcel. You were not charged. You can cancel it.",
+        "cancelledByBuyer": "You cancelled this parcel.",
+        "cancelledBySeller": "The seller cancelled this parcel.",
+        "cancelledByOther": "This parcel was cancelled.",
+        "notCharged": "You are not charged {amount} for it. Your bank may need a few days to release the reserved amount.",
+        "nothingToPay": "You have nothing to pay for it.",
+        "returning": "We could not deliver this parcel. It is going back to the seller.",
+        "returned": "We could not deliver this parcel. The seller has it back.",
+        "refundDone": "We refunded {amount} to your card.",
+        "refundPending": "A refund of {amount} is on its way to your card."
+      },
+      "cancelReason": {
+        "out_of_stock": "Reason: out of stock",
+        "damaged": "Reason: the item was damaged",
+        "wrong_price": "Reason: the price was wrong",
+        "cannot_fulfil": "Reason: the seller cannot send it",
+        "buyer_request": "Reason: you asked for it",
+        "changed_mind": "Reason: you changed your mind",
+        "late": "Reason: it was late",
+        "hold_expired": "Reason: the payment hold ran out",
+        "capture_failed": "Reason: the payment failed",
+        "other": "Reason: other"
+      },
+      "history": {
+        "title": "Parcel history",
+        "placed": "Order placed",
+        "confirmed": "Confirmed by the seller",
+        "packed": "Packed",
+        "picked_up": "Picked up, on its way",
+        "delivered": "Delivered",
+        "returning": "Going back to the seller",
+        "returned": "The seller has it back",
+        "cancelled": "Cancelled",
+        "attempt": "Delivery attempt failed: {reason}",
+        "reason": {
+          "nobody_home": "nobody was home",
+          "wrong_address": "the address could not be found",
+          "refused": "the parcel was refused",
+          "unsafe": "it was not safe to deliver",
+          "damaged": "the parcel was damaged",
+          "other": "problem at the address"
+        }
+      },
+      "cancel": {
+        "button": "Cancel parcel",
+        "buttonNamed": "Cancel parcel from {seller}",
+        "title": "Cancel parcel from {seller}?",
+        "bodyCard": "Your card is not charged for this parcel. This cannot be undone.",
+        "bodyCod": "You have nothing to pay for this parcel. This cannot be undone.",
+        "others": "Your other parcels are not changed.",
+        "reason": "Reason",
+        "choose": "Choose a reason",
+        "reasonRequired": "Please choose a reason.",
+        "reasons": {
+          "changed_mind": "I changed my mind",
+          "late": "It is late",
+          "other": "Other reason"
+        },
+        "note": "Note for the seller (optional)",
+        "noteHint": "{count}/{max}",
+        "keep": "Keep parcel",
+        "confirm": "Cancel parcel",
+        "close": "Close",
+        "done": "Parcel from {seller} cancelled. You are not charged for it.",
+        "doneCod": "Parcel from {seller} cancelled."
+      },
+      "errors": {
+        "changed": "This parcel was changed in the meantime. The latest state is shown.",
+        "notAllowed": "This parcel can no longer be cancelled. The latest state is shown.",
+        "paymentPending": "A payment for this parcel is being processed. Please try again in a minute.",
+        "rateLimited": "Too many requests. Please wait a moment and try again.",
+        "signedOut": "Your session has ended. Please sign in again.",
+        "generic": "Something went wrong. Please try again."
       }
+    },
+    "status": {
+      "placed": "Placed",
+      "partially_shipped": "Partly shipped",
+      "shipped": "On its way",
+      "partially_delivered": "Partly delivered",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled",
+      "returned": "Returned",
+      "closed": "Closed"
     }
   }
 }

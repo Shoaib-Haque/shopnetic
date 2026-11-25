@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type ActorType, type SubOrderStatus } from './orders.js';
 import {
   canTransition,
+  isLateForBuyer,
   rollupOrderStatus,
   type TransitionErrorCode,
   type TransitionResult,
@@ -108,6 +109,9 @@ describe('order-state rules', () => {
       });
 
       // NOT_LATE
+      expect(canTransition('packed', 'cancelled', 'buyer', { paymentFailed: true })).toEqual({
+        allowed: true,
+      });
       expect(canTransition('packed', 'cancelled', 'buyer', { late: false })).toEqual({
         allowed: false,
         code: 'NOT_LATE',
@@ -225,5 +229,21 @@ describe('order-state rules', () => {
       expect(rollupOrderStatus(['returned', 'cancelled'])).toBe('closed');
       expect(rollupOrderStatus(['cancelled', 'returned'])).toBe('closed');
     });
+  });
+});
+
+describe('isLateForBuyer', () => {
+  const now = new Date('2026-11-25T12:00:00Z');
+  const past = new Date('2026-11-25T11:59:59Z');
+
+  it('ship-by has passed and it was not picked up', () => {
+    for (const s of ['pending', 'confirmed', 'packed'] as const) {
+      expect(isLateForBuyer(s, past, now)).toBe(true);
+      expect(isLateForBuyer(s, now, now)).toBe(false);
+      expect(isLateForBuyer(s, null, now)).toBe(false);
+    }
+    for (const s of ['picked_up', 'delivered', 'returning', 'returned', 'cancelled'] as const) {
+      expect(isLateForBuyer(s, past, now)).toBe(false);
+    }
   });
 });

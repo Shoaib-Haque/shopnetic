@@ -9,6 +9,9 @@ import {
   deliveryListQuerySchema,
   deliveryParcelSchema,
 } from '@shopnetic/contracts';
+import { AuditService } from '../audit/audit.service.js';
+import { BuyboxService } from '../inventory/buybox.service.js';
+import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ApiEnv } from '../config/env.js';
@@ -81,7 +84,13 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
     codes = new DeliveryCodeService(pr, new SecretBoxService({ NODE_ENV: 'test' } as ApiEnv));
     service = new DeliveryService(pr, payments, codes);
     admin = new AdminDeliveriesService(pr, payments);
-    orders = new OrdersService(pr, codes);
+    const audit = new AuditService(pr);
+    orders = new OrdersService(
+      pr,
+      codes,
+      payments,
+      new StockService(pr, audit, new BuyboxService(pr)),
+    );
     anna = await staff('anna');
     ben = await staff('ben');
     const account = await prisma.account.create({
@@ -609,6 +618,7 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
       expect((await row(p.id)).order.status).toBe('shipped');
       const types = await prisma.orderEvent.findMany({
         where: { subOrderId: p.id, type: { in: ['attempt_failed', 'returning'] } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
       expect(types.map((e) => e.type)).toEqual([
         'attempt_failed',

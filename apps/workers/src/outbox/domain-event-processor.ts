@@ -1,7 +1,8 @@
-import type { Job } from 'bullmq';
+import type { Job, JobsOptions } from 'bullmq';
 import { z } from 'zod';
 import { type DomainEventJob, type MailSendJob, DomainEvent } from '@shopnetic/events';
 import type { PrismaClient } from '@shopnetic/db';
+import type { Notice } from '../orders/order-notices.js';
 
 export const orderPlacedPayloadSchema = z.object({
   orderId: z.string(),
@@ -92,7 +93,27 @@ export interface DomainEventProcessResult {
 }
 
 export interface MailQueueClient {
-  add(name: string, data: MailSendJob): Promise<unknown>;
+  add(name: string, data: MailSendJob, opts?: JobsOptions): Promise<unknown>;
+}
+
+/** Emails of one event (plan/42 section 8). */
+export interface EventNotices {
+  handles(eventType: string): boolean;
+  of(job: DomainEventJob): Promise<Notice[]>;
+}
+
+/**
+ * The job id is the outbox id, so an event that is processed again sends nothing twice: BullMQ
+ * ignores an id it still knows. Kept a week, longer than any retry of an event.
+ */
+function sendOnce(key: string): JobsOptions {
+  return {
+    jobId: `order_${key}`,
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 2000 },
+    removeOnComplete: { age: 7 * 24 * 3600 },
+    removeOnFail: { age: 30 * 24 * 3600 },
+  };
 }
 
 export type DomainEventHandler = (
@@ -293,11 +314,11 @@ Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}
 `;
 
   if (mailQueue) {
-    await mailQueue.add('send', {
-      to: payload.email,
-      subject: `Order Confirmation — ${payload.orderNumber}`,
-      text,
-    });
+    await mailQueue.add(
+      'send',
+      { to: payload.email, subject: `Order Confirmation — ${payload.orderNumber}`, text },
+      sendOnce(`${job.id}_confirmation`),
+    );
     log.info(
       { orderNumber: payload.orderNumber, to: payload.email },
       'order confirmation email enqueued to mail queue',
@@ -332,10 +353,31 @@ export function processDomainEventJob(
   prisma: PrismaClient | DomainEventDbClient,
   log: DomainEventLogger,
   mailQueue?: MailQueueClient,
+  notices?: EventNotices,
 ): (job: Job<DomainEventJob>) => Promise<DomainEventProcessResult> {
   return async (job: Job<DomainEventJob>): Promise<DomainEventProcessResult> => {
     const data = job.data;
     const handler = EVENT_HANDLERS[data.eventType];
+
+    if (mailQueue && notices?.handles(data.eventType)) {
+      // A payload nobody can read stays in the failed jobs, it must not be lost silently.
+      const list = await notices.of(data);
+      for (const { key, to, subject, text } of list) {
+        await mailQueue.add('send', { to, subject, text }, sendOnce(key));
+      }
+      log.info(
+        { eventId: data.id, eventType: data.eventType, count: list.length },
+        'order emails enqueued',
+      );
+      if (!handler) {
+        return {
+          handled: true,
+          action: 'order_emails_enqueued',
+          eventId: data.id,
+          eventType: data.eventType,
+        };
+      }
+    }
 
     if (handler) {
       return handler(data, log, prisma, mailQueue);

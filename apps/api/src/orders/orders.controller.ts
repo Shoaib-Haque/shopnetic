@@ -1,15 +1,37 @@
-import { Controller, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import {
+  buyerCancelRequestSchema,
   ordersListQuerySchema,
+  type BuyerCancelRequest,
   type OrderDetailView,
   type OrdersListResponse,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
+import { AppError } from '../common/app-error.js';
 import { ok } from '../common/envelope.js';
+import { requestMeta as meta } from '../common/request-meta.js';
+import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { OrdersService } from './orders.service.js';
+
+const cancelBody = new ZodBodyPipe(buyerCancelRequestSchema);
+/** A malformed id is simply not there. */
+const subOrderId = new ParseUUIDPipe({
+  exceptionFactory: () => new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' }),
+});
 
 @Controller('orders/v1/me/orders')
 @UseGuards(AuthGuard)
@@ -41,5 +63,20 @@ export class OrdersController {
   ): Promise<{ data: OrderDetailView; meta: { requestId: string } }> {
     const data = await this.ordersService.getMyOrderByNumber(actor.accountId, orderNumber);
     return ok(req, data);
+  }
+
+  @Post(':orderNumber/sub-orders/:id/cancel')
+  @HttpCode(200)
+  async cancel(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('orderNumber') orderNumber: string,
+    @Param('id', subOrderId) id: string,
+    @Body(cancelBody) body: BuyerCancelRequest,
+  ): Promise<{ data: OrderDetailView; meta: { requestId: string } }> {
+    return ok(
+      req,
+      await this.ordersService.cancelMySubOrder(actor, orderNumber, id, body, meta(req)),
+    );
   }
 }

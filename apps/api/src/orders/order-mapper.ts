@@ -1,4 +1,6 @@
 import {
+  canTransition,
+  isLateForBuyer,
   type AddressView,
   type CancelReason,
   type OrderDetailView,
@@ -38,7 +40,10 @@ export interface OrderDetailSource {
     pickedUpAt: Date | null;
     deliveredAt: Date | null;
     cancelledAt: Date | null;
+    returnedAt: Date | null;
+    cancelledBy: ActorType | null;
     cancelReason: CancelReason | null;
+    updatedAt: Date;
     lines: {
       id: string;
       offerId: string;
@@ -62,10 +67,18 @@ export interface OrderDetailSource {
   }[];
 }
 
-/** `codes`: delivery codes per sub-order id, only for the buyer's own order page. */
+/** What only the buyer's own order page knows, per sub-order id. */
+export interface BuyerExtras {
+  codes: ReadonlyMap<string, string>;
+  paymentFailed: ReadonlySet<string>;
+  refunds: ReadonlyMap<string, { amountMinor: number; done: boolean }>;
+}
+const NO_EXTRAS: BuyerExtras = { codes: new Map(), paymentFailed: new Set(), refunds: new Map() };
+
 export function toOrderDetailView(
   order: OrderDetailSource,
-  codes: ReadonlyMap<string, string> = new Map(),
+  extras: BuyerExtras = NO_EXTRAS,
+  now: Date = new Date(),
 ): OrderDetailView {
   return {
     id: order.id,
@@ -79,39 +92,50 @@ export function toOrderDetailView(
     grandTotalMinor: Number(order.grandTotalMinor),
     shippingAddress: order.shippingAddress as AddressView,
     placedAt: order.placedAt.toISOString(),
-    subOrders: order.subOrders.map((s) => ({
-      id: s.id,
-      sellerId: s.sellerId,
-      sellerName: s.sellerNameSnapshot,
-      status: s.status,
-      itemsSubtotalMinor: Number(s.itemsSubtotalMinor),
-      shippingMinor: Number(s.shippingMinor),
-      taxMinor: Number(s.taxMinor),
-      totalMinor: Number(s.totalMinor),
-      handlingDays: s.handlingDays,
-      shipBy: s.shipBy ? s.shipBy.toISOString() : null,
-      confirmedAt: s.confirmedAt ? s.confirmedAt.toISOString() : null,
-      packedAt: s.packedAt ? s.packedAt.toISOString() : null,
-      pickedUpAt: s.pickedUpAt ? s.pickedUpAt.toISOString() : null,
-      deliveredAt: s.deliveredAt ? s.deliveredAt.toISOString() : null,
-      cancelledAt: s.cancelledAt ? s.cancelledAt.toISOString() : null,
-      cancelReason: s.cancelReason,
-      deliveryCode: codes.get(s.id) ?? null,
-      lines: s.lines.map((l) => {
-        return {
-          id: l.id,
-          offerId: l.offerId,
-          variantId: l.variantId,
-          productId: l.productId,
-          title: lineTitle(l.titleSnapshot),
-          mediaKey: l.mediaKey,
-          qty: l.qty,
-          unitPriceMinor: Number(l.unitPriceMinor),
-          lineTotalMinor: Number(l.lineTotalMinor),
-          taxMinor: Number(l.taxMinor),
-        };
-      }),
-    })),
+    subOrders: order.subOrders.map((s) => {
+      const late = isLateForBuyer(s.status, s.shipBy, now);
+      const paymentFailed = extras.paymentFailed.has(s.id);
+      return {
+        id: s.id,
+        sellerId: s.sellerId,
+        sellerName: s.sellerNameSnapshot,
+        status: s.status,
+        itemsSubtotalMinor: Number(s.itemsSubtotalMinor),
+        shippingMinor: Number(s.shippingMinor),
+        taxMinor: Number(s.taxMinor),
+        totalMinor: Number(s.totalMinor),
+        handlingDays: s.handlingDays,
+        shipBy: s.shipBy ? s.shipBy.toISOString() : null,
+        confirmedAt: s.confirmedAt ? s.confirmedAt.toISOString() : null,
+        packedAt: s.packedAt ? s.packedAt.toISOString() : null,
+        pickedUpAt: s.pickedUpAt ? s.pickedUpAt.toISOString() : null,
+        deliveredAt: s.deliveredAt ? s.deliveredAt.toISOString() : null,
+        cancelledAt: s.cancelledAt ? s.cancelledAt.toISOString() : null,
+        returnedAt: s.returnedAt ? s.returnedAt.toISOString() : null,
+        cancelledBy: s.cancelledBy,
+        cancelReason: s.cancelReason,
+        late,
+        paymentFailed,
+        canCancel: canTransition(s.status, 'cancelled', 'buyer', { late, paymentFailed }).allowed,
+        refund: extras.refunds.get(s.id) ?? null,
+        updatedAt: s.updatedAt.toISOString(),
+        deliveryCode: extras.codes.get(s.id) ?? null,
+        lines: s.lines.map((l) => {
+          return {
+            id: l.id,
+            offerId: l.offerId,
+            variantId: l.variantId,
+            productId: l.productId,
+            title: lineTitle(l.titleSnapshot),
+            mediaKey: l.mediaKey,
+            qty: l.qty,
+            unitPriceMinor: Number(l.unitPriceMinor),
+            lineTotalMinor: Number(l.lineTotalMinor),
+            taxMinor: Number(l.taxMinor),
+          };
+        }),
+      };
+    }),
     // Payment events are internal (decline codes, retries); the buyer sees the parcel status.
     events: order.events
       .filter((e) => !e.type.startsWith('payment_'))

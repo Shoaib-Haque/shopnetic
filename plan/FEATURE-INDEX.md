@@ -84,7 +84,7 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 |---|---|---|---|
 | Buyer auth (register/verify/login/refresh/logout) | Shipped | `04` | |
 | Home / category browse / search / PDP (storefront pages) | Shipped | `04` | Plus brand pages, shop page, dark mode and the Phase 14.5 visual refresh (`40`). |
-| Cart, checkout, order tracking | Shipped (partial) | `04` / `12` | Cart, checkout, order history and order detail are built. Status changes after placement are `42` OL-3 to OL-5. |
+| Cart, checkout, order tracking | Shipped (partial) | `04` / `12` | Cart, checkout, order history and order detail are built. Status changes after placement are `42` OL-3 to OL-5 (built). |
 | Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Wishlist and back-in-stock alerts are not. |
 | Follow sellers | Planned, unscheduled | `04` | |
 | Buyer↔seller messaging, escalation to staff | Planned, unscheduled | `04` / `02` | |
@@ -215,7 +215,7 @@ batch by batch in `42`; see that section below.
 | Checkout flow (address, shipping, promo, tax, review, reserve, confirm) | Shipped (partial) | `12` section 2 | Address, delivery, fake payment, fake tax, stock hold, place order. Promo codes not built. |
 | Place-order saga with per-step compensation | Shipped (partial) | `12` section 3 | Hold, authorize (fake provider), order, void on failure. Capture and refund are `42` OL-2. |
 | Order/sub-order lifecycle + escrow release timer | Building | `12` section 4 / `42` | `42` OL-1a/1b built (statuses, state rules, commission, shipping price). OL-2 to OL-10 planned; escrow release is OL-9. |
-| Cancellations, returns/refunds (RMA) | Planned, partly scheduled | `12` sections 5-6 / `42` | Seller/buyer cancel in `42` OL-3/OL-5. Returns after delivery are out of scope of `42`. |
+| Cancellations, returns/refunds (RMA) | Planned, partly scheduled | `12` sections 5-6 / `42` | Seller cancel (OL-3) and buyer cancel (OL-5) are built, see `42`. Returns after delivery are out of scope of `42`. |
 | Payment capture timing decision (authorize+capture-on-ship vs capture-now) | Decided | `12` section 7 / `22` Q3 / `42` | Authorize at placement, capture when delivery staff pick the parcel up (`42` OL-D5). |
 | Escrow + double-entry ledger + payouts | Planned, partly scheduled | `13` / `42` | Ledger is `42` OL-2, escrow release OL-9. Payouts need Stripe Connect. |
 | Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 | Provider interface and a fake provider exist. Stripe, webhooks and reconciliation not built. |
@@ -237,7 +237,7 @@ batch by batch in `42`; see that section below.
 |---|---|---|---|
 | Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Planned, unscheduled | `15` section 1 | `apps/realtime` is still a stub. The bell of `42` uses polling, not sockets. |
 | Notification Service (multi-channel, preferences, templates, delivery tracking) | Planned, unscheduled | `15` section 2 | A simple bell and notifications are scheduled as `42` OL-8; the full service is not. |
-| Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes the order confirmation email. Emails for later order steps are `42` OL-5. |
+| Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes the order confirmation email. Emails of the order steps are `42` OL-5; reminders are OL-7. |
 
 ## 16 — Security
 
@@ -452,7 +452,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | OL-3 Seller orders: list, confirm, pack, cancel, auto-accept | Shipped | `42` section 9 | |
 | OL-4a Delivery role, take, give back, pickup with capture (type or scan), parcel label | Shipped | `42` section 9 | |
 | OL-4b Attempts, deliver with code, return, received back, admin reassign | Shipped | `42` section 9 | |
-| OL-5 Buyer statuses, timeline, delivery code, cancel, emails | Planned, scheduled | `42` section 9 | |
+| OL-5 Buyer statuses, timeline, delivery code, cancel, emails | Shipped | `42` section 9 | Not checked on review yet. |
 | OL-6 Cash on delivery | Planned, scheduled | `42` section 9 | |
 | OL-7 Deadline sweeper, admin orders | Planned, scheduled | `42` section 9 | |
 | OL-8 Bell and notifications | Planned, scheduled | `42` section 9 | |

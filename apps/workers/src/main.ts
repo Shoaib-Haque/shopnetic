@@ -30,6 +30,8 @@ import {
 import { createBulkImportStorage } from './catalog-import/bulk-import-storage.js';
 import { processBulkImportJob } from './catalog-import/bulk-import-processor.js';
 import { OutboxRelay } from './outbox/outbox-relay.js';
+import { createNoticeReader } from './orders/notice-reader.js';
+import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 import {
   SALE_WINDOW_QUEUE_NAME,
@@ -192,9 +194,14 @@ function main(): void {
 
   const mailQueue = new Queue<MailSendJob>(QueueName.MAIL, { connection });
 
+  const noticeReader = createNoticeReader(prisma);
+  const links = noticeLinks(env);
   const domainEventWorker = new Worker(
     QueueName.DOMAIN_EVENTS,
-    processDomainEventJob(prisma, log, mailQueue),
+    processDomainEventJob(prisma, log, mailQueue, {
+      handles: isOrderNoticeEvent,
+      of: (job) => orderNotices(job, noticeReader, links),
+    }),
     {
       connection,
       concurrency: 5,

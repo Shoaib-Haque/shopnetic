@@ -17,6 +17,12 @@ const envSchema = z.object({
   SMTP_URL: z.string().startsWith('smtp').default('smtp://localhost:1025'),
   MAIL_FROM: z.string().default('Shopnetic <no-reply@shopnetic.local>'),
 
+  // Where the links in order emails point; same values as apps/api for the first three.
+  APP_WEB_URL: z.string().url().default('http://localhost:3000'),
+  ADMIN_WEB_URL: z.string().url().default('http://localhost:3002'),
+  ADMIN_BASE_PATH: z.string().default('x7f2k9t3m1qp'),
+  SELLER_WEB_URL: z.string().url().default('http://localhost:3001'),
+
   // Database connection for worker jobs (e.g. media cleanup)
   DATABASE_URL: z.string().default('postgresql://shopnetic:shopnetic@localhost:5433/shopnetic'),
 

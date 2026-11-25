@@ -3,49 +3,80 @@
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
-import { formatMoney, type OrderDetailView } from '@shopnetic/contracts';
-import { Button, StatusBadge, ResponsiveImage, Skeleton } from '@shopnetic/ui';
+import { ArrowLeft, AlertCircle } from 'lucide-react';
+import {
+  formatMoney,
+  type BuyerCancelReason,
+  type OrderDetailView,
+  type SubOrderView,
+} from '@shopnetic/contracts';
+import { Button, StatusBadge, ResponsiveImage, Skeleton, notify } from '@shopnetic/ui';
 import { FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
+import { cancelParcel, fetchOrder } from '../order-api';
+import { ORDER_TONE, PARCEL_TONE, dateTime } from '../order-status';
+import { useOnline } from '../use-online';
+import { CancelParcelDialog } from './cancel-parcel-dialog';
+import { ParcelHistory, ParcelSteps } from './parcel-progress';
+import { ParcelNotice } from './parcel-notice';
 
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
   const t = useTranslations('orders.detail');
   const [order, setOrder] = useState<OrderDetailView | null>(null);
   const [loading, setLoading] = useState(true);
   const [isNotFound, setIsNotFound] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<'load' | 'offline' | null>(null);
+  const [cancelling, setCancelling] = useState<SubOrderView | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const online = useOnline();
+  const tStatus = useTranslations('orders.status');
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     setIsNotFound(false);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}`, {
-        headers: { accept: 'application/json' },
-      });
-
-      if (res.status === 404) {
-        setIsNotFound(true);
-        return;
-      }
-
-      if (!res.ok) {
-        throw new Error('Failed to load order');
-      }
-
-      const json = (await res.json()) as { data?: OrderDetailView };
-      if (json.data) {
-        setOrder(json.data);
-      } else {
-        throw new Error('Invalid order payload');
-      }
+      const found = await fetchOrder(orderNumber);
+      setOrder(found);
+      setIsNotFound(found === null);
     } catch {
-      setError('Failed to load order details. Please try again.');
+      setError(navigator.onLine ? 'load' : 'offline');
     } finally {
       setLoading(false);
     }
   }, [orderNumber]);
+
+  const closeDialog = () => {
+    setCancelling(null);
+    setCancelError(null);
+  };
+
+  async function submitCancel(parcel: SubOrderView, reason: BuyerCancelReason, note: string) {
+    if (!order) return;
+    setBusy(true);
+    setCancelError(null);
+    const result = await cancelParcel(order.orderNumber, parcel.id, {
+      expectedUpdatedAt: parcel.updatedAt,
+      reason,
+      ...(note ? { note } : {}),
+    });
+    if ('order' in result) {
+      setOrder(result.order);
+      closeDialog();
+      const key = order.paymentMethodType === 'card' ? 'cancel.done' : 'cancel.doneCod';
+      notify.saved(t(key, { seller: parcel.sellerName }));
+    } else if (result.error === 'changed' || result.error === 'notAllowed') {
+      // The page shows an old state: load the new one, the dialog no longer fits.
+      const fresh = await fetchOrder(order.orderNumber).catch(() => null);
+      if (fresh) setOrder(fresh);
+      closeDialog();
+      notify.error(t(`errors.${result.error}`));
+    } else {
+      setCancelError(result.error === 'offline' ? t('offline') : t(`errors.${result.error}`));
+    }
+    setBusy(false);
+  }
 
   useEffect(() => {
     void loadData();
@@ -100,24 +131,18 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
       <main className="py-12 min-h-[calc(100vh-140px)]">
         <Container className="max-w-md text-center space-y-4">
           <AlertCircle className="h-12 w-12 text-destructive mx-auto" />
-          <h1 className="text-h3 text-foreground">{error ?? 'Something went wrong'}</h1>
+          <h1 className="text-h3 text-foreground">
+            {error === 'offline' ? t('offline') : t('errorLoad')}
+          </h1>
           <Button onClick={() => void loadData()} variant="outline">
-            Try again
+            {t('tryAgain')}
           </Button>
         </Container>
       </main>
     );
   }
 
-  const placedDate = new Intl.DateTimeFormat(locale, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  }).format(new Date(order.placedAt));
+  const isCard = order.paymentMethodType === 'card';
 
   return (
     <main className="py-6 sm:py-10 min-h-[calc(100vh-140px)]">
@@ -141,44 +166,11 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                 {t('orderNumber', { orderNumber: order.orderNumber })}
               </h1>
               <p className="text-caption text-muted-foreground">
-                {t('placedOn', { date: placedDate })}
+                {t('placedOn', { date: dateTime(order.placedAt, locale) })}
               </p>
             </div>
 
-            <StatusBadge tone="success">Placed</StatusBadge>
-          </div>
-
-          {/* Status Tracker */}
-          <div className="rounded-card bg-surface p-5 shadow-1 space-y-4">
-            <h2 className="text-body-sm font-bold text-foreground flex items-center gap-2">
-              <Clock className="h-4 w-4 text-primary" />
-              <span>{t('timeline.heading')}</span>
-            </h2>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-caption pt-1">
-              <div className="flex items-center gap-2 text-foreground font-semibold">
-                <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
-                <span>{t('timeline.placed')}</span>
-              </div>
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <div className="size-4.5 rounded-full border border-border flex items-center justify-center shrink-0">
-                  <span className="text-caption font-bold leading-none">2</span>
-                </div>
-                <span>{t('timeline.confirmed')}</span>
-              </div>
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <div className="size-4.5 rounded-full border border-border flex items-center justify-center shrink-0">
-                  <span className="text-caption font-bold leading-none">3</span>
-                </div>
-                <span>{t('timeline.shipped')}</span>
-              </div>
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <div className="size-4.5 rounded-full border border-border flex items-center justify-center shrink-0">
-                  <span className="text-caption font-bold leading-none">4</span>
-                </div>
-                <span>{t('timeline.delivered')}</span>
-              </div>
-            </div>
+            <StatusBadge tone={ORDER_TONE[order.status]}>{tStatus(order.status)}</StatusBadge>
           </div>
 
           {/* Details Grid */}
@@ -189,19 +181,35 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
 
               {order.subOrders.map((sub, idx) => (
                 <div key={sub.id} className="rounded-card bg-surface p-5 space-y-4 shadow-1">
-                  <div className="flex items-center justify-between border-b border-border pb-3">
-                    <span className="text-caption font-semibold text-foreground">
-                      {t('soldBy', { sellerName: sub.sellerName })}
-                    </span>
-                    {order.subOrders.length > 1 && (
-                      <span className="text-caption text-muted-foreground font-medium">
-                        {t('shipmentCount', {
-                          current: idx + 1,
-                          total: order.subOrders.length,
-                        })}
-                      </span>
-                    )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                    <div>
+                      <h3 className="text-caption font-semibold text-foreground">
+                        {t('soldBy', { sellerName: sub.sellerName })}
+                      </h3>
+                      {order.subOrders.length > 1 && (
+                        <p className="text-caption text-muted-foreground">
+                          {t('shipmentCount', {
+                            current: idx + 1,
+                            total: order.subOrders.length,
+                          })}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {sub.late ? <StatusBadge tone="danger">{t('late')}</StatusBadge> : null}
+                      <StatusBadge tone={PARCEL_TONE[sub.status]}>
+                        {t(`parcelStatus.${sub.status}`)}
+                      </StatusBadge>
+                    </div>
                   </div>
+
+                  <ParcelSteps parcel={sub} placedAt={order.placedAt} locale={locale} />
+                  <ParcelNotice
+                    parcel={sub}
+                    isCard={isCard}
+                    currency={order.currency}
+                    locale={locale}
+                  />
 
                   {sub.deliveryCode ? (
                     <div className="rounded-control bg-muted p-4 space-y-1">
@@ -249,6 +257,22 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                       </div>
                     ))}
                   </div>
+
+                  <ParcelHistory events={order.events} parcelId={sub.id} locale={locale} />
+
+                  {sub.canCancel ? (
+                    <div className="flex justify-end border-t border-border pt-4">
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        disabled={!online || busy}
+                        aria-label={t('cancel.buttonNamed', { seller: sub.sellerName })}
+                        onClick={() => setCancelling(sub)}
+                      >
+                        {t('cancel.button')}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -314,6 +338,16 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
           </div>
         </FadeIn>
       </Container>
+
+      <CancelParcelDialog
+        parcel={cancelling}
+        isCard={isCard}
+        hasOthers={order.subOrders.length > 1}
+        busy={busy}
+        error={cancelError}
+        onClose={closeDialog}
+        onCancelParcel={(parcel, reason, note) => void submitCancel(parcel, reason, note)}
+      />
     </main>
   );
 }

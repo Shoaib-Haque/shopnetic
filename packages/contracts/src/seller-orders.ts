@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  CANCEL_NOTE_MAX,
   actorTypeSchema,
   cancelReasonSchema,
   deliveryAttemptReasonSchema,
@@ -42,7 +43,6 @@ export function sellerOrderTabOf(status: SubOrderStatus): SellerOrderTab {
 }
 
 export const ORDER_SEARCH_MAX = 32;
-export const CANCEL_NOTE_MAX = 500;
 
 export const sellerOrderSummarySchema = z.object({
   id: z.string().uuid(),

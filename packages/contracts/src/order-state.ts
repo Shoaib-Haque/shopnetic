@@ -18,7 +18,7 @@ export function canTransition(
   from: SubOrderStatus,
   to: SubOrderStatus,
   actor: ActorType,
-  opts?: { late?: boolean },
+  opts?: { late?: boolean; paymentFailed?: boolean },
 ): TransitionResult {
   if (from === to) {
     return { allowed: false, code: 'SAME_STATUS' };
@@ -42,7 +42,7 @@ export function canTransition(
 
     if (from === 'packed') {
       if (actor === 'buyer') {
-        if (opts?.late) {
+        if (opts?.late || opts?.paymentFailed) {
           return { allowed: true };
         }
         return { allowed: false, code: 'NOT_LATE' };
@@ -97,6 +97,12 @@ export function canTransition(
   }
 
   return { allowed: false, code: 'INVALID_TRANSITION' };
+}
+
+/** Not picked up although ship-by has passed (owner decision 2026-11-25: whoever caused it). */
+export function isLateForBuyer(status: SubOrderStatus, shipBy: Date | null, now: Date): boolean {
+  const open = status === 'pending' || status === 'confirmed' || status === 'packed';
+  return open && shipBy !== null && shipBy < now;
 }
 
 /**

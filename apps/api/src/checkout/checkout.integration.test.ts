@@ -9,6 +9,9 @@ import { FakePaymentProvider } from '@shopnetic/payments';
 import { CheckoutService } from './checkout.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { DeliveryCodeService } from '../orders/delivery-code.service.js';
+import { BuyboxService } from '../inventory/buybox.service.js';
+import { StockService } from '../inventory/stock.service.js';
+import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { AddressService } from '../identity/address.service.js';
 import { AppError } from '../common/app-error.js';
@@ -139,6 +142,8 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     ordersService = new OrdersService(
       pr,
       new DeliveryCodeService(pr, new SecretBoxService(testEnv)),
+      new PaymentOperationsService(pr, paymentProvider),
+      new StockService(pr, audit, new BuyboxService(pr)),
     );
 
     // The price row is shared with the dev database: remember it, use fixed test amounts, put it back.

@@ -1,0 +1,91 @@
+import { Permission } from '@shopnetic/auth';
+import type { Prisma, PrismaClient } from '@shopnetic/db';
+import type { NoticeParcel, NoticeReader } from './order-notices.js';
+
+const include = {
+  order: {
+    select: {
+      orderNumber: true,
+      accountId: true,
+      paymentMethodType: true,
+      currency: true,
+      placedAt: true,
+    },
+  },
+  lines: { select: { titleSnapshot: true, qty: true }, orderBy: { id: 'asc' } },
+} satisfies Prisma.SubOrderInclude;
+
+type Row = Prisma.SubOrderGetPayload<{ include: typeof include }>;
+
+function title(snapshot: Prisma.JsonValue): string {
+  if (typeof snapshot === 'string') return snapshot;
+  if (snapshot !== null && typeof snapshot === 'object' && !Array.isArray(snapshot)) {
+    const en = snapshot['en'];
+    if (typeof en === 'string') return en;
+  }
+  return 'Product';
+}
+
+export function createNoticeReader(
+  prisma: Pick<PrismaClient, 'subOrder' | 'seller' | 'account'>,
+): NoticeReader {
+  async function toParcels(rows: Row[]): Promise<NoticeParcel[]> {
+    if (rows.length === 0) return [];
+    const sellers = await prisma.seller.findMany({
+      where: { id: { in: rows.map((r) => r.sellerId) } },
+      select: { id: true, accountId: true },
+    });
+    const accountOfSeller = new Map(sellers.map((s) => [s.id, s.accountId]));
+    const accounts = await prisma.account.findMany({
+      where: {
+        id: { in: [...rows.map((r) => r.order.accountId), ...accountOfSeller.values()] },
+        deletedAt: null,
+      },
+      select: { id: true, email: true },
+    });
+    const emailOf = new Map(accounts.map((a) => [a.id, a.email]));
+    return rows.map((r) => ({
+      subOrderId: r.id,
+      orderNumber: r.order.orderNumber,
+      isCard: r.order.paymentMethodType === 'card',
+      totalMinor: Number(r.totalMinor),
+      currency: r.order.currency,
+      sellerName: r.sellerNameSnapshot,
+      shipBy: r.shipBy,
+      autoAccepted: r.confirmedAt !== null && r.confirmedAt <= r.order.placedAt,
+      cancelledBy: r.cancelledBy,
+      cancelReason: r.cancelReason,
+      items: r.lines.map((l) => ({ title: title(l.titleSnapshot), qty: l.qty })),
+      buyerEmail: emailOf.get(r.order.accountId) ?? null,
+      sellerEmail: emailOf.get(accountOfSeller.get(r.sellerId) ?? '') ?? null,
+    }));
+  }
+
+  return {
+    async parcel(subOrderId) {
+      const rows = await prisma.subOrder.findMany({ where: { id: subOrderId }, include });
+      return (await toParcels(rows))[0] ?? null;
+    },
+    async parcelsOfOrder(orderId) {
+      return toParcels(
+        await prisma.subOrder.findMany({ where: { orderId }, include, orderBy: { id: 'asc' } }),
+      );
+    },
+    async orderAdmins() {
+      const rows = await prisma.account.findMany({
+        where: {
+          plane: 'staff',
+          status: 'active',
+          deletedAt: null,
+          grants: {
+            some: {
+              role: { permissions: { some: { permission: { key: Permission.ORDER_MANAGE } } } },
+            },
+          },
+        },
+        select: { id: true, email: true },
+      });
+      return rows.map((r) => ({ accountId: r.id, email: r.email }));
+    },
+  };
+}

@@ -1,0 +1,171 @@
+import { describe, expect, it, vi } from 'vitest';
+import { DomainEvent, type DomainEventJob } from '@shopnetic/events';
+import type { Job } from 'bullmq';
+import { processDomainEventJob } from '../outbox/domain-event-processor.js';
+import {
+  isOrderNoticeEvent,
+  noticeLinks,
+  orderNotices,
+  type NoticeParcel,
+  type NoticeReader,
+} from './order-notices.js';
+
+const SUB = '0193a000-0000-7000-8000-000000000001';
+const ORDER = '0193a000-0000-7000-8000-000000000002';
+
+const parcel: NoticeParcel = {
+  subOrderId: SUB,
+  orderNumber: 'SN-1',
+  isCard: true,
+  totalMinor: 2704,
+  currency: 'USD',
+  sellerName: 'Acme',
+  shipBy: new Date('2026-11-27T12:00:00Z'),
+  autoAccepted: false,
+  cancelledBy: null,
+  cancelReason: null,
+  items: [{ title: 'Tee', qty: 2 }],
+  buyerEmail: 'b@x.test',
+  sellerEmail: 's@x.test',
+};
+
+function reader(over: Partial<NoticeParcel> = {}): NoticeReader {
+  const p = { ...parcel, ...over };
+  return {
+    parcel: async () => p,
+    parcelsOfOrder: async () => [p, { ...p, subOrderId: ORDER, sellerEmail: 's2@x.test' }],
+    orderAdmins: async () => [{ accountId: 'a1', email: 'admin@x.test' }],
+  };
+}
+
+function job(eventType: string, payload: Record<string, unknown> = {}): DomainEventJob {
+  return {
+    id: 'evt',
+    sourceSchema: 'orders',
+    aggregateType: 'sub_order',
+    aggregateId: SUB,
+    eventType,
+    payload: { orderId: ORDER, subOrderId: SUB, ...payload },
+    createdAt: '2026-11-25T00:00:00Z',
+  };
+}
+
+const links = noticeLinks({
+  APP_WEB_URL: 'https://shop.test',
+  SELLER_WEB_URL: 'https://seller.test',
+  ADMIN_WEB_URL: 'https://admin.test',
+  ADMIN_BASE_PATH: 'base',
+});
+
+const run = (type: string, payload?: Record<string, unknown>, over?: Partial<NoticeParcel>) =>
+  orderNotices(job(type, payload), reader(over), links);
+
+describe('orderNotices', () => {
+  it.each([
+    [DomainEvent.SUBORDER_CONFIRMED, {}, ['b@x.test']],
+    [DomainEvent.SUBORDER_PACKED, {}, []],
+    [DomainEvent.SUBORDER_PICKED_UP, {}, ['b@x.test']],
+    [DomainEvent.SUBORDER_ATTEMPT_FAILED, { attemptNo: 1, reason: 'nobody_home' }, ['b@x.test']],
+    [DomainEvent.SUBORDER_RETURNING, {}, ['s@x.test']],
+    [DomainEvent.SUBORDER_RETURNED, {}, []],
+    [DomainEvent.SUBORDER_DELIVERED, {}, ['b@x.test']],
+    [DomainEvent.PAYMENT_CAPTURED, {}, []],
+    [DomainEvent.PAYMENT_VOIDED, {}, []],
+    [DomainEvent.PAYMENT_REFUNDED, { amountMinor: 2704 }, ['b@x.test']],
+    [DomainEvent.PAYMENT_REFUND_FAILED, {}, []],
+    [DomainEvent.ORDER_PLACED, {}, ['s@x.test', 's2@x.test']],
+  ])('%s goes to %j', async (type, payload, to) => {
+    expect((await run(type, payload)).map((n) => n.to)).toEqual(to);
+  });
+
+  it('a cancel says that nothing is charged, and the seller is told when it was not the seller', async () => {
+    const mine = await run(DomainEvent.SUBORDER_CANCELLED, {}, { cancelledBy: 'seller' });
+    expect(mine.map((n) => n.to)).toEqual(['b@x.test']);
+    expect(mine[0]?.text).toContain('You are not charged for this parcel.');
+    const buyer = await run(
+      DomainEvent.SUBORDER_CANCELLED,
+      {},
+      { cancelledBy: 'buyer', cancelReason: 'late' },
+    );
+    expect(buyer.map((n) => n.to)).toEqual(['b@x.test', 's@x.test']);
+    expect(buyer[0]?.text).toContain('You cancelled your parcel');
+    expect(buyer[1]?.text).toContain('The order was late.');
+    const cod = await run(DomainEvent.SUBORDER_CANCELLED, {}, { isCard: false });
+    expect(cod[0]?.text).toContain('nothing to pay');
+    expect(cod[0]?.text).not.toContain('card');
+  });
+
+  it('pickup says where the code is, for card only', async () => {
+    const [card] = await run(DomainEvent.SUBORDER_PICKED_UP);
+    expect(card?.text).toContain('delivery code');
+    expect(card?.text).toContain('https://shop.test/en/account/orders/SN-1');
+    const [cod] = await run(DomainEvent.SUBORDER_PICKED_UP, {}, { isCard: false });
+    expect(cod?.text).not.toContain('code');
+  });
+
+  it('a failed attempt says what happens next', async () => {
+    const text = async (reason: string, attemptNo: number) =>
+      (await run(DomainEvent.SUBORDER_ATTEMPT_FAILED, { reason, attemptNo }))[0]?.text;
+    expect(await text('nobody_home', 1)).toContain('We will try again.');
+    expect(await text('nobody_home', 3)).toContain('We refund the full amount.');
+    expect(await text('refused', 1)).toContain('The shipping fee is not refunded.');
+  });
+
+  it('a declined card: first and last try to buyer, seller and admin, not in between', async () => {
+    const to = async (tryNo: number) =>
+      (await run(DomainEvent.PAYMENT_CAPTURE_FAILED, { tryNo })).map((n) => n.to);
+    const all = ['b@x.test', 's@x.test', 'admin@x.test'];
+    expect(await to(1)).toEqual(all);
+    expect(await to(2)).toEqual([]);
+    expect(await to(3)).toEqual(all);
+  });
+
+  it('no address, no email; no parcel, no email', async () => {
+    const gone = { buyerEmail: null, sellerEmail: null };
+    expect(
+      await run(DomainEvent.SUBORDER_CANCELLED, {}, { ...gone, cancelledBy: 'buyer' }),
+    ).toEqual([]);
+    const none = { ...reader(), parcel: async () => null };
+    expect(await orderNotices(job(DomainEvent.SUBORDER_DELIVERED), none, links)).toEqual([]);
+  });
+
+  it('every key is different and an unreadable payload throws', async () => {
+    for (const list of [
+      await run(DomainEvent.PAYMENT_CAPTURE_FAILED, { tryNo: 1 }),
+      await run(DomainEvent.ORDER_PLACED),
+    ]) {
+      const keys = list.map((n) => n.key);
+      expect(new Set(keys).size).toBe(keys.length);
+      // BullMQ refuses ":" in a job id.
+      expect(keys.join()).not.toContain(':');
+    }
+    await expect(run(DomainEvent.SUBORDER_DELIVERED, { subOrderId: 'x' })).rejects.toThrow();
+  });
+});
+
+describe('processDomainEventJob with notices', () => {
+  const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const notices = {
+    handles: isOrderNoticeEvent,
+    of: (j: DomainEventJob) => orderNotices(j, reader(), links),
+  };
+  const jobOf = (data: DomainEventJob) => ({ id: 'j', data }) as Job<DomainEventJob>;
+
+  it('uses the event id as job id and leaves other events alone', async () => {
+    const add = vi.fn().mockResolvedValue(undefined);
+    const process = processDomainEventJob({}, log, { add }, notices);
+    const twice = jobOf(job(DomainEvent.SUBORDER_DELIVERED));
+    await process(twice);
+    await process(twice);
+    expect(add.mock.calls.map((c) => c[2].jobId)).toEqual(['order_evt_buyer', 'order_evt_buyer']);
+    add.mockClear();
+    await process(jobOf(job(DomainEvent.SUBORDER_PACKED)));
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('a queue that is down fails the job, so it is tried again', async () => {
+    const add = vi.fn().mockRejectedValue(new Error('redis down'));
+    const process = processDomainEventJob({}, log, { add }, notices);
+    await expect(process(jobOf(job(DomainEvent.SUBORDER_DELIVERED)))).rejects.toThrow('redis down');
+  });
+});

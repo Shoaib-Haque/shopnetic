@@ -25,7 +25,8 @@ each with its own row in this table and in
 
 ## Env
 
-`REDIS_URL` (same Redis `apps/api` talks to), `SMTP_URL`, `MAIL_FROM` — see
+`REDIS_URL` (same Redis `apps/api` talks to), `SMTP_URL`, `MAIL_FROM`, the web addresses of
+the links in order emails (`APP_WEB_URL`, `SELLER_WEB_URL`, `ADMIN_WEB_URL`, `ADMIN_BASE_PATH`) — see
 `.env.example`. Validated once at boot (`src/config/env.ts`); a missing/
 invalid var fails startup loudly.
 

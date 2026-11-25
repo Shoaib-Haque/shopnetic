@@ -189,6 +189,7 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-11-25 — Order emails (`42` OL-5): the domain-event worker enqueues them with a job id made from the outbox id (kept 7 days), so an event processed twice sends once; now also the order confirmation.
 - 2026-11-25 — `payment-settle-sweep` built (OL-2b).
 - 2026-11-24 — Planned jobs (`42`): `payment-settle-sweeper` (1 min), `order-deadline-sweeper` (1 h), `escrow-release` (1 h).
 - 2026-11-19 — Phase 14a: Added BullMQ repeatable job `checkout-hold-sweeper` (every minute) in `apps/workers/src/checkout/checkout-hold-sweeper.ts` to release expired `held` stock reservations and expire stale `open` checkout sessions. Added `orders` schema to `OutboxRelay` poll schemas (now 6 schemas total) and added `order.placed` handler in `domain-event-processor.ts` enqueuing formatted order confirmation emails to `mailQueue` via Mailpit.

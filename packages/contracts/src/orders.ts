@@ -113,12 +113,35 @@ export const subOrderViewSchema = z.object({
   pickedUpAt: z.string().datetime().nullable(),
   deliveredAt: z.string().datetime().nullable(),
   cancelledAt: z.string().datetime().nullable(),
+  returnedAt: z.string().datetime().nullable(),
+  cancelledBy: actorTypeSchema.nullable(),
   cancelReason: cancelReasonSchema.nullable(),
+  /** Not picked up although ship-by has passed, whoever caused it (OL-D12, OL-D13). */
+  late: z.boolean(),
+  /** The card was declined at pickup; the parcel is still with the seller. */
+  paymentFailed: z.boolean(),
+  canCancel: z.boolean(),
+  /** Money going back to the buyer. `done: false`: the bank has not confirmed it yet. */
+  refund: z.object({ amountMinor: z.number().int().min(0), done: z.boolean() }).nullable(),
+  /** Send it back as `expectedUpdatedAt`. */
+  updatedAt: z.string().datetime(),
   /** Only for the buyer, from pickup until delivered; not for cash on delivery. */
   deliveryCode: z.string().nullable(),
   lines: z.array(orderLineViewSchema),
 });
 export type SubOrderView = z.infer<typeof subOrderViewSchema>;
+
+export const CANCEL_NOTE_MAX = 500;
+
+/** Buyer cancels one seller's parcel (plan/42 OL-D12, owner decision 2026-11-25). */
+export const buyerCancelRequestSchema = z
+  .object({
+    expectedUpdatedAt: z.string().datetime(),
+    reason: buyerCancelReasonSchema,
+    note: z.string().trim().max(CANCEL_NOTE_MAX).optional(),
+  })
+  .strict();
+export type BuyerCancelRequest = z.infer<typeof buyerCancelRequestSchema>;
 
 export const orderEventViewSchema = z.object({
   id: z.string().uuid(),

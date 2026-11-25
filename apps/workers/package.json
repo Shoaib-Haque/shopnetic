@@ -20,6 +20,7 @@
   "dependencies": {
     "@aws-sdk/client-rekognition": "^3.1164.0",
     "@aws-sdk/client-s3": "^3.1161.0",
+    "@shopnetic/auth": "workspace:*",
     "@shopnetic/contracts": "workspace:*",
     "@shopnetic/db": "workspace:*",
     "@shopnetic/events": "workspace:*",

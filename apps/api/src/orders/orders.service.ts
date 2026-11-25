@@ -1,19 +1,30 @@
 import { Injectable } from '@nestjs/common';
+import type { Actor } from '@shopnetic/auth';
 import {
+  canTransition,
+  isLateForBuyer,
+  type BuyerCancelRequest,
   type OrderDetailView,
   type OrderSummaryView,
   type OrdersListResponse,
 } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
+import type { RequestMeta } from '../identity/identity.service.js';
+import { StockService } from '../inventory/stock.service.js';
+import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { toOrderDetailView } from './order-mapper.js';
+import { parcelPayments } from './parcel-payment.js';
+import { cancelLocked, lockSubOrder } from './sub-order-change.js';
 
 @Injectable()
 export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly deliveryCodes: DeliveryCodeService,
+    private readonly payments: PaymentOperationsService,
+    private readonly stock: StockService,
   ) {}
 
   async listMyOrders(
@@ -85,14 +96,8 @@ export class OrdersService {
     const o = await this.prisma.order.findFirst({
       where: { orderNumber, accountId },
       include: {
-        subOrders: {
-          include: {
-            lines: true,
-          },
-        },
-        events: {
-          orderBy: { createdAt: 'asc' },
-        },
+        subOrders: { orderBy: { id: 'asc' }, include: { lines: true } },
+        events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },
     });
 
@@ -101,9 +106,80 @@ export class OrdersService {
     }
 
     const waiting = o.paymentMethodType === 'card' ? o.subOrders : [];
-    const codes = await this.deliveryCodes.forBuyer(
-      waiting.filter((s) => s.status === 'picked_up').map((s) => s.id),
+    const packed = o.subOrders.filter((x) => x.status === 'packed').map((x) => x.id);
+    const [codes, paymentFailed, refunds] = await Promise.all([
+      this.deliveryCodes.forBuyer(waiting.filter((x) => x.status === 'picked_up').map((x) => x.id)),
+      this.paymentFailed(this.prisma, packed),
+      this.prisma.paymentRefund.findMany({
+        where: { subOrderId: { in: o.subOrders.map((x) => x.id) } },
+        select: { subOrderId: true, amountMinor: true, status: true },
+      }),
+    ]);
+    return toOrderDetailView(o, {
+      codes,
+      paymentFailed,
+      // A declined refund is asked again by an admin, so for the buyer it is still on its way.
+      refunds: new Map(
+        refunds.map((r) => [
+          r.subOrderId,
+          { amountMinor: Number(r.amountMinor), done: r.status === 'succeeded' },
+        ]),
+      ),
+    });
+  }
+
+  /** The buyer cancels one seller's parcel (OL-D12). The card hold is released afterwards. */
+  async cancelMySubOrder(
+    actor: Actor,
+    orderNumber: string,
+    id: string,
+    body: BuyerCancelRequest,
+    meta: RequestMeta,
+  ): Promise<OrderDetailView> {
+    const by = { type: 'buyer', accountId: actor.accountId } as const;
+    const call = await this.prisma.$transaction(async (tx) => {
+      const sub = await lockSubOrder(
+        tx,
+        { id, order: { orderNumber, accountId: actor.accountId } },
+        body.expectedUpdatedAt,
+      );
+      const late = isLateForBuyer(sub.status, sub.shipBy, new Date());
+      const paymentFailed = sub.status === 'packed' && (await this.paymentFailed(tx, [id])).has(id);
+      const allowed = canTransition(sub.status, 'cancelled', 'buyer', { late, paymentFailed });
+      if (!allowed.allowed) {
+        throw new AppError('INVALID_TRANSITION', 409, {
+          detail: `${sub.status} -> cancelled is not allowed (${allowed.code})`,
+        });
+      }
+      // It will count in the seller's score, so it has to be true.
+      if (body.reason === 'late' && !late) {
+        throw AppError.validation([
+          { field: 'reason', rule: 'not_late', message: 'validation.not_late' },
+        ]);
+      }
+      return cancelLocked(
+        tx,
+        { payments: this.payments, stock: this.stock },
+        sub,
+        by,
+        { reason: body.reason, note: body.note || null },
+        meta,
+      );
+    });
+    // Not awaited: the buyer does not wait for the bank.
+    if (call) void this.payments.finishVoid(call, by);
+    return this.getMyOrderByNumber(actor.accountId, orderNumber);
+  }
+
+  /** Packed parcels whose card was declined at pickup (plan/42 section 5: the buyer may cancel). */
+  private async paymentFailed(
+    db: Parameters<typeof parcelPayments>[0],
+    ids: string[],
+  ): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const payments = await parcelPayments(db, ids);
+    return new Set(
+      ids.filter((x) => payments.get(x) === 'declined' || payments.get(x) === 'blocked'),
     );
-    return toOrderDetailView(o, codes);
   }
 }

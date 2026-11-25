@@ -8,7 +8,6 @@ import {
   canTransition,
   sellerOrderEventSchema,
   type ParcelPayment,
-  type SellerCancelReason,
   type SellerOrderCancelRequest,
   type SellerOrderCounts,
   type SellerOrderReceivedBackRequest,
@@ -20,7 +19,7 @@ import {
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import { syncOrderStatus, type VoidCall } from '@shopnetic/payments';
+import type { VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -30,6 +29,12 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { lineTitle } from './line-title.js';
 import { parcelPayments } from './parcel-payment.js';
 import { generateParcelCode } from './parcel-code.js';
+import {
+  cancelLocked,
+  lockSubOrder,
+  recordSubOrderChange,
+  type LockedSubOrder,
+} from './sub-order-change.js';
 
 const include = {
   order: {
@@ -56,21 +61,9 @@ const include = {
 
 type SubOrderRow = Prisma.SubOrderGetPayload<{ include: typeof include }>;
 
-/** Not sellable any more, so these units do not go back to stock (plan/42 section 13, 1.4). */
-const NO_RESTOCK: readonly SellerCancelReason[] = ['out_of_stock', 'damaged'];
 /** Oldest first: what is due soonest is on top. The finished ones are newest first. */
 const OPEN_TABS: readonly string[] = ['to_confirm', 'to_pack', 'waiting_pickup', 'with_delivery'];
 const PARCEL_CODE_TRIES = 5;
-
-interface LockedSubOrder {
-  id: string;
-  orderId: string;
-  sellerId: string;
-  status: SubOrderStatus;
-  shipBy: Date | null;
-  order: { checkoutSessionId: string };
-  lines: { offerId: string }[];
-}
 
 @Injectable()
 export class SellerOrdersService {
@@ -247,29 +240,14 @@ export class SellerOrdersService {
     const sellerId = await this.sellerIdOf(actor);
     const call = await this.prisma.$transaction(async (tx): Promise<VoidCall | null> => {
       const sub = await this.lock(tx, sellerId, id, body.expectedUpdatedAt, 'cancelled');
-      // First, because it refuses while a capture is running (409 PAYMENT_PENDING).
-      const voidCall = await this.payments.beginVoid(tx, id);
-      await tx.subOrder.update({
-        where: { id },
-        data: {
-          status: 'cancelled',
-          cancelledAt: new Date(),
-          cancelledBy: 'seller',
-          cancelReason: body.reason,
-          cancelNote: body.note ?? null,
-        },
-      });
-      if (!NO_RESTOCK.includes(body.reason)) {
-        await this.stock.returnToStock(
-          tx,
-          sub.order.checkoutSessionId,
-          sub.lines.map((l) => l.offerId),
-        );
-      }
-      await this.changed(tx, sub, actor, meta, 'cancelled', DomainEvent.SUBORDER_CANCELLED, {
-        reason: body.reason,
-      });
-      return voidCall;
+      return cancelLocked(
+        tx,
+        { payments: this.payments, stock: this.stock },
+        sub,
+        { type: 'seller', accountId: actor.accountId },
+        { reason: body.reason, note: body.note ?? null },
+        meta,
+      );
     });
     if (call) {
       // Not awaited: the seller does not wait for the bank.
@@ -352,20 +330,7 @@ export class SellerOrdersService {
     expectedUpdatedAt: string,
     to: SubOrderStatus,
   ): Promise<LockedSubOrder> {
-    await tx.$queryRaw(
-      Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${id}::uuid FOR UPDATE`,
-    );
-    const sub = await tx.subOrder.findFirst({
-      where: { id, sellerId },
-      include: {
-        order: { select: { checkoutSessionId: true } },
-        lines: { select: { offerId: true } },
-      },
-    });
-    if (!sub) throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
-    if (sub.updatedAt.toISOString() !== expectedUpdatedAt) {
-      throw AppError.conflict('CONFLICT', 'the order was changed; reload and try again');
-    }
+    const sub = await lockSubOrder(tx, { id, sellerId }, expectedUpdatedAt);
     const allowed = canTransition(sub.status, to, 'seller');
     if (!allowed.allowed) {
       throw new AppError('INVALID_TRANSITION', 409, {
@@ -375,47 +340,17 @@ export class SellerOrdersService {
     return sub;
   }
 
-  /** Parent status, event, outbox and audit of one change, in its transaction. */
-  private async changed(
+  private changed(
     tx: Prisma.TransactionClient,
     sub: LockedSubOrder,
     actor: Actor,
     meta: RequestMeta,
-    to: 'confirmed' | 'packed' | 'cancelled' | 'returned',
+    to: 'confirmed' | 'packed' | 'returned',
     eventName: DomainEvent,
     payload: Record<string, string>,
   ): Promise<void> {
-    await syncOrderStatus(tx, sub.orderId);
-    await tx.orderEvent.create({
-      data: {
-        orderId: sub.orderId,
-        subOrderId: sub.id,
-        type: to,
-        payload,
-        actorType: 'seller',
-        actorAccountId: actor.accountId,
-      },
-    });
-    await tx.orderOutbox.create({
-      data: {
-        aggregateType: 'sub_order',
-        aggregateId: sub.id,
-        eventType: eventName,
-        payload: { orderId: sub.orderId, subOrderId: sub.id, sellerId: sub.sellerId, ...payload },
-      },
-    });
-    await tx.auditEvent.create({
-      data: {
-        actorAccountId: actor.accountId,
-        action: `orders.suborder_${to}`,
-        targetType: 'sub_order',
-        targetId: sub.id,
-        before: { status: sub.status },
-        after: { status: to, ...payload },
-        ip: meta.ip ?? null,
-        correlationId: meta.correlationId ?? null,
-      },
-    });
+    const by = { type: 'seller', accountId: actor.accountId } as const;
+    return recordSubOrderChange(tx, sub, by, meta, to, eventName, payload);
   }
 
   /** A taken code must not abort the transaction, so duplicates are skipped and tried again. */

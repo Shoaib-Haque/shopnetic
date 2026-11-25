@@ -16,9 +16,11 @@ import {
   cn,
 } from '@shopnetic/ui';
 import { FadeIn } from '@shopnetic/ui/motion';
+import { ORDER_TONE } from '../order-status';
 
 export function OrdersListView({ locale }: { locale: string }) {
   const t = useTranslations('orders.account');
+  const tStatus = useTranslations('orders.status');
   const [orders, setOrders] = useState<OrderSummaryView[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingInitial, setLoadingInitial] = useState(true);
@@ -174,7 +176,7 @@ export function OrdersListView({ locale }: { locale: string }) {
                     {t('orderCard.placedOn', { date: dateOf(order.placedAt) })}
                   </p>
                 </div>
-                <StatusBadge tone="success">{t('statusPlaced')}</StatusBadge>
+                <StatusBadge tone={ORDER_TONE[order.status]}>{tStatus(order.status)}</StatusBadge>
               </div>
               {thumbs(order, 4)}
               <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
@@ -242,7 +244,7 @@ export function OrdersListView({ locale }: { locale: string }) {
                   {formatMoney(order.grandTotalMinor, order.currency, locale)}
                 </td>
                 <td className="px-4 py-3">
-                  <StatusBadge tone="success">{t('statusPlaced')}</StatusBadge>
+                  <StatusBadge tone={ORDER_TONE[order.status]}>{tStatus(order.status)}</StatusBadge>
                 </td>
               </tr>
             ))}

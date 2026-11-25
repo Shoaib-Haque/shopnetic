@@ -153,7 +153,7 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 | Endpoints | Permission |
 |---|---|
 | GET /seller/v1/orders, /:id; POST /:id/confirm, /pack, /cancel; /received-back (OL-4); GET/PUT /seller/v1/order-settings (auto-accept); GET /seller/v1/balance, /balance/entries | seller.order:fulfil, own only; balance: seller owner |
-| POST /orders/v1/:no/sub-orders/:id/cancel; GET order detail gains status, timeline, delivery code | buyer, own only |
+| POST /orders/v1/me/orders/:no/sub-orders/:id/cancel; GET order detail gains status, timeline, delivery code | buyer, own only |
 | GET /delivery/v1/parcels (pool, mine), /:id; POST /:id/take, /release, /pickup, /attempt-failed, /deliver, /return; GET /delivery/v1/cash | order:deliver |
 | GET /admin/v1/orders, /:id; POST cancel, reassign, clear-cod-block; GET flagged, overdue; POST /admin/v1/cash/handins; GET /admin/v1/ledger; GET/PUT /admin/v1/shipping-price | order:manage, cash:receive, ledger:read, shipping:manage |
 | POST checkout sessions / place accepts payment method `cod` | buyer |
@@ -205,6 +205,13 @@ At the door as built (OL-4b, owner decisions 2026-11-25):
 - All parcels (admin, `order:manage`, `/deliveries`): "On the way" and "Needs attention" (delivered without code, refund declined). No buyer name, address or phone. Reassign to active delivery staff; to nobody only before pickup; not while the bank is asked. A declined refund can be asked again with the same amount. Marking a flag as checked comes with OL-7.
 - Endpoints: `GET /admin/v1/deliveries`, `/staff`, `/:id`; `POST /:id/reassign`, `/:id/refund`. `POST /delivery/v1/parcels/:id/return` from section 7 is not needed. New codes: 422 CODE_LOCKED, 409 ATTEMPT_TOO_SOON.
 
+Buyer as built (OL-5, owner decisions 2026-11-25):
+- Order page: one card per parcel with its status, steps with dates, a history that opens, the delivery code and "Cancel parcel". Cancelled parcels and those going back show a text instead of the steps. The list shows the parent status.
+- Cancel: reason required ("Late" only when it is late, checked by the API), note optional and read by the seller; `expectedUpdatedAt`; lost races get 409 and the page shows the latest state. Stock always goes back.
+- Late for the buyer: ship-by has passed and it is not picked up, whoever caused it. A packed parcel may be cancelled when late or when the card was declined at pickup (section 5). Seller "Late" stays "not packed by ship-by".
+- The parcel answer gains `late`, `paymentFailed`, `canCancel`, `refund`, `cancelledBy`, `returnedAt`, `updatedAt`. A declined refund is shown as still on its way. Payment summary keeps the totals of the placed order.
+- Cancel, event, outbox and audit are shared by seller and buyer (`sub-order-change.ts`).
+
 ### Jobs and emails
 
 | Job | Every | Does |
@@ -213,8 +220,8 @@ At the door as built (OL-4b, owner decisions 2026-11-25):
 | order-deadline-sweeper | 1 h | Late flag, reminders, cancel before hold expiry (card) or after 7 days without pickup (COD), admin overdue mail. Ignores orders placed before OL-7 |
 | escrow-release | 1 h | Moves escrow to available after 7 days, COD only when the cash is handed in |
 
-Emails: buyer: confirmed, on its way (with where to find the code), delivered, attempt failed, cancelled, refunded. Seller: new order, cancelled by buyer / system,
-ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: daily overdue list. Each event sends once (outbox id is the key).
+Emails (OL-5; the worker writes them from the outbox events, English only): buyer: confirmed by hand, on its way (with where to find the code), delivered, attempt failed, cancelled, refunded, card declined. Seller: new order, cancelled by buyer / system, parcel coming back, card declined. Admins with `order:manage`: card declined. Card declined is sent for the first and the last try only. An order that was accepted automatically sends no "confirmed".
+OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily overdue list. Each event sends once (outbox id is the job id, kept 7 days). The code itself is never in an email.
 
 ## 9. Batches (one commit each; verified on review before the next)
 
@@ -227,7 +234,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Done |
 | OL-4a | Delivery role, To pick up / Mine, take, give back, pickup with capture (type or scan), parcel label | Done |
 | OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Done |
-| OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Planned |
+| OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Built, not checked on review |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Planned |
 | OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script | Planned |
 | OL-8 | Bell + notifications (seller, buyer) | Planned |
@@ -305,10 +312,18 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 3.1 | Status per seller | Order from 2 sellers, move one | Each card has its own status; parent status right | Planned |
-| 3.2 | Delivery code | After pickup | 6-digit code shown on that parcel only | Planned |
-| 3.3 | Cancel | Until packed; after packed; packed and late | Allowed; refused; allowed | Planned |
-| 3.4 | Emails | Each step | One email per step, right text, "no charge" on cancel | Planned |
+| 3.1 | Status per seller | Order from 2 sellers, move one | Each card has its own status and steps; parent status right on page and list | Not run |
+| 3.2 | Delivery code | After pickup | 6-digit code shown on that parcel only | Not run |
+| 3.3 | Cancel | Until packed; after packed; packed and late | Allowed; no button; allowed | Not run |
+| 3.4 | Emails | Each step | One email per step, right text, "no charge" on cancel, links work | Not run |
+| 3.5 | Cancel dialog | No reason; not late; note; double click | Reason asked; "It is late" not offered; seller sees the note; one cancel | Not run |
+| 3.6 | Cancel one of two | Order from 2 sellers | Only that parcel; stock and hold back; the other goes on | Not run |
+| 3.7 | Seller was faster | Seller packs while the dialog is open | Message, latest state shown, no button | Not run |
+| 3.8 | Card declined at pickup | Declined card | Text on the parcel, cancel possible; mails to buyer, seller, admin | Not run |
+| 3.9 | Going back | Refused at the door | Text with the refund amount; mails: attempt failed, refunded; seller: coming back | Not run |
+| 3.10 | History | Open it | Dated steps of this parcel only, attempt reasons, no staff notes | Not run |
+| 3.11 | Phone and keyboard | 390px; Tab, Enter, Esc | Steps below each other, no side scroll; dialog usable | Not run |
+| 3.12 | Loading and errors | delay 3000; 500, 429, offline on load and cancel | Skeleton; plain message + retry; dialog stays; button off offline | Not run |
 
 ### Group 4: COD (OL-6)
 
@@ -346,6 +361,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-5 built (by Claude): buyer statuses, steps, history, cancel, emails of the order steps. No migration. Worker env gains APP_WEB_URL, SELLER_WEB_URL, ADMIN_WEB_URL, ADMIN_BASE_PATH.
 - 2026-11-25 — OL-4b reviewed (agy) and closed: the refund is written before the order row is locked (lock order of section 5). For OL-7: "Needs attention" reads all declined refunds at once.
 - 2026-11-25 — OL-4b checked on review: a locked code stays locked in the dialog after the next answer; texts of parcels going back and delivered.
 - 2026-11-25 — OL-4b built (by Claude): attempts, delivery with code, return with refund, received back, All parcels with reassign. No migration. The box with the code on the buyer's order page is already here (was OL-5).

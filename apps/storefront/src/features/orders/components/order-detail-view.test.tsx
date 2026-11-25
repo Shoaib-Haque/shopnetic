@@ -1,0 +1,296 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import {
+  orderDetailViewSchema,
+  type OrderDetailView,
+  type SubOrderView,
+} from '@shopnetic/contracts';
+import { notify } from '@shopnetic/ui';
+import messages from '../../../../messages/en/orders.json';
+import { OrderDetailView as View } from './order-detail-view';
+
+const uuid = (n: number) => `0193a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const AT = '2026-11-25T10:00:00.000Z';
+
+function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
+  return {
+    id: uuid(n),
+    sellerId: uuid(n + 100),
+    sellerName: `Shop ${n}`,
+    status: 'pending',
+    itemsSubtotalMinor: 1999,
+    shippingMinor: 499,
+    taxMinor: 206,
+    totalMinor: 2704,
+    handlingDays: 1,
+    shipBy: AT,
+    confirmedAt: null,
+    packedAt: null,
+    pickedUpAt: null,
+    deliveredAt: null,
+    cancelledAt: null,
+    returnedAt: null,
+    cancelledBy: null,
+    cancelReason: null,
+    late: false,
+    paymentFailed: false,
+    canCancel: true,
+    refund: null,
+    updatedAt: AT,
+    deliveryCode: null,
+    lines: [
+      {
+        id: uuid(n + 200),
+        offerId: uuid(1),
+        variantId: uuid(1),
+        productId: uuid(1),
+        title: `Tee ${n}`,
+        mediaKey: null,
+        qty: 1,
+        unitPriceMinor: 1999,
+        lineTotalMinor: 1999,
+        taxMinor: 206,
+      },
+    ],
+    ...over,
+  };
+}
+
+function order(subOrders: SubOrderView[], over: Partial<OrderDetailView> = {}): OrderDetailView {
+  return orderDetailViewSchema.parse({
+    id: uuid(50),
+    orderNumber: 'SN-1',
+    status: 'placed',
+    paymentMethodType: 'card',
+    currency: 'USD',
+    itemsSubtotalMinor: 1999,
+    shippingTotalMinor: 499,
+    taxTotalMinor: 206,
+    grandTotalMinor: 2704,
+    shippingAddress: {
+      id: uuid(51),
+      accountId: uuid(52),
+      fullName: 'Jane Buyer',
+      line1: '1 Main St',
+      line2: null,
+      city: 'Austin',
+      state: 'TX',
+      postalCode: '78701',
+      country: 'US',
+      phone: null,
+      isDefault: true,
+      createdAt: AT,
+      updatedAt: AT,
+    },
+    placedAt: AT,
+    subOrders,
+    events: [],
+    ...over,
+  });
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  Element.prototype.scrollIntoView = () => undefined;
+  Element.prototype.hasPointerCapture = () => false;
+  Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function show(data: OrderDetailView) {
+  fetchMock.mockResolvedValueOnce(json({ data }));
+  render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <View locale="en" orderNumber="SN-1" />
+    </NextIntlClientProvider>,
+  );
+  await screen.findByText('Order #SN-1');
+}
+
+async function openAndChoose(reason: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel parcel from Shop 1' }));
+  const dialog = await screen.findByRole('dialog');
+  const select = within(dialog).getByRole('combobox');
+  fireEvent.keyDown(select, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('option', { name: reason }));
+  return dialog;
+}
+const confirm = (dialog: HTMLElement) =>
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel parcel' }));
+
+describe('order page', () => {
+  it('each parcel has its own status and the order has the parent status', async () => {
+    await show(
+      order([parcel(1), parcel(2, { status: 'picked_up', pickedUpAt: AT, canCancel: false })], {
+        status: 'partially_shipped',
+      }),
+    );
+    expect(screen.getByText('Partly shipped')).toBeDefined();
+    expect(screen.getByText('Waiting for seller')).toBeDefined();
+    const current = document.querySelectorAll('[aria-current="step"]');
+    expect([...current].map((c) => c.textContent)).toEqual([
+      expect.stringContaining('Placed'),
+      expect.stringContaining('On its way'),
+    ]);
+    // Only the first one can be cancelled.
+    expect(screen.getAllByRole('button', { name: /Cancel parcel/ })).toHaveLength(1);
+  });
+
+  it('cancelled, returning, declined and late parcels say what it means', async () => {
+    await show(
+      order([
+        parcel(1, { status: 'cancelled', cancelledBy: 'seller', cancelReason: 'out_of_stock' }),
+        parcel(2, { status: 'returning', refund: { amountMinor: 2160, done: false } }),
+        parcel(3, { status: 'packed', paymentFailed: true }),
+        parcel(4, { late: true }),
+      ]),
+    );
+    expect(screen.getByText('The seller cancelled this parcel.')).toBeDefined();
+    expect(screen.getByText('Reason: out of stock')).toBeDefined();
+    expect(screen.getByText(/You are not charged \$27.04/)).toBeDefined();
+    expect(screen.getByText('A refund of $21.60 is on its way to your card.')).toBeDefined();
+    expect(screen.getByText(/Your card was declined/)).toBeDefined();
+    expect(screen.getByText(/This parcel is late/)).toBeDefined();
+    // No steps for the first two.
+    expect(screen.getAllByRole('list', { name: 'Parcel progress' })).toHaveLength(2);
+  });
+
+  it('the history has only the events of that parcel and of the whole order', async () => {
+    const event = (n: number, type: string, sub: number | null, payload = {}) => ({
+      id: uuid(n),
+      subOrderId: sub === null ? null : uuid(sub),
+      type,
+      payload,
+      actorType: null,
+      createdAt: AT,
+    });
+    await show(
+      order([parcel(1)], {
+        events: [
+          event(60, 'placed', null),
+          event(61, 'attempt_failed', 1, { reason: 'nobody_home' }),
+          event(62, 'delivered', 2),
+          event(63, 'something_new', 1),
+        ],
+      }),
+    );
+    const rows = screen.getByText('Parcel history').closest('details');
+    expect(rows?.textContent).toContain('Order placed');
+    expect(rows?.textContent).toContain('Delivery attempt failed: nobody was home');
+    expect(rows?.querySelectorAll('li')).toHaveLength(2);
+  });
+
+  it('a reason is needed; then the parcel is cancelled in place', async () => {
+    const saved = vi.spyOn(notify, 'saved');
+    await show(order([parcel(1)]));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel parcel from Shop 1' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Your card is not charged for this parcel.');
+    confirm(dialog);
+    expect(screen.getByText('Please choose a reason.')).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(within(dialog).getByRole('combobox'), { key: 'Enter' });
+    // Not late, so it is not offered.
+    expect(await screen.findByRole('option', { name: 'I changed my mind' })).toBeDefined();
+    expect(screen.queryByRole('option', { name: 'It is late' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: 'I changed my mind' }));
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: order([parcel(1, { status: 'cancelled', cancelledBy: 'buyer', canCancel: false })], {
+          status: 'cancelled',
+        }),
+      }),
+    );
+    const button = within(dialog).getByRole('button', { name: 'Cancel parcel' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await screen.findByText('You cancelled this parcel.');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchMock.mock.calls[1] ?? [];
+    expect(url).toBe(`/api/orders/SN-1/sub-orders/${uuid(1)}/cancel`);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      expectedUpdatedAt: AT,
+      reason: 'changed_mind',
+    });
+    expect(saved).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it.each([
+    ['CONFLICT', /changed in the meantime/],
+    ['INVALID_TRANSITION', /can no longer be cancelled/],
+  ])('%s: shows the latest state', async (code, text) => {
+    const failed = vi.spyOn(notify, 'error');
+    await show(order([parcel(1, { late: true })]));
+    const dialog = await openAndChoose('It is late');
+    fetchMock
+      .mockResolvedValueOnce(json({ error: { code } }, 409))
+      .mockResolvedValueOnce(
+        json({ data: order([parcel(1, { status: 'picked_up', canCancel: false })]) }),
+      );
+    confirm(dialog);
+    await waitFor(() => expect(failed).toHaveBeenCalledWith(expect.stringMatching(text)));
+    expect(screen.queryByRole('button', { name: /Cancel parcel/ })).toBeNull();
+  });
+
+  it.each([
+    [() => Promise.resolve(json({ error: { code: 'PAYMENT_PENDING' } }, 409)), /being processed/],
+    [() => Promise.resolve(json({}, 429)), /Too many requests/],
+    [() => Promise.resolve(json({}, 401)), /session has ended/],
+    [() => Promise.resolve(new Response('<html>', { status: 500 })), /Something went wrong/],
+    [() => Promise.resolve(new Response('{"data":1}')), /Something went wrong/],
+    [() => Promise.reject(new TypeError('failed to fetch')), /Something went wrong/],
+  ])('a failed cancel keeps the dialog with a plain message (%#)', async (answer, text) => {
+    await show(order([parcel(1)]));
+    const dialog = await openAndChoose('Other reason');
+    fetchMock.mockImplementationOnce(answer);
+    confirm(dialog);
+    expect((await within(dialog).findByRole('alert')).textContent).toMatch(text);
+    expect(within(dialog).getByRole('button', { name: 'Cancel parcel' })).toHaveProperty(
+      'disabled',
+      false,
+    );
+  });
+
+  it('offline: the button is off', async () => {
+    await show(order([parcel(1)]));
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    fireEvent(window, new Event('offline'));
+    expect(screen.getByRole('button', { name: /Cancel parcel/ })).toHaveProperty('disabled', true);
+  });
+
+  it.each([
+    [true, /could not load this order/],
+    [false, /appear to be offline/],
+  ])('load fails (online: %s), retry works', async (onLine, text) => {
+    Object.defineProperty(navigator, 'onLine', { value: onLine, configurable: true });
+    fetchMock.mockRejectedValueOnce(new TypeError('x'));
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <View locale="en" orderNumber="SN-1" />
+      </NextIntlClientProvider>,
+    );
+    await screen.findByText(text);
+    fetchMock.mockResolvedValueOnce(json({ data: order([parcel(1)]) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('Order #SN-1');
+  });
+});

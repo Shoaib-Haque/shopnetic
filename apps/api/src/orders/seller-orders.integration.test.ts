@@ -5,6 +5,7 @@ import { Permission, type Actor } from '@shopnetic/auth';
 import { FakePaymentProvider } from '@shopnetic/payments';
 import {
   PARCEL_CODE_PATTERN,
+  buyerCancelRequestSchema,
   sellerOrderCancelRequestSchema,
   sellerOrderDetailSchema,
   sellerOrdersListQuerySchema,
@@ -14,7 +15,11 @@ import { AuditService } from '../audit/audit.service.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
+import { SecretBoxService } from '../crypto/secret-box.service.js';
+import type { ApiEnv } from '../config/env.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { DeliveryCodeService } from './delivery-code.service.js';
+import { OrdersService } from './orders.service.js';
 import { SellerOrdersService } from './seller-orders.service.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
@@ -24,6 +29,7 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
   let prisma: PrismaClient;
   let provider: FakePaymentProvider;
   let service: SellerOrdersService;
+  let buyerOrders: OrdersService;
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const s = (x: string): string => `itest-so-${stamp}-${x}`;
   const orderIds: string[] = [];
@@ -98,10 +104,14 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
     const pr = prisma as PrismaService;
     const audit = new AuditService(pr);
     provider = new FakePaymentProvider();
-    service = new SellerOrdersService(
+    const payments = new PaymentOperationsService(pr, provider);
+    const stock = new StockService(pr, audit, new BuyboxService(pr));
+    service = new SellerOrdersService(pr, payments, stock);
+    buyerOrders = new OrdersService(
       pr,
-      new PaymentOperationsService(pr, provider),
-      new StockService(pr, audit, new BuyboxService(pr)),
+      new DeliveryCodeService(pr, new SecretBoxService({ NODE_ENV: 'test' } as ApiEnv)),
+      payments,
+      stock,
     );
     const category = await prisma.category.create({
       data: {
@@ -249,6 +259,7 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
     if (!sub) throw new Error('no sub-order');
     return {
       orderId: order.id,
+      buyerId: order.accountId,
       orderNumber: order.orderNumber,
       id: sub.id,
       stampOf: sub.updatedAt.toISOString(),
@@ -265,6 +276,146 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
     sellerOrderCancelRequestSchema.parse({ expectedUpdatedAt, reason, ...(note ? { note } : {}) });
   const authStatus = async (id: string) =>
     (await prisma.paymentAuthorization.findUnique({ where: { subOrderId: id } }))?.status;
+
+  describe('buyer cancels a parcel', () => {
+    const past = new Date(Date.now() - 1000);
+    // The audit event needs an account that exists.
+    async function placed(o: OrderOptions = {}) {
+      const order = await place(o);
+      await prisma.order.update({
+        where: { id: order.orderId },
+        data: { accountId: other.accountId },
+      });
+      const buyer: Actor = { accountId: other.accountId, plane: 'marketplace', grants: [] };
+      return { ...order, buyer };
+    }
+    const cancel = (
+      o: Awaited<ReturnType<typeof placed>>,
+      body: Record<string, unknown> = {},
+      id = o.id,
+      buyer = o.buyer,
+    ) =>
+      buyerOrders.cancelMySubOrder(
+        buyer,
+        o.orderNumber,
+        id,
+        buyerCancelRequestSchema.parse({
+          expectedUpdatedAt: o.stampOf,
+          reason: 'changed_mind',
+          ...body,
+        }),
+        meta,
+      );
+
+    it.each(['pending', 'confirmed'] as const)(
+      '%s: cancelled, hold and stock back',
+      async (status) => {
+        const before = await onHand();
+        const o = await placed({ status, withOther: true });
+        const view = await cancel(o, { note: ' wrong size ' });
+        const sub = view.subOrders.find((x) => x.id === o.id);
+        expect(sub).toMatchObject({
+          status: 'cancelled',
+          cancelledBy: 'buyer',
+          cancelReason: 'changed_mind',
+          canCancel: false,
+        });
+        // The other seller's parcel goes on.
+        expect(view.status).toBe('placed');
+        expect(view.subOrders.find((x) => x.id === o.otherId)).toMatchObject({
+          status,
+          canCancel: true,
+        });
+        expect(view.events.at(-1)).toMatchObject({ type: 'cancelled', actorType: 'buyer' });
+        expect(await onHand()).toBe(before + 2);
+        await vi.waitFor(async () => expect(await authStatus(o.id)).toBe('voided'));
+        expect(
+          await prisma.orderOutbox.count({
+            where: { aggregateId: o.id, eventType: 'suborder.cancelled' },
+          }),
+        ).toBe(1);
+        expect((await service.get(mine.actor, o.id)).cancelNote).toBe('wrong size');
+      },
+    );
+
+    it('packed: only when late or when the card was declined', async () => {
+      const normal = await placed({ status: 'packed' });
+      const view = await buyerOrders.getMyOrderByNumber(other.accountId, normal.orderNumber);
+      expect(view.subOrders[0]).toMatchObject({ canCancel: false, late: false });
+      await expect(cancel(normal)).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
+
+      const late = await placed({ status: 'packed', shipBy: past });
+      expect((await cancel(late, { reason: 'late' })).status).toBe('cancelled');
+
+      const declined = await placed({ status: 'packed' });
+      await prisma.paymentCapture.create({
+        data: {
+          subOrderId: declined.id,
+          amountMinor: 2704n,
+          status: 'failed',
+          idempotencyKey: `itest-${declined.id}`,
+        },
+      });
+      const seen = await buyerOrders.getMyOrderByNumber(other.accountId, declined.orderNumber);
+      expect(seen.subOrders[0]).toMatchObject({ paymentFailed: true, canCancel: true });
+      expect((await cancel(declined)).status).toBe('cancelled');
+      await prisma.paymentCapture.deleteMany({ where: { subOrderId: declined.id } });
+    });
+
+    it('never after pickup, and "late" has to be true', async () => {
+      const gone = await placed({ status: 'picked_up', shipBy: past });
+      await expect(cancel(gone)).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
+      const notLate = await placed();
+      await expect(cancel(notLate, { reason: 'late' })).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+      });
+    });
+
+    it('stale, foreign and unknown parcels', async () => {
+      const o = await placed({ withOther: true });
+      await expect(
+        cancel(o, { expectedUpdatedAt: new Date(0).toISOString() }),
+      ).rejects.toMatchObject({ code: 'CONFLICT' });
+      const b = await placed();
+      const stranger: Actor = { accountId: mine.accountId, plane: 'marketplace', grants: [] };
+      await expect(cancel(o, {}, o.id, stranger)).rejects.toMatchObject({
+        code: 'ORDER_NOT_FOUND',
+      });
+      // My own parcel, but of another order.
+      await expect(cancel(o, {}, b.id)).rejects.toMatchObject({ code: 'ORDER_NOT_FOUND' });
+      await expect(cancel(o, {}, randomUUID())).rejects.toMatchObject({ code: 'ORDER_NOT_FOUND' });
+    });
+
+    it('buyer and seller at the same time: exactly one wins', async () => {
+      const before = await onHand();
+      const o = await placed({ status: 'confirmed' });
+      const results = await Promise.allSettled([
+        cancel(o),
+        service.pack(mine.actor, o.id, o.stampOf, meta),
+        cancel(o),
+      ]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const sub = await prisma.subOrder.findUniqueOrThrow({ where: { id: o.id } });
+      expect(await onHand()).toBe(sub.status === 'cancelled' ? before + 2 : before);
+    });
+
+    it('a running capture refuses the cancel and nothing is kept', async () => {
+      const o = await placed({ status: 'packed', shipBy: past });
+      await prisma.paymentCapture.create({
+        data: {
+          subOrderId: o.id,
+          amountMinor: 2704n,
+          status: 'pending',
+          idempotencyKey: `itest-${o.id}`,
+        },
+      });
+      await expect(cancel(o)).rejects.toMatchObject({ code: 'PAYMENT_PENDING' });
+      expect((await prisma.subOrder.findUniqueOrThrow({ where: { id: o.id } })).status).toBe(
+        'packed',
+      );
+      await prisma.paymentCapture.deleteMany({ where: { subOrderId: o.id } });
+    });
+  });
 
   describe('list and detail', () => {
     it('puts each status in its tab, with counts', async () => {

@@ -174,11 +174,18 @@ export async function recordResult(
   tx: LedgerTx,
   locked: LockedParcel,
   actor: PaymentActor,
-  event: { name: DomainEvent; type: string; amountMinor?: bigint; code?: string },
+  event: {
+    name: DomainEvent;
+    type: string;
+    amountMinor?: bigint;
+    code?: string;
+    tryNo?: number;
+  },
 ): Promise<void> {
   const payload = {
     ...(event.amountMinor !== undefined ? { amountMinor: Number(event.amountMinor) } : {}),
     ...(event.code !== undefined ? { code: event.code } : {}),
+    ...(event.tryNo !== undefined ? { tryNo: event.tryNo } : {}),
   };
   const { subOrderId } = locked.parcel;
   await tx.orderEvent.create({

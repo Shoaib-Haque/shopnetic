@@ -153,6 +153,7 @@ async function saveCapture(
       type: 'payment_capture_failed',
       amountMinor: capture.amountMinor,
       code: result.code,
+      tryNo: capture.tryNo,
     });
     const final = capture.tryNo >= CAPTURE_MAX_TRIES;
     // Owner decision 2026-11-25: it leaves the delivery lists and stays packed.
