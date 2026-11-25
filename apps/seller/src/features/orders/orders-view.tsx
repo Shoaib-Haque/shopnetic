@@ -20,7 +20,7 @@ import { orderErrorKey } from './error-copy';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
 import { CancelOrderDialog, ParcelCodeDialog } from './order-dialogs';
-import { OrderBadges, ParcelCode } from './status';
+import { OrderBadges, ParcelCode, isToBePacked } from './status';
 import { useOnline } from './use-online';
 import { useOrderActions } from './use-order-actions';
 
@@ -134,6 +134,12 @@ export function OrdersView({
     },
   );
 
+  // On a phone the tabs scroll sideways; the chosen one must be visible.
+  const activeTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab]);
+
   // The last visible row was moved away but there are more.
   const emptied = page !== null && page.data.length === 0 && page.nextCursor !== null;
   useEffect(() => {
@@ -158,6 +164,7 @@ export function OrdersView({
           {SELLER_ORDER_TABS.map((name) => (
             <button
               key={name}
+              ref={tab === name ? activeTab : undefined}
               type="button"
               aria-current={tab === name ? 'page' : undefined}
               onClick={() => setTab(name)}
@@ -289,7 +296,7 @@ function OrderRow({
           {t('forBuyer', { name: order.buyerName, city: order.buyerCity })}
           {' · '}
           {t('placed')} <LocalTime iso={order.placedAt} locale={locale} />
-          {order.shipBy ? (
+          {order.shipBy && isToBePacked(order.status) ? (
             <>
               {' · '}
               <span className={order.late ? 'font-medium text-destructive' : undefined}>

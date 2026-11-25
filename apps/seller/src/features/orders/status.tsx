@@ -4,6 +4,11 @@ import { useTranslations } from 'next-intl';
 import type { SellerOrderSummary, SubOrderStatus } from '@shopnetic/contracts';
 import { StatusBadge, type StatusTone } from '@shopnetic/ui';
 
+/** The pack-by time only matters until the order is packed. */
+export function isToBePacked(status: SubOrderStatus): boolean {
+  return status === 'pending' || status === 'confirmed';
+}
+
 const TONE: Record<SubOrderStatus, StatusTone> = {
   pending: 'warning',
   confirmed: 'neutral',

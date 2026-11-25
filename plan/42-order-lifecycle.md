@@ -246,18 +246,18 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 1.1 | New order appears | Buyer places an order, seller refreshes | "To confirm" count +1; row with number, items, items total, buyer name and city, pack-by | Not run |
-| 1.2 | Confirm and pack | Confirm, then Mark as packed | Row moves tab by tab without a list reload; parcel code shown once, again under "Waiting for pickup"; timeline updated | Not run |
-| 1.3 | Auto-accept | Switch on, place an order; switch off again | New order starts in "To pack"; waiting orders unchanged | Not run |
-| 1.4 | Seller cancel | Cancel with each reason; "other" without a note or only spaces | Reason required, note for "other"; hold released; stock back except out of stock / damaged; dialog says which | Not run |
-| 1.5 | Own orders only | Open another seller's order id, a wrong id | 404 page | Not run |
+| 1.1 | New order appears | Buyer places an order, seller refreshes | "To confirm" count +1; row with number, items, items total, buyer name and city, pack-by | Passed 2026-11-25 (Claude, review) |
+| 1.2 | Confirm and pack | Confirm, then Mark as packed | Row moves tab by tab without a list reload; parcel code shown once, again under "Waiting for pickup"; timeline updated | Passed 2026-11-25 (Claude, review) |
+| 1.3 | Auto-accept | Switch on, place an order; switch off again | New order starts in "To pack"; waiting orders unchanged | Passed 2026-11-25 (Claude, review) |
+| 1.4 | Seller cancel | Cancel with each reason; "other" without a note or only spaces | Reason required, note for "other"; hold released; stock back except out of stock / damaged; dialog says which | Passed 2026-11-25 for out of stock and other (Claude, review); the other reasons not run |
+| 1.5 | Own orders only | Open another seller's order id, a wrong id | 404 page | Passed 2026-11-25 (Claude, review) |
 | 1.6 | Suspended seller | Suspend, open Orders from the status page, confirm and pack | Allowed; new sales impossible | Not run |
-| 1.7 | Search and tabs | Search by part of the number; every tab; reload the page | Right rows and counts; empty text per tab; tab and search stay in the URL | Not run |
-| 1.8 | Changed elsewhere | Same order in two browser tabs: confirm in one, then in the other | "was changed in the meantime"; only that row updates | Not run |
-| 1.9 | Two sellers | Order with two sellers, one cancels | Other parcel, its money and stock unchanged; order still placed | Not run |
+| 1.7 | Search and tabs | Search by part of the number; every tab; reload the page | Right rows and counts; empty text per tab; tab and search stay in the URL | Passed 2026-11-25 except empty texts of every tab (Claude, review) |
+| 1.8 | Changed elsewhere | Same order in two browser tabs: confirm in one, then in the other | "was changed in the meantime"; only that row updates | Passed 2026-11-25 (Claude, review) |
+| 1.9 | Two sellers | Order with two sellers, one cancels | Other parcel, its money and stock unchanged; order still placed | Passed 2026-11-25 (Claude, review) |
 | 1.10 | Late order | Order past pack-by, not packed | Red "Late" in list and detail; gone after packing | Not run |
-| 1.11 | Phone, dark | 390 px, dark theme, keyboard only | No sideways scroll (tabs scroll by themselves), 44 px buttons, visible focus | Not run |
-| 1.12 | Slow, broken, offline | Delay 3000; 500 on list and action; offline | Skeleton at once on tab change; Try again; offline text and buttons off; double click sends one request | Not run |
+| 1.11 | Phone, dark | 390 px, dark theme, keyboard only | No sideways scroll (tabs scroll by themselves), 44 px buttons, visible focus | 390 px and dark looked at 2026-11-25 (Claude); keyboard not run |
+| 1.12 | Slow, broken, offline | Delay 3000; 500 on list and action; offline | Skeleton at once on tab change; Try again; offline text and buttons off; double click sends one request | Passed 2026-11-25 with an in-page fetch override (Claude, review) |
 
 ### Group 2: Delivery staff (OL-4)
 

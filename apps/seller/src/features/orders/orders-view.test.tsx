@@ -210,6 +210,12 @@ describe('orders list', () => {
   });
 });
 
+it('scrolls the chosen tab into view', () => {
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+  show({ initialTab: 'returned', initialPage: page([]) });
+  expect(scroll.mock.contexts).toContain(tab(/Returned/));
+});
+
 describe('confirm and pack', () => {
   it('confirm moves the row without reloading the list', async () => {
     fetchMock.mockResolvedValueOnce(json({ data: detail(1, { status: 'confirmed' }) }));
@@ -447,7 +453,28 @@ describe('auto-accept', () => {
 });
 
 describe('order detail', () => {
-  it('shows items, earnings and timeline', () => {
+  it.each([
+    ['pending', true, true],
+    ['confirmed', true, true],
+    ['packed', true, false],
+    ['picked_up', true, false],
+    ['delivered', true, false],
+    ['cancelled', false, false],
+    ['returning', false, false],
+    ['returned', false, false],
+  ] as const)('%s: earnings %s, pack-by %s', (status, earnings, packBy) => {
+    renderSeller(<OrderDetailView locale="en" initialOrder={detail(1, { status })} />);
+    expect(screen.queryByText('You earn') !== null).toBe(earnings);
+    expect(screen.queryByText(/Pack by/) !== null).toBe(packBy);
+  });
+
+  it('the list hides pack-by after packing too', () => {
+    show({ initialPage: page([order(1), order(2, { status: 'cancelled' })]) });
+    expect(row(1).getByText(/Pack by/)).toBeInTheDocument();
+    expect(row(2).queryByText(/Pack by/)).toBeNull();
+  });
+
+  it('shows items, cancel reason and timeline', () => {
     renderSeller(
       <OrderDetailView
         locale="en"
@@ -473,10 +500,14 @@ describe('order detail', () => {
       />,
     );
     expect(screen.getByText('2 × $19.99')).toBeInTheDocument();
-    expect(screen.getByText('-$4.00')).toBeInTheDocument();
-    expect(screen.getByText('$35.98')).toBeInTheDocument();
     expect(screen.getByText('broken box')).toBeInTheDocument();
     expect(screen.getByText(/you/, { selector: 'span span' })).toBeInTheDocument();
+  });
+
+  it('works out the earnings', () => {
+    renderSeller(<OrderDetailView locale="en" initialOrder={detail(1)} />);
+    expect(screen.getByText('-$4.00')).toBeInTheDocument();
+    expect(screen.getByText('$35.98')).toBeInTheDocument();
   });
 
   it('hides earnings when no commission was saved', () => {

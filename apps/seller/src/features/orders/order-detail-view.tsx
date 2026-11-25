@@ -15,7 +15,7 @@ import { ArrowLeft } from 'lucide-react';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
 import { CancelOrderDialog, ParcelCodeDialog } from './order-dialogs';
-import { OrderBadges, ParcelCode } from './status';
+import { OrderBadges, ParcelCode, isToBePacked } from './status';
 import { useOrderActions } from './use-order-actions';
 
 export function OrderDetailView({
@@ -32,6 +32,9 @@ export function OrderDetailView({
     (_before, after) => setOrder(after),
     () => router.push(`/${locale}/orders`),
   );
+  // Nothing is sold when the order was cancelled or came back.
+  const earns =
+    order.status !== 'cancelled' && order.status !== 'returning' && order.status !== 'returned';
   const money = (minor: number) => formatMoney(minor, 'USD', locale);
 
   return (
@@ -50,7 +53,7 @@ export function OrderDetailView({
           <OrderBadges order={order} />
           <p className="text-sm text-muted-foreground">
             {t('forBuyer', { name: order.buyerName, city: order.buyerCity })}
-            {order.shipBy ? (
+            {order.shipBy && isToBePacked(order.status) ? (
               <>
                 {' · '}
                 <span className={order.late ? 'font-medium text-destructive' : undefined}>
@@ -94,7 +97,7 @@ export function OrderDetailView({
           </ul>
           <dl className="space-y-1 rounded-xl border bg-card p-4 text-sm">
             <Amount label={t('itemsTotal')} value={money(order.itemsSubtotalMinor)} />
-            {order.commissionMinor !== null ? (
+            {order.commissionMinor !== null && earns ? (
               <>
                 <Amount label={t('commission')} value={money(-order.commissionMinor)} />
                 <Amount
