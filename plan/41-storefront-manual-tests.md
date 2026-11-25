@@ -307,4 +307,5 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-11-24 — Batch OL-1b: T59 shipping rate and free threshold ($4.99 flat, free over $50.00) align with the platform shipping price configured in orders.platform_shipping and managed by admins.
 - 2026-11-24 — Created from the manual test list in `tmp/Manual_UI_tests.txt`: 187 tests covering all storefront rows of `04`, `12` and `40`. Owner passed T136 and T145 on a phone.

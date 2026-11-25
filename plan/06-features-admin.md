@@ -237,19 +237,35 @@ Group 5: Network, Loading & Resiliency Tests
 
 ---
 
-#### Group 7: Network, Loading & Resiliency Tests
+#### Group 7: Platform Shipping Price Settings (`/settings/shipping`)
+
+| # | Test Scenario | Target Feature / View | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
+|---|---|---|---|---|---|
+| **7.1** | Initial Load & Pricing Card Display | `ShippingPriceForm` (`/settings/shipping`) | Navigate to `/x7f2k9t3m1qp/settings/shipping` as Admin or Super Admin. | Displays PageHeader ("Shipping price"), Platform shipping rates card, flat rate input ($), free shipping threshold switch with amount ($), last changed timestamp with editor email, and dynamic preview box. Hidden from Service Admin. | `tmp/admin/shipping/01-shipping-price-card.png` |
+| **7.2** | Dynamic Preview Calculation | Preview container | Edit flat rate or free-over amount. | Preview updates in real time: "Items $49.99 → shipping $4.99; $50.00 → free". When free-over disabled: "Items $50.00 → shipping $4.99 (free shipping disabled)". | `tmp/admin/shipping/02-shipping-price-preview.png` |
+| **7.3** | Round-Trip Amount Restoration | Free-over switch toggle | Type custom amount (e.g. $75.50), toggle switch OFF, toggle switch back ON. | Toggling switch OFF hides amount input; toggling back ON restores $75.50 without data loss. | `tmp/admin/shipping/03-shipping-switch-restore.png` |
+| **7.4** | Numeric Bounds & Decimal Validation | Input validation | Enter negative amount, > 1000.00 (flat), > 1,000,000.00 (free-over), or > 2 decimal places; blur. | Field displays localized error; Save button disables. | `tmp/admin/shipping/04-shipping-validation-errors.png` |
+| **7.5** | Unsaved Changes Guard | Navigation guard | Modify flat rate or free-over; attempt window reload or tab close. | `beforeunload` event handler blocks unload prompting confirmation; reverting back to original values removes handler. | `tmp/admin/shipping/05-shipping-unsaved-guard.png` |
+| **7.6** | OCC 409 Conflict Handling | Stale save guard | Submit with stale `expectedUpdatedAt`. | Intercepts 409 CONFLICT; displays conflict toast notification; automatically reloads fresh values from API. | `tmp/admin/shipping/06-shipping-occ-conflict.png` |
+| **7.7** | Audit Log Domain & Target Linking | Audit Log (`/audit-log`) | Save shipping price update; inspect Audit Log. | Audit event `orders.shipping_price_updated` recorded with diff; `orders` domain filter shows event; clicking `platform_shipping: 1` navigates to `/settings/shipping`. | `tmp/admin/shipping/07-shipping-audit-link.png` |
+
+---
+
+#### Group 8: Network, Loading & Resiliency Tests
 
 | # | Test Scenario | Injection / Dev Condition | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|
-| **7.1** | Initial Loading Skeletons | Inject 1500ms delay. | Skeletons pulse cleanly across staff, audit, seller, and KYC queue tables without layout jump. | `tmp/admin/staff/01-staff-directory.png` |
-| **7.2** | Double-Click Action Guard | Inject 1500ms delay on invite/revoke/seller-status-save/kyc-review. | Action buttons disable immediately with active spinner. | `tmp/admin/staff/02-invite-staff-form.png` |
-| **7.3** | Synthetic Server 500 Fault | Inject 500 status on `/admin/v1/sellers`, `/admin/v1/kyc/queue`, or `/admin/v1/audit-events`. | Catches error envelope; renders localized error boundary card with functional "Retry" button. | `tmp/admin/audit-log/01-audit-log-table.png` |
-| **7.4** | Offline Disconnection Guidance | DevTools offline mode. | Displays localized `errors.offline` guidance notification. | `tmp/admin/audit-log/01-audit-log-table.png` |
-| **7.5** | Seller Directory & KYC Queue Load Error & Retry | Inject failure on initial fetch. | Renders localized load error card (`"Couldn’t load the list."`) with working "Try again" button. | `tmp/admin/sellers/11-sellers-load-error-retry.png` |
+| **8.1** | Initial Loading Skeletons | Inject 1500ms delay. | Skeletons pulse cleanly across staff, audit, seller, KYC queue tables, and shipping price form without layout jump. | `tmp/admin/staff/01-staff-directory.png` |
+| **8.2** | Double-Click Action Guard | Inject 1500ms delay on invite/revoke/seller-status-save/kyc-review/shipping-save. | Action buttons disable immediately with active spinner. | `tmp/admin/staff/02-invite-staff-form.png` |
+| **8.3** | Synthetic Server 500 Fault | Inject 500 status on `/admin/v1/sellers`, `/admin/v1/kyc/queue`, `/admin/v1/audit-events`, or `/admin/v1/shipping-price`. | Catches error envelope; renders localized error boundary card with functional "Retry" / "Try again" button. | `tmp/admin/audit-log/01-audit-log-table.png` |
+| **8.4** | Offline Disconnection Guidance | DevTools offline mode. | Displays localized `errors.offline` guidance notification. | `tmp/admin/audit-log/01-audit-log-table.png` |
+| **8.5** | Seller Directory & KYC Queue Load Error & Retry | Inject failure on initial fetch. | Renders localized load error card (`"Couldn’t load the list."`) with working "Try again" button. | `tmp/admin/sellers/11-sellers-load-error-retry.png` |
 
 ---
 
 ## Changelog
+
+- 2026-11-24 — Batch OL-1b (Platform Shipping Rate Management): built `ShippingPriceForm` at `/settings/shipping` under Operations, guarded by `Permission.SHIPPING_MANAGE` (visible to Admin/Super Admin, hidden from Service Admin). Includes live pricing preview, switch toggle amount restoration, 409 conflict reload, `beforeunload` unsaved changes guard, Audit Log `orders` domain filter and `platform_shipping` target linking, and UI test specifications Group 7.
 
 - 2026-11-18 — Audit Log Search Relevance & Target ID Direct Matching: updated `buildTokenSearch` with whole-token word boundary regex boost (`~* ('\m' || $token || '\M')`, +15 points), ensuring whole words rank above substring noise (e.g. "fx 1" ranks "Brand 1" above "Brand 10/21"); excluded `target_id` (UUID) from the general text haystack in `AuditController` to prevent single digits (e.g. "1") from matching 92% of audit records, while enabling direct `ae.target_id` equality/prefix filtering with priority ranking (+1000 points) on full UUIDs or >=8-char hex prefixes.
 - 2026-11-13 — Implemented Seller Portal Phase 2 Back Office capabilities (Bulk CSV Import/Export, Catalog Health Analytics, KYC Review Queue):

@@ -939,6 +939,24 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     }
   });
 
+  it('a platform_shipping row links to the Shipping price settings page', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          action: 'orders.shipping_price_updated',
+          targetType: 'platform_shipping',
+          targetId: '1',
+        }),
+      ],
+      nextCursor: undefined,
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    for (const text of await screen.findAllByText('platform_shipping: 1')) {
+      expect(text.closest('a')).toHaveAttribute('href', '/en/x7f2k9t3m1qp/settings/shipping');
+    }
+  });
+
   it('a row with no targetType renders the em dash, not a link', async () => {
     mockedListAuditEvents.mockResolvedValueOnce({
       events: [event({ targetType: null, targetId: null })],

@@ -184,6 +184,7 @@ Group 4: Resiliency & Edge Cases
 
 ## Changelog
 
+- 2026-11-24 — OL-1b admin screen: platform shipping price UI added at /settings/shipping (flat rate, optional free-over threshold, pricing preview, 409 OCC reload, unsaved-changes beforeunload guard) guarded by Permission.SHIPPING_MANAGE.
 - 2026-11-24 — OL-1b: checkout reads only `orders.platform_shipping` through `ShippingPriceService` (one price per parcel, free from the free-over amount). `SHIPPING_DEFAULT_FLAT_MINOR` is removed (a leftover value in an `.env` is ignored) and the seed no longer writes `seller.shipping_policy`.
 - 2026-11-24 — D5 replaced (`42` OL-D17, OL-D18): the platform delivers, sets one shipping price and keeps the fee. `seller.shipping_policy` stays but is no longer read after OL-1.
 - 2026-11-19 — Phase 14a: Implemented `seller.shipping_policy` table (`flat_rate_minor`, `free_over_minor`, `currency`), `ShippingPolicyService` per-seller flat rate calculation, and fallback to `SHIPPING_DEFAULT_FLAT_MINOR` ($5.99). Seeded Shopnetic Retail at $4.99 / free over $35.00, and other sellers at $5.99 / none. Full multi-zone rate tables remain scheduled for MVP.

@@ -253,6 +253,7 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-11-24 — Batch OL-1b admin settings: platform shipping rates managed via /settings/shipping (gated by Permission.SHIPPING_MANAGE) directly govern the flat shipping rate and free-over threshold applied during Step 2 of checkout.
 - 2026-11-24 — Section 2 step 3: platform shipping price (`42` OL-1b) replaces per-seller rates.
 - 2026-11-24 — Sections 4–7: `42` is the approved order lifecycle; capture timing decided (at pickup by delivery staff).
 - 2026-11-19 — Phase 14c (Checkout Resiliency, Concurrency & Fault Sweep):

@@ -65,10 +65,10 @@ function openDatePicker(e: MouseEvent<HTMLInputElement>): void {
   if (typeof el.showPicker === 'function') el.showPicker();
 }
 
-const DOMAINS: Array<AuditDomain | 'all'> = ['all', 'catalog', 'identity', 'seller'];
+const DOMAINS: Array<AuditDomain | 'all'> = ['all', 'catalog', 'identity', 'seller', 'orders'];
 
 function parseDomain(v: string | null): AuditDomain | 'all' {
-  return v === 'catalog' || v === 'identity' || v === 'seller' ? v : 'all';
+  return v === 'catalog' || v === 'identity' || v === 'seller' || v === 'orders' ? v : 'all';
 }
 
 // Every `targetType` any `audit.record()` call site writes today (raw,
@@ -90,6 +90,7 @@ const TARGET_TYPES = [
   'value_set',
   'media_asset',
   'seller',
+  'platform_shipping',
 ];
 
 // Only these target types have any admin page to land on today (per
@@ -136,6 +137,9 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   }
   if (event.targetType === 'product_shadow_draft') {
     return `/${locale}/${basePath}/catalog/review-queue?highlight=${encodeURIComponent(event.targetId)}`;
+  }
+  if (event.targetType === 'platform_shipping') {
+    return `/${locale}/${basePath}/settings/shipping`;
   }
   return null;
 }

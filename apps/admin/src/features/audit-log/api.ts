@@ -9,7 +9,7 @@ export interface AuditEventsPage {
   names?: Record<string, string> | undefined;
 }
 
-export type AuditDomain = 'catalog' | 'identity' | 'seller';
+export type AuditDomain = 'catalog' | 'identity' | 'seller' | 'orders';
 
 export interface AuditEventsFilters {
   q?: string | undefined;

@@ -27,6 +27,7 @@
       "dashboard": "Dashboard",
       "sellers": "Sellers",
       "kycQueue": "KYC Review Queue",
+      "shippingPrice": "Shipping price",
       "categories": "Categories",
       "brands": "Brands",
       "optionTypes": "Option types",
@@ -80,6 +81,34 @@
       "timeLabel": "Time:",
       "done": "Done",
       "placeholder": "Select date…"
+    },
+    "shippingPrice": {
+      "title": "Shipping price",
+      "intro": "Set the platform-wide shipping flat rate and optional free shipping threshold.",
+      "cardTitle": "Platform shipping rates",
+      "flatRateLabel": "Flat shipping rate ($)",
+      "flatRateHelp": "Charged once per seller shipment unless items qualify for free shipping.",
+      "freeOverSwitch": "Free shipping threshold",
+      "freeOverSwitchHelp": "Waive shipping when items reach this threshold.",
+      "freeOverAmountLabel": "Free shipping over ($)",
+      "freeOverAmountHelp": "Items at or above this amount ship free.",
+      "lastUpdated": "Last changed {time}{by}",
+      "lastUpdatedBy": " by {email}",
+      "previewTitle": "Pricing preview",
+      "previewWithFree": "Items {under} → shipping {flat}; {threshold} → free",
+      "previewNoFree": "Items {sample} → shipping {flat} (free shipping disabled)",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "saved": "Shipping price updated.",
+      "conflict": "Shipping price was changed by someone else. Fresh values have been loaded.",
+      "errors": {
+        "loadFailed": "Failed to load shipping price.",
+        "saveFailed": "Failed to save shipping price.",
+        "flatRateRequired": "Flat rate is required.",
+        "flatRateInvalid": "Flat rate must be between $0.00 and $1,000.00 with up to 2 decimal places.",
+        "freeOverRequired": "Free shipping threshold is required when enabled.",
+        "freeOverInvalid": "Free shipping threshold must be between $0.01 and $1,000,000.00 with up to 2 decimal places."
+      }
     }
   }
 }

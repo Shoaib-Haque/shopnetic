@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Store,
   Tags,
+  Truck,
   UserPlus,
   type LucideIcon,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ export interface NavItem {
   icon: LucideIcon;
   soon?: boolean;
   superAdminOnly?: boolean;
+  allowedRoles?: readonly string[];
   children?: NavChildItem[];
 }
 
@@ -56,6 +58,12 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { key: 'sellers', path: '/sellers', icon: Store },
       { key: 'kycQueue', path: '/sellers/kyc', icon: ShieldCheck },
+      {
+        key: 'shippingPrice',
+        path: '/settings/shipping',
+        icon: Truck,
+        allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
     ],
   },
   {
@@ -102,6 +110,12 @@ export function visibleNavSections(roles: readonly string[]): NavSection[] {
   const isSuperAdmin = roles.includes('SUPER_ADMIN');
   return NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => !item.superAdminOnly || isSuperAdmin),
+    items: section.items.filter((item) => {
+      if (item.superAdminOnly && !isSuperAdmin) return false;
+      if (item.allowedRoles && !roles.some((r) => item.allowedRoles!.includes(r))) {
+        return false;
+      }
+      return true;
+    }),
   })).filter((section) => section.items.length > 0);
 }

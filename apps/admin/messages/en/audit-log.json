@@ -37,7 +37,9 @@
       "spec": "Specifications",
       "onHand": "On-hand Stock",
       "safetyStock": "Safety Stock",
-      "backorder": "Backorder allowed"
+      "backorder": "Backorder allowed",
+      "flatRateMinor": "Flat Rate",
+      "freeOverMinor": "Free Over Threshold"
     },
     "filter": {
       "title": "Filters",
@@ -46,7 +48,8 @@
         "all": "All",
         "catalog": "Catalog",
         "identity": "Identity",
-        "seller": "Seller"
+        "seller": "Seller",
+        "orders": "Orders"
       },
       "targetType": "Target type",
       "targetTypeAll": "All types",

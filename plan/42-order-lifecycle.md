@@ -181,7 +181,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | Batch | Content | Status |
 |---|---|---|
 | OL-1a | Migrations, contracts, state rules, event-name fix, handlingDays 5, commission snapshot, auto-accept at placement | Done |
-| OL-1b | Platform shipping price: table, API, admin setting, checkout | Table, API and checkout built; admin screen planned |
+| OL-1b | Platform shipping price: table, API, admin setting, checkout | Done |
 | OL-2 | Ledger schema + service, capture / void / refund in provider + fake, settle sweeper |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept |
 | OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign |
@@ -291,6 +291,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-24 — Batch OL-1b, Admin screen part: built shipping price form under Operations (path /settings/shipping), permission-gated with shipping:manage. Dynamic preview, OCC 409 conflict reload, unsaved-changes beforeunload guard, free-over round-trip restoration, audit log orders domain filter and platform_shipping target link.
 - 2026-11-24 — Batch OL-1b, API part: checkout prices every parcel from `orders.platform_shipping` (read once per request; no fallback price). `GET` / `PUT /admin/v1/shipping-price` with `shipping:manage`, row lock + `expectedUpdatedAt` (409), audit `orders.shipping_price_updated`. The admin screen is not built yet.
 - 2026-11-24 — Batch OL-1b, migration only: `orders.platform_shipping` (one row, 499 / free over 5000). API and checkout followed (entry above).
 - 2026-11-24 — Batch OL-1a built: lifecycle statuses, enums, tables (`orders.parcel`, `orders.delivery_attempt`, `payment.capture`, `payment.refund`), sub-order lifecycle fields, seller commission override rule (`seller.commission_override_bps ?? env.COMMISSION_DEFAULT_BPS`), handlingDays limit (5), `shop.auto_accept_orders`, outbox domain events, and state rules (`canTransition`, `rollupOrderStatus`, `commissionMinor`, `shipBy`).
