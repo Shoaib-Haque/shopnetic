@@ -7,6 +7,7 @@ import {
   callProvider,
   cardAuthorization,
   dbTimeIn,
+  expireIfDue,
   inTransaction,
   lockParcel,
   postAll,
@@ -53,18 +54,11 @@ async function prepare(
   if (locked.status === 'cancelled') {
     throw new PaymentError('INVALID_STATE', 'The parcel is cancelled');
   }
-  if (authorization.status === 'expired') {
+  if (await expireIfDue(tx, authorization)) {
     return { outcome: { status: 'failed', code: 'authorization_expired' } };
   }
   if (authorization.status !== 'authorized') {
     throw new PaymentError('INVALID_STATE', `Authorization is ${authorization.status}`);
-  }
-  if (authorization.authExpiresAt && authorization.authExpiresAt <= (await dbTimeIn(tx, 0))) {
-    await tx.paymentAuthorization.update({
-      where: { id: authorization.id },
-      data: { status: 'expired' },
-    });
-    return { outcome: { status: 'failed', code: 'authorization_expired' } };
   }
   if (existing && existing.tryNo >= CAPTURE_MAX_TRIES) {
     throw new PaymentError('CAPTURE_LIMIT', `Declined ${CAPTURE_MAX_TRIES} times`);

@@ -116,7 +116,7 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 | Operation | Allowed when | Final refusal | Success |
 |---|---|---|---|
 | capture | card, authorization `authorized` and not expired, parcel not cancelled, saved commission, at most 3 tries | capture `failed`, hold stays | capture `succeeded`, authorization `captured`, sale + commission journals |
-| void | authorization `authorized`, no capture pending or done (voided / expired = already done) | back to `authorized`, logged and audited | `voided`, no journal |
+| void | authorization `authorized`, no capture pending or done (voided, or the hold has run out = already done, no provider call) | back to `authorized`, logged and audited | `voided`, no journal |
 | refund | capture `succeeded`, money not released, not more than captured; one per parcel | refund `failed` until an admin asks again | refund `succeeded`, refund + commission reversal journals |
 
   The parcel status is not changed by these operations; OL-3 and OL-4 add it in the one function that writes each result. Payment events are hidden from buyer views.
@@ -198,7 +198,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | OL-1a | Migrations, contracts, state rules, event-name fix, handlingDays 5, commission snapshot, auto-accept at placement | Done |
 | OL-1b | Platform shipping price: table, API, admin setting, checkout | Done |
 | OL-2a | Ledger schema + service in new shared package `packages/payments` (no payment calls) | Done |
-| OL-2b | Capture / void / refund in provider + fake, settle sweeper | Built, review open |
+| OL-2b | Capture / void / refund in provider + fake, settle sweeper | Done |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Planned |
 | OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign | Planned |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Planned |
@@ -307,6 +307,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-2b reviewed (agy) and closed: a void of a hold that has run out no longer calls the provider.
 - 2026-11-25 — OL-2b built (by Claude): payment operations, settle sweeper, retry columns (migration `payment_operation_retry`, not in the approved section 6 list: `try_no`, `next_attempt_at`, `void_*`).
 - 2026-11-25 — OL-2a reviewed (agy) and closed: posting rules written down. Before launch the app must not connect as the owner of the ledger tables (an owner can switch triggers off); a second currency needs a currency check per entry.
 - 2026-11-25 — OL-2a built (by Claude): schema `ledger`, `packages/payments`. Owner decisions for OL-2b: a final refund failure stays failed until an admin retries; at most 3 capture tries per parcel.

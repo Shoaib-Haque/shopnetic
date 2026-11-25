@@ -6,6 +6,7 @@ import {
   callProvider,
   cardAuthorization,
   dbTimeIn,
+  expireIfDue,
   inTransaction,
   lockParcel,
   recordResult,
@@ -48,13 +49,12 @@ async function prepare(
   const authorization = cardAuthorization(locked);
   const capture = await tx.paymentCapture.findUnique({ where: { subOrderId } });
 
-  // An expired hold is already free.
-  if (authorization.status === 'voided' || authorization.status === 'expired') {
-    return { outcome: { status: 'succeeded' } };
-  }
+  if (authorization.status === 'voided') return { outcome: { status: 'succeeded' } };
   if (capture?.status === 'pending' || authorization.status === 'void_pending') {
     throw new PaymentError('PAYMENT_PENDING', 'Another payment operation is running');
   }
+  // An expired hold is already free; a provider would refuse to void it.
+  if (await expireIfDue(tx, authorization)) return { outcome: { status: 'succeeded' } };
   if (capture?.status === 'succeeded' || authorization.status !== 'authorized') {
     throw new PaymentError('INVALID_STATE', `Authorization is ${authorization.status}`);
   }

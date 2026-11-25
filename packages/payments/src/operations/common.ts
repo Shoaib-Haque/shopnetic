@@ -100,6 +100,24 @@ export async function dbTimeIn(tx: LedgerTx, seconds: number): Promise<Date> {
   return at;
 }
 
+/**
+ * True when the hold has run out; the authorization is then marked `expired` in this transaction.
+ * Nothing else marks it, so an `authorized` one may be past its time.
+ */
+export async function expireIfDue(
+  tx: LedgerTx,
+  authorization: NonNullable<LockedParcel['authorization']>,
+): Promise<boolean> {
+  if (authorization.status === 'expired') return true;
+  if (authorization.status !== 'authorized' || !authorization.authExpiresAt) return false;
+  if (authorization.authExpiresAt > (await dbTimeIn(tx, 0))) return false;
+  await tx.paymentAuthorization.update({
+    where: { id: authorization.id },
+    data: { status: 'expired' },
+  });
+  return true;
+}
+
 /** `null`: the outcome is unknown (error or timeout). Never treated as a refusal. */
 export async function callProvider(
   ctx: PaymentContext,

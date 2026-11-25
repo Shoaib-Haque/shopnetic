@@ -506,6 +506,26 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
       expect(new Set(provider.calls.map((c) => c.key)).size).toBe(2);
     });
 
+    it('expired hold: already free, no provider call', async () => {
+      const { sub } = await one({ authExpiresAt: new Date(Date.now() - 1000) });
+      for (let i = 0; i < 2; i++) {
+        expect(await requestVoid(ctx, sub, staff)).toEqual({ status: 'succeeded' });
+      }
+      expect(await state(sub)).toMatchObject({ auth: 'expired', events: [], journals: [] });
+      expect(provider.calls).toHaveLength(0);
+    });
+
+    it('a captured payment is never marked expired', async () => {
+      const { sub } = await one();
+      await requestCapture(ctx, sub, staff);
+      await prisma.paymentAuthorization.update({
+        where: { subOrderId: sub },
+        data: { authExpiresAt: new Date(Date.now() - 1000) },
+      });
+      await expect(requestVoid(ctx, sub, staff)).rejects.toMatchObject({ code: 'INVALID_STATE' });
+      expect((await state(sub)).auth).toBe('captured');
+    });
+
     it('possible after a declined capture, not after a captured one', async () => {
       const declined = await one();
       provider.next = [{ failed: 'x' }];
