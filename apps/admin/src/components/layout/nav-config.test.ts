@@ -36,6 +36,7 @@ describe('visibleNavSections', () => {
     const superAdminOps = visibleNavSections(['SUPER_ADMIN']).find((s) => s.key === 'operations');
     expect(superAdminOps?.items.map((i) => i.key)).toEqual([
       'deliveries',
+      'cash',
       'sellers',
       'kycQueue',
       'shippingPrice',
@@ -44,6 +45,7 @@ describe('visibleNavSections', () => {
     const adminOps = visibleNavSections(['ADMIN']).find((s) => s.key === 'operations');
     expect(adminOps?.items.map((i) => i.key)).toEqual([
       'deliveries',
+      'cash',
       'sellers',
       'kycQueue',
       'shippingPrice',

@@ -25,4 +25,5 @@ export * from './orders.js';
 export * from './order-state.js';
 export * from './seller-orders.js';
 export * from './delivery.js';
+export * from './cash.js';
 export * from './shipping.js';

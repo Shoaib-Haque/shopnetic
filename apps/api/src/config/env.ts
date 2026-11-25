@@ -139,6 +139,11 @@ const envSchema = z.object({
   TAX_PROVIDER: z.enum(['fake', 'stripe_tax']).default('fake'),
   TAX_FAKE_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(825),
   CHECKOUT_HOLD_TTL_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
+  /** Cash on delivery limit per order in cents; empty = no limit (plan/42 OL-D23). */
+  COD_MAX_ORDER_MINOR: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.coerce.number().int().min(1).optional(),
+  ),
   COMMISSION_DEFAULT_BPS: z.coerce.number().int().min(0).max(10000).default(1000),
 });
 

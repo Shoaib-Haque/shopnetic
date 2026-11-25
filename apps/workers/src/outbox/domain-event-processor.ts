@@ -31,6 +31,9 @@ export const orderPlacedPayloadSchema = z.object({
       sellerName: z.string(),
     }),
   ),
+  // Older events have neither: they were all paid by card.
+  paymentMethodType: z.enum(['card', 'cod']).optional(),
+  parcels: z.array(z.object({ sellerName: z.string(), totalMinor: z.number() })).optional(),
 });
 
 export const draftApprovedPayloadSchema = z.object({
@@ -267,6 +270,14 @@ async function handleDraftCancelled(
   };
 }
 
+function codText(parcels: { sellerName: string; totalMinor: number }[]): string {
+  const lines = parcels.map((p) => `- ${p.sellerName}: $${(p.totalMinor / 100).toFixed(2)}`);
+  return `
+Payment: Cash on delivery. Each parcel is paid separately when it arrives. Please have the exact amount ready:
+${lines.join('\n')}
+`;
+}
+
 async function handleOrderPlaced(
   job: DomainEventJob,
   log: DomainEventLogger,
@@ -311,7 +322,7 @@ Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}
 Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}
 Estimated Tax: $${(payload.taxTotalMinor / 100).toFixed(2)}
 Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}
-`;
+${payload.paymentMethodType === 'cod' ? codText(payload.parcels ?? []) : ''}`;
 
   if (mailQueue) {
     await mailQueue.add(

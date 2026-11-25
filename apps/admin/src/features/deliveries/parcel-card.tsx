@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import {
   DELIVERY_MAX_ATTEMPTS,
+  formatMoney,
   type DeliveryParcel,
   type DeliveryPlace,
 } from '@shopnetic/contracts';
@@ -99,6 +100,11 @@ export function ParcelCard({
         </p>
       ) : null}
 
+      {onTheWay && parcel.cashMinor !== null ? (
+        <p className="rounded-lg border border-warning bg-muted p-3 text-sm font-semibold">
+          {t('cashDue', { amount: formatMoney(parcel.cashMinor, 'USD', locale) })}
+        </p>
+      ) : null}
       {goingBack ? null : (
         <div className="flex gap-2 text-sm">
           <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -149,16 +155,14 @@ export function ParcelCard({
         ) : null}
         {onTheWay ? (
           <>
-            {parcel.paymentMethodType === 'card' ? (
-              <Button
-                onClick={onDeliver}
-                disabled={disabled}
-                aria-label={t('actions.deliverNamed', { number: parcel.orderNumber })}
-                className="min-h-12 flex-1"
-              >
-                {t('actions.deliver')}
-              </Button>
-            ) : null}
+            <Button
+              onClick={onDeliver}
+              disabled={disabled}
+              aria-label={t('actions.deliverNamed', { number: parcel.orderNumber })}
+              className="min-h-12 flex-1"
+            >
+              {t('actions.deliver')}
+            </Button>
             <Button
               variant="outline"
               onClick={onFailed}

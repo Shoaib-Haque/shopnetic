@@ -2,12 +2,15 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   beginRefund,
   beginVoid,
+  collectCash,
   PaymentError,
+  receiveCash,
   requestPickup,
   requestRefund,
   requestVoid,
   runRefund,
   runVoid,
+  type CashHandinRequest,
   type PaymentActor,
   type PaymentContext,
   type PaymentOutcome,
@@ -93,6 +96,16 @@ export class PaymentOperationsService {
     }
   }
 
+  /** The exact cash of a parcel, in the transaction that delivers it. */
+  collectCash(tx: PaymentTx, subOrderId: string, staffAccountId: string): Promise<void> {
+    return this.mapped(() => collectCash(tx, subOrderId, staffAccountId));
+  }
+
+  /** `false`: this hand-in was already recorded. */
+  receiveCash(tx: PaymentTx, request: CashHandinRequest): Promise<boolean> {
+    return this.mapped(() => receiveCash(tx, request));
+  }
+
   private async mapped<T>(run: () => Promise<T>): Promise<T> {
     try {
       return await run();
@@ -112,6 +125,9 @@ export class PaymentOperationsService {
           throw new AppError('PARCEL_NOT_FOUND', 404, { detail: 'parcel not found' });
         case 'CODE_INVALID':
           throw new AppError('CODE_INVALID', 422, { detail: err.message });
+        case 'OWN_CASH':
+          throw AppError.forbidden('OWN_CASH', err.message);
+        case 'CASH_CHANGED':
         case 'INVALID_STATE':
           throw AppError.conflict('CONFLICT', err.message);
         case 'AMOUNT_MISMATCH':

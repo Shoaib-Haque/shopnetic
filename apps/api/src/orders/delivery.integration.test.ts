@@ -589,11 +589,11 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
       expect((await row(p.id)).status).toBe('delivered');
     });
 
-    it('cash on delivery cannot be delivered yet', async () => {
+    it('cash on delivery cannot be delivered without the cash', async () => {
       const p = await carried({ cod: true });
       await expect(
         service.deliver(anna, p.id, { receivedBy: 'J', withoutCodeReason: 'none' }, meta),
-      ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     });
 
     it('three failures, four hours apart, send it back with a full refund', async () => {

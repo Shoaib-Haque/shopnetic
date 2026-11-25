@@ -2,14 +2,16 @@
 
 import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
-import { AlertCircle, Check, CreditCard, ShieldAlert } from 'lucide-react';
+import { AlertCircle, Banknote, Check, CreditCard, ShieldAlert } from 'lucide-react';
+import { formatMoney, type CodStatus, type SellerCheckoutGroup } from '@shopnetic/contracts';
 import { Button, StatusBadge } from '@shopnetic/ui';
 import { AnimatedCollapse } from '@shopnetic/ui/motion';
 
 export type PaymentMethodRef =
   | 'pm_card_visa'
   | 'pm_card_chargeDeclined'
-  | 'pm_card_insufficientFunds';
+  | 'pm_card_insufficientFunds'
+  | 'cod';
 
 export interface StepPaymentProps {
   selectedMethod: PaymentMethodRef;
@@ -19,6 +21,11 @@ export interface StepPaymentProps {
   onSelectMethod: (method: PaymentMethodRef) => void;
   onContinue: () => void;
   errorMessage?: string | null;
+  cod: CodStatus;
+  /** One parcel per seller; each is paid on its own in cash. */
+  groups: SellerCheckoutGroup[];
+  currency: string;
+  locale: string;
 }
 
 export function StepPayment({
@@ -29,6 +36,10 @@ export function StepPayment({
   onSelectMethod,
   onContinue,
   errorMessage,
+  cod,
+  groups,
+  currency,
+  locale,
 }: StepPaymentProps) {
   const t = useTranslations('checkout.steps.payment');
   const errorRef = useRef<HTMLDivElement>(null);
@@ -47,6 +58,8 @@ export function StepPayment({
         return t('chargeDeclined');
       case 'pm_card_insufficientFunds':
         return t('insufficientFunds');
+      case 'cod':
+        return t('cod');
     }
   };
 
@@ -87,7 +100,11 @@ export function StepPayment({
       {/* Completed summary line */}
       {!isOpen && isCompleted && (
         <div className="mt-2 text-body-sm text-muted-foreground pl-10 flex items-center gap-2">
-          <CreditCard className="h-4 w-4 text-muted-foreground" />
+          {selectedMethod === 'cod' ? (
+            <Banknote className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          ) : (
+            <CreditCard className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          )}
           <span className="font-medium text-foreground">{getMethodSummary(selectedMethod)}</span>
         </div>
       )}
@@ -207,6 +224,53 @@ export function StepPayment({
               </label>
             </div>
           </div>
+
+          {/* A blocked buyer does not see it at all (plan/42 OL-D24). */}
+          {cod !== 'blocked' && (
+            <label
+              className={`flex items-start gap-3 rounded-card border p-3.5 transition-all ${
+                cod !== 'available'
+                  ? 'cursor-not-allowed border-border bg-muted'
+                  : selectedMethod === 'cod'
+                    ? 'cursor-pointer border-primary bg-primary/5 ring-1 ring-primary'
+                    : 'cursor-pointer border-border hover:border-primary/50 bg-background'
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="cod"
+                checked={selectedMethod === 'cod'}
+                disabled={cod !== 'available'}
+                onChange={() => onSelectMethod('cod')}
+                className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+              />
+              <span className="min-w-0 flex-1 space-y-0.5">
+                <span className="block text-body-sm font-semibold text-foreground">{t('cod')}</span>
+                <span className="block text-caption text-muted-foreground">
+                  {t(cod === 'available' ? 'codDesc' : `codUnavailable.${cod}`)}
+                </span>
+                {selectedMethod === 'cod' && cod === 'available' ? (
+                  <span className="block space-y-1 pt-2 text-caption text-foreground">
+                    {groups.length > 1 ? (
+                      <>
+                        <span className="block">{t('codSplit')}</span>
+                        {groups.map((g) => (
+                          <span key={g.sellerId} className="flex justify-between gap-3">
+                            <span className="min-w-0 break-words">{g.sellerName}</span>
+                            <span className="shrink-0 font-semibold tabular-nums">
+                              {formatMoney(g.totalMinor, currency, locale)}
+                            </span>
+                          </span>
+                        ))}
+                      </>
+                    ) : null}
+                    <span className="block">{t('codExact')}</span>
+                  </span>
+                ) : null}
+              </span>
+            </label>
+          )}
 
           <div className="pt-2">
             <Button

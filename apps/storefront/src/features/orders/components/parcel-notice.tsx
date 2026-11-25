@@ -4,6 +4,29 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatMoney, type SubOrderView } from '@shopnetic/contracts';
 
+/** Cash on delivery: what is to pay at the door, or was paid. */
+export function CashNotice({
+  parcel,
+  currency,
+  locale,
+}: {
+  parcel: SubOrderView;
+  currency: string;
+  locale: string;
+}) {
+  const t = useTranslations('orders.detail.notice');
+  if (['cancelled', 'returning', 'returned'].includes(parcel.status)) return null;
+  return (
+    <Box>
+      <p>
+        {t(parcel.status === 'delivered' ? 'codPaid' : 'codDue', {
+          amount: formatMoney(parcel.totalMinor, currency, locale),
+        })}
+      </p>
+    </Box>
+  );
+}
+
 /** What the buyer should know about a parcel that does not simply go on. */
 export function ParcelNotice({
   parcel,

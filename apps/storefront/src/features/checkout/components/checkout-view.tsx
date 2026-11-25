@@ -10,6 +10,7 @@ import {
   formatMoney,
   apiErrorSchema,
   checkoutSessionViewSchema,
+  codStatusSchema,
   type AddressView,
   type CheckoutSessionView,
 } from '@shopnetic/contracts';
@@ -385,7 +386,9 @@ export function CheckoutView({ locale }: { locale: string }) {
               'idempotency-key': idempotencyKey,
             },
             body: JSON.stringify({
-              paymentMethodRef: paymentMethod,
+              ...(paymentMethod === 'cod'
+                ? { paymentMethodType: 'cod' }
+                : { paymentMethodType: 'card', paymentMethodRef: paymentMethod }),
               expectedGrandTotalMinor: session.grandTotalMinor,
             }),
           });
@@ -464,6 +467,18 @@ export function CheckoutView({ locale }: { locale: string }) {
                 ? tErrors('insufficientFunds')
                 : tErrors('paymentDeclined'),
             );
+            return false;
+          }
+
+          if (code === 'COD_NOT_AVAILABLE') {
+            // The items stay held; only another way to pay is needed.
+            const cod = codStatusSchema.safeParse(err.cod);
+            if (cod.success) setSession({ ...session, cod: cod.data });
+            resetIdempotencyKey();
+            setPaymentMethod('pm_card_visa');
+            setActiveStep('payment');
+            setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+            setPaymentError(tErrors('codNotAvailable'));
             return false;
           }
 
@@ -716,12 +731,17 @@ export function CheckoutView({ locale }: { locale: string }) {
             }}
             onContinue={() => void handleEnterReviewStep()}
             errorMessage={paymentError}
+            cod={session.cod}
+            groups={session.groups}
+            currency={session.currency}
+            locale={locale}
           />
 
           {/* Step 4: Review & Place Order */}
           <StepReviewPlace
             session={session}
             locale={locale}
+            isCod={paymentMethod === 'cod'}
             isOpen={activeStep === 'review'}
             onOpen={() => setActiveStep('review')}
             onPlaceOrder={() => void handlePlaceOrder()}

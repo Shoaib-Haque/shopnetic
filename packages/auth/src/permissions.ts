@@ -56,6 +56,9 @@ export const Permission = {
   /** Take, pick up and deliver parcels (plan/42 OL-D3). Delivery staff only, not admins. */
   ORDER_DELIVER: 'order:deliver',
 
+  /** Receive the cash of delivery staff (plan/42 section 3). Never one's own. */
+  CASH_RECEIVE: 'cash:receive',
+
   // Platform owner (super admin)
   COMMISSION_CONFIGURE: 'commission:configure',
   STAFF_MANAGE: 'staff:manage',
@@ -155,6 +158,7 @@ const ADMIN_PERMS: Permission[] = [
   P.BUYER_MANAGE,
   P.SELLER_APPROVE,
   P.ORDER_MANAGE,
+  P.CASH_RECEIVE,
   P.COUPON_PLATFORM_MANAGE,
   P.COUPON_SELLER_MANAGE,
   P.CMS_MANAGE,

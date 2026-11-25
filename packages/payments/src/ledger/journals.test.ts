@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { refundAmounts, splitTax, type ParcelAmounts } from './amounts.js';
 import {
+  cashHandinJournal,
+  codSaleJournal,
   commissionJournal,
   commissionReversalJournal,
   refundJournal,
@@ -89,6 +91,24 @@ describe('journals (plan/42 section 4 example)', () => {
       'shipping_revenue 0 499',
       'tax_payable 0 206',
     ]);
+  });
+
+  it('cash on delivery', () => {
+    expect(shown(codSaleJournal(parcel, example, 'a1'))).toEqual([
+      'cash_with_staff:a1 2704 0',
+      'escrow:s1 0 1999',
+      'shipping_revenue 0 499',
+      'tax_payable 0 206',
+    ]);
+  });
+
+  it.each([
+    [2704n, ['cash_office 2704 0', 'cash_with_staff:a1 0 2704']],
+    [2700n, ['cash_office 2700 0', 'cash_difference 4 0', 'cash_with_staff:a1 0 2704']],
+    [2710n, ['cash_office 2710 0', 'cash_difference 0 6', 'cash_with_staff:a1 0 2704']],
+    [0n, ['cash_difference 2704 0', 'cash_with_staff:a1 0 2704']],
+  ])('hand-in of %s', (received, lines) => {
+    expect(shown(cashHandinJournal('h1', 'a1', 2704n, received))).toEqual(lines);
   });
 
   it('sale with free shipping has no shipping line', () => {

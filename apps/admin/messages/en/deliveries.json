@@ -5,7 +5,8 @@
     "viewsLabel": "Delivery lists",
     "views": {
       "pickup": "To pick up",
-      "mine": "Mine"
+      "mine": "Mine",
+      "cash": "Cash"
     },
     "refresh": "Refresh",
     "retry": "Try again",
@@ -46,7 +47,8 @@
       "released": "Parcel {number} is back in the list.",
       "delivered": "Parcel {number} delivered.",
       "attempt": "Attempt for parcel {number} recorded.",
-      "goesBack": "Bring parcel {number} back to the shop."
+      "goesBack": "Bring parcel {number} back to the shop.",
+      "deliveredCash": "Parcel {number} delivered. You have {amount} more cash to hand in."
     },
     "pickup": {
       "title": "Pick up {number}",
@@ -133,7 +135,12 @@
       "reason": "Why is there no code?",
       "reasonHint": "An admin will check this delivery.",
       "reasonRequired": "Please say why (at least 3 characters).",
-      "submit": "Delivered"
+      "submit": "Delivered",
+      "cashTitle": "Take the cash",
+      "cashTake": "Take exactly {amount}",
+      "cashHint": "No part payment and no change later. Without the full amount, do not hand over the parcel.",
+      "cashConfirm": "I have received exactly {amount}.",
+      "cashRequired": "Please confirm that you have the cash."
     },
     "failed": {
       "title": "Could not deliver {number}",
@@ -201,6 +208,19 @@
         "refund_succeeded": "The money was refunded."
       },
       "by": "Delivery staff: {name}"
+    },
+    "cashDue": "Take {amount} in cash",
+    "cash": {
+      "title": "Cash to hand in",
+      "parcels": "{count, plural, one {# parcel} other {# parcels}}",
+      "empty": "You have no cash to hand in.",
+      "hint": "Bring the cash to the office. Someone there confirms it.",
+      "more": "Only the newest {count} parcels are shown.",
+      "history": "Your last hand-ins",
+      "exact": "Received in full",
+      "short": "{amount} missing",
+      "over": "{amount} too much",
+      "loading": "Loading cash"
     }
   }
 }

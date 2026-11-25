@@ -153,6 +153,24 @@ describe('order page', () => {
     expect(screen.getAllByRole('button', { name: /Cancel parcel/ })).toHaveLength(1);
   });
 
+  it('cash on delivery: what to pay per parcel, what was paid, nothing for a cancelled one', async () => {
+    await show(
+      order(
+        [
+          parcel(1, { status: 'picked_up' }),
+          parcel(2, { status: 'delivered', totalMinor: 1500 }),
+          parcel(3, { status: 'cancelled', totalMinor: 999 }),
+        ],
+        { paymentMethodType: 'cod' },
+      ),
+    );
+    expect(screen.getByText(/please have exactly \$27.04 ready/)).toBeDefined();
+    expect(screen.getByText('You paid $15.00 in cash.')).toBeDefined();
+    expect(screen.getByText('You have nothing to pay for it.')).toBeDefined();
+    expect(screen.getByText('Cash on delivery')).toBeDefined();
+    expect(screen.queryByText(/\$9.99/)).toBeNull();
+  });
+
   it('cancelled, returning, declined and late parcels say what it means', async () => {
     await show(
       order([
@@ -166,7 +184,7 @@ describe('order page', () => {
     expect(screen.getByText('Reason: out of stock')).toBeDefined();
     expect(screen.getByText(/You are not charged \$27.04/)).toBeDefined();
     expect(screen.getByText('A refund of $21.60 is on its way to your card.')).toBeDefined();
-    expect(screen.getByText(/Your card was declined/)).toBeDefined();
+    expect(screen.getByText(/We could not take the payment/)).toBeDefined();
     expect(screen.getByText(/This parcel is late/)).toBeDefined();
     // No steps for the first two.
     expect(screen.getAllByRole('list', { name: 'Parcel progress' })).toHaveLength(2);

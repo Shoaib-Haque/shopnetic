@@ -8,6 +8,7 @@ import { MotionButton, AnimatedCollapse, CountdownRing } from '@shopnetic/ui/mot
 export interface StepReviewPlaceProps {
   session: CheckoutSessionView;
   locale: string;
+  isCod: boolean;
   isOpen: boolean;
   onOpen: () => void;
   onPlaceOrder: () => void;
@@ -27,6 +28,7 @@ export interface StepReviewPlaceProps {
 export function StepReviewPlace({
   session,
   locale,
+  isCod,
   isOpen,
   onOpen,
   onPlaceOrder,
@@ -191,6 +193,13 @@ export function StepReviewPlace({
               </div>
             ))}
           </div>
+
+          {isCod && (
+            <p className="rounded-card border border-border bg-background p-3 text-caption text-foreground">
+              <span className="font-semibold">{t('payLabel')}</span>{' '}
+              {t('payCod', { count: session.groups.length })}
+            </p>
+          )}
 
           {/* Mobile-only Place Order CTA (desktop uses sidebar) */}
           <div className="block lg:hidden space-y-3 pt-2">

@@ -8,6 +8,7 @@ export { loadDbEnv, type DbEnv } from './env.js';
  */
 export type {
   Account,
+  CashHandin,
   Credential,
   EmailVerification,
   Session,

@@ -18,7 +18,7 @@ import { ORDER_TONE, PARCEL_TONE, dateTime } from '../order-status';
 import { useOnline } from '../use-online';
 import { CancelParcelDialog } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
-import { ParcelNotice } from './parcel-notice';
+import { CashNotice, ParcelNotice } from './parcel-notice';
 
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
   const t = useTranslations('orders.detail');
@@ -217,6 +217,10 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     locale={locale}
                   />
 
+                  {isCard ? null : (
+                    <CashNotice parcel={sub} currency={order.currency} locale={locale} />
+                  )}
+
                   {sub.deliveryCode ? (
                     <div className="rounded-control bg-muted p-4 space-y-1">
                       <p className="text-caption font-semibold text-foreground">
@@ -309,6 +313,13 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                 </h3>
 
                 <div className="space-y-2 text-caption">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-muted-foreground">{t('paymentMethod')}</span>
+                    <span className="font-medium text-foreground">
+                      {t(`method.${order.paymentMethodType}`)}
+                    </span>
+                  </div>
+
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('subtotal')}</span>
                     <span className="font-medium text-foreground">

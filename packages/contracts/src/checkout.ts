@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { addressViewSchema } from './address.js';
+import { paymentMethodTypeSchema } from './orders.js';
 
 export const checkoutSessionStatusSchema = z.enum(['open', 'placed', 'abandoned', 'expired']);
 export type CheckoutSessionStatus = z.infer<typeof checkoutSessionStatusSchema>;
@@ -32,6 +33,10 @@ export const sellerCheckoutGroupSchema = z.object({
 });
 export type SellerCheckoutGroup = z.infer<typeof sellerCheckoutGroupSchema>;
 
+/** Whether this buyer may pay this order in cash at the door (plan/42 section 3). */
+export const codStatusSchema = z.enum(['available', 'email_unverified', 'blocked', 'over_limit']);
+export type CodStatus = z.infer<typeof codStatusSchema>;
+
 export const checkoutSessionViewSchema = z.object({
   id: z.string().uuid(),
   status: checkoutSessionStatusSchema,
@@ -42,6 +47,7 @@ export const checkoutSessionViewSchema = z.object({
   shippingTotalMinor: z.number().int().min(0),
   taxTotalMinor: z.number().int().min(0),
   grandTotalMinor: z.number().int().min(0),
+  cod: codStatusSchema,
   holdExpiresAt: z.string().datetime().nullable(),
   expiresAt: z.string().datetime(),
   orderId: z.string().uuid().nullable(),
@@ -62,11 +68,18 @@ export const holdResponseSchema = z.object({
 });
 export type HoldResponse = z.infer<typeof holdResponseSchema>;
 
-export const placeOrderSchema = z.object({
-  paymentMethodRef: z.string().trim().min(1),
-  expectedGrandTotalMinor: z.number().int().min(0),
-});
-export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
+export const placeOrderSchema = z
+  .object({
+    paymentMethodType: paymentMethodTypeSchema.default('card'),
+    /** The card; cash on delivery has none. */
+    paymentMethodRef: z.string().trim().min(1).optional(),
+    expectedGrandTotalMinor: z.number().int().min(0),
+  })
+  .refine((v) => (v.paymentMethodType === 'card') === (v.paymentMethodRef !== undefined), {
+    path: ['paymentMethodRef'],
+    message: 'a card needs a reference, cash on delivery has none',
+  });
+export type PlaceOrderInput = z.input<typeof placeOrderSchema>;
 
 export const stockUnavailableLineSchema = z.object({
   offerId: z.string().uuid(),

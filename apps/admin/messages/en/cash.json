@@ -1,0 +1,83 @@
+{
+  "cash": {
+    "title": "Cash",
+    "intro": "Cash of delivery staff, and buyers without cash on delivery.",
+    "viewsLabel": "Cash lists",
+    "refresh": "Refresh",
+    "retry": "Try again",
+    "loading": "Loading",
+    "loadMore": "Load more",
+    "close": "Close",
+    "cancel": "Cancel",
+    "views": {
+      "holders": "With staff",
+      "handins": "Hand-ins",
+      "blocked": "Blocked buyers"
+    },
+    "empty": {
+      "holders": "Nobody has cash to hand in.",
+      "handins": "No hand-ins yet.",
+      "blocked": "No buyer is blocked."
+    },
+    "parcels": "{count, plural, one {# parcel} other {# parcels}}",
+    "since": "oldest from",
+    "own": "This is your own cash. Someone else has to confirm it.",
+    "receive": "Receive cash",
+    "receiveNamed": "Receive cash of {name}",
+    "handin": {
+      "title": "Receive cash",
+      "from": "From {name}",
+      "expected": "Expected",
+      "parcels": "Parcels",
+      "more": "Only the newest {count} parcels are shown. The total includes all.",
+      "received": "Counted amount ($)",
+      "invalid": "Enter an amount like 81.12.",
+      "tooLarge": "This amount is too large.",
+      "short": "{amount} is missing.",
+      "over": "{amount} too much.",
+      "note": "Why is it different?",
+      "noteRequired": "Please say why (at least 3 characters).",
+      "final": "This cannot be changed afterwards.",
+      "submit": "Confirm {amount}",
+      "submitPlain": "Confirm"
+    },
+    "row": {
+      "expected": "Expected {amount}",
+      "received": "received {amount}",
+      "exact": "In full",
+      "short": "{amount} missing",
+      "over": "{amount} too much",
+      "by": "confirmed by {name}",
+      "note": "Note: {note}"
+    },
+    "block": {
+      "parcel": "{number}, {shop}: {reason}, {amount}",
+      "clear": "Allow cash again",
+      "clearNamed": "Allow cash on delivery again for {name}",
+      "title": "Allow cash on delivery again",
+      "body": "{name} can pay in cash again. The parcels listed no longer count.",
+      "note": "Why?",
+      "noteRequired": "Please say why (at least 3 characters)."
+    },
+    "toast": {
+      "received": "{amount} of {name} received.",
+      "cleared": "{name} can pay in cash again."
+    },
+    "errors": {
+      "offline": "You appear to be offline. Check your connection and try again.",
+      "changed": "This was changed in the meantime. The latest state is shown.",
+      "own": "You cannot confirm your own cash.",
+      "rateLimited": "Too many requests. Please wait a moment and try again.",
+      "forbidden": "You do not have access to this.",
+      "generic": "Something went wrong. Please try again."
+    },
+    "reasons": {
+      "nobody_home": "Nobody home",
+      "wrong_address": "Wrong address",
+      "refused": "Buyer refused it",
+      "unsafe": "Not safe to deliver",
+      "damaged": "Parcel damaged",
+      "other": "Other reason"
+    }
+  }
+}

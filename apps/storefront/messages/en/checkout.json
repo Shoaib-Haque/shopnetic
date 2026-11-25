@@ -55,7 +55,15 @@
         "insufficientFunds": "Insufficient Funds (Error)",
         "insufficientFundsDesc": "Simulates card with insufficient balance (pm_card_insufficientFunds)",
         "sandboxNote": "This is a safe sandbox checkout environment. No real funds or real credit cards are processed.",
-        "continueToReview": "Continue to review"
+        "continueToReview": "Continue to review",
+        "cod": "Cash on delivery",
+        "codDesc": "Pay in cash when your parcel arrives.",
+        "codUnavailable": {
+          "email_unverified": "Verify your email address to pay in cash.",
+          "over_limit": "This order is too large to pay in cash."
+        },
+        "codSplit": "Each seller sends a parcel of its own. You pay each one when it arrives:",
+        "codExact": "Please have the exact amount ready."
       },
       "review": {
         "title": "4. Review & Place Order",
@@ -67,7 +75,9 @@
         "holding": "Holding items...",
         "qtyLabel": "Qty: {qty}",
         "stockUnavailableLine": "Only {available} available",
-        "termsNotice": "By placing your order, you agree to Shopnetic's terms of service and marketplace policies."
+        "termsNotice": "By placing your order, you agree to Shopnetic's terms of service and marketplace policies.",
+        "payLabel": "Payment:",
+        "payCod": "{count, plural, one {Cash on delivery. Please have the exact amount ready.} other {Cash on delivery. You pay each parcel when it arrives. Please have the exact amounts ready.}}"
       }
     },
     "summary": {
@@ -106,7 +116,8 @@
       "updateAddressNetwork": "Network error updating shipping address",
       "selectShippingAddress": "Please select or add a shipping address",
       "saveAddressFailed": "Failed to save address",
-      "saveAddressNetwork": "Network error saving address"
+      "saveAddressNetwork": "Network error saving address",
+      "codNotAvailable": "Cash on delivery is not available for this order. Please choose another payment method."
     }
   }
 }

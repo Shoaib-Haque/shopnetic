@@ -26,7 +26,9 @@ export type PaymentErrorCode =
   | 'CAPTURE_LIMIT'
   | 'AMOUNT_MISMATCH'
   | 'NOT_ASSIGNED'
-  | 'CODE_INVALID';
+  | 'CODE_INVALID'
+  | 'OWN_CASH'
+  | 'CASH_CHANGED';
 
 /** The operation is not possible now; nothing was written and the provider was not called. */
 export class PaymentError extends Error {

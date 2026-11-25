@@ -1888,4 +1888,85 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
     await prisma.cart.delete({ where: { id: cart.id } });
   });
+
+  it('cash on delivery: no hold, never for an unverified or blocked buyer, stock once', async () => {
+    const { buyerId, addressId } = await createTestBuyer('cod');
+    await prisma.stock.update({ where: { id: stockId }, data: { onHand: 10, reserved: 0 } });
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId,
+            variantId,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'COD Test' },
+              variantTitle: 'Default',
+              sku: 'SKU-1',
+              sellerName: 'COD Seller',
+            },
+          },
+        },
+      },
+    });
+    const { id } = await checkoutService.createSession(buyerId);
+    await checkoutService.setAddress(buyerId, id, addressId);
+    await checkoutService.holdStock(buyerId, id);
+    const view = () => checkoutService.getSession(buyerId, id);
+    const total = (await view()).grandTotalMinor;
+    const key = `idem_cod_${stamp}`;
+    const place = () =>
+      checkoutService.placeOrder(buyerId, id, key, {
+        paymentMethodType: 'cod',
+        expectedGrandTotalMinor: total,
+      });
+    const authorize = vi.spyOn(paymentProvider, 'authorize');
+
+    expect((await view()).cod).toBe('email_unverified');
+    await expect(place()).rejects.toMatchObject({
+      code: 'COD_NOT_AVAILABLE',
+      extra: { cod: 'email_unverified' },
+    });
+
+    await prisma.account.update({ where: { id: buyerId }, data: { emailVerifiedAt: new Date() } });
+    const others = await prisma.subOrder.findMany({ take: 2, select: { id: true } });
+    expect(others).toHaveLength(2);
+    await prisma.codUnpaid.createMany({
+      data: others.map((o) => ({
+        subOrderId: o.id,
+        accountId: buyerId,
+        reason: 'refused' as const,
+      })),
+      skipDuplicates: true,
+    });
+    expect((await view()).cod).toBe('blocked');
+    await expect(place()).rejects.toMatchObject({ extra: { cod: 'blocked' } });
+    await prisma.codUnpaid.deleteMany({ where: { accountId: buyerId } });
+
+    // The stock is still held, so the same session can go on.
+    expect((await view()).cod).toBe('available');
+    const { order, isReplay } = await place();
+    expect(isReplay).toBe(false);
+    expect(order.paymentMethodType).toBe('cod');
+    expect((await place()).isReplay).toBe(true);
+    expect(authorize).not.toHaveBeenCalled();
+    authorize.mockRestore();
+    const subIds = order.subOrders.map((x) => x.id);
+    expect(await prisma.paymentAuthorization.count({ where: { subOrderId: { in: subIds } } })).toBe(
+      0,
+    );
+    expect((await prisma.stock.findUniqueOrThrow({ where: { id: stockId } })).onHand).toBe(9);
+    const outbox = await prisma.orderOutbox.findFirstOrThrow({ where: { aggregateId: order.id } });
+    expect(outbox.payload).toMatchObject({
+      paymentMethodType: 'cod',
+      parcels: [{ totalMinor: total }],
+    });
+    await prisma.cart.deleteMany({ where: { id: cart.id } });
+  });
 });

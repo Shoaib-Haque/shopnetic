@@ -6,6 +6,7 @@ import {
   DELIVERY_CODE_MAX_TRIES,
   addressViewSchema,
   canTransition,
+  countsAsUnpaid,
   goesBack,
   warehouseAddressSchema,
   type AttemptFailedRequest,
@@ -26,6 +27,7 @@ import type { RequestMeta } from '../identity/identity.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
+import { openCash } from './cash.js';
 import { parcelPayments } from './parcel-payment.js';
 
 const include = {
@@ -52,7 +54,7 @@ const include = {
 type ParcelRow = Prisma.SubOrderGetPayload<{ include: typeof include }>;
 
 type LockedRow = Prisma.SubOrderGetPayload<{
-  include: { parcel: true; order: { select: { paymentMethodType: true } } };
+  include: { parcel: true; order: { select: { paymentMethodType: true; accountId: true } } };
 }>;
 type LockedParcel = Omit<LockedRow, 'parcel'> & { parcel: NonNullable<LockedRow['parcel']> };
 
@@ -108,7 +110,7 @@ export class DeliveryService {
             SELECT s."id" ${POOL}
             ${query.cursor ? Prisma.sql`AND s."id" > ${query.cursor}::uuid` : Prisma.empty}
             ORDER BY s."id" LIMIT ${query.limit + 1}`),
-      this.counts(mine),
+      this.counts(actor, mine),
     ]);
     const rows = await this.prisma.subOrder.findMany({
       where: { id: { in: ids.map((r) => r.id) } },
@@ -119,12 +121,13 @@ export class DeliveryService {
     return { data: await this.views(actor, page), nextCursor: nextCursor ?? null, counts };
   }
 
-  private async counts(mine: Prisma.SubOrderWhereInput): Promise<DeliveryCounts> {
-    const [pool, own] = await Promise.all([
+  private async counts(actor: Actor, mine: Prisma.SubOrderWhereInput): Promise<DeliveryCounts> {
+    const [pool, own, cash] = await Promise.all([
       this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n ${POOL}`),
       this.prisma.subOrder.count({ where: mine }),
+      openCash(this.prisma, actor.accountId),
     ]);
-    return { pickup: pool[0]?.n ?? 0, mine: own };
+    return { pickup: pool[0]?.n ?? 0, mine: own, cashMinor: cash.totalMinor };
   }
 
   /** My own parcel or one that can be taken; everything else is not there. */
@@ -251,6 +254,12 @@ export class DeliveryService {
       });
       if (!back) return null;
 
+      if (sub.order.paymentMethodType === 'cod' && countsAsUnpaid(reason, attemptNo)) {
+        await tx.codUnpaid.create({
+          data: { subOrderId: id, accountId: sub.order.accountId, reason },
+        });
+      }
+
       const allowed = canTransition(sub.status, 'returning', 'staff');
       if (!allowed.allowed) throw new AppError('INVALID_TRANSITION', 409, { detail: allowed.code });
       await tx.subOrder.update({ where: { id }, data: { status: 'returning' } });
@@ -276,7 +285,10 @@ export class DeliveryService {
     return this.get(actor, id);
   }
 
-  /** With the buyer's code, or without it and flagged (OL-D7, OL-D8). No money moves here. */
+  /**
+   * With the buyer's code, or without it and flagged (OL-D7, OL-D8): no money moves. Cash on
+   * delivery: the exact cash, posted in the same transaction.
+   */
   async deliver(actor: Actor, id: string, body: DeliverRequest, meta: RequestMeta): Promise<void> {
     const outcome = await this.prisma.$transaction(
       async (tx): Promise<'done' | 'wrong' | 'locked'> => {
@@ -284,12 +296,24 @@ export class DeliveryService {
         // The answer to the first request was lost.
         if (sub.status === 'delivered') return 'done';
         const allowed = canTransition(sub.status, 'delivered', 'staff');
-        // Cash on delivery is collected from OL-6 on.
-        if (!allowed.allowed || sub.order.paymentMethodType !== 'card') {
+        if (!allowed.allowed) {
           throw new AppError('INVALID_TRANSITION', 409, { detail: `the parcel is ${sub.status}` });
         }
-        const withCode = 'code' in body;
-        if (withCode) {
+        const inCash = 'cashMinor' in body;
+        if (inCash !== (sub.order.paymentMethodType === 'cod')) {
+          throw AppError.validation([
+            { field: 'cashMinor', rule: 'payment_method', message: 'validation.payment_method' },
+          ]);
+        }
+        // No partial payment and no rounding (plan/42 section 3).
+        if (inCash && BigInt(body.cashMinor) !== sub.totalMinor) {
+          throw AppError.validation([
+            { field: 'cashMinor', rule: 'exact', message: 'validation.exact' },
+          ]);
+        }
+        const proofType = inCash ? 'cod_cash' : 'code' in body ? 'code' : 'override';
+        const withoutCodeReason = 'withoutCodeReason' in body ? body.withoutCodeReason : null;
+        if ('code' in body) {
           const { codeTries, codeEncrypted } = sub.parcel;
           if (codeTries >= DELIVERY_CODE_MAX_TRIES) return 'locked';
           if (!this.codes.matches(id, codeEncrypted, body.code)) {
@@ -319,13 +343,15 @@ export class DeliveryService {
           where: { subOrderId: id },
           data: {
             receivedBy: body.receivedBy,
-            proofType: withCode ? 'code' : 'override',
-            withoutCodeReason: withCode ? null : body.withoutCodeReason,
-            flaggedAt: withCode ? null : now,
+            proofType,
+            withoutCodeReason,
+            flaggedAt: proofType === 'override' ? now : null,
             // It has no use any more.
             codeEncrypted: null,
           },
         });
+        // Reads the parcel as picked up, and locks the authorization row before the order row.
+        if (inCash) await this.payments.collectCash(tx, id, actor.accountId);
         await tx.subOrder.update({
           where: { id },
           data: { status: 'delivered', deliveredAt: now },
@@ -338,8 +364,8 @@ export class DeliveryService {
           auditOnly: {
             status: 'delivered',
             receivedBy: body.receivedBy,
-            proof: withCode ? 'code' : 'override',
-            ...(withCode ? {} : { withoutCodeReason: body.withoutCodeReason }),
+            proof: proofType,
+            ...(withoutCodeReason === null ? {} : { withoutCodeReason }),
           },
         });
         return 'done';
@@ -410,7 +436,10 @@ export class DeliveryService {
     );
     const sub = await tx.subOrder.findUnique({
       where: { id },
-      include: { parcel: true, order: { select: { paymentMethodType: true } } },
+      include: {
+        parcel: true,
+        order: { select: { paymentMethodType: true, accountId: true } },
+      },
     });
     if (!sub?.parcel) throw notFound();
     return { ...sub, parcel: sub.parcel };
@@ -530,6 +559,8 @@ function toView(
     assignedAt: mine ? (row.parcel?.assignedAt?.toISOString() ?? null) : null,
     pickedUpAt: row.pickedUpAt?.toISOString() ?? null,
     payment,
+    cashMinor:
+      mine && row.order.paymentMethodType === 'cod' && !goingBack ? Number(row.totalMinor) : null,
     attempts: attempts.length,
     nextAttemptAt: lastAttempt ? attemptAllowedAt(lastAttempt.createdAt).toISOString() : null,
     receiver:

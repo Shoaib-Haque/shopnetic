@@ -64,6 +64,8 @@ export const deliveryParcelSchema = z.object({
   assignedAt: z.string().datetime().nullable(),
   pickedUpAt: z.string().datetime().nullable(),
   payment: parcelPaymentSchema,
+  /** Cash on delivery, my parcels only: the exact amount to take at the door. */
+  cashMinor: z.number().int().min(1).nullable(),
   /** Failed attempts so far. */
   attempts: z.number().int().min(0),
   /** A further failed attempt counts only from here on. */
@@ -78,6 +80,8 @@ export type DeliveryParcel = z.infer<typeof deliveryParcelSchema>;
 export const deliveryCountsSchema = z.object({
   pickup: z.number().int().min(0),
   mine: z.number().int().min(0),
+  /** Cash this staff member has and has not handed in. */
+  cashMinor: z.number().int().min(0),
 });
 export type DeliveryCounts = z.infer<typeof deliveryCountsSchema>;
 
@@ -135,6 +139,12 @@ export function goesBack(reason: DeliveryAttemptReason, attemptNo: number): bool
   return RETURN_AT_ONCE.includes(reason) || attemptNo >= DELIVERY_MAX_ATTEMPTS;
 }
 
+/** Cash parcels that count against the buyer (OL-D24); a damaged one is not the buyer's fault. */
+export function countsAsUnpaid(reason: DeliveryAttemptReason, attemptNo: number): boolean {
+  if (reason === 'refused') return true;
+  return attemptNo >= DELIVERY_MAX_ATTEMPTS && ['nobody_home', 'wrong_address'].includes(reason);
+}
+
 export const attemptFailedRequestSchema = z
   .object({
     /** The attempt this is; sent twice it is recorded once. */
@@ -151,7 +161,10 @@ export type AttemptFailedRequest = z.infer<typeof attemptFailedRequestSchema>;
 
 const receivedBySchema = z.string().trim().min(1).max(RECEIVED_BY_MAX);
 
-/** With the buyer's code, or without it and with a reason (flagged for admin, OL-D8). */
+/**
+ * With the buyer's code, without it and with a reason (flagged for admin, OL-D8), or with the exact
+ * cash of a cash on delivery parcel.
+ */
 export const deliverRequestSchema = z.union([
   z
     .object({
@@ -169,6 +182,7 @@ export const deliverRequestSchema = z.union([
         .max(WITHOUT_CODE_REASON_MAX),
     })
     .strict(),
+  z.object({ receivedBy: receivedBySchema, cashMinor: z.number().int().min(1) }).strict(),
 ]);
 export type DeliverRequest = z.infer<typeof deliverRequestSchema>;
 

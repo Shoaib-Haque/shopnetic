@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   DELIVERY_VIEWS,
+  formatMoney,
   type DeliverRequest,
   type DeliveryAttemptReason,
   type DeliveryPage,
@@ -23,6 +24,7 @@ import {
   releaseParcel,
   takeParcel,
 } from './api';
+import { CashPanel } from './cash-panel';
 import { DeliverDialog } from './deliver-dialog';
 import { deliveryErrorKey, errorCode, isGone, type DeliveryErrorKey } from './error-copy';
 import { FailedDialog } from './failed-dialog';
@@ -32,16 +34,22 @@ import { PickupDialog, type PickupStage } from './pickup-dialog';
 /** While the bank has not answered (the settle job runs every minute). */
 const CHECK_EVERY_MS = 3000;
 
+const TABS = [...DELIVERY_VIEWS, 'cash'] as const;
+export type DeliveryTab = (typeof TABS)[number];
+
 export function DeliveriesView({
   locale,
   initialView,
 }: {
   locale: string;
-  initialView: DeliveryView;
+  initialView: DeliveryTab;
 }) {
   const t = useTranslations('deliveries');
   const online = useOnline();
-  const [view, setView] = useState(initialView);
+  const [tab, setTab] = useState(initialView);
+  // Behind the cash tab the own parcels stay loaded: they bring the counts.
+  const view: DeliveryView = tab === 'cash' ? 'mine' : tab;
+  const [cashNo, setCashNo] = useState(0);
   const [page, setPage] = useState<DeliveryPage | null>(null);
   const [counts, setCounts] = useState<DeliveryPage['counts'] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,7 +89,9 @@ export function DeliveriesView({
   }, []);
 
   useEffect(() => {
-    window.history.replaceState(null, '', `?${new URLSearchParams({ view })}`);
+    window.history.replaceState(null, '', `?${new URLSearchParams({ view: tab })}`);
+  }, [tab]);
+  useEffect(() => {
     void load(view);
   }, [view, load]);
 
@@ -115,6 +125,10 @@ export function DeliveriesView({
       const next = { ...c, [from]: Math.max(0, c[from] - 1) };
       return to ? { ...next, [to]: next[to] + 1 } : next;
     });
+  }, []);
+
+  const setCash = useCallback((cashMinor: number): void => {
+    setCounts((c) => c && { ...c, cashMinor });
   }, []);
 
   // The last visible card left but there are more.
@@ -248,7 +262,19 @@ export function DeliveriesView({
         await deliverParcel(parcel.id, body);
         setAtDoor(null);
         remove(parcel.id, 'mine');
-        notify.saved(t('toast.delivered', { number: parcel.orderNumber }));
+        if ('cashMinor' in body) {
+          const { cashMinor } = body;
+          setCounts((c) => c && { ...c, cashMinor: c.cashMinor + cashMinor });
+          notify.saved(
+            t('toast.deliveredCash', {
+              number: parcel.orderNumber,
+              amount: formatMoney(cashMinor, 'USD', locale),
+            }),
+            5000,
+          );
+        } else {
+          notify.saved(t('toast.delivered', { number: parcel.orderNumber }));
+        }
       } catch (err: unknown) {
         await doorFailed(parcel, err);
       }
@@ -326,7 +352,10 @@ export function DeliveriesView({
         actions={
           <Button
             variant="outline"
-            onClick={() => void load(view)}
+            onClick={() => {
+              void load(view);
+              setCashNo((n) => n + 1);
+            }}
             disabled={loading || !online}
             aria-label={t('refresh')}
             title={t('refresh')}
@@ -336,20 +365,27 @@ export function DeliveriesView({
           </Button>
         }
       />
-      <nav aria-label={t('viewsLabel')} className="mb-4 grid grid-cols-2 gap-2">
-        {DELIVERY_VIEWS.map((name) => (
+      <nav aria-label={t('viewsLabel')} className="mb-4 grid grid-cols-3 gap-2">
+        {TABS.map((name) => (
           <button
             key={name}
             type="button"
-            aria-current={view === name ? 'page' : undefined}
-            onClick={() => setView(name)}
-            className={`min-h-12 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
-              view === name
+            aria-current={tab === name ? 'page' : undefined}
+            onClick={() => setTab(name)}
+            className={`min-h-12 rounded-lg px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+              tab === name
                 ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
             }`}
           >
-            {t(`views.${name}`)} <span className="tabular-nums">{counts ? counts[name] : ''}</span>
+            {t(`views.${name}`)}{' '}
+            <span className="tabular-nums">
+              {counts === null
+                ? ''
+                : name === 'cash'
+                  ? formatMoney(counts.cashMinor, 'USD', locale)
+                  : counts[name]}
+            </span>
           </button>
         ))}
       </nav>
@@ -360,7 +396,9 @@ export function DeliveriesView({
         </p>
       ) : null}
 
-      {loading ? (
+      {tab === 'cash' ? (
+        <CashPanel key={cashNo} locale={locale} onTotal={setCash} />
+      ) : loading ? (
         <div className="space-y-3" role="status" aria-label={t('loading')}>
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-48 w-full rounded-xl" />
@@ -399,7 +437,7 @@ export function DeliveriesView({
         </ul>
       )}
 
-      {page?.nextCursor && !loading ? (
+      {page?.nextCursor && !loading && tab !== 'cash' ? (
         <div className="mt-4 text-center">
           <Button
             variant="outline"
@@ -430,6 +468,7 @@ export function DeliveriesView({
       />
       <DeliverDialog
         parcel={atDoor?.what === 'deliver' ? atDoor.parcel : null}
+        locale={locale}
         busy={busyId !== null}
         online={online}
         errorKey={doorError}

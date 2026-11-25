@@ -141,7 +141,8 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 | new `payment.capture`, `payment.refund` | sub_order_id, amount_minor (refund also reason), status (pending, succeeded, failed), provider_ref, idempotency_key UNIQUE, attempts, failure_code |
 | `payment.authorization` | status add captured, expired, void_pending; payment_method_ref, updated_at |
 | new schema `ledger` | account (code UNIQUE, type, owner), journal (type, ref_type, ref_id, UNIQUE per ref + type), entry (journal_id, account_id, debit_minor / credit_minor, checks) |
-| new `payment.cash_collection`, `payment.cash_handin` | parcel_id UNIQUE, staff, amount; hand-in: staff, expected, received, difference, confirmed_by |
+| new `payment.cash_collection`, `payment.cash_handin` | sub_order_id UNIQUE, staff, amount, handin_id; hand-in: id from the client, staff, expected, received, difference, note, confirmed_by (checks: not one's own, a difference needs a note) |
+| new `orders.cod_unpaid` | sub_order_id, account_id, reason, cleared_at, cleared_by, clear_note; 2 that are not cleared = blocked |
 | new `identity.notification` | account_id, type, payload, read_at; index (account_id, read_at, created_at desc) |
 | `seller.shop` add | auto_accept_orders boolean default false |
 | new `orders.platform_shipping` | flat_rate_minor, free_over_minor, currency, updated_by; `seller.shipping_policy` kept, no longer read or seeded |
@@ -197,7 +198,7 @@ Delivery screen as built (OL-4a), admin app `/deliveries`, role DELIVERY_STAFF o
 
 At the door as built (OL-4b, owner decisions 2026-11-25):
 - Delivery code: made when the buyer first opens the order page after pickup (the settle job has no key), shown there until delivered, card orders only, also for parcels picked up before. Removed from the database at delivery.
-- Deliver: receiver name and code, or name and a reason (flagged, audited). 5 wrong codes lock the code until the next visit; the way with a reason stays open. Cash on delivery cannot be delivered before OL-6.
+- Deliver: receiver name and code, or name and a reason (flagged, audited). 5 wrong codes lock the code until the next visit; the way with a reason stays open. Cash on delivery: OL-6 below.
 - Failed attempts: the request carries its attempt number, so sent twice it counts once. At least 4 hours apart. Refused, wrong address and damaged go back at once, at any time; so does the 3rd failure.
 - Going back, attempt, event and the `pending` refund are one transaction; the bank is called afterwards and the settle job finishes what stays open. Refused: without shipping; everything else: full. COD: no refund.
 - While going back staff see the shop address and no longer the buyer's. It stays in "Mine" until the seller confirms. The attempt note is for staff and admin only.
@@ -211,6 +212,15 @@ Buyer as built (OL-5, owner decisions 2026-11-25):
 - Late for the buyer: ship-by has passed and it is not picked up, whoever caused it. A packed parcel may be cancelled when late or when the card was declined at pickup (section 5). Seller "Late" stays "not packed by ship-by".
 - The parcel answer gains `late`, `paymentFailed`, `canCancel`, `refund`, `cancelledBy`, `returnedAt`, `updatedAt`. A declined refund is shown as still on its way. Payment summary keeps the totals of the placed order.
 - Cancel, event, outbox and audit are shared by seller and buyer (`sub-order-change.ts`).
+
+Cash on delivery as built (OL-6, owner decisions 2026-11-25):
+- Checkout: the session answer has `cod` (available, email_unverified, blocked, over_limit). Blocked: not shown at all. The other two: shown, off, with the reason. Checked again at placement (409 COD_NOT_AVAILABLE with `cod`; the stock stays held). No hold is made. Limit: `COD_MAX_ORDER_MINOR`, empty = none.
+- The payment step, order page, confirmation page and confirmation email say the exact amount, per parcel when there are several.
+- Deliver: receiver name and the exact amount, confirmed with a tick; no code. Status, cash with staff, sale and commission are one transaction. A card parcel never takes cash, a cash parcel never a code.
+- Cash tab of delivery staff (`GET /delivery/v1/cash`): total, parcels, the last 10 hand-ins without the office's note.
+- Cash page (`/cash`, Admin and Super Admin): With staff, Hand-ins, Blocked buyers. `cash:receive`: `GET /admin/v1/cash/holders`, `/holders/:id`, `/handins`, `POST /handins`. One hand-in covers all cash of that person. Another amount than expected needs a note and goes to `cash_difference`; the parcels count as handed in. Own cash: 403 OWN_CASH (code and database). The request carries its id (sent twice = once) and the amount seen (changed = 409). It cannot be changed afterwards.
+- Block: counts refused parcels, and those going back after the 3rd visit whose last reason is nobody home or wrong address. Damaged, unsafe, other and a wrong address before the 3rd visit do not count. Running orders are not touched. `order:manage`: `GET /admin/v1/cod-blocks`, `POST /:accountId/clear` with a note, for exactly the parcels the admin saw. Audited.
+- 7 days without pickup: OL-7. Release only after hand-in: OL-9.
 
 ### Jobs and emails
 
@@ -235,7 +245,7 @@ OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily ove
 | OL-4a | Delivery role, To pick up / Mine, take, give back, pickup with capture (type or scan), parcel label | Done |
 | OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Done |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Done |
-| OL-6 | COD: checkout, collection, hand-in, limits and blocks | Planned |
+| OL-6 | COD: checkout, collection, hand-in, limits and blocks | Built, not yet checked on review |
 | OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script | Planned |
 | OL-8 | Bell + notifications (seller, buyer) | Planned |
 | OL-9 | Seller balance + escrow release job, admin ledger view | Planned |
@@ -329,10 +339,16 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 4.1 | Place | Choose COD | No hold; order placed; unverified email refused | Planned |
-| 4.2 | Collect | Deliver | Exact amount shown; name required; no code asked | Planned |
-| 4.3 | Hand-in | Office confirms same / different amount | Cleared / difference recorded; own cash refused | Planned |
-| 4.4 | Refused twice | 2 unpaid parcels | COD hidden; admin clear brings it back | Planned |
+| 4.1 | Place | Choose cash, one and two sellers | No hold; amounts per parcel in checkout, order page and mail | Not run |
+| 4.2 | Not allowed | Unverified email; blocked buyer; blocked while on the review step | Off with reason; not shown; back to the payment step, stock still held | Not run |
+| 4.3 | Collect | Deliver a cash parcel | Exact amount shown; name and tick required; no code asked; the cash tab grows | Not run |
+| 4.4 | Cash tab | Open it with and without cash | Total, parcels, last hand-ins; empty text | Not run |
+| 4.5 | Hand-in | Same / less / more; own cash; a parcel paid meanwhile | In full / note required, difference kept; no button; told and reloaded | Not run |
+| 4.6 | Blocked | 2 refused parcels; a damaged one | Cash hidden at the 2nd; the damaged one does not count; list shows them | Not run |
+| 4.7 | Clear | Clear with a note | Cash is offered again; audit entry | Not run |
+| 4.8 | Cancel | Buyer and seller cancel a cash parcel | Nothing to pay; stock back | Not run |
+| 4.9 | Phone and keyboard | 390px; Tab, Enter, Esc on all new screens | No side scroll; usable | Not run |
+| 4.10 | Loading and errors | delay 3000; 500, 429, offline on load and on every button; double click | Skeleton; plain message + retry; one request; same hand-in id on retry | Not run |
 
 ### Group 5: Deadlines, admin, balance, bell (OL-7 to OL-9)
 
@@ -361,6 +377,8 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-6 built (by Claude): cash on delivery. Migration `20261126100000_cash_on_delivery` (three new tables), permission `cash:receive` (Admin, Super Admin; seed needed), optional API env `COD_MAX_ORDER_MINOR`.
+- 2026-11-25 — OL-5 reviewed (agy) and closed: the buyer's history carries only the reason of a failed visit (the return condition was readable in the API); the text of a failed payment fits a declined card and a hold that has run out.
 - 2026-11-25 — OL-5 checked on review: two clicks in one moment send one request, "Shipped" for an order whose parcel goes back, order badge on phones.
 - 2026-11-25 — OL-5 built (by Claude): buyer statuses, steps, history, cancel, emails of the order steps. No migration. Worker env gains APP_WEB_URL, SELLER_WEB_URL, ADMIN_WEB_URL, ADMIN_BASE_PATH.
 - 2026-11-25 — OL-4b reviewed (agy) and closed: the refund is written before the order row is locked (lock order of section 5). For OL-7: "Needs attention" reads all declined refunds at once.

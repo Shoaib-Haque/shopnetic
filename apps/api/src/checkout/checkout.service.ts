@@ -5,6 +5,7 @@ import {
   type AddressView,
   type CheckoutLineView,
   type CheckoutSessionView,
+  type CodStatus,
   type HoldResponse,
   type PlaceOrderInput,
   type SellerCheckoutGroup,
@@ -20,6 +21,7 @@ import {
   type ShippingPrice,
 } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
+import { codStatus } from '../orders/cod.js';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../payment/payment-provider.interface.js';
 import { generateOrderNumber } from '../orders/order-number.js';
 import { toAddressView } from '../identity/address.service.js';
@@ -31,8 +33,9 @@ import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
 
 export function toCheckoutSessionView(
   session: CheckoutSession & { lines: CheckoutLine[] },
-  address: AddressView | null = null,
-  groupMeta?: Map<string, { shippingMinor: number; taxMinor: number; handlingDays: number }>,
+  address: AddressView | null,
+  groupMeta: Map<string, { shippingMinor: number; taxMinor: number; handlingDays: number }>,
+  cod: CodStatus,
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -73,7 +76,7 @@ export function toCheckoutSessionView(
 
   const groups: SellerCheckoutGroup[] = Array.from(sellerMap.entries()).map(([sellerId, group]) => {
     const itemsSubtotalMinor = group.lines.reduce((acc, l) => acc + l.lineTotalMinor, 0);
-    const meta = groupMeta?.get(sellerId);
+    const meta = groupMeta.get(sellerId);
     const shippingMinor = meta ? meta.shippingMinor : 0;
     const taxMinor = meta ? meta.taxMinor : 0;
     const handlingDays = meta ? meta.handlingDays : 1;
@@ -102,6 +105,7 @@ export function toCheckoutSessionView(
     taxTotalMinor: Number(session.taxTotalMinor),
     grandTotalMinor: Number(session.grandTotalMinor),
     holdExpiresAt: session.holdExpiresAt?.toISOString() ?? null,
+    cod,
     expiresAt: session.expiresAt.toISOString(),
     orderId: session.orderId,
     groups,
@@ -210,7 +214,13 @@ export class CheckoutService {
       }
     }
 
-    return toCheckoutSessionView(session, address, groupMeta);
+    const cod = await codStatus(
+      this.prisma,
+      session.accountId,
+      session.grandTotalMinor,
+      this.env.COD_MAX_ORDER_MINOR,
+    );
+    return toCheckoutSessionView(session, address, groupMeta, cod);
   }
 
   async createSession(accountId: string): Promise<CheckoutSessionView> {
@@ -889,7 +899,24 @@ export class CheckoutService {
         });
       }
 
-      // 6) Authorize each sub-order via PaymentProvider
+      const paymentMethodType = input.paymentMethodType ?? 'card';
+      const isCod = paymentMethodType === 'cod';
+      if (isCod) {
+        const cod = await codStatus(
+          this.prisma,
+          accountId,
+          freshGrandTotal,
+          this.env.COD_MAX_ORDER_MINOR,
+        );
+        if (cod !== 'available') {
+          throw new AppError('COD_NOT_AVAILABLE', 409, {
+            detail: `Cash on delivery is not available: ${cod}`,
+            extra: { cod },
+          });
+        }
+      }
+
+      // 6) Authorize each sub-order via PaymentProvider; cash on delivery has no hold
       const authorizations: {
         subOrderId: string;
         sellerId: string;
@@ -898,13 +925,13 @@ export class CheckoutService {
         authExpiresAt: Date;
       }[] = [];
 
-      for (const subOrder of subOrderBreakdowns) {
+      for (const subOrder of isCod ? [] : subOrderBreakdowns) {
         const tempSubOrderId = `sub_${subOrder.sellerId}`;
         const authRes = await this.paymentProvider.authorize({
           subOrderId: tempSubOrderId,
           amountMinor: subOrder.totalMinor,
           currency: 'USD',
-          paymentMethodRef: input.paymentMethodRef,
+          paymentMethodRef: input.paymentMethodRef ?? '',
           idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}`,
         });
 
@@ -995,7 +1022,7 @@ export class CheckoutService {
               checkoutSessionId: sessionId,
               idempotencyKey,
               status: 'placed',
-              paymentMethodType: 'card',
+              paymentMethodType,
               currency: 'USD',
               itemsSubtotalMinor: freshItemsSubtotal,
               shippingTotalMinor: freshShippingTotal,
@@ -1183,6 +1210,7 @@ export class CheckoutService {
                 orderNumber: newOrder.orderNumber,
                 accountId,
                 email: buyerAccount.email,
+                paymentMethodType: newOrder.paymentMethodType,
                 itemsSubtotalMinor: Number(newOrder.itemsSubtotalMinor),
                 shippingTotalMinor: Number(newOrder.shippingTotalMinor),
                 taxTotalMinor: Number(newOrder.taxTotalMinor),
@@ -1194,6 +1222,10 @@ export class CheckoutService {
                   qty: l.qty,
                   unitPriceMinor: Number(l.unitPriceMinor),
                   sellerName: l.sellerNameSnapshot,
+                })),
+                parcels: subOrderBreakdowns.map((b) => ({
+                  sellerName: b.sellerName,
+                  totalMinor: Number(b.totalMinor),
                 })),
               },
             },
@@ -1218,6 +1250,7 @@ export class CheckoutService {
           after: {
             orderNumber: order.orderNumber,
             grandTotalMinor: Number(order.grandTotalMinor),
+            paymentMethodType: order.paymentMethodType,
           },
           ...(meta?.ip ? { ip: meta.ip } : {}),
           ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),

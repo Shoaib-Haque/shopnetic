@@ -75,6 +75,12 @@ export interface BuyerExtras {
 }
 const NO_EXTRAS: BuyerExtras = { codes: new Map(), paymentFailed: new Set(), refunds: new Map() };
 
+/** The buyer only needs why a visit failed. Everything else (condition, notes) is internal. */
+function buyerPayload(type: string, payload: unknown): Record<string, unknown> {
+  if (type !== 'attempt_failed' || !isRecord(payload) || payload['reason'] === undefined) return {};
+  return { reason: payload['reason'] };
+}
+
 export function toOrderDetailView(
   order: OrderDetailSource,
   extras: BuyerExtras = NO_EXTRAS,
@@ -143,7 +149,7 @@ export function toOrderDetailView(
         id: e.id,
         subOrderId: e.subOrderId,
         type: e.type,
-        payload: isRecord(e.payload) ? e.payload : {},
+        payload: buyerPayload(e.type, e.payload),
         actorType: e.actorType,
         createdAt: e.createdAt.toISOString(),
       })),

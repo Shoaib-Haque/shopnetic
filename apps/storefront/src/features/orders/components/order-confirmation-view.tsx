@@ -281,6 +281,18 @@ export function OrderConfirmationView({
                 </h3>
 
                 <div className="space-y-2 text-caption">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-muted-foreground">{t('paymentMethod')}</span>
+                    <span className="font-medium text-foreground">
+                      {t(`method.${order.paymentMethodType}`)}
+                    </span>
+                  </div>
+                  {order.paymentMethodType === 'cod' ? (
+                    <p className="text-foreground">
+                      {t('codHint', { count: order.subOrders.length })}
+                    </p>
+                  ) : null}
+
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('subtotal')}</span>
                     <span className="font-medium text-foreground">

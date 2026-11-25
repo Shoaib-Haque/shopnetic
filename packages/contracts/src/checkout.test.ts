@@ -85,6 +85,7 @@ describe('Checkout contracts', () => {
       shippingTotalMinor: 599,
       taxTotalMinor: 412,
       grandTotalMinor: 6011,
+      cod: 'available',
       holdExpiresAt: null,
       expiresAt: new Date().toISOString(),
       orderId: null,

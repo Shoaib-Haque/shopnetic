@@ -1,11 +1,13 @@
 import {
   deliveryListResponseSchema,
   deliveryParcelSchema,
+  myCashSchema,
   type AttemptFailedRequest,
   type DeliverRequest,
   type DeliveryPage,
   type DeliveryParcel,
   type DeliveryView,
+  type MyCash,
 } from '@shopnetic/contracts';
 import { AdminApiError, deliveryApi } from '@/features/admin-api/client';
 
@@ -54,4 +56,10 @@ export async function recordFailedAttempt(
 
 export async function deliverParcel(id: string, body: DeliverRequest): Promise<void> {
   await deliveryApi<unknown>(`/parcels/${id}/deliver`, { method: 'POST', body });
+}
+
+export async function fetchMyCash(): Promise<MyCash> {
+  const parsed = myCashSchema.safeParse(await deliveryApi<unknown>('/cash'));
+  if (!parsed.success) throw new AdminApiError('INTERNAL', 200);
+  return parsed.data;
 }

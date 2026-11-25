@@ -31,6 +31,7 @@ function parcel(n: number, o: Partial<DeliveryParcel> = {}): DeliveryParcel {
     assignedAt: null,
     pickedUpAt: null,
     payment: 'ok',
+    cashMinor: null,
     attempts: 0,
     nextAttemptAt: null,
     receiver: null,
@@ -60,9 +61,9 @@ const json = (body: unknown, status = 200) =>
   });
 const list = (
   data: DeliveryParcel[],
-  counts = { pickup: 1, mine: 1 },
+  counts: { pickup: number; mine: number; cashMinor?: number } = { pickup: 1, mine: 1 },
   nextCursor: string | null = null,
-) => json({ data, meta: { nextCursor, counts } });
+) => json({ data, meta: { nextCursor, counts: { cashMinor: 0, ...counts } } });
 const fail = (code: string, status: number) => json({ error: { code, status } }, status);
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -375,10 +376,63 @@ describe('DeliveriesView', () => {
       expect(d.getByLabelText(/Who took it/)).toHaveProperty('value', 'Jane');
     });
 
-    it('cash on delivery cannot be delivered yet', async () => {
-      show('mine', list([carried({ paymentMethodType: 'cod' })]));
+    it('cash on delivery: exact amount, confirmed, no code; the cash tab grows', async () => {
+      show('mine', list([carried({ paymentMethodType: 'cod', cashMinor: 2704 })]));
+      expect(await screen.findByText('Take $27.04 in cash')).toBeTruthy();
+      const d = await openDeliver();
+      expect(d.getByText('Take exactly $27.04')).toBeTruthy();
+      expect(d.queryByLabelText("Buyer's code")).toBeNull();
+      expect(d.queryByRole('button', { name: 'No code available' })).toBeNull();
+      fireEvent.change(d.getByLabelText(/Who took it/), { target: { value: 'Jane' } });
+      fireEvent.click(d.getByRole('button', { name: 'Delivered' }));
+      expect(d.getByText('Please confirm that you have the cash.')).toBeTruthy();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(d.getByRole('checkbox', { name: 'I have received exactly $27.04.' }));
+      fetchMock.mockResolvedValueOnce(json(null, 204));
+      fireEvent.click(d.getByRole('button', { name: 'Delivered' }));
+      await waitFor(() => expect(screen.queryByText('SN-1')).toBeNull());
+      expect(body()).toEqual({ receivedBy: 'Jane', cashMinor: 2704 });
+      expect(screen.getByRole('button', { name: 'Cash $27.04' })).toBeTruthy();
+    });
+
+    it('cash tab: total, parcels, hand-ins; an error can be tried again', async () => {
+      show('mine', list([carried()]));
       await screen.findByText('SN-1');
-      expect(screen.queryByRole('button', { name: 'Parcel SN-1 delivered' })).toBeNull();
+      fetchMock.mockResolvedValueOnce(fail('INTERNAL', 500));
+      fireEvent.click(screen.getByRole('button', { name: /Cash/ }));
+      expect(await screen.findByText('Something went wrong. Please try again.')).toBeTruthy();
+      expect(screen.queryByText('SN-1')).toBeNull();
+      fetchMock.mockResolvedValueOnce(
+        json({
+          data: {
+            totalMinor: 2704,
+            parcelCount: 1,
+            parcels: [
+              {
+                id: id(7),
+                orderNumber: 'SN-7',
+                shopName: 'Retail',
+                amountMinor: 2704,
+                collectedAt: '2026-11-25T08:00:00.000Z',
+              },
+            ],
+            handins: [
+              {
+                id: id(8),
+                expectedMinor: 5000,
+                receivedMinor: 4990,
+                differenceMinor: -10,
+                createdAt: '2026-11-24T08:00:00.000Z',
+              },
+            ],
+          },
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('SN-7')).toBeTruthy();
+      expect(screen.getByText('$0.10 missing')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Cash $27.04' })).toBeTruthy();
     });
 
     it('a failed attempt stays in the list with its number', async () => {

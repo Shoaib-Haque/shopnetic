@@ -27,7 +27,13 @@
       "tryAgain": "Try again",
       "subheadingPlaced": "Your order has been placed and confirmed.",
       "title": "Order {orderNumber} | Shopnetic",
-      "titleNotFound": "Order not found | Shopnetic"
+      "titleNotFound": "Order not found | Shopnetic",
+      "paymentMethod": "Payment",
+      "method": {
+        "card": "Card",
+        "cod": "Cash on delivery"
+      },
+      "codHint": "{count, plural, one {Please have the exact amount ready when your parcel arrives.} other {Each parcel is paid separately when it arrives. Please have the exact amounts ready.}}"
     },
     "account": {
       "title": "Your Orders",
@@ -107,7 +113,7 @@
       },
       "notice": {
         "late": "This parcel is late. The seller should have sent it by {date}. You can still cancel it.",
-        "paymentFailed": "Your card was declined when we wanted to pick up this parcel. You were not charged. You can cancel it.",
+        "paymentFailed": "We could not take the payment for this parcel. You were not charged. You can cancel it.",
         "cancelledByBuyer": "You cancelled this parcel.",
         "cancelledBySeller": "The seller cancelled this parcel.",
         "cancelledByOther": "This parcel was cancelled.",
@@ -116,7 +122,9 @@
         "returning": "We could not deliver this parcel. It is going back to the seller.",
         "returned": "We could not deliver this parcel. The seller has it back.",
         "refundDone": "We refunded {amount} to your card.",
-        "refundPending": "A refund of {amount} is on its way to your card."
+        "refundPending": "A refund of {amount} is on its way to your card.",
+        "codDue": "Cash on delivery: please have exactly {amount} ready when this parcel arrives.",
+        "codPaid": "You paid {amount} in cash."
       },
       "cancelReason": {
         "out_of_stock": "Reason: out of stock",
@@ -180,6 +188,11 @@
         "rateLimited": "Too many requests. Please wait a moment and try again.",
         "signedOut": "Your session has ended. Please sign in again.",
         "generic": "Something went wrong. Please try again."
+      },
+      "paymentMethod": "Payment",
+      "method": {
+        "card": "Card",
+        "cod": "Cash on delivery"
       }
     },
     "status": {

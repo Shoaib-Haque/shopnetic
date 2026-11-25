@@ -210,6 +210,7 @@ Price resolution for (seller, variant):
 | `sub_order` | order_id, seller_id, status (`pending/confirmed/packed/picked_up/delivered/returning/returned/cancelled`), shipping_address (jsonb snapshot), ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, cancelled_by, cancel_reason, cancel_note, commission_bps (0..10000), commission_minor (>= 0), totals | **Unit of fulfilment & settlement.** |
 | `parcel` | id, sub_order_id (unique), parcel_code (unique), assigned_to, assigned_at, code_hash, code_encrypted, code_tries, received_by, without_code_reason, flagged_at, proof_type (`code/override/cod_cash`) | Delivery parcel tracking (plan/42 section 3.3). |
 | `delivery_attempt` | id, parcel_id, attempt_no, staff_account_id, outcome (`delivered/failed/refused`), reason, note | Delivery attempt log per parcel (plan/42 section 3.4). |
+| `cod_unpaid` | sub_order_id (PK), account_id, reason, cleared_at, cleared_by, clear_note | Cash parcel the buyer did not take; 2 that are not cleared hide cash on delivery (plan/42 OL-D24). |
 | `platform_shipping` | id (always 1), flat_rate_minor (0..100000), free_over_minor (nullable, 1..100000000), currency (`USD`), updated_by, updated_at | Platform shipping price, exactly one row; starts at 499 / 5000 (plan/42 OL-D18, OL-D27). Read by checkout; changed by staff with `shipping:manage`. |
 | `order_line` | sub_order_id, offer_id, variant_id, product_snapshot (jsonb: title/attrs/image), unit_price, qty, discount_alloc, tax_alloc, seller_id | Immutable snapshot. |
 | `order_event` | order_id/sub_order_id, type, payload, actor_type (`buyer/seller/staff/system`), actor_account_id, created_at | Status timeline. |
@@ -334,6 +335,7 @@ Price resolution for (seller, variant):
 
 ## Changelog
 
+- 2026-11-25 — OL-6: `payment.cash_collection`, `payment.cash_handin`, `orders.cod_unpaid` (`42` section 6).
 - 2026-11-25 — OL-2b: retry columns on `payment.capture`, `payment.refund` and `payment.authorization`.
 - 2026-11-25 — OL-2a: schema `ledger` (`account`, `journal`, `entry`) built; it replaces the older ledger_account / ledger_entry / journal sketch.
 - 2026-11-24 — Order lifecycle OL-1b: Added `orders.platform_shipping` with its one row.

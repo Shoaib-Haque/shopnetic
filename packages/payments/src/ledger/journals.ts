@@ -51,13 +51,31 @@ function savedCommission(amounts: ParcelAmounts, commissionMinor: bigint | null)
 
 /** Card captured at pickup. */
 export function saleJournal(parcel: ParcelRef, amounts: ParcelAmounts): JournalDraft {
+  return sale('sale', ledgerAccounts.gatewayClearing, parcel, amounts);
+}
+
+/** Cash taken at the door; it is with that staff member until handed in. */
+export function codSaleJournal(
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  staffAccountId: string,
+): JournalDraft {
+  return sale('cod_sale', ledgerAccounts.cashWithStaff(staffAccountId), parcel, amounts);
+}
+
+function sale(
+  type: 'sale' | 'cod_sale',
+  paidInto: AccountRef,
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+): JournalDraft {
   assertParcelAmounts(amounts);
   return {
-    type: 'sale',
+    type,
     refType: SUB_ORDER,
     refId: parcel.subOrderId,
     lines: [
-      debit(ledgerAccounts.gatewayClearing, amounts.totalMinor),
+      debit(paidInto, amounts.totalMinor),
       credit(ledgerAccounts.escrow(parcel.sellerId), amounts.itemsMinor),
       credit(ledgerAccounts.shippingRevenue, amounts.shippingMinor),
       credit(ledgerAccounts.taxPayable, amounts.taxMinor),
@@ -139,6 +157,28 @@ export function commissionReversalJournal(
     lines: [
       debit(ledgerAccounts.commissionRevenue, minor),
       credit(ledgerAccounts.escrow(parcel.sellerId), minor),
+    ],
+  };
+}
+
+/** Cash counted at the office. Missing or extra money goes to the difference account. */
+export function cashHandinJournal(
+  handinId: string,
+  staffAccountId: string,
+  expectedMinor: bigint,
+  receivedMinor: bigint,
+): JournalDraft {
+  const missing = expectedMinor - receivedMinor;
+  return {
+    type: 'cash_handin',
+    refType: 'cash_handin',
+    refId: handinId,
+    lines: [
+      debit(ledgerAccounts.cashOffice, receivedMinor),
+      missing >= 0n
+        ? debit(ledgerAccounts.cashDifference, missing)
+        : credit(ledgerAccounts.cashDifference, -missing),
+      credit(ledgerAccounts.cashWithStaff(staffAccountId), expectedMinor),
     ],
   };
 }

@@ -232,4 +232,60 @@ describe('domain-event-processor', () => {
       );
     });
   });
+
+  describe('order confirmation', () => {
+    const payload = {
+      orderId: 'o',
+      orderNumber: 'SN-1',
+      accountId: 'a',
+      email: 'b@x.test',
+      itemsSubtotalMinor: 3998,
+      shippingTotalMinor: 998,
+      taxTotalMinor: 412,
+      grandTotalMinor: 5408,
+      shippingAddress: {
+        fullName: 'B',
+        line1: '1 St',
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US',
+      },
+      lines: [],
+    };
+    const text = async (extra: object): Promise<string> => {
+      const add = vi.fn();
+      await processDomainEventJob(mockPrisma, mockLogger, { add } as never)(
+        fakeJob({
+          id: 'evt-1',
+          sourceSchema: 'orders',
+          aggregateType: 'order',
+          aggregateId: 'o',
+          eventType: 'order.placed',
+          payload: { ...payload, ...extra },
+          createdAt: '2026-11-25T12:00:00.000Z',
+        }),
+      );
+      const call: unknown = add.mock.calls[0]?.[1];
+      return JSON.stringify(call);
+    };
+
+    it('cash on delivery: the amount of each parcel', async () => {
+      const mail = await text({
+        paymentMethodType: 'cod',
+        parcels: [
+          { sellerName: 'Retail', totalMinor: 2704 },
+          { sellerName: 'Apex', totalMinor: 2704 },
+        ],
+      });
+      expect(mail).toContain('Cash on delivery');
+      expect(mail).toContain('- Retail: $27.04');
+      expect(mail).toContain('- Apex: $27.04');
+    });
+
+    it('card, and events from before: no word about cash', async () => {
+      expect(await text({})).toContain('Order Total: $54.08');
+      expect(await text({})).not.toContain('Cash');
+    });
+  });
 });

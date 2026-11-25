@@ -137,6 +137,7 @@ const mockSession: CheckoutSessionView = {
   shippingTotalMinor: 599,
   taxTotalMinor: 462,
   grandTotalMinor: 6061,
+  cod: 'available',
   holdExpiresAt: new Date(Date.now() + 600 * 1000).toISOString(),
   expiresAt: new Date(Date.now() + 86400 * 1000).toISOString(),
   orderId: null,
@@ -280,6 +281,10 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('renders test mode badge and test cards with buyer-friendly labels', () => {
       const html = wrap(
         <StepPayment
+          cod="available"
+          groups={mockSession.groups}
+          currency="USD"
+          locale="en"
           selectedMethod="pm_card_visa"
           onSelectMethod={vi.fn()}
           isOpen={true}
@@ -300,6 +305,10 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('renders role="alert" with error message and focuses it when open', () => {
       renderWithIntl(
         <StepPayment
+          cod="available"
+          groups={mockSession.groups}
+          currency="USD"
+          locale="en"
           selectedMethod="pm_card_visa"
           onSelectMethod={vi.fn()}
           isOpen={true}
@@ -319,6 +328,10 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('renders insufficient funds message when provided', () => {
       renderWithIntl(
         <StepPayment
+          cod="available"
+          groups={mockSession.groups}
+          currency="USD"
+          locale="en"
           selectedMethod="pm_card_visa"
           onSelectMethod={vi.fn()}
           isOpen={true}
@@ -338,6 +351,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('renders items with line total and CTA buttons with accessible roles', () => {
       const html = wrap(
         <StepReviewPlace
+          isCod={false}
           session={mockSession}
           locale="en"
           isOpen={true}
@@ -364,6 +378,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('shows stock unavailable line callout when offerId is in stockUnavailableMap', () => {
       const html = wrap(
         <StepReviewPlace
+          isCod={false}
           session={mockSession}
           locale="en"
           isOpen={true}
@@ -387,6 +402,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('shows hold expired warning and re-hold CTA when hold has expired', () => {
       const html = wrap(
         <StepReviewPlace
+          isCod={false}
           session={mockSession}
           locale="en"
           isOpen={true}
@@ -566,6 +582,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('Case 3: Offline mode disables place CTA on Step 4 and Order Summary', () => {
       const htmlReview = wrap(
         <StepReviewPlace
+          isCod={false}
           session={mockSession}
           locale="en"
           isOpen={true}
@@ -748,6 +765,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('Case 6: Hold expiry on Review displays expiration notice and Hold again button', () => {
       const htmlReview = wrap(
         <StepReviewPlace
+          isCod={false}
           session={mockSession}
           locale="en"
           isOpen={true}
@@ -881,6 +899,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('Case 7b & N1: StepReviewPlace and CheckoutOrderSummary hide holdExpired when isStockUnavailable is true', () => {
       const htmlReview = wrap(
         <StepReviewPlace
+          isCod={false}
           session={mockSession}
           locale="en"
           isOpen={true}
@@ -1273,6 +1292,113 @@ describe('Checkout Component Tests & Step State Machine', () => {
         );
       });
 
+      globalThis.fetch = originalFetch;
+    });
+  });
+
+  describe('Cash on delivery', () => {
+    const group = mockSession.groups[0];
+    if (!group) throw new Error('mock session needs a group');
+    const step = (
+      cod: CheckoutSessionView['cod'],
+      selected: 'cod' | 'pm_card_visa' = 'pm_card_visa',
+      groups = [group],
+    ) => (
+      <StepPayment
+        cod={cod}
+        groups={groups}
+        currency="USD"
+        locale="en"
+        selectedMethod={selected}
+        onSelectMethod={vi.fn()}
+        isOpen={true}
+        isCompleted={false}
+        onOpen={vi.fn()}
+        onContinue={vi.fn()}
+      />
+    );
+
+    it('is offered, off with a reason, or not there at all', () => {
+      const { unmount } = renderWithIntl(step('available'));
+      expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toHaveProperty(
+        'disabled',
+        false,
+      );
+      unmount();
+      for (const [cod, text] of [
+        ['email_unverified', 'Verify your email address to pay in cash.'],
+        ['over_limit', 'This order is too large to pay in cash.'],
+      ] as const) {
+        const view = renderWithIntl(step(cod));
+        expect(screen.getByRole('radio', { name: /Cash on delivery/ })).toHaveProperty(
+          'disabled',
+          true,
+        );
+        expect(screen.getByText(text)).toBeDefined();
+        view.unmount();
+      }
+      renderWithIntl(step('blocked'));
+      expect(screen.queryByText('Cash on delivery')).toBeNull();
+    });
+
+    it('says what each parcel costs at the door', () => {
+      const other = { ...group, sellerId: 'other', sellerName: 'Other Shop', totalMinor: 1234 };
+      const html = wrap(step('available', 'cod', [group, other]));
+      expect(html).toContain('You pay each one when it arrives');
+      expect(html).toContain('Other Shop');
+      expect(html).toContain('$12.34');
+      expect(wrap(step('available', 'cod'))).not.toContain('You pay each one');
+    });
+
+    it('places without a card; no longer allowed leads back to the payment step', async () => {
+      const originalFetch = globalThis.fetch;
+      const bodies: unknown[] = [];
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/addresses') return json({ data: [mockAddress] });
+        if (url.includes('/hold')) {
+          return json({ data: { holdExpiresAt: new Date(Date.now() + 900000).toISOString() } });
+        }
+        if (url.includes('/place')) {
+          bodies.push(JSON.parse(String(init?.body)));
+          return json(
+            {
+              error: {
+                type: 'urn:problem-type:cod',
+                title: 'Conflict',
+                code: 'COD_NOT_AVAILABLE',
+                status: 409,
+                requestId: 'req-cod',
+                cod: 'blocked',
+              },
+            },
+            409,
+          );
+        }
+        return json({ data: { ...mockSession, addressId: 'addr-1' } });
+      });
+
+      renderWithIntl(<CheckoutView locale="en" />);
+      fireEvent.click((await screen.findAllByText('Continue to payment'))[0]!);
+      fireEvent.click(await screen.findByRole('radio', { name: /Cash on delivery/ }));
+      fireEvent.click(screen.getAllByText('Continue to review')[0]!);
+      expect(await screen.findByText(/Please have the exact amount/)).toBeDefined();
+      const place = () => screen.getAllByRole('button', { name: /Place your order/i })[0]!;
+      await waitFor(() => expect(place()).toHaveProperty('disabled', false));
+      fireEvent.click(place());
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain('Cash on delivery is not available');
+      expect(screen.queryByRole('radio', { name: /Cash on delivery/ })).toBeNull();
+      expect(screen.getByRole('radio', { name: /Visa/ })).toHaveProperty('checked', true);
+      expect(bodies).toEqual([
+        { paymentMethodType: 'cod', expectedGrandTotalMinor: mockSession.grandTotalMinor },
+      ]);
       globalThis.fetch = originalFetch;
     });
   });

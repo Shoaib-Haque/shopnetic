@@ -7,11 +7,13 @@ import {
   RECEIVED_BY_MAX,
   WITHOUT_CODE_REASON_MAX,
   deliverRequestSchema,
+  formatMoney,
   type DeliverRequest,
   type DeliveryParcel,
 } from '@shopnetic/contracts';
 import {
   Button,
+  Checkbox,
   Field,
   Input,
   Modal,
@@ -25,9 +27,13 @@ import {
 import type { DeliveryErrorKey } from './error-copy';
 import { NoteArea } from './note-area';
 
-/** Receiver name plus the buyer's code, or a reason why there is none (plan/42 OL-D7, OL-D8). */
+/**
+ * Receiver name plus the buyer's code, a reason why there is none, or the exact cash (plan/42 OL-D7,
+ * OL-D8).
+ */
 export function DeliverDialog({
   parcel,
+  locale,
   busy,
   online,
   errorKey,
@@ -36,6 +42,7 @@ export function DeliverDialog({
   onClose,
 }: {
   parcel: DeliveryParcel | null;
+  locale: string;
   busy: boolean;
   online: boolean;
   errorKey: DeliveryErrorKey | null;
@@ -49,6 +56,7 @@ export function DeliverDialog({
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [reason, setReason] = useState('');
+  const [paid, setPaid] = useState(false);
   const [noCode, setNoCode] = useState(false);
   const [tried, setTried] = useState(false);
   const [wasLocked, setWasLocked] = useState(false);
@@ -59,6 +67,7 @@ export function DeliverDialog({
     setCode('');
     setReason('');
     setNoCode(false);
+    setPaid(false);
     setTried(false);
     setWasLocked(false);
   }, [parcelId]);
@@ -70,9 +79,15 @@ export function DeliverDialog({
     setTried(false);
   }, [locked]);
 
+  const cashMinor = parcel?.cashMinor ?? null;
+  const amount = cashMinor === null ? '' : formatMoney(cashMinor, 'USD', locale);
   const withoutCode = noCode || wasLocked;
   const body = deliverRequestSchema.safeParse(
-    withoutCode ? { receivedBy: name, withoutCodeReason: reason } : { receivedBy: name, code },
+    cashMinor !== null
+      ? { receivedBy: name, cashMinor: paid ? cashMinor : 0 }
+      : withoutCode
+        ? { receivedBy: name, withoutCodeReason: reason }
+        : { receivedBy: name, code },
   );
   const nameMissing = tried && name.trim() === '';
   const codeShort = tried && code.length !== DELIVERY_CODE_LENGTH;
@@ -118,7 +133,38 @@ export function DeliverDialog({
                 className="h-12"
               />
             </Field>
-            {withoutCode ? (
+            {cashMinor !== null ? (
+              <div className="space-y-3">
+                <div className="space-y-1 rounded-lg border border-warning bg-muted p-3">
+                  <p className="text-xl font-semibold tabular-nums">
+                    {t('deliver.cashTake', { amount })}
+                  </p>
+                  <p className="text-sm">{t('deliver.cashHint')}</p>
+                </div>
+                <label
+                  htmlFor={`${id}-paid`}
+                  className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"
+                >
+                  <Checkbox
+                    id={`${id}-paid`}
+                    checked={paid}
+                    onCheckedChange={(v) => setPaid(v === true)}
+                    disabled={busy}
+                    aria-invalid={tried && !paid}
+                  />
+                  {t('deliver.cashConfirm', { amount })}
+                </label>
+                {tried && !paid ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {t('deliver.cashRequired')}
+                  </p>
+                ) : serverError ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {serverError}
+                  </p>
+                ) : null}
+              </div>
+            ) : withoutCode ? (
               <Field
                 label={t('deliver.reason')}
                 htmlFor={`${id}-reason`}
@@ -156,7 +202,7 @@ export function DeliverDialog({
                 />
               </Field>
             )}
-            {wasLocked ? null : (
+            {wasLocked || cashMinor !== null ? null : (
               <Button
                 type="button"
                 variant="outline"

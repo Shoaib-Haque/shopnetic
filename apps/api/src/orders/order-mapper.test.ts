@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { toOrderDetailView } from './order-mapper.js';
 
 describe('toOrderDetailView events', () => {
-  it('hides payment events from the buyer', () => {
+  it('hides payment events and internal details from the buyer', () => {
     const at = new Date('2026-11-25T00:00:00Z');
     const event = (type: string) => ({
       id: type,
       subOrderId: null,
       type,
-      payload: { code: 'card_declined', amountMinor: 1 },
+      payload: { code: 'card_declined', condition: 'damaged', note: 'x', reason: 'refused' },
       actorType: 'system' as const,
       createdAt: at,
     });
@@ -32,8 +32,15 @@ describe('toOrderDetailView events', () => {
         event('payment_voided'),
         event('payment_refunded'),
         event('confirmed'),
+        event('attempt_failed'),
+        event('returned'),
       ],
     });
-    expect(view.events.map((e) => e.type)).toEqual(['placed', 'confirmed']);
+    expect(view.events.map((e) => [e.type, e.payload])).toEqual([
+      ['placed', {}],
+      ['confirmed', {}],
+      ['attempt_failed', { reason: 'refused' }],
+      ['returned', {}],
+    ]);
   });
 });

@@ -1594,6 +1594,7 @@ model SubOrder {
   lines   OrderLine[]
   events  OrderEvent[]
   parcel  Parcel?
+  codUnpaid CodUnpaid?
 
   @@index([orderId], map: "sub_order_order_id_idx")
   @@index([sellerId, status], map: "sub_order_seller_status_idx")
@@ -1697,6 +1698,23 @@ model Parcel {
 
   @@index([assignedTo], map: "parcel_assigned_to_idx")
   @@map("parcel")
+  @@schema("orders")
+}
+
+/// Cash parcel the buyer did not take (plan/42 OL-D24). Two that are not cleared hide cash on delivery.
+model CodUnpaid {
+  subOrderId String                @id @map("sub_order_id") @db.Uuid
+  accountId  String                @map("account_id") @db.Uuid
+  reason     DeliveryAttemptReason
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  clearedAt  DateTime?             @map("cleared_at") @db.Timestamptz(6)
+  clearedBy  String?               @map("cleared_by") @db.Uuid
+  clearNote  String?               @map("clear_note") @db.VarChar(500)
+
+  subOrder SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, clearedAt], map: "cod_unpaid_account_cleared_idx")
+  @@map("cod_unpaid")
   @@schema("orders")
 }
 
@@ -1829,6 +1847,44 @@ model PaymentRefund {
   @@index([status, updatedAt], map: "payment_refund_status_updated_idx")
   @@index([subOrderId], map: "payment_refund_sub_order_idx")
   @@map("refund")
+  @@schema("payment")
+}
+
+/// One hand-in of one staff member at the cash office (plan/42 section 3, OL-6). The id comes from
+/// the caller, so a repeated request is recorded once. Never updated.
+model CashHandin {
+  id              String   @id @db.Uuid
+  staffAccountId  String   @map("staff_account_id") @db.Uuid
+  expectedMinor   BigInt   @map("expected_minor")
+  receivedMinor   BigInt   @map("received_minor")
+  /// received - expected; not 0 needs a note.
+  differenceMinor BigInt   @map("difference_minor")
+  currency        String   @default("USD") @db.Char(3)
+  note            String?  @db.VarChar(500)
+  confirmedBy     String   @map("confirmed_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  collections CashCollection[]
+
+  @@index([staffAccountId, id], map: "cash_handin_staff_idx")
+  @@map("cash_handin")
+  @@schema("payment")
+}
+
+/// The cash of one parcel. Without a hand-in the staff member still has it.
+model CashCollection {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  subOrderId     String   @unique @map("sub_order_id") @db.Uuid
+  staffAccountId String   @map("staff_account_id") @db.Uuid
+  amountMinor    BigInt   @map("amount_minor")
+  currency       String   @default("USD") @db.Char(3)
+  handinId       String?  @map("handin_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  handin CashHandin? @relation(fields: [handinId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([staffAccountId, handinId], map: "cash_collection_staff_handin_idx")
+  @@map("cash_collection")
   @@schema("payment")
 }
 
