@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import {
   orderDetailViewSchema,
@@ -220,8 +220,11 @@ describe('order page', () => {
       }),
     );
     const button = within(dialog).getByRole('button', { name: 'Cancel parcel' });
-    fireEvent.click(button);
-    fireEvent.click(button);
+    // Both before React renders again.
+    act(() => {
+      button.click();
+      button.click();
+    });
     await screen.findByText('You cancelled this parcel.');
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const [url, init] = fetchMock.mock.calls[1] ?? [];

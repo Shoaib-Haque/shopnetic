@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, AlertCircle } from 'lucide-react';
@@ -29,6 +29,8 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
   const [cancelling, setCancelling] = useState<SubOrderView | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // State is too late for a second click in the same moment.
+  const sending = useRef(false);
   const online = useOnline();
   const tStatus = useTranslations('orders.status');
 
@@ -53,7 +55,8 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
   };
 
   async function submitCancel(parcel: SubOrderView, reason: BuyerCancelReason, note: string) {
-    if (!order) return;
+    if (!order || sending.current) return;
+    sending.current = true;
     setBusy(true);
     setCancelError(null);
     const result = await cancelParcel(order.orderNumber, parcel.id, {
@@ -75,6 +78,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
     } else {
       setCancelError(result.error === 'offline' ? t('offline') : t(`errors.${result.error}`));
     }
+    sending.current = false;
     setBusy(false);
   }
 
@@ -170,7 +174,9 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
               </p>
             </div>
 
-            <StatusBadge tone={ORDER_TONE[order.status]}>{tStatus(order.status)}</StatusBadge>
+            <StatusBadge tone={ORDER_TONE[order.status]} className="self-start sm:self-auto">
+              {tStatus(order.status)}
+            </StatusBadge>
           </div>
 
           {/* Details Grid */}

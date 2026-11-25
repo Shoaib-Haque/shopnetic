@@ -234,7 +234,7 @@ OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily ove
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Done |
 | OL-4a | Delivery role, To pick up / Mine, take, give back, pickup with capture (type or scan), parcel label | Done |
 | OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Done |
-| OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Built, not checked on review |
+| OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Done |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Planned |
 | OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script | Planned |
 | OL-8 | Bell + notifications (seller, buyer) | Planned |
@@ -312,18 +312,18 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 3.1 | Status per seller | Order from 2 sellers, move one | Each card has its own status and steps; parent status right on page and list | Not run |
-| 3.2 | Delivery code | After pickup | 6-digit code shown on that parcel only | Not run |
-| 3.3 | Cancel | Until packed; after packed; packed and late | Allowed; no button; allowed | Not run |
-| 3.4 | Emails | Each step | One email per step, right text, "no charge" on cancel, links work | Not run |
-| 3.5 | Cancel dialog | No reason; not late; note; double click | Reason asked; "It is late" not offered; seller sees the note; one cancel | Not run |
-| 3.6 | Cancel one of two | Order from 2 sellers | Only that parcel; stock and hold back; the other goes on | Not run |
-| 3.7 | Seller was faster | Seller packs while the dialog is open | Message, latest state shown, no button | Not run |
-| 3.8 | Card declined at pickup | Declined card | Text on the parcel, cancel possible; mails to buyer, seller, admin | Not run |
-| 3.9 | Going back | Refused at the door | Text with the refund amount; mails: attempt failed, refunded; seller: coming back | Not run |
-| 3.10 | History | Open it | Dated steps of this parcel only, attempt reasons, no staff notes | Not run |
-| 3.11 | Phone and keyboard | 390px; Tab, Enter, Esc | Steps below each other, no side scroll; dialog usable | Not run |
-| 3.12 | Loading and errors | delay 3000; 500, 429, offline on load and cancel | Skeleton; plain message + retry; dialog stays; button off offline | Not run |
+| 3.1 | Status per seller | Order from 2 sellers, move one | Each card has its own status and steps; parent status right on page and list | Passed 2026-11-25 (Claude, review) |
+| 3.2 | Delivery code | After pickup | 6-digit code shown on that parcel only | Passed 2026-11-25 (Claude, review) |
+| 3.3 | Cancel | Until packed; after packed; packed and late | Allowed; no button; allowed | Passed 2026-11-25 (Claude, review); late: tests only |
+| 3.4 | Emails | Each step | One email per step, right text, "no charge" on cancel, links work | Passed 2026-11-25 (Claude, review); links not clicked |
+| 3.5 | Cancel dialog | No reason; not late; note; double click | Reason asked; "It is late" not offered; seller sees the note; one cancel | Passed 2026-11-25 (Claude, review); note seen through the seller API |
+| 3.6 | Cancel one of two | Order from 2 sellers | Only that parcel; stock and hold back; the other goes on | Passed 2026-11-25 (Claude, review) |
+| 3.7 | Seller was faster | Seller packs while the dialog is open | Message, latest state shown, no button | Passed 2026-11-25 (Claude, review) |
+| 3.8 | Card declined at pickup | Declined card | Text on the parcel, cancel possible; mails to buyer, seller, admin | Passed 2026-11-25 (Claude, review); cancel button seen, not pressed |
+| 3.9 | Going back | Refused at the door | Text with the refund amount; mails: attempt failed, refunded; seller: coming back | Passed 2026-11-25 (Claude, review) |
+| 3.10 | History | Open it | Dated steps of this parcel only, attempt reasons, no staff notes | Passed 2026-11-25 (Claude, review) |
+| 3.11 | Phone and keyboard | 390px; Tab, Enter, Esc | Steps below each other, no side scroll; dialog usable | Passed 2026-11-25 (Claude, review); Esc not run |
+| 3.12 | Loading and errors | delay 3000; 500, 429, offline on load and cancel | Skeleton; plain message + retry; dialog stays; button off offline | Passed 2026-11-25 (Claude, review); offline load: tests only |
 
 ### Group 4: COD (OL-6)
 
@@ -361,6 +361,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-5 checked on review: two clicks in one moment send one request, "Shipped" for an order whose parcel goes back, order badge on phones.
 - 2026-11-25 — OL-5 built (by Claude): buyer statuses, steps, history, cancel, emails of the order steps. No migration. Worker env gains APP_WEB_URL, SELLER_WEB_URL, ADMIN_WEB_URL, ADMIN_BASE_PATH.
 - 2026-11-25 — OL-4b reviewed (agy) and closed: the refund is written before the order row is locked (lock order of section 5). For OL-7: "Needs attention" reads all declined refunds at once.
 - 2026-11-25 — OL-4b checked on review: a locked code stays locked in the dialog after the next answer; texts of parcels going back and delivered.

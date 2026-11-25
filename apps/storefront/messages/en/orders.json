@@ -185,7 +185,7 @@
     "status": {
       "placed": "Placed",
       "partially_shipped": "Partly shipped",
-      "shipped": "On its way",
+      "shipped": "Shipped",
       "partially_delivered": "Partly delivered",
       "delivered": "Delivered",
       "cancelled": "Cancelled",
