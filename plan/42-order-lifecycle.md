@@ -273,20 +273,20 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 2.1 | Take | Two staff press Take | One wins; the other is told and the row leaves | Not run (browser) |
-| 2.2 | Pick up | Type the parcel code; scan the label | Card captured once; picked_up; wrong code refused | Not run (browser) |
-| 2.3 | Capture declined | Fake declined capture, three times | "Do not take this parcel"; stays packed; after the 3rd gone from the list, seller sees "Payment declined" (mails: OL-5) | Not run (browser) |
+| 2.1 | Take | Two staff press Take | One wins; the other is told and the row leaves | Passed 2026-11-25 (Claude, review) |
+| 2.2 | Pick up | Type the parcel code; scan the label | Card captured once; picked_up; wrong code refused | Passed 2026-11-25, scan with a fake camera picture (Claude, review); real phone camera not run |
+| 2.3 | Capture declined | Fake declined capture, three times | "Do not take this parcel"; stays packed; after the 3rd gone from the list, seller sees "Payment declined" (mails: OL-5) | Passed 2026-11-25 (Claude, review) |
 | 2.4 | Deliver with code | Right code + receiver name | Delivered; proof stored | Planned |
 | 2.5 | Wrong code | 5 wrong codes | Locked for this attempt; finish with reason stays possible | Planned |
 | 2.6 | Without code | Reason + name | Delivered, flagged in admin, audited | Planned |
 | 2.7 | Failed attempts | 3 attempts with reasons | Returning; refund; seller sees it coming back | Planned |
 | 2.8 | Refused (paid) | Reason "refused" | Refund without shipping (OL-D25) | Planned |
 | 2.9 | Received back | Seller confirms ok / damaged | Stock back / not back; returned | Planned |
-| 2.10 | Privacy | Open a parcel not taken by me | No address or phone; code never shown | Not run (browser) |
-| 2.11 | Bank silent | Pickup while the bank does not answer | "Checking the payment"; becomes paid or declined by itself; cannot be given back | Not run (browser) |
-| 2.12 | Give back | Give back a parcel before pickup | Back in the shared list; not possible after pickup | Not run (browser) |
-| 2.13 | Delivery staff only | Sign in as delivery staff; open other pages; admin opens /deliveries | Only Deliveries in the menu; start page leads there; admin gets 404 | Not run (browser) |
-| 2.14 | Label | Seller prints the label | Only the label on paper; QR can be scanned; no label after pickup | Not run (browser) |
+| 2.10 | Privacy | Open a parcel not taken by me | No address or phone; code never shown | Passed 2026-11-25 (Claude, review API and screen) |
+| 2.11 | Bank silent | Pickup while the bank does not answer | "Checking the payment"; becomes paid or declined by itself; cannot be given back | Screen passed 2026-11-25 with an in-page fetch override (Claude, review); settle job: integration test |
+| 2.12 | Give back | Give back a parcel before pickup | Back in the shared list; not possible after pickup | Passed 2026-11-25 (Claude, review) |
+| 2.13 | Delivery staff only | Sign in as delivery staff; open other pages; admin opens /deliveries | Only Deliveries in the menu; start page leads there; admin gets 404 | Passed 2026-11-25 (Claude, review): other pages open empty, their API answers 403; 404 tried as service admin |
+| 2.14 | Label | Seller prints the label | Only the label on paper; QR can be scanned; no label after pickup | Label shown and read, 404 after pickup: passed 2026-11-25 (Claude, review); real printing not run |
 
 ### Group 3: Buyer (OL-5)
 
@@ -333,6 +333,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-4a checked on review (Claude): the code field keeps the focus after a wrong code, placeholder no longer looks like a code.
 - 2026-11-25 — OL-4 split; OL-4a built (by Claude). Owner decisions: wait on screen while the bank is silent, a parcel declined 3 times leaves the lists and stays packed, only delivery staff deliver, code typed or scanned (label with QR). `canTransition` / `rollupOrderStatus` moved to `packages/contracts` (API and workers share them).
 - 2026-11-25 — OL-3 reviewed (agy) and closed: sellers who were never approved are refused (403); a deleted offer is not put back on sale when units return.
 - 2026-11-25 — OL-3 built (by Claude). Owner decisions: cancel at once, parcel code shown when packed, auto-accept switch on the Orders page. Own endpoint for the switch instead of PATCH shop; tab "With delivery" also holds parcels coming back.

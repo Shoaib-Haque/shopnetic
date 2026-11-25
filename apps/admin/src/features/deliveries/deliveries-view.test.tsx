@@ -149,7 +149,9 @@ describe('DeliveriesView', () => {
     expect(dialog.getByText(/never has 0, 1, O, I or L/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fetchMock.mockResolvedValueOnce(fail('CODE_INVALID', 422));
+    dialog.getByLabelText('Parcel code').focus();
     enter(dialog, 'P-22222');
+    expect(dialog.getByLabelText('Parcel code')).not.toBeDisabled();
     expect(await dialog.findByText(/not the code of this parcel/)).toBeInTheDocument();
     expect(dialog.getByLabelText('Parcel code')).toHaveValue('P-22222');
   });

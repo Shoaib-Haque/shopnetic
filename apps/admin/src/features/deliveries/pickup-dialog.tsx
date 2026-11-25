@@ -102,13 +102,14 @@ export function PickupDialog({
                     setMalformed(false);
                   }}
                   invalid={codeError !== undefined}
-                  placeholder="P-7F3K2"
+                  placeholder="P-•••••"
                   maxLength={12}
                   autoComplete="off"
                   autoCapitalize="characters"
                   autoCorrect="off"
                   spellCheck={false}
-                  disabled={busy}
+                  // Not `disabled`: that would take the focus away before a second try.
+                  readOnly={busy}
                   className="h-14 text-center font-mono text-2xl tracking-widest"
                 />
               </Field>
