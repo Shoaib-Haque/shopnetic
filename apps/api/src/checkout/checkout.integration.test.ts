@@ -5,7 +5,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
-import { FakePaymentProvider } from '../payment/fake-payment-provider.service.js';
+import { FakePaymentProvider } from '@shopnetic/payments';
 import { CheckoutService } from './checkout.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { AddressService } from '../identity/address.service.js';

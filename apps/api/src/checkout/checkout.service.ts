@@ -911,7 +911,7 @@ export class CheckoutService {
         if (authRes.status === 'declined') {
           // Void any successful authorizations so far
           for (const auth of authorizations) {
-            await this.paymentProvider.void(auth.providerRef);
+            await this.voidHold(auth.providerRef);
           }
 
           // Release holds
@@ -1229,7 +1229,7 @@ export class CheckoutService {
 
         // Void payment authorizations on failure (C12)
         for (const auth of authorizations) {
-          await this.paymentProvider.void(auth.providerRef).catch(() => {});
+          await this.voidHold(auth.providerRef).catch(() => {});
         }
 
         // Handle concurrent session placement by another tab (D2)
@@ -1273,6 +1273,11 @@ export class CheckoutService {
         await this.redis.client.del(lockKey).catch(() => {});
       }
     }
+  }
+
+  /** Gives back a hold of an order that was not placed. */
+  private async voidHold(providerRef: string): Promise<void> {
+    await this.paymentProvider.void({ providerRef, idempotencyKey: `void:${providerRef}` });
   }
 
   async abandonSession(accountId: string, sessionId: string): Promise<void> {

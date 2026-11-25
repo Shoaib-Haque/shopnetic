@@ -181,6 +181,9 @@ importers:
       '@shopnetic/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@shopnetic/payments':
+        specifier: workspace:*
+        version: link:../../packages/payments
       blurhash:
         specifier: ^2.0.5
         version: 2.0.5
@@ -507,6 +510,9 @@ importers:
       '@shopnetic/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@shopnetic/payments':
+        specifier: workspace:*
+        version: link:../../packages/payments
       blurhash:
         specifier: ^2.0.5
         version: 2.0.5
@@ -713,6 +719,9 @@ importers:
       '@shopnetic/db':
         specifier: workspace:*
         version: link:../db
+      '@shopnetic/events':
+        specifier: workspace:*
+        version: link:../events
     devDependencies:
       '@shopnetic/config':
         specifier: workspace:*

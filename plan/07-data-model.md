@@ -222,9 +222,9 @@ Price resolution for (seller, variant):
 
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
-| `authorization` | sub_order_id (unique), provider, provider_ref, payment_method_ref, amount_minor, currency, status, decline_code, authorized_at, auth_expires_at, created_at, updated_at | Pre-capture card authorization. |
-| `capture` | id, sub_order_id (unique), authorization_id, amount_minor, currency, status (`pending/succeeded/failed`), provider_ref, failure_code, idempotency_key, attempts | Payment capture against sub-order (plan/42 section 3.6). |
-| `refund` | id, sub_order_id, authorization_id, amount_minor, currency, status (`pending/succeeded/failed`), reason, provider_ref, failure_code, idempotency_key, attempts | Refund record against sub-order (plan/42 section 3.7). |
+| `authorization` | sub_order_id (unique), provider, provider_ref, payment_method_ref, amount_minor, currency, status, decline_code, authorized_at, auth_expires_at, void_try_no, void_attempts, void_next_attempt_at, created_at, updated_at | Pre-capture card authorization. |
+| `capture` | id, sub_order_id (unique), authorization_id, amount_minor, currency, status (`pending/succeeded/failed`), provider_ref, failure_code, idempotency_key, try_no, attempts, next_attempt_at | Payment capture against sub-order (plan/42 section 3.6). |
+| `refund` | id, sub_order_id, authorization_id, amount_minor, currency, status (`pending/succeeded/failed`), reason, provider_ref, failure_code, idempotency_key, try_no, attempts, next_attempt_at | Refund record against sub-order (plan/42 section 3.7). |
 | `payment_intent` | order_id, amount, currency, provider, provider_ref, status, method_summary, idempotency_key | One per checkout attempt. |
 | `payment_transaction` | payment_intent_id, kind (`authorize/capture/refund/chargeback`), amount, provider_ref, status | |
 | `ledger.account` | code (unique), type (`asset/liability/revenue/difference`), owner_type (`platform/seller/staff`), owner_id, currency | Double-entry accounts (`42` section 4). Platform accounts come with the migration. |
@@ -334,6 +334,7 @@ Price resolution for (seller, variant):
 
 ## Changelog
 
+- 2026-11-25 — OL-2b: retry columns on `payment.capture`, `payment.refund` and `payment.authorization`.
 - 2026-11-25 — OL-2a: schema `ledger` (`account`, `journal`, `entry`) built; it replaces the older ledger_account / ledger_entry / journal sketch.
 - 2026-11-24 — Order lifecycle OL-1b: Added `orders.platform_shipping` with its one row.
 - 2026-11-24 — Order lifecycle OL-1a: Added `seller.shop.auto_accept_orders`, `orders.order.payment_method_type`, `orders.sub_order` lifecycle timestamps (`ship_by`, `confirmed_at`, `packed_at`, `picked_up_at`, `delivered_at`, `cancelled_at`, `returned_at`, `late_at`, `cancelled_by`, `cancel_reason`, `cancel_note`), commission snapshot (`commission_bps`, `commission_minor`), `orders.parcel`, `orders.delivery_attempt`, `payment.capture`, and `payment.refund`.

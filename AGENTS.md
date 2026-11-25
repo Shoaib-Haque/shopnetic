@@ -62,7 +62,7 @@ shopnetic/
 │   ├── events/            # Domain event names, payload contracts, queue job types
 │   ├── http-client/       # Typed fetch wrapper with RFC-9457 error translation
 │   ├── i18n/              # Locale routing config, translations, Intl helpers
-│   ├── payments/          # Ledger posting shared by api and workers (plan/42 section 4)
+│   ├── payments/          # Ledger, payment provider and operations shared by api and workers (plan/42)
 │   ├── observability/     # Structured JSON logger (Pino), OpenTelemetry bootstrap
 │   └── ui/                # Shared UI design system: Radix/Shadcn wrappers (Button, Input, Modal, etc.)
 ├── infra/

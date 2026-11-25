@@ -113,13 +113,16 @@ export function toOrderDetailView(order: OrderDetailSource): OrderDetailView {
         };
       }),
     })),
-    events: order.events.map((e) => ({
-      id: e.id,
-      subOrderId: e.subOrderId,
-      type: e.type,
-      payload: isRecord(e.payload) ? e.payload : {},
-      actorType: e.actorType,
-      createdAt: e.createdAt.toISOString(),
-    })),
+    // Payment events are internal (decline codes, retries); the buyer sees the parcel status.
+    events: order.events
+      .filter((e) => !e.type.startsWith('payment_'))
+      .map((e) => ({
+        id: e.id,
+        subOrderId: e.subOrderId,
+        type: e.type,
+        payload: isRecord(e.payload) ? e.payload : {},
+        actorType: e.actorType,
+        createdAt: e.createdAt.toISOString(),
+      })),
   };
 }

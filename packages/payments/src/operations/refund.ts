@@ -1,0 +1,181 @@
+import { DomainEvent } from '@shopnetic/events';
+import { refundAmounts, type RefundKind } from '../ledger/amounts.js';
+import { commissionReversalJournal, refundJournal } from '../ledger/journals.js';
+import type { LedgerTx } from '../ledger/ledger.js';
+import type { OperationResult } from '../provider/provider.js';
+import {
+  backoffSeconds,
+  callProvider,
+  cardAuthorization,
+  dbTimeIn,
+  inTransaction,
+  lockParcel,
+  postAll,
+  recordResult,
+  saveResult,
+} from './common.js';
+import {
+  PaymentError,
+  SYSTEM_ACTOR,
+  type PaymentActor,
+  type PaymentContext,
+  type PaymentOutcome,
+} from './types.js';
+
+interface RefundCall {
+  refundId: string;
+  subOrderId: string;
+  idempotencyKey: string;
+}
+
+/**
+ * Pays a captured parcel back (called when it goes back to the seller, OL-4). One per parcel in
+ * this phase. A refund that was refused for good stays `failed` until someone asks again.
+ */
+export async function requestRefund(
+  ctx: PaymentContext,
+  subOrderId: string,
+  kind: RefundKind,
+  actor: PaymentActor,
+): Promise<PaymentOutcome> {
+  const step1 = await inTransaction(ctx.prisma, (tx) => prepare(tx, subOrderId, kind));
+  return 'outcome' in step1 ? step1.outcome : runRefund(ctx, step1.call, actor);
+}
+
+async function prepare(
+  tx: LedgerTx,
+  subOrderId: string,
+  kind: RefundKind,
+): Promise<{ outcome: PaymentOutcome } | { call: RefundCall }> {
+  const locked = await lockParcel(tx, subOrderId);
+  const authorization = cardAuthorization(locked);
+  const capture = await tx.paymentCapture.findUnique({ where: { subOrderId } });
+  const existing = await tx.paymentRefund.findFirst({ where: { subOrderId } });
+
+  if (capture?.status === 'pending' || existing?.status === 'pending') {
+    throw new PaymentError('PAYMENT_PENDING', 'Another payment operation is running');
+  }
+  if (existing?.status === 'succeeded') {
+    if (existing.reason !== kind) {
+      throw new PaymentError('INVALID_STATE', 'The parcel was refunded in another way');
+    }
+    return { outcome: { status: 'succeeded' } };
+  }
+  if (capture?.status !== 'succeeded') {
+    throw new PaymentError('INVALID_STATE', 'Nothing was captured for this parcel');
+  }
+  const released = await tx.ledgerJournal.count({
+    where: { type: 'release', refType: 'sub_order', refId: subOrderId },
+  });
+  if (released > 0) {
+    throw new PaymentError('INVALID_STATE', 'The money was already released to the seller');
+  }
+  const { totalMinor } = refundAmounts(locked.amounts, kind);
+  if (totalMinor > capture.amountMinor) {
+    throw new PaymentError('AMOUNT_MISMATCH', 'Refund is more than the captured amount');
+  }
+  commissionReversalJournal(locked.parcel, locked.amounts, locked.commissionMinor);
+
+  const tryNo = (existing?.tryNo ?? 0) + 1;
+  const idempotencyKey = `refund:${subOrderId}:${tryNo}`;
+  const data = {
+    status: 'pending' as const,
+    authorizationId: authorization.id,
+    amountMinor: totalMinor,
+    currency: locked.currency,
+    reason: kind,
+    idempotencyKey,
+    tryNo,
+    attempts: 1,
+    failureCode: null,
+    nextAttemptAt: await dbTimeIn(tx, backoffSeconds(1)),
+  };
+  const refund = existing
+    ? await tx.paymentRefund.update({ where: { id: existing.id }, data })
+    : await tx.paymentRefund.create({ data: { subOrderId, ...data } });
+  return { call: { refundId: refund.id, subOrderId, idempotencyKey } };
+}
+
+/** Steps 2 and 3, for the request and for the sweeper. */
+export async function runRefund(
+  ctx: PaymentContext,
+  call: RefundCall,
+  actor: PaymentActor = SYSTEM_ACTOR,
+): Promise<PaymentOutcome> {
+  const refund = await ctx.prisma.paymentRefund.findUnique({ where: { id: call.refundId } });
+  const capture = await ctx.prisma.paymentCapture.findUnique({
+    where: { subOrderId: call.subOrderId },
+  });
+  const providerRef = capture?.providerRef;
+  if (!refund || !providerRef) {
+    ctx.logger.error({ ...call }, 'refund without captured payment');
+    return { status: 'pending' };
+  }
+  const result = await callProvider(ctx, { ...call }, () =>
+    ctx.provider.refund({
+      providerRef,
+      amountMinor: refund.amountMinor,
+      currency: refund.currency,
+      idempotencyKey: call.idempotencyKey,
+    }),
+  );
+  if (!result) return { status: 'pending' };
+  return saveResult(ctx, { ...call }, (tx) => saveRefund(ctx, tx, call, result, actor));
+}
+
+function refundKind(reason: string | null): RefundKind {
+  if (reason === 'full' || reason === 'buyer_refused') return reason;
+  throw new PaymentError('INVALID_STATE', `Unknown refund kind ${reason}`);
+}
+
+/** The only place where a refund result is written. OL-4 adds the parcel status here. */
+async function saveRefund(
+  ctx: PaymentContext,
+  tx: LedgerTx,
+  call: RefundCall,
+  result: OperationResult,
+  actor: PaymentActor,
+): Promise<PaymentOutcome> {
+  const locked = await lockParcel(tx, call.subOrderId);
+  const refund = await tx.paymentRefund.findUniqueOrThrow({ where: { id: call.refundId } });
+
+  if (refund.status !== 'pending' || refund.idempotencyKey !== call.idempotencyKey) {
+    if (refund.status === 'failed') {
+      return { status: 'failed', code: refund.failureCode ?? 'unknown' };
+    }
+    return { status: refund.status };
+  }
+
+  if (result.status === 'failed') {
+    await tx.paymentRefund.update({
+      where: { id: refund.id },
+      data: { status: 'failed', failureCode: result.code.slice(0, 64) },
+    });
+    await recordResult(tx, locked, actor, {
+      name: DomainEvent.PAYMENT_REFUND_FAILED,
+      type: 'payment_refund_failed',
+      amountMinor: refund.amountMinor,
+      code: result.code,
+    });
+    ctx.logger.error(
+      { subOrderId: call.subOrderId, code: result.code },
+      'payment refund refused by the provider, needs an admin',
+    );
+    return { status: 'failed', code: result.code };
+  }
+
+  await tx.paymentRefund.update({
+    where: { id: refund.id },
+    data: { status: 'succeeded', providerRef: result.providerRef },
+  });
+  await postAll(tx, [
+    refundJournal(locked.parcel, locked.amounts, refundKind(refund.reason)),
+    commissionReversalJournal(locked.parcel, locked.amounts, locked.commissionMinor),
+  ]);
+  await recordResult(tx, locked, actor, {
+    name: DomainEvent.PAYMENT_REFUNDED,
+    type: 'payment_refunded',
+    amountMinor: refund.amountMinor,
+  });
+  return { status: 'succeeded' };
+}

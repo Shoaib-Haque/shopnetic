@@ -1,23 +1,19 @@
 import { Module } from '@nestjs/common';
-import { PAYMENT_PROVIDER, type PaymentProvider } from './payment-provider.interface.js';
-import { FakePaymentProvider } from './fake-payment-provider.service.js';
+import { createPaymentProvider, type PaymentProvider } from '@shopnetic/payments';
+import { PAYMENT_PROVIDER } from './payment-provider.interface.js';
+import { PaymentOperationsService } from './payment-operations.service.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 
 @Module({
   providers: [
-    FakePaymentProvider,
     {
       provide: PAYMENT_PROVIDER,
-      useFactory: (env?: ApiEnv): PaymentProvider => {
-        const providerName = env?.PAYMENT_PROVIDER ?? 'fake';
-        if (providerName === 'fake') {
-          return new FakePaymentProvider();
-        }
-        throw new Error(`Unsupported PAYMENT_PROVIDER: ${providerName}`);
-      },
+      useFactory: (env?: ApiEnv): PaymentProvider =>
+        createPaymentProvider(env?.PAYMENT_PROVIDER ?? 'fake'),
       inject: [{ token: API_ENV, optional: true }],
     },
+    PaymentOperationsService,
   ],
-  exports: [PAYMENT_PROVIDER, FakePaymentProvider],
+  exports: [PAYMENT_PROVIDER, PaymentOperationsService],
 })
 export class PaymentModule {}

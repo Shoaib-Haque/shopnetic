@@ -1,0 +1,141 @@
+import { DomainEvent } from '@shopnetic/events';
+import type { LedgerTx } from '../ledger/ledger.js';
+import type { OperationResult } from '../provider/provider.js';
+import {
+  backoffSeconds,
+  callProvider,
+  cardAuthorization,
+  dbTimeIn,
+  inTransaction,
+  lockParcel,
+  recordResult,
+  saveResult,
+} from './common.js';
+import {
+  PaymentError,
+  SYSTEM_ACTOR,
+  type PaymentActor,
+  type PaymentContext,
+  type PaymentOutcome,
+} from './types.js';
+
+interface VoidCall {
+  authorizationId: string;
+  subOrderId: string;
+  tryNo: number;
+  providerRef: string;
+}
+
+function voidKey(call: VoidCall): string {
+  return `void:${call.authorizationId}:${call.tryNo}`;
+}
+
+/** Gives the hold back (called when a parcel is cancelled before pickup, OL-3). No ledger entry. */
+export async function requestVoid(
+  ctx: PaymentContext,
+  subOrderId: string,
+  actor: PaymentActor,
+): Promise<PaymentOutcome> {
+  const step1 = await inTransaction(ctx.prisma, (tx) => prepare(tx, subOrderId));
+  return 'outcome' in step1 ? step1.outcome : runVoid(ctx, step1.call, actor);
+}
+
+async function prepare(
+  tx: LedgerTx,
+  subOrderId: string,
+): Promise<{ outcome: PaymentOutcome } | { call: VoidCall }> {
+  const locked = await lockParcel(tx, subOrderId);
+  const authorization = cardAuthorization(locked);
+  const capture = await tx.paymentCapture.findUnique({ where: { subOrderId } });
+
+  // An expired hold is already free.
+  if (authorization.status === 'voided' || authorization.status === 'expired') {
+    return { outcome: { status: 'succeeded' } };
+  }
+  if (capture?.status === 'pending' || authorization.status === 'void_pending') {
+    throw new PaymentError('PAYMENT_PENDING', 'Another payment operation is running');
+  }
+  if (capture?.status === 'succeeded' || authorization.status !== 'authorized') {
+    throw new PaymentError('INVALID_STATE', `Authorization is ${authorization.status}`);
+  }
+
+  const tryNo = authorization.voidTryNo + 1;
+  await tx.paymentAuthorization.update({
+    where: { id: authorization.id },
+    data: {
+      status: 'void_pending',
+      voidTryNo: tryNo,
+      voidAttempts: 1,
+      voidNextAttemptAt: await dbTimeIn(tx, backoffSeconds(1)),
+    },
+  });
+  return {
+    call: {
+      authorizationId: authorization.id,
+      subOrderId,
+      tryNo,
+      providerRef: authorization.providerRef,
+    },
+  };
+}
+
+/** Steps 2 and 3, for the request and for the sweeper. */
+export async function runVoid(
+  ctx: PaymentContext,
+  call: VoidCall,
+  actor: PaymentActor = SYSTEM_ACTOR,
+): Promise<PaymentOutcome> {
+  const info = { authorizationId: call.authorizationId, subOrderId: call.subOrderId };
+  const result = await callProvider(ctx, info, () =>
+    ctx.provider.void({ providerRef: call.providerRef, idempotencyKey: voidKey(call) }),
+  );
+  if (!result) return { status: 'pending' };
+  return saveResult(ctx, info, (tx) => saveVoid(ctx, tx, call, result, actor));
+}
+
+/** The only place where a void result is written. OL-3 adds the cancellation here. */
+async function saveVoid(
+  ctx: PaymentContext,
+  tx: LedgerTx,
+  call: VoidCall,
+  result: OperationResult,
+  actor: PaymentActor,
+): Promise<PaymentOutcome> {
+  const locked = await lockParcel(tx, call.subOrderId);
+  const authorization = cardAuthorization(locked);
+
+  if (authorization.status !== 'void_pending' || authorization.voidTryNo !== call.tryNo) {
+    if (authorization.status === 'voided') return { status: 'succeeded' };
+    if (authorization.status === 'void_pending') return { status: 'pending' };
+    return { status: 'failed', code: 'void_refused' };
+  }
+
+  if (result.status === 'failed') {
+    // Never shown as voided: the hold is still there.
+    await tx.paymentAuthorization.update({
+      where: { id: authorization.id },
+      data: { status: 'authorized', voidNextAttemptAt: null },
+    });
+    await recordResult(tx, locked, actor, {
+      name: DomainEvent.PAYMENT_VOID_FAILED,
+      type: 'payment_void_failed',
+      code: result.code,
+    });
+    ctx.logger.error(
+      { subOrderId: call.subOrderId, code: result.code },
+      'payment void refused by the provider',
+    );
+    return { status: 'failed', code: result.code };
+  }
+
+  await tx.paymentAuthorization.update({
+    where: { id: authorization.id },
+    data: { status: 'voided', voidNextAttemptAt: null },
+  });
+  await recordResult(tx, locked, actor, {
+    name: DomainEvent.PAYMENT_VOIDED,
+    type: 'payment_voided',
+    amountMinor: authorization.amountMinor,
+  });
+  return { status: 'succeeded' };
+}

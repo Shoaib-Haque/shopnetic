@@ -10,6 +10,7 @@ import {
   type VideoTranscodeJob,
 } from '@shopnetic/events';
 import { getPrismaClient } from '@shopnetic/db';
+import { createPaymentProvider, settlePending } from '@shopnetic/payments';
 import { loadWorkersEnv } from './config/env.js';
 import { createMailTransport, processMailJob } from './mail/mail-processor.js';
 import { createStorageCleaner, processMediaCleanupJob } from './media/media-cleanup-processor.js';
@@ -45,6 +46,10 @@ import {
   CHECKOUT_HOLD_SCHEDULER_ID,
   sweepCheckoutHolds,
 } from './checkout/checkout-hold-sweeper.js';
+import {
+  PAYMENT_SETTLE_QUEUE_NAME,
+  PAYMENT_SETTLE_SCHEDULER_ID,
+} from './payments/payment-settle-sweeper.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -324,6 +329,37 @@ function main(): void {
     },
   );
 
+  const paymentProvider = createPaymentProvider(env.PAYMENT_PROVIDER);
+  const paymentSettleQueue = new Queue(PAYMENT_SETTLE_QUEUE_NAME, { connection });
+  const paymentSettleWorker = new Worker(
+    PAYMENT_SETTLE_QUEUE_NAME,
+    async () => {
+      const result = await settlePending({ prisma, provider: paymentProvider, logger: log });
+      if (result.settled > 0 || result.stillPending > 0) {
+        log.info({ ...result }, 'payment settle sweeper finished a run');
+      }
+    },
+    {
+      connection,
+      concurrency: 1,
+    },
+  );
+  paymentSettleWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'payment settle sweeper worker failed'),
+  );
+
+  void paymentSettleQueue.upsertJobScheduler(
+    PAYMENT_SETTLE_SCHEDULER_ID,
+    { every: 60_000 },
+    {
+      name: 'sweep',
+      opts: {
+        removeOnComplete: { count: 50 },
+        removeOnFail: { count: 200 },
+      },
+    },
+  );
+
   const shutdown = async () => {
     log.info('shutting down workers process...');
     await outboxRelay.stop();
@@ -339,6 +375,7 @@ function main(): void {
       saleWindowSweepWorker.close(),
       cartPurgeWorker.close(),
       checkoutHoldSweepWorker.close(),
+      paymentSettleWorker.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),
@@ -346,6 +383,7 @@ function main(): void {
       saleWindowSweepQueue.close(),
       cartPurgeQueue.close(),
       checkoutHoldSweepQueue.close(),
+      paymentSettleQueue.close(),
       mailQueue.close(),
     ]);
     await connection.quit();

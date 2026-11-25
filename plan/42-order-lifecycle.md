@@ -111,6 +111,15 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 
 - Every outside payment call: (1) row lock + check + write `pending` with an idempotency key, commit; (2) call provider; (3) second transaction writes result, ledger, event, outbox, audit together.
   A crash leaves `pending`; `payment-settle-sweeper` repeats with the same key. While pending, pickup / cancel / refund on that parcel answer 409.
+- Lock order: sub-order, then authorization. Keys: `capture:{subOrder}:{n}`, `refund:{subOrder}:{n}`, `void:{authorization}:{n}`; n grows only after a FINAL refusal. A timeout or error is "unknown", never a refusal.
+
+| Operation | Allowed when | Final refusal | Success |
+|---|---|---|---|
+| capture | card, authorization `authorized` and not expired, parcel not cancelled, saved commission, at most 3 tries | capture `failed`, hold stays | capture `succeeded`, authorization `captured`, sale + commission journals |
+| void | authorization `authorized`, no capture pending or done (voided / expired = already done) | back to `authorized`, logged and audited | `voided`, no journal |
+| refund | capture `succeeded`, money not released, not more than captured; one per parcel | refund `failed` until an admin asks again | refund `succeeded`, refund + commission reversal journals |
+
+  The parcel status is not changed by these operations; OL-3 and OL-4 add it in the one function that writes each result. Payment events are hidden from buyer views.
 - Ship vs cancel: the row lock decides; exactly one wins. All changes use `expectedUpdatedAt`.
 - Capture declined at pickup: staff are told NOT to take the parcel; it stays packed; seller, buyer and admin are notified; buyer may cancel.
 - Delivery code: 6 digits, random, stored hashed (plus encrypted copy for showing the buyer), max 5 wrong tries per attempt, never sent to staff or seller APIs.
@@ -189,7 +198,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | OL-1a | Migrations, contracts, state rules, event-name fix, handlingDays 5, commission snapshot, auto-accept at placement | Done |
 | OL-1b | Platform shipping price: table, API, admin setting, checkout | Done |
 | OL-2a | Ledger schema + service in new shared package `packages/payments` (no payment calls) | Done |
-| OL-2b | Capture / void / refund in provider + fake, settle sweeper | Planned |
+| OL-2b | Capture / void / refund in provider + fake, settle sweeper | Built, review open |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Planned |
 | OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign | Planned |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Planned |
@@ -298,6 +307,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-2b built (by Claude): payment operations, settle sweeper, retry columns (migration `payment_operation_retry`, not in the approved section 6 list: `try_no`, `next_attempt_at`, `void_*`).
 - 2026-11-25 — OL-2a reviewed (agy) and closed: posting rules written down. Before launch the app must not connect as the owner of the ledger tables (an owner can switch triggers off); a second currency needs a currency check per entry.
 - 2026-11-25 — OL-2a built (by Claude): schema `ledger`, `packages/payments`. Owner decisions for OL-2b: a final refund failure stays failed until an admin retries; at most 3 capture tries per parcel.
 - 2026-11-25 — OL-1b verified. OL-2 split into OL-2a (ledger) and OL-2b (payment calls); the item tax of a parcel for refunds is its tax x items / (items + shipping), half-up.

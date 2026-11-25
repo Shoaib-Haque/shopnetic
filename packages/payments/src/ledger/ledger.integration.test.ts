@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { getPrismaClient } from '@shopnetic/db';
+import { mayUseDatabase } from '../scratch-database.js';
 import { ledgerAccounts } from './accounts.js';
 import type { ParcelAmounts } from './amounts.js';
 import {
@@ -13,7 +14,7 @@ import {
 } from './journals.js';
 import { accountBalance, postJournal, postReversal, type LedgerTx } from './ledger.js';
 
-const hasDb = Boolean(process.env['DATABASE_URL']);
+const hasDb = mayUseDatabase();
 
 const example: ParcelAmounts = {
   itemsMinor: 1999n,

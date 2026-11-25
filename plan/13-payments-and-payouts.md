@@ -205,6 +205,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-11-25 — OL-2b: capture, void and refund (`packages/payments`, `PaymentOperationsService` in the API) in three steps with idempotency keys; `payment-settle-sweep` in the workers; the fake provider is stateless and shared. Nothing calls them yet (OL-3, OL-4).
 - 2026-11-25 — OL-2a: ledger service in `packages/payments`: balanced append-only journals, idempotent per (type, ref), reversals for corrections, item tax of a refused parcel from the parcel total.
 - 2026-11-24 — Batch OL-1a: Implemented commission snapshot per sub-order, seller override rule (seller.commission_override_bps ?? env.COMMISSION_DEFAULT_BPS), and half-up rounding calculation.
 - 2026-11-24 — Ledger scope and rules approved in `42`.
