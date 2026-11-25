@@ -65,6 +65,8 @@ export function PickupDialog({
     else input.current?.focus();
   }
 
+  const cod = parcel?.paymentMethodType === 'cod';
+  const outcome = stage === 'taken' && cod ? 'takenCod' : stage;
   const codeError = malformed
     ? t('pickup.malformed')
     : errorKey
@@ -79,7 +81,7 @@ export function PickupDialog({
           <ModalDescription>{t('pickup.from', { shop: parcel?.shopName ?? '' })}</ModalDescription>
         </ModalHeader>
 
-        {stage === 'code' ? (
+        {stage === 'code' || outcome === 'code' ? (
           <form onSubmit={submit} noValidate>
             <ModalBody className="space-y-4">
               {scanning ? (
@@ -123,7 +125,9 @@ export function PickupDialog({
                 <Camera className="size-4" aria-hidden />
                 {t(scanning ? 'scan.close' : 'scan.open')}
               </Button>
-              <p className="text-xs text-muted-foreground">{t('pickup.hint')}</p>
+              <p className="text-xs text-muted-foreground">
+                {t(cod ? 'pickup.hintCod' : 'pickup.hint')}
+              </p>
             </ModalBody>
             <ModalFooter className="gap-2">
               <Button
@@ -148,8 +152,8 @@ export function PickupDialog({
         ) : (
           <>
             <ModalBody>
-              <Outcome stage={stage} title={t(`outcome.${stage}.title`)}>
-                {t(`outcome.${stage}.body`)}
+              <Outcome stage={stage} title={t(`outcome.${outcome}.title`)}>
+                {t(`outcome.${outcome}.body`)}
               </Outcome>
             </ModalBody>
             <ModalFooter className="gap-2">

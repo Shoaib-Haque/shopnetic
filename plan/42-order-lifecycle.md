@@ -333,6 +333,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-4a reviewed (agy) and closed: a hold that was given back counts as blocked; the pickup screen never says "Paid" for cash on delivery.
 - 2026-11-25 — OL-4a checked on review (Claude): the code field keeps the focus after a wrong code, placeholder no longer looks like a code.
 - 2026-11-25 — OL-4 split; OL-4a built (by Claude). Owner decisions: wait on screen while the bank is silent, a parcel declined 3 times leaves the lists and stays packed, only delivery staff deliver, code typed or scanned (label with QR). `canTransition` / `rollupOrderStatus` moved to `packages/contracts` (API and workers share them).
 - 2026-11-25 — OL-3 reviewed (agy) and closed: sellers who were never approved are refused (403); a deleted offer is not put back on sale when units return.

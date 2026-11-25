@@ -142,6 +142,18 @@ describe('DeliveriesView', () => {
     expect(screen.queryByRole('button', { name: /Pick up parcel/ })).toBeNull();
   });
 
+  it('cash on delivery never says paid', async () => {
+    show('mine', list([own(1, { paymentMethodType: 'cod' })]));
+    const dialog = await openPickup();
+    expect(dialog.queryByText(/card is charged/)).toBeNull();
+    fetchMock.mockResolvedValueOnce(
+      json({ data: own(1, { paymentMethodType: 'cod', status: 'picked_up' }) }),
+    );
+    enter(dialog);
+    expect(await dialog.findByText('Not paid yet. Take the parcel')).toBeInTheDocument();
+    expect(dialog.queryByText('Paid. Take the parcel')).toBeNull();
+  });
+
   it('an impossible code is not sent; a wrong one can be corrected', async () => {
     show('mine', list([own(1)]));
     const dialog = await openPickup();

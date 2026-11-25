@@ -46,6 +46,7 @@
       "from": "From {shop}",
       "code": "Parcel code",
       "hint": "The code is on the box. The buyer's card is charged when you pick up.",
+      "hintCod": "The code is on the box. The buyer pays cash when you deliver it.",
       "malformed": "A parcel code has 5 letters or digits after P-. It never has 0, 1, O, I or L.",
       "submit": "Pick up",
       "notNow": "Not now"
@@ -67,6 +68,10 @@
       "taken": {
         "title": "Paid. Take the parcel",
         "body": "The parcel is now with you."
+      },
+      "takenCod": {
+        "title": "Not paid yet. Take the parcel",
+        "body": "Cash on delivery: the buyer pays when you deliver it."
       },
       "declined": {
         "title": "Do not take this parcel",
