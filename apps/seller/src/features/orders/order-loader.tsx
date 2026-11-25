@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import type { SellerOrderDetail } from '@shopnetic/contracts';
 import { Button, Skeleton } from '@shopnetic/ui';
@@ -9,14 +9,14 @@ import { orderErrorKey } from './error-copy';
 import { OrderDetailView } from './order-detail-view';
 
 /** Reads the order in the browser when the server could not (expired token, API down). */
-export function OrderLoader({
+export function LoadOrder({
   id,
-  locale,
   initialOrder,
+  children,
 }: {
   id: string;
-  locale: string;
   initialOrder: SellerOrderDetail | null;
+  children: (order: SellerOrderDetail) => ReactNode;
 }) {
   const t = useTranslations('orders');
   const [order, setOrder] = useState(initialOrder);
@@ -35,7 +35,7 @@ export function OrderLoader({
     if (initialOrder === null) void load();
   }, [initialOrder, load]);
 
-  if (order) return <OrderDetailView initialOrder={order} locale={locale} />;
+  if (order) return children(order);
   if (errorKey) {
     return (
       <div
@@ -56,5 +56,21 @@ export function OrderLoader({
       <Skeleton className="h-8 w-56" />
       <Skeleton className="h-64 w-full rounded-xl" />
     </div>
+  );
+}
+
+export function OrderLoader({
+  id,
+  locale,
+  initialOrder,
+}: {
+  id: string;
+  locale: string;
+  initialOrder: SellerOrderDetail | null;
+}) {
+  return (
+    <LoadOrder id={id} initialOrder={initialOrder}>
+      {(order) => <OrderDetailView initialOrder={order} locale={locale} />}
+    </LoadOrder>
   );
 }

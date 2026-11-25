@@ -148,3 +148,5 @@ export const staffManageApi = createApiClient('/api/staff-auth/staff');
 /** `auditlog:read` — every staff role, not just Super Admin; the BFF proxy is
  * `/api/staff-auth/audit-events`. */
 export const auditLogApi = createApiClient('/api/staff-auth/audit-events');
+/** Delivery staff (`order:deliver`); the BFF proxy is `/api/delivery/*`. */
+export const deliveryApi = createApiClient('/api/delivery');

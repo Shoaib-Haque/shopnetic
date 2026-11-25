@@ -109,6 +109,12 @@ authorization helper — never `if (actor.role === 'ADMIN')`.
   buyers' PII beyond what fulfilment needs (shipping name/address for their
   own sub-orders only).
 
+### Delivery staff (`DELIVERY_STAFF`, scope `global`)
+
+Take, pick up and deliver parcels (`order:deliver`, `42` section 5). Nothing else: no catalog, no audit log; the
+admin app shows them only "Deliveries". Invited by a Super Admin like all staff, TOTP mandatory. No other staff
+role holds `order:deliver`.
+
 ### Service Admin (`SERVICE_ADMIN`, scope `global`, read-mostly)
 Trust, safety, and support. Keeps eyes on the marketplace.
 - Reports queue: triage/resolve reports on products, sellers, reviews, messages.
@@ -347,6 +353,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-25 — `42` OL-4a: role `DELIVERY_STAFF` with `order:deliver` only.
 - 2026-11-24 — OL-1b admin nav & settings: admin navigation item "Shipping price" (/settings/shipping) follows the role (`allowedRoles: ['ADMIN', 'SUPER_ADMIN']`, hidden from SERVICE_ADMIN), while the API enforces `shipping:manage`.
 - 2026-11-24 — OL-1b: built permission `shipping:manage` (ADMIN, SUPER_ADMIN) for the platform shipping price (`42` OL-D18). Existing databases get it from `db:seed`.
 - 2026-11-24 — Planned: staff role `DELIVERY_STAFF` (`order:deliver`) and permissions `cash:receive`, `shipping:manage`, `ledger:read` (`42`; built in OL-1/OL-4).

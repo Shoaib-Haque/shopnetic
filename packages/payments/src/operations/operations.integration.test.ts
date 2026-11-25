@@ -8,6 +8,7 @@ import type { OperationParams, OperationResult, VoidParams } from '../provider/p
 import { FakePaymentProvider } from '../provider/fake-provider.js';
 import { requestCapture } from './capture.js';
 import { backoffSeconds } from './common.js';
+import { requestPickup } from './pickup.js';
 import { requestRefund } from './refund.js';
 import { settlePending } from './settle.js';
 import type { PaymentActor, PaymentContext } from './types.js';
@@ -124,7 +125,7 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
           create: Array.from({ length: n }, () => ({
             sellerId: seller,
             sellerNameSnapshot: 'itest',
-            status: o.status ?? 'packed',
+            status: o.status ?? 'confirmed',
             itemsSubtotalMinor: 1999n,
             shippingMinor: 499n,
             taxMinor: 206n,
@@ -245,6 +246,180 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
     });
   }
 
+  describe('pickup', () => {
+    const CODE = 'P-7F3K2';
+
+    /** A packed parcel taken by a staff member; the code is unique per database. */
+    async function taken(o: SeedOptions = {}) {
+      const { subs, seller } = await seed({ status: 'packed', ...o });
+      const sub = subs[0] ?? '';
+      const { id: staffAccountId } = await prisma.account.create({
+        data: { email: `${randomUUID()}@itest.test`, plane: 'staff', status: 'active' },
+      });
+      await prisma.parcel.updateMany({ where: { parcelCode: CODE }, data: { parcelCode: null } });
+      await prisma.parcel.create({
+        data: {
+          subOrderId: sub,
+          parcelCode: CODE,
+          assignedTo: staffAccountId,
+          assignedAt: new Date(),
+        },
+      });
+      return { sub, subs, seller, request: { staffAccountId, parcelCode: CODE } };
+    }
+    const row = (sub: string) =>
+      prisma.subOrder.findUniqueOrThrow({
+        where: { id: sub },
+        include: { parcel: true, order: true },
+      });
+
+    it('captures and picks up in one go', async () => {
+      const { sub, seller, request } = await taken();
+      expect(await requestPickup(ctx, sub, request)).toEqual({ status: 'succeeded' });
+      const s = await state(sub);
+      expect(s).toMatchObject({
+        auth: 'captured',
+        capture: 'succeeded',
+        journals: ['sale', 'commission'],
+        events: ['payment_captured', 'picked_up'],
+        outbox: ['payment.captured', 'suborder.picked_up'],
+        audits: ['orders.payment_captured', 'orders.suborder_picked_up'],
+      });
+      const after = await row(sub);
+      expect(after.status).toBe('picked_up');
+      expect(after.pickedUpAt).not.toBeNull();
+      expect(after.order.status).toBe('shipped');
+      const event = await prisma.orderEvent.findFirstOrThrow({
+        where: { subOrderId: sub, type: 'picked_up' },
+      });
+      expect(event).toMatchObject({ actorType: 'staff', actorAccountId: request.staffAccountId });
+      expect(await escrow(seller)).toBe(1799n);
+    });
+
+    it('one of two parcels: the order is partially shipped', async () => {
+      const { sub, request } = await taken({ parcels: 2 });
+      await requestPickup(ctx, sub, request);
+      expect((await row(sub)).order.status).toBe('partially_shipped');
+    });
+
+    it('twice at once: one capture; asked again later: same answer', async () => {
+      const { sub, seller, request } = await taken();
+      const g = gate();
+      provider.next = [g.behaviour];
+      ctx.timeoutMs = 5000;
+      const first = requestPickup(ctx, sub, request);
+      await g.reached;
+      await expect(requestPickup(ctx, sub, request)).rejects.toMatchObject({
+        code: 'PAYMENT_PENDING',
+      });
+      g.open();
+      expect(await first).toEqual({ status: 'succeeded' });
+      expect(await requestPickup(ctx, sub, request)).toEqual({ status: 'succeeded' });
+      expect(provider.ops('capture')).toHaveLength(1);
+      expect((await state(sub)).events).toEqual(['payment_captured', 'picked_up']);
+      expect(await escrow(seller)).toBe(1799n);
+    });
+
+    it('wrong code, somebody else, not packed: refused without a provider call', async () => {
+      const { sub, request } = await taken();
+      await expect(
+        requestPickup(ctx, sub, { ...request, parcelCode: 'P-22222' }),
+      ).rejects.toMatchObject({ code: 'CODE_INVALID' });
+      await expect(
+        requestPickup(ctx, sub, { ...request, staffAccountId: randomUUID() }),
+      ).rejects.toMatchObject({ code: 'NOT_ASSIGNED' });
+      await prisma.subOrder.update({ where: { id: sub }, data: { status: 'cancelled' } });
+      await expect(requestPickup(ctx, sub, request)).rejects.toMatchObject({
+        code: 'INVALID_STATE',
+      });
+      expect(provider.calls).toEqual([]);
+      expect((await state(sub)).capture).toBeNull();
+    });
+
+    it('declined: stays packed with the same person; the third time it is taken away', async () => {
+      const { sub, request } = await taken();
+      provider.next = [{ failed: 'no' }, { failed: 'no' }, { failed: 'no' }];
+      for (let i = 0; i < 2; i++) {
+        expect(await requestPickup(ctx, sub, request)).toEqual({
+          status: 'failed',
+          code: 'no',
+          final: false,
+        });
+        const after = await row(sub);
+        expect(after.status).toBe('packed');
+        expect(after.parcel?.assignedTo).toBe(request.staffAccountId);
+      }
+      expect(await requestPickup(ctx, sub, request)).toEqual({
+        status: 'failed',
+        code: 'no',
+        final: true,
+      });
+      const after = await row(sub);
+      expect(after.status).toBe('packed');
+      expect(after.parcel).toMatchObject({ assignedTo: null, assignedAt: null });
+      expect((await state(sub)).journals).toEqual([]);
+    });
+
+    it('a hold that has run out is final at once', async () => {
+      const { sub, request } = await taken({ authExpiresAt: new Date(Date.now() - 1000) });
+      expect(await requestPickup(ctx, sub, request)).toEqual({
+        status: 'failed',
+        code: 'authorization_expired',
+        final: true,
+      });
+      expect((await row(sub)).parcel?.assignedTo).toBeNull();
+      expect(provider.calls).toEqual([]);
+    });
+
+    it('no answer: stays packed; the settle job picks it up for the same person', async () => {
+      const { sub, seller, request } = await taken();
+      provider.afterMove = 'throw';
+      expect(await requestPickup(ctx, sub, request)).toEqual({ status: 'pending' });
+      expect((await row(sub)).status).toBe('packed');
+      await due(sub);
+      expect((await settlePending(ctx)).settled).toBe(1);
+      expect((await row(sub)).status).toBe('picked_up');
+      const event = await prisma.orderEvent.findFirstOrThrow({
+        where: { subOrderId: sub, type: 'picked_up' },
+      });
+      expect(event).toMatchObject({ actorType: 'staff', actorAccountId: request.staffAccountId });
+      expect(provider.moved.size).toBe(1);
+      expect(await escrow(seller)).toBe(1799n);
+    });
+
+    it('all or nothing when the second transaction fails', async () => {
+      const { sub, request } = await taken();
+      ctx.prisma = failingOnce('auditEvent');
+      expect(await requestPickup(ctx, sub, request)).toEqual({ status: 'pending' });
+      expect((await row(sub)).status).toBe('packed');
+      expect((await state(sub)).journals).toEqual([]);
+    });
+
+    it('cancel while the capture runs is refused; after it too', async () => {
+      const { sub, request } = await taken();
+      const g = gate();
+      provider.next = [g.behaviour];
+      ctx.timeoutMs = 5000;
+      const running = requestPickup(ctx, sub, request);
+      await g.reached;
+      await expect(requestVoid(ctx, sub, staff)).rejects.toMatchObject({ code: 'PAYMENT_PENDING' });
+      g.open();
+      await running;
+      await expect(requestVoid(ctx, sub, staff)).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    });
+
+    it('cash on delivery: picked up, no money', async () => {
+      const { sub, request } = await taken({ paymentMethodType: 'cod' });
+      expect(await requestPickup(ctx, sub, request)).toEqual({ status: 'succeeded' });
+      expect((await row(sub)).status).toBe('picked_up');
+      expect(await state(sub)).toMatchObject({
+        capture: null,
+        journals: [],
+        events: ['picked_up'],
+      });
+    });
+  });
+
   describe('capture', () => {
     it('takes the money once and writes everything together', async () => {
       const { sub, seller } = await one();
@@ -266,11 +441,11 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
       expect(await escrow(seller)).toBe(1799n);
     });
 
-    it('does not change the parcel status (OL-4 does)', async () => {
+    it('changes the status of a packed parcel only', async () => {
       const { sub } = await one();
       await requestCapture(ctx, sub, staff);
       expect((await prisma.subOrder.findUniqueOrThrow({ where: { id: sub } })).status).toBe(
-        'packed',
+        'confirmed',
       );
     });
 
@@ -304,6 +479,7 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
       expect(await requestCapture(ctx, sub, staff)).toEqual({
         status: 'failed',
         code: 'card_declined',
+        final: false,
       });
       expect(await state(sub)).toMatchObject({
         auth: 'authorized',
@@ -360,6 +536,7 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
         expect(await requestCapture(ctx, sub, staff)).toEqual({
           status: 'failed',
           code: 'authorization_expired',
+          final: true,
         });
       }
       expect((await state(sub)).auth).toBe('expired');

@@ -20,6 +20,7 @@
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
+    "@shopnetic/contracts": "workspace:*",
     "@shopnetic/db": "workspace:*",
     "@shopnetic/events": "workspace:*"
   },

@@ -5,7 +5,9 @@ import {
   SELLER_ORDER_TABS,
   SELLER_ORDER_TAB_STATUSES,
   addressViewSchema,
+  canTransition,
   sellerOrderEventSchema,
+  type ParcelPayment,
   type SellerCancelReason,
   type SellerOrderCancelRequest,
   type SellerOrderCounts,
@@ -17,15 +19,15 @@ import {
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import type { VoidCall } from '@shopnetic/payments';
+import { syncOrderStatus, type VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { canTransition, rollupOrderStatus } from './order-state.js';
 import { lineTitle } from './line-title.js';
+import { parcelPayments } from './parcel-payment.js';
 import { generateParcelCode } from './parcel-code.js';
 
 const include = {
@@ -128,7 +130,18 @@ export class SellerOrdersService {
       returned: count('returned'),
     };
     const { page, nextCursor } = paginate(rows, query.limit);
-    return { data: page.map(toSummary), nextCursor: nextCursor ?? null, counts };
+    const payments = await this.paymentsOf(page);
+    return {
+      data: page.map((sub) => toSummary(sub, payments)),
+      nextCursor: nextCursor ?? null,
+      counts,
+    };
+  }
+
+  /** Only a packed parcel waits for its money. */
+  private paymentsOf(rows: SubOrderRow[]): Promise<Map<string, ParcelPayment>> {
+    const ids = rows.filter((r) => r.status === 'packed').map((r) => r.id);
+    return ids.length > 0 ? parcelPayments(this.prisma, ids) : Promise.resolve(new Map());
   }
 
   async get(actor: Actor, id: string): Promise<SellerOrderDetail> {
@@ -147,7 +160,7 @@ export class SellerOrdersService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return {
-      ...toSummary(sub),
+      ...toSummary(sub, await this.paymentsOf([sub])),
       paymentMethodType: sub.order.paymentMethodType,
       cancelledBy: sub.cancelledBy,
       cancelNote: sub.cancelNote,
@@ -333,21 +346,7 @@ export class SellerOrdersService {
     eventName: DomainEvent,
     payload: Record<string, string>,
   ): Promise<void> {
-    // Two parcels of one order may change at the same time: the second one waits here and then
-    // sees the first.
-    await tx.$queryRaw(
-      Prisma.sql`SELECT "id" FROM "orders"."order" WHERE "id" = ${sub.orderId}::uuid FOR NO KEY UPDATE`,
-    );
-    const parts = await tx.subOrder.findMany({
-      where: { orderId: sub.orderId },
-      select: { status: true },
-    });
-    const status = rollupOrderStatus(parts.map((p) => p.status));
-    await tx.order.updateMany({
-      where: { id: sub.orderId, status: { not: status } },
-      data: { status },
-    });
-
+    await syncOrderStatus(tx, sub.orderId);
     await tx.orderEvent.create({
       data: {
         orderId: sub.orderId,
@@ -398,7 +397,7 @@ function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, '\\$&');
 }
 
-function toSummary(sub: SubOrderRow): SellerOrderSummary {
+function toSummary(sub: SubOrderRow, payments: Map<string, ParcelPayment>): SellerOrderSummary {
   // Name and city only: the platform delivers, the seller never needs the address.
   const address = addressViewSchema
     .pick({ fullName: true, city: true })
@@ -419,6 +418,7 @@ function toSummary(sub: SubOrderRow): SellerOrderSummary {
     itemsSubtotalMinor: Number(sub.itemsSubtotalMinor),
     commissionMinor: sub.commissionMinor === null ? null : Number(sub.commissionMinor),
     parcelCode: sub.parcel?.parcelCode ?? null,
+    paymentFailed: payments.get(sub.id) === 'blocked',
     cancelReason: sub.cancelReason,
     updatedAt: sub.updatedAt.toISOString(),
   };

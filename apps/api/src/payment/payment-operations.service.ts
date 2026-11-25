@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   beginVoid,
   PaymentError,
-  requestCapture,
+  requestPickup,
   requestRefund,
   requestVoid,
   runVoid,
@@ -11,6 +11,7 @@ import {
   type PaymentOutcome,
   type PaymentProvider,
   type PaymentTx,
+  type PickupRequest,
   type RefundKind,
   type VoidCall,
 } from '@shopnetic/payments';
@@ -38,12 +39,12 @@ export class PaymentOperationsService {
   }
 
   /** A declined card is an error here: staff must not take the parcel. */
-  async capture(subOrderId: string, actor: PaymentActor): Promise<PaymentOutcome> {
-    const outcome = await this.mapped(() => requestCapture(this.ctx, subOrderId, actor));
+  async pickup(subOrderId: string, request: PickupRequest): Promise<PaymentOutcome> {
+    const outcome = await this.mapped(() => requestPickup(this.ctx, subOrderId, request));
     if (outcome.status === 'failed') {
       throw new AppError('CAPTURE_FAILED', 402, {
         detail: 'The payment was declined',
-        extra: { declineCode: outcome.code },
+        extra: { declineCode: outcome.code, final: outcome.final ?? false },
       });
     }
     return outcome;
@@ -84,7 +85,14 @@ export class PaymentOperationsService {
         case 'PAYMENT_PENDING':
           throw AppError.conflict('PAYMENT_PENDING', err.message);
         case 'CAPTURE_LIMIT':
-          throw new AppError('CAPTURE_FAILED', 402, { detail: err.message });
+          throw new AppError('CAPTURE_FAILED', 402, {
+            detail: err.message,
+            extra: { final: true },
+          });
+        case 'NOT_ASSIGNED':
+          throw new AppError('PARCEL_NOT_FOUND', 404, { detail: 'parcel not found' });
+        case 'CODE_INVALID':
+          throw new AppError('CODE_INVALID', 422, { detail: err.message });
         case 'INVALID_STATE':
           throw AppError.conflict('CONFLICT', err.message);
         case 'AMOUNT_MISMATCH':

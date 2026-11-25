@@ -6,6 +6,7 @@ import {
   Image,
   LayoutDashboard,
   ListChecks,
+  PackageCheck,
   ShieldCheck,
   SlidersHorizontal,
   Store,
@@ -56,6 +57,12 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     key: 'operations',
     items: [
+      {
+        key: 'deliveries',
+        path: '/deliveries',
+        icon: PackageCheck,
+        allowedRoles: ['DELIVERY_STAFF'],
+      },
       { key: 'sellers', path: '/sellers', icon: Store },
       { key: 'kycQueue', path: '/sellers/kyc', icon: ShieldCheck },
       {
@@ -101,16 +108,23 @@ export const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
+/** Delivery staff can use the delivery screen only (plan/42 section 5). */
+export function isDeliveryOnly(roles: readonly string[]): boolean {
+  return roles.length > 0 && roles.every((r) => r === 'DELIVERY_STAFF');
+}
+
 /**
  * `NAV_SECTIONS` filtered to what `roles` may see — drops `superAdminOnly`
  * items for anyone without `SUPER_ADMIN`, and drops a section entirely once
  * it has no visible items left (rather than showing an empty heading).
  */
 export function visibleNavSections(roles: readonly string[]): NavSection[] {
+  const deliveryOnly = isDeliveryOnly(roles);
   const isSuperAdmin = roles.includes('SUPER_ADMIN');
   return NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter((item) => {
+      if (deliveryOnly) return item.key === 'deliveries';
       if (item.superAdminOnly && !isSuperAdmin) return false;
       if (item.allowedRoles && !roles.some((r) => item.allowedRoles!.includes(r))) {
         return false;

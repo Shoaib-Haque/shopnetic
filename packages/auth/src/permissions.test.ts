@@ -55,6 +55,15 @@ describe('permission catalog', () => {
     }
   });
 
+  it('only DELIVERY_STAFF can deliver, and can do nothing else', () => {
+    for (const role of SYSTEM_ROLES) {
+      expect(ROLE_PERMISSIONS[role].includes(Permission.ORDER_DELIVER)).toBe(
+        role === Role.DELIVERY_STAFF,
+      );
+    }
+    expect(ROLE_PERMISSIONS[Role.DELIVERY_STAFF]).toEqual([Permission.ORDER_DELIVER]);
+  });
+
   it('buyer cannot fulfil orders or approve products', () => {
     const buyer = ROLE_PERMISSIONS[Role.BUYER];
     expect(buyer).not.toContain(Permission.SELLER_ORDER_FULFIL);

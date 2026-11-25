@@ -11,19 +11,22 @@ export const SYSTEM_ACTOR: PaymentActor = { type: 'system', accountId: null };
 
 /**
  * `pending`: the outcome is not known yet; the settle sweeper goes on with the same key.
- * `failed`: refused for good, no money moved, nothing in the ledger.
+ * `failed`: refused for good, no money moved, nothing in the ledger. `final`: a capture that cannot
+ * be tried again (limit reached or the hold has run out).
  */
 export type PaymentOutcome =
   | { status: 'succeeded' }
   | { status: 'pending' }
-  | { status: 'failed'; code: string };
+  | { status: 'failed'; code: string; final?: boolean };
 
 export type PaymentErrorCode =
   | 'NOT_FOUND'
   | 'PAYMENT_PENDING'
   | 'INVALID_STATE'
   | 'CAPTURE_LIMIT'
-  | 'AMOUNT_MISMATCH';
+  | 'AMOUNT_MISMATCH'
+  | 'NOT_ASSIGNED'
+  | 'CODE_INVALID';
 
 /** The operation is not possible now; nothing was written and the provider was not called. */
 export class PaymentError extends Error {

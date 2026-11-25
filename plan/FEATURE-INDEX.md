@@ -450,7 +450,8 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | OL-2a Ledger schema and service | Shipped | `42` section 9 | |
 | OL-2b Capture, void, refund, settle sweeper | Shipped | `42` section 9 | |
 | OL-3 Seller orders: list, confirm, pack, cancel, auto-accept | Shipped | `42` section 9 | |
-| OL-4 Delivery role and staff pages | Planned, scheduled | `42` section 9 | |
+| OL-4a Delivery role, take, give back, pickup with capture (type or scan), parcel label | Shipped | `42` section 9 | |
+| OL-4b Attempts, deliver with code, return, admin reassign | Planned, scheduled | `42` section 9 | |
 | OL-5 Buyer statuses, timeline, delivery code, cancel, emails | Planned, scheduled | `42` section 9 | |
 | OL-6 Cash on delivery | Planned, scheduled | `42` section 9 | |
 | OL-7 Deadline sweeper, admin orders | Planned, scheduled | `42` section 9 | |

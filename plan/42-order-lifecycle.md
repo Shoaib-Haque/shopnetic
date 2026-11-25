@@ -119,9 +119,10 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 | void | authorization `authorized`, no capture pending or done (voided, or the hold has run out = already done, no provider call) | back to `authorized`, logged and audited | `voided`, no journal |
 | refund | capture `succeeded`, money not released, not more than captured; one per parcel | refund `failed` until an admin asks again | refund `succeeded`, refund + commission reversal journals |
 
-  The parcel status is not changed by these operations; OL-3 and OL-4 add it in the one function that writes each result. Payment events are hidden from buyer views.
+  The capture result also writes the pickup (same transaction, also when the settle job finishes it). Void and refund do not change the parcel status. Payment events are hidden from buyer views.
 - Ship vs cancel: the row lock decides; exactly one wins. All changes use `expectedUpdatedAt`.
-- Capture declined at pickup: staff are told NOT to take the parcel; it stays packed; seller, buyer and admin are notified; buyer may cancel.
+- Capture declined at pickup: staff are told NOT to take the parcel; it stays packed; seller, buyer and admin are notified (mails: OL-5); buyer may cancel.
+  After the 3rd decline, or when the hold has run out, it leaves the delivery lists and the assignment is removed; the seller sees "Payment declined" and can cancel.
 - Delivery code: 6 digits, random, stored hashed (plus encrypted copy for showing the buyer), max 5 wrong tries per attempt, never sent to staff or seller APIs.
 - Buyer data: seller sees name and city only (they no longer ship); delivery staff see name, address, phone for parcels they have taken; hidden again 30 days after delivery.
 - Delivery staff are staff-plane accounts: invite only, TOTP, permissions `order:deliver` only. Cash office: `cash:receive`. Nobody can confirm their own cash.
@@ -187,6 +188,14 @@ Seller orders as built (OL-3):
 - The seller sees name, city, items, commission; never address, shipping, tax, total paid or payment events. Ownership decides while the seller is suspended (the suspension takes the grant away); an approved seller also needs `seller.order:fulfil`.
 - "Late" is worked out from ship-by until OL-7 stores it. The seller's cancel note is not in the buyer event. Storefront status texts and mails come in OL-5.
 
+Delivery screen as built (OL-4a), admin app `/deliveries`, role DELIVERY_STAFF only (others get 404; the API asks `order:deliver`):
+- The list shows packed, untaken parcels that can be paid: shop, warehouse addresses of the reserved units, city and state of the buyer. Name, address and phone only for my own parcels.
+- The parcel code is not shown to staff before pickup (this replaces the sketch above): it has to be read from the box, typed or scanned. After pickup it is shown.
+- Take, give back and pickup need no `expectedUpdatedAt`: under the row lock "nobody has it" / "it is mine and packed" is the check. Asking again after a lost answer is fine.
+- Pickup answers: paid (take it), declined (do not take it, may be tried again), blocked (do not take it, gone from the list), checking (wait; asked every 3 s, the settle job finishes it and the parcel becomes picked up for the same person). While checking it cannot be given back or cancelled.
+- Camera: `jsqr`, loaded when the camera is opened; needs https or localhost; pictures stay on the phone. The seller prints the label (QR + code + order number, buyer name and city) from `/orders/[id]/label` while the order is packed.
+- The buyer's delivery code is not made yet: OL-4b creates it, also for parcels picked up before.
+
 ### Jobs and emails
 
 | Job | Every | Does |
@@ -207,7 +216,8 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | OL-2a | Ledger schema + service in new shared package `packages/payments` (no payment calls) | Done |
 | OL-2b | Capture / void / refund in provider + fake, settle sweeper | Done |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Done |
-| OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign | Planned |
+| OL-4a | Delivery role, To pick up / Mine, take, give back, pickup with capture (type or scan), parcel label | Done |
+| OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Planned |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Planned |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Planned |
 | OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script | Planned |
@@ -263,16 +273,20 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 2.1 | Take | Two staff press Take | One wins; the other is told and the row leaves | Planned |
-| 2.2 | Pick up | Type the parcel code | Card captured once; picked_up; wrong code refused | Planned |
-| 2.3 | Capture declined | Fake declined capture | "Do not take this parcel"; stays packed; seller and buyer told | Planned |
+| 2.1 | Take | Two staff press Take | One wins; the other is told and the row leaves | Not run (browser) |
+| 2.2 | Pick up | Type the parcel code; scan the label | Card captured once; picked_up; wrong code refused | Not run (browser) |
+| 2.3 | Capture declined | Fake declined capture, three times | "Do not take this parcel"; stays packed; after the 3rd gone from the list, seller sees "Payment declined" (mails: OL-5) | Not run (browser) |
 | 2.4 | Deliver with code | Right code + receiver name | Delivered; proof stored | Planned |
 | 2.5 | Wrong code | 5 wrong codes | Locked for this attempt; finish with reason stays possible | Planned |
 | 2.6 | Without code | Reason + name | Delivered, flagged in admin, audited | Planned |
 | 2.7 | Failed attempts | 3 attempts with reasons | Returning; refund; seller sees it coming back | Planned |
 | 2.8 | Refused (paid) | Reason "refused" | Refund without shipping (OL-D25) | Planned |
 | 2.9 | Received back | Seller confirms ok / damaged | Stock back / not back; returned | Planned |
-| 2.10 | Privacy | Open a parcel not taken by me | No address or phone; code never shown | Planned |
+| 2.10 | Privacy | Open a parcel not taken by me | No address or phone; code never shown | Not run (browser) |
+| 2.11 | Bank silent | Pickup while the bank does not answer | "Checking the payment"; becomes paid or declined by itself; cannot be given back | Not run (browser) |
+| 2.12 | Give back | Give back a parcel before pickup | Back in the shared list; not possible after pickup | Not run (browser) |
+| 2.13 | Delivery staff only | Sign in as delivery staff; open other pages; admin opens /deliveries | Only Deliveries in the menu; start page leads there; admin gets 404 | Not run (browser) |
+| 2.14 | Label | Seller prints the label | Only the label on paper; QR can be scanned; no label after pickup | Not run (browser) |
 
 ### Group 3: Buyer (OL-5)
 
@@ -319,6 +333,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-4 split; OL-4a built (by Claude). Owner decisions: wait on screen while the bank is silent, a parcel declined 3 times leaves the lists and stays packed, only delivery staff deliver, code typed or scanned (label with QR). `canTransition` / `rollupOrderStatus` moved to `packages/contracts` (API and workers share them).
 - 2026-11-25 — OL-3 reviewed (agy) and closed: sellers who were never approved are refused (403); a deleted offer is not put back on sale when units return.
 - 2026-11-25 — OL-3 built (by Claude). Owner decisions: cancel at once, parcel code shown when packed, auto-accept switch on the Orders page. Own endpoint for the switch instead of PATCH shop; tab "With delivery" also holds parcels coming back.
 - 2026-11-25 — OL-2b reviewed (agy) and closed: a void of a hold that has run out no longer calls the provider.

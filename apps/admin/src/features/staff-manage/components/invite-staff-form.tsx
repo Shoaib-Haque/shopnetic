@@ -23,7 +23,12 @@ import { PageHeader } from '@/components/crud/page-header';
 import { postJson } from '@/features/staff-auth/submit';
 import { staffErrorKey, extractErrorCode } from '@/features/staff-auth/error-copy';
 
-const ROLES: StaffInviteCreateRequest['role'][] = ['SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN'];
+const ROLES: StaffInviteCreateRequest['role'][] = [
+  'DELIVERY_STAFF',
+  'SERVICE_ADMIN',
+  'ADMIN',
+  'SUPER_ADMIN',
+];
 
 export function InviteStaffForm() {
   const t = useTranslations('staff');

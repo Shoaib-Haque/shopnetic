@@ -4,6 +4,7 @@ import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
 import { FakePaymentProvider } from '@shopnetic/payments';
 import {
+  PARCEL_CODE_PATTERN,
   sellerOrderCancelRequestSchema,
   sellerOrderDetailSchema,
   sellerOrdersListQuerySchema,
@@ -14,7 +15,6 @@ import { BuyboxService } from '../inventory/buybox.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { PARCEL_CODE_PATTERN } from './parcel-code.js';
 import { SellerOrdersService } from './seller-orders.service.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
@@ -768,5 +768,16 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
       expect(await service.getSettings(other.actor)).toEqual({ autoAcceptOrders: false });
       await service.updateSettings(mine.actor, { autoAcceptOrders: false }, meta);
     });
+  });
+
+  it('a packed parcel whose card can no longer be charged is marked', async () => {
+    const good = await place({ status: 'packed' });
+    const bad = await place({ status: 'packed', auth: 'expired' });
+    const pending = await place({ status: 'pending', auth: 'expired' });
+    const rows = (await list('waiting_pickup')).data;
+    expect(rows.find((r) => r.id === good.id)?.paymentFailed).toBe(false);
+    expect(rows.find((r) => r.id === bad.id)?.paymentFailed).toBe(true);
+    expect((await service.get(mine.actor, bad.id)).paymentFailed).toBe(true);
+    expect((await service.get(mine.actor, pending.id)).paymentFailed).toBe(false);
   });
 });

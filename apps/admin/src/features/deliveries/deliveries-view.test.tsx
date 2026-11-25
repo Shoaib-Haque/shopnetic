@@ -1,0 +1,288 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DeliveryParcel } from '@shopnetic/contracts';
+import { renderAdmin } from '@/test/render';
+import { DeliveriesView } from './deliveries-view';
+
+const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+
+function parcel(n: number, o: Partial<DeliveryParcel> = {}): DeliveryParcel {
+  return {
+    id: id(n),
+    orderNumber: `SN-${n}`,
+    status: 'packed',
+    shopName: 'Shopnetic Retail',
+    itemCount: 2,
+    paymentMethodType: 'card',
+    packedAt: '2026-11-25T08:00:00.000Z',
+    pickupPlaces: [
+      {
+        name: 'Store',
+        line1: '1 Congress Ave',
+        line2: null,
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+      },
+    ],
+    toCity: 'San Francisco',
+    toState: 'CA',
+    mine: false,
+    assignedAt: null,
+    pickedUpAt: null,
+    payment: 'ok',
+    receiver: null,
+    parcelCode: null,
+    ...o,
+  };
+}
+const own = (n: number, o: Partial<DeliveryParcel> = {}) =>
+  parcel(n, {
+    mine: true,
+    receiver: {
+      name: 'Jane Buyer',
+      line1: '123 Market St',
+      line2: null,
+      city: 'San Francisco',
+      state: 'CA',
+      postalCode: '94105',
+      phone: '+14155552671',
+    },
+    ...o,
+  });
+
+const json = (body: unknown, status = 200) =>
+  new Response(body === null ? null : JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+const list = (
+  data: DeliveryParcel[],
+  counts = { pickup: 1, mine: 1 },
+  nextCursor: string | null = null,
+) => json({ data, meta: { nextCursor, counts } });
+const fail = (code: string, status: number) => json({ error: { code, status } }, status);
+
+const fetchMock = vi.fn<typeof fetch>();
+const calls = () => fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`);
+
+function show(view: 'pickup' | 'mine', first: Response) {
+  fetchMock.mockResolvedValueOnce(first);
+  renderAdmin(<DeliveriesView locale="en" initialView={view} />);
+}
+async function openPickup() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Pick up parcel SN-1' }));
+  return within(await screen.findByRole('dialog'));
+}
+function enter(dialog: ReturnType<typeof within>, code = '7f3k2') {
+  fireEvent.change(dialog.getByLabelText('Parcel code'), { target: { value: code } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Pick up' }));
+}
+
+describe('DeliveriesView', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the pool without buyer data; take moves the card and the counts', async () => {
+    show('pickup', list([parcel(1), parcel(2)], { pickup: 2, mine: 0 }));
+    expect(screen.getByRole('status', { name: 'Loading parcels' })).toBeInTheDocument();
+    expect(await screen.findByText('SN-1')).toBeInTheDocument();
+    expect(screen.getAllByText('To San Francisco, CA')).toHaveLength(2);
+    expect(screen.getAllByText('1 Congress Ave, Austin, TX 78701')).toHaveLength(2);
+
+    fetchMock.mockResolvedValueOnce(json({ data: own(1) }));
+    const button = screen.getByRole('button', { name: 'Take parcel SN-1' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByText('SN-1')).toBeNull());
+    expect(screen.getByRole('button', { name: /To pick up 1/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Mine 1/ })).toBeInTheDocument();
+    expect(calls().slice(1)).toEqual([`POST /api/delivery/parcels/${id(1)}/take`]);
+  });
+
+  it('someone else was faster: told, and the card leaves', async () => {
+    show('pickup', list([parcel(1)], { pickup: 1, mine: 0 }));
+    fetchMock.mockResolvedValueOnce(fail('PARCEL_TAKEN', 409));
+    fireEvent.click(await screen.findByRole('button', { name: 'Take parcel SN-1' }));
+    expect(
+      await screen.findByText('Someone else has already taken this parcel.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('No parcels to pick up.')).toBeInTheDocument();
+  });
+
+  it('a broken take keeps the card', async () => {
+    show('pickup', list([parcel(1)]));
+    fetchMock.mockResolvedValueOnce(fail('INTERNAL', 500));
+    fireEvent.click(await screen.findByRole('button', { name: 'Take parcel SN-1' }));
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
+    expect(screen.getByText('SN-1')).toBeInTheDocument();
+  });
+
+  it('pick up: normalizes the code, says take it, shows the phone afterwards', async () => {
+    show('mine', list([own(1)]));
+    const dialog = await openPickup();
+    fetchMock.mockResolvedValueOnce(
+      json({ data: own(1, { status: 'picked_up', parcelCode: 'P-7F3K2' }) }),
+    );
+    enter(dialog);
+    expect(await dialog.findByText('Paid. Take the parcel')).toBeInTheDocument();
+    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ parcelCode: 'P-7F3K2' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByRole('link', { name: 'Call +14155552671' })).toHaveAttribute(
+      'href',
+      'tel:+14155552671',
+    );
+    expect(screen.queryByRole('button', { name: /Pick up parcel/ })).toBeNull();
+  });
+
+  it('an impossible code is not sent; a wrong one can be corrected', async () => {
+    show('mine', list([own(1)]));
+    const dialog = await openPickup();
+    enter(dialog, '7F3KO');
+    expect(dialog.getByText(/never has 0, 1, O, I or L/)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValueOnce(fail('CODE_INVALID', 422));
+    enter(dialog, 'P-22222');
+    expect(await dialog.findByText(/not the code of this parcel/)).toBeInTheDocument();
+    expect(dialog.getByLabelText('Parcel code')).toHaveValue('P-22222');
+  });
+
+  it('declined: do not take it, can be tried again', async () => {
+    show('mine', list([own(1)]));
+    const dialog = await openPickup();
+    fetchMock
+      .mockResolvedValueOnce(fail('CAPTURE_FAILED', 402))
+      .mockResolvedValueOnce(json({ data: own(1, { payment: 'declined' }) }));
+    enter(dialog);
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Do not take this parcel');
+    fireEvent.click(dialog.getByRole('button', { name: 'Try again' }));
+    expect(dialog.getByLabelText('Parcel code')).toBeInTheDocument();
+    expect(screen.getByText('Payment declined')).toBeInTheDocument();
+  });
+
+  it('declined for the last time: do not take it, no retry, the card leaves', async () => {
+    show('mine', list([own(1)]));
+    const dialog = await openPickup();
+    fetchMock
+      .mockResolvedValueOnce(fail('CAPTURE_FAILED', 402))
+      .mockResolvedValueOnce(fail('PARCEL_NOT_FOUND', 404));
+    enter(dialog);
+    expect(await dialog.findByText(/cannot be made any more/)).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByText('SN-1')).toBeNull();
+  });
+
+  it('cancelled by the seller meanwhile: do not take it', async () => {
+    show('mine', list([own(1)]));
+    const dialog = await openPickup();
+    fetchMock
+      .mockResolvedValueOnce(fail('CONFLICT', 409))
+      .mockResolvedValueOnce(fail('PARCEL_NOT_FOUND', 404));
+    enter(dialog);
+    expect(await dialog.findByText(/cancelled or is no longer assigned/)).toBeInTheDocument();
+  });
+
+  it('declined but the card state cannot be read: still do not take it', async () => {
+    show('mine', list([own(1)]));
+    const dialog = await openPickup();
+    fetchMock
+      .mockResolvedValueOnce(fail('CAPTURE_FAILED', 402))
+      .mockRejectedValueOnce(new TypeError('network'));
+    enter(dialog);
+    expect(await dialog.findByText('Do not take this parcel')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['paid', () => json({ data: own(1, { status: 'picked_up' }) }), 'Paid. Take the parcel'],
+    ['declined', () => json({ data: own(1, { payment: 'declined' }) }), 'Do not take this parcel'],
+    ['gone', () => fail('PARCEL_NOT_FOUND', 404), 'Do not take this parcel'],
+  ])('no answer from the bank: waits, then %s', async (_name, answer, text) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    show('mine', list([own(1)]));
+    const dialog = await openPickup();
+    fetchMock.mockResolvedValueOnce(json({ data: own(1, { payment: 'checking' }) }));
+    enter(dialog);
+    expect(await dialog.findByText('Checking the payment')).toBeInTheDocument();
+    fetchMock.mockResolvedValueOnce(json({ data: own(1, { payment: 'checking' }) }));
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    expect(dialog.getByText('Checking the payment')).toBeInTheDocument();
+    fetchMock.mockRejectedValueOnce(new TypeError('network'));
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    fetchMock.mockImplementationOnce(() => Promise.resolve(answer()));
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    expect(dialog.getByText(text)).toBeInTheDocument();
+    const before = fetchMock.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(fetchMock.mock.calls.length).toBe(before);
+  });
+
+  it('a parcel being checked cannot be given back; opened again it still waits', async () => {
+    show('mine', list([own(1, { payment: 'checking' })]));
+    expect(await screen.findByRole('button', { name: 'Give back parcel SN-1' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick up parcel SN-1' }));
+    expect(await screen.findByText('Checking the payment')).toBeInTheDocument();
+  });
+
+  it('give back', async () => {
+    show('mine', list([own(1)], { pickup: 0, mine: 1 }));
+    fetchMock.mockResolvedValueOnce(json(null, 204));
+    fireEvent.click(await screen.findByRole('button', { name: 'Give back parcel SN-1' }));
+    await waitFor(() => expect(screen.queryByText('SN-1')).toBeNull());
+    expect(screen.getByRole('button', { name: /To pick up 1/ })).toBeInTheDocument();
+  });
+
+  it('a list that cannot be read: message and try again; a malformed body too', async () => {
+    show('pickup', fail('INTERNAL', 500));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
+    fetchMock.mockResolvedValueOnce(json({ data: [{ id: 'x' }] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    fetchMock.mockResolvedValueOnce(list([parcel(1)]));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('SN-1')).toBeInTheDocument();
+  });
+
+  it('an answer of the old tab is dropped', async () => {
+    let slow: (r: Response) => void = () => {};
+    fetchMock.mockReturnValueOnce(new Promise((r) => (slow = r)));
+    renderAdmin(<DeliveriesView locale="en" initialView="pickup" />);
+    fetchMock.mockResolvedValueOnce(list([own(2)]));
+    fireEvent.click(screen.getByRole('button', { name: /Mine/ }));
+    expect(await screen.findByText('SN-2')).toBeInTheDocument();
+    await act(async () => slow(list([parcel(1)])));
+    expect(screen.queryByText('SN-1')).toBeNull();
+    expect(window.location.search).toBe('?view=mine');
+  });
+
+  it('load more adds without repeats', async () => {
+    show('pickup', list([parcel(1)], { pickup: 2, mine: 0 }, id(1)));
+    fetchMock.mockResolvedValueOnce(list([parcel(1), parcel(2)], { pickup: 2, mine: 0 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('SN-2')).toBeInTheDocument();
+    expect(screen.getAllByText('SN-1')).toHaveLength(1);
+    expect(calls()[1]).toContain(`cursor=${id(1)}`);
+  });
+
+  it('offline: message, actions off', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    show('pickup', list([parcel(1)]));
+    expect(await screen.findByRole('button', { name: 'Take parcel SN-1' })).toBeDisabled();
+    expect(screen.getByText(/appear to be offline/)).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it('a browser without a camera says to type the code', async () => {
+    show('mine', list([own(1)]));
+    const dialog = await openPickup();
+    fireEvent.click(dialog.getByRole('button', { name: 'Scan with camera' }));
+    expect(await dialog.findByText(/Please type the code/)).toBeInTheDocument();
+  });
+});

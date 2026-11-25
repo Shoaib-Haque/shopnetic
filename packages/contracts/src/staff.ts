@@ -6,7 +6,7 @@ import { emailSchema, passwordSchema, authTokensSchema, sessionUserSchema } from
  * TOTP is mandatory.
  */
 
-export const staffRoleSchema = z.enum(['SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN']);
+export const staffRoleSchema = z.enum(['DELIVERY_STAFF', 'SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN']);
 export type StaffRole = z.infer<typeof staffRoleSchema>;
 
 export const accountStatusSchema = z.enum(['active', 'locked', 'disabled', 'anonymized']);

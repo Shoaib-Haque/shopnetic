@@ -417,6 +417,7 @@ Group 9: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-25 — `42` OL-4a: printable parcel label with QR code; "Payment declined" on parcels that cannot be charged.
 - 2026-11-25 — Seller orders built (`42` OL-3): `/orders`, `/orders/[id]`, auto-accept; UI tests are `42` section 13 group 1.
 - 2026-11-25 — UI tests 6.7 and 9.6 (handling days 0–5) written (not run).
 - 2026-11-24 — Section 4 points to `42`.

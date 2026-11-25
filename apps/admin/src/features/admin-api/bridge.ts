@@ -5,6 +5,7 @@ import { parseStaffSetCookie } from '@/features/staff-auth/parse-set-cookie';
 import { readTokens } from '@/features/staff-auth/tokens';
 
 const ADMIN_BASE = `${serverEnv.API_BASE_URL}/admin/v1`;
+const DELIVERY_BASE = `${serverEnv.API_BASE_URL}/delivery/v1`;
 const IDENTITY_BASE = `${serverEnv.API_BASE_URL}/identity/v1`;
 const IDENTITY_STAFF_BASE = `${serverEnv.API_BASE_URL}/identity/v1/staff`;
 const REFRESH_URL = `${serverEnv.API_BASE_URL}/identity/v1/staff/auth/token/refresh`;
@@ -39,6 +40,11 @@ interface CallOptions {
 /** Server-only call to a protected `/admin/v1/*` endpoint with a Bearer token. */
 export function callAdminApi(pathAndQuery: string, opts: CallOptions): Promise<AdminApiResult> {
   return callWithBearer(ADMIN_BASE, pathAndQuery, opts);
+}
+
+/** Server-only call to `/delivery/v1/*` (delivery staff, plan/42 section 7). */
+export function callDeliveryApi(pathAndQuery: string, opts: CallOptions): Promise<AdminApiResult> {
+  return callWithBearer(DELIVERY_BASE, pathAndQuery, opts);
 }
 
 /**

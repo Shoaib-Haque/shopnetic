@@ -7,20 +7,29 @@ type MessageModule = { default: Record<string, unknown> };
 /**
  * Per-request i18n config. Namespaces split per area (plan/24 section 3):
  * `common` (chrome) + `staff` (login / invite / MFA) + `admin` (shell / nav /
- * toasts) + `catalog` (back-office catalog) + `auditLog` (audit trail).
+ * toasts) + `catalog` (back-office catalog) + `auditLog` (audit trail) + `deliveries` (delivery staff).
  */
 export default getRequestConfig(async ({ requestLocale }) => {
   const requested = await requestLocale;
   const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
 
-  const [common, staff, admin, catalog, auditLog, sellers] = (await Promise.all([
+  const [common, staff, admin, catalog, auditLog, sellers, deliveries] = (await Promise.all([
     import(`../../messages/${locale}/common.json`),
     import(`../../messages/${locale}/staff.json`),
     import(`../../messages/${locale}/admin.json`),
     import(`../../messages/${locale}/catalog.json`),
     import(`../../messages/${locale}/audit-log.json`),
     import(`../../messages/${locale}/sellers.json`),
-  ])) as [MessageModule, MessageModule, MessageModule, MessageModule, MessageModule, MessageModule];
+    import(`../../messages/${locale}/deliveries.json`),
+  ])) as [
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+  ];
 
   return {
     locale,
@@ -31,6 +40,7 @@ export default getRequestConfig(async ({ requestLocale }) => {
       ...catalog.default,
       ...auditLog.default,
       ...sellers.default,
+      ...deliveries.default,
     },
   };
 });

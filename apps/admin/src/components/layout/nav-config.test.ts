@@ -51,4 +51,16 @@ describe('visibleNavSections', () => {
     const emptyOps = visibleNavSections([]).find((s) => s.key === 'operations');
     expect(emptyOps?.items.map((i) => i.key)).toEqual(['sellers', 'kycQueue']);
   });
+
+  it('delivery staff see the deliveries only; nobody else sees them', () => {
+    const sections = visibleNavSections(['DELIVERY_STAFF']);
+    expect(sections.flatMap((x) => x.items.map((i) => i.key))).toEqual(['deliveries']);
+    for (const roles of [['SUPER_ADMIN'], ['ADMIN'], ['SERVICE_ADMIN'], []]) {
+      const keys = visibleNavSections(roles).flatMap((x) => x.items.map((i) => i.key));
+      expect(keys).not.toContain('deliveries');
+    }
+    const both = visibleNavSections(['ADMIN', 'DELIVERY_STAFF']);
+    const keys = both.flatMap((x) => x.items.map((i) => i.key));
+    expect(keys).toEqual(expect.arrayContaining(['deliveries', 'categories']));
+  });
 });

@@ -60,6 +60,8 @@ export const sellerOrderSummarySchema = z.object({
   /** null: placed before commission was saved. */
   commissionMinor: z.number().int().min(0).nullable(),
   parcelCode: z.string().nullable(),
+  /** Packed, but the card can no longer be charged: it will not be picked up. */
+  paymentFailed: z.boolean(),
   cancelReason: cancelReasonSchema.nullable(),
   updatedAt: z.string().datetime(),
 });

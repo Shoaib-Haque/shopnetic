@@ -5,11 +5,12 @@ import { PaymentOperationsService } from './payment-operations.service.js';
 
 vi.mock('@shopnetic/payments', async (load) => ({
   ...(await load<typeof payments>()),
-  requestCapture: vi.fn(),
+  requestPickup: vi.fn(),
   requestVoid: vi.fn(),
   requestRefund: vi.fn(),
 }));
 
+const pickup: payments.PickupRequest = { staffAccountId: 'a', parcelCode: 'P-22222' };
 const actor: payments.PaymentActor = { type: 'staff', accountId: null };
 
 describe('PaymentOperationsService', () => {
@@ -21,19 +22,19 @@ describe('PaymentOperationsService', () => {
   });
 
   it.each(['succeeded', 'pending'] as const)('passes on %s', async (status) => {
-    vi.mocked(payments.requestCapture).mockResolvedValue({ status });
-    expect(await service.capture('s', actor)).toEqual({ status });
+    vi.mocked(payments.requestPickup).mockResolvedValue({ status });
+    expect(await service.pickup('s', pickup)).toEqual({ status });
   });
 
   it('a declined capture is 402 CAPTURE_FAILED with the code', async () => {
-    vi.mocked(payments.requestCapture).mockResolvedValue({
+    vi.mocked(payments.requestPickup).mockResolvedValue({
       status: 'failed',
       code: 'card_declined',
     });
-    await expect(service.capture('s', actor)).rejects.toMatchObject({
+    await expect(service.pickup('s', pickup)).rejects.toMatchObject({
       code: 'CAPTURE_FAILED',
       status: 402,
-      extra: { declineCode: 'card_declined' },
+      extra: { declineCode: 'card_declined', final: false },
     });
   });
 
@@ -49,9 +50,11 @@ describe('PaymentOperationsService', () => {
     ['PAYMENT_PENDING', 'PAYMENT_PENDING', 409],
     ['INVALID_STATE', 'CONFLICT', 409],
     ['CAPTURE_LIMIT', 'CAPTURE_FAILED', 402],
+    ['NOT_ASSIGNED', 'PARCEL_NOT_FOUND', 404],
+    ['CODE_INVALID', 'CODE_INVALID', 422],
   ] as const)('%s becomes %s %i', async (code, apiCode, status) => {
-    vi.mocked(payments.requestCapture).mockRejectedValue(new payments.PaymentError(code, 'x'));
-    await expect(service.capture('s', actor)).rejects.toMatchObject({ code: apiCode, status });
+    vi.mocked(payments.requestPickup).mockRejectedValue(new payments.PaymentError(code, 'x'));
+    await expect(service.pickup('s', pickup)).rejects.toMatchObject({ code: apiCode, status });
   });
 
   it('an amount mismatch is a bug and stays a 500', async () => {

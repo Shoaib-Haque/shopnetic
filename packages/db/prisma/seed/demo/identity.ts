@@ -34,6 +34,15 @@ export async function seedDemoIdentity(
     password: '12345678',
     roles: [Role.SERVICE_ADMIN],
   });
+  // Two, so "someone else took it" can be tried (plan/42 section 13, 2.1).
+  for (const email of ['delivery@shopnetic.test', 'delivery2@shopnetic.test']) {
+    await upsertAccount(prisma, ctx, {
+      email,
+      plane: 'staff',
+      password: '12345678',
+      roles: [Role.DELIVERY_STAFF],
+    });
+  }
   await upsertAccount(prisma, ctx, {
     email: 'buyer@shopnetic.test',
     plane: 'marketplace',

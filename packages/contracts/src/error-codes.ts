@@ -171,6 +171,11 @@ export const ErrorCode = {
   PAYMENT_PENDING: 'PAYMENT_PENDING',
   CAPTURE_FAILED: 'CAPTURE_FAILED',
   ORDER_NOT_FOUND: 'ORDER_NOT_FOUND',
+
+  // Delivery (plan/42)
+  PARCEL_NOT_FOUND: 'PARCEL_NOT_FOUND',
+  PARCEL_TAKEN: 'PARCEL_TAKEN',
+  CODE_INVALID: 'CODE_INVALID',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

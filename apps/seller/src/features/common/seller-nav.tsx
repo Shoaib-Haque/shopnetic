@@ -37,7 +37,7 @@ export function SellerNav({ actor, seller, locale }: SellerNavProps) {
   const showOrders = seller !== null && canSeeOrders(seller.status) && seller.status !== 'closed';
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="print:hidden sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-6">
           <Link

@@ -30,6 +30,7 @@ function order(n: number, over: Partial<SellerOrderSummary> = {}): SellerOrderSu
     itemsSubtotalMinor: 3998,
     commissionMinor: 400,
     parcelCode: null,
+    paymentFailed: false,
     cancelReason: null,
     updatedAt: '2026-11-25T08:00:00.000Z',
     ...over,
@@ -248,6 +249,23 @@ describe('confirm and pack', () => {
     });
     expect(row(1).getByText('P-7F3K2')).toBeInTheDocument();
     expect(row(1).getAllByRole('button')).toHaveLength(1);
+    expect(
+      row(1).getByRole('link', { name: 'Print label of order SN-261125-AAAA01' }),
+    ).toHaveAttribute('href', `/en/orders/${id(1)}/label`);
+    expect(screen.queryByText(/Payment declined/)).toBeNull();
+  });
+
+  it('a parcel whose payment failed says so and can be cancelled; no label after pickup', () => {
+    show({
+      initialTab: 'waiting_pickup',
+      initialPage: page([
+        order(1, { status: 'packed', parcelCode: 'P-7F3K2', paymentFailed: true }),
+        order(2, { status: 'picked_up', parcelCode: 'P-7F3K3' }),
+      ]),
+    });
+    expect(row(1).getByText(/Payment declined/)).toBeInTheDocument();
+    expect(row(1).getByRole('button', { name: /Cancel order/ })).toBeInTheDocument();
+    expect(row(2).queryByRole('link', { name: /Print label/ })).toBeNull();
   });
 
   it.each(['picked_up', 'delivered', 'returning', 'returned', 'cancelled'] as const)(

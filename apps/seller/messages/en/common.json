@@ -494,6 +494,18 @@
     },
     "late": "Late",
     "parcelCode": "Parcel code",
+    "paymentFailed": "Payment declined. This parcel will not be picked up. Please cancel the order.",
+    "label": {
+      "link": "Print label",
+      "linkNamed": "Print label of order {number}",
+      "title": "Parcel label",
+      "print": "Print",
+      "hint": "Stick the label on the outside of the box.",
+      "qrAlt": "QR code of {code}",
+      "from": "From: {shop}",
+      "to": "To: {name}, {city}",
+      "items": "{count, plural, one {# item} other {# items}}"
+    },
     "placed": "Placed",
     "shipBy": "Pack by",
     "items": "{count} × {title}",
@@ -541,8 +553,8 @@
       "confirm": "Cancel order"
     },
     "packedDialog": {
-      "title": "Write this code on the box",
-      "body": "Delivery staff need it when they pick up the parcel.",
+      "title": "Put this code on the box",
+      "body": "Print the label or write the code by hand. Delivery staff need it at pickup.",
       "later": "You find the code again under \"Waiting for pickup\".",
       "done": "Done"
     },

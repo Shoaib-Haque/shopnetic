@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import type { SellerOrderSummary, SubOrderStatus } from '@shopnetic/contracts';
 import { StatusBadge, type StatusTone } from '@shopnetic/ui';
+import { Printer } from 'lucide-react';
 
 /** The pack-by time only matters until the order is packed. */
 export function isToBePacked(status: SubOrderStatus): boolean {
@@ -30,14 +31,59 @@ export function OrderBadges({ order }: { order: Pick<SellerOrderSummary, 'status
   );
 }
 
-export function ParcelCode({ code }: { code: string }) {
+/** The code the seller writes or prints on the box; the label can be printed until pickup. */
+export function ParcelCode({
+  order,
+  locale,
+}: {
+  order: Pick<SellerOrderSummary, 'id' | 'orderNumber' | 'status' | 'parcelCode'>;
+  locale: string;
+}) {
+  const t = useTranslations('orders');
+  if (!order.parcelCode) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5">
+        {t('parcelCode')}
+        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm font-semibold text-foreground">
+          {order.parcelCode}
+        </span>
+      </span>
+      {order.status === 'packed' ? (
+        <PrintLabelLink id={order.id} number={order.orderNumber} locale={locale} />
+      ) : null}
+    </p>
+  );
+}
+
+export function PrintLabelLink({
+  id,
+  number,
+  locale,
+}: {
+  id: string;
+  number: string;
+  locale: string;
+}) {
   const t = useTranslations('orders');
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      {t('parcelCode')}
-      <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm font-semibold text-foreground">
-        {code}
-      </span>
-    </span>
+    <a
+      href={`/${locale}/orders/${id}/label`}
+      target="_blank"
+      rel="noopener"
+      aria-label={t('label.linkNamed', { number })}
+      className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      <Printer className="h-4 w-4" aria-hidden />
+      {t('label.link')}
+    </a>
   );
+}
+
+/** Nobody will come for this parcel; the seller can only cancel it (plan/42 section 5). */
+export function PaymentFailed({ order }: { order: Pick<SellerOrderSummary, 'paymentFailed'> }) {
+  const t = useTranslations('orders');
+  return order.paymentFailed ? (
+    <p className="text-sm font-medium text-destructive">{t('paymentFailed')}</p>
+  ) : null;
 }

@@ -53,6 +53,9 @@ export const Permission = {
   SHIPPING_MANAGE: 'shipping:manage',
   REPORT_READ: 'report:read',
 
+  /** Take, pick up and deliver parcels (plan/42 OL-D3). Delivery staff only, not admins. */
+  ORDER_DELIVER: 'order:deliver',
+
   // Platform owner (super admin)
   COMMISSION_CONFIGURE: 'commission:configure',
   STAFF_MANAGE: 'staff:manage',
@@ -82,6 +85,7 @@ export const PERMISSIONS: readonly Permission[] = Object.values(Permission);
 export const Role = {
   BUYER: 'BUYER',
   SELLER: 'SELLER',
+  DELIVERY_STAFF: 'DELIVERY_STAFF',
   SERVICE_ADMIN: 'SERVICE_ADMIN',
   ADMIN: 'ADMIN',
   SUPER_ADMIN: 'SUPER_ADMIN',
@@ -92,7 +96,12 @@ export type Role = (typeof Role)[keyof typeof Role];
 export const SYSTEM_ROLES: readonly Role[] = Object.values(Role);
 
 /** Roles that only exist on the staff plane (invite-only, `aud=admin`). */
-export const STAFF_ROLES: readonly Role[] = [Role.SERVICE_ADMIN, Role.ADMIN, Role.SUPER_ADMIN];
+export const STAFF_ROLES: readonly Role[] = [
+  Role.DELIVERY_STAFF,
+  Role.SERVICE_ADMIN,
+  Role.ADMIN,
+  Role.SUPER_ADMIN,
+];
 
 export function isStaffRole(role: string): role is Role {
   return (STAFF_ROLES as readonly string[]).includes(role);
@@ -119,6 +128,9 @@ const SELLER_PERMS: Permission[] = [
   P.COUPON_SELLER_MANAGE,
   P.SELLER_ANALYTICS_READ,
 ];
+
+/** Nothing else: no catalog, no audit log (plan/42 section 5). */
+const DELIVERY_STAFF_PERMS: Permission[] = [P.ORDER_DELIVER];
 
 const SERVICE_ADMIN_PERMS: Permission[] = [
   P.CATALOG_BROWSE,
@@ -164,6 +176,7 @@ const SUPER_ADMIN_PERMS: Permission[] = [
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   [Role.BUYER]: dedupe(BUYER_PERMS),
   [Role.SELLER]: dedupe(SELLER_PERMS),
+  [Role.DELIVERY_STAFF]: dedupe(DELIVERY_STAFF_PERMS),
   [Role.SERVICE_ADMIN]: dedupe(SERVICE_ADMIN_PERMS),
   [Role.ADMIN]: dedupe(ADMIN_PERMS),
   [Role.SUPER_ADMIN]: dedupe(SUPER_ADMIN_PERMS),

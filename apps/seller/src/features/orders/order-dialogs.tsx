@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@shopnetic/ui';
+import { PrintLabelLink } from './status';
 
 /** Reason is required, a note too for "other" (plan/42 section 13, 1.4). */
 export function CancelOrderDialog({
@@ -134,11 +135,19 @@ export function CancelOrderDialog({
   );
 }
 
-/** Shown after packing: the seller writes the code on the box, delivery staff scan or type it. */
-export function ParcelCodeDialog({ code, onClose }: { code: string | null; onClose: () => void }) {
+/** Shown after packing: the label or the written code goes on the box, delivery staff scan or type it. */
+export function ParcelCodeDialog({
+  order,
+  locale,
+  onClose,
+}: {
+  order: SellerOrderSummary | null;
+  locale: string;
+  onClose: () => void;
+}) {
   const t = useTranslations('orders');
   return (
-    <Modal open={code !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
+    <Modal open={order !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
       <ModalContent size="sm" closeLabel={t('close')}>
         <ModalHeader>
           <ModalTitle>{t('packedDialog.title')}</ModalTitle>
@@ -149,8 +158,13 @@ export function ParcelCodeDialog({ code, onClose }: { code: string | null; onClo
             data-testid="parcel-code"
             className="rounded-lg border bg-muted/40 py-6 text-center font-mono text-4xl font-bold tracking-widest"
           >
-            {code}
+            {order?.parcelCode}
           </p>
+          {order ? (
+            <div className="mt-2 text-center">
+              <PrintLabelLink id={order.id} number={order.orderNumber} locale={locale} />
+            </div>
+          ) : null}
           <p className="mt-3 text-xs text-muted-foreground">{t('packedDialog.later')}</p>
         </ModalBody>
         <ModalFooter>

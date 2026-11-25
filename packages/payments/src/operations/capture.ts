@@ -14,6 +14,7 @@ import {
   recordResult,
   saveResult,
 } from './common.js';
+import { markPickedUp, unassignParcel } from './parcel.js';
 import {
   CAPTURE_MAX_TRIES,
   PaymentError,
@@ -23,23 +24,23 @@ import {
   type PaymentOutcome,
 } from './types.js';
 
-interface CaptureCall {
+export interface CaptureCall {
   captureId: string;
   subOrderId: string;
   idempotencyKey: string;
 }
 
-/** Takes the money of one parcel (called when staff pick it up, OL-4). */
+/** Takes the money of one parcel. Only `requestPickup` may start it outside of tests. */
 export async function requestCapture(
   ctx: PaymentContext,
   subOrderId: string,
   actor: PaymentActor,
 ): Promise<PaymentOutcome> {
-  const step1 = await inTransaction(ctx.prisma, (tx) => prepare(tx, subOrderId));
+  const step1 = await inTransaction(ctx.prisma, (tx) => prepareCapture(tx, subOrderId));
   return 'outcome' in step1 ? step1.outcome : runCapture(ctx, step1.call, actor);
 }
 
-async function prepare(
+export async function prepareCapture(
   tx: LedgerTx,
   subOrderId: string,
 ): Promise<{ outcome: PaymentOutcome } | { call: CaptureCall }> {
@@ -55,7 +56,8 @@ async function prepare(
     throw new PaymentError('INVALID_STATE', 'The parcel is cancelled');
   }
   if (await expireIfDue(tx, authorization)) {
-    return { outcome: { status: 'failed', code: 'authorization_expired' } };
+    await unassignParcel(tx, subOrderId);
+    return { outcome: { status: 'failed', code: 'authorization_expired', final: true } };
   }
   if (authorization.status !== 'authorized') {
     throw new PaymentError('INVALID_STATE', `Authorization is ${authorization.status}`);
@@ -118,7 +120,7 @@ export async function runCapture(
   return saveResult(ctx, { ...call }, (tx) => saveCapture(tx, call, result, actor));
 }
 
-/** The only place where a capture result is written. OL-4 adds the pickup here. */
+/** The only place where a capture result is written; the pickup is part of it. */
 async function saveCapture(
   tx: LedgerTx,
   call: CaptureCall,
@@ -132,7 +134,11 @@ async function saveCapture(
   if (capture.status !== 'pending' || capture.idempotencyKey !== call.idempotencyKey) {
     // Someone else already wrote this result.
     if (capture.status === 'failed') {
-      return { status: 'failed', code: capture.failureCode ?? 'unknown' };
+      return {
+        status: 'failed',
+        code: capture.failureCode ?? 'unknown',
+        final: capture.tryNo >= CAPTURE_MAX_TRIES,
+      };
     }
     return { status: capture.status };
   }
@@ -148,7 +154,10 @@ async function saveCapture(
       amountMinor: capture.amountMinor,
       code: result.code,
     });
-    return { status: 'failed', code: result.code };
+    const final = capture.tryNo >= CAPTURE_MAX_TRIES;
+    // Owner decision 2026-11-25: it leaves the delivery lists and stays packed.
+    if (final) await unassignParcel(tx, call.subOrderId);
+    return { status: 'failed', code: result.code, final };
   }
 
   await tx.paymentCapture.update({
@@ -168,5 +177,7 @@ async function saveCapture(
     type: 'payment_captured',
     amountMinor: capture.amountMinor,
   });
+  // Also when the settle job finishes it: the parcel is in the hands of the one it is assigned to.
+  if (locked.status === 'packed') await markPickedUp(tx, locked);
   return { status: 'succeeded' };
 }

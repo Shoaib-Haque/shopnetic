@@ -56,7 +56,7 @@ import {
   resetStaffTotp,
 } from '../api';
 
-const ROLES: StaffRole[] = ['SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN'];
+const ROLES: StaffRole[] = ['DELIVERY_STAFF', 'SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN'];
 const STATUS_TONE: Record<StaffAccount['status'], StatusTone> = {
   active: 'success',
   locked: 'warning',

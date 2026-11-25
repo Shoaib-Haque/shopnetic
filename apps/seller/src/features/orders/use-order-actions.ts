@@ -13,8 +13,9 @@ export interface OrderActions {
   busyId: string | null;
   cancelling: SellerOrderSummary | null;
   askCancel: (order: SellerOrderSummary | null) => void;
-  parcelCode: string | null;
-  closeParcelCode: () => void;
+  /** Just packed: its code is shown. */
+  packed: SellerOrderSummary | null;
+  closePacked: () => void;
   confirm: (order: SellerOrderSummary) => void;
   pack: (order: SellerOrderSummary) => void;
   cancel: (order: SellerOrderSummary, reason: SellerCancelReason, note: string) => void;
@@ -28,7 +29,7 @@ export function useOrderActions(
   const t = useTranslations('orders');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<SellerOrderSummary | null>(null);
-  const [parcelCode, setParcelCode] = useState<string | null>(null);
+  const [packed, setPacked] = useState<SellerOrderSummary | null>(null);
   // State is too late for a second click in the same frame.
   const running = useRef(false);
 
@@ -68,8 +69,8 @@ export function useOrderActions(
     busyId,
     cancelling,
     askCancel: setCancelling,
-    parcelCode,
-    closeParcelCode: () => setParcelCode(null),
+    packed,
+    closePacked: () => setPacked(null),
     confirm: (order) =>
       void run(
         order,
@@ -80,7 +81,7 @@ export function useOrderActions(
       void run(
         order,
         () => packOrder(order.id, order.updatedAt),
-        (after) => setParcelCode(after.parcelCode),
+        (after) => setPacked(after),
       ),
     cancel: (order, reason, note) =>
       void run(

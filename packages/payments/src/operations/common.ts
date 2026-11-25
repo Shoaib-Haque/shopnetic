@@ -1,4 +1,4 @@
-import { Prisma, type PrismaClient } from '@shopnetic/db';
+import { Prisma, type PrismaClient, type SubOrderStatus } from '@shopnetic/db';
 import type { DomainEvent } from '@shopnetic/events';
 import type { OperationResult } from '../provider/provider.js';
 import type { ParcelAmounts } from '../ledger/amounts.js';
@@ -23,7 +23,7 @@ export function inTransaction<T>(
 
 export interface LockedParcel {
   orderId: string;
-  status: string;
+  status: SubOrderStatus;
   isCard: boolean;
   parcel: ParcelRef;
   amounts: ParcelAmounts;

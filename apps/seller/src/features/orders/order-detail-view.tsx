@@ -15,7 +15,7 @@ import { ArrowLeft } from 'lucide-react';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
 import { CancelOrderDialog, ParcelCodeDialog } from './order-dialogs';
-import { OrderBadges, ParcelCode, isToBePacked } from './status';
+import { OrderBadges, ParcelCode, PaymentFailed, isToBePacked } from './status';
 import { useOrderActions } from './use-order-actions';
 
 export function OrderDetailView({
@@ -62,7 +62,8 @@ export function OrderDetailView({
               </>
             ) : null}
           </p>
-          {order.parcelCode ? <ParcelCode code={order.parcelCode} /> : null}
+          <ParcelCode order={order} locale={locale} />
+          <PaymentFailed order={order} />
         </div>
         <OrderButtons order={order} actions={actions} />
       </div>
@@ -134,7 +135,7 @@ export function OrderDetailView({
         onClose={() => actions.askCancel(null)}
         onCancelOrder={actions.cancel}
       />
-      <ParcelCodeDialog code={actions.parcelCode} onClose={actions.closeParcelCode} />
+      <ParcelCodeDialog order={actions.packed} locale={locale} onClose={actions.closePacked} />
     </div>
   );
 }

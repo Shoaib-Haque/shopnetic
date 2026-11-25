@@ -88,9 +88,10 @@
     },
     "invite": {
       "title": "Invite staff",
-      "intro": "Send an invite to add a new Super Admin, Admin or Service Admin. The link is valid for 7 days.",
+      "intro": "Send an invite to add a new Super Admin, Admin, Service Admin or Delivery staff member. The link is valid for 7 days.",
       "roleLabel": "Role",
       "roles": {
+        "DELIVERY_STAFF": "Delivery staff",
         "SERVICE_ADMIN": "Service Admin",
         "ADMIN": "Admin",
         "SUPER_ADMIN": "Super Admin"
