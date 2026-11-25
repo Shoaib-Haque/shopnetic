@@ -254,6 +254,12 @@ export class DeliveryService {
       const allowed = canTransition(sub.status, 'returning', 'staff');
       if (!allowed.allowed) throw new AppError('INVALID_TRANSITION', 409, { detail: allowed.code });
       await tx.subOrder.update({ where: { id }, data: { status: 'returning' } });
+      // Locks the authorization, so before the order.
+      const call = await this.payments.beginRefund(
+        tx,
+        id,
+        reason === 'refused' ? 'buyer_refused' : 'full',
+      );
       await syncOrderStatus(tx, sub.orderId);
       await this.changed(tx, sub, actor, meta, {
         type: 'returning',
@@ -261,7 +267,7 @@ export class DeliveryService {
         payload: { reason },
         auditOnly: { status: 'returning' },
       });
-      return this.payments.beginRefund(tx, id, reason === 'refused' ? 'buyer_refused' : 'full');
+      return call;
     });
     if (refund) {
       // Not awaited: staff do not wait for the bank.

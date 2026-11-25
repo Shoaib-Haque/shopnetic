@@ -226,7 +226,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | OL-2b | Capture / void / refund in provider + fake, settle sweeper | Done |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Done |
 | OL-4a | Delivery role, To pick up / Mine, take, give back, pickup with capture (type or scan), parcel label | Done |
-| OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Built, review pending |
+| OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Done |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Planned |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Planned |
 | OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script | Planned |
@@ -346,6 +346,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-4b reviewed (agy) and closed: the refund is written before the order row is locked (lock order of section 5). For OL-7: "Needs attention" reads all declined refunds at once.
 - 2026-11-25 — OL-4b checked on review: a locked code stays locked in the dialog after the next answer; texts of parcels going back and delivered.
 - 2026-11-25 — OL-4b built (by Claude): attempts, delivery with code, return with refund, received back, All parcels with reassign. No migration. The box with the code on the buyer's order page is already here (was OL-5).
 - 2026-11-25 — OL-4a reviewed (agy) and closed: a hold that was given back counts as blocked; the pickup screen never says "Paid" for cash on delivery.
