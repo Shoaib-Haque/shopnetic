@@ -447,7 +447,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 |---|---|---|---|
 | OL-1a Statuses, state rules, parcel/capture/refund tables, commission snapshot, auto-accept at placement | Shipped | `42` | Auto-accept has no seller switch yet (OL-3). |
 | OL-1b Platform shipping price | Shipped | `42` | Verified on 2026-11-25 (27c2d14). |
-| OL-2a Ledger schema and service | Building | `42` section 9 | |
+| OL-2a Ledger schema and service | Shipped | `42` section 9 | |
 | OL-2b Capture, void, refund, settle sweeper | Planned, scheduled | `42` section 9 | |
 | OL-3 Seller orders: list, confirm, pack, cancel, auto-accept | Planned, scheduled | `42` section 9 | |
 | OL-4 Delivery role and staff pages | Planned, scheduled | `42` section 9 | |

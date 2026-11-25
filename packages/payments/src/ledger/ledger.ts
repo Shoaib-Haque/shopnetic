@@ -83,7 +83,13 @@ async function accountIds(tx: LedgerTx, refs: AccountRef[]): Promise<Map<string,
  * Writes one journal. (type, refType, refId) identifies it: posting it again writes nothing and
  * returns the first one, posting it with other lines throws. Two at the same time give one
  * journal without failing the other transaction (ON CONFLICT DO NOTHING waits for the first).
- * Needs READ COMMITTED (the Prisma and Postgres default) to see that first journal.
+ *
+ * Rules for the caller:
+ * - READ COMMITTED (the Prisma and Postgres default). Under stricter levels a concurrent repeat
+ *   fails with a write conflict instead.
+ * - One parcel per transaction. Several parcels of new sellers in one transaction can deadlock
+ *   with another one that has them in a different order. Postgres then rolls one back whole;
+ *   nothing is half written and a retry works.
  */
 export async function postJournal(tx: LedgerTx, draft: JournalDraft): Promise<PostedJournal> {
   const lines = checkedLines(draft.lines);

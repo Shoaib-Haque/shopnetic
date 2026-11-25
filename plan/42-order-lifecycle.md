@@ -103,6 +103,7 @@ Commission is rounded half-up to the cent per sub-order. Card fee: recorded with
 
 The database refuses: an unbalanced or empty journal (at commit), any update / delete / truncate, and entries added after the journal's transaction.
 A journal is identified by (type, ref_type, ref_id): posting it again writes nothing, posting it with other lines is an error. Wrong journals are corrected with a `reversal`.
+Posting rule: one parcel per transaction, READ COMMITTED; a deadlock or write conflict rolls the whole transaction back and is retried.
 Orders without a saved commission (placed before OL-1a) cannot be posted.
 Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; `order_line.tax_minor` also contains shipping tax and is not used.
 
@@ -187,7 +188,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 |---|---|---|
 | OL-1a | Migrations, contracts, state rules, event-name fix, handlingDays 5, commission snapshot, auto-accept at placement | Done |
 | OL-1b | Platform shipping price: table, API, admin setting, checkout | Done |
-| OL-2a | Ledger schema + service in new shared package `packages/payments` (no payment calls) | Built, review open |
+| OL-2a | Ledger schema + service in new shared package `packages/payments` (no payment calls) | Done |
 | OL-2b | Capture / void / refund in provider + fake, settle sweeper | Planned |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Planned |
 | OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign | Planned |
@@ -297,6 +298,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-2a reviewed (agy) and closed: posting rules written down. Before launch the app must not connect as the owner of the ledger tables (an owner can switch triggers off); a second currency needs a currency check per entry.
 - 2026-11-25 — OL-2a built (by Claude): schema `ledger`, `packages/payments`. Owner decisions for OL-2b: a final refund failure stays failed until an admin retries; at most 3 capture tries per parcel.
 - 2026-11-25 — OL-1b verified. OL-2 split into OL-2a (ledger) and OL-2b (payment calls); the item tax of a parcel for refunds is its tax x items / (items + shipping), half-up.
 - 2026-11-24 — Batch OL-1b, Admin screen part: built shipping price form under Operations (path /settings/shipping), permission-gated with shipping:manage. Dynamic preview, OCC 409 conflict reload, unsaved-changes beforeunload guard, free-over round-trip restoration, audit log orders domain filter and platform_shipping target link.

@@ -343,7 +343,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 - [ ] **Payouts:** Bank account verification, scheduled payout runs, statements.
 - [ ] **Coupons & Promotions (`plan/34`):** Platform and seller coupon engine, race-safe redemption limits.
 - [ ] **Customer Support & Trust:** User report flow, review moderation, dispute resolution, buyer management.
-- [ ] **Launch work:** Hosting, monitoring, load test, security test, storefront speed (LCP target 2.5 s).
+- [ ] **Launch work:** Separate database role for the app (no rights to change ledger tables), hosting, monitoring, load test, security test, storefront speed (LCP target 2.5 s).
 
 #### Phase 3 & 4: Marketplace Depth & Scale
 
