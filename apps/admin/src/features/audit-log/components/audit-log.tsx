@@ -626,18 +626,10 @@ function renderDiffValue(
   unresolvedSuffix?: string,
 ): ReactNode {
   if (v === undefined) return '—';
-  if (v === null && path && (path === 'freeOverMinor' || path.endsWith('OverMinor'))) {
-    return 'off';
+  if (v === null && path === 'freeOverMinor') {
+    return t ? t('off') : 'off';
   }
-  if (
-    typeof v === 'number' &&
-    path &&
-    (path.endsWith('PriceMinor') ||
-      path.endsWith('AmountMinor') ||
-      path.endsWith('RateMinor') ||
-      path.endsWith('OverMinor') ||
-      path.endsWith('Minor'))
-  ) {
+  if (typeof v === 'number' && path?.endsWith('Minor')) {
     return formatPrice(v);
   }
   if (typeof v === 'string') {

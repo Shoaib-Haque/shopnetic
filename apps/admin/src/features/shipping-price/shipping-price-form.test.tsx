@@ -306,7 +306,7 @@ describe('ShippingPriceForm', () => {
     expect(await screen.findByText('Failed to save shipping price.')).toBeInTheDocument();
   });
 
-  it('renders OFFLINE, FORBIDDEN, and 500 texts for load', async () => {
+  it('renders OFFLINE, FORBIDDEN, RATE_LIMITED, and 500 texts for load', async () => {
     // 1. OFFLINE
     mockedGetShippingPrice.mockRejectedValueOnce(new AdminApiError('OFFLINE', 0));
     const { unmount: unmount1 } = renderAdmin(<ShippingPriceForm locale="en" />);
@@ -323,7 +323,16 @@ describe('ShippingPriceForm', () => {
     expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
     unmount2();
 
-    // 3. 500
+    // 3. RATE_LIMITED
+    mockedGetShippingPrice.mockRejectedValueOnce(new AdminApiError('RATE_LIMITED', 429));
+    const { unmount: unmount3 } = renderAdmin(<ShippingPriceForm locale="en" />);
+    expect(
+      await screen.findByText('Too many attempts. Please wait a bit and try again.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+    unmount3();
+
+    // 4. 500
     mockedGetShippingPrice.mockRejectedValueOnce(new AdminApiError('INTERNAL_ERROR', 500));
     renderAdmin(<ShippingPriceForm locale="en" />);
     expect(await screen.findByText('Failed to load shipping price.')).toBeInTheDocument();
@@ -479,15 +488,22 @@ describe('ShippingPriceForm', () => {
     });
   });
 
-  it('handles 409 conflict with a failing reload by showing load error screen with retry', async () => {
+  it('handles 409 conflict with failing reload: preserves error code, disables guards, and clean on retry', async () => {
     mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
     mockedUpdateShippingPrice.mockRejectedValueOnce(
       new AdminApiError('CONFLICT', 409, { detail: 'shipping price changed' }),
     );
-    // Refetch fails
-    mockedGetShippingPrice.mockRejectedValueOnce(new Error('Network error on refetch'));
+    // Refetch fails with OFFLINE
+    mockedGetShippingPrice.mockRejectedValueOnce(new AdminApiError('OFFLINE', 0));
 
-    renderAdmin(<ShippingPriceForm locale="en" />);
+    renderAdmin(
+      <div>
+        <ShippingPriceForm locale="en" />
+        <a href="/en/x7f2k9t3m1qp/audit-log" id="test-audit-link">
+          Audit log
+        </a>
+      </div>,
+    );
 
     const flatInput = await screen.findByDisplayValue('4.99');
     fireEvent.change(flatInput, { target: { value: '5.99' } });
@@ -495,8 +511,128 @@ describe('ShippingPriceForm', () => {
     const saveButton = screen.getByRole('button', { name: /save changes/i });
     fireEvent.click(saveButton);
 
-    // Shows load error screen
-    expect(await screen.findByText('Failed to load shipping price.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+    // Shows OFFLINE load error text (verifying F3)
+    expect(
+      await screen.findByText('You appear to be offline. Check your connection and try again.'),
+    ).toBeInTheDocument();
+
+    // Clicking link while in error view does NOT prevent default and does NOT open discard dialog (verifying F1)
+    const auditLink = screen.getByText('Audit log');
+    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+    auditLink.dispatchEvent(clickEvent);
+    expect(clickEvent.defaultPrevented).toBe(false);
+    expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
+
+    // beforeunload is also not prevented while in error view
+    const beforeUnloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(beforeUnloadEvent);
+    expect(beforeUnloadEvent.defaultPrevented).toBe(false);
+
+    // Now retry succeeds
+    const freshView: ShippingPriceView = {
+      ...MOCK_VIEW,
+      flatRateMinor: 525,
+      freeOverMinor: 6000,
+      updatedAt: '2026-11-24T21:00:00.000Z',
+    };
+    mockedGetShippingPrice.mockResolvedValueOnce(freshView);
+
+    const retryButton = screen.getByRole('button', { name: /try again/i });
+    fireEvent.click(retryButton);
+
+    // Successfully loaded fresh values
+    expect(await screen.findByDisplayValue('5.25')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('60.00')).toBeInTheDocument();
+
+    // No discard dialog shown after successful retry
+    expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
+  });
+
+  it('restores remembered free-over amount when toggled off and back on', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const freeInput = await screen.findByDisplayValue('50.00');
+    fireEvent.change(freeInput, { target: { value: '75.50' } });
+
+    const toggle = screen.getByRole('switch');
+    // Toggle switch off
+    fireEvent.click(toggle);
+    expect(screen.queryByDisplayValue('75.50')).not.toBeInTheDocument();
+
+    // Toggle switch back on
+    fireEvent.click(toggle);
+    expect(screen.getByDisplayValue('75.50')).toBeInTheDocument();
+  });
+
+  it('pads single decimal place: "6.5" sends 650 minor', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+    mockedUpdateShippingPrice.mockResolvedValueOnce({
+      ...MOCK_VIEW,
+      flatRateMinor: 650,
+      updatedAt: '2026-11-24T19:00:00.000Z',
+    });
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    fireEvent.change(flatInput, { target: { value: '6.5' } });
+
+    const saveButton = screen.getByRole('button', { name: /save changes/i });
+    fireEvent.click(saveButton);
+
+    await waitFor(() => {
+      expect(mockedUpdateShippingPrice).toHaveBeenCalledWith({
+        flatRateMinor: 650,
+        freeOverMinor: 5000,
+        expectedUpdatedAt: '2026-11-24T18:00:00.000Z',
+      });
+    });
+  });
+
+  it('does not block link clicks or open dialog when form is clean', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+
+    renderAdmin(
+      <div>
+        <ShippingPriceForm locale="en" />
+        <a href="/en/x7f2k9t3m1qp/staff" id="test-nav-link">
+          Staff
+        </a>
+      </div>,
+    );
+
+    await screen.findByDisplayValue('4.99');
+
+    const testLink = screen.getByText('Staff');
+    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+    testLink.dispatchEvent(clickEvent);
+
+    expect(clickEvent.defaultPrevented).toBe(false);
+    expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
+  });
+
+  it('does not block ctrl+click or meta+click even when dirty', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+
+    renderAdmin(
+      <div>
+        <ShippingPriceForm locale="en" />
+        <a href="/en/x7f2k9t3m1qp/staff" id="test-nav-link">
+          Staff
+        </a>
+      </div>,
+    );
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    fireEvent.change(flatInput, { target: { value: '5.99' } });
+
+    const testLink = screen.getByText('Staff');
+    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    testLink.dispatchEvent(clickEvent);
+
+    expect(clickEvent.defaultPrevented).toBe(false);
+    expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
   });
 });

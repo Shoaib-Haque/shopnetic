@@ -87,6 +87,8 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
       setRememberedFreeOverInput(freeStr);
       setFlatRateTouched(false);
       setFreeOverTouched(false);
+      setConfirmDiscardOpen(false);
+      setPendingNavigationHref(null);
     } catch (err: unknown) {
       if (err instanceof AdminApiError) {
         setLoadErrorCode(err.code);
@@ -182,9 +184,12 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
     (!freeOverEnabled || freeMinor !== null) &&
     !saving;
 
+  const isFormActive = !loading && loadErrorCode === null && initialData !== null;
+  const isGuarded = isFormActive && isDirty;
+
   // Browser beforeunload unsaved changes guard
   useEffect(() => {
-    if (!isDirty) return;
+    if (!isGuarded) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
@@ -193,11 +198,11 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
     return () => {
       window.removeEventListener('beforeunload', onBeforeUnload);
     };
-  }, [isDirty]);
+  }, [isGuarded]);
 
   // In-app internal link navigation guard
   useEffect(() => {
-    if (!isDirty) return;
+    if (!isGuarded) return;
 
     const handleClick = (e: MouseEvent) => {
       if (
@@ -245,7 +250,15 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
     return () => {
       document.removeEventListener('click', handleClick, { capture: true });
     };
-  }, [isDirty]);
+  }, [isGuarded]);
+
+  // Close discard dialog when form is not guarded (e.g. error, loading, or clean)
+  useEffect(() => {
+    if (!isGuarded) {
+      setConfirmDiscardOpen(false);
+      setPendingNavigationHref(null);
+    }
+  }, [isGuarded]);
 
   const handleSwitchChange = (checked: boolean) => {
     setFreeOverEnabled(checked);
@@ -298,8 +311,14 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
           setFlatRateTouched(false);
           setFreeOverTouched(false);
           notify.error(t('shippingPrice.conflict'));
-        } catch {
-          setLoadErrorCode('CONFLICT_RELOAD_FAILED');
+        } catch (reloadErr: unknown) {
+          if (reloadErr instanceof AdminApiError) {
+            setLoadErrorCode(reloadErr.code);
+          } else {
+            setLoadErrorCode('UNKNOWN');
+          }
+          setConfirmDiscardOpen(false);
+          setPendingNavigationHref(null);
         }
       } else if (err instanceof AdminApiError) {
         if (err.code === 'OFFLINE') {

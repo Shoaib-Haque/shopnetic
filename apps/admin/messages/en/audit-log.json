@@ -17,6 +17,7 @@
     "noOtherChanges": "Nothing else changed.",
     "searchPlaceholder": "Search actor, target, action…",
     "unresolvedIdSuffix": "(deleted / not found)",
+    "off": "off",
     "fields": {
       "titleI18n": "Title",
       "title": "Title",
