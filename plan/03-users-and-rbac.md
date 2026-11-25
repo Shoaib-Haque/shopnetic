@@ -186,6 +186,7 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 | `seller:approve`                                    | —     | —      | —             | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `coupon:platform:manage`                            | —     | —      | —             | yes     | yes         |
+| `shipping:manage`                                   | —     | —      | —             | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `coupon:seller:manage` (own)                        | —     | yes    | —             | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
@@ -346,6 +347,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-24 — OL-1b: built permission `shipping:manage` (ADMIN, SUPER_ADMIN) for the platform shipping price (`42` OL-D18). Existing databases get it from `db:seed`.
 - 2026-11-24 — Planned: staff role `DELIVERY_STAFF` (`order:deliver`) and permissions `cash:receive`, `shipping:manage`, `ledger:read` (`42`; built in OL-1/OL-4).
 - 2026-11-18 — Documented refresh token rotation grace window (`REFRESH_ROTATION_GRACE_SECONDS=15`), BFF single-flight deduplication, security risk assessment, and UI Test 2.4.
 - 2026-10-09 — Added Section 7 UI Tests Specification (Dual-Plane Authentication & RBAC Invariants) and Build progress summary.

@@ -50,7 +50,6 @@ describe('SearchService', () => {
     PAYMENT_PROVIDER: 'fake',
     TAX_PROVIDER: 'fake',
     TAX_FAKE_RATE_BPS: 825,
-    SHIPPING_DEFAULT_FLAT_MINOR: 500,
     CHECKOUT_HOLD_TTL_MINUTES: 15,
     COMMISSION_DEFAULT_BPS: 1000,
   };

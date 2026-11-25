@@ -128,7 +128,7 @@ Commission is rounded half-up to the cent per sub-order. Card fee: recorded with
 | new `payment.cash_collection`, `payment.cash_handin` | parcel_id UNIQUE, staff, amount; hand-in: staff, expected, received, difference, confirmed_by |
 | new `identity.notification` | account_id, type, payload, read_at; index (account_id, read_at, created_at desc) |
 | `seller.shop` add | auto_accept_orders boolean default false |
-| new `orders.platform_shipping` | flat_rate_minor, free_over_minor, currency, updated_by; `seller.shipping_policy` kept, no longer read |
+| new `orders.platform_shipping` | flat_rate_minor, free_over_minor, currency, updated_by; `seller.shipping_policy` kept, no longer read or seeded |
 | `order_event` add | actor_type, actor_account_id |
 | Roles / permissions | Role DELIVERY_STAFF; order:deliver, cash:receive, shipping:manage, ledger:read |
 
@@ -181,7 +181,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | Batch | Content | Status |
 |---|---|---|
 | OL-1a | Migrations, contracts, state rules, event-name fix, handlingDays 5, commission snapshot, auto-accept at placement | Done |
-| OL-1b | Platform shipping price: table, API, admin setting, checkout | Planned |
+| OL-1b | Platform shipping price: table, API, admin setting, checkout | Table, API and checkout built; admin screen planned |
 | OL-2 | Ledger schema + service, capture / void / refund in provider + fake, settle sweeper |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept |
 | OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign |
@@ -291,6 +291,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
-- 2026-11-24 — Batch OL-1b, migration only: `orders.platform_shipping` (one row, 499 / free over 5000). Checkout still reads `seller.shipping_policy`; API, admin screen and checkout switch are not built yet.
+- 2026-11-24 — Batch OL-1b, API part: checkout prices every parcel from `orders.platform_shipping` (read once per request; no fallback price). `GET` / `PUT /admin/v1/shipping-price` with `shipping:manage`, row lock + `expectedUpdatedAt` (409), audit `orders.shipping_price_updated`. The admin screen is not built yet.
+- 2026-11-24 — Batch OL-1b, migration only: `orders.platform_shipping` (one row, 499 / free over 5000). API and checkout followed (entry above).
 - 2026-11-24 — Batch OL-1a built: lifecycle statuses, enums, tables (`orders.parcel`, `orders.delivery_attempt`, `payment.capture`, `payment.refund`), sub-order lifecycle fields, seller commission override rule (`seller.commission_override_bps ?? env.COMMISSION_DEFAULT_BPS`), handlingDays limit (5), `shop.auto_accept_orders`, outbox domain events, and state rules (`canTransition`, `rollupOrderStatus`, `commissionMinor`, `shipBy`).
 - 2026-11-24 — Created from the approved proposal. Decisions OL-D1 to OL-D27. Replaces D5 (seller shipping rates) and `12` section 4 states.

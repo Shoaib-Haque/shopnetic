@@ -14,7 +14,11 @@ import { DomainEvent } from '@shopnetic/events';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
-import { ShippingPolicyService } from '../shipping/shipping-policy.service.js';
+import {
+  calculateShipping,
+  ShippingPriceService,
+  type ShippingPrice,
+} from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '../payment/payment-provider.interface.js';
 import { generateOrderNumber } from '../orders/order-number.js';
@@ -120,7 +124,7 @@ export class CheckoutService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly shippingService: ShippingPolicyService,
+    private readonly shippingPrices: ShippingPriceService,
     private readonly taxService: TaxService,
     @Inject(PAYMENT_PROVIDER) private readonly paymentProvider: PaymentProvider,
     private readonly audit: AuditService,
@@ -131,6 +135,8 @@ export class CheckoutService {
   private async enrichSessionView(
     session: CheckoutSession & { lines: CheckoutLine[] },
     address: AddressView | null = null,
+    /** Pass the price this request already read, so one response never mixes two prices. */
+    knownPrice?: ShippingPrice,
   ): Promise<CheckoutSessionView> {
     const offerIds = session.lines.map((l) => l.offerId);
     const offers = await this.prisma.offer.findMany({
@@ -164,15 +170,13 @@ export class CheckoutService {
       const sellerList = Array.from(sellerSubtotals.keys());
       const subOrderTaxInputs: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
       const shippingBySeller = new Map<string, bigint>();
+      const price = knownPrice ?? (await this.shippingPrices.getPrice());
 
       for (const sellerId of sellerList) {
         const itemsMinor = sellerSubtotals.get(sellerId) ?? 0n;
-        const shipQuote = await this.shippingService.calculateShipping(sellerId, itemsMinor);
-        shippingBySeller.set(sellerId, shipQuote.shippingMinor);
-        subOrderTaxInputs.push({
-          itemsMinor,
-          shippingMinor: shipQuote.shippingMinor,
-        });
+        const shippingMinor = calculateShipping(price, itemsMinor);
+        shippingBySeller.set(sellerId, shippingMinor);
+        subOrderTaxInputs.push({ itemsMinor, shippingMinor });
       }
 
       const taxQuotes = this.taxService.quote({
@@ -438,13 +442,11 @@ export class CheckoutService {
     let shippingTotalMinor = 0n;
     const subOrderQuotes: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
 
-    for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
-      const shipQuote = await this.shippingService.calculateShipping(sellerId, itemsMinor);
-      shippingTotalMinor += shipQuote.shippingMinor;
-      subOrderQuotes.push({
-        itemsMinor,
-        shippingMinor: shipQuote.shippingMinor,
-      });
+    const price = await this.shippingPrices.getPrice();
+    for (const itemsMinor of sellerSubtotals.values()) {
+      const shippingMinor = calculateShipping(price, itemsMinor);
+      shippingTotalMinor += shippingMinor;
+      subOrderQuotes.push({ itemsMinor, shippingMinor });
     }
 
     const taxQuotes = this.taxService.quote({
@@ -469,7 +471,7 @@ export class CheckoutService {
       include: { lines: true },
     });
 
-    return this.enrichSessionView(updated, addressView);
+    return this.enrichSessionView(updated, addressView, price);
   }
 
   async holdStock(accountId: string, sessionId: string): Promise<HoldResponse> {
@@ -812,13 +814,11 @@ export class CheckoutService {
 
       const subOrderTaxInputs: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
 
+      const price = await this.shippingPrices.getPrice();
       for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
-        const shipQuote = await this.shippingService.calculateShipping(sellerId, itemsMinor);
-        freshShippingTotal += shipQuote.shippingMinor;
-        subOrderTaxInputs.push({
-          itemsMinor,
-          shippingMinor: shipQuote.shippingMinor,
-        });
+        const shippingMinor = calculateShipping(price, itemsMinor);
+        freshShippingTotal += shippingMinor;
+        subOrderTaxInputs.push({ itemsMinor, shippingMinor });
 
         const lines = sellerLines.get(sellerId) ?? [];
         const sellerName = lines[0]?.sellerNameSnapshot ?? 'Seller';
@@ -831,7 +831,7 @@ export class CheckoutService {
           sellerId,
           sellerName,
           itemsMinor,
-          shippingMinor: shipQuote.shippingMinor,
+          shippingMinor,
           taxMinor: 0n, // set next
           totalMinor: 0n,
           handlingDays,
@@ -881,7 +881,7 @@ export class CheckoutService {
           });
         });
 
-        const enriched = await this.enrichSessionView(updatedSession, addressView);
+        const enriched = await this.enrichSessionView(updatedSession, addressView, price);
 
         throw new AppError('TOTAL_CHANGED', 409, {
           detail: 'Order total has changed. Please review before placing.',

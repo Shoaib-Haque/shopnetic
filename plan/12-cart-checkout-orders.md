@@ -52,8 +52,9 @@ sub-orders, coordinated by a **saga** with explicit compensations.
    for this attempt), validate every line (exists, active, seller live).
 2. **Address** — choose/add shipping address; per-seller **serviceability**
    check; billing address.
-3. **Shipping** — per seller: fetch rate options (Shipping context, `39`), pick
-   method, compute ETA.
+3. **Shipping** — one platform price per seller's parcel (`42` OL-D18, OL-D27;
+   `orders.platform_shipping`), free from the free-over amount; ETA from handling
+   days. Read once per request; a change before Place gives `TOTAL_CHANGED`.
 4. **Promotions** — apply platform + seller coupons; validate eligibility,
    stacking rules, budget; compute discount allocation per line.
 5. **Tax** — compute per line/sub-order (Tax config; seller is merchant of
@@ -252,6 +253,7 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-11-24 — Section 2 step 3: platform shipping price (`42` OL-1b) replaces per-seller rates.
 - 2026-11-24 — Sections 4–7: `42` is the approved order lifecycle; capture timing decided (at pickup by delivery staff).
 - 2026-11-19 — Phase 14c (Checkout Resiliency, Concurrency & Fault Sweep):
   - Executed 13-case resiliency sweep covering artificial latency (`x-debug-delay: 3000`), synthetic faults (500/503/429), true offline disconnection (`navigator.onLine === false`), double-click submission prevention, multi-tab session replay, warehouse hold expiration and re-hold, out-of-stock concurrency conflicts, price changes (`TOTAL_CHANGED`), payment decline recovery, silent cookie refresh and login redirect, order confirmation/detail error states, prefers-reduced-motion, and BullMQ hold release sweeper.

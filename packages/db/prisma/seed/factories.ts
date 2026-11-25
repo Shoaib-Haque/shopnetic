@@ -448,10 +448,6 @@ export async function upsertSeller(
       displayName: string;
       description?: string;
     };
-    shippingPolicy?: {
-      flatRateMinor: bigint;
-      freeOverMinor?: bigint | null;
-    };
   },
 ): Promise<string> {
   const accountId = ctx.account.get(spec.accountEmail);
@@ -488,27 +484,6 @@ export async function upsertSeller(
       slug: spec.shop.slug,
       displayName: spec.shop.displayName,
       description: spec.shop.description ?? null,
-    },
-  });
-
-  const shipping =
-    spec.shippingPolicy ??
-    (spec.shop.slug === 'shopnetic-retail'
-      ? { flatRateMinor: 499n, freeOverMinor: 3500n }
-      : { flatRateMinor: 599n, freeOverMinor: null });
-
-  await prisma.shippingPolicy.upsert({
-    where: { sellerId: seller.id },
-    update: {
-      flatRateMinor: shipping.flatRateMinor,
-      freeOverMinor: shipping.freeOverMinor ?? null,
-      currency: 'USD',
-    },
-    create: {
-      sellerId: seller.id,
-      flatRateMinor: shipping.flatRateMinor,
-      freeOverMinor: shipping.freeOverMinor ?? null,
-      currency: 'USD',
     },
   });
 

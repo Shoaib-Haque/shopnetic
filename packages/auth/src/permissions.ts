@@ -49,6 +49,8 @@ export const Permission = {
   ORDER_MANAGE: 'order:manage',
   COUPON_PLATFORM_MANAGE: 'coupon.platform:manage',
   CMS_MANAGE: 'cms:manage',
+  /** The platform's shipping price (plan/42 OL-D18). */
+  SHIPPING_MANAGE: 'shipping:manage',
   REPORT_READ: 'report:read',
 
   // Platform owner (super admin)
@@ -144,6 +146,7 @@ const ADMIN_PERMS: Permission[] = [
   P.COUPON_PLATFORM_MANAGE,
   P.COUPON_SELLER_MANAGE,
   P.CMS_MANAGE,
+  P.SHIPPING_MANAGE,
   P.REPORT_READ,
 ];
 

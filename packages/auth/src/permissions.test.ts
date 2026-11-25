@@ -47,6 +47,14 @@ describe('permission catalog', () => {
     }
   });
 
+  it('only ADMIN and SUPER_ADMIN can manage the shipping price', () => {
+    for (const role of SYSTEM_ROLES) {
+      expect(ROLE_PERMISSIONS[role].includes(Permission.SHIPPING_MANAGE)).toBe(
+        role === Role.ADMIN || role === Role.SUPER_ADMIN,
+      );
+    }
+  });
+
   it('buyer cannot fulfil orders or approve products', () => {
     const buyer = ROLE_PERMISSIONS[Role.BUYER];
     expect(buyer).not.toContain(Permission.SELLER_ORDER_FULFIL);

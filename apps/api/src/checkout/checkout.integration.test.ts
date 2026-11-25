@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { ShippingPolicyService } from '../shipping/shipping-policy.service.js';
+import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
 import { FakePaymentProvider } from '../payment/fake-payment-provider.service.js';
 import { CheckoutService } from './checkout.service.js';
@@ -59,7 +60,6 @@ const testEnv: ApiEnv = {
   PAYMENT_PROVIDER: 'fake',
   TAX_PROVIDER: 'fake',
   TAX_FAKE_RATE_BPS: 825,
-  SHIPPING_DEFAULT_FLAT_MINOR: 500,
   CHECKOUT_HOLD_TTL_MINUTES: 15,
   COMMISSION_DEFAULT_BPS: 1000,
 };
@@ -71,6 +71,12 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
   let addressService: AddressService;
   let paymentProvider: FakePaymentProvider;
   let redisService: RedisService;
+  let savedPrice:
+    | Awaited<ReturnType<PrismaClient['platformShipping']['findUniqueOrThrow']>>
+    | undefined;
+
+  const setPrice = (flatRateMinor: bigint, freeOverMinor: bigint | null) =>
+    prisma.platformShipping.update({ where: { id: 1 }, data: { flatRateMinor, freeOverMinor } });
 
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const s = (x: string): string => `itest-chk-${stamp}-${x}`;
@@ -110,7 +116,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     const pr = prisma as PrismaService;
 
     const audit = new AuditService(pr);
-    const shippingService = new ShippingPolicyService(pr, testEnv);
+    const shippingService = new ShippingPriceService(pr, audit);
     const taxService = new TaxService(testEnv);
     paymentProvider = new FakePaymentProvider();
     paymentProvider.onModuleInit();
@@ -130,6 +136,10 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     );
     ordersService = new OrdersService(pr);
 
+    // The price row is shared with the dev database: remember it, use fixed test amounts, put it back.
+    savedPrice = await prisma.platformShipping.findUniqueOrThrow({ where: { id: 1 } });
+    await setPrice(500n, 3000n);
+
     // 1. Create seller
     const sellerAccount = await prisma.account.create({
       data: {
@@ -148,13 +158,6 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
           create: {
             slug: s('seller-shop'),
             displayName: 'Test Seller Shop',
-          },
-        },
-        shippingPolicy: {
-          create: {
-            flatRateMinor: 500n,
-            freeOverMinor: 3000n,
-            currency: 'USD',
           },
         },
       },
@@ -229,6 +232,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
   });
 
   afterAll(async () => {
+    if (savedPrice) await prisma.platformShipping.update({ where: { id: 1 }, data: savedPrice });
     await redisService.onModuleDestroy();
   });
 
@@ -773,7 +777,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     const customEnv = { ...testEnv, COMMISSION_DEFAULT_BPS: 800 };
     const customCheckoutService = new CheckoutService(
       prisma as PrismaService,
-      new ShippingPolicyService(prisma as PrismaService, testEnv),
+      new ShippingPriceService(prisma as PrismaService, new AuditService(prisma as PrismaService)),
       new TaxService(testEnv),
       paymentProvider,
       new AuditService(prisma as PrismaService),
@@ -960,7 +964,6 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
         status: 'approved',
         commissionOverrideBps: null,
         shop: { create: { slug: s(`shop2_${stamp}`), displayName: 'Shop 2' } },
-        shippingPolicy: { create: { flatRateMinor: 500n, freeOverMinor: 5000n } },
       },
     });
     const wh2 = await prisma.warehouse.create({
@@ -1084,7 +1087,6 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       await prisma.stock.delete({ where: { id: stock2.id } });
       await prisma.offer.delete({ where: { id: offer2.id } });
       await prisma.warehouse.delete({ where: { id: wh2.id } });
-      await prisma.shippingPolicy.deleteMany({ where: { sellerId: seller2.id } });
       await prisma.shop.deleteMany({ where: { sellerId: seller2.id } });
       await prisma.seller.delete({ where: { id: seller2.id } });
       await prisma.account.delete({ where: { id: seller2Account.id } });
@@ -1561,6 +1563,133 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     await checkoutService.abandonSession(buyer.buyerId, session.id);
     await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
     await prisma.cart.delete({ where: { id: cart.id } });
+  });
+
+  it('a shipping price change before Place gives TOTAL_CHANGED, and a placed order never changes', async () => {
+    const buyer = await createTestBuyer('buyer_shipchg');
+    await prisma.stock.update({ where: { id: stockId }, data: { onHand: 2, reserved: 0 } });
+    const cart = await prisma.cart.create({
+      data: {
+        accountId: buyer.buyerId,
+        currency: 'USD',
+        status: 'active',
+        items: {
+          create: {
+            offerId,
+            variantId,
+            sellerId,
+            qty: 1,
+            addedPriceMinor: 2000n,
+            currency: 'USD',
+            snapshot: {
+              productTitle: { en: 'Shipping Change Test' },
+              variantTitle: 'Default',
+              sku: 'SKU-1',
+              sellerName: 'Shipping Seller',
+            },
+          },
+        },
+      },
+    });
+
+    try {
+      const created = await checkoutService.createSession(buyer.buyerId);
+      await checkoutService.setAddress(buyer.buyerId, created.id, buyer.addressId);
+      await checkoutService.holdStock(buyer.buyerId, created.id);
+      const held = await checkoutService.getSession(buyer.buyerId, created.id);
+      expect(held.grandTotalMinor).toBe(2706); // 2000 + 500 shipping + 206 tax
+
+      await setPrice(700n, 3000n);
+      const place = (key: string, expectedGrandTotalMinor: number) =>
+        checkoutService.placeOrder(buyer.buyerId, created.id, `${key}_${stamp}`, {
+          paymentMethodRef: 'pm_card_visa',
+          expectedGrandTotalMinor,
+        });
+
+      const err = await place('idem_ship_old', held.grandTotalMinor).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AppError);
+      // Tax is on items + shipping: 8.25% of 2700 = 223
+      expect(err).toMatchObject({
+        code: 'TOTAL_CHANGED',
+        status: 409,
+        extra: {
+          session: {
+            shippingTotalMinor: 700,
+            taxTotalMinor: 223,
+            grandTotalMinor: 2923,
+            groups: [{ shippingMinor: 700, taxMinor: 223, totalMinor: 2923 }],
+          },
+        },
+      });
+      expect(await prisma.order.count({ where: { accountId: buyer.buyerId } })).toBe(0);
+
+      const placed = await place('idem_ship_new', 2923);
+      expect(placed.order.shippingTotalMinor).toBe(700);
+
+      await setPrice(900n, null);
+      const later = await ordersService.getMyOrderByNumber(buyer.buyerId, placed.order.orderNumber);
+      expect(later.shippingTotalMinor).toBe(700);
+      expect(later.grandTotalMinor).toBe(2923);
+    } finally {
+      await setPrice(500n, 3000n);
+      await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+      await prisma.cart.delete({ where: { id: cart.id } });
+    }
+  });
+
+  it('charges the shipping price once per seller', async () => {
+    const buyer = await createTestBuyer('buyer_2fees');
+    const account = await prisma.account.create({
+      data: { email: s('seller-2fees@test.local'), plane: 'marketplace' },
+    });
+    const other = await prisma.seller.create({
+      data: {
+        accountId: account.id,
+        legalName: s('Seller 2 Fees'),
+        country: 'US',
+        status: 'approved',
+        shop: { create: { slug: s('shop-2fees'), displayName: 'Shop 2 Fees' } },
+      },
+    });
+    const otherOffer = await prisma.offer.create({
+      data: {
+        sellerId: other.id,
+        variantId,
+        priceMinor: 2000n,
+        currency: 'USD',
+        status: 'active',
+      },
+    });
+    const line = (lineSellerId: string, lineOfferId: string) => ({
+      sellerId: lineSellerId,
+      offerId: lineOfferId,
+      variantId,
+      qty: 1,
+      unitPriceMinor: 2000n,
+      cartItemId: randomUUID(),
+      productId,
+      titleSnapshot: 'Two Fees',
+      sellerNameSnapshot: 'Seller',
+    });
+    const session = await prisma.checkoutSession.create({
+      data: {
+        accountId: buyer.buyerId,
+        status: 'open',
+        expiresAt: new Date(Date.now() + 600_000),
+        lines: { create: [line(sellerId, offerId), line(other.id, otherOffer.id)] },
+      },
+    });
+
+    const view = await checkoutService.setAddress(buyer.buyerId, session.id, buyer.addressId);
+    // 4000 of items is above the 3000 free-over amount, but no single parcel is.
+    expect(view.groups.map((g) => g.shippingMinor)).toEqual([500, 500]);
+    expect(view.shippingTotalMinor).toBe(1000);
+
+    await prisma.checkoutSession.delete({ where: { id: session.id } });
+    await prisma.offer.delete({ where: { id: otherOffer.id } });
+    await prisma.shop.deleteMany({ where: { sellerId: other.id } });
+    await prisma.seller.delete({ where: { id: other.id } });
+    await prisma.account.delete({ where: { id: account.id } });
   });
 
   it('hold expiry via the sweeper releases reservations', async () => {

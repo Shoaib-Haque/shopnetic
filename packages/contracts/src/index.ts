@@ -22,3 +22,4 @@ export * from './cart.js';
 export * from './address.js';
 export * from './checkout.js';
 export * from './orders.js';
+export * from './shipping.js';
