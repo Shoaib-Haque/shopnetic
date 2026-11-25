@@ -20,7 +20,7 @@ import {
   type PaymentOutcome,
 } from './types.js';
 
-interface VoidCall {
+export interface VoidCall {
   authorizationId: string;
   subOrderId: string;
   tryNo: number;
@@ -39,6 +39,18 @@ export async function requestVoid(
 ): Promise<PaymentOutcome> {
   const step1 = await inTransaction(ctx.prisma, (tx) => prepare(tx, subOrderId));
   return 'outcome' in step1 ? step1.outcome : runVoid(ctx, step1.call, actor);
+}
+
+/**
+ * Step 1 inside the caller's transaction, for a cancellation: the parcel is cancelled and the hold
+ * marked `void_pending` together. After the commit call `finishVoid`; if that never happens the
+ * sweeper does it. `null`: there is no hold to give back (COD, already voided, run out).
+ */
+export async function beginVoid(tx: LedgerTx, subOrderId: string): Promise<VoidCall | null> {
+  const locked = await lockParcel(tx, subOrderId);
+  if (!locked.isCard || !locked.authorization) return null;
+  const step1 = await prepare(tx, subOrderId);
+  return 'call' in step1 ? step1.call : null;
 }
 
 async function prepare(
@@ -93,7 +105,7 @@ export async function runVoid(
   return saveResult(ctx, info, (tx) => saveVoid(ctx, tx, call, result, actor));
 }
 
-/** The only place where a void result is written. OL-3 adds the cancellation here. */
+/** The only place where a void result is written. A refusal never un-cancels a parcel. */
 async function saveVoid(
   ctx: PaymentContext,
   tx: LedgerTx,

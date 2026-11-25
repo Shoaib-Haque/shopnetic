@@ -1,4 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { Prisma } from '@shopnetic/db';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   isDateInPastUtc,
@@ -217,46 +218,7 @@ export class StockService {
       });
 
       // Recompute and auto-sync offer status (decision 4b)
-      const currentOffer = await tx.offer.findUniqueOrThrow({
-        where: { id: offerId },
-        select: { id: true, status: true, variantId: true, sellerId: true },
-      });
-
-      let finalOfferStatus: OfferStatus = currentOffer.status as OfferStatus;
-      if (currentOffer.status === 'active' || currentOffer.status === 'out_of_stock') {
-        const siblingStocks = await tx.stock.findMany({
-          where: { offerId },
-        });
-        const hasBackorder = siblingStocks.some((s) => s.backorder);
-        const totalOnHand = siblingStocks.reduce((sum, s) => sum + s.onHand, 0);
-        const hasAvailableStock = hasBackorder || totalOnHand > 0;
-
-        if (!hasAvailableStock && currentOffer.status === 'active') {
-          finalOfferStatus = 'out_of_stock';
-          await tx.offer.update({
-            where: { id: offerId },
-            data: { status: 'out_of_stock' },
-          });
-          await writeInventoryOutbox(tx, 'offer', 'offer.updated', offerId, {
-            offerId,
-            sellerId: currentOffer.sellerId,
-            variantId: currentOffer.variantId,
-            status: 'out_of_stock',
-          });
-        } else if (hasAvailableStock && currentOffer.status === 'out_of_stock') {
-          finalOfferStatus = 'active';
-          await tx.offer.update({
-            where: { id: offerId },
-            data: { status: 'active' },
-          });
-          await writeInventoryOutbox(tx, 'offer', 'offer.updated', offerId, {
-            offerId,
-            sellerId: currentOffer.sellerId,
-            variantId: currentOffer.variantId,
-            status: 'active',
-          });
-        }
-      }
+      const finalOfferStatus = await this.syncOfferStatus(tx, offerId);
 
       await this.buybox.recalculate(offer.variantId, tx);
 
@@ -314,5 +276,76 @@ export class StockService {
       offerStatus: updated.finalOfferStatus,
       updatedAt: updated.stock.updatedAt.toISOString(),
     };
+  }
+
+  /** Offer follows its stock: `active` with units or backorder, else `out_of_stock` (decision 4b). */
+  private async syncOfferStatus(
+    tx: Prisma.TransactionClient,
+    offerId: string,
+  ): Promise<OfferStatus> {
+    const offer = await tx.offer.findUniqueOrThrow({
+      where: { id: offerId },
+      select: { status: true, variantId: true, sellerId: true },
+    });
+    if (offer.status !== 'active' && offer.status !== 'out_of_stock') return offer.status;
+
+    const stocks = await tx.stock.findMany({ where: { offerId } });
+    const hasStock = stocks.some((s) => s.backorder) || stocks.some((s) => s.onHand > 0);
+    const status: OfferStatus = hasStock ? 'active' : 'out_of_stock';
+    if (status !== offer.status) {
+      await tx.offer.update({ where: { id: offerId }, data: { status } });
+      await writeInventoryOutbox(tx, 'offer', 'offer.updated', offerId, {
+        offerId,
+        sellerId: offer.sellerId,
+        variantId: offer.variantId,
+        status,
+      });
+    }
+    return status;
+  }
+
+  /**
+   * Puts the units of a cancelled parcel back where they were taken from, once: the committed
+   * reservations of the checkout become `released` in the same statement (plan/42 section 2).
+   */
+  async returnToStock(
+    tx: Prisma.TransactionClient,
+    checkoutSessionId: string,
+    offerIds: string[],
+  ): Promise<void> {
+    if (offerIds.length === 0) return;
+    const taken = await tx.$queryRaw<{ stock_id: string; qty: number }[]>(Prisma.sql`
+      UPDATE "inventory"."stock_reservation"
+      SET "status" = 'released', "updated_at" = now()
+      WHERE "session_id" = ${checkoutSessionId}::uuid
+        AND "offer_id" IN (${Prisma.join(offerIds.map((id) => Prisma.sql`${id}::uuid`))})
+        AND "status" = 'committed'
+      RETURNING "stock_id", "qty"`);
+
+    // Same order everywhere, so two cancellations cannot wait for each other.
+    const byStock = new Map<string, number>();
+    for (const t of taken) byStock.set(t.stock_id, (byStock.get(t.stock_id) ?? 0) + t.qty);
+    const offers = new Set<string>();
+    for (const [stockId, qty] of [...byStock].sort(([a], [b]) => a.localeCompare(b))) {
+      const stock = await tx.stock.update({
+        where: { id: stockId },
+        data: { onHand: { increment: qty } },
+      });
+      offers.add(stock.offerId);
+      await writeInventoryOutbox(tx, 'stock', 'stock.updated', stock.id, {
+        stockId: stock.id,
+        offerId: stock.offerId,
+        warehouseId: stock.warehouseId,
+        onHand: stock.onHand,
+      });
+    }
+    for (const offerId of [...offers].sort()) {
+      await this.syncOfferStatus(tx, offerId);
+      const { variantId } = await tx.offer.findUniqueOrThrow({
+        where: { id: offerId },
+        select: { variantId: true },
+      });
+      await this.buybox.recalculate(variantId, tx);
+    }
   }
 }

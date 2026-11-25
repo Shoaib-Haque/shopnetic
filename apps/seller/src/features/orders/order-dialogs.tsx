@@ -1,0 +1,164 @@
+'use client';
+
+import { useEffect, useId, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import {
+  CANCEL_NOTE_MAX,
+  sellerCancelReasonSchema,
+  type SellerCancelReason,
+  type SellerOrderSummary,
+} from '@shopnetic/contracts';
+import {
+  Button,
+  Field,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@shopnetic/ui';
+
+/** Reason is required, a note too for "other" (plan/42 section 13, 1.4). */
+export function CancelOrderDialog({
+  order,
+  busy,
+  onClose,
+  onCancelOrder,
+}: {
+  order: SellerOrderSummary | null;
+  busy: boolean;
+  onClose: () => void;
+  onCancelOrder: (order: SellerOrderSummary, reason: SellerCancelReason, note: string) => void;
+}) {
+  const t = useTranslations('orders');
+  const id = useId();
+  const [reason, setReason] = useState<SellerCancelReason | null>(null);
+  const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
+  const orderId = order?.id;
+
+  useEffect(() => {
+    setReason(null);
+    setNote('');
+    setTried(false);
+  }, [orderId]);
+
+  const noteMissing = reason === 'other' && note.trim() === '';
+  const restocked = reason !== null && reason !== 'out_of_stock' && reason !== 'damaged';
+
+  function submit() {
+    setTried(true);
+    if (!order || !reason || noteMissing || busy) return;
+    onCancelOrder(order, reason, note.trim());
+  }
+
+  return (
+    <Modal open={order !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
+      <ModalContent size="md" closeLabel={t('close')}>
+        <ModalHeader>
+          <ModalTitle>{t('cancelDialog.title', { number: order?.orderNumber ?? '' })}</ModalTitle>
+          <ModalDescription>{t('cancelDialog.body')}</ModalDescription>
+        </ModalHeader>
+        <ModalBody className="space-y-4">
+          <Field
+            label={t('cancelDialog.reason')}
+            htmlFor={`${id}-reason`}
+            error={tried && !reason ? t('cancelDialog.reasonRequired') : undefined}
+          >
+            <Select
+              value={reason ?? ''}
+              onValueChange={(v) => {
+                const next = sellerCancelReasonSchema.safeParse(v);
+                if (next.success) setReason(next.data);
+              }}
+              disabled={busy}
+            >
+              <SelectTrigger id={`${id}-reason`} invalid={tried && !reason} className="min-h-11">
+                <SelectValue placeholder={t('cancelDialog.choose')} />
+              </SelectTrigger>
+              <SelectContent>
+                {sellerCancelReasonSchema.options.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {t(`reason.${r}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field
+            label={reason === 'other' ? t('cancelDialog.note') : t('cancelDialog.noteOptional')}
+            htmlFor={`${id}-note`}
+            hint={t('cancelDialog.noteHint', { count: note.length, max: CANCEL_NOTE_MAX })}
+            error={tried && noteMissing ? t('cancelDialog.noteRequired') : undefined}
+          >
+            <textarea
+              id={`${id}-note`}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={CANCEL_NOTE_MAX}
+              rows={3}
+              disabled={busy}
+              aria-invalid={tried && noteMissing}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-75 sm:text-sm"
+            />
+          </Field>
+          {reason ? (
+            <p className="text-xs text-muted-foreground">
+              {restocked ? t('cancelDialog.restocked') : t('cancelDialog.notRestocked')}
+            </p>
+          ) : null}
+        </ModalBody>
+        <ModalFooter className="gap-2">
+          <Button variant="outline" onClick={onClose} disabled={busy} className="min-h-11">
+            {t('cancelDialog.keep')}
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={submit}
+            loading={busy}
+            disabled={busy}
+            className="min-h-11"
+          >
+            {t('cancelDialog.confirm')}
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}
+
+/** Shown after packing: the seller writes the code on the box, delivery staff scan or type it. */
+export function ParcelCodeDialog({ code, onClose }: { code: string | null; onClose: () => void }) {
+  const t = useTranslations('orders');
+  return (
+    <Modal open={code !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
+      <ModalContent size="sm" closeLabel={t('close')}>
+        <ModalHeader>
+          <ModalTitle>{t('packedDialog.title')}</ModalTitle>
+          <ModalDescription>{t('packedDialog.body')}</ModalDescription>
+        </ModalHeader>
+        <ModalBody>
+          <p
+            data-testid="parcel-code"
+            className="rounded-lg border bg-muted/40 py-6 text-center font-mono text-4xl font-bold tracking-widest"
+          >
+            {code}
+          </p>
+          <p className="mt-3 text-xs text-muted-foreground">{t('packedDialog.later')}</p>
+        </ModalBody>
+        <ModalFooter>
+          <Button onClick={onClose} className="min-h-11">
+            {t('packedDialog.done')}
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}

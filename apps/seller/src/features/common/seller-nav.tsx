@@ -5,7 +5,16 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { SessionUser, SellerWithShop } from '@shopnetic/contracts';
 import { Button, buttonVariants } from '@shopnetic/ui';
-import { Store, LogOut, Settings, LayoutDashboard, Package, Building2 } from 'lucide-react';
+import { canSeeOrders } from '@/features/orders/access';
+import {
+  Store,
+  LogOut,
+  Settings,
+  LayoutDashboard,
+  Package,
+  Building2,
+  ClipboardList,
+} from 'lucide-react';
 
 interface SellerNavProps {
   actor: SessionUser | null;
@@ -24,6 +33,8 @@ export function SellerNav({ actor, seller, locale }: SellerNavProps) {
   }
 
   const isApproved = seller?.status === 'approved';
+  // A closed account (also a refused application) has no menu entry.
+  const showOrders = seller !== null && canSeeOrders(seller.status) && seller.status !== 'closed';
 
   return (
     <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -37,36 +48,49 @@ export function SellerNav({ actor, seller, locale }: SellerNavProps) {
             <span>{t('appName')}</span>
           </Link>
 
-          {isApproved && (
+          {showOrders && (
             <nav className="hidden md:flex items-center gap-4 text-sm font-medium">
+              {isApproved && (
+                <Link
+                  href={`/${locale}/dashboard`}
+                  className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
+                >
+                  <LayoutDashboard className="h-4 w-4" />
+                  <span>{t('navDashboard')}</span>
+                </Link>
+              )}
               <Link
-                href={`/${locale}/dashboard`}
+                href={`/${locale}/orders`}
                 className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
               >
-                <LayoutDashboard className="h-4 w-4" />
-                <span>{t('navDashboard')}</span>
+                <ClipboardList className="h-4 w-4" />
+                <span>{t('navOrders')}</span>
               </Link>
-              <Link
-                href={`/${locale}/offers`}
-                className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
-              >
-                <Package className="h-4 w-4" />
-                <span>{t('navOffers')}</span>
-              </Link>
-              <Link
-                href={`/${locale}/warehouses`}
-                className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
-              >
-                <Building2 className="h-4 w-4" />
-                <span>{t('navWarehouses')}</span>
-              </Link>
-              <Link
-                href={`/${locale}/settings/shop`}
-                className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
-              >
-                <Settings className="h-4 w-4" />
-                <span>{t('navSettings')}</span>
-              </Link>
+              {isApproved && (
+                <>
+                  <Link
+                    href={`/${locale}/offers`}
+                    className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
+                  >
+                    <Package className="h-4 w-4" />
+                    <span>{t('navOffers')}</span>
+                  </Link>
+                  <Link
+                    href={`/${locale}/warehouses`}
+                    className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
+                  >
+                    <Building2 className="h-4 w-4" />
+                    <span>{t('navWarehouses')}</span>
+                  </Link>
+                  <Link
+                    href={`/${locale}/settings/shop`}
+                    className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
+                  >
+                    <Settings className="h-4 w-4" />
+                    <span>{t('navSettings')}</span>
+                  </Link>
+                </>
+              )}
             </nav>
           )}
         </div>

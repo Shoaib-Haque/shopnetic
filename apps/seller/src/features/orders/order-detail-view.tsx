@@ -1,0 +1,163 @@
+'use client';
+
+import { useState } from 'react';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  formatMoney,
+  sellerOrderTabOf,
+  type SellerOrderDetail,
+  type SellerOrderEvent,
+} from '@shopnetic/contracts';
+import { SellerProductMedia } from '@/components/product-media';
+import { ArrowLeft } from 'lucide-react';
+import { LocalTime } from './local-time';
+import { OrderButtons } from './order-buttons';
+import { CancelOrderDialog, ParcelCodeDialog } from './order-dialogs';
+import { OrderBadges, ParcelCode } from './status';
+import { useOrderActions } from './use-order-actions';
+
+export function OrderDetailView({
+  initialOrder,
+  locale,
+}: {
+  initialOrder: SellerOrderDetail;
+  locale: string;
+}) {
+  const t = useTranslations('orders');
+  const router = useRouter();
+  const [order, setOrder] = useState(initialOrder);
+  const actions = useOrderActions(
+    (_before, after) => setOrder(after),
+    () => router.push(`/${locale}/orders`),
+  );
+  const money = (minor: number) => formatMoney(minor, 'USD', locale);
+
+  return (
+    <div className="space-y-6">
+      <Link
+        href={`/${locale}/orders?tab=${sellerOrderTabOf(order.status)}`}
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden />
+        {t('backToOrders')}
+      </Link>
+
+      <div className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
+          <h1 className="font-mono text-xl font-bold sm:text-2xl">{order.orderNumber}</h1>
+          <OrderBadges order={order} />
+          <p className="text-sm text-muted-foreground">
+            {t('forBuyer', { name: order.buyerName, city: order.buyerCity })}
+            {order.shipBy ? (
+              <>
+                {' · '}
+                <span className={order.late ? 'font-medium text-destructive' : undefined}>
+                  {t('shipBy')} <LocalTime iso={order.shipBy} locale={locale} />
+                </span>
+              </>
+            ) : null}
+          </p>
+          {order.parcelCode ? <ParcelCode code={order.parcelCode} /> : null}
+        </div>
+        <OrderButtons order={order} actions={actions} />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <section className="space-y-3 lg:col-span-2" aria-label={t('itemsTitle')}>
+          <h2 className="text-lg font-semibold">{t('itemsTitle')}</h2>
+          <ul className="divide-y rounded-xl border bg-card">
+            {order.lines.map((line) => (
+              <li key={line.id} className="flex items-center gap-4 p-4">
+                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-md bg-muted">
+                  {line.mediaKey ? (
+                    <SellerProductMedia
+                      fileKey={line.mediaKey}
+                      alt={line.title}
+                      sizes="56px"
+                      className="h-14 w-14 object-cover"
+                    />
+                  ) : null}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-medium">{line.title}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('lineQty', { qty: line.qty, price: money(line.unitPriceMinor) })}
+                  </p>
+                </div>
+                <span className="text-sm font-medium tabular-nums">
+                  {money(line.lineTotalMinor)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <dl className="space-y-1 rounded-xl border bg-card p-4 text-sm">
+            <Amount label={t('itemsTotal')} value={money(order.itemsSubtotalMinor)} />
+            {order.commissionMinor !== null ? (
+              <>
+                <Amount label={t('commission')} value={money(-order.commissionMinor)} />
+                <Amount
+                  label={t('youEarn')}
+                  value={money(order.itemsSubtotalMinor - order.commissionMinor)}
+                  strong
+                />
+              </>
+            ) : null}
+          </dl>
+        </section>
+
+        <section className="space-y-3" aria-label={t('timelineTitle')}>
+          <h2 className="text-lg font-semibold">{t('timelineTitle')}</h2>
+          <ol className="space-y-3 rounded-xl border bg-card p-4">
+            {order.events.map((event) => (
+              <TimelineRow key={event.id} event={event} locale={locale} />
+            ))}
+          </ol>
+          {order.cancelReason ? (
+            <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm">
+              <p className="font-medium">{t(`reason.${order.cancelReason}`)}</p>
+              {order.cancelNote ? (
+                <p className="mt-1 break-words text-muted-foreground">{order.cancelNote}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      </div>
+
+      <CancelOrderDialog
+        order={actions.cancelling}
+        busy={actions.busyId !== null}
+        onClose={() => actions.askCancel(null)}
+        onCancelOrder={actions.cancel}
+      />
+      <ParcelCodeDialog code={actions.parcelCode} onClose={actions.closeParcelCode} />
+    </div>
+  );
+}
+
+function Amount({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className={`flex justify-between ${strong ? 'font-semibold' : ''}`}>
+      <dt className={strong ? undefined : 'text-muted-foreground'}>{label}</dt>
+      <dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+function TimelineRow({ event, locale }: { event: SellerOrderEvent; locale: string }) {
+  const t = useTranslations('orders');
+  return (
+    <li className="flex items-baseline justify-between gap-3 text-sm">
+      <span>
+        {t(`timeline.${event.type}`)}
+        {event.actorType && event.type !== 'placed' ? (
+          <span className="text-muted-foreground"> · {t(`actor.${event.actorType}`)}</span>
+        ) : null}
+      </span>
+      <span className="shrink-0 text-xs text-muted-foreground">
+        <LocalTime iso={event.createdAt} locale={locale} />
+      </span>
+    </li>
+  );
+}

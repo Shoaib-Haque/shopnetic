@@ -1,14 +1,18 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  beginVoid,
   PaymentError,
   requestCapture,
   requestRefund,
   requestVoid,
+  runVoid,
   type PaymentActor,
   type PaymentContext,
   type PaymentOutcome,
   type PaymentProvider,
+  type PaymentTx,
   type RefundKind,
+  type VoidCall,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -49,11 +53,27 @@ export class PaymentOperationsService {
     return this.mapped(() => requestVoid(this.ctx, subOrderId, actor));
   }
 
+  /** Marks the hold of a parcel that is being cancelled, in the caller's transaction. */
+  beginVoid(tx: PaymentTx, subOrderId: string): Promise<VoidCall | null> {
+    return this.mapped(() => beginVoid(tx, subOrderId));
+  }
+
+  /** After that transaction. Never throws: what is left open the settle job finishes. */
+  async finishVoid(call: VoidCall, actor: PaymentActor): Promise<void> {
+    try {
+      await runVoid(this.ctx, call, actor);
+    } catch (err: unknown) {
+      this.logger.warn(
+        `void of sub-order ${call.subOrderId} left to the settle job: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
   refund(subOrderId: string, kind: RefundKind, actor: PaymentActor): Promise<PaymentOutcome> {
     return this.mapped(() => requestRefund(this.ctx, subOrderId, kind, actor));
   }
 
-  private async mapped(run: () => Promise<PaymentOutcome>): Promise<PaymentOutcome> {
+  private async mapped<T>(run: () => Promise<T>): Promise<T> {
     try {
       return await run();
     } catch (err: unknown) {

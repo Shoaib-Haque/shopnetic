@@ -23,6 +23,8 @@ interface DashboardViewProps {
   seller: SellerWithShop;
   locale: string;
   activeListingsCount?: number;
+  /** Orders to confirm or to pack; null when it could not be read. */
+  openOrdersCount?: number | null;
   catalogHealth?: CatalogHealthSummary | null;
 }
 
@@ -30,6 +32,7 @@ export function DashboardView({
   seller,
   locale,
   activeListingsCount,
+  openOrdersCount,
   catalogHealth,
 }: DashboardViewProps) {
   const t = useTranslations('shop');
@@ -99,7 +102,7 @@ export function DashboardView({
             <span>{t('metricOrders')}</span>
             <ShoppingBag className="h-4 w-4 text-primary" />
           </div>
-          <div className="text-2xl font-bold text-foreground">0</div>
+          <div className="text-2xl font-bold text-foreground">{openOrdersCount ?? '—'}</div>
           <p className="text-xs text-muted-foreground">{t('metricOrdersHint')}</p>
         </div>
 
@@ -274,16 +277,16 @@ export function DashboardView({
             <p className="mt-1 text-xs text-muted-foreground">{t('manageShopProfileDesc')}</p>
           </Link>
 
-          <div className="block rounded-lg border border-dashed p-4 opacity-70">
+          <Link
+            href={`/${locale}/orders`}
+            className="block rounded-lg border p-4 hover:bg-muted/50 transition-colors"
+          >
             <div className="font-medium text-foreground flex items-center gap-2">
-              <ShoppingBag className="h-4 w-4 text-muted-foreground" />
+              <ShoppingBag className="h-4 w-4 text-primary" />
               <span>{t('orderFulfillment')}</span>
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                Phase 2
-              </span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">{t('orderFulfillmentDesc')}</p>
-          </div>
+          </Link>
         </div>
       </div>
     </div>

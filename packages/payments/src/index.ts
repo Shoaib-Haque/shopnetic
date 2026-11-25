@@ -7,6 +7,7 @@ export * from './provider/provider.js';
 export * from './provider/fake-provider.js';
 export * from './operations/types.js';
 export { requestCapture } from './operations/capture.js';
-export { requestVoid } from './operations/void.js';
+export { beginVoid, requestVoid, runVoid, type VoidCall } from './operations/void.js';
+export type { LedgerTx as PaymentTx } from './ledger/ledger.js';
 export { requestRefund } from './operations/refund.js';
 export { settlePending, type SettleResult } from './operations/settle.js';

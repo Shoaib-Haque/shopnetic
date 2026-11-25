@@ -1,0 +1,148 @@
+import { z } from 'zod';
+import {
+  actorTypeSchema,
+  cancelReasonSchema,
+  paymentMethodTypeSchema,
+  sellerCancelReasonSchema,
+  subOrderStatusSchema,
+  type SubOrderStatus,
+} from './orders.js';
+
+/**
+ * Seller order screens (plan/42 sections 7 and 8, OL-3). One "order" here is the seller's own
+ * sub-order. The seller sees the buyer's name and city only, and never shipping, tax or payment.
+ */
+export const SELLER_ORDER_TABS = [
+  'to_confirm',
+  'to_pack',
+  'waiting_pickup',
+  'with_delivery',
+  'delivered',
+  'cancelled',
+  'returned',
+] as const;
+export const sellerOrderTabSchema = z.enum(SELLER_ORDER_TABS);
+export type SellerOrderTab = z.infer<typeof sellerOrderTabSchema>;
+
+export const SELLER_ORDER_TAB_STATUSES: Record<SellerOrderTab, SubOrderStatus[]> = {
+  to_confirm: ['pending'],
+  to_pack: ['confirmed'],
+  waiting_pickup: ['packed'],
+  with_delivery: ['picked_up', 'returning'],
+  delivered: ['delivered'],
+  cancelled: ['cancelled'],
+  returned: ['returned'],
+};
+
+export function sellerOrderTabOf(status: SubOrderStatus): SellerOrderTab {
+  const tab = SELLER_ORDER_TABS.find((t) => SELLER_ORDER_TAB_STATUSES[t].includes(status));
+  if (!tab) throw new Error(`No tab for status ${status}`);
+  return tab;
+}
+
+export const ORDER_SEARCH_MAX = 32;
+export const CANCEL_NOTE_MAX = 500;
+
+export const sellerOrderSummarySchema = z.object({
+  id: z.string().uuid(),
+  orderNumber: z.string(),
+  status: subOrderStatusSchema,
+  placedAt: z.string().datetime(),
+  shipBy: z.string().datetime().nullable(),
+  /** Not packed by the ship-by time. */
+  late: z.boolean(),
+  buyerName: z.string(),
+  buyerCity: z.string(),
+  itemCount: z.number().int().min(0),
+  firstItemTitle: z.string(),
+  lineCount: z.number().int().min(0),
+  itemsSubtotalMinor: z.number().int().min(0),
+  /** null: placed before commission was saved. */
+  commissionMinor: z.number().int().min(0).nullable(),
+  parcelCode: z.string().nullable(),
+  cancelReason: cancelReasonSchema.nullable(),
+  updatedAt: z.string().datetime(),
+});
+export type SellerOrderSummary = z.infer<typeof sellerOrderSummarySchema>;
+
+export const sellerOrderLineSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  mediaKey: z.string().nullable(),
+  qty: z.number().int().min(1),
+  unitPriceMinor: z.number().int().min(0),
+  lineTotalMinor: z.number().int().min(0),
+});
+export type SellerOrderLine = z.infer<typeof sellerOrderLineSchema>;
+
+export const sellerOrderEventSchema = z.object({
+  id: z.string().uuid(),
+  type: z.enum([
+    'placed',
+    'confirmed',
+    'packed',
+    'picked_up',
+    'delivered',
+    'returning',
+    'returned',
+    'cancelled',
+  ]),
+  actorType: actorTypeSchema.nullable(),
+  createdAt: z.string().datetime(),
+});
+export type SellerOrderEvent = z.infer<typeof sellerOrderEventSchema>;
+
+export const sellerOrderDetailSchema = sellerOrderSummarySchema.extend({
+  paymentMethodType: paymentMethodTypeSchema,
+  cancelledBy: actorTypeSchema.nullable(),
+  cancelNote: z.string().nullable(),
+  lines: z.array(sellerOrderLineSchema),
+  events: z.array(sellerOrderEventSchema),
+});
+export type SellerOrderDetail = z.infer<typeof sellerOrderDetailSchema>;
+
+export const sellerOrderCountsSchema = z.record(sellerOrderTabSchema, z.number().int().min(0));
+export type SellerOrderCounts = Record<SellerOrderTab, number>;
+
+export const sellerOrdersListQuerySchema = z.object({
+  tab: sellerOrderTabSchema.default('to_confirm'),
+  /** Part of the order number. */
+  q: z.string().trim().max(ORDER_SEARCH_MAX).optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type SellerOrdersListQuery = z.infer<typeof sellerOrdersListQuerySchema>;
+
+export const sellerOrdersListResponseSchema = z.object({
+  data: z.array(sellerOrderSummarySchema),
+  meta: z.object({
+    nextCursor: z.string().nullable(),
+    counts: sellerOrderCountsSchema,
+  }),
+});
+export interface SellerOrdersPage {
+  data: SellerOrderSummary[];
+  nextCursor: string | null;
+  counts: SellerOrderCounts;
+}
+
+export const sellerOrderActionRequestSchema = z
+  .object({ expectedUpdatedAt: z.string().datetime() })
+  .strict();
+export type SellerOrderActionRequest = z.infer<typeof sellerOrderActionRequestSchema>;
+
+export const sellerOrderCancelRequestSchema = z
+  .object({
+    expectedUpdatedAt: z.string().datetime(),
+    reason: sellerCancelReasonSchema,
+    note: z.string().trim().max(CANCEL_NOTE_MAX).optional(),
+  })
+  .strict()
+  .refine((v) => v.reason !== 'other' || Boolean(v.note), {
+    path: ['note'],
+    message: 'note is required for reason other',
+  });
+export type SellerOrderCancelRequest = z.infer<typeof sellerOrderCancelRequestSchema>;
+
+export const sellerOrderSettingsSchema = z.object({ autoAcceptOrders: z.boolean() }).strict();
+export type SellerOrderSettings = z.infer<typeof sellerOrderSettingsSchema>;

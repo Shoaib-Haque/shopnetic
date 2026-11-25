@@ -5,6 +5,7 @@ import type { CatalogHealthSummary } from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
+import { parseOrdersPage } from '@/features/orders/api';
 import { DashboardView } from '@/features/shop/dashboard-view';
 
 interface DashboardPageProps {
@@ -30,11 +31,12 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   }
 
   let activeListingsCount = 0;
+  let openOrdersCount: number | null = null;
   let catalogHealth: CatalogHealthSummary | null = null;
   const jar = await cookies();
   const token = jar.get(ACCESS_COOKIE)?.value ?? '';
   if (token) {
-    const [offersRes, healthRes] = await Promise.all([
+    const [offersRes, healthRes, ordersRes] = await Promise.all([
       callSellerApi('/offers?status=active', {
         method: 'GET',
         accessToken: token,
@@ -43,7 +45,11 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         method: 'GET',
         accessToken: token,
       }),
+      callSellerApi('/orders?limit=1', { method: 'GET', accessToken: token }),
     ]);
+
+    const orders = ordersRes.status === 200 ? parseOrdersPage(ordersRes.body) : null;
+    if (orders) openOrdersCount = orders.counts.to_confirm + orders.counts.to_pack;
 
     if (offersRes.status === 200 && offersRes.body && typeof offersRes.body === 'object') {
       const body = offersRes.body as { data?: unknown[]; meta?: { total?: number } };
@@ -68,6 +74,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         seller={seller}
         locale={locale}
         activeListingsCount={activeListingsCount}
+        openOrdersCount={openOrdersCount}
         catalogHealth={catalogHealth}
       />
     </div>

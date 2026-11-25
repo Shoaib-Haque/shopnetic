@@ -159,7 +159,14 @@ export function StatusView({ seller, locale }: StatusViewProps) {
             {t('suspendedTitle')}
           </h1>
           <p className="text-sm text-muted-foreground">{t('suspendedDescription')}</p>
+          <p className="text-sm text-muted-foreground">{t('suspendedOrders')}</p>
         </div>
+        <Link
+          href={`/${locale}/orders`}
+          className={buttonVariants({ variant: 'primary', size: 'md' })}
+        >
+          {t('openOrders')}
+        </Link>
         <a
           href="mailto:compliance@shopnetic.com"
           className={buttonVariants({ variant: 'outline', size: 'md' })}

@@ -4,6 +4,7 @@
     "sellerCenter": "Shopnetic Seller Portal",
     "navDashboard": "Dashboard",
     "navOffers": "My Offers",
+    "navOrders": "Orders",
     "navWarehouses": "Warehouses",
     "navSettings": "Shop Settings",
     "login": "Sign in",
@@ -100,7 +101,9 @@
     "approvedDescription": "Congratulations! Your shop '{shopName}' is active and ready to sell.",
     "goToDashboard": "Go to Seller Dashboard",
     "suspendedTitle": "Account Suspended",
-    "suspendedDescription": "Your seller privileges have been temporarily suspended. Please contact platform compliance."
+    "suspendedDescription": "Your seller privileges have been temporarily suspended. Please contact platform compliance.",
+    "suspendedOrders": "Orders already placed still have to be packed.",
+    "openOrders": "Open orders"
   },
   "shop": {
     "statusApproved": "Approved",
@@ -110,7 +113,7 @@
     "vacationBannerTitle": "Vacation Mode Active:",
     "vacationBannerBody": "Paused until {date}. Buyers cannot place new orders.",
     "metricOrders": "Orders to Fulfill",
-    "metricOrdersHint": "Pending buyer orders",
+    "metricOrdersHint": "To confirm or to pack",
     "metricListings": "Active Listings",
     "metricListingsHint": "Live catalog offers",
     "metricRevenue": "Lifetime Revenue",
@@ -139,7 +142,7 @@
     "catalogOffers": "Catalog & Offers",
     "catalogOffersDesc": "Create and manage product listings & inventory",
     "orderFulfillment": "Order Fulfillment",
-    "orderFulfillmentDesc": "Manage shipments and returns (Phase 2)",
+    "orderFulfillmentDesc": "Confirm, pack and cancel orders",
     "backToDashboard": "Back to Dashboard",
     "shopSettingsTitle": "Shop Settings",
     "shopSettingsSubtitle": "Manage your public storefront profile, branding, and vacation mode.",
@@ -456,6 +459,136 @@
       "conflict": "This offer was modified concurrently. Please reload to see the latest state.",
       "saveFailed": "Failed to save offer",
       "deleteFailed": "Failed to delete offer"
+    }
+  },
+  "orders": {
+    "title": "Orders",
+    "subtitle": "Confirm and pack your orders. Our delivery staff pick them up.",
+    "tabsLabel": "Order status",
+    "searchPlaceholder": "Search by order number",
+    "clearSearch": "Clear search",
+    "refresh": "Refresh",
+    "retry": "Try again",
+    "loading": "Loading orders",
+    "loadMore": "Load more",
+    "close": "Close",
+    "backToOrders": "Back to orders",
+    "tabs": {
+      "to_confirm": "To confirm",
+      "to_pack": "To pack",
+      "waiting_pickup": "Waiting for pickup",
+      "with_delivery": "With delivery",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled",
+      "returned": "Returned"
+    },
+    "status": {
+      "pending": "New",
+      "confirmed": "Confirmed",
+      "packed": "Packed",
+      "picked_up": "Picked up",
+      "delivered": "Delivered",
+      "returning": "Coming back",
+      "returned": "Returned",
+      "cancelled": "Cancelled"
+    },
+    "late": "Late",
+    "parcelCode": "Parcel code",
+    "placed": "Placed",
+    "shipBy": "Pack by",
+    "items": "{count} × {title}",
+    "itemsMore": "{title} and {more, plural, one {# more product} other {# more products}} ({count} items)",
+    "forBuyer": "{name}, {city}",
+    "empty": {
+      "to_confirm": "No new orders",
+      "to_pack": "Nothing to pack",
+      "waiting_pickup": "No parcels waiting for pickup",
+      "with_delivery": "No parcels with delivery",
+      "delivered": "No delivered orders yet",
+      "cancelled": "No cancelled orders",
+      "returned": "No returned orders"
+    },
+    "emptySearch": "No orders in this tab match \"{query}\"",
+    "actions": {
+      "confirm": "Confirm",
+      "pack": "Mark as packed",
+      "cancel": "Cancel order",
+      "cancelNamed": "Cancel order {number}"
+    },
+    "toast": {
+      "confirmed": "Order {number} confirmed.",
+      "cancelled": "Order {number} cancelled."
+    },
+    "autoAccept": {
+      "label": "Accept new orders automatically",
+      "hint": "New orders start in \"To pack\". Waiting orders do not change.",
+      "onToast": "New orders are now accepted automatically.",
+      "offToast": "You now confirm new orders yourself."
+    },
+    "cancelDialog": {
+      "title": "Cancel order {number}?",
+      "body": "The buyer is not charged. This cannot be undone.",
+      "reason": "Reason",
+      "choose": "Choose a reason",
+      "reasonRequired": "Please choose a reason.",
+      "note": "Note",
+      "noteOptional": "Note (optional)",
+      "noteHint": "Only you and our staff see this. {count}/{max}",
+      "noteRequired": "Please say why you cancel.",
+      "restocked": "The items go back to your stock.",
+      "notRestocked": "The items do not go back to your stock.",
+      "keep": "Keep order",
+      "confirm": "Cancel order"
+    },
+    "packedDialog": {
+      "title": "Write this code on the box",
+      "body": "Delivery staff need it when they pick up the parcel.",
+      "later": "You find the code again under \"Waiting for pickup\".",
+      "done": "Done"
+    },
+    "reason": {
+      "out_of_stock": "Out of stock",
+      "damaged": "Item damaged",
+      "wrong_price": "Wrong price",
+      "cannot_fulfil": "Cannot fulfil",
+      "buyer_request": "Buyer asked for it",
+      "changed_mind": "Buyer changed their mind",
+      "late": "Too late",
+      "hold_expired": "Payment hold ran out",
+      "capture_failed": "Payment failed",
+      "other": "Other reason"
+    },
+    "itemsTitle": "Items",
+    "lineQty": "{qty} × {price}",
+    "itemsTotal": "Items total",
+    "commission": "Commission",
+    "youEarn": "You earn",
+    "timelineTitle": "Timeline",
+    "timeline": {
+      "placed": "Order placed",
+      "confirmed": "Confirmed",
+      "packed": "Packed",
+      "picked_up": "Picked up",
+      "delivered": "Delivered",
+      "returning": "Coming back",
+      "returned": "Returned",
+      "cancelled": "Cancelled"
+    },
+    "actor": {
+      "buyer": "buyer",
+      "seller": "you",
+      "staff": "our staff",
+      "system": "automatic"
+    },
+    "errors": {
+      "offline": "You appear to be offline. Check your connection and try again.",
+      "changed": "This order was changed in the meantime. The latest state is shown.",
+      "paymentPending": "A payment for this order is being processed. Please try again in a minute.",
+      "notFound": "This order was not found.",
+      "rateLimited": "Too many requests. Please wait a moment and try again.",
+      "signedOut": "Your session has ended. Please sign in again.",
+      "forbidden": "You do not have access to these orders.",
+      "generic": "Something went wrong. Please try again."
     }
   }
 }

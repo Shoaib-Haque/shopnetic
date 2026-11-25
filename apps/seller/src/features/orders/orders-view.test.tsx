@@ -1,0 +1,511 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { SellerOrderDetail, SellerOrderSummary, SellerOrdersPage } from '@shopnetic/contracts';
+import { renderSeller } from '@/test/render';
+import { OrderDetailView } from './order-detail-view';
+import { OrderLoader } from './order-loader';
+import { OrdersView, type OrdersViewProps } from './orders-view';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function id(n: number): string {
+  return `00000000-0000-4000-8000-00000000000${n}`;
+}
+
+function order(n: number, over: Partial<SellerOrderSummary> = {}): SellerOrderSummary {
+  return {
+    id: id(n),
+    orderNumber: `SN-261125-AAAA0${n}`,
+    status: 'pending',
+    placedAt: '2026-11-25T08:00:00.000Z',
+    shipBy: '2026-11-26T08:00:00.000Z',
+    late: false,
+    buyerName: 'Jane Buyer',
+    buyerCity: 'Austin',
+    itemCount: 2,
+    firstItemTitle: 'Cotton Tee',
+    lineCount: 1,
+    itemsSubtotalMinor: 3998,
+    commissionMinor: 400,
+    parcelCode: null,
+    cancelReason: null,
+    updatedAt: '2026-11-25T08:00:00.000Z',
+    ...over,
+  };
+}
+
+function detail(n: number, over: Partial<SellerOrderDetail> = {}): SellerOrderDetail {
+  return {
+    ...order(n),
+    paymentMethodType: 'card',
+    cancelledBy: null,
+    cancelNote: null,
+    lines: [
+      {
+        id: id(9),
+        title: 'Cotton Tee',
+        mediaKey: null,
+        qty: 2,
+        unitPriceMinor: 1999,
+        lineTotalMinor: 3998,
+      },
+    ],
+    events: [
+      { id: id(8), type: 'placed', actorType: 'buyer', createdAt: '2026-11-25T08:00:00.000Z' },
+    ],
+    ...over,
+  };
+}
+
+const zero = {
+  to_confirm: 0,
+  to_pack: 0,
+  waiting_pickup: 0,
+  with_delivery: 0,
+  delivered: 0,
+  cancelled: 0,
+  returned: 0,
+};
+
+function page(data: SellerOrderSummary[], over: Partial<SellerOrdersPage> = {}): SellerOrdersPage {
+  return { data, nextCursor: null, counts: { ...zero, to_confirm: data.length }, ...over };
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+const listBody = (p: SellerOrdersPage) => ({
+  data: p.data,
+  meta: { requestId: 'r', nextCursor: p.nextCursor, counts: p.counts },
+});
+const error = (code: string, status: number) => json({ error: { code } }, status);
+
+function deferred() {
+  let resolve: (r: Response) => void = () => {};
+  const promise = new Promise<Response>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+function show(over: Partial<OrdersViewProps> = {}) {
+  return renderSeller(
+    <OrdersView
+      locale="en"
+      initialTab="to_confirm"
+      initialQuery=""
+      initialPage={page([order(1), order(2)])}
+      autoAcceptOrders={false}
+      {...over}
+    />,
+  );
+}
+
+const tab = (name: RegExp) => within(screen.getByRole('navigation')).getByRole('button', { name });
+const row = (n: number) => {
+  const li = screen.getByText(`SN-261125-AAAA0${n}`).closest('li');
+  if (!li) throw new Error('no row');
+  return within(li);
+};
+const calls = () => fetchMock.mock.calls.map(([u]) => String(u));
+const bodyOf = (i: number): unknown => {
+  const raw = fetchMock.mock.calls[i]?.[1]?.body;
+  return typeof raw === 'string' ? JSON.parse(raw) : undefined;
+};
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  window.history.replaceState(null, '', '/');
+});
+
+describe('orders list', () => {
+  it('shows rows and counts of the server page without another request', () => {
+    show();
+    expect(row(1).getByText('2 × Cotton Tee')).toBeInTheDocument();
+    expect(row(1).getByText('$39.98')).toBeInTheDocument();
+    expect(row(1).getByText(/Jane Buyer, Austin/)).toBeInTheDocument();
+    expect(tab(/To confirm 2/)).toHaveAttribute('aria-current', 'page');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('marks a late order', () => {
+    show({ initialPage: page([order(1, { late: true }), order(2)]) });
+    expect(row(1).getByText('Late')).toBeInTheDocument();
+    expect(row(2).queryByText('Late')).toBeNull();
+  });
+
+  it('a tab change shows the skeleton at once, then its rows, and keeps the URL', async () => {
+    const d = deferred();
+    fetchMock.mockReturnValueOnce(d.promise);
+    show();
+    fireEvent.click(tab(/To pack/));
+    expect(screen.getByRole('status', { name: 'Loading orders' })).toBeInTheDocument();
+    expect(screen.queryByText('SN-261125-AAAA01')).toBeNull();
+    d.resolve(json(listBody(page([order(3, { status: 'confirmed' })]))));
+    expect(await screen.findByText('SN-261125-AAAA03')).toBeInTheDocument();
+    expect(calls()).toEqual(['/api/seller/orders?tab=to_pack']);
+    expect(window.location.search).toBe('?tab=to_pack');
+  });
+
+  it('drops the answer of an older tab', async () => {
+    const slow = deferred();
+    fetchMock.mockReturnValueOnce(slow.promise);
+    fetchMock.mockResolvedValueOnce(json(listBody(page([order(4, { status: 'packed' })]))));
+    show();
+    fireEvent.click(tab(/To pack/));
+    fireEvent.click(tab(/Waiting for pickup/));
+    expect(await screen.findByText('SN-261125-AAAA04')).toBeInTheDocument();
+    await act(async () => {
+      slow.resolve(json(listBody(page([order(5, { status: 'confirmed' })]))));
+      await slow.promise;
+    });
+    expect(screen.queryByText('SN-261125-AAAA05')).toBeNull();
+    expect(screen.getByText('SN-261125-AAAA04')).toBeInTheDocument();
+  });
+
+  it('searches once after typing, with an own empty text', async () => {
+    fetchMock.mockResolvedValue(json(listBody(page([]))));
+    show();
+    const input = screen.getByRole('searchbox', { name: 'Search by order number' });
+    for (const v of ['S', 'SN', ' SN-9 ']) {
+      fireEvent.change(input, { target: { value: v } });
+      await act(() => new Promise((r) => setTimeout(r, 60)));
+    }
+    expect(await screen.findByText('No orders in this tab match "SN-9"')).toBeInTheDocument();
+    expect(calls()).toEqual(['/api/seller/orders?tab=to_confirm&q=SN-9']);
+  });
+
+  it('has an empty text per tab', () => {
+    show({ initialTab: 'delivered', initialPage: page([]) });
+    expect(screen.getByText('No delivered orders yet')).toBeInTheDocument();
+  });
+
+  it('loads more without repeating a row', async () => {
+    fetchMock.mockResolvedValueOnce(json(listBody(page([order(2), order(3)]))));
+    show({ initialPage: page([order(1), order(2)], { nextCursor: id(2) }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('SN-261125-AAAA03')).toBeInTheDocument();
+    expect(screen.getAllByText('SN-261125-AAAA02')).toHaveLength(1);
+    expect(calls()[0]).toContain(`cursor=${id(2)}`);
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it.each([
+    [() => Promise.reject(new TypeError('x')), /appear to be offline/],
+    [() => Promise.resolve(error('INTERNAL', 500)), /Something went wrong/],
+    [() => Promise.resolve(error('FORBIDDEN', 403)), /do not have access/],
+    [() => Promise.resolve(json({ data: 'broken' })), /Something went wrong/],
+  ])('load error %# has its text and Try again works', async (fail, text) => {
+    fetchMock.mockImplementationOnce(fail);
+    show({ initialPage: null });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    fetchMock.mockResolvedValueOnce(json(listBody(page([order(1)]))));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('SN-261125-AAAA01')).toBeInTheDocument();
+  });
+});
+
+describe('confirm and pack', () => {
+  it('confirm moves the row without reloading the list', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: detail(1, { status: 'confirmed' }) }));
+    show();
+    fireEvent.click(row(1).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(screen.queryByText('SN-261125-AAAA01')).toBeNull());
+    expect(screen.getByText('SN-261125-AAAA02')).toBeInTheDocument();
+    expect(tab(/To confirm 1/)).toBeInTheDocument();
+    expect(tab(/To pack 1/)).toBeInTheDocument();
+    expect(calls()).toEqual([`/api/seller/orders/${id(1)}/confirm`]);
+    expect(bodyOf(0)).toEqual({ expectedUpdatedAt: '2026-11-25T08:00:00.000Z' });
+    expect(await screen.findByText('Order SN-261125-AAAA01 confirmed.')).toBeInTheDocument();
+  });
+
+  it('pack shows the parcel code', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ data: detail(1, { status: 'packed', parcelCode: 'P-7F3K2' }) }),
+    );
+    show({ initialTab: 'to_pack', initialPage: page([order(1, { status: 'confirmed' })]) });
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as packed' }));
+    expect(await screen.findByTestId('parcel-code')).toHaveTextContent('P-7F3K2');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByTestId('parcel-code')).toBeNull());
+  });
+
+  it('a waiting parcel shows its code and can only be cancelled', () => {
+    show({
+      initialTab: 'waiting_pickup',
+      initialPage: page([order(1, { status: 'packed', parcelCode: 'P-7F3K2' })]),
+    });
+    expect(row(1).getByText('P-7F3K2')).toBeInTheDocument();
+    expect(row(1).getAllByRole('button')).toHaveLength(1);
+  });
+
+  it.each(['picked_up', 'delivered', 'returning', 'returned', 'cancelled'] as const)(
+    'no buttons when %s',
+    (status) => {
+      show({ initialTab: 'delivered', initialPage: page([order(1, { status })]) });
+      expect(row(1).queryAllByRole('button')).toHaveLength(0);
+    },
+  );
+
+  it('two clicks at once send one request and block the other rows', async () => {
+    const d = deferred();
+    fetchMock.mockReturnValueOnce(d.promise);
+    show();
+    const button = row(1).getByRole('button', { name: 'Confirm' });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(row(2).getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    await act(async () => {
+      d.resolve(json({ data: detail(1, { status: 'confirmed' }) }));
+      await d.promise;
+    });
+    await waitFor(() => expect(row(2).getByRole('button', { name: 'Confirm' })).toBeEnabled());
+  });
+
+  it('409: message, and only that row is read again', async () => {
+    fetchMock.mockResolvedValueOnce(error('CONFLICT', 409));
+    fetchMock.mockResolvedValueOnce(json({ data: detail(1, { status: 'cancelled' }) }));
+    show();
+    fireEvent.click(row(1).getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText(/was changed in the meantime/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('SN-261125-AAAA01')).toBeNull());
+    expect(tab(/Cancelled 1/)).toBeInTheDocument();
+    expect(calls()).toEqual([`/api/seller/orders/${id(1)}/confirm`, `/api/seller/orders/${id(1)}`]);
+  });
+
+  it('409 in the same tab replaces the row so that the next try works', async () => {
+    const newer = '2026-11-25T09:00:00.000Z';
+    fetchMock.mockResolvedValueOnce(error('CONFLICT', 409));
+    fetchMock.mockResolvedValueOnce(json({ data: detail(1, { updatedAt: newer }) }));
+    fetchMock.mockResolvedValueOnce(json({ data: detail(1, { status: 'confirmed' }) }));
+    show();
+    fireEvent.click(row(1).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(row(1).getByRole('button', { name: 'Confirm' })).toBeEnabled());
+    fireEvent.click(row(1).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(bodyOf(2)).toEqual({ expectedUpdatedAt: newer }));
+  });
+
+  it.each([
+    ['offline', () => Promise.reject(new TypeError('x')), /appear to be offline/],
+    ['500', () => Promise.resolve(error('INTERNAL', 500)), /Something went wrong/],
+    ['429', () => Promise.resolve(error('RATE_LIMITED', 429)), /Too many requests/],
+    ['payment', () => Promise.resolve(error('PAYMENT_PENDING', 409)), /being processed/],
+  ])('%s: message, the row stays and can be tried again', async (_name, fail, text) => {
+    fetchMock.mockImplementationOnce(fail);
+    show();
+    fireEvent.click(row(1).getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(row(1).getByRole('button', { name: 'Confirm' })).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('404 takes the row away', async () => {
+    fetchMock.mockResolvedValueOnce(error('ORDER_NOT_FOUND', 404));
+    show();
+    fireEvent.click(row(1).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(screen.queryByText('SN-261125-AAAA01')).toBeNull());
+  });
+
+  it('the last row of a page brings the next rows', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: detail(1, { status: 'confirmed' }) }));
+    fetchMock.mockResolvedValueOnce(json(listBody(page([order(5)]))));
+    show({ initialPage: page([order(1)], { nextCursor: id(1) }) });
+    fireEvent.click(row(1).getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText('SN-261125-AAAA05')).toBeInTheDocument();
+  });
+
+  it('offline: every action is off', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    show();
+    for (const b of row(1).getAllByRole('button')) expect(b).toBeDisabled();
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+  });
+});
+
+describe('cancel', () => {
+  async function open() {
+    show();
+    fireEvent.click(row(1).getByRole('button', { name: /Cancel order SN/ }));
+    return within(await screen.findByRole('dialog'));
+  }
+  function choose(name: string) {
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByRole('option', { name }));
+  }
+
+  it('needs a reason', async () => {
+    const dialog = await open();
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel order' }));
+    expect(await dialog.findByText('Please choose a reason.')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('"other" needs a note that is not only spaces', async () => {
+    const dialog = await open();
+    choose('Other reason');
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: '   ' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel order' }));
+    expect(await dialog.findByText('Please say why you cancel.')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends reason and trimmed note, then moves the row', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: detail(1, { status: 'cancelled' }) }));
+    const dialog = await open();
+    choose('Other reason');
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: ' broken box ' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel order' }));
+    await waitFor(() => expect(screen.queryByText('SN-261125-AAAA01')).toBeNull());
+    expect(bodyOf(0)).toEqual({
+      expectedUpdatedAt: '2026-11-25T08:00:00.000Z',
+      reason: 'other',
+      note: 'broken box',
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(tab(/Cancelled 1/)).toBeInTheDocument();
+  });
+
+  it('sends no note when it is empty', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: detail(1, { status: 'cancelled' }) }));
+    const dialog = await open();
+    choose('Wrong price');
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel order' }));
+    await waitFor(() => expect(bodyOf(0)).not.toHaveProperty('note'));
+  });
+
+  it.each([
+    ['Out of stock', 'The items do not go back to your stock.'],
+    ['Item damaged', 'The items do not go back to your stock.'],
+    ['Wrong price', 'The items go back to your stock.'],
+  ])('%s: says what happens to the stock', async (reason, text) => {
+    const dialog = await open();
+    choose(reason);
+    expect(dialog.getByText(text)).toBeInTheDocument();
+  });
+
+  it('keeps the dialog and what was typed when it fails', async () => {
+    fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError('x')));
+    const dialog = await open();
+    choose('Other reason');
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'typed' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel order' }));
+    expect(await screen.findByText(/appear to be offline/)).toBeInTheDocument();
+    expect(dialog.getByRole('textbox')).toHaveValue('typed');
+  });
+
+  it('starts empty for the next order', async () => {
+    const dialog = await open();
+    choose('Other reason');
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'typed' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Keep order' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(row(2).getByRole('button', { name: /Cancel order SN/ }));
+    const next = within(await screen.findByRole('dialog'));
+    expect(next.getByRole('textbox')).toHaveValue('');
+    expect(next.getByText('Choose a reason')).toBeInTheDocument();
+  });
+});
+
+describe('auto-accept', () => {
+  it('saves, blocks while saving, and says so', async () => {
+    const d = deferred();
+    fetchMock.mockReturnValueOnce(d.promise);
+    show();
+    const toggle = screen.getByRole('switch');
+    fireEvent.click(toggle);
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    d.resolve(json({ data: { autoAcceptOrders: true } }));
+    expect(
+      await screen.findByText('New orders are now accepted automatically.'),
+    ).toBeInTheDocument();
+    expect(bodyOf(0)).toEqual({ autoAcceptOrders: true });
+  });
+
+  it('goes back when saving fails', async () => {
+    fetchMock.mockResolvedValueOnce(error('INTERNAL', 500));
+    show();
+    fireEvent.click(screen.getByRole('switch'));
+    expect(await screen.findByText(/Something went wrong/)).toBeInTheDocument();
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('is hidden when the setting could not be read', () => {
+    show({ autoAcceptOrders: null });
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+});
+
+describe('order detail', () => {
+  it('shows items, earnings and timeline', () => {
+    renderSeller(
+      <OrderDetailView
+        locale="en"
+        initialOrder={detail(1, {
+          status: 'cancelled',
+          cancelReason: 'other',
+          cancelNote: 'broken box',
+          events: [
+            {
+              id: id(8),
+              type: 'placed',
+              actorType: 'buyer',
+              createdAt: '2026-11-25T08:00:00.000Z',
+            },
+            {
+              id: id(7),
+              type: 'cancelled',
+              actorType: 'seller',
+              createdAt: '2026-11-25T09:00:00.000Z',
+            },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText('2 × $19.99')).toBeInTheDocument();
+    expect(screen.getByText('-$4.00')).toBeInTheDocument();
+    expect(screen.getByText('$35.98')).toBeInTheDocument();
+    expect(screen.getByText('broken box')).toBeInTheDocument();
+    expect(screen.getByText(/you/, { selector: 'span span' })).toBeInTheDocument();
+  });
+
+  it('hides earnings when no commission was saved', () => {
+    renderSeller(
+      <OrderDetailView locale="en" initialOrder={detail(1, { commissionMinor: null })} />,
+    );
+    expect(screen.queryByText('You earn')).toBeNull();
+  });
+
+  it('confirm changes the buttons in place', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: detail(1, { status: 'confirmed' }) }));
+    renderSeller(<OrderDetailView locale="en" initialOrder={detail(1)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByRole('button', { name: 'Mark as packed' })).toBeInTheDocument();
+  });
+
+  it('reads the order itself when the server could not', async () => {
+    fetchMock.mockResolvedValueOnce(error('INTERNAL', 502));
+    renderSeller(<OrderLoader id={id(1)} locale="en" initialOrder={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    fetchMock.mockResolvedValueOnce(json({ data: detail(1) }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('SN-261125-AAAA01')).toBeInTheDocument();
+  });
+
+  it('an unknown order has no Try again', async () => {
+    fetchMock.mockResolvedValueOnce(error('ORDER_NOT_FOUND', 404));
+    renderSeller(<OrderLoader id={id(1)} locale="en" initialOrder={null} />);
+    expect(await screen.findByText('This order was not found.')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});

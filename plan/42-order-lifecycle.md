@@ -151,7 +151,7 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 
 | Endpoints | Permission |
 |---|---|
-| GET /seller/v1/orders, /:id; POST /:id/confirm, /pack, /cancel, /received-back; PATCH /seller/v1/shop auto_accept_orders; GET /seller/v1/balance, /balance/entries | seller.order:fulfil, own only; balance: seller owner |
+| GET /seller/v1/orders, /:id; POST /:id/confirm, /pack, /cancel; /received-back (OL-4); GET/PUT /seller/v1/order-settings (auto-accept); GET /seller/v1/balance, /balance/entries | seller.order:fulfil, own only; balance: seller owner |
 | POST /orders/v1/:no/sub-orders/:id/cancel; GET order detail gains status, timeline, delivery code | buyer, own only |
 | GET /delivery/v1/parcels (pool, mine), /:id; POST /:id/take, /release, /pickup, /attempt-failed, /deliver, /return; GET /delivery/v1/cash | order:deliver |
 | GET /admin/v1/orders, /:id; POST cancel, reassign, clear-cod-block; GET flagged, overdue; POST /admin/v1/cash/handins; GET /admin/v1/ledger; GET/PUT /admin/v1/shipping-price | order:manage, cash:receive, ledger:read, shipping:manage |
@@ -180,6 +180,13 @@ P-7F3K2  Jane Buyer, 123 Market St, SF   [Call]
  [Delivered]            [Could not deliver]
 ```
 
+Seller orders as built (OL-3):
+- "Mark as packed" creates the parcel with its code (P- and 5 characters, without 0 O 1 I L) and shows it; the seller writes it on the box.
+- Seller cancel is done at once: status, stock, event, outbox, audit and `void_pending` in one transaction; the bank is called afterwards and the settle job finishes what stays open. A bank that refuses never un-cancels the order.
+- Units go back to the rows they came from (reservation `committed` -> `released`), not for out of stock / damaged.
+- The seller sees name, city, items, commission; never address, shipping, tax, total paid or payment events. Ownership decides while the seller is suspended (the suspension takes the grant away); an approved seller also needs `seller.order:fulfil`.
+- "Late" is worked out from ship-by until OL-7 stores it. The seller's cancel note is not in the buyer event. Storefront status texts and mails come in OL-5.
+
 ### Jobs and emails
 
 | Job | Every | Does |
@@ -199,7 +206,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | OL-1b | Platform shipping price: table, API, admin setting, checkout | Done |
 | OL-2a | Ledger schema + service in new shared package `packages/payments` (no payment calls) | Done |
 | OL-2b | Capture / void / refund in provider + fake, settle sweeper | Done |
-| OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Planned |
+| OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Built, review open |
 | OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign | Planned |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Planned |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Planned |
@@ -239,13 +246,18 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 1.1 | New order appears | Buyer places an order | "To confirm" count +1; row with number, items, total, ship-by | Planned |
-| 1.2 | Confirm and pack | Confirm, then Mark as packed | Row moves tab by tab without a list reload; timeline updated | Planned |
-| 1.3 | Auto-accept | Switch on, place an order | Order starts in "To pack" | Planned |
-| 1.4 | Seller cancel | Cancel with each reason; "other" without a note | Reason required; hold released; stock back except out of stock / damaged | Planned |
-| 1.5 | Own orders only | Open another seller's order id | 404 | Planned |
-| 1.6 | Suspended seller | Suspend, then confirm and pack | Allowed | Planned |
-| 1.7 | Search and tabs | Search by order number; every tab | Right rows and counts; empty state per tab | Planned |
+| 1.1 | New order appears | Buyer places an order, seller refreshes | "To confirm" count +1; row with number, items, items total, buyer name and city, pack-by | Not run |
+| 1.2 | Confirm and pack | Confirm, then Mark as packed | Row moves tab by tab without a list reload; parcel code shown once, again under "Waiting for pickup"; timeline updated | Not run |
+| 1.3 | Auto-accept | Switch on, place an order; switch off again | New order starts in "To pack"; waiting orders unchanged | Not run |
+| 1.4 | Seller cancel | Cancel with each reason; "other" without a note or only spaces | Reason required, note for "other"; hold released; stock back except out of stock / damaged; dialog says which | Not run |
+| 1.5 | Own orders only | Open another seller's order id, a wrong id | 404 page | Not run |
+| 1.6 | Suspended seller | Suspend, open Orders from the status page, confirm and pack | Allowed; new sales impossible | Not run |
+| 1.7 | Search and tabs | Search by part of the number; every tab; reload the page | Right rows and counts; empty text per tab; tab and search stay in the URL | Not run |
+| 1.8 | Changed elsewhere | Same order in two browser tabs: confirm in one, then in the other | "was changed in the meantime"; only that row updates | Not run |
+| 1.9 | Two sellers | Order with two sellers, one cancels | Other parcel, its money and stock unchanged; order still placed | Not run |
+| 1.10 | Late order | Order past pack-by, not packed | Red "Late" in list and detail; gone after packing | Not run |
+| 1.11 | Phone, dark | 390 px, dark theme, keyboard only | No sideways scroll (tabs scroll by themselves), 44 px buttons, visible focus | Not run |
+| 1.12 | Slow, broken, offline | Delay 3000; 500 on list and action; offline | Skeleton at once on tab change; Try again; offline text and buttons off; double click sends one request | Not run |
 
 ### Group 2: Delivery staff (OL-4)
 
@@ -307,6 +319,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-3 built (by Claude). Owner decisions: cancel at once, parcel code shown when packed, auto-accept switch on the Orders page. Own endpoint for the switch instead of PATCH shop; tab "With delivery" also holds parcels coming back.
 - 2026-11-25 — OL-2b reviewed (agy) and closed: a void of a hold that has run out no longer calls the provider.
 - 2026-11-25 — OL-2b built (by Claude): payment operations, settle sweeper, retry columns (migration `payment_operation_retry`, not in the approved section 6 list: `try_no`, `next_attempt_at`, `void_*`).
 - 2026-11-25 — OL-2a reviewed (agy) and closed: posting rules written down. Before launch the app must not connect as the owner of the ledger tables (an owner can switch triggers off); a second currency needs a currency check per entry.
