@@ -32,6 +32,7 @@ shopnetic/
 │   ├── ui/                # shadcn wrappers + tokens + theme (shared by all 3 frontends)
 │   ├── auth/              # token verify, RBAC guard, permission constants
 │   ├── events/            # event names + payload schemas + pub/sub helpers
+│   ├── payments/          # ledger posting shared by api and workers (plan/42)
 │   ├── observability/     # logger, tracing, metrics bootstrap
 │   ├── i18n/              # shared i18n config, Intl helpers, message-key types (see `24`)
 │   ├── db/                # prisma schema(s), migrations, seed  (see `25`)

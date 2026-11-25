@@ -227,9 +227,9 @@ Price resolution for (seller, variant):
 | `refund` | id, sub_order_id, authorization_id, amount_minor, currency, status (`pending/succeeded/failed`), reason, provider_ref, failure_code, idempotency_key, attempts | Refund record against sub-order (plan/42 section 3.7). |
 | `payment_intent` | order_id, amount, currency, provider, provider_ref, status, method_summary, idempotency_key | One per checkout attempt. |
 | `payment_transaction` | payment_intent_id, kind (`authorize/capture/refund/chargeback`), amount, provider_ref, status | |
-| `ledger_account` | owner_type (`platform/seller/buyer/gateway/escrow`), owner_id, currency | Double-entry accounts. |
-| `ledger_entry` | journal_id, ledger_account_id, direction (`debit/credit`), amount, currency | Sum per journal = 0. Append-only. |
-| `journal` | reason (`sale/commission/refund/payout/adjustment/chargeback`), ref_type, ref_id, created_at | Groups balanced entries. |
+| `ledger.account` | code (unique), type (`asset/liability/revenue/difference`), owner_type (`platform/seller/staff`), owner_id, currency | Double-entry accounts (`42` section 4). Platform accounts come with the migration. |
+| `ledger.entry` | journal_id, account_id, debit_minor, credit_minor | Exactly one side above 0. Append-only (database triggers). |
+| `ledger.journal` | type (`sale/commission/release/refund/commission_reversal/cod_sale/cash_handin/reversal`), ref_type, ref_id, currency, description, txid | UNIQUE (type, ref_type, ref_id). Balanced at commit; closed when its transaction ends. |
 | `store_credit` | account_id, balance, currency | Backed by ledger. |
 
 ## Context: Payouts (`payouts`)
@@ -303,7 +303,7 @@ Price resolution for (seller, variant):
 ## Key invariants (enforce in DB + code)
 
 - `available_stock = on_hand − reserved ≥ 0` always.
-- Every `journal` has balanced debits/credits; no orphan `ledger_entry`.
+- Every `ledger.journal` has balanced debits/credits; no orphan `ledger.entry` (checked by deferred triggers).
 - A `sub_order` belongs to exactly one seller; every `order_line` in it shares that seller.
 - One `active` cart per (account_id) and per (anon_id).
 - One published `product_review` per (author_account_id, product_id).
@@ -334,6 +334,7 @@ Price resolution for (seller, variant):
 
 ## Changelog
 
+- 2026-11-25 — OL-2a: schema `ledger` (`account`, `journal`, `entry`) built; it replaces the older ledger_account / ledger_entry / journal sketch.
 - 2026-11-24 — Order lifecycle OL-1b: Added `orders.platform_shipping` with its one row.
 - 2026-11-24 — Order lifecycle OL-1a: Added `seller.shop.auto_accept_orders`, `orders.order.payment_method_type`, `orders.sub_order` lifecycle timestamps (`ship_by`, `confirmed_at`, `packed_at`, `picked_up_at`, `delivered_at`, `cancelled_at`, `returned_at`, `late_at`, `cancelled_by`, `cancel_reason`, `cancel_note`), commission snapshot (`commission_bps`, `commission_minor`), `orders.parcel`, `orders.delivery_attempt`, `payment.capture`, and `payment.refund`.
 - 2026-11-19 — Phase 14a: Added `identity.address` (USPS state CHECK, E.164 phone, default address partial unique index, account limit <= 20), `seller.shipping_policy` (flat rate + free over threshold), `inventory.stock_reservation` (CAS stock hold), `orders` schema (`checkout_session`, `checkout_line`, `order`, `sub_order`, `order_line`, `order_event`, `outbox`), and `payment` schema (`authorization`).

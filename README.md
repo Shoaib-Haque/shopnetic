@@ -28,6 +28,7 @@ packages/
   contracts/       Zod schemas + shared API types (source of truth)
   auth/            RBAC — permission catalog, roles, can()/assertCan(), password hashing
   events/          domain event name + payload constants (stub)
+  payments/        ledger posting shared by api and workers
   observability/   structured logger + tracing bootstrap (stub)
   i18n/            locale config + Intl formatting helpers (stub)
   db/              Prisma schema (identity context) + client singleton + seed

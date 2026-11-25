@@ -65,6 +65,9 @@ export type {
   DeliveryAttempt,
   PaymentCapture,
   PaymentRefund,
+  LedgerAccount,
+  LedgerJournal,
+  LedgerEntry,
 } from '@prisma/client';
 
 export {
@@ -107,6 +110,9 @@ export {
   DeliveryAttemptOutcome,
   DeliveryAttemptReason,
   PaymentOperationStatus,
+  LedgerAccountType,
+  LedgerOwnerType,
+  LedgerJournalType,
 } from '@prisma/client';
 
 /**
@@ -122,4 +128,5 @@ export const DATABASE_SCHEMAS = [
   'cart',
   'orders',
   'payment',
+  'ledger',
 ] as const;

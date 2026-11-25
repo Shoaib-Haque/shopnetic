@@ -266,6 +266,7 @@ refund, admin bulk action) carries an idempotency key; the handler records
 
 ## Changelog
 
+- 2026-11-25 — Ledger rows are append-only by trigger (OL-2a). Their tests leave rows behind, and a data-only restore must load the ledger with triggers disabled.
 - 2026-08-31 — Initial draft.
 - 2026-09-01 — Identity & Access persistence slice. Recorded reality vs. plan:
   v7 UUIDs are Prisma-Client-generated (no native `uuidv7()` on PG16); `citext`

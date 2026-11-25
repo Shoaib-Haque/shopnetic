@@ -1,0 +1,144 @@
+import type { LedgerJournalType } from '@shopnetic/db';
+import { ledgerAccounts, type AccountRef } from './accounts.js';
+import {
+  assertParcelAmounts,
+  refundAmounts,
+  type ParcelAmounts,
+  type RefundKind,
+} from './amounts.js';
+import { LedgerError } from './errors.js';
+
+export interface JournalLine {
+  account: AccountRef;
+  debitMinor: bigint;
+  creditMinor: bigint;
+}
+
+export interface JournalDraft {
+  type: LedgerJournalType;
+  refType: string;
+  refId: string;
+  lines: JournalLine[];
+  description?: string;
+}
+
+/** One parcel of one seller. `commissionMinor` is the amount saved at placement (OL-D15). */
+export interface ParcelRef {
+  subOrderId: string;
+  sellerId: string;
+}
+
+const SUB_ORDER = 'sub_order';
+
+function debit(account: AccountRef, minor: bigint): JournalLine {
+  return { account, debitMinor: minor, creditMinor: 0n };
+}
+
+function credit(account: AccountRef, minor: bigint): JournalLine {
+  return { account, debitMinor: 0n, creditMinor: minor };
+}
+
+/** The saved commission; an order without one (placed before OL-1a) must not be guessed. */
+function savedCommission(amounts: ParcelAmounts, commissionMinor: bigint | null): bigint {
+  if (commissionMinor === null) {
+    throw new LedgerError('INVALID_AMOUNT', 'Sub-order has no saved commission');
+  }
+  if (commissionMinor < 0n || commissionMinor > amounts.itemsMinor) {
+    throw new LedgerError('INVALID_AMOUNT', 'Commission must be between 0 and the items amount');
+  }
+  return commissionMinor;
+}
+
+/** Card captured at pickup. */
+export function saleJournal(parcel: ParcelRef, amounts: ParcelAmounts): JournalDraft {
+  assertParcelAmounts(amounts);
+  return {
+    type: 'sale',
+    refType: SUB_ORDER,
+    refId: parcel.subOrderId,
+    lines: [
+      debit(ledgerAccounts.gatewayClearing, amounts.totalMinor),
+      credit(ledgerAccounts.escrow(parcel.sellerId), amounts.itemsMinor),
+      credit(ledgerAccounts.shippingRevenue, amounts.shippingMinor),
+      credit(ledgerAccounts.taxPayable, amounts.taxMinor),
+    ],
+  };
+}
+
+/** Posted together with the sale. `null` when the commission is 0: there is nothing to move. */
+export function commissionJournal(
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  commissionMinor: bigint | null,
+): JournalDraft | null {
+  const minor = savedCommission(amounts, commissionMinor);
+  if (minor === 0n) return null;
+  return {
+    type: 'commission',
+    refType: SUB_ORDER,
+    refId: parcel.subOrderId,
+    lines: [
+      debit(ledgerAccounts.escrow(parcel.sellerId), minor),
+      credit(ledgerAccounts.commissionRevenue, minor),
+    ],
+  };
+}
+
+/** Seven days after delivery. `null` when the commission took everything. */
+export function releaseJournal(
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  commissionMinor: bigint | null,
+): JournalDraft | null {
+  const minor = amounts.itemsMinor - savedCommission(amounts, commissionMinor);
+  if (minor === 0n) return null;
+  return {
+    type: 'release',
+    refType: SUB_ORDER,
+    refId: parcel.subOrderId,
+    lines: [
+      debit(ledgerAccounts.escrow(parcel.sellerId), minor),
+      credit(ledgerAccounts.sellerAvailable(parcel.sellerId), minor),
+    ],
+  };
+}
+
+/** Card refund of a parcel that was not delivered. At most one per parcel in this phase. */
+export function refundJournal(
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  kind: RefundKind,
+): JournalDraft {
+  const back = refundAmounts(amounts, kind);
+  return {
+    type: 'refund',
+    refType: SUB_ORDER,
+    refId: parcel.subOrderId,
+    description: kind,
+    lines: [
+      debit(ledgerAccounts.escrow(parcel.sellerId), back.itemsMinor),
+      debit(ledgerAccounts.shippingRevenue, back.shippingMinor),
+      debit(ledgerAccounts.taxPayable, back.taxMinor),
+      credit(ledgerAccounts.gatewayClearing, back.totalMinor),
+    ],
+  };
+}
+
+/** Posted together with a refund: the seller pays no commission on it. */
+export function commissionReversalJournal(
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  commissionMinor: bigint | null,
+): JournalDraft | null {
+  const minor = savedCommission(amounts, commissionMinor);
+  if (minor === 0n) return null;
+  return {
+    type: 'commission_reversal',
+    refType: SUB_ORDER,
+    refId: parcel.subOrderId,
+    lines: [
+      debit(ledgerAccounts.commissionRevenue, minor),
+      credit(ledgerAccounts.escrow(parcel.sellerId), minor),
+    ],
+  };
+}

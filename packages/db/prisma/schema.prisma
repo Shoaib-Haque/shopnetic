@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1816,4 +1816,95 @@ model PaymentRefund {
   @@index([subOrderId], map: "payment_refund_sub_order_idx")
   @@map("refund")
   @@schema("payment")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Ledger (plan/42 section 4, plan/13). Append-only: the database refuses every
+// update, delete and truncate, and refuses an unbalanced journal at commit.
+// Write only through @shopnetic/payments.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum LedgerAccountType {
+  asset
+  liability
+  revenue
+  difference
+
+  @@schema("ledger")
+}
+
+enum LedgerOwnerType {
+  platform
+  seller
+  staff
+
+  @@schema("ledger")
+}
+
+enum LedgerJournalType {
+  sale
+  commission
+  release
+  refund
+  commission_reversal
+  cod_sale
+  cash_handin
+  reversal
+
+  @@schema("ledger")
+}
+
+/// Account of the double-entry ledger; `code` is the name used in plan/42 section 4.
+model LedgerAccount {
+  id        String            @id @default(uuid(7)) @db.Uuid
+  code      String            @unique @db.VarChar(96)
+  type      LedgerAccountType
+  ownerType LedgerOwnerType   @map("owner_type")
+  ownerId   String?           @map("owner_id") @db.Uuid
+  currency  String            @default("USD") @db.Char(3)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  entries LedgerEntry[]
+
+  @@index([ownerType, ownerId], map: "ledger_account_owner_idx")
+  @@map("account")
+  @@schema("ledger")
+}
+
+/// One balanced money movement. `txid` is set by a trigger: entries can only be
+/// added in the transaction that created the journal.
+model LedgerJournal {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  type        LedgerJournalType
+  refType     String            @map("ref_type") @db.VarChar(32)
+  refId       String            @map("ref_id") @db.Uuid
+  currency    String            @default("USD") @db.Char(3)
+  description String?           @db.VarChar(200)
+  txid        BigInt            @default(dbgenerated("txid_current()"))
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  entries LedgerEntry[]
+
+  @@unique([type, refType, refId], map: "ledger_journal_type_ref_key")
+  @@index([refType, refId], map: "ledger_journal_ref_idx")
+  @@map("journal")
+  @@schema("ledger")
+}
+
+/// One line of a journal: exactly one of debit / credit is above zero.
+model LedgerEntry {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  journalId   String   @map("journal_id") @db.Uuid
+  accountId   String   @map("account_id") @db.Uuid
+  debitMinor  BigInt   @default(0) @map("debit_minor")
+  creditMinor BigInt   @default(0) @map("credit_minor")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  journal LedgerJournal @relation(fields: [journalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  account LedgerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([journalId], map: "ledger_entry_journal_idx")
+  @@index([accountId, createdAt], map: "ledger_entry_account_created_idx")
+  @@map("entry")
+  @@schema("ledger")
 }

@@ -88,6 +88,9 @@ jobs:
       - name: Test (integration)
         run: pnpm --filter @shopnetic/api run test:integration
 
+      - name: Test (integration, payments)
+        run: pnpm --filter @shopnetic/payments run test:integration
+
   commitlint:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'

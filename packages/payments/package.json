@@ -1,0 +1,32 @@
+{
+  "name": "@shopnetic/payments",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests",
+    "test:integration": "vitest run --config vitest.integration.config.ts --passWithNoTests",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@shopnetic/db": "workspace:*"
+  },
+  "devDependencies": {
+    "@shopnetic/config": "workspace:*",
+    "@types/node": "22.10.5",
+    "eslint": "9.18.0",
+    "typescript": "5.7.3",
+    "vitest": "2.1.8"
+  }
+}
