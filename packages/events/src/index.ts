@@ -59,6 +59,7 @@ export const DomainEvent = {
   SUBORDER_CONFIRMED: 'suborder.confirmed',
   SUBORDER_PACKED: 'suborder.packed',
   SUBORDER_PICKED_UP: 'suborder.picked_up',
+  SUBORDER_ATTEMPT_FAILED: 'suborder.attempt_failed',
   SUBORDER_DELIVERED: 'suborder.delivered',
   SUBORDER_RETURNING: 'suborder.returning',
   SUBORDER_RETURNED: 'suborder.returned',

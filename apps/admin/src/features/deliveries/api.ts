@@ -1,6 +1,8 @@
 import {
   deliveryListResponseSchema,
   deliveryParcelSchema,
+  type AttemptFailedRequest,
+  type DeliverRequest,
   type DeliveryPage,
   type DeliveryParcel,
   type DeliveryView,
@@ -39,4 +41,17 @@ export async function pickUpParcel(id: string, parcelCode: string): Promise<Deli
   return parcel(
     await deliveryApi<unknown>(`/parcels/${id}/pickup`, { method: 'POST', body: { parcelCode } }),
   );
+}
+
+export async function recordFailedAttempt(
+  id: string,
+  body: AttemptFailedRequest,
+): Promise<DeliveryParcel> {
+  return parcel(
+    await deliveryApi<unknown>(`/parcels/${id}/attempt-failed`, { method: 'POST', body }),
+  );
+}
+
+export async function deliverParcel(id: string, body: DeliverRequest): Promise<void> {
+  await deliveryApi<unknown>(`/parcels/${id}/deliver`, { method: 'POST', body });
 }

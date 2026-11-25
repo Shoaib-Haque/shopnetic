@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   DELIVERY_VIEWS,
+  type DeliverRequest,
+  type DeliveryAttemptReason,
   type DeliveryPage,
   type DeliveryParcel,
   type DeliveryView,
@@ -12,8 +14,18 @@ import { Button, Skeleton, notify } from '@shopnetic/ui';
 import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/crud/page-header';
 import { useOnline } from '@/hooks/use-online';
-import { fetchParcel, fetchParcels, pickUpParcel, releaseParcel, takeParcel } from './api';
+import {
+  deliverParcel,
+  fetchParcel,
+  fetchParcels,
+  pickUpParcel,
+  recordFailedAttempt,
+  releaseParcel,
+  takeParcel,
+} from './api';
+import { DeliverDialog } from './deliver-dialog';
 import { deliveryErrorKey, errorCode, isGone, type DeliveryErrorKey } from './error-copy';
+import { FailedDialog } from './failed-dialog';
 import { ParcelCard } from './parcel-card';
 import { PickupDialog, type PickupStage } from './pickup-dialog';
 
@@ -37,6 +49,11 @@ export function DeliveriesView({
   const [loadError, setLoadError] = useState<DeliveryErrorKey | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ parcel: DeliveryParcel; stage: PickupStage } | null>(null);
+  const [atDoor, setAtDoor] = useState<{
+    parcel: DeliveryParcel;
+    what: 'deliver' | 'failed';
+  } | null>(null);
+  const [doorError, setDoorError] = useState<DeliveryErrorKey | null>(null);
   const [codeError, setCodeError] = useState<DeliveryErrorKey | null>(null);
   // Only the newest request may write; older answers are dropped.
   const requestNo = useRef(0);
@@ -224,6 +241,69 @@ export function DeliveriesView({
     });
   }
 
+  function deliver(parcel: DeliveryParcel, body: DeliverRequest): Promise<void> {
+    return run(parcel.id, async () => {
+      setDoorError(null);
+      try {
+        await deliverParcel(parcel.id, body);
+        setAtDoor(null);
+        remove(parcel.id, 'mine');
+        notify.saved(t('toast.delivered', { number: parcel.orderNumber }));
+      } catch (err: unknown) {
+        await doorFailed(parcel, err);
+      }
+    });
+  }
+
+  function failed(
+    parcel: DeliveryParcel,
+    reason: DeliveryAttemptReason,
+    note: string,
+  ): Promise<void> {
+    return run(parcel.id, async () => {
+      setDoorError(null);
+      try {
+        const after = await recordFailedAttempt(parcel.id, {
+          attemptNo: parcel.attempts + 1,
+          reason,
+          ...(note ? { note } : {}),
+        });
+        setAtDoor(null);
+        replace(after);
+        const back = after.status === 'returning';
+        notify.saved(
+          t(back ? 'toast.goesBack' : 'toast.attempt', { number: parcel.orderNumber }),
+          back ? 5000 : undefined,
+        );
+      } catch (err: unknown) {
+        await doorFailed(parcel, err);
+      }
+    });
+  }
+
+  async function doorFailed(parcel: DeliveryParcel, err: unknown): Promise<void> {
+    if (!isGone(err)) {
+      const code = errorCode(err);
+      const key = deliveryErrorKey(err);
+      setDoorError(
+        code === 'CODE_INVALID'
+          ? 'wrongDeliveryCode'
+          : code === 'VALIDATION_ERROR'
+            ? 'generic'
+            : key,
+      );
+      return;
+    }
+    setAtDoor(null);
+    notify.error(t('errors.changed'), 5000);
+    await refreshQuietly(parcel.id);
+  }
+
+  function openDoor(parcel: DeliveryParcel, what: 'deliver' | 'failed'): void {
+    setDoorError(null);
+    setAtDoor({ parcel, what });
+  }
+
   async function refreshQuietly(id: string): Promise<void> {
     try {
       await refresh(id);
@@ -307,11 +387,13 @@ export function DeliveriesView({
               key={parcel.id}
               parcel={parcel}
               locale={locale}
-              busy={busyId === parcel.id && dialog === null}
+              busy={busyId === parcel.id && dialog === null && atDoor === null}
               disabled={blocked}
               onTake={() => void take(parcel)}
               onPickUp={() => openPickup(parcel)}
               onRelease={() => void release(parcel)}
+              onDeliver={() => openDoor(parcel, 'deliver')}
+              onFailed={() => openDoor(parcel, 'failed')}
             />
           ))}
         </ul>
@@ -345,6 +427,27 @@ export function DeliveriesView({
           setDialog((d) => d && { ...d, stage: 'code' });
         }}
         onClose={() => setDialog(null)}
+      />
+      <DeliverDialog
+        parcel={atDoor?.what === 'deliver' ? atDoor.parcel : null}
+        busy={busyId !== null}
+        online={online}
+        errorKey={doorError}
+        locked={doorError === 'codeLocked'}
+        onDeliver={(body) => {
+          if (atDoor) void deliver(atDoor.parcel, body);
+        }}
+        onClose={() => setAtDoor(null)}
+      />
+      <FailedDialog
+        parcel={atDoor?.what === 'failed' ? atDoor.parcel : null}
+        busy={busyId !== null}
+        online={online}
+        errorKey={doorError}
+        onFailed={(reason, note) => {
+          if (atDoor) void failed(atDoor.parcel, reason, note);
+        }}
+        onClose={() => setAtDoor(null)}
       />
     </section>
   );

@@ -123,7 +123,7 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 - Ship vs cancel: the row lock decides; exactly one wins. All changes use `expectedUpdatedAt`.
 - Capture declined at pickup: staff are told NOT to take the parcel; it stays packed; seller, buyer and admin are notified (mails: OL-5); buyer may cancel.
   After the 3rd decline, or when the hold has run out, it leaves the delivery lists and the assignment is removed; the seller sees "Payment declined" and can cancel.
-- Delivery code: 6 digits, random, stored hashed (plus encrypted copy for showing the buyer), max 5 wrong tries per attempt, never sent to staff or seller APIs.
+- Delivery code: 6 digits, random, stored encrypted only (a hash of 6 digits is found by trying all; `code_hash` stays unused), max 5 wrong tries per attempt, never sent to staff or seller APIs.
 - Buyer data: seller sees name and city only (they no longer ship); delivery staff see name, address, phone for parcels they have taken; hidden again 30 days after delivery.
 - Delivery staff are staff-plane accounts: invite only, TOTP, permissions `order:deliver` only. Cash office: `cash:receive`. Nobody can confirm their own cash.
 - Packed but not picked up in time is NOT the seller's lateness; it shows to admin as "waiting for pickup", red 48 h before hold expiry.
@@ -194,7 +194,16 @@ Delivery screen as built (OL-4a), admin app `/deliveries`, role DELIVERY_STAFF o
 - Take, give back and pickup need no `expectedUpdatedAt`: under the row lock "nobody has it" / "it is mine and packed" is the check. Asking again after a lost answer is fine.
 - Pickup answers: paid (take it), declined (do not take it, may be tried again), blocked (do not take it, gone from the list), checking (wait; asked every 3 s, the settle job finishes it and the parcel becomes picked up for the same person). While checking it cannot be given back or cancelled.
 - Camera: `jsqr`, loaded when the camera is opened; needs https or localhost; pictures stay on the phone. The seller prints the label (QR + code + order number, buyer name and city) from `/orders/[id]/label` while the order is packed.
-- The buyer's delivery code is not made yet: OL-4b creates it, also for parcels picked up before.
+
+At the door as built (OL-4b, owner decisions 2026-11-25):
+- Delivery code: made when the buyer first opens the order page after pickup (the settle job has no key), shown there until delivered, card orders only, also for parcels picked up before. Removed from the database at delivery.
+- Deliver: receiver name and code, or name and a reason (flagged, audited). 5 wrong codes lock the code until the next visit; the way with a reason stays open. Cash on delivery cannot be delivered before OL-6.
+- Failed attempts: the request carries its attempt number, so sent twice it counts once. At least 4 hours apart. Refused, wrong address and damaged go back at once, at any time; so does the 3rd failure.
+- Going back, attempt, event and the `pending` refund are one transaction; the bank is called afterwards and the settle job finishes what stays open. Refused: without shipping; everything else: full. COD: no refund.
+- While going back staff see the shop address and no longer the buyer's. It stays in "Mine" until the seller confirms. The attempt note is for staff and admin only.
+- Received back (seller): fine = units go back to the rows they came from; damaged = they do not. The refund does not wait for it.
+- All parcels (admin, `order:manage`, `/deliveries`): "On the way" and "Needs attention" (delivered without code, refund declined). No buyer name, address or phone. Reassign to active delivery staff; to nobody only before pickup; not while the bank is asked. A declined refund can be asked again with the same amount. Marking a flag as checked comes with OL-7.
+- Endpoints: `GET /admin/v1/deliveries`, `/staff`, `/:id`; `POST /:id/reassign`, `/:id/refund`. `POST /delivery/v1/parcels/:id/return` from section 7 is not needed. New codes: 422 CODE_LOCKED, 409 ATTEMPT_TOO_SOON.
 
 ### Jobs and emails
 
@@ -217,7 +226,7 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 | OL-2b | Capture / void / refund in provider + fake, settle sweeper | Done |
 | OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Done |
 | OL-4a | Delivery role, To pick up / Mine, take, give back, pickup with capture (type or scan), parcel label | Done |
-| OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Planned |
+| OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Built, review pending |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Planned |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Planned |
 | OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script | Planned |
@@ -285,8 +294,12 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 2.10 | Privacy | Open a parcel not taken by me | No address or phone; code never shown | Passed 2026-11-25 (Claude, review API and screen) |
 | 2.11 | Bank silent | Pickup while the bank does not answer | "Checking the payment"; becomes paid or declined by itself; cannot be given back | Screen passed 2026-11-25 with an in-page fetch override (Claude, review); settle job: integration test |
 | 2.12 | Give back | Give back a parcel before pickup | Back in the shared list; not possible after pickup | Passed 2026-11-25 (Claude, review) |
-| 2.13 | Delivery staff only | Sign in as delivery staff; open other pages; admin opens /deliveries | Only Deliveries in the menu; start page leads there; admin gets 404 | Passed 2026-11-25 (Claude, review): other pages open empty, their API answers 403; 404 tried as service admin |
+| 2.13 | Delivery staff only | Sign in as delivery staff; open other pages; admin opens /deliveries | Only Deliveries in the menu; start page leads there; service admin gets 404 (admins see All parcels since OL-4b) | Passed 2026-11-25 (Claude, review): other pages open empty, their API answers 403; 404 tried as service admin |
 | 2.14 | Label | Seller prints the label | Only the label on paper; QR can be scanned; no label after pickup | Label shown and read, 404 after pickup: passed 2026-11-25 (Claude, review); real printing not run |
+
+| 2.15 | Reassign | Admin gives a parcel to someone else, and back to the list | Old holder loses it at once; to nobody only before pickup; second admin gets "changed" | Planned |
+| 2.16 | Refund declined | Test card with declined refund, refused at the door | Under "Needs attention"; "Try refund again" | Planned |
+| 2.17 | Attempt too soon | Second "Nobody home" within 4 hours | Not saved, text says why; "Refused" still works | Planned |
 
 ### Group 3: Buyer (OL-5)
 
@@ -333,6 +346,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-4b built (by Claude): attempts, delivery with code, return with refund, received back, All parcels with reassign. No migration. The box with the code on the buyer's order page is already here (was OL-5).
 - 2026-11-25 — OL-4a reviewed (agy) and closed: a hold that was given back counts as blocked; the pickup screen never says "Paid" for cash on delivery.
 - 2026-11-25 — OL-4a checked on review (Claude): the code field keeps the focus after a wrong code, placeholder no longer looks like a code.
 - 2026-11-25 — OL-4 split; OL-4a built (by Claude). Owner decisions: wait on screen while the bank is silent, a parcel declined 3 times leaves the lists and stays packed, only delivery staff deliver, code typed or scanned (label with QR). `canTransition` / `rollupOrderStatus` moved to `packages/contracts` (API and workers share them).

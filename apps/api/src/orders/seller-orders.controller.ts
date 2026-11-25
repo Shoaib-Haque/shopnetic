@@ -16,11 +16,13 @@ import type { Actor } from '@shopnetic/auth';
 import {
   sellerOrderActionRequestSchema,
   sellerOrderCancelRequestSchema,
+  sellerOrderReceivedBackRequestSchema,
   sellerOrderSettingsSchema,
   sellerOrdersListQuerySchema,
   type SellerOrderActionRequest,
   type SellerOrderCancelRequest,
   type SellerOrderCounts,
+  type SellerOrderReceivedBackRequest,
   type SellerOrderDetail,
   type SellerOrderSettings,
   type SellerOrderSummary,
@@ -36,6 +38,7 @@ import { SellerOrdersService } from './seller-orders.service.js';
 
 const listQuery = new ZodBodyPipe(sellerOrdersListQuerySchema);
 const actionBody = new ZodBodyPipe(sellerOrderActionRequestSchema);
+const receivedBackBody = new ZodBodyPipe(sellerOrderReceivedBackRequestSchema);
 const cancelBody = new ZodBodyPipe(sellerOrderCancelRequestSchema);
 const settingsBody = new ZodBodyPipe(sellerOrderSettingsSchema);
 /** A malformed id is simply not there. */
@@ -110,6 +113,17 @@ export class SellerOrdersController {
     @Body(actionBody) body: SellerOrderActionRequest,
   ): Promise<Envelope<SellerOrderDetail>> {
     return ok(req, await this.orders.pack(actor, id, body.expectedUpdatedAt, meta(req)));
+  }
+
+  @Post('orders/:id/received-back')
+  @HttpCode(200)
+  async receivedBack(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', orderId) id: string,
+    @Body(receivedBackBody) body: SellerOrderReceivedBackRequest,
+  ): Promise<Envelope<SellerOrderDetail>> {
+    return ok(req, await this.orders.receivedBack(actor, id, body, meta(req)));
   }
 
   @Post('orders/:id/cancel')

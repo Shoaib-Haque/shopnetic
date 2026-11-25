@@ -19,8 +19,8 @@ import { AutoAcceptSwitch } from './auto-accept-switch';
 import { orderErrorKey } from './error-copy';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
-import { CancelOrderDialog, ParcelCodeDialog } from './order-dialogs';
-import { OrderBadges, ParcelCode, PaymentFailed, isToBePacked } from './status';
+import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
+import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason, isToBePacked } from './status';
 import { useOnline } from './use-online';
 import { useOrderActions } from './use-order-actions';
 
@@ -250,6 +250,12 @@ export function OrdersView({
         </div>
       ) : null}
 
+      <ReceivedBackDialog
+        order={actions.receiving}
+        busy={actions.busyId !== null}
+        onClose={() => actions.askReceived(null)}
+        onReceived={actions.receive}
+      />
       <CancelOrderDialog
         order={actions.cancelling}
         busy={actions.busyId !== null}
@@ -307,6 +313,7 @@ function OrderRow({
         </p>
         <ParcelCode order={order} locale={locale} />
         <PaymentFailed order={order} />
+        <ReturnReason order={order} />
         {order.cancelReason ? (
           <p className="text-xs text-muted-foreground">{t(`reason.${order.cancelReason}`)}</p>
         ) : null}

@@ -11,6 +11,7 @@ import {
   type SellerCancelReason,
   type SellerOrderCancelRequest,
   type SellerOrderCounts,
+  type SellerOrderReceivedBackRequest,
   type SellerOrderDetail,
   type SellerOrderSettings,
   type SellerOrderSummary,
@@ -40,7 +41,17 @@ const include = {
     },
   },
   lines: { orderBy: { id: 'asc' } },
-  parcel: { select: { parcelCode: true } },
+  parcel: {
+    select: {
+      parcelCode: true,
+      attempts: {
+        select: { reason: true },
+        where: { outcome: { not: 'delivered' } },
+        orderBy: { attemptNo: 'desc' },
+        take: 1,
+      },
+    },
+  },
 } satisfies Prisma.SubOrderInclude;
 
 type SubOrderRow = Prisma.SubOrderGetPayload<{ include: typeof include }>;
@@ -267,6 +278,34 @@ export class SellerOrdersService {
     return this.detail(sellerId, id);
   }
 
+  /** The parcel that could not be delivered is in the seller's hands again (OL-D9). */
+  async receivedBack(
+    actor: Actor,
+    id: string,
+    body: SellerOrderReceivedBackRequest,
+    meta: RequestMeta,
+  ): Promise<SellerOrderDetail> {
+    const sellerId = await this.sellerIdOf(actor);
+    await this.prisma.$transaction(async (tx) => {
+      const sub = await this.lock(tx, sellerId, id, body.expectedUpdatedAt, 'returned');
+      await tx.subOrder.update({
+        where: { id },
+        data: { status: 'returned', returnedAt: new Date() },
+      });
+      if (body.condition === 'ok') {
+        await this.stock.returnToStock(
+          tx,
+          sub.order.checkoutSessionId,
+          sub.lines.map((l) => l.offerId),
+        );
+      }
+      await this.changed(tx, sub, actor, meta, 'returned', DomainEvent.SUBORDER_RETURNED, {
+        condition: body.condition,
+      });
+    });
+    return this.detail(sellerId, id);
+  }
+
   async getSettings(actor: Actor): Promise<SellerOrderSettings> {
     const sellerId = await this.sellerIdOf(actor);
     const shop = await this.prisma.shop.findUnique({
@@ -342,7 +381,7 @@ export class SellerOrdersService {
     sub: LockedSubOrder,
     actor: Actor,
     meta: RequestMeta,
-    to: 'confirmed' | 'packed' | 'cancelled',
+    to: 'confirmed' | 'packed' | 'cancelled' | 'returned',
     eventName: DomainEvent,
     payload: Record<string, string>,
   ): Promise<void> {
@@ -420,6 +459,10 @@ function toSummary(sub: SubOrderRow, payments: Map<string, ParcelPayment>): Sell
     parcelCode: sub.parcel?.parcelCode ?? null,
     paymentFailed: payments.get(sub.id) === 'blocked',
     cancelReason: sub.cancelReason,
+    returnReason:
+      sub.status === 'returning' || sub.status === 'returned'
+        ? (sub.parcel?.attempts[0]?.reason ?? null)
+        : null,
     updatedAt: sub.updatedAt.toISOString(),
   };
 }

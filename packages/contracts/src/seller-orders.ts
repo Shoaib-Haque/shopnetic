@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   actorTypeSchema,
   cancelReasonSchema,
+  deliveryAttemptReasonSchema,
   paymentMethodTypeSchema,
   sellerCancelReasonSchema,
   subOrderStatusSchema,
@@ -63,6 +64,8 @@ export const sellerOrderSummarySchema = z.object({
   /** Packed, but the card can no longer be charged: it will not be picked up. */
   paymentFailed: z.boolean(),
   cancelReason: cancelReasonSchema.nullable(),
+  /** Why it is coming back or came back. */
+  returnReason: deliveryAttemptReasonSchema.nullable(),
   updatedAt: z.string().datetime(),
 });
 export type SellerOrderSummary = z.infer<typeof sellerOrderSummarySchema>;
@@ -145,6 +148,16 @@ export const sellerOrderCancelRequestSchema = z
     message: 'note is required for reason other',
   });
 export type SellerOrderCancelRequest = z.infer<typeof sellerOrderCancelRequestSchema>;
+
+/** `damaged`: the units do not go back to stock. */
+export const RETURN_CONDITIONS = ['ok', 'damaged'] as const;
+export const returnConditionSchema = z.enum(RETURN_CONDITIONS);
+export type ReturnCondition = z.infer<typeof returnConditionSchema>;
+
+export const sellerOrderReceivedBackRequestSchema = z
+  .object({ expectedUpdatedAt: z.string().datetime(), condition: returnConditionSchema })
+  .strict();
+export type SellerOrderReceivedBackRequest = z.infer<typeof sellerOrderReceivedBackRequestSchema>;
 
 export const sellerOrderSettingsSchema = z.object({ autoAcceptOrders: z.boolean() }).strict();
 export type SellerOrderSettings = z.infer<typeof sellerOrderSettingsSchema>;

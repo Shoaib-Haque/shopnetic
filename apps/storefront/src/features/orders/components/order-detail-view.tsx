@@ -203,6 +203,18 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     )}
                   </div>
 
+                  {sub.deliveryCode ? (
+                    <div className="rounded-control bg-muted p-4 space-y-1">
+                      <p className="text-caption font-semibold text-foreground">
+                        {t('deliveryCode.title')}
+                      </p>
+                      <p className="text-h2 font-bold tabular-nums tracking-widest text-foreground">
+                        {sub.deliveryCode}
+                      </p>
+                      <p className="text-caption text-muted-foreground">{t('deliveryCode.body')}</p>
+                    </div>
+                  ) : null}
+
                   <div className="divide-y divide-border/60">
                     {sub.lines.map((line) => (
                       <div key={line.id} className="py-3 first:pt-0 last:pb-0 flex gap-4">

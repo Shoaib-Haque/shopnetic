@@ -2,8 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import type { Actor } from '@shopnetic/auth';
 import {
+  DELIVERY_ATTEMPT_GAP_HOURS,
+  DELIVERY_CODE_MAX_TRIES,
   addressViewSchema,
+  canTransition,
+  goesBack,
   warehouseAddressSchema,
+  type AttemptFailedRequest,
+  type DeliverRequest,
   type DeliveryCounts,
   type DeliveryListQuery,
   type DeliveryPage,
@@ -12,12 +18,14 @@ import {
   type ParcelPayment,
   type SubOrderStatus,
 } from '@shopnetic/contracts';
-import { CAPTURE_MAX_TRIES } from '@shopnetic/payments';
+import { DomainEvent } from '@shopnetic/events';
+import { CAPTURE_MAX_TRIES, syncOrderStatus, type RefundCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { DeliveryCodeService } from './delivery-code.service.js';
 import { parcelPayments } from './parcel-payment.js';
 
 const include = {
@@ -30,10 +38,23 @@ const include = {
     },
   },
   lines: { select: { offerId: true, qty: true } },
-  parcel: true,
+  parcel: {
+    include: {
+      attempts: {
+        where: { outcome: { not: 'delivered' } },
+        orderBy: { attemptNo: 'asc' },
+        select: { createdAt: true },
+      },
+    },
+  },
 } satisfies Prisma.SubOrderInclude;
 
 type ParcelRow = Prisma.SubOrderGetPayload<{ include: typeof include }>;
+
+type LockedRow = Prisma.SubOrderGetPayload<{
+  include: { parcel: true; order: { select: { paymentMethodType: true } } };
+}>;
+type LockedParcel = Omit<LockedRow, 'parcel'> & { parcel: NonNullable<LockedRow['parcel']> };
 
 /** What one staff member carries or is about to fetch. */
 const MINE_STATUSES: SubOrderStatus[] = ['packed', 'picked_up', 'returning'];
@@ -67,6 +88,7 @@ export class DeliveryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly payments: PaymentOperationsService,
+    private readonly codes: DeliveryCodeService,
   ) {}
 
   async list(actor: Actor, query: DeliveryListQuery): Promise<DeliveryPage> {
@@ -172,20 +194,220 @@ export class DeliveryService {
     return this.get(actor, id);
   }
 
-  /** Same lock as every other change of a parcel. */
-  private async lock(
-    tx: Prisma.TransactionClient,
+  /**
+   * Could not be delivered (OL-D9). The third failure, or a reason that is never tried again, sends
+   * the parcel back and starts the refund in the same transaction.
+   */
+  async attemptFailed(
+    actor: Actor,
     id: string,
-  ): Promise<{ status: SubOrderStatus; parcel: { assignedTo: string | null } }> {
+    body: AttemptFailedRequest,
+    meta: RequestMeta,
+  ): Promise<DeliveryParcel> {
+    const { reason, attemptNo } = body;
+    const refund = await this.prisma.$transaction(async (tx): Promise<RefundCall | null> => {
+      const sub = await this.lockMine(tx, actor, id);
+      const last = await tx.deliveryAttempt.findFirst({
+        where: { parcelId: sub.parcel.id },
+        orderBy: { attemptNo: 'desc' },
+      });
+      // The answer to the first request was lost.
+      if (
+        last?.attemptNo === attemptNo &&
+        last.staffAccountId === actor.accountId &&
+        last.reason === reason
+      ) {
+        return null;
+      }
+      if (sub.status !== 'picked_up') {
+        throw new AppError('INVALID_TRANSITION', 409, { detail: `the parcel is ${sub.status}` });
+      }
+      if (attemptNo !== (last?.attemptNo ?? 0) + 1) {
+        throw AppError.conflict('CONFLICT', 'the attempts were changed; reload and try again');
+      }
+      const back = goesBack(reason, attemptNo);
+      const tooSoon = last !== null && attemptAllowedAt(last.createdAt) > new Date();
+      if (tooSoon && !goesBack(reason, 1)) {
+        throw AppError.conflict('ATTEMPT_TOO_SOON', 'the last attempt was a short time ago');
+      }
+      await tx.deliveryAttempt.create({
+        data: {
+          parcelId: sub.parcel.id,
+          attemptNo,
+          staffAccountId: actor.accountId,
+          outcome: reason === 'refused' ? 'refused' : 'failed',
+          reason,
+          note: body.note || null,
+        },
+      });
+      // Every visit gets its own tries.
+      await tx.parcel.update({ where: { subOrderId: id }, data: { codeTries: 0 } });
+      await this.changed(tx, sub, actor, meta, {
+        type: 'attempt_failed',
+        name: DomainEvent.SUBORDER_ATTEMPT_FAILED,
+        payload: { attemptNo, reason },
+        // Staff and admin only; never in the buyer's or seller's event.
+        auditOnly: body.note ? { note: body.note } : {},
+      });
+      if (!back) return null;
+
+      const allowed = canTransition(sub.status, 'returning', 'staff');
+      if (!allowed.allowed) throw new AppError('INVALID_TRANSITION', 409, { detail: allowed.code });
+      await tx.subOrder.update({ where: { id }, data: { status: 'returning' } });
+      await syncOrderStatus(tx, sub.orderId);
+      await this.changed(tx, sub, actor, meta, {
+        type: 'returning',
+        name: DomainEvent.SUBORDER_RETURNING,
+        payload: { reason },
+        auditOnly: { status: 'returning' },
+      });
+      return this.payments.beginRefund(tx, id, reason === 'refused' ? 'buyer_refused' : 'full');
+    });
+    if (refund) {
+      // Not awaited: staff do not wait for the bank.
+      void this.payments.finishRefund(refund, { type: 'staff', accountId: actor.accountId });
+    }
+    return this.get(actor, id);
+  }
+
+  /** With the buyer's code, or without it and flagged (OL-D7, OL-D8). No money moves here. */
+  async deliver(actor: Actor, id: string, body: DeliverRequest, meta: RequestMeta): Promise<void> {
+    const outcome = await this.prisma.$transaction(
+      async (tx): Promise<'done' | 'wrong' | 'locked'> => {
+        const sub = await this.lockMine(tx, actor, id);
+        // The answer to the first request was lost.
+        if (sub.status === 'delivered') return 'done';
+        const allowed = canTransition(sub.status, 'delivered', 'staff');
+        // Cash on delivery is collected from OL-6 on.
+        if (!allowed.allowed || sub.order.paymentMethodType !== 'card') {
+          throw new AppError('INVALID_TRANSITION', 409, { detail: `the parcel is ${sub.status}` });
+        }
+        const withCode = 'code' in body;
+        if (withCode) {
+          const { codeTries, codeEncrypted } = sub.parcel;
+          if (codeTries >= DELIVERY_CODE_MAX_TRIES) return 'locked';
+          if (!this.codes.matches(id, codeEncrypted, body.code)) {
+            const tries = codeTries + 1;
+            // Kept although the request fails, so this transaction must not be rolled back.
+            await tx.parcel.update({ where: { subOrderId: id }, data: { codeTries: tries } });
+            if (tries < DELIVERY_CODE_MAX_TRIES) return 'wrong';
+            await this.audit(tx, actor, meta, id, 'orders.delivery_code_locked', { tries });
+            return 'locked';
+          }
+        }
+        const now = new Date();
+        const last = await tx.deliveryAttempt.findFirst({
+          where: { parcelId: sub.parcel.id },
+          orderBy: { attemptNo: 'desc' },
+          select: { attemptNo: true },
+        });
+        await tx.deliveryAttempt.create({
+          data: {
+            parcelId: sub.parcel.id,
+            attemptNo: (last?.attemptNo ?? 0) + 1,
+            staffAccountId: actor.accountId,
+            outcome: 'delivered',
+          },
+        });
+        await tx.parcel.update({
+          where: { subOrderId: id },
+          data: {
+            receivedBy: body.receivedBy,
+            proofType: withCode ? 'code' : 'override',
+            withoutCodeReason: withCode ? null : body.withoutCodeReason,
+            flaggedAt: withCode ? null : now,
+            // It has no use any more.
+            codeEncrypted: null,
+          },
+        });
+        await tx.subOrder.update({
+          where: { id },
+          data: { status: 'delivered', deliveredAt: now },
+        });
+        await syncOrderStatus(tx, sub.orderId);
+        await this.changed(tx, sub, actor, meta, {
+          type: 'delivered',
+          name: DomainEvent.SUBORDER_DELIVERED,
+          payload: {},
+          auditOnly: {
+            status: 'delivered',
+            receivedBy: body.receivedBy,
+            proof: withCode ? 'code' : 'override',
+            ...(withCode ? {} : { withoutCodeReason: body.withoutCodeReason }),
+          },
+        });
+        return 'done';
+      },
+    );
+    if (outcome === 'locked') {
+      throw new AppError('CODE_LOCKED', 422, { detail: 'too many wrong codes' });
+    }
+    if (outcome === 'wrong') throw new AppError('CODE_INVALID', 422, { detail: 'wrong code' });
+  }
+
+  /** Event, outbox and audit of one change, in its transaction. */
+  private async changed(
+    tx: Prisma.TransactionClient,
+    sub: LockedParcel,
+    actor: Actor,
+    meta: RequestMeta,
+    change: {
+      type: 'attempt_failed' | 'returning' | 'delivered';
+      name: DomainEvent;
+      payload: Prisma.InputJsonObject;
+      auditOnly: Prisma.InputJsonObject;
+    },
+  ): Promise<void> {
+    await tx.orderEvent.create({
+      data: {
+        orderId: sub.orderId,
+        subOrderId: sub.id,
+        type: change.type,
+        payload: change.payload,
+        actorType: 'staff',
+        actorAccountId: actor.accountId,
+      },
+    });
+    await tx.orderOutbox.create({
+      data: {
+        aggregateType: 'sub_order',
+        aggregateId: sub.id,
+        eventType: change.name,
+        payload: {
+          orderId: sub.orderId,
+          subOrderId: sub.id,
+          sellerId: sub.sellerId,
+          ...change.payload,
+        },
+      },
+    });
+    await this.audit(tx, actor, meta, sub.id, `orders.suborder_${change.type}`, {
+      ...change.payload,
+      ...change.auditOnly,
+    });
+  }
+
+  private async lockMine(
+    tx: Prisma.TransactionClient,
+    actor: Actor,
+    id: string,
+  ): Promise<LockedParcel> {
+    const sub = await this.lock(tx, id);
+    if (sub.parcel.assignedTo !== actor.accountId) throw notFound();
+    return sub;
+  }
+
+  /** Same lock as every other change of a parcel. */
+  private async lock(tx: Prisma.TransactionClient, id: string): Promise<LockedParcel> {
     await tx.$queryRaw(
       Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${id}::uuid FOR UPDATE`,
     );
     const sub = await tx.subOrder.findUnique({
       where: { id },
-      select: { status: true, parcel: { select: { assignedTo: true } } },
+      include: { parcel: true, order: { select: { paymentMethodType: true } } },
     });
     if (!sub?.parcel) throw notFound();
-    return { status: sub.status, parcel: sub.parcel };
+    return { ...sub, parcel: sub.parcel };
   }
 
   private async audit(
@@ -256,6 +478,10 @@ export class DeliveryService {
   }
 }
 
+function attemptAllowedAt(last: Date): Date {
+  return new Date(last.getTime() + DELIVERY_ATTEMPT_GAP_HOURS * 3_600_000);
+}
+
 function notFound(): AppError {
   return new AppError('PARCEL_NOT_FOUND', 404, { detail: 'parcel not found' });
 }
@@ -279,6 +505,10 @@ function toView(
     })
     .safeParse(row.order.shippingAddress);
   const to = parsed.success ? parsed.data : null;
+  const attempts = row.parcel?.attempts ?? [];
+  const lastAttempt = attempts.at(-1);
+  // Nobody visits the buyer any more.
+  const goingBack = row.status === 'returning';
   return {
     id: row.id,
     orderNumber: row.order.orderNumber,
@@ -294,8 +524,10 @@ function toView(
     assignedAt: mine ? (row.parcel?.assignedAt?.toISOString() ?? null) : null,
     pickedUpAt: row.pickedUpAt?.toISOString() ?? null,
     payment,
+    attempts: attempts.length,
+    nextAttemptAt: lastAttempt ? attemptAllowedAt(lastAttempt.createdAt).toISOString() : null,
     receiver:
-      mine && to
+      mine && to && !goingBack
         ? {
             name: to.fullName,
             line1: to.line1,

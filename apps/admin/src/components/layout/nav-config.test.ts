@@ -35,13 +35,19 @@ describe('visibleNavSections', () => {
   it('shows shippingPrice under operations for Admin and Super Admin, but hides it for Service Admin or no roles', () => {
     const superAdminOps = visibleNavSections(['SUPER_ADMIN']).find((s) => s.key === 'operations');
     expect(superAdminOps?.items.map((i) => i.key)).toEqual([
+      'deliveries',
       'sellers',
       'kycQueue',
       'shippingPrice',
     ]);
 
     const adminOps = visibleNavSections(['ADMIN']).find((s) => s.key === 'operations');
-    expect(adminOps?.items.map((i) => i.key)).toEqual(['sellers', 'kycQueue', 'shippingPrice']);
+    expect(adminOps?.items.map((i) => i.key)).toEqual([
+      'deliveries',
+      'sellers',
+      'kycQueue',
+      'shippingPrice',
+    ]);
 
     const serviceAdminOps = visibleNavSections(['SERVICE_ADMIN']).find(
       (s) => s.key === 'operations',
@@ -52,10 +58,10 @@ describe('visibleNavSections', () => {
     expect(emptyOps?.items.map((i) => i.key)).toEqual(['sellers', 'kycQueue']);
   });
 
-  it('delivery staff see the deliveries only; nobody else sees them', () => {
+  it('delivery staff see the deliveries only; admins see them too, service admins do not', () => {
     const sections = visibleNavSections(['DELIVERY_STAFF']);
     expect(sections.flatMap((x) => x.items.map((i) => i.key))).toEqual(['deliveries']);
-    for (const roles of [['SUPER_ADMIN'], ['ADMIN'], ['SERVICE_ADMIN'], []]) {
+    for (const roles of [['SERVICE_ADMIN'], []]) {
       const keys = visibleNavSections(roles).flatMap((x) => x.items.map((i) => i.key));
       expect(keys).not.toContain('deliveries');
     }

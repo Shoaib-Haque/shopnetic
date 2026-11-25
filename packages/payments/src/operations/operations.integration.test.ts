@@ -9,7 +9,7 @@ import { FakePaymentProvider } from '../provider/fake-provider.js';
 import { requestCapture } from './capture.js';
 import { backoffSeconds } from './common.js';
 import { requestPickup } from './pickup.js';
-import { requestRefund } from './refund.js';
+import { beginRefund, requestRefund, runRefund } from './refund.js';
 import { settlePending } from './settle.js';
 import type { PaymentActor, PaymentContext } from './types.js';
 import { requestVoid } from './void.js';
@@ -785,6 +785,40 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
         { op: 'refund', key: `refund:${sub}:1`, amountMinor: amount },
       ]);
       expect(await escrow(seller)).toBe(0n);
+    });
+
+    it('written in the caller transaction: rolled back with it, finished afterwards', async () => {
+      const { sub, seller } = await captured();
+      await expect(
+        prisma.$transaction(async (tx) => {
+          await beginRefund(tx, sub, 'full');
+          throw new Error('stop');
+        }),
+      ).rejects.toThrow('stop');
+      expect((await state(sub)).refund).toEqual([]);
+
+      const call = await prisma.$transaction((tx) => beginRefund(tx, sub, 'full'));
+      if (!call) throw new Error('no call');
+      expect(provider.ops('refund')).toHaveLength(0);
+      expect(await runRefund(ctx, call, staff)).toEqual({ status: 'succeeded' });
+      expect(await escrow(seller)).toBe(0n);
+      expect(await prisma.$transaction((tx) => beginRefund(tx, sub, 'full'))).toBeNull();
+    });
+
+    it('in the caller transaction, never finished: the sweeper does it', async () => {
+      const { sub } = await captured();
+      await prisma.$transaction((tx) => beginRefund(tx, sub, 'buyer_refused'));
+      await due(sub);
+      await settlePending(ctx);
+      expect((await state(sub)).refundRow).toMatchObject({
+        status: 'succeeded',
+        amountMinor: 2164n,
+      });
+    });
+
+    it('nothing to pay back for COD', async () => {
+      const { sub } = await one({ paymentMethodType: 'cod' });
+      expect(await prisma.$transaction((tx) => beginRefund(tx, sub, 'full'))).toBeNull();
     });
 
     it('refused in another way afterwards', async () => {

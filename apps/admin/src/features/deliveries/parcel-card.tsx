@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import type { DeliveryParcel, DeliveryPlace } from '@shopnetic/contracts';
+import {
+  DELIVERY_MAX_ATTEMPTS,
+  type DeliveryParcel,
+  type DeliveryPlace,
+} from '@shopnetic/contracts';
 import { Button, StatusBadge } from '@shopnetic/ui';
 import { MapPin, Phone, Store } from 'lucide-react';
+import { LocalTime } from './local-time';
 
 export function ParcelCard({
   parcel,
@@ -14,6 +18,8 @@ export function ParcelCard({
   onTake,
   onPickUp,
   onRelease,
+  onDeliver,
+  onFailed,
 }: {
   parcel: DeliveryParcel;
   locale: string;
@@ -22,10 +28,14 @@ export function ParcelCard({
   onTake: () => void;
   onPickUp: () => void;
   onRelease: () => void;
+  onDeliver: () => void;
+  onFailed: () => void;
 }) {
   const t = useTranslations('deliveries');
   const { receiver } = parcel;
   const waiting = parcel.status === 'packed';
+  const onTheWay = parcel.mine && parcel.status === 'picked_up';
+  const goingBack = parcel.status === 'returning';
   const checking = parcel.payment === 'checking';
 
   return (
@@ -33,7 +43,7 @@ export function ParcelCard({
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-sm font-semibold">{parcel.orderNumber}</span>
         {parcel.mine ? (
-          <StatusBadge tone={waiting ? 'neutral' : 'success'}>
+          <StatusBadge tone={waiting ? 'neutral' : goingBack ? 'warning' : 'success'}>
             {t(waiting ? 'badge.toPickUp' : `badge.${parcel.status}`)}
           </StatusBadge>
         ) : null}
@@ -55,7 +65,7 @@ export function ParcelCard({
         <Store className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0">
           <p className="break-words font-medium">{parcel.shopName}</p>
-          {waiting
+          {waiting || goingBack
             ? parcel.pickupPlaces.map((place, i) => (
                 <p key={i} className="break-words text-muted-foreground">
                   {addressLine(place)}
@@ -73,6 +83,21 @@ export function ParcelCard({
           </p>
         </div>
       </div>
+
+      {goingBack ? (
+        <p className="rounded-lg border border-warning bg-muted p-3 text-sm">{t('bringBack')}</p>
+      ) : null}
+      {onTheWay && parcel.attempts > 0 ? (
+        <p className="text-sm font-medium">
+          {t('attempt', { no: parcel.attempts + 1, max: DELIVERY_MAX_ATTEMPTS })}
+          {parcel.nextAttemptAt ? (
+            <span className="font-normal text-muted-foreground">
+              {' · '}
+              {t('nextAttempt')} <LocalTime iso={parcel.nextAttemptAt} locale={locale} />
+            </span>
+          ) : null}
+        </p>
+      ) : null}
 
       <div className="flex gap-2 text-sm">
         <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -120,6 +145,29 @@ export function ParcelCard({
             </Button>
           </>
         ) : null}
+        {onTheWay ? (
+          <>
+            {parcel.paymentMethodType === 'card' ? (
+              <Button
+                onClick={onDeliver}
+                disabled={disabled}
+                aria-label={t('actions.deliverNamed', { number: parcel.orderNumber })}
+                className="min-h-12 flex-1"
+              >
+                {t('actions.deliver')}
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              onClick={onFailed}
+              disabled={disabled}
+              aria-label={t('actions.failedNamed', { number: parcel.orderNumber })}
+              className="min-h-12 flex-1"
+            >
+              {t('actions.failed')}
+            </Button>
+          </>
+        ) : null}
         {receiver?.phone && !waiting ? (
           <a
             href={`tel:${receiver.phone}`}
@@ -137,20 +185,4 @@ export function ParcelCard({
 function addressLine(place: DeliveryPlace): string {
   const region = [place.state, place.postalCode].filter(Boolean).join(' ');
   return [place.line1, place.line2, place.city, region].filter(Boolean).join(', ');
-}
-
-/** The reader's own time zone, so only after mount. */
-function LocalTime({ iso, locale }: { iso: string; locale: string }) {
-  const [text, setText] = useState('');
-  useEffect(() => {
-    setText(
-      new Date(iso).toLocaleString(locale, {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      }),
-    );
-  }, [iso, locale]);
-  return <time dateTime={iso}>{text}</time>;
 }

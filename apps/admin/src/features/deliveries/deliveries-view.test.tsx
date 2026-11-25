@@ -31,6 +31,8 @@ function parcel(n: number, o: Partial<DeliveryParcel> = {}): DeliveryParcel {
     assignedAt: null,
     pickedUpAt: null,
     payment: 'ok',
+    attempts: 0,
+    nextAttemptAt: null,
     receiver: null,
     parcelCode: null,
     ...o,
@@ -298,5 +300,136 @@ describe('DeliveriesView', () => {
     const dialog = await openPickup();
     fireEvent.click(dialog.getByRole('button', { name: 'Scan with camera' }));
     expect(await dialog.findByText(/Please type the code/)).toBeInTheDocument();
+  });
+
+  describe('at the door', () => {
+    const carried = (o: Partial<DeliveryParcel> = {}) =>
+      own(1, { status: 'picked_up', parcelCode: 'P-7F3K2', ...o });
+    const body = (): unknown => {
+      const init = fetchMock.mock.calls.at(-1)?.[1];
+      return JSON.parse(String(init?.body));
+    };
+    async function open(button: string) {
+      fireEvent.click(await screen.findByRole('button', { name: button }));
+      return within(await screen.findByRole('dialog'));
+    }
+    const openDeliver = () => open('Parcel SN-1 delivered');
+    const openFailed = () => open('Could not deliver parcel SN-1');
+
+    it('delivered with the code: name and six digits needed, then the parcel leaves', async () => {
+      show('mine', list([carried()]));
+      const d = await openDeliver();
+      fireEvent.click(d.getByRole('button', { name: 'Delivered' }));
+      expect(d.getByText('Please enter the name.')).toBeTruthy();
+      expect(d.getByText('The code has 6 digits.')).toBeTruthy();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      fireEvent.change(d.getByLabelText(/Who took it/), { target: { value: 'Jane' } });
+      fireEvent.change(d.getByLabelText("Buyer's code"), { target: { value: '01a2-345' } });
+      fetchMock.mockResolvedValueOnce(json(null, 204));
+      const submit = d.getByRole('button', { name: 'Delivered' });
+      fireEvent.click(submit);
+      fireEvent.click(submit);
+      await waitFor(() => expect(screen.queryByText('SN-1')).toBeNull());
+      expect(calls()).toEqual([
+        'GET /api/delivery/parcels?view=mine',
+        `POST /api/delivery/parcels/${id(1)}/deliver`,
+      ]);
+      expect(body()).toEqual({ receivedBy: 'Jane', code: '012345' });
+    });
+
+    it('wrong code: said at the field; locked: only a reason is left', async () => {
+      show('mine', list([carried()]));
+      const d = await openDeliver();
+      fireEvent.change(d.getByLabelText(/Who took it/), { target: { value: 'Jane' } });
+      fireEvent.change(d.getByLabelText("Buyer's code"), { target: { value: '111111' } });
+      fetchMock.mockResolvedValueOnce(fail('CODE_INVALID', 422));
+      fireEvent.click(d.getByRole('button', { name: 'Delivered' }));
+      expect(await d.findByText(/Ask the buyer again/)).toBeTruthy();
+      fetchMock.mockResolvedValueOnce(fail('CODE_LOCKED', 422));
+      fireEvent.click(d.getByRole('button', { name: 'Delivered' }));
+      expect(await d.findByText(/Too many wrong codes/)).toBeTruthy();
+      expect(d.queryByLabelText("Buyer's code")).toBeNull();
+      expect(d.queryByRole('button', { name: 'Enter the code' })).toBeNull();
+      fireEvent.change(d.getByLabelText('Why is there no code?'), { target: { value: 'Locked' } });
+      fetchMock.mockResolvedValueOnce(json(null, 204));
+      fireEvent.click(d.getByRole('button', { name: 'Delivered' }));
+      await waitFor(() => expect(screen.queryByText('SN-1')).toBeNull());
+      expect(body()).toEqual({ receivedBy: 'Jane', withoutCodeReason: 'Locked' });
+    });
+
+    it('no answer keeps the dialog and what was typed', async () => {
+      show('mine', list([carried()]));
+      const d = await openDeliver();
+      fireEvent.change(d.getByLabelText(/Who took it/), { target: { value: 'Jane' } });
+      fireEvent.change(d.getByLabelText("Buyer's code"), { target: { value: '111111' } });
+      fetchMock.mockRejectedValueOnce(new TypeError('network'));
+      fireEvent.click(d.getByRole('button', { name: 'Delivered' }));
+      expect(await d.findByText(/appear to be offline/)).toBeTruthy();
+      expect(d.getByLabelText(/Who took it/)).toHaveProperty('value', 'Jane');
+    });
+
+    it('cash on delivery cannot be delivered yet', async () => {
+      show('mine', list([carried({ paymentMethodType: 'cod' })]));
+      await screen.findByText('SN-1');
+      expect(screen.queryByRole('button', { name: 'Parcel SN-1 delivered' })).toBeNull();
+    });
+
+    it('a failed attempt stays in the list with its number', async () => {
+      show('mine', list([carried()]));
+      const d = await openFailed();
+      fireEvent.click(d.getByRole('button', { name: 'Save attempt' }));
+      expect(d.getByText('Please choose a reason.')).toBeTruthy();
+      fireEvent.click(d.getByLabelText('Other reason'));
+      fireEvent.click(d.getByRole('button', { name: 'Save attempt' }));
+      expect(d.getByText('Please say what happened.')).toBeTruthy();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      fireEvent.click(d.getByLabelText('Nobody home'));
+      fetchMock.mockResolvedValueOnce(
+        json({ data: carried({ attempts: 1, nextAttemptAt: '2099-01-01T00:00:00.000Z' }) }),
+      );
+      fireEvent.click(d.getByRole('button', { name: 'Save attempt' }));
+      expect(await screen.findByText(/Attempt 2 of 3/)).toBeTruthy();
+      expect(body()).toEqual({ attemptNo: 1, reason: 'nobody_home' });
+    });
+
+    it('too soon: only the reasons that send it back work', async () => {
+      show('mine', list([carried({ attempts: 1, nextAttemptAt: '2099-01-01T00:00:00.000Z' })]));
+      const d = await openFailed();
+      fireEvent.click(d.getByLabelText('Nobody home'));
+      expect(d.getByText(/less than 4 hours ago/)).toBeTruthy();
+      expect(d.getByRole('button', { name: 'Save attempt' })).toHaveProperty('disabled', true);
+      fireEvent.click(d.getByLabelText('Buyer refused it'));
+      expect(d.getByText(/without the shipping/)).toBeTruthy();
+      fireEvent.click(d.getByLabelText('Parcel damaged'));
+      expect(d.getByText(/all the money back/)).toBeTruthy();
+      fetchMock.mockResolvedValueOnce(
+        json({ data: carried({ status: 'returning', attempts: 2, receiver: null }) }),
+      );
+      fireEvent.click(d.getByRole('button', { name: 'Back to the shop' }));
+      expect(await screen.findByText(/Bring this parcel back/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Parcel SN-1 delivered' })).toBeNull();
+      expect(screen.getByText(/1 Congress Ave/)).toBeTruthy();
+    });
+
+    it('the third failure says that it goes back', async () => {
+      show('mine', list([carried({ attempts: 2, nextAttemptAt: '2020-01-01T00:00:00.000Z' })]));
+      const d = await openFailed();
+      fireEvent.click(d.getByLabelText('Nobody home'));
+      expect(d.getByText(/goes back to the shop/)).toBeTruthy();
+      expect(d.getByRole('button', { name: 'Back to the shop' })).toBeTruthy();
+    });
+
+    it('reassigned meanwhile: the dialog closes and the card goes', async () => {
+      show('mine', list([carried()]));
+      const d = await openFailed();
+      fireEvent.click(d.getByLabelText('Nobody home'));
+      fetchMock
+        .mockResolvedValueOnce(fail('PARCEL_NOT_FOUND', 404))
+        .mockResolvedValueOnce(fail('PARCEL_NOT_FOUND', 404));
+      fireEvent.click(d.getByRole('button', { name: 'Save attempt' }));
+      await waitFor(() => expect(screen.queryByText('SN-1')).toBeNull());
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 });

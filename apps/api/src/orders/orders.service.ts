@@ -6,11 +6,15 @@ import {
 } from '@shopnetic/contracts';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
+import { DeliveryCodeService } from './delivery-code.service.js';
 import { toOrderDetailView } from './order-mapper.js';
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly deliveryCodes: DeliveryCodeService,
+  ) {}
 
   async listMyOrders(
     accountId: string,
@@ -96,6 +100,10 @@ export class OrdersService {
       throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'Order not found' });
     }
 
-    return toOrderDetailView(o);
+    const waiting = o.paymentMethodType === 'card' ? o.subOrders : [];
+    const codes = await this.deliveryCodes.forBuyer(
+      waiting.filter((s) => s.status === 'picked_up').map((s) => s.id),
+    );
+    return toOrderDetailView(o, codes);
   }
 }

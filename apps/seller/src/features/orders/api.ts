@@ -2,6 +2,7 @@ import {
   sellerOrderDetailSchema,
   sellerOrderSettingsSchema,
   sellerOrdersListResponseSchema,
+  type ReturnCondition,
   type SellerCancelReason,
   type SellerOrderDetail,
   type SellerOrderSettings,
@@ -111,6 +112,18 @@ export async function cancelOrder(
   const body = await request(
     `/orders/${id}/cancel`,
     sendJson('POST', { expectedUpdatedAt, reason, ...(note ? { note } : {}) }),
+  );
+  return parsed(orderEnvelopeSchema, body).data;
+}
+
+export async function receiveOrderBack(
+  id: string,
+  expectedUpdatedAt: string,
+  condition: ReturnCondition,
+): Promise<SellerOrderDetail> {
+  const body = await request(
+    `/orders/${id}/received-back`,
+    sendJson('POST', { expectedUpdatedAt, condition }),
   );
   return parsed(orderEnvelopeSchema, body).data;
 }

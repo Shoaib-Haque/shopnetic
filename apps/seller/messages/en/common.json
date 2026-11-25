@@ -525,11 +525,14 @@
       "confirm": "Confirm",
       "pack": "Mark as packed",
       "cancel": "Cancel order",
-      "cancelNamed": "Cancel order {number}"
+      "cancelNamed": "Cancel order {number}",
+      "received": "Received back",
+      "receivedNamed": "Received order {number} back"
     },
     "toast": {
       "confirmed": "Order {number} confirmed.",
-      "cancelled": "Order {number} cancelled."
+      "cancelled": "Order {number} cancelled.",
+      "received": "Order {number} is back."
     },
     "autoAccept": {
       "label": "Accept new orders automatically",
@@ -601,6 +604,25 @@
       "signedOut": "Your session has ended. Please sign in again.",
       "forbidden": "You do not have access to these orders.",
       "generic": "Something went wrong. Please try again."
+    },
+    "notDelivered": "Not delivered: {reason}",
+    "returnReason": {
+      "nobody_home": "nobody home",
+      "wrong_address": "wrong address",
+      "refused": "refused by the buyer",
+      "unsafe": "not safe to deliver",
+      "damaged": "damaged on the way",
+      "other": "other reason"
+    },
+    "receivedDialog": {
+      "title": "Order {number} is back?",
+      "body": "Confirm only when you have the parcel. This cannot be undone.",
+      "condition": "How are the items?",
+      "ok": "Fine. They go back to your stock.",
+      "damaged": "Damaged. They do not go back to your stock.",
+      "required": "Please choose one.",
+      "notYet": "Not yet",
+      "confirm": "Received back"
     }
   }
 }

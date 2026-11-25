@@ -35,11 +35,18 @@
       "seePayment": "See payment",
       "release": "Give back",
       "releaseNamed": "Give back parcel {number}",
-      "call": "Call {phone}"
+      "call": "Call {phone}",
+      "deliver": "Delivered",
+      "deliverNamed": "Parcel {number} delivered",
+      "failed": "Could not deliver",
+      "failedNamed": "Could not deliver parcel {number}"
     },
     "toast": {
       "taken": "Parcel {number} is yours. Find it under \"Mine\".",
-      "released": "Parcel {number} is back in the list."
+      "released": "Parcel {number} is back in the list.",
+      "delivered": "Parcel {number} delivered.",
+      "attempt": "Attempt for parcel {number} recorded.",
+      "goesBack": "Bring parcel {number} back to the shop."
     },
     "pickup": {
       "title": "Pick up {number}",
@@ -96,7 +103,103 @@
       "wrongCode": "This is not the code of this parcel. Check the box.",
       "rateLimited": "Too many requests. Please wait a moment and try again.",
       "forbidden": "You do not have access to deliveries.",
-      "generic": "Something went wrong. Please try again."
+      "generic": "Something went wrong. Please try again.",
+      "changed": "This parcel was changed in the meantime. The latest state is shown.",
+      "wrongDeliveryCode": "This is not the code of this parcel. Ask the buyer again.",
+      "codeLocked": "Too many wrong codes. Finish without a code and say why.",
+      "tooSoon": "The last visit was less than {hours} hours ago. Please come back later."
+    },
+    "attempt": "Attempt {no} of {max}",
+    "nextAttempt": "next visit counts from",
+    "bringBack": "Bring this parcel back to the shop. It leaves your list when the shop confirms it.",
+    "reasons": {
+      "nobody_home": "Nobody home",
+      "wrong_address": "Wrong address",
+      "refused": "Buyer refused it",
+      "unsafe": "Not safe to deliver",
+      "damaged": "Parcel damaged",
+      "other": "Other reason"
+    },
+    "deliver": {
+      "title": "Deliver {number}",
+      "to": "To {name}",
+      "receivedBy": "Who took it? (name)",
+      "nameRequired": "Please enter the name.",
+      "code": "Buyer's code",
+      "codeHint": "6 digits. The buyer finds it on the order page.",
+      "codeShort": "The code has 6 digits.",
+      "noCode": "No code available",
+      "useCode": "Enter the code",
+      "reason": "Why is there no code?",
+      "reasonHint": "An admin will check this delivery.",
+      "reasonRequired": "Please say why (at least 3 characters).",
+      "submit": "Delivered"
+    },
+    "failed": {
+      "title": "Could not deliver {number}",
+      "reason": "What happened?",
+      "reasonRequired": "Please choose a reason.",
+      "note": "Note",
+      "noteOptional": "Note (optional)",
+      "noteRequired": "Please say what happened.",
+      "back": "The parcel goes back to the shop. This cannot be undone.",
+      "refundFull": "The buyer gets all the money back.",
+      "refundRefused": "The buyer gets the money back without the shipping.",
+      "submit": "Save attempt",
+      "submitBack": "Back to the shop"
+    },
+    "all": {
+      "title": "All parcels",
+      "toMine": "My deliveries",
+      "intro": "Who has which parcel. Give a parcel to someone else here.",
+      "views": {
+        "active": "On the way",
+        "attention": "Needs attention"
+      },
+      "empty": {
+        "active": "No parcels on the way.",
+        "attention": "Nothing needs attention."
+      },
+      "status": {
+        "pending": "New",
+        "confirmed": "Confirmed",
+        "packed": "Waiting for pickup",
+        "picked_up": "Picked up",
+        "delivered": "Delivered",
+        "returning": "Going back",
+        "returned": "Back at the shop",
+        "cancelled": "Cancelled"
+      },
+      "route": "{shop} to {city}, {state}",
+      "with": "With {name}",
+      "withNobody": "With nobody",
+      "pickedUp": "picked up",
+      "delivered": "delivered",
+      "receivedBy": "Received by {name}",
+      "withoutCode": "Without code",
+      "why": "No code: {reason}",
+      "attempt": "Attempt {no}: {reason}",
+      "refund": {
+        "pending": "Refund of {amount} is running",
+        "succeeded": "Refunded {amount}",
+        "failed": "Refund of {amount} was declined"
+      },
+      "reassign": "Reassign",
+      "reassignNamed": "Reassign parcel {number}",
+      "reassignTitle": "Reassign {number}",
+      "newHolder": "Give it to",
+      "choose": "Choose a person",
+      "backToList": "Nobody (back to the list)",
+      "handOver": "The parcel must also be handed over in person.",
+      "noStaff": "There are no other delivery staff.",
+      "refundAgain": "Try refund again",
+      "refundAgainNamed": "Try refund of parcel {number} again",
+      "toast": {
+        "moved": "Parcel {number} is now with {name}.",
+        "refundFailed": "The bank declined the refund again.",
+        "refund_pending": "The refund is running.",
+        "refund_succeeded": "The money was refunded."
+      }
     }
   }
 }

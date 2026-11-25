@@ -4,7 +4,9 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   CANCEL_NOTE_MAX,
+  RETURN_CONDITIONS,
   sellerCancelReasonSchema,
+  type ReturnCondition,
   type SellerCancelReason,
   type SellerOrderSummary,
 } from '@shopnetic/contracts';
@@ -128,6 +130,79 @@ export function CancelOrderDialog({
             className="min-h-11"
           >
             {t('cancelDialog.confirm')}
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+}
+
+/** The parcel came back: good units go back to stock, damaged ones do not (plan/42 OL-D9). */
+export function ReceivedBackDialog({
+  order,
+  busy,
+  onClose,
+  onReceived,
+}: {
+  order: SellerOrderSummary | null;
+  busy: boolean;
+  onClose: () => void;
+  onReceived: (order: SellerOrderSummary, condition: ReturnCondition) => void;
+}) {
+  const t = useTranslations('orders');
+  const id = useId();
+  const [condition, setCondition] = useState<ReturnCondition | null>(null);
+  const [tried, setTried] = useState(false);
+  const orderId = order?.id;
+
+  useEffect(() => {
+    setCondition(null);
+    setTried(false);
+  }, [orderId]);
+
+  function submit() {
+    setTried(true);
+    if (order && condition && !busy) onReceived(order, condition);
+  }
+
+  return (
+    <Modal open={order !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
+      <ModalContent size="sm" closeLabel={t('close')}>
+        <ModalHeader>
+          <ModalTitle>{t('receivedDialog.title', { number: order?.orderNumber ?? '' })}</ModalTitle>
+          <ModalDescription>{t('receivedDialog.body')}</ModalDescription>
+        </ModalHeader>
+        <ModalBody>
+          <fieldset disabled={busy} className="space-y-2">
+            <legend className="mb-1 text-sm font-medium">{t('receivedDialog.condition')}</legend>
+            {RETURN_CONDITIONS.map((c) => (
+              <label
+                key={c}
+                className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-muted"
+              >
+                <input
+                  type="radio"
+                  name={`${id}-condition`}
+                  checked={condition === c}
+                  onChange={() => setCondition(c)}
+                  className="size-4 shrink-0 accent-primary"
+                />
+                {t(`receivedDialog.${c}`)}
+              </label>
+            ))}
+            {tried && !condition ? (
+              <p role="alert" className="text-sm text-destructive">
+                {t('receivedDialog.required')}
+              </p>
+            ) : null}
+          </fieldset>
+        </ModalBody>
+        <ModalFooter className="gap-2">
+          <Button variant="outline" onClick={onClose} disabled={busy} className="min-h-11">
+            {t('receivedDialog.notYet')}
+          </Button>
+          <Button onClick={submit} loading={busy} disabled={busy} className="min-h-11">
+            {t('receivedDialog.confirm')}
           </Button>
         </ModalFooter>
       </ModalContent>

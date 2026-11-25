@@ -22,7 +22,7 @@ import {
   type PaymentOutcome,
 } from './types.js';
 
-interface RefundCall {
+export interface RefundCall {
   refundId: string;
   subOrderId: string;
   idempotencyKey: string;
@@ -40,6 +40,22 @@ export async function requestRefund(
 ): Promise<PaymentOutcome> {
   const step1 = await inTransaction(ctx.prisma, (tx) => prepare(tx, subOrderId, kind));
   return 'outcome' in step1 ? step1.outcome : runRefund(ctx, step1.call, actor);
+}
+
+/**
+ * Step 1 inside the caller's transaction: the parcel goes back and the refund is written together.
+ * After the commit call `runRefund`; if that never happens the sweeper does it. `null`: nothing to
+ * pay back (COD, already refunded).
+ */
+export async function beginRefund(
+  tx: LedgerTx,
+  subOrderId: string,
+  kind: RefundKind,
+): Promise<RefundCall | null> {
+  const locked = await lockParcel(tx, subOrderId);
+  if (!locked.isCard) return null;
+  const step1 = await prepare(tx, subOrderId, kind);
+  return 'call' in step1 ? step1.call : null;
 }
 
 async function prepare(
@@ -128,7 +144,7 @@ function refundKind(reason: string | null): RefundKind {
   throw new PaymentError('INVALID_STATE', `Unknown refund kind ${reason}`);
 }
 
-/** The only place where a refund result is written. OL-4 adds the parcel status here. */
+/** The only place where a refund result is written; the parcel status is not part of it. */
 async function saveRefund(
   ctx: PaymentContext,
   tx: LedgerTx,

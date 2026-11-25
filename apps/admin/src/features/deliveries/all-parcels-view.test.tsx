@@ -1,0 +1,173 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AdminParcel } from '@shopnetic/contracts';
+import { renderAdmin } from '@/test/render';
+import { AllParcelsView } from './all-parcels-view';
+
+const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+const anna = { id: id(7), email: 'anna@shopnetic.test' };
+const ben = { id: id(8), email: 'ben@shopnetic.test' };
+
+function parcel(n: number, o: Partial<AdminParcel> = {}): AdminParcel {
+  return {
+    id: id(n),
+    orderNumber: `SN-${n}`,
+    status: 'picked_up',
+    shopName: 'Shopnetic Retail',
+    toCity: 'San Francisco',
+    toState: 'CA',
+    paymentMethodType: 'card',
+    payment: 'ok',
+    packedAt: '2026-11-25T08:00:00.000Z',
+    pickedUpAt: '2026-11-25T09:00:00.000Z',
+    deliveredAt: null,
+    assignedTo: anna,
+    attempts: [],
+    receivedBy: null,
+    withoutCodeReason: null,
+    refund: null,
+    ...o,
+  };
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+const list = (data: AdminParcel[]) =>
+  json({ data, meta: { nextCursor: null, counts: { active: data.length, attention: 1 } } });
+const fail = (code: string, status: number) => json({ error: { code, status } }, status);
+
+const fetchMock = vi.fn<typeof fetch>();
+const lastBody = (): unknown => JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  // Radix Select in jsdom.
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn(() => false);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function show(first: Response) {
+  fetchMock.mockResolvedValueOnce(first);
+  renderAdmin(<AllParcelsView locale="en" />);
+}
+async function choose(option: string) {
+  fireEvent.click(await screen.findByRole('button', { name: 'Reassign parcel SN-1' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  const trigger = await dialog.findByRole('combobox');
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('option', { name: option }));
+  return dialog;
+}
+
+describe('AllParcelsView', () => {
+  it('shows who has it, attempts with notes, and the delivery without code', async () => {
+    show(
+      list([
+        parcel(1, {
+          attempts: [
+            {
+              attemptNo: 1,
+              reason: 'other',
+              note: 'dog',
+              staffEmail: anna.email,
+              createdAt: '2026-11-25T10:00:00.000Z',
+            },
+          ],
+        }),
+        parcel(2, {
+          status: 'delivered',
+          receivedBy: 'Jane',
+          withoutCodeReason: 'Phone off',
+        }),
+      ]),
+    );
+    expect(await screen.findByText(/Attempt 1: Other reason: dog/)).toBeTruthy();
+    expect(screen.getAllByText(/With anna@shopnetic.test/)).toHaveLength(2);
+    expect(screen.getByText('No code: Phone off')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reassign parcel SN-2' })).toBeNull();
+  });
+
+  it('gives it to someone else; after pickup not to nobody', async () => {
+    show(list([parcel(1)]));
+    fetchMock.mockResolvedValueOnce(json({ data: [anna, ben] }));
+    const dialog = await choose(ben.email);
+    expect(screen.queryByRole('option', { name: /Nobody/ })).toBeNull();
+    fetchMock.mockResolvedValueOnce(json({ data: parcel(1, { assignedTo: ben }) }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Reassign' }));
+    expect(await screen.findByText(/With ben@shopnetic.test/)).toBeTruthy();
+    expect(lastBody()).toEqual({ staffAccountId: ben.id, expectedAssignedTo: anna.id });
+  });
+
+  it('before pickup also back to the list', async () => {
+    show(list([parcel(1, { status: 'packed', pickedUpAt: null })]));
+    fetchMock.mockResolvedValueOnce(json({ data: [anna] }));
+    const dialog = await choose('Nobody (back to the list)');
+    fetchMock.mockResolvedValueOnce(
+      json({ data: parcel(1, { status: 'packed', assignedTo: null }) }),
+    );
+    fireEvent.click(dialog.getByRole('button', { name: 'Reassign' }));
+    expect(await screen.findByText(/With nobody/)).toBeTruthy();
+    expect(lastBody()).toEqual({ staffAccountId: null, expectedAssignedTo: anna.id });
+  });
+
+  it('changed meanwhile: the newest state is shown', async () => {
+    show(list([parcel(1)]));
+    fetchMock.mockResolvedValueOnce(json({ data: [anna, ben] }));
+    const dialog = await choose(ben.email);
+    fetchMock
+      .mockResolvedValueOnce(fail('CONFLICT', 409))
+      .mockResolvedValueOnce(json({ data: parcel(1, { status: 'delivered' }) }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Reassign' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Reassign parcel SN-1' })).toBeNull(),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the staff list failed: try again', async () => {
+    show(list([parcel(1)]));
+    fetchMock.mockResolvedValueOnce(fail('INTERNAL', 500));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reassign parcel SN-1' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fetchMock.mockResolvedValueOnce(json({ data: [ben] }));
+    fireEvent.click(await dialog.findByRole('button', { name: 'Try again' }));
+    expect(await dialog.findByRole('combobox')).toBeTruthy();
+  });
+
+  it('a declined refund can be tried again, one call for two clicks', async () => {
+    show(
+      list([parcel(1, { status: 'returning', refund: { status: 'failed', amountMinor: 2164 } })]),
+    );
+    expect(await screen.findByText('Refund of $21.64 was declined')).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: parcel(1, {
+          status: 'returning',
+          refund: { status: 'succeeded', amountMinor: 2164 },
+        }),
+      }),
+    );
+    const button = screen.getByRole('button', { name: 'Try refund of parcel SN-1 again' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await screen.findByText('Refunded $21.64')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('error with retry, then empty; the other list', async () => {
+    show(fail('INTERNAL', 500));
+    fetchMock.mockResolvedValueOnce(list([]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No parcels on the way.')).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(list([]));
+    fireEvent.click(screen.getByRole('button', { name: /Needs attention/ }));
+    expect(await screen.findByText('Nothing needs attention.')).toBeTruthy();
+  });
+});

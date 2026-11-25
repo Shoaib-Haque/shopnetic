@@ -1,7 +1,8 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { deliveryViewSchema } from '@shopnetic/contracts';
-import { DeliveriesView } from '@/features/deliveries';
+import { AllParcelsView, DeliveriesView } from '@/features/deliveries';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
 
 export default async function DeliveriesPage({
@@ -9,13 +10,38 @@ export default async function DeliveriesPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ view?: string | string[] }>;
+  searchParams: Promise<{ view?: string | string[]; list?: string | string[] }>;
 }) {
-  const [{ locale }, { view }] = await Promise.all([params, searchParams]);
+  const [{ locale }, { view, list }] = await Promise.all([params, searchParams]);
   setRequestLocale(locale);
   const staff = await getCurrentStaff();
-  if (!staff?.roles?.includes('DELIVERY_STAFF')) notFound();
+  const roles = staff?.roles ?? [];
+  const delivers = roles.includes('DELIVERY_STAFF');
+  // The API asks for `order:manage`.
+  const manages = roles.includes('ADMIN') || roles.includes('SUPER_ADMIN');
+  if (!delivers && !manages) notFound();
+  const all = manages && (!delivers || list === 'all');
+  const t = await getTranslations('deliveries');
   return (
-    <DeliveriesView locale={locale} initialView={deliveryViewSchema.catch('pickup').parse(view)} />
+    <>
+      {delivers && manages ? (
+        <p className="mx-auto mb-2 max-w-4xl text-sm">
+          <Link
+            href={all ? '?view=mine' : '?list=all'}
+            className="inline-flex min-h-11 items-center underline underline-offset-2"
+          >
+            {t(all ? 'all.toMine' : 'all.title')}
+          </Link>
+        </p>
+      ) : null}
+      {all ? (
+        <AllParcelsView locale={locale} />
+      ) : (
+        <DeliveriesView
+          locale={locale}
+          initialView={deliveryViewSchema.catch('pickup').parse(view)}
+        />
+      )}
+    </>
   );
 }

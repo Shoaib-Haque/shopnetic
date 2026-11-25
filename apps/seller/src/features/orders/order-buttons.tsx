@@ -6,7 +6,7 @@ import { Button } from '@shopnetic/ui';
 import type { OrderActions } from './use-order-actions';
 import { useOnline } from './use-online';
 
-/** The possible next steps of one order (plan/42 section 2); nothing after pickup. */
+/** The possible next steps of one order (plan/42 section 2); after pickup only a parcel that comes back. */
 export function OrderButtons({
   order,
   actions,
@@ -17,6 +17,18 @@ export function OrderButtons({
   const t = useTranslations('orders');
   const online = useOnline();
   const { status } = order;
+  if (status === 'returning') {
+    return (
+      <Button
+        onClick={() => actions.askReceived(order)}
+        disabled={actions.busyId !== null || !online}
+        aria-label={t('actions.receivedNamed', { number: order.orderNumber })}
+        className="min-h-11"
+      >
+        {t('actions.received')}
+      </Button>
+    );
+  }
   if (status !== 'pending' && status !== 'confirmed' && status !== 'packed') return null;
   const blocked = actions.busyId !== null || !online;
   const busy = actions.busyId === order.id && actions.cancelling === null;

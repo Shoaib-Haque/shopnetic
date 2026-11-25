@@ -62,7 +62,11 @@ export interface OrderDetailSource {
   }[];
 }
 
-export function toOrderDetailView(order: OrderDetailSource): OrderDetailView {
+/** `codes`: delivery codes per sub-order id, only for the buyer's own order page. */
+export function toOrderDetailView(
+  order: OrderDetailSource,
+  codes: ReadonlyMap<string, string> = new Map(),
+): OrderDetailView {
   return {
     id: order.id,
     orderNumber: order.orderNumber,
@@ -92,6 +96,7 @@ export function toOrderDetailView(order: OrderDetailSource): OrderDetailView {
       deliveredAt: s.deliveredAt ? s.deliveredAt.toISOString() : null,
       cancelledAt: s.cancelledAt ? s.cancelledAt.toISOString() : null,
       cancelReason: s.cancelReason,
+      deliveryCode: codes.get(s.id) ?? null,
       lines: s.lines.map((l) => {
         return {
           id: l.id,

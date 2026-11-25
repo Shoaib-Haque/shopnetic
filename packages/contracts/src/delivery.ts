@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { paymentMethodTypeSchema, subOrderStatusSchema } from './orders.js';
+import {
+  deliveryAttemptReasonSchema,
+  paymentMethodTypeSchema,
+  subOrderStatusSchema,
+  type DeliveryAttemptReason,
+} from './orders.js';
 
 /**
  * Delivery staff screens (plan/42 sections 7 and 8, OL-4). The id is the sub-order id. Name, address
@@ -59,7 +64,11 @@ export const deliveryParcelSchema = z.object({
   assignedAt: z.string().datetime().nullable(),
   pickedUpAt: z.string().datetime().nullable(),
   payment: parcelPaymentSchema,
-  /** Only for my parcels. */
+  /** Failed attempts so far. */
+  attempts: z.number().int().min(0),
+  /** A further failed attempt counts only from here on. */
+  nextAttemptAt: z.string().datetime().nullable(),
+  /** Only for my parcels, until delivered or going back. */
   receiver: deliveryReceiverSchema.nullable(),
   /** Only for my parcels after pickup: before, it has to be read from the box. */
   parcelCode: z.string().nullable(),
@@ -103,3 +112,133 @@ export const deliveryPickupRequestSchema = z
   })
   .strict();
 export type DeliveryPickupRequest = z.infer<typeof deliveryPickupRequestSchema>;
+
+/** Owner decisions 2026-11-25. */
+export const DELIVERY_MAX_ATTEMPTS = 3;
+export const DELIVERY_ATTEMPT_GAP_HOURS = 4;
+export const DELIVERY_CODE_LENGTH = 6;
+export const DELIVERY_CODE_MAX_TRIES = 5;
+export const ATTEMPT_NOTE_MAX = 500;
+export const RECEIVED_BY_MAX = 100;
+export const WITHOUT_CODE_REASON_MIN = 3;
+export const WITHOUT_CODE_REASON_MAX = 500;
+
+/** These are never tried again: the parcel goes back to the seller at once. */
+export const RETURN_AT_ONCE: readonly DeliveryAttemptReason[] = [
+  'refused',
+  'wrong_address',
+  'damaged',
+];
+
+/** What a failed attempt leads to; `attemptNo` counts from 1. */
+export function goesBack(reason: DeliveryAttemptReason, attemptNo: number): boolean {
+  return RETURN_AT_ONCE.includes(reason) || attemptNo >= DELIVERY_MAX_ATTEMPTS;
+}
+
+export const attemptFailedRequestSchema = z
+  .object({
+    /** The attempt this is; sent twice it is recorded once. */
+    attemptNo: z.number().int().min(1).max(DELIVERY_MAX_ATTEMPTS),
+    reason: deliveryAttemptReasonSchema,
+    note: z.string().trim().max(ATTEMPT_NOTE_MAX).optional(),
+  })
+  .strict()
+  .refine((v) => v.reason !== 'other' || Boolean(v.note), {
+    path: ['note'],
+    message: 'note is required for reason other',
+  });
+export type AttemptFailedRequest = z.infer<typeof attemptFailedRequestSchema>;
+
+const receivedBySchema = z.string().trim().min(1).max(RECEIVED_BY_MAX);
+
+/** With the buyer's code, or without it and with a reason (flagged for admin, OL-D8). */
+export const deliverRequestSchema = z.union([
+  z
+    .object({
+      receivedBy: receivedBySchema,
+      code: z.string().regex(new RegExp(`^\\d{${DELIVERY_CODE_LENGTH}}$`)),
+    })
+    .strict(),
+  z
+    .object({
+      receivedBy: receivedBySchema,
+      withoutCodeReason: z
+        .string()
+        .trim()
+        .min(WITHOUT_CODE_REASON_MIN)
+        .max(WITHOUT_CODE_REASON_MAX),
+    })
+    .strict(),
+]);
+export type DeliverRequest = z.infer<typeof deliverRequestSchema>;
+
+/** "All parcels" of staff with `order:manage`. No buyer name, address or phone. */
+export const ADMIN_PARCEL_VIEWS = ['active', 'attention'] as const;
+export const adminParcelViewSchema = z.enum(ADMIN_PARCEL_VIEWS);
+export type AdminParcelView = z.infer<typeof adminParcelViewSchema>;
+
+export const deliveryStaffSchema = z.object({ id: z.string().uuid(), email: z.string() });
+export type DeliveryStaff = z.infer<typeof deliveryStaffSchema>;
+
+export const adminParcelSchema = z.object({
+  id: z.string().uuid(),
+  orderNumber: z.string(),
+  status: subOrderStatusSchema,
+  shopName: z.string(),
+  toCity: z.string(),
+  toState: z.string(),
+  paymentMethodType: paymentMethodTypeSchema,
+  payment: parcelPaymentSchema,
+  packedAt: z.string().datetime().nullable(),
+  pickedUpAt: z.string().datetime().nullable(),
+  deliveredAt: z.string().datetime().nullable(),
+  assignedTo: deliveryStaffSchema.nullable(),
+  attempts: z.array(
+    z.object({
+      attemptNo: z.number().int().min(1),
+      reason: deliveryAttemptReasonSchema,
+      note: z.string().nullable(),
+      staffEmail: z.string().nullable(),
+      createdAt: z.string().datetime(),
+    }),
+  ),
+  receivedBy: z.string().nullable(),
+  /** Delivered without the buyer's code. */
+  withoutCodeReason: z.string().nullable(),
+  refund: z
+    .object({
+      status: z.enum(['pending', 'succeeded', 'failed']),
+      amountMinor: z.number().int().min(0),
+    })
+    .nullable(),
+});
+export type AdminParcel = z.infer<typeof adminParcelSchema>;
+
+export const adminParcelListQuerySchema = z.object({
+  view: adminParcelViewSchema.default('active'),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type AdminParcelListQuery = z.infer<typeof adminParcelListQuerySchema>;
+
+export const adminParcelListResponseSchema = z.object({
+  data: z.array(adminParcelSchema),
+  meta: z.object({
+    nextCursor: z.string().nullable(),
+    counts: z.object({ active: z.number().int().min(0), attention: z.number().int().min(0) }),
+  }),
+});
+export interface AdminParcelPage {
+  data: AdminParcel[];
+  nextCursor: string | null;
+  counts: Record<AdminParcelView, number>;
+}
+
+/** `null`: back to the shared list, only before pickup. */
+export const reassignRequestSchema = z
+  .object({
+    staffAccountId: z.string().uuid().nullable(),
+    expectedAssignedTo: z.string().uuid().nullable(),
+  })
+  .strict();
+export type ReassignRequest = z.infer<typeof reassignRequestSchema>;

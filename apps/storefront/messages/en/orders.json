@@ -85,7 +85,11 @@
         "delivered": "Delivered"
       },
       "notFound": "Order not found",
-      "notFoundDesc": "We couldn't find the requested order. It may belong to another account or the order number is incorrect."
+      "notFoundDesc": "We couldn't find the requested order. It may belong to another account or the order number is incorrect.",
+      "deliveryCode": {
+        "title": "Delivery code",
+        "body": "Tell this code to our delivery staff when you receive this parcel. Do not share it before."
+      }
     }
   }
 }

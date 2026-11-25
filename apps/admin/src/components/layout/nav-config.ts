@@ -61,7 +61,7 @@ export const NAV_SECTIONS: NavSection[] = [
         key: 'deliveries',
         path: '/deliveries',
         icon: PackageCheck,
-        allowedRoles: ['DELIVERY_STAFF'],
+        allowedRoles: ['DELIVERY_STAFF', 'ADMIN', 'SUPER_ADMIN'],
       },
       { key: 'sellers', path: '/sellers', icon: Store },
       { key: 'kycQueue', path: '/sellers/kyc', icon: ShieldCheck },

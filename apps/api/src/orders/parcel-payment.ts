@@ -7,7 +7,7 @@ import { CAPTURE_MAX_TRIES } from '@shopnetic/payments';
  * (declined too often, the hold has run out or was given back). Parcels without an entry have nothing to say (COD).
  */
 export async function parcelPayments(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, 'paymentAuthorization' | 'paymentCapture'>,
   subOrderIds: string[],
 ): Promise<Map<string, ParcelPayment>> {
   const where = { subOrderId: { in: subOrderIds } };

@@ -353,6 +353,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-25 — `42` OL-4b: `order:manage` sees all parcels and reassigns them; it still cannot deliver.
 - 2026-11-25 — `42` OL-4a: role `DELIVERY_STAFF` with `order:deliver` only.
 - 2026-11-24 — OL-1b admin nav & settings: admin navigation item "Shipping price" (/settings/shipping) follows the role (`allowedRoles: ['ADMIN', 'SUPER_ADMIN']`, hidden from SERVICE_ADMIN), while the API enforces `shipping:manage`.
 - 2026-11-24 — OL-1b: built permission `shipping:manage` (ADMIN, SUPER_ADMIN) for the platform shipping price (`42` OL-D18). Existing databases get it from `db:seed`.

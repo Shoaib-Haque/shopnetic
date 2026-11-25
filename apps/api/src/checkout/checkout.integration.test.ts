@@ -7,6 +7,8 @@ import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
 import { FakePaymentProvider } from '@shopnetic/payments';
 import { CheckoutService } from './checkout.service.js';
+import { SecretBoxService } from '../crypto/secret-box.service.js';
+import { DeliveryCodeService } from '../orders/delivery-code.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { AddressService } from '../identity/address.service.js';
 import { AppError } from '../common/app-error.js';
@@ -134,7 +136,10 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       testEnv,
       redisService,
     );
-    ordersService = new OrdersService(pr);
+    ordersService = new OrdersService(
+      pr,
+      new DeliveryCodeService(pr, new SecretBoxService(testEnv)),
+    );
 
     // The price row is shared with the dev database: remember it, use fixed test amounts, put it back.
     savedPrice = await prisma.platformShipping.findUniqueOrThrow({ where: { id: 1 } });

@@ -13,8 +13,12 @@ import {
 import type { Request } from 'express';
 import { Permission, type Actor } from '@shopnetic/auth';
 import {
+  attemptFailedRequestSchema,
+  deliverRequestSchema,
   deliveryListQuerySchema,
   deliveryPickupRequestSchema,
+  type AttemptFailedRequest,
+  type DeliverRequest,
   type DeliveryCounts,
   type DeliveryListQuery,
   type DeliveryParcel,
@@ -34,6 +38,8 @@ import { DeliveryService } from './delivery.service.js';
 
 const listQuery = new ZodBodyPipe(deliveryListQuerySchema);
 const pickupBody = new ZodBodyPipe(deliveryPickupRequestSchema);
+const attemptBody = new ZodBodyPipe(attemptFailedRequestSchema);
+const deliverBody = new ZodBodyPipe(deliverRequestSchema);
 const parcelId = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('PARCEL_NOT_FOUND', 404, { detail: 'parcel not found' }),
 });
@@ -100,5 +106,31 @@ export class DeliveryController {
     @Body(pickupBody) body: DeliveryPickupRequest,
   ): Promise<Envelope<DeliveryParcel>> {
     return ok(req, await this.delivery.pickup(actor, id, body.parcelCode));
+  }
+
+  @Post(':id/attempt-failed')
+  @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'delivery:attempt', limit: 60, windowSeconds: 60 })
+  async attemptFailed(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', parcelId) id: string,
+    @Body(attemptBody) body: AttemptFailedRequest,
+  ): Promise<Envelope<DeliveryParcel>> {
+    return ok(req, await this.delivery.attemptFailed(actor, id, body, meta(req)));
+  }
+
+  @Post(':id/deliver')
+  @HttpCode(204)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'delivery:deliver', limit: 30, windowSeconds: 60 })
+  async deliver(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', parcelId) id: string,
+    @Body(deliverBody) body: DeliverRequest,
+  ): Promise<void> {
+    await this.delivery.deliver(actor, id, body, meta(req));
   }
 }

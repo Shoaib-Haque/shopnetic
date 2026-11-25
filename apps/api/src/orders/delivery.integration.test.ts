@@ -3,9 +3,19 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
 import { FakePaymentProvider, type OperationResult } from '@shopnetic/payments';
-import { deliveryListQuerySchema, deliveryParcelSchema } from '@shopnetic/contracts';
+import {
+  adminParcelListQuerySchema,
+  adminParcelSchema,
+  deliveryListQuerySchema,
+  deliveryParcelSchema,
+} from '@shopnetic/contracts';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { ApiEnv } from '../config/env.js';
+import { SecretBoxService } from '../crypto/secret-box.service.js';
+import { AdminDeliveriesService } from './admin-deliveries.service.js';
+import { DeliveryCodeService } from './delivery-code.service.js';
+import { OrdersService } from './orders.service.js';
 import { DeliveryService } from './delivery.service.js';
 import { generateParcelCode } from './parcel-code.js';
 
@@ -15,6 +25,10 @@ const meta = {};
 /** Never succeeds: a successful capture would leave ledger rows that cannot be deleted. */
 class DecliningProvider extends FakePaymentProvider {
   answer: 'declined' | 'hang' = 'declined';
+  // Refused, so that no ledger row is written here either.
+  override async refund(): Promise<OperationResult> {
+    return { status: 'failed', code: 'card_closed' };
+  }
   override async capture(): Promise<OperationResult> {
     if (this.answer === 'hang') throw new Error('no answer');
     return { status: 'failed', code: 'card_declined' };
@@ -25,6 +39,9 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
   let prisma: PrismaClient;
   let provider: DecliningProvider;
   let service: DeliveryService;
+  let admin: AdminDeliveriesService;
+  let orders: OrdersService;
+  let codes: DeliveryCodeService;
   const stamp = `itest-dl-${randomUUID().slice(0, 8)}`;
   const orderIds: string[] = [];
   const subIds: string[] = [];
@@ -60,7 +77,11 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
     prisma = getPrismaClient();
     const pr = prisma as PrismaService;
     provider = new DecliningProvider();
-    service = new DeliveryService(pr, new PaymentOperationsService(pr, provider));
+    const payments = new PaymentOperationsService(pr, provider);
+    codes = new DeliveryCodeService(pr, new SecretBoxService({ NODE_ENV: 'test' } as ApiEnv));
+    service = new DeliveryService(pr, payments, codes);
+    admin = new AdminDeliveriesService(pr, payments);
+    orders = new OrdersService(pr, codes);
     anna = await staff('anna');
     ben = await staff('ben');
     const account = await prisma.account.create({
@@ -113,6 +134,7 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
   });
 
   afterAll(async () => {
+    await prisma.paymentRefund.deleteMany({ where: { subOrderId: { in: subIds } } });
     await prisma.paymentCapture.deleteMany({ where: { subOrderId: { in: subIds } } });
     await prisma.paymentAuthorization.deleteMany({ where: { subOrderId: { in: subIds } } });
     await prisma.orderOutbox.deleteMany({ where: { aggregateId: { in: subIds } } });
@@ -133,12 +155,13 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
 
   interface Options {
     status?: 'confirmed' | 'packed' | 'picked_up' | 'cancelled';
+    accountId?: string;
     cod?: boolean;
     assignedTo?: string;
     commissionMinor?: bigint | null;
     authExpiresAt?: Date | null;
     authStatus?: 'authorized' | 'voided' | 'expired';
-    capture?: { status: 'pending' | 'failed'; tryNo: number };
+    capture?: { status: 'pending' | 'failed' | 'succeeded'; tryNo: number };
   }
 
   async function parcel(o: Options = {}) {
@@ -146,7 +169,7 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
     const order = await prisma.order.create({
       data: {
         orderNumber: `SN-IT-${randomUUID().slice(0, 8).toUpperCase()}`,
-        accountId: randomUUID(),
+        accountId: o.accountId ?? randomUUID(),
         checkoutSessionId: sessionId,
         idempotencyKey: randomUUID(),
         paymentMethodType: o.cod ? 'cod' : 'card',
@@ -222,11 +245,12 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
           amountMinor: 2704n,
           idempotencyKey: `capture:${id}:${o.capture.tryNo}`,
           nextAttemptAt: new Date(Date.now() + 3_600_000),
+          providerRef: `fake_cap_${id}`,
           ...o.capture,
         },
       });
     }
-    return { id, code };
+    return { id, code, orderNumber: order.orderNumber, accountId: order.accountId };
   }
 
   /** The pool is shared with whatever else is in the database. */
@@ -425,5 +449,349 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
     expect([...first.data, ...second.data].map((p) => p.id).sort()).toEqual(
       made.map((p) => p.id).sort(),
     );
+  });
+
+  describe('at the door', () => {
+    const carried = (o: Options = {}) =>
+      parcel({
+        status: 'picked_up',
+        assignedTo: anna.accountId,
+        authStatus: 'authorized',
+        ...(o.cod ? {} : { capture: { status: 'succeeded', tryNo: 1 } }),
+        ...o,
+      });
+    const row = (id: string) =>
+      prisma.subOrder.findUniqueOrThrow({
+        where: { id },
+        include: { order: true, parcel: { include: { attempts: true } } },
+      });
+    const refunds = (id: string) => prisma.paymentRefund.findMany({ where: { subOrderId: id } });
+    const buyerCode = async (p: { accountId: string; orderNumber: string }) =>
+      (await orders.getMyOrderByNumber(p.accountId, p.orderNumber)).subOrders[0]?.deliveryCode;
+    const wrongOf = (code: string) => (code === '000000' ? '111111' : '000000');
+    const fail = (
+      id: string,
+      attemptNo: number,
+      reason: 'nobody_home' | 'refused' | 'wrong_address' | 'damaged' | 'unsafe' = 'nobody_home',
+      actor = anna,
+    ) => service.attemptFailed(actor, id, { attemptNo, reason }, meta);
+    const hoursAgo = (id: string, hours: number) =>
+      prisma.deliveryAttempt.updateMany({
+        where: { parcel: { subOrderId: id } },
+        data: { createdAt: new Date(Date.now() - hours * 3_600_000) },
+      });
+
+    it('the code: one for two requests, encrypted, only for the buyer, only while on the way', async () => {
+      const p = await carried();
+      const [a, b] = await Promise.all([buyerCode(p), buyerCode(p)]);
+      expect(a).toMatch(/^\d{6}$/);
+      expect(b).toBe(a);
+      const { parcel: saved } = await row(p.id);
+      expect(saved?.codeHash).toBeNull();
+      expect(saved?.codeEncrypted).not.toContain(a);
+      for (const text of [
+        JSON.stringify(await service.get(anna, p.id)),
+        JSON.stringify(await admin.get(p.id)),
+      ]) {
+        expect(text).not.toContain(a);
+      }
+      await expect(orders.getMyOrderByNumber(randomUUID(), p.orderNumber)).rejects.toMatchObject({
+        status: 404,
+      });
+      const packed = await parcel();
+      expect(await buyerCode(packed)).toBeNull();
+      const cod = await carried({ cod: true });
+      expect(await buyerCode(cod)).toBeNull();
+    });
+
+    it('deliver with the code; asked again it is fine; nobody else can', async () => {
+      const p = await carried();
+      const code = (await buyerCode(p)) ?? '';
+      await expect(
+        service.deliver(ben, p.id, { receivedBy: 'Jane', code }, meta),
+      ).rejects.toMatchObject({ code: 'PARCEL_NOT_FOUND' });
+      await service.deliver(anna, p.id, { receivedBy: 'Jane', code }, meta);
+      await service.deliver(anna, p.id, { receivedBy: 'Jane', code }, meta);
+      const after = await row(p.id);
+      expect(after).toMatchObject({ status: 'delivered', order: { status: 'delivered' } });
+      expect(after.deliveredAt).not.toBeNull();
+      expect(after.parcel).toMatchObject({
+        receivedBy: 'Jane',
+        proofType: 'code',
+        flaggedAt: null,
+        codeEncrypted: null,
+      });
+      expect(after.parcel?.attempts).toHaveLength(1);
+      expect(await buyerCode(p)).toBeNull();
+      await expect(service.get(anna, p.id)).rejects.toMatchObject({ code: 'PARCEL_NOT_FOUND' });
+      await expect(fail(p.id, 2)).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
+      const events = await prisma.orderOutbox.findMany({ where: { aggregateId: p.id } });
+      expect(events.map((e) => e.eventType)).toEqual(['suborder.delivered']);
+    });
+
+    it('a code nobody has seen is never right', async () => {
+      const p = await carried();
+      await expect(
+        service.deliver(anna, p.id, { receivedBy: 'Jane', code: '000000' }, meta),
+      ).rejects.toMatchObject({ code: 'CODE_INVALID', status: 422 });
+    });
+
+    it('five wrong codes lock it, also at the same time; the right one no longer works; a reason does', async () => {
+      const p = await carried();
+      const code = (await buyerCode(p)) ?? '';
+      const bad = { receivedBy: 'Jane', code: wrongOf(code) };
+      const results = await Promise.allSettled(
+        [1, 2, 3, 4, 5, 6].map(() => service.deliver(anna, p.id, bad, meta)),
+      );
+      const reasons = results.map((r) => (r.status === 'rejected' ? r.reason.code : 'ok'));
+      expect(reasons.filter((c) => c === 'CODE_INVALID')).toHaveLength(4);
+      expect(reasons.filter((c) => c === 'CODE_LOCKED')).toHaveLength(2);
+      await expect(
+        service.deliver(anna, p.id, { receivedBy: 'Jane', code }, meta),
+      ).rejects.toMatchObject({ code: 'CODE_LOCKED', status: 422 });
+      await service.deliver(
+        anna,
+        p.id,
+        { receivedBy: 'Neighbour', withoutCodeReason: 'Phone was off' },
+        meta,
+      );
+      const after = await row(p.id);
+      expect(after.parcel).toMatchObject({
+        proofType: 'override',
+        withoutCodeReason: 'Phone was off',
+        receivedBy: 'Neighbour',
+      });
+      expect(after.parcel?.flaggedAt).not.toBeNull();
+      const list = await admin.list(adminParcelListQuerySchema.parse({ view: 'attention' }));
+      const shown = list.data.find((x) => x.id === p.id);
+      expect(shown).toMatchObject({ status: 'delivered', withoutCodeReason: 'Phone was off' });
+      expect(adminParcelSchema.strict().parse(shown)).toEqual(shown);
+    });
+
+    it('a failed visit gives the next one new tries', async () => {
+      const p = await carried();
+      const code = (await buyerCode(p)) ?? '';
+      const bad = { receivedBy: 'Jane', code: wrongOf(code) };
+      for (let i = 0; i < 5; i++) {
+        await expect(service.deliver(anna, p.id, bad, meta)).rejects.toMatchObject({ status: 422 });
+      }
+      await fail(p.id, 1);
+      await service.deliver(anna, p.id, { receivedBy: 'Jane', code }, meta);
+      expect((await row(p.id)).status).toBe('delivered');
+    });
+
+    it('cash on delivery cannot be delivered yet', async () => {
+      const p = await carried({ cod: true });
+      await expect(
+        service.deliver(anna, p.id, { receivedBy: 'J', withoutCodeReason: 'none' }, meta),
+      ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
+    });
+
+    it('three failures, four hours apart, send it back with a full refund', async () => {
+      const p = await carried();
+      const first = await fail(p.id, 1);
+      expect(first).toMatchObject({ status: 'picked_up', attempts: 1, mine: true });
+      expect(deliveryParcelSchema.parse(first)).toEqual(first);
+      // Sent twice: once.
+      expect((await fail(p.id, 1)).attempts).toBe(1);
+      await expect(fail(p.id, 2)).rejects.toMatchObject({ code: 'ATTEMPT_TOO_SOON', status: 409 });
+      await hoursAgo(p.id, 3.9);
+      await expect(fail(p.id, 2)).rejects.toMatchObject({ code: 'ATTEMPT_TOO_SOON' });
+      await hoursAgo(p.id, 4.01);
+      await expect(fail(p.id, 3)).rejects.toMatchObject({ code: 'CONFLICT' });
+      expect((await fail(p.id, 2, 'unsafe')).attempts).toBe(2);
+      expect(await refunds(p.id)).toEqual([]);
+      await hoursAgo(p.id, 5);
+      const back = await fail(p.id, 3);
+      expect(back).toMatchObject({ status: 'returning', attempts: 3, receiver: null, mine: true });
+      expect(back.pickupPlaces[0]?.name).toBe('Austin store');
+      expect(await refunds(p.id)).toMatchObject([{ reason: 'full', amountMinor: 2704n }]);
+      expect((await row(p.id)).order.status).toBe('shipped');
+      const types = await prisma.orderEvent.findMany({
+        where: { subOrderId: p.id, type: { in: ['attempt_failed', 'returning'] } },
+      });
+      expect(types.map((e) => e.type)).toEqual([
+        'attempt_failed',
+        'attempt_failed',
+        'attempt_failed',
+        'returning',
+      ]);
+      expect(JSON.stringify(types)).not.toContain('note');
+    });
+
+    it.each([
+      ['refused', 'buyer_refused', 2164n],
+      ['wrong_address', 'full', 2704n],
+      ['damaged', 'full', 2704n],
+    ] as const)(
+      '%s goes back at once, also right after another visit',
+      async (reason, kind, sum) => {
+        const p = await carried();
+        await fail(p.id, 1);
+        const after = await fail(p.id, 2, reason);
+        expect(after.status).toBe('returning');
+        expect(await refunds(p.id)).toMatchObject([{ reason: kind, amountMinor: sum }]);
+        expect((await fail(p.id, 2, reason)).status).toBe('returning');
+        expect(await refunds(p.id)).toHaveLength(1);
+        await expect(
+          service.deliver(anna, p.id, { receivedBy: 'J', withoutCodeReason: 'late' }, meta),
+        ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
+      },
+    );
+
+    it('cash on delivery goes back without a refund', async () => {
+      const p = await carried({ cod: true });
+      expect((await fail(p.id, 1, 'refused')).status).toBe('returning');
+      expect(await refunds(p.id)).toEqual([]);
+    });
+
+    it('if the refund cannot be written nothing is', async () => {
+      const p = await carried({ capture: { status: 'failed', tryNo: 1 } });
+      await expect(fail(p.id, 1, 'refused')).rejects.toMatchObject({ status: 409 });
+      const after = await row(p.id);
+      expect(after.status).toBe('picked_up');
+      expect(after.parcel?.attempts).toEqual([]);
+    });
+
+    it('delivered and refused at the same time: exactly one wins (10 rounds)', async () => {
+      for (let i = 0; i < 10; i++) {
+        const p = await carried();
+        const code = (await buyerCode(p)) ?? '';
+        const results = await Promise.allSettled([
+          service.deliver(anna, p.id, { receivedBy: 'Jane', code }, meta),
+          fail(p.id, 1, 'refused'),
+        ]);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        const after = await row(p.id);
+        expect(await refunds(p.id)).toHaveLength(after.status === 'returning' ? 1 : 0);
+        expect(after.parcel?.attempts).toHaveLength(1);
+      }
+    });
+
+    it('two failures at the same time are one', async () => {
+      const p = await carried();
+      await Promise.all([fail(p.id, 1), fail(p.id, 1)]);
+      expect((await row(p.id)).parcel?.attempts).toHaveLength(1);
+    });
+  });
+
+  describe('all parcels', () => {
+    const boss = (): Actor => ({ accountId: ben.accountId, plane: 'staff', grants: [] });
+    let carl: Actor;
+
+    beforeAll(async () => {
+      carl = await staff('dora');
+      // The database may not be seeded.
+      const role = await prisma.role.create({
+        data: {
+          key: stamp,
+          name: stamp,
+          permissions: {
+            create: {
+              permission: {
+                connectOrCreate: {
+                  where: { key: Permission.ORDER_DELIVER },
+                  create: { key: Permission.ORDER_DELIVER },
+                },
+              },
+            },
+          },
+        },
+      });
+      await prisma.grant.create({
+        data: { accountId: carl.accountId, roleId: role.id, scopeType: 'global' },
+      });
+    });
+    afterAll(async () => {
+      await prisma.grant.deleteMany({ where: { accountId: carl.accountId } });
+      await prisma.role.deleteMany({ where: { key: stamp } });
+      await prisma.account.update({
+        where: { id: carl.accountId },
+        data: { status: 'disabled' },
+      });
+    });
+    const give = (id: string, to: string | null, from: string | null) =>
+      admin.reassign(boss(), id, { staffAccountId: to, expectedAssignedTo: from }, meta);
+
+    it('lists only real delivery staff, shows no buyer name, address or phone', async () => {
+      const ids = (await admin.staff()).map((s) => s.id);
+      expect(ids).toContain(carl.accountId);
+      expect(ids).not.toContain(anna.accountId);
+      const { id, code } = await parcel({ assignedTo: anna.accountId });
+      const text = JSON.stringify(await admin.get(id));
+      for (const secret of ['Jane', 'Secret', '94105', '+1415', code]) {
+        expect(text).not.toContain(secret);
+      }
+    });
+
+    it('moves a parcel; the old holder loses it, audited once', async () => {
+      const { id } = await parcel({ status: 'picked_up', assignedTo: anna.accountId });
+      expect(await give(id, carl.accountId, anna.accountId)).toMatchObject({
+        assignedTo: { id: carl.accountId },
+      });
+      await give(id, carl.accountId, anna.accountId);
+      await expect(service.get(anna, id)).rejects.toMatchObject({ code: 'PARCEL_NOT_FOUND' });
+      expect((await service.get(carl, id)).mine).toBe(true);
+      expect(
+        await prisma.auditEvent.count({
+          where: { targetId: id, action: 'orders.parcel_reassigned' },
+        }),
+      ).toBe(1);
+      await expect(give(id, null, carl.accountId)).rejects.toMatchObject({
+        code: 'INVALID_TRANSITION',
+      });
+    });
+
+    it('back to the list before pickup', async () => {
+      const { id } = await parcel({ assignedTo: anna.accountId });
+      expect((await give(id, null, anna.accountId)).assignedTo).toBeNull();
+      expect(await poolIds()).toContain(id);
+    });
+
+    it('refuses: changed meanwhile, not delivery staff, finished, bank is asked, payment dead', async () => {
+      const a = await parcel({ assignedTo: anna.accountId });
+      await expect(give(a.id, carl.accountId, null)).rejects.toMatchObject({ code: 'CONFLICT' });
+      await expect(give(a.id, ben.accountId, anna.accountId)).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      const b = await parcel({ status: 'cancelled', assignedTo: anna.accountId });
+      await expect(give(b.id, carl.accountId, anna.accountId)).rejects.toMatchObject({
+        code: 'INVALID_TRANSITION',
+      });
+      const c = await parcel({
+        assignedTo: anna.accountId,
+        capture: { status: 'pending', tryNo: 1 },
+      });
+      await expect(give(c.id, carl.accountId, anna.accountId)).rejects.toMatchObject({
+        code: 'PAYMENT_PENDING',
+      });
+      const d = await parcel({ capture: { status: 'failed', tryNo: 3 } });
+      await expect(give(d.id, carl.accountId, null)).rejects.toMatchObject({
+        code: 'INVALID_TRANSITION',
+      });
+      await expect(give(randomUUID(), carl.accountId, null)).rejects.toMatchObject({
+        status: 404,
+      });
+    });
+
+    it('a refused refund needs attention and can be asked again; others cannot', async () => {
+      const { id } = await parcel({
+        status: 'picked_up',
+        assignedTo: anna.accountId,
+        capture: { status: 'succeeded', tryNo: 1 },
+      });
+      await expect(admin.retryRefund(boss(), id, meta)).rejects.toMatchObject({ status: 404 });
+      await service.attemptFailed(anna, id, { attemptNo: 1, reason: 'refused' }, meta);
+      await vi.waitFor(async () => {
+        expect((await admin.get(id)).refund).toEqual({ status: 'failed', amountMinor: 2164 });
+      });
+      const list = await admin.list(adminParcelListQuerySchema.parse({ view: 'attention' }));
+      expect(list.data.map((x) => x.id)).toContain(id);
+      const call = vi.spyOn(provider, 'refund');
+      expect((await admin.retryRefund(boss(), id, meta)).refund?.status).toBe('failed');
+      expect(call).toHaveBeenCalledWith(
+        expect.objectContaining({ amountMinor: 2164n, idempotencyKey: `refund:${id}:2` }),
+      );
+    });
   });
 });

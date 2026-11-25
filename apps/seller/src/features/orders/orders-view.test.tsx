@@ -32,6 +32,7 @@ function order(n: number, over: Partial<SellerOrderSummary> = {}): SellerOrderSu
     parcelCode: null,
     paymentFailed: false,
     cancelReason: null,
+    returnReason: null,
     updatedAt: '2026-11-25T08:00:00.000Z',
     ...over,
   };
@@ -268,7 +269,7 @@ describe('confirm and pack', () => {
     expect(row(2).queryByRole('link', { name: /Print label/ })).toBeNull();
   });
 
-  it.each(['picked_up', 'delivered', 'returning', 'returned', 'cancelled'] as const)(
+  it.each(['picked_up', 'delivered', 'returned', 'cancelled'] as const)(
     'no buttons when %s',
     (status) => {
       show({ initialTab: 'delivered', initialPage: page([order(1, { status })]) });
@@ -556,5 +557,59 @@ describe('order detail', () => {
     renderSeller(<OrderLoader id={id(1)} locale="en" initialOrder={null} />);
     expect(await screen.findByText('This order was not found.')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('received back', () => {
+  const returning = (over: Partial<SellerOrderDetail> = {}) =>
+    detail(1, { status: 'returning', returnReason: 'refused', ...over });
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  async function open() {
+    fireEvent.click(screen.getByRole('button', { name: /^Received order .* back$/ }));
+    return within(await screen.findByRole('dialog'));
+  }
+
+  it('asks for the condition, sends it once and moves the order', async () => {
+    renderSeller(<OrderDetailView initialOrder={returning()} locale="en" />);
+    expect(screen.getByText('Not delivered: refused by the buyer')).toBeTruthy();
+    const d = await open();
+    fireEvent.click(d.getByRole('button', { name: 'Received back' }));
+    expect(d.getByText('Please choose one.')).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(d.getByLabelText(/Damaged/));
+    fetchMock.mockResolvedValueOnce(json({ data: returning({ status: 'returned' }) }));
+    const submit = d.getByRole('button', { name: 'Received back' });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`/api/seller/orders/${id(1)}/received-back`);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      expectedUpdatedAt: '2026-11-25T08:00:00.000Z',
+      condition: 'damaged',
+    });
+    expect(screen.queryByRole('button', { name: /^Received order/ })).toBeNull();
+  });
+
+  it('done in another tab: the latest state is shown', async () => {
+    renderSeller(<OrderDetailView initialOrder={returning()} locale="en" />);
+    const d = await open();
+    fireEvent.click(d.getByLabelText(/Fine/));
+    fetchMock
+      .mockResolvedValueOnce(error('CONFLICT', 409))
+      .mockResolvedValueOnce(json({ data: returning({ status: 'returned' }) }));
+    fireEvent.click(d.getByRole('button', { name: 'Received back' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('button', { name: /^Received order/ })).toBeNull();
+  });
+
+  it('not for a parcel that is on its way', () => {
+    renderSeller(<OrderDetailView initialOrder={detail(1, { status: 'picked_up' })} locale="en" />);
+    expect(screen.queryByRole('button', { name: /^Received order/ })).toBeNull();
   });
 });

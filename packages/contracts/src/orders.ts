@@ -73,6 +73,16 @@ export type StaffCancelReason = z.infer<typeof staffCancelReasonSchema>;
 export const systemCancelReasonSchema = z.enum(['hold_expired', 'capture_failed', 'late', 'other']);
 export type SystemCancelReason = z.infer<typeof systemCancelReasonSchema>;
 
+export const deliveryAttemptReasonSchema = z.enum([
+  'nobody_home',
+  'wrong_address',
+  'refused',
+  'unsafe',
+  'damaged',
+  'other',
+]);
+export type DeliveryAttemptReason = z.infer<typeof deliveryAttemptReasonSchema>;
+
 export const orderLineViewSchema = z.object({
   id: z.string().uuid(),
   offerId: z.string().uuid(),
@@ -104,6 +114,8 @@ export const subOrderViewSchema = z.object({
   deliveredAt: z.string().datetime().nullable(),
   cancelledAt: z.string().datetime().nullable(),
   cancelReason: cancelReasonSchema.nullable(),
+  /** Only for the buyer, from pickup until delivered; not for cash on delivery. */
+  deliveryCode: z.string().nullable(),
   lines: z.array(orderLineViewSchema),
 });
 export type SubOrderView = z.infer<typeof subOrderViewSchema>;

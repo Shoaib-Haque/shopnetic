@@ -176,6 +176,8 @@ export const ErrorCode = {
   PARCEL_NOT_FOUND: 'PARCEL_NOT_FOUND',
   PARCEL_TAKEN: 'PARCEL_TAKEN',
   CODE_INVALID: 'CODE_INVALID',
+  CODE_LOCKED: 'CODE_LOCKED',
+  ATTEMPT_TOO_SOON: 'ATTEMPT_TOO_SOON',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

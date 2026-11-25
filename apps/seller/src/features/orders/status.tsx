@@ -80,6 +80,16 @@ export function PrintLabelLink({
   );
 }
 
+/** Why the parcel could not be delivered. */
+export function ReturnReason({ order }: { order: Pick<SellerOrderSummary, 'returnReason'> }) {
+  const t = useTranslations('orders');
+  return order.returnReason ? (
+    <p className="text-sm text-muted-foreground">
+      {t('notDelivered', { reason: t(`returnReason.${order.returnReason}`) })}
+    </p>
+  ) : null;
+}
+
 /** Nobody will come for this parcel; the seller can only cancel it (plan/42 section 5). */
 export function PaymentFailed({ order }: { order: Pick<SellerOrderSummary, 'paymentFailed'> }) {
   const t = useTranslations('orders');

@@ -14,8 +14,8 @@ import { SellerProductMedia } from '@/components/product-media';
 import { ArrowLeft } from 'lucide-react';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
-import { CancelOrderDialog, ParcelCodeDialog } from './order-dialogs';
-import { OrderBadges, ParcelCode, PaymentFailed, isToBePacked } from './status';
+import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
+import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason, isToBePacked } from './status';
 import { useOrderActions } from './use-order-actions';
 
 export function OrderDetailView({
@@ -64,6 +64,7 @@ export function OrderDetailView({
           </p>
           <ParcelCode order={order} locale={locale} />
           <PaymentFailed order={order} />
+          <ReturnReason order={order} />
         </div>
         <OrderButtons order={order} actions={actions} />
       </div>
@@ -129,6 +130,12 @@ export function OrderDetailView({
         </section>
       </div>
 
+      <ReceivedBackDialog
+        order={actions.receiving}
+        busy={actions.busyId !== null}
+        onClose={() => actions.askReceived(null)}
+        onReceived={actions.receive}
+      />
       <CancelOrderDialog
         order={actions.cancelling}
         busy={actions.busyId !== null}

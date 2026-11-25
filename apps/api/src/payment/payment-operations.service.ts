@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  beginRefund,
   beginVoid,
   PaymentError,
   requestPickup,
   requestRefund,
   requestVoid,
+  runRefund,
   runVoid,
   type PaymentActor,
   type PaymentContext,
@@ -12,6 +14,7 @@ import {
   type PaymentProvider,
   type PaymentTx,
   type PickupRequest,
+  type RefundCall,
   type RefundKind,
   type VoidCall,
 } from '@shopnetic/payments';
@@ -72,6 +75,22 @@ export class PaymentOperationsService {
 
   refund(subOrderId: string, kind: RefundKind, actor: PaymentActor): Promise<PaymentOutcome> {
     return this.mapped(() => requestRefund(this.ctx, subOrderId, kind, actor));
+  }
+
+  /** Writes the refund of a parcel that goes back, in the caller's transaction. */
+  beginRefund(tx: PaymentTx, subOrderId: string, kind: RefundKind): Promise<RefundCall | null> {
+    return this.mapped(() => beginRefund(tx, subOrderId, kind));
+  }
+
+  /** After that transaction. Never throws: what is left open the settle job finishes. */
+  async finishRefund(call: RefundCall, actor: PaymentActor): Promise<void> {
+    try {
+      await runRefund(this.ctx, call, actor);
+    } catch (err: unknown) {
+      this.logger.warn(
+        `refund of sub-order ${call.subOrderId} left to the settle job: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   private async mapped<T>(run: () => Promise<T>): Promise<T> {

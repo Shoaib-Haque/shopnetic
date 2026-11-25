@@ -147,7 +147,14 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
   });
 
   interface OrderOptions {
-    status?: 'pending' | 'confirmed' | 'packed' | 'picked_up' | 'delivered' | 'cancelled';
+    status?:
+      | 'pending'
+      | 'confirmed'
+      | 'packed'
+      | 'picked_up'
+      | 'returning'
+      | 'delivered'
+      | 'cancelled';
     shipBy?: Date | null;
     cod?: boolean;
     withOther?: boolean;
@@ -779,5 +786,74 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
     expect(rows.find((r) => r.id === bad.id)?.paymentFailed).toBe(true);
     expect((await service.get(mine.actor, bad.id)).paymentFailed).toBe(true);
     expect((await service.get(mine.actor, pending.id)).paymentFailed).toBe(false);
+  });
+
+  describe('received back', () => {
+    const back = (id: string, stampOf: string, condition: 'ok' | 'damaged', actor = mine.actor) =>
+      service.receivedBack(actor, id, { expectedUpdatedAt: stampOf, condition }, meta);
+
+    it('ok: the units go back once, the order is returned', async () => {
+      const o = await place({ status: 'returning' });
+      const before = await onHand();
+      const after = await back(o.id, o.stampOf, 'ok');
+      expect(after.status).toBe('returned');
+      expect(await onHand()).toBe(before + 2);
+      await expect(back(o.id, o.stampOf, 'ok')).rejects.toMatchObject({ code: 'CONFLICT' });
+      await expect(back(o.id, after.updatedAt, 'ok')).rejects.toMatchObject({
+        code: 'INVALID_TRANSITION',
+      });
+      expect(await onHand()).toBe(before + 2);
+      const order = await prisma.order.findUniqueOrThrow({ where: { id: o.orderId } });
+      expect(order.status).toBe('returned');
+    });
+
+    it('two clicks at once: the units go back once', async () => {
+      const o = await place({ status: 'returning' });
+      const before = await onHand();
+      const results = await Promise.allSettled([
+        back(o.id, o.stampOf, 'ok'),
+        back(o.id, o.stampOf, 'ok'),
+      ]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await onHand()).toBe(before + 2);
+    });
+
+    it('damaged: returned, no units back', async () => {
+      const o = await place({ status: 'returning' });
+      const before = await onHand();
+      expect((await back(o.id, o.stampOf, 'damaged')).status).toBe('returned');
+      expect(await onHand()).toBe(before);
+    });
+
+    it('not before it goes back, not for another seller', async () => {
+      const o = await place({ status: 'picked_up', withOther: true });
+      await expect(back(o.id, o.stampOf, 'ok')).rejects.toMatchObject({
+        code: 'INVALID_TRANSITION',
+      });
+      await expect(back(o.id, o.stampOf, 'ok', other.actor)).rejects.toMatchObject({
+        status: 404,
+      });
+    });
+
+    it('says why it comes back', async () => {
+      const o = await place({ status: 'returning' });
+      await prisma.parcel.create({
+        data: {
+          subOrderId: o.id,
+          attempts: {
+            create: {
+              attemptNo: 1,
+              staffAccountId: randomUUID(),
+              outcome: 'refused',
+              reason: 'refused',
+              note: 'staff only',
+            },
+          },
+        },
+      });
+      const detail = await service.get(mine.actor, o.id);
+      expect(detail.returnReason).toBe('refused');
+      expect(JSON.stringify(detail)).not.toContain('staff only');
+    });
   });
 });

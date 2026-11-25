@@ -8,12 +8,14 @@ const KEYS = {
   INVALID_TRANSITION: 'gone',
   PAYMENT_PENDING: 'checking',
   CODE_INVALID: 'wrongCode',
+  CODE_LOCKED: 'codeLocked',
+  ATTEMPT_TOO_SOON: 'tooSoon',
   VALIDATION_ERROR: 'wrongCode',
   RATE_LIMITED: 'rateLimited',
   FORBIDDEN: 'forbidden',
 } as const;
 
-export type DeliveryErrorKey = (typeof KEYS)[keyof typeof KEYS] | 'generic';
+export type DeliveryErrorKey = (typeof KEYS)[keyof typeof KEYS] | 'wrongDeliveryCode' | 'generic';
 
 export function errorCode(err: unknown): string {
   return err instanceof AdminApiError ? err.code : 'UNKNOWN';

@@ -1,12 +1,20 @@
 import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type {
+  ReturnCondition,
   SellerCancelReason,
   SellerOrderDetail,
   SellerOrderSummary,
 } from '@shopnetic/contracts';
 import { notify } from '@shopnetic/ui';
-import { OrdersApiError, cancelOrder, confirmOrder, fetchOrder, packOrder } from './api';
+import {
+  OrdersApiError,
+  cancelOrder,
+  confirmOrder,
+  fetchOrder,
+  packOrder,
+  receiveOrderBack,
+} from './api';
 import { isStale, orderErrorKey } from './error-copy';
 
 export interface OrderActions {
@@ -16,6 +24,10 @@ export interface OrderActions {
   /** Just packed: its code is shown. */
   packed: SellerOrderSummary | null;
   closePacked: () => void;
+  /** Came back; asked whether it is still good. */
+  receiving: SellerOrderSummary | null;
+  askReceived: (order: SellerOrderSummary | null) => void;
+  receive: (order: SellerOrderSummary, condition: ReturnCondition) => void;
   confirm: (order: SellerOrderSummary) => void;
   pack: (order: SellerOrderSummary) => void;
   cancel: (order: SellerOrderSummary, reason: SellerCancelReason, note: string) => void;
@@ -30,6 +42,7 @@ export function useOrderActions(
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<SellerOrderSummary | null>(null);
   const [packed, setPacked] = useState<SellerOrderSummary | null>(null);
+  const [receiving, setReceiving] = useState<SellerOrderSummary | null>(null);
   // State is too late for a second click in the same frame.
   const running = useRef(false);
 
@@ -44,12 +57,14 @@ export function useOrderActions(
     try {
       const after = await call();
       setCancelling(null);
+      setReceiving(null);
       onChanged(order, after);
       done(after);
     } catch (err: unknown) {
       notify.error(t(`errors.${orderErrorKey(err)}`), 5000);
       if (isStale(err)) {
         setCancelling(null);
+        setReceiving(null);
         try {
           onChanged(order, await fetchOrder(order.id));
         } catch {
@@ -57,6 +72,7 @@ export function useOrderActions(
         }
       } else if (err instanceof OrdersApiError && err.code === 'ORDER_NOT_FOUND') {
         setCancelling(null);
+        setReceiving(null);
         onGone(order);
       }
     } finally {
@@ -71,6 +87,14 @@ export function useOrderActions(
     askCancel: setCancelling,
     packed,
     closePacked: () => setPacked(null),
+    receiving,
+    askReceived: setReceiving,
+    receive: (order, condition) =>
+      void run(
+        order,
+        () => receiveOrderBack(order.id, order.updatedAt, condition),
+        () => notify.saved(t('toast.received', { number: order.orderNumber })),
+      ),
     confirm: (order) =>
       void run(
         order,

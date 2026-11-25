@@ -10,5 +10,5 @@ export { requestPickup, type PickupRequest } from './operations/pickup.js';
 export { syncOrderStatus } from './operations/parcel.js';
 export { beginVoid, requestVoid, runVoid, type VoidCall } from './operations/void.js';
 export type { LedgerTx as PaymentTx } from './ledger/ledger.js';
-export { requestRefund } from './operations/refund.js';
+export { beginRefund, requestRefund, runRefund, type RefundCall } from './operations/refund.js';
 export { settlePending, type SettleResult } from './operations/settle.js';
