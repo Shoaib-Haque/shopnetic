@@ -6,6 +6,13 @@ import { AdminApiError } from '@/features/admin-api/client';
 import { getShippingPrice, updateShippingPrice } from './api';
 import { ShippingPriceForm } from './shipping-price-form';
 
+const mockPush = vi.fn();
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: mockPush,
+  }),
+}));
+
 vi.mock('./api', () => ({
   getShippingPrice: vi.fn(),
   updateShippingPrice: vi.fn(),
@@ -88,58 +95,356 @@ describe('ShippingPriceForm', () => {
     });
   });
 
-  it('validates flat rate input bounds and disables save on invalid input', async () => {
+  it('refuses flat rate exceeding $1,000.00, empty, or nan', async () => {
     mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
 
     renderAdmin(<ShippingPriceForm locale="en" />);
 
     const flatInput = await screen.findByDisplayValue('4.99');
-    fireEvent.change(flatInput, { target: { value: '1500.00' } });
+
+    // Too high
+    fireEvent.change(flatInput, { target: { value: '1000.01' } });
     fireEvent.blur(flatInput);
+    expect(await screen.findByText('Flat rate cannot exceed $1,000.00.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
 
-    expect(
-      await screen.findByText(
-        'Flat rate must be between $0.00 and $1,000.00 with up to 2 decimal places.',
-      ),
-    ).toBeInTheDocument();
+    // Empty / required
+    fireEvent.change(flatInput, { target: { value: '' } });
+    fireEvent.blur(flatInput);
+    expect(await screen.findByText('Flat rate is required.')).toBeInTheDocument();
 
-    const saveButton = screen.getByRole('button', { name: /save changes/i });
-    expect(saveButton).toBeDisabled();
+    // NaN
+    fireEvent.change(flatInput, { target: { value: 'abc' } });
+    fireEvent.blur(flatInput);
+    expect(await screen.findByText('Flat rate must be a valid number.')).toBeInTheDocument();
   });
 
-  it('toggles free-over switch off and on, preserving typed amount (round-trip)', async () => {
+  it('refuses free-over 1000000.01 and 0, and nan or empty', async () => {
     mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
 
     renderAdmin(<ShippingPriceForm locale="en" />);
 
     const freeInput = await screen.findByDisplayValue('50.00');
-    // Type a custom amount
+
+    // 1000000.01 refused
+    fireEvent.change(freeInput, { target: { value: '1000000.01' } });
+    fireEvent.blur(freeInput);
+    expect(
+      await screen.findByText('Free shipping threshold cannot exceed $1,000,000.00.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+
+    // 0 refused
+    fireEvent.change(freeInput, { target: { value: '0' } });
+    fireEvent.blur(freeInput);
+    expect(
+      await screen.findByText('Free shipping threshold must be at least $0.01.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+
+    // Empty refused
+    fireEvent.change(freeInput, { target: { value: '' } });
+    fireEvent.blur(freeInput);
+    expect(
+      await screen.findByText('Free shipping threshold is required when enabled.'),
+    ).toBeInTheDocument();
+
+    // NaN refused
+    fireEvent.change(freeInput, { target: { value: 'abc' } });
+    fireEvent.blur(freeInput);
+    expect(
+      await screen.findByText('Free shipping threshold must be a valid number.'),
+    ).toBeInTheDocument();
+  });
+
+  it('refuses 3 decimal places on both fields', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    fireEvent.change(flatInput, { target: { value: '4.999' } });
+    fireEvent.blur(flatInput);
+    expect(
+      await screen.findByText('Flat rate cannot have more than 2 decimal places.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+
+    const freeInput = screen.getByDisplayValue('50.00');
+    fireEvent.change(freeInput, { target: { value: '50.001' } });
+    fireEvent.blur(freeInput);
+    expect(
+      await screen.findByText('Free shipping threshold cannot have more than 2 decimal places.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+  });
+
+  it('parses text without float rounding: 0.29, 4.35 and 1.15 send 29, 435, 115', async () => {
+    mockedGetShippingPrice.mockResolvedValue(MOCK_VIEW);
+    mockedUpdateShippingPrice.mockImplementation(async (payload) => ({
+      ...MOCK_VIEW,
+      flatRateMinor: payload.flatRateMinor,
+      freeOverMinor: payload.freeOverMinor,
+      updatedAt: '2026-11-24T19:00:00.000Z',
+    }));
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    const freeInput = screen.getByDisplayValue('50.00');
+    const saveButton = screen.getByRole('button', { name: /save changes/i });
+
+    // 0.29 -> 29 minor
+    fireEvent.change(flatInput, { target: { value: '0.29' } });
+    // 4.35 -> 435 minor
+    fireEvent.change(freeInput, { target: { value: '4.35' } });
+
+    fireEvent.click(saveButton);
+    await waitFor(() => {
+      expect(mockedUpdateShippingPrice).toHaveBeenCalledWith({
+        flatRateMinor: 29,
+        freeOverMinor: 435,
+        expectedUpdatedAt: '2026-11-24T18:00:00.000Z',
+      });
+    });
+
+    // 1.15 -> 115 minor
+    fireEvent.change(flatInput, { target: { value: '1.15' } });
+    fireEvent.click(saveButton);
+    await waitFor(() => {
+      expect(mockedUpdateShippingPrice).toHaveBeenCalledWith({
+        flatRateMinor: 115,
+        freeOverMinor: 435,
+        expectedUpdatedAt: '2026-11-24T19:00:00.000Z',
+      });
+    });
+  });
+
+  it('toggles free-over switch off and sends null', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+    mockedUpdateShippingPrice.mockResolvedValueOnce({
+      ...MOCK_VIEW,
+      freeOverMinor: null,
+      updatedAt: '2026-11-24T19:00:00.000Z',
+    });
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const freeInput = await screen.findByDisplayValue('50.00');
     fireEvent.change(freeInput, { target: { value: '75.50' } });
-    expect(screen.getByDisplayValue('75.50')).toBeInTheDocument();
 
     // Toggle switch off
     const toggle = screen.getByRole('switch');
-    expect(toggle).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(toggle);
-
     expect(toggle).toHaveAttribute('aria-checked', 'false');
-    // Amount input is hidden when switch is off
-    expect(screen.queryByDisplayValue('75.50')).not.toBeInTheDocument();
 
-    // Preview shows free shipping disabled
-    expect(
-      screen.getByText('Items $50.00 → shipping $4.99 (free shipping disabled)'),
-    ).toBeInTheDocument();
+    const saveButton = screen.getByRole('button', { name: /save changes/i });
+    expect(saveButton).toBeEnabled();
+    fireEvent.click(saveButton);
 
-    // Toggle switch back on
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-checked', 'true');
-
-    // Amount input is restored with previously typed 75.50
-    expect(screen.getByDisplayValue('75.50')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockedUpdateShippingPrice).toHaveBeenCalledWith({
+        flatRateMinor: 499,
+        freeOverMinor: null,
+        expectedUpdatedAt: '2026-11-24T18:00:00.000Z',
+      });
+    });
   });
 
-  it('handles 409 conflict by notifying and reloading fresh values', async () => {
+  it('submitting twice rapidly sends only one PUT request (submittingRef guard)', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+    let resolveUpdate: (val: ShippingPriceView) => void = () => {};
+    mockedUpdateShippingPrice.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    fireEvent.change(flatInput, { target: { value: '6.50' } });
+
+    const saveButton = screen.getByRole('button', { name: /save changes/i });
+    const form = saveButton.closest('form')!;
+    // Dispatch two submit events in the same synchronous turn before React re-renders
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    expect(mockedUpdateShippingPrice).toHaveBeenCalledTimes(1);
+
+    resolveUpdate({ ...MOCK_VIEW, flatRateMinor: 650 });
+  });
+
+  it('shows success toast on save and save-error toast on 500 failure', async () => {
+    mockedGetShippingPrice.mockResolvedValue(MOCK_VIEW);
+    mockedUpdateShippingPrice.mockResolvedValueOnce({
+      ...MOCK_VIEW,
+      flatRateMinor: 650,
+      updatedAt: '2026-11-24T19:00:00.000Z',
+    });
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    fireEvent.change(flatInput, { target: { value: '6.50' } });
+
+    const saveButton = screen.getByRole('button', { name: /save changes/i });
+    fireEvent.click(saveButton);
+
+    // Success toast appears
+    expect(await screen.findByText('Shipping price updated.')).toBeInTheDocument();
+
+    // Now test save-error on 500 failure
+    fireEvent.change(flatInput, { target: { value: '7.50' } });
+    mockedUpdateShippingPrice.mockRejectedValueOnce(
+      new AdminApiError('INTERNAL_ERROR', 500, { detail: 'Database error' }),
+    );
+    fireEvent.click(saveButton);
+
+    expect(await screen.findByText('Failed to save shipping price.')).toBeInTheDocument();
+  });
+
+  it('renders OFFLINE, FORBIDDEN, and 500 texts for load', async () => {
+    // 1. OFFLINE
+    mockedGetShippingPrice.mockRejectedValueOnce(new AdminApiError('OFFLINE', 0));
+    const { unmount: unmount1 } = renderAdmin(<ShippingPriceForm locale="en" />);
+    expect(
+      await screen.findByText('You appear to be offline. Check your connection and try again.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+    unmount1();
+
+    // 2. FORBIDDEN (shows no access text, and NO Try again button)
+    mockedGetShippingPrice.mockRejectedValueOnce(new AdminApiError('FORBIDDEN', 403));
+    const { unmount: unmount2 } = renderAdmin(<ShippingPriceForm locale="en" />);
+    expect(await screen.findByText('You do not have access to this page.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+    unmount2();
+
+    // 3. 500
+    mockedGetShippingPrice.mockRejectedValueOnce(new AdminApiError('INTERNAL_ERROR', 500));
+    renderAdmin(<ShippingPriceForm locale="en" />);
+    expect(await screen.findByText('Failed to load shipping price.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+  });
+
+  it('shows OFFLINE, FORBIDDEN, RATE_LIMITED, and VALIDATION_ERROR toasts on save', async () => {
+    mockedGetShippingPrice.mockResolvedValue(MOCK_VIEW);
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    const saveButton = screen.getByRole('button', { name: /save changes/i });
+
+    // OFFLINE
+    fireEvent.change(flatInput, { target: { value: '5.10' } });
+    mockedUpdateShippingPrice.mockRejectedValueOnce(new AdminApiError('OFFLINE', 0));
+    fireEvent.click(saveButton);
+    expect(
+      await screen.findByText('You appear to be offline. Check your connection and try again.'),
+    ).toBeInTheDocument();
+
+    // FORBIDDEN
+    fireEvent.change(flatInput, { target: { value: '5.20' } });
+    mockedUpdateShippingPrice.mockRejectedValueOnce(new AdminApiError('FORBIDDEN', 403));
+    fireEvent.click(saveButton);
+    expect(await screen.findByText('You do not have permission to do that.')).toBeInTheDocument();
+
+    // RATE_LIMITED
+    fireEvent.change(flatInput, { target: { value: '5.30' } });
+    mockedUpdateShippingPrice.mockRejectedValueOnce(new AdminApiError('RATE_LIMITED', 429));
+    fireEvent.click(saveButton);
+    expect(
+      await screen.findByText('Too many attempts. Please wait a bit and try again.'),
+    ).toBeInTheDocument();
+
+    // VALIDATION_ERROR
+    fireEvent.change(flatInput, { target: { value: '5.40' } });
+    mockedUpdateShippingPrice.mockRejectedValueOnce(new AdminApiError('VALIDATION_ERROR', 400));
+    fireEvent.click(saveButton);
+    expect(await screen.findByText('Please check the amounts.')).toBeInTheDocument();
+  });
+
+  it('prevents beforeunload event when form is dirty', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    fireEvent.change(flatInput, { target: { value: '5.99' } });
+
+    const beforeUnloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(beforeUnloadEvent);
+
+    expect(beforeUnloadEvent.defaultPrevented).toBe(true);
+  });
+
+  it('disables inputs and switch while saving', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+    let resolveUpdate: (val: ShippingPriceView) => void = () => {};
+    mockedUpdateShippingPrice.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    const freeInput = screen.getByDisplayValue('50.00');
+    const switchToggle = screen.getByRole('switch');
+    const saveButton = screen.getByRole('button', { name: /save changes/i });
+
+    fireEvent.change(flatInput, { target: { value: '6.50' } });
+    fireEvent.click(saveButton);
+
+    // While saving is true
+    expect(flatInput).toBeDisabled();
+    expect(freeInput).toBeDisabled();
+    expect(switchToggle).toBeDisabled();
+
+    // Finish save
+    resolveUpdate({ ...MOCK_VIEW, flatRateMinor: 650 });
+    await waitFor(() => {
+      expect(flatInput).not.toBeDisabled();
+      expect(freeInput).not.toBeDisabled();
+      expect(switchToggle).not.toBeDisabled();
+    });
+  });
+
+  it('prompts with ConfirmDialog on in-app link click when dirty and navigates on discard', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+
+    renderAdmin(
+      <div>
+        <ShippingPriceForm locale="en" />
+        <a href="/en/x7f2k9t3m1qp/staff" id="test-nav-link">
+          Staff
+        </a>
+      </div>,
+    );
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    fireEvent.change(flatInput, { target: { value: '5.99' } });
+
+    const testLink = screen.getByText('Staff');
+    fireEvent.click(testLink);
+
+    // Discard modal appears
+    expect(await screen.findByText('Discard changes?')).toBeInTheDocument();
+    expect(
+      screen.getByText('You have unsaved changes. If you close now, they will be lost.'),
+    ).toBeInTheDocument();
+
+    const discardBtn = screen.getByRole('button', { name: 'Discard' });
+    fireEvent.click(discardBtn);
+
+    expect(mockPush).toHaveBeenCalledWith('/en/x7f2k9t3m1qp/staff');
+  });
+
+  it('handles 409 conflict: reloads fresh values and displays conflict toast', async () => {
     mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
     mockedUpdateShippingPrice.mockRejectedValueOnce(
       new AdminApiError('CONFLICT', 409, { detail: 'shipping price changed since it was loaded' }),
@@ -161,48 +466,37 @@ describe('ShippingPriceForm', () => {
     const saveButton = screen.getByRole('button', { name: /save changes/i });
     fireEvent.click(saveButton);
 
-    // Conflict toast appears
+    // Fresh values reloaded and conflict toast appears
     expect(
       await screen.findByText(
         'Shipping price was changed by someone else. Fresh values have been loaded.',
       ),
     ).toBeInTheDocument();
 
-    // Fresh values reloaded into form
     await waitFor(() => {
       expect(screen.getByDisplayValue('7.99')).toBeInTheDocument();
       expect(screen.getByDisplayValue('60.00')).toBeInTheDocument();
     });
   });
 
-  it('renders error state on initial load failure with retry button', async () => {
-    mockedGetShippingPrice.mockRejectedValueOnce(new Error('Network error'));
-
-    renderAdmin(<ShippingPriceForm locale="en" />);
-
-    expect(await screen.findByText('Failed to load shipping price.')).toBeInTheDocument();
-    const retryBtn = screen.getByRole('button', { name: /try again/i });
-
+  it('handles 409 conflict with a failing reload by showing load error screen with retry', async () => {
     mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
-    fireEvent.click(retryBtn);
-
-    expect(await screen.findByDisplayValue('4.99')).toBeInTheDocument();
-  });
-
-  it('registers beforeunload handler when dirty and removes it when clean', async () => {
-    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
-    const addEventListenerSpy = vi.spyOn(window, 'addEventListener');
-    const removeEventListenerSpy = vi.spyOn(window, 'removeEventListener');
+    mockedUpdateShippingPrice.mockRejectedValueOnce(
+      new AdminApiError('CONFLICT', 409, { detail: 'shipping price changed' }),
+    );
+    // Refetch fails
+    mockedGetShippingPrice.mockRejectedValueOnce(new Error('Network error on refetch'));
 
     renderAdmin(<ShippingPriceForm locale="en" />);
 
     const flatInput = await screen.findByDisplayValue('4.99');
     fireEvent.change(flatInput, { target: { value: '5.99' } });
 
-    expect(addEventListenerSpy).toHaveBeenCalledWith('beforeunload', expect.any(Function));
+    const saveButton = screen.getByRole('button', { name: /save changes/i });
+    fireEvent.click(saveButton);
 
-    // Reset back to original value
-    fireEvent.change(flatInput, { target: { value: '4.99' } });
-    expect(removeEventListenerSpy).toHaveBeenCalledWith('beforeunload', expect.any(Function));
+    // Shows load error screen
+    expect(await screen.findByText('Failed to load shipping price.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
   });
 });

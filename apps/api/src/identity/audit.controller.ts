@@ -23,7 +23,7 @@ import { CurrentActor } from '../auth/current-actor.decorator.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
-const DOMAINS = ['catalog', 'identity', 'seller'] as const;
+const DOMAINS = ['catalog', 'identity', 'seller', 'orders'] as const;
 type Domain = (typeof DOMAINS)[number];
 
 /** Every `staff:manage`-gated action (`staff.controller.ts`'s invite/role/

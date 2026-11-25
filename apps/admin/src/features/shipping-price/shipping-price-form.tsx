@@ -1,13 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   SHIPPING_FLAT_RATE_MAX_MINOR,
   SHIPPING_FREE_OVER_MAX_MINOR,
+  formatMoney,
   type ShippingPriceView,
 } from '@shopnetic/contracts';
 import { Button, Field, Input, Skeleton, Spinner, Switch, notify } from '@shopnetic/ui';
+import { ConfirmDialog } from '@/components/crud/confirm-dialog';
 import { PageHeader } from '@/components/crud/page-header';
 import { AdminApiError } from '@/features/admin-api/client';
 import { getShippingPrice, updateShippingPrice } from './api';
@@ -17,24 +20,45 @@ export interface ShippingPriceFormProps {
 }
 
 function minorToDollars(minor: number): string {
-  return (minor / 100).toFixed(2);
+  const whole = Math.floor(minor / 100);
+  const cents = (minor % 100).toString().padStart(2, '0');
+  return `${whole}.${cents}`;
 }
 
-function parseDollarsToMinor(str: string): number | null {
+export type ParseResult =
+  | { success: true; minor: number }
+  | { success: false; error: 'required' | 'nan' | 'decimals' };
+
+export function parseDollarsToMinor(str: string): ParseResult {
   const trimmed = str.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
-  const num = parseFloat(trimmed);
-  if (isNaN(num)) return null;
-  return Math.round(num * 100);
+  if (trimmed === '') {
+    return { success: false, error: 'required' };
+  }
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+    return { success: false, error: 'nan' };
+  }
+  const parts = trimmed.split('.');
+  const wholePart = parts[0]!;
+  const fracPart = parts[1] ?? '';
+  if (fracPart.length > 2) {
+    return { success: false, error: 'decimals' };
+  }
+  const cents = fracPart.padEnd(2, '0');
+  const minor = Number(BigInt(wholePart) * 100n + BigInt(cents));
+  return { success: true, minor };
 }
 
 export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
+  const router = useRouter();
   const t = useTranslations('admin');
   const tCommon = useTranslations('common');
+  const tCatalog = useTranslations('catalog');
+  const tStaff = useTranslations('staff');
 
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [loadErrorCode, setLoadErrorCode] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const submittingRef = useRef(false);
 
   const [initialData, setInitialData] = useState<ShippingPriceView | null>(null);
 
@@ -46,9 +70,12 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
   const [flatRateTouched, setFlatRateTouched] = useState(false);
   const [freeOverTouched, setFreeOverTouched] = useState(false);
 
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [pendingNavigationHref, setPendingNavigationHref] = useState<string | null>(null);
+
   const loadData = useCallback(async () => {
     setLoading(true);
-    setLoadError(false);
+    setLoadErrorCode(null);
     try {
       const data = await getShippingPrice();
       setInitialData(data);
@@ -60,8 +87,12 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
       setRememberedFreeOverInput(freeStr);
       setFlatRateTouched(false);
       setFreeOverTouched(false);
-    } catch {
-      setLoadError(true);
+    } catch (err: unknown) {
+      if (err instanceof AdminApiError) {
+        setLoadErrorCode(err.code);
+      } else {
+        setLoadErrorCode('UNKNOWN');
+      }
     } finally {
       setLoading(false);
     }
@@ -72,35 +103,86 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
   }, [loadData]);
 
   // Validation
-  const flatMinor = useMemo(() => parseDollarsToMinor(flatRateInput), [flatRateInput]);
-  const isFlatRateValid =
-    flatMinor !== null && flatMinor >= 0 && flatMinor <= SHIPPING_FLAT_RATE_MAX_MINOR;
+  const flatResult = useMemo(() => parseDollarsToMinor(flatRateInput), [flatRateInput]);
+  const freeResult = useMemo(() => parseDollarsToMinor(freeOverInput), [freeOverInput]);
 
-  const freeMinor = useMemo(() => parseDollarsToMinor(freeOverInput), [freeOverInput]);
-  const isFreeOverValid =
-    !freeOverEnabled ||
-    (freeMinor !== null && freeMinor >= 1 && freeMinor <= SHIPPING_FREE_OVER_MAX_MINOR);
+  let flatRateErrorKey: string | undefined;
+  if (!flatResult.success) {
+    if (flatResult.error === 'required') flatRateErrorKey = 'flatRateRequired';
+    else if (flatResult.error === 'nan') flatRateErrorKey = 'flatRateNan';
+    else if (flatResult.error === 'decimals') flatRateErrorKey = 'flatRateDecimals';
+  } else if (flatResult.minor < 0) {
+    flatRateErrorKey = 'flatRateNan';
+  } else if (flatResult.minor > SHIPPING_FLAT_RATE_MAX_MINOR) {
+    flatRateErrorKey = 'flatRateMax';
+  }
+
+  const isFlatRateValid = flatRateErrorKey === undefined;
+  const flatMinor = flatResult.success && isFlatRateValid ? flatResult.minor : null;
+
+  let freeOverErrorKey: string | undefined;
+  if (freeOverEnabled) {
+    if (!freeResult.success) {
+      if (freeResult.error === 'required') freeOverErrorKey = 'freeOverRequired';
+      else if (freeResult.error === 'nan') freeOverErrorKey = 'freeOverNan';
+      else if (freeResult.error === 'decimals') freeOverErrorKey = 'freeOverDecimals';
+    } else if (freeResult.minor < 1) {
+      freeOverErrorKey = 'freeOverMin';
+    } else if (freeResult.minor > SHIPPING_FREE_OVER_MAX_MINOR) {
+      freeOverErrorKey = 'freeOverMax';
+    }
+  }
+
+  const isFreeOverValid = !freeOverEnabled || freeOverErrorKey === undefined;
+  const freeMinor = freeResult.success ? freeResult.minor : null;
 
   const flatRateError =
-    flatRateTouched && !isFlatRateValid ? t('shippingPrice.errors.flatRateInvalid') : undefined;
+    flatRateTouched && flatRateErrorKey ? t(`shippingPrice.errors.${flatRateErrorKey}`) : undefined;
 
   const freeOverError =
-    freeOverTouched && freeOverEnabled && !isFreeOverValid
-      ? t('shippingPrice.errors.freeOverInvalid')
+    freeOverTouched && freeOverEnabled && freeOverErrorKey
+      ? t(`shippingPrice.errors.${freeOverErrorKey}`)
       : undefined;
 
   // Dirty check
   const isDirty = useMemo(() => {
     if (!initialData) return false;
-    if (flatMinor !== initialData.flatRateMinor) return true;
-    if (freeOverEnabled !== (initialData.freeOverMinor !== null)) return true;
-    if (freeOverEnabled && freeMinor !== initialData.freeOverMinor) return true;
+    if (flatMinor === null || flatMinor !== initialData.flatRateMinor) {
+      if (flatRateInput !== minorToDollars(initialData.flatRateMinor)) return true;
+    }
+    const initialHasFreeOver = initialData.freeOverMinor !== null;
+    if (freeOverEnabled !== initialHasFreeOver) return true;
+    if (freeOverEnabled) {
+      const initialFreeMinor = initialData.freeOverMinor;
+      if (freeMinor === null || freeMinor !== initialFreeMinor) {
+        if (
+          freeOverInput !==
+          (initialFreeMinor !== null ? minorToDollars(initialFreeMinor) : rememberedFreeOverInput)
+        ) {
+          return true;
+        }
+      }
+    }
     return false;
-  }, [initialData, flatMinor, freeOverEnabled, freeMinor]);
+  }, [
+    initialData,
+    flatMinor,
+    flatRateInput,
+    freeOverEnabled,
+    freeMinor,
+    freeOverInput,
+    rememberedFreeOverInput,
+  ]);
 
-  const canSave = isDirty && isFlatRateValid && isFreeOverValid && !saving;
+  const canSave =
+    isDirty &&
+    isFlatRateValid &&
+    flatMinor !== null &&
+    isFreeOverValid &&
+    (!freeOverEnabled || freeMinor !== null) &&
+    !saving;
 
-  // Unsaved changes guard
+  // Browser beforeunload unsaved changes guard
   useEffect(() => {
     if (!isDirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -113,10 +195,61 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
     };
   }, [isDirty]);
 
+  // In-app internal link navigation guard
+  useEffect(() => {
+    if (!isDirty) return;
+
+    const handleClick = (e: MouseEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.button !== 0 ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      ) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest('a');
+      if (!anchor) return;
+
+      const href = anchor.getAttribute('href');
+      if (
+        !href ||
+        href.startsWith('#') ||
+        href.startsWith('javascript:') ||
+        anchor.target === '_blank'
+      ) {
+        return;
+      }
+
+      try {
+        const targetUrl = new URL(anchor.href, window.location.href);
+        if (
+          targetUrl.origin === window.location.origin &&
+          (targetUrl.pathname !== window.location.pathname ||
+            targetUrl.search !== window.location.search)
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          setPendingNavigationHref(href);
+          setConfirmDiscardOpen(true);
+        }
+      } catch {
+        // ignore invalid url
+      }
+    };
+
+    document.addEventListener('click', handleClick, { capture: true });
+    return () => {
+      document.removeEventListener('click', handleClick, { capture: true });
+    };
+  }, [isDirty]);
+
   const handleSwitchChange = (checked: boolean) => {
     setFreeOverEnabled(checked);
     if (checked) {
-      // Restore typed amount
       setFreeOverInput(rememberedFreeOverInput || '50.00');
     }
   };
@@ -128,9 +261,10 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSave || !initialData || flatMinor === null) return;
+    if (submittingRef.current || !canSave || !initialData || flatMinor === null) return;
     if (freeOverEnabled && freeMinor === null) return;
 
+    submittingRef.current = true;
     setSaving(true);
     try {
       const updated = await updateShippingPrice({
@@ -152,7 +286,6 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
       notify.saved(t('shippingPrice.saved'));
     } catch (err: unknown) {
       if (err instanceof AdminApiError && (err.status === 409 || err.code === 'CONFLICT')) {
-        notify.error(t('shippingPrice.conflict'));
         try {
           const fresh = await getShippingPrice();
           setInitialData(fresh);
@@ -164,13 +297,27 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
           setRememberedFreeOverInput(freshFreeStr);
           setFlatRateTouched(false);
           setFreeOverTouched(false);
+          notify.error(t('shippingPrice.conflict'));
         } catch {
-          // ignore refetch error; user can reload
+          setLoadErrorCode('CONFLICT_RELOAD_FAILED');
+        }
+      } else if (err instanceof AdminApiError) {
+        if (err.code === 'OFFLINE') {
+          notify.error(tCatalog('errors.offline'));
+        } else if (err.code === 'FORBIDDEN') {
+          notify.error(tCatalog('errors.forbidden'));
+        } else if (err.code === 'RATE_LIMITED') {
+          notify.error(tStaff('errors.rateLimited'));
+        } else if (err.code === 'VALIDATION_ERROR') {
+          notify.error(t('shippingPrice.errors.checkAmounts'));
+        } else {
+          notify.error(t('shippingPrice.errors.saveFailed'));
         }
       } else {
         notify.error(t('shippingPrice.errors.saveFailed'));
       }
     } finally {
+      submittingRef.current = false;
       setSaving(false);
     }
   };
@@ -190,15 +337,30 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
     );
   }
 
-  if (loadError || !initialData) {
+  if (loadErrorCode !== null || !initialData) {
+    const isForbidden = loadErrorCode === 'FORBIDDEN';
+    const isOffline = loadErrorCode === 'OFFLINE';
+    const isRateLimited = loadErrorCode === 'RATE_LIMITED';
+
+    let errorMsg = t('shippingPrice.errors.loadFailed');
+    if (isForbidden) {
+      errorMsg = t('shippingPrice.errors.forbiddenLoad');
+    } else if (isOffline) {
+      errorMsg = tCatalog('errors.offline');
+    } else if (isRateLimited) {
+      errorMsg = tStaff('errors.rateLimited');
+    }
+
     return (
       <div className="space-y-6">
         <PageHeader title={t('shippingPrice.title')} description={t('shippingPrice.intro')} />
         <div className="max-w-2xl rounded-xl border border-destructive/20 bg-destructive/5 p-6 text-center space-y-4">
-          <p className="text-sm text-destructive">{t('shippingPrice.errors.loadFailed')}</p>
-          <Button variant="outline" size="sm" onClick={() => void loadData()}>
-            {tCommon('retry')}
-          </Button>
+          <p className="text-sm text-destructive">{errorMsg}</p>
+          {!isForbidden && (
+            <Button variant="outline" size="sm" onClick={() => void loadData()}>
+              {tCommon('retry')}
+            </Button>
+          )}
         </div>
       </div>
     );
@@ -214,11 +376,12 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
   // Preview computation
   let previewText = '';
   if (isFlatRateValid && flatMinor !== null) {
-    const flatDisplay = flatMinor === 0 ? 'free' : `$${(flatMinor / 100).toFixed(2)}`;
+    const flatDisplay =
+      flatMinor === 0 ? t('shippingPrice.free') : formatMoney(flatMinor, 'USD', locale);
     if (freeOverEnabled && isFreeOverValid && freeMinor !== null) {
       const underAmount = Math.max(0, freeMinor - 1);
-      const underDisplay = `$${(underAmount / 100).toFixed(2)}`;
-      const thresholdDisplay = `$${(freeMinor / 100).toFixed(2)}`;
+      const underDisplay = formatMoney(underAmount, 'USD', locale);
+      const thresholdDisplay = formatMoney(freeMinor, 'USD', locale);
       previewText = t('shippingPrice.previewWithFree', {
         under: underDisplay,
         flat: flatDisplay,
@@ -226,7 +389,7 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
       });
     } else {
       previewText = t('shippingPrice.previewNoFree', {
-        sample: '$50.00',
+        sample: formatMoney(5000, 'USD', locale),
         flat: flatDisplay,
       });
     }
@@ -241,7 +404,7 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
           onSubmit={handleSubmit}
           className="rounded-xl border border-border bg-card p-4 sm:p-6 shadow-sm space-y-6"
         >
-          <div className="flex items-center justify-between border-b border-border pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4 border-b border-border pb-4">
             <h2 className="text-lg font-semibold">{t('shippingPrice.cardTitle')}</h2>
             <span className="text-xs text-muted-foreground">{lastUpdatedText}</span>
           </div>
@@ -265,6 +428,7 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
                 value={flatRateInput}
                 onChange={(e) => setFlatRateInput(e.target.value)}
                 onBlur={() => setFlatRateTouched(true)}
+                disabled={saving}
                 className="h-11 min-h-[44px] pl-7 text-base sm:text-sm"
                 placeholder="4.99"
                 aria-invalid={flatRateError !== undefined}
@@ -282,6 +446,7 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
                 id="free-over-switch"
                 checked={freeOverEnabled}
                 onCheckedChange={handleSwitchChange}
+                disabled={saving}
                 wrappedInLabel
                 className="mt-0.5"
               />
@@ -316,6 +481,7 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
                     value={freeOverInput}
                     onChange={(e) => handleFreeOverChange(e.target.value)}
                     onBlur={() => setFreeOverTouched(true)}
+                    disabled={saving}
                     className="h-11 min-h-[44px] pl-7 text-base sm:text-sm"
                     placeholder="50.00"
                     aria-invalid={freeOverError !== undefined}
@@ -354,6 +520,21 @@ export function ShippingPriceForm({ locale = 'en' }: ShippingPriceFormProps) {
           </div>
         </form>
       </div>
+
+      <ConfirmDialog
+        open={confirmDiscardOpen}
+        onOpenChange={setConfirmDiscardOpen}
+        title={t('form.discardTitle')}
+        message={t('form.discardMessage')}
+        confirmLabel={t('form.discardConfirm')}
+        cancelLabel={t('actions.cancel')}
+        onConfirm={() => {
+          setConfirmDiscardOpen(false);
+          if (pendingNavigationHref) {
+            router.push(pendingNavigationHref);
+          }
+        }}
+      />
     </div>
   );
 }

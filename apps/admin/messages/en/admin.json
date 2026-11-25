@@ -97,6 +97,7 @@
       "previewTitle": "Pricing preview",
       "previewWithFree": "Items {under} → shipping {flat}; {threshold} → free",
       "previewNoFree": "Items {sample} → shipping {flat} (free shipping disabled)",
+      "free": "free",
       "save": "Save changes",
       "saving": "Saving…",
       "saved": "Shipping price updated.",
@@ -104,10 +105,17 @@
       "errors": {
         "loadFailed": "Failed to load shipping price.",
         "saveFailed": "Failed to save shipping price.",
+        "forbiddenLoad": "You do not have access to this page.",
+        "checkAmounts": "Please check the amounts.",
         "flatRateRequired": "Flat rate is required.",
-        "flatRateInvalid": "Flat rate must be between $0.00 and $1,000.00 with up to 2 decimal places.",
+        "flatRateNan": "Flat rate must be a valid number.",
+        "flatRateDecimals": "Flat rate cannot have more than 2 decimal places.",
+        "flatRateMax": "Flat rate cannot exceed $1,000.00.",
         "freeOverRequired": "Free shipping threshold is required when enabled.",
-        "freeOverInvalid": "Free shipping threshold must be between $0.01 and $1,000,000.00 with up to 2 decimal places."
+        "freeOverNan": "Free shipping threshold must be a valid number.",
+        "freeOverDecimals": "Free shipping threshold cannot have more than 2 decimal places.",
+        "freeOverMin": "Free shipping threshold must be at least $0.01.",
+        "freeOverMax": "Free shipping threshold cannot exceed $1,000,000.00."
       }
     }
   }

@@ -362,6 +362,7 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
     it('domain narrows to that action prefix only', async () => {
       await audit.record({ actorAccountId: actorId, action: 'catalog.itest_domain_probe' });
       await audit.record({ actorAccountId: actorId, action: 'identity.itest_domain_probe' });
+      await audit.record({ actorAccountId: actorId, action: 'orders.itest_domain_probe' });
 
       const catalogOnly = await controller.list(
         req,
@@ -374,6 +375,7 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
       const actions = catalogOnly.data.map((e) => e.action);
       expect(actions).toContain('catalog.itest_domain_probe');
       expect(actions).not.toContain('identity.itest_domain_probe');
+      expect(actions).not.toContain('orders.itest_domain_probe');
 
       const identityOnly = await controller.list(
         req,
@@ -386,6 +388,20 @@ describe.skipIf(!hasDb)('AuditController (integration)', () => {
       const identityActions = identityOnly.data.map((e) => e.action);
       expect(identityActions).toContain('identity.itest_domain_probe');
       expect(identityActions).not.toContain('catalog.itest_domain_probe');
+      expect(identityActions).not.toContain('orders.itest_domain_probe');
+
+      const ordersOnly = await controller.list(
+        req,
+        superAdmin,
+        undefined,
+        '50',
+        undefined,
+        'orders',
+      );
+      const ordersActions = ordersOnly.data.map((e) => e.action);
+      expect(ordersActions).toContain('orders.itest_domain_probe');
+      expect(ordersActions).not.toContain('catalog.itest_domain_probe');
+      expect(ordersActions).not.toContain('identity.itest_domain_probe');
     });
 
     it('targetType narrows to an exact match', async () => {

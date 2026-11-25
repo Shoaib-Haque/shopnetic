@@ -444,6 +444,22 @@ describe('AuditLog — filter bar', () => {
     expect(mockedListAuditEvents).toHaveBeenLastCalledWith({ domain: 'catalog', limit: 30 });
   });
 
+  it('picking orders domain re-fetches with that domain', async () => {
+    mockedListAuditEvents
+      .mockResolvedValueOnce({ events: [event({ id: 'evt-1' })], nextCursor: undefined })
+      .mockResolvedValueOnce({ events: [event({ id: 'evt-2' })], nextCursor: undefined });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    await screen.findAllByText('identity.staff_activated');
+
+    openFiltersPanel();
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Domain' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Orders' }));
+
+    await screen.findByText('Clear filters');
+    expect(mockedListAuditEvents).toHaveBeenLastCalledWith({ domain: 'orders', limit: 30 });
+  });
+
   it('picking a target type re-fetches with it', async () => {
     mockedListAuditEvents
       .mockResolvedValueOnce({ events: [event({ id: 'evt-1' })], nextCursor: undefined })
@@ -864,6 +880,37 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     expect(screen.getAllByText('$26.99')).toHaveLength(2);
     expect(screen.getAllByText('"Adidas"')).toHaveLength(2);
     expect(screen.getAllByText('"Nike"')).toHaveLength(2);
+  });
+
+  it('renders Flat Rate and Free Over Threshold labels and dollar amounts (or off) in expanded diff', async () => {
+    mockedListAuditEvents.mockResolvedValueOnce({
+      events: [
+        event({
+          id: 'diff-evt-shipping',
+          action: 'orders.shipping_price_updated',
+          targetType: 'platform_shipping',
+          targetId: '1',
+          before: { flatRateMinor: 499, freeOverMinor: 5000 },
+          after: { flatRateMinor: 525, freeOverMinor: null },
+        }),
+      ],
+      nextCursor: undefined,
+    });
+
+    renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
+    await screen.findAllByText('orders.shipping_price_updated');
+    fireEvent.click(
+      within(tableRowFor('orders.shipping_price_updated')).getByRole('button', {
+        name: 'View details',
+      }),
+    );
+
+    expect(await screen.findAllByText('Flat Rate')).toHaveLength(2);
+    expect(screen.getAllByText('Free Over Threshold')).toHaveLength(2);
+    expect(screen.getAllByText('$4.99')).toHaveLength(2);
+    expect(screen.getAllByText('$5.25')).toHaveLength(2);
+    expect(screen.getAllByText('$50.00')).toHaveLength(2);
+    expect(screen.getAllByText('off')).toHaveLength(2);
   });
 
   it('an option_type row links to the Option Types list with a highlight param', async () => {

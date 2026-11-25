@@ -626,10 +626,17 @@ function renderDiffValue(
   unresolvedSuffix?: string,
 ): ReactNode {
   if (v === undefined) return '—';
+  if (v === null && path && (path === 'freeOverMinor' || path.endsWith('OverMinor'))) {
+    return 'off';
+  }
   if (
     typeof v === 'number' &&
     path &&
-    (path.endsWith('PriceMinor') || path.endsWith('AmountMinor'))
+    (path.endsWith('PriceMinor') ||
+      path.endsWith('AmountMinor') ||
+      path.endsWith('RateMinor') ||
+      path.endsWith('OverMinor') ||
+      path.endsWith('Minor'))
   ) {
     return formatPrice(v);
   }
@@ -703,7 +710,7 @@ function AuditEventDetail({ event, names }: { event: AuditEvent; names: Record<s
             <ul className="flex flex-col gap-1">
               {changes.map((c) => (
                 <li key={c.path} className="rounded bg-background px-2 py-1 font-mono">
-                  <span className="text-foreground">{c.path}</span>
+                  <span className="text-foreground">{humanizeField(c.path, t)}</span>
                   {': '}
                   <span className="break-words text-destructive line-through">
                     {renderDiffValue(c.before, c.path, names, t, unresolvedSuffix)}
