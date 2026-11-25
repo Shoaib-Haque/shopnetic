@@ -1,6 +1,6 @@
 # 42 — Order Lifecycle, Delivery, COD and Ledger
 
-> Owner: product owner · Written 2026-11-24 · Status: **in progress** (OL-1a built)
+> Owner: product owner · Written 2026-11-24 · Status: **in progress** (OL-1a and OL-1b built)
 > Runs after Phase 14.5 and before Phase 15 (reviews).
 > Related: `12` (order states), `13` (money), `05` section 4 (seller), `03` (roles), `15` (notifications), `31` (jobs), `35` (reviews), `39` (shipping), `41` (manual tests).
 > Where this file and an older document disagree, this file wins.
@@ -182,15 +182,16 @@ ship-by tomorrow and today, hold expires in 2 days, parcel coming back. Admin: d
 |---|---|---|
 | OL-1a | Migrations, contracts, state rules, event-name fix, handlingDays 5, commission snapshot, auto-accept at placement | Done |
 | OL-1b | Platform shipping price: table, API, admin setting, checkout | Done |
-| OL-2 | Ledger schema + service, capture / void / refund in provider + fake, settle sweeper |
-| OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept |
-| OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign |
-| OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps |
-| OL-6 | COD: checkout, collection, hand-in, limits and blocks |
-| OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script |
-| OL-8 | Bell + notifications (seller, buyer) |
-| OL-9 | Seller balance + escrow release job, admin ledger view |
-| OL-10 | Full resiliency and concurrency sweep, plan docs, manual tests (`41` + seller + delivery lists) |
+| OL-2a | Ledger schema + service in new shared package `packages/payments` (no payment calls) | Planned |
+| OL-2b | Capture / void / refund in provider + fake, settle sweeper | Planned |
+| OL-3 | Seller orders: list, detail, confirm, pack, cancel, auto-accept | Planned |
+| OL-4 | Delivery role + staff pages: take, pickup (capture), attempts, deliver, return; admin reassign | Planned |
+| OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Planned |
+| OL-6 | COD: checkout, collection, hand-in, limits and blocks | Planned |
+| OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script | Planned |
+| OL-8 | Bell + notifications (seller, buyer) | Planned |
+| OL-9 | Seller balance + escrow release job, admin ledger view | Planned |
+| OL-10 | Full resiliency and concurrency sweep, plan docs, manual tests (`41` + seller + delivery lists) | Planned |
 
 Capture and pickup go live only together (OL-4). OL-2 is the riskiest and is tested alone first.
 
@@ -291,6 +292,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-1b verified. OL-2 split into OL-2a (ledger) and OL-2b (payment calls); the item tax of a parcel for refunds is its tax x items / (items + shipping), half-up.
 - 2026-11-24 — Batch OL-1b, Admin screen part: built shipping price form under Operations (path /settings/shipping), permission-gated with shipping:manage. Dynamic preview, OCC 409 conflict reload, unsaved-changes beforeunload guard, free-over round-trip restoration, audit log orders domain filter and platform_shipping target link.
 - 2026-11-24 — Batch OL-1b, API part: checkout prices every parcel from `orders.platform_shipping` (read once per request; no fallback price). `GET` / `PUT /admin/v1/shipping-price` with `shipping:manage`, row lock + `expectedUpdatedAt` (409), audit `orders.shipping_price_updated`. The admin screen is not built yet.
 - 2026-11-24 — Batch OL-1b, migration only: `orders.platform_shipping` (one row, 499 / free over 5000). API and checkout followed (entry above).
