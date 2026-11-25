@@ -285,21 +285,21 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 2.1 | Take | Two staff press Take | One wins; the other is told and the row leaves | Passed 2026-11-25 (Claude, review) |
 | 2.2 | Pick up | Type the parcel code; scan the label | Card captured once; picked_up; wrong code refused | Passed 2026-11-25, scan with a fake camera picture (Claude, review); real phone camera not run |
 | 2.3 | Capture declined | Fake declined capture, three times | "Do not take this parcel"; stays packed; after the 3rd gone from the list, seller sees "Payment declined" (mails: OL-5) | Passed 2026-11-25 (Claude, review) |
-| 2.4 | Deliver with code | Right code + receiver name | Delivered; proof stored | Planned |
-| 2.5 | Wrong code | 5 wrong codes | Locked for this attempt; finish with reason stays possible | Planned |
-| 2.6 | Without code | Reason + name | Delivered, flagged in admin, audited | Planned |
-| 2.7 | Failed attempts | 3 attempts with reasons | Returning; refund; seller sees it coming back | Planned |
-| 2.8 | Refused (paid) | Reason "refused" | Refund without shipping (OL-D25) | Planned |
-| 2.9 | Received back | Seller confirms ok / damaged | Stock back / not back; returned | Planned |
+| 2.4 | Deliver with code | Right code + receiver name | Delivered; proof stored | Passed 2026-11-25 (Claude, review) |
+| 2.5 | Wrong code | 5 wrong codes | Locked for this attempt; finish with reason stays possible | Passed 2026-11-25 (Claude, review); new tries after a failed visit: integration test |
+| 2.6 | Without code | Reason + name | Delivered, flagged in admin, audited | Passed 2026-11-25 (Claude, review) |
+| 2.7 | Failed attempts | 3 attempts with reasons | Returning; refund; seller sees it coming back | First attempt and "damaged" on review; three attempts and the 4 hours: integration test |
+| 2.8 | Refused (paid) | Reason "refused" | Refund without shipping (OL-D25) | Passed 2026-11-25 (Claude, review): 18.39 of 23.79 |
+| 2.9 | Received back | Seller confirms ok / damaged | Stock back / not back; returned | Passed 2026-11-25 (Claude, review) |
 | 2.10 | Privacy | Open a parcel not taken by me | No address or phone; code never shown | Passed 2026-11-25 (Claude, review API and screen) |
 | 2.11 | Bank silent | Pickup while the bank does not answer | "Checking the payment"; becomes paid or declined by itself; cannot be given back | Screen passed 2026-11-25 with an in-page fetch override (Claude, review); settle job: integration test |
 | 2.12 | Give back | Give back a parcel before pickup | Back in the shared list; not possible after pickup | Passed 2026-11-25 (Claude, review) |
 | 2.13 | Delivery staff only | Sign in as delivery staff; open other pages; admin opens /deliveries | Only Deliveries in the menu; start page leads there; service admin gets 404 (admins see All parcels since OL-4b) | Passed 2026-11-25 (Claude, review): other pages open empty, their API answers 403; 404 tried as service admin |
 | 2.14 | Label | Seller prints the label | Only the label on paper; QR can be scanned; no label after pickup | Label shown and read, 404 after pickup: passed 2026-11-25 (Claude, review); real printing not run |
 
-| 2.15 | Reassign | Admin gives a parcel to someone else, and back to the list | Old holder loses it at once; to nobody only before pickup; second admin gets "changed" | Planned |
-| 2.16 | Refund declined | Test card with declined refund, refused at the door | Under "Needs attention"; "Try refund again" | Planned |
-| 2.17 | Attempt too soon | Second "Nobody home" within 4 hours | Not saved, text says why; "Refused" still works | Planned |
+| 2.15 | Reassign | Admin gives a parcel to someone else, and back to the list | Old holder loses it at once; to nobody only before pickup; second admin gets "changed" | Passed 2026-11-25 (Claude, review); back to the list and "changed": tests |
+| 2.16 | Refund declined | Test card with declined refund, refused at the door | Under "Needs attention"; "Try refund again" | Passed 2026-11-25 (Claude, review) |
+| 2.17 | Attempt too soon | Second "Nobody home" within 4 hours | Not saved, text says why; "Refused" still works | Passed 2026-11-25 (Claude, review) |
 
 ### Group 3: Buyer (OL-5)
 
@@ -346,6 +346,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-25 — OL-4b checked on review: a locked code stays locked in the dialog after the next answer; texts of parcels going back and delivered.
 - 2026-11-25 — OL-4b built (by Claude): attempts, delivery with code, return with refund, received back, All parcels with reassign. No migration. The box with the code on the buyer's order page is already here (was OL-5).
 - 2026-11-25 — OL-4a reviewed (agy) and closed: a hold that was given back counts as blocked; the pickup screen never says "Paid" for cash on delivery.
 - 2026-11-25 — OL-4a checked on review (Claude): the code field keeps the focus after a wrong code, placeholder no longer looks like a code.

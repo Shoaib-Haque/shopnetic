@@ -351,7 +351,13 @@ describe('DeliveriesView', () => {
       expect(await d.findByText(/Too many wrong codes/)).toBeTruthy();
       expect(d.queryByLabelText("Buyer's code")).toBeNull();
       expect(d.queryByRole('button', { name: 'Enter the code' })).toBeNull();
+      expect(d.queryByText(/at least 3 characters/)).toBeNull();
       fireEvent.change(d.getByLabelText('Why is there no code?'), { target: { value: 'Locked' } });
+      // Still locked when the next answer is an error.
+      fetchMock.mockRejectedValueOnce(new TypeError('network'));
+      fireEvent.click(d.getByRole('button', { name: 'Delivered' }));
+      expect(await d.findByText(/appear to be offline/)).toBeTruthy();
+      expect(d.getByLabelText('Why is there no code?')).toHaveProperty('value', 'Locked');
       fetchMock.mockResolvedValueOnce(json(null, 204));
       fireEvent.click(d.getByRole('button', { name: 'Delivered' }));
       await waitFor(() => expect(screen.queryByText('SN-1')).toBeNull());

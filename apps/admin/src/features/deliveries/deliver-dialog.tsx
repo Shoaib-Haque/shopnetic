@@ -51,6 +51,7 @@ export function DeliverDialog({
   const [reason, setReason] = useState('');
   const [noCode, setNoCode] = useState(false);
   const [tried, setTried] = useState(false);
+  const [wasLocked, setWasLocked] = useState(false);
   const parcelId = parcel?.id;
 
   useEffect(() => {
@@ -59,9 +60,17 @@ export function DeliverDialog({
     setReason('');
     setNoCode(false);
     setTried(false);
+    setWasLocked(false);
   }, [parcelId]);
 
-  const withoutCode = noCode || locked;
+  // It stays locked also while the next answer is awaited.
+  useEffect(() => {
+    if (!locked) return;
+    setWasLocked(true);
+    setTried(false);
+  }, [locked]);
+
+  const withoutCode = noCode || wasLocked;
   const body = deliverRequestSchema.safeParse(
     withoutCode ? { receivedBy: name, withoutCodeReason: reason } : { receivedBy: name, code },
   );
@@ -88,7 +97,7 @@ export function DeliverDialog({
         </ModalHeader>
         <form onSubmit={submit} noValidate>
           <ModalBody className="space-y-4">
-            {locked ? (
+            {wasLocked ? (
               <p role="alert" className="text-sm font-medium text-destructive">
                 {t('errors.codeLocked')}
               </p>
@@ -147,7 +156,7 @@ export function DeliverDialog({
                 />
               </Field>
             )}
-            {locked ? null : (
+            {wasLocked ? null : (
               <Button
                 type="button"
                 variant="outline"

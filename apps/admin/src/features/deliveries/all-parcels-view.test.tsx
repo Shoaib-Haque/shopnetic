@@ -89,7 +89,8 @@ describe('AllParcelsView', () => {
       ]),
     );
     expect(await screen.findByText(/Attempt 1: Other reason: dog/)).toBeTruthy();
-    expect(screen.getAllByText(/With anna@shopnetic.test/)).toHaveLength(2);
+    expect(screen.getByText(/With anna@shopnetic.test/)).toBeTruthy();
+    expect(screen.getByText(/Delivery staff: anna@shopnetic.test/)).toBeTruthy();
     expect(screen.getByText('No code: Phone off')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reassign parcel SN-2' })).toBeNull();
   });

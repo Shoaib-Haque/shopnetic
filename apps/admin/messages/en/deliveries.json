@@ -199,7 +199,8 @@
         "refundFailed": "The bank declined the refund again.",
         "refund_pending": "The refund is running.",
         "refund_succeeded": "The money was refunded."
-      }
+      },
+      "by": "Delivery staff: {name}"
     }
   }
 }

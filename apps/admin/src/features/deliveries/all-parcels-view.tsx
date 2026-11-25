@@ -305,7 +305,7 @@ function ParcelRow({
         </p>
         <p className="break-words text-muted-foreground">
           {parcel.assignedTo
-            ? t('all.with', { name: parcel.assignedTo.email })
+            ? t(open ? 'all.with' : 'all.by', { name: parcel.assignedTo.email })
             : t('all.withNobody')}
           {since ? (
             <>

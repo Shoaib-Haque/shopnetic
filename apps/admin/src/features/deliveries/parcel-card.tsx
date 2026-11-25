@@ -99,19 +99,21 @@ export function ParcelCard({
         </p>
       ) : null}
 
-      <div className="flex gap-2 text-sm">
-        <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-        {receiver ? (
-          <div className="min-w-0">
-            <p className="break-words font-medium">{receiver.name}</p>
-            <p className="break-words text-muted-foreground">{addressLine(receiver)}</p>
-          </div>
-        ) : (
-          <p className="break-words">{t('to', { city: parcel.toCity, state: parcel.toState })}</p>
-        )}
-      </div>
+      {goingBack ? null : (
+        <div className="flex gap-2 text-sm">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+          {receiver ? (
+            <div className="min-w-0">
+              <p className="break-words font-medium">{receiver.name}</p>
+              <p className="break-words text-muted-foreground">{addressLine(receiver)}</p>
+            </div>
+          ) : (
+            <p className="break-words">{t('to', { city: parcel.toCity, state: parcel.toState })}</p>
+          )}
+        </div>
+      )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 empty:hidden">
         {!parcel.mine ? (
           <Button
             onClick={onTake}
