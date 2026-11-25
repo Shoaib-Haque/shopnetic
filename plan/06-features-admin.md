@@ -248,6 +248,11 @@ Group 5: Network, Loading & Resiliency Tests
 | **7.5** | Unsaved Changes Guard | Navigation guard | Modify flat rate or free-over; attempt window reload or tab close. | `beforeunload` event handler blocks unload prompting confirmation; reverting back to original values removes handler. In-app navigation triggers discard confirmation modal. | not captured |
 | **7.6** | OCC 409 Conflict Handling | Stale save guard | Submit with stale `expectedUpdatedAt`. | Intercepts 409 CONFLICT; displays conflict toast notification; automatically reloads fresh values from API. | not captured |
 | **7.7** | Audit Log Domain & Target Linking | Audit Log (`/audit-log`) | Save shipping price update; inspect Audit Log. | Audit event `orders.shipping_price_updated` recorded with diff; `orders` domain filter shows event; clicking `platform_shipping: 1` navigates to `/settings/shipping`. | not captured |
+| **7.8** | Typing During Save | `ShippingPriceForm` | With a 2.5 s delay on the PUT, save a new rate and try to type in both fields before it finishes. | Fields are locked while saving; no typing is lost; saved value shown. | not run |
+| **7.9** | Service Admin Opens the URL | `/settings/shipping` | Sign in as Service Admin and open the URL directly. | "You do not have access to this page." without a Try again button; menu entry hidden. | not run |
+| **7.10** | Menu Link With Unsaved Changes | In-app navigation | Change the rate, click another sidebar link; cancel, then repeat and discard. | Cancel stays with the typed value; Discard leaves; no question when nothing changed. | not run |
+| **7.11** | New Price in Checkout | Admin + storefront | Note an existing order; change the price; start a new checkout below and above the free-over amount; restore the price. | New checkout uses the new price; the old order is unchanged (also `42` 5.8). | not run |
+| **7.12** | Phone Width | `/settings/shipping` at 390 px | Open, edit and save. | Title and "Last changed" are readable, no sideways scroll, all fields usable. | not run |
 
 ---
 
@@ -265,6 +270,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-25 — UI tests 7.8–7.12 written (not run).
 - 2026-11-24 — Batch OL-1b (Platform Shipping Rate Management): built `ShippingPriceForm` at `/settings/shipping` under Operations. Menu entry follows the role (`allowedRoles: ['ADMIN', 'SUPER_ADMIN']`, hidden from Service Admin), while the API enforces `shipping:manage`. Includes live pricing preview, switch toggle amount restoration, 409 conflict reload, `beforeunload` unsaved changes guard, in-app navigation discard dialog, Audit Log `orders` domain filter and `platform_shipping` target linking, and UI test specifications Group 7.
 
 - 2026-11-18 — Audit Log Search Relevance & Target ID Direct Matching: updated `buildTokenSearch` with whole-token word boundary regex boost (`~* ('\m' || $token || '\M')`, +15 points), ensuring whole words rank above substring noise (e.g. "fx 1" ranks "Brand 1" above "Brand 10/21"); excluded `target_id` (UUID) from the general text haystack in `AuditController` to prevent single digits (e.g. "1") from matching 92% of audit records, while enabling direct `ae.target_id` equality/prefix filtering with priority ranking (+1000 points) on full UUIDs or >=8-char hex prefixes.

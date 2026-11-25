@@ -342,6 +342,7 @@ Group 9: Network, Loading & Resiliency Tests
 | **6.4** | Duplicate Offer Prevention Guard | Create Offer action | Attempt to create an offer for a variant where the seller already has an existing active offer. | Catches 409 `DUPLICATE_OFFER`; renders prominent alert warning seller to edit existing listing instead. | `tmp/seller/offers/04-duplicate-offer-guard.png` |
 | **6.5** | Quick Pause & Resume Actions | Offer row actions | Click pause icon on active offer; click play icon on paused offer. | Calls `PATCH /api/seller/offers/:id` flipping status; displays immediate feedback toast and updates status badge. | `tmp/seller/offers/05-offer-pause-resume.png` |
 | **6.6** | Soft Delete with Confirm Dialog | Delete Offer modal | Click delete on offer row; confirm in confirmation modal. | Calls `DELETE /api/seller/offers/:id`; soft-deletes offer; removes from active listings. | `tmp/seller/offers/06-offer-delete.png` |
+| **6.7** | Handling Days Limit | Offer form modal | Enter 6, -1, 1.5 and empty in Handling Time, then 0 and 5; save. | Invalid values show "Handling time must be an integer between 0 and 5 days." and send nothing; 0 and 5 save. | not run |
 
 ---
 
@@ -376,6 +377,7 @@ Group 9: Network, Loading & Resiliency Tests
 | **9.3** | Dry-Run Syntax & Foreign Key Validation | Bulk Import Modal Dry-Run | Upload CSV with 1 valid row, 1 missing price, 1 invalid GTIN, 1 unknown warehouse. | Calls `POST /seller/v1/offers/bulk/dry-run`; reports total rows, valid rows, invalid rows, and detailed row-by-row error table. | `tmp/seller/bulk/03-dry-run-error-table.png` |
 | **9.4** | Bulk Commit & BullMQ Queue Processing | Bulk Import Modal Commit | Click "Import Valid Rows (1)"; confirm commit. | Enqueues job to BullMQ `bulk-import` queue; polls `GET /seller/v1/offers/bulk/jobs/:id`; displays real-time progress bar; completes with success summary. | `tmp/seller/bulk/04-commit-progress-success.png` |
 | **9.5** | Bulk Offers CSV Export | Offers Toolbar > Export CSV | Click "Export CSV" with active/paused filters applied. | Streams RFC-4180 CSV export of seller's offers and associated stock quantities with UTF-8 BOM. | `tmp/seller/bulk/05-export-csv-download.png` |
+| **9.6** | Handling Days Limit in CSV | Bulk Import Modal Dry-Run | Dry-run rows with handlingDays 0, 5 and 6. | 0 and 5 are valid; 6 is an error row "handlingDays must be between 0 and 5". | not run |
 
 ---
 
@@ -415,6 +417,7 @@ Group 9: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-25 — UI tests 6.7 and 9.6 (handling days 0–5) written (not run).
 - 2026-11-24 — Section 4 points to `42`.
 - 2026-11-19 — Added section 12: Seller Portal UX refresh (dashboard charts, tables, command palette, optimistic UI, onboarding, notification centre, dark mode, mobile), planned for the next seller-portal phase.
 - 2026-11-13 — Implemented Seller Portal Phase 2 (Bulk CSV Import/Export, Catalog Health Analytics, KYC Document Upload Pipeline):

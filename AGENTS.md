@@ -50,16 +50,16 @@ shopnetic/
 │   ├── admin/             # Next.js App Router — Back office / staff portal (port 3002)
 │   ├── api/               # NestJS — Modular monolith backend (port 4000)
 │   ├── realtime/          # Socket.IO gateway stub — WebSocket notifications (plan/15)
-│   ├── search-indexer/    # Worker stub — Search index synchronization (plan/11)
-│   ├── seller/            # Next.js App Router — Seller panel stub (port 3001)
+│   ├── search-indexer/    # BullMQ worker — Meilisearch index synchronization (plan/11)
+│   ├── seller/            # Next.js App Router — Seller portal (port 3001)
 │   ├── storefront/        # Next.js App Router — Buyer/guest marketplace (port 3000)
-│   └── workers/           # BullMQ background worker — transactional email, jobs (plan/31)
+│   └── workers/           # BullMQ worker — email, outbox relay, media, bulk import, sweepers (plan/31)
 ├── packages/
 │   ├── auth/              # RBAC catalog, permissions, roles, password hashing, can()/assertCan()
 │   ├── config/            # Shared configs: ESLint flat config, tsconfigs, Tailwind preset
 │   ├── contracts/         # Zod schemas & shared API DTOs (single source of truth)
 │   ├── db/                # Prisma schema (identity, catalog), migrations, seed scripts, client
-│   ├── events/            # Domain event names & payload contracts (stub)
+│   ├── events/            # Domain event names, payload contracts, queue job types
 │   ├── http-client/       # Typed fetch wrapper with RFC-9457 error translation
 │   ├── i18n/              # Locale routing config, translations, Intl helpers
 │   ├── observability/     # Structured JSON logger (Pino), OpenTelemetry bootstrap
@@ -155,7 +155,7 @@ pnpm --filter @shopnetic/db db:reset           # Reset DB and rerun migrations &
 
 ### 1. Backend: Modular Monolith (`apps/api`)
 
-- Structured by bounded contexts: `identity`, `catalog`, `audit`, `auth`, `crypto`, `queue`, `redis`.
+- Structured by bounded contexts: `identity`, `catalog`, `inventory`, `seller`, `search`, `cart`, `checkout`, `orders`, `payment`, `shipping`, `tax`, `storage`, `audit`, `auth`, `crypto`, `queue`, `redis`.
 - All requests run through:
   - `CorrelationMiddleware`: Generates/propagates `x-correlation-id` across requests and logs.
   - `AllExceptionsFilter`: Formats all errors into standard RFC-9457 JSON error envelopes (`{ error: { code, message, status, ... } }`).
@@ -287,6 +287,8 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 
 ## 7. Current Project Status & Feature Map
 
+> Last checked 2026-11-25. For one row per feature see `plan/FEATURE-INDEX.md`; for the running phase see `plan/42-order-lifecycle.md`.
+
 ### Implemented (Done)
 
 - [x] **Monorepo Foundation (Phase 0):** Turborepo, pnpm workspaces, ESLint, Prettier, TypeScript, Lefthook, Docker compose stack.
@@ -309,7 +311,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
   - Staff management UI (invitations, role reassignment, account activation/deactivation, TOTP reset, deprovisioning).
   - Staff session manager (view active sessions, revoke specific or all other devices).
   - Audit log viewer (filtering by action/actor/date, JSON diff viewer, target deep-linking).
-- [x] **Catalog Governance (Admin & API - Phase 1 in progress):**
+- [x] **Catalog Governance (Admin & API):**
   - Category Management: Hierarchical tree view, drag-and-drop reordering, create/edit modal, soft-delete with undo, restore, breadcrumb pool, status tabs (active/archived/all), server-side token search.
   - Category-Option Mapping: Category options dialog, configuring required/optional attributes per category, predefined/open/hybrid value sources, variant axis and price impact toggles, soft-delete with undo.
   - Brand Management: Brand list, create/edit modal, brand merge dialog (transfers aliases, soft-deletes source), aliases management, restricted brand toggle, soft-delete with undo, restore.
@@ -318,49 +320,29 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
   - Deep-link highlighting: `useHighlightTarget` hook with `priority: 'high'` fetch and immediate first-paint promotion across Category, Brand, Option Types, Value Sets, Staff.
 - [x] **Catalog Backend APIs (`apps/api/src/catalog/`):**
   - Endpoints & services implemented for: Categories, Brands, Option Types, Value Sets, Category Options, Products, Product Options, Variants, and Media Assets.
+- [x] **Admin Products & Moderation:** Products, options, variant matrix, media gallery, offers and stock, bulk CSV, shadow-draft review queue, seller directory, KYC review queue.
+- [x] **Seller Portal (`apps/seller`):** Onboarding, shop profile, KYC upload, warehouses, offers and stock, product proposals, bulk CSV import/export, catalog health dashboard.
+- [x] **Search (`apps/search-indexer`, `apps/api/src/search`):** Meilisearch indexing from the outbox, search with facets, autocomplete.
+- [x] **Storefront Browsing:** Home, category, search, PDP, brand and shop pages, JSON-LD, sitemap, light/dark theme, Phase 14.5 visual refresh (`plan/40`).
+- [x] **Cart (`plan/29`):** Guest and buyer cart, merge on login, save for later, price/stock alerts, purge job.
+- [x] **Checkout & Order Placement (`plan/12`):** Addresses, stock hold with expiry sweeper, multi-seller order split, idempotent placement, confirmation email, order history. **Payment and tax providers are fakes.**
+- [x] **Order Lifecycle foundations (`plan/42`):** OL-1a (statuses, state rules, commission snapshot) and OL-1b (platform shipping price with admin screen; fix commit f708dd7 awaiting re-verification).
 - [x] **Background Worker Service (`apps/workers`):**
-  - BullMQ email consumer processing mail jobs and delivering via Nodemailer.
+  - BullMQ email, outbox relay (6 schemas), media processing, bulk import, checkout-hold, cart-purge and sale-window sweepers.
 
 ---
 
 ### What Still Left / In-Progress
 
-#### Phase 1: Catalog & Discovery (Current Phase)
+#### Phase 2: Transactional MVP (Public Launch Gate, current phase)
 
-1. **Admin Catalog UI Completion:**
-   - [ ] Product management UI (create/edit products, category selection, brand association, specs).
-   - [ ] Product option configuration UI (selecting option types and offering subset values).
-   - [ ] Variant matrix generator UI (generating SKUs from option axes, setting SKU code, GTIN, dimensions, weight).
-   - [ ] Product media gallery UI (uploading images/videos, tagging media to specific option values for variant galleries).
-2. **Seller Portal (`apps/seller` - Currently a stub):**
-   - [ ] Seller registration & shop profile setup.
-   - [ ] Seller product management & catalog search.
-   - [ ] Offer management (pricing, stock levels, condition).
-   - [ ] Bulk CSV import for inventory.
-3. **Search & Indexing Engine (`apps/search-indexer` - Currently a stub):**
-   - [ ] Integrate Meilisearch / OpenSearch client.
-   - [ ] Catalog outbox event listener for products/variants/brands/categories.
-   - [ ] Search query API with facets, filters, autocomplete, and token ranking.
-4. **Storefront Browsing Experience (`apps/storefront`):**
-   - [ ] Home page with ISR and curated category blocks.
-   - [ ] Category browse & facet filtering.
-   - [ ] Product Detail Page (PDP): SSR/ISR, dynamic variant selection, image galleries, breadcrumbs, JSON-LD structured data.
-   - [ ] Brand directory page.
-5. **Media & Storage Pipeline:**
-   - [ ] S3/MinIO signed upload URL generation for product media and brand logos.
-   - [ ] Image optimization and blurhash generation pipeline.
-
-#### Phase 2: Transactional MVP (Public Launch Gate)
-
-- [ ] **Cart:** Guest cart (Redis) + buyer cart (DB), merge on login, stock/price change alerts (`plan/29`).
-- [ ] **Coupons & Promotions:** Platform and seller coupon engine, race-safe redemption limits.
-- [ ] **Stock Reservations:** Atomic decrements with TTL holds and reservation sweeper.
-- [ ] **Checkout Saga:** Multi-seller order splitting, address serviceability, shipping rates, single-jurisdiction tax calculation, idempotent placement.
-- [ ] **Payments & Ledger:** Payment gateway integration (Stripe/Adyen), double-entry ledger, escrow hold, refund processing.
-- [ ] **Order Lifecycle:** Seller pack/ship, tracking number attachment, buyer order tracking, pre-ship cancellations.
-- [ ] **Seller KYC & Payouts:** Identity document review, bank account verification, scheduled payout runs.
-- [ ] **Reviews & Ratings:** Verified-purchase product reviews, seller ratings, moderation queue.
-- [ ] **Customer Support & Trust:** User report flow, review moderation, dispute resolution.
+- [ ] **Order Lifecycle (`plan/42`, current):** OL-2 ledger, capture, void, refund; OL-3 seller orders; OL-4 delivery staff; OL-5 buyer; OL-6 cash on delivery; OL-7 deadlines and admin orders; OL-8 bell; OL-9 seller balance and escrow release; OL-10 resiliency sweep.
+- [ ] **Reviews & Ratings (Phase 15, `plan/35`):** Verified-purchase reviews, seller ratings, moderation queue. After OL-4.
+- [ ] **Real Payments & Tax:** Stripe Connect and Stripe Tax behind the existing interfaces, webhooks, reconciliation.
+- [ ] **Payouts:** Bank account verification, scheduled payout runs, statements.
+- [ ] **Coupons & Promotions (`plan/34`):** Platform and seller coupon engine, race-safe redemption limits.
+- [ ] **Customer Support & Trust:** User report flow, review moderation, dispute resolution, buyer management.
+- [ ] **Launch work:** Hosting, monitoring, load test, security test, storefront speed (LCP target 2.5 s).
 
 #### Phase 3 & 4: Marketplace Depth & Scale
 

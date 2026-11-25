@@ -21,6 +21,8 @@ a single `Ctrl+F`, not a re-read.
 |---|---|
 | **Shipped** | Built — confirmed against actual code (`apps/`, `packages/`), not just a doc's "Built" claim, since docs can lag reality. |
 | **Building** | Has uncommitted/in-progress code in the working tree right now. |
+| **Planned, scheduled** | Specced and assigned to a numbered batch (today only `42`). |
+| **Decided** | An earlier open decision that the owner has settled. |
 | **Planned, unscheduled** | Fully specced in a plan doc, no code yet, not explicitly deferred. |
 | **Deferred** | Explicitly out-of-scope-for-v1 with a stated reason (usually `plan/00` section 5). |
 | **Open decision** | Not a feature yet — an unresolved question that needs a person to decide, not code to write (`plan/22` section A, Q1–Q41). |
@@ -40,17 +42,17 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Multi-currency / multi-locale storefront | Deferred | `00` §5 | Schema allows it; storefront launches single-locale/currency. |
-| Platform-run logistics (FBA-style) | Deferred | `00` §5 | Sellers self-fulfil at launch. See also Q37 (hold on `38`'s hub/pickup-point variants). |
-| Advanced ML recommendations / personalization | Deferred | `00` §5 | v1 is heuristic ("popular in category", "bought together"). |
-| Subscriptions / recurring orders | Deferred (but fully specced) | `00` §5 / `36` §1 | Tension flagged in `22` §C: `36` specs Smart Re-Order Subscriptions in detail while `00` defers "subscriptions" — not yet reconciled. |
-| Digital goods / downloads | Deferred | `00` §5 | Different fulfilment + tax rules. |
-| Seller ad platform (sponsored listings) | Deferred | `00` §5 | Revenue feature, not core. |
-| Native mobile apps | Deferred | `00` §5 | Responsive PWA-quality web first. |
-| Marketplace lending / seller financing | Deferred | `00` §5 | Regulatory. |
-| Platform-level paid membership (Prime/Walmart+-style) | Deferred | `00` §5 | Distinct from `36`'s per-product subscriptions. |
-| Purchasable gift cards (buy-as-a-present) | Deferred | `00` §5 | Distinct from refund-triggered store credit. |
-| B2B / wholesale buying tier | Deferred | `00` §5 | Everything planned today is B2C. |
+| Multi-currency / multi-locale storefront | Deferred | `00` section 5 | Schema allows it; storefront launches single-locale/currency. |
+| Platform-run logistics (FBA-style) | Deferred | `00` section 5 | Sellers self-fulfil at launch. See also Q37 (hold on `38`'s hub/pickup-point variants). |
+| Advanced ML recommendations / personalization | Deferred | `00` section 5 | v1 is heuristic ("popular in category", "bought together"). |
+| Subscriptions / recurring orders | Deferred (but fully specced) | `00` section 5 / `36` section 1 | Tension flagged in `22` section C: `36` specs Smart Re-Order Subscriptions in detail while `00` defers "subscriptions" — not yet reconciled. |
+| Digital goods / downloads | Deferred | `00` section 5 | Different fulfilment + tax rules. |
+| Seller ad platform (sponsored listings) | Deferred | `00` section 5 | Revenue feature, not core. |
+| Native mobile apps | Deferred | `00` section 5 | Responsive PWA-quality web first. |
+| Marketplace lending / seller financing | Deferred | `00` section 5 | Regulatory. |
+| Platform-level paid membership (Prime/Walmart+-style) | Deferred | `00` section 5 | Distinct from `36`'s per-product subscriptions. |
+| Purchasable gift cards (buy-as-a-present) | Deferred | `00` section 5 | Distinct from refund-triggered store credit. |
+| B2B / wholesale buying tier | Deferred | `00` section 5 | Everything planned today is B2C. |
 
 ## 01–02 — Stack & architecture decisions (shipped as decisions)
 
@@ -59,9 +61,9 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 | Modular monolith (not microservices-first) | Shipped | `02` / ADR-0003 | `apps/api` is one NestJS app, per-context Postgres schemas. |
 | Monorepo (pnpm + Turborepo) | Shipped | `01` / ADR-0001 | |
 | REST + BFF (not GraphQL) | Shipped | `01` / ADR-0002 | |
-| Search engine: Meilisearch for MVP, OpenSearch later | Planned, unscheduled | `01` / `11` §2 | `apps/search-indexer` exists only as a stub — not wired yet. |
+| Search engine: Meilisearch for MVP, OpenSearch later | Shipped | `01` / `11` section 2 | Meilisearch is wired (`apps/search-indexer`, `apps/api/src/search`). OpenSearch is later. |
 | ClickHouse/BigQuery analytics warehouse | Deferred | `01` / `21` Phase 4 | |
-| Service mesh (Linkerd) | Deferred | `17` §9 | Explicitly deferred until mTLS/traffic-splitting needs justify it. |
+| Service mesh (Linkerd) | Deferred | `17` section 9 | Explicitly deferred until mTLS/traffic-splitting needs justify it. |
 
 ## 03 — Users & RBAC
 
@@ -71,57 +73,57 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 | Staff invite-only onboarding + mandatory TOTP MFA + recovery codes | Shipped | `03` | |
 | Dual-plane (marketplace vs staff) token separation | Shipped | `03` | |
 | Permission-driven RBAC (`can()`/`assertCan()`, no hard-coded roles) | Shipped | `03` | |
-| Custom staff roles UI (Super Admin composes a role at runtime) | Planned, unscheduled | `03` §3 / `21` Phase 3 | |
-| Step-up MFA on sensitive mid-session actions | Flagged gap | `03` §6.1 / `16` §11.1 | No `@RequireStepUpMfa()` yet. |
-| Buyer social OAuth (Google/Apple) | Flagged gap | `16` §11.3 | Email/password only today. |
-| Buyer optional MFA | Flagged gap | `16` §11.3 | |
+| Custom staff roles UI (Super Admin composes a role at runtime) | Planned, unscheduled | `03` section 3 / `21` Phase 3 | |
+| Step-up MFA on sensitive mid-session actions | Flagged gap | `03` section 6.1 / `16` section 11.1 | No `@RequireStepUpMfa()` yet. |
+| Buyer social OAuth (Google/Apple) | Flagged gap | `16` section 11.3 | Email/password only today. |
+| Buyer optional MFA | Flagged gap | `16` section 11.3 | |
 
 ## 04 — Buyer & guest features
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Buyer auth (register/verify/login/refresh/logout) | Shipped | `04` | |
-| Home / category browse / search / PDP (storefront pages) | Planned, unscheduled | `04` | Storefront app is still a stub; seller/catalog backend is ahead of it. |
-| Cart, checkout, order tracking | Planned, unscheduled | `04` / `12` | Phase 2 scope — Order/Payment models don't exist yet. |
-| Wishlist / save-for-later + back-in-stock & price-drop alerts | Planned, unscheduled | `04` / `29` | |
+| Home / category browse / search / PDP (storefront pages) | Shipped | `04` | Plus brand pages, shop page, dark mode and the Phase 14.5 visual refresh (`40`). |
+| Cart, checkout, order tracking | Shipped (partial) | `04` / `12` | Cart, checkout, order history and order detail are built. Status changes after placement are `42` OL-3 to OL-5. |
+| Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Wishlist and back-in-stock alerts are not. |
 | Follow sellers | Planned, unscheduled | `04` | |
 | Buyer↔seller messaging, escalation to staff | Planned, unscheduled | `04` / `02` | |
-| Automated Price Drop Protection (store-credit wallet) | Flagged gap | `04` §8.1 / `38` §3.6 | **Open decision Q40**: no anti-gaming design yet — not buildable as specced. |
-| Crowdsourced group carts & split-pay gifting links | Flagged gap | `04` §8.1 / `36` / `38` §3.1 | **Tension with Q4** (guest checkout stance) — see Open decisions below. |
-| Community drop-points & bulk group buys | Flagged gap | `04` §8.1 / `38` §3.3 | **Hold — Q37** (platform-operated physical logistics). |
-| Instant AI-verified trade-in credit at checkout | Flagged gap | `04` §8.1 / `38` §3.4 | **Hold — Q39** on the instant-swap mechanic specifically. |
+| Automated Price Drop Protection (store-credit wallet) | Flagged gap | `04` section 8.1 / `38` section 3.6 | **Open decision Q40**: no anti-gaming design yet — not buildable as specced. |
+| Crowdsourced group carts & split-pay gifting links | Flagged gap | `04` section 8.1 / `36` / `38` section 3.1 | **Tension with Q4** (guest checkout stance) — see Open decisions below. |
+| Community drop-points & bulk group buys | Flagged gap | `04` section 8.1 / `38` section 3.3 | **Hold — Q37** (platform-operated physical logistics). |
+| Instant AI-verified trade-in credit at checkout | Flagged gap | `04` section 8.1 / `38` section 3.4 | **Hold — Q39** on the instant-swap mechanic specifically. |
 
 ## 05 — Seller features
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Seller onboarding wizard (legal entity, shop profile, slug check, review/submit) | Shipped | `05` §1 | |
-| Seller status state machine + reviewer feedback loop (`lastReviewNote`) | Shipped | `05` §1 | |
-| Shop management (profile, branding, vacation mode) | Shipped | `05` §2 | |
-| Catalog search & attach-to-existing-product offer flow | Shipped | `05` §3 | |
-| Propose new product (seller → moderation queue) | Shipped | `05` §3 | |
-| Offer CRUD (price, sale schedule, condition, handling time, min/max qty) | Shipped | `05` §3 | |
-| Multi-warehouse stock, safety stock, backorder, stock→status auto-sync | Shipped | `05` §3 | |
-| Private Buy-Box standing inspector (own standing only, zero competitor leakage) | Shipped | `05` §3 | |
-| Bulk CSV offers/products import & export (dry-run, async job, per-row report) | Shipped | `05` §1 / Phase2a | Live-verified end-to-end (seller + admin UI) 2026-11-13 after a route-mismatch fix; Buy-Box recalculates correctly on import. |
-| Catalog Health & Buy-Box Standing analytics dashboard | Shipped | `05` §1 / Phase2b | Live-verified 2026-11-13; offer-status-mix counts (incl. `under_review`/`suppressed`) and win-rate math confirmed to reconcile against DB. |
-| KYC document upload pipeline (gov ID, business reg, tax ID; signed URLs; review loop) | Shipped | `05` §1 / Phase2c | Live-verified full round trip (upload→pending→reject w/ reason→reupload) 2026-11-13; preview renders both PDF and image documents correctly. |
-| Seller Health/Performance metrics engine (ODR, LSR, CR) | Flagged gap | `05` §11.1 | Blocked on Order/Payment models existing. |
-| Multi-dimensional sales reporting suite for sellers | Flagged gap | `05` §11.2 | Only a placeholder dashboard today. |
-| Automated payout & rolling reserves | Flagged gap | `05` §11.4 | No financial ledger exists yet in `apps/seller`. |
-| Seller staff sub-accounts (scoped RBAC: packer/clerk/accountant) | Flagged gap | `05` §11.5 | One Account : one Seller today. |
-| Tiered commission & platform fee engine | Flagged gap | `05` §11.6 | No dynamic commission calc yet. |
-| Factory-to-doorline provenance & certifications module | Flagged gap | `05` §11.7 / `38` §3.7 | |
-| Consolidation-hub cross-docking manifests for sellers | Flagged gap | `05` §11.8 / `38` §3.5 | **Hold — Q37**. |
-| Shop policies (shipping/returns/cancellation/warranty) | Planned, unscheduled | `05` §2 | |
-| Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` §2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. |
-| Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Planned, unscheduled | `05` §4 | Needs Order model. |
-| Seller-scoped promotions/coupons within platform rules | Planned, unscheduled | `05` §5 | |
-| Seller finance (balance, ledger view, fees, payout schedule, statements) | Planned, unscheduled | `05` §6 | |
-| Seller analytics & insights (sales, traffic, quality metrics) | Planned, unscheduled | `05` §7 | |
-| Account standing & enforcement ladder (warning→suppression→suspension) | Planned, unscheduled | `05` §8 | |
-| Seller support (reply SLA, canned responses, tickets, dispute console) | Planned, unscheduled | `05` §9 | |
-| Seller notifications catalog | Planned, unscheduled | `05` §10 | |
+| Seller onboarding wizard (legal entity, shop profile, slug check, review/submit) | Shipped | `05` section 1 | |
+| Seller status state machine + reviewer feedback loop (`lastReviewNote`) | Shipped | `05` section 1 | |
+| Shop management (profile, branding, vacation mode) | Shipped | `05` section 2 | |
+| Catalog search & attach-to-existing-product offer flow | Shipped | `05` section 3 | |
+| Propose new product (seller → moderation queue) | Shipped | `05` section 3 | |
+| Offer CRUD (price, sale schedule, condition, handling time, min/max qty) | Shipped | `05` section 3 | |
+| Multi-warehouse stock, safety stock, backorder, stock→status auto-sync | Shipped | `05` section 3 | |
+| Private Buy-Box standing inspector (own standing only, zero competitor leakage) | Shipped | `05` section 3 | |
+| Bulk CSV offers/products import & export (dry-run, async job, per-row report) | Shipped | `05` section 1 / Phase2a | Live-verified end-to-end (seller + admin UI) 2026-11-13 after a route-mismatch fix; Buy-Box recalculates correctly on import. |
+| Catalog Health & Buy-Box Standing analytics dashboard | Shipped | `05` section 1 / Phase2b | Live-verified 2026-11-13; offer-status-mix counts (incl. `under_review`/`suppressed`) and win-rate math confirmed to reconcile against DB. |
+| KYC document upload pipeline (gov ID, business reg, tax ID; signed URLs; review loop) | Shipped | `05` section 1 / Phase2c | Live-verified full round trip (upload→pending→reject w/ reason→reupload) 2026-11-13; preview renders both PDF and image documents correctly. |
+| Seller Health/Performance metrics engine (ODR, LSR, CR) | Flagged gap | `05` section 11.1 | Orders exist now; needs shipped and delivered orders (`42`). |
+| Multi-dimensional sales reporting suite for sellers | Flagged gap | `05` section 11.2 | Only a placeholder dashboard today. |
+| Automated payout & rolling reserves | Flagged gap | `05` section 11.4 | No ledger yet (`42` OL-2). Payouts need Stripe Connect. |
+| Seller staff sub-accounts (scoped RBAC: packer/clerk/accountant) | Flagged gap | `05` section 11.5 | One Account : one Seller today. |
+| Tiered commission & platform fee engine | Flagged gap | `05` section 11.6 | Flat default rate plus a per-seller override is built (rate saved on each sub-order, `42` OL-D15). Tiers and a fee engine are not. |
+| Factory-to-doorline provenance & certifications module | Flagged gap | `05` section 11.7 / `38` section 3.7 | |
+| Consolidation-hub cross-docking manifests for sellers | Flagged gap | `05` section 11.8 / `38` section 3.5 | **Hold — Q37**. |
+| Shop policies (shipping/returns/cancellation/warranty) | Planned, unscheduled | `05` section 2 | |
+| Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. |
+| Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Planned, scheduled | `05` section 4 / `42` | `42` OL-3 (confirm, pack, cancel). Delivery is by platform staff (OL-4). Partial ship and RMA are out of scope for now. |
+| Seller-scoped promotions/coupons within platform rules | Planned, unscheduled | `05` section 5 | |
+| Seller finance (balance, ledger view, fees, payout schedule, statements) | Planned, scheduled | `05` section 6 / `42` | `42` OL-9: balance and ledger view only. Payout schedule and statements later. |
+| Seller analytics & insights (sales, traffic, quality metrics) | Planned, unscheduled | `05` section 7 | |
+| Account standing & enforcement ladder (warning→suppression→suspension) | Planned, unscheduled | `05` section 8 | |
+| Seller support (reply SLA, canned responses, tickets, dispute console) | Planned, unscheduled | `05` section 9 | |
+| Seller notifications catalog | Planned, unscheduled | `05` section 10 | |
 
 ## 06 — Back office (Service Admin / Admin / Super Admin)
 
@@ -133,138 +135,136 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 | Audit log viewer (filters, URL sync, before/after diff, deep-linking) | Shipped | `06` | |
 | Seller directory, inspection modal, status moderation (Phase 1) | Shipped | `06` | |
 | Catalog governance UI (categories, brands, option types, value sets, products, variants, media, offers/stock, Buy-Box diagnostics) | Shipped | `06` / `26` | |
-| Staff bulk offer CSV import/export with dual actor attribution | Shipped | `06` §Phase2 | Live-verified 2026-11-13; audit log correctly resolves `import_job` targets (no raw UUIDs). |
-| Back-office KYC review queue (preview, verify, mandatory rejection reason) | Shipped | `06` §Phase2 | Live-verified 2026-11-13; dedicated binary-safe preview proxy, correct for both PDF and image documents. |
+| Staff bulk offer CSV import/export with dual actor attribution | Shipped | `06` section Phase2 | Live-verified 2026-11-13; audit log correctly resolves `import_job` targets (no raw UUIDs). |
+| Back-office KYC review queue (preview, verify, mandatory rejection reason) | Shipped | `06` section Phase2 | Live-verified 2026-11-13; dedicated binary-safe preview proxy, correct for both PDF and image documents. |
 | Impersonation / "view as" (read-only support, write-mode audited) | Planned, unscheduled | `06` | Deferred per doc header. |
 | Four-eyes approval workflow for platform config | Planned, unscheduled | `06` | Deferred per doc header. |
 | Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Deferred per doc header; see also `35`. |
-| Carrier/shipping config tables | Planned, unscheduled | `06` | Deferred per doc header. |
+| Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
 | Buyer management (search, suspend/ban, GDPR anonymize, store credit adjust) | Planned, unscheduled | `06` | |
 | Platform-wide promotions/campaigns admin UI | Planned, unscheduled | `06` / `34` | |
-| Shadow Product Review Diff UI | Shipped | `06` §Gap-analysis / `32` §6 | Doc listed this as a gap, but `32` §6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
-| Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` §Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. |
-| A-to-Z dispute mediation console | Flagged gap | `06` §Gap-analysis / `35` §4 | |
-| Executive platform BI & GMV analytics dashboard | Flagged gap | `06` §Gap-analysis / `30` | |
+| Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
+| Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. |
+| A-to-Z dispute mediation console | Flagged gap | `06` section Gap-analysis / `35` section 4 | |
+| Executive platform BI & GMV analytics dashboard | Flagged gap | `06` section Gap-analysis / `30` | |
 | Super Admin: global financial config, feature flags, break-glass, four-eyes | Planned, unscheduled | `06` | |
 
 ## 07/25/32 — Data model, DB conventions & catalog lifecycle
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Per-context Postgres schema, outbox pattern, no cross-schema FKs | Shipped | `07` / `02` §4 | |
-| Soft-delete + restore for category/brand/option_type/value_set/product/variant | Shipped (partial) | `07` §Deletion / `25` Part 2 | Category & value_set have restore endpoints; others don't yet. Global soft-delete middleware not built — each service adds `deleted_at IS NULL` by hand. |
-| Category/Brand archive guards (`CATEGORY_HAS_PRODUCTS`, `BRAND_HAS_PRODUCTS`) | Shipped | `32` §3 | Resolves old Q31/Q32. |
-| Cascade-disable: archiving Product/Variant soft-deletes attached Offers | Shipped | `32` §2.4 | With UI cascade-warning modal + undo countdown. |
-| Shadow Draft governance (Tier 1/2/3 field-sensitivity classification) | Shipped | `32` §6 | Full review queue, diff modal, OCC drift detection all built. |
-| Hard purge / GDPR erasure path for catalog | Flagged gap | `25` §2.2 | Deferred, needs infra. |
-| Bulk reassign products to another category/brand before archiving | Flagged gap | `25` §2.2 | Deferred. |
-| `category`→products / `brand`→products guards at DB level (not just app-level) | Flagged gap | `07` §Catalog deletion | App-level guard exists; DB-level hardening listed as not-yet-built. |
+| Per-context Postgres schema, outbox pattern, no cross-schema FKs | Shipped | `07` / `02` section 4 | |
+| Soft-delete + restore for category/brand/option_type/value_set/product/variant | Shipped (partial) | `07` section Deletion / `25` Part 2 | All six entities, and offers, have restore endpoints. Global soft-delete middleware not built: each service adds `deleted_at IS NULL` by hand. |
+| Category/Brand archive guards (`CATEGORY_HAS_PRODUCTS`, `BRAND_HAS_PRODUCTS`) | Shipped | `32` section 3 | Resolves old Q31/Q32. |
+| Cascade-disable: archiving Product/Variant soft-deletes attached Offers | Shipped | `32` section 2.4 | With UI cascade-warning modal + undo countdown. |
+| Shadow Draft governance (Tier 1/2/3 field-sensitivity classification) | Shipped | `32` section 6 | Full review queue, diff modal, OCC drift detection all built. |
+| Hard purge / GDPR erasure path for catalog | Flagged gap | `25` section 2.2 | Deferred, needs infra. |
+| Bulk reassign products to another category/brand before archiving | Flagged gap | `25` section 2.2 | Deferred. |
+| `category`→products / `brand`→products guards at DB level (not just app-level) | Flagged gap | `07` section Catalog deletion | App-level guard exists; DB-level hardening listed as not-yet-built. |
 
 ## 08 — API design
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | REST conventions, RFC-9457 error envelope, cursor pagination | Shipped | `08` | In active use across `apps/api`. |
-| Idempotency-Key handling on money/stock-moving POSTs | Planned, unscheduled | `08` §6 | Specced; not yet exercised since checkout doesn't exist. |
-| OpenAPI generation + contract tests (Pact/schema) in CI | Planned, unscheduled | `08` §9 | |
-| API deprecation process (Deprecation/Sunset headers) | Planned, unscheduled | `08` §12 | |
+| Idempotency-Key handling on money/stock-moving POSTs | Shipped (partial) | `08` section 6 | Used by the cart add and by place order. Capture and refund follow in `42` OL-2. |
+| OpenAPI generation + contract tests (Pact/schema) in CI | Planned, unscheduled | `08` section 9 | |
+| API deprecation process (Deprecation/Sunset headers) | Planned, unscheduled | `08` section 12 | |
 
 ## 09/23/24/28 — Frontend architecture, project structure, i18n, rendering
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | `app/` thin + `features/` domain split, generic `components/` | Shipped | `23` | Enforced by ESLint boundaries. |
-| Admin obfuscated route segment (`ADMIN_BASE_PATH`) | Shipped | `23` §3 | |
+| Admin obfuscated route segment (`ADMIN_BASE_PATH`) | Shipped | `23` section 3 | |
 | next-intl locale routing + message catalogs | Shipped | `24` | English-only content today; infra locale-ready. |
-| Localized error/validation messages via code→i18n-key mapping | Shipped | `24` §4 | |
-| Back-office list/tree loading states (skeleton on filter change, in-place refresh, optimistic rollback) | Shipped | `28` §10 | Verified on Categories; project-wide sweep of other surfaces still pending per doc's own note. |
-| PDP progressive rendering (Suspense-streamed sections, "no data no section") | Planned, unscheduled | `28` §2–3 | Storefront PDP not built yet. |
-| Hybrid pagination (SSR page 1 → load-more → auto-scroll → hard cap) | Planned, unscheduled | `28` §4 | |
-| Measurement-unit conversion engine (metric↔imperial by locale) | Flagged gap | `24` §11.1 | |
-| Regional trade / hazardous-material restriction flags | Flagged gap | `24` §11.2 | |
+| Localized error/validation messages via code→i18n-key mapping | Shipped | `24` section 4 | |
+| Back-office list/tree loading states (skeleton on filter change, in-place refresh, optimistic rollback) | Shipped | `28` section 10 | Verified on Categories; project-wide sweep of other surfaces still pending per doc's own note. |
+| PDP progressive rendering (Suspense-streamed sections, "no data no section") | Shipped (partial) | `28` section 2–3 | PDP built; the related rail is the streamed section. Not every planned section exists (`28` section 2). |
+| Hybrid pagination (SSR page 1 → load-more → auto-scroll → hard cap) | Shipped | `28` section 4 | `listing-grid-stream.tsx` (load-more and numbered pages). |
+| Measurement-unit conversion engine (metric↔imperial by locale) | Flagged gap | `24` section 11.1 | |
+| Regional trade / hazardous-material restriction flags | Flagged gap | `24` section 11.2 | |
 
 ## 10 — SEO
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Rendering-per-page-type rules, canonical/noindex policy | Planned, unscheduled | `10` | Storefront pages don't exist yet to apply this to. |
-| JSON-LD structured data (Product/Offer/BreadcrumbList/Store) | Planned, unscheduled | `10` §4 | |
-| XML sitemaps, robots.txt, HTTP status hygiene | Planned, unscheduled | `10` §5 | |
+| Rendering-per-page-type rules, canonical/noindex policy | Shipped | `10` | Canonicals and noindex rules on all public pages. |
+| JSON-LD structured data (Product/Offer/BreadcrumbList/Store) | Shipped | `10` section 4 | Ratings data waits for reviews (Phase 15). |
+| XML sitemaps, robots.txt, HTTP status hygiene | Shipped | `10` section 5 | `sitemap.ts`, `robots.ts` in `apps/storefront`. |
 
 ## 11 — Search & catalog
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Buy-Box algorithm (price→stock→handling→createdAt tie-break) | Shipped | `11` §7 | `apps/api/src/inventory/buybox.service.ts`. |
-| Catalog governance (product/offer split, moderation, duplicate detection) | Shipped | `11` §1 | |
-| Search indexing pipeline (event-driven, Meilisearch/OpenSearch) | Planned, unscheduled | `11` §2–4 | `apps/search-indexer` is still a stub. |
-| Full-text, typo-tolerance, autocomplete, facets, synonyms, zero-result fallback | Planned, unscheduled | `11` §5 | |
-| Search circuit-breaker fallback to Postgres category browse | Planned, unscheduled | `11` §9 | |
+| Buy-Box algorithm (price→stock→handling→createdAt tie-break) | Shipped | `11` section 7 | `apps/api/src/inventory/buybox.service.ts`. |
+| Catalog governance (product/offer split, moderation, duplicate detection) | Shipped | `11` section 1 | |
+| Search indexing pipeline (event-driven, Meilisearch/OpenSearch) | Shipped | `11` section 2–4 | Outbox to queue to Meilisearch. Open: orphan cleanup on full reindex (A7), `seller.profile_updated` (A8). |
+| Full-text, typo-tolerance, autocomplete, facets, synonyms, zero-result fallback | Shipped (partial) | `11` section 5 | Search, facets and autocomplete built. No synonym list found. |
+| Search circuit-breaker fallback to Postgres category browse | Planned, unscheduled | `11` section 9 | API answers 503 `SEARCH_UNAVAILABLE`. No general Postgres fallback was found (the shop page reads the database). |
 
 ## 12/13 — Cart, checkout, orders, payments & payouts
 
-Everything in this section is **Planned, unscheduled** — the `Order`,
-`Payment`, and `Cart` models do not exist in the codebase yet (explicitly
-named as the Phase 2 blocker throughout `05`'s "Deferred" notes). Listed for
-completeness, not because anything is missing from the plan — this domain
-is unusually well-specced already.
+Cart, checkout and order placement are built (phases 12 and 14) with a fake
+payment provider and a fake tax rate. What happens after placement is planned
+batch by batch in `42`; see that section below.
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Guest + user cart, merge-on-login, live re-pricing | Planned, unscheduled | `12` §1 | |
-| Checkout flow (address, shipping, promo, tax, review, reserve, confirm) | Planned, unscheduled | `12` §2 | |
-| Place-order saga with per-step compensation | Planned, unscheduled | `12` §3 | |
-| Order/sub-order lifecycle + escrow release timer | Planned, unscheduled | `12` §4 | |
-| Cancellations, returns/refunds (RMA) | Planned, unscheduled | `12` §5–6 | |
-| Payment capture timing decision (authorize+capture-on-ship vs capture-now) | Open decision | `12` §7 / `22` Q3 | |
-| Escrow + double-entry ledger + payouts | Planned, unscheduled | `13` | |
-| Payment provider abstraction + webhooks + reconciliation | Planned, unscheduled | `13` §2,7,8 | |
-| Crowdsourced split-pay escrow ledger (multi-party settlement) | Flagged gap | `13` §13.1 / `38` §3.1 | **Tension with Q4**. |
-| Trade-in credit deduction + contingent pre-auth hold | Flagged gap | `13` §13.2 / `38` §3.4 | **Hold — Q39** (instant-swap mechanic). |
-| Automated price-drop-protection wallet credit ledger | Flagged gap | `13` §13.3 / `38` §3.6 | **Hold — Q40** (anti-gaming design missing). |
-| Community pickup-point manager commission ledger | Flagged gap | `13` §13.4 / `38` §3.3 | **Hold — Q37**. |
-| DDP landed-cost / cross-docking / trade-in / price-drop checkout flags | Flagged gap | `12` §12 | Same 4 items as above, listed from the checkout side too. |
+| Guest + user cart, merge-on-login, live re-pricing | Shipped | `12` section 1 | With alerts, save-for-later and an abandoned-cart purge job. |
+| Checkout flow (address, shipping, promo, tax, review, reserve, confirm) | Shipped (partial) | `12` section 2 | Address, delivery, fake payment, fake tax, stock hold, place order. Promo codes not built. |
+| Place-order saga with per-step compensation | Shipped (partial) | `12` section 3 | Hold, authorize (fake provider), order, void on failure. Capture and refund are `42` OL-2. |
+| Order/sub-order lifecycle + escrow release timer | Building | `12` section 4 / `42` | `42` OL-1a/1b built (statuses, state rules, commission, shipping price). OL-2 to OL-10 planned; escrow release is OL-9. |
+| Cancellations, returns/refunds (RMA) | Planned, partly scheduled | `12` sections 5-6 / `42` | Seller/buyer cancel in `42` OL-3/OL-5. Returns after delivery are out of scope of `42`. |
+| Payment capture timing decision (authorize+capture-on-ship vs capture-now) | Decided | `12` section 7 / `22` Q3 / `42` | Authorize at placement, capture when delivery staff pick the parcel up (`42` OL-D5). |
+| Escrow + double-entry ledger + payouts | Planned, partly scheduled | `13` / `42` | Ledger is `42` OL-2, escrow release OL-9. Payouts need Stripe Connect. |
+| Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 | Provider interface and a fake provider exist. Stripe, webhooks and reconciliation not built. |
+| Crowdsourced split-pay escrow ledger (multi-party settlement) | Flagged gap | `13` section 13.1 / `38` section 3.1 | **Tension with Q4**. |
+| Trade-in credit deduction + contingent pre-auth hold | Flagged gap | `13` section 13.2 / `38` section 3.4 | **Hold — Q39** (instant-swap mechanic). |
+| Automated price-drop-protection wallet credit ledger | Flagged gap | `13` section 13.3 / `38` section 3.6 | **Hold — Q40** (anti-gaming design missing). |
+| Community pickup-point manager commission ledger | Flagged gap | `13` section 13.4 / `38` section 3.3 | **Hold — Q37**. |
+| DDP landed-cost / cross-docking / trade-in / price-drop checkout flags | Flagged gap | `12` section 12 | Same 4 items as above, listed from the checkout side too. |
 
 ## 14 — Caching
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Caching strategy design (layers, TTLs, invalidation, stampede protection) | Planned, unscheduled | `14` | Confirmed empirically this session: no read-model/response caching exists anywhere in the codebase today — only Redis for rate-limiting + BullMQ. Consistent with having no public storefront to cache yet. |
+| Caching strategy design (layers, TTLs, invalidation, stampede protection) | Shipped (partial) | `14` | Storefront uses Next revalidate times and tags. No event-driven invalidation or Redis read models found. |
 
 ## 15 — Realtime & notifications
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Planned, unscheduled | `15` §1 | `apps/realtime` scaffolded only. |
-| Notification Service (multi-channel, preferences, templates, delivery tracking) | Planned, unscheduled | `15` §2 | |
-| Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` §8 | All 5 mail call-sites migrated off inline send. |
+| Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Planned, unscheduled | `15` section 1 | `apps/realtime` is still a stub. The bell of `42` uses polling, not sockets. |
+| Notification Service (multi-channel, preferences, templates, delivery tracking) | Planned, unscheduled | `15` section 2 | A simple bell and notifications are scheduled as `42` OL-8; the full service is not. |
+| Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes the order confirmation email. Emails for later order steps are `42` OL-5. |
 
 ## 16 — Security
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Argon2id passwords, rate-limit+lockout, JWT+rotating-refresh, reuse detection | Shipped | `16` §1 | |
-| Mandatory staff TOTP MFA + recovery codes | Shipped | `16` §1 | |
-| Central `authorize()` + object-level IDOR checks + 404-not-403 | Shipped | `16` §2 | |
-| `helmet()` security headers on `apps/api` | Shipped | `16` §3 | Nonce-based CSP for HTML apps not yet needed (no HTML-serving app live). |
-| Step-up MFA for high-risk mutations | Flagged gap | `16` §11.1 | Also listed under `03`. |
-| Automated GDPR data portability & erasure pipeline | Flagged gap | `16` §11.2 | |
-| Buyer social OAuth & optional buyer MFA | Flagged gap | `16` §11.3 | Also listed under `03`. |
-| Marketplace-plane account lockout mechanism | Flagged gap | `16` §Account-status table | No lockout exists for buyer/seller plane at all yet (staff-only today). |
-| Password-reset `locked`-status edge case | Open decision | `16` §Password-reset table | Latent — nothing sets `status='locked'` yet, so not urgent, but undecided. |
+| Argon2id passwords, rate-limit+lockout, JWT+rotating-refresh, reuse detection | Shipped | `16` section 1 | |
+| Mandatory staff TOTP MFA + recovery codes | Shipped | `16` section 1 | |
+| Central `authorize()` + object-level IDOR checks + 404-not-403 | Shipped | `16` section 2 | |
+| `helmet()` security headers on `apps/api` | Shipped | `16` section 3 | Nonce-based CSP for HTML apps not yet needed (no HTML-serving app live). |
+| Step-up MFA for high-risk mutations | Flagged gap | `16` section 11.1 | Also listed under `03`. |
+| Automated GDPR data portability & erasure pipeline | Flagged gap | `16` section 11.2 | |
+| Buyer social OAuth & optional buyer MFA | Flagged gap | `16` section 11.3 | Also listed under `03`. |
+| Marketplace-plane account lockout mechanism | Flagged gap | `16` section Account-status table | No lockout exists for buyer/seller plane at all yet (staff-only today). |
+| Password-reset `locked`-status edge case | Open decision | `16` section Password-reset table | Latent — nothing sets `status='locked'` yet, so not urgent, but undecided. |
 
 ## 17/18/19/20 — Infra, observability, testing, NFRs
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| CI/CD pipeline (lint/typecheck/test/build, preview envs, staged rollout) | Shipped (partial) | `17` §7 | Core pipeline running; canary/progressive-delivery and full staging/prod promotion flow not yet exercised (no prod environment yet). |
+| CI/CD pipeline (lint/typecheck/test/build, preview envs, staged rollout) | Shipped (partial) | `17` section 7 | Core pipeline running; canary/progressive-delivery and full staging/prod promotion flow not yet exercised (no prod environment yet). |
 | OpenTelemetry + Pino structured logging + Sentry | Shipped (partial) | `18` | Logger/correlation-id wiring in place per `AGENTS.md`; full dashboard/SLO/alert set not yet built (no production traffic). |
-| Outbox relay (poll-based, 4 schemas, adaptive cadence) | Shipped | `31` §4 | Shipped 2026-11-11. |
-| k6/Artillery load & stress testing (steady/flash-sale/soak scenarios) | Planned, unscheduled | `19` §7 | Specced in detail; no load test has been run yet (nothing transactable to load-test). |
-| Stress-test targets: audit-write-on-request-path, Buy-Box advisory-lock contention, bulk-import worker backpressure | Planned, unscheduled | `19` §7 | Added this session — tied to real code that now exists (audit `await` pattern, `pg_advisory_xact_lock`, `bulk-import-queue.service.ts`). |
-| Mutation testing (Stryker) on money modules | Planned, unscheduled | `19` §6 | No money modules exist yet to mutation-test. |
-| Chaos/resilience testing (Toxiproxy, pod-kill, injected saga failure) | Planned, unscheduled | `19` §1 | |
-| DR: PITR backups, monthly restore drill, documented RTO/RPO | Planned, unscheduled | `20` §4 | No production data to protect yet. |
+| Outbox relay (poll-based, 4 schemas, adaptive cadence) | Shipped | `31` section 4 | Shipped 2026-11-11 with 4 schemas; now 6 (`cart`, `orders` added). |
+| k6/Artillery load & stress testing (steady/flash-sale/soak scenarios) | Planned, unscheduled | `19` section 7 | No load test has been run. Cart, checkout and search can be tested now. |
+| Stress-test targets: audit-write-on-request-path, Buy-Box advisory-lock contention, bulk-import worker backpressure | Planned, unscheduled | `19` section 7 | Added this session — tied to real code that now exists (audit `await` pattern, `pg_advisory_xact_lock`, `bulk-import-queue.service.ts`). |
+| Mutation testing (Stryker) on money modules | Planned, unscheduled | `19` section 6 | Stryker is not set up. Money modules exist now (checkout, shipping price, commission); mutations are run by hand in verification. |
+| Chaos/resilience testing (Toxiproxy, pod-kill, injected saga failure) | Planned, unscheduled | `19` section 1 | |
+| DR: PITR backups, monthly restore drill, documented RTO/RPO | Planned, unscheduled | `20` section 4 | No production data to protect yet. |
 
 ## 21 — Roadmap
 
@@ -279,9 +279,9 @@ what's actually in each phase. One structural note:
 
 | Feature / Decision | Status | Plan doc | Note |
 |---|---|---|---|
-| Launch country/region | Open decision | `22` Q1 | Drives payment provider, tax, KYC, currency, carriers. Blocks Q2/Q3/Q15/Q24. |
-| Payment provider choice | Open decision | `22` Q2 | Depends on Q1. |
-| Guest checkout policy | Open decision | `22` Q4 | Leaning: account required, 1-step signup. Blocks the group-split-pay guest-contributor feature above. |
+| Launch country/region | Decided | `22` Q1 | USA, USD (2026-11-18). |
+| Payment provider choice | Decided | `22` Q2 | Stripe Connect; not integrated yet. |
+| Guest checkout policy | Decided | `22` Q4 | No true guest checkout: guests build a cart, sign-in or sign-up at checkout. |
 | Variant count cap per product | Open decision | `22` Q27 | Leaning: warn at 100, block at 500. |
 | Product activation completeness gate (image/price/stock required before `active`) | Open decision | `22` Q36 | No lean yet; today a product can go live with zero photos/price/stock. |
 | Dropshipping policy (undisclosed 3rd-party fulfilment) | Open decision | `22` Q41 | Added this session. Needed before Phase 2 launch. |
@@ -297,88 +297,88 @@ what's actually in each phase. One structural note:
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Category tree (ltree, drag-reorder, breadcrumbs, soft-delete+restore) | Shipped | `26` §15 | |
-| Brand management + alias + merge tool + restricted-brand flag | Shipped | `26` §11 | |
-| Option types & values (swatch/select/text/number/bool, deprecation) | Shipped | `26` §12 | |
-| Value sets (managed value lists scoped to one option type) | Shipped | `26` §13 | |
-| Category-option mapping (required/optional/not-applicable, variant-axis flag) | Shipped | `26` §14 | |
-| Product base entity + options + variant matrix generation | Shipped | `26` §10 Groups 1–3 | |
-| Media gallery (image/video, variant-option tagging, poster/alt text) | Shipped | `26` §10 Group 4 | |
-| Offers, multi-warehouse stock, Buy-Box management (admin side) | Shipped | `26` §10 Group 5 | |
-| Seller-proposed Option Values / Option Types (admin-gated) | Decided, shipped | `26` §1.1 / `22` Q26,Q34 | Normalization mechanism (free-text+dictionary vs curated palette) still open under Q26. |
+| Category tree (ltree, drag-reorder, breadcrumbs, soft-delete+restore) | Shipped | `26` section 15 | |
+| Brand management + alias + merge tool + restricted-brand flag | Shipped | `26` section 11 | |
+| Option types & values (swatch/select/text/number/bool, deprecation) | Shipped | `26` section 12 | |
+| Value sets (managed value lists scoped to one option type) | Shipped | `26` section 13 | |
+| Category-option mapping (required/optional/not-applicable, variant-axis flag) | Shipped | `26` section 14 | |
+| Product base entity + options + variant matrix generation | Shipped | `26` section 10 Groups 1–3 | |
+| Media gallery (image/video, variant-option tagging, poster/alt text) | Shipped | `26` section 10 Group 4 | |
+| Offers, multi-warehouse stock, Buy-Box management (admin side) | Shipped | `26` section 10 Group 5 | |
+| Seller-proposed Option Values / Option Types (admin-gated) | Decided, shipped | `26` section 1.1 / `22` Q26,Q34 | Normalization mechanism (free-text+dictionary vs curated palette) still open under Q26. |
 
 ## 27 — Merchandising & ranking
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Event capture pipeline (impressions/clicks/ATC/search/dwell) | Planned, unscheduled | `27` §3 | No storefront traffic exists yet to capture. |
-| Candidate generators: `best_sellers_*`, `trending_now`, `top_rated`, `new_arrivals`, `deals`, `explore_tail`, `curated` | Planned, unscheduled | `27` §4 | MVP(P2) heuristic set. |
-| `for_you`, `because_you_viewed_X`, `buy_again`, `category_you_browsed` | Planned, unscheduled | `27` §4 | P3 — needs order/affinity data. |
-| `trending_near_you` (regional/nearby-buyer social proof) | Planned, unscheduled | `27` §4 | Added this session; P3, needs order shipping-region data. |
-| `sponsored` (paid placement slots) | Deferred | `27` §4 / `00` §5 | Tied to the deferred "seller ad platform." |
-| Scoring/blend layer (rails, de-dup, diversity caps, exploration) | Planned, unscheduled | `27` §5–6 | |
-| "Also viewed" / "also bought" / "related" / "more from seller" (PDP) | Planned, unscheduled | `27` §7 | Needs co-view/co-purchase data (orders). |
+| Event capture pipeline (impressions/clicks/ATC/search/dwell) | Planned, unscheduled | `27` section 3 | Storefront exists; no capture built. |
+| Candidate generators: `best_sellers_*`, `trending_now`, `top_rated`, `new_arrivals`, `deals`, `explore_tail`, `curated` | Shipped (partial) | `27` section 4 | API rails for new arrivals, deals and trending exist (simple search-based). The rest is planned. |
+| `for_you`, `because_you_viewed_X`, `buy_again`, `category_you_browsed` | Planned, unscheduled | `27` section 4 | P3 — needs order/affinity data. |
+| `trending_near_you` (regional/nearby-buyer social proof) | Planned, unscheduled | `27` section 4 | Added this session; P3, needs order shipping-region data. |
+| `sponsored` (paid placement slots) | Deferred | `27` section 4 / `00` section 5 | Tied to the deferred "seller ad platform." |
+| Scoring/blend layer (rails, de-dup, diversity caps, exploration) | Planned, unscheduled | `27` section 5–6 | |
+| "Also viewed" / "also bought" / "related" / "more from seller" (PDP) | Planned, unscheduled | `27` section 7 | Needs co-view/co-purchase data (orders). |
 
 ## 29 — Cart/listing change alerts
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Cart/wishlist baseline-snapshot drift detection (price/stock/status changes) | Planned, unscheduled | `29` | Depends on Cart model existing. |
-| "Show once" alert acknowledgement model | Planned, unscheduled | `29` §4 | |
+| Cart/wishlist baseline-snapshot drift detection (price/stock/status changes) | Shipped (partial) | `29` | Cart part built. Wishlist part waits for the wishlist. |
+| "Show once" alert acknowledgement model | Shipped | `29` section 4 | Acknowledge one or all alerts. |
 
 ## 30 — Reporting & analytics
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Daily rollup pipeline (sales, traffic, inventory, finance) | Planned, unscheduled | `30` §3 | Needs Orders/Payments to roll up. |
-| Seller & Admin dashboards, CSV/XLSX exports, scheduled digests | Planned, unscheduled | `30` §5 | |
-| Provisional-vs-final reporting + ledger reconciliation guard | Planned, unscheduled | `30` §4 | |
+| Daily rollup pipeline (sales, traffic, inventory, finance) | Planned, unscheduled | `30` section 3 | Orders exist; needs captured payments to roll up. |
+| Seller & Admin dashboards, CSV/XLSX exports, scheduled digests | Planned, unscheduled | `30` section 5 | |
+| Provisional-vs-final reporting + ledger reconciliation guard | Planned, unscheduled | `30` section 4 | |
 
 ## 31 — Background jobs & queues
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| BullMQ on Redis (`apps/api` producer / `apps/workers` consumer split) | Shipped | `31` §2–3 | |
-| Outbox → relay → queue → worker reliability chain | Shipped | `31` §4 | Shipped 2026-11-11, with historical-baseline migration. |
-| `mail.send` queue | Shipped | `31` §8 | |
-| `domain-events` queue + processor (strict no-mail policy) | Shipped | `31` §4 | |
-| `search.reindex` queue (on `apps/search-indexer`) | Planned, unscheduled | `31` §5 | Indexer app is still a stub. |
-| `payout.execute` queue | Planned, unscheduled | `31` §5 | Needs Payments/Payouts context. |
-| Per-job idempotency key on `mail.send` | Flagged gap | `31` §5 | Left open on purpose — a double-clicked "resend" isn't deduped. Low-stakes, not a blocker. |
+| BullMQ on Redis (`apps/api` producer / `apps/workers` consumer split) | Shipped | `31` section 2–3 | |
+| Outbox → relay → queue → worker reliability chain | Shipped | `31` section 4 | Shipped 2026-11-11, with historical-baseline migration. |
+| `mail.send` queue | Shipped | `31` section 8 | |
+| `domain-events` queue + processor (strict no-mail policy) | Shipped | `31` section 4 | |
+| `search.reindex` queue (on `apps/search-indexer`) | Shipped | `31` section 5 | Processor in `apps/search-indexer`, plus the sale-window sweeper in `apps/workers`. |
+| `payout.execute` queue | Planned, unscheduled | `31` section 5 | Needs Payments/Payouts context. |
+| Per-job idempotency key on `mail.send` | Flagged gap | `31` section 5 | Left open on purpose — a double-clicked "resend" isn't deduped. Low-stakes, not a blocker. |
 
 ## 33 — Tax & VAT engine
 
-Entire domain is **Planned, unscheduled** — no code yet, needs Orders/Checkout first.
+Only a fake fixed-rate `TaxService` exists (default 8.25%); the rest of the domain is **Planned, unscheduled**.
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Tax nexus/jurisdiction rules, statutory-rate fallback matrix | Planned, unscheduled | `33` §3 | |
-| Avalara/TaxJar live integration + 1500ms-timeout fallback | Planned, unscheduled | `33` §4 | |
-| Tax-inclusive vs exclusive display by storefront market | Planned, unscheduled | `33` §2 | |
-| DDP landed-cost calculator + HS codes + customs clearance guarantee | Flagged gap | `33` §6 / `38` §3.2 | Clearance-guarantee sub-part is **Hold — Q38**. |
+| Tax nexus/jurisdiction rules, statutory-rate fallback matrix | Planned, unscheduled | `33` section 3 |  |
+| Avalara/TaxJar live integration + 1500ms-timeout fallback | Planned, unscheduled | `33` section 4 | Decision is Stripe Tax (`22` Q11). A fake fixed-rate `TaxService` is in use. |
+| Tax-inclusive vs exclusive display by storefront market | Planned, unscheduled | `33` section 2 | |
+| DDP landed-cost calculator + HS codes + customs clearance guarantee | Flagged gap | `33` section 6 / `38` section 3.2 | Clearance-guarantee sub-part is **Hold — Q38**. |
 
 ## 34 — Discount & promotion engine
 
-Entire domain is **Planned, unscheduled** — needs Checkout/Orders first.
+Entire domain is **Planned, unscheduled** (seller sale prices exist as part of offers, not here).
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Coupon/campaign data model + stackability waterfall + floor-price guard | Planned, unscheduled | `34` §2–3 | |
-| Platform vs seller coupon management UI | Planned, unscheduled | `34` §5 | |
-| Loyalty points, daily check-in streaks, spin-the-wheel vouchers (gamification) | Planned, unscheduled | `34` §3 | |
-| Automated price-drop-protection engine (promotion-side) | Flagged gap | `34` §6.1 / `38` §3.6 | Same **Hold — Q40** as the payments/checkout-side rows. |
-| Community group-buy tiered bulk discounts | Flagged gap | `34` §6.2 / `38` §3.3 | **Hold — Q37**. |
+| Coupon/campaign data model + stackability waterfall + floor-price guard | Planned, unscheduled | `34` section 2–3 | |
+| Platform vs seller coupon management UI | Planned, unscheduled | `34` section 5 | |
+| Loyalty points, daily check-in streaks, spin-the-wheel vouchers (gamification) | Planned, unscheduled | `34` section 3 | |
+| Automated price-drop-protection engine (promotion-side) | Flagged gap | `34` section 6.1 / `38` section 3.6 | Same **Hold — Q40** as the payments/checkout-side rows. |
+| Community group-buy tiered bulk discounts | Flagged gap | `34` section 6.2 / `38` section 3.3 | **Hold — Q37**. |
 
 ## 35 — Reviews, ratings, Q&A, disputes
 
-Entire domain is **Planned, unscheduled** — needs verified-purchase order data first.
+Entire domain is **Planned, unscheduled** — Phase 15, after `42` OL-4 (needs delivered orders).
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Verified-purchase product reviews + media + helpful voting + seller reply | Planned, unscheduled | `35` §2–3 | |
-| Community Q&A (ask/answer, verified-owner/seller/staff attribution) | Planned, unscheduled | `35` §3 | |
-| Fraud/counterfeit/misinformation reporting channel | Planned, unscheduled | `35` §3 | Data model specced; admin triage queue also listed as a gap under `06`. |
-| A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Planned, unscheduled | `35` §3–4 | Mediation console also listed as a gap under `06`. |
+| Verified-purchase product reviews + media + helpful voting + seller reply | Planned, unscheduled | `35` section 2–3 | |
+| Community Q&A (ask/answer, verified-owner/seller/staff attribution) | Planned, unscheduled | `35` section 3 | |
+| Fraud/counterfeit/misinformation reporting channel | Planned, unscheduled | `35` section 3 | Data model specced; admin triage queue also listed as a gap under `06`. |
+| A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Planned, unscheduled | `35` section 3–4 | Mediation console also listed as a gap under `06`. |
 
 ## 36 — Social, immersive & advanced commerce
 
@@ -388,11 +388,11 @@ stance — weigh before scheduling, independent of phase placement.
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| In-stream live shopping + pinned Instant-Buy overlay | Planned, unscheduled | `36` §1 | |
-| Shoppable vertical video feed + interactive hotspots | Planned, unscheduled | `36` §1 | |
-| 3D model viewer (`<model-viewer>`) + AR "View in Your Room" + virtual try-on | Planned, unscheduled | `36` §1 | |
-| Collaborative group carts ("Cart Splits") — registered-user version | Planned, unscheduled | `36` §1,4 | Distinct from the *public-link* guest version held under Q4 (`38` §3.1). |
-| Smart Re-Order Subscriptions | Planned, unscheduled | `36` §1,4 | Conflicts at face value with `00`'s "no subscriptions" deferral — flagged, not yet reconciled. |
+| In-stream live shopping + pinned Instant-Buy overlay | Planned, unscheduled | `36` section 1 | |
+| Shoppable vertical video feed + interactive hotspots | Planned, unscheduled | `36` section 1 | |
+| 3D model viewer (`<model-viewer>`) + AR "View in Your Room" + virtual try-on | Planned, unscheduled | `36` section 1 | |
+| Collaborative group carts ("Cart Splits") — registered-user version | Planned, unscheduled | `36` section 1,4 | Distinct from the *public-link* guest version held under Q4 (`38` section 3.1). |
+| Smart Re-Order Subscriptions | Planned, unscheduled | `36` section 1,4 | Conflicts at face value with `00`'s "no subscriptions" deferral — flagged, not yet reconciled. |
 
 ## 37 — AI & ML layer
 
@@ -400,14 +400,14 @@ Entire domain is **Planned, unscheduled**, same `22` R1 ops-burden caution as `3
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Conversational "Personal Shopper" assistant (RAG, grounded retrieval) | Planned, unscheduled | `37` §1,4 | |
-| "Snap & Find" multimodal visual search (`pgvector`/Qdrant embeddings) | Planned, unscheduled | `37` §2 | |
-| "Shop the Look" automated hotspot tagging | Planned, unscheduled | `37` §1 | |
-| AI product description generator + background removal | Planned, unscheduled | `37` §1 | |
-| AI size & fit predictor | Planned, unscheduled | `37` §1,4 | |
-| Automated content moderation (toxicity/counterfeit-term/prohibited-item) | Planned, unscheduled | `37` §1,4 | |
-| AI customer-support triage + seller demand forecasting + dynamic Buy-Box pricing advice | Planned, unscheduled | `37` §1 | |
-| Instant AI trade-in diagnostics & checkout appraisal engine | Flagged gap | `37` §6 / `38` §3.4 | Same **Hold — Q39** as elsewhere. |
+| Conversational "Personal Shopper" assistant (RAG, grounded retrieval) | Planned, unscheduled | `37` section 1,4 | |
+| "Snap & Find" multimodal visual search (`pgvector`/Qdrant embeddings) | Planned, unscheduled | `37` section 2 | |
+| "Shop the Look" automated hotspot tagging | Planned, unscheduled | `37` section 1 | |
+| AI product description generator + background removal | Planned, unscheduled | `37` section 1 | |
+| AI size & fit predictor | Planned, unscheduled | `37` section 1,4 | |
+| Automated content moderation (toxicity/counterfeit-term/prohibited-item) | Planned, unscheduled | `37` section 1,4 | |
+| AI customer-support triage + seller demand forecasting + dynamic Buy-Box pricing advice | Planned, unscheduled | `37` section 1 | |
+| Instant AI trade-in diagnostics & checkout appraisal engine | Flagged gap | `37` section 6 / `38` section 3.4 | Same **Hold — Q39** as elsewhere. |
 
 ## 38 — Future commerce differentiators
 
@@ -418,32 +418,53 @@ duplicated in full.
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| 1. Crowdsourced group carts & split-pay public links | Planned, unscheduled (tension w/ Q4) | `38` §3.1 | Needs unauthenticated guest payers — conflicts with Q4's lean toward required accounts. |
-| 2. DDP landed-cost calculator & customs insurance | Planned, unscheduled (partial HOLD — Q38) | `38` §3.2 | Calculator itself fine to plan; "Customs Clearance Guarantee" sub-feature held. |
-| 3. Neighborhood drop-points & community group buys | HOLD — Q37 | `38` §3.3 | Platform-operated physical logistics; contradicts self-fulfil launch assumption. |
-| 4. Instant AI-verified trade-in at checkout | HOLD — Q39 | `38` §3.4 | Instant-swap mechanic specifically; appraisal concept alone may survive on a mail-in model. |
-| 5. Central consolidation hub / cross-docking | HOLD — Q37 | `38` §3.5 | Same physical-logistics objection as #3. |
-| 6. Automated price drop protection | HOLD — Q40 | `38` §3.6 | No anti-gaming design; exploitable as specced. |
-| 7. Factory-to-doorline provenance badges | Planned, unscheduled | `38` §3.7 | No hold — the one differentiator with no open-decision blocker. |
+| 1. Crowdsourced group carts & split-pay public links | Planned, unscheduled (tension w/ Q4) | `38` section 3.1 | Needs unauthenticated guest payers — conflicts with Q4's lean toward required accounts. |
+| 2. DDP landed-cost calculator & customs insurance | Planned, unscheduled (partial HOLD — Q38) | `38` section 3.2 | Calculator itself fine to plan; "Customs Clearance Guarantee" sub-feature held. |
+| 3. Neighborhood drop-points & community group buys | HOLD — Q37 | `38` section 3.3 | Platform-operated physical logistics; contradicts self-fulfil launch assumption. |
+| 4. Instant AI-verified trade-in at checkout | HOLD — Q39 | `38` section 3.4 | Instant-swap mechanic specifically; appraisal concept alone may survive on a mail-in model. |
+| 5. Central consolidation hub / cross-docking | HOLD — Q37 | `38` section 3.5 | Same physical-logistics objection as #3. |
+| 6. Automated price drop protection | HOLD — Q40 | `38` section 3.6 | No anti-gaming design; exploitable as specced. |
+| 7. Factory-to-doorline provenance badges | Planned, unscheduled | `38` section 3.7 | No hold — the one differentiator with no open-decision blocker. |
 
 ## 39 — Shipping & delivery rate engine
 
 New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specced. Distinct from
-`38` §3.2's DDP/customs layer, which builds on top of this rather than replacing it.
+`38` section 3.2's DDP/customs layer, which builds on top of this rather than replacing it.
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Seller-defined shipping zones (country-code sets, priority-ranked) | Planned, unscheduled | `39` §2,3 | No code yet; required-for-checkout, not deferrable. |
-| Flat / weight-tier / price-threshold rate rules | Planned, unscheduled | `39` §3,4 | |
-| Per-sub-order shipping calculation (multi-seller cart split) | Planned, unscheduled | `39` §2,4 | |
-| Immutable shipping quote snapshot on order placement | Planned, unscheduled | `39` §2,3 | Same pattern as the tax engine's (`33`) line-item snapshot. |
-| Free-shipping / promo zeroing (struck-through original fee) | Planned, unscheduled | `39` §2,5 | Ties into `34`'s promotion engine. |
-| Live carrier-rate API integration (FedEx/UPS/DHL-style) | Planned, unscheduled (P3) | `39` §6 | Explicitly not a launch blocker — v1 ships on seller-authored static rates only. |
+| Seller-defined shipping zones (country-code sets, priority-ranked) | Planned, unscheduled | `39` section 2,3 | Replaced for this phase by one platform price (`42` OL-D18). |
+| Platform shipping price: admin screen, API, audit event | Shipped | `42` OL-1b / `06` group 7 | `/settings/shipping`, `shipping:manage`. |
+| Flat / weight-tier / price-threshold rate rules | Shipped (partial) | `39` section 3,4 | Flat rate and free-over threshold built, platform-wide. No weight tiers. |
+| Per-sub-order shipping calculation (multi-seller cart split) | Shipped | `39` section 2,4 | Calculated per parcel from the platform price. |
+| Immutable shipping quote snapshot on order placement | Shipped | `39` section 2,3 | Shipping amount is saved on the sub-order. |
+| Free-shipping / promo zeroing (struck-through original fee) | Shipped (partial) | `39` section 2,5 | Free-over threshold built. Promo zeroing waits for `34`. |
+| Live carrier-rate API integration (FedEx/UPS/DHL-style) | Deferred | `39` section 6 | No carriers: own delivery staff (`42` OL-D3). |
+
+## 42 — Order lifecycle, delivery, COD and ledger
+
+| Feature | Status | Plan doc | Note |
+|---|---|---|---|
+| OL-1a Statuses, state rules, parcel/capture/refund tables, commission snapshot, auto-accept at placement | Shipped | `42` | Auto-accept has no seller switch yet (OL-3). |
+| OL-1b Platform shipping price | Shipped | `42` | Fixes in f708dd7; re-verification pending on 2026-11-25. |
+| OL-2 Ledger, capture, void, refund, settle sweeper | Planned, scheduled | `42` section 9 | |
+| OL-3 Seller orders: list, confirm, pack, cancel, auto-accept | Planned, scheduled | `42` section 9 | |
+| OL-4 Delivery role and staff pages | Planned, scheduled | `42` section 9 | |
+| OL-5 Buyer statuses, timeline, delivery code, cancel, emails | Planned, scheduled | `42` section 9 | |
+| OL-6 Cash on delivery | Planned, scheduled | `42` section 9 | |
+| OL-7 Deadline sweeper, admin orders | Planned, scheduled | `42` section 9 | |
+| OL-8 Bell and notifications | Planned, scheduled | `42` section 9 | |
+| OL-9 Seller balance, escrow release, admin ledger view | Planned, scheduled | `42` section 9 | |
+| OL-10 Resiliency sweep, docs, manual tests | Planned, scheduled | `42` section 9 | |
 
 ---
 
 ## Changelog
 
+- 2026-11-25 — Re-swept storefront, search, SEO, cart, checkout, payments, tax,
+  shipping, jobs and caching rows against the code and `plan/22`; added the `42`
+  section and the statuses "Planned, scheduled" and "Decided". Rows for `00`,
+  `16`, `32`, `36`, `37` and `38` were not re-checked.
 - 2026-11-13 — Initial build. Swept all 39 numbered `plan/*.md` docs +
   `plan/22` section A (Q1–Q41) against `AGENTS.md`, live `git status`, and
   spot-checked code (`apps/`, `packages/`) for Shipped/Building calls.
