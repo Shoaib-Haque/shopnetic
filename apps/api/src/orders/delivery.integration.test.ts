@@ -1037,6 +1037,125 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
       });
     });
 
+    const versionOf = async (subId: string) =>
+      (await prisma.subOrder.findUniqueOrThrow({ where: { id: subId } })).updatedAt.toISOString();
+
+    it('out of stock and damaged keep the stock; cash on delivery has no hold to give back', async () => {
+      for (const reason of ['out_of_stock', 'damaged'] as const) {
+        const p = await parcel();
+        const before = await onHand();
+        const after = await adminOrders.cancel(
+          boss(),
+          p.id,
+          { expectedUpdatedAt: await versionOf(p.id), reason, note: 'Nothing left' },
+          meta,
+        );
+        expect(after.parcels[0]?.status).toBe('cancelled');
+        expect(await onHand()).toBe(before);
+      }
+      const cod = await parcel({ cod: true });
+      const before = await onHand();
+      const after = await adminOrders.cancel(
+        boss(),
+        cod.id,
+        { expectedUpdatedAt: await versionOf(cod.id), reason: 'buyer_request', note: 'Called' },
+        meta,
+      );
+      expect(after.parcels[0]?.status).toBe('cancelled');
+      expect(await onHand()).toBe(before + 2);
+      expect(await prisma.paymentAuthorization.count({ where: { subOrderId: cod.id } })).toBe(0);
+    });
+
+    it('two admins cancel at once: one wins, the stock comes back once (10 rounds)', async () => {
+      for (let i = 0; i < 10; i++) {
+        const p = await parcel();
+        const before = await onHand();
+        const body = {
+          expectedUpdatedAt: await versionOf(p.id),
+          reason: 'other',
+          note: 'Same time',
+        } as const;
+        const results = await Promise.allSettled([
+          adminOrders.cancel(boss(), p.id, body, meta),
+          adminOrders.cancel(anna, p.id, body, meta),
+        ]);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+          reason: { code: 'CONFLICT' },
+        });
+        expect(await onHand()).toBe(before + 2);
+      }
+    });
+
+    it('cancel and pickup at once: exactly one wins (10 rounds)', async () => {
+      for (let i = 0; i < 10; i++) {
+        const p = await parcel({ cod: true, assignedTo: anna.accountId });
+        const results = await Promise.allSettled([
+          adminOrders.cancel(
+            boss(),
+            p.id,
+            { expectedUpdatedAt: await versionOf(p.id), reason: 'other', note: 'Race' },
+            meta,
+          ),
+          service.pickup(anna, p.id, p.code),
+        ]);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        const status = (await prisma.subOrder.findUniqueOrThrow({ where: { id: p.id } })).status;
+        expect(status).toBe(results[0].status === 'fulfilled' ? 'cancelled' : 'picked_up');
+      }
+    });
+
+    it('send back and delivery at once: exactly one wins, one refund at most (10 rounds)', async () => {
+      for (let i = 0; i < 10; i++) {
+        const p = await parcel({
+          status: 'picked_up',
+          assignedTo: anna.accountId,
+          capture: { status: 'succeeded', tryNo: 1 },
+        });
+        const results = await Promise.allSettled([
+          adminOrders.sendBack(
+            boss(),
+            p.id,
+            { expectedUpdatedAt: await versionOf(p.id), reason: 'damaged', note: 'Race' },
+            meta,
+          ),
+          service.deliver(anna, p.id, { receivedBy: 'Jane', withoutCodeReason: 'phone off' }, meta),
+        ]);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        const status = (await prisma.subOrder.findUniqueOrThrow({ where: { id: p.id } })).status;
+        const refunds = await prisma.paymentRefund.count({ where: { subOrderId: p.id } });
+        expect([status, refunds]).toEqual(
+          results[0].status === 'fulfilled' ? ['returning', 1] : ['delivered', 0],
+        );
+      }
+    });
+
+    it('checking a flag keeps a parcel in "Needs attention" while its refund is declined', async () => {
+      const p = await parcel({
+        status: 'picked_up',
+        assignedTo: anna.accountId,
+        capture: { status: 'succeeded', tryNo: 1 },
+      });
+      await service.deliver(
+        anna,
+        p.id,
+        { receivedBy: 'Jane', withoutCodeReason: 'no phone' },
+        meta,
+      );
+      await prisma.paymentRefund.create({
+        data: {
+          subOrderId: p.id,
+          amountMinor: 2704n,
+          reason: 'full',
+          status: 'failed',
+          idempotencyKey: `refund:${p.id}:1`,
+          nextAttemptAt: new Date(),
+        },
+      });
+      await admin.checkFlag(boss(), p.id, meta);
+      expect(await attentionIds()).toContain(p.id);
+    });
+
     it('the old-orders script cancels only open parcels without commission, without emails', async () => {
       const old = await parcel({ status: 'confirmed', commissionMinor: null });
       const done = await parcel({ status: 'cancelled', commissionMinor: null });
@@ -1059,6 +1178,36 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
       // The hold being given back has its own event, which sends no email.
       expect((await outbox(old.id)).map((o) => o.eventType)).not.toContain('suborder.cancelled');
       expect((await cancelOldOrders(deps, { apply: true, only })).found).toEqual([]);
+    });
+
+    it('the old-orders script: a hold that ran out, a taken parcel, two runs at once', async () => {
+      const ranOut = await parcel({
+        status: 'packed',
+        commissionMinor: null,
+        authExpiresAt: new Date(Date.now() - 3_600_000),
+      });
+      const taken = await parcel({ commissionMinor: null, assignedTo: anna.accountId });
+      const only = [ranOut.id, taken.id];
+      const deps = { prisma: prisma as PrismaService, payments, stock: stockService };
+      const call = vi.spyOn(provider, 'void');
+      const [first, second] = await Promise.all([
+        cancelOldOrders(deps, { apply: true, only }),
+        cancelOldOrders(deps, { apply: true, only }),
+      ]);
+      // Each parcel is cancelled by one run; the other run skips it.
+      expect([...first.cancelled, ...second.cancelled].sort()).toEqual([...only].sort());
+      expect(first.skipped.length + second.skipped.length).toBe(2);
+      const auth = await prisma.paymentAuthorization.findUniqueOrThrow({
+        where: { subOrderId: ranOut.id },
+      });
+      expect(auth.status).toBe('expired');
+      // The run-out hold needs no bank call; the other hold is given back once.
+      expect(call).toHaveBeenCalledTimes(1);
+      expect(
+        (await prisma.paymentAuthorization.findUniqueOrThrow({ where: { subOrderId: taken.id } }))
+          .status,
+      ).toBe('voided');
+      call.mockRestore();
     });
   });
 });

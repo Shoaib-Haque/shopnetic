@@ -189,6 +189,25 @@ describe('AllParcelsView', () => {
     expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain(`/deliveries/${id(2)}/flag-check`);
   });
 
+  it('a checked flag stays in "Needs attention" while the refund is declined', async () => {
+    const both = {
+      status: 'returning',
+      withoutCodeReason: 'Phone off',
+      flaggedAt: '2026-11-25T11:00:00.000Z',
+      refund: { status: 'failed', amountMinor: 2704 },
+    } as const;
+    show(list([parcel(1)]));
+    fetchMock.mockResolvedValueOnce(list([parcel(3, both)]));
+    fireEvent.click(await screen.findByRole('button', { name: /Needs attention/ }));
+    fetchMock.mockResolvedValueOnce(
+      json({ data: parcel(3, { ...both, flagCheckedAt: '2026-11-26T08:00:00.000Z' }) }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark parcel SN-3 as checked' }));
+    expect(await screen.findByText('Without code, checked')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try refund of parcel SN-3 again' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mark parcel SN-3 as checked' })).toBeNull();
+  });
+
   it('error with retry, then empty; the other list', async () => {
     show(fail('INTERNAL', 500));
     fetchMock.mockResolvedValueOnce(list([]));

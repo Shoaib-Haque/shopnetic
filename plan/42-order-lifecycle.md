@@ -393,6 +393,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-26 — OL-7a reviewed (agy) and closed. Fixed: a dialog closed with Esc or Close gives the focus back to the button that opened it (shared `Modal`, all apps); the seller's cancel email names every staff reason and no longer says the items are back in stock for out of stock or damaged. Added: HTTP tests for the order, cash and delivery endpoints (`apps/api/src/test/http-app.ts`, guards per role, bad ids, bodies, rate limit); integration tests for cancel without restock, cash cancel, races (two cancels, cancel vs pickup, send back vs delivery), a checked flag with a declined refund, and the old-orders script run twice at once with a hold that ran out.
 - 2026-11-26 — OL-7a checked on review (Claude): rows 5.5, 5.9 to 5.14; no fault. Loading (skeleton, older answer dropped), 500, 429, retry, offline (simulated), unknown order, 390px.
 - 2026-11-26 — OL-7 split into OL-7a (admin orders) and OL-7b (deadlines). OL-7a built (by Claude). Owner decisions: admin cancel before pickup; after pickup "Send back" on the return path with a full refund; admins see the buyer's contact details; open old orders are cancelled; the daily overdue mail (OL-7b) goes to `order:manage` at 9:00. Migration `20261127100000_parcel_flag_checked` (two nullable columns).
 - 2026-11-26 — OL-6 reviewed (agy) and closed: no findings; integration tests added for the cash limit and a card replay of a cash order.

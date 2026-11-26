@@ -137,6 +137,13 @@ Integration specs run against a migrated + seeded Postgres (CI provides one; the
 `integration` job in `.github/workflows/ci.yml`). They create `itest-*` accounts
 and clean up after themselves.
 
+HTTP specs (`*.http.test.ts`, part of `test`, no DB or Redis) start a real Nest
+app with `src/test/http-app.ts`: real auth, permission and rate-limit guards, the
+real error filter, real pipes, fake services. Use them for what only shows over
+HTTP: 401/403 per role, 404 on bad ids, 422 before the service runs, 429. Vitest
+does not emit decorator metadata, so each controller's constructor types are
+listed by hand in `deps`.
+
 ## Env
 
 Everything goes through the validated schema in `src/config/env.ts`

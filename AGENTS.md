@@ -141,6 +141,7 @@ pnpm --filter @shopnetic/db test
 
 # API Integration tests (requires local PostgreSQL to be running)
 pnpm --filter @shopnetic/api test:integration
+# API HTTP tests (*.http.test.ts) run with `test`: guards, pipes and status codes, no DB (apps/api/README.md)
 
 # Database operations
 pnpm --filter @shopnetic/db db:migrate         # Apply pending migrations
