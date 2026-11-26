@@ -1,0 +1,258 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
+import { AuditService } from '../audit/audit.service.js';
+import { loadApiEnv } from '../config/env.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
+import { StorageService } from '../storage/storage.service.js';
+import { QaService } from './qa.service.js';
+import { ReviewsService } from './reviews.service.js';
+
+const hasDb = Boolean(process.env['DATABASE_URL']);
+
+describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => {
+  let prisma: PrismaClient;
+  let reviews: ReviewsService;
+  let qa: QaService;
+
+  const ids = {
+    buyerId: randomUUID(),
+    otherBuyerId: randomUUID(),
+    sellerAccountId: randomUUID(),
+    staffId: randomUUID(),
+    sellerId: randomUUID(),
+    categoryId: randomUUID(),
+    productId: randomUUID(),
+    variantId: randomUUID(),
+    offerId: randomUUID(),
+    orderId: randomUUID(),
+    subOrderId: randomUUID(),
+    orderLineId: randomUUID(),
+  };
+
+  beforeAll(async () => {
+    prisma = getPrismaClient();
+    const env = loadApiEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: process.env['DATABASE_URL']!,
+      STORAGE_PUBLIC_BASE_URL: 'http://localhost:4000/media',
+      STORAGE_HMAC_SECRET: 'test-storage-hmac-secret-32-chars-long',
+    });
+
+    const audit = new AuditService(prisma as object as PrismaService);
+    const storage = new StorageService(env);
+    const searchQueue = {
+      enqueue: vi.fn().mockResolvedValue(undefined),
+    } as object as SearchIndexQueueService;
+
+    reviews = new ReviewsService(
+      prisma as object as PrismaService,
+      storage,
+      audit,
+      searchQueue,
+      env,
+    );
+    qa = new QaService(prisma as object as PrismaService);
+
+    await prisma.account.createMany({
+      data: [
+        {
+          id: ids.buyerId,
+          email: `buyer-${ids.buyerId.slice(0, 8)}@test.local`,
+          plane: 'marketplace',
+          status: 'active',
+        },
+        {
+          id: ids.otherBuyerId,
+          email: `other-${ids.otherBuyerId.slice(0, 8)}@test.local`,
+          plane: 'marketplace',
+          status: 'active',
+        },
+        {
+          id: ids.sellerAccountId,
+          email: `seller-${ids.sellerAccountId.slice(0, 8)}@test.local`,
+          plane: 'marketplace',
+          status: 'active',
+        },
+        {
+          id: ids.staffId,
+          email: `staff-${ids.staffId.slice(0, 8)}@test.local`,
+          plane: 'staff',
+          status: 'active',
+        },
+      ],
+    });
+
+    await prisma.seller.create({
+      data: {
+        id: ids.sellerId,
+        accountId: ids.sellerAccountId,
+        status: 'approved',
+        legalName: 'Test Shop LLC',
+        type: 'business',
+        country: 'US',
+      },
+    });
+
+    await prisma.category.create({
+      data: {
+        id: ids.categoryId,
+        slug: `cat-${ids.categoryId.slice(0, 8)}`,
+        nameI18n: { en: 'Test Cat' },
+        isActive: true,
+      },
+    });
+
+    await prisma.product.create({
+      data: {
+        id: ids.productId,
+        categoryId: ids.categoryId,
+        titleI18n: { en: 'Integration Tee' },
+        slug: `prod-${ids.productId.slice(0, 8)}`,
+        status: 'active',
+        currency: 'USD',
+      },
+    });
+
+    await prisma.variant.create({
+      data: {
+        id: ids.variantId,
+        productId: ids.productId,
+        skuCode: `SKU-${ids.variantId.slice(0, 8)}`,
+        status: 'active',
+        comboSignature: 'default',
+      },
+    });
+
+    await prisma.offer.create({
+      data: {
+        id: ids.offerId,
+        sellerId: ids.sellerId,
+        variantId: ids.variantId,
+        priceMinor: 2500n,
+        currency: 'USD',
+        status: 'active',
+      },
+    });
+
+    await prisma.order.create({
+      data: {
+        id: ids.orderId,
+        orderNumber: `SN-TEST-${ids.orderId.slice(0, 8)}`,
+        checkoutSessionId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        accountId: ids.buyerId,
+        status: 'placed',
+        paymentMethodType: 'card',
+        currency: 'USD',
+        itemsSubtotalMinor: 2500n,
+        shippingTotalMinor: 0n,
+        taxTotalMinor: 0n,
+        grandTotalMinor: 2500n,
+        shippingAddress: {
+          fullName: 'Test Buyer',
+          line1: '123 Main',
+          city: 'NYC',
+          state: 'NY',
+          postalCode: '10001',
+          country: 'US',
+        },
+        subOrders: {
+          create: {
+            id: ids.subOrderId,
+            sellerId: ids.sellerId,
+            sellerNameSnapshot: 'Test Shop',
+            status: 'delivered',
+            deliveredAt: new Date(),
+            itemsSubtotalMinor: 2500n,
+            shippingMinor: 0n,
+            taxMinor: 0n,
+            totalMinor: 2500n,
+            lines: {
+              create: {
+                id: ids.orderLineId,
+                offerId: ids.offerId,
+                variantId: ids.variantId,
+                productId: ids.productId,
+                titleSnapshot: { en: 'Integration Tee' },
+                qty: 1,
+                unitPriceMinor: 2500n,
+                lineTotalMinor: 2500n,
+                taxMinor: 0n,
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('enforces verified purchase, updates ratingAvg/Count, supports votes, seller reply, moderation & Q&A', async () => {
+    await expect(
+      reviews.createReview(ids.otherBuyerId, {
+        productId: ids.productId,
+        rating: 5,
+        title: 'Never bought',
+        body: 'Should be blocked because no delivered order exists.',
+      }),
+    ).rejects.toThrow();
+
+    const created = await reviews.createReview(ids.buyerId, {
+      productId: ids.productId,
+      rating: 5,
+      title: 'Great fabric',
+      body: 'Super comfortable and delivered quickly.',
+    });
+    expect(created.status).toBe('published');
+    expect(created.isVerifiedPurchase).toBe(true);
+
+    const prodAfterCreate = await prisma.product.findUnique({
+      where: { id: ids.productId },
+      select: { ratingAvg: true, ratingCount: true },
+    });
+    expect(Number(prodAfterCreate?.ratingAvg)).toBe(5);
+    expect(prodAfterCreate?.ratingCount).toBe(1);
+
+    const vote1 = await reviews.voteReview(ids.otherBuyerId, created.id, { helpful: true });
+    expect(vote1).toEqual({ helpfulCount: 1, unhelpfulCount: 0, viewerVote: 'helpful' });
+    const vote2 = await reviews.voteReview(ids.otherBuyerId, created.id, { helpful: true });
+    expect(vote2).toEqual({ helpfulCount: 0, unhelpfulCount: 0, viewerVote: null });
+
+    const reply = await qa.replyToReview(ids.sellerAccountId, created.id, {
+      response: 'Thank you for choosing our shop!',
+    });
+    expect(reply.sellerResponse).toBe('Thank you for choosing our shop!');
+
+    const question = await qa.createQuestion(ids.otherBuyerId, {
+      productId: ids.productId,
+      questionText: 'Does this shrink after washing?',
+    });
+    const sellerAns = await qa.createAnswer(
+      ids.sellerAccountId,
+      question.id,
+      { answerText: 'Pre-shrunk cotton, wash cold.' },
+      { asSeller: true },
+    );
+    expect(sellerAns.authorType).toBe('seller');
+
+    const moderated = await reviews.moderateReview(
+      ids.staffId,
+      created.id,
+      { action: 'hide', note: 'Policy test' },
+      {},
+    );
+    expect(moderated.status).toBe('hidden');
+
+    const prodAfterHide = await prisma.product.findUnique({
+      where: { id: ids.productId },
+      select: { ratingAvg: true, ratingCount: true },
+    });
+    expect(Number(prodAfterHide?.ratingAvg)).toBe(0);
+    expect(prodAfterHide?.ratingCount).toBe(0);
+  });
+});

@@ -24,6 +24,7 @@ import { RateLimit } from '../common/rate-limit.decorator.js';
 import { RateLimitGuard } from '../common/rate-limit.guard.js';
 import { JwksService } from '../crypto/jwks.service.js';
 import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
+import { QaService } from './qa.service.js';
 import { ReviewsService } from './reviews.service.js';
 
 const uploadUrlBodySchema = z.object({
@@ -35,6 +36,7 @@ const uploadUrlBodySchema = z.object({
 export class ReviewsController {
   constructor(
     private readonly reviews: ReviewsService,
+    @Optional() private readonly qa?: QaService,
     @Optional() private readonly jwks?: JwksService,
   ) {}
 
@@ -136,5 +138,41 @@ export class ReviewsController {
     @Body() body: unknown,
   ) {
     return ok(req, await this.reviews.voteReview(actor.accountId, id, body));
+  }
+
+  @Get('products/:productId/questions')
+  async listQuestions(
+    @Req() req: Request,
+    @Param('productId') productId: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    if (!this.qa) return ok(req, { items: [], nextCursor: null }, { nextCursor: null });
+    const res = await this.qa.listProductQuestions(productId, {
+      ...(cursor ? { cursor } : {}),
+      ...(limit ? { limit } : {}),
+    });
+    return ok(req, res, { nextCursor: res.nextCursor });
+  }
+
+  @Post('questions')
+  @UseGuards(AuthGuard, RateLimitGuard)
+  @RateLimit({ name: 'review:question', limit: 15, windowSeconds: 60 })
+  async createQuestion(@Req() req: Request, @CurrentActor() actor: Actor, @Body() body: unknown) {
+    if (!this.qa) throw new AppError('NOT_FOUND', 404);
+    return ok(req, await this.qa.createQuestion(actor.accountId, body));
+  }
+
+  @Post('questions/:id/answers')
+  @UseGuards(AuthGuard, RateLimitGuard)
+  @RateLimit({ name: 'review:answer', limit: 20, windowSeconds: 60 })
+  async createAnswer(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    if (!this.qa) throw new AppError('NOT_FOUND', 404);
+    return ok(req, await this.qa.createAnswer(actor.accountId, id, body));
   }
 }

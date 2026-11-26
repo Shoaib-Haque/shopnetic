@@ -7,6 +7,7 @@
     "navOrders": "Orders",
     "navWarehouses": "Warehouses",
     "navBalance": "Balance",
+    "navReviews": "Reviews & Q&A",
     "navSettings": "Shop Settings",
     "login": "Sign in",
     "logout": "Sign out",
@@ -677,5 +678,29 @@
     "offline": "You are offline. Reconnect to view your balance.",
     "retry": "Try again",
     "loadMore": "Load more"
+  },
+  "sellerReviews": {
+    "title": "Customer Reviews & Q&A",
+    "subtitle": "Reply publicly to verified buyer reviews and answer product questions.",
+    "tabs": {
+      "reviews": "Reviews",
+      "questions": "Questions"
+    },
+    "yourReply": "Your public response",
+    "replyPlaceholder": "Write a public reply to this review...",
+    "sendReply": "Post reply",
+    "replySaved": "Your public reply has been posted.",
+    "replyError": "Could not post your reply.",
+    "answerPlaceholder": "Write an official seller answer...",
+    "sendAnswer": "Post answer",
+    "answerSaved": "Your answer has been posted.",
+    "answerError": "Could not post your answer.",
+    "emptyReviewsTitle": "No customer reviews yet",
+    "emptyReviewsBody": "Published buyer reviews on your products will appear here.",
+    "emptyQuestionsTitle": "No customer questions yet",
+    "emptyQuestionsBody": "Buyer questions on your products will appear here.",
+    "loadError": "Could not load customer feedback.",
+    "offline": "You are offline. Reconnect and try again.",
+    "retry": "Try again"
   }
 }

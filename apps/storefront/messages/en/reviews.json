@@ -51,6 +51,26 @@
       "cancel": "Cancel",
       "savedPublished": "Thank you! Your review has been published.",
       "savedUnderReview": "Thank you! Your review was submitted for moderation."
+    },
+    "qa": {
+      "sectionTitle": "Customer questions & answers",
+      "askPlaceholder": "Have a question? Ask verified buyers or the seller...",
+      "askButton": "Ask question",
+      "answerPlaceholder": "Write an answer...",
+      "answerButton": "Answer",
+      "submitAnswer": "Post answer",
+      "cancel": "Cancel",
+      "sellerBadge": "Seller",
+      "staffBadge": "Staff",
+      "verifiedBuyerBadge": "Verified Buyer",
+      "noAnswersYet": "No answers yet.",
+      "emptyTitle": "No questions yet",
+      "emptyBody": "Ask the first question about this product.",
+      "loadError": "Could not load questions.",
+      "submitError": "Could not post your message. Please sign in and try again.",
+      "questionSaved": "Your question has been posted.",
+      "answerSaved": "Your answer has been posted.",
+      "loadMore": "Load more questions"
     }
   }
 }

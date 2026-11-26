@@ -12,6 +12,8 @@ import {
 import { RatingStars, SectionHeader, Surface } from '@shopnetic/ui';
 import { Container } from '@/components/layout/container';
 import { fetchCategories, fetchProductBySlug } from '@/features/catalog/api';
+import { serverEnv } from '@/config/server-env';
+import type { ProductLdReview } from '@/features/catalog/pdp/product-ld';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
 import { PdpBuyBox } from '@/features/catalog/pdp/pdp-buy-box';
 import { PdpGallery } from '@/features/catalog/pdp/pdp-gallery';
@@ -20,6 +22,7 @@ import { PdpVariantPicker } from '@/features/catalog/pdp/pdp-variant-picker';
 import { RelatedRail } from '@/features/catalog/pdp/related-rail';
 import { RichText, docToSummary } from '@/features/catalog/pdp/rich-text';
 import { PdpReviewsSection } from '@/features/reviews/pdp-reviews-section';
+import { PdpQaSection } from '@/features/reviews/pdp-qa-section';
 import { productLd } from '@/features/catalog/pdp/product-ld';
 import { resolveGallery, resolveVariantParam } from '@/features/catalog/pdp/variant-model';
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
@@ -111,6 +114,22 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
   const leaf = chain[chain.length - 1];
   const leafSlug = product.categoryPath[product.categoryPath.length - 1];
 
+  let ldReviews: ProductLdReview[] = [];
+  if (product.ratingCount > 0) {
+    try {
+      const res = await fetch(
+        `${serverEnv.API_BASE_URL}/reviews/v1/products/${encodeURIComponent(product.id)}?sort=helpful&limit=5`,
+        { next: { revalidate: 60 } },
+      );
+      if (res.ok) {
+        const body = (await res.json()) as { data?: { items?: ProductLdReview[] } };
+        if (Array.isArray(body.data?.items)) ldReviews = body.data.items;
+      }
+    } catch {
+      // Non-fatal for PDP SSR; client section still loads reviews interactively.
+    }
+  }
+
   return (
     // Below md the sticky buy bar can cover the end of the page: reserve its height.
     <main className="pb-24 md:pb-0">
@@ -121,6 +140,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
           locale,
           title,
           description: plainDescription(product, locale),
+          reviews: ldReviews,
         })}
       />
       <JsonLd data={breadcrumbListLd(crumbs)} />
@@ -214,6 +234,8 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
         )}
 
         <PdpReviewsSection productId={product.id} locale={locale} />
+
+        <PdpQaSection productId={product.id} locale={locale} />
 
         {leaf && leafSlug && (
           // Low-priority section: streams after the product, fails to nothing (plan/28 section 2, group 4).
