@@ -9,6 +9,8 @@
       "search": "Search…",
       "searchSoon": "Search is coming soon",
       "notifications": "Notifications",
+      "notificationsEmpty": "No live alerts yet.",
+      "clearNotifications": "Clear",
       "account": "Account menu",
       "changePassword": "Change password",
       "mySessions": "Sessions",

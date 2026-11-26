@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { Bell, ChevronDown, Menu, PanelLeft, Search } from 'lucide-react';
+import { ChevronDown, Menu, PanelLeft, Search } from 'lucide-react';
 import {
   cn,
   DropdownMenu,
@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@shopnetic/ui';
+import { AdminNotificationBell } from './admin-notification-bell';
 
 interface TopbarProps {
   email: string;
@@ -70,14 +71,7 @@ export function Topbar({
         </div>
       </div>
 
-      <button
-        type="button"
-        aria-label={t('shell.notifications')}
-        title={t('shell.notifications')}
-        className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground md:ml-0"
-      >
-        <Bell className="size-5" aria-hidden />
-      </button>
+      <AdminNotificationBell />
 
       <DropdownMenu>
         <DropdownMenuTrigger
