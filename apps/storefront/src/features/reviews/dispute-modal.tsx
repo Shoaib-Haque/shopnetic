@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { disputeRefusalSchema } from '@shopnetic/contracts';
 import {
   Button,
   Modal,
@@ -56,10 +57,15 @@ export function OpenDisputeModal({
       });
       const json = (await res.json().catch(() => null)) as {
         data?: { caseNumber?: string };
-        error?: { message?: string };
+        error?: { code?: string; reason?: string };
       } | null;
       if (!res.ok || !json?.data) {
-        setError(json?.error?.message || t('submitFailed'));
+        const reason = disputeRefusalSchema.safeParse(json?.error?.reason);
+        setError(
+          json?.error?.code === 'DISPUTE_NOT_ALLOWED' && reason.success
+            ? t(`notAllowed.${reason.data}`)
+            : t('submitFailed'),
+        );
         return;
       }
       notify.saved(t('openedToast', { caseNumber: json.data.caseNumber ?? '' }));

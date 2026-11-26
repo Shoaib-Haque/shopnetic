@@ -21,6 +21,7 @@ describe('sweepDisputeSla', () => {
         findUnique: vi.fn().mockResolvedValue({
           id: 'disp-1',
           caseNumber: 'DISP-2026-AAAAAA',
+          orderId: 'order-1',
           subOrderId: 'sub-1',
           buyerAccountId: 'buyer-1',
           status: 'seller_response_pending',
@@ -30,6 +31,7 @@ describe('sweepDisputeSla', () => {
       },
       disputeMessage: { create: vi.fn().mockResolvedValue({}) },
       reviewOutbox: { create: vi.fn().mockResolvedValue({}) },
+      order: { findUnique: vi.fn().mockResolvedValue({ paymentMethodType: 'card' }) },
       subOrder: {
         findUnique: vi.fn().mockResolvedValue(null),
       },
@@ -51,7 +53,7 @@ describe('sweepDisputeSla', () => {
       now,
     });
 
-    expect(res).toEqual({ autoRefunded: 1, skipped: 0 });
+    expect(res).toEqual({ autoRefunded: 1, escalated: 0, skipped: 0 });
     expect(tx.disputeCase.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'resolved_refund' }),

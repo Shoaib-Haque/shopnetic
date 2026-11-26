@@ -11,9 +11,11 @@ import {
   reportStatusSchema,
   disputeStatusSchema,
   resolveMisinformationReportInputSchema,
+  type DisputeRefusal,
 } from '@shopnetic/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
+import { disputeRefusals } from '../orders/dispute-window.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ReviewsService } from './reviews.service.js';
@@ -23,6 +25,14 @@ function makeCaseNumber(): string {
   const suffix = randomBytes(3).toString('hex').toUpperCase();
   return `DISP-${year}-${suffix}`;
 }
+
+const DISPUTE_REFUSAL_TEXT: Record<DisputeRefusal, string> = {
+  not_delivered: 'A dispute can be opened once the parcel is delivered',
+  not_card: 'Cash on delivery parcels are settled by support, not by a dispute',
+  window_closed: 'The dispute window for this parcel has closed',
+  released: 'The money for this parcel was already paid to the seller',
+  open: 'A dispute for this parcel is already open',
+};
 
 @Injectable()
 export class ReportsDisputesService {
@@ -280,29 +290,21 @@ export class ReportsDisputesService {
           orderId: true,
           sellerId: true,
           status: true,
+          deliveredAt: true,
           totalMinor: true,
-          order: { select: { accountId: true, orderNumber: true } },
+          order: { select: { accountId: true, orderNumber: true, paymentMethodType: true } },
         },
       });
       if (!sub || sub.order.accountId !== buyerAccountId) {
         throw new AppError('NOT_FOUND', 404, { detail: 'Sub-order not found' });
       }
-      if (sub.status === 'cancelled' || sub.status === 'returned') {
-        throw AppError.conflict('CONFLICT', 'Cannot dispute a cancelled or returned parcel');
-      }
-
-      const existingOpen = await tx.disputeCase.findFirst({
-        where: {
-          subOrderId: input.subOrderId,
-          status: { in: ['opened', 'seller_response_pending', 'under_review'] },
-        },
-        select: { id: true, caseNumber: true },
-      });
-      if (existingOpen) {
-        throw AppError.conflict(
-          'CONFLICT',
-          `Active dispute ${existingOpen.caseNumber} already exists`,
-        );
+      // Under the sub-order lock, so the escrow release cannot run between check and insert.
+      const refusal = (await disputeRefusals(tx, sub.order.paymentMethodType, [sub])).get(sub.id);
+      if (refusal) {
+        throw new AppError('DISPUTE_NOT_ALLOWED', 409, {
+          detail: DISPUTE_REFUSAL_TEXT[refusal],
+          extra: { reason: refusal },
+        });
       }
 
       const deadline = new Date(Date.now() + DISPUTE_SELLER_SLA_HOURS * 3_600_000);
@@ -568,6 +570,20 @@ export class ReportsDisputesService {
         throw AppError.conflict('CONFLICT', 'Dispute is already resolved');
       }
 
+      if (decision === 'resolved_refund') {
+        // Cash on delivery: nothing to pay back by card; beginRefund would return null and the
+        // case would read "refunded" with no money moved.
+        const order = await tx.order.findUnique({
+          where: { id: d.orderId },
+          select: { paymentMethodType: true },
+        });
+        if (order?.paymentMethodType !== 'card') {
+          throw new AppError('DISPUTE_NOT_ALLOWED', 409, {
+            detail: 'No card refund is possible for a cash on delivery parcel; settle it by hand',
+            extra: { reason: 'not_card' },
+          });
+        }
+      }
       const call =
         decision === 'resolved_refund'
           ? await this.paymentOps.beginRefund(tx, d.subOrderId, 'full')

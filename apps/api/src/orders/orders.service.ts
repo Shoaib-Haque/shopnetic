@@ -14,6 +14,7 @@ import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
+import { disputeRefusals } from './dispute-window.js';
 import { toOrderDetailView } from './order-mapper.js';
 import { parcelPayments } from './parcel-payment.js';
 import { cancelLocked, lockSubOrder } from './sub-order-change.js';
@@ -107,17 +108,19 @@ export class OrdersService {
 
     const waiting = o.paymentMethodType === 'card' ? o.subOrders : [];
     const packed = o.subOrders.filter((x) => x.status === 'packed').map((x) => x.id);
-    const [codes, paymentFailed, refunds] = await Promise.all([
+    const [codes, paymentFailed, refunds, refusals] = await Promise.all([
       this.deliveryCodes.forBuyer(waiting.filter((x) => x.status === 'picked_up').map((x) => x.id)),
       this.paymentFailed(this.prisma, packed),
       this.prisma.paymentRefund.findMany({
         where: { subOrderId: { in: o.subOrders.map((x) => x.id) } },
         select: { subOrderId: true, amountMinor: true, status: true },
       }),
+      disputeRefusals(this.prisma, o.paymentMethodType, o.subOrders),
     ]);
     return toOrderDetailView(o, {
       codes,
       paymentFailed,
+      disputable: new Set([...refusals].flatMap(([id, why]) => (why === null ? [id] : []))),
       // A declined refund is asked again by an admin, so for the buyer it is still on its way.
       refunds: new Map(
         refunds.map((r) => [

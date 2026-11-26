@@ -145,6 +145,7 @@ stateDiagram-v2
     opened --> seller_response_pending: Automated Notice to Seller (Freezes Escrow)
     seller_response_pending --> under_review: Seller Submits Evidence
     seller_response_pending --> resolved_refund: Seller Fails to Respond (72h SLA Breach)
+    seller_response_pending --> under_review: 72h SLA Breach but no card refund possible
     under_review --> resolved_refund: Staff Grants Buyer Claim (Full/Partial Refund)
     under_review --> resolved_denied: Staff Denies Claim (Funds Released to Seller)
     opened --> withdrawn: Buyer Cancels Claim
@@ -153,6 +154,12 @@ stateDiagram-v2
     resolved_denied --> [*]
     withdrawn --> [*]
 ```
+
+Who may open a dispute (owner decision 2026-11-26): only a delivered card parcel whose money is still held, that is within `ESCROW_RELEASE_DAYS` (7) of delivery, not yet released to the seller, and with no open case. Checked under the sub-order lock, so the escrow release cannot slip in between. Otherwise 409 `DISPUTE_NOT_ALLOWED` with `reason`: `not_delivered`, `not_card`, `window_closed`, `released`, `open` (`disputeRefusalSchema`). The buyer's parcel answer carries `canDispute`; the order page shows "Open A-to-Z Dispute" only then.
+
+When the refund cannot be paid:
+- 72 h SLA breach on a cash on delivery parcel, or any refusal from the payment side other than "another payment is running" (nothing captured, already released): the case goes to `under_review` with a staff message and audit `dispute.sla_escalated`, once. It is not retried every hour.
+- Admin "Grant Claim & Refund Buyer" on a cash on delivery parcel: 409 `DISPUTE_NOT_ALLOWED` (`not_card`), the case stays open and the screen says to settle by hand, then deny with a note. (Before this, `beginRefund` returned nothing for cash on delivery and the case read "refunded" with no money moved.)
 
 ---
 
@@ -202,10 +209,13 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 |---|---|---|---|---|---|
 | **5.1** | File Dispute & Verify Escrow Hold | Buyer Order Details | File dispute for "Item not received"; submit tracking inquiry. | Case `DISP-...` generated; sub-order escrow placed on hold; 72h countdown timer starts on seller portal. | `tmp/reviews/07-dispute-filed-escrow-hold.png` |
 | **5.2** | Admin Adjudication & Refund | Back Office Dispute Console | Service Admin reviews evidence, clicks "Grant Claim & Refund Buyer". | Sub-order refund initiates via payment gateway; dispute transitions to `resolved_refund`; seller metrics penalized. | `tmp/reviews/08-dispute-adjudication-refund.png` |
+| **5.3** | Who may dispute | Buyer Order Details | Look at a delivered card parcel (under 7 days), a COD parcel, a parcel on its way, one delivered 8+ days ago. | "Open A-to-Z Dispute" only on the first; an old page that still sends it gets the localized refusal. | not run |
+| **5.4** | COD case cannot be refunded by card | Back Office Dispute Console | Grant refund on a cash on delivery case. | Message to settle by hand; case stays in the list. | not run |
 
 ---
 
 ## Changelog
 
+- 2026-11-26 — Fixes from Claude's verification (batch 2, disputes): disputes only for delivered card parcels while the money is held (`canDispute`, 409 `DISPUTE_NOT_ALLOWED` with reason); SLA breach without a possible card refund goes to an admin once instead of failing every hour; an admin card refund on a cash on delivery case is refused instead of closing it as refunded with no money moved.
 - 2026-11-26 — Fixes from Claude's verification (batch 1): storefront review, Q&A, report and dispute BFF routes sent the body JSON-encoded twice, so every buyer write failed with 400; now parsed JSON. Hidden reviews stay hidden on edit. Rating recalculation locks the product row. Photos and variant are checked. Seller replies and the seller review list are limited to the seller of the purchase. Author name shows one letter.
 

@@ -180,6 +180,9 @@ export const ErrorCode = {
   CODE_LOCKED: 'CODE_LOCKED',
   ATTEMPT_TOO_SOON: 'ATTEMPT_TOO_SOON',
   OWN_CASH: 'OWN_CASH',
+
+  // Disputes (plan/35)
+  DISPUTE_NOT_ALLOWED: 'DISPUTE_NOT_ALLOWED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

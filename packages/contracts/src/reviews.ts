@@ -193,6 +193,18 @@ export const disputeStatusSchema = z.enum([
   'resolved_denied',
   'withdrawn',
 ]);
+/**
+ * Why a parcel cannot get a dispute (409 DISPUTE_NOT_ALLOWED, field `reason`). Allowed: delivered
+ * card parcel whose money is still held (owner decision 2026-11-26).
+ */
+export const disputeRefusalSchema = z.enum([
+  'not_delivered',
+  'not_card',
+  'window_closed',
+  'released',
+  'open',
+]);
+export type DisputeRefusal = z.infer<typeof disputeRefusalSchema>;
 export const disputeSenderRoleSchema = z.enum(['buyer', 'seller', 'staff']);
 
 export const createDisputeInputSchema = z.object({

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import { FakePaymentProvider, accountBalance } from '@shopnetic/payments';
+import { sweepDisputeSla } from './dispute-sla-sweeper.js';
 import { sweepEscrowRelease } from './escrow-release-sweeper.js';
 import { sweepOrderDeadlines } from './order-deadline-sweeper.js';
 
@@ -28,7 +29,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
     const stamp = randomUUID().slice(0, 8);
 
     const cat = await prisma.category.create({
-      data: { slug: `cat-${stamp}`, nameI18n: { en: 'Cat' } },
+      data: { slug: `cat-${stamp}`, nameI18n: { en: `Cat ${stamp}` } },
     });
     const prod = await prisma.product.create({
       data: {
@@ -336,5 +337,43 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
       },
     });
     expect(notifs).toBe(2);
+  });
+
+  it('sweepDisputeSla sends an overdue case to admins when no card refund is possible, once', async () => {
+    const now = new Date('2026-11-26T12:00:00.000Z');
+    const { orderId, subId } = await seedParcel({
+      status: 'delivered',
+      placedAt: new Date('2026-11-20T12:00:00.000Z'),
+      deliveredAt: new Date('2026-11-22T12:00:00.000Z'),
+      cod: true,
+    });
+    const dispute = await prisma.disputeCase.create({
+      data: {
+        caseNumber: `DISP-2026-${randomUUID().slice(0, 6).toUpperCase()}`,
+        orderId,
+        subOrderId: subId,
+        buyerAccountId: randomUUID(),
+        sellerId,
+        claimReason: 'damaged',
+        disputedAmountMinor: 2704n,
+        status: 'seller_response_pending',
+        sellerDeadlineAt: new Date('2026-11-25T12:00:00.000Z'),
+      },
+    });
+    const deps = { prisma, payment: { prisma, provider, logger }, logger, now };
+
+    const first = await sweepDisputeSla(deps);
+    expect(first).toMatchObject({ autoRefunded: 0, escalated: 1 });
+    const after = await prisma.disputeCase.findUniqueOrThrow({ where: { id: dispute.id } });
+    expect(after.status).toBe('under_review');
+    expect(
+      await prisma.auditEvent.count({
+        where: { targetId: dispute.id, action: 'dispute.sla_escalated' },
+      }),
+    ).toBe(1);
+
+    const second = await sweepDisputeSla(deps);
+    expect(second.escalated).toBe(0);
+    expect(await prisma.paymentRefund.count({ where: { subOrderId: subId } })).toBe(0);
   });
 });

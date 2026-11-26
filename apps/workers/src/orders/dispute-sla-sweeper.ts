@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import {
+  PaymentError,
   beginRefund,
   runRefund,
   type PaymentContext,
@@ -12,6 +13,8 @@ export const DISPUTE_SLA_SCHEDULER_ID = 'dispute-sla-every-hour';
 
 export interface DisputeSlaResult {
   autoRefunded: number;
+  /** The refund cannot be paid (nothing captured, cash on delivery, already released). */
+  escalated: number;
   skipped: number;
 }
 
@@ -44,6 +47,7 @@ export async function sweepDisputeSla({
   });
 
   let autoRefunded = 0;
+  let escalated = 0;
   let skipped = 0;
 
   for (const row of overdue) {
@@ -55,6 +59,16 @@ export async function sweepDisputeSla({
         const d = await tx.disputeCase.findUnique({ where: { id: row.id } });
         if (!d || d.status !== 'seller_response_pending' || d.sellerDeadlineAt > now) {
           return null;
+        }
+        // beginRefund pays nothing for cash on delivery and returns null, which would close the
+        // case as refunded with no money moved.
+        const order = await tx.order.findUnique({
+          where: { id: d.orderId },
+          select: { paymentMethodType: true },
+        });
+        if (order?.paymentMethodType !== 'card') {
+          await escalateLocked(tx, d);
+          return { escalated: true as const };
         }
 
         const refundCall = await beginRefund(tx, d.subOrderId, 'full');
@@ -97,6 +111,10 @@ export async function sweepDisputeSla({
         skipped++;
         continue;
       }
+      if ('escalated' in outcome) {
+        escalated++;
+        continue;
+      }
 
       if (outcome.refundCall) {
         await runRefund(payment, outcome.refundCall, {
@@ -111,6 +129,24 @@ export async function sweepDisputeSla({
       }
       autoRefunded++;
     } catch (err: unknown) {
+      // A running payment operation clears up; try again next hour. Any other payment refusal
+      // never will, so an admin decides instead of retrying forever (plan/35 section 4).
+      if (err instanceof PaymentError && err.code !== 'PAYMENT_PENDING') {
+        try {
+          if (await escalate(prisma, row.id, now)) {
+            escalated++;
+            continue;
+          }
+        } catch (escalateErr: unknown) {
+          logger.warn(
+            {
+              disputeId: row.id,
+              err: escalateErr instanceof Error ? escalateErr.message : String(escalateErr),
+            },
+            'dispute SLA escalation failed',
+          );
+        }
+      }
       skipped++;
       logger.warn(
         { disputeId: row.id, err: err instanceof Error ? err.message : String(err) },
@@ -119,5 +155,46 @@ export async function sweepDisputeSla({
     }
   }
 
-  return { autoRefunded, skipped };
+  if (escalated > 0) {
+    logger.info({ escalated }, 'dispute SLA cases sent to admins: refund not possible');
+  }
+  return { autoRefunded, escalated, skipped };
+}
+
+/** Moves an overdue case whose refund cannot be paid to `under_review` for an admin. */
+async function escalate(prisma: PrismaClient, disputeId: string, now: Date): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw(
+      Prisma.sql`SELECT "id" FROM "review"."dispute_case" WHERE "id" = ${disputeId}::uuid FOR UPDATE`,
+    );
+    const d = await tx.disputeCase.findUnique({ where: { id: disputeId } });
+    if (!d || d.status !== 'seller_response_pending' || d.sellerDeadlineAt > now) return false;
+    await escalateLocked(tx, d);
+    return true;
+  });
+}
+
+async function escalateLocked(
+  tx: Prisma.TransactionClient,
+  d: { id: string; status: string; buyerAccountId: string },
+): Promise<void> {
+  await tx.disputeMessage.create({
+    data: {
+      disputeId: d.id,
+      senderAccountId: d.buyerAccountId,
+      senderRole: 'staff',
+      body: 'The seller did not respond within 72 hours, but no automatic card refund is possible for this parcel. An admin will decide.',
+    },
+  });
+  await tx.disputeCase.update({ where: { id: d.id }, data: { status: 'under_review' } });
+  await tx.auditEvent.create({
+    data: {
+      actorAccountId: null,
+      action: 'dispute.sla_escalated',
+      targetType: 'dispute_case',
+      targetId: d.id,
+      before: { status: d.status },
+      after: { status: 'under_review' },
+    },
+  });
 }

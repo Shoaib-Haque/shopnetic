@@ -103,7 +103,14 @@
       "submit": "File dispute",
       "cancel": "Cancel",
       "openedToast": "Dispute {caseNumber} opened. Escrow is frozen pending resolution.",
-      "submitFailed": "Could not open dispute."
+      "submitFailed": "Could not open dispute.",
+      "notAllowed": {
+        "not_delivered": "A dispute can be opened once the parcel is delivered.",
+        "not_card": "Cash on delivery parcels are handled by support. Please contact us.",
+        "window_closed": "The dispute window for this parcel has closed.",
+        "released": "The payment for this parcel was already settled. Please contact support.",
+        "open": "A dispute for this parcel is already open."
+      }
     }
   }
 }

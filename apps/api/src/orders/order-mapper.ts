@@ -72,8 +72,15 @@ export interface BuyerExtras {
   codes: ReadonlyMap<string, string>;
   paymentFailed: ReadonlySet<string>;
   refunds: ReadonlyMap<string, { amountMinor: number; done: boolean }>;
+  /** Sub-orders that may get an A-to-Z dispute now. */
+  disputable: ReadonlySet<string>;
 }
-const NO_EXTRAS: BuyerExtras = { codes: new Map(), paymentFailed: new Set(), refunds: new Map() };
+const NO_EXTRAS: BuyerExtras = {
+  codes: new Map(),
+  paymentFailed: new Set(),
+  refunds: new Map(),
+  disputable: new Set(),
+};
 
 /** The buyer only needs why a visit failed. Everything else (condition, notes) is internal. */
 function buyerPayload(type: string, payload: unknown): Record<string, unknown> {
@@ -123,6 +130,7 @@ export function toOrderDetailView(
         late,
         paymentFailed,
         canCancel: canTransition(s.status, 'cancelled', 'buyer', { late, paymentFailed }).allowed,
+        canDispute: extras.disputable.has(s.id),
         refund: extras.refunds.get(s.id) ?? null,
         updatedAt: s.updatedAt.toISOString(),
         deliveryCode: extras.codes.get(s.id) ?? null,

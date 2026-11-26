@@ -121,6 +121,8 @@ export const subOrderViewSchema = z.object({
   /** The card was declined at pickup; the parcel is still with the seller. */
   paymentFailed: z.boolean(),
   canCancel: z.boolean(),
+  /** A-to-Z dispute possible: delivered card parcel whose money is still held (plan/35 section 4). */
+  canDispute: z.boolean(),
   /** Money going back to the buyer. `done: false`: the bank has not confirmed it yet. */
   refund: z.object({ amountMinor: z.number().int().min(0), done: z.boolean() }).nullable(),
   /** Send it back as `expectedUpdatedAt`. */

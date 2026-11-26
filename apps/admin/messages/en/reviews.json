@@ -58,7 +58,8 @@
       "loadFailed": "Could not load cases.",
       "offline": "You are offline. Reconnect and try again.",
       "retry": "Try again",
-      "actionFailed": "Could not update case."
+      "actionFailed": "Could not update case.",
+      "codRefund": "Cash on delivery: no card refund is possible. Settle it with the buyer by hand, then deny the claim with a note."
     },
     "toast": {
       "adjudicated": "Dispute resolved.",

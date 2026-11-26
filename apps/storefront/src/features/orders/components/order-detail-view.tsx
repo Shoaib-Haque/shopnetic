@@ -296,9 +296,9 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
 
                   <ParcelHistory events={order.events} parcelId={sub.id} locale={locale} />
 
-                  {sub.canCancel || (sub.status !== 'cancelled' && sub.status !== 'returned') ? (
+                  {sub.canCancel || sub.canDispute ? (
                     <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-                      {sub.status !== 'cancelled' && sub.status !== 'returned' ? (
+                      {sub.canDispute ? (
                         <Button
                           type="button"
                           variant="outline"

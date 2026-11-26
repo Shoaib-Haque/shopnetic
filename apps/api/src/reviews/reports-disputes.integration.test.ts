@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
+import { postJournal, releaseJournal } from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
 import { loadApiEnv } from '../config/env.js';
 import type { PaymentOperationsService } from '../payment/payment-operations.service.js';
@@ -102,7 +103,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
       data: {
         id: ids.categoryId,
         slug: `cat-${ids.categoryId.slice(0, 8)}`,
-        nameI18n: { en: 'Dispute Cat' },
+        nameI18n: { en: `Dispute Cat ${ids.categoryId.slice(0, 8)}` },
         isActive: true,
       },
     });
@@ -167,7 +168,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
             sellerId: ids.sellerId,
             sellerNameSnapshot: 'Dispute Shop',
             status: 'delivered',
-            deliveredAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
+            deliveredAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
             itemsSubtotalMinor: 4900n,
             shippingMinor: 0n,
             taxMinor: 0n,
@@ -243,7 +244,11 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
         claimReason: 'damaged',
         message: 'Duplicate dispute attempt should be rejected.',
       }),
-    ).rejects.toMatchObject({ status: 409 });
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'DISPUTE_NOT_ALLOWED',
+      extra: { reason: 'open' },
+    });
 
     // Escrow release sweeper freeze condition: open dispute exists for sub-order
     const openDispute = await prisma.disputeCase.findFirst({
@@ -285,4 +290,149 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     });
     expect(remainingOpen).toBeNull();
   });
+
+  it('opens disputes only for delivered card parcels whose money is still held', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const cases = [
+      {
+        reason: 'not_delivered',
+        pay: 'card',
+        status: 'packed',
+        deliveredAgo: null,
+        released: false,
+      },
+      {
+        reason: 'not_card',
+        pay: 'cod',
+        status: 'delivered',
+        deliveredAgo: 2 * day,
+        released: false,
+      },
+      {
+        reason: 'window_closed',
+        pay: 'card',
+        status: 'delivered',
+        deliveredAgo: 8 * day,
+        released: false,
+      },
+      {
+        reason: 'released',
+        pay: 'card',
+        status: 'delivered',
+        deliveredAgo: 2 * day,
+        released: true,
+      },
+    ] as const;
+    for (const c of cases) {
+      const subOrderId = await parcel(c.pay, c.status, c.deliveredAgo);
+      if (c.released) {
+        const draft = releaseJournal(
+          { subOrderId, sellerId: ids.sellerId },
+          { itemsMinor: 4900n, shippingMinor: 0n, taxMinor: 0n, totalMinor: 4900n },
+          490n,
+        );
+        if (draft) await prisma.$transaction((tx) => postJournal(tx, draft));
+      }
+      await expect(
+        service.createDispute(ids.buyerId, {
+          subOrderId,
+          claimReason: 'damaged',
+          message: 'The parcel arrived broken and unusable.',
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        code: 'DISPUTE_NOT_ALLOWED',
+        extra: { reason: c.reason },
+      });
+    }
+    expect(
+      await prisma.disputeCase.count({
+        where: { buyerAccountId: ids.buyerId, subOrderId: { not: ids.subOrderId } },
+      }),
+    ).toBe(0);
+  });
+
+  it('refuses an admin card refund for a cash on delivery dispute and keeps the case open', async () => {
+    const subOrderId = await parcel('cod', 'delivered', 24 * 60 * 60 * 1000);
+    const sub = await prisma.subOrder.findUniqueOrThrow({ where: { id: subOrderId } });
+    // Opened before the 2026-11-26 rule, so it exists although createDispute now refuses COD.
+    const legacy = await prisma.disputeCase.create({
+      data: {
+        caseNumber: `DISP-2026-${randomUUID().slice(0, 6).toUpperCase()}`,
+        orderId: sub.orderId,
+        subOrderId,
+        buyerAccountId: ids.buyerId,
+        sellerId: ids.sellerId,
+        claimReason: 'damaged',
+        disputedAmountMinor: 4900n,
+        status: 'under_review',
+        sellerDeadlineAt: new Date(),
+      },
+    });
+    beginRefund.mockClear();
+    await expect(
+      service.adjudicateDispute(
+        ids.staffId,
+        legacy.id,
+        { decision: 'resolved_refund', resolutionSummary: 'Refund the cash buyer by card.' },
+        {},
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'DISPUTE_NOT_ALLOWED',
+      extra: { reason: 'not_card' },
+    });
+    expect(beginRefund).not.toHaveBeenCalled();
+    const after = await prisma.disputeCase.findUniqueOrThrow({ where: { id: legacy.id } });
+    expect(after.status).toBe('under_review');
+  });
+
+  async function parcel(
+    pay: 'card' | 'cod',
+    status: 'packed' | 'delivered',
+    deliveredAgo: number | null,
+  ): Promise<string> {
+    const orderId = randomUUID();
+    const subOrderId = randomUUID();
+    await prisma.order.create({
+      data: {
+        id: orderId,
+        orderNumber: `SN-DW-${orderId.slice(0, 8)}`,
+        checkoutSessionId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        accountId: ids.buyerId,
+        status: 'placed',
+        paymentMethodType: pay,
+        currency: 'USD',
+        itemsSubtotalMinor: 4900n,
+        shippingTotalMinor: 0n,
+        taxTotalMinor: 0n,
+        grandTotalMinor: 4900n,
+        shippingAddress: {
+          fullName: 'Dispute Buyer',
+          line1: '456 Oak Ave',
+          city: 'Austin',
+          state: 'TX',
+          postalCode: '78701',
+          country: 'US',
+        },
+        subOrders: {
+          create: {
+            id: subOrderId,
+            sellerId: ids.sellerId,
+            sellerNameSnapshot: 'Dispute Shop',
+            status,
+            deliveredAt: deliveredAgo === null ? null : new Date(Date.now() - deliveredAgo),
+            itemsSubtotalMinor: 4900n,
+            shippingMinor: 0n,
+            taxMinor: 0n,
+            totalMinor: 4900n,
+            // No saved commission: the order sweepers skip these rows (shared test database).
+            commissionMinor: null,
+          },
+        },
+      },
+    });
+    return subOrderId;
+  }
 });

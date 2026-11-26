@@ -1,0 +1,55 @@
+import type { Prisma } from '@shopnetic/db';
+import {
+  ESCROW_RELEASE_DAYS,
+  type DisputeRefusal,
+  type SubOrderStatus,
+} from '@shopnetic/contracts';
+
+export interface DisputeCandidate {
+  id: string;
+  status: SubOrderStatus;
+  deliveredAt: Date | null;
+}
+
+const OPEN_DISPUTE = ['opened', 'seller_response_pending', 'under_review'] as const;
+
+type Db = Pick<Prisma.TransactionClient, 'ledgerJournal' | 'disputeCase'>;
+
+/**
+ * A dispute is possible only for a delivered card parcel whose money is still held: within
+ * `ESCROW_RELEASE_DAYS` of delivery, not yet released to the seller, and with no open case. Only
+ * then can a refund still be paid from escrow. Returns the refusal per sub-order, `null` = allowed.
+ */
+export async function disputeRefusals(
+  db: Db,
+  paymentMethodType: string,
+  subs: readonly DisputeCandidate[],
+  now: Date = new Date(),
+): Promise<Map<string, DisputeRefusal | null>> {
+  const out = new Map<string, DisputeRefusal | null>();
+  const cutoff = now.getTime() - ESCROW_RELEASE_DAYS * 86_400_000;
+  const left: string[] = [];
+  for (const s of subs) {
+    if (s.status !== 'delivered' || s.deliveredAt === null) out.set(s.id, 'not_delivered');
+    else if (paymentMethodType !== 'card') out.set(s.id, 'not_card');
+    else if (s.deliveredAt.getTime() <= cutoff) out.set(s.id, 'window_closed');
+    else left.push(s.id);
+  }
+  if (left.length === 0) return out;
+  const [released, open] = await Promise.all([
+    db.ledgerJournal.findMany({
+      where: { type: 'release', refType: 'sub_order', refId: { in: left } },
+      select: { refId: true },
+    }),
+    db.disputeCase.findMany({
+      where: { subOrderId: { in: left }, status: { in: [...OPEN_DISPUTE] } },
+      select: { subOrderId: true },
+    }),
+  ]);
+  const releasedIds = new Set(released.map((j) => j.refId));
+  const openIds = new Set(open.map((d) => d.subOrderId));
+  for (const id of left) {
+    out.set(id, releasedIds.has(id) ? 'released' : openIds.has(id) ? 'open' : null);
+  }
+  return out;
+}

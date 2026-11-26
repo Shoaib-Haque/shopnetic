@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { notify } from '@shopnetic/ui';
 import reviewsMessages from '../../../messages/en/reviews.json';
 import { DisputesAdminView } from './disputes-admin-view';
 
@@ -79,5 +80,49 @@ describe('DisputesAdminView', () => {
       expect(screen.getByText('Reported Gadget')).toBeTruthy();
     });
     expect(screen.queryByText(rawUuid)).toBeNull();
+  });
+
+  it('explains a refused card refund for a cash on delivery case and keeps the case', async () => {
+    const error = vi.spyOn(notify, 'error').mockImplementation(() => '');
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: 'd-1',
+                caseNumber: 'DISP-2026-ABC123',
+                status: 'under_review',
+                claimReason: 'damaged',
+                disputedAmountMinor: 2704,
+                messages: [],
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ error: { code: 'DISPUTE_NOT_ALLOWED', reason: 'not_card' } }),
+          { status: 409 },
+        ),
+      );
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={reviewsMessages}>
+        <DisputesAdminView locale="en" />
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.change(await screen.findByPlaceholderText(/Resolution summary/), {
+      target: { value: 'Buyer paid cash, refund requested.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Grant Claim & Refund Buyer' }));
+
+    await waitFor(() => {
+      expect(error).toHaveBeenCalledWith(reviewsMessages.adminDisputes.errors.codRefund);
+    });
+    expect(screen.getByText('DISP-2026-ABC123')).toBeTruthy();
   });
 });

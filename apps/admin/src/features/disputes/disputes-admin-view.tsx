@@ -81,7 +81,11 @@ export function DisputesAdminView({ locale }: { locale: string }) {
         body: JSON.stringify({ decision, resolutionSummary: summary }),
       });
       if (!res.ok) {
-        notify.error(t('errors.actionFailed'));
+        const json = (await res.json().catch(() => null)) as {
+          error?: { code?: string; reason?: string };
+        } | null;
+        const cod = json?.error?.code === 'DISPUTE_NOT_ALLOWED' && json.error.reason === 'not_card';
+        notify.error(cod ? t('errors.codRefund') : t('errors.actionFailed'));
         return;
       }
       setDisputes((prev) => prev.filter((d) => d.id !== id));

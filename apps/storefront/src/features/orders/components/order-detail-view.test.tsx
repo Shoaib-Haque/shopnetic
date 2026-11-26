@@ -36,6 +36,7 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
     late: false,
     paymentFailed: false,
     canCancel: true,
+    canDispute: false,
     refund: null,
     updatedAt: AT,
     deliveryCode: null,
@@ -136,6 +137,16 @@ const confirm = (dialog: HTMLElement) =>
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel parcel' }));
 
 describe('order page', () => {
+  it('offers a dispute only where the API allows it', async () => {
+    await show(
+      order([
+        parcel(1, { status: 'delivered', deliveredAt: AT, canCancel: false, canDispute: true }),
+        parcel(2, { status: 'delivered', deliveredAt: AT, canCancel: false, canDispute: false }),
+      ]),
+    );
+    expect(screen.getAllByRole('button', { name: 'Open A-to-Z Dispute' })).toHaveLength(1);
+  });
+
   it('each parcel has its own status and the order has the parent status', async () => {
     await show(
       order([parcel(1), parcel(2, { status: 'picked_up', pickedUpAt: AT, canCancel: false })], {
