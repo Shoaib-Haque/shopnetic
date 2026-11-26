@@ -184,6 +184,10 @@
       "delivered": "delivered",
       "receivedBy": "Received by {name}",
       "withoutCode": "Without code",
+      "checked": "Without code, checked",
+      "markChecked": "Mark as checked",
+      "markCheckedNamed": "Mark parcel {number} as checked",
+      "openOrder": "Open order {number}",
       "why": "No code: {reason}",
       "attempt": "Attempt {no}: {reason}",
       "refund": {
@@ -203,6 +207,7 @@
       "refundAgainNamed": "Try refund of parcel {number} again",
       "toast": {
         "moved": "Parcel {number} is now with {name}.",
+        "checked": "Parcel {number} is marked as checked.",
         "refundFailed": "The bank declined the refund again.",
         "refund_pending": "The refund is running.",
         "refund_succeeded": "The money was refunded."

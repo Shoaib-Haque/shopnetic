@@ -71,6 +71,8 @@ const attemptPayload = subOrderPayload.extend({
 });
 const captureFailedPayload = subOrderPayload.extend({ tryNo: z.number().int() });
 const refundedPayload = subOrderPayload.extend({ amountMinor: z.number().int() });
+/** `sentBackReason`: an admin sent the parcel back after pickup (OL-7a). */
+const returningPayload = subOrderPayload.extend({ sentBackReason: z.string().optional() });
 const orderPayload = z.object({ orderId: z.string().uuid() });
 
 const ATTEMPT_REASON: Record<DeliveryAttemptReason, string> = {
@@ -195,18 +197,35 @@ export async function orderNotices(
       break;
     }
 
-    case DomainEvent.SUBORDER_RETURNING:
+    case DomainEvent.SUBORDER_RETURNING: {
+      const sentBack = returningPayload.parse(job.payload).sentBackReason !== undefined;
       toSeller(
         p,
         `Order ${order} is coming back`,
         body(
-          'This parcel could not be delivered and is coming back to you.',
+          sentBack
+            ? 'Our team stopped the delivery of this parcel. It is coming back to you.'
+            : 'This parcel could not be delivered and is coming back to you.',
           itemLines(p),
           'When you have it, mark it as received back.',
           sellerLink(p),
         ),
       );
+      // A failed attempt already told the buyer.
+      if (sentBack) {
+        toBuyer(
+          p,
+          `Order ${order}: parcel from ${p.sellerName} stopped`,
+          body(
+            `We stopped the delivery of your parcel from ${p.sellerName}. It goes back to the seller.`,
+            itemLines(p),
+            p.isCard ? 'We refund the full amount.' : 'You have nothing to pay.',
+            buyerLink(p),
+          ),
+        );
+      }
       break;
+    }
 
     case DomainEvent.SUBORDER_DELIVERED:
       toBuyer(

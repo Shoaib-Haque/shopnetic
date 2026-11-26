@@ -156,7 +156,7 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 | GET /seller/v1/orders, /:id; POST /:id/confirm, /pack, /cancel; /received-back (OL-4); GET/PUT /seller/v1/order-settings (auto-accept); GET /seller/v1/balance, /balance/entries | seller.order:fulfil, own only; balance: seller owner |
 | POST /orders/v1/me/orders/:no/sub-orders/:id/cancel; GET order detail gains status, timeline, delivery code | buyer, own only |
 | GET /delivery/v1/parcels (pool, mine), /:id; POST /:id/take, /release, /pickup, /attempt-failed, /deliver, /return; GET /delivery/v1/cash | order:deliver |
-| GET /admin/v1/orders, /:id; POST cancel, reassign, clear-cod-block; GET flagged, overdue; POST /admin/v1/cash/handins; GET /admin/v1/ledger; GET/PUT /admin/v1/shipping-price | order:manage, cash:receive, ledger:read, shipping:manage |
+| GET /admin/v1/orders (q, status), /:id; POST /admin/v1/orders/parcels/:id/cancel, /send-back; POST /admin/v1/deliveries/:id/reassign, /refund, /flag-check; GET overdue (OL-7b); POST /admin/v1/cash/handins; GET /admin/v1/ledger; GET/PUT /admin/v1/shipping-price | order:manage, cash:receive, ledger:read, shipping:manage |
 | POST checkout sessions / place accepts payment method `cod` | buyer |
 | GET /notifications/v1, unread-count; POST read | signed in |
 
@@ -222,6 +222,15 @@ Cash on delivery as built (OL-6, owner decisions 2026-11-25):
 - Block: counts refused parcels, and those going back after the 3rd visit whose last reason is nobody home or wrong address. Damaged, unsafe, other and a wrong address before the 3rd visit do not count. Running orders are not touched. `order:manage`: `GET /admin/v1/cod-blocks`, `POST /:accountId/clear` with a note, for exactly the parcels the admin saw. Audited.
 - 7 days without pickup: OL-7. Release only after hand-in: OL-9.
 
+Admin orders as built (OL-7a, owner decisions 2026-11-26):
+- Orders page (`/orders`, Admin and Super Admin; the API asks `order:manage`): newest first, search by a part of the order number or the buyer's email, filter by order status, "Late" and "Cash on delivery" labels. Search and filter are kept in the address.
+- Order page (`/orders/[id]`): the buyer's name, address, phone and email (admins see all of it; actions are audited, opening is not), totals, one card per parcel (lines, pack-by, parcel code, who has it, commission, attempts with notes, delivered without code, cancel reason, refund) and the history with the staff notes.
+- Cancel, before pickup: reason (`staffCancelReasonSchema`) and a note (3 to 500) are required. Same path as a seller cancel: hold released after the commit, stock back except out of stock and damaged, buyer and seller emailed. The note is in the history and the audit only; the seller sees the reason. Refused while the bank is asked (409 PAYMENT_PENDING) and after pickup.
+- Send back, after pickup ("Stop and send back"): reason (damaged, wrong item, buyer asked, other) and a note. Same way back as a failed delivery: going back, full refund (card), the staff member keeps the parcel until the seller confirms it. No attempt is written and cash on delivery is not counted as unpaid. Buyer and seller emailed ("stopped"); the note is never in an email.
+- Both carry `expectedUpdatedAt`; sent again they get 409 CONFLICT and the page shows the newest state.
+- "Needs attention" on All parcels: "Mark as checked" for a parcel delivered without the code (`parcel.flag_checked_at`, `flag_checked_by`; asked twice = once; audited `orders.parcel_flag_checked`). A declined refund stays until it is refunded. Each parcel links to its order.
+- Old orders (OL-D22): `pnpm --filter @shopnetic/api old-orders` lists the open parcels without a saved commission; `--apply` cancels them (system, reason other, hold released, stock back, no emails). Delivered or cancelled ones stay. Run once by the owner.
+
 ### Jobs and emails
 
 | Job | Every | Does |
@@ -245,8 +254,9 @@ OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily ove
 | OL-4a | Delivery role, To pick up / Mine, take, give back, pickup with capture (type or scan), parcel label | Done |
 | OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Done |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Done |
-| OL-6 | COD: checkout, collection, hand-in, limits and blocks | Built, checked on review |
-| OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script | Planned |
+| OL-6 | COD: checkout, collection, hand-in, limits and blocks | Done |
+| OL-7a | Admin orders (list, search, detail with buyer), cancel before pickup, send back after pickup, flag checked, old-orders script | Built, not yet checked |
+| OL-7b | Deadline sweeper, late flag, reminders, hold-expiry and COD 7-day cancel, admin overdue list and 9:00 daily mail | Planned |
 | OL-8 | Bell + notifications (seller, buyer) | Planned |
 | OL-9 | Seller balance + escrow release job, admin ledger view | Planned |
 | OL-10 | Full resiliency and concurrency sweep, plan docs, manual tests (`41` + seller + delivery lists) | Planned |
@@ -358,10 +368,16 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 5.2 | Hold expiry | Not picked up | Reminder, then cancel 12 h before; stock back | Planned |
 | 5.3 | Waiting for pickup | Packed, no pickup | Admin list, red 48 h before expiry; seller not late | Planned |
 | 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email; never auto-delivered | Planned |
-| 5.5 | Force cancel | Admin, with reason | Audited; hold released | Planned |
+| 5.5 | Admin cancel | Before pickup, with reason and note; again with the old page; while the bank is asked; after pickup | Cancelled, hold released, stock back, emails, note only in history; 409 shows the newest state; refused; no button | Planned |
 | 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Planned |
 | 5.7 | Bell | New order, status change | Count within a minute; read clears; 99+ | Planned |
 | 5.8 | Shipping price | Admin changes it | New checkouts use it; placed orders unchanged | Planned |
+| 5.9 | Orders list | Search by part of a number, by buyer email; filter a status; show more; reload the page | Matching orders, newest first; no repeats; search and filter kept | Planned |
+| 5.10 | Order page | Open an order with two parcels | Buyer name, address, phone, email; parcels, attempts, history with notes | Planned |
+| 5.11 | Send back | Picked-up parcel, reason and note; card and cash | Going back, full refund (card only), still in the staff member's Mine, buyer and seller told "stopped"; no note in the email | Planned |
+| 5.12 | Flag checked | Needs attention, delivered without code; double click | Leaves the list once; count goes down; audit entry | Planned |
+| 5.13 | Old orders | Run `old-orders`, then with `--apply` | Lists, then cancels the open old parcels; no emails | Planned |
+| 5.14 | Access | Delivery staff open /orders | 404; API 403 | Planned |
 
 ### Group 6: Loading, error and network resiliency (OL-10)
 
@@ -377,6 +393,8 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-26 — OL-7 split into OL-7a (admin orders) and OL-7b (deadlines). OL-7a built (by Claude). Owner decisions: admin cancel before pickup; after pickup "Send back" on the return path with a full refund; admins see the buyer's contact details; open old orders are cancelled; the daily overdue mail (OL-7b) goes to `order:manage` at 9:00. Migration `20261127100000_parcel_flag_checked` (two nullable columns).
+- 2026-11-26 — OL-6 reviewed (agy) and closed: no findings; integration tests added for the cash limit and a card replay of a cash order.
 - 2026-11-26 — OL-6 checked on review (Claude): group 4, no fault found.
 - 2026-11-25 — OL-6 built (by Claude): cash on delivery. Migration `20261126100000_cash_on_delivery` (three new tables), permission `cash:receive` (Admin, Super Admin; seed needed), optional API env `COD_MAX_ORDER_MINOR`.
 - 2026-11-25 — OL-5 reviewed (agy) and closed: the buyer's history carries only the reason of a failed visit (the return condition was readable in the API); the text of a failed payment fits a declined card and a hold that has run out.

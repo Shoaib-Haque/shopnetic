@@ -354,6 +354,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-26 — `42` OL-7a: `order:manage` also opens the admin Orders page with the buyer's contact details, cancels before pickup, sends back after pickup and marks deliveries without code as checked. Nav item "Orders" for Admin and Super Admin.
 - 2026-11-25 — `42` OL-4b: `order:manage` sees all parcels and reassigns them; it still cannot deliver.
 - 2026-11-25 — `42` OL-6: permission `cash:receive` for Admin and Super Admin; nobody confirms their own cash.
 - 2026-11-25 — `42` OL-4a: role `DELIVERY_STAFF` with `order:deliver` only.

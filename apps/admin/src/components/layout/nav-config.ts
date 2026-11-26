@@ -2,6 +2,7 @@ import {
   Banknote,
   Boxes,
   ClipboardCheck,
+  ClipboardList,
   FolderTree,
   History,
   Image,
@@ -58,6 +59,12 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     key: 'operations',
     items: [
+      {
+        key: 'orders',
+        path: '/orders',
+        icon: ClipboardList,
+        allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
       {
         key: 'deliveries',
         path: '/deliveries',

@@ -1,0 +1,177 @@
+import { z } from 'zod';
+import { addressViewSchema } from './address.js';
+import { deliveryStaffSchema, parcelPaymentSchema } from './delivery.js';
+import {
+  CANCEL_NOTE_MAX,
+  actorTypeSchema,
+  cancelReasonSchema,
+  deliveryAttemptReasonSchema,
+  orderStatusSchema,
+  paymentMethodTypeSchema,
+  staffCancelReasonSchema,
+  subOrderStatusSchema,
+} from './orders.js';
+
+/**
+ * Orders for staff with `order:manage` (plan/42 section 8, OL-7a). Admins see the buyer's contact
+ * details; every change is audited.
+ */
+export const ADMIN_ORDER_NOTE_MIN = 3;
+export const ADMIN_ORDER_SEARCH_MAX = 100;
+
+/** Why an admin sends a parcel back after pickup. The buyer gets everything back (OL-D25). */
+export const sendBackReasonSchema = z.enum(['damaged', 'wrong_item', 'buyer_request', 'other']);
+export type SendBackReason = z.infer<typeof sendBackReasonSchema>;
+
+export const adminOrderListQuerySchema = z.object({
+  /** Order number (or a part of it) or the buyer's email. */
+  q: z.string().trim().max(ADMIN_ORDER_SEARCH_MAX).optional(),
+  status: orderStatusSchema.optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type AdminOrderListQuery = z.infer<typeof adminOrderListQuerySchema>;
+
+export const adminOrderSummarySchema = z.object({
+  id: z.string().uuid(),
+  orderNumber: z.string(),
+  status: orderStatusSchema,
+  placedAt: z.string().datetime(),
+  buyerName: z.string(),
+  /** `null`: the account was deleted. */
+  buyerEmail: z.string().nullable(),
+  city: z.string(),
+  state: z.string(),
+  paymentMethodType: paymentMethodTypeSchema,
+  grandTotalMinor: z.number().int().min(0),
+  parcelCount: z.number().int().min(0),
+  /** A parcel is not picked up although ship-by has passed. */
+  late: z.boolean(),
+});
+export type AdminOrderSummary = z.infer<typeof adminOrderSummarySchema>;
+
+export const adminOrderListResponseSchema = z.object({
+  data: z.array(adminOrderSummarySchema),
+  meta: z.object({ nextCursor: z.string().nullable() }),
+});
+export interface AdminOrderPage {
+  data: AdminOrderSummary[];
+  nextCursor: string | null;
+}
+
+export const adminOrderParcelSchema = z.object({
+  id: z.string().uuid(),
+  sellerName: z.string(),
+  status: subOrderStatusSchema,
+  shipBy: z.string().datetime().nullable(),
+  late: z.boolean(),
+  itemsSubtotalMinor: z.number().int().min(0),
+  shippingMinor: z.number().int().min(0),
+  taxMinor: z.number().int().min(0),
+  totalMinor: z.number().int().min(0),
+  commissionMinor: z.number().int().min(0).nullable(),
+  lines: z.array(
+    z.object({
+      id: z.string().uuid(),
+      title: z.string(),
+      qty: z.number().int().min(1),
+      unitPriceMinor: z.number().int().min(0),
+      lineTotalMinor: z.number().int().min(0),
+    }),
+  ),
+  parcelCode: z.string().nullable(),
+  assignedTo: deliveryStaffSchema.nullable(),
+  attempts: z.array(
+    z.object({
+      attemptNo: z.number().int().min(1),
+      reason: deliveryAttemptReasonSchema,
+      note: z.string().nullable(),
+      staffEmail: z.string().nullable(),
+      createdAt: z.string().datetime(),
+    }),
+  ),
+  receivedBy: z.string().nullable(),
+  withoutCodeReason: z.string().nullable(),
+  flaggedAt: z.string().datetime().nullable(),
+  flagCheckedAt: z.string().datetime().nullable(),
+  payment: parcelPaymentSchema,
+  refund: z
+    .object({
+      status: z.enum(['pending', 'succeeded', 'failed']),
+      amountMinor: z.number().int().min(0),
+    })
+    .nullable(),
+  cancelledBy: actorTypeSchema.nullable(),
+  cancelReason: cancelReasonSchema.nullable(),
+  cancelNote: z.string().nullable(),
+  /** Before pickup and while the bank is not being asked. */
+  canCancel: z.boolean(),
+  /** Picked up and not yet delivered or going back. */
+  canSendBack: z.boolean(),
+  /** Send it back as `expectedUpdatedAt`. */
+  updatedAt: z.string().datetime(),
+});
+export type AdminOrderParcel = z.infer<typeof adminOrderParcelSchema>;
+
+export const adminOrderEventSchema = z.object({
+  id: z.string().uuid(),
+  subOrderId: z.string().uuid().nullable(),
+  type: z.string(),
+  actorType: actorTypeSchema.nullable(),
+  actorEmail: z.string().nullable(),
+  payload: z.record(z.unknown()),
+  createdAt: z.string().datetime(),
+});
+export type AdminOrderEvent = z.infer<typeof adminOrderEventSchema>;
+
+/** Where the parcels go; the parts of the saved address a person needs. */
+export const adminShippingAddressSchema = addressViewSchema.pick({
+  fullName: true,
+  line1: true,
+  line2: true,
+  city: true,
+  state: true,
+  postalCode: true,
+  phone: true,
+});
+export type AdminShippingAddress = z.infer<typeof adminShippingAddressSchema>;
+
+export const adminOrderDetailSchema = z.object({
+  id: z.string().uuid(),
+  orderNumber: z.string(),
+  status: orderStatusSchema,
+  placedAt: z.string().datetime(),
+  paymentMethodType: paymentMethodTypeSchema,
+  itemsSubtotalMinor: z.number().int().min(0),
+  shippingTotalMinor: z.number().int().min(0),
+  taxTotalMinor: z.number().int().min(0),
+  grandTotalMinor: z.number().int().min(0),
+  buyer: z.object({ accountId: z.string().uuid(), email: z.string().nullable() }),
+  /** `null`: the saved address cannot be read. */
+  shippingAddress: adminShippingAddressSchema.nullable(),
+  parcels: z.array(adminOrderParcelSchema),
+  events: z.array(adminOrderEventSchema),
+});
+export type AdminOrderDetail = z.infer<typeof adminOrderDetailSchema>;
+
+const adminNoteSchema = z.string().trim().min(ADMIN_ORDER_NOTE_MIN).max(CANCEL_NOTE_MAX);
+
+/** Before pickup: the hold is released and the stock goes back (except out of stock, damaged). */
+export const adminCancelRequestSchema = z
+  .object({
+    expectedUpdatedAt: z.string().datetime(),
+    reason: staffCancelReasonSchema,
+    note: adminNoteSchema,
+  })
+  .strict();
+export type AdminCancelRequest = z.infer<typeof adminCancelRequestSchema>;
+
+/** After pickup: the same way back as a failed delivery, with a full refund. */
+export const sendBackRequestSchema = z
+  .object({
+    expectedUpdatedAt: z.string().datetime(),
+    reason: sendBackReasonSchema,
+    note: adminNoteSchema,
+  })
+  .strict();
+export type SendBackRequest = z.infer<typeof sendBackRequestSchema>;

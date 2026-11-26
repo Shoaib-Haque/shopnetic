@@ -67,6 +67,7 @@ describe('orderNotices', () => {
     [DomainEvent.SUBORDER_PICKED_UP, {}, ['b@x.test']],
     [DomainEvent.SUBORDER_ATTEMPT_FAILED, { attemptNo: 1, reason: 'nobody_home' }, ['b@x.test']],
     [DomainEvent.SUBORDER_RETURNING, {}, ['s@x.test']],
+    [DomainEvent.SUBORDER_RETURNING, { sentBackReason: 'damaged' }, ['s@x.test', 'b@x.test']],
     [DomainEvent.SUBORDER_RETURNED, {}, []],
     [DomainEvent.SUBORDER_DELIVERED, {}, ['b@x.test']],
     [DomainEvent.PAYMENT_CAPTURED, {}, []],
@@ -76,6 +77,23 @@ describe('orderNotices', () => {
     [DomainEvent.ORDER_PLACED, {}, ['s@x.test', 's2@x.test']],
   ])('%s goes to %j', async (type, payload, to) => {
     expect((await run(type, payload)).map((n) => n.to)).toEqual(to);
+  });
+
+  it('a parcel sent back by an admin tells the buyer about the refund, never the note', async () => {
+    const [seller, buyer] = await run(DomainEvent.SUBORDER_RETURNING, {
+      sentBackReason: 'wrong_item',
+    });
+    expect(seller?.text).toContain('Our team stopped the delivery');
+    expect(buyer?.subject).toContain('stopped');
+    expect(buyer?.text).toContain('We refund the full amount.');
+    const cod = await run(
+      DomainEvent.SUBORDER_RETURNING,
+      { sentBackReason: 'other' },
+      {
+        isCard: false,
+      },
+    );
+    expect(cod[1]?.text).toContain('You have nothing to pay.');
   });
 
   it('a cancel says that nothing is charged, and the seller is told when it was not the seller', async () => {

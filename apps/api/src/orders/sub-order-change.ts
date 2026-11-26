@@ -19,7 +19,15 @@ export interface LockedSubOrder {
 
 export interface ChangeActor {
   type: ActorType;
-  accountId: string;
+  /** `null`: a job or script, nobody signed in. */
+  accountId: string | null;
+}
+
+export interface ChangeOptions {
+  /** `false`: no outbox row, so no email (the one-time old-orders script, OL-D22). */
+  notify?: boolean;
+  /** In the event and the audit, never in the outbox: buyers and sellers never read it. */
+  staffOnly?: Record<string, string>;
 }
 
 /** Not sellable any more, so these units do not go back to stock (plan/42 section 13, 1.4). */
@@ -54,9 +62,10 @@ export async function recordSubOrderChange(
   sub: LockedSubOrder,
   actor: ChangeActor,
   meta: RequestMeta,
-  to: 'confirmed' | 'packed' | 'cancelled' | 'returned',
+  to: 'confirmed' | 'packed' | 'cancelled' | 'returning' | 'returned',
   eventName: DomainEvent,
   payload: Record<string, string>,
+  options: ChangeOptions = {},
 ): Promise<void> {
   await syncOrderStatus(tx, sub.orderId);
   await tx.orderEvent.create({
@@ -64,19 +73,21 @@ export async function recordSubOrderChange(
       orderId: sub.orderId,
       subOrderId: sub.id,
       type: to,
-      payload,
+      payload: { ...payload, ...options.staffOnly },
       actorType: actor.type,
       actorAccountId: actor.accountId,
     },
   });
-  await tx.orderOutbox.create({
-    data: {
-      aggregateType: 'sub_order',
-      aggregateId: sub.id,
-      eventType: eventName,
-      payload: { orderId: sub.orderId, subOrderId: sub.id, sellerId: sub.sellerId, ...payload },
-    },
-  });
+  if (options.notify !== false) {
+    await tx.orderOutbox.create({
+      data: {
+        aggregateType: 'sub_order',
+        aggregateId: sub.id,
+        eventType: eventName,
+        payload: { orderId: sub.orderId, subOrderId: sub.id, sellerId: sub.sellerId, ...payload },
+      },
+    });
+  }
   await tx.auditEvent.create({
     data: {
       actorAccountId: actor.accountId,
@@ -84,7 +95,7 @@ export async function recordSubOrderChange(
       targetType: 'sub_order',
       targetId: sub.id,
       before: { status: sub.status },
-      after: { status: to, ...payload },
+      after: { status: to, ...payload, ...options.staffOnly },
       ip: meta.ip ?? null,
       correlationId: meta.correlationId ?? null,
     },
@@ -102,6 +113,7 @@ export async function cancelLocked(
   actor: ChangeActor,
   cancel: { reason: CancelReason; note: string | null },
   meta: RequestMeta,
+  options: ChangeOptions = {},
 ): Promise<VoidCall | null> {
   // First, because it refuses while a capture is running (409 PAYMENT_PENDING).
   const voidCall = await deps.payments.beginVoid(tx, sub.id);
@@ -122,8 +134,15 @@ export async function cancelLocked(
       sub.lines.map((l) => l.offerId),
     );
   }
-  await recordSubOrderChange(tx, sub, actor, meta, 'cancelled', DomainEvent.SUBORDER_CANCELLED, {
-    reason: cancel.reason,
-  });
+  await recordSubOrderChange(
+    tx,
+    sub,
+    actor,
+    meta,
+    'cancelled',
+    DomainEvent.SUBORDER_CANCELLED,
+    { reason: cancel.reason },
+    options,
+  );
   return voidCall;
 }

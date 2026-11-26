@@ -4,6 +4,8 @@ import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
 import { FakePaymentProvider, type OperationResult } from '@shopnetic/payments';
 import {
+  adminOrderDetailSchema,
+  adminOrderListQuerySchema,
   adminParcelListQuerySchema,
   adminParcelSchema,
   deliveryListQuerySchema,
@@ -17,9 +19,11 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ApiEnv } from '../config/env.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { AdminDeliveriesService } from './admin-deliveries.service.js';
+import { AdminOrdersService } from './admin-orders.service.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { OrdersService } from './orders.service.js';
 import { DeliveryService } from './delivery.service.js';
+import { cancelOldOrders } from './old-orders.js';
 import { generateParcelCode } from './parcel-code.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
@@ -45,6 +49,9 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
   let admin: AdminDeliveriesService;
   let orders: OrdersService;
   let codes: DeliveryCodeService;
+  let adminOrders: AdminOrdersService;
+  let payments: PaymentOperationsService;
+  let stockService: StockService;
   const stamp = `itest-dl-${randomUUID().slice(0, 8)}`;
   const orderIds: string[] = [];
   const subIds: string[] = [];
@@ -80,17 +87,14 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
     prisma = getPrismaClient();
     const pr = prisma as PrismaService;
     provider = new DecliningProvider();
-    const payments = new PaymentOperationsService(pr, provider);
+    payments = new PaymentOperationsService(pr, provider);
     codes = new DeliveryCodeService(pr, new SecretBoxService({ NODE_ENV: 'test' } as ApiEnv));
     service = new DeliveryService(pr, payments, codes);
     admin = new AdminDeliveriesService(pr, payments);
     const audit = new AuditService(pr);
-    orders = new OrdersService(
-      pr,
-      codes,
-      payments,
-      new StockService(pr, audit, new BuyboxService(pr)),
-    );
+    stockService = new StockService(pr, audit, new BuyboxService(pr));
+    orders = new OrdersService(pr, codes, payments, stockService);
+    adminOrders = new AdminOrdersService(pr, payments, stockService);
     anna = await staff('anna');
     ben = await staff('ben');
     const account = await prisma.account.create({
@@ -802,6 +806,259 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
       expect(call).toHaveBeenCalledWith(
         expect.objectContaining({ amountMinor: 2164n, idempotencyKey: `refund:${id}:2` }),
       );
+    });
+  });
+
+  describe('admin orders (OL-7a)', () => {
+    const boss = (): Actor => ({ accountId: ben.accountId, plane: 'staff', grants: [] });
+    let buyerId: string;
+    const orderOf = async (subId: string) =>
+      (await prisma.subOrder.findUniqueOrThrow({ where: { id: subId } })).orderId;
+    const onHand = async () =>
+      (await prisma.stock.findUniqueOrThrow({ where: { id: stockId } })).onHand;
+    const outbox = (subId: string) =>
+      prisma.orderOutbox.findMany({ where: { aggregateId: subId }, orderBy: { id: 'asc' } });
+    const attentionIds = async (): Promise<string[]> => {
+      const ids: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await admin.list(
+          adminParcelListQuerySchema.parse({ view: 'attention', limit: 50, cursor }),
+        );
+        ids.push(...page.data.map((p) => p.id));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return ids;
+    };
+
+    beforeAll(async () => {
+      buyerId = (
+        await prisma.account.create({
+          data: { email: `${stamp}-buyer@shopnetic.test`, plane: 'marketplace', status: 'active' },
+        })
+      ).id;
+    });
+    afterAll(async () => {
+      await prisma.account.update({ where: { id: buyerId }, data: { status: 'disabled' } });
+    });
+
+    it('finds an order by a part of its number or the buyer email, and shows the buyer', async () => {
+      const p = await parcel({ accountId: buyerId });
+      const orderId = await orderOf(p.id);
+      const byNumber = await adminOrders.list(
+        adminOrderListQuerySchema.parse({ q: p.orderNumber.slice(-6).toLowerCase() }),
+      );
+      expect(byNumber.data.map((o) => o.id)).toContain(orderId);
+      const byEmail = await adminOrders.list(
+        adminOrderListQuerySchema.parse({ q: `${stamp}-BUYER`, limit: 50 }),
+      );
+      expect(byEmail.data.find((o) => o.id === orderId)).toMatchObject({
+        buyerName: 'Jane Buyer',
+        buyerEmail: `${stamp}-buyer@shopnetic.test`,
+        city: 'San Francisco',
+        parcelCount: 1,
+      });
+      const other = await adminOrders.list(
+        adminOrderListQuerySchema.parse({ q: `${stamp}-buyer`, status: 'cancelled' }),
+      );
+      expect(other.data.map((o) => o.id)).not.toContain(orderId);
+      // A wildcard is a plain character.
+      expect((await adminOrders.list(adminOrderListQuerySchema.parse({ q: '%' }))).data).toEqual(
+        [],
+      );
+      const detail = await adminOrders.get(orderId);
+      expect(adminOrderDetailSchema.parse(detail)).toEqual(detail);
+      expect(detail.buyer.email).toBe(`${stamp}-buyer@shopnetic.test`);
+      expect(detail.shippingAddress?.phone).toBe('+14155552671');
+      expect(detail.parcels[0]).toMatchObject({ canCancel: true, canSendBack: false });
+      await expect(adminOrders.get(randomUUID())).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('cancels before pickup: hold given back, stock back, the note only for staff', async () => {
+      const p = await parcel({ assignedTo: anna.accountId });
+      const orderId = await orderOf(p.id);
+      const before = await onHand();
+      const [first] = (await adminOrders.get(orderId)).parcels;
+      const body = {
+        expectedUpdatedAt: first?.updatedAt ?? '',
+        reason: 'buyer_request',
+        note: 'Buyer called support',
+      } as const;
+      const after = await adminOrders.cancel(boss(), p.id, body, meta);
+      expect(after.parcels[0]).toMatchObject({
+        status: 'cancelled',
+        cancelledBy: 'staff',
+        cancelReason: 'buyer_request',
+        cancelNote: null,
+        canCancel: false,
+      });
+      expect(after.status).toBe('cancelled');
+      expect(await onHand()).toBe(before + 2);
+      await vi.waitFor(async () => {
+        const auth = await prisma.paymentAuthorization.findUniqueOrThrow({
+          where: { subOrderId: p.id },
+        });
+        expect(auth.status).toBe('voided');
+      });
+      expect(JSON.stringify(await outbox(p.id))).not.toContain('Buyer called');
+      expect(after.events.find((e) => e.type === 'cancelled')).toMatchObject({
+        actorType: 'staff',
+        actorEmail: `${stamp}-ben@shopnetic.test`,
+        payload: { reason: 'buyer_request', note: 'Buyer called support' },
+      });
+      // Sent again with the old version: refused, nothing twice.
+      await expect(adminOrders.cancel(boss(), p.id, body, meta)).rejects.toMatchObject({
+        code: 'CONFLICT',
+        status: 409,
+      });
+      expect(await onHand()).toBe(before + 2);
+      expect(await service.list(anna, deliveryListQuerySchema.parse({ view: 'mine' }))).not.toEqual(
+        expect.objectContaining({ data: [expect.objectContaining({ id: p.id })] }),
+      );
+    });
+
+    it('does not cancel after pickup or while the bank is asked', async () => {
+      const picked = await parcel({
+        status: 'picked_up',
+        assignedTo: anna.accountId,
+        capture: { status: 'succeeded', tryNo: 1 },
+      });
+      const pickedRow = (await adminOrders.get(await orderOf(picked.id))).parcels[0];
+      expect(pickedRow).toMatchObject({ canCancel: false, canSendBack: true });
+      await expect(
+        adminOrders.cancel(
+          boss(),
+          picked.id,
+          { expectedUpdatedAt: pickedRow?.updatedAt ?? '', reason: 'other', note: 'Too late' },
+          meta,
+        ),
+      ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
+      const asked = await parcel({
+        assignedTo: anna.accountId,
+        capture: { status: 'pending', tryNo: 1 },
+      });
+      const askedRow = (await adminOrders.get(await orderOf(asked.id))).parcels[0];
+      expect(askedRow).toMatchObject({ payment: 'checking', canCancel: false });
+      await expect(
+        adminOrders.cancel(
+          boss(),
+          asked.id,
+          { expectedUpdatedAt: askedRow?.updatedAt ?? '', reason: 'other', note: 'Bank asked' },
+          meta,
+        ),
+      ).rejects.toMatchObject({ code: 'PAYMENT_PENDING', status: 409 });
+      expect((await prisma.subOrder.findUniqueOrThrow({ where: { id: asked.id } })).status).toBe(
+        'packed',
+      );
+    });
+
+    it('sends back after pickup: going back, full refund, stays with the staff member', async () => {
+      const p = await parcel({
+        status: 'picked_up',
+        assignedTo: anna.accountId,
+        capture: { status: 'succeeded', tryNo: 1 },
+      });
+      const orderId = await orderOf(p.id);
+      const [row] = (await adminOrders.get(orderId)).parcels;
+      const body = {
+        expectedUpdatedAt: row?.updatedAt ?? '',
+        reason: 'damaged',
+        note: 'Box crushed at the depot',
+      } as const;
+      const after = await adminOrders.sendBack(boss(), p.id, body, meta);
+      expect(after.parcels[0]).toMatchObject({ status: 'returning', canSendBack: false });
+      expect(await prisma.paymentRefund.findMany({ where: { subOrderId: p.id } })).toMatchObject([
+        { reason: 'full', amountMinor: 2704n },
+      ]);
+      expect((await service.get(anna, p.id)).status).toBe('returning');
+      const events = await outbox(p.id);
+      // The refund writes its own events after this one.
+      expect(events.find((e) => e.eventType === 'suborder.returning')?.payload).toMatchObject({
+        sentBackReason: 'damaged',
+      });
+      expect(JSON.stringify(events)).not.toContain('crushed');
+      await expect(adminOrders.sendBack(boss(), p.id, body, meta)).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      expect(await prisma.paymentRefund.count({ where: { subOrderId: p.id } })).toBe(1);
+
+      const packed = await parcel();
+      const packedRow = (await adminOrders.get(await orderOf(packed.id))).parcels[0];
+      await expect(
+        adminOrders.sendBack(
+          boss(),
+          packed.id,
+          { expectedUpdatedAt: packedRow?.updatedAt ?? '', reason: 'other', note: 'Not yet' },
+          meta,
+        ),
+      ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
+
+      const cod = await parcel({ status: 'picked_up', assignedTo: anna.accountId, cod: true });
+      const codRow = (await adminOrders.get(await orderOf(cod.id))).parcels[0];
+      await adminOrders.sendBack(
+        boss(),
+        cod.id,
+        { expectedUpdatedAt: codRow?.updatedAt ?? '', reason: 'wrong_item', note: 'Wrong item' },
+        meta,
+      );
+      expect(await prisma.paymentRefund.count({ where: { subOrderId: cod.id } })).toBe(0);
+      expect(await prisma.codUnpaid.count({ where: { subOrderId: cod.id } })).toBe(0);
+    });
+
+    it('a checked flag leaves "Needs attention", once and audited; an unflagged parcel cannot be checked', async () => {
+      const p = await parcel({
+        status: 'picked_up',
+        assignedTo: anna.accountId,
+        capture: { status: 'succeeded', tryNo: 1 },
+      });
+      await service.deliver(
+        anna,
+        p.id,
+        { receivedBy: 'Jane', withoutCodeReason: 'phone dead' },
+        meta,
+      );
+      expect(await attentionIds()).toContain(p.id);
+      const checked = await admin.checkFlag(boss(), p.id, meta);
+      expect(adminParcelSchema.parse(checked)).toEqual(checked);
+      expect(checked.flagCheckedAt).not.toBeNull();
+      expect((await admin.checkFlag(boss(), p.id, meta)).flagCheckedAt).toBe(checked.flagCheckedAt);
+      expect(
+        await prisma.auditEvent.count({
+          where: { targetId: p.id, action: 'orders.parcel_flag_checked' },
+        }),
+      ).toBe(1);
+      expect(await attentionIds()).not.toContain(p.id);
+      const plain = await parcel();
+      await expect(admin.checkFlag(boss(), plain.id, meta)).rejects.toMatchObject({
+        code: 'INVALID_TRANSITION',
+      });
+      await expect(admin.checkFlag(boss(), randomUUID(), meta)).rejects.toMatchObject({
+        status: 404,
+      });
+    });
+
+    it('the old-orders script cancels only open parcels without commission, without emails', async () => {
+      const old = await parcel({ status: 'confirmed', commissionMinor: null });
+      const done = await parcel({ status: 'cancelled', commissionMinor: null });
+      const current = await parcel();
+      const only = [old.id, done.id, current.id];
+      const deps = { prisma: prisma as PrismaService, payments, stock: stockService };
+      const dry = await cancelOldOrders(deps, { apply: false, only });
+      expect(dry.found.map((f) => f.id)).toEqual([old.id]);
+      expect((await prisma.subOrder.findUniqueOrThrow({ where: { id: old.id } })).status).toBe(
+        'confirmed',
+      );
+      const before = await onHand();
+      const run = await cancelOldOrders(deps, { apply: true, only });
+      expect(run).toMatchObject({ cancelled: [old.id], skipped: [] });
+      expect(await prisma.subOrder.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({
+        status: 'cancelled',
+        cancelledBy: 'system',
+      });
+      expect(await onHand()).toBe(before + 2);
+      // The hold being given back has its own event, which sends no email.
+      expect((await outbox(old.id)).map((o) => o.eventType)).not.toContain('suborder.cancelled');
+      expect((await cancelOldOrders(deps, { apply: true, only })).found).toEqual([]);
     });
   });
 });

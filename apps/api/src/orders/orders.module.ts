@@ -5,6 +5,8 @@ import { InventoryModule } from '../inventory/inventory.module.js';
 import { PaymentModule } from '../payment/payment.module.js';
 import { AdminDeliveriesController } from './admin-deliveries.controller.js';
 import { AdminDeliveriesService } from './admin-deliveries.service.js';
+import { AdminOrdersController } from './admin-orders.controller.js';
+import { AdminOrdersService } from './admin-orders.service.js';
 import { AdminCashController, CodBlocksController, MyCashController } from './cash.controller.js';
 import { CashService } from './cash.service.js';
 import { CodBlocksService } from './cod-blocks.service.js';
@@ -23,6 +25,7 @@ import { SellerOrdersService } from './seller-orders.service.js';
     SellerOrdersController,
     DeliveryController,
     AdminDeliveriesController,
+    AdminOrdersController,
     MyCashController,
     AdminCashController,
     CodBlocksController,
@@ -33,6 +36,7 @@ import { SellerOrdersService } from './seller-orders.service.js';
     DeliveryService,
     DeliveryCodeService,
     AdminDeliveriesService,
+    AdminOrdersService,
     CashService,
     CodBlocksService,
   ],

@@ -21,6 +21,7 @@ import {
 import { DomainEvent } from '@shopnetic/events';
 import type { VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
+import { escapeLike } from '../common/escape-like.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
@@ -364,11 +365,6 @@ export class SellerOrdersService {
     }
     throw new Error(`No free parcel code for sub-order ${subOrderId}`);
   }
-}
-
-/** `contains` does not escape the LIKE wildcards. */
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, '\\$&');
 }
 
 function toSummary(sub: SubOrderRow, payments: Map<string, ParcelPayment>): SellerOrderSummary {

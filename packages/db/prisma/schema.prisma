@@ -1689,6 +1689,9 @@ model Parcel {
   receivedBy        String?            @map("received_by") @db.VarChar(100)
   withoutCodeReason String?            @map("without_code_reason") @db.VarChar(500)
   flaggedAt         DateTime?          @map("flagged_at") @db.Timestamptz(6)
+  /// An admin looked at the flag (OL-7a); set together with `flagCheckedBy`.
+  flagCheckedAt     DateTime?          @map("flag_checked_at") @db.Timestamptz(6)
+  flagCheckedBy     String?            @map("flag_checked_by") @db.Uuid
   proofType         DeliveryProofType? @map("proof_type")
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)

@@ -45,6 +45,13 @@ export async function reassignParcel(id: string, body: ReassignRequest): Promise
   );
 }
 
+export async function checkFlag(id: string): Promise<AdminParcel> {
+  return checked(
+    adminParcelSchema,
+    await adminApi<unknown>(`/deliveries/${id}/flag-check`, { method: 'POST' }),
+  );
+}
+
 export async function retryRefund(id: string): Promise<AdminParcel> {
   return checked(
     adminParcelSchema,

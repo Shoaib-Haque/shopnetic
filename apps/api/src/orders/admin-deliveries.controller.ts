@@ -84,6 +84,16 @@ export class AdminDeliveriesController {
     return ok(req, await this.deliveries.reassign(actor, id, body, meta(req)));
   }
 
+  @Post(':id/flag-check')
+  @HttpCode(200)
+  async checkFlag(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', parcelId) id: string,
+  ): Promise<Envelope<AdminParcel>> {
+    return ok(req, await this.deliveries.checkFlag(actor, id, meta(req)));
+  }
+
   @Post(':id/refund')
   @HttpCode(200)
   @UseGuards(RateLimitGuard)

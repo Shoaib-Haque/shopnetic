@@ -1,0 +1,260 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AdminOrderDetail, AdminOrderParcel, AdminOrderSummary } from '@shopnetic/contracts';
+import { renderAdmin } from '@/test/render';
+import { OrderDetailView } from './order-detail-view';
+import { OrdersView } from './orders-view';
+
+const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+
+function summary(n: number, o: Partial<AdminOrderSummary> = {}): AdminOrderSummary {
+  return {
+    id: id(n),
+    orderNumber: `SN-261126-AAAA${n}`,
+    status: 'placed',
+    placedAt: '2026-11-26T08:00:00.000Z',
+    buyerName: 'Jane Buyer',
+    buyerEmail: 'jane@shopnetic.test',
+    city: 'Austin',
+    state: 'TX',
+    paymentMethodType: 'card',
+    grandTotalMinor: 2704,
+    parcelCount: 1,
+    late: false,
+    ...o,
+  };
+}
+
+function parcel(o: Partial<AdminOrderParcel> = {}): AdminOrderParcel {
+  return {
+    id: id(5),
+    sellerName: 'Apex',
+    status: 'packed',
+    shipBy: '2026-11-28T08:00:00.000Z',
+    late: false,
+    itemsSubtotalMinor: 1999,
+    shippingMinor: 499,
+    taxMinor: 206,
+    totalMinor: 2704,
+    commissionMinor: 200,
+    lines: [{ id: id(6), title: 'Tee', qty: 2, unitPriceMinor: 999, lineTotalMinor: 1998 }],
+    parcelCode: 'P-7F3K2',
+    assignedTo: null,
+    attempts: [],
+    receivedBy: null,
+    withoutCodeReason: null,
+    flaggedAt: null,
+    flagCheckedAt: null,
+    payment: 'ok',
+    refund: null,
+    cancelledBy: null,
+    cancelReason: null,
+    cancelNote: null,
+    canCancel: true,
+    canSendBack: false,
+    updatedAt: '2026-11-26T08:00:00.000Z',
+    ...o,
+  };
+}
+
+function detail(p: AdminOrderParcel = parcel()): AdminOrderDetail {
+  return {
+    id: id(1),
+    orderNumber: 'SN-261126-AAAA1',
+    status: 'placed',
+    placedAt: '2026-11-26T08:00:00.000Z',
+    paymentMethodType: 'card',
+    itemsSubtotalMinor: 1999,
+    shippingTotalMinor: 499,
+    taxTotalMinor: 206,
+    grandTotalMinor: 2704,
+    buyer: { accountId: id(2), email: 'jane@shopnetic.test' },
+    shippingAddress: {
+      fullName: 'Jane Buyer',
+      line1: '1 Congress Ave',
+      line2: null,
+      city: 'Austin',
+      state: 'TX',
+      postalCode: '78701',
+      phone: '+15125550100',
+    },
+    parcels: [p],
+    events: [
+      {
+        id: id(7),
+        subOrderId: null,
+        type: 'placed',
+        actorType: 'buyer',
+        actorEmail: 'jane@shopnetic.test',
+        payload: {},
+        createdAt: '2026-11-26T08:00:00.000Z',
+      },
+    ],
+  };
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+const page = (data: AdminOrderSummary[], nextCursor: string | null = null) =>
+  json({ data, meta: { nextCursor } });
+const fail = (code: string, status: number) => json({ error: { code, status } }, status);
+
+const fetchMock = vi.fn<typeof fetch>();
+const url = (n: number): string => String(fetchMock.mock.calls[n]?.[0]);
+const lastBody = (): unknown => JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn(() => false);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('OrdersView', () => {
+  const show = (q = '', status: AdminOrderSummary['status'] | null = null) =>
+    renderAdmin(
+      <OrdersView locale="en" ordersPath="/en/x/orders" initialQ={q} initialStatus={status} />,
+    );
+
+  it('lists orders with buyer, place and a link; the filter from the address is sent', async () => {
+    fetchMock.mockResolvedValueOnce(
+      page([summary(1, { late: true, paymentMethodType: 'cod', buyerEmail: null })]),
+    );
+    show('jane', 'placed');
+    const link = await screen.findByRole('link', { name: /SN-261126-AAAA1/ });
+    expect(link.getAttribute('href')).toBe(`/en/x/orders/${id(1)}`);
+    expect(within(link).getByText('Late')).toBeTruthy();
+    expect(within(link).getByText('Cash on delivery')).toBeTruthy();
+    expect(within(link).getByText(/Account deleted/)).toBeTruthy();
+    expect(url(0)).toContain('q=jane');
+    expect(url(0)).toContain('status=placed');
+  });
+
+  it('searches after typing stops, once', async () => {
+    fetchMock.mockResolvedValue(page([summary(1)]));
+    show();
+    await screen.findByRole('link', { name: /AAAA1/ });
+    const box = screen.getByRole('searchbox', { name: 'Search orders' });
+    fireEvent.change(box, { target: { value: 'ja' } });
+    fireEvent.change(box, { target: { value: 'jane@' } });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(url(1)).toContain('q=jane%40');
+  });
+
+  it('error with retry, empty search text, more pages without repeats', async () => {
+    fetchMock.mockResolvedValueOnce(fail('INTERNAL', 500));
+    show('nobody');
+    expect(await screen.findByText('Something went wrong. Try again.')).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(page([]));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No order matches.')).toBeTruthy();
+    cleanup();
+    fetchMock.mockResolvedValueOnce(page([summary(1)], id(1)));
+    show();
+    const more = await screen.findByRole('button', { name: 'Show more' });
+    fetchMock.mockResolvedValueOnce(page([summary(1), summary(2)]));
+    fireEvent.click(more);
+    expect(await screen.findByRole('link', { name: /AAAA2/ })).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /AAAA1/ })).toHaveLength(1);
+  });
+});
+
+describe('OrderDetailView', () => {
+  const show = (first: Response) => {
+    fetchMock.mockResolvedValueOnce(first);
+    renderAdmin(<OrderDetailView locale="en" orderId={id(1)} ordersPath="/en/x/orders" />);
+  };
+
+  it('shows the buyer contact, the parcel and the history', async () => {
+    show(json({ data: detail() }));
+    expect(await screen.findByText('1 Congress Ave')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '+15125550100' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'jane@shopnetic.test' })).toBeTruthy();
+    expect(screen.getByText('Parcel code P-7F3K2')).toBeTruthy();
+    expect(screen.getByText('2 × Tee')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Stop the parcel/ })).toBeNull();
+  });
+
+  it('cancel needs a reason and a note, sends one request, shows the result', async () => {
+    show(json({ data: detail() }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel the parcel from Apex' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel parcel' }));
+    expect(dialog.getByText('Choose a reason.')).toBeTruthy();
+    expect(dialog.getByText('Write at least 3 characters.')).toBeTruthy();
+    fireEvent.click(dialog.getByRole('radio', { name: 'Buyer asked' }));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: '  Buyer called  ' } });
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: detail(
+          parcel({
+            status: 'cancelled',
+            cancelledBy: 'staff',
+            cancelReason: 'buyer_request',
+            canCancel: false,
+          }),
+        ),
+      }),
+    );
+    const submit = dialog.getByRole('button', { name: 'Cancel parcel' });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(await screen.findByText('Cancelled by staff: Buyer asked')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(url(1)).toContain(`/orders/parcels/${id(5)}/cancel`);
+    expect(lastBody()).toEqual({
+      expectedUpdatedAt: '2026-11-26T08:00:00.000Z',
+      reason: 'buyer_request',
+      note: 'Buyer called',
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('changed meanwhile: the dialog closes and the newest state is shown', async () => {
+    show(
+      json({ data: detail(parcel({ status: 'picked_up', canCancel: false, canSendBack: true })) }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Stop the parcel from Apex and send it back' }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('radio', { name: 'Wrong item' }));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Wrong colour' } });
+    fetchMock
+      .mockResolvedValueOnce(fail('CONFLICT', 409))
+      .mockResolvedValueOnce(
+        json({ data: detail(parcel({ status: 'delivered', canCancel: false })) }),
+      );
+    fireEvent.click(dialog.getByRole('button', { name: 'Send back' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('Delivered')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /send it back/ })).toBeNull();
+  });
+
+  it('a failure that can be tried again stays in the dialog', async () => {
+    show(json({ data: detail() }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel the parcel from Apex' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('radio', { name: 'Late' }));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Seller silent' } });
+    fetchMock.mockResolvedValueOnce(fail('RATE_LIMITED', 429));
+    await act(async () => {
+      fireEvent.click(dialog.getByRole('button', { name: 'Cancel parcel' }));
+    });
+    expect(await dialog.findByText('Too many requests. Wait a moment and try again.')).toBeTruthy();
+  });
+
+  it('an unknown order says so without a retry', async () => {
+    show(fail('ORDER_NOT_FOUND', 404));
+    expect(await screen.findByText('This order does not exist.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});

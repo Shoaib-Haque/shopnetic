@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { z } from 'zod';
 import { DELIVERY_VIEWS } from '@shopnetic/contracts';
 import { AllParcelsView, DeliveriesView } from '@/features/deliveries';
+import { ADMIN_BASE_PATH } from '@/config/site';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
 
 const tabSchema = z.enum([...DELIVERY_VIEWS, 'cash']);
@@ -38,7 +39,7 @@ export default async function DeliveriesPage({
         </p>
       ) : null}
       {all ? (
-        <AllParcelsView locale={locale} />
+        <AllParcelsView locale={locale} ordersPath={`/${locale}/${ADMIN_BASE_PATH}/orders`} />
       ) : (
         <DeliveriesView locale={locale} initialView={tabSchema.catch('pickup').parse(view)} />
       )}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
   ADMIN_PARCEL_VIEWS,
@@ -13,13 +14,19 @@ import { Button, Skeleton, StatusBadge, notify } from '@shopnetic/ui';
 import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/crud/page-header';
 import { useOnline } from '@/hooks/use-online';
-import { fetchAdminParcel, fetchAllParcels, reassignParcel, retryRefund } from './admin-api';
+import {
+  checkFlag,
+  fetchAdminParcel,
+  fetchAllParcels,
+  reassignParcel,
+  retryRefund,
+} from './admin-api';
 import { deliveryErrorKey, isGone, type DeliveryErrorKey } from './error-copy';
 import { LocalTime } from './local-time';
 import { ReassignDialog } from './reassign-dialog';
 
 /** Every parcel, for staff with `order:manage` (plan/42 section 8, OL-4b). */
-export function AllParcelsView({ locale }: { locale: string }) {
+export function AllParcelsView({ locale, ordersPath }: { locale: string; ordersPath: string }) {
   const t = useTranslations('deliveries');
   const online = useOnline();
   const [view, setView] = useState<AdminParcelView>('active');
@@ -136,6 +143,19 @@ export function AllParcelsView({ locale }: { locale: string }) {
       },
     );
 
+  const check = (parcel: AdminParcel): Promise<void> =>
+    run(
+      parcel,
+      () => checkFlag(parcel.id),
+      (after) => {
+        notify.saved(t('all.toast.checked', { number: after.orderNumber }));
+        // A declined refund still needs attention.
+        if (view !== 'attention' || after.refund?.status === 'failed') return;
+        setPage((p) => p && { ...p, data: p.data.filter((x) => x.id !== after.id) });
+        setCounts((c) => c && { ...c, attention: Math.max(0, c.attention - 1) });
+      },
+    );
+
   const blocked = busyId !== null || !online;
   return (
     <section className="mx-auto max-w-4xl">
@@ -207,10 +227,12 @@ export function AllParcelsView({ locale }: { locale: string }) {
               key={parcel.id}
               parcel={parcel}
               locale={locale}
+              orderHref={`${ordersPath}/${parcel.orderId}`}
               busy={busyId === parcel.id && moving === null}
               disabled={blocked}
               onReassign={() => setMoving(parcel)}
               onRefund={() => void refund(parcel)}
+              onCheck={() => void check(parcel)}
             />
           ))}
         </ul>
@@ -246,17 +268,21 @@ export function AllParcelsView({ locale }: { locale: string }) {
 function ParcelRow({
   parcel,
   locale,
+  orderHref,
   busy,
   disabled,
   onReassign,
   onRefund,
+  onCheck,
 }: {
   parcel: AdminParcel;
   locale: string;
+  orderHref: string;
   busy: boolean;
   disabled: boolean;
   onReassign: () => void;
   onRefund: () => void;
+  onCheck: () => void;
 }) {
   const t = useTranslations('deliveries');
   const { status, payment, refund } = parcel;
@@ -264,11 +290,18 @@ function ParcelRow({
   const waiting = status === 'packed';
   const dead = waiting && payment === 'blocked';
   const since = waiting ? parcel.packedAt : (parcel.deliveredAt ?? parcel.pickedUpAt);
+  const unchecked = parcel.flaggedAt !== null && parcel.flagCheckedAt === null;
 
   return (
     <li className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-sm font-semibold">{parcel.orderNumber}</span>
+        <Link
+          href={orderHref}
+          aria-label={t('all.openOrder', { number: parcel.orderNumber })}
+          className="rounded font-mono text-sm font-semibold underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          {parcel.orderNumber}
+        </Link>
         <StatusBadge tone={status === 'delivered' ? 'success' : 'neutral'}>
           {t(`all.status.${status}`)}
         </StatusBadge>
@@ -281,7 +314,9 @@ function ParcelRow({
           <StatusBadge tone="warning">{t('badge.cod')}</StatusBadge>
         ) : null}
         {parcel.withoutCodeReason ? (
-          <StatusBadge tone="danger">{t('all.withoutCode')}</StatusBadge>
+          <StatusBadge tone={unchecked ? 'danger' : 'neutral'}>
+            {t(unchecked ? 'all.withoutCode' : 'all.checked')}
+          </StatusBadge>
         ) : null}
         {refund ? (
           <StatusBadge
@@ -343,6 +378,18 @@ function ParcelRow({
             className="min-h-11"
           >
             {t('all.reassign')}
+          </Button>
+        ) : null}
+        {unchecked ? (
+          <Button
+            variant="outline"
+            onClick={onCheck}
+            loading={busy}
+            disabled={disabled}
+            aria-label={t('all.markCheckedNamed', { number: parcel.orderNumber })}
+            className="min-h-11"
+          >
+            {t('all.markChecked')}
           </Button>
         ) : null}
         {refund?.status === 'failed' ? (

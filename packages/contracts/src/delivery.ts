@@ -196,6 +196,7 @@ export type DeliveryStaff = z.infer<typeof deliveryStaffSchema>;
 
 export const adminParcelSchema = z.object({
   id: z.string().uuid(),
+  orderId: z.string().uuid(),
   orderNumber: z.string(),
   status: subOrderStatusSchema,
   shopName: z.string(),
@@ -219,6 +220,9 @@ export const adminParcelSchema = z.object({
   receivedBy: z.string().nullable(),
   /** Delivered without the buyer's code. */
   withoutCodeReason: z.string().nullable(),
+  flaggedAt: z.string().datetime().nullable(),
+  /** An admin looked at the flag; it leaves "Needs attention". */
+  flagCheckedAt: z.string().datetime().nullable(),
   refund: z
     .object({
       status: z.enum(['pending', 'succeeded', 'failed']),

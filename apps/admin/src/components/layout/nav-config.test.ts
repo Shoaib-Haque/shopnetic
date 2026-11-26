@@ -35,6 +35,7 @@ describe('visibleNavSections', () => {
   it('shows shippingPrice under operations for Admin and Super Admin, but hides it for Service Admin or no roles', () => {
     const superAdminOps = visibleNavSections(['SUPER_ADMIN']).find((s) => s.key === 'operations');
     expect(superAdminOps?.items.map((i) => i.key)).toEqual([
+      'orders',
       'deliveries',
       'cash',
       'sellers',
@@ -44,6 +45,7 @@ describe('visibleNavSections', () => {
 
     const adminOps = visibleNavSections(['ADMIN']).find((s) => s.key === 'operations');
     expect(adminOps?.items.map((i) => i.key)).toEqual([
+      'orders',
       'deliveries',
       'cash',
       'sellers',

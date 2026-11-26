@@ -11,6 +11,7 @@ const ben = { id: id(8), email: 'ben@shopnetic.test' };
 function parcel(n: number, o: Partial<AdminParcel> = {}): AdminParcel {
   return {
     id: id(n),
+    orderId: id(9),
     orderNumber: `SN-${n}`,
     status: 'picked_up',
     shopName: 'Shopnetic Retail',
@@ -25,6 +26,8 @@ function parcel(n: number, o: Partial<AdminParcel> = {}): AdminParcel {
     attempts: [],
     receivedBy: null,
     withoutCodeReason: null,
+    flaggedAt: null,
+    flagCheckedAt: null,
     refund: null,
     ...o,
   };
@@ -55,7 +58,7 @@ afterEach(() => {
 
 function show(first: Response) {
   fetchMock.mockResolvedValueOnce(first);
-  renderAdmin(<AllParcelsView locale="en" />);
+  renderAdmin(<AllParcelsView locale="en" ordersPath="/en/x/orders" />);
 }
 async function choose(option: string) {
   fireEvent.click(await screen.findByRole('button', { name: 'Reassign parcel SN-1' }));
@@ -160,6 +163,30 @@ describe('AllParcelsView', () => {
     fireEvent.click(button);
     expect(await screen.findByText('Refunded $21.64')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a delivery without code is marked as checked once and leaves "Needs attention"', async () => {
+    const flagged = {
+      status: 'delivered',
+      receivedBy: 'Jane',
+      withoutCodeReason: 'Phone off',
+      flaggedAt: '2026-11-25T11:00:00.000Z',
+    } as const;
+    show(list([parcel(1)]));
+    fetchMock.mockResolvedValueOnce(list([parcel(2, flagged)]));
+    fireEvent.click(await screen.findByRole('button', { name: /Needs attention/ }));
+    const link = await screen.findByRole('link', { name: 'Open order SN-2' });
+    expect(link.getAttribute('href')).toBe(`/en/x/orders/${id(9)}`);
+    expect(screen.getByText('Without code')).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(
+      json({ data: parcel(2, { ...flagged, flagCheckedAt: '2026-11-26T08:00:00.000Z' }) }),
+    );
+    const button = screen.getByRole('button', { name: 'Mark parcel SN-2 as checked' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await screen.findByText('Nothing needs attention.')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain(`/deliveries/${id(2)}/flag-check`);
   });
 
   it('error with retry, then empty; the other list', async () => {

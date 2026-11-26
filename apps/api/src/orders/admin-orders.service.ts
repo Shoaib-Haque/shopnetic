@@ -1,0 +1,311 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@shopnetic/db';
+import type { Actor } from '@shopnetic/auth';
+import {
+  addressViewSchema,
+  adminShippingAddressSchema,
+  canTransition,
+  isLateForBuyer,
+  type AdminCancelRequest,
+  type AdminOrderDetail,
+  type AdminOrderListQuery,
+  type AdminOrderPage,
+  type AdminOrderParcel,
+  type AdminOrderSummary,
+  type ParcelPayment,
+  type SendBackRequest,
+  type SubOrderStatus,
+} from '@shopnetic/contracts';
+import { DomainEvent } from '@shopnetic/events';
+import type { RefundCall, VoidCall } from '@shopnetic/payments';
+import { AppError } from '../common/app-error.js';
+import { escapeLike } from '../common/escape-like.js';
+import { isRecord } from '../common/is-record.js';
+import { paginate } from '../common/pagination.js';
+import type { RequestMeta } from '../identity/identity.service.js';
+import { StockService } from '../inventory/stock.service.js';
+import { PaymentOperationsService } from '../payment/payment-operations.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { lineTitle } from './line-title.js';
+import { parcelPayments } from './parcel-payment.js';
+import { cancelLocked, lockSubOrder, recordSubOrderChange } from './sub-order-change.js';
+
+const detailInclude = {
+  subOrders: {
+    orderBy: { id: 'asc' },
+    include: {
+      lines: { orderBy: { id: 'asc' } },
+      parcel: {
+        include: {
+          attempts: { where: { reason: { not: null } }, orderBy: { attemptNo: 'asc' } },
+        },
+      },
+    },
+  },
+  events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+} satisfies Prisma.OrderInclude;
+
+type DetailRow = Prisma.OrderGetPayload<{ include: typeof detailInclude }>;
+type SubOrderRow = DetailRow['subOrders'][number];
+type Refund = NonNullable<AdminOrderParcel['refund']>;
+
+const BEFORE_PICKUP: readonly SubOrderStatus[] = ['pending', 'confirmed', 'packed'];
+/** How many buyer accounts one email search may match. */
+const EMAIL_MATCHES_MAX = 50;
+
+/**
+ * Orders for staff with `order:manage` (plan/42 section 8, OL-7a): search, the whole order with the
+ * buyer's details, cancel before pickup and send back after pickup.
+ */
+@Injectable()
+export class AdminOrdersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly payments: PaymentOperationsService,
+    private readonly stock: StockService,
+  ) {}
+
+  async list(query: AdminOrderListQuery): Promise<AdminOrderPage> {
+    const and: Prisma.OrderWhereInput[] = [];
+    if (query.status) and.push({ status: query.status });
+    const q = query.q?.trim();
+    if (q) {
+      const pattern = escapeLike(q);
+      const buyers = await this.prisma.account.findMany({
+        where: { plane: 'marketplace', email: { contains: pattern, mode: 'insensitive' } },
+        select: { id: true },
+        take: EMAIL_MATCHES_MAX,
+      });
+      and.push({
+        OR: [
+          { orderNumber: { contains: pattern, mode: 'insensitive' } },
+          ...(buyers.length > 0 ? [{ accountId: { in: buyers.map((b) => b.id) } }] : []),
+        ],
+      });
+    }
+    if (query.cursor) and.push({ id: { lt: query.cursor } });
+    const rows = await this.prisma.order.findMany({
+      where: { AND: and },
+      orderBy: { id: 'desc' },
+      take: query.limit + 1,
+      include: { subOrders: { select: { status: true, shipBy: true } } },
+    });
+    const { page, nextCursor } = paginate(rows, query.limit);
+    const emails = await this.emails(page.map((o) => o.accountId));
+    const now = new Date();
+    return {
+      data: page.map((o): AdminOrderSummary => {
+        const to = addressViewSchema
+          .pick({ fullName: true, city: true, state: true })
+          .safeParse(o.shippingAddress);
+        return {
+          id: o.id,
+          orderNumber: o.orderNumber,
+          status: o.status,
+          placedAt: o.placedAt.toISOString(),
+          buyerName: to.success ? to.data.fullName : '',
+          buyerEmail: emails.get(o.accountId) ?? null,
+          city: to.success ? to.data.city : '',
+          state: to.success ? to.data.state : '',
+          paymentMethodType: o.paymentMethodType,
+          grandTotalMinor: Number(o.grandTotalMinor),
+          parcelCount: o.subOrders.length,
+          late: o.subOrders.some((s) => isLateForBuyer(s.status, s.shipBy, now)),
+        };
+      }),
+      nextCursor: nextCursor ?? null,
+    };
+  }
+
+  async get(id: string): Promise<AdminOrderDetail> {
+    const order = await this.prisma.order.findUnique({ where: { id }, include: detailInclude });
+    if (!order) throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
+    const ids = order.subOrders.map((s) => s.id);
+    const people = [
+      order.accountId,
+      ...order.subOrders.flatMap((s) => [
+        s.parcel?.assignedTo ?? null,
+        ...(s.parcel?.attempts ?? []).map((a) => a.staffAccountId),
+      ]),
+      ...order.events.map((e) => e.actorAccountId),
+    ].filter((p): p is string => p !== null);
+    const [payments, refunds, emails] = await Promise.all([
+      parcelPayments(this.prisma, ids),
+      this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids } } }),
+      this.emails(people),
+    ]);
+    const refundOf = new Map(
+      refunds.map((r): [string, Refund] => [
+        r.subOrderId,
+        { status: r.status, amountMinor: Number(r.amountMinor) },
+      ]),
+    );
+    const address = adminShippingAddressSchema.safeParse(order.shippingAddress);
+    const now = new Date();
+    return {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      placedAt: order.placedAt.toISOString(),
+      paymentMethodType: order.paymentMethodType,
+      itemsSubtotalMinor: Number(order.itemsSubtotalMinor),
+      shippingTotalMinor: Number(order.shippingTotalMinor),
+      taxTotalMinor: Number(order.taxTotalMinor),
+      grandTotalMinor: Number(order.grandTotalMinor),
+      buyer: { accountId: order.accountId, email: emails.get(order.accountId) ?? null },
+      shippingAddress: address.success ? address.data : null,
+      parcels: order.subOrders.map((s) =>
+        toParcel(s, payments.get(s.id) ?? 'ok', refundOf.get(s.id) ?? null, emails, now),
+      ),
+      events: order.events.map((e) => ({
+        id: e.id,
+        subOrderId: e.subOrderId,
+        type: e.type,
+        actorType: e.actorType,
+        actorEmail: e.actorAccountId === null ? null : (emails.get(e.actorAccountId) ?? null),
+        payload: isRecord(e.payload) ? e.payload : {},
+        createdAt: e.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  /** Before pickup (owner decision 2026-11-26). The hold is released after the commit. */
+  async cancel(
+    actor: Actor,
+    subOrderId: string,
+    body: AdminCancelRequest,
+    meta: RequestMeta,
+  ): Promise<AdminOrderDetail> {
+    const by = { type: 'staff', accountId: actor.accountId } as const;
+    const { orderId, call } = await this.prisma.$transaction(
+      async (tx): Promise<{ orderId: string; call: VoidCall | null }> => {
+        const sub = await lockSubOrder(tx, { id: subOrderId }, body.expectedUpdatedAt);
+        invalidUnless(sub.status, 'cancelled');
+        // The note is for staff; the seller reads only the reason.
+        const call = await cancelLocked(
+          tx,
+          { payments: this.payments, stock: this.stock },
+          sub,
+          by,
+          { reason: body.reason, note: null },
+          meta,
+          { staffOnly: { note: body.note } },
+        );
+        return { orderId: sub.orderId, call };
+      },
+    );
+    if (call) void this.payments.finishVoid(call, by);
+    return this.get(orderId);
+  }
+
+  /**
+   * After pickup (owner decision 2026-11-26): the same way back as a failed delivery. The staff
+   * member keeps the parcel until the seller confirms it; the buyer gets everything back.
+   */
+  async sendBack(
+    actor: Actor,
+    subOrderId: string,
+    body: SendBackRequest,
+    meta: RequestMeta,
+  ): Promise<AdminOrderDetail> {
+    const by = { type: 'staff', accountId: actor.accountId } as const;
+    const { orderId, call } = await this.prisma.$transaction(
+      async (tx): Promise<{ orderId: string; call: RefundCall | null }> => {
+        const sub = await lockSubOrder(tx, { id: subOrderId }, body.expectedUpdatedAt);
+        invalidUnless(sub.status, 'returning');
+        await tx.subOrder.update({ where: { id: sub.id }, data: { status: 'returning' } });
+        // Locks the authorization, so before the order (plan/42 section 5).
+        const call = await this.payments.beginRefund(tx, sub.id, 'full');
+        await recordSubOrderChange(
+          tx,
+          sub,
+          by,
+          meta,
+          'returning',
+          DomainEvent.SUBORDER_RETURNING,
+          { sentBackReason: body.reason },
+          { staffOnly: { note: body.note } },
+        );
+        return { orderId: sub.orderId, call };
+      },
+    );
+    if (call) void this.payments.finishRefund(call, by);
+    return this.get(orderId);
+  }
+
+  /** Emails of accounts that still exist. */
+  private async emails(ids: string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.account.findMany({
+      where: { id: { in: [...new Set(ids)] }, deletedAt: null },
+      select: { id: true, email: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.email]));
+  }
+}
+
+function invalidUnless(from: SubOrderStatus, to: SubOrderStatus): void {
+  const allowed = canTransition(from, to, 'staff');
+  if (!allowed.allowed) {
+    throw new AppError('INVALID_TRANSITION', 409, {
+      detail: `${from} -> ${to} is not allowed (${allowed.code})`,
+    });
+  }
+}
+
+function toParcel(
+  s: SubOrderRow,
+  payment: ParcelPayment,
+  refund: Refund | null,
+  emails: ReadonlyMap<string, string>,
+  now: Date,
+): AdminOrderParcel {
+  const assigned = s.parcel?.assignedTo ?? null;
+  return {
+    id: s.id,
+    sellerName: s.sellerNameSnapshot,
+    status: s.status,
+    shipBy: s.shipBy?.toISOString() ?? null,
+    late: isLateForBuyer(s.status, s.shipBy, now),
+    itemsSubtotalMinor: Number(s.itemsSubtotalMinor),
+    shippingMinor: Number(s.shippingMinor),
+    taxMinor: Number(s.taxMinor),
+    totalMinor: Number(s.totalMinor),
+    commissionMinor: s.commissionMinor === null ? null : Number(s.commissionMinor),
+    lines: s.lines.map((l) => ({
+      id: l.id,
+      title: lineTitle(l.titleSnapshot),
+      qty: l.qty,
+      unitPriceMinor: Number(l.unitPriceMinor),
+      lineTotalMinor: Number(l.lineTotalMinor),
+    })),
+    parcelCode: s.parcel?.parcelCode ?? null,
+    assignedTo: assigned === null ? null : { id: assigned, email: emails.get(assigned) ?? '' },
+    attempts: (s.parcel?.attempts ?? []).flatMap((a) =>
+      a.reason === null
+        ? []
+        : [
+            {
+              attemptNo: a.attemptNo,
+              reason: a.reason,
+              note: a.note,
+              staffEmail: emails.get(a.staffAccountId) ?? null,
+              createdAt: a.createdAt.toISOString(),
+            },
+          ],
+    ),
+    receivedBy: s.parcel?.receivedBy ?? null,
+    withoutCodeReason: s.parcel?.withoutCodeReason ?? null,
+    flaggedAt: s.parcel?.flaggedAt?.toISOString() ?? null,
+    flagCheckedAt: s.parcel?.flagCheckedAt?.toISOString() ?? null,
+    payment,
+    refund,
+    cancelledBy: s.cancelledBy,
+    cancelReason: s.cancelReason,
+    cancelNote: s.cancelNote,
+    // The settle job finishes a running capture; until then nothing else may happen.
+    canCancel: BEFORE_PICKUP.includes(s.status) && payment !== 'checking',
+    canSendBack: s.status === 'picked_up',
+    updatedAt: s.updatedAt.toISOString(),
+  };
+}

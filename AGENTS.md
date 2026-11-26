@@ -288,7 +288,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 
 ## 7. Current Project Status & Feature Map
 
-> Last checked 2026-11-25. For one row per feature see `plan/FEATURE-INDEX.md`; for the running phase see `plan/42-order-lifecycle.md`.
+> Last checked 2026-11-26. For one row per feature see `plan/FEATURE-INDEX.md`; for the running phase see `plan/42-order-lifecycle.md`.
 
 ### Implemented (Done)
 
@@ -327,7 +327,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 - [x] **Storefront Browsing:** Home, category, search, PDP, brand and shop pages, JSON-LD, sitemap, light/dark theme, Phase 14.5 visual refresh (`plan/40`).
 - [x] **Cart (`plan/29`):** Guest and buyer cart, merge on login, save for later, price/stock alerts, purge job.
 - [x] **Checkout & Order Placement (`plan/12`):** Addresses, stock hold with expiry sweeper, multi-seller order split, idempotent placement, confirmation email, order history. **Payment and tax providers are fakes.**
-- [x] **Order Lifecycle foundations (`plan/42`):** OL-1a (statuses, state rules, commission snapshot) and OL-1b (platform shipping price with admin screen), OL-2 (ledger, capture / void / refund, settle job), OL-3 (seller orders), OL-4a (delivery role, take and pickup with capture), OL-4b (attempts, delivery code, return with refund, reassign), OL-5 (buyer statuses, cancel, emails of the order steps), OL-6 (cash on delivery, hand-in, blocks).
+- [x] **Order Lifecycle foundations (`plan/42`):** OL-1a (statuses, state rules, commission snapshot) and OL-1b (platform shipping price with admin screen), OL-2 (ledger, capture / void / refund, settle job), OL-3 (seller orders), OL-4a (delivery role, take and pickup with capture), OL-4b (attempts, delivery code, return with refund, reassign), OL-5 (buyer statuses, cancel, emails of the order steps), OL-6 (cash on delivery, hand-in, blocks), OL-7a (admin orders, cancel, send back, old-orders script).
 - [x] **Background Worker Service (`apps/workers`):**
   - BullMQ email, outbox relay (6 schemas), media processing, bulk import, checkout-hold, cart-purge and sale-window sweepers.
 
@@ -337,7 +337,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 
 #### Phase 2: Transactional MVP (Public Launch Gate, current phase)
 
-- [ ] **Order Lifecycle (`plan/42`, current):** OL-7 deadlines and admin orders; OL-8 bell; OL-9 seller balance and escrow release; OL-10 resiliency sweep.
+- [ ] **Order Lifecycle (`plan/42`, current):** OL-7b deadlines and daily overdue mail; OL-8 bell; OL-9 seller balance and escrow release; OL-10 resiliency sweep.
 - [ ] **Reviews & Ratings (Phase 15, `plan/35`):** Verified-purchase reviews, seller ratings, moderation queue. After OL-4.
 - [ ] **Real Payments & Tax:** Stripe Connect and Stripe Tax behind the existing interfaces, webhooks, reconciliation.
 - [ ] **Payouts:** Bank account verification, scheduled payout runs, statements.

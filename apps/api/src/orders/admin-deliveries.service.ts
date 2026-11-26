@@ -59,7 +59,7 @@ export class AdminDeliveriesService {
     };
   }
 
-  /** attention: finished without the buyer's code, or the bank refused the refund. */
+  /** attention: finished without the buyer's code and not checked yet, or the bank refused the refund. */
   private async where(view: AdminParcelView): Promise<Prisma.SubOrderWhereInput> {
     if (view === 'active') {
       return { status: { in: ['packed', 'picked_up', 'returning'] }, parcel: { isNot: null } };
@@ -71,7 +71,7 @@ export class AdminDeliveriesService {
     return {
       parcel: { isNot: null },
       OR: [
-        { parcel: { is: { flaggedAt: { not: null } } } },
+        { parcel: { is: { flaggedAt: { not: null }, flagCheckedAt: null } } },
         { id: { in: failed.map((r) => r.subOrderId) } },
       ],
     };
@@ -152,6 +152,38 @@ export class AdminDeliveriesService {
           targetId: id,
           before: { assignedTo: from },
           after: { assignedTo: to },
+          ip: meta.ip ?? null,
+          correlationId: meta.correlationId ?? null,
+        },
+      });
+    });
+    return this.get(id);
+  }
+
+  /** An admin looked at a parcel delivered without the buyer's code (OL-7a). Asked twice = once. */
+  async checkFlag(actor: Actor, id: string, meta: RequestMeta): Promise<AdminParcel> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${id}::uuid FOR UPDATE`,
+      );
+      const parcel = await tx.parcel.findUnique({ where: { subOrderId: id } });
+      if (!parcel) throw notFound();
+      if (parcel.flagCheckedAt !== null) return;
+      if (parcel.flaggedAt === null) {
+        throw new AppError('INVALID_TRANSITION', 409, { detail: 'the parcel is not flagged' });
+      }
+      const now = new Date();
+      await tx.parcel.update({
+        where: { subOrderId: id },
+        data: { flagCheckedAt: now, flagCheckedBy: actor.accountId },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorAccountId: actor.accountId,
+          action: 'orders.parcel_flag_checked',
+          targetType: 'sub_order',
+          targetId: id,
+          after: { flagCheckedAt: now.toISOString() },
           ip: meta.ip ?? null,
           correlationId: meta.correlationId ?? null,
         },
@@ -241,6 +273,7 @@ function toView(
   const assigned = row.parcel?.assignedTo ?? null;
   return {
     id: row.id,
+    orderId: row.orderId,
     orderNumber: row.order.orderNumber,
     status: row.status,
     shopName: row.sellerNameSnapshot,
@@ -267,6 +300,8 @@ function toView(
     ),
     receivedBy: row.parcel?.receivedBy ?? null,
     withoutCodeReason: row.parcel?.withoutCodeReason ?? null,
+    flaggedAt: row.parcel?.flaggedAt?.toISOString() ?? null,
+    flagCheckedAt: row.parcel?.flagCheckedAt?.toISOString() ?? null,
     refund,
   };
 }
