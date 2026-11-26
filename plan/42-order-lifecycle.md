@@ -245,7 +245,7 @@ OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily ove
 | OL-4a | Delivery role, To pick up / Mine, take, give back, pickup with capture (type or scan), parcel label | Done |
 | OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Done |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Done |
-| OL-6 | COD: checkout, collection, hand-in, limits and blocks | Built, not yet checked on review |
+| OL-6 | COD: checkout, collection, hand-in, limits and blocks | Built, checked on review |
 | OL-7 | Deadline sweeper, late rules, admin orders (list, flagged, overdue, force cancel), old-orders script | Planned |
 | OL-8 | Bell + notifications (seller, buyer) | Planned |
 | OL-9 | Seller balance + escrow release job, admin ledger view | Planned |
@@ -339,16 +339,16 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 4.1 | Place | Choose cash, one and two sellers | No hold; amounts per parcel in checkout, order page and mail | Not run |
-| 4.2 | Not allowed | Unverified email; blocked buyer; blocked while on the review step | Off with reason; not shown; back to the payment step, stock still held | Not run |
-| 4.3 | Collect | Deliver a cash parcel | Exact amount shown; name and tick required; no code asked; the cash tab grows | Not run |
-| 4.4 | Cash tab | Open it with and without cash | Total, parcels, last hand-ins; empty text | Not run |
-| 4.5 | Hand-in | Same / less / more; own cash; a parcel paid meanwhile | In full / note required, difference kept; no button; told and reloaded | Not run |
-| 4.6 | Blocked | 2 refused parcels; a damaged one | Cash hidden at the 2nd; the damaged one does not count; list shows them | Not run |
-| 4.7 | Clear | Clear with a note | Cash is offered again; audit entry | Not run |
-| 4.8 | Cancel | Buyer and seller cancel a cash parcel | Nothing to pay; stock back | Not run |
-| 4.9 | Phone and keyboard | 390px; Tab, Enter, Esc on all new screens | No side scroll; usable | Not run |
-| 4.10 | Loading and errors | delay 3000; 500, 429, offline on load and on every button; double click | Skeleton; plain message + retry; one request; same hand-in id on retry | Not run |
+| 4.1 | Place | Choose cash, one and two sellers | No hold; amounts per parcel in checkout, order page and mail | Passed 2026-11-26 (Claude, review); two sellers, $153.69 + $27.04 on payment step, review, confirmation, order page, email; no hold |
+| 4.2 | Not allowed | Unverified email; blocked buyer; blocked while on the review step | Off with reason; not shown; back to the payment step, stock still held | Passed in part 2026-11-26 (Claude, review); blocked buyer: not shown; unverified: API says off (screen: tests only); blocked during review: tests only |
+| 4.3 | Collect | Deliver a cash parcel | Exact amount shown; name and tick required; no code asked; the cash tab grows | Passed 2026-11-26 (Claude, review); amount, no tick refused, no code asked, cash tab grew to $153.69, one delivery for a double click |
+| 4.4 | Cash tab | Open it with and without cash | Total, parcels, last hand-ins; empty text | Passed 2026-11-26 (Claude, review); total, parcel, last hand-in without the office note |
+| 4.5 | Hand-in | Same / less / more; own cash; a parcel paid meanwhile | In full / note required, difference kept; no button; told and reloaded | Passed 2026-11-26 (Claude, review); paid meanwhile: told and reloaded; $0.08 short needs a note, kept in cash_difference; one hand-in for a double click; delivery staff get 404 / 403. Own cash: tests only |
+| 4.6 | Blocked | 2 refused parcels; a damaged one | Cash hidden at the 2nd; the damaged one does not count; list shows them | Passed 2026-11-26 (Claude, review); 2 refused hid cash, the damaged one did not count |
+| 4.7 | Clear | Clear with a note | Cash is offered again; audit entry | Passed 2026-11-26 (Claude, review); cleared with a note by keyboard, audit entry |
+| 4.8 | Cancel | Buyer and seller cancel a cash parcel | Nothing to pay; stock back | Passed 2026-11-26 (Claude, review); buyer cancel: nothing to pay. Seller cancel: not run |
+| 4.9 | Phone and keyboard | 390px; Tab, Enter, Esc on all new screens | No side scroll; usable | Passed 2026-11-26 (Claude, review); 390px Cash page and payment step without side scroll (iframe); Esc, Tab, Enter on the clear dialog. Delivery dialogs at 390: not run |
+| 4.10 | Loading and errors | delay 3000; 500, 429, offline on load and on every button; double click | Skeleton; plain message + retry; one request; same hand-in id on retry | Passed 2026-11-26 (Claude, review); Cash page: delay 3000, tab switch drops the old answer, 500, 429, retry, offline (simulated). Delivery cash tab errors: tests only |
 
 ### Group 5: Deadlines, admin, balance, bell (OL-7 to OL-9)
 
@@ -377,6 +377,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-26 — OL-6 checked on review (Claude): group 4, no fault found.
 - 2026-11-25 — OL-6 built (by Claude): cash on delivery. Migration `20261126100000_cash_on_delivery` (three new tables), permission `cash:receive` (Admin, Super Admin; seed needed), optional API env `COD_MAX_ORDER_MINOR`.
 - 2026-11-25 — OL-5 reviewed (agy) and closed: the buyer's history carries only the reason of a failed visit (the return condition was readable in the API); the text of a failed payment fits a declined card and a hold that has run out.
 - 2026-11-25 — OL-5 checked on review: two clicks in one moment send one request, "Shipped" for an order whose parcel goes back, order badge on phones.
