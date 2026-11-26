@@ -1,20 +1,40 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import {
+  NOTIFICATION_EVENT_CATALOG,
+  notificationChannelSchema,
   notificationPayloadSchema,
   notificationTypeSchema,
+  type MarketingOptOutInput,
+  type NotificationChannelType,
   type NotificationItem,
   type NotificationListQuery,
   type NotificationListResponse,
   type NotificationReadRequest,
   type NotificationReadResponse,
+  type NotificationTemplateDto,
   type NotificationUnreadCount,
+  type PreviewNotificationTemplateInput,
+  type PushSubscriptionInput,
+  type TestSendNotificationTemplateInput,
+  type UpdateNotificationPreferencesInput,
+  type UpsertNotificationTemplateInput,
 } from '@shopnetic/contracts';
+import { AuditService } from '../audit/audit.service.js';
+import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { MailQueueService } from '../queue/mail-queue.service.js';
+import { renderNotificationTemplate } from './template-renderer.js';
+
+const ALL_CHANNELS: readonly NotificationChannelType[] = ['in_app', 'email', 'push', 'sms'];
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly mailQueue?: MailQueueService,
+  ) {}
 
   async list(accountId: string, query: NotificationListQuery): Promise<NotificationListResponse> {
     const where: Prisma.NotificationWhereInput = {
@@ -68,5 +88,299 @@ export class NotificationsService {
       where: { accountId, readAt: null },
     });
     return { updated: res.count, unreadCount };
+  }
+
+  async getPreferences(accountId: string) {
+    const [saved, pushSubs] = await Promise.all([
+      this.prisma.notificationPreference.findMany({ where: { accountId } }),
+      this.prisma.pushSubscription.findMany({
+        where: { accountId, revokedAt: null },
+        select: { id: true, endpoint: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const savedMap = new Map(saved.map((p) => [`${p.eventKey}:${p.channel}`, p]));
+    const firstWithQuiet = saved.find((p) => p.quietHoursStart && p.quietHoursEnd);
+
+    const matrix = NOTIFICATION_EVENT_CATALOG.map((def) => ({
+      eventKey: def.eventKey,
+      label: def.label,
+      category: def.category,
+      digestEligible: def.digestEligible,
+      channels: ALL_CHANNELS.map((channel) => {
+        const row = savedMap.get(`${def.eventKey}:${channel}`);
+        const enabled = row ? row.enabled : def.defaultChannels.includes(channel);
+        return { channel, enabled };
+      }),
+    }));
+
+    const marketingRows = matrix.filter((m) => m.category === 'marketing');
+    const marketingOptOut =
+      marketingRows.length > 0 && marketingRows.every((m) => m.channels.every((c) => !c.enabled));
+
+    return {
+      catalog: matrix,
+      quietHoursStart: firstWithQuiet?.quietHoursStart ?? null,
+      quietHoursEnd: firstWithQuiet?.quietHoursEnd ?? null,
+      timezone: firstWithQuiet?.timezone ?? saved[0]?.timezone ?? 'UTC',
+      marketingOptOut,
+      pushSubscriptions: pushSubs.map((s) => ({
+        id: s.id,
+        endpoint: s.endpoint,
+        createdAt: s.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async updatePreferences(accountId: string, input: UpdateNotificationPreferencesInput) {
+    const validKeys = new Set(NOTIFICATION_EVENT_CATALOG.map((e) => e.eventKey));
+    for (const pref of input.preferences) {
+      if (!validKeys.has(pref.eventKey)) {
+        throw new AppError('VALIDATION_ERROR', 400, {
+          detail: `Unknown notification eventKey: ${pref.eventKey}`,
+        });
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const pref of input.preferences) {
+        await tx.notificationPreference.upsert({
+          where: {
+            accountId_eventKey_channel: {
+              accountId,
+              eventKey: pref.eventKey,
+              channel: pref.channel,
+            },
+          },
+          update: {
+            enabled: pref.enabled,
+            quietHoursStart: pref.quietHoursStart ?? null,
+            quietHoursEnd: pref.quietHoursEnd ?? null,
+            timezone: pref.timezone,
+          },
+          create: {
+            accountId,
+            eventKey: pref.eventKey,
+            channel: pref.channel,
+            enabled: pref.enabled,
+            quietHoursStart: pref.quietHoursStart ?? null,
+            quietHoursEnd: pref.quietHoursEnd ?? null,
+            timezone: pref.timezone,
+          },
+        });
+      }
+    });
+    return this.getPreferences(accountId);
+  }
+
+  async setMarketingOptOut(accountId: string, input: MarketingOptOutInput) {
+    const marketingEvents = NOTIFICATION_EVENT_CATALOG.filter((e) => e.category === 'marketing');
+    await this.prisma.$transaction(async (tx) => {
+      for (const ev of marketingEvents) {
+        for (const channel of ALL_CHANNELS) {
+          const enabled = input.disabled ? false : ev.defaultChannels.includes(channel);
+          await tx.notificationPreference.upsert({
+            where: {
+              accountId_eventKey_channel: {
+                accountId,
+                eventKey: ev.eventKey,
+                channel,
+              },
+            },
+            update: { enabled },
+            create: {
+              accountId,
+              eventKey: ev.eventKey,
+              channel,
+              enabled,
+            },
+          });
+        }
+      }
+    });
+    return this.getPreferences(accountId);
+  }
+
+  async registerPushSubscription(accountId: string, input: PushSubscriptionInput) {
+    const sub = await this.prisma.pushSubscription.upsert({
+      where: { endpoint: input.endpoint },
+      update: {
+        accountId,
+        p256dh: input.keys.p256dh,
+        auth: input.keys.auth,
+        userAgent: input.userAgent ?? null,
+        revokedAt: null,
+      },
+      create: {
+        accountId,
+        endpoint: input.endpoint,
+        p256dh: input.keys.p256dh,
+        auth: input.keys.auth,
+        userAgent: input.userAgent ?? null,
+      },
+    });
+    return {
+      id: sub.id,
+      endpoint: sub.endpoint,
+      createdAt: sub.createdAt.toISOString(),
+    };
+  }
+
+  async revokePushSubscription(accountId: string, endpoint: string) {
+    await this.prisma.pushSubscription.updateMany({
+      where: { accountId, endpoint, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return { revoked: true };
+  }
+
+  async listTemplates(params: {
+    eventKey?: string;
+    channel?: string;
+    locale?: string;
+  }): Promise<NotificationTemplateDto[]> {
+    const parsedChannel = params.channel
+      ? notificationChannelSchema.safeParse(params.channel)
+      : null;
+    const rows = await this.prisma.notificationTemplate.findMany({
+      where: {
+        isActive: true,
+        ...(params.eventKey ? { eventKey: params.eventKey } : {}),
+        ...(parsedChannel?.success ? { channel: parsedChannel.data } : {}),
+        ...(params.locale ? { locale: params.locale } : {}),
+      },
+      orderBy: [{ eventKey: 'asc' }, { channel: 'asc' }, { locale: 'asc' }],
+    });
+
+    return rows.map((t) => ({
+      id: t.id,
+      eventKey: t.eventKey,
+      channel: t.channel,
+      locale: t.locale,
+      version: t.version,
+      subject: t.subject,
+      bodyTemplate: t.bodyTemplate,
+      isActive: t.isActive,
+      updatedAt: t.updatedAt.toISOString(),
+    }));
+  }
+
+  async upsertTemplate(
+    staffAccountId: string,
+    input: UpsertNotificationTemplateInput,
+    meta: { ip?: string; correlationId?: string },
+  ): Promise<NotificationTemplateDto> {
+    const created = await this.prisma.$transaction(async (tx) => {
+      const latest = await tx.notificationTemplate.findFirst({
+        where: {
+          eventKey: input.eventKey,
+          channel: input.channel,
+          locale: input.locale,
+        },
+        orderBy: { version: 'desc' },
+      });
+
+      const nextVersion = (latest?.version ?? 0) + 1;
+      await tx.notificationTemplate.updateMany({
+        where: {
+          eventKey: input.eventKey,
+          channel: input.channel,
+          locale: input.locale,
+          isActive: true,
+        },
+        data: { isActive: false },
+      });
+
+      const row = await tx.notificationTemplate.create({
+        data: {
+          eventKey: input.eventKey,
+          channel: input.channel,
+          locale: input.locale,
+          version: nextVersion,
+          subject: input.subject ?? null,
+          bodyTemplate: input.bodyTemplate,
+          isActive: true,
+          updatedByAccountId: staffAccountId,
+        },
+      });
+
+      return row;
+    });
+
+    if (this.audit) {
+      await this.audit.record({
+        actorAccountId: staffAccountId,
+        action: 'notification_template.upserted',
+        targetType: 'notification_template',
+        targetId: created.id,
+        after: {
+          eventKey: created.eventKey,
+          channel: created.channel,
+          locale: created.locale,
+          version: created.version,
+        },
+        ...(meta.ip ? { ip: meta.ip } : {}),
+        ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+      });
+    }
+
+    return {
+      id: created.id,
+      eventKey: created.eventKey,
+      channel: created.channel,
+      locale: created.locale,
+      version: created.version,
+      subject: created.subject,
+      bodyTemplate: created.bodyTemplate,
+      isActive: created.isActive,
+      updatedAt: created.updatedAt.toISOString(),
+    };
+  }
+
+  previewTemplate(input: PreviewNotificationTemplateInput) {
+    return {
+      subject: input.subject ? renderNotificationTemplate(input.subject, input.sampleData) : null,
+      body: renderNotificationTemplate(input.bodyTemplate, input.sampleData),
+    };
+  }
+
+  async testSendTemplate(staffAccountId: string, input: TestSendNotificationTemplateInput) {
+    const template = await this.prisma.notificationTemplate.findUnique({
+      where: { id: input.templateId },
+    });
+    if (!template) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Notification template not found' });
+    }
+
+    const renderedSubject = template.subject
+      ? renderNotificationTemplate(template.subject, input.sampleData)
+      : `Test: ${template.eventKey}`;
+    const renderedBody = renderNotificationTemplate(template.bodyTemplate, input.sampleData);
+
+    let recipientEmail = input.recipientEmail ?? null;
+    if (!recipientEmail) {
+      const staff = await this.prisma.account.findUnique({
+        where: { id: staffAccountId },
+        select: { email: true },
+      });
+      recipientEmail = staff?.email ?? null;
+    }
+
+    if (template.channel === 'email' && recipientEmail && this.mailQueue) {
+      await this.mailQueue.enqueue({
+        to: recipientEmail,
+        subject: `[TEST] ${renderedSubject}`,
+        text: renderedBody,
+      });
+    }
+
+    return {
+      sent: true,
+      channel: template.channel,
+      recipientEmail,
+      renderedSubject,
+      renderedBody,
+    };
   }
 }

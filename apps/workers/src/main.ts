@@ -75,6 +75,8 @@ import {
   sendOverdueDailyMail,
   sweepOrderDeadlines,
 } from './orders/order-deadline-sweeper.js';
+import { processNotificationDispatchJob } from './notifications/notification-dispatch-processor.js';
+import { SandboxSmsProvider } from './notifications/sms-provider.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -502,11 +504,37 @@ function main(): void {
     },
   );
 
+  const smsProvider = new SandboxSmsProvider(log);
+  const notificationDispatchWorker = new Worker(
+    QueueName.NOTIFICATION_DISPATCH,
+    processNotificationDispatchJob({
+      prisma,
+      transporter,
+      mailFrom: env.MAIL_FROM,
+      smsProvider,
+      logger: log,
+      ...(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+        ? {
+            vapid: {
+              publicKey: env.VAPID_PUBLIC_KEY,
+              privateKey: env.VAPID_PRIVATE_KEY,
+              subject: env.VAPID_SUBJECT,
+            },
+          }
+        : {}),
+    }),
+    { connection, concurrency: 5 },
+  );
+  notificationDispatchWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'notification dispatch job failed'),
+  );
+
   const shutdown = async () => {
     log.info('shutting down workers process...');
     await outboxRelay.stop();
     await Promise.all([
       mailWorker.close(),
+      notificationDispatchWorker.close(),
       mediaCleanupWorker.close(),
       mediaValidationWorker.close(),
       imageVariantWorker.close(),
