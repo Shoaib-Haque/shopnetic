@@ -1,5 +1,6 @@
 import {
   Banknote,
+  BellRing,
   BookOpen,
   Boxes,
   ClipboardCheck,
@@ -128,6 +129,12 @@ export const NAV_SECTIONS: NavSection[] = [
       // so this nav link is the same for everyone even though the feed
       // itself isn't.
       { key: 'auditLog', path: '/audit-log', icon: History },
+      {
+        key: 'notificationTemplates',
+        path: '/notifications/templates',
+        icon: BellRing,
+        allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
     ],
   },
 ];

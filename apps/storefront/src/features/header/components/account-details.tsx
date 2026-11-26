@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { BadgeCheck, MailWarning, Package } from 'lucide-react';
+import { BadgeCheck, Bell, MailWarning, Package } from 'lucide-react';
 import { useSession } from '@/features/auth/session-store';
 import { SignOutButton } from './sign-out-button';
 
@@ -63,7 +64,16 @@ export function AccountDetails({ locale }: { locale: string }) {
       <section className="rounded-lg border border-border bg-background p-5">
         <h2 className="font-semibold">{t('securityTitle')}</h2>
         <p className="mt-2 text-sm text-muted-foreground">{t('signOutHint')}</p>
-        <SignOutButton locale={locale} className="mt-4 min-h-11 w-full sm:w-auto" />
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            href={`/${locale}/account/notifications`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-input px-4 text-sm font-medium hover:bg-muted"
+          >
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            {t('notificationsLink')}
+          </Link>
+          <SignOutButton locale={locale} className="min-h-11 w-full sm:w-auto" />
+        </div>
       </section>
     </div>
   );

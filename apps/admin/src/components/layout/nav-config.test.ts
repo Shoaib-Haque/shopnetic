@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { visibleNavSections } from './nav-config';
 
 describe('visibleNavSections', () => {
-  it('a Super Admin sees the administration section with staff and the audit log', () => {
+  it('a Super Admin sees the administration section with staff, audit log, and notification templates', () => {
     const sections = visibleNavSections(['SUPER_ADMIN']);
     const admin = sections.find((s) => s.key === 'administration');
-    expect(admin?.items.map((i) => i.key)).toEqual(['staff', 'auditLog']);
+    expect(admin?.items.map((i) => i.key)).toEqual(['staff', 'auditLog', 'notificationTemplates']);
   });
 
-  it('a normal Admin still sees the administration section (audit log isn’t gated), just not Staff', () => {
+  it('a normal Admin still sees the administration section (audit log + notification templates), just not Staff', () => {
     const sections = visibleNavSections(['ADMIN']);
     const admin = sections.find((s) => s.key === 'administration');
-    expect(admin?.items.map((i) => i.key)).toEqual(['auditLog']);
+    expect(admin?.items.map((i) => i.key)).toEqual(['auditLog', 'notificationTemplates']);
   });
 
   it('a multi-role account counts as Super Admin if SUPER_ADMIN is one of the roles', () => {

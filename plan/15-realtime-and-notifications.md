@@ -1,6 +1,6 @@
 # 15 — Realtime & Notifications
 
-Status: DRAFT
+Status: IMPLEMENTED (Batches 16a–16d)
 Related: `02-architecture.md`, `12-cart-checkout-orders.md`, `01-tech-stack.md`
 
 Two related but distinct systems:
@@ -133,3 +133,9 @@ Fan-out correctness (multi-seller order → right sellers), preference honored,
 dedupe on redelivery, digest batching, template render with missing data,
 provider failure → retry → DLQ, quiet-hours deferral, unsubscribe respected,
 realtime reconnect reconciliation.
+
+## 5. UI Tests Specification
+1. **Realtime Bells & Live Sync:** Admin Topbar `AdminNotificationBell` connects to `/admin`, increments unread badge on live `dispute.updated` / `report.new`, displays popover, and clears alerts; Storefront PDP `CatalogRealtimeSync` subscribes to `/catalog` `product:{id}`.
+2. **Buyer & Seller Notification Preferences:** `/account/notifications` (Storefront) and `/settings/notifications` (Seller) render `event_key × channel` switches, quiet-hours start/end + timezone inputs, marketing master opt-out switch, and Web Push subscribe/revoke buttons.
+3. **Admin Notification Template CMS:** `/x7f2k9t3m1qp/notifications/templates` lists active templates, saves a new version with localized state patching, renders live preview, and dispatches test email.
+4. **Loading, Error & Network Resiliency:** All views verify pulsing skeleton loading under `2500ms` delay, localized retry card on HTTP `500`, distinct offline guidance under DevTools offline throttling, and `0px` horizontal overflow at `390px`, `768px`, and `1440px`.

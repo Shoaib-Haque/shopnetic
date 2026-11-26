@@ -47,7 +47,8 @@
       "staffList": "List",
       "staffInvite": "Invite",
       "staffSessions": "Sessions",
-      "auditLog": "Audit log"
+      "auditLog": "Audit log",
+      "notificationTemplates": "Notification templates"
     },
     "footer": {
       "text": "© 2026 Shopnetic — Admin"
@@ -125,6 +126,32 @@
         "freeOverMin": "Free shipping threshold must be at least $0.01.",
         "freeOverMax": "Free shipping threshold cannot exceed $1,000,000.00."
       }
+    },
+    "notificationTemplates": {
+      "title": "Notification Templates",
+      "subtitle": "Manage versioned, localized templates across email, in-app, push, and SMS.",
+      "activeTitle": "Active templates",
+      "newTemplate": "New template",
+      "empty": "No active templates found.",
+      "editorTitle": "Template editor",
+      "eventKeyLabel": "Event key",
+      "channelLabel": "Channel",
+      "localeLabel": "Locale",
+      "subjectLabel": "Subject",
+      "bodyLabel": "Body template",
+      "sampleJsonLabel": "Sample payload (JSON)",
+      "testEmailLabel": "Test recipient email (optional)",
+      "saveVersion": "Save new version",
+      "previewBtn": "Preview",
+      "testSendBtn": "Send test",
+      "saved": "Saved template v{version}.",
+      "saveFailed": "Could not save notification template.",
+      "previewFailed": "Could not render preview.",
+      "testSent": "Test notification dispatched.",
+      "testSendFailed": "Could not send test notification.",
+      "loadFailed": "Could not load notification templates.",
+      "offline": "You are offline. Reconnect and try again.",
+      "retry": "Try again"
     }
   }
 }

@@ -710,5 +710,34 @@
     "loadError": "Could not load customer feedback.",
     "offline": "You are offline. Reconnect and try again.",
     "retry": "Try again"
+  },
+  "notificationPreferences": {
+    "title": "Notification preferences",
+    "subtitle": "Control order, low-stock, and payout alerts across email, Web Push, and SMS.",
+    "pushTitle": "Browser Web Push",
+    "pushBody": "Get instant notifications when a new parcel order arrives.",
+    "enablePush": "Enable push alerts",
+    "disablePush": "Disable push alerts",
+    "pushEnabled": "Push notifications enabled.",
+    "pushDisabled": "Push notifications disabled.",
+    "pushDenied": "Browser push permission was denied.",
+    "quietStart": "Quiet hours start",
+    "quietEnd": "Quiet hours end",
+    "timezone": "Timezone (IANA)",
+    "channelsTitle": "Alert channels by event",
+    "digestBadge": "Hourly digest",
+    "channels": {
+      "in_app": "In-app",
+      "email": "Email",
+      "push": "Push",
+      "sms": "SMS"
+    },
+    "save": "Save preferences",
+    "saved": "Notification preferences saved.",
+    "quietHoursPairError": "Set both quiet hours start and end, or leave both empty.",
+    "saveFailed": "Could not save notification preferences.",
+    "loadFailed": "Could not load notification preferences.",
+    "offline": "You are offline. Reconnect and try again.",
+    "retry": "Try again"
   }
 }

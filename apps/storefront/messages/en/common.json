@@ -86,7 +86,41 @@
       "ordersTitle": "Your orders",
       "ordersSoon": "Order history will appear here once checkout opens.",
       "securityTitle": "Sign-in & security",
-      "signOutHint": "Signs you out on this device."
+      "signOutHint": "Signs you out on this device.",
+      "notificationsLink": "Notification preferences"
+    },
+    "notificationPreferences": {
+      "metaTitle": "Notification preferences — Shopnetic",
+      "title": "Notification preferences",
+      "subtitle": "Manage email, Web Push, and SMS alerts, quiet hours, and marketing opt-out.",
+      "pushTitle": "Browser Web Push",
+      "pushBody": "Receive instant shipping and price-drop alerts in your browser.",
+      "enablePush": "Enable push alerts",
+      "disablePush": "Disable push alerts",
+      "pushEnabled": "Push notifications enabled.",
+      "pushDisabled": "Push notifications disabled.",
+      "pushDenied": "Browser push permission was denied.",
+      "marketingMasterTitle": "Marketing & promotional alerts",
+      "marketingMasterBody": "Turn off to unsubscribe from all price drops, back-in-stock, and campaign messages.",
+      "quietStart": "Quiet hours start",
+      "quietEnd": "Quiet hours end",
+      "timezone": "Timezone (IANA)",
+      "transactionalGroup": "Order & account alerts",
+      "marketingGroup": "Marketing & price alerts",
+      "digestBadge": "Hourly digest",
+      "channels": {
+        "in_app": "In-app",
+        "email": "Email",
+        "push": "Push",
+        "sms": "SMS"
+      },
+      "save": "Save preferences",
+      "saved": "Notification preferences saved.",
+      "quietHoursPairError": "Set both quiet hours start and end, or leave both empty.",
+      "saveFailed": "Could not save notification preferences.",
+      "loadFailed": "Could not load notification preferences.",
+      "offline": "You are offline. Reconnect and try again.",
+      "retry": "Try again"
     },
     "notifications": {
       "title": "Notifications",

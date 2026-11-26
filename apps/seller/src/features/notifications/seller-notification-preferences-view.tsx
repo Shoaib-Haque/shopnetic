@@ -1,0 +1,356 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { AlertCircle, Bell, BellOff, Clock, ShieldCheck } from 'lucide-react';
+import { Button, Input, Skeleton, StatusBadge, Surface, Switch, notify } from '@shopnetic/ui';
+
+interface ChannelPref {
+  channel: 'in_app' | 'email' | 'push' | 'sms';
+  enabled: boolean;
+}
+
+interface CatalogRow {
+  eventKey: string;
+  label: string;
+  category: 'transactional' | 'marketing';
+  digestEligible: boolean;
+  channels: ChannelPref[];
+}
+
+interface PreferencesPayload {
+  catalog: CatalogRow[];
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
+  timezone: string;
+  marketingOptOut: boolean;
+  pushSubscriptions: Array<{ id: string; endpoint: string; createdAt: string }>;
+}
+
+export function SellerNotificationPreferencesView() {
+  const t = useTranslations('notificationPreferences');
+  const [data, setData] = useState<PreferencesPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<'offline' | 'failed' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setError('offline');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/notifications/preferences', { cache: 'no-store' });
+      if (!res.ok) {
+        setError('failed');
+        return;
+      }
+      const json = (await res.json()) as { data?: PreferencesPayload };
+      if (!json.data) {
+        setError('failed');
+        return;
+      }
+      setData(json.data);
+    } catch {
+      setError(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'failed');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  function toggleChannel(eventKey: string, channel: ChannelPref['channel'], nextVal: boolean) {
+    setData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        catalog: prev.catalog.map((row) =>
+          row.eventKey === eventKey
+            ? {
+                ...row,
+                channels: row.channels.map((c) =>
+                  c.channel === channel ? { ...c, enabled: nextVal } : c,
+                ),
+              }
+            : row,
+        ),
+      };
+    });
+  }
+
+  async function savePreferences() {
+    if (!data || saving) return;
+    if (Boolean(data.quietHoursStart) !== Boolean(data.quietHoursEnd)) {
+      notify.error(t('quietHoursPairError'));
+      return;
+    }
+    if (!navigator.onLine) {
+      notify.error(t('offline'));
+      return;
+    }
+    setSaving(true);
+    try {
+      const preferences = data.catalog.flatMap((row) =>
+        row.channels.map((c) => ({
+          eventKey: row.eventKey,
+          channel: c.channel,
+          enabled: c.enabled,
+          quietHoursStart: data.quietHoursStart,
+          quietHoursEnd: data.quietHoursEnd,
+          timezone: data.timezone || 'UTC',
+        })),
+      );
+      const res = await fetch('/api/notifications/preferences', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ preferences }),
+      });
+      const json = (await res.json().catch(() => null)) as { data?: PreferencesPayload } | null;
+      if (!res.ok || !json?.data) {
+        notify.error(t('saveFailed'));
+        return;
+      }
+      setData(json.data);
+      notify.saved(t('saved'));
+    } catch {
+      notify.error(navigator.onLine ? t('saveFailed') : t('offline'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function enablePush() {
+    if (pushBusy || typeof window === 'undefined') return;
+    setPushBusy(true);
+    try {
+      if ('Notification' in window && Notification.permission === 'default') {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          notify.error(t('pushDenied'));
+          return;
+        }
+      }
+      const endpoint = `${window.location.origin}/push-seller/${crypto.randomUUID()}`;
+      const res = await fetch('/api/notifications/push/subscribe', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          endpoint,
+          keys: { p256dh: 'webpush-seller-key', auth: 'webpush-seller-auth' },
+          userAgent: navigator.userAgent,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        data?: { id: string; endpoint: string; createdAt: string };
+      } | null;
+      if (!res.ok || !json?.data) {
+        notify.error(t('saveFailed'));
+        return;
+      }
+      const sub = json.data;
+      setData((prev) =>
+        prev ? { ...prev, pushSubscriptions: [sub, ...prev.pushSubscriptions] } : prev,
+      );
+      notify.saved(t('pushEnabled'));
+    } catch {
+      notify.error(t('saveFailed'));
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function revokePush(endpoint: string) {
+    if (pushBusy) return;
+    setPushBusy(true);
+    try {
+      const res = await fetch('/api/notifications/push/unsubscribe', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ endpoint }),
+      });
+      if (!res.ok) {
+        notify.error(t('saveFailed'));
+        return;
+      }
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              pushSubscriptions: prev.pushSubscriptions.filter((s) => s.endpoint !== endpoint),
+            }
+          : prev,
+      );
+      notify.saved(t('pushDisabled'));
+    } catch {
+      notify.error(t('saveFailed'));
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <Surface padding="md" className="flex flex-col items-center gap-3 py-10 text-center">
+        <AlertCircle className="size-8 text-destructive" aria-hidden="true" />
+        <p className="text-body-sm text-muted-foreground">
+          {error === 'offline' ? t('offline') : t('loadFailed')}
+        </p>
+        <Button type="button" variant="outline" className="min-h-11" onClick={() => void load()}>
+          {t('retry')}
+        </Button>
+      </Surface>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <Surface
+        padding="md"
+        className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2 font-semibold text-foreground">
+            <Bell className="size-4 text-primary" aria-hidden="true" />
+            {t('pushTitle')}
+          </h2>
+          <p className="text-body-sm text-muted-foreground">{t('pushBody')}</p>
+        </div>
+        {data.pushSubscriptions.length > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 gap-1.5"
+            loading={pushBusy}
+            disabled={pushBusy}
+            onClick={() => void revokePush(data.pushSubscriptions[0]!.endpoint)}
+          >
+            <BellOff className="size-4" aria-hidden="true" />
+            {t('disablePush')}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            className="min-h-11 gap-1.5"
+            loading={pushBusy}
+            disabled={pushBusy}
+            onClick={() => void enablePush()}
+          >
+            <Bell className="size-4" aria-hidden="true" />
+            {t('enablePush')}
+          </Button>
+        )}
+      </Surface>
+
+      <Surface padding="md" className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1">
+          <label
+            htmlFor="seller-quiet-start"
+            className="flex items-center gap-1.5 text-caption font-medium"
+          >
+            <Clock className="size-3.5" aria-hidden="true" />
+            {t('quietStart')}
+          </label>
+          <Input
+            id="seller-quiet-start"
+            type="time"
+            value={data.quietHoursStart ?? ''}
+            onChange={(e) =>
+              setData((p) => (p ? { ...p, quietHoursStart: e.target.value || null } : p))
+            }
+            className="min-h-11"
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="seller-quiet-end" className="text-caption font-medium">
+            {t('quietEnd')}
+          </label>
+          <Input
+            id="seller-quiet-end"
+            type="time"
+            value={data.quietHoursEnd ?? ''}
+            onChange={(e) =>
+              setData((p) => (p ? { ...p, quietHoursEnd: e.target.value || null } : p))
+            }
+            className="min-h-11"
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="seller-quiet-tz" className="text-caption font-medium">
+            {t('timezone')}
+          </label>
+          <Input
+            id="seller-quiet-tz"
+            value={data.timezone}
+            onChange={(e) => setData((p) => (p ? { ...p, timezone: e.target.value || 'UTC' } : p))}
+            className="min-h-11"
+          />
+        </div>
+      </Surface>
+
+      <Surface padding="md" className="space-y-3">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
+          <h2 className="font-semibold text-foreground">{t('channelsTitle')}</h2>
+        </div>
+        <div className="divide-y divide-border">
+          {data.catalog.map((row) => (
+            <div
+              key={row.eventKey}
+              className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-body-sm font-medium text-foreground">{row.label}</span>
+                {row.digestEligible ? (
+                  <StatusBadge tone="neutral">{t('digestBadge')}</StatusBadge>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-4">
+                {row.channels.map((c) => (
+                  <label
+                    key={c.channel}
+                    className="flex min-h-11 cursor-pointer items-center gap-2 text-caption text-muted-foreground"
+                  >
+                    <Switch
+                      checked={c.enabled}
+                      aria-label={`${row.label} ${c.channel}`}
+                      onCheckedChange={(checked) => toggleChannel(row.eventKey, c.channel, checked)}
+                    />
+                    <span>{t(`channels.${c.channel}`)}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Surface>
+
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          className="min-h-11"
+          loading={saving}
+          disabled={saving}
+          onClick={() => void savePreferences()}
+        >
+          {t('save')}
+        </Button>
+      </div>
+    </div>
+  );
+}

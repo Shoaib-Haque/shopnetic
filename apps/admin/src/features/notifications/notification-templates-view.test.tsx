@@ -1,0 +1,44 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import adminMessages from '../../../messages/en/admin.json';
+import { NotificationTemplatesView } from './notification-templates-view';
+
+describe('NotificationTemplatesView', () => {
+  beforeEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('renders empty state when no templates exist', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [] }), { status: 200 }),
+    );
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={adminMessages}>
+        <NotificationTemplatesView />
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('No active templates found.')).toBeTruthy();
+    });
+  });
+
+  it('renders error state with retry button on 500', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 500 }));
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={adminMessages}>
+        <NotificationTemplatesView />
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Could not load notification templates.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    });
+  });
+});

@@ -233,11 +233,13 @@ batch by batch in `42`; see that section below.
 
 ## 15 — Realtime & notifications
 
+Batches 16a (schema, migration `20261130100000_realtime_notifications_prefs_templates`, contracts, seed), 16b (Socket.IO gateway with Redis adapter, `/buyer`, `/seller`, `/admin`, `/catalog` namespaces & live bell/PDP hooks), 16c (preferences API, template versioning CMS API, BullMQ `notification-dispatch` worker, Web Push VAPID, `SandboxSmsProvider`), and 16d (Storefront/Seller preferences & push opt-in UI, Admin Template CMS UI) are built.
+
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Planned, unscheduled | `15` section 1 | `apps/realtime` is still a stub. The bell of `42` uses polling, not sockets. |
-| Notification Service (multi-channel, preferences, templates, delivery tracking) | Planned, unscheduled | `15` section 2 | A simple bell and notifications are scheduled as `42` OL-8; the full service is not. |
-| Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes the order confirmation email. Emails of the order steps are `42` OL-5; reminders are OL-7. |
+| Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Shipped | `15` section 1 | Batch 16b: `@socket.io/redis-adapter`, `/buyer`, `/seller`, `/admin`, `/catalog` namespaces, order ownership check, connection caps, live bell & PDP hooks. |
+| Notification Service (multi-channel, preferences, templates, delivery tracking) | Shipped | `15` section 2 | Batches 16a–16d: `notification_pref`, `notification_template`, `notification_delivery` idempotency, quiet hours, digest throttling, Web Push, SMS adapter, Preferences UI & Admin CMS. |
+| Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes order confirmation, lifecycle emails, and template test-send. |
 
 ## 16 — Security
 
