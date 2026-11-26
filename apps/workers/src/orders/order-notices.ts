@@ -36,6 +36,8 @@ export interface NoticeParcel {
   /** `null`: the account is gone. */
   buyerEmail: string | null;
   sellerEmail: string | null;
+  buyerAccountId?: string | null;
+  sellerAccountId?: string | null;
 }
 
 export interface NoticeReader {

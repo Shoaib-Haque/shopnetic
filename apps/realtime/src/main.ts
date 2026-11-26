@@ -1,14 +1,28 @@
 import { createLogger } from '@shopnetic/observability';
+import { createRealtimeGateway, loadRealtimeEnv } from './server.js';
 
 const log = createLogger({ service: 'realtime' });
 
-/**
- * Socket.IO gateway — see plan/15-realtime-and-notifications.md.
- * STUB: boots and idles. Namespaces (/buyer, /seller, /admin), the Redis
- * adapter, JWT auth on connect, and the event→emit projection land later.
- */
 function main(): void {
-  log.info('realtime gateway stub started (no server bound yet)');
+  const env = loadRealtimeEnv();
+  const gateway = createRealtimeGateway(env);
+
+  gateway.httpServer.listen(env.PORT, () => {
+    log.info({ port: env.PORT, apiBaseUrl: env.API_BASE_URL }, 'realtime gateway listening');
+  });
+
+  const shutdown = async () => {
+    log.info('shutting down realtime gateway...');
+    await gateway.close();
+    process.exit(0);
+  };
+
+  process.on('SIGTERM', () => {
+    void shutdown();
+  });
+  process.on('SIGINT', () => {
+    void shutdown();
+  });
 }
 
 main();

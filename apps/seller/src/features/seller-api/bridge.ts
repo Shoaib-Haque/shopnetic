@@ -1,8 +1,6 @@
 import 'server-only';
 import { serverEnv } from '@/config/server-env';
 
-const SELLER_BASE = `${serverEnv.API_BASE_URL}/seller/v1`;
-
 export interface SellerApiResult {
   status: number;
   body: unknown;
@@ -16,7 +14,12 @@ interface CallOptions {
 }
 
 /** Server-only call to a protected `/seller/v1/*` endpoint with a Bearer token. */
-export async function callSellerApi(
+export function callSellerApi(pathAndQuery: string, opts: CallOptions): Promise<SellerApiResult> {
+  return callApiRoot(`/seller/v1${pathAndQuery}`, opts);
+}
+
+/** Server-only call to a protected API root path (e.g. `/notifications/v1/*`) with a Bearer token. */
+export async function callApiRoot(
   pathAndQuery: string,
   opts: CallOptions,
 ): Promise<SellerApiResult> {
@@ -33,7 +36,7 @@ export async function callSellerApi(
 
   let res: Response;
   try {
-    res = await fetch(`${SELLER_BASE}${pathAndQuery}`, init);
+    res = await fetch(`${serverEnv.API_BASE_URL}${pathAndQuery}`, init);
   } catch {
     return { status: 502, body: { error: { code: 'INTERNAL' } } };
   }

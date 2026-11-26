@@ -32,6 +32,10 @@ import { processBulkImportJob } from './catalog-import/bulk-import-processor.js'
 import { OutboxRelay } from './outbox/outbox-relay.js';
 import { createNoticeReader } from './orders/notice-reader.js';
 import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
+import {
+  dispatchOrderNotifications,
+  isOrderNotificationEvent,
+} from './orders/order-notifications.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 import {
   SALE_WINDOW_QUEUE_NAME,
@@ -205,12 +209,22 @@ function main(): void {
 
   const noticeReader = createNoticeReader(prisma);
   const links = noticeLinks(env);
+  const pubRedis = new Redis(env.REDIS_URL);
   const domainEventWorker = new Worker(
     QueueName.DOMAIN_EVENTS,
-    processDomainEventJob(prisma, log, mailQueue, {
-      handles: isOrderNoticeEvent,
-      of: (job) => orderNotices(job, noticeReader, links),
-    }),
+    processDomainEventJob(
+      prisma,
+      log,
+      mailQueue,
+      {
+        handles: isOrderNoticeEvent,
+        of: (job) => orderNotices(job, noticeReader, links),
+      },
+      {
+        handles: isOrderNotificationEvent,
+        dispatch: (job) => dispatchOrderNotifications(prisma, pubRedis, noticeReader, job, log),
+      },
+    ),
     {
       connection,
       concurrency: 5,
@@ -459,6 +473,7 @@ function main(): void {
       orderOverdueQueue.close(),
       mailQueue.close(),
     ]);
+    await pubRedis.quit();
     await connection.quit();
     process.exit(0);
   };

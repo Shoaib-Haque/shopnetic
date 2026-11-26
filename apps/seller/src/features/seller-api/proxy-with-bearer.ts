@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { sellerWithShopSchema, type SellerWithShop, type SessionUser } from '@shopnetic/contracts';
+import { serverEnv } from '@/config/server-env';
 import {
   ACCESS_COOKIE,
   SESSION_COOKIE,
@@ -49,6 +50,28 @@ export async function proxyWithBearer(
   if (refreshedAccess) setAccessCookie(res, refreshedAccess.token, refreshedAccess.expiresIn);
   if (rotatedRefresh) setSessionCookie(res, rotatedRefresh);
   if (result.status === 401) clearAccessCookie(res);
+  return res;
+}
+
+export async function getSellerSocketToken(): Promise<NextResponse> {
+  const jar = await cookies();
+  const access = jar.get(ACCESS_COOKIE)?.value;
+  if (access) {
+    return NextResponse.json(
+      { data: { token: access, realtimeUrl: serverEnv.REALTIME_URL } },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  const refresh = jar.get(SESSION_COOKIE)?.value;
+  if (!refresh) return unauthorized();
+  const refreshed = await refreshSellerTokens(refresh);
+  if (!refreshed) return unauthorized(true);
+  const res = NextResponse.json(
+    { data: { token: refreshed.accessToken, realtimeUrl: serverEnv.REALTIME_URL } },
+    { status: 200, headers: { 'Cache-Control': 'no-store' } },
+  );
+  setAccessCookie(res, refreshed.accessToken, refreshed.expiresIn);
+  if (refreshed.refreshToken) setSessionCookie(res, refreshed.refreshToken);
   return res;
 }
 

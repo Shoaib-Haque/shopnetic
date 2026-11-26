@@ -105,6 +105,12 @@ export interface EventNotices {
   of(job: DomainEventJob): Promise<Notice[]>;
 }
 
+/** Durable in-app notifications of one event (plan/42 section 8, OL-8). */
+export interface EventInAppNotifications {
+  handles(eventType: string): boolean;
+  dispatch(job: DomainEventJob): Promise<number>;
+}
+
 /**
  * The job id is the outbox id, so an event that is processed again sends nothing twice: BullMQ
  * ignores an id it still knows. Kept a week, longer than any retry of an event.
@@ -365,10 +371,12 @@ export function processDomainEventJob(
   log: DomainEventLogger,
   mailQueue?: MailQueueClient,
   notices?: EventNotices,
+  inAppNotifications?: EventInAppNotifications,
 ): (job: Job<DomainEventJob>) => Promise<DomainEventProcessResult> {
   return async (job: Job<DomainEventJob>): Promise<DomainEventProcessResult> => {
     const data = job.data;
     const handler = EVENT_HANDLERS[data.eventType];
+    let handledByOrderHooks = false;
 
     if (mailQueue && notices?.handles(data.eventType)) {
       // A payload nobody can read stays in the failed jobs, it must not be lost silently.
@@ -380,14 +388,25 @@ export function processDomainEventJob(
         { eventId: data.id, eventType: data.eventType, count: list.length },
         'order emails enqueued',
       );
-      if (!handler) {
-        return {
-          handled: true,
-          action: 'order_emails_enqueued',
-          eventId: data.id,
-          eventType: data.eventType,
-        };
-      }
+      handledByOrderHooks = true;
+    }
+
+    if (inAppNotifications?.handles(data.eventType)) {
+      const count = await inAppNotifications.dispatch(data);
+      log.info(
+        { eventId: data.id, eventType: data.eventType, count },
+        'in-app notifications dispatched',
+      );
+      handledByOrderHooks = true;
+    }
+
+    if (handledByOrderHooks && !handler) {
+      return {
+        handled: true,
+        action: 'order_notices_dispatched',
+        eventId: data.id,
+        eventType: data.eventType,
+      };
     }
 
     if (handler) {

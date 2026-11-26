@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import type { SessionUser, SellerWithShop } from '@shopnetic/contracts';
 import { Button, buttonVariants } from '@shopnetic/ui';
 import { canSeeOrders } from '@/features/orders/access';
+import { SellerNotificationBell } from '@/features/notifications/seller-notification-bell';
 import {
   Store,
   LogOut,
@@ -98,6 +99,7 @@ export function SellerNav({ actor, seller, locale }: SellerNavProps) {
         <div className="flex items-center gap-3">
           {actor ? (
             <div className="flex items-center gap-3">
+              <SellerNotificationBell locale={locale} />
               <span className="text-xs text-muted-foreground hidden sm:inline-block font-mono">
                 {actor.email}
               </span>

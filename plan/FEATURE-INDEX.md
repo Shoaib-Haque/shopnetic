@@ -456,7 +456,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | OL-6 Cash on delivery, cash hand-in, blocked buyers | Shipped | `42` section 9 | |
 | OL-7a Admin orders, cancel, send back, flag checked, old-orders script | Built, checked on review | `42` section 9 | |
 | OL-7b Deadline sweeper, reminders, daily overdue mail | Built | `42` section 9 | |
-| OL-8 Bell and notifications | Planned, scheduled | `42` section 9 | |
+| OL-8 Bell and notifications | Built | `42` section 9 | |
 | OL-9 Seller balance, escrow release, admin ledger view | Planned, scheduled | `42` section 9 | |
 | OL-10 Resiliency sweep, docs, manual tests | Planned, scheduled | `42` section 9 | |
 

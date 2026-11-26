@@ -624,5 +624,27 @@
       "notYet": "Not yet",
       "confirm": "Received back"
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "bellLabel": "Notifications",
+    "bellLabelUnread": "Notifications ({count} unread)",
+    "markAllRead": "Mark all as read",
+    "empty": "No notifications yet.",
+    "loadError": "Could not load notifications.",
+    "markReadError": "Could not mark notifications as read. Please try again.",
+    "offline": "You are offline. Reconnect to load notifications.",
+    "retry": "Try again",
+    "loadMore": "Load more",
+    "unreadTag": "Unread",
+    "items": {
+      "seller_order_new": "New order {number}",
+      "seller_order_cancelled": "Order {number} was cancelled",
+      "seller_parcel_returning": "Parcel for order {number} is coming back",
+      "seller_payment_declined": "Card payment declined for order {number}",
+      "seller_ship_by_reminder_tomorrow": "Ship order {number} by tomorrow",
+      "seller_ship_by_reminder_today": "Ship order {number} today",
+      "seller_hold_expiring": "Card hold expires in 2 days for order {number}"
+    }
   }
 }

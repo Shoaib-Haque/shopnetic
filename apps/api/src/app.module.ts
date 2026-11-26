@@ -18,6 +18,7 @@ import { TaxModule } from './tax/tax.module.js';
 import { PaymentModule } from './payment/payment.module.js';
 import { CheckoutModule } from './checkout/checkout.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { HealthController } from './health/health.controller.js';
 import { CorrelationMiddleware } from './common/correlation.middleware.js';
 
@@ -47,6 +48,7 @@ import { CorrelationMiddleware } from './common/correlation.middleware.js';
     PaymentModule,
     CheckoutModule,
     OrdersModule,
+    NotificationsModule,
   ],
   controllers: [HealthController],
 })

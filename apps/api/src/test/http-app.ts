@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 import { Module, type INestApplication, type Type } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
 import type { Actor } from '@shopnetic/auth';
+import { AuthGuard } from '../auth/auth.guard.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
 import { AllExceptionsFilter } from '../common/all-exceptions.filter.js';
@@ -32,7 +33,7 @@ export interface HttpApp {
   request(
     method: string,
     path: string,
-    options?: { actor?: Actor; body?: unknown; token?: string; ip?: string },
+    options?: { actor?: Actor; body?: unknown; token?: string; ip?: string; audience?: string },
   ): Promise<{ status: number; body: unknown; headers: Headers }>;
   close(): Promise<void>;
 }
@@ -58,6 +59,7 @@ export async function startHttpApp(units: ControllerUnderTest[]): Promise<HttpAp
   const actors = new Map<string, Actor>();
   const actorService = { forAccount: async (id: string) => actors.get(id) ?? null };
 
+  paramTypes(AuthGuard, [JwksService, ActorService]);
   paramTypes(StaffAuthGuard, [JwksService, ActorService]);
   paramTypes(PermissionGuard, [Reflector]);
   // The third parameter comes from `@Inject(API_ENV)`.
@@ -96,7 +98,7 @@ export async function startHttpApp(units: ControllerUnderTest[]): Promise<HttpAp
         token = await jwks.signAccessToken({
           subject: options.actor.accountId,
           sessionId: 'test-session',
-          audience: STAFF_AUDIENCE,
+          audience: options.audience ?? STAFF_AUDIENCE,
           expiresInSeconds: 300,
         });
       }

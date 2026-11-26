@@ -58,6 +58,11 @@ export function createNoticeReader(
       items: r.lines.map((l) => ({ title: title(l.titleSnapshot), qty: l.qty })),
       buyerEmail: emailOf.get(r.order.accountId) ?? null,
       sellerEmail: emailOf.get(accountOfSeller.get(r.sellerId) ?? '') ?? null,
+      buyerAccountId: emailOf.has(r.order.accountId) ? r.order.accountId : null,
+      sellerAccountId: (() => {
+        const id = accountOfSeller.get(r.sellerId);
+        return id && emailOf.has(id) ? id : null;
+      })(),
     }));
   }
 

@@ -182,3 +182,47 @@ export function proxyOrdersRequest(
   const url = `${serverEnv.API_BASE_URL}/orders/v1/me/orders${subpath}`;
   return proxyBuyerApiRequest(url, req, opts);
 }
+
+export function proxyNotificationsRequest(
+  subpath: string,
+  req: Request,
+  opts: BuyerApiProxyOptions,
+): Promise<NextResponse> {
+  const url = `${serverEnv.API_BASE_URL}/notifications/v1${subpath}`;
+  return proxyBuyerApiRequest(url, req, opts);
+}
+
+export async function getBuyerSocketToken(): Promise<NextResponse> {
+  const jar = await cookies();
+  const access = jar.get(ACCESS_COOKIE)?.value;
+  if (access) {
+    return NextResponse.json(
+      { data: { token: access, realtimeUrl: serverEnv.REALTIME_URL } },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  const refresh = jar.get(SESSION_COOKIE)?.value;
+  if (!refresh) {
+    return NextResponse.json(
+      { error: { code: 'UNAUTHORIZED', status: 401 } },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  const refreshed = await refreshBuyerTokens(refresh);
+  if (!refreshed) {
+    const res = NextResponse.json(
+      { error: { code: 'UNAUTHORIZED', status: 401 } },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } },
+    );
+    clearAllAuthCookies(res);
+    return res;
+  }
+  const res = NextResponse.json(
+    { data: { token: refreshed.accessToken, realtimeUrl: serverEnv.REALTIME_URL } },
+    { status: 200, headers: { 'Cache-Control': 'no-store' } },
+  );
+  setAccessCookie(res, refreshed.accessToken, refreshed.expiresIn);
+  setSessionCookie(res, refreshed.refreshToken);
+  appendLegacySessionExpiry(res);
+  return res;
+}

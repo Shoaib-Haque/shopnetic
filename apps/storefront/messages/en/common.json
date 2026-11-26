@@ -87,6 +87,29 @@
       "ordersSoon": "Order history will appear here once checkout opens.",
       "securityTitle": "Sign-in & security",
       "signOutHint": "Signs you out on this device."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "bellLabel": "Notifications",
+      "bellLabelUnread": "Notifications ({count} unread)",
+      "markAllRead": "Mark all as read",
+      "empty": "No notifications yet.",
+      "loadError": "Could not load notifications.",
+      "markReadError": "Could not mark notifications as read. Please try again.",
+      "offline": "You are offline. Reconnect to load notifications.",
+      "retry": "Try again",
+      "loadMore": "Load more",
+      "unreadTag": "Unread",
+      "items": {
+        "buyer_order_confirmed": "Order {number} confirmed by {seller}",
+        "buyer_parcel_picked_up": "Parcel for order {number} is on its way",
+        "buyer_parcel_delivered": "Order {number} was delivered",
+        "buyer_attempt_failed": "Delivery attempt {attempt} failed for order {number}",
+        "buyer_order_cancelled": "Order {number} was cancelled",
+        "buyer_payment_refunded": "Refund issued for order {number}",
+        "buyer_payment_refund_failed": "Refund failed for order {number}",
+        "buyer_payment_declined": "Card payment declined for order {number}"
+      }
     }
   }
 }

@@ -4,6 +4,7 @@ import { ShoppingBag } from 'lucide-react';
 import type { CategoryItem } from '../api';
 import { SearchBar } from './search-bar';
 import { AccountMenu } from '@/features/header/components/account-menu';
+import { BuyerNotificationBell } from '@/features/header/components/buyer-notification-bell';
 import { CartButton } from '@/features/header/components/cart-button';
 import { MobileNav } from '@/features/header/components/mobile-nav';
 import { AllCategoriesMenu } from '@/features/header/components/all-categories-menu';
@@ -64,6 +65,7 @@ export async function StorefrontHeader({ categories, locale }: StorefrontHeaderP
 
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
             <AccountMenu locale={locale} />
+            <BuyerNotificationBell locale={locale} />
             <CartButton locale={locale} />
           </div>
         </div>

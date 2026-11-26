@@ -28,3 +28,4 @@ export * from './delivery.js';
 export * from './cash.js';
 export * from './admin-orders.js';
 export * from './shipping.js';
+export * from './notifications.js';
