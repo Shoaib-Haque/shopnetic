@@ -3,6 +3,6 @@ import { proxyReviewsRequest } from '@/features/checkout/checkout-api-bridge';
 
 export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  const body = await req.text();
+  const body: unknown = await req.json().catch(() => null);
   return proxyReviewsRequest(`/reviews/${encodeURIComponent(id)}`, req, { method: 'PATCH', body });
 }

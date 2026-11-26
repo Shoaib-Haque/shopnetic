@@ -1,6 +1,6 @@
 # 35 — Reviews, Ratings, Community Q&A & Dispute Resolution
 
-Status: IMPLEMENTED (Batches 15a–15d)  
+Status: Built (Batches 15a–15d); fixes from Claude's verification 2026-11-26 in progress, browser review pending  
 Related: `04-features-buyer.md`, `05-features-seller.md`, `06-features-admin.md`, `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payouts.md`
 
 ---
@@ -20,6 +20,9 @@ Buyer trust and catalog integrity depend on authentic feedback and structured di
 1. **Verified Purchase Distinction (Owner Decision 2026-11-26)**:
    - Only verified buyers whose account possesses an order line for that product on a delivered sub-order (`orders.sub_order.status = 'delivered'`) can submit a product review (`is_verified_purchase = true`).
    - One review per product per buyer account (subsequent edits update the existing review, tracking `edited_at`).
+   - Photos: only keys the buyer uploaded through `/reviews/v1/upload-url` (`reviews/{accountId}/…`) and that exist in storage. A `variantId` must belong to the product.
+   - Public author name: first letter of the email and stars, never more of the email.
+   - Seller reply: only the seller who sold that purchase (the review's order line belongs to one of its sub-orders). The catalog is shared, so an offer on the product is not enough. The seller's review list shows only those reviews.
    - *(Implementation note: Batch 15a landed the `review` schema including `review_vote`, `dispute_message`, `outbox`, and `catalog.product` `rating_avg`/`rating_count` columns via `20261129100000_review_disputes`.)*
 2. **Review Aggregation & Denormalization**:
    - `Product.rating_average` (numeric 3,2) and `Product.rating_count` (integer) are asynchronously updated via outbox events (`catalog.review_published`) or transactional triggers.
@@ -27,6 +30,8 @@ Buyer trust and catalog integrity depend on authentic feedback and structured di
 3. **Automated Toxicity & Moderation Filter**:
    - Reviews and Q&A entries pass through automated content screening (profanity, external URLs, contact details, toxicity).
    - Flagged reviews enter the Service Admin moderation queue (`status = 'under_review'`); clean reviews publish immediately (`status = 'published'`).
+   - A review hidden by staff stays hidden when its author edits it (the edit locks the review row).
+   - `rating_avg` / `rating_count` are recalculated in the same transaction under a lock on the product row, so reviews written at the same time all count.
 4. **Dispute Escrow Freezing**:
    - Opening an A-to-Z dispute (`dispute.case`) immediately freezes the seller's payout balance for that sub-order, placing the funds into `escrow_disputed` status until case resolution.
    - A dispute case enforces an automated seller response SLA (e.g. 72 hours). Failure to respond results in an automated default judgment in favor of the buyer with full refund.
@@ -168,6 +173,7 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 | # | Test Scenario | Target Feature / Modal | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|
 | **1.1** | Submit Verified Review with Images | `ReviewFormModal` | On delivered order item, click "Write a Product Review"; select 5 stars; enter title/body; upload 2 photos; submit. | Review saves; displays prominent green "Verified Purchase" badge and image thumbnails on PDP review section. | `tmp/reviews/01-verified-review-with-photos.png` |
+| **1.3** | Edit a hidden review | `ReviewFormModal` | Staff hide a review; its author edits it. | Stays hidden, not on the PDP, rating count unchanged. | not run |
 | **1.2** | Duplicate Review Blocked | `ReviewFormModal` | Attempt submitting second review on same product. | Button switches to "Edit your existing review"; form pre-fills previous submission; prevents duplicate row creation. | `tmp/reviews/02-edit-existing-review.png` |
 
 #### Group 2: Review Helpful Voting & Seller Public Response
@@ -175,6 +181,7 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 | # | Test Scenario | Target Feature / Modal | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|
 | **2.1** | Upvote Helpful Review | Review Card on PDP | Click "Helpful" button on customer review. | Increments `helpful_count` (+1); button highlights; persists vote preventing repeat clicks by same account. | `tmp/reviews/03-helpful-vote-incremented.png` |
+| **2.3** | Other seller of the same product | Seller Portal Reviews | Second seller with an offer on the product opens Reviews. | The review is not listed; a reply by API gets 403. | not run |
 | **2.2** | Seller Public Response | Seller Portal Reviews | Merchant submits reply: *"Thank you for your feedback!"*. | Reply appears indented beneath review with official "Seller Response" badge on public PDP. | `tmp/reviews/04-seller-review-reply.png` |
 
 #### Group 3: Community Q&A Interaction
@@ -195,3 +202,10 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 |---|---|---|---|---|---|
 | **5.1** | File Dispute & Verify Escrow Hold | Buyer Order Details | File dispute for "Item not received"; submit tracking inquiry. | Case `DISP-...` generated; sub-order escrow placed on hold; 72h countdown timer starts on seller portal. | `tmp/reviews/07-dispute-filed-escrow-hold.png` |
 | **5.2** | Admin Adjudication & Refund | Back Office Dispute Console | Service Admin reviews evidence, clicks "Grant Claim & Refund Buyer". | Sub-order refund initiates via payment gateway; dispute transitions to `resolved_refund`; seller metrics penalized. | `tmp/reviews/08-dispute-adjudication-refund.png` |
+
+---
+
+## Changelog
+
+- 2026-11-26 — Fixes from Claude's verification (batch 1): storefront review, Q&A, report and dispute BFF routes sent the body JSON-encoded twice, so every buyer write failed with 400; now parsed JSON. Hidden reviews stay hidden on edit. Rating recalculation locks the product row. Photos and variant are checked. Seller replies and the seller review list are limited to the seller of the purchase. Author name shows one letter.
+

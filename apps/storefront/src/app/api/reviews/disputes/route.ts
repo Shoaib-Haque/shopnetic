@@ -2,6 +2,6 @@ import type { NextRequest } from 'next/server';
 import { proxyReviewsRequest } from '@/features/checkout/checkout-api-bridge';
 
 export async function POST(req: NextRequest) {
-  const body = await req.text();
+  const body: unknown = await req.json().catch(() => null);
   return proxyReviewsRequest('/disputes', req, { method: 'POST', body });
 }

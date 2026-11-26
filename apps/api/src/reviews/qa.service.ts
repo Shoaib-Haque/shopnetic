@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 
 type QaAuthorType = 'buyer' | 'seller' | 'staff';
@@ -11,22 +12,8 @@ import {
 } from '@shopnetic/contracts';
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { localizedTitle, maskEmail } from './author-label.js';
 import { screenReviewText } from './review-screening.js';
-
-function maskEmail(email: string | null | undefined, fallback: string): string {
-  if (!email) return fallback;
-  const local = email.split('@')[0]?.trim() ?? '';
-  if (local.length <= 2) return local || fallback;
-  return `${local.slice(0, 2)}***`;
-}
-
-function localizedTitle(titleI18n: unknown, slug: string): string {
-  if (titleI18n && typeof titleI18n === 'object' && 'en' in titleI18n) {
-    const en = (titleI18n as { en?: unknown }).en;
-    if (typeof en === 'string' && en.trim()) return en;
-  }
-  return slug;
-}
 
 @Injectable()
 export class QaService {
@@ -238,10 +225,7 @@ export class QaService {
     };
   }
 
-  private async resolveSellerProductIds(accountId: string): Promise<{
-    sellerId: string;
-    productIds: string[];
-  }> {
+  private async approvedSellerId(accountId: string): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
       where: { accountId },
       select: { id: true, status: true },
@@ -249,31 +233,33 @@ export class QaService {
     if (!seller || seller.status !== 'approved') {
       throw AppError.forbidden('FORBIDDEN', 'Approved seller account required');
     }
+    return seller.id;
+  }
+
+  private async resolveSellerProductIds(accountId: string): Promise<{
+    sellerId: string;
+    productIds: string[];
+  }> {
+    const sellerId = await this.approvedSellerId(accountId);
 
     const offers = await this.prisma.offer.findMany({
-      where: { sellerId: seller.id, deletedAt: null },
+      where: { sellerId, deletedAt: null },
       select: { variantId: true },
     });
     const variantIds = [...new Set(offers.map((o) => o.variantId))];
     if (variantIds.length === 0) {
-      return { sellerId: seller.id, productIds: [] };
+      return { sellerId, productIds: [] };
     }
     const variants = await this.prisma.variant.findMany({
       where: { id: { in: variantIds } },
       select: { productId: true },
     });
     const productIds = [...new Set(variants.map((v) => v.productId))];
-    return { sellerId: seller.id, productIds };
+    return { sellerId, productIds };
   }
 
   private async assertSellerOwnsProduct(accountId: string, productId: string): Promise<string> {
-    const seller = await this.prisma.seller.findUnique({
-      where: { accountId },
-      select: { id: true, status: true },
-    });
-    if (!seller || seller.status !== 'approved') {
-      throw AppError.forbidden('FORBIDDEN', 'Approved seller account required');
-    }
+    const sellerId = await this.approvedSellerId(accountId);
     const variants = await this.prisma.variant.findMany({
       where: { productId },
       select: { id: true },
@@ -282,36 +268,51 @@ export class QaService {
     const offer =
       variantIds.length > 0
         ? await this.prisma.offer.findFirst({
-            where: { sellerId: seller.id, deletedAt: null, variantId: { in: variantIds } },
+            where: { sellerId, deletedAt: null, variantId: { in: variantIds } },
             select: { id: true },
           })
         : null;
     if (!offer) {
       throw AppError.forbidden('FORBIDDEN', 'You do not sell this product');
     }
-    return seller.id;
+    return sellerId;
   }
 
+  /**
+   * Reviews of parcels this seller sold. The catalog is shared, so owning an offer on the product
+   * is not enough: the review's order line must belong to one of the seller's sub-orders.
+   */
   async listSellerReviews(accountId: string, params: { status?: string; cursor?: string }) {
-    const { productIds } = await this.resolveSellerProductIds(accountId);
-    if (productIds.length === 0) {
-      return { items: [], nextCursor: null };
-    }
-
+    const sellerId = await this.approvedSellerId(accountId);
     const take = 20;
-    const rows = await this.prisma.productReview.findMany({
-      where: {
-        productId: { in: productIds },
-        status: 'published',
-        ...(params.status === 'unanswered'
-          ? { sellerResponse: null }
-          : params.status === 'answered'
-            ? { sellerResponse: { not: null } }
-            : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-      take: take + 1,
-      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+    const answered =
+      params.status === 'unanswered'
+        ? Prisma.sql`AND r."seller_response" IS NULL`
+        : params.status === 'answered'
+          ? Prisma.sql`AND r."seller_response" IS NOT NULL`
+          : Prisma.empty;
+    const after = params.cursor
+      ? Prisma.sql`AND (r."created_at", r."id") < (
+          SELECT c."created_at", c."id" FROM "review"."product_review" c WHERE c."id" = ${params.cursor}::uuid)`
+      : Prisma.empty;
+    const ids = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT r."id"
+      FROM "review"."product_review" r
+      JOIN "orders"."order_line" l ON l."id" = r."order_line_id"
+      JOIN "orders"."sub_order" s ON s."id" = l."sub_order_id"
+      WHERE s."seller_id" = ${sellerId}::uuid
+        AND r."status" = 'published'
+        ${answered}
+        ${after}
+      ORDER BY r."created_at" DESC, r."id" DESC
+      LIMIT ${take + 1}`);
+    const found = await this.prisma.productReview.findMany({
+      where: { id: { in: ids.map((r) => r.id) } },
+    });
+    const byId = new Map(found.map((r) => [r.id, r]));
+    const rows = ids.flatMap((r) => {
+      const row = byId.get(r.id);
+      return row ? [row] : [];
     });
 
     const hasMore = rows.length > take;
@@ -353,13 +354,22 @@ export class QaService {
 
     const review = await this.prisma.productReview.findUnique({
       where: { id: reviewId },
-      select: { id: true, productId: true, status: true },
+      select: { id: true, productId: true, status: true, orderLineId: true },
     });
     if (!review || review.status !== 'published') {
       throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
     }
 
-    await this.assertSellerOwnsProduct(accountId, review.productId);
+    const sellerId = await this.approvedSellerId(accountId);
+    const soldBy = review.orderLineId
+      ? await this.prisma.orderLine.findUnique({
+          where: { id: review.orderLineId },
+          select: { subOrder: { select: { sellerId: true } } },
+        })
+      : null;
+    if (soldBy?.subOrder.sellerId !== sellerId) {
+      throw AppError.forbidden('FORBIDDEN', 'Only the seller of this purchase can reply');
+    }
 
     const screening = screenReviewText('', parsed.data.response);
     if (screening.flagged) {

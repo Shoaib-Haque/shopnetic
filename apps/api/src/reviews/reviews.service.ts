@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Prisma, type PrismaClient } from '@shopnetic/db';
+import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import {
   MAX_REVIEW_MEDIA,
@@ -26,6 +26,7 @@ import { API_ENV, type ApiEnv } from '../config/env.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { localizedTitle, maskEmail } from './author-label.js';
 import { screenReviewText } from './review-screening.js';
 
 export interface AdminReviewItem {
@@ -47,21 +48,6 @@ export interface AdminReviewItem {
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-function maskAuthorLabel(email: string | null | undefined): string {
-  if (!email) return 'Verified Buyer';
-  const local = email.split('@')[0]?.trim() ?? '';
-  if (local.length <= 2) return local || 'Verified Buyer';
-  return `${local.slice(0, 2)}***`;
-}
-
-function localizedProductTitle(titleI18n: unknown, fallbackSlug: string): string {
-  if (titleI18n && typeof titleI18n === 'object' && 'en' in titleI18n) {
-    const en = (titleI18n as { en?: unknown }).en;
-    if (typeof en === 'string' && en.trim()) return en;
-  }
-  return fallbackSlug;
-}
-
 @Injectable()
 export class ReviewsService {
   constructor(
@@ -75,6 +61,16 @@ export class ReviewsService {
   private publicUrlForKey(storageKey: string): string {
     const base = this.env.STORAGE_PUBLIC_BASE_URL.replace(/\/$/, '');
     return `${base}/${storageKey}`;
+  }
+
+  /** Photos must be the buyer's own uploads from `createUploadUrl` and must exist. */
+  private async assertOwnMedia(accountId: string, keys: readonly string[]): Promise<void> {
+    const prefix = `reviews/${accountId}/`;
+    for (const key of keys) {
+      if (!key.startsWith(prefix) || key.includes('..') || !(await this.storage.fileExists(key))) {
+        throw new AppError('VALIDATION_ERROR', 400, { detail: 'Unknown review photo' });
+      }
+    }
   }
 
   private mapMedia(
@@ -132,7 +128,7 @@ export class ReviewsService {
       id: row.id,
       productId: row.productId,
       variantId: row.variantId,
-      authorLabel: maskAuthorLabel(authorEmail),
+      authorLabel: maskEmail(authorEmail, 'Verified Buyer'),
       isVerifiedPurchase: row.isVerifiedPurchase,
       rating: row.rating,
       title: row.title,
@@ -150,10 +146,14 @@ export class ReviewsService {
   }
 
   async recalculateProductRating(
-    tx: Prisma.TransactionClient | PrismaClient,
+    tx: Prisma.TransactionClient,
     productId: string,
     eventType: string,
   ): Promise<{ ratingAvg: number; ratingCount: number }> {
+    // Serialises recalculations of one product, so two reviews written at once both count.
+    await tx.$queryRaw(
+      Prisma.sql`SELECT "id" FROM "catalog"."product" WHERE "id" = ${productId}::uuid FOR UPDATE`,
+    );
     const agg = await tx.productReview.aggregate({
       where: { productId, status: 'published' },
       _avg: { rating: true },
@@ -373,6 +373,19 @@ export class ReviewsService {
       );
     }
 
+    if (input.variantId) {
+      const variant = await this.prisma.variant.findUnique({
+        where: { id: input.variantId },
+        select: { productId: true },
+      });
+      if (variant?.productId !== input.productId) {
+        throw new AppError('VALIDATION_ERROR', 400, {
+          detail: 'Variant is not part of this product',
+        });
+      }
+    }
+    await this.assertOwnMedia(accountId, input.mediaKeys);
+
     const existing = await this.prisma.productReview.findUnique({
       where: { productId_accountId: { productId: input.productId, accountId } },
       select: { id: true },
@@ -449,10 +462,20 @@ export class ReviewsService {
       throw AppError.forbidden('FORBIDDEN', 'You can only edit your own review');
     }
 
+    await this.assertOwnMedia(accountId, input.mediaKeys);
     const screening = screenReviewText(input.title, input.body);
-    const nextStatus: ReviewStatus = screening.flagged ? 'under_review' : 'published';
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Locked, so a moderation running at the same time is not overwritten.
+      const [current] = await tx.$queryRaw<{ status: ReviewStatus }[]>(
+        Prisma.sql`SELECT "status" FROM "review"."product_review" WHERE "id" = ${reviewId}::uuid FOR UPDATE`,
+      );
+      if (!current || current.status === 'deleted') {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
+      }
+      // A review hidden by staff stays hidden when its author edits it.
+      const nextStatus: ReviewStatus =
+        current.status === 'hidden' ? 'hidden' : screening.flagged ? 'under_review' : 'published';
       await tx.reviewMedia.deleteMany({ where: { reviewId } });
       const review = await tx.productReview.update({
         where: { id: reviewId },
@@ -611,9 +634,7 @@ export class ReviewsService {
         return {
           id: r.id,
           productId: r.productId,
-          productTitle: product
-            ? localizedProductTitle(product.titleI18n, product.slug)
-            : r.productId,
+          productTitle: product ? localizedTitle(product.titleI18n, product.slug) : r.productId,
           productSlug: product?.slug ?? '',
           accountId: r.accountId,
           authorLabel: emailMap.get(r.accountId) ?? r.accountId,

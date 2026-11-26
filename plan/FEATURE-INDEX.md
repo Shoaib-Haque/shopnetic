@@ -377,10 +377,10 @@ Batches 15a (schema, migration `20261129100000_review_disputes`, contracts, even
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Verified-purchase product reviews + media + helpful voting + seller reply | Shipped | `35` section 2–3 | Batches 15a–15c: verified buyer gating, 4-photo upload, auto-screening, rating/Meili sync, JSON-LD, Admin queue, Seller reply. |
-| Community Q&A (ask/answer, verified-owner/seller/staff attribution) | Shipped | `35` section 3 | Batch 15c: PDP Q&A + Seller Portal `/reviews` Q&A tab. |
-| Fraud/counterfeit/misinformation reporting channel | Shipped | `35` section 3 | Batch 15d: PDP & review reporting, Admin `/disputes` reports queue (`listing_suppressed` / `review_hidden`). |
-| A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Shipped | `35` section 3–4 | Batch 15d: buyer dispute modal, seller evidence response, escrow freeze, 72h SLA sweeper, Admin adjudication console. |
+| Verified-purchase product reviews + media + helpful voting + seller reply | Built, review pending | `35` section 2–3 | Batches 15a–15c: verified buyer gating, 4-photo upload, auto-screening, rating/Meili sync, JSON-LD, Admin queue, Seller reply. 2026-11-26: buyer writes fixed (BFF body), hidden stays hidden on edit, reply only by the selling seller. |
+| Community Q&A (ask/answer, verified-owner/seller/staff attribution) | Built, review pending | `35` section 3 | Batch 15c: PDP Q&A + Seller Portal `/reviews` Q&A tab. |
+| Fraud/counterfeit/misinformation reporting channel | Built, review pending | `35` section 3 | Batch 15d: PDP & review reporting, Admin `/disputes` reports queue (`listing_suppressed` / `review_hidden`). |
+| A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Built, fix in progress | `35` section 3–4 | Batch 15d: buyer dispute modal, seller evidence response, escrow freeze, 72h SLA sweeper, Admin adjudication console. |
 
 ## 36 — Social, immersive & advanced commerce
 

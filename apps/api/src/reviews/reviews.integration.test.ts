@@ -29,6 +29,11 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
     orderId: randomUUID(),
     subOrderId: randomUUID(),
     orderLineId: randomUUID(),
+    rivalAccountId: randomUUID(),
+    rivalSellerId: randomUUID(),
+    racedProductId: randomUUID(),
+    racedVariantId: randomUUID(),
+    racedOfferId: randomUUID(),
   };
 
   beforeAll(async () => {
@@ -99,7 +104,7 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
       data: {
         id: ids.categoryId,
         slug: `cat-${ids.categoryId.slice(0, 8)}`,
-        nameI18n: { en: 'Test Cat' },
+        nameI18n: { en: `Test Cat ${ids.categoryId.slice(0, 8)}` },
         isActive: true,
       },
     });
@@ -131,6 +136,63 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
         sellerId: ids.sellerId,
         variantId: ids.variantId,
         priceMinor: 2500n,
+        currency: 'USD',
+        status: 'active',
+      },
+    });
+
+    await prisma.account.create({
+      data: {
+        id: ids.rivalAccountId,
+        email: `rival-${ids.rivalAccountId.slice(0, 8)}@test.local`,
+        plane: 'marketplace',
+        status: 'active',
+      },
+    });
+    await prisma.seller.create({
+      data: {
+        id: ids.rivalSellerId,
+        accountId: ids.rivalAccountId,
+        status: 'approved',
+        legalName: 'Rival Shop LLC',
+        type: 'business',
+        country: 'US',
+      },
+    });
+    await prisma.offer.create({
+      data: {
+        sellerId: ids.rivalSellerId,
+        variantId: ids.variantId,
+        priceMinor: 2400n,
+        currency: 'USD',
+        status: 'active',
+      },
+    });
+    await prisma.product.create({
+      data: {
+        id: ids.racedProductId,
+        categoryId: ids.categoryId,
+        titleI18n: { en: 'Race Tee' },
+        slug: `race-${ids.racedProductId.slice(0, 8)}`,
+        status: 'active',
+        currency: 'USD',
+      },
+    });
+    await prisma.variant.create({
+      data: {
+        id: ids.racedVariantId,
+        productId: ids.racedProductId,
+        skuCode: `RACE-${ids.racedVariantId.slice(0, 8)}`,
+        status: 'active',
+        comboSignature: 'default',
+      },
+    });
+    await prisma.offer.create({
+      data: {
+        id: ids.racedOfferId,
+        sellerId: ids.sellerId,
+        variantId: ids.racedVariantId,
+        priceMinor: 1000n,
         currency: 'USD',
         status: 'active',
       },
@@ -228,6 +290,15 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
     });
     expect(reply.sellerResponse).toBe('Thank you for choosing our shop!');
 
+    // Another seller with an offer on the same (shared) product did not sell this parcel.
+    await expect(
+      qa.replyToReview(ids.rivalAccountId, created.id, { response: 'Buy from us instead!' }),
+    ).rejects.toMatchObject({ status: 403 });
+    const rivalList = await qa.listSellerReviews(ids.rivalAccountId, {});
+    expect(rivalList.items.map((r) => r.id)).not.toContain(created.id);
+    const ownList = await qa.listSellerReviews(ids.sellerAccountId, {});
+    expect(ownList.items.map((r) => r.id)).toContain(created.id);
+
     const question = await qa.createQuestion(ids.otherBuyerId, {
       productId: ids.productId,
       questionText: 'Does this shrink after washing?',
@@ -254,5 +325,133 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
     });
     expect(Number(prodAfterHide?.ratingAvg)).toBe(0);
     expect(prodAfterHide?.ratingCount).toBe(0);
+
+    // The author edits the hidden review: it stays hidden and does not count.
+    const edited = await reviews.updateReview(ids.buyerId, created.id, {
+      rating: 4,
+      title: 'Edited after hide',
+      body: 'Trying to bring the hidden review back online.',
+    });
+    expect(edited.status).toBe('hidden');
+    const prodAfterEdit = await prisma.product.findUnique({
+      where: { id: ids.productId },
+      select: { ratingCount: true },
+    });
+    expect(prodAfterEdit?.ratingCount).toBe(0);
   });
+
+  it("refuses photos that are not the buyer's own uploads and variants of other products", async () => {
+    const otherVariant = await prisma.variant.findFirst({
+      where: { productId: { not: ids.productId } },
+      select: { id: true },
+    });
+    await expect(
+      reviews.updateReview(ids.buyerId, (await firstReviewId()) ?? '', {
+        rating: 4,
+        title: 'Photo test',
+        body: 'Using a photo key from another account.',
+        mediaKeys: [`reviews/${ids.otherBuyerId}/1-x.jpg`],
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    if (otherVariant) {
+      await expect(
+        reviews.createReview(ids.buyerId, {
+          productId: ids.productId,
+          variantId: otherVariant.id,
+          rating: 5,
+          title: 'Wrong variant',
+          body: 'This variant belongs to another product.',
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    }
+  });
+
+  it('counts every review when several are written at once', async () => {
+    const buyers = Array.from({ length: 6 }, () => randomUUID());
+    await prisma.account.createMany({
+      data: buyers.map((id) => ({
+        id,
+        email: `race-${id.slice(0, 8)}@test.local`,
+        plane: 'marketplace' as const,
+        status: 'active' as const,
+      })),
+    });
+    for (const buyer of buyers) await deliveredPurchase(buyer);
+    await Promise.all(
+      buyers.map((buyer, i) =>
+        reviews.createReview(buyer, {
+          productId: ids.racedProductId,
+          rating: (i % 5) + 1,
+          title: 'Race review',
+          body: 'Written at the same time as the others.',
+        }),
+      ),
+    );
+    const product = await prisma.product.findUnique({
+      where: { id: ids.racedProductId },
+      select: { ratingCount: true, ratingAvg: true },
+    });
+    expect(product?.ratingCount).toBe(6);
+    expect(Number(product?.ratingAvg)).toBe(2.67);
+  });
+
+  async function firstReviewId(): Promise<string | undefined> {
+    const r = await prisma.productReview.findFirst({
+      where: { accountId: ids.buyerId, productId: ids.productId },
+      select: { id: true },
+    });
+    return r?.id;
+  }
+
+  async function deliveredPurchase(buyerId: string): Promise<void> {
+    const orderId = randomUUID();
+    await prisma.order.create({
+      data: {
+        id: orderId,
+        orderNumber: `SN-RACE-${orderId.slice(0, 8)}`,
+        checkoutSessionId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        accountId: buyerId,
+        status: 'placed',
+        paymentMethodType: 'card',
+        currency: 'USD',
+        itemsSubtotalMinor: 1000n,
+        shippingTotalMinor: 0n,
+        taxTotalMinor: 0n,
+        grandTotalMinor: 1000n,
+        shippingAddress: {
+          fullName: 'Race Buyer',
+          line1: '1 Main',
+          city: 'NYC',
+          state: 'NY',
+          postalCode: '10001',
+          country: 'US',
+        },
+        subOrders: {
+          create: {
+            sellerId: ids.sellerId,
+            sellerNameSnapshot: 'Test Shop',
+            status: 'delivered',
+            deliveredAt: new Date(),
+            itemsSubtotalMinor: 1000n,
+            shippingMinor: 0n,
+            taxMinor: 0n,
+            totalMinor: 1000n,
+            lines: {
+              create: {
+                offerId: ids.racedOfferId,
+                variantId: ids.racedVariantId,
+                productId: ids.racedProductId,
+                titleSnapshot: { en: 'Race Tee' },
+                qty: 1,
+                unitPriceMinor: 1000n,
+                lineTotalMinor: 1000n,
+                taxMinor: 0n,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
 });
