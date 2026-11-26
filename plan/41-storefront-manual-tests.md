@@ -288,6 +288,15 @@ _Prep: buyer@shopnetic.test, items from 2 sellers. Test cards only; never type a
 - [ ] **T194** Second browser pass: Firefox and Safari/iPhone - home, search, product, cart, checkout. [14.10]
 - [ ] **T195** Offline on any page: content stays, a connection message (not "something went wrong"); back online everything works. [10.4, 16.26]
 
+### O. Order lifecycle, COD, cancel & notification bell (OL-5 to OL-8) (6)
+
+- [ ] **T196** Order detail (`/en/account/orders/[orderNumber]`): steps + history per parcel, delivery code revealed after pickup (`card` only), and late badge if ship-by passed without pickup. [42 section 13: 3.1, 3.3]
+- [ ] **T197** Buyer cancel: cancel an unpacked parcel (or packed with declined card) with reason + optional note -> status `cancelled`, card hold voided / stock returned, confirmation email sent. [42 section 13: 3.4, 5.1]
+- [ ] **T198** Cash on delivery checkout: available when verified & under limit; disabled with reason when unverified or over limit; hidden when buyer is COD-blocked. [42 section 13: 4.1, 4.6, 4.7]
+- [ ] **T199** Buyer notification bell: signed-in header shows unread badge (capped at `99+`), updates live or within a minute, click marks read and opens order, "Mark all as read" clears unread state. [42 section 13: 5.7]
+- [ ] **T200** Seller balance & bell (`/en/balance`): shows Pending (Escrow), Available, Total cards, All / Pending / Available filter tabs, and bell notification when escrow releases 7 days after delivery. [42 section 13: 5.6, 5.7]
+- [ ] **T201** Admin deliveries & ledger (`/deliveries?list=all`, `/ledger`): `Waiting for pickup` and `Overdue` tabs, urgent 48h hold-expiry badge, and double-entry account balances + filterable journals. [42 section 13: 5.3, 5.4]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -307,5 +316,6 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-11-26 — Batch OL-10: Added Section O (T196–T201) covering order detail/cancel, COD checkout, buyer/seller notification bells, seller balance, and admin deliveries/ledger.
 - 2026-11-24 — Batch OL-1b: T59 shipping rate and free threshold ($4.99 flat, free over $50.00) align with the platform shipping price configured in orders.platform_shipping and managed by admins.
 - 2026-11-24 — Created from the manual test list in `tmp/Manual_UI_tests.txt`: 187 tests covering all storefront rows of `04`, `12` and `40`. Owner passed T136 and T145 on a phone.

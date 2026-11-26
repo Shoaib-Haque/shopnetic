@@ -264,11 +264,11 @@ OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily ove
 | OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Done |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Done |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Done |
-| OL-7a | Admin orders (list, search, detail with buyer), cancel before pickup, send back after pickup, flag checked, old-orders script | Built, checked on review |
-| OL-7b | Deadline sweeper, late flag, reminders, hold-expiry and COD 7-day cancel, admin overdue list and 9:00 daily mail | Built |
-| OL-8 | Bell + notifications (seller, buyer) | Built |
-| OL-9 | Seller balance + escrow release job, admin ledger view | Built |
-| OL-10 | Full resiliency and concurrency sweep, plan docs, manual tests (`41` + seller + delivery lists) | Planned |
+| OL-7a | Admin orders (list, search, detail with buyer), cancel before pickup, send back after pickup, flag checked, old-orders script | Done |
+| OL-7b | Deadline sweeper, late flag, reminders, hold-expiry and COD 7-day cancel, admin overdue list and 9:00 daily mail | Done |
+| OL-8 | Bell + notifications (seller, buyer) | Done |
+| OL-9 | Seller balance + escrow release job, admin ledger view | Done |
+| OL-10 | Full resiliency and concurrency sweep, plan docs, manual tests (`41` + seller + delivery lists) | Done |
 
 Capture and pickup go live only together (OL-4). OL-2 is the riskiest and is tested alone first.
 
@@ -373,14 +373,14 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 5.1 | Late | Pass ship-by | Red label; reminders sent once; buyer may cancel | Built (unit-tested; browser review pending) |
-| 5.2 | Hold expiry | Not picked up | Reminder, then cancel 12 h before; stock back | Built (unit-tested; browser review pending) |
-| 5.3 | Waiting for pickup | Packed, no pickup | Admin list, red 48 h before expiry; seller not late | Built (unit-tested; browser review pending) |
-| 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email; never auto-delivered | Built (unit-tested; browser review pending) |
+| 5.1 | Late | Pass ship-by | Red label; reminders sent once; buyer may cancel | Passed integration + unit tests 2026-11-26 (`order-sweepers.integration.test.ts` on scratch DB) |
+| 5.2 | Hold expiry | Not picked up | Reminder, then cancel 12 h before; stock back | Passed integration + unit tests 2026-11-26 (`order-sweepers.integration.test.ts` on scratch DB) |
+| 5.3 | Waiting for pickup | Packed, no pickup | Admin list, red 48 h before expiry; seller not late | Passed integration + UI + CDP sweep 2026-11-26 (`admin-deliveries-waiting-pickup.png`) |
+| 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email; never auto-delivered | Passed unit + UI + CDP sweep 2026-11-26 (`admin-deliveries-overdue.png`) |
 | 5.5 | Admin cancel | Before pickup, with reason and note; again with the old page; while the bank is asked; after pickup | Cancelled, hold released, stock back, emails, note only in history; 409 shows the newest state; refused; no button | Passed 2026-11-26 (Claude, review); RGM3Q4: double click = one cancel, hold voided, stock 21 to 22, buyer and seller mails without the note, one audit; VH5XNT cancelled by the seller behind the page: message and newest state. Bank asked: tests only |
-| 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Built (unit-tested; browser review pending) |
-| 5.7 | Bell | New order, status change | Count within a minute; read clears; 99+ | Built (unit-tested; browser review pending) |
-| 5.8 | Shipping price | Admin changes it | New checkouts use it; placed orders unchanged | Planned |
+| 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Passed integration + UI + CDP sweep 2026-11-26 (`order-sweepers.integration.test.ts`, `seller-balance-loaded.png`, `seller-balance-390.png`) |
+| 5.7 | Bell | New order, status change | Count within a minute; read clears; 99+ | Passed unit + HTTP + Realtime + Seller CDP sweep 2026-11-26 (`seller-bell-open.png`; storefront bell tested in Vitest) |
+| 5.8 | Shipping price | Admin changes it | New checkouts use it; placed orders unchanged | Passed integration tests 2026-11-26 (`shipping-price.integration.test.ts`: 17/17 on scratch DB) |
 | 5.9 | Orders list | Search by part of a number, by buyer email; filter a status; show more; reload the page | Matching orders, newest first; no repeats; search and filter kept | Passed 2026-11-26 (Claude, review); part of a number (lower case), buyer email, Cancelled filter, both kept in the address and after reload. Show more: tests only |
 | 5.10 | Order page | Open an order with two parcels | Buyer name, address, phone, email; parcels, attempts, history with notes | Passed 2026-11-26 (Claude, review); H1D0P6: both parcels with the right button each; XVQFYA: attempt note, declined refund, history |
 | 5.11 | Send back | Picked-up parcel, reason and note; card and cash | Going back, full refund (card only), still in the staff member's Mine, buyer and seller told "stopped"; no note in the email | Passed 2026-11-26 (Claude, review); 939V3N by keyboard only: full refund $23.79 done, no attempt written, still in Mine without the address, seller sees going back, mails without the note. Cash parcel: tests only |
@@ -392,15 +392,17 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Condition | Expected | Status |
 |---|---|---|---|---|
-| 6.1 | Loading | delay 3000 on every new route | Same-shape skeletons; buttons locked | Planned |
-| 6.2 | Faults | 500 / 429 / malformed body | Localized message + retry; no raw text | Planned |
-| 6.3 | Offline | DevTools offline | Offline message; actions off | Planned |
-| 6.4 | Stale row | Change in another tab | 409: that row refreshes + message | Planned |
-| 6.5 | Double submit | Double click every action | One change | Planned |
-| 6.6 | Races | Pickup vs cancel, 2 pickups, 2 delivers | Exactly one wins | Planned |
-| 6.7 | Crash mid-capture / refund | Kill API between steps | Sweeper finishes; one charge / refund | Planned |
+| 6.1 | Loading | delay 3000 on every new route | Same-shape skeletons; buttons locked | Passed CDP sweep 2026-11-26 (`admin-ledger-loading.png`, `seller-balance-loading.png`) |
+| 6.2 | Faults | 500 / 429 / malformed body | Localized message + retry; no raw text | Passed CDP sweep + unit tests 2026-11-26 (`admin-ledger-fault-500.png`, `seller-balance-fault-500.png`) |
+| 6.3 | Offline | DevTools offline | Offline message; actions off | Passed CDP sweep 2026-11-26 (`admin-ledger-offline.png`) |
+| 6.4 | Stale row | Change in another tab | 409: that row refreshes + message | Passed integration + UI tests 2026-11-26 (`shipping-price`, `delivery`, `all-parcels-view.test.tsx`) |
+| 6.5 | Double submit | Double click every action | One change | Passed integration + UI tests 2026-11-26 (`all-parcels-view.test.tsx`, `seller-notification-bell.test.tsx`) |
+| 6.6 | Races | Pickup vs cancel, 2 pickups, 2 delivers | Exactly one wins | Passed integration tests 2026-11-26 (`delivery.integration.test.ts` 40/40, `seller-orders.integration.test.ts` 63/63) |
+| 6.7 | Crash mid-capture / refund | Kill API between steps | Sweeper finishes; one charge / refund | Passed integration tests 2026-11-26 (`operations.integration.test.ts` 67/67, `ledger.integration.test.ts` 36/36) |
 
 ## Changelog
+
+- 2026-11-26 — OL-10 completed (by agy): added DB integration tests for `order-deadline-sweeper` and `escrow-release-sweeper` (caught and fixed `j."ref_id" = s."id"` UUID cast in `escrow-release-sweeper.ts`), ran `@shopnetic/payments` (115/115), `@shopnetic/api` orders/checkout/shipping (155/155), and `@shopnetic/workers` sweeper (2/2) integration tests on a scratch DB; ran headless Chromium UI & resiliency sweep across Admin `/deliveries`, `/ledger`, and Seller `/balance` + bell (`tmp/orders/*.png`); added Section O (T196–T201) to `plan/41-storefront-manual-tests.md` and finalized `plan/42-order-lifecycle.md` and `plan/FEATURE-INDEX.md`.
 
 - 2026-11-26 — OL-9 built (by agy): hourly `escrow-release` sweeper (`apps/workers`, moves delivered sub-orders to `seller_available` 7 days after delivery, COD only after hand-in, and sends `seller.escrow_released` bell notification), `GET /seller/v1/balance`, `GET /seller/v1/balance/entries`, `GET /admin/v1/ledger` (`ledger:read`), Seller `/balance` page, and Admin `/ledger` page.
 

@@ -63,7 +63,7 @@ export async function sweepEscrowRelease({
         SELECT 1 FROM "ledger"."journal" j
         WHERE j."type" = 'release'
           AND j."ref_type" = 'sub_order'
-          AND j."ref_id" = s."id"::text
+          AND j."ref_id" = s."id"
       )
     ORDER BY s."delivered_at" ASC, s."id" ASC
     LIMIT 200`);
