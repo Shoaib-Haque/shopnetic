@@ -7,6 +7,7 @@ export const NOTIFICATION_TYPES = [
   'seller.payment_declined',
   'seller.ship_by_reminder',
   'seller.hold_expiring',
+  'seller.escrow_released',
   'buyer.order_confirmed',
   'buyer.parcel_picked_up',
   'buyer.parcel_delivered',

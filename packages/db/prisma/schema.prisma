@@ -1622,6 +1622,7 @@ model SubOrder {
   @@index([sellerId, status, shipBy], map: "sub_order_seller_status_ship_by_idx")
   @@index([status, shipBy], map: "sub_order_status_ship_by_idx")
   @@index([status, pickedUpAt], map: "sub_order_status_picked_up_idx")
+  @@index([status, deliveredAt], map: "sub_order_status_delivered_idx")
   @@map("sub_order")
   @@schema("orders")
 }

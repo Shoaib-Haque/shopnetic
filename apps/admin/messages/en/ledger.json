@@ -1,0 +1,30 @@
+{
+  "ledger": {
+    "title": "Ledger",
+    "intro": "Double-entry account balances and posted journals.",
+    "accountsTitle": "Accounts",
+    "journalsTitle": "Journals",
+    "allTypes": "All journal types",
+    "accountPlaceholder": "Filter by account code…",
+    "accountLabel": "Account code",
+    "typeLabel": "Journal type",
+    "debit": "Debit",
+    "credit": "Credit",
+    "balance": "Balance",
+    "empty": "No journals match the current filter.",
+    "loadError": "Could not load the ledger.",
+    "offline": "You are offline. Reconnect to view the ledger.",
+    "retry": "Try again",
+    "loadMore": "Load more",
+    "types": {
+      "sale": "Card sale",
+      "cod_sale": "COD sale",
+      "commission": "Commission",
+      "release": "Escrow release",
+      "refund": "Refund",
+      "commission_reversal": "Commission reversal",
+      "cash_handin": "Cash hand-in",
+      "reversal": "Reversal"
+    }
+  }
+}

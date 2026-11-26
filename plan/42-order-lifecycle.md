@@ -267,7 +267,7 @@ OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily ove
 | OL-7a | Admin orders (list, search, detail with buyer), cancel before pickup, send back after pickup, flag checked, old-orders script | Built, checked on review |
 | OL-7b | Deadline sweeper, late flag, reminders, hold-expiry and COD 7-day cancel, admin overdue list and 9:00 daily mail | Built |
 | OL-8 | Bell + notifications (seller, buyer) | Built |
-| OL-9 | Seller balance + escrow release job, admin ledger view | Planned |
+| OL-9 | Seller balance + escrow release job, admin ledger view | Built |
 | OL-10 | Full resiliency and concurrency sweep, plan docs, manual tests (`41` + seller + delivery lists) | Planned |
 
 Capture and pickup go live only together (OL-4). OL-2 is the riskiest and is tested alone first.
@@ -378,7 +378,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 5.3 | Waiting for pickup | Packed, no pickup | Admin list, red 48 h before expiry; seller not late | Built (unit-tested; browser review pending) |
 | 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email; never auto-delivered | Built (unit-tested; browser review pending) |
 | 5.5 | Admin cancel | Before pickup, with reason and note; again with the old page; while the bank is asked; after pickup | Cancelled, hold released, stock back, emails, note only in history; 409 shows the newest state; refused; no button | Passed 2026-11-26 (Claude, review); RGM3Q4: double click = one cancel, hold voided, stock 21 to 22, buyer and seller mails without the note, one audit; VH5XNT cancelled by the seller behind the page: message and newest state. Bank asked: tests only |
-| 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Planned |
+| 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Built (unit-tested; browser review pending) |
 | 5.7 | Bell | New order, status change | Count within a minute; read clears; 99+ | Built (unit-tested; browser review pending) |
 | 5.8 | Shipping price | Admin changes it | New checkouts use it; placed orders unchanged | Planned |
 | 5.9 | Orders list | Search by part of a number, by buyer email; filter a status; show more; reload the page | Matching orders, newest first; no repeats; search and filter kept | Passed 2026-11-26 (Claude, review); part of a number (lower case), buyer email, Cancelled filter, both kept in the address and after reload. Show more: tests only |
@@ -401,6 +401,8 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 6.7 | Crash mid-capture / refund | Kill API between steps | Sweeper finishes; one charge / refund | Planned |
 
 ## Changelog
+
+- 2026-11-26 — OL-9 built (by agy): hourly `escrow-release` sweeper (`apps/workers`, moves delivered sub-orders to `seller_available` 7 days after delivery, COD only after hand-in, and sends `seller.escrow_released` bell notification), `GET /seller/v1/balance`, `GET /seller/v1/balance/entries`, `GET /admin/v1/ledger` (`ledger:read`), Seller `/balance` page, and Admin `/ledger` page.
 
 - 2026-11-26 — OL-8 built (by agy): `identity.notification` table (migration `20261128100000_identity_notifications` with `(account_id, event_id)` deduplication), `GET /notifications/v1`, `GET /notifications/v1/unread-count`, `POST /notifications/v1/read`, worker in-app notification dispatch + Redis pub/sub push, `apps/realtime` Socket.IO `/buyer` and `/seller` namespaces with JWKS auth, and `SellerNotificationBell` / `BuyerNotificationBell` (`30s` poll + live push, `99+` badge cap, click-to-read + mark-all-read).
 

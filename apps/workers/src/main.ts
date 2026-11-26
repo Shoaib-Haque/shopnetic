@@ -31,6 +31,11 @@ import { createBulkImportStorage } from './catalog-import/bulk-import-storage.js
 import { processBulkImportJob } from './catalog-import/bulk-import-processor.js';
 import { OutboxRelay } from './outbox/outbox-relay.js';
 import { createNoticeReader } from './orders/notice-reader.js';
+import {
+  ESCROW_RELEASE_QUEUE_NAME,
+  ESCROW_RELEASE_SCHEDULER_ID,
+  sweepEscrowRelease,
+} from './orders/escrow-release-sweeper.js';
 import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
 import {
   dispatchOrderNotifications,
@@ -443,6 +448,31 @@ function main(): void {
     },
   );
 
+  const escrowReleaseQueue = new Queue(ESCROW_RELEASE_QUEUE_NAME, { connection });
+  const escrowReleaseWorker = new Worker(
+    ESCROW_RELEASE_QUEUE_NAME,
+    async () => {
+      await sweepEscrowRelease({
+        prisma,
+        redisPub: pubRedis,
+        logger: log,
+        startAt: deadlineStartAt,
+      });
+    },
+    { connection, concurrency: 1 },
+  );
+  escrowReleaseWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'escrow release worker failed'),
+  );
+  void escrowReleaseQueue.upsertJobScheduler(
+    ESCROW_RELEASE_SCHEDULER_ID,
+    { pattern: '0 * * * *' },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const shutdown = async () => {
     log.info('shutting down workers process...');
     await outboxRelay.stop();
@@ -461,6 +491,7 @@ function main(): void {
       paymentSettleWorker.close(),
       orderDeadlineWorker.close(),
       orderOverdueWorker.close(),
+      escrowReleaseWorker.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),
@@ -471,6 +502,7 @@ function main(): void {
       paymentSettleQueue.close(),
       orderDeadlineQueue.close(),
       orderOverdueQueue.close(),
+      escrowReleaseQueue.close(),
       mailQueue.close(),
     ]);
     await pubRedis.quit();

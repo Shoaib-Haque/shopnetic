@@ -59,6 +59,9 @@ export const Permission = {
   /** Receive the cash of delivery staff (plan/42 section 3). Never one's own. */
   CASH_RECEIVE: 'cash:receive',
 
+  /** Read the platform and seller double-entry ledger (plan/42 section 7, OL-9). */
+  LEDGER_READ: 'ledger:read',
+
   // Platform owner (super admin)
   COMMISSION_CONFIGURE: 'commission:configure',
   STAFF_MANAGE: 'staff:manage',
@@ -159,6 +162,7 @@ const ADMIN_PERMS: Permission[] = [
   P.SELLER_APPROVE,
   P.ORDER_MANAGE,
   P.CASH_RECEIVE,
+  P.LEDGER_READ,
   P.COUPON_PLATFORM_MANAGE,
   P.COUPON_SELLER_MANAGE,
   P.CMS_MANAGE,

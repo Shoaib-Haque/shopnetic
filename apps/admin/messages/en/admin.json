@@ -30,6 +30,7 @@
       "deliveries": "Deliveries",
       "orders": "Orders",
       "cash": "Cash",
+      "ledger": "Ledger",
       "shippingPrice": "Shipping price",
       "categories": "Categories",
       "brands": "Brands",

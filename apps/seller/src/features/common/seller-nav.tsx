@@ -15,6 +15,7 @@ import {
   Package,
   Building2,
   ClipboardList,
+  Wallet,
 } from 'lucide-react';
 
 interface SellerNavProps {
@@ -82,6 +83,13 @@ export function SellerNav({ actor, seller, locale }: SellerNavProps) {
                   >
                     <Building2 className="h-4 w-4" />
                     <span>{t('navWarehouses')}</span>
+                  </Link>
+                  <Link
+                    href={`/${locale}/balance`}
+                    className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
+                  >
+                    <Wallet className="h-4 w-4" />
+                    <span>{t('navBalance')}</span>
                   </Link>
                   <Link
                     href={`/${locale}/settings/shop`}

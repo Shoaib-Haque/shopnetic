@@ -1,0 +1,200 @@
+import { Prisma, type PrismaClient } from '@shopnetic/db';
+import {
+  ESCROW_RELEASE_DAYS,
+  REALTIME_NOTIFICATION_CHANNEL,
+  type NotificationPayload,
+  type RealtimeNotificationPush,
+} from '@shopnetic/contracts';
+import { postJournal, releaseJournal, type PaymentLogger } from '@shopnetic/payments';
+import type { RedisPublisherLike } from './order-notifications.js';
+
+export const ESCROW_RELEASE_QUEUE_NAME = 'escrow-release';
+export const ESCROW_RELEASE_SCHEDULER_ID = 'escrow-release-every-hour';
+
+export interface EscrowReleaseResult {
+  released: number;
+  skipped: number;
+}
+
+export interface EscrowReleaseDeps {
+  prisma: PrismaClient;
+  redisPub?: RedisPublisherLike;
+  logger: PaymentLogger;
+  startAt?: Date | null;
+  now?: Date;
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+}
+
+/**
+ * Hourly escrow-release job (plan/42 section 8, OL-9):
+ * Moves delivered sub-orders' net seller proceeds from `escrow:{sellerId}` to
+ * `seller_available:{sellerId}` 7 days after delivery (for COD, only once handed in).
+ * Also creates a seller bell notification + publishes to Redis.
+ */
+export async function sweepEscrowRelease({
+  prisma,
+  redisPub,
+  logger,
+  startAt = null,
+  now = new Date(),
+}: EscrowReleaseDeps): Promise<EscrowReleaseResult> {
+  const cutoff = new Date(now.getTime() - ESCROW_RELEASE_DAYS * 86_400_000);
+  const startClause = startAt ? Prisma.sql`AND o."placed_at" >= ${startAt}` : Prisma.empty;
+
+  const candidates = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+    SELECT s."id"
+    FROM "orders"."sub_order" s
+    JOIN "orders"."order" o ON o."id" = s."order_id"
+    WHERE s."status" = 'delivered'
+      AND s."commission_minor" IS NOT NULL
+      AND s."delivered_at" <= ${cutoff}
+      ${startClause}
+      AND (
+        o."payment_method_type" = 'card'
+        OR EXISTS (
+          SELECT 1 FROM "payment"."cash_collection" cc
+          WHERE cc."sub_order_id" = s."id" AND cc."handin_id" IS NOT NULL
+        )
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM "ledger"."journal" j
+        WHERE j."type" = 'release'
+          AND j."ref_type" = 'sub_order'
+          AND j."ref_id" = s."id"::text
+      )
+    ORDER BY s."delivered_at" ASC, s."id" ASC
+    LIMIT 200`);
+
+  let released = 0;
+  let skipped = 0;
+
+  for (const row of candidates) {
+    try {
+      const outcome = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${row.id}::uuid FOR UPDATE`,
+        );
+        const sub = await tx.subOrder.findUnique({
+          where: { id: row.id },
+          select: {
+            id: true,
+            orderId: true,
+            sellerId: true,
+            status: true,
+            deliveredAt: true,
+            itemsSubtotalMinor: true,
+            shippingMinor: true,
+            taxMinor: true,
+            totalMinor: true,
+            commissionMinor: true,
+            order: { select: { orderNumber: true, currency: true, paymentMethodType: true } },
+          },
+        });
+        if (
+          !sub ||
+          sub.status !== 'delivered' ||
+          sub.commissionMinor === null ||
+          sub.deliveredAt === null ||
+          sub.deliveredAt > cutoff
+        ) {
+          return null;
+        }
+        if (sub.order.paymentMethodType === 'cod') {
+          const cc = await tx.cashCollection.findUnique({
+            where: { subOrderId: sub.id },
+            select: { handinId: true },
+          });
+          if (!cc?.handinId) return null;
+        }
+
+        const draft = releaseJournal(
+          { subOrderId: sub.id, sellerId: sub.sellerId },
+          {
+            itemsMinor: sub.itemsSubtotalMinor,
+            shippingMinor: sub.shippingMinor,
+            taxMinor: sub.taxMinor,
+            totalMinor: sub.totalMinor,
+          },
+          sub.commissionMinor,
+        );
+        if (!draft) return null;
+
+        const posted = await postJournal(tx, draft);
+        if (!posted.created) return null;
+
+        const seller = await tx.seller.findUnique({
+          where: { id: sub.sellerId },
+          select: { accountId: true },
+        });
+        if (!seller) return { push: null };
+
+        const payload: NotificationPayload = {
+          orderId: sub.orderId,
+          subOrderId: sub.id,
+          orderNumber: sub.order.orderNumber,
+          amountMinor: Number(sub.itemsSubtotalMinor - sub.commissionMinor),
+          currency: sub.order.currency,
+        };
+        try {
+          const created = await tx.notification.create({
+            data: {
+              accountId: seller.accountId,
+              eventId: `escrow_release:${sub.id}`,
+              type: 'seller.escrow_released',
+              payload,
+            },
+          });
+          const unreadCount = await tx.notification.count({
+            where: { accountId: seller.accountId, readAt: null },
+          });
+          const push: RealtimeNotificationPush = {
+            accountId: seller.accountId,
+            audience: 'seller',
+            notification: {
+              id: created.id,
+              type: 'seller.escrow_released',
+              payload,
+              readAt: null,
+              createdAt: created.createdAt.toISOString(),
+            },
+            unreadCount,
+          };
+          return { push };
+        } catch (err: unknown) {
+          if (isUniqueViolation(err)) return { push: null };
+          throw err;
+        }
+      });
+
+      if (!outcome) {
+        skipped++;
+        continue;
+      }
+      released++;
+      if (outcome.push && redisPub) {
+        try {
+          await redisPub.publish(REALTIME_NOTIFICATION_CHANNEL, JSON.stringify(outcome.push));
+        } catch (err: unknown) {
+          logger.warn(
+            { subOrderId: row.id, err: err instanceof Error ? err.message : String(err) },
+            'escrow release realtime publish failed',
+          );
+        }
+      }
+    } catch (err: unknown) {
+      skipped++;
+      logger.warn(
+        { subOrderId: row.id, err: err instanceof Error ? err.message : String(err) },
+        'escrow release failed for sub-order',
+      );
+    }
+  }
+
+  if (released > 0 || skipped > 0) {
+    logger.info({ released, skipped }, 'escrow release sweeper finished');
+  }
+  return { released, skipped };
+}

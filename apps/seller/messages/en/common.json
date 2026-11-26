@@ -6,6 +6,7 @@
     "navOffers": "My Offers",
     "navOrders": "Orders",
     "navWarehouses": "Warehouses",
+    "navBalance": "Balance",
     "navSettings": "Shop Settings",
     "login": "Sign in",
     "logout": "Sign out",
@@ -644,7 +645,37 @@
       "seller_payment_declined": "Card payment declined for order {number}",
       "seller_ship_by_reminder_tomorrow": "Ship order {number} by tomorrow",
       "seller_ship_by_reminder_today": "Ship order {number} today",
-      "seller_hold_expiring": "Card hold expires in 2 days for order {number}"
+      "seller_hold_expiring": "Card hold expires in 2 days for order {number}",
+      "seller_escrow_released": "Escrow released for order {number}"
     }
+  },
+  "balance": {
+    "title": "Balance",
+    "subtitle": "Pending escrow and available proceeds from delivered orders.",
+    "pending": "Pending (Escrow)",
+    "available": "Available",
+    "total": "Total balance",
+    "pendingHint": "Moves to available 7 days after delivery (and after cash hand-in for COD).",
+    "buckets": {
+      "all": "All entries",
+      "escrow": "Pending",
+      "available": "Available"
+    },
+    "types": {
+      "sale": "Order sale",
+      "cod_sale": "COD order sale",
+      "commission": "Platform commission",
+      "release": "Escrow release",
+      "refund": "Order refund",
+      "commission_reversal": "Commission reversal",
+      "cash_handin": "Cash hand-in",
+      "reversal": "Reversal"
+    },
+    "order": "Order {number}",
+    "empty": "No balance entries yet.",
+    "loadError": "Could not load your balance.",
+    "offline": "You are offline. Reconnect to view your balance.",
+    "retry": "Try again",
+    "loadMore": "Load more"
   }
 }

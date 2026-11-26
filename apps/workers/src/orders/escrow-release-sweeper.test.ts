@@ -1,0 +1,127 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Prisma, PrismaClient } from '@shopnetic/db';
+import { REALTIME_NOTIFICATION_CHANNEL } from '@shopnetic/contracts';
+
+const ledgerMocks = vi.hoisted(() => ({
+  postJournal: vi.fn(),
+  releaseJournal: vi.fn(),
+}));
+
+vi.mock('@shopnetic/payments', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@shopnetic/payments')>();
+  return {
+    ...actual,
+    postJournal: ledgerMocks.postJournal,
+    releaseJournal: ledgerMocks.releaseJournal,
+  };
+});
+
+import { sweepEscrowRelease } from './escrow-release-sweeper.js';
+
+const NOW = new Date('2026-11-26T12:00:00.000Z');
+const OLD_DELIVERED = new Date('2026-11-18T12:00:00.000Z');
+const SUB_1 = '0193a000-0000-7000-8000-000000000001';
+const SUB_2 = '0193a000-0000-7000-8000-000000000002';
+const ORD_1 = '0193a000-0000-7000-8000-000000000010';
+const SELLER_1 = '0193a000-0000-7000-8000-000000000020';
+const ACC_1 = '0193a000-0000-7000-8000-000000000030';
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('sweepEscrowRelease', () => {
+  it('releases eligible delivered parcels, creates seller notification, publishes to Redis, and skips un-handed-in COD', async () => {
+    const queryRaw = vi.fn().mockResolvedValueOnce([{ id: SUB_1 }, { id: SUB_2 }]);
+    const txSubFind = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: SUB_1,
+        orderId: ORD_1,
+        sellerId: SELLER_1,
+        status: 'delivered',
+        deliveredAt: OLD_DELIVERED,
+        itemsSubtotalMinor: 2000n,
+        shippingMinor: 500n,
+        taxMinor: 200n,
+        totalMinor: 2700n,
+        commissionMinor: 200n,
+        order: { orderNumber: 'SN-1', currency: 'USD', paymentMethodType: 'card' },
+      })
+      .mockResolvedValueOnce({
+        id: SUB_2,
+        orderId: ORD_1,
+        sellerId: SELLER_1,
+        status: 'delivered',
+        deliveredAt: OLD_DELIVERED,
+        itemsSubtotalMinor: 2000n,
+        shippingMinor: 500n,
+        taxMinor: 200n,
+        totalMinor: 2700n,
+        commissionMinor: 200n,
+        order: { orderNumber: 'SN-2', currency: 'USD', paymentMethodType: 'cod' },
+      });
+
+    const txCashFind = vi.fn().mockResolvedValue({ handinId: null });
+    const txSellerFind = vi.fn().mockResolvedValue({ accountId: ACC_1 });
+    const txNotifCreate = vi.fn().mockResolvedValue({
+      id: '0193a000-0000-7000-8000-000000000099',
+      createdAt: NOW,
+    });
+    const txNotifCount = vi.fn().mockResolvedValue(2);
+
+    const tx: Partial<Prisma.TransactionClient> = {
+      $queryRaw: vi.fn().mockResolvedValue([]) as Prisma.TransactionClient['$queryRaw'],
+      subOrder: { findUnique: txSubFind } as Partial<
+        Prisma.TransactionClient['subOrder']
+      > as Prisma.TransactionClient['subOrder'],
+      cashCollection: { findUnique: txCashFind } as Partial<
+        Prisma.TransactionClient['cashCollection']
+      > as Prisma.TransactionClient['cashCollection'],
+      seller: { findUnique: txSellerFind } as Partial<
+        Prisma.TransactionClient['seller']
+      > as Prisma.TransactionClient['seller'],
+      notification: { create: txNotifCreate, count: txNotifCount } as Partial<
+        Prisma.TransactionClient['notification']
+      > as Prisma.TransactionClient['notification'],
+    };
+
+    const prisma: Partial<PrismaClient> = {
+      $queryRaw: queryRaw as PrismaClient['$queryRaw'],
+    };
+    Object.assign(prisma, {
+      $transaction: async <T>(fn: (client: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
+        fn(tx as Prisma.TransactionClient),
+    });
+
+    ledgerMocks.releaseJournal.mockReturnValue({
+      type: 'release',
+      refType: 'sub_order',
+      refId: SUB_1,
+      lines: [],
+    });
+    ledgerMocks.postJournal.mockResolvedValue({ journalId: 'j1', created: true });
+
+    const publish = vi.fn().mockResolvedValue(1);
+    const res = await sweepEscrowRelease({
+      prisma: prisma as PrismaClient,
+      redisPub: { publish },
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      now: NOW,
+    });
+
+    expect(res).toEqual({ released: 1, skipped: 1 });
+    expect(txNotifCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        accountId: ACC_1,
+        eventId: `escrow_release:${SUB_1}`,
+        type: 'seller.escrow_released',
+        payload: expect.objectContaining({ orderNumber: 'SN-1', amountMinor: 1800 }),
+      }),
+    });
+    expect(publish).toHaveBeenCalledWith(
+      REALTIME_NOTIFICATION_CHANNEL,
+      expect.stringContaining('"seller.escrow_released"'),
+    );
+  });
+});

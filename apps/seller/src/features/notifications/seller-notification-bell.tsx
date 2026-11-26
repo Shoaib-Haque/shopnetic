@@ -40,6 +40,8 @@ function messageFor(
       );
     case 'seller.hold_expiring':
       return t('items.seller_hold_expiring', { number });
+    case 'seller.escrow_released':
+      return t('items.seller_escrow_released', { number });
     default:
       return number;
   }

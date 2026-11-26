@@ -1,5 +1,6 @@
 import {
   Banknote,
+  BookOpen,
   Boxes,
   ClipboardCheck,
   ClipboardList,
@@ -72,6 +73,7 @@ export const NAV_SECTIONS: NavSection[] = [
         allowedRoles: ['DELIVERY_STAFF', 'ADMIN', 'SUPER_ADMIN'],
       },
       { key: 'cash', path: '/cash', icon: Banknote, allowedRoles: ['ADMIN', 'SUPER_ADMIN'] },
+      { key: 'ledger', path: '/ledger', icon: BookOpen, allowedRoles: ['ADMIN', 'SUPER_ADMIN'] },
       { key: 'sellers', path: '/sellers', icon: Store },
       { key: 'kycQueue', path: '/sellers/kyc', icon: ShieldCheck },
       {
