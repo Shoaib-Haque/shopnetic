@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { plainTextToDoc } from '@shopnetic/contracts';
 import { SensitivityClassificationService } from './sensitivity-classification.service.js';
-import type { Product as ProductRow } from '@shopnetic/db';
+import { Prisma, type Product as ProductRow } from '@shopnetic/db';
 
 describe('SensitivityClassificationService (plan/32 §6)', () => {
   const service = new SensitivityClassificationService();
@@ -19,6 +19,8 @@ describe('SensitivityClassificationService (plan/32 §6)', () => {
     spec: { material: 'Cotton' },
     proposedBySellerId: null,
     lastReviewNote: null,
+    ratingAvg: new Prisma.Decimal(0),
+    ratingCount: 0,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     deletedAt: null,

@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -678,6 +678,8 @@ model Product {
   spec               Json                 @default("{}")
   proposedBySellerId String?              @map("proposed_by_seller_id") @db.Uuid
   lastReviewNote     String?              @map("last_review_note") @db.Text
+  ratingAvg          Decimal              @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  ratingCount        Int                  @default(0) @map("rating_count")
   options            ProductOption[]
   variants           Variant[]
   shadowDrafts       ProductShadowDraft[]
@@ -2005,4 +2007,287 @@ model LedgerEntry {
   @@index([accountId, createdAt], map: "ledger_entry_account_created_idx")
   @@map("entry")
   @@schema("ledger")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Context: Reviews, Q&A, Reports & Disputes (plan/35)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum ReviewStatus {
+  published
+  under_review
+  hidden
+  deleted
+
+  @@schema("review")
+}
+
+enum ReviewMediaType {
+  image
+  video
+
+  @@schema("review")
+}
+
+enum QaAuthorType {
+  buyer
+  seller
+  staff
+
+  @@schema("review")
+}
+
+enum QaStatus {
+  published
+  under_review
+  hidden
+  deleted
+
+  @@schema("review")
+}
+
+enum ReportTargetType {
+  product
+  seller
+  review
+
+  @@schema("review")
+}
+
+enum ReportReasonCategory {
+  counterfeit
+  misleading_specs
+  offensive
+  scam
+
+  @@schema("review")
+}
+
+enum ReportStatus {
+  pending
+  investigating
+  actioned
+  dismissed
+
+  @@schema("review")
+}
+
+enum ReportActionTaken {
+  listing_suppressed
+  seller_warned
+  review_hidden
+  none
+
+  @@schema("review")
+}
+
+enum DisputeClaimReason {
+  not_received
+  damaged
+  materially_different
+  unauthorized
+
+  @@schema("review")
+}
+
+enum DisputeStatus {
+  opened
+  seller_response_pending
+  under_review
+  resolved_refund
+  resolved_denied
+  withdrawn
+
+  @@schema("review")
+}
+
+enum DisputeSenderRole {
+  buyer
+  seller
+  staff
+
+  @@schema("review")
+}
+
+model ProductReview {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  productId          String        @map("product_id") @db.Uuid
+  variantId          String?       @map("variant_id") @db.Uuid
+  accountId          String        @map("account_id") @db.Uuid
+  orderLineId        String?       @map("order_line_id") @db.Uuid
+  isVerifiedPurchase Boolean       @default(false) @map("is_verified_purchase")
+  rating             Int           @db.SmallInt
+  title              String        @db.VarChar(128)
+  body               String        @db.Text
+  helpfulCount       Int           @default(0) @map("helpful_count")
+  unhelpfulCount     Int           @default(0) @map("unhelpful_count")
+  status             ReviewStatus  @default(published)
+  flagReason         String?       @map("flag_reason") @db.VarChar(128)
+  moderatedBy        String?       @map("moderated_by") @db.Uuid
+  moderatedAt        DateTime?     @map("moderated_at") @db.Timestamptz(6)
+  moderationNote     String?       @map("moderation_note") @db.VarChar(500)
+  sellerResponse     String?       @map("seller_response") @db.Text
+  sellerRespondedAt  DateTime?     @map("seller_responded_at") @db.Timestamptz(6)
+  editedAt           DateTime?     @map("edited_at") @db.Timestamptz(6)
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  media ReviewMedia[]
+  votes ReviewVote[]
+
+  @@unique([productId, accountId], map: "uq_product_reviewer")
+  @@index([productId, status, createdAt], map: "product_review_prod_status_created_idx")
+  @@index([productId, status, helpfulCount], map: "product_review_prod_status_helpful_idx")
+  @@index([status, createdAt], map: "product_review_status_created_idx")
+  @@index([accountId], map: "product_review_account_idx")
+  @@map("product_review")
+  @@schema("review")
+}
+
+model ReviewMedia {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  reviewId     String          @map("review_id") @db.Uuid
+  mediaType    ReviewMediaType @default(image) @map("media_type")
+  storageKey   String          @map("storage_key") @db.Text
+  thumbnailKey String?         @map("thumbnail_key") @db.Text
+  sortOrder    Int             @default(0) @map("sort_order")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  review ProductReview @relation(fields: [reviewId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([reviewId, sortOrder], map: "review_media_review_sort_idx")
+  @@map("review_media")
+  @@schema("review")
+}
+
+model ReviewVote {
+  reviewId  String   @map("review_id") @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  helpful   Boolean
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  review ProductReview @relation(fields: [reviewId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([reviewId, accountId])
+  @@map("review_vote")
+  @@schema("review")
+}
+
+model ProductQuestion {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  productId    String   @map("product_id") @db.Uuid
+  accountId    String   @map("account_id") @db.Uuid
+  questionText String   @map("question_text") @db.Text
+  status       QaStatus @default(published)
+  upvotes      Int      @default(0)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  answers ProductAnswer[]
+
+  @@index([productId, status, createdAt], map: "product_question_prod_status_created_idx")
+  @@index([status, createdAt], map: "product_question_status_created_idx")
+  @@map("product_question")
+  @@schema("review")
+}
+
+model ProductAnswer {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  questionId         String       @map("question_id") @db.Uuid
+  accountId          String       @map("account_id") @db.Uuid
+  authorType         QaAuthorType @map("author_type")
+  isVerifiedPurchase Boolean      @default(false) @map("is_verified_purchase")
+  answerText         String       @map("answer_text") @db.Text
+  status             QaStatus     @default(published)
+  isAccepted         Boolean      @default(false) @map("is_accepted")
+  upvotes            Int          @default(0)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  question ProductQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([questionId, status, createdAt], map: "product_answer_q_status_created_idx")
+  @@map("product_answer")
+  @@schema("review")
+}
+
+model MisinformationReport {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  reporterAccountId String               @map("reporter_account_id") @db.Uuid
+  targetType        ReportTargetType     @map("target_type")
+  targetId          String               @map("target_id") @db.Uuid
+  reasonCategory    ReportReasonCategory @map("reason_category")
+  evidenceText      String?              @map("evidence_text") @db.Text
+  evidenceKeys      String[]             @default([]) @map("evidence_keys")
+  status            ReportStatus         @default(pending)
+  reviewerAccountId String?              @map("reviewer_account_id") @db.Uuid
+  resolutionNote    String?              @map("resolution_note") @db.Text
+  actionTaken       ReportActionTaken?   @map("action_taken")
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt], map: "misinformation_report_status_created_idx")
+  @@index([targetType, targetId], map: "misinformation_report_target_idx")
+  @@map("misinformation_report")
+  @@schema("review")
+}
+
+model DisputeCase {
+  id                  String             @id @default(uuid(7)) @db.Uuid
+  caseNumber          String             @unique @map("case_number") @db.VarChar(32)
+  orderId             String             @map("order_id") @db.Uuid
+  subOrderId          String             @map("sub_order_id") @db.Uuid
+  buyerAccountId      String             @map("buyer_account_id") @db.Uuid
+  sellerId            String             @map("seller_id") @db.Uuid
+  claimReason         DisputeClaimReason @map("claim_reason")
+  disputedAmountMinor BigInt             @map("disputed_amount_minor")
+  status              DisputeStatus      @default(opened)
+  sellerDeadlineAt    DateTime           @map("seller_deadline_at") @db.Timestamptz(6)
+  adjudicatorAccountId String?           @map("adjudicator_account_id") @db.Uuid
+  resolutionSummary   String?            @map("resolution_summary") @db.Text
+  refundTransactionId String?            @map("refund_transaction_id") @db.Uuid
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  messages DisputeMessage[]
+
+  @@index([subOrderId], map: "dispute_case_sub_order_idx")
+  @@index([orderId], map: "dispute_case_order_idx")
+  @@index([buyerAccountId, createdAt], map: "dispute_case_buyer_created_idx")
+  @@index([sellerId, status, sellerDeadlineAt], map: "dispute_case_seller_status_deadline_idx")
+  @@index([status, sellerDeadlineAt], map: "dispute_case_status_deadline_idx")
+  @@map("dispute_case")
+  @@schema("review")
+}
+
+model DisputeMessage {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  disputeId       String            @map("dispute_id") @db.Uuid
+  senderAccountId String            @map("sender_account_id") @db.Uuid
+  senderRole      DisputeSenderRole @map("sender_role")
+  body            String            @db.Text
+  attachmentKeys  String[]          @default([]) @map("attachment_keys")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  dispute DisputeCase @relation(fields: [disputeId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([disputeId, createdAt], map: "dispute_message_dispute_created_idx")
+  @@map("dispute_message")
+  @@schema("review")
+}
+
+model ReviewOutbox {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  aggregateType String    @map("aggregate_type") @db.VarChar(64)
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  eventType     String    @map("event_type") @db.VarChar(64)
+  payload       Json
+  headers       Json?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+  attempts      Int       @default(0)
+  lastError     String?   @map("last_error") @db.Text
+
+  @@index([publishedAt, createdAt], map: "review_outbox_pending_idx")
+  @@map("outbox")
+  @@schema("review")
 }

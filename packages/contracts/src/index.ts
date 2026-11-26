@@ -30,3 +30,4 @@ export * from './admin-orders.js';
 export * from './shipping.js';
 export * from './notifications.js';
 export * from './ledger.js';
+export * from './reviews.js';

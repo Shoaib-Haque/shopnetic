@@ -17,9 +17,10 @@ Buyer trust and catalog integrity depend on authentic feedback and structured di
 
 ## 2. Core Architectural Invariants
 
-1. **Verified Purchase Distinction**:
-   - Any registered buyer can post a review, but reviews are strictly tagged with `is_verified_purchase = true` **if and only if** the buyer's account possesses an order line for that product in `delivered` or `completed` status (`order.status IN ('delivered', 'completed')`).
+1. **Verified Purchase Distinction (Owner Decision 2026-11-26)**:
+   - Only verified buyers whose account possesses an order line for that product on a delivered sub-order (`orders.sub_order.status = 'delivered'`) can submit a product review (`is_verified_purchase = true`).
    - One review per product per buyer account (subsequent edits update the existing review, tracking `edited_at`).
+   - *(Implementation note: Batch 15a landed the `review` schema including `review_vote`, `dispute_message`, `outbox`, and `catalog.product` `rating_avg`/`rating_count` columns via `20261129100000_review_disputes`.)*
 2. **Review Aggregation & Denormalization**:
    - `Product.rating_average` (numeric 3,2) and `Product.rating_count` (integer) are asynchronously updated via outbox events (`catalog.review_published`) or transactional triggers.
    - Verified reviews carry higher statistical weight in search ranking and Buy Box calculations (`27-merchandising-and-ranking.md`).

@@ -74,6 +74,18 @@ export const DomainEvent = {
   PAYMENT_REFUNDED: 'payment.refunded',
   PAYMENT_REFUND_FAILED: 'payment.refund_failed',
   PAYMENT_HOLD_EXPIRING: 'payment.hold_expiring',
+  // review, Q&A, reports & disputes (plan/35)
+  REVIEW_PUBLISHED: 'review.published',
+  REVIEW_MODERATED: 'review.moderated',
+  REVIEW_REPLIED: 'review.replied',
+  QUESTION_CREATED: 'review.question_created',
+  ANSWER_CREATED: 'review.answer_created',
+  REPORT_SUBMITTED: 'review.report_submitted',
+  REPORT_RESOLVED: 'review.report_resolved',
+  DISPUTE_OPENED: 'review.dispute_opened',
+  DISPUTE_RESPONDED: 'review.dispute_responded',
+  DISPUTE_RESOLVED: 'review.dispute_resolved',
+  DISPUTE_WITHDRAWN: 'review.dispute_withdrawn',
 } as const;
 
 export type DomainEvent = (typeof DomainEvent)[keyof typeof DomainEvent];
@@ -114,7 +126,8 @@ export type OutboxSourceSchema =
   | 'seller'
   | 'identity'
   | 'cart'
-  | 'orders';
+  | 'orders'
+  | 'review';
 
 export interface DomainEventJob<TPayload = Record<string, unknown>> {
   id: string;

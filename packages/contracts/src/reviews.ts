@@ -1,0 +1,216 @@
+import { z } from 'zod';
+
+/** Phase 15 / plan/35 limits and defaults. */
+export const MAX_REVIEW_MEDIA = 4;
+export const REVIEW_TITLE_MAX = 128;
+export const REVIEW_BODY_MAX = 2000;
+export const QA_TEXT_MAX = 1000;
+export const DISPUTE_SELLER_SLA_HOURS = 72;
+export const DISPUTE_MESSAGE_MAX = 2000;
+export const MAX_EVIDENCE_KEYS = 4;
+
+export const reviewStatusSchema = z.enum(['published', 'under_review', 'hidden', 'deleted']);
+export type ReviewStatus = z.infer<typeof reviewStatusSchema>;
+
+export const reviewSortSchema = z.enum(['helpful', 'recent', 'rating_high', 'rating_low']);
+export type ReviewSort = z.infer<typeof reviewSortSchema>;
+
+export const reviewMediaSchema = z.object({
+  id: z.string().uuid(),
+  mediaType: z.enum(['image', 'video']),
+  storageKey: z.string(),
+  thumbnailKey: z.string().nullable(),
+  url: z.string(),
+  thumbnailUrl: z.string().nullable(),
+  sortOrder: z.number().int(),
+});
+export type ReviewMediaDto = z.infer<typeof reviewMediaSchema>;
+
+export const reviewItemSchema = z.object({
+  id: z.string().uuid(),
+  productId: z.string().uuid(),
+  variantId: z.string().uuid().nullable(),
+  authorLabel: z.string(),
+  isVerifiedPurchase: z.boolean(),
+  rating: z.number().int().min(1).max(5),
+  title: z.string(),
+  body: z.string(),
+  helpfulCount: z.number().int().min(0),
+  unhelpfulCount: z.number().int().min(0),
+  viewerVote: z.enum(['helpful', 'unhelpful']).nullable(),
+  status: reviewStatusSchema,
+  sellerResponse: z.string().nullable(),
+  sellerRespondedAt: z.string().nullable(),
+  media: z.array(reviewMediaSchema),
+  editedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type ReviewItemDto = z.infer<typeof reviewItemSchema>;
+
+export const ratingDistributionSchema = z.object({
+  1: z.number().int().min(0),
+  2: z.number().int().min(0),
+  3: z.number().int().min(0),
+  4: z.number().int().min(0),
+  5: z.number().int().min(0),
+});
+export type RatingDistribution = z.infer<typeof ratingDistributionSchema>;
+
+export const productReviewsResponseSchema = z.object({
+  summary: z.object({
+    ratingAvg: z.number().min(0).max(5),
+    ratingCount: z.number().int().min(0),
+    distribution: ratingDistributionSchema,
+  }),
+  items: z.array(reviewItemSchema),
+  nextCursor: z.string().nullable(),
+});
+export type ProductReviewsResponse = z.infer<typeof productReviewsResponseSchema>;
+
+export const reviewEligibilitySchema = z.object({
+  eligible: z.boolean(),
+  orderLineId: z.string().uuid().nullable(),
+  variantId: z.string().uuid().nullable(),
+  existingReview: reviewItemSchema.nullable(),
+});
+export type ReviewEligibility = z.infer<typeof reviewEligibilitySchema>;
+
+export const createReviewInputSchema = z.object({
+  productId: z.string().uuid(),
+  variantId: z.string().uuid().optional(),
+  rating: z.number().int().min(1).max(5),
+  title: z.string().trim().min(3).max(REVIEW_TITLE_MAX),
+  body: z.string().trim().min(10).max(REVIEW_BODY_MAX),
+  mediaKeys: z.array(z.string().min(1).max(512)).max(MAX_REVIEW_MEDIA).default([]),
+});
+export type CreateReviewInput = z.infer<typeof createReviewInputSchema>;
+
+export const updateReviewInputSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  title: z.string().trim().min(3).max(REVIEW_TITLE_MAX),
+  body: z.string().trim().min(10).max(REVIEW_BODY_MAX),
+  mediaKeys: z.array(z.string().min(1).max(512)).max(MAX_REVIEW_MEDIA).default([]),
+});
+export type UpdateReviewInput = z.infer<typeof updateReviewInputSchema>;
+
+export const reviewVoteInputSchema = z.object({
+  helpful: z.boolean(),
+});
+export type ReviewVoteInput = z.infer<typeof reviewVoteInputSchema>;
+
+export const sellerReviewReplyInputSchema = z.object({
+  response: z.string().trim().min(3).max(REVIEW_BODY_MAX),
+});
+export type SellerReviewReplyInput = z.infer<typeof sellerReviewReplyInputSchema>;
+
+export const moderateReviewInputSchema = z.object({
+  action: z.enum(['publish', 'hide']),
+  note: z.string().trim().max(500).optional(),
+});
+export type ModerateReviewInput = z.infer<typeof moderateReviewInputSchema>;
+
+export const qaAuthorTypeSchema = z.enum(['buyer', 'seller', 'staff']);
+export const qaStatusSchema = z.enum(['published', 'under_review', 'hidden', 'deleted']);
+
+export const createQuestionInputSchema = z.object({
+  productId: z.string().uuid(),
+  questionText: z.string().trim().min(5).max(QA_TEXT_MAX),
+});
+export type CreateQuestionInput = z.infer<typeof createQuestionInputSchema>;
+
+export const createAnswerInputSchema = z.object({
+  answerText: z.string().trim().min(2).max(QA_TEXT_MAX),
+});
+export type CreateAnswerInput = z.infer<typeof createAnswerInputSchema>;
+
+export const productAnswerSchema = z.object({
+  id: z.string().uuid(),
+  authorType: qaAuthorTypeSchema,
+  authorLabel: z.string(),
+  isVerifiedPurchase: z.boolean(),
+  answerText: z.string(),
+  isAccepted: z.boolean(),
+  upvotes: z.number().int().min(0),
+  createdAt: z.string(),
+});
+export type ProductAnswerDto = z.infer<typeof productAnswerSchema>;
+
+export const productQuestionSchema = z.object({
+  id: z.string().uuid(),
+  productId: z.string().uuid(),
+  authorLabel: z.string(),
+  questionText: z.string(),
+  upvotes: z.number().int().min(0),
+  createdAt: z.string(),
+  answers: z.array(productAnswerSchema),
+});
+export type ProductQuestionDto = z.infer<typeof productQuestionSchema>;
+
+export const reportTargetTypeSchema = z.enum(['product', 'seller', 'review']);
+export const reportReasonCategorySchema = z.enum([
+  'counterfeit',
+  'misleading_specs',
+  'offensive',
+  'scam',
+]);
+export const reportStatusSchema = z.enum(['pending', 'investigating', 'actioned', 'dismissed']);
+export const reportActionTakenSchema = z.enum([
+  'listing_suppressed',
+  'seller_warned',
+  'review_hidden',
+  'none',
+]);
+
+export const createMisinformationReportInputSchema = z.object({
+  targetType: reportTargetTypeSchema,
+  targetId: z.string().uuid(),
+  reasonCategory: reportReasonCategorySchema,
+  evidenceText: z.string().trim().min(10).max(REVIEW_BODY_MAX),
+  evidenceKeys: z.array(z.string().min(1).max(512)).max(MAX_EVIDENCE_KEYS).default([]),
+});
+export type CreateMisinformationReportInput = z.infer<typeof createMisinformationReportInputSchema>;
+
+export const resolveMisinformationReportInputSchema = z.object({
+  status: z.enum(['investigating', 'actioned', 'dismissed']),
+  actionTaken: reportActionTakenSchema.optional(),
+  resolutionNote: z.string().trim().min(3).max(500),
+});
+export type ResolveMisinformationReportInput = z.infer<
+  typeof resolveMisinformationReportInputSchema
+>;
+
+export const disputeClaimReasonSchema = z.enum([
+  'not_received',
+  'damaged',
+  'materially_different',
+  'unauthorized',
+]);
+export const disputeStatusSchema = z.enum([
+  'opened',
+  'seller_response_pending',
+  'under_review',
+  'resolved_refund',
+  'resolved_denied',
+  'withdrawn',
+]);
+export const disputeSenderRoleSchema = z.enum(['buyer', 'seller', 'staff']);
+
+export const createDisputeInputSchema = z.object({
+  subOrderId: z.string().uuid(),
+  claimReason: disputeClaimReasonSchema,
+  message: z.string().trim().min(10).max(DISPUTE_MESSAGE_MAX),
+  attachmentKeys: z.array(z.string().min(1).max(512)).max(MAX_EVIDENCE_KEYS).default([]),
+});
+export type CreateDisputeInput = z.infer<typeof createDisputeInputSchema>;
+
+export const postDisputeMessageInputSchema = z.object({
+  body: z.string().trim().min(2).max(DISPUTE_MESSAGE_MAX),
+  attachmentKeys: z.array(z.string().min(1).max(512)).max(MAX_EVIDENCE_KEYS).default([]),
+});
+export type PostDisputeMessageInput = z.infer<typeof postDisputeMessageInputSchema>;
+
+export const adjudicateDisputeInputSchema = z.object({
+  decision: z.enum(['resolved_refund', 'resolved_denied']),
+  resolutionSummary: z.string().trim().min(5).max(1000),
+});
+export type AdjudicateDisputeInput = z.infer<typeof adjudicateDisputeInputSchema>;

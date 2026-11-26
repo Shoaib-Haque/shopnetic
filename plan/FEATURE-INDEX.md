@@ -371,14 +371,14 @@ Entire domain is **Planned, unscheduled** (seller sale prices exist as part of o
 
 ## 35 — Reviews, ratings, Q&A, disputes
 
-Entire domain is **Planned, unscheduled** — Phase 15, after `42` OL-4 (needs delivered orders).
+Batch 15a (schema, migration `20261129100000_review_disputes`, contracts, outbox events) is in progress; API/worker/UI batches 15b–15d follow.
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Verified-purchase product reviews + media + helpful voting + seller reply | Planned, unscheduled | `35` section 2–3 | |
-| Community Q&A (ask/answer, verified-owner/seller/staff attribution) | Planned, unscheduled | `35` section 3 | |
-| Fraud/counterfeit/misinformation reporting channel | Planned, unscheduled | `35` section 3 | Data model specced; admin triage queue also listed as a gap under `06`. |
-| A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Planned, unscheduled | `35` section 3–4 | Mediation console also listed as a gap under `06`. |
+| Verified-purchase product reviews + media + helpful voting + seller reply | Building | `35` section 2–3 | Batch 15a schema/contracts/events built; API & UI in Batch 15b–15c. |
+| Community Q&A (ask/answer, verified-owner/seller/staff attribution) | Building | `35` section 3 | Batch 15a schema/contracts/events built; API & UI in Batch 15c. |
+| Fraud/counterfeit/misinformation reporting channel | Building | `35` section 3 | Batch 15a schema/contracts/events built; API & UI in Batch 15d. |
+| A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Building | `35` section 3–4 | Batch 15a schema/contracts/events built; API & UI in Batch 15d. |
 
 ## 36 — Social, immersive & advanced commerce
 
