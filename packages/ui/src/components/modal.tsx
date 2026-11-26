@@ -5,6 +5,7 @@ import {
   forwardRef,
   useCallback,
   useContext,
+  useRef,
   useState,
   type ComponentPropsWithoutRef,
   type ElementRef,
@@ -65,6 +66,9 @@ export const ModalContent = forwardRef<ElementRef<typeof RDialog.Content>, Modal
     forwardedRef,
   ) {
     const [boundaryElement, setBoundaryElement] = useState<HTMLDivElement | null>(null);
+    // The control that opened the modal. Radix only gives focus back to a `ModalTrigger`; a modal
+    // opened from a plain button would leave the keyboard user on <body> after Esc or Close.
+    const opener = useRef<HTMLElement | null>(null);
 
     const handleRef = useCallback(
       (node: HTMLDivElement | null) => {
@@ -131,8 +135,22 @@ export const ModalContent = forwardRef<ElementRef<typeof RDialog.Content>, Modal
                 }
                 props.onInteractOutside?.(e);
               }}
+              onOpenAutoFocus={(e) => {
+                // Focus has not moved into the modal yet.
+                const active = document.activeElement;
+                opener.current =
+                  active instanceof HTMLElement && active !== document.body ? active : null;
+                props.onOpenAutoFocus?.(e);
+              }}
               onCloseAutoFocus={(e) => {
                 props.onCloseAutoFocus?.(e);
+                const target = opener.current;
+                opener.current = null;
+                // Gone (e.g. the row was removed): Radix decides as before.
+                if (!e.defaultPrevented && target?.isConnected) {
+                  e.preventDefault();
+                  target.focus();
+                }
                 if (typeof document !== 'undefined') {
                   document.body.style.pointerEvents = '';
                 }

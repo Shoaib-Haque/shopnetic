@@ -108,6 +108,26 @@ describe('orderNotices', () => {
     expect(buyer.map((n) => n.to)).toEqual(['b@x.test', 's@x.test']);
     expect(buyer[0]?.text).toContain('You cancelled your parcel');
     expect(buyer[1]?.text).toContain('The order was late.');
+    const byStaff = await run(
+      DomainEvent.SUBORDER_CANCELLED,
+      {},
+      { cancelledBy: 'staff', cancelReason: 'buyer_request' },
+    );
+    expect(byStaff[1]?.text).toContain('The buyer asked to cancel it.');
+    expect(byStaff[1]?.text).toContain('The items are back in your stock.');
+    const gone = await run(
+      DomainEvent.SUBORDER_CANCELLED,
+      {},
+      { cancelledBy: 'staff', cancelReason: 'out_of_stock' },
+    );
+    expect(gone[1]?.text).toContain('The item is out of stock.');
+    expect(gone[1]?.text).not.toContain('back in your stock');
+    const other = await run(
+      DomainEvent.SUBORDER_CANCELLED,
+      {},
+      { cancelledBy: 'staff', cancelReason: 'other' },
+    );
+    expect(other[1]?.text).toContain('This order was cancelled. Please do not send it.');
     const cod = await run(DomainEvent.SUBORDER_CANCELLED, {}, { isCard: false });
     expect(cod[0]?.text).toContain('nothing to pay');
     expect(cod[0]?.text).not.toContain('card');

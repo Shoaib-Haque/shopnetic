@@ -252,6 +252,16 @@ describe('OrderDetailView', () => {
     expect(await dialog.findByText('Too many requests. Wait a moment and try again.')).toBeTruthy();
   });
 
+  it('Esc closes the dialog and the focus goes back to the button', async () => {
+    show(json({ data: detail() }));
+    const button = await screen.findByRole('button', { name: 'Cancel the parcel from Apex' });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(button);
+  });
+
   it('an unknown order says so without a retry', async () => {
     show(fail('ORDER_NOT_FOUND', 404));
     expect(await screen.findByText('This order does not exist.')).toBeTruthy();

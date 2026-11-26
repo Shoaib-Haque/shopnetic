@@ -84,8 +84,14 @@ const ATTEMPT_REASON: Record<DeliveryAttemptReason, string> = {
   other: 'of a problem at the address',
 };
 
+/** `other` has no text: the reason is in a staff note, which never leaves the admin app. */
 const SELLER_CANCEL_REASON: Record<string, string> = {
   changed_mind: 'The buyer changed their mind.',
+  buyer_request: 'The buyer asked to cancel it.',
+  wrong_price: 'The price was wrong.',
+  cannot_fulfil: 'The order could not be sent.',
+  out_of_stock: 'The item is out of stock.',
+  damaged: 'The item was damaged.',
   late: 'The order was late.',
   hold_expired: 'The payment hold ran out.',
   capture_failed: 'The payment failed.',
@@ -262,7 +268,10 @@ export async function orderNotices(
               : 'This order was cancelled. Please do not send it.',
             reason ?? null,
             itemLines(p),
-            'The items are back in your stock.',
+            // Out of stock and damaged units are not put back (plan/42 section 13, 1.4).
+            p.cancelReason === 'out_of_stock' || p.cancelReason === 'damaged'
+              ? null
+              : 'The items are back in your stock.',
             sellerLink(p),
           ),
         );
