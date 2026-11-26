@@ -1889,7 +1889,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     await prisma.cart.delete({ where: { id: cart.id } });
   });
 
-  it('cash on delivery: no hold, never for an unverified or blocked buyer, stock once', async () => {
+  it('cash on delivery: no hold, never unverified, blocked or over the limit, stock once', async () => {
     const { buyerId, addressId } = await createTestBuyer('cod');
     await prisma.stock.update({ where: { id: stockId }, data: { onHand: 10, reserved: 0 } });
     const cart = await prisma.cart.create({
@@ -1949,12 +1949,36 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     await expect(place()).rejects.toMatchObject({ extra: { cod: 'blocked' } });
     await prisma.codUnpaid.deleteMany({ where: { accountId: buyerId } });
 
+    // Over the cash limit: refused; a total equal to the limit is allowed.
+    try {
+      testEnv.COD_MAX_ORDER_MINOR = Number(total) - 1;
+      expect((await view()).cod).toBe('over_limit');
+      await expect(place()).rejects.toMatchObject({
+        code: 'COD_NOT_AVAILABLE',
+        extra: { cod: 'over_limit' },
+      });
+      testEnv.COD_MAX_ORDER_MINOR = Number(total);
+      expect((await view()).cod).toBe('available');
+    } finally {
+      delete testEnv.COD_MAX_ORDER_MINOR;
+    }
+
     // The stock is still held, so the same session can go on.
     expect((await view()).cod).toBe('available');
     const { order, isReplay } = await place();
     expect(isReplay).toBe(false);
     expect(order.paymentMethodType).toBe('cod');
     expect((await place()).isReplay).toBe(true);
+
+    // The same key sent again with card returns the cash order and takes no hold.
+    const asCard = await checkoutService.placeOrder(buyerId, id, key, {
+      paymentMethodType: 'card',
+      paymentMethodRef: 'pm_card_visa',
+      expectedGrandTotalMinor: total,
+    });
+    expect(asCard.isReplay).toBe(true);
+    expect(asCard.order.id).toBe(order.id);
+    expect(asCard.order.paymentMethodType).toBe('cod');
     expect(authorize).not.toHaveBeenCalled();
     authorize.mockRestore();
     const subIds = order.subOrders.map((x) => x.id);
