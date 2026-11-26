@@ -64,6 +64,7 @@ export const DomainEvent = {
   SUBORDER_RETURNING: 'suborder.returning',
   SUBORDER_RETURNED: 'suborder.returned',
   SUBORDER_CANCELLED: 'suborder.cancelled',
+  SUBORDER_SHIP_BY_REMINDER: 'suborder.ship_by_reminder',
   // payments (written to the orders outbox)
   PAYMENT_CAPTURED: 'payment.captured',
   PAYMENT_CASH_COLLECTED: 'payment.cash_collected',
@@ -72,6 +73,7 @@ export const DomainEvent = {
   PAYMENT_VOID_FAILED: 'payment.void_failed',
   PAYMENT_REFUNDED: 'payment.refunded',
   PAYMENT_REFUND_FAILED: 'payment.refund_failed',
+  PAYMENT_HOLD_EXPIRING: 'payment.hold_expiring',
 } as const;
 
 export type DomainEvent = (typeof DomainEvent)[keyof typeof DomainEvent];

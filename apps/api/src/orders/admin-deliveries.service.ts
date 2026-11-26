@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
 import {
+  DELIVERY_OVERDUE_DAYS,
   addressViewSchema,
   type AdminParcel,
   type AdminParcelListQuery,
@@ -39,30 +40,62 @@ export class AdminDeliveriesService {
   ) {}
 
   async list(query: AdminParcelListQuery): Promise<AdminParcelPage> {
-    const [active, attention] = await Promise.all([this.where('active'), this.where('attention')]);
-    const where = query.view === 'active' ? active : attention;
-    const [rows, activeCount, attentionCount] = await Promise.all([
+    const [active, attention, waiting_pickup, overdue] = await Promise.all([
+      this.where('active'),
+      this.where('attention'),
+      this.where('waiting_pickup'),
+      this.where('overdue'),
+    ]);
+    const whereMap: Record<AdminParcelView, Prisma.SubOrderWhereInput> = {
+      active,
+      attention,
+      waiting_pickup,
+      overdue,
+    };
+    const where = whereMap[query.view];
+    const oldestFirst = query.view === 'waiting_pickup' || query.view === 'overdue';
+    const [rows, activeCount, attentionCount, waitingCount, overdueCount] = await Promise.all([
       this.prisma.subOrder.findMany({
-        where: query.cursor ? { AND: [where, { id: { lt: query.cursor } }] } : where,
+        where: query.cursor
+          ? { AND: [where, { id: oldestFirst ? { gt: query.cursor } : { lt: query.cursor } }] }
+          : where,
         include,
-        orderBy: { id: 'desc' },
+        orderBy: { id: oldestFirst ? 'asc' : 'desc' },
         take: query.limit + 1,
       }),
       this.prisma.subOrder.count({ where: active }),
       this.prisma.subOrder.count({ where: attention }),
+      this.prisma.subOrder.count({ where: waiting_pickup }),
+      this.prisma.subOrder.count({ where: overdue }),
     ]);
     const { page, nextCursor } = paginate(rows, query.limit);
     return {
       data: await this.views(page),
       nextCursor: nextCursor ?? null,
-      counts: { active: activeCount, attention: attentionCount },
+      counts: {
+        active: activeCount,
+        attention: attentionCount,
+        waiting_pickup: waitingCount,
+        overdue: overdueCount,
+      },
     };
   }
 
-  /** attention: finished without the buyer's code and not checked yet, or the bank refused the refund. */
+  /**
+   * attention: finished without the buyer's code and not checked yet, or the bank refused the refund.
+   * waiting_pickup: packed and not picked up yet (red 48h before hold expiry).
+   * overdue: picked up 5+ days ago and still not delivered.
+   */
   private async where(view: AdminParcelView): Promise<Prisma.SubOrderWhereInput> {
     if (view === 'active') {
       return { status: { in: ['packed', 'picked_up', 'returning'] }, parcel: { isNot: null } };
+    }
+    if (view === 'waiting_pickup') {
+      return { status: 'packed', parcel: { isNot: null } };
+    }
+    if (view === 'overdue') {
+      const cutoff = new Date(Date.now() - DELIVERY_OVERDUE_DAYS * 86_400_000);
+      return { status: 'picked_up', pickedUpAt: { lte: cutoff }, parcel: { isNot: null } };
     }
     const failed = await this.prisma.paymentRefund.findMany({
       where: { status: 'failed' },
@@ -223,9 +256,13 @@ export class AdminDeliveriesService {
       ]),
     );
     people.delete(null);
-    const [payments, refunds, accounts] = await Promise.all([
+    const [payments, refunds, auths, accounts] = await Promise.all([
       parcelPayments(this.prisma, ids),
       this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids } } }),
+      this.prisma.paymentAuthorization.findMany({
+        where: { subOrderId: { in: ids } },
+        select: { subOrderId: true, authExpiresAt: true },
+      }),
       this.prisma.account.findMany({
         where: { id: { in: [...people].filter((p) => p !== null) } },
         select: { id: true, email: true },
@@ -238,8 +275,15 @@ export class AdminDeliveriesService {
         { status: r.status, amountMinor: Number(r.amountMinor) },
       ]),
     );
+    const expiresOf = new Map(auths.map((a) => [a.subOrderId, a.authExpiresAt]));
     return rows.map((row) =>
-      toView(row, payments.get(row.id) ?? 'ok', refundOf.get(row.id) ?? null, emails),
+      toView(
+        row,
+        payments.get(row.id) ?? 'ok',
+        refundOf.get(row.id) ?? null,
+        expiresOf.get(row.id) ?? null,
+        emails,
+      ),
     );
   }
 }
@@ -265,6 +309,7 @@ function toView(
   row: ParcelRow,
   payment: ParcelPayment,
   refund: Refund | null,
+  authExpiresAt: Date | null,
   emails: ReadonlyMap<string, string>,
 ): AdminParcel {
   const to = addressViewSchema
@@ -284,6 +329,7 @@ function toView(
     packedAt: row.packedAt?.toISOString() ?? null,
     pickedUpAt: row.pickedUpAt?.toISOString() ?? null,
     deliveredAt: row.deliveredAt?.toISOString() ?? null,
+    authExpiresAt: authExpiresAt?.toISOString() ?? null,
     assignedTo: assigned === null ? null : { id: assigned, email: emails.get(assigned) ?? '' },
     attempts: (row.parcel?.attempts ?? []).flatMap((a) =>
       a.reason === null

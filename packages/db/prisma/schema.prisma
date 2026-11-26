@@ -1582,6 +1582,8 @@ model SubOrder {
   cancelledAt        DateTime?      @map("cancelled_at") @db.Timestamptz(6)
   returnedAt         DateTime?      @map("returned_at") @db.Timestamptz(6)
   lateAt             DateTime?      @map("late_at") @db.Timestamptz(6)
+  shipByRemindedDayBeforeAt DateTime? @map("ship_by_reminded_day_before_at") @db.Timestamptz(6)
+  shipByRemindedDayOfAt     DateTime? @map("ship_by_reminded_day_of_at") @db.Timestamptz(6)
   cancelledBy        ActorType?     @map("cancelled_by")
   cancelReason       CancelReason?  @map("cancel_reason")
   cancelNote         String?        @map("cancel_note") @db.VarChar(500)
@@ -1599,6 +1601,7 @@ model SubOrder {
   @@index([orderId], map: "sub_order_order_id_idx")
   @@index([sellerId, status], map: "sub_order_seller_status_idx")
   @@index([sellerId, status, shipBy], map: "sub_order_seller_status_ship_by_idx")
+  @@index([status, shipBy], map: "sub_order_status_ship_by_idx")
   @@index([status, pickedUpAt], map: "sub_order_status_picked_up_idx")
   @@map("sub_order")
   @@schema("orders")
@@ -1781,6 +1784,7 @@ model PaymentAuthorization {
   declineCode      String?                    @map("decline_code") @db.VarChar(64)
   authorizedAt     DateTime?                  @map("authorized_at") @db.Timestamptz(6)
   authExpiresAt    DateTime?                  @map("auth_expires_at") @db.Timestamptz(6)
+  expiryRemindedAt DateTime?                  @map("expiry_reminded_at") @db.Timestamptz(6)
   paymentMethodRef String?                    @map("payment_method_ref") @db.VarChar(128)
   voidTryNo         Int                       @default(0) @map("void_try_no") @db.SmallInt
   voidAttempts      Int                       @default(0) @map("void_attempts")
@@ -1792,6 +1796,7 @@ model PaymentAuthorization {
   refunds  PaymentRefund[]
 
   @@index([providerRef], map: "payment_auth_provider_ref_idx")
+  @@index([status, authExpiresAt], map: "payment_auth_status_expires_idx")
   @@index([status, voidNextAttemptAt], map: "payment_auth_status_void_next_idx")
   @@map("authorization")
   @@schema("payment")

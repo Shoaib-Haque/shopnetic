@@ -135,11 +135,11 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 | `SubOrderStatus` add | confirmed, packed, picked_up, delivered, returning, returned, cancelled |
 | `OrderStatus` add | partially_shipped, shipped, partially_delivered, delivered, cancelled, returned, closed |
 | `orders.order` add | payment_method_type (card, cod; default card) |
-| `sub_order` add | ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, cancelled_by, cancel_reason, cancel_note (500), commission_bps, commission_minor |
+| `sub_order` add | ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, ship_by_reminded_day_before_at, ship_by_reminded_day_of_at, cancelled_by, cancel_reason, cancel_note (500), commission_bps, commission_minor |
 | new `orders.parcel` | sub_order_id UNIQUE, parcel_code UNIQUE, assigned_to, assigned_at, code_hash, code_encrypted, code_tries, received_by (100), without_code_reason, flagged_at, proof_type (code, override, cod_cash) |
 | new `orders.delivery_attempt` | parcel_id, attempt_no, staff_account_id, outcome, reason, note (500), created_at; UNIQUE (parcel_id, attempt_no) |
 | new `payment.capture`, `payment.refund` | sub_order_id, amount_minor (refund also reason), status (pending, succeeded, failed), provider_ref, idempotency_key UNIQUE, attempts, failure_code |
-| `payment.authorization` | status add captured, expired, void_pending; payment_method_ref, updated_at |
+| `payment.authorization` | status add captured, expired, void_pending; payment_method_ref, updated_at, expiry_reminded_at |
 | new schema `ledger` | account (code UNIQUE, type, owner), journal (type, ref_type, ref_id, UNIQUE per ref + type), entry (journal_id, account_id, debit_minor / credit_minor, checks) |
 | new `payment.cash_collection`, `payment.cash_handin` | sub_order_id UNIQUE, staff, amount, handin_id; hand-in: id from the client, staff, expected, received, difference, note, confirmed_by (checks: not one's own, a difference needs a note) |
 | new `orders.cod_unpaid` | sub_order_id, account_id, reason, cleared_at, cleared_by, clear_note; 2 that are not cleared = blocked |
@@ -156,7 +156,7 @@ Tax of a refused parcel: items tax = tax x items / (items + shipping), half-up; 
 | GET /seller/v1/orders, /:id; POST /:id/confirm, /pack, /cancel; /received-back (OL-4); GET/PUT /seller/v1/order-settings (auto-accept); GET /seller/v1/balance, /balance/entries | seller.order:fulfil, own only; balance: seller owner |
 | POST /orders/v1/me/orders/:no/sub-orders/:id/cancel; GET order detail gains status, timeline, delivery code | buyer, own only |
 | GET /delivery/v1/parcels (pool, mine), /:id; POST /:id/take, /release, /pickup, /attempt-failed, /deliver, /return; GET /delivery/v1/cash | order:deliver |
-| GET /admin/v1/orders (q, status), /:id; POST /admin/v1/orders/parcels/:id/cancel, /send-back; POST /admin/v1/deliveries/:id/reassign, /refund, /flag-check; GET overdue (OL-7b); POST /admin/v1/cash/handins; GET /admin/v1/ledger; GET/PUT /admin/v1/shipping-price | order:manage, cash:receive, ledger:read, shipping:manage |
+| GET /admin/v1/orders (q, status), /:id; POST /admin/v1/orders/parcels/:id/cancel, /send-back; GET /admin/v1/deliveries (`active`, `attention`, `waiting_pickup`, `overdue`), POST /admin/v1/deliveries/:id/reassign, /refund, /flag-check; POST /admin/v1/cash/handins; GET /admin/v1/ledger; GET/PUT /admin/v1/shipping-price | order:manage, cash:receive, ledger:read, shipping:manage |
 | POST checkout sessions / place accepts payment method `cod` | buyer |
 | GET /notifications/v1, unread-count; POST read | signed in |
 
@@ -231,6 +231,15 @@ Admin orders as built (OL-7a, owner decisions 2026-11-26):
 - "Needs attention" on All parcels: "Mark as checked" for a parcel delivered without the code (`parcel.flag_checked_at`, `flag_checked_by`; asked twice = once; audited `orders.parcel_flag_checked`). A declined refund stays until it is refunded. Each parcel links to its order.
 - Old orders (OL-D22): `pnpm --filter @shopnetic/api old-orders` lists the open parcels without a saved commission; `--apply` cancels them (system, reason other, hold released, stock back, no emails). Delivered or cancelled ones stay. Run once by the owner.
 
+Deadlines and reminders as built (OL-7b, owner decisions 2026-11-26):
+- Hourly `order-deadline-sweeper` (`apps/workers`): skips orders placed before `ORDER_DEADLINE_START_AT` (if set) or without saved `commission_minor`.
+  1. Sets `late_at` on `pending`/`confirmed` sub-orders once `ship_by` has passed.
+  2. Sends seller ship-by reminders (`suborder.ship_by_reminder`, day before and day of `ship_by`, UTC) once per window (`ship_by_reminded_day_before_at`, `ship_by_reminded_day_of_at`).
+  3. Sends card hold-expiry reminder (`payment.hold_expiring`, 48 h before `auth_expires_at`, once via `expiry_reminded_at`): to the seller if not yet packed, to admins (`order:manage`) if already packed.
+  4. Auto-cancels card parcels 12 h before `auth_expires_at` (`reason: hold_expired`, voids hold, returns stock) and cash-on-delivery parcels 7 days after `order.placed_at` (`reason: late`, returns stock).
+- Daily 9:00 UTC `order-overdue-daily` (`apps/workers`): emails admins (`order:manage`) when at least one `picked_up` parcel is 5+ days past `picked_up_at`, linking to `/deliveries?view=overdue`. Sends nothing when 0 overdue parcels exist.
+- Admin `/deliveries` tabs: `On the way`, `Needs attention`, `Waiting for pickup` (packed parcels; red badge within 48 h of hold expiry + expiry timestamp), and `Overdue` (picked up 5+ days ago, red `Overdue` badge).
+
 ### Jobs and emails
 
 | Job | Every | Does |
@@ -256,7 +265,7 @@ OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily ove
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Done |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Done |
 | OL-7a | Admin orders (list, search, detail with buyer), cancel before pickup, send back after pickup, flag checked, old-orders script | Built, checked on review |
-| OL-7b | Deadline sweeper, late flag, reminders, hold-expiry and COD 7-day cancel, admin overdue list and 9:00 daily mail | Planned |
+| OL-7b | Deadline sweeper, late flag, reminders, hold-expiry and COD 7-day cancel, admin overdue list and 9:00 daily mail | Built |
 | OL-8 | Bell + notifications (seller, buyer) | Planned |
 | OL-9 | Seller balance + escrow release job, admin ledger view | Planned |
 | OL-10 | Full resiliency and concurrency sweep, plan docs, manual tests (`41` + seller + delivery lists) | Planned |
@@ -364,10 +373,10 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 5.1 | Late | Pass ship-by | Red label; reminders sent once; buyer may cancel | Planned |
-| 5.2 | Hold expiry | Not picked up | Reminder, then cancel 12 h before; stock back | Planned |
-| 5.3 | Waiting for pickup | Packed, no pickup | Admin list, red 48 h before expiry; seller not late | Planned |
-| 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email; never auto-delivered | Planned |
+| 5.1 | Late | Pass ship-by | Red label; reminders sent once; buyer may cancel | Built (unit-tested; browser review pending) |
+| 5.2 | Hold expiry | Not picked up | Reminder, then cancel 12 h before; stock back | Built (unit-tested; browser review pending) |
+| 5.3 | Waiting for pickup | Packed, no pickup | Admin list, red 48 h before expiry; seller not late | Built (unit-tested; browser review pending) |
+| 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email; never auto-delivered | Built (unit-tested; browser review pending) |
 | 5.5 | Admin cancel | Before pickup, with reason and note; again with the old page; while the bank is asked; after pickup | Cancelled, hold released, stock back, emails, note only in history; 409 shows the newest state; refused; no button | Passed 2026-11-26 (Claude, review); RGM3Q4: double click = one cancel, hold voided, stock 21 to 22, buyer and seller mails without the note, one audit; VH5XNT cancelled by the seller behind the page: message and newest state. Bank asked: tests only |
 | 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Planned |
 | 5.7 | Bell | New order, status change | Count within a minute; read clears; 99+ | Planned |
@@ -392,6 +401,8 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 6.7 | Crash mid-capture / refund | Kill API between steps | Sweeper finishes; one charge / refund | Planned |
 
 ## Changelog
+
+- 2026-11-26 — OL-7b built (by agy): hourly `order-deadline-sweeper` (late flag, seller ship-by reminders, 48h hold-expiry reminder to seller if unpacked or admin if packed, 12h pre-expiry card auto-cancel with void/restock, 7-day COD auto-cancel with restock), daily 9:00 UTC `order-overdue-daily` email to `order:manage`, and `Waiting for pickup` / `Overdue` tabs on Admin `/deliveries`. Migration `20261127120000_order_deadline_reminders` (three nullable reminder timestamps); optional worker env `ORDER_DEADLINE_START_AT`.
 
 - 2026-11-26 — OL-7a reviewed (agy) and closed. Fixed: a dialog closed with Esc or Close gives the focus back to the button that opened it (shared `Modal`, all apps); the seller's cancel email names every staff reason and no longer says the items are back in stock for out of stock or damaged. Added: HTTP tests for the order, cash and delivery endpoints (`apps/api/src/test/http-app.ts`, guards per role, bad ids, bodies, rate limit); integration tests for cancel without restock, cash cancel, races (two cancels, cancel vs pickup, send back vs delivery), a checked flag with a declined refund, and the old-orders script run twice at once with a hold that ran out.
 - 2026-11-26 — OL-7a checked on review (Claude): rows 5.5, 5.9 to 5.14; no fault. Loading (skeleton, older answer dropped), 500, 429, retry, offline (simulated), unknown order, 390px.

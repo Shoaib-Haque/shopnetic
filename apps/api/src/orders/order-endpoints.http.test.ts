@@ -41,7 +41,11 @@ const orders = {
   sendBack: vi.fn(async () => ({})),
 };
 const deliveries = {
-  list: vi.fn(async () => ({ data: [], nextCursor: null, counts: { active: 0, attention: 0 } })),
+  list: vi.fn(async () => ({
+    data: [],
+    nextCursor: null,
+    counts: { active: 0, attention: 0, waiting_pickup: 0, overdue: 0 },
+  })),
   staff: vi.fn(async () => []),
   get: vi.fn(async () => ({})),
   reassign: vi.fn(async () => ({})),

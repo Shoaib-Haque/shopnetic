@@ -2,12 +2,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { z } from 'zod';
-import { DELIVERY_VIEWS } from '@shopnetic/contracts';
+import { ADMIN_PARCEL_VIEWS, DELIVERY_VIEWS } from '@shopnetic/contracts';
 import { AllParcelsView, DeliveriesView } from '@/features/deliveries';
 import { ADMIN_BASE_PATH } from '@/config/site';
 import { getCurrentStaff } from '@/features/staff-auth/current-actor';
 
 const tabSchema = z.enum([...DELIVERY_VIEWS, 'cash']);
+const adminTabSchema = z.enum(ADMIN_PARCEL_VIEWS);
 
 export default async function DeliveriesPage({
   params,
@@ -39,7 +40,11 @@ export default async function DeliveriesPage({
         </p>
       ) : null}
       {all ? (
-        <AllParcelsView locale={locale} ordersPath={`/${locale}/${ADMIN_BASE_PATH}/orders`} />
+        <AllParcelsView
+          locale={locale}
+          ordersPath={`/${locale}/${ADMIN_BASE_PATH}/orders`}
+          initialView={adminTabSchema.catch('active').parse(view)}
+        />
       ) : (
         <DeliveriesView locale={locale} initialView={tabSchema.catch('pickup').parse(view)} />
       )}

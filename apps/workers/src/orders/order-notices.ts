@@ -73,6 +73,12 @@ const captureFailedPayload = subOrderPayload.extend({ tryNo: z.number().int() })
 const refundedPayload = subOrderPayload.extend({ amountMinor: z.number().int() });
 /** `sentBackReason`: an admin sent the parcel back after pickup (OL-7a). */
 const returningPayload = subOrderPayload.extend({ sentBackReason: z.string().optional() });
+const shipByReminderPayload = subOrderPayload.extend({
+  kind: z.enum(['tomorrow', 'today']),
+});
+const holdExpiringPayload = subOrderPayload.extend({
+  target: z.enum(['seller', 'admin']),
+});
 const orderPayload = z.object({ orderId: z.string().uuid() });
 
 const ATTEMPT_REASON: Record<DeliveryAttemptReason, string> = {
@@ -333,6 +339,53 @@ export async function orderNotices(
       }
       break;
     }
+
+    case DomainEvent.SUBORDER_SHIP_BY_REMINDER: {
+      const { kind } = shipByReminderPayload.parse(job.payload);
+      toSeller(
+        p,
+        kind === 'tomorrow'
+          ? `Reminder: pack order ${order} by tomorrow`
+          : `Reminder: order ${order} is due today`,
+        body(
+          kind === 'tomorrow'
+            ? 'Please pack this order and mark it as packed by tomorrow.'
+            : 'Please pack this order and mark it as packed today.',
+          p.shipBy ? `Ship-by date: ${dateText(p.shipBy)}.` : null,
+          itemLines(p),
+          sellerLink(p),
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.PAYMENT_HOLD_EXPIRING: {
+      const { target } = holdExpiringPayload.parse(job.payload);
+      if (target === 'seller') {
+        toSeller(
+          p,
+          `Action needed: card hold for order ${order} expires in 2 days`,
+          body(
+            "The buyer's card hold expires in 2 days. Please pack this order soon so it can be picked up before it is cancelled.",
+            itemLines(p),
+            sellerLink(p),
+          ),
+        );
+      } else {
+        for (const admin of await reader.orderAdmins()) {
+          out.push({
+            key: `${job.id}_admin_${admin.accountId}`,
+            to: admin.email,
+            subject: `Hold expiring: parcel of order ${order} waits for pickup`,
+            text: body(
+              `The parcel from ${p.sellerName} is packed and waiting for pickup. The card hold expires in 2 days.`,
+              `Waiting for pickup: ${links.adminDeliveries()}?view=waiting_pickup`,
+            ),
+          });
+        }
+      }
+      break;
+    }
   }
   return out;
 }
@@ -344,8 +397,10 @@ const MAILED: ReadonlySet<string> = new Set([
   DomainEvent.SUBORDER_RETURNING,
   DomainEvent.SUBORDER_DELIVERED,
   DomainEvent.SUBORDER_CANCELLED,
+  DomainEvent.SUBORDER_SHIP_BY_REMINDER,
   DomainEvent.PAYMENT_REFUNDED,
   DomainEvent.PAYMENT_CAPTURE_FAILED,
+  DomainEvent.PAYMENT_HOLD_EXPIRING,
 ]);
 
 /** Events this module answers. */

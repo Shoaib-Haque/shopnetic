@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
   ADMIN_PARCEL_VIEWS,
+  DELIVERY_OVERDUE_DAYS,
+  HOLD_EXPIRY_URGENT_HOURS,
   formatMoney,
   type AdminParcel,
   type AdminParcelPage,
@@ -26,10 +28,18 @@ import { LocalTime } from './local-time';
 import { ReassignDialog } from './reassign-dialog';
 
 /** Every parcel, for staff with `order:manage` (plan/42 section 8, OL-4b). */
-export function AllParcelsView({ locale, ordersPath }: { locale: string; ordersPath: string }) {
+export function AllParcelsView({
+  locale,
+  ordersPath,
+  initialView = 'active',
+}: {
+  locale: string;
+  ordersPath: string;
+  initialView?: AdminParcelView;
+}) {
   const t = useTranslations('deliveries');
   const online = useOnline();
-  const [view, setView] = useState<AdminParcelView>('active');
+  const [view, setView] = useState<AdminParcelView>(initialView);
   const [page, setPage] = useState<AdminParcelPage | null>(null);
   const [counts, setCounts] = useState<AdminParcelPage['counts'] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -175,13 +185,18 @@ export function AllParcelsView({ locale, ordersPath }: { locale: string; ordersP
           </Button>
         }
       />
-      <nav aria-label={t('viewsLabel')} className="mb-4 grid grid-cols-2 gap-2">
+      <nav aria-label={t('viewsLabel')} className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {ADMIN_PARCEL_VIEWS.map((name) => (
           <button
             key={name}
             type="button"
             aria-current={view === name ? 'page' : undefined}
-            onClick={() => setView(name)}
+            onClick={() => {
+              setView(name);
+              const url = new URL(window.location.href);
+              url.searchParams.set('view', name);
+              window.history.replaceState(null, '', url.toString());
+            }}
             className={`min-h-12 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
               view === name
                 ? 'bg-primary text-primary-foreground shadow-sm'
@@ -291,6 +306,15 @@ function ParcelRow({
   const dead = waiting && payment === 'blocked';
   const since = waiting ? parcel.packedAt : (parcel.deliveredAt ?? parcel.pickedUpAt);
   const unchecked = parcel.flaggedAt !== null && parcel.flagCheckedAt === null;
+  const nowMs = Date.now();
+  const holdUrgent =
+    waiting &&
+    parcel.authExpiresAt !== null &&
+    new Date(parcel.authExpiresAt).getTime() - nowMs <= HOLD_EXPIRY_URGENT_HOURS * 3_600_000;
+  const overdue =
+    status === 'picked_up' &&
+    parcel.pickedUpAt !== null &&
+    nowMs - new Date(parcel.pickedUpAt).getTime() >= DELIVERY_OVERDUE_DAYS * 86_400_000;
 
   return (
     <li className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
@@ -318,6 +342,8 @@ function ParcelRow({
             {t(unchecked ? 'all.withoutCode' : 'all.checked')}
           </StatusBadge>
         ) : null}
+        {holdUrgent ? <StatusBadge tone="danger">{t('all.holdUrgent')}</StatusBadge> : null}
+        {overdue ? <StatusBadge tone="danger">{t('all.overdue')}</StatusBadge> : null}
         {refund ? (
           <StatusBadge
             tone={
@@ -349,6 +375,12 @@ function ParcelRow({
                 waiting ? 'waitingSince' : parcel.deliveredAt ? 'all.delivered' : 'all.pickedUp',
               )}{' '}
               <LocalTime iso={since} locale={locale} />
+            </>
+          ) : null}
+          {waiting && parcel.authExpiresAt ? (
+            <>
+              {' · '}
+              {t('all.holdExpires')} <LocalTime iso={parcel.authExpiresAt} locale={locale} />
             </>
           ) : null}
         </p>

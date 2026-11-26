@@ -161,11 +161,15 @@
       "intro": "Who has which parcel. Give a parcel to someone else here.",
       "views": {
         "active": "On the way",
-        "attention": "Needs attention"
+        "attention": "Needs attention",
+        "waiting_pickup": "Waiting for pickup",
+        "overdue": "Overdue"
       },
       "empty": {
         "active": "No parcels on the way.",
-        "attention": "Nothing needs attention."
+        "attention": "Nothing needs attention.",
+        "waiting_pickup": "No parcels waiting for pickup.",
+        "overdue": "No overdue parcels."
       },
       "status": {
         "pending": "New",
@@ -185,6 +189,9 @@
       "receivedBy": "Received by {name}",
       "withoutCode": "Without code",
       "checked": "Without code, checked",
+      "holdUrgent": "Card hold expires soon",
+      "holdExpires": "Hold expires",
+      "overdue": "Overdue",
       "markChecked": "Mark as checked",
       "markCheckedNamed": "Mark parcel {number} as checked",
       "openOrder": "Open order {number}",

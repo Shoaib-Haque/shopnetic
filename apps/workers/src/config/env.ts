@@ -55,6 +55,7 @@ const envSchema = z.object({
     .default(1000),
   OUTBOX_RELAY_BATCH_SIZE: z.preprocess((v) => (v ? Number(v) : 50), z.number()).default(50),
   OUTBOX_START_AT: z.string().optional(),
+  ORDER_DEADLINE_START_AT: z.string().optional(),
 
   // Payment provider of the settle sweeper; same value as apps/api (plan/42 section 5).
   PAYMENT_PROVIDER: z.enum(['fake', 'stripe']).default('fake'),

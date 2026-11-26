@@ -52,6 +52,15 @@ import {
   PAYMENT_SETTLE_QUEUE_NAME,
   PAYMENT_SETTLE_SCHEDULER_ID,
 } from './payments/payment-settle-sweeper.js';
+import {
+  ORDER_DEADLINE_QUEUE_NAME,
+  ORDER_DEADLINE_SCHEDULER_ID,
+  ORDER_OVERDUE_QUEUE_NAME,
+  ORDER_OVERDUE_SCHEDULER_ID,
+  parseStartAt,
+  sendOverdueDailyMail,
+  sweepOrderDeadlines,
+} from './orders/order-deadline-sweeper.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -367,6 +376,59 @@ function main(): void {
     },
   );
 
+  const deadlineStartAt = parseStartAt(env.ORDER_DEADLINE_START_AT);
+  const orderDeadlineQueue = new Queue(ORDER_DEADLINE_QUEUE_NAME, { connection });
+  const orderDeadlineWorker = new Worker(
+    ORDER_DEADLINE_QUEUE_NAME,
+    async () => {
+      await sweepOrderDeadlines({
+        prisma,
+        provider: paymentProvider,
+        logger: log,
+        startAt: deadlineStartAt,
+      });
+    },
+    { connection, concurrency: 1 },
+  );
+  orderDeadlineWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'order deadline sweeper worker failed'),
+  );
+  void orderDeadlineQueue.upsertJobScheduler(
+    ORDER_DEADLINE_SCHEDULER_ID,
+    { every: 3_600_000 },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
+  const orderOverdueQueue = new Queue(ORDER_OVERDUE_QUEUE_NAME, { connection });
+  const orderOverdueWorker = new Worker(
+    ORDER_OVERDUE_QUEUE_NAME,
+    async () => {
+      await sendOverdueDailyMail({
+        prisma,
+        reader: noticeReader,
+        mailQueue,
+        links,
+        logger: log,
+        startAt: deadlineStartAt,
+      });
+    },
+    { connection, concurrency: 1 },
+  );
+  orderOverdueWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'order overdue daily mail worker failed'),
+  );
+  void orderOverdueQueue.upsertJobScheduler(
+    ORDER_OVERDUE_SCHEDULER_ID,
+    { pattern: '0 9 * * *', tz: 'UTC' },
+    {
+      name: 'daily',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const shutdown = async () => {
     log.info('shutting down workers process...');
     await outboxRelay.stop();
@@ -383,6 +445,8 @@ function main(): void {
       cartPurgeWorker.close(),
       checkoutHoldSweepWorker.close(),
       paymentSettleWorker.close(),
+      orderDeadlineWorker.close(),
+      orderOverdueWorker.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),
@@ -391,6 +455,8 @@ function main(): void {
       cartPurgeQueue.close(),
       checkoutHoldSweepQueue.close(),
       paymentSettleQueue.close(),
+      orderDeadlineQueue.close(),
+      orderOverdueQueue.close(),
       mailQueue.close(),
     ]);
     await connection.quit();

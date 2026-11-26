@@ -179,6 +179,32 @@ describe('orderNotices', () => {
     }
     await expect(run(DomainEvent.SUBORDER_DELIVERED, { subOrderId: 'x' })).rejects.toThrow();
   });
+
+  it('ship-by reminders email the seller for tomorrow and today', async () => {
+    const tomorrow = await run(DomainEvent.SUBORDER_SHIP_BY_REMINDER, { kind: 'tomorrow' });
+    expect(tomorrow).toHaveLength(1);
+    expect(tomorrow[0]?.to).toBe('s@x.test');
+    expect(tomorrow[0]?.subject).toContain('tomorrow');
+
+    const today = await run(DomainEvent.SUBORDER_SHIP_BY_REMINDER, { kind: 'today' });
+    expect(today).toHaveLength(1);
+    expect(today[0]?.to).toBe('s@x.test');
+    expect(today[0]?.subject).toContain('today');
+  });
+
+  it('hold-expiring notice emails the seller if unpacked and admins if packed', async () => {
+    const sellerNotices = await run(DomainEvent.PAYMENT_HOLD_EXPIRING, { target: 'seller' });
+    expect(sellerNotices).toHaveLength(1);
+    expect(sellerNotices[0]?.to).toBe('s@x.test');
+    expect(sellerNotices[0]?.text).toContain('https://seller.test/en/orders/');
+
+    const adminNotices = await run(DomainEvent.PAYMENT_HOLD_EXPIRING, { target: 'admin' });
+    expect(adminNotices).toHaveLength(1);
+    expect(adminNotices[0]?.to).toBe('admin@x.test');
+    expect(adminNotices[0]?.text).toContain(
+      'https://admin.test/en/base/deliveries?view=waiting_pickup',
+    );
+  });
 });
 
 describe('processDomainEventJob with notices', () => {

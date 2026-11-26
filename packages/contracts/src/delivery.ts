@@ -186,8 +186,15 @@ export const deliverRequestSchema = z.union([
 ]);
 export type DeliverRequest = z.infer<typeof deliverRequestSchema>;
 
+/** Deadlines for the sweeper and admin lists (plan/42 sections 3, 5, 8, 11, OL-7b). */
+export const HOLD_EXPIRY_REMIND_HOURS = 48;
+export const HOLD_EXPIRY_URGENT_HOURS = 48;
+export const HOLD_EXPIRY_CANCEL_HOURS = 12;
+export const DELIVERY_OVERDUE_DAYS = 5;
+export const COD_UNPICKED_CANCEL_DAYS = 7;
+
 /** "All parcels" of staff with `order:manage`. No buyer name, address or phone. */
-export const ADMIN_PARCEL_VIEWS = ['active', 'attention'] as const;
+export const ADMIN_PARCEL_VIEWS = ['active', 'attention', 'waiting_pickup', 'overdue'] as const;
 export const adminParcelViewSchema = z.enum(ADMIN_PARCEL_VIEWS);
 export type AdminParcelView = z.infer<typeof adminParcelViewSchema>;
 
@@ -207,6 +214,8 @@ export const adminParcelSchema = z.object({
   packedAt: z.string().datetime().nullable(),
   pickedUpAt: z.string().datetime().nullable(),
   deliveredAt: z.string().datetime().nullable(),
+  /** When the card hold runs out; used on "Waiting for pickup" (red within 48h). */
+  authExpiresAt: z.string().datetime().nullable(),
   assignedTo: deliveryStaffSchema.nullable(),
   attempts: z.array(
     z.object({
@@ -243,7 +252,12 @@ export const adminParcelListResponseSchema = z.object({
   data: z.array(adminParcelSchema),
   meta: z.object({
     nextCursor: z.string().nullable(),
-    counts: z.object({ active: z.number().int().min(0), attention: z.number().int().min(0) }),
+    counts: z.object({
+      active: z.number().int().min(0),
+      attention: z.number().int().min(0),
+      waiting_pickup: z.number().int().min(0),
+      overdue: z.number().int().min(0),
+    }),
   }),
 });
 export interface AdminParcelPage {

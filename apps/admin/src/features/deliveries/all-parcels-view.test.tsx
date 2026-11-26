@@ -22,6 +22,7 @@ function parcel(n: number, o: Partial<AdminParcel> = {}): AdminParcel {
     packedAt: '2026-11-25T08:00:00.000Z',
     pickedUpAt: '2026-11-25T09:00:00.000Z',
     deliveredAt: null,
+    authExpiresAt: null,
     assignedTo: anna,
     attempts: [],
     receivedBy: null,
@@ -38,7 +39,13 @@ const json = (body: unknown, status = 200) =>
     headers: { 'content-type': 'application/json' },
   });
 const list = (data: AdminParcel[]) =>
-  json({ data, meta: { nextCursor: null, counts: { active: data.length, attention: 1 } } });
+  json({
+    data,
+    meta: {
+      nextCursor: null,
+      counts: { active: data.length, attention: 1, waiting_pickup: 0, overdue: 0 },
+    },
+  });
 const fail = (code: string, status: number) => json({ error: { code, status } }, status);
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -216,5 +223,47 @@ describe('AllParcelsView', () => {
     fetchMock.mockResolvedValueOnce(list([]));
     fireEvent.click(screen.getByRole('button', { name: /Needs attention/ }));
     expect(await screen.findByText('Nothing needs attention.')).toBeTruthy();
+  });
+
+  it('shows waiting_pickup tab with urgent hold-expiry badge and overdue tab with overdue badge', async () => {
+    const soon = new Date(Date.now() + 24 * 3_600_000).toISOString();
+    const oldPickup = new Date(Date.now() - 6 * 86_400_000).toISOString();
+    show(list([]));
+    expect(await screen.findByText('No parcels on the way.')).toBeTruthy();
+
+    fetchMock.mockResolvedValueOnce(
+      list([
+        parcel(4, {
+          status: 'packed',
+          pickedUpAt: null,
+          assignedTo: null,
+          authExpiresAt: soon,
+        }),
+      ]),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Waiting for pickup/ }));
+    expect(await screen.findByText('Card hold expires soon')).toBeTruthy();
+    expect(screen.getByText(/Hold expires/)).toBeTruthy();
+
+    fetchMock.mockResolvedValueOnce(
+      list([
+        parcel(5, {
+          status: 'picked_up',
+          pickedUpAt: oldPickup,
+        }),
+      ]),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Overdue/ }));
+    expect(await screen.findByText('Overdue', { selector: 'span' })).toBeTruthy();
+  });
+
+  it('opens directly on initialView when deep-linked from email (?view=overdue)', async () => {
+    const oldPickup = new Date(Date.now() - 6 * 86_400_000).toISOString();
+    fetchMock.mockResolvedValueOnce(
+      list([parcel(6, { status: 'picked_up', pickedUpAt: oldPickup })]),
+    );
+    renderAdmin(<AllParcelsView locale="en" ordersPath="/en/x/orders" initialView="overdue" />);
+    expect(await screen.findByText('Overdue', { selector: 'span' })).toBeTruthy();
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('view=overdue');
   });
 });
