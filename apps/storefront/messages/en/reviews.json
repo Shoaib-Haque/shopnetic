@@ -71,6 +71,39 @@
       "questionSaved": "Your question has been posted.",
       "answerSaved": "Your answer has been posted.",
       "loadMore": "Load more questions"
+    },
+    "report": {
+      "trigger": "Report this product",
+      "title": "Report Listing Issue",
+      "reasonLabel": "Reason",
+      "reasons": {
+        "counterfeit": "Suspected Counterfeit",
+        "misleading_specs": "Misleading Specifications",
+        "offensive": "Offensive Content",
+        "scam": "Suspicious / Scam"
+      },
+      "evidenceLabel": "Details",
+      "evidencePlaceholder": "Describe the issue so our Trust & Safety team can investigate...",
+      "submit": "Submit report",
+      "cancel": "Cancel",
+      "submitted": "Report submitted for review.",
+      "submitFailed": "Could not submit report."
+    },
+    "dispute": {
+      "title": "Open A-to-Z Dispute ({seller})",
+      "reasonLabel": "Claim reason",
+      "reasons": {
+        "not_received": "Item not received",
+        "damaged": "Damaged in transit",
+        "materially_different": "Materially different from listing",
+        "unauthorized": "Unauthorized charge"
+      },
+      "messageLabel": "Describe the issue",
+      "messagePlaceholder": "Share tracking details or what went wrong...",
+      "submit": "File dispute",
+      "cancel": "Cancel",
+      "openedToast": "Dispute {caseNumber} opened. Escrow is frozen pending resolution.",
+      "submitFailed": "Could not open dispute."
     }
   }
 }

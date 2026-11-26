@@ -684,8 +684,16 @@
     "subtitle": "Reply publicly to verified buyer reviews and answer product questions.",
     "tabs": {
       "reviews": "Reviews",
-      "questions": "Questions"
+      "questions": "Questions",
+      "disputes": "Disputes"
     },
+    "disputeResponsePlaceholder": "Submit your evidence and response...",
+    "sendDisputeResponse": "Submit response",
+    "disputeResponseSaved": "Your dispute response has been submitted.",
+    "disputeResponseError": "Could not submit dispute response.",
+    "emptyDisputesTitle": "No A-to-Z disputes",
+    "emptyDisputesBody": "Open or past buyer disputes on your parcels will appear here.",
+    "deadlineLabel": "Respond by {date}",
     "yourReply": "Your public response",
     "replyPlaceholder": "Write a public reply to this review...",
     "sendReply": "Post reply",

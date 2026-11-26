@@ -100,6 +100,12 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: MessageSquareWarning,
         allowedRoles: ['SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN'],
       },
+      {
+        key: 'disputes',
+        path: '/disputes',
+        icon: ShieldCheck,
+        allowedRoles: ['SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN'],
+      },
       { key: 'media', icon: Image, soon: true },
     ],
   },

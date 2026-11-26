@@ -36,6 +36,11 @@ import {
   ESCROW_RELEASE_SCHEDULER_ID,
   sweepEscrowRelease,
 } from './orders/escrow-release-sweeper.js';
+import {
+  DISPUTE_SLA_QUEUE_NAME,
+  DISPUTE_SLA_SCHEDULER_ID,
+  sweepDisputeSla,
+} from './orders/dispute-sla-sweeper.js';
 import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
 import {
   dispatchOrderNotifications,
@@ -473,6 +478,30 @@ function main(): void {
     },
   );
 
+  const disputeSlaQueue = new Queue(DISPUTE_SLA_QUEUE_NAME, { connection });
+  const disputeSlaWorker = new Worker(
+    DISPUTE_SLA_QUEUE_NAME,
+    async () => {
+      await sweepDisputeSla({
+        prisma,
+        payment: { prisma, provider: paymentProvider, logger: log },
+        logger: log,
+      });
+    },
+    { connection, concurrency: 1 },
+  );
+  disputeSlaWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'dispute SLA worker failed'),
+  );
+  void disputeSlaQueue.upsertJobScheduler(
+    DISPUTE_SLA_SCHEDULER_ID,
+    { pattern: '0 * * * *' },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const shutdown = async () => {
     log.info('shutting down workers process...');
     await outboxRelay.stop();
@@ -492,6 +521,7 @@ function main(): void {
       orderDeadlineWorker.close(),
       orderOverdueWorker.close(),
       escrowReleaseWorker.close(),
+      disputeSlaWorker.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),
@@ -503,6 +533,7 @@ function main(): void {
       orderDeadlineQueue.close(),
       orderOverdueQueue.close(),
       escrowReleaseQueue.close(),
+      disputeSlaQueue.close(),
       mailQueue.close(),
     ]);
     await pubRedis.quit();

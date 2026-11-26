@@ -1,6 +1,6 @@
 # 35 — Reviews, Ratings, Community Q&A & Dispute Resolution
 
-Status: DRAFT  
+Status: IMPLEMENTED (Batches 15a–15d)  
 Related: `04-features-buyer.md`, `05-features-seller.md`, `06-features-admin.md`, `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payouts.md`
 
 ---

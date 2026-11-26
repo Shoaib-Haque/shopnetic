@@ -65,6 +65,11 @@ export async function sweepEscrowRelease({
           AND j."ref_type" = 'sub_order'
           AND j."ref_id" = s."id"
       )
+      AND NOT EXISTS (
+        SELECT 1 FROM "review"."dispute_case" dc
+        WHERE dc."sub_order_id" = s."id"
+          AND dc."status" IN ('opened', 'seller_response_pending', 'under_review')
+      )
     ORDER BY s."delivered_at" ASC, s."id" ASC
     LIMIT 200`);
 
@@ -109,6 +114,16 @@ export async function sweepEscrowRelease({
           });
           if (!cc?.handinId) return null;
         }
+        const openDispute = tx.disputeCase
+          ? await tx.disputeCase.findFirst({
+              where: {
+                subOrderId: sub.id,
+                status: { in: ['opened', 'seller_response_pending', 'under_review'] },
+              },
+              select: { id: true },
+            })
+          : null;
+        if (openDispute) return null;
 
         const draft = releaseJournal(
           { subOrderId: sub.id, sellerId: sub.sellerId },

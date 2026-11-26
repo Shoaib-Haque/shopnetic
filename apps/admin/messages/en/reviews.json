@@ -32,5 +32,37 @@
       "published": "Review published.",
       "hidden": "Review hidden."
     }
+  },
+  "adminDisputes": {
+    "title": "Disputes & Fraud Reports",
+    "subtitle": "Adjudicate A-to-Z buyer disputes and resolve listing/review reports.",
+    "tabs": {
+      "disputes": "A-to-Z Disputes",
+      "reports": "Fraud Reports"
+    },
+    "resolutionPlaceholder": "Resolution summary or note (min 5 chars)...",
+    "actions": {
+      "grantRefund": "Grant Claim & Refund Buyer",
+      "denyClaim": "Deny Claim",
+      "hideReview": "Hide Review",
+      "suppressListing": "Suppress Listing",
+      "dismiss": "Dismiss"
+    },
+    "empty": {
+      "disputesTitle": "No open disputes",
+      "disputesBody": "Active A-to-Z buyer disputes will appear here.",
+      "reportsTitle": "No pending reports",
+      "reportsBody": "Flagged counterfeit or policy reports will appear here."
+    },
+    "errors": {
+      "loadFailed": "Could not load cases.",
+      "offline": "You are offline. Reconnect and try again.",
+      "retry": "Try again",
+      "actionFailed": "Could not update case."
+    },
+    "toast": {
+      "adjudicated": "Dispute resolved.",
+      "reportResolved": "Report updated."
+    }
   }
 }

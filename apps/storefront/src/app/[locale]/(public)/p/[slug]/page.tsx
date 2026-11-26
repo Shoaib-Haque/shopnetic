@@ -23,6 +23,7 @@ import { RelatedRail } from '@/features/catalog/pdp/related-rail';
 import { RichText, docToSummary } from '@/features/catalog/pdp/rich-text';
 import { PdpReviewsSection } from '@/features/reviews/pdp-reviews-section';
 import { PdpQaSection } from '@/features/reviews/pdp-qa-section';
+import { ReportProductButton } from '@/features/reviews/report-item-modal';
 import { productLd } from '@/features/catalog/pdp/product-ld';
 import { resolveGallery, resolveVariantParam } from '@/features/catalog/pdp/variant-model';
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
@@ -191,6 +192,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
               </div>
               <PdpVariantPicker />
               <PdpBuyBox />
+              <ReportProductButton productId={product.id} />
             </div>
           </div>
         </PdpSelectionProvider>

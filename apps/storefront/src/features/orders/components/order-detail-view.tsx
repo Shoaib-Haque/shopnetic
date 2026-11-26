@@ -20,6 +20,7 @@ import { CancelParcelDialog } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
 import { CashNotice, ParcelNotice } from './parcel-notice';
 import { ReviewFormModal } from '@/features/reviews/review-modal';
+import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
 
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
   const t = useTranslations('orders.detail');
@@ -31,6 +32,10 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
   const [reviewingLine, setReviewingLine] = useState<{
     productId: string;
     variantId: string;
+  } | null>(null);
+  const [disputingParcel, setDisputingParcel] = useState<{
+    subOrderId: string;
+    sellerName: string;
   } | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -291,17 +296,35 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
 
                   <ParcelHistory events={order.events} parcelId={sub.id} locale={locale} />
 
-                  {sub.canCancel ? (
-                    <div className="flex justify-end border-t border-border pt-4">
-                      <Button
-                        variant="outline"
-                        className="min-h-11"
-                        disabled={!online || busy}
-                        aria-label={t('cancel.buttonNamed', { seller: sub.sellerName })}
-                        onClick={() => setCancelling(sub)}
-                      >
-                        {t('cancel.button')}
-                      </Button>
+                  {sub.canCancel || (sub.status !== 'cancelled' && sub.status !== 'returned') ? (
+                    <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+                      {sub.status !== 'cancelled' && sub.status !== 'returned' ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11"
+                          disabled={!online || busy}
+                          onClick={() =>
+                            setDisputingParcel({
+                              subOrderId: sub.id,
+                              sellerName: sub.sellerName,
+                            })
+                          }
+                        >
+                          {t('openDispute')}
+                        </Button>
+                      ) : null}
+                      {sub.canCancel ? (
+                        <Button
+                          variant="outline"
+                          className="min-h-11"
+                          disabled={!online || busy}
+                          aria-label={t('cancel.buttonNamed', { seller: sub.sellerName })}
+                          onClick={() => setCancelling(sub)}
+                        >
+                          {t('cancel.button')}
+                        </Button>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -396,6 +419,17 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
           productId={reviewingLine.productId}
           variantId={reviewingLine.variantId}
           onSaved={() => setReviewingLine(null)}
+        />
+      ) : null}
+
+      {disputingParcel ? (
+        <OpenDisputeModal
+          open={Boolean(disputingParcel)}
+          onOpenChange={(v) => {
+            if (!v) setDisputingParcel(null);
+          }}
+          subOrderId={disputingParcel.subOrderId}
+          sellerName={disputingParcel.sellerName}
         />
       ) : null}
     </main>

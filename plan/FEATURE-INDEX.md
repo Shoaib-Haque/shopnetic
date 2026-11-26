@@ -371,14 +371,14 @@ Entire domain is **Planned, unscheduled** (seller sale prices exist as part of o
 
 ## 35 — Reviews, ratings, Q&A, disputes
 
-Batches 15a (schema, migration `20261129100000_review_disputes`, contracts, events), 15b (verified reviews, photos, helpful votes, rating sync, PDP/Order UI, Admin moderation queue), and 15c (seller public replies, community Q&A on PDP & Seller Portal) are built; Batch 15d (fraud reporting + A-to-Z disputes) follows.
+Batches 15a (schema, migration `20261129100000_review_disputes`, contracts, events), 15b (verified reviews, photos, helpful votes, rating sync, PDP/Order UI, Admin moderation queue), 15c (seller public replies, community Q&A on PDP & Seller Portal), and 15d (fraud reporting, A-to-Z disputes, escrow freeze, 72h SLA auto-refund sweeper) are built.
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Verified-purchase product reviews + media + helpful voting + seller reply | Shipped | `35` section 2–3 | Batches 15a–15c: verified buyer gating, 4-photo upload, auto-screening, rating/Meili sync, JSON-LD, Admin queue, Seller reply. |
 | Community Q&A (ask/answer, verified-owner/seller/staff attribution) | Shipped | `35` section 3 | Batch 15c: PDP Q&A + Seller Portal `/reviews` Q&A tab. |
-| Fraud/counterfeit/misinformation reporting channel | Building | `35` section 3 | Batch 15a schema/contracts/events built; API & UI in Batch 15d. |
-| A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Building | `35` section 3–4 | Batch 15a schema/contracts/events built; API & UI in Batch 15d. |
+| Fraud/counterfeit/misinformation reporting channel | Shipped | `35` section 3 | Batch 15d: PDP & review reporting, Admin `/disputes` reports queue (`listing_suppressed` / `review_hidden`). |
+| A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Shipped | `35` section 3–4 | Batch 15d: buyer dispute modal, seller evidence response, escrow freeze, 72h SLA sweeper, Admin adjudication console. |
 
 ## 36 — Social, immersive & advanced commerce
 

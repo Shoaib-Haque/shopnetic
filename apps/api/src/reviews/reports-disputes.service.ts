@@ -1,0 +1,635 @@
+import { randomBytes } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@shopnetic/db';
+import { DomainEvent } from '@shopnetic/events';
+import {
+  DISPUTE_SELLER_SLA_HOURS,
+  adjudicateDisputeInputSchema,
+  createDisputeInputSchema,
+  createMisinformationReportInputSchema,
+  postDisputeMessageInputSchema,
+  reportStatusSchema,
+  disputeStatusSchema,
+  resolveMisinformationReportInputSchema,
+} from '@shopnetic/contracts';
+import { AuditService } from '../audit/audit.service.js';
+import { AppError } from '../common/app-error.js';
+import { PaymentOperationsService } from '../payment/payment-operations.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { ReviewsService } from './reviews.service.js';
+
+function makeCaseNumber(): string {
+  const year = new Date().getUTCFullYear();
+  const suffix = randomBytes(3).toString('hex').toUpperCase();
+  return `DISP-${year}-${suffix}`;
+}
+
+@Injectable()
+export class ReportsDisputesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly paymentOps: PaymentOperationsService,
+    private readonly reviews: ReviewsService,
+  ) {}
+
+  async createReport(reporterAccountId: string, rawInput: unknown) {
+    const parsed = createMisinformationReportInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new AppError('VALIDATION_ERROR', 400, {
+        detail: parsed.error.issues[0]?.message ?? 'Invalid report',
+      });
+    }
+    const input = parsed.data;
+
+    if (input.targetType === 'product') {
+      const prod = await this.prisma.product.findUnique({
+        where: { id: input.targetId },
+        select: { id: true },
+      });
+      if (!prod) throw new AppError('NOT_FOUND', 404, { detail: 'Product not found' });
+    } else if (input.targetType === 'seller') {
+      const seller = await this.prisma.seller.findUnique({
+        where: { id: input.targetId },
+        select: { id: true },
+      });
+      if (!seller) throw new AppError('NOT_FOUND', 404, { detail: 'Seller not found' });
+    } else {
+      const rev = await this.prisma.productReview.findUnique({
+        where: { id: input.targetId },
+        select: { id: true },
+      });
+      if (!rev) throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
+    }
+
+    const report = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.misinformationReport.create({
+        data: {
+          reporterAccountId,
+          targetType: input.targetType,
+          targetId: input.targetId,
+          reasonCategory: input.reasonCategory,
+          evidenceText: input.evidenceText,
+          evidenceKeys: input.evidenceKeys,
+          status: 'pending',
+        },
+      });
+      await tx.reviewOutbox.create({
+        data: {
+          aggregateType: 'misinformation_report',
+          aggregateId: created.id,
+          eventType: DomainEvent.REPORT_SUBMITTED,
+          payload: {
+            reportId: created.id,
+            targetType: created.targetType,
+            targetId: created.targetId,
+            reasonCategory: created.reasonCategory,
+          },
+        },
+      });
+      return created;
+    });
+
+    return {
+      id: report.id,
+      status: report.status,
+      createdAt: report.createdAt.toISOString(),
+    };
+  }
+
+  async listAdminReports(params: { status?: string; cursor?: string }) {
+    const parsedStatus = reportStatusSchema.safeParse(params.status ?? 'pending');
+    const status = parsedStatus.success ? parsedStatus.data : 'pending';
+    const take = 20;
+
+    const rows = await this.prisma.misinformationReport.findMany({
+      where: { status },
+      orderBy: { createdAt: 'desc' },
+      take: take + 1,
+      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+    });
+
+    const hasMore = rows.length > take;
+    const pageRows = hasMore ? rows.slice(0, take) : rows;
+    const nextCursor = hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
+
+    const productIds = pageRows.filter((r) => r.targetType === 'product').map((r) => r.targetId);
+    const sellerIds = pageRows.filter((r) => r.targetType === 'seller').map((r) => r.targetId);
+    const reviewIds = pageRows.filter((r) => r.targetType === 'review').map((r) => r.targetId);
+
+    const [products, sellers, reviews] = await Promise.all([
+      productIds.length > 0
+        ? this.prisma.product.findMany({
+            where: { id: { in: productIds } },
+            select: { id: true, titleI18n: true },
+          })
+        : Promise.resolve([]),
+      sellerIds.length > 0
+        ? this.prisma.seller.findMany({
+            where: { id: { in: sellerIds } },
+            select: { id: true, legalName: true },
+          })
+        : Promise.resolve([]),
+      reviewIds.length > 0
+        ? this.prisma.productReview.findMany({
+            where: { id: { in: reviewIds } },
+            select: { id: true, title: true, body: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const productMap = new Map(
+      products.map((p) => {
+        const titleObj = p.titleI18n as Record<string, string> | null;
+        return [p.id, titleObj?.['en'] || Object.values(titleObj ?? {})[0] || '(deleted)'];
+      }),
+    );
+    const sellerMap = new Map(sellers.map((s) => [s.id, s.legalName || '(deleted)']));
+    const reviewMap = new Map(
+      reviews.map((rv) => [rv.id, rv.title?.trim() || rv.body.slice(0, 60) || '(deleted)']),
+    );
+
+    const resolveTargetLabel = (targetType: string, targetId: string): string => {
+      if (targetType === 'product') return productMap.get(targetId) ?? '(deleted)';
+      if (targetType === 'seller') return sellerMap.get(targetId) ?? '(deleted)';
+      if (targetType === 'review') return reviewMap.get(targetId) ?? '(deleted)';
+      return '(deleted)';
+    };
+
+    return {
+      items: pageRows.map((r) => ({
+        id: r.id,
+        targetType: r.targetType,
+        targetId: r.targetId,
+        targetLabel: resolveTargetLabel(r.targetType, r.targetId),
+        reasonCategory: r.reasonCategory,
+        evidenceText: r.evidenceText,
+        status: r.status,
+        actionTaken: r.actionTaken,
+        resolutionNote: r.resolutionNote,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      nextCursor,
+    };
+  }
+
+  async resolveReport(
+    staffAccountId: string,
+    reportId: string,
+    rawInput: unknown,
+    meta: { ip?: string; correlationId?: string },
+  ) {
+    const parsed = resolveMisinformationReportInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new AppError('VALIDATION_ERROR', 400, {
+        detail: parsed.error.issues[0]?.message ?? 'Invalid resolution',
+      });
+    }
+    const input = parsed.data;
+
+    const existing = await this.prisma.misinformationReport.findUnique({
+      where: { id: reportId },
+    });
+    if (!existing) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Report not found' });
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const res = await tx.misinformationReport.update({
+        where: { id: reportId },
+        data: {
+          status: input.status,
+          actionTaken: input.actionTaken ?? 'none',
+          resolutionNote: input.resolutionNote,
+          reviewerAccountId: staffAccountId,
+        },
+      });
+
+      if (input.status === 'actioned') {
+        if (input.actionTaken === 'review_hidden' && existing.targetType === 'review') {
+          const rev = await tx.productReview.findUnique({
+            where: { id: existing.targetId },
+            select: { id: true, productId: true },
+          });
+          if (rev) {
+            await tx.productReview.update({
+              where: { id: rev.id },
+              data: { status: 'hidden', moderatedBy: staffAccountId, moderatedAt: new Date() },
+            });
+            await this.reviews.recalculateProductRating(
+              tx,
+              rev.productId,
+              DomainEvent.REVIEW_MODERATED,
+            );
+          }
+        } else if (
+          input.actionTaken === 'listing_suppressed' &&
+          existing.targetType === 'product'
+        ) {
+          await tx.product.updateMany({
+            where: { id: existing.targetId },
+            data: { status: 'archived' },
+          });
+        }
+      }
+
+      await tx.reviewOutbox.create({
+        data: {
+          aggregateType: 'misinformation_report',
+          aggregateId: reportId,
+          eventType: DomainEvent.REPORT_RESOLVED,
+          payload: { reportId, status: input.status, actionTaken: input.actionTaken ?? 'none' },
+        },
+      });
+      return res;
+    });
+
+    await this.audit.record({
+      actorAccountId: staffAccountId,
+      action: 'report.resolved',
+      targetType: 'misinformation_report',
+      targetId: reportId,
+      before: { status: existing.status },
+      after: { status: updated.status, actionTaken: updated.actionTaken },
+      reason: input.resolutionNote,
+      ...(meta.ip ? { ip: meta.ip } : {}),
+      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+    });
+
+    return { id: updated.id, status: updated.status, actionTaken: updated.actionTaken };
+  }
+
+  async createDispute(buyerAccountId: string, rawInput: unknown) {
+    const parsed = createDisputeInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new AppError('VALIDATION_ERROR', 400, {
+        detail: parsed.error.issues[0]?.message ?? 'Invalid dispute',
+      });
+    }
+    const input = parsed.data;
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${input.subOrderId}::uuid FOR UPDATE`,
+      );
+
+      const sub = await tx.subOrder.findUnique({
+        where: { id: input.subOrderId },
+        select: {
+          id: true,
+          orderId: true,
+          sellerId: true,
+          status: true,
+          totalMinor: true,
+          order: { select: { accountId: true, orderNumber: true } },
+        },
+      });
+      if (!sub || sub.order.accountId !== buyerAccountId) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Sub-order not found' });
+      }
+      if (sub.status === 'cancelled' || sub.status === 'returned') {
+        throw AppError.conflict('CONFLICT', 'Cannot dispute a cancelled or returned parcel');
+      }
+
+      const existingOpen = await tx.disputeCase.findFirst({
+        where: {
+          subOrderId: input.subOrderId,
+          status: { in: ['opened', 'seller_response_pending', 'under_review'] },
+        },
+        select: { id: true, caseNumber: true },
+      });
+      if (existingOpen) {
+        throw AppError.conflict(
+          'CONFLICT',
+          `Active dispute ${existingOpen.caseNumber} already exists`,
+        );
+      }
+
+      const deadline = new Date(Date.now() + DISPUTE_SELLER_SLA_HOURS * 3_600_000);
+      const created = await tx.disputeCase.create({
+        data: {
+          caseNumber: makeCaseNumber(),
+          orderId: sub.orderId,
+          subOrderId: sub.id,
+          buyerAccountId,
+          sellerId: sub.sellerId,
+          claimReason: input.claimReason,
+          disputedAmountMinor: sub.totalMinor,
+          status: 'seller_response_pending',
+          sellerDeadlineAt: deadline,
+          messages: {
+            create: {
+              senderAccountId: buyerAccountId,
+              senderRole: 'buyer',
+              body: input.message,
+              attachmentKeys: input.attachmentKeys,
+            },
+          },
+        },
+      });
+
+      await tx.reviewOutbox.create({
+        data: {
+          aggregateType: 'dispute_case',
+          aggregateId: created.id,
+          eventType: DomainEvent.DISPUTE_OPENED,
+          payload: {
+            disputeId: created.id,
+            caseNumber: created.caseNumber,
+            subOrderId: created.subOrderId,
+            sellerId: created.sellerId,
+            buyerAccountId,
+            orderNumber: sub.order.orderNumber,
+          },
+        },
+      });
+
+      return {
+        id: created.id,
+        caseNumber: created.caseNumber,
+        status: created.status,
+        disputedAmountMinor: Number(created.disputedAmountMinor),
+        sellerDeadlineAt: created.sellerDeadlineAt.toISOString(),
+        createdAt: created.createdAt.toISOString(),
+      };
+    });
+  }
+
+  async listBuyerDisputes(buyerAccountId: string) {
+    const rows = await this.prisma.disputeCase.findMany({
+      where: { buyerAccountId },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+    return rows.map((d) => ({
+      id: d.id,
+      caseNumber: d.caseNumber,
+      subOrderId: d.subOrderId,
+      claimReason: d.claimReason,
+      disputedAmountMinor: Number(d.disputedAmountMinor),
+      status: d.status,
+      sellerDeadlineAt: d.sellerDeadlineAt.toISOString(),
+      resolutionSummary: d.resolutionSummary,
+      createdAt: d.createdAt.toISOString(),
+    }));
+  }
+
+  async withdrawDispute(buyerAccountId: string, disputeId: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "review"."dispute_case" WHERE "id" = ${disputeId}::uuid FOR UPDATE`,
+      );
+      const d = await tx.disputeCase.findUnique({ where: { id: disputeId } });
+      if (!d || d.buyerAccountId !== buyerAccountId) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Dispute not found' });
+      }
+      if (d.status !== 'opened' && d.status !== 'seller_response_pending') {
+        throw AppError.conflict('CONFLICT', 'Dispute can no longer be withdrawn');
+      }
+      const res = await tx.disputeCase.update({
+        where: { id: disputeId },
+        data: { status: 'withdrawn' },
+      });
+      await tx.reviewOutbox.create({
+        data: {
+          aggregateType: 'dispute_case',
+          aggregateId: disputeId,
+          eventType: DomainEvent.DISPUTE_WITHDRAWN,
+          payload: { disputeId, caseNumber: d.caseNumber, subOrderId: d.subOrderId },
+        },
+      });
+      return res;
+    });
+    return { id: updated.id, status: updated.status };
+  }
+
+  async listSellerDisputes(accountId: string) {
+    const seller = await this.prisma.seller.findUnique({
+      where: { accountId },
+      select: { id: true, status: true },
+    });
+    if (!seller || seller.status !== 'approved') {
+      throw AppError.forbidden('FORBIDDEN', 'Approved seller account required');
+    }
+
+    const rows = await this.prisma.disputeCase.findMany({
+      where: { sellerId: seller.id },
+      include: { messages: { orderBy: { createdAt: 'asc' } } },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+    return rows.map((d) => ({
+      id: d.id,
+      caseNumber: d.caseNumber,
+      subOrderId: d.subOrderId,
+      claimReason: d.claimReason,
+      disputedAmountMinor: Number(d.disputedAmountMinor),
+      status: d.status,
+      sellerDeadlineAt: d.sellerDeadlineAt.toISOString(),
+      resolutionSummary: d.resolutionSummary,
+      createdAt: d.createdAt.toISOString(),
+      messages: d.messages.map((m) => ({
+        id: m.id,
+        senderRole: m.senderRole,
+        body: m.body,
+        createdAt: m.createdAt.toISOString(),
+      })),
+    }));
+  }
+
+  async respondToDispute(accountId: string, disputeId: string, rawInput: unknown) {
+    const parsed = postDisputeMessageInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new AppError('VALIDATION_ERROR', 400, {
+        detail: parsed.error.issues[0]?.message ?? 'Invalid response',
+      });
+    }
+    const seller = await this.prisma.seller.findUnique({
+      where: { accountId },
+      select: { id: true, status: true },
+    });
+    if (!seller || seller.status !== 'approved') {
+      throw AppError.forbidden('FORBIDDEN', 'Approved seller account required');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "review"."dispute_case" WHERE "id" = ${disputeId}::uuid FOR UPDATE`,
+      );
+      const d = await tx.disputeCase.findUnique({ where: { id: disputeId } });
+      if (!d || d.sellerId !== seller.id) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Dispute not found' });
+      }
+      if (
+        d.status !== 'opened' &&
+        d.status !== 'seller_response_pending' &&
+        d.status !== 'under_review'
+      ) {
+        throw AppError.conflict('CONFLICT', 'Dispute is already closed');
+      }
+
+      const nextStatus =
+        d.status === 'seller_response_pending' || d.status === 'opened' ? 'under_review' : d.status;
+
+      await tx.disputeMessage.create({
+        data: {
+          disputeId,
+          senderAccountId: accountId,
+          senderRole: 'seller',
+          body: parsed.data.body,
+          attachmentKeys: parsed.data.attachmentKeys,
+        },
+      });
+      const res = await tx.disputeCase.update({
+        where: { id: disputeId },
+        data: { status: nextStatus },
+      });
+      await tx.reviewOutbox.create({
+        data: {
+          aggregateType: 'dispute_case',
+          aggregateId: disputeId,
+          eventType: DomainEvent.DISPUTE_RESPONDED,
+          payload: { disputeId, caseNumber: d.caseNumber, status: nextStatus },
+        },
+      });
+      return res;
+    });
+
+    return { id: updated.id, status: updated.status };
+  }
+
+  async listAdminDisputes(params: { status?: string; cursor?: string }) {
+    const parsedStatus = disputeStatusSchema.safeParse(params.status);
+    const take = 20;
+    const rows = await this.prisma.disputeCase.findMany({
+      where: parsedStatus.success
+        ? { status: parsedStatus.data }
+        : { status: { in: ['opened', 'seller_response_pending', 'under_review'] } },
+      include: { messages: { orderBy: { createdAt: 'asc' } } },
+      orderBy: { sellerDeadlineAt: 'asc' },
+      take: take + 1,
+      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+    });
+
+    const hasMore = rows.length > take;
+    const pageRows = hasMore ? rows.slice(0, take) : rows;
+    const nextCursor = hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
+
+    return {
+      items: pageRows.map((d) => ({
+        id: d.id,
+        caseNumber: d.caseNumber,
+        orderId: d.orderId,
+        subOrderId: d.subOrderId,
+        claimReason: d.claimReason,
+        disputedAmountMinor: Number(d.disputedAmountMinor),
+        status: d.status,
+        sellerDeadlineAt: d.sellerDeadlineAt.toISOString(),
+        resolutionSummary: d.resolutionSummary,
+        createdAt: d.createdAt.toISOString(),
+        messages: d.messages.map((m) => ({
+          id: m.id,
+          senderRole: m.senderRole,
+          body: m.body,
+          createdAt: m.createdAt.toISOString(),
+        })),
+      })),
+      nextCursor,
+    };
+  }
+
+  async adjudicateDispute(
+    staffAccountId: string,
+    disputeId: string,
+    rawInput: unknown,
+    meta: { ip?: string; correlationId?: string },
+  ) {
+    const parsed = adjudicateDisputeInputSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new AppError('VALIDATION_ERROR', 400, {
+        detail: parsed.error.issues[0]?.message ?? 'Invalid adjudication',
+      });
+    }
+    const { decision, resolutionSummary } = parsed.data;
+
+    const { result, refundCall } = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "review"."dispute_case" WHERE "id" = ${disputeId}::uuid FOR UPDATE`,
+      );
+      const d = await tx.disputeCase.findUnique({ where: { id: disputeId } });
+      if (!d) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Dispute not found' });
+      }
+      if (
+        d.status !== 'opened' &&
+        d.status !== 'seller_response_pending' &&
+        d.status !== 'under_review'
+      ) {
+        throw AppError.conflict('CONFLICT', 'Dispute is already resolved');
+      }
+
+      const call =
+        decision === 'resolved_refund'
+          ? await this.paymentOps.beginRefund(tx, d.subOrderId, 'full')
+          : null;
+
+      await tx.disputeMessage.create({
+        data: {
+          disputeId,
+          senderAccountId: staffAccountId,
+          senderRole: 'staff',
+          body: resolutionSummary,
+        },
+      });
+
+      const updated = await tx.disputeCase.update({
+        where: { id: disputeId },
+        data: {
+          status: decision,
+          adjudicatorAccountId: staffAccountId,
+          resolutionSummary,
+        },
+      });
+
+      await tx.reviewOutbox.create({
+        data: {
+          aggregateType: 'dispute_case',
+          aggregateId: disputeId,
+          eventType: DomainEvent.DISPUTE_RESOLVED,
+          payload: {
+            disputeId,
+            caseNumber: d.caseNumber,
+            subOrderId: d.subOrderId,
+            decision,
+          },
+        },
+      });
+
+      return {
+        result: { id: updated.id, status: updated.status, before: d.status },
+        refundCall: call,
+      };
+    });
+
+    if (refundCall) {
+      await this.paymentOps.finishRefund(refundCall, {
+        type: 'staff',
+        accountId: staffAccountId,
+      });
+    }
+
+    await this.audit.record({
+      actorAccountId: staffAccountId,
+      action: 'dispute.adjudicated',
+      targetType: 'dispute_case',
+      targetId: disputeId,
+      before: { status: result.before },
+      after: { status: result.status },
+      reason: resolutionSummary,
+      ...(meta.ip ? { ip: meta.ip } : {}),
+      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+    });
+
+    return { id: result.id, status: result.status };
+  }
+}
