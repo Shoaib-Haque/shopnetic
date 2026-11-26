@@ -86,14 +86,263 @@ export const notificationReadResponseSchema = z.object({
 export type NotificationReadResponse = z.infer<typeof notificationReadResponseSchema>;
 
 export const REALTIME_NOTIFICATION_CHANNEL = 'shopnetic:notifications';
+export const REALTIME_GATEWAY_CHANNEL = 'shopnetic:realtime-events';
 
 export const realtimeNotificationPushSchema = z.object({
   accountId: z.string().uuid(),
-  audience: z.enum(['buyer', 'seller']),
+  audience: z.enum(['buyer', 'seller', 'admin']),
   notification: notificationItemSchema,
   unreadCount: z.number().int().nonnegative(),
 });
 export type RealtimeNotificationPush = z.infer<typeof realtimeNotificationPushSchema>;
+
+export const realtimeGatewayEventSchema = z.discriminatedUnion('namespace', [
+  z.object({
+    namespace: z.literal('/buyer'),
+    room: z.string().min(1),
+    event: z.enum(['order.updated', 'refund.updated', 'price.dropped', 'notification.new']),
+    data: z.record(z.unknown()),
+  }),
+  z.object({
+    namespace: z.literal('/seller'),
+    room: z.string().min(1),
+    event: z.enum([
+      'suborder.new',
+      'suborder.cancelled',
+      'payout.sent',
+      'inventory.low_stock',
+      'dispute.updated',
+    ]),
+    data: z.record(z.unknown()),
+  }),
+  z.object({
+    namespace: z.literal('/admin'),
+    room: z.string().min(1),
+    event: z.enum(['report.new', 'dispute.updated', 'queue.depth', 'system.alert']),
+    data: z.record(z.unknown()),
+  }),
+  z.object({
+    namespace: z.literal('/catalog'),
+    room: z.string().min(1),
+    event: z.enum(['stock.updated', 'price.updated', 'buybox.updated']),
+    data: z.record(z.unknown()),
+  }),
+]);
+export type RealtimeGatewayEvent = z.infer<typeof realtimeGatewayEventSchema>;
+
+export const notificationChannelSchema = z.enum(['in_app', 'email', 'push', 'sms']);
+export type NotificationChannelType = z.infer<typeof notificationChannelSchema>;
+
+export const notificationCategorySchema = z.enum(['transactional', 'marketing']);
+export type NotificationCategory = z.infer<typeof notificationCategorySchema>;
+
+export interface NotificationEventDefinition {
+  eventKey: string;
+  category: NotificationCategory;
+  defaultChannels: readonly NotificationChannelType[];
+  digestEligible: boolean;
+  label: string;
+}
+
+export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] = [
+  {
+    eventKey: 'order.placed',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'email'],
+    digestEligible: false,
+    label: 'Order placed',
+  },
+  {
+    eventKey: 'suborder.shipped',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'push', 'email'],
+    digestEligible: false,
+    label: 'Parcel shipped',
+  },
+  {
+    eventKey: 'suborder.delivered',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'push', 'email'],
+    digestEligible: false,
+    label: 'Parcel delivered',
+  },
+  {
+    eventKey: 'suborder.cancelled',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'email'],
+    digestEligible: false,
+    label: 'Order cancelled',
+  },
+  {
+    eventKey: 'refund.issued',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'email'],
+    digestEligible: false,
+    label: 'Refund issued',
+  },
+  {
+    eventKey: 'suborder.new',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'push', 'email'],
+    digestEligible: false,
+    label: 'New seller order',
+  },
+  {
+    eventKey: 'payout.sent',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'email'],
+    digestEligible: false,
+    label: 'Payout sent',
+  },
+  {
+    eventKey: 'inventory.low_stock',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'email'],
+    digestEligible: true,
+    label: 'Low stock alert',
+  },
+  {
+    eventKey: 'listing.moderation_result',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'email'],
+    digestEligible: false,
+    label: 'Listing moderation result',
+  },
+  {
+    eventKey: 'dispute.opened',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'email'],
+    digestEligible: false,
+    label: 'A-to-Z dispute opened',
+  },
+  {
+    eventKey: 'dispute.resolved',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'email'],
+    digestEligible: false,
+    label: 'A-to-Z dispute resolved',
+  },
+  {
+    eventKey: 'report.new',
+    category: 'transactional',
+    defaultChannels: ['in_app', 'email'],
+    digestEligible: false,
+    label: 'New moderation report',
+  },
+  {
+    eventKey: 'price_drop',
+    category: 'marketing',
+    defaultChannels: ['in_app', 'push', 'email'],
+    digestEligible: false,
+    label: 'Wishlist price drop',
+  },
+  {
+    eventKey: 'back_in_stock',
+    category: 'marketing',
+    defaultChannels: ['in_app', 'push', 'email'],
+    digestEligible: false,
+    label: 'Back in stock',
+  },
+  {
+    eventKey: 'campaign.promo',
+    category: 'marketing',
+    defaultChannels: ['email', 'push'],
+    digestEligible: false,
+    label: 'Promotions & campaigns',
+  },
+];
+
+const HH_MM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const notificationPreferenceItemSchema = z
+  .object({
+    eventKey: z.string().min(1).max(100),
+    channel: notificationChannelSchema,
+    enabled: z.boolean(),
+    quietHoursStart: z
+      .string()
+      .regex(HH_MM_REGEX, 'Expected HH:MM (00:00–23:59)')
+      .nullable()
+      .optional(),
+    quietHoursEnd: z
+      .string()
+      .regex(HH_MM_REGEX, 'Expected HH:MM (00:00–23:59)')
+      .nullable()
+      .optional(),
+    timezone: z.string().min(1).max(64).default('UTC'),
+  })
+  .refine((v) => Boolean(v.quietHoursStart) === Boolean(v.quietHoursEnd), {
+    message: 'quietHoursStart and quietHoursEnd must both be set or both omitted',
+  });
+export type NotificationPreferenceItem = z.infer<typeof notificationPreferenceItemSchema>;
+
+export const updateNotificationPreferencesInputSchema = z.object({
+  preferences: z.array(notificationPreferenceItemSchema).min(1).max(100),
+});
+export type UpdateNotificationPreferencesInput = z.infer<
+  typeof updateNotificationPreferencesInputSchema
+>;
+
+export const marketingOptOutInputSchema = z.object({
+  disabled: z.boolean(),
+});
+export type MarketingOptOutInput = z.infer<typeof marketingOptOutInputSchema>;
+
+export const pushSubscriptionInputSchema = z.object({
+  endpoint: z
+    .string()
+    .url()
+    .max(2048)
+    .refine((u) => u.startsWith('https://') || u.startsWith('http://'), {
+      message: 'Push endpoint must use http or https',
+    }),
+  keys: z.object({
+    p256dh: z.string().min(1).max(512),
+    auth: z.string().min(1).max(256),
+  }),
+  userAgent: z.string().max(512).optional(),
+});
+export type PushSubscriptionInput = z.infer<typeof pushSubscriptionInputSchema>;
+
+export const notificationTemplateSchema = z.object({
+  id: z.string().uuid(),
+  eventKey: z.string(),
+  channel: notificationChannelSchema,
+  locale: z.string(),
+  version: z.number().int().positive(),
+  subject: z.string().nullable(),
+  bodyTemplate: z.string(),
+  isActive: z.boolean(),
+  updatedAt: z.string().datetime(),
+});
+export type NotificationTemplateDto = z.infer<typeof notificationTemplateSchema>;
+
+export const upsertNotificationTemplateInputSchema = z.object({
+  eventKey: z.string().trim().min(2).max(100),
+  channel: notificationChannelSchema,
+  locale: z.string().trim().min(2).max(16).default('en'),
+  subject: z.string().trim().max(200).nullable().optional(),
+  bodyTemplate: z.string().trim().min(1).max(10000),
+});
+export type UpsertNotificationTemplateInput = z.infer<typeof upsertNotificationTemplateInputSchema>;
+
+export const previewNotificationTemplateInputSchema = z.object({
+  subject: z.string().max(200).nullable().optional(),
+  bodyTemplate: z.string().min(1).max(10000),
+  sampleData: z.record(z.unknown()).default({}),
+});
+export type PreviewNotificationTemplateInput = z.infer<
+  typeof previewNotificationTemplateInputSchema
+>;
+
+export const testSendNotificationTemplateInputSchema = z.object({
+  templateId: z.string().uuid(),
+  recipientEmail: z.string().email().optional(),
+  sampleData: z.record(z.unknown()).default({}),
+});
+export type TestSendNotificationTemplateInput = z.infer<
+  typeof testSendNotificationTemplateInputSchema
+>;
 
 export function formatBadgeCount(count: number): string {
   if (count <= 0) return '0';

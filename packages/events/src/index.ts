@@ -116,6 +116,7 @@ export const QueueName = {
   VIDEO_TRANSCODE: 'video-transcode',
   BULK_IMPORT: 'bulk-import',
   SEARCH_INDEX: 'search-index',
+  NOTIFICATION_DISPATCH: 'notification-dispatch',
 } as const;
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
@@ -198,4 +199,12 @@ export interface SearchIndexJob {
   sellerId?: string | undefined;
   sourceEvent?: string | undefined;
   timestamp?: string | undefined;
+}
+
+export interface NotificationDispatchJob {
+  eventId: string;
+  eventKey: string;
+  accountIds: string[];
+  payload: Record<string, unknown>;
+  correlationId?: string | undefined;
 }

@@ -10,6 +10,7 @@ import { seedDemoCatalog } from './demo/catalog.js';
 import { seedDemoIdentity } from './demo/identity.js';
 import { seedDemoInventory } from './demo/inventory.js';
 import { seedDemoMedia } from './demo/media.js';
+import { seedDemoNotifications } from './demo/notifications.js';
 import { seedFixtureCatalog } from './fixtures/catalog/index.js';
 import { seedFixtureIdentity } from './fixtures/identity.js';
 import { seedFixtureInventory } from './fixtures/inventory.js';
@@ -17,7 +18,13 @@ import { seedFixtureSellers } from './fixtures/sellers.js';
 
 type Domain = (prisma: PrismaClient, ctx: SeedCtx, log: SeedLog) => Promise<void>;
 
-const DEMO: Domain[] = [seedDemoIdentity, seedDemoCatalog, seedDemoInventory, seedDemoMedia];
+const DEMO: Domain[] = [
+  seedDemoIdentity,
+  seedDemoCatalog,
+  seedDemoInventory,
+  seedDemoMedia,
+  seedDemoNotifications,
+];
 // `seedFixtureSellers` runs before `seedFixtureCatalog` — fixture products
 // reference 3P seller shop slugs for origin-filter coverage. `seedFixtureInventory`
 // runs after — it needs the fixture products' variants to exist first.
