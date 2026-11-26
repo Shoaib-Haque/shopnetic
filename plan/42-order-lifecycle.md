@@ -255,7 +255,7 @@ OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily ove
 | OL-4b | Attempts, deliver with code, return and refund, received back, admin reassign | Done |
 | OL-5 | Buyer: statuses, timeline, code, cancel; emails for all steps | Done |
 | OL-6 | COD: checkout, collection, hand-in, limits and blocks | Done |
-| OL-7a | Admin orders (list, search, detail with buyer), cancel before pickup, send back after pickup, flag checked, old-orders script | Built, not yet checked |
+| OL-7a | Admin orders (list, search, detail with buyer), cancel before pickup, send back after pickup, flag checked, old-orders script | Built, checked on review |
 | OL-7b | Deadline sweeper, late flag, reminders, hold-expiry and COD 7-day cancel, admin overdue list and 9:00 daily mail | Planned |
 | OL-8 | Bell + notifications (seller, buyer) | Planned |
 | OL-9 | Seller balance + escrow release job, admin ledger view | Planned |
@@ -368,16 +368,16 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 5.2 | Hold expiry | Not picked up | Reminder, then cancel 12 h before; stock back | Planned |
 | 5.3 | Waiting for pickup | Packed, no pickup | Admin list, red 48 h before expiry; seller not late | Planned |
 | 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email; never auto-delivered | Planned |
-| 5.5 | Admin cancel | Before pickup, with reason and note; again with the old page; while the bank is asked; after pickup | Cancelled, hold released, stock back, emails, note only in history; 409 shows the newest state; refused; no button | Planned |
+| 5.5 | Admin cancel | Before pickup, with reason and note; again with the old page; while the bank is asked; after pickup | Cancelled, hold released, stock back, emails, note only in history; 409 shows the newest state; refused; no button | Passed 2026-11-26 (Claude, review); RGM3Q4: double click = one cancel, hold voided, stock 21 to 22, buyer and seller mails without the note, one audit; VH5XNT cancelled by the seller behind the page: message and newest state. Bank asked: tests only |
 | 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Planned |
 | 5.7 | Bell | New order, status change | Count within a minute; read clears; 99+ | Planned |
 | 5.8 | Shipping price | Admin changes it | New checkouts use it; placed orders unchanged | Planned |
-| 5.9 | Orders list | Search by part of a number, by buyer email; filter a status; show more; reload the page | Matching orders, newest first; no repeats; search and filter kept | Planned |
-| 5.10 | Order page | Open an order with two parcels | Buyer name, address, phone, email; parcels, attempts, history with notes | Planned |
-| 5.11 | Send back | Picked-up parcel, reason and note; card and cash | Going back, full refund (card only), still in the staff member's Mine, buyer and seller told "stopped"; no note in the email | Planned |
-| 5.12 | Flag checked | Needs attention, delivered without code; double click | Leaves the list once; count goes down; audit entry | Planned |
-| 5.13 | Old orders | Run `old-orders`, then with `--apply` | Lists, then cancels the open old parcels; no emails | Planned |
-| 5.14 | Access | Delivery staff open /orders | 404; API 403 | Planned |
+| 5.9 | Orders list | Search by part of a number, by buyer email; filter a status; show more; reload the page | Matching orders, newest first; no repeats; search and filter kept | Passed 2026-11-26 (Claude, review); part of a number (lower case), buyer email, Cancelled filter, both kept in the address and after reload. Show more: tests only |
+| 5.10 | Order page | Open an order with two parcels | Buyer name, address, phone, email; parcels, attempts, history with notes | Passed 2026-11-26 (Claude, review); H1D0P6: both parcels with the right button each; XVQFYA: attempt note, declined refund, history |
+| 5.11 | Send back | Picked-up parcel, reason and note; card and cash | Going back, full refund (card only), still in the staff member's Mine, buyer and seller told "stopped"; no note in the email | Passed 2026-11-26 (Claude, review); 939V3N by keyboard only: full refund $23.79 done, no attempt written, still in Mine without the address, seller sees going back, mails without the note. Cash parcel: tests only |
+| 5.12 | Flag checked | Needs attention, delivered without code; double click | Leaves the list once; count goes down; audit entry | Passed 2026-11-26 (Claude, review); 6DCAJ5: count 2 to 1, one audit entry; the order link opens the order |
+| 5.13 | Old orders | Run `old-orders`, then with `--apply` | Lists, then cancels the open old parcels; no emails | Dry run 2026-11-26 (Claude) on dev: lists 74 parcels, changes nothing. `--apply` left to the owner; review has none |
+| 5.14 | Access | Delivery staff open /orders | 404; API 403 | Passed in part 2026-11-26 (Claude, review); API 403 for delivery staff. Page 404: same role check as /cash, not opened as delivery staff |
 
 ### Group 6: Loading, error and network resiliency (OL-10)
 
@@ -393,6 +393,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-26 — OL-7a checked on review (Claude): rows 5.5, 5.9 to 5.14; no fault. Loading (skeleton, older answer dropped), 500, 429, retry, offline (simulated), unknown order, 390px.
 - 2026-11-26 — OL-7 split into OL-7a (admin orders) and OL-7b (deadlines). OL-7a built (by Claude). Owner decisions: admin cancel before pickup; after pickup "Send back" on the return path with a full refund; admins see the buyer's contact details; open old orders are cancelled; the daily overdue mail (OL-7b) goes to `order:manage` at 9:00. Migration `20261127100000_parcel_flag_checked` (two nullable columns).
 - 2026-11-26 — OL-6 reviewed (agy) and closed: no findings; integration tests added for the cash limit and a card replay of a cash order.
 - 2026-11-26 — OL-6 checked on review (Claude): group 4, no fault found.

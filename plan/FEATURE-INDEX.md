@@ -454,7 +454,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | OL-4b Attempts, deliver with code, return, received back, admin reassign | Shipped | `42` section 9 | |
 | OL-5 Buyer statuses, timeline, delivery code, cancel, emails | Shipped | `42` section 9 | |
 | OL-6 Cash on delivery, cash hand-in, blocked buyers | Shipped | `42` section 9 | |
-| OL-7a Admin orders, cancel, send back, flag checked, old-orders script | Built, not yet checked | `42` section 9 | |
+| OL-7a Admin orders, cancel, send back, flag checked, old-orders script | Built, checked on review | `42` section 9 | |
 | OL-7b Deadline sweeper, reminders, daily overdue mail | Planned, scheduled | `42` section 9 | |
 | OL-8 Bell and notifications | Planned, scheduled | `42` section 9 | |
 | OL-9 Seller balance, escrow release, admin ledger view | Planned, scheduled | `42` section 9 | |
