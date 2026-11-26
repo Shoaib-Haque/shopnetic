@@ -5,11 +5,21 @@ import { QueueModule } from '../queue/queue.module.js';
 import { AdminNotificationsController } from './admin-notifications.controller.js';
 import { NotificationsController } from './notifications.controller.js';
 import { NotificationsService } from './notifications.service.js';
+import {
+  AdminRealtimeTicketController,
+  RealtimeTicketController,
+} from './realtime-ticket.controller.js';
+import { RealtimeTicketService } from './realtime-ticket.service.js';
 
 @Module({
   imports: [AuthModule, AuditModule, QueueModule],
-  controllers: [NotificationsController, AdminNotificationsController],
-  providers: [NotificationsService],
+  controllers: [
+    NotificationsController,
+    AdminNotificationsController,
+    RealtimeTicketController,
+    AdminRealtimeTicketController,
+  ],
+  providers: [NotificationsService, RealtimeTicketService],
   exports: [NotificationsService],
 })
 export class NotificationsModule {}

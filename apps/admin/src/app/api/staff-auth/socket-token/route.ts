@@ -1,49 +1,28 @@
-import { cookies } from 'next/headers';
-import { NextResponse } from 'next/server';
-import { callStaffApi } from '@/features/staff-auth/api-bridge';
-import {
-  ACCESS_COOKIE,
-  SESSION_COOKIE,
-  setAccessCookie,
-} from '@/features/staff-auth/session-cookie';
-import { readTokens } from '@/features/staff-auth/tokens';
+import type { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { realtimeTicketSchema } from '@shopnetic/contracts';
+import { serverEnv } from '@/config/server-env';
+import { callAdminApi, type AdminApiResult } from '@/features/admin-api/bridge';
+import { proxyWithBearer } from '@/features/admin-api/proxy-with-bearer';
 
-/** Returns the current staff access token + realtime gateway URL for `/admin` Socket.IO auth. */
-export async function GET(): Promise<NextResponse> {
-  const store = await cookies();
-  let accessToken = store.get(ACCESS_COOKIE)?.value ?? null;
-  const refreshToken = store.get(SESSION_COOKIE)?.value ?? null;
+const ticketEnvelopeSchema = z.object({ data: realtimeTicketSchema }).passthrough();
 
-  const realtimeUrl = process.env['NEXT_PUBLIC_REALTIME_URL'] ?? 'http://localhost:4001';
+/**
+ * Socket ticket for the admin bell (plan/15 section 3). The browser gets a 60 s `realtime` ticket
+ * whose queue rooms follow the staff member's permissions; the staff access token stays in its
+ * HttpOnly cookie.
+ */
+export function POST(): Promise<NextResponse> {
+  return proxyWithBearer(async (accessToken) =>
+    withRealtimeUrl(await callAdminApi('/realtime/ticket', { method: 'POST', accessToken })),
+  );
+}
 
-  if (accessToken) {
-    return NextResponse.json({ data: { token: accessToken, realtimeUrl } });
-  }
-  if (!refreshToken) {
-    return NextResponse.json(
-      { error: { code: 'UNAUTHENTICATED', message: 'Not signed in' } },
-      { status: 401 },
-    );
-  }
-
-  const refreshed = await callStaffApi('/auth/refresh', { method: 'POST', refreshToken });
-  if (refreshed.status !== 200) {
-    return NextResponse.json(
-      { error: { code: 'UNAUTHENTICATED', message: 'Session expired' } },
-      { status: 401 },
-    );
-  }
-
-  const tokens = readTokens(refreshed.body);
-  accessToken = tokens?.accessToken ?? null;
-  if (!accessToken) {
-    return NextResponse.json(
-      { error: { code: 'UNAUTHENTICATED', message: 'No access token' } },
-      { status: 401 },
-    );
-  }
-
-  const res = NextResponse.json({ data: { token: accessToken, realtimeUrl } });
-  setAccessCookie(res, accessToken, tokens?.expiresIn);
-  return res;
+function withRealtimeUrl(result: AdminApiResult): AdminApiResult {
+  const parsed = ticketEnvelopeSchema.safeParse(result.body);
+  if (result.status !== 200 || !parsed.success) return result;
+  return {
+    status: 200,
+    body: { ...parsed.data, data: { ...parsed.data.data, realtimeUrl: serverEnv.REALTIME_URL } },
+  };
 }

@@ -22,6 +22,7 @@ vi.mock('@/features/auth/api-bridge', () => ({
 }));
 
 import {
+  getBuyerSocketTicket,
   proxyAddressRequest,
   proxyCheckoutRequest,
   proxyOrdersRequest,
@@ -191,6 +192,42 @@ describe('Storefront Checkout & Address API Bridge', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('socket ticket', () => {
+    it('returns a realtime ticket and the gateway url, never the access token', async () => {
+      mockCookiesStore.set(ACCESS_COOKIE, 'secret-access-token');
+      mockFetch.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: { ticket: 'rt-ticket', expiresIn: 60, renewWithin: 300 } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+      const req = new NextRequest('http://localhost:3000/api/notifications/socket-token', {
+        method: 'POST',
+      });
+      const res = await getBuyerSocketTicket(req);
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).not.toContain('secret-access-token');
+      expect(JSON.parse(text).data).toEqual({
+        ticket: 'rt-ticket',
+        expiresIn: 60,
+        renewWithin: 300,
+        realtimeUrl: expect.stringMatching(/^http/),
+      });
+      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(url).toContain('/realtime/v1/ticket');
+      expect(JSON.parse(String(init.body))).toEqual({ namespace: 'buyer' });
+    });
+
+    it('passes a 401 through when signed out', async () => {
+      const req = new NextRequest('http://localhost:3000/api/notifications/socket-token', {
+        method: 'POST',
+      });
+      const res = await getBuyerSocketTicket(req);
+      expect(res.status).toBe(401);
     });
   });
 });

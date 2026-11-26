@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Bell } from 'lucide-react';
 import { io, type Socket } from 'socket.io-client';
+import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import { formatBadgeCount } from '@shopnetic/contracts';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@shopnetic/ui';
 
@@ -22,24 +23,24 @@ export function AdminNotificationBell() {
   useEffect(() => {
     let cancelled = false;
     let socket: Socket | null = null;
+    let stopRenew: (() => void) | null = null;
+    const getTicket = () => fetchRealtimeTicket('/api/staff-auth/socket-token');
 
     void (async () => {
       try {
-        const res = await fetch('/api/staff-auth/socket-token', { cache: 'no-store' });
-        if (!res.ok || cancelled) return;
-        const body = (await res.json()) as {
-          data?: { token?: string; realtimeUrl?: string };
-        };
-        const token = body.data?.token;
-        const realtimeUrl = body.data?.realtimeUrl;
-        if (!token || !realtimeUrl || cancelled) return;
+        // A short ticket whose queue rooms follow this staff member's permissions; the staff
+        // access token never reaches page JavaScript (plan/15 section 3).
+        const first = await getTicket();
+        if (!first || cancelled) return;
 
-        socket = io(`${realtimeUrl}/admin`, {
-          auth: { token },
+        socket = io(`${first.realtimeUrl}/admin`, {
+          auth: ticketAuth(getTicket),
           transports: ['websocket', 'polling'],
         });
+        stopRenew = keepTicketFresh(socket, getTicket, first.renewWithin);
 
         socket.on('connect', () => {
+          // The gateway ignores queues the ticket does not allow.
           socket?.emit('queue:subscribe', 'disputes');
           socket?.emit('queue:subscribe', 'reports');
         });
@@ -78,6 +79,7 @@ export function AdminNotificationBell() {
 
     return () => {
       cancelled = true;
+      stopRenew?.();
       socket?.disconnect();
     };
   }, []);

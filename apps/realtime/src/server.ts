@@ -6,8 +6,13 @@ import { Redis } from 'ioredis';
 import {
   REALTIME_GATEWAY_CHANNEL,
   REALTIME_NOTIFICATION_CHANNEL,
+  REALTIME_RENEW_SECONDS,
+  REALTIME_TICKET_AUDIENCE,
   realtimeGatewayEventSchema,
   realtimeNotificationPushSchema,
+  realtimeTicketClaimsSchema,
+  type RealtimeAdminQueue,
+  type RealtimeNamespace,
 } from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
 
@@ -15,6 +20,8 @@ export interface RealtimeEnv {
   PORT: number;
   REDIS_URL: string;
   API_BASE_URL: string;
+  /** Must equal the API's `JWT_ISSUER`. */
+  JWT_ISSUER: string;
   CORS_ORIGINS: string[];
   MAX_CONNECTIONS_PER_USER: number;
 }
@@ -33,47 +40,42 @@ export function loadRealtimeEnv(raw: NodeJS.ProcessEnv = process.env): RealtimeE
     PORT: Number.isFinite(port) && port > 0 ? port : 4001,
     REDIS_URL: raw['REDIS_URL'] ?? 'redis://localhost:6380',
     API_BASE_URL: (raw['API_BASE_URL'] ?? 'http://localhost:4000').replace(/\/+$/, ''),
+    JWT_ISSUER: raw['JWT_ISSUER'] ?? 'https://shopnetic.local',
     CORS_ORIGINS: origins,
     MAX_CONNECTIONS_PER_USER: Number.isFinite(maxConn) && maxConn > 0 ? maxConn : 10,
   };
 }
 
-export type TokenAudience = 'storefront' | 'admin';
+/** What a valid ticket opens (plan/15 section 3). */
+export interface TicketGrant {
+  accountId: string;
+  ns: RealtimeNamespace;
+  queues: RealtimeAdminQueue[];
+}
 
-export type TokenVerifier = (
-  token: string,
-  audience: TokenAudience,
-) => Promise<{ accountId: string }>;
+export type TicketVerifier = (ticket: string) => Promise<TicketGrant>;
 
-export function createJwksVerifier(apiBaseUrl: string): TokenVerifier {
+/**
+ * Accepts only `realtime` tickets from the API's JWKS. An access token has another audience and
+ * is refused, so the browser never needs one.
+ */
+export function createTicketVerifier(apiBaseUrl: string, issuer: string): TicketVerifier {
   const jwks = createRemoteJWKSet(new URL(`${apiBaseUrl}/.well-known/jwks.json`));
-  return async (token: string, audience: TokenAudience) => {
-    const { payload } = await jwtVerify(token, jwks, { audience });
-    if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
-      throw new Error('missing sub');
-    }
-    return { accountId: payload.sub };
+  return async (ticket: string) => {
+    const { payload } = await jwtVerify(ticket, jwks, {
+      audience: REALTIME_TICKET_AUDIENCE,
+      issuer,
+    });
+    const claims = realtimeTicketClaimsSchema.parse(payload);
+    return { accountId: claims.sub, ns: claims.ns, queues: claims.queues };
   };
 }
 
-export type OrderAuthorizer = (
-  accountId: string,
-  orderId: string,
-  token: string,
-) => Promise<boolean>;
-
-export function createOrderAuthorizer(apiBaseUrl: string): OrderAuthorizer {
-  return async (_accountId: string, orderId: string, token: string) => {
-    try {
-      const res = await fetch(`${apiBaseUrl}/orders/v1/${encodeURIComponent(orderId)}`, {
-        method: 'GET',
-        headers: { authorization: `Bearer ${token}` },
-      });
-      return res.ok;
-    } catch {
-      return false;
-    }
-  };
+interface SocketGrant {
+  accountId: string;
+  queues: RealtimeAdminQueue[];
+  /** ms epoch; the socket is closed after this unless `auth:renew` moved it. */
+  renewBy: number;
 }
 
 export interface RealtimeGateway {
@@ -83,20 +85,24 @@ export interface RealtimeGateway {
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const QUEUE_NAME_REGEX = /^[a-z0-9_-]{1,64}$/i;
+/** How often expired sockets are looked for. */
+const RENEW_SWEEP_MS = 15_000;
 
 export function createRealtimeGateway(
   env: RealtimeEnv,
   options: {
-    verifyToken?: TokenVerifier;
-    authorizeOrder?: OrderAuthorizer;
+    verifyTicket?: TicketVerifier;
     skipRedis?: boolean;
     skipRedisAdapter?: boolean;
+    /** Tests only. */
+    renewSeconds?: number;
+    renewSweepMs?: number;
   } = {},
 ): RealtimeGateway {
   const log = createLogger({ service: 'realtime' });
-  const verifyToken = options.verifyToken ?? createJwksVerifier(env.API_BASE_URL);
-  const authorizeOrder = options.authorizeOrder ?? createOrderAuthorizer(env.API_BASE_URL);
+  const verifyTicket =
+    options.verifyTicket ?? createTicketVerifier(env.API_BASE_URL, env.JWT_ISSUER);
+  const renewMs = (options.renewSeconds ?? REALTIME_RENEW_SECONDS) * 1000;
   const connectionCounts = new Map<string, number>();
 
   const httpServer = createServer((req, res) => {
@@ -116,77 +122,103 @@ export function createRealtimeGateway(
     },
   });
 
-  const attachAuth = (
-    namespacePath: '/buyer' | '/seller' | '/admin',
-    roomPrefix: 'user' | 'seller' | 'staff',
-    audience: TokenAudience,
-  ) => {
-    const nsp = io.of(namespacePath);
+  const grants = new WeakMap<Socket, SocketGrant>();
+  const grantOf = (socket: Socket): SocketGrant | null => grants.get(socket) ?? null;
+
+  const attachAuth = (ns: RealtimeNamespace, roomPrefix: 'user' | 'seller' | 'staff') => {
+    const nsp = io.of(`/${ns}`);
     nsp.use(async (socket: Socket, next) => {
       const auth = socket.handshake.auth as { token?: unknown } | undefined;
-      const token = typeof auth?.token === 'string' ? auth.token : '';
-      if (!token) {
+      const ticket = typeof auth?.token === 'string' ? auth.token : '';
+      if (!ticket) {
         next(new Error('UNAUTHENTICATED'));
         return;
       }
+      let grant: TicketGrant;
       try {
-        const { accountId } = await verifyToken(token, audience);
-        const capKey = `${namespacePath}:${accountId}`;
-        const active = connectionCounts.get(capKey) ?? 0;
-        if (active >= env.MAX_CONNECTIONS_PER_USER) {
-          next(new Error('TOO_MANY_CONNECTIONS'));
-          return;
-        }
-        connectionCounts.set(capKey, active + 1);
-        socket.on('disconnect', () => {
-          const cur = connectionCounts.get(capKey) ?? 0;
-          if (cur <= 1) connectionCounts.delete(capKey);
-          else connectionCounts.set(capKey, cur - 1);
-        });
-        socket.data = { accountId, token };
-        await socket.join(`${roomPrefix}:${accountId}`);
-        next();
+        grant = await verifyTicket(ticket);
       } catch {
         next(new Error('UNAUTHENTICATED'));
+        return;
       }
+      // A ticket opens exactly one namespace.
+      if (grant.ns !== ns) {
+        next(new Error('UNAUTHENTICATED'));
+        return;
+      }
+      const capKey = `${ns}:${grant.accountId}`;
+      const active = connectionCounts.get(capKey) ?? 0;
+      if (active >= env.MAX_CONNECTIONS_PER_USER) {
+        next(new Error('TOO_MANY_CONNECTIONS'));
+        return;
+      }
+      connectionCounts.set(capKey, active + 1);
+      socket.on('disconnect', () => {
+        const cur = connectionCounts.get(capKey) ?? 0;
+        if (cur <= 1) connectionCounts.delete(capKey);
+        else connectionCounts.set(capKey, cur - 1);
+      });
+      grants.set(socket, {
+        accountId: grant.accountId,
+        queues: grant.queues,
+        renewBy: Date.now() + renewMs,
+      });
+      await socket.join(`${roomPrefix}:${grant.accountId}`);
+      next();
+    });
+    nsp.on('connection', (socket) => {
+      // A new ticket for the same account and namespace extends the socket's life.
+      socket.on('auth:renew', async (ticket: unknown) => {
+        const current = grantOf(socket);
+        if (typeof ticket !== 'string' || !current) return;
+        try {
+          const grant = await verifyTicket(ticket);
+          if (grant.ns !== ns || grant.accountId !== current.accountId) return;
+          current.renewBy = Date.now() + renewMs;
+          current.queues = grant.queues;
+          // Permissions may have shrunk since the last ticket.
+          for (const room of socket.rooms) {
+            const queue = room.startsWith('queue:') ? room.slice('queue:'.length) : null;
+            if (queue && !current.queues.some((q) => q === queue)) void socket.leave(room);
+          }
+        } catch {
+          // An invalid ticket is ignored; the deadline closes the socket.
+        }
+      });
     });
     return nsp;
   };
 
-  const buyerNsp = attachAuth('/buyer', 'user', 'storefront');
-  const sellerNsp = attachAuth('/seller', 'seller', 'storefront');
-  const adminNsp = attachAuth('/admin', 'staff', 'admin');
+  const buyerNsp = attachAuth('buyer', 'user');
+  const sellerNsp = attachAuth('seller', 'seller');
+  const adminNsp = attachAuth('admin', 'staff');
   const catalogNsp = io.of('/catalog');
 
-  buyerNsp.on('connection', (socket) => {
-    socket.on('order:subscribe', async (orderId: unknown) => {
-      if (typeof orderId !== 'string' || !UUID_REGEX.test(orderId)) return;
-      const data = socket.data as { accountId?: string; token?: string };
-      if (!data.accountId || !data.token) return;
-      const allowed = await authorizeOrder(data.accountId, orderId, data.token);
-      if (!allowed) {
-        socket.emit('order:error', { orderId, code: 'FORBIDDEN' });
-        return;
+  // Closes sockets that did not renew in time (logout, revoked session, deactivated account).
+  const renewSweep = setInterval(() => {
+    const now = Date.now();
+    for (const nsp of [buyerNsp, sellerNsp, adminNsp]) {
+      for (const socket of nsp.sockets.values()) {
+        const grant = grantOf(socket);
+        if (grant && grant.renewBy < now) {
+          socket.emit('auth:expired');
+          socket.disconnect(true);
+        }
       }
-      await socket.join(`order:${orderId}`);
-    });
-    socket.on('order:unsubscribe', (orderId: unknown) => {
-      if (typeof orderId === 'string' && UUID_REGEX.test(orderId)) {
-        void socket.leave(`order:${orderId}`);
-      }
-    });
-  });
+    }
+  }, options.renewSweepMs ?? RENEW_SWEEP_MS);
+  renewSweep.unref();
 
   adminNsp.on('connection', (socket) => {
+    // Only the queues the staff member's permissions opened in the ticket.
     socket.on('queue:subscribe', (queueName: unknown) => {
-      if (typeof queueName === 'string' && QUEUE_NAME_REGEX.test(queueName)) {
+      const grant = grantOf(socket);
+      if (grant && typeof queueName === 'string' && grant.queues.some((q) => q === queueName)) {
         void socket.join(`queue:${queueName}`);
       }
     });
     socket.on('queue:unsubscribe', (queueName: unknown) => {
-      if (typeof queueName === 'string' && QUEUE_NAME_REGEX.test(queueName)) {
-        void socket.leave(`queue:${queueName}`);
-      }
+      if (typeof queueName === 'string') void socket.leave(`queue:${queueName}`);
     });
   });
 
@@ -267,6 +299,7 @@ export function createRealtimeGateway(
     httpServer,
     io,
     async close() {
+      clearInterval(renewSweep);
       await io.close();
       if (subRedis) await subRedis.quit();
       if (adapterSubRedis) await adapterSubRedis.quit();

@@ -4,7 +4,7 @@ import { AppError } from '../common/app-error.js';
 import { JwksService } from '../crypto/jwks.service.js';
 import { ActorService } from '../identity/actor.service.js';
 import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
-import { setActor } from './actor-request.js';
+import { setActor, setSessionId } from './actor-request.js';
 
 /**
  * Requires a valid `Authorization: Bearer <access-jwt>`. Verifies the signature
@@ -27,8 +27,9 @@ export class AuthGuard implements CanActivate {
     }
 
     let accountId: string;
+    let sessionId: string;
     try {
-      ({ accountId } = await this.jwks.verifyAccessToken(token, STOREFRONT_AUDIENCE));
+      ({ accountId, sessionId } = await this.jwks.verifyAccessToken(token, STOREFRONT_AUDIENCE));
     } catch {
       throw AppError.unauthenticated('UNAUTHENTICATED', 'invalid or expired access token');
     }
@@ -39,6 +40,7 @@ export class AuthGuard implements CanActivate {
     }
 
     setActor(req, actor);
+    setSessionId(req, sessionId);
     return true;
   }
 }

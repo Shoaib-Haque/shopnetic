@@ -2,7 +2,12 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { sellerWithShopSchema, type SellerWithShop, type SessionUser } from '@shopnetic/contracts';
+import {
+  realtimeTicketSchema,
+  sellerWithShopSchema,
+  type SellerWithShop,
+  type SessionUser,
+} from '@shopnetic/contracts';
 import { serverEnv } from '@/config/server-env';
 import {
   ACCESS_COOKIE,
@@ -14,7 +19,9 @@ import {
 } from '@/features/auth/session-cookie';
 import { refreshSellerTokens } from '@/features/auth/api-bridge';
 import { getCurrentActor } from '@/features/auth/current-actor';
-import { callSellerApi, type SellerApiResult } from './bridge';
+import { callApiRoot, callSellerApi, type SellerApiResult } from './bridge';
+
+const ticketEnvelopeSchema = z.object({ data: realtimeTicketSchema }).passthrough();
 
 const sellerWithShopEnvelopeSchema = z.object({
   data: sellerWithShopSchema,
@@ -53,26 +60,30 @@ export async function proxyWithBearer(
   return res;
 }
 
-export async function getSellerSocketToken(): Promise<NextResponse> {
-  const jar = await cookies();
-  const access = jar.get(ACCESS_COOKIE)?.value;
-  if (access) {
-    return NextResponse.json(
-      { data: { token: access, realtimeUrl: serverEnv.REALTIME_URL } },
-      { status: 200, headers: { 'Cache-Control': 'no-store' } },
-    );
-  }
-  const refresh = jar.get(SESSION_COOKIE)?.value;
-  if (!refresh) return unauthorized();
-  const refreshed = await refreshSellerTokens(refresh);
-  if (!refreshed) return unauthorized(true);
-  const res = NextResponse.json(
-    { data: { token: refreshed.accessToken, realtimeUrl: serverEnv.REALTIME_URL } },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } },
+/**
+ * Socket ticket for the seller bell (plan/15 section 3). The browser gets a 60 s `realtime` ticket,
+ * never the access token.
+ */
+export function getSellerSocketTicket(): Promise<NextResponse> {
+  return proxyWithBearer(async (accessToken) =>
+    withRealtimeUrl(
+      await callApiRoot('/realtime/v1/ticket', {
+        method: 'POST',
+        accessToken,
+        body: JSON.stringify({ namespace: 'seller' }),
+        contentType: 'application/json',
+      }),
+    ),
   );
-  setAccessCookie(res, refreshed.accessToken, refreshed.expiresIn);
-  if (refreshed.refreshToken) setSessionCookie(res, refreshed.refreshToken);
-  return res;
+}
+
+function withRealtimeUrl(result: SellerApiResult): SellerApiResult {
+  const parsed = ticketEnvelopeSchema.safeParse(result.body);
+  if (result.status !== 200 || !parsed.success) return result;
+  return {
+    status: 200,
+    body: { ...parsed.data, data: { ...parsed.data.data, realtimeUrl: serverEnv.REALTIME_URL } },
+  };
 }
 
 function unauthorized(clearAll = false): NextResponse {

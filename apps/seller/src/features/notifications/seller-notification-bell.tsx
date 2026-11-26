@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Bell } from 'lucide-react';
 import { io, type Socket } from 'socket.io-client';
+import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import {
   formatBadgeCount,
   notificationListResponseSchema,
@@ -117,37 +118,18 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
     window.addEventListener('focus', onFocus);
 
     let socket: Socket | null = null;
+    let stopRenew: (() => void) | null = null;
+    const getTicket = () => fetchRealtimeTicket('/api/notifications/socket-token');
     void (async () => {
       try {
-        const res = await fetch('/api/notifications/socket-token', { cache: 'no-store' });
-        if (!res.ok || !mounted.current) return;
-        const body = (await res.json()) as {
-          data?: { token?: string; realtimeUrl?: string };
-        };
-        const token = body.data?.token;
-        const realtimeUrl = body.data?.realtimeUrl;
-        if (!token || !realtimeUrl || !mounted.current) return;
-
-        socket = io(`${realtimeUrl}/seller`, {
-          auth: (cb) => {
-            void (async () => {
-              try {
-                const tokenRes = await fetch('/api/notifications/socket-token', {
-                  cache: 'no-store',
-                });
-                if (!tokenRes.ok) {
-                  cb({ token: '' });
-                  return;
-                }
-                const tokenBody = (await tokenRes.json()) as { data?: { token?: string } };
-                cb({ token: tokenBody.data?.token ?? '' });
-              } catch {
-                cb({ token: '' });
-              }
-            })();
-          },
+        // A short ticket, never the access token (plan/15 section 3).
+        const first = await getTicket();
+        if (!first || !mounted.current) return;
+        socket = io(`${first.realtimeUrl}/seller`, {
+          auth: ticketAuth(getTicket),
           transports: ['websocket', 'polling'],
         });
+        stopRenew = keepTicketFresh(socket, getTicket, first.renewWithin);
         socket.on('connect', () => void fetchUnread());
         socket.on('notification', (raw: unknown) => {
           const parsed = realtimeNotificationPushSchema
@@ -169,6 +151,7 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
       mounted.current = false;
       window.clearInterval(timer);
       window.removeEventListener('focus', onFocus);
+      stopRenew?.();
       socket?.disconnect();
     };
   }, [fetchUnread]);

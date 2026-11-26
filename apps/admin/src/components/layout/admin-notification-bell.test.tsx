@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import adminMessages from '../../../messages/en/admin.json';
 
 const mockSocket = {
+  connected: true,
   handlers: new Map<string, (data?: unknown) => void>(),
   emit: vi.fn(),
   disconnect: vi.fn(),
@@ -29,9 +30,16 @@ describe('AdminNotificationBell', () => {
   });
 
   it('connects to /admin, increments badge on live event, and opens popover', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(
-        JSON.stringify({ data: { token: 'staff-jwt', realtimeUrl: 'http://localhost:4001' } }),
+        JSON.stringify({
+          data: {
+            ticket: 'realtime-ticket',
+            expiresIn: 60,
+            renewWithin: 300,
+            realtimeUrl: 'http://localhost:4001',
+          },
+        }),
         { status: 200 },
       ),
     );
@@ -45,6 +53,11 @@ describe('AdminNotificationBell', () => {
     await waitFor(() => {
       expect(mockSocket.handlers.has('dispute.updated')).toBe(true);
     });
+    // A POSTed ticket, never a GET for the access token.
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/staff-auth/socket-token',
+      expect.objectContaining({ method: 'POST' }),
+    );
 
     mockSocket.handlers.get('dispute.updated')?.({ caseNumber: 'DISP-2026-UNIT1' });
 

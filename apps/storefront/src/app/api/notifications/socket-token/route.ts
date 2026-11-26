@@ -1,5 +1,5 @@
-import { getBuyerSocketToken } from '@/features/checkout/checkout-api-bridge';
+import { getBuyerSocketTicket } from '@/features/checkout/checkout-api-bridge';
 
-export async function GET() {
-  return getBuyerSocketToken();
+export async function POST(req: Request) {
+  return getBuyerSocketTicket(req);
 }

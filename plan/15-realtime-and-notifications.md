@@ -22,10 +22,28 @@ hashing at the LB, JWT auth on connect (+ periodic re-auth), namespaces + rooms.
 
 | Namespace | Rooms | Events pushed |
 |-----------|-------|---------------|
-| `/buyer` | `user:{id}`, `order:{id}` | order/sub-order status change, shipment tracking event, refund update, price-drop on wishlist item, new message, notification-inbox badge |
+| `/buyer` | `user:{id}` (order updates go to the buyer's own room; `order:{id}` rooms were removed 2026-11-26) | order/sub-order status change, shipment tracking event, refund update, price-drop on wishlist item, new message, notification-inbox badge |
 | `/seller` | `seller:{id}` | new sub-order, cancellation, return request, payout sent, low-stock alert, new message, dispute update, health-score change |
 | `/admin` | `staff:{id}`, `queue:{name}` | new report / moderation item, dispute assigned, queue depth, system alerts |
 | `/catalog` (optional, public) | `product:{id}` | live stock "only N left", price change on an open PDP, buy-box change |
+
+### Sign-in (as built 2026-11-26, owner decision: short socket ticket)
+
+The browser never holds an access token. It POSTs to its app's own BFF route; the BFF trades the
+HttpOnly session for a **ticket** from the API and returns `{ ticket, expiresIn, renewWithin, realtimeUrl }`.
+
+| App | BFF route | API |
+|---|---|---|
+| Storefront | `POST /api/notifications/socket-token` | `POST /realtime/v1/ticket` `{ namespace: 'buyer' }` |
+| Seller | `POST /api/notifications/socket-token` | `POST /realtime/v1/ticket` `{ namespace: 'seller' }` (seller accounts only, else 403) |
+| Admin | `POST /api/staff-auth/socket-token` | `POST /admin/v1/realtime/ticket` |
+
+- Ticket: RS256 from the API's JWKS, audience `realtime`, 60 s, claims `sub`, `sid`, `ns`, `queues`. Its audience makes it useless against the API, and the gateway refuses access tokens.
+- A ticket opens exactly one namespace (`ns`). Admin `queues` follow permissions: `disputes` = `dispute:work`, `reports` = `report:resolve`. `queue:subscribe` for any other queue is ignored.
+- Renew: a socket must send `auth:renew` with a new ticket for the same account and namespace within `REALTIME_RENEW_SECONDS` (300). Otherwise the gateway emits `auth:expired` and closes it. Logout, a revoked session or a deactivated account can't get a new ticket, so the socket is closed within 5 minutes. A renew also drops queue rooms the new ticket no longer allows.
+- Every reconnect asks for a fresh ticket (socket.io `auth` callback). Client helper: `fetchRealtimeTicket`, `ticketAuth`, `keepTicketFresh` in `@shopnetic/http-client`.
+- Gateway env: `JWT_ISSUER` must equal the API's. Admin env: `REALTIME_URL` (server-only).
+- `/catalog` stays public (no ticket).
 
 ### How events reach clients
 
@@ -139,3 +157,10 @@ realtime reconnect reconciliation.
 2. **Buyer & Seller Notification Preferences:** `/account/notifications` (Storefront) and `/settings/notifications` (Seller) render `event_key × channel` switches, quiet-hours start/end + timezone inputs, marketing master opt-out switch, and Web Push subscribe/revoke buttons.
 3. **Admin Notification Template CMS:** `/x7f2k9t3m1qp/notifications/templates` lists active templates, saves a new version with localized state patching, renders live preview, and dispatches test email.
 4. **Loading, Error & Network Resiliency:** All views verify pulsing skeleton loading under `2500ms` delay, localized retry card on HTTP `500`, distinct offline guidance under DevTools offline throttling, and `0px` horizontal overflow at `390px`, `768px`, and `1440px`.
+
+---
+
+## Changelog
+
+- 2026-11-26 — Socket sign-in changed to short tickets (Claude, verification fix batch 3): the BFF socket-token routes returned the access token to page JavaScript (staff included). Now a 60 s `realtime` ticket per namespace, admin queue rooms by permission, renew within 5 minutes or the socket is closed. `AuthGuard` now records the session id like `StaffAuthGuard`. `order:{id}` rooms and their API ownership call removed (no client used them).
+

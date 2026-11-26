@@ -1,5 +1,5 @@
-import { getSellerSocketToken } from '@/features/seller-api/proxy-with-bearer';
+import { getSellerSocketTicket } from '@/features/seller-api/proxy-with-bearer';
 
-export async function GET() {
-  return getSellerSocketToken();
+export async function POST() {
+  return getSellerSocketTicket();
 }

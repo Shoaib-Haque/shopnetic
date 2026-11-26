@@ -88,6 +88,49 @@ export type NotificationReadResponse = z.infer<typeof notificationReadResponseSc
 export const REALTIME_NOTIFICATION_CHANNEL = 'shopnetic:notifications';
 export const REALTIME_GATEWAY_CHANNEL = 'shopnetic:realtime-events';
 
+/**
+ * Socket sign-in (plan/15 section 3). The browser never gets the access token: the BFF trades the
+ * session for a ticket that opens one namespace and lives 60 s. A socket must present a fresh ticket
+ * within `REALTIME_RENEW_SECONDS` or it is closed, so logout or a deactivated account cut it off.
+ */
+export const REALTIME_TICKET_AUDIENCE = 'realtime';
+export const REALTIME_TICKET_TTL_SECONDS = 60;
+export const REALTIME_RENEW_SECONDS = 300;
+export const realtimeNamespaceSchema = z.enum(['buyer', 'seller', 'admin']);
+export type RealtimeNamespace = z.infer<typeof realtimeNamespaceSchema>;
+/** Admin queue rooms and the permission that opens each. */
+export const REALTIME_ADMIN_QUEUES = ['disputes', 'reports'] as const;
+export const realtimeAdminQueueSchema = z.enum(REALTIME_ADMIN_QUEUES);
+export type RealtimeAdminQueue = z.infer<typeof realtimeAdminQueueSchema>;
+
+export const realtimeTicketRequestSchema = z
+  .object({ namespace: z.enum(['buyer', 'seller']) })
+  .strict();
+export type RealtimeTicketRequest = z.infer<typeof realtimeTicketRequestSchema>;
+
+export const realtimeTicketSchema = z.object({
+  ticket: z.string().min(1),
+  /** Seconds until the ticket can no longer open a socket. */
+  expiresIn: z.number().int().positive(),
+  /** Seconds within which the socket must send `auth:renew` with a new ticket. */
+  renewWithin: z.number().int().positive(),
+});
+export type RealtimeTicket = z.infer<typeof realtimeTicketSchema>;
+
+/** What the BFF returns to the browser. */
+export const realtimeTicketResponseSchema = realtimeTicketSchema.extend({
+  realtimeUrl: z.string().url(),
+});
+export type RealtimeTicketResponse = z.infer<typeof realtimeTicketResponseSchema>;
+
+/** Claims inside the ticket, checked by apps/realtime. */
+export const realtimeTicketClaimsSchema = z.object({
+  sub: z.string().uuid(),
+  ns: realtimeNamespaceSchema,
+  queues: z.array(realtimeAdminQueueSchema).default([]),
+});
+export type RealtimeTicketClaims = z.infer<typeof realtimeTicketClaimsSchema>;
+
 export const realtimeNotificationPushSchema = z.object({
   accountId: z.string().uuid(),
   audience: z.enum(['buyer', 'seller', 'admin']),

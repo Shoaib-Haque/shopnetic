@@ -1,4 +1,6 @@
+import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { io as ioClient } from 'socket.io-client';
 import { REALTIME_GATEWAY_CHANNEL, REALTIME_NOTIFICATION_CHANNEL } from '@shopnetic/contracts';
 
@@ -17,7 +19,13 @@ vi.mock('ioredis', () => ({
   },
 }));
 
-import { createRealtimeGateway, loadRealtimeEnv, type RealtimeGateway } from './server.js';
+import {
+  createRealtimeGateway,
+  createTicketVerifier,
+  loadRealtimeEnv,
+  type RealtimeGateway,
+  type TicketGrant,
+} from './server.js';
 
 const BUYER_ID = '0193a000-0000-7000-8000-000000000001';
 const SELLER_ID = '0193a000-0000-7000-8000-000000000002';
@@ -26,7 +34,18 @@ const PRODUCT_ID = '0193a000-0000-7000-8000-000000000004';
 const NOTIF_ID = '0193a000-0000-7000-8000-000000000099';
 const ORDER_ID = '0193a000-0000-7000-8000-000000000010';
 
+/** Fake tickets: what each string opens. */
+const TICKETS: Record<string, TicketGrant> = {
+  'buyer-ticket': { accountId: BUYER_ID, ns: 'buyer', queues: [] },
+  'buyer-ticket-2': { accountId: BUYER_ID, ns: 'buyer', queues: [] },
+  'other-buyer-ticket': { accountId: SELLER_ID, ns: 'buyer', queues: [] },
+  'seller-ticket': { accountId: SELLER_ID, ns: 'seller', queues: [] },
+  'admin-disputes-ticket': { accountId: STAFF_ID, ns: 'admin', queues: ['disputes'] },
+  'admin-no-queues-ticket': { accountId: STAFF_ID, ns: 'admin', queues: [] },
+};
+
 let gateway: RealtimeGateway | null = null;
+let jwksServer: Server | null = null;
 
 afterEach(async () => {
   redisState.handlers.clear();
@@ -34,24 +53,28 @@ afterEach(async () => {
     await gateway.close();
     gateway = null;
   }
+  if (jwksServer) {
+    await new Promise<void>((resolve) => jwksServer?.close(() => resolve()));
+    jwksServer = null;
+  }
 });
 
-async function startTestGateway(maxConnections = 10) {
+async function startTestGateway(
+  opts: { maxConnections?: number; renewSeconds?: number; renewSweepMs?: number } = {},
+) {
   const env = loadRealtimeEnv({
     PORT: '0',
-    REALTIME_MAX_CONNECTIONS_PER_USER: String(maxConnections),
+    REALTIME_MAX_CONNECTIONS_PER_USER: String(opts.maxConnections ?? 10),
   });
   gateway = createRealtimeGateway(env, {
     skipRedisAdapter: true,
-    verifyToken: async (token, audience) => {
-      if (audience === 'storefront' && token === 'buyer-token') return { accountId: BUYER_ID };
-      if (audience === 'storefront' && token === 'other-buyer-token')
-        return { accountId: SELLER_ID };
-      if (audience === 'storefront' && token === 'seller-token') return { accountId: SELLER_ID };
-      if (audience === 'admin' && token === 'admin-token') return { accountId: STAFF_ID };
-      throw new Error('invalid token');
+    verifyTicket: async (ticket) => {
+      const grant = TICKETS[ticket];
+      if (!grant) throw new Error('invalid ticket');
+      return grant;
     },
-    authorizeOrder: async (accountId, orderId) => accountId === BUYER_ID && orderId === ORDER_ID,
+    ...(opts.renewSeconds !== undefined ? { renewSeconds: opts.renewSeconds } : {}),
+    ...(opts.renewSweepMs !== undefined ? { renewSweepMs: opts.renewSweepMs } : {}),
   });
   await new Promise<void>((resolve) => {
     gateway?.httpServer.listen(0, () => resolve());
@@ -61,53 +84,53 @@ async function startTestGateway(maxConnections = 10) {
   return `http://127.0.0.1:${addr.port}`;
 }
 
+function connectError(url: string, token: string): Promise<string> {
+  return new Promise<string>((resolve) => {
+    const client = ioClient(url, {
+      auth: { token },
+      transports: ['websocket'],
+      reconnection: false,
+    });
+    client.on('connect_error', (err) => {
+      client.disconnect();
+      resolve(err.message);
+    });
+    client.on('connect', () => {
+      client.disconnect();
+      resolve('CONNECTED');
+    });
+  });
+}
+
+function connected(url: string, token?: string) {
+  const client = ioClient(url, {
+    ...(token ? { auth: { token } } : {}),
+    reconnection: false,
+  });
+  return new Promise<typeof client>((resolve) => client.on('connect', () => resolve(client)));
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 describe('RealtimeGateway', () => {
-  it('serves /health and rejects missing, invalid, or wrong-audience tokens', async () => {
+  it('serves /health and rejects missing, invalid, or wrong-namespace tickets', async () => {
     const baseUrl = await startTestGateway();
     const health = await fetch(`${baseUrl}/health`);
     expect(health.status).toBe(200);
 
-    const rejectedBuyer = await new Promise<string>((resolve) => {
-      const client = ioClient(`${baseUrl}/buyer`, {
-        auth: { token: 'bad-token' },
-        transports: ['websocket'],
-        reconnection: false,
-      });
-      client.on('connect_error', (err) => {
-        client.disconnect();
-        resolve(err.message);
-      });
-    });
-    expect(rejectedBuyer).toBe('UNAUTHENTICATED');
-
-    const rejectedAdmin = await new Promise<string>((resolve) => {
-      const client = ioClient(`${baseUrl}/admin`, {
-        auth: { token: 'buyer-token' },
-        transports: ['websocket'],
-        reconnection: false,
-      });
-      client.on('connect_error', (err) => {
-        client.disconnect();
-        resolve(err.message);
-      });
-    });
-    expect(rejectedAdmin).toBe('UNAUTHENTICATED');
+    expect(await connectError(`${baseUrl}/buyer`, '')).toBe('UNAUTHENTICATED');
+    expect(await connectError(`${baseUrl}/buyer`, 'bad-ticket')).toBe('UNAUTHENTICATED');
+    // A buyer ticket opens /buyer only.
+    expect(await connectError(`${baseUrl}/admin`, 'buyer-ticket')).toBe('UNAUTHENTICATED');
+    expect(await connectError(`${baseUrl}/seller`, 'buyer-ticket')).toBe('UNAUTHENTICATED');
+    expect(await connectError(`${baseUrl}/buyer`, 'buyer-ticket')).toBe('CONNECTED');
   }, 15_000);
 
   it('fans out Redis notifications only to the matching namespace and account room', async () => {
     const baseUrl = await startTestGateway();
-    const buyerClient = ioClient(`${baseUrl}/buyer`, {
-      auth: { token: 'buyer-token' },
-      reconnection: false,
-    });
-    const sellerClient = ioClient(`${baseUrl}/seller`, {
-      auth: { token: 'seller-token' },
-      reconnection: false,
-    });
-
-    await Promise.all([
-      new Promise<void>((resolve) => buyerClient.on('connect', () => resolve())),
-      new Promise<void>((resolve) => sellerClient.on('connect', () => resolve())),
+    const [buyerClient, sellerClient] = await Promise.all([
+      connected(`${baseUrl}/buyer`, 'buyer-ticket'),
+      connected(`${baseUrl}/seller`, 'seller-ticket'),
     ]);
 
     const receivedByBuyer: unknown[] = [];
@@ -134,7 +157,7 @@ describe('RealtimeGateway', () => {
       }),
     );
 
-    await new Promise((r) => setTimeout(r, 80));
+    await wait(80);
     expect(receivedBySeller).toHaveLength(1);
     expect(receivedByBuyer).toHaveLength(0);
 
@@ -142,138 +165,136 @@ describe('RealtimeGateway', () => {
     sellerClient.disconnect();
   });
 
-  it('routes /admin queue rooms, /catalog product rooms, and /buyer order rooms via REALTIME_GATEWAY_CHANNEL', async () => {
+  it('opens only the admin queues the ticket allows; routes catalog and buyer rooms', async () => {
     const baseUrl = await startTestGateway();
-    const adminClient = ioClient(`${baseUrl}/admin`, {
-      auth: { token: 'admin-token' },
-      reconnection: false,
-    });
-    const catalogClient = ioClient(`${baseUrl}/catalog`, { reconnection: false });
-    const buyerClient = ioClient(`${baseUrl}/buyer`, {
-      auth: { token: 'buyer-token' },
-      reconnection: false,
-    });
-
-    await Promise.all([
-      new Promise<void>((resolve) => adminClient.on('connect', () => resolve())),
-      new Promise<void>((resolve) => catalogClient.on('connect', () => resolve())),
-      new Promise<void>((resolve) => buyerClient.on('connect', () => resolve())),
+    const [adminClient, plainStaff, catalogClient, buyerClient] = await Promise.all([
+      connected(`${baseUrl}/admin`, 'admin-disputes-ticket'),
+      connected(`${baseUrl}/admin`, 'admin-no-queues-ticket'),
+      connected(`${baseUrl}/catalog`),
+      connected(`${baseUrl}/buyer`, 'buyer-ticket'),
     ]);
 
     adminClient.emit('queue:subscribe', 'disputes');
+    adminClient.emit('queue:subscribe', 'reports');
+    plainStaff.emit('queue:subscribe', 'disputes');
     catalogClient.emit('product:subscribe', PRODUCT_ID);
-    buyerClient.emit('order:subscribe', ORDER_ID);
-    await new Promise((r) => setTimeout(r, 50));
+    await wait(50);
 
     const adminEvents: unknown[] = [];
+    const plainStaffEvents: unknown[] = [];
     const catalogEvents: unknown[] = [];
-    const buyerOrderEvents: unknown[] = [];
+    const buyerEvents: unknown[] = [];
     adminClient.on('dispute.updated', (d) => adminEvents.push(d));
+    adminClient.on('report.new', (d) => adminEvents.push(d));
+    plainStaff.on('dispute.updated', (d) => plainStaffEvents.push(d));
     catalogClient.on('stock.updated', (d) => catalogEvents.push(d));
-    buyerClient.on('order.updated', (d) => buyerOrderEvents.push(d));
+    buyerClient.on('order.updated', (d) => buyerEvents.push(d));
 
-    const onMessage = redisState.handlers.get('message');
-    expect(onMessage).toBeDefined();
+    const onMessage = redisState.handlers.get('message')!;
+    const publish = (event: object) => onMessage(REALTIME_GATEWAY_CHANNEL, JSON.stringify(event));
+    publish({
+      namespace: '/admin',
+      room: 'queue:disputes',
+      event: 'dispute.updated',
+      data: { caseNumber: 'DISP-2026-0001' },
+    });
+    publish({ namespace: '/admin', room: 'queue:reports', event: 'report.new', data: { id: 'r' } });
+    publish({
+      namespace: '/catalog',
+      room: `product:${PRODUCT_ID}`,
+      event: 'stock.updated',
+      data: { remaining: 2 },
+    });
+    publish({
+      namespace: '/buyer',
+      room: `user:${BUYER_ID}`,
+      event: 'order.updated',
+      data: { status: 'shipped' },
+    });
 
-    onMessage!(
-      REALTIME_GATEWAY_CHANNEL,
-      JSON.stringify({
-        namespace: '/admin',
-        room: 'queue:disputes',
-        event: 'dispute.updated',
-        data: { caseNumber: 'DISP-2026-0001' },
-      }),
-    );
-    onMessage!(
-      REALTIME_GATEWAY_CHANNEL,
-      JSON.stringify({
-        namespace: '/catalog',
-        room: `product:${PRODUCT_ID}`,
-        event: 'stock.updated',
-        data: { remaining: 2 },
-      }),
-    );
-    onMessage!(
-      REALTIME_GATEWAY_CHANNEL,
-      JSON.stringify({
-        namespace: '/buyer',
-        room: `order:${ORDER_ID}`,
-        event: 'order.updated',
-        data: { status: 'shipped' },
-      }),
-    );
-
-    await new Promise((r) => setTimeout(r, 80));
+    await wait(80);
     expect(adminEvents).toEqual([{ caseNumber: 'DISP-2026-0001' }]);
+    expect(plainStaffEvents).toEqual([]);
     expect(catalogEvents).toEqual([{ remaining: 2 }]);
-    expect(buyerOrderEvents).toEqual([{ status: 'shipped' }]);
+    expect(buyerEvents).toEqual([{ status: 'shipped' }]);
 
-    adminClient.disconnect();
-    catalogClient.disconnect();
-    buyerClient.disconnect();
+    for (const c of [adminClient, plainStaff, catalogClient, buyerClient]) c.disconnect();
   });
 
   it('enforces per-user connection cap', async () => {
-    const baseUrl = await startTestGateway(2);
-    const c1 = ioClient(`${baseUrl}/buyer`, {
-      auth: { token: 'buyer-token' },
-      reconnection: false,
-    });
-    const c2 = ioClient(`${baseUrl}/buyer`, {
-      auth: { token: 'buyer-token' },
-      reconnection: false,
-    });
-    await Promise.all([
-      new Promise<void>((resolve) => c1.on('connect', () => resolve())),
-      new Promise<void>((resolve) => c2.on('connect', () => resolve())),
-    ]);
-
-    const c3Error = await new Promise<string>((resolve) => {
-      const c3 = ioClient(`${baseUrl}/buyer`, {
-        auth: { token: 'buyer-token' },
-        reconnection: false,
-      });
-      c3.on('connect_error', (err) => {
-        c3.disconnect();
-        resolve(err.message);
-      });
-    });
-    expect(c3Error).toBe('TOO_MANY_CONNECTIONS');
-
+    const baseUrl = await startTestGateway({ maxConnections: 2 });
+    const c1 = await connected(`${baseUrl}/buyer`, 'buyer-ticket');
+    const c2 = await connected(`${baseUrl}/buyer`, 'buyer-ticket');
+    expect(await connectError(`${baseUrl}/buyer`, 'buyer-ticket')).toBe('TOO_MANY_CONNECTIONS');
     c1.disconnect();
     c2.disconnect();
   });
 
-  it('rejects order:subscribe when buyer does not own the order', async () => {
-    const baseUrl = await startTestGateway();
-    const otherBuyer = ioClient(`${baseUrl}/buyer`, {
-      auth: { token: 'other-buyer-token' },
-      reconnection: false,
+  it('closes a socket that does not renew its ticket, keeps one that does', async () => {
+    const baseUrl = await startTestGateway({ renewSeconds: 1, renewSweepMs: 50 });
+    const stale = await connected(`${baseUrl}/buyer`, 'buyer-ticket');
+    const fresh = await connected(`${baseUrl}/buyer`, 'buyer-ticket');
+    const stranger = await connected(`${baseUrl}/buyer`, 'buyer-ticket');
+    const expired: string[] = [];
+    stale.on('auth:expired', () => expired.push('stale'));
+    stranger.on('auth:expired', () => expired.push('stranger'));
+
+    const renew = setInterval(() => {
+      fresh.emit('auth:renew', 'buyer-ticket-2');
+      // Another account's ticket does not extend this socket.
+      stranger.emit('auth:renew', 'other-buyer-ticket');
+    }, 300);
+    await wait(1600);
+    clearInterval(renew);
+
+    expect(expired.sort()).toEqual(['stale', 'stranger']);
+    expect(stale.connected).toBe(false);
+    expect(stranger.connected).toBe(false);
+    expect(fresh.connected).toBe(true);
+    fresh.disconnect();
+  }, 10_000);
+});
+
+describe('createTicketVerifier', () => {
+  async function jwks() {
+    const { publicKey, privateKey } = await generateKeyPair('RS256');
+    const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
+    jwksServer = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ keys: [jwk] }));
     });
-    await new Promise<void>((resolve) => otherBuyer.on('connect', () => resolve()));
+    await new Promise<void>((resolve) => jwksServer?.listen(0, () => resolve()));
+    const addr = jwksServer.address();
+    if (!addr || typeof addr === 'string') throw new Error('unexpected address');
+    const sign = (aud: string, iss = 'https://shopnetic.local', claims: object = {}) =>
+      new SignJWT({ sid: 's1', ...claims })
+        .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+        .setSubject(BUYER_ID)
+        .setIssuer(iss)
+        .setAudience(aud)
+        .setIssuedAt()
+        .setExpirationTime('60s')
+        .sign(privateKey);
+    return { url: `http://127.0.0.1:${addr.port}`, sign };
+  }
 
-    const errPromise = new Promise<unknown>((resolve) => {
-      otherBuyer.on('order:error', (err) => resolve(err));
+  it('accepts a realtime ticket and refuses access tokens and foreign issuers', async () => {
+    const { url, sign } = await jwks();
+    const verify = createTicketVerifier(url, 'https://shopnetic.local');
+
+    await expect(verify(await sign('realtime', undefined, { ns: 'buyer' }))).resolves.toEqual({
+      accountId: BUYER_ID,
+      ns: 'buyer',
+      queues: [],
     });
-    otherBuyer.emit('order:subscribe', ORDER_ID);
-    const errPayload = await errPromise;
-    expect(errPayload).toEqual({ orderId: ORDER_ID, code: 'FORBIDDEN' });
-
-    const received: unknown[] = [];
-    otherBuyer.on('order.updated', (d) => received.push(d));
-    const onMessage = redisState.handlers.get('message');
-    onMessage!(
-      REALTIME_GATEWAY_CHANNEL,
-      JSON.stringify({
-        namespace: '/buyer',
-        room: `order:${ORDER_ID}`,
-        event: 'order.updated',
-        data: { status: 'shipped' },
-      }),
-    );
-    await new Promise((r) => setTimeout(r, 60));
-    expect(received).toHaveLength(0);
-
-    otherBuyer.disconnect();
+    // A storefront access token (the old way) no longer opens a socket.
+    await expect(verify(await sign('storefront', undefined, { ns: 'buyer' }))).rejects.toThrow();
+    await expect(
+      verify(await sign('realtime', 'https://evil.example', { ns: 'buyer' })),
+    ).rejects.toThrow();
+    // Unknown queues are not accepted.
+    await expect(
+      verify(await sign('realtime', undefined, { ns: 'admin', queues: ['everything'] })),
+    ).rejects.toThrow();
   });
 });

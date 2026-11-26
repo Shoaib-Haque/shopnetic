@@ -1,6 +1,8 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { realtimeTicketSchema } from '@shopnetic/contracts';
 import { isProd, serverEnv } from '@/config/server-env';
 import { refreshBuyerTokens } from '@/features/auth/api-bridge';
 import {
@@ -11,6 +13,8 @@ import {
   setAccessCookie,
   setSessionCookie,
 } from '@/features/auth/session-cookie';
+
+const ticketEnvelopeSchema = z.object({ data: realtimeTicketSchema }).passthrough();
 
 export interface BuyerApiProxyOptions {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -201,37 +205,25 @@ export function proxyReviewsRequest(
   return proxyBuyerApiRequest(url, req, opts);
 }
 
-export async function getBuyerSocketToken(): Promise<NextResponse> {
-  const jar = await cookies();
-  const access = jar.get(ACCESS_COOKIE)?.value;
-  if (access) {
-    return NextResponse.json(
-      { data: { token: access, realtimeUrl: serverEnv.REALTIME_URL } },
-      { status: 200, headers: { 'Cache-Control': 'no-store' } },
-    );
+/**
+ * Socket ticket for the buyer bell (plan/15 section 3): a 60 s `realtime` ticket for `/buyer`.
+ * The access token stays in its HttpOnly cookie.
+ */
+export async function getBuyerSocketTicket(req: Request): Promise<NextResponse> {
+  const res = await proxyBuyerApiRequest(`${serverEnv.API_BASE_URL}/realtime/v1/ticket`, req, {
+    method: 'POST',
+    body: { namespace: 'buyer' },
+  });
+  if (res.status !== 200) return res;
+  const parsed = ticketEnvelopeSchema.safeParse(await res.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: { code: 'INTERNAL', status: 502 } }, { status: 502 });
   }
-  const refresh = jar.get(SESSION_COOKIE)?.value;
-  if (!refresh) {
-    return NextResponse.json(
-      { error: { code: 'UNAUTHORIZED', status: 401 } },
-      { status: 401, headers: { 'Cache-Control': 'no-store' } },
-    );
-  }
-  const refreshed = await refreshBuyerTokens(refresh);
-  if (!refreshed) {
-    const res = NextResponse.json(
-      { error: { code: 'UNAUTHORIZED', status: 401 } },
-      { status: 401, headers: { 'Cache-Control': 'no-store' } },
-    );
-    clearAllAuthCookies(res);
-    return res;
-  }
-  const res = NextResponse.json(
-    { data: { token: refreshed.accessToken, realtimeUrl: serverEnv.REALTIME_URL } },
+  const out = NextResponse.json(
+    { ...parsed.data, data: { ...parsed.data.data, realtimeUrl: serverEnv.REALTIME_URL } },
     { status: 200, headers: { 'Cache-Control': 'no-store' } },
   );
-  setAccessCookie(res, refreshed.accessToken, refreshed.expiresIn);
-  setSessionCookie(res, refreshed.refreshToken);
-  appendLegacySessionExpiry(res);
-  return res;
+  // Keep the cookies a token refresh may have set on the way.
+  for (const cookie of res.headers.getSetCookie()) out.headers.append('set-cookie', cookie);
+  return out;
 }
