@@ -192,6 +192,15 @@ export function proxyNotificationsRequest(
   return proxyBuyerApiRequest(url, req, opts);
 }
 
+export function proxyReviewsRequest(
+  subpath: string,
+  req: Request,
+  opts: BuyerApiProxyOptions,
+): Promise<NextResponse> {
+  const url = `${serverEnv.API_BASE_URL}/reviews/v1${subpath}`;
+  return proxyBuyerApiRequest(url, req, opts);
+}
+
 export async function getBuyerSocketToken(): Promise<NextResponse> {
   const jar = await cookies();
   const access = jar.get(ACCESS_COOKIE)?.value;

@@ -19,6 +19,7 @@ import { PdpSelectionProvider } from '@/features/catalog/pdp/pdp-selection';
 import { PdpVariantPicker } from '@/features/catalog/pdp/pdp-variant-picker';
 import { RelatedRail } from '@/features/catalog/pdp/related-rail';
 import { RichText, docToSummary } from '@/features/catalog/pdp/rich-text';
+import { PdpReviewsSection } from '@/features/reviews/pdp-reviews-section';
 import { productLd } from '@/features/catalog/pdp/product-ld';
 import { resolveGallery, resolveVariantParam } from '@/features/catalog/pdp/variant-model';
 import { JsonLd, breadcrumbListLd } from '@/lib/json-ld';
@@ -211,6 +212,8 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
             </Surface>
           </section>
         )}
+
+        <PdpReviewsSection productId={product.id} locale={locale} />
 
         {leaf && leafSlug && (
           // Low-priority section: streams after the product, fails to nothing (plan/28 section 2, group 4).

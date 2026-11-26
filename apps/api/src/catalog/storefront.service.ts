@@ -407,8 +407,8 @@ export class StorefrontService {
       variants,
       media,
       selectedVariantId: pickDefaultVariantId(variants),
-      ratingAvg: 0,
-      ratingCount: 0,
+      ratingAvg: Number(product.ratingAvg ?? 0),
+      ratingCount: product.ratingCount ?? 0,
     };
   }
 

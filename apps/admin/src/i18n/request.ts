@@ -14,30 +14,43 @@ export default getRequestConfig(async ({ requestLocale }) => {
   const requested = await requestLocale;
   const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
 
-  const [common, staff, admin, catalog, auditLog, sellers, deliveries, cash, orders, ledger] =
-    (await Promise.all([
-      import(`../../messages/${locale}/common.json`),
-      import(`../../messages/${locale}/staff.json`),
-      import(`../../messages/${locale}/admin.json`),
-      import(`../../messages/${locale}/catalog.json`),
-      import(`../../messages/${locale}/audit-log.json`),
-      import(`../../messages/${locale}/sellers.json`),
-      import(`../../messages/${locale}/deliveries.json`),
-      import(`../../messages/${locale}/cash.json`),
-      import(`../../messages/${locale}/orders.json`),
-      import(`../../messages/${locale}/ledger.json`),
-    ])) as [
-      MessageModule,
-      MessageModule,
-      MessageModule,
-      MessageModule,
-      MessageModule,
-      MessageModule,
-      MessageModule,
-      MessageModule,
-      MessageModule,
-      MessageModule,
-    ];
+  const [
+    common,
+    staff,
+    admin,
+    catalog,
+    auditLog,
+    sellers,
+    deliveries,
+    cash,
+    orders,
+    ledger,
+    reviews,
+  ] = (await Promise.all([
+    import(`../../messages/${locale}/common.json`),
+    import(`../../messages/${locale}/staff.json`),
+    import(`../../messages/${locale}/admin.json`),
+    import(`../../messages/${locale}/catalog.json`),
+    import(`../../messages/${locale}/audit-log.json`),
+    import(`../../messages/${locale}/sellers.json`),
+    import(`../../messages/${locale}/deliveries.json`),
+    import(`../../messages/${locale}/cash.json`),
+    import(`../../messages/${locale}/orders.json`),
+    import(`../../messages/${locale}/ledger.json`),
+    import(`../../messages/${locale}/reviews.json`),
+  ])) as [
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+    MessageModule,
+  ];
 
   return {
     locale,
@@ -52,6 +65,7 @@ export default getRequestConfig(async ({ requestLocale }) => {
       ...cash.default,
       ...orders.default,
       ...ledger.default,
+      ...reviews.default,
     },
   };
 });

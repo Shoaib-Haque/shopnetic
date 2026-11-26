@@ -35,18 +35,28 @@ function offerLd(offer: StorefrontProductOffer, url: string) {
  * section 4.7): its SKU, its images and every seller's offer for it — so a
  * `?v=` deep link is variant-accurate. Buy-box offer first.
  */
+export interface ProductLdReview {
+  authorLabel: string;
+  rating: number;
+  title: string;
+  body: string;
+  createdAt: string;
+}
+
 export function productLd({
   product,
   variant,
   locale,
   title,
   description,
+  reviews = [],
 }: {
   product: StorefrontProductDetail;
   variant: StorefrontVariant | undefined;
   locale: string;
   title: string;
   description: string;
+  reviews?: readonly ProductLdReview[];
 }) {
   const url = absoluteUrl(
     variant && product.variants.length > 1
@@ -80,6 +90,23 @@ export function productLd({
             ratingValue: product.ratingAvg,
             reviewCount: product.ratingCount,
           },
+        }
+      : {}),
+    ...(reviews.length > 0
+      ? {
+          review: reviews.map((r) => ({
+            '@type': 'Review',
+            author: { '@type': 'Person', name: r.authorLabel },
+            datePublished: r.createdAt,
+            name: r.title,
+            reviewBody: r.body,
+            reviewRating: {
+              '@type': 'Rating',
+              ratingValue: r.rating,
+              bestRating: 5,
+              worstRating: 1,
+            },
+          })),
         }
       : {}),
   };

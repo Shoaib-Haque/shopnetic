@@ -1,0 +1,56 @@
+{
+  "reviews": {
+    "sectionTitle": "Customer reviews",
+    "writeReview": "Write a product review",
+    "editReview": "Edit your existing review",
+    "averageOutOf": "{avg} out of 5",
+    "totalCount": "{count, plural, =0 {No reviews yet} one {1 review} other {# reviews}}",
+    "starLabel": "{star} star",
+    "allStars": "All stars",
+    "sortLabel": "Sort reviews",
+    "sort": {
+      "helpful": "Most helpful",
+      "recent": "Most recent",
+      "rating_high": "Highest rating",
+      "rating_low": "Lowest rating"
+    },
+    "verifiedPurchase": "Verified Purchase",
+    "editedTag": "Edited",
+    "sellerResponse": "Seller Response",
+    "helpfulButton": "Helpful ({count})",
+    "loadMore": "Load more reviews",
+    "empty": {
+      "title": "No reviews yet",
+      "body": "Be the first verified buyer to share feedback on this product.",
+      "filteredBody": "No reviews match this star filter."
+    },
+    "errors": {
+      "loadFailed": "Could not load customer reviews.",
+      "offline": "You are offline. Reconnect and try again.",
+      "retry": "Try again",
+      "voteFailed": "Could not record your vote.",
+      "submitFailed": "Could not save your review. Please try again.",
+      "uploadFailed": "Could not upload photo.",
+      "verifiedOnly": "Only buyers with a delivered order can review this product."
+    },
+    "modal": {
+      "createTitle": "Write a Product Review",
+      "editTitle": "Edit Your Review",
+      "ratingLabel": "Overall rating",
+      "starAria": "Rate {star} out of 5 stars",
+      "titleLabel": "Headline",
+      "titlePlaceholder": "What's most important to know?",
+      "bodyLabel": "Review",
+      "bodyPlaceholder": "Share how the product performed, fit, or quality...",
+      "photosLabel": "Add photos (up to 4)",
+      "uploadPhoto": "Upload photo",
+      "uploading": "Uploading...",
+      "removePhoto": "Remove photo",
+      "submit": "Submit review",
+      "save": "Save changes",
+      "cancel": "Cancel",
+      "savedPublished": "Thank you! Your review has been published.",
+      "savedUnderReview": "Thank you! Your review was submitted for moderation."
+    }
+  }
+}

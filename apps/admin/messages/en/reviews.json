@@ -1,0 +1,36 @@
+{
+  "adminReviews": {
+    "title": "Customer Reviews",
+    "subtitle": "Moderate flagged customer reviews and manage visibility.",
+    "tabs": {
+      "under_review": "Flagged",
+      "published": "Published",
+      "hidden": "Hidden"
+    },
+    "flagReasons": {
+      "external_url": "External URL",
+      "contact_info": "Contact info",
+      "prohibited_language": "Prohibited language"
+    },
+    "notePlaceholder": "Optional moderation note...",
+    "actions": {
+      "publish": "Publish",
+      "hide": "Hide",
+      "loadMore": "Load more"
+    },
+    "empty": {
+      "title": "No reviews in this queue",
+      "body": "Reviews matching this status will appear here."
+    },
+    "errors": {
+      "loadFailed": "Could not load reviews.",
+      "offline": "You are offline. Reconnect and try again.",
+      "retry": "Try again",
+      "moderateFailed": "Could not update review status."
+    },
+    "toast": {
+      "published": "Review published.",
+      "hidden": "Review hidden."
+    }
+  }
+}

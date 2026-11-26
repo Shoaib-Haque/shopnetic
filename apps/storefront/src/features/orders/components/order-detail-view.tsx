@@ -19,6 +19,7 @@ import { useOnline } from '../use-online';
 import { CancelParcelDialog } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
 import { CashNotice, ParcelNotice } from './parcel-notice';
+import { ReviewFormModal } from '@/features/reviews/review-modal';
 
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
   const t = useTranslations('orders.detail');
@@ -27,6 +28,10 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
   const [isNotFound, setIsNotFound] = useState(false);
   const [error, setError] = useState<'load' | 'offline' | null>(null);
   const [cancelling, setCancelling] = useState<SubOrderView | null>(null);
+  const [reviewingLine, setReviewingLine] = useState<{
+    productId: string;
+    variantId: string;
+  } | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // State is too late for a second click in the same moment.
@@ -259,10 +264,26 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                           </div>
                         </div>
 
-                        <div className="text-right shrink-0">
-                          <span className="text-body-sm font-bold text-foreground">
+                        <div className="text-right shrink-0 space-y-2">
+                          <span className="block text-body-sm font-bold text-foreground">
                             {formatMoney(line.lineTotalMinor, order.currency, locale)}
                           </span>
+                          {sub.status === 'delivered' ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="min-h-11"
+                              onClick={() =>
+                                setReviewingLine({
+                                  productId: line.productId,
+                                  variantId: line.variantId,
+                                })
+                              }
+                            >
+                              {t('writeReview')}
+                            </Button>
+                          ) : null}
                         </div>
                       </div>
                     ))}
@@ -365,6 +386,18 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
         onClose={closeDialog}
         onCancelParcel={(parcel, reason, note) => void submitCancel(parcel, reason, note)}
       />
+
+      {reviewingLine ? (
+        <ReviewFormModal
+          open={Boolean(reviewingLine)}
+          onOpenChange={(v) => {
+            if (!v) setReviewingLine(null);
+          }}
+          productId={reviewingLine.productId}
+          variantId={reviewingLine.variantId}
+          onSaved={() => setReviewingLine(null)}
+        />
+      ) : null}
     </main>
   );
 }

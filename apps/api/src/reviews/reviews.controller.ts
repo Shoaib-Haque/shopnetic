@@ -1,0 +1,140 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Optional,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { Permission } from '@shopnetic/auth';
+import type { Actor } from '@shopnetic/auth';
+import { z } from 'zod';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { CurrentActor } from '../auth/current-actor.decorator.js';
+import { PermissionGuard } from '../auth/permission.guard.js';
+import { RequirePermission } from '../auth/require-permission.decorator.js';
+import { AppError } from '../common/app-error.js';
+import { ok } from '../common/envelope.js';
+import { RateLimit } from '../common/rate-limit.decorator.js';
+import { RateLimitGuard } from '../common/rate-limit.guard.js';
+import { JwksService } from '../crypto/jwks.service.js';
+import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
+import { ReviewsService } from './reviews.service.js';
+
+const uploadUrlBodySchema = z.object({
+  fileName: z.string().min(1).max(160),
+  contentType: z.string().min(1).max(80),
+});
+
+@Controller('reviews/v1')
+export class ReviewsController {
+  constructor(
+    private readonly reviews: ReviewsService,
+    @Optional() private readonly jwks?: JwksService,
+  ) {}
+
+  @Get('products/:productId')
+  async listForProduct(
+    @Req() req: Request,
+    @Param('productId') productId: string,
+    @Query('sort') sort?: string,
+    @Query('rating') rating?: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    let viewerAccountId: string | undefined;
+    const header = req.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
+    if (token && this.jwks) {
+      try {
+        ({ accountId: viewerAccountId } = await this.jwks.verifyAccessToken(
+          token,
+          STOREFRONT_AUDIENCE,
+        ));
+      } catch {
+        // Optional auth on public PDP review listing.
+      }
+    }
+
+    const res = await this.reviews.listProductReviews(
+      productId,
+      {
+        ...(sort ? { sort } : {}),
+        ...(rating ? { rating } : {}),
+        ...(cursor ? { cursor } : {}),
+        ...(limit ? { limit } : {}),
+      },
+      viewerAccountId,
+    );
+    return ok(req, res, { nextCursor: res.nextCursor });
+  }
+
+  @Get('eligibility')
+  @UseGuards(AuthGuard)
+  async eligibility(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Query('productId') productId?: string,
+  ) {
+    if (!productId) {
+      throw new AppError('VALIDATION_ERROR', 400, { detail: 'productId is required' });
+    }
+    return ok(req, await this.reviews.getEligibility(actor.accountId, productId));
+  }
+
+  @Post('upload-url')
+  @UseGuards(AuthGuard, RateLimitGuard)
+  @RateLimit({ name: 'review:upload-url', limit: 20, windowSeconds: 60 })
+  async uploadUrl(@Req() req: Request, @CurrentActor() actor: Actor, @Body() body: unknown) {
+    const parsed = uploadUrlBodySchema.safeParse(body);
+    if (!parsed.success) {
+      throw new AppError('VALIDATION_ERROR', 400, { detail: 'Invalid upload request' });
+    }
+    return ok(
+      req,
+      await this.reviews.createUploadUrl(
+        actor.accountId,
+        parsed.data.fileName,
+        parsed.data.contentType,
+      ),
+    );
+  }
+
+  @Post('reviews')
+  @UseGuards(AuthGuard, PermissionGuard, RateLimitGuard)
+  @RequirePermission(Permission.REVIEW_WRITE)
+  @RateLimit({ name: 'review:create', limit: 10, windowSeconds: 60 })
+  async create(@Req() req: Request, @CurrentActor() actor: Actor, @Body() body: unknown) {
+    return ok(req, await this.reviews.createReview(actor.accountId, body));
+  }
+
+  @Patch('reviews/:id')
+  @UseGuards(AuthGuard, PermissionGuard, RateLimitGuard)
+  @RequirePermission(Permission.REVIEW_WRITE)
+  @RateLimit({ name: 'review:update', limit: 15, windowSeconds: 60 })
+  async update(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return ok(req, await this.reviews.updateReview(actor.accountId, id, body));
+  }
+
+  @Post('reviews/:id/vote')
+  @UseGuards(AuthGuard, RateLimitGuard)
+  @RateLimit({ name: 'review:vote', limit: 40, windowSeconds: 60 })
+  async vote(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return ok(req, await this.reviews.voteReview(actor.accountId, id, body));
+  }
+}
