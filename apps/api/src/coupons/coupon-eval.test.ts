@@ -337,7 +337,7 @@ describe('checkLimits', () => {
     ).toBe('COUPON_LIMIT_REACHED');
   });
 
-  it('per-buyer limit reached → COUPON_LIMIT_REACHED', () => {
+  it('per-buyer limit reached → COUPON_BUYER_LIMIT_REACHED', () => {
     expect(
       checkLimits({
         maxRedemptions: null,
@@ -348,7 +348,7 @@ describe('checkLimits', () => {
         totalSpentAndClaimedMinor: 0n,
         newDiscountMinor: 100n,
       }),
-    ).toBe('COUPON_LIMIT_REACHED');
+    ).toBe('COUPON_BUYER_LIMIT_REACHED');
   });
 
   it('budget exhausted → COUPON_BUDGET_SPENT', () => {

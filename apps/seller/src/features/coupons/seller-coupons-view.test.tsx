@@ -24,7 +24,7 @@ function makeCoupon(over: Partial<CouponView> = {}): CouponView {
     ownerType: 'seller',
     sellerId: '0193a000-0000-7000-8000-000000000099',
     sellerName: 'Apex Sellers',
-    platformSharePct: null,
+    platformSharePct: 0,
     kind: 'fixed',
     percentBps: null,
     maxDiscountMinor: null,
@@ -40,7 +40,7 @@ function makeCoupon(over: Partial<CouponView> = {}): CouponView {
     spentMinor: 0,
     status: 'active',
     pausedBy: null,
-    pauseNote: null,
+    codeNormalized: 'APEX5',
     isPublic: false,
     sellerAcceptedAt: null,
     sellerStoppedAt: null,
@@ -108,5 +108,19 @@ describe('SellerCouponsView', () => {
     await waitFor(() => {
       expect(screen.getByText('Stopped')).toBeInTheDocument();
     });
+  });
+
+  it('shows No active coupons on Active tab when empty (L4)', async () => {
+    vi.mocked(api.listSellerCoupons).mockResolvedValue({
+      data: [],
+      meta: { nextCursor: null, count: 0 },
+    });
+    vi.mocked(api.listSellerCoFundedCoupons).mockResolvedValue({
+      data: [],
+      meta: { nextCursor: null, count: 0 },
+    });
+
+    renderSeller(<SellerCouponsView locale="en" />);
+    expect(await screen.findByText('No active coupons')).toBeInTheDocument();
   });
 });

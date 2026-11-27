@@ -5,25 +5,38 @@ import { formatMoney, type PublicCouponView } from '@shopnetic/contracts';
 export interface PublicCouponBadgesProps {
   coupons: PublicCouponView[];
   locale: string;
+  isSalePrice?: boolean;
 }
 
-export function PublicCouponBadges({ coupons, locale }: PublicCouponBadgesProps) {
+export function PublicCouponBadges({
+  coupons,
+  locale,
+  isSalePrice = false,
+}: PublicCouponBadgesProps) {
   const t = useTranslations('catalog.pdp');
-  if (coupons.length === 0) return null;
+  const visible = isSalePrice ? coupons.filter((c) => c.appliesToSaleItems) : coupons;
+  if (visible.length === 0) return null;
 
   return (
     <div className="flex flex-wrap gap-2" data-testid="public-coupon-badges">
-      {coupons.map((c) => {
-        const label =
+      {visible.map((c) => {
+        const pct = c.percentBps != null ? Number((c.percentBps / 100).toFixed(2)) : 0;
+        const base =
           c.kind === 'percent' && c.percentBps != null
             ? t('promoPercent', {
-                percent: Math.round(c.percentBps / 100),
+                percent: pct,
                 code: c.code,
               })
             : t('promoFixed', {
                 amount: formatMoney(c.amountMinor ?? 0, 'USD', locale),
                 code: c.code,
               });
+        const label =
+          c.minSpendMinor > 0
+            ? `${base} (${t('promoMinSpend', {
+                amount: formatMoney(c.minSpendMinor, 'USD', locale),
+              })})`
+            : base;
 
         return (
           <span

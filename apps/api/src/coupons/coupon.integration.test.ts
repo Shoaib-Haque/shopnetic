@@ -533,7 +533,7 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     const err = rejected[0]!.reason as AppError;
     expect(err.code).toBe('COUPON_INVALID');
     expect(err.status).toBe(409);
-    expect(err.extra?.['code']).toBe(raceCode);
+    expect(err.extra?.['couponCode']).toBe(raceCode);
     const freshSession = err.extra?.['session'] as {
       discountTotalMinor: number;
       grandTotalMinor: number;
@@ -621,7 +621,7 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     ]);
     await expect(
       checkoutService.applyCoupon(b1.accountId, s2.id, { code: buyerLimCode }),
-    ).rejects.toMatchObject({ code: 'COUPON_LIMIT_REACHED' });
+    ).rejects.toMatchObject({ code: 'COUPON_BUYER_LIMIT_REACHED' });
 
     // Paused coupon fails at placing
     const s2Disc = await checkoutService.applyCoupon(b1.accountId, s2.id, { code: pausedCode });
@@ -1208,5 +1208,21 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
       code: 'COUPON_ENDED',
       status: 422,
     });
+  });
+
+  it('reopening existing checkout session preserves saved address shipping and tax on groups', async () => {
+    const buyer = await createBuyer(code('REOPEN'));
+    const seedSess = await createCartAndSession(buyer.accountId, buyer.addressId, [
+      { offerId: offer1Id, sellerId: seller1Id, variantId: variant1Id, unitPrice: 10000n, qty: 1 },
+    ]);
+    await checkoutService.abandonSession(buyer.accountId, seedSess.id);
+    const s1 = await checkoutService.createSession(buyer.accountId);
+    await checkoutService.setAddress(buyer.accountId, s1.id, buyer.addressId);
+    const got = await checkoutService.getSession(buyer.accountId, s1.id);
+    const reopened = await checkoutService.createSession(buyer.accountId);
+    expect(reopened.id).toBe(s1.id);
+    expect(reopened.groups.map((g) => ({ s: g.shippingMinor, t: g.taxMinor }))).toEqual(
+      got.groups.map((g) => ({ s: g.shippingMinor, t: g.taxMinor })),
+    );
   });
 });

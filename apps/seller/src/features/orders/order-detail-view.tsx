@@ -102,9 +102,6 @@ export function OrderDetailView({
             {order.sellerDiscountMinor > 0 ? (
               <Amount label={t('sellerDiscount')} value={money(-order.sellerDiscountMinor)} />
             ) : null}
-            {order.platformDiscountMinor > 0 ? (
-              <Amount label={t('platformDiscount')} value={money(-order.platformDiscountMinor)} />
-            ) : null}
             {order.commissionMinor !== null && earns ? (
               <>
                 <Amount label={t('commission')} value={money(-order.commissionMinor)} />
@@ -118,6 +115,11 @@ export function OrderDetailView({
               </>
             ) : null}
           </dl>
+          {order.platformDiscountMinor > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {t('platformDiscountNote', { amount: money(order.platformDiscountMinor) })}
+            </p>
+          ) : null}
         </section>
 
         <section className="space-y-3" aria-label={t('timelineTitle')}>

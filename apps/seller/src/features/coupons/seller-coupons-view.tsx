@@ -217,7 +217,7 @@ export function SellerCouponsView({ locale }: { locale: string }) {
           </div>
         ) : coupons.length === 0 ? (
           <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
-            {search.trim() ? t('emptyFiltered') : t('empty')}
+            {search.trim() ? t('emptyFiltered') : tab === 'active' ? t('emptyActive') : t('empty')}
           </div>
         ) : (
           <div className="divide-y rounded-xl border bg-card">

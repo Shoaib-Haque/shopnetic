@@ -324,10 +324,10 @@ Use buyer@shopnetic.test. Delivered card parcels on review: SN-261125-7ADM2G, SN
 
 ## R. Coupons (Batch C1b)
 
-- [ ] **T237** Public coupon badges: open `/en/shop/apex-sellers` and a product sold by Apex Sellers -> public platform coupon (`Save 10% with code WELCOME10`) shows; private codes (`APEX5`) never appear on product or shop pages. [34 section 5]
+- [ ] **T237** Public coupon badges: open `/en/shop/apex-sellers` and a product sold by Apex Sellers -> public platform coupon (`Save 10% with code WELCOME10`, or `Save 12.5% ... (on orders over $20.00)` when min spend > 0) shows; coupons with `appliesToSaleItems: false` stay hidden on sale-priced buy boxes; private codes (`APEX5`) never appear on product or shop pages. [34 section 5]
 - [ ] **T238** Apply & stack coupons at checkout: with items from Shopnetic Retail and Apex Sellers in `/en/checkout`, apply `WELCOME10` then `APEX5` -> both chips (`WELCOME10 -$...`, `APEX5 -$...`) appear, `Discounts:` row and per-parcel discount row update, and removing a chip recalculates totals. Place order -> buyer order detail page (`/en/account/orders/<orderNumber>`) and order confirmation email in Mailpit show the discounts. [34 section 5]
-- [ ] **T239** Coupon validation & placement guard: enter an unknown code, an unmet-min-spend code, or a second code in the same slot -> plain localized error under the Promo code field. Pause or exhaust a held code before clicking "Place your order" -> banner explains the change and shows the updated order total. [34 section 5]
-- [ ] **T240** Coupon resiliency & mobile (390px): at 390px, promo input, chips, and totals fit with no horizontal scroll. With DevTools offline or synthetic 500 on Apply -> localized error message appears under the field; double-clicking Apply fires only one `POST /coupons` request. [34 section 5]
+- [ ] **T239** Coupon validation & placement guard: enter an unknown code, an unmet-min-spend code, a reused per-buyer code (`You have already used this promo code.`), or a second code in the same slot -> plain localized error under the Promo code field and typed code remains in the input. Pause or exhaust a held code before clicking "Place your order" -> banner drops the chip, explains the change, and shows old and new order totals. [34 section 5]
+- [ ] **T240** Coupon resiliency & mobile (390px): at 390px, promo input, chips (remove tap target >= 44x44px), and totals fit with no horizontal scroll. With DevTools offline or synthetic 500 on Apply -> localized error message appears under the field; double-clicking Apply fires only one `POST /coupons` request. [34 section 5]
 
 ## Coverage
 

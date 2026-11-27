@@ -26,7 +26,7 @@ export interface CheckoutOrderSummaryProps {
   isHolding: boolean;
   holdFailed?: boolean;
   isStockUnavailable?: boolean;
-  onApplyCoupon?: (code: string) => Promise<void>;
+  onApplyCoupon?: (code: string) => Promise<boolean>;
   onRemoveCoupon?: (code: string) => Promise<void>;
   couponBusy?: boolean;
   couponError?: string | null;
@@ -64,8 +64,8 @@ export function CheckoutOrderSummary({
     e.preventDefault();
     const trimmed = promoCode.trim();
     if (!trimmed || !onApplyCoupon || couponBusy || isOffline) return;
-    await onApplyCoupon(trimmed);
-    setPromoCode('');
+    const ok = await onApplyCoupon(trimmed);
+    if (ok) setPromoCode('');
   };
 
   // Format remaining seconds mm:ss
@@ -181,7 +181,7 @@ export function CheckoutOrderSummary({
                       disabled={couponBusy || isOffline}
                       aria-label={t('promoRemove', { code: c.code })}
                       onClick={() => void onRemoveCoupon(c.code)}
-                      className="rounded-full p-0.5 hover:bg-success/20 disabled:opacity-50"
+                      className="-my-2 -mr-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full hover:bg-success/20 disabled:opacity-50"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>

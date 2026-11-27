@@ -28,7 +28,7 @@ function makeCoupon(over: Partial<CouponView> = {}): CouponView {
     ownerType: 'platform',
     sellerId: null,
     sellerName: null,
-    platformSharePct: null,
+    platformSharePct: 0,
     kind: 'percent',
     percentBps: 1000,
     maxDiscountMinor: 2000,
@@ -44,7 +44,7 @@ function makeCoupon(over: Partial<CouponView> = {}): CouponView {
     spentMinor: 0,
     status: 'active',
     pausedBy: null,
-    pauseNote: null,
+    codeNormalized: 'WELCOME10',
     isPublic: true,
     sellerAcceptedAt: null,
     sellerStoppedAt: null,
@@ -69,7 +69,7 @@ describe('Admin CouponsView', () => {
 
   it('pauses a coupon with note and updates the row in place without reloading', async () => {
     const initial = makeCoupon();
-    const paused = makeCoupon({ status: 'paused', pausedBy: 'admin', pauseNote: 'Maintenance' });
+    const paused = makeCoupon({ status: 'paused', pausedBy: 'admin' });
     vi.mocked(api.listAdminCoupons).mockResolvedValue({
       data: [initial],
       meta: { nextCursor: null, count: 1 },
@@ -123,5 +123,30 @@ describe('Admin CouponsView', () => {
     await waitFor(() => {
       expect(screen.getByText('Code format invalid')).toBeInTheDocument();
     });
+  });
+
+  it('shows real owner type Seller and seller name when editing a seller coupon (M2)', async () => {
+    const sellerCoupon = makeCoupon({
+      code: 'APEX5',
+      ownerType: 'seller',
+      sellerId: '0193a000-0000-7000-8000-000000000099',
+      sellerName: 'Apex Sellers',
+      kind: 'fixed',
+      percentBps: null,
+      amountMinor: 500,
+    });
+    vi.mocked(api.listAdminCoupons).mockResolvedValue({
+      data: [sellerCoupon],
+      meta: { nextCursor: null, count: 1 },
+    });
+
+    renderAdmin(<CouponsView locale="en" />);
+    await screen.findByText('APEX5');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const ownerTrigger = await screen.findByLabelText('Owner type');
+    expect(ownerTrigger).toHaveTextContent('Seller');
+    expect(ownerTrigger).toBeDisabled();
+    expect(screen.getByLabelText('Seller')).toHaveValue('Apex Sellers');
   });
 });

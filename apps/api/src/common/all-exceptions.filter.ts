@@ -46,6 +46,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const body: ApiError = {
       error: {
+        ...(mapped.extra ? mapped.extra : {}),
         type: `${ERROR_BASE}${mapped.code.toLowerCase()}`,
         title: mapped.title,
         status: mapped.status,
@@ -54,7 +55,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
         correlationId,
         ...(mapped.detail ? { detail: mapped.detail } : {}),
         ...(mapped.fields ? { errors: mapped.fields } : {}),
-        ...(mapped.extra ? mapped.extra : {}),
       },
     };
 

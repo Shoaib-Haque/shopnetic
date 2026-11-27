@@ -84,7 +84,7 @@
       "saleEndsCountdown": "{hours, plural, =0 {Ends in {minutes}m} other {Ends in {hours}h {minutes}m}}",
       "promoPercent": "Save {percent}% with code {code}",
       "promoFixed": "{amount} off with code {code}",
-      "promoMinSpend": "Min spend {amount}",
+      "promoMinSpend": "on orders over {amount}",
       "inStock": "In Stock",
       "lowStock": "Only {count} left in stock",
       "outOfStock": "Currently unavailable",

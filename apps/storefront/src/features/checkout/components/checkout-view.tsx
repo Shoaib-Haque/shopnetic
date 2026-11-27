@@ -11,8 +11,10 @@ import {
   apiErrorSchema,
   checkoutSessionViewSchema,
   codStatusSchema,
+  couponErrorCodeSchema,
   type AddressView,
   type CheckoutSessionView,
+  type CouponErrorCode,
 } from '@shopnetic/contracts';
 import { Button, notify } from '@shopnetic/ui';
 import { MotionButton, FadeIn } from '@shopnetic/ui/motion';
@@ -24,6 +26,30 @@ import { StepDelivery } from './step-delivery';
 import { StepPayment, type PaymentMethodRef } from './step-payment';
 import { StepReviewPlace } from './step-review-place';
 import { CheckoutOrderSummary } from './checkout-order-summary';
+
+const COUPON_ERROR_KEY: Record<CouponErrorCode, string> = {
+  COUPON_NOT_FOUND: 'coupon.COUPON_NOT_FOUND',
+  COUPON_NOT_STARTED: 'coupon.COUPON_NOT_STARTED',
+  COUPON_EXPIRED: 'coupon.COUPON_EXPIRED',
+  COUPON_PAUSED: 'coupon.COUPON_PAUSED',
+  COUPON_PAUSED_BY_ADMIN: 'coupon.COUPON_PAUSED_BY_ADMIN',
+  COUPON_ENDED: 'coupon.COUPON_ENDED',
+  COUPON_NOT_ACCEPTED: 'coupon.COUPON_NOT_ACCEPTED',
+  COUPON_MIN_SPEND: 'coupon.COUPON_MIN_SPEND',
+  COUPON_LIMIT_REACHED: 'coupon.COUPON_LIMIT_REACHED',
+  COUPON_BUYER_LIMIT_REACHED: 'coupon.COUPON_BUYER_LIMIT_REACHED',
+  COUPON_BUDGET_SPENT: 'coupon.COUPON_BUDGET_SPENT',
+  COUPON_NO_ELIGIBLE_ITEMS: 'coupon.COUPON_NO_ELIGIBLE_ITEMS',
+  COUPON_SLOT_TAKEN: 'coupon.COUPON_SLOT_TAKEN',
+  COUPON_INVALID: 'coupon.COUPON_INVALID',
+};
+
+const couponErrorExtraSchema = z
+  .object({
+    missingMinor: z.number().optional(),
+    extra: z.object({ missingMinor: z.number().optional() }).optional(),
+  })
+  .passthrough();
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
@@ -546,41 +572,27 @@ export function CheckoutView({ locale }: { locale: string }) {
   };
 
   const mapCouponError = useCallback(
-    (code: string, extra?: Record<string, unknown>, currency = 'USD'): string => {
-      if (code === 'COUPON_MIN_SPEND') {
-        const missing = typeof extra?.missingMinor === 'number' ? extra.missingMinor : 0;
-        return tErrors('coupon.COUPON_MIN_SPEND', {
-          amount: formatMoney(missing, currency, locale),
+    (code: string, missingMinor = 0, currency = 'USD'): string => {
+      const parsed = couponErrorCodeSchema.safeParse(code);
+      if (!parsed.success) {
+        return tErrors('coupon.COUPON_GENERIC');
+      }
+      if (parsed.data === 'COUPON_MIN_SPEND') {
+        return tErrors(COUPON_ERROR_KEY[parsed.data], {
+          amount: formatMoney(missingMinor, currency, locale),
         });
       }
-      const knownCodes = new Set([
-        'COUPON_NOT_FOUND',
-        'COUPON_EXPIRED',
-        'COUPON_NOT_STARTED',
-        'COUPON_PAUSED',
-        'COUPON_STOPPED',
-        'COUPON_NOT_ACCEPTED',
-        'COUPON_LIMIT_REACHED',
-        'COUPON_BUYER_LIMIT',
-        'COUPON_BUDGET_EXHAUSTED',
-        'COUPON_NO_ELIGIBLE_ITEMS',
-        'COUPON_SLOT_TAKEN',
-        'COUPON_STACK_SAME_CODE',
-      ]);
-      if (knownCodes.has(code)) {
-        return tErrors(`coupon.${code}`);
-      }
-      return tErrors('coupon.COUPON_GENERIC');
+      return tErrors(COUPON_ERROR_KEY[parsed.data]);
     },
     [locale, tErrors],
   );
 
   const handleApplyCoupon = useCallback(
-    async (code: string) => {
-      if (!session || couponBusyRef.current) return;
+    async (code: string): Promise<boolean> => {
+      if (!session || couponBusyRef.current) return false;
       if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
         setCouponError(tErrors('coupon.COUPON_OFFLINE'));
-        return;
+        return false;
       }
       couponBusyRef.current = true;
       setCouponBusy(true);
@@ -598,35 +610,30 @@ export function CheckoutView({ locale }: { locale: string }) {
             setSession(parsed.data.data);
             resetIdempotencyKey();
           }
-          return;
+          return true;
         }
         if (res.status >= 500) {
           setCouponError(tErrors('coupon.COUPON_SERVER'));
-          return;
+          return false;
         }
         const errParsed = apiErrorSchema.safeParse(raw);
         if (errParsed.success) {
-          const errObj = errParsed.data.error;
-          const nestedExtra =
-            'extra' in errObj && typeof errObj.extra === 'object' && errObj.extra !== null
-              ? (errObj.extra as Record<string, unknown>)
-              : {};
-          const extraObj: Record<string, unknown> = {
-            ...nestedExtra,
-            ...(typeof errObj.missingMinor === 'number'
-              ? { missingMinor: errObj.missingMinor }
-              : {}),
-          };
-          setCouponError(mapCouponError(errObj.code, extraObj, session.currency));
+          const extraParsed = couponErrorExtraSchema.safeParse(errParsed.data.error);
+          const missingMinor = extraParsed.success
+            ? (extraParsed.data.missingMinor ?? extraParsed.data.extra?.missingMinor ?? 0)
+            : 0;
+          setCouponError(mapCouponError(errParsed.data.error.code, missingMinor, session.currency));
         } else {
           setCouponError(tErrors('coupon.COUPON_GENERIC'));
         }
+        return false;
       } catch {
         setCouponError(
           typeof navigator !== 'undefined' && !navigator.onLine
             ? tErrors('coupon.COUPON_OFFLINE')
             : tErrors('coupon.COUPON_SERVER'),
         );
+        return false;
       } finally {
         couponBusyRef.current = false;
         setCouponBusy(false);

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import type { CouponKind, CouponView, SellerWithShop } from '@shopnetic/contracts';
+import type { CouponKind, CouponOwnerType, CouponView, SellerWithShop } from '@shopnetic/contracts';
 import {
   Button,
   Input,
@@ -63,7 +63,7 @@ export function CouponFormModal({ open, coupon, onClose, onSaved }: CouponFormMo
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [ownerType, setOwnerType] = useState<'platform' | 'co_funded'>('platform');
+  const [ownerType, setOwnerType] = useState<CouponOwnerType>('platform');
   const [sellerId, setSellerId] = useState('');
   const [platformSharePct, setPlatformSharePct] = useState('50');
   const [kind, setKind] = useState<CouponKind>('percent');
@@ -98,7 +98,7 @@ export function CouponFormModal({ open, coupon, onClose, onSaved }: CouponFormMo
     if (coupon) {
       setName(coupon.name);
       setCode(coupon.code);
-      setOwnerType(coupon.ownerType === 'co_funded' ? 'co_funded' : 'platform');
+      setOwnerType(coupon.ownerType);
       setSellerId(coupon.sellerId ?? '');
       setPlatformSharePct(String(coupon.platformSharePct ?? 50));
       setKind(coupon.kind);
@@ -208,7 +208,7 @@ export function CouponFormModal({ open, coupon, onClose, onSaved }: CouponFormMo
         saved = await createAdminCoupon({
           name: name.trim(),
           code: code.trim().toUpperCase(),
-          ownerType,
+          ownerType: ownerType === 'co_funded' ? 'co_funded' : 'platform',
           ...(ownerType === 'co_funded'
             ? { sellerId, platformSharePct: Number(platformSharePct) }
             : {}),
@@ -248,7 +248,7 @@ export function CouponFormModal({ open, coupon, onClose, onSaved }: CouponFormMo
 
   return (
     <Modal open={open} onOpenChange={(next: boolean) => (!next ? onClose() : undefined)}>
-      <ModalContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+      <ModalContent className="max-h-[90vh] max-w-xl overflow-y-auto p-6 pr-6">
         <ModalHeader>
           <ModalTitle>
             {isEdit ? t('editTitle', { code: coupon.code }) : t('createTitle')}
@@ -257,7 +257,7 @@ export function CouponFormModal({ open, coupon, onClose, onSaved }: CouponFormMo
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           {locked && (
-            <p className="rounded-md border border-warning/40 bg-warning-muted p-3 text-xs text-warning-foreground">
+            <p className="rounded-md border border-warning bg-warning-muted p-3 text-xs text-foreground">
               {t('lockedHint')}
             </p>
           )}
@@ -309,6 +309,7 @@ export function CouponFormModal({ open, coupon, onClose, onSaved }: CouponFormMo
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="platform">{tOwner('platform')}</SelectItem>
+                  {isEdit && <SelectItem value="seller">{tOwner('seller')}</SelectItem>}
                   <SelectItem value="co_funded">{tOwner('co_funded')}</SelectItem>
                 </SelectContent>
               </Select>
@@ -335,19 +336,23 @@ export function CouponFormModal({ open, coupon, onClose, onSaved }: CouponFormMo
             )}
           </div>
 
-          {ownerType === 'co_funded' && (
+          {(ownerType === 'co_funded' || (isEdit && ownerType === 'seller')) && (
             <div className="space-y-1">
               <label className="text-sm font-medium" htmlFor="coupon-seller">
                 {t('seller')}
               </label>
-              <SellerCombobox
-                id="coupon-seller"
-                value={sellerId}
-                onChange={setSellerId}
-                sellers={sellers}
-                disabled={isEdit}
-                invalid={Boolean(fieldErrors.sellerId)}
-              />
+              {isEdit && coupon?.sellerName ? (
+                <Input id="coupon-seller" value={coupon.sellerName} disabled />
+              ) : (
+                <SellerCombobox
+                  id="coupon-seller"
+                  value={sellerId}
+                  onChange={setSellerId}
+                  sellers={sellers}
+                  disabled={isEdit}
+                  invalid={Boolean(fieldErrors.sellerId)}
+                />
+              )}
               {fieldErrors.sellerId && (
                 <p className="text-xs text-destructive">{fieldErrors.sellerId}</p>
               )}

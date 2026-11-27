@@ -533,6 +533,27 @@ describe('order detail', () => {
     expect(screen.getByText('$35.98')).toBeInTheDocument();
   });
 
+  it('shows seller discount in arithmetic and platform discount as a note without minus (M4)', () => {
+    renderSeller(
+      <OrderDetailView
+        locale="en"
+        initialOrder={detail(1, {
+          itemsSubtotalMinor: 3998,
+          sellerDiscountMinor: 500,
+          platformDiscountMinor: 169,
+          commissionMinor: 340,
+        })}
+      />,
+    );
+    expect(screen.getByText('-$5.00')).toBeInTheDocument();
+    expect(screen.getByText('-$3.40')).toBeInTheDocument();
+    expect(screen.getByText('$31.58')).toBeInTheDocument();
+    expect(
+      screen.getByText("Shopnetic paid $1.69 of the buyer's discount — not taken from you."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('-$1.69')).toBeNull();
+  });
+
   it('hides earnings when no commission was saved', () => {
     renderSeller(
       <OrderDetailView locale="en" initialOrder={detail(1, { commissionMinor: null })} />,

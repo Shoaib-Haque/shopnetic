@@ -32,13 +32,15 @@ export const couponErrorCodes = [
   'COUPON_NOT_ACCEPTED',
   'COUPON_MIN_SPEND',
   'COUPON_LIMIT_REACHED',
+  'COUPON_BUYER_LIMIT_REACHED',
   'COUPON_BUDGET_SPENT',
   'COUPON_NO_ELIGIBLE_ITEMS',
   'COUPON_SLOT_TAKEN',
   'COUPON_INVALID',
 ] as const;
 
-export type CouponErrorCode = (typeof couponErrorCodes)[number];
+export const couponErrorCodeSchema = z.enum(couponErrorCodes);
+export type CouponErrorCode = z.infer<typeof couponErrorCodeSchema>;
 
 // ─── View schemas ─────────────────────────────────────────────────────────────
 

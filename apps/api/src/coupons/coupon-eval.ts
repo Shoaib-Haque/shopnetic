@@ -215,7 +215,7 @@ export function checkLimits(params: LimitCheckParams): CouponErrorCode | null {
     return 'COUPON_LIMIT_REACHED';
   }
   if (params.buyerCount >= params.maxPerBuyer) {
-    return 'COUPON_LIMIT_REACHED';
+    return 'COUPON_BUYER_LIMIT_REACHED';
   }
   if (
     params.budgetMinor !== null &&

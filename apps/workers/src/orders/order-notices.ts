@@ -27,6 +27,7 @@ export interface NoticeParcel {
   isCard: boolean;
   totalMinor: number;
   discountMinor?: number;
+  sellerEarnsMinor?: number | null;
   currency: string;
   sellerName: string;
   shipBy: Date | null;
@@ -152,6 +153,9 @@ export async function orderNotices(
           itemLines(p),
           (p.discountMinor ?? 0) > 0
             ? `Discount applied: -${formatMoney(p.discountMinor ?? 0, p.currency)}`
+            : null,
+          p.sellerEarnsMinor != null
+            ? `You earn: ${formatMoney(p.sellerEarnsMinor, p.currency)}`
             : null,
           sellerLink(p),
         ),

@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as React from 'react';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import type { CheckoutSessionView } from '@shopnetic/contracts';
+import {
+  couponErrorCodeSchema,
+  type AddressView,
+  type CheckoutSessionView,
+} from '@shopnetic/contracts';
 import checkoutMessages from '../../../messages/en/checkout.json';
 import commonMessages from '../../../messages/en/common.json';
 import { CheckoutOrderSummary } from './components/checkout-order-summary';
@@ -36,7 +40,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-const mockAddress = {
+const mockAddress: AddressView = {
   id: '0193a000-0000-7000-8000-000000000010',
   accountId: '0193a000-0000-7000-8000-000000000099',
   fullName: 'Jane Buyer',
@@ -67,13 +71,15 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
     cod: 'available',
     holdExpiresAt: new Date(Date.now() + 600_000).toISOString(),
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
     orderId: null,
     appliedCoupons: [],
     lines: [
       {
         id: '0193a000-0000-7000-8000-000000000020',
         productId: '0193a000-0000-7000-8000-000000000023',
-        cartItemId: 'item-1',
+        cartItemId: '0193a000-0000-7000-8000-000000000029',
         offerId: '0193a000-0000-7000-8000-000000000021',
         variantId: '0193a000-0000-7000-8000-000000000022',
         sellerId: '0193a000-0000-7000-8000-000000000024',
@@ -101,7 +107,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
           {
             id: '0193a000-0000-7000-8000-000000000020',
             productId: '0193a000-0000-7000-8000-000000000023',
-            cartItemId: 'item-1',
+            cartItemId: '0193a000-0000-7000-8000-000000000029',
             offerId: '0193a000-0000-7000-8000-000000000021',
             variantId: '0193a000-0000-7000-8000-000000000022',
             sellerId: '0193a000-0000-7000-8000-000000000024',
@@ -131,7 +137,7 @@ describe('Checkout promo code summary', () => {
   });
 
   it('renders applied coupon chip, Discounts line, and triggers remove', () => {
-    const onApply = vi.fn().mockResolvedValue(undefined);
+    const onApply = vi.fn().mockResolvedValue(true);
     const onRemove = vi.fn().mockResolvedValue(undefined);
     const session = makeSession({
       discountTotalMinor: 500,
@@ -236,5 +242,145 @@ describe('Checkout promo code summary', () => {
         'Spend $10.00 more on eligible items to use this code.',
       );
     });
+    // L2: typed code remains in the promo input after an error
+    expect((screen.getByLabelText('Promo code') as HTMLInputElement).value).toBe('BIGSPEND');
+  });
+
+  it('maps every code in couponErrorCodeSchema to its own localized message', async () => {
+    for (const code of couponErrorCodeSchema.options) {
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/checkout/sessions' && init?.method === 'POST') {
+          return new Response(JSON.stringify({ data: makeSession() }), { status: 201 });
+        }
+        if (url === '/api/addresses') {
+          return new Response(JSON.stringify({ data: [mockAddress] }), { status: 200 });
+        }
+        if (url.endsWith('/coupons') && init?.method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              error: {
+                type: 'about:blank',
+                title: 'Error',
+                status: 422,
+                code,
+                requestId: 'req-loop',
+                missingMinor: 500,
+              },
+            }),
+            { status: 422 },
+          );
+        }
+        return new Response(JSON.stringify({ data: makeSession() }), { status: 200 });
+      });
+
+      render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+          <CheckoutView locale="en" />
+        </NextIntlClientProvider>,
+      );
+      const input = await screen.findByLabelText('Promo code');
+      fireEvent.change(input, { target: { value: 'TESTCODE' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() => {
+        const alertText = screen.getByRole('alert').textContent ?? '';
+        expect(alertText.length).toBeGreaterThan(0);
+        expect(alertText).not.toContain('COUPON_');
+        expect(alertText).not.toContain('Could not apply promo code');
+      });
+      cleanup();
+    }
+  });
+
+  it('handles 409 COUPON_INVALID at place order by dropping chip and showing localized banner', async () => {
+    const withChip = makeSession({
+      discountTotalMinor: 500,
+      grandTotalMinor: 5400,
+      appliedCoupons: [
+        {
+          couponId: '0193a000-0000-7000-8000-000000000030',
+          code: 'APEX5',
+          ownerType: 'seller',
+          sellerId: '0193a000-0000-7000-8000-000000000024',
+          discountMinor: 500,
+          platformPartMinor: 0,
+          sellerPartMinor: 500,
+        },
+      ],
+    });
+    const withoutChip = makeSession({
+      discountTotalMinor: 0,
+      grandTotalMinor: 5900,
+      appliedCoupons: [],
+    });
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/checkout/sessions' && init?.method === 'POST') {
+        return new Response(JSON.stringify({ data: withChip }), { status: 201 });
+      }
+      if (url === '/api/addresses') {
+        return new Response(JSON.stringify({ data: [mockAddress] }), { status: 200 });
+      }
+      if (url.endsWith('/hold') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            data: { ...withChip, holdExpiresAt: new Date(Date.now() + 600_000).toISOString() },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/place') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            error: {
+              type: 'https://errors.shopnetic.com/coupon_invalid',
+              title: 'Conflict',
+              status: 409,
+              code: 'COUPON_INVALID',
+              detail: 'raw internal detail should not appear',
+              requestId: 'req-1',
+              couponCode: 'APEX5',
+              reason: 'COUPON_PAUSED',
+              session: withoutChip,
+            },
+          }),
+          { status: 409 },
+        );
+      }
+      return new Response(JSON.stringify({ data: withChip }), { status: 200 });
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CheckoutView locale="en" />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText('APEX5 -$5.00')).toBeTruthy();
+
+    // Advance to review step (session already has addressId, so delivery step is active)
+    const delBtn = screen.queryByRole('button', { name: 'Continue to delivery' });
+    if (delBtn) fireEvent.click(delBtn);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Continue to review' }))[0]!);
+
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Place your order' })[0];
+      expect(btn).toBeTruthy();
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Place your order' })[0]!);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          'A promo code was removed or updated because it is no longer valid. Please review your new total.',
+        ),
+      ).toBeTruthy();
+    });
+    expect(screen.queryByText('APEX5 -$5.00')).toBeNull();
+    expect(screen.queryByText(/raw internal detail/)).toBeNull();
   });
 });

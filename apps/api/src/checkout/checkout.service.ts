@@ -445,7 +445,15 @@ export class CheckoutService {
       });
     });
 
-    return this.enrichSessionView(session, null);
+    let addressView: AddressView | null = null;
+    if (session.addressId) {
+      const addr = await this.prisma.address.findFirst({
+        where: { id: session.addressId, deletedAt: null },
+      });
+      if (addr) addressView = toAddressView(addr);
+    }
+
+    return this.enrichSessionView(session, addressView);
   }
 
   async getSession(accountId: string, sessionId: string): Promise<CheckoutSessionView> {
@@ -1441,7 +1449,7 @@ export class CheckoutService {
           throw new AppError('COUPON_INVALID', 409, {
             detail: err.message,
             extra: {
-              code: err.code,
+              couponCode: err.code,
               reason: err.reason,
               session: freshSession,
             },

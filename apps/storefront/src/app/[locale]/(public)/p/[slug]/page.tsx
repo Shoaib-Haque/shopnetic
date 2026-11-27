@@ -102,8 +102,9 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
   // `?v=` is resolved on the server so the first paint (and JSON-LD) is that variant (plan/28 section 2).
   const { variant, staleParam } = resolveVariantParam(product, (await searchParams).v);
   const doc = descriptionDoc(product, locale);
-  const buyBoxSellerId = variant ? buyBoxOffer(variant)?.sellerId : undefined;
-  const publicCoupons = await fetchPublicCoupons(buyBoxSellerId);
+  const buyBox = variant ? buyBoxOffer(variant) : undefined;
+  const publicCoupons = await fetchPublicCoupons(buyBox?.sellerId);
+  const isSalePrice = buyBox?.salePriceMinor != null;
 
   const chain = product.categoryPath.map((seg, i) => {
     const cat = categories.find((c) => c.slug === seg);
@@ -197,7 +198,11 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
                 )}
               </div>
               <PdpVariantPicker />
-              <PublicCouponBadges coupons={publicCoupons} locale={locale} />
+              <PublicCouponBadges
+                coupons={publicCoupons}
+                locale={locale}
+                isSalePrice={isSalePrice}
+              />
               <PdpBuyBox />
               <ReportProductButton productId={product.id} />
             </div>

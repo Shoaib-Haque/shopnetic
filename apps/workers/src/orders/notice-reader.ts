@@ -50,6 +50,10 @@ export function createNoticeReader(
       isCard: r.order.paymentMethodType === 'card',
       totalMinor: Number(r.totalMinor),
       discountMinor: Number(r.platformDiscountMinor + r.sellerDiscountMinor),
+      sellerEarnsMinor:
+        r.commissionMinor !== null
+          ? Number(r.itemsSubtotalMinor - r.sellerDiscountMinor - r.commissionMinor)
+          : null,
       currency: r.order.currency,
       sellerName: r.sellerNameSnapshot,
       shipBy: r.shipBy,

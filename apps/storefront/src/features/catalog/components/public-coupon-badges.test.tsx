@@ -54,4 +54,44 @@ describe('PublicCouponBadges', () => {
     );
     expect(container.firstChild).toBeNull();
   });
+
+  it('hides non-sale coupons on sale items, formats minSpend, and keeps fractional percent (L3)', () => {
+    const coupons: PublicCouponView[] = [
+      {
+        id: '0193a000-0000-7000-8000-000000000003',
+        code: 'NOSALE10',
+        ownerType: 'platform',
+        sellerId: null,
+        kind: 'percent',
+        percentBps: 1000,
+        amountMinor: null,
+        maxDiscountMinor: null,
+        minSpendMinor: 0,
+        appliesToSaleItems: false,
+        endsAt: '2026-12-31T23:59:59.000Z',
+      },
+      {
+        id: '0193a000-0000-7000-8000-000000000004',
+        code: 'FRAC125',
+        ownerType: 'platform',
+        sellerId: null,
+        kind: 'percent',
+        percentBps: 1250,
+        amountMinor: null,
+        maxDiscountMinor: null,
+        minSpendMinor: 2000,
+        appliesToSaleItems: true,
+        endsAt: '2026-12-31T23:59:59.000Z',
+      },
+    ];
+
+    render(
+      <NextIntlClientProvider locale="en" messages={catalogMessages}>
+        <PublicCouponBadges coupons={coupons} locale="en" isSalePrice />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.queryByText(/NOSALE10/)).toBeNull();
+    expect(screen.getByText('Save 12.5% with code FRAC125 (on orders over $20.00)')).toBeTruthy();
+  });
 });
