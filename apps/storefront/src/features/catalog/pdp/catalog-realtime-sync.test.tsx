@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
 const refreshMock = vi.fn();
@@ -24,20 +24,31 @@ import { CatalogRealtimeSync } from './catalog-realtime-sync';
 
 describe('CatalogRealtimeSync', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     refreshMock.mockClear();
     mockSocket.handlers.clear();
     mockSocket.emit.mockClear();
     mockSocket.disconnect.mockClear();
   });
 
-  it('subscribes to product room and refreshes router on stock.updated', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('subscribes to product room and debounces router.refresh to once per 2s', () => {
     const productId = '0193a000-0000-7000-8000-000000000004';
-    const { unmount } = render(<CatalogRealtimeSync productId={productId} />);
+    const { unmount } = render(
+      <CatalogRealtimeSync productId={productId} realtimeUrl="http://localhost:4001" />,
+    );
 
     mockSocket.handlers.get('connect')?.();
     expect(mockSocket.emit).toHaveBeenCalledWith('product:subscribe', productId);
 
     mockSocket.handlers.get('stock.updated')?.();
+    mockSocket.handlers.get('price.updated')?.();
+    expect(refreshMock).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(2000);
     expect(refreshMock).toHaveBeenCalledTimes(1);
 
     unmount();

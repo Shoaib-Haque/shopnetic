@@ -146,7 +146,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
         })}
       />
       <JsonLd data={breadcrumbListLd(crumbs)} />
-      <CatalogRealtimeSync productId={product.id} />
+      <CatalogRealtimeSync productId={product.id} realtimeUrl={serverEnv.REALTIME_URL} />
       <Container className="flex flex-col gap-6 py-6">
         <Breadcrumbs items={crumbs} />
 

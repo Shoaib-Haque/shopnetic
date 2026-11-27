@@ -48,9 +48,18 @@ HttpOnly session for a **ticket** from the API and returns `{ ticket, expiresIn,
 ### How events reach clients
 
 ```
-domain event (RabbitMQ)  ─►  Realtime Gateway consumer  ─►  emit to room  ─►  connected sockets
+domain outbox row (committed) ─► domain-event-processor ─► live-event-publisher ─► Redis pub/sub (shopnetic:realtime-events) ─► Realtime Gateway ─► connected sockets
 ```
 
+| Outbox event | Namespace | Room | Socket event | Payload | Notes |
+|---|---|---|---|---|---|
+| `inventory.offer_stock_changed`, `stock.updated` | `/catalog` | `product:{productId}` | `stock.updated` | `{ productId }` | Coalesced 2 s per product+event via Redis `SET NX EX 2` |
+| `inventory.offer_price_changed`, `offer.updated` | `/catalog` | `product:{productId}` | `price.updated` (+ `buybox.updated` when price/status changed) | `{ productId }` | Coalesced 2 s per product+event via Redis `SET NX EX 2` |
+| `review.dispute_opened`, `review.dispute_responded`, `review.dispute_resolved`, `review.dispute_withdrawn` | `/admin` | `queue:disputes` | `dispute.updated` | `{ disputeId, caseNumber, status }` | Localized alert in `AdminNotificationBell` |
+| `review.report_submitted` | `/admin` | `queue:reports` | `report.new` | `{ reportId, targetType }` | Localized alert in `AdminNotificationBell` |
+| `suborder.confirmed`, `packed`, `picked_up`, `attempt_failed`, `delivered`, `returning`, `returned`, `cancelled` | `/buyer` | `user:{buyerAccountId}` | `order.updated` | `{ orderNumber, subOrderId, status }` | Buyer's own room (`order:{id}` removed); `OrderDetailView` refetches debounced 1 s |
+
+- Publish failures are logged (`warn`) and never fail or retry the outbox job so email and in-app delivery are never blocked.
 - Gateway is a **pure projection** of domain events → socket emits. It holds no
   business logic and no source-of-truth state.
 - Client reconciles on `connect`/`reconnect` by refetching the affected resource
@@ -153,10 +162,12 @@ provider failure → retry → DLQ, quiet-hours deferral, unsubscribe respected,
 realtime reconnect reconciliation.
 
 ## 5. UI Tests Specification
-1. **Realtime Bells & Live Sync:** Admin Topbar `AdminNotificationBell` connects to `/admin`, increments unread badge on live `dispute.updated` / `report.new`, displays popover, and clears alerts; Storefront PDP `CatalogRealtimeSync` subscribes to `/catalog` `product:{id}`.
-2. **Buyer & Seller Notification Preferences:** `/account/notifications` (Storefront) and `/settings/notifications` (Seller) render `event_key × channel` switches, quiet-hours start/end + timezone inputs, marketing master opt-out switch, and Web Push subscribe/revoke buttons.
-3. **Admin Notification Template CMS:** `/x7f2k9t3m1qp/notifications/templates` lists active templates, saves a new version with localized state patching, renders live preview, and dispatches test email.
-4. **Loading, Error & Network Resiliency:** All views verify pulsing skeleton loading under `2500ms` delay, localized retry card on HTTP `500`, distinct offline guidance under DevTools offline throttling, and `0px` horizontal overflow at `390px`, `768px`, and `1440px`.
+1. **Realtime Bells & Live Sync:** Admin Topbar `AdminNotificationBell` connects to `/admin`, increments unread badge on live `dispute.updated` / `report.new`, displays localized alert text in popover (20-item cap), and clears alerts.
+2. **Live Stock/Price on Open PDP:** Storefront PDP `CatalogRealtimeSync` receives server-passed `realtimeUrl`, subscribes to `/catalog` `product:{id}`, and debounces `router.refresh()` to once per `2s` on `stock.updated`, `price.updated`, or `buybox.updated`.
+3. **Live Buyer Order Status:** Storefront `OrderDetailView` subscribes to `/buyer` via ticket helper, refetches order data (1s debounce, preserving loading/error/409/offline handling) on matching `order.updated`, and ignores other `orderNumber` events.
+4. **Buyer & Seller Notification Preferences:** `/account/notifications` (Storefront) and `/settings/notifications` (Seller) render `event_key × channel` switches, quiet-hours start/end + timezone inputs, marketing master opt-out switch, and Web Push subscribe/revoke buttons.
+5. **Admin Notification Template CMS:** `/x7f2k9t3m1qp/notifications/templates` lists active templates, saves a new version with localized state patching, renders live preview, and dispatches test email.
+6. **Loading, Error & Network Resiliency:** All views verify pulsing skeleton loading under `2500ms` delay, localized retry card on HTTP `500`, distinct offline guidance under DevTools offline throttling, and `0px` horizontal overflow at `390px`, `768px`, and `1440px`.
 
 ---
 

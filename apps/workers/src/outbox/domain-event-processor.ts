@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { type DomainEventJob, type MailSendJob, DomainEvent } from '@shopnetic/events';
 import type { PrismaClient } from '@shopnetic/db';
 import type { Notice } from '../orders/order-notices.js';
+import type { LiveEventPublisher } from './live-event-publisher.js';
 
 export const orderPlacedPayloadSchema = z.object({
   orderId: z.string(),
@@ -372,6 +373,7 @@ export function processDomainEventJob(
   mailQueue?: MailQueueClient,
   notices?: EventNotices,
   inAppNotifications?: EventInAppNotifications,
+  liveEvents?: LiveEventPublisher,
 ): (job: Job<DomainEventJob>) => Promise<DomainEventProcessResult> {
   return async (job: Job<DomainEventJob>): Promise<DomainEventProcessResult> => {
     const data = job.data;
@@ -399,6 +401,11 @@ export function processDomainEventJob(
       );
       handledByOrderHooks = true;
     }
+
+    await liveEvents?.publish({
+      ...data,
+      payload: (data.payload ?? {}) as Record<string, unknown>,
+    });
 
     if (handledByOrderHooks && !handler) {
       return {

@@ -47,6 +47,7 @@ import {
   isOrderNotificationEvent,
 } from './orders/order-notifications.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
+import { createLiveEventPublisher } from './outbox/live-event-publisher.js';
 import {
   SALE_WINDOW_QUEUE_NAME,
   SALE_WINDOW_SCHEDULER_ID,
@@ -222,6 +223,7 @@ function main(): void {
   const noticeReader = createNoticeReader(prisma);
   const links = noticeLinks(env);
   const pubRedis = new Redis(env.REDIS_URL);
+  const liveEventPublisher = createLiveEventPublisher(prisma, pubRedis, log);
   const domainEventWorker = new Worker(
     QueueName.DOMAIN_EVENTS,
     processDomainEventJob(
@@ -236,6 +238,7 @@ function main(): void {
         handles: isOrderNotificationEvent,
         dispatch: (job) => dispatchOrderNotifications(prisma, pubRedis, noticeReader, job, log),
       },
+      liveEventPublisher,
     ),
     {
       connection,

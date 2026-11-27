@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, AlertCircle } from 'lucide-react';
+import { io, type Socket } from 'socket.io-client';
+import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import {
   formatMoney,
   type BuyerCancelReason,
@@ -95,6 +97,51 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let socket: Socket | null = null;
+    let stopRenew: (() => void) | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const getTicket = () => fetchRealtimeTicket('/api/notifications/socket-token');
+
+    void (async () => {
+      try {
+        const first = await getTicket();
+        if (!first || cancelled) return;
+        socket = io(`${first.realtimeUrl}/buyer`, {
+          auth: ticketAuth(getTicket),
+          transports: ['websocket', 'polling'],
+        });
+        stopRenew = keepTicketFresh(socket, getTicket, first.renewWithin);
+        socket.on('order.updated', (raw: unknown) => {
+          if (cancelled || !raw || typeof raw !== 'object') return;
+          const payload = raw as Record<string, unknown>;
+          if (payload['orderNumber'] !== orderNumber) return;
+          if (debounceTimer) clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            if (!cancelled) {
+              void fetchOrder(orderNumber)
+                .then((fresh) => {
+                  if (!cancelled && fresh) setOrder(fresh);
+                })
+                .catch(() => {});
+            }
+          }, 1000);
+        });
+      } catch {
+        // Gateway unavailable; manual refresh remains authoritative.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      stopRenew?.();
+      socket?.disconnect();
+    };
+  }, [orderNumber]);
 
   if (loading) {
     return (

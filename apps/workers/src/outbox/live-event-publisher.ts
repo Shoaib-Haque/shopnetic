@@ -1,0 +1,231 @@
+import {
+  REALTIME_GATEWAY_CHANNEL,
+  realtimeGatewayEventSchema,
+  type RealtimeGatewayEvent,
+} from '@shopnetic/contracts';
+import { DomainEvent, type DomainEventJob } from '@shopnetic/events';
+import type { PrismaClient } from '@shopnetic/db';
+
+export interface LiveEventRedisPublisher {
+  publish(channel: string, message: string): Promise<number>;
+  set?(
+    key: string,
+    value: string,
+    expiryMode: 'EX',
+    time: number,
+    setMode: 'NX',
+  ): Promise<'OK' | null>;
+}
+
+export interface LiveEventLogger {
+  warn(obj: Record<string, unknown>, msg: string): void;
+}
+
+export type LiveEventDb = Pick<PrismaClient, 'offer' | 'variant' | 'subOrder'>;
+
+const SUBORDER_STATUS_EVENTS: Record<string, string> = {
+  [DomainEvent.SUBORDER_CONFIRMED]: 'confirmed',
+  [DomainEvent.SUBORDER_PACKED]: 'packed',
+  [DomainEvent.SUBORDER_PICKED_UP]: 'picked_up',
+  [DomainEvent.SUBORDER_ATTEMPT_FAILED]: 'attempt_failed',
+  [DomainEvent.SUBORDER_DELIVERED]: 'delivered',
+  [DomainEvent.SUBORDER_RETURNING]: 'returning',
+  [DomainEvent.SUBORDER_RETURNED]: 'returned',
+  [DomainEvent.SUBORDER_CANCELLED]: 'cancelled',
+};
+
+const DISPUTE_STATUS_FALLBACK: Record<string, string> = {
+  [DomainEvent.DISPUTE_OPENED]: 'seller_response_pending',
+  [DomainEvent.DISPUTE_RESPONDED]: 'under_review',
+  [DomainEvent.DISPUTE_RESOLVED]: 'resolved',
+  [DomainEvent.DISPUTE_WITHDRAWN]: 'withdrawn',
+};
+
+export interface LiveEventPublisher {
+  publish(job: DomainEventJob<Record<string, unknown>>): Promise<void>;
+}
+
+/**
+ * Projects committed outbox events onto `REALTIME_GATEWAY_CHANNEL` (`plan/15` section 1).
+ * Publish failures are logged and never fail or retry the outbox job.
+ */
+export function createLiveEventPublisher(
+  prisma: LiveEventDb,
+  redis: LiveEventRedisPublisher,
+  log: LiveEventLogger,
+): LiveEventPublisher {
+  async function emitValidated(event: RealtimeGatewayEvent): Promise<void> {
+    const parsed = realtimeGatewayEventSchema.safeParse(event);
+    if (!parsed.success) return;
+    await redis.publish(REALTIME_GATEWAY_CHANNEL, JSON.stringify(parsed.data));
+  }
+
+  async function coalesceAndEmitCatalog(
+    productId: string,
+    eventName: 'stock.updated' | 'price.updated' | 'buybox.updated',
+  ): Promise<void> {
+    if (redis.set) {
+      const acquired = await redis.set(
+        `realtime:coalesce:${productId}:${eventName}`,
+        '1',
+        'EX',
+        2,
+        'NX',
+      );
+      if (acquired === null) return;
+    }
+    await emitValidated({
+      namespace: '/catalog',
+      room: `product:${productId}`,
+      event: eventName,
+      data: { productId },
+    });
+  }
+
+  async function resolveProductId(
+    payload: Record<string, unknown>,
+    aggregateId: string,
+  ): Promise<string | null> {
+    if (typeof payload['productId'] === 'string' && payload['productId'].length > 0) {
+      return payload['productId'];
+    }
+    let variantId =
+      typeof payload['variantId'] === 'string' && payload['variantId'].length > 0
+        ? payload['variantId']
+        : null;
+    if (!variantId) {
+      const offerId =
+        typeof payload['offerId'] === 'string' && payload['offerId'].length > 0
+          ? payload['offerId']
+          : aggregateId;
+      if (!offerId) return null;
+      const offer = await prisma.offer.findUnique({
+        where: { id: offerId },
+        select: { variantId: true },
+      });
+      variantId = offer?.variantId ?? null;
+    }
+    if (!variantId) return null;
+    const variant = await prisma.variant.findUnique({
+      where: { id: variantId },
+      select: { productId: true },
+    });
+    return variant?.productId ?? null;
+  }
+
+  return {
+    async publish(job: DomainEventJob<Record<string, unknown>>): Promise<void> {
+      try {
+        const payload = job.payload ?? {};
+
+        // 1. Inventory stock / offer updates -> /catalog product:{productId}
+        if (
+          job.eventType === 'stock.updated' ||
+          job.eventType === DomainEvent.OFFER_STOCK_CHANGED
+        ) {
+          const productId = await resolveProductId(payload, job.aggregateId);
+          if (productId) {
+            await coalesceAndEmitCatalog(productId, 'stock.updated');
+          }
+          return;
+        }
+
+        if (
+          job.eventType === 'offer.updated' ||
+          job.eventType === DomainEvent.OFFER_PRICE_CHANGED
+        ) {
+          const productId = await resolveProductId(payload, job.aggregateId);
+          if (!productId) return;
+          await coalesceAndEmitCatalog(productId, 'price.updated');
+          const priceOrStatusChanged =
+            job.eventType === DomainEvent.OFFER_PRICE_CHANGED ||
+            payload['priceChanged'] === true ||
+            payload['statusChanged'] === true ||
+            payload['priceMinor'] !== undefined ||
+            payload['status'] !== undefined;
+          if (priceOrStatusChanged) {
+            await coalesceAndEmitCatalog(productId, 'buybox.updated');
+          }
+          return;
+        }
+
+        // 2. Review disputes -> /admin queue:disputes
+        if (job.eventType in DISPUTE_STATUS_FALLBACK) {
+          const disputeId =
+            typeof payload['disputeId'] === 'string' ? payload['disputeId'] : job.aggregateId;
+          const caseNumber = typeof payload['caseNumber'] === 'string' ? payload['caseNumber'] : '';
+          const status =
+            typeof payload['status'] === 'string'
+              ? payload['status']
+              : typeof payload['decision'] === 'string'
+                ? payload['decision']
+                : (DISPUTE_STATUS_FALLBACK[job.eventType] ?? 'updated');
+
+          await emitValidated({
+            namespace: '/admin',
+            room: 'queue:disputes',
+            event: 'dispute.updated',
+            data: { disputeId, caseNumber, status },
+          });
+          return;
+        }
+
+        // 3. Review fraud reports -> /admin queue:reports
+        if (job.eventType === DomainEvent.REPORT_SUBMITTED) {
+          const reportId =
+            typeof payload['reportId'] === 'string' ? payload['reportId'] : job.aggregateId;
+          const targetType = typeof payload['targetType'] === 'string' ? payload['targetType'] : '';
+
+          await emitValidated({
+            namespace: '/admin',
+            room: 'queue:reports',
+            event: 'report.new',
+            data: { reportId, targetType },
+          });
+          return;
+        }
+
+        // 4. Order sub-order status events -> /buyer user:{buyerAccountId}
+        if (job.eventType in SUBORDER_STATUS_EVENTS) {
+          const subOrderId =
+            typeof payload['subOrderId'] === 'string' ? payload['subOrderId'] : job.aggregateId;
+          const status =
+            typeof payload['status'] === 'string'
+              ? payload['status']
+              : (SUBORDER_STATUS_EVENTS[job.eventType] ?? '');
+          let buyerAccountId =
+            typeof payload['buyerAccountId'] === 'string' ? payload['buyerAccountId'] : null;
+          let orderNumber =
+            typeof payload['orderNumber'] === 'string' ? payload['orderNumber'] : null;
+
+          if (!buyerAccountId || !orderNumber) {
+            const sub = await prisma.subOrder.findUnique({
+              where: { id: subOrderId },
+              select: { order: { select: { accountId: true, orderNumber: true } } },
+            });
+            buyerAccountId = buyerAccountId ?? sub?.order?.accountId ?? null;
+            orderNumber = orderNumber ?? sub?.order?.orderNumber ?? null;
+          }
+
+          if (buyerAccountId && orderNumber) {
+            await emitValidated({
+              namespace: '/buyer',
+              room: `user:${buyerAccountId}`,
+              event: 'order.updated',
+              data: { orderNumber, subOrderId, status },
+            });
+          }
+        }
+      } catch (err: unknown) {
+        log.warn(
+          {
+            eventId: job.id,
+            eventType: job.eventType,
+            err: err instanceof Error ? err.message : String(err),
+          },
+          'live-event publish failed (non-fatal)',
+        );
+      }
+    },
+  };
+}

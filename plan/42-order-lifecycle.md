@@ -402,6 +402,8 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-11-27 — Batch 4 (live events through realtime gateway) built: `apps/workers` `live-event-publisher` publishes committed outbox events (`suborder.*` -> `/buyer` `user:{buyerAccountId}` `order.updated`, inventory stock/offer -> `/catalog` `product:{productId}` with 2s Redis `SET NX` coalescing, dispute/report -> `/admin` queue rooms), `OrderDetailView` subscribes to `/buyer` and refetches debounced 1s on matching `orderNumber`, `CatalogRealtimeSync` receives server-side `REALTIME_URL` prop (`NEXT_PUBLIC_REALTIME_URL` removed), and `AdminNotificationBell` displays localized alert labels. Status: Built, review pending.
+
 - 2026-11-26 — OL-10 completed (by agy): added DB integration tests for `order-deadline-sweeper` and `escrow-release-sweeper` (caught and fixed `j."ref_id" = s."id"` UUID cast in `escrow-release-sweeper.ts`), ran `@shopnetic/payments` (115/115), `@shopnetic/api` orders/checkout/shipping (155/155), and `@shopnetic/workers` sweeper (2/2) integration tests on a scratch DB; ran headless Chromium UI & resiliency sweep across Admin `/deliveries`, `/ledger`, and Seller `/balance` + bell (`tmp/orders/*.png`); added Section O (T196–T201) to `plan/41-storefront-manual-tests.md` and finalized `plan/42-order-lifecycle.md` and `plan/FEATURE-INDEX.md`.
 
 - 2026-11-26 — OL-9 built (by agy): hourly `escrow-release` sweeper (`apps/workers`, moves delivered sub-orders to `seller_available` 7 days after delivery, COD only after hand-in, and sends `seller.escrow_released` bell notification), `GET /seller/v1/balance`, `GET /seller/v1/balance/entries`, `GET /admin/v1/ledger` (`ledger:read`), Seller `/balance` page, and Admin `/ledger` page.

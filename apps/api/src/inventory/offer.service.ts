@@ -747,6 +747,10 @@ export class OfferService {
               offerId: off.id,
               sellerId: existing.sellerId,
               variantId: existing.variantId,
+              priceChanged:
+                off.priceMinor !== existing.priceMinor ||
+                off.salePriceMinor !== existing.salePriceMinor,
+              statusChanged: off.status !== existing.status,
             });
             return off;
           });
@@ -825,6 +829,10 @@ export class OfferService {
         offerId: offer.id,
         sellerId: existing.sellerId,
         variantId: existing.variantId,
+        priceChanged:
+          offer.priceMinor !== existing.priceMinor ||
+          offer.salePriceMinor !== existing.salePriceMinor,
+        statusChanged: offer.status !== existing.status,
       });
 
       return offer;

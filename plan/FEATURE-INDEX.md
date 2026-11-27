@@ -237,7 +237,7 @@ Batches 16a (schema, migration `20261130100000_realtime_notifications_prefs_temp
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Shipped | `15` section 1 | Batch 16b: `@socket.io/redis-adapter`, `/buyer`, `/seller`, `/admin`, `/catalog` namespaces, order ownership check, connection caps, live bell & PDP hooks. |
+| Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Built, review pending | `15` section 1 | Batch 16b + Batch 4: `@socket.io/redis-adapter`, `/buyer`, `/seller`, `/admin`, `/catalog` namespaces, outbox `live-event-publisher`, debounced PDP/order live sync, localized admin bell alerts. |
 | Notification Service (multi-channel, preferences, templates, delivery tracking) | Shipped | `15` section 2 | Batches 16a–16d: `notification_pref`, `notification_template`, `notification_delivery` idempotency, quiet hours, digest throttling, Web Push, SMS adapter, Preferences UI & Admin CMS. |
 | Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes order confirmation, lifecycle emails, and template test-send. |
 

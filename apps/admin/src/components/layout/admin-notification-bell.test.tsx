@@ -67,6 +67,7 @@ describe('AdminNotificationBell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
     await waitFor(() => {
+      expect(screen.getByText('Dispute queue updated')).toBeTruthy();
       expect(screen.getByText('DISP-2026-UNIT1')).toBeTruthy();
     });
 

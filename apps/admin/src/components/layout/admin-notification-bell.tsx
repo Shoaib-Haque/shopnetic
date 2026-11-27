@@ -45,21 +45,34 @@ export function AdminNotificationBell() {
           socket?.emit('queue:subscribe', 'reports');
         });
 
+        const labelForEvent = (event: string) => {
+          switch (event) {
+            case 'dispute.updated':
+              return t('shell.alertLabels.disputeUpdated');
+            case 'report.new':
+              return t('shell.alertLabels.reportNew');
+            case 'system.alert':
+              return t('shell.alertLabels.systemAlert');
+            default:
+              return t('shell.alertLabels.notification');
+          }
+        };
+
         const pushAlert = (event: string, data: unknown) => {
           if (cancelled) return;
           const record = (data ?? {}) as Record<string, unknown>;
           const label =
-            typeof record['caseNumber'] === 'string'
+            typeof record['caseNumber'] === 'string' && record['caseNumber'].length > 0
               ? record['caseNumber']
-              : typeof record['title'] === 'string'
+              : typeof record['title'] === 'string' && record['title'].length > 0
                 ? record['title']
-                : event;
+                : labelForEvent(event);
           setUnreadCount((c) => c + 1);
           setAlerts((prev) =>
             [
               {
                 id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                event,
+                event: labelForEvent(event),
                 summary: label,
                 createdAt: new Date().toISOString(),
               },

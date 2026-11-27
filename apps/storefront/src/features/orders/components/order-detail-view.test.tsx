@@ -10,6 +10,31 @@ import { notify } from '@shopnetic/ui';
 import messages from '../../../../messages/en/orders.json';
 import { OrderDetailView as View } from './order-detail-view';
 
+const { mockSocket, fetchRealtimeTicketMock } = vi.hoisted(() => ({
+  mockSocket: {
+    handlers: new Map<string, (data?: unknown) => void>(),
+    emit: vi.fn(),
+    disconnect: vi.fn(),
+    on(event: string, fn: (data?: unknown) => void) {
+      this.handlers.set(event, fn);
+    },
+  },
+  fetchRealtimeTicketMock: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => null),
+}));
+
+vi.mock('socket.io-client', () => ({
+  io: vi.fn(() => mockSocket),
+}));
+
+vi.mock('@shopnetic/http-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@shopnetic/http-client')>();
+  return {
+    ...actual,
+    fetchRealtimeTicket: fetchRealtimeTicketMock,
+    keepTicketFresh: vi.fn(() => () => {}),
+  };
+});
+
 const uuid = (n: number) => `0193a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const AT = '2026-11-25T10:00:00.000Z';
 
@@ -324,5 +349,64 @@ describe('order page', () => {
     fetchMock.mockResolvedValueOnce(json({ data: order([parcel(1)]) }));
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByText('Order #SN-1');
+  });
+
+  it('refetches on matching order.updated (debounced 1s) and ignores other orderNumber', async () => {
+    vi.useFakeTimers();
+    mockSocket.handlers.clear();
+    fetchRealtimeTicketMock.mockResolvedValueOnce({
+      ticket: 'buyer-ticket',
+      expiresIn: 60,
+      renewWithin: 300,
+      realtimeUrl: 'http://localhost:4001',
+    });
+
+    fetchMock.mockResolvedValueOnce(json({ data: order([parcel(1, { status: 'pending' })]) }));
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <View locale="en" orderNumber="SN-1" />
+      </NextIntlClientProvider>,
+    );
+
+    await vi.waitFor(() => {
+      expect(mockSocket.handlers.has('order.updated')).toBe(true);
+    });
+
+    const initialOrderCalls = fetchMock.mock.calls.length;
+
+    // Different orderNumber -> ignored
+    act(() => {
+      mockSocket.handlers.get('order.updated')?.({
+        orderNumber: 'SN-OTHER',
+        subOrderId: uuid(1),
+        status: 'confirmed',
+      });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(initialOrderCalls);
+
+    // Matching orderNumber fired twice within 1s -> debounced to 1 refetch
+    fetchMock.mockResolvedValueOnce(json({ data: order([parcel(1, { status: 'confirmed' })]) }));
+    act(() => {
+      mockSocket.handlers.get('order.updated')?.({
+        orderNumber: 'SN-1',
+        subOrderId: uuid(1),
+        status: 'confirmed',
+      });
+      mockSocket.handlers.get('order.updated')?.({
+        orderNumber: 'SN-1',
+        subOrderId: uuid(1),
+        status: 'confirmed',
+      });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(initialOrderCalls + 1);
+    vi.useRealTimers();
   });
 });

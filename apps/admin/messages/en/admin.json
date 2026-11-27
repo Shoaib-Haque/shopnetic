@@ -11,6 +11,12 @@
       "notifications": "Notifications",
       "notificationsEmpty": "No live alerts yet.",
       "clearNotifications": "Clear",
+      "alertLabels": {
+        "disputeUpdated": "Dispute queue updated",
+        "reportNew": "New fraud report",
+        "systemAlert": "System alert",
+        "notification": "Staff notification"
+      },
       "account": "Account menu",
       "changePassword": "Change password",
       "mySessions": "Sessions",

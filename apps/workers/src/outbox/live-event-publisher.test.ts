@@ -1,0 +1,215 @@
+import { describe, expect, it, vi } from 'vitest';
+import { REALTIME_GATEWAY_CHANNEL, realtimeGatewayEventSchema } from '@shopnetic/contracts';
+import { DomainEvent, type DomainEventJob } from '@shopnetic/events';
+import {
+  createLiveEventPublisher,
+  type LiveEventDb,
+  type LiveEventLogger,
+  type LiveEventRedisPublisher,
+} from './live-event-publisher.js';
+
+function makeJob(
+  eventType: string,
+  payload: Record<string, unknown>,
+  aggregateId = '0193a000-0000-7000-8000-000000000001',
+): DomainEventJob<Record<string, unknown>> {
+  return {
+    id: 'evt-1',
+    sourceSchema: 'orders',
+    aggregateType: 'sub_order',
+    aggregateId,
+    eventType,
+    payload,
+    createdAt: '2026-11-27T00:00:00.000Z',
+  };
+}
+
+describe('createLiveEventPublisher', () => {
+  it('maps inventory stock.updated and coalesces within 2s', async () => {
+    const seenKeys = new Set<string>();
+    const publish = vi.fn().mockResolvedValue(1);
+    const redis: LiveEventRedisPublisher = {
+      publish,
+      set: vi.fn(async (key: string) => {
+        if (seenKeys.has(key)) return null;
+        seenKeys.add(key);
+        return 'OK';
+      }),
+    };
+    const prisma: LiveEventDb = {
+      offer: {
+        findUnique: vi.fn().mockResolvedValue({ variantId: 'var-1' }),
+      } as object as LiveEventDb['offer'],
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({ productId: 'prod-1' }),
+      } as object as LiveEventDb['variant'],
+      subOrder: {} as LiveEventDb['subOrder'],
+    };
+    const log: LiveEventLogger = { warn: vi.fn() };
+    const publisher = createLiveEventPublisher(prisma, redis, log);
+
+    await publisher.publish(makeJob('stock.updated', { offerId: 'offer-1' }));
+    await publisher.publish(makeJob('stock.updated', { offerId: 'offer-1' }));
+
+    expect(publish).toHaveBeenCalledTimes(1);
+    const parsed = realtimeGatewayEventSchema.parse(
+      JSON.parse(publish.mock.calls[0]![1] as string),
+    );
+    expect(parsed).toEqual({
+      namespace: '/catalog',
+      room: 'product:prod-1',
+      event: 'stock.updated',
+      data: { productId: 'prod-1' },
+    });
+  });
+
+  it('maps offer.updated price/status change to price.updated + buybox.updated', async () => {
+    const publish = vi.fn().mockResolvedValue(1);
+    const redis: LiveEventRedisPublisher = { publish };
+    const prisma: LiveEventDb = {
+      offer: {
+        findUnique: vi.fn().mockResolvedValue({ variantId: 'var-2' }),
+      } as object as LiveEventDb['offer'],
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({ productId: 'prod-2' }),
+      } as object as LiveEventDb['variant'],
+      subOrder: {} as LiveEventDb['subOrder'],
+    };
+    const publisher = createLiveEventPublisher(prisma, redis, { warn: vi.fn() });
+
+    await publisher.publish(makeJob('offer.updated', { offerId: 'offer-2', priceMinor: 1999 }));
+    expect(publish).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(publish.mock.calls[0]![1] as string)).toMatchObject({
+      namespace: '/catalog',
+      room: 'product:prod-2',
+      event: 'price.updated',
+    });
+    expect(JSON.parse(publish.mock.calls[1]![1] as string)).toMatchObject({
+      namespace: '/catalog',
+      room: 'product:prod-2',
+      event: 'buybox.updated',
+    });
+  });
+
+  it('skips buybox.updated when offer.updated has priceChanged=false and statusChanged=false', async () => {
+    const publish = vi.fn().mockResolvedValue(1);
+    const prisma: LiveEventDb = {
+      offer: {} as LiveEventDb['offer'],
+      variant: {
+        findUnique: vi.fn().mockResolvedValue({ productId: 'prod-3' }),
+      } as object as LiveEventDb['variant'],
+      subOrder: {} as LiveEventDb['subOrder'],
+    };
+    const publisher = createLiveEventPublisher(prisma, { publish }, { warn: vi.fn() });
+
+    await publisher.publish(
+      makeJob('offer.updated', {
+        offerId: 'offer-3',
+        variantId: 'var-3',
+        priceChanged: false,
+        statusChanged: false,
+      }),
+    );
+
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(publish.mock.calls[0]![1] as string)).toMatchObject({
+      namespace: '/catalog',
+      room: 'product:prod-3',
+      event: 'price.updated',
+    });
+  });
+
+  it('maps all 4 dispute events and report_submitted to /admin queue rooms', async () => {
+    const publish = vi.fn().mockResolvedValue(1);
+    const publisher = createLiveEventPublisher(
+      {
+        offer: {} as LiveEventDb['offer'],
+        variant: {} as LiveEventDb['variant'],
+        subOrder: {} as LiveEventDb['subOrder'],
+      },
+      { publish },
+      { warn: vi.fn() },
+    );
+
+    for (const ev of [
+      DomainEvent.DISPUTE_OPENED,
+      DomainEvent.DISPUTE_RESPONDED,
+      DomainEvent.DISPUTE_RESOLVED,
+      DomainEvent.DISPUTE_WITHDRAWN,
+    ]) {
+      await publisher.publish(makeJob(ev, { disputeId: 'd-1', caseNumber: 'DISP-1' }));
+    }
+    await publisher.publish(
+      makeJob(DomainEvent.REPORT_SUBMITTED, { reportId: 'r-1', targetType: 'product' }),
+    );
+
+    expect(publish).toHaveBeenCalledTimes(5);
+    expect(JSON.parse(publish.mock.calls[0]![1] as string)).toMatchObject({
+      namespace: '/admin',
+      room: 'queue:disputes',
+      event: 'dispute.updated',
+    });
+    expect(JSON.parse(publish.mock.calls[4]![1] as string)).toEqual({
+      namespace: '/admin',
+      room: 'queue:reports',
+      event: 'report.new',
+      data: { reportId: 'r-1', targetType: 'product' },
+    });
+  });
+
+  it('maps every suborder status event to /buyer user:{buyerAccountId}', async () => {
+    const publish = vi.fn().mockResolvedValue(1);
+    const prisma: LiveEventDb = {
+      offer: {} as LiveEventDb['offer'],
+      variant: {} as LiveEventDb['variant'],
+      subOrder: {
+        findUnique: vi.fn().mockResolvedValue({
+          order: { accountId: 'buyer-99', orderNumber: 'SN-2026-99' },
+        }),
+      } as object as LiveEventDb['subOrder'],
+    };
+    const publisher = createLiveEventPublisher(prisma, { publish }, { warn: vi.fn() });
+
+    const statuses = [
+      [DomainEvent.SUBORDER_CONFIRMED, 'confirmed'],
+      [DomainEvent.SUBORDER_PACKED, 'packed'],
+      [DomainEvent.SUBORDER_PICKED_UP, 'picked_up'],
+      [DomainEvent.SUBORDER_ATTEMPT_FAILED, 'attempt_failed'],
+      [DomainEvent.SUBORDER_DELIVERED, 'delivered'],
+      [DomainEvent.SUBORDER_RETURNING, 'returning'],
+      [DomainEvent.SUBORDER_RETURNED, 'returned'],
+      [DomainEvent.SUBORDER_CANCELLED, 'cancelled'],
+    ] as const;
+
+    for (const [ev, expectedStatus] of statuses) {
+      await publisher.publish(makeJob(ev, { subOrderId: 'sub-1' }, 'sub-1'));
+      const last = JSON.parse(publish.mock.calls.at(-1)![1] as string);
+      expect(publish.mock.calls.at(-1)![0]).toBe(REALTIME_GATEWAY_CHANNEL);
+      expect(last).toEqual({
+        namespace: '/buyer',
+        room: 'user:buyer-99',
+        event: 'order.updated',
+        data: { orderNumber: 'SN-2026-99', subOrderId: 'sub-1', status: expectedStatus },
+      });
+    }
+  });
+
+  it('logs and never throws when Redis publish fails', async () => {
+    const warn = vi.fn();
+    const publish = vi.fn().mockRejectedValue(new Error('redis down'));
+    const publisher = createLiveEventPublisher(
+      {
+        offer: {} as LiveEventDb['offer'],
+        variant: {} as LiveEventDb['variant'],
+        subOrder: {} as LiveEventDb['subOrder'],
+      },
+      { publish },
+      { warn },
+    );
+
+    await expect(
+      publisher.publish(makeJob(DomainEvent.REPORT_SUBMITTED, { reportId: 'r-1' })),
+    ).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});

@@ -4,16 +4,25 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { io, type Socket } from 'socket.io-client';
 
+const REFRESH_DEBOUNCE_MS = 2000;
+
 /**
  * Subscribes to public `/catalog` room `product:{productId}` and triggers a
- * server-component refresh when stock, price, or Buy Box changes live.
+ * debounced server-component refresh when stock, price, or Buy Box changes live.
  */
-export function CatalogRealtimeSync({ productId }: { productId: string }) {
+export function CatalogRealtimeSync({
+  productId,
+  realtimeUrl,
+}: {
+  productId: string;
+  realtimeUrl: string;
+}) {
   const router = useRouter();
 
   useEffect(() => {
-    const realtimeUrl = process.env['NEXT_PUBLIC_REALTIME_URL'] ?? 'http://localhost:4001';
+    if (!realtimeUrl) return;
     let socket: Socket | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     try {
       socket = io(`${realtimeUrl}/catalog`, {
         transports: ['websocket', 'polling'],
@@ -21,7 +30,13 @@ export function CatalogRealtimeSync({ productId }: { productId: string }) {
       socket.on('connect', () => {
         socket?.emit('product:subscribe', productId);
       });
-      const refresh = () => router.refresh();
+      const refresh = () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          router.refresh();
+        }, REFRESH_DEBOUNCE_MS);
+      };
       socket.on('stock.updated', refresh);
       socket.on('price.updated', refresh);
       socket.on('buybox.updated', refresh);
@@ -29,10 +44,11 @@ export function CatalogRealtimeSync({ productId }: { productId: string }) {
       // Gateway unavailable; manual refresh remains authoritative.
     }
     return () => {
+      if (timer) clearTimeout(timer);
       socket?.emit('product:unsubscribe', productId);
       socket?.disconnect();
     };
-  }, [productId, router]);
+  }, [productId, realtimeUrl, router]);
 
   return null;
 }
