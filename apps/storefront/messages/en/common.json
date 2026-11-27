@@ -114,6 +114,19 @@
         "push": "Push",
         "sms": "SMS"
       },
+      "lockedRequired": "Always on",
+      "events": {
+        "buyerOrderConfirmed": "Order confirmed by seller",
+        "buyerParcelPickedUp": "Parcel on its way",
+        "buyerParcelDelivered": "Parcel delivered",
+        "buyerAttemptFailed": "Delivery attempt failed",
+        "buyerParcelStopped": "Parcel stopped by support",
+        "buyerOrderCancelled": "Order cancelled",
+        "buyerPaymentRefunded": "Refund issued",
+        "buyerPaymentRefundFailed": "Refund failed",
+        "buyerPaymentDeclined": "Payment declined",
+        "campaignPromo": "Promotions & campaigns"
+      },
       "save": "Save preferences",
       "saved": "Notification preferences saved.",
       "quietHoursPairError": "Set both quiet hours start and end, or leave both empty.",

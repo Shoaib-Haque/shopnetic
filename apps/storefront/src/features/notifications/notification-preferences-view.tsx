@@ -10,11 +10,12 @@ import { useSession } from '@/features/auth/session-store';
 interface ChannelPref {
   channel: 'in_app' | 'email' | 'push' | 'sms';
   enabled: boolean;
+  locked?: boolean;
 }
 
 interface CatalogRow {
   eventKey: string;
-  label: string;
+  labelKey: string;
   category: 'transactional' | 'marketing';
   digestEligible: boolean;
   channels: ChannelPref[];
@@ -90,7 +91,7 @@ export function NotificationPreferencesView() {
             ? {
                 ...row,
                 channels: row.channels.map((c) =>
-                  c.channel === channel ? { ...c, enabled: nextVal } : c,
+                  c.channel === channel && !c.locked ? { ...c, enabled: nextVal } : c,
                 ),
               }
             : row,
@@ -362,7 +363,7 @@ export function NotificationPreferencesView() {
 
       {[
         { title: t('transactionalGroup'), rows: transactional },
-        { title: t('marketingGroup'), rows: marketing },
+        ...(marketing.length > 0 ? [{ title: t('marketingGroup'), rows: marketing }] : []),
       ].map((group) => (
         <Surface key={group.title} padding="md" className="space-y-3">
           <div className="flex items-center gap-2">
@@ -370,36 +371,45 @@ export function NotificationPreferencesView() {
             <h2 className="font-semibold text-foreground">{group.title}</h2>
           </div>
           <div className="divide-y divide-border">
-            {group.rows.map((row) => (
-              <div
-                key={row.eventKey}
-                className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-body-sm font-medium text-foreground">{row.label}</span>
-                  {row.digestEligible ? (
-                    <StatusBadge tone="neutral">{t('digestBadge')}</StatusBadge>
-                  ) : null}
+            {group.rows.map((row) => {
+              const rowLabel = t(row.labelKey as Parameters<typeof t>[0]);
+              return (
+                <div
+                  key={row.eventKey}
+                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-body-sm font-medium text-foreground">{rowLabel}</span>
+                    {row.digestEligible ? (
+                      <StatusBadge tone="neutral">{t('digestBadge')}</StatusBadge>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap gap-4">
+                    {row.channels.map((c) => (
+                      <label
+                        key={c.channel}
+                        className={`flex min-h-11 items-center gap-2 text-caption text-muted-foreground ${
+                          c.locked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
+                        }`}
+                      >
+                        <Switch
+                          checked={c.locked ? true : c.enabled}
+                          disabled={Boolean(c.locked)}
+                          aria-label={`${rowLabel} ${c.channel}`}
+                          onCheckedChange={(checked) =>
+                            toggleChannel(row.eventKey, c.channel, checked)
+                          }
+                        />
+                        <span>{t(`channels.${c.channel}`)}</span>
+                        {c.locked ? (
+                          <StatusBadge tone="neutral">{t('lockedRequired')}</StatusBadge>
+                        ) : null}
+                      </label>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-4">
-                  {row.channels.map((c) => (
-                    <label
-                      key={c.channel}
-                      className="flex min-h-11 cursor-pointer items-center gap-2 text-caption text-muted-foreground"
-                    >
-                      <Switch
-                        checked={c.enabled}
-                        aria-label={`${row.label} ${c.channel}`}
-                        onCheckedChange={(checked) =>
-                          toggleChannel(row.eventKey, c.channel, checked)
-                        }
-                      />
-                      <span>{t(`channels.${c.channel}`)}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Surface>
       ))}

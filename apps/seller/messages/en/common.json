@@ -732,6 +732,16 @@
       "push": "Push",
       "sms": "SMS"
     },
+    "lockedRequired": "Always on",
+    "events": {
+      "sellerOrderNew": "New parcel order",
+      "sellerOrderCancelled": "Order cancelled",
+      "sellerParcelReturning": "Parcel returning to you",
+      "sellerPaymentDeclined": "Buyer payment declined",
+      "sellerShipByReminder": "Ship-by deadline reminder",
+      "sellerHoldExpiring": "Card hold expiring reminder",
+      "sellerEscrowReleased": "Escrow funds released"
+    },
     "save": "Save preferences",
     "saved": "Notification preferences saved.",
     "quietHoursPairError": "Set both quiet hours start and end, or leave both empty.",

@@ -82,23 +82,30 @@ lightweight `/updates?since=` endpoint.
 
 ## 2. Notification Service (its own deployable — spiky load, slow 3rd parties)
 
-### Pipeline
+### Pipeline (as built, Batch 5)
 
 ```
-domain event / explicit command
+committed outbox row
         │
         ▼
-  Notification Service
-   1. resolve recipients (fan-out: e.g. "order.placed" -> buyer + each seller)
-   2. load per-recipient preferences (event_key × channel on/off, quiet hours, locale)
-   3. dedupe / rate-limit / digest (don't send 20 "low stock" mails in an hour)
-   4. render template (channel + locale) with data
-   5. enqueue per-channel delivery jobs (BullMQ)
-        ├─ in-app  -> write `notification` row, emit realtime badge
-        ├─ email   -> provider (Resend/SES/Postmark)
-        ├─ push    -> web push / FCM / APNs
-        └─ sms     -> provider (Twilio/regional) [sparingly: OTP, delivery]
-   6. record `delivery` status; handle bounces/complaints; retry w/ backoff; DLQ
+  domain-event-processor (apps/workers)
+   - builds 1 NotificationDispatchJob per recipient accountId (jobId = {eventId}_{accountId})
+   - enqueues onto QueueName.NOTIFICATION_DISPATCH (staff-only order:manage mails stay direct on mailQueue)
+        │
+        ▼
+  notification-dispatch-processor (apps/workers)
+   1. resolve event definition from NOTIFICATION_EVENT_CATALOG (audience, channels, lockedChannels)
+   2. load account preferences + marketing opt-out + quiet hours
+   3. locked channels (transactional email) always send; in_app/push/sms follow preference switches; marketing opt-out blocks all marketing channels
+   4. quiet hours defer push & sms (all events) and marketing email via a delayed BullMQ job scheduled at quietHoursEnd in recipient timezone (never transactional email or in_app)
+   5. idempotency check on (eventId, accountId, channel) in identity.notification_delivery
+   6. render active template by (eventKey, channel, locale) -> 'en' -> code fallback text (deliveryCode and staff notes stripped)
+   7. execute channel:
+        ├─ in_app -> write identity.notification + publish RealtimeNotificationPush to shopnetic:notifications
+        ├─ email  -> nodemailer transporter
+        ├─ push   -> web-push VAPID
+        └─ sms    -> SmsProvider
+   8. record delivery status ('sent' / 'deferred' / 'failed' / 'dead_letter')
 ```
 
 ### Principles
@@ -165,13 +172,15 @@ realtime reconnect reconciliation.
 1. **Realtime Bells & Live Sync:** Admin Topbar `AdminNotificationBell` connects to `/admin`, increments unread badge on live `dispute.updated` / `report.new`, displays localized alert text in popover (20-item cap), and clears alerts.
 2. **Live Stock/Price on Open PDP:** Storefront PDP `CatalogRealtimeSync` receives server-passed `realtimeUrl`, subscribes to `/catalog` `product:{id}`, and debounces `router.refresh()` to once per `2s` on `stock.updated`, `price.updated`, or `buybox.updated`.
 3. **Live Buyer Order Status:** Storefront `OrderDetailView` subscribes to `/buyer` via ticket helper, refetches order data (1s debounce, preserving loading/error/409/offline handling) on matching `order.updated`, and ignores other `orderNumber` events.
-4. **Buyer & Seller Notification Preferences:** `/account/notifications` (Storefront) and `/settings/notifications` (Seller) render `event_key × channel` switches, quiet-hours start/end + timezone inputs, marketing master opt-out switch, and Web Push subscribe/revoke buttons.
-5. **Admin Notification Template CMS:** `/x7f2k9t3m1qp/notifications/templates` lists active templates, saves a new version with localized state patching, renders live preview, and dispatches test email.
+4. **Buyer & Seller Notification Preferences:** `/account/notifications` (Storefront, `audience=buyer`) and `/settings/notifications` (Seller, `audience=seller`) render only the signed-in audience's `event_key × channel` switches with localized event labels, show transactional email switches locked on (`Always on` / disabled), quiet-hours start/end + timezone inputs, marketing master opt-out switch, and Web Push subscribe/revoke buttons.
+5. **Admin Notification Template CMS:** `/x7f2k9t3m1qp/notifications/templates` lists active templates, saves a new version (v2+) with localized state patching (which immediately takes effect in `notification-dispatch` emails), renders live preview, and dispatches test email.
 6. **Loading, Error & Network Resiliency:** All views verify pulsing skeleton loading under `2500ms` delay, localized retry card on HTTP `500`, distinct offline guidance under DevTools offline throttling, and `0px` horizontal overflow at `390px`, `768px`, and `1440px`.
 
 ---
 
 ## Changelog
+
+- 2026-11-27 — Batch 5 (notifications routed through `QueueName.NOTIFICATION_DISPATCH`): `NOTIFICATION_EVENT_CATALOG` trimmed to real emitted events with `audience`, `channels`, `lockedChannels` (transactional email), and `labelKey` (i18n in apps); Storefront/Seller preference APIs & UIs filter by audience and lock transactional email on; `domain-event-processor` enqueues per-recipient `NotificationDispatchJob`s via `buildOrderDispatchJobs`; `notification-dispatch-processor` enforces locked transactional email, preference switches, marketing opt-out, quiet-hours delayed BullMQ deferral (`push`/`sms`/marketing `email` at `quietHoursEnd`), DB template resolution with code fallback, `in_app` DB + bell push, `(eventId, accountId, channel)` idempotency, and strips `deliveryCode`/staff notes; v1 templates seeded from `order-notices.ts`. Status: Built, review pending.
 
 - 2026-11-26 — Socket sign-in changed to short tickets (Claude, verification fix batch 3): the BFF socket-token routes returned the access token to page JavaScript (staff included). Now a 60 s `realtime` ticket per namespace, admin queue rooms by permission, renew within 5 minutes or the socket is closed. `AuthGuard` now records the session id like `StaffAuthGuard`. `order:{id}` rooms and their API ownership call removed (no client used them).
 

@@ -27,7 +27,7 @@ export function NotificationTemplatesView() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [eventKey, setEventKey] = useState<string>(
-    NOTIFICATION_EVENT_CATALOG[0]?.eventKey ?? 'order.placed',
+    NOTIFICATION_EVENT_CATALOG.find((e) => !e.notSentYet)?.eventKey ?? 'buyer.order_confirmed',
   );
   const [channel, setChannel] = useState<'in_app' | 'email' | 'push' | 'sms'>('email');
   const [localeCode, setLocaleCode] = useState('en');
@@ -276,7 +276,7 @@ export function NotificationTemplatesView() {
               onChange={(e) => setEventKey(e.target.value)}
               className="min-h-11 w-full rounded-control border border-input bg-background px-3 text-body-sm text-foreground"
             >
-              {NOTIFICATION_EVENT_CATALOG.map((ev) => (
+              {NOTIFICATION_EVENT_CATALOG.filter((ev) => !ev.notSentYet).map((ev) => (
                 <option key={ev.eventKey} value={ev.eventKey}>
                   {ev.eventKey}
                 </option>

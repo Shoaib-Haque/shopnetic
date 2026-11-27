@@ -5,25 +5,21 @@ import type { MailQueueService } from '../queue/mail-queue.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 describe('NotificationsService preferences & templates (Batch 16c)', () => {
-  it('merges saved preferences with defaults and computes marketingOptOut', async () => {
+  it('merges saved preferences with defaults, filters by audience, and computes marketingOptOut', async () => {
     const prisma = {
       notificationPreference: {
         findMany: vi.fn().mockResolvedValue([
           {
-            eventKey: 'price_drop',
-            channel: 'in_app',
+            eventKey: 'campaign.promo',
+            channel: 'email',
             enabled: false,
             quietHoursStart: '22:00',
             quietHoursEnd: '07:00',
             timezone: 'America/New_York',
           },
-          { eventKey: 'price_drop', channel: 'push', enabled: false },
-          { eventKey: 'price_drop', channel: 'email', enabled: false },
-          { eventKey: 'back_in_stock', channel: 'in_app', enabled: false },
-          { eventKey: 'back_in_stock', channel: 'push', enabled: false },
-          { eventKey: 'back_in_stock', channel: 'email', enabled: false },
-          { eventKey: 'campaign.promo', channel: 'email', enabled: false },
           { eventKey: 'campaign.promo', channel: 'push', enabled: false },
+          { eventKey: 'campaign.promo', channel: 'sms', enabled: false },
+          { eventKey: 'buyer.order_confirmed', channel: 'email', enabled: false },
         ]),
       },
       pushSubscription: {
@@ -32,14 +28,23 @@ describe('NotificationsService preferences & templates (Batch 16c)', () => {
     } as object as PrismaService;
 
     const svc = new NotificationsService(prisma);
-    const res = await svc.getPreferences('acc-1');
+    const buyerRes = await svc.getPreferences('acc-1', 'buyer');
 
-    expect(res.marketingOptOut).toBe(true);
-    expect(res.quietHoursStart).toBe('22:00');
-    expect(res.quietHoursEnd).toBe('07:00');
-    expect(res.timezone).toBe('America/New_York');
-    const orderPlaced = res.catalog.find((c) => c.eventKey === 'order.placed');
-    expect(orderPlaced?.channels.find((c) => c.channel === 'email')?.enabled).toBe(true);
+    expect(buyerRes.marketingOptOut).toBe(true);
+    expect(buyerRes.quietHoursStart).toBe('22:00');
+    expect(buyerRes.quietHoursEnd).toBe('07:00');
+    expect(buyerRes.timezone).toBe('America/New_York');
+    expect(buyerRes.catalog.every((c) => c.audience === 'buyer')).toBe(true);
+    const orderConfirmed = buyerRes.catalog.find((c) => c.eventKey === 'buyer.order_confirmed');
+    const emailChannel = orderConfirmed?.channels.find((c) => c.channel === 'email');
+    expect(emailChannel?.locked).toBe(true);
+    // Transactional email is locked ON even if DB row has enabled: false
+    expect(emailChannel?.enabled).toBe(true);
+
+    const sellerRes = await svc.getPreferences('acc-1', 'seller');
+    expect(sellerRes.catalog.every((c) => c.audience === 'seller')).toBe(true);
+    expect(sellerRes.catalog.some((c) => c.eventKey === 'seller.order_new')).toBe(true);
+    expect(sellerRes.catalog.some((c) => c.eventKey === 'buyer.order_confirmed')).toBe(false);
   });
 
   it('versions notification templates, records audit entry, and enqueues test emails', async () => {

@@ -6,6 +6,7 @@ import {
   notificationPayloadSchema,
   notificationTypeSchema,
   type MarketingOptOutInput,
+  type NotificationAudience,
   type NotificationChannelType,
   type NotificationItem,
   type NotificationListQuery,
@@ -90,7 +91,7 @@ export class NotificationsService {
     return { updated: res.count, unreadCount };
   }
 
-  async getPreferences(accountId: string) {
+  async getPreferences(accountId: string, audience?: NotificationAudience) {
     const [saved, pushSubs] = await Promise.all([
       this.prisma.notificationPreference.findMany({ where: { accountId } }),
       this.prisma.pushSubscription.findMany({
@@ -103,21 +104,29 @@ export class NotificationsService {
     const savedMap = new Map(saved.map((p) => [`${p.eventKey}:${p.channel}`, p]));
     const firstWithQuiet = saved.find((p) => p.quietHoursStart && p.quietHoursEnd);
 
-    const matrix = NOTIFICATION_EVENT_CATALOG.map((def) => ({
+    const visibleCatalog = NOTIFICATION_EVENT_CATALOG.filter(
+      (def) => !def.notSentYet && (!audience || def.audience === audience),
+    );
+    const matrix = visibleCatalog.map((def) => ({
       eventKey: def.eventKey,
-      label: def.label,
+      audience: def.audience,
+      labelKey: def.labelKey,
       category: def.category,
       digestEligible: def.digestEligible,
-      channels: ALL_CHANNELS.map((channel) => {
+      channels: def.channels.map((channel) => {
+        const locked = def.lockedChannels.includes(channel);
         const row = savedMap.get(`${def.eventKey}:${channel}`);
-        const enabled = row ? row.enabled : def.defaultChannels.includes(channel);
-        return { channel, enabled };
+        const enabled = locked ? true : row ? row.enabled : def.defaultChannels.includes(channel);
+        return { channel, enabled, locked };
       }),
     }));
 
-    const marketingRows = matrix.filter((m) => m.category === 'marketing');
+    const marketingDefs = NOTIFICATION_EVENT_CATALOG.filter((m) => m.category === 'marketing');
     const marketingOptOut =
-      marketingRows.length > 0 && marketingRows.every((m) => m.channels.every((c) => !c.enabled));
+      marketingDefs.length > 0 &&
+      marketingDefs.every((def) =>
+        def.channels.every((ch) => savedMap.get(`${def.eventKey}:${ch}`)?.enabled === false),
+      );
 
     return {
       catalog: matrix,
@@ -133,10 +142,14 @@ export class NotificationsService {
     };
   }
 
-  async updatePreferences(accountId: string, input: UpdateNotificationPreferencesInput) {
-    const validKeys = new Set(NOTIFICATION_EVENT_CATALOG.map((e) => e.eventKey));
+  async updatePreferences(
+    accountId: string,
+    input: UpdateNotificationPreferencesInput,
+    audience?: NotificationAudience,
+  ) {
+    const catalogByKey = new Map(NOTIFICATION_EVENT_CATALOG.map((e) => [e.eventKey, e]));
     for (const pref of input.preferences) {
-      if (!validKeys.has(pref.eventKey)) {
+      if (!catalogByKey.has(pref.eventKey)) {
         throw new AppError('VALIDATION_ERROR', 400, {
           detail: `Unknown notification eventKey: ${pref.eventKey}`,
         });
@@ -145,6 +158,9 @@ export class NotificationsService {
 
     await this.prisma.$transaction(async (tx) => {
       for (const pref of input.preferences) {
+        const def = catalogByKey.get(pref.eventKey);
+        const isLocked = def?.lockedChannels.includes(pref.channel) ?? false;
+        const effectiveEnabled = isLocked ? true : pref.enabled;
         await tx.notificationPreference.upsert({
           where: {
             accountId_eventKey_channel: {
@@ -154,7 +170,7 @@ export class NotificationsService {
             },
           },
           update: {
-            enabled: pref.enabled,
+            enabled: effectiveEnabled,
             quietHoursStart: pref.quietHoursStart ?? null,
             quietHoursEnd: pref.quietHoursEnd ?? null,
             timezone: pref.timezone,
@@ -163,7 +179,7 @@ export class NotificationsService {
             accountId,
             eventKey: pref.eventKey,
             channel: pref.channel,
-            enabled: pref.enabled,
+            enabled: effectiveEnabled,
             quietHoursStart: pref.quietHoursStart ?? null,
             quietHoursEnd: pref.quietHoursEnd ?? null,
             timezone: pref.timezone,
@@ -171,10 +187,14 @@ export class NotificationsService {
         });
       }
     });
-    return this.getPreferences(accountId);
+    return this.getPreferences(accountId, audience);
   }
 
-  async setMarketingOptOut(accountId: string, input: MarketingOptOutInput) {
+  async setMarketingOptOut(
+    accountId: string,
+    input: MarketingOptOutInput,
+    audience?: NotificationAudience,
+  ) {
     const marketingEvents = NOTIFICATION_EVENT_CATALOG.filter((e) => e.category === 'marketing');
     await this.prisma.$transaction(async (tx) => {
       for (const ev of marketingEvents) {
@@ -199,7 +219,7 @@ export class NotificationsService {
         }
       }
     });
-    return this.getPreferences(accountId);
+    return this.getPreferences(accountId, audience);
   }
 
   async registerPushSubscription(accountId: string, input: PushSubscriptionInput) {

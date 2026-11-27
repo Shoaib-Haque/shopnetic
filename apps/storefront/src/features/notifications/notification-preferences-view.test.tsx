@@ -31,13 +31,14 @@ describe('NotificationPreferencesView', () => {
           data: {
             catalog: [
               {
-                eventKey: 'order.placed',
-                label: 'Order placed',
+                eventKey: 'buyer.order_confirmed',
+                audience: 'buyer',
+                labelKey: 'events.buyerOrderConfirmed',
                 category: 'transactional',
                 digestEligible: false,
                 channels: [
-                  { channel: 'in_app', enabled: true },
-                  { channel: 'email', enabled: true },
+                  { channel: 'in_app', enabled: true, locked: false },
+                  { channel: 'email', enabled: true, locked: true },
                 ],
               },
             ],
@@ -59,9 +60,12 @@ describe('NotificationPreferencesView', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Order placed')).toBeTruthy();
+      expect(screen.getByText('Order confirmed by seller')).toBeTruthy();
+      expect(screen.getByText('Always on')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Save preferences' })).toBeTruthy();
     });
+    const emailSwitch = screen.getByRole('switch', { name: 'Order confirmed by seller email' });
+    expect((emailSwitch as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('renders retry error state on 500', async () => {

@@ -248,7 +248,7 @@ Deadlines and reminders as built (OL-7b, owner decisions 2026-11-26):
 | order-deadline-sweeper | 1 h | Late flag, reminders, cancel before hold expiry (card) or after 7 days without pickup (COD), admin overdue mail. Ignores orders placed before OL-7 |
 | escrow-release | 1 h | Moves escrow to available after 7 days, COD only when the cash is handed in |
 
-Emails (OL-5; the worker writes them from the outbox events, English only): buyer: confirmed by hand, on its way (with where to find the code), delivered, attempt failed, cancelled, refunded, card declined. Seller: new order, cancelled by buyer / system, parcel coming back, card declined. Admins with `order:manage`: card declined. Card declined is sent for the first and the last try only. An order that was accepted automatically sends no "confirmed".
+Emails (OL-5, updated in Batch 5 to route buyer/seller notifications through `QueueName.NOTIFICATION_DISPATCH` with DB-backed templates seeded from `order-notices.ts` and code text as fallback): buyer: confirmed by hand, on its way (with where to find the code), delivered, attempt failed, stopped by support, cancelled, refunded, card declined. Seller: new order, cancelled by buyer / system, parcel coming back, card declined. Admins with `order:manage`: card declined (direct mail, no preferences). Card declined is sent for the first and the last try only. An order that was accepted automatically sends no "confirmed" in-app notification. Transactional emails are always sent (locked in preferences); `in_app`, `push`, and `sms` follow recipient preferences and quiet-hours deferral. The delivery code and staff notes are never in any template variable or email.
 OL-7: seller ship-by tomorrow and today, hold expires in 2 days; admin daily overdue list. Each event sends once (outbox id is the job id, kept 7 days). The code itself is never in an email.
 
 ## 9. Batches (one commit each; verified on review before the next)
@@ -401,6 +401,8 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 6.7 | Crash mid-capture / refund | Kill API between steps | Sweeper finishes; one charge / refund | Passed integration tests 2026-11-26 (`operations.integration.test.ts` 67/67, `ledger.integration.test.ts` 36/36) |
 
 ## Changelog
+
+- 2026-11-27 — Batch 5 (notifications through `QueueName.NOTIFICATION_DISPATCH`) built: buyer and seller order notifications now route through `buildOrderDispatchJobs` -> `notification-dispatch-processor` with seeded v1 DB templates (golden-tested against `order-notices.ts`), locked transactional email, preference switches, quiet-hours delayed BullMQ deferral, and `in_app` bell push; staff-only `order:manage` alerts stay direct. Status: Built, review pending.
 
 - 2026-11-27 — Batch 4 (live events through realtime gateway) built: `apps/workers` `live-event-publisher` publishes committed outbox events (`suborder.*` -> `/buyer` `user:{buyerAccountId}` `order.updated`, inventory stock/offer -> `/catalog` `product:{productId}` with 2s Redis `SET NX` coalescing, dispute/report -> `/admin` queue rooms), `OrderDetailView` subscribes to `/buyer` and refetches debounced 1s on matching `orderNumber`, `CatalogRealtimeSync` receives server-side `REALTIME_URL` prop (`NEXT_PUBLIC_REALTIME_URL` removed), and `AdminNotificationBell` displays localized alert labels. Status: Built, review pending.
 

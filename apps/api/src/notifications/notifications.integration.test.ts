@@ -59,20 +59,33 @@ describe.skipIf(!hasDb)(
         }),
       ).rejects.toMatchObject({ status: 400 });
 
-      const updated = await service.updatePreferences(buyerId, {
-        preferences: [
-          {
-            eventKey: 'order.placed',
-            channel: 'email',
-            enabled: false,
-            quietHoursStart: '22:00',
-            quietHoursEnd: '07:00',
-            timezone: 'America/New_York',
-          },
-        ],
-      });
+      const updated = await service.updatePreferences(
+        buyerId,
+        {
+          preferences: [
+            {
+              eventKey: 'buyer.order_confirmed',
+              channel: 'email',
+              enabled: false,
+              quietHoursStart: '22:00',
+              quietHoursEnd: '07:00',
+              timezone: 'America/New_York',
+            },
+          ],
+        },
+        'buyer',
+      );
       expect(updated.quietHoursStart).toBe('22:00');
       expect(updated.timezone).toBe('America/New_York');
+      // Locked transactional email stays enabled even when false was requested
+      expect(
+        updated.catalog
+          .find((c) => c.eventKey === 'buyer.order_confirmed')
+          ?.channels.find((c) => c.channel === 'email')?.enabled,
+      ).toBe(true);
+
+      const sellerPrefs = await service.getPreferences(buyerId, 'seller');
+      expect(sellerPrefs.catalog.every((c) => c.audience === 'seller')).toBe(true);
 
       const optedOut = await service.setMarketingOptOut(buyerId, { disabled: true });
       expect(optedOut.marketingOptOut).toBe(true);
@@ -90,12 +103,14 @@ describe.skipIf(!hasDb)(
       const prefs = await service.getPreferences(buyerId);
       expect(prefs.pushSubscriptions).toHaveLength(0);
 
+      // Use a test-specific locale so seeded 'en' templates never collide
+      const testLocale = `t-${randomUUID().slice(0, 6)}`;
       const v1 = await service.upsertTemplate(
         staffId,
         {
-          eventKey: 'order.placed',
+          eventKey: 'buyer.order_confirmed',
           channel: 'email',
-          locale: 'en',
+          locale: testLocale,
           subject: 'Order {{orderNumber}}',
           bodyTemplate: 'V1 body',
         },
@@ -104,9 +119,9 @@ describe.skipIf(!hasDb)(
       const v2 = await service.upsertTemplate(
         staffId,
         {
-          eventKey: 'order.placed',
+          eventKey: 'buyer.order_confirmed',
           channel: 'email',
-          locale: 'en',
+          locale: testLocale,
           subject: 'Order {{orderNumber}} v2',
           bodyTemplate: 'V2 body',
         },
@@ -116,8 +131,9 @@ describe.skipIf(!hasDb)(
       expect(v2.version).toBe(2);
 
       const activeList = await service.listTemplates({
-        eventKey: 'order.placed',
+        eventKey: 'buyer.order_confirmed',
         channel: 'email',
+        locale: testLocale,
       });
       expect(activeList).toHaveLength(1);
       expect(activeList[0]?.version).toBe(2);

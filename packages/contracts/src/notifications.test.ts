@@ -8,11 +8,14 @@ import {
 } from './notifications.js';
 
 describe('Notification contracts (Batch 16a)', () => {
-  it('has unique eventKeys and non-empty defaultChannels in NOTIFICATION_EVENT_CATALOG', () => {
+  it('has unique eventKeys, audience, channels, and labelKey in NOTIFICATION_EVENT_CATALOG', () => {
     const keys = NOTIFICATION_EVENT_CATALOG.map((e) => e.eventKey);
     expect(new Set(keys).size).toBe(keys.length);
     for (const item of NOTIFICATION_EVENT_CATALOG) {
       expect(item.defaultChannels.length).toBeGreaterThan(0);
+      expect(item.channels.length).toBeGreaterThan(0);
+      expect(item.labelKey.startsWith('events.')).toBe(true);
+      expect(['buyer', 'seller']).toContain(item.audience);
     }
   });
 

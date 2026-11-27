@@ -1,0 +1,216 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_NOTIFICATION_TEMPLATES } from '@shopnetic/contracts';
+import { DomainEvent, type DomainEventJob } from '@shopnetic/events';
+import { renderTemplateString } from '../notifications/notification-dispatch-processor.js';
+import { buildOrderDispatchJobs } from './order-dispatch.js';
+import {
+  noticeLinks,
+  orderNotices,
+  type NoticeParcel,
+  type NoticeReader,
+} from './order-notices.js';
+
+const LINKS = noticeLinks({
+  APP_WEB_URL: 'https://shopnetic.test',
+  SELLER_WEB_URL: 'https://seller.shopnetic.test',
+  ADMIN_WEB_URL: 'https://admin.shopnetic.test',
+  ADMIN_BASE_PATH: 'x7f2k9t3m1qp',
+});
+
+const BUYER_ID = '0193a000-0000-7000-8000-000000000001';
+const SELLER_ID = '0193a000-0000-7000-8000-000000000002';
+const ORDER_ID = '0193a000-0000-7000-8000-000000000010';
+const SUB_ID = '0193a000-0000-7000-8000-000000000020';
+
+function makeParcel(over: Partial<NoticeParcel> = {}): NoticeParcel {
+  return {
+    subOrderId: SUB_ID,
+    orderNumber: 'SN-2026-42',
+    isCard: true,
+    totalMinor: 2704,
+    currency: 'USD',
+    sellerName: 'Acme Goods',
+    shipBy: new Date('2026-11-30T12:00:00Z'),
+    autoAccepted: false,
+    cancelledBy: null,
+    cancelReason: null,
+    items: [
+      { title: 'Cotton Tee', qty: 2 },
+      { title: 'Canvas Tote', qty: 1 },
+    ],
+    buyerEmail: 'buyer@shopnetic.test',
+    sellerEmail: 'seller@shopnetic.test',
+    buyerAccountId: BUYER_ID,
+    sellerAccountId: SELLER_ID,
+    ...over,
+  };
+}
+
+function makeReader(parcel: NoticeParcel): NoticeReader {
+  return {
+    parcel: async () => parcel,
+    parcelsOfOrder: async () => [parcel],
+    orderAdmins: async () => [{ accountId: 'admin-1', email: 'admin@shopnetic.test' }],
+  };
+}
+
+function makeJob(eventType: string, payload: Record<string, unknown>): DomainEventJob {
+  return {
+    id: 'evt-golden-1',
+    sourceSchema: 'orders',
+    aggregateType: 'sub_order',
+    aggregateId: SUB_ID,
+    eventType,
+    payload,
+    createdAt: '2026-11-27T00:00:00.000Z',
+  };
+}
+
+describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
+  const cases: Array<{ name: string; job: DomainEventJob; parcel?: Partial<NoticeParcel> }> = [
+    { name: 'ORDER_PLACED manual', job: makeJob(DomainEvent.ORDER_PLACED, { orderId: ORDER_ID }) },
+    {
+      name: 'ORDER_PLACED autoAccepted',
+      job: makeJob(DomainEvent.ORDER_PLACED, { orderId: ORDER_ID }),
+      parcel: { autoAccepted: true },
+    },
+    {
+      name: 'SUBORDER_CONFIRMED card',
+      job: makeJob(DomainEvent.SUBORDER_CONFIRMED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+    },
+    {
+      name: 'SUBORDER_CONFIRMED cod',
+      job: makeJob(DomainEvent.SUBORDER_CONFIRMED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { isCard: false },
+    },
+    {
+      name: 'SUBORDER_PICKED_UP card',
+      job: makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+    },
+    {
+      name: 'SUBORDER_PICKED_UP cod',
+      job: makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { isCard: false },
+    },
+    {
+      name: 'SUBORDER_ATTEMPT_FAILED retry',
+      job: makeJob(DomainEvent.SUBORDER_ATTEMPT_FAILED, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        attemptNo: 1,
+        reason: 'nobody_home',
+      }),
+    },
+    {
+      name: 'SUBORDER_ATTEMPT_FAILED goesBack refused',
+      job: makeJob(DomainEvent.SUBORDER_ATTEMPT_FAILED, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        attemptNo: 1,
+        reason: 'refused',
+      }),
+    },
+    {
+      name: 'SUBORDER_RETURNING carrier',
+      job: makeJob(DomainEvent.SUBORDER_RETURNING, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+    },
+    {
+      name: 'SUBORDER_RETURNING stopped by staff',
+      job: makeJob(DomainEvent.SUBORDER_RETURNING, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        sentBackReason: 'SECRET_STAFF_NOTE',
+      }),
+    },
+    {
+      name: 'SUBORDER_DELIVERED',
+      job: makeJob(DomainEvent.SUBORDER_DELIVERED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+    },
+    {
+      name: 'SUBORDER_CANCELLED by buyer',
+      job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { cancelledBy: 'buyer', cancelReason: 'changed_mind' },
+    },
+    {
+      name: 'SUBORDER_CANCELLED out_of_stock',
+      job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { cancelledBy: 'staff', cancelReason: 'out_of_stock' },
+    },
+    {
+      name: 'PAYMENT_REFUNDED',
+      job: makeJob(DomainEvent.PAYMENT_REFUNDED, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        amountMinor: 2704,
+      }),
+    },
+    {
+      name: 'PAYMENT_CAPTURE_FAILED try 1',
+      job: makeJob(DomainEvent.PAYMENT_CAPTURE_FAILED, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        tryNo: 1,
+      }),
+    },
+    {
+      name: 'PAYMENT_CAPTURE_FAILED final try 3',
+      job: makeJob(DomainEvent.PAYMENT_CAPTURE_FAILED, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        tryNo: 3,
+      }),
+    },
+    {
+      name: 'SUBORDER_SHIP_BY_REMINDER tomorrow',
+      job: makeJob(DomainEvent.SUBORDER_SHIP_BY_REMINDER, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        kind: 'tomorrow',
+      }),
+    },
+    {
+      name: 'SUBORDER_SHIP_BY_REMINDER today',
+      job: makeJob(DomainEvent.SUBORDER_SHIP_BY_REMINDER, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        kind: 'today',
+      }),
+    },
+    {
+      name: 'PAYMENT_HOLD_EXPIRING seller',
+      job: makeJob(DomainEvent.PAYMENT_HOLD_EXPIRING, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        target: 'seller',
+      }),
+    },
+  ];
+
+  it.each(cases)('$name renders exact order-notices subject and body', async ({ job, parcel }) => {
+    const p = makeParcel(parcel);
+    const reader = makeReader(p);
+    const oldNotices = (await orderNotices(job, reader, LINKS)).filter(
+      (n) => !n.key.includes('_admin_'),
+    );
+    const dispatchJobs = await buildOrderDispatchJobs(job, reader, LINKS);
+
+    expect(dispatchJobs.length).toBe(oldNotices.length);
+
+    for (let i = 0; i < dispatchJobs.length; i++) {
+      const dJob = dispatchJobs[i]!;
+      const oldNotice = oldNotices[i]!;
+      const tpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+        (t) => t.eventKey === dJob.eventKey && t.channel === 'email' && t.locale === 'en',
+      );
+      expect(tpl, `missing seeded email template for ${dJob.eventKey}`).toBeDefined();
+
+      const renderedSubject = renderTemplateString(tpl!.subject!, dJob.payload);
+      const renderedBody = renderTemplateString(tpl!.bodyTemplate, dJob.payload);
+
+      expect(renderedSubject).toBe(oldNotice.subject);
+      expect(renderedBody).toBe(oldNotice.text);
+      expect(JSON.stringify(dJob.payload)).not.toContain('SECRET_STAFF_NOTE');
+      expect(dJob.payload).not.toHaveProperty('deliveryCode');
+    }
+  });
+});

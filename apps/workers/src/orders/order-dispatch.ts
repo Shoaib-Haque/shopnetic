@@ -1,0 +1,598 @@
+import { z } from 'zod';
+import {
+  deliveryAttemptReasonSchema,
+  formatMoney,
+  goesBack,
+  type DeliveryAttemptReason,
+  type NotificationPayload,
+} from '@shopnetic/contracts';
+import { DomainEvent, type DomainEventJob, type NotificationDispatchJob } from '@shopnetic/events';
+import { CAPTURE_MAX_TRIES } from '@shopnetic/payments';
+import type { NoticeLinks, NoticeParcel, NoticeReader } from './order-notices.js';
+
+const subOrderPayload = z.object({
+  orderId: z.string().uuid().optional(),
+  subOrderId: z.string().uuid(),
+});
+const orderPayload = z.object({ orderId: z.string().uuid() });
+const attemptPayload = subOrderPayload.extend({
+  attemptNo: z.number().int(),
+  reason: deliveryAttemptReasonSchema,
+});
+const captureFailedPayload = subOrderPayload.extend({ tryNo: z.number().int() });
+const refundedPayload = subOrderPayload.extend({ amountMinor: z.number().int() });
+const returningPayload = subOrderPayload.extend({ sentBackReason: z.string().optional() });
+const shipByReminderPayload = subOrderPayload.extend({
+  kind: z.enum(['tomorrow', 'today']),
+});
+const holdExpiringPayload = subOrderPayload.extend({
+  target: z.enum(['seller', 'admin']),
+});
+
+const ATTEMPT_REASON: Record<DeliveryAttemptReason, string> = {
+  nobody_home: 'nobody was home',
+  wrong_address: 'the address could not be found',
+  refused: 'the parcel was refused',
+  unsafe: 'it was not safe to deliver',
+  damaged: 'the parcel was damaged',
+  other: 'of a problem at the address',
+};
+
+const SELLER_CANCEL_REASON: Record<string, string> = {
+  changed_mind: 'The buyer changed their mind.',
+  buyer_request: 'The buyer asked to cancel it.',
+  wrong_price: 'The price was wrong.',
+  cannot_fulfil: 'The order could not be sent.',
+  out_of_stock: 'The item is out of stock.',
+  damaged: 'The item was damaged.',
+  late: 'The order was late.',
+  hold_expired: 'The payment hold ran out.',
+  capture_failed: 'The payment failed.',
+};
+
+function itemLines(p: NoticeParcel): string {
+  return p.items.map((i) => `- ${i.qty}x ${i.title}`).join('\n');
+}
+
+function dateText(date: Date): string {
+  return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+}
+
+function body(...parts: (string | null)[]): string {
+  return `${parts.filter((p) => p !== null).join('\n\n')}\n`;
+}
+
+const DISPATCH_ORDER_EVENTS = new Set<string>([
+  DomainEvent.ORDER_PLACED,
+  DomainEvent.SUBORDER_CONFIRMED,
+  DomainEvent.SUBORDER_PICKED_UP,
+  DomainEvent.SUBORDER_ATTEMPT_FAILED,
+  DomainEvent.SUBORDER_RETURNING,
+  DomainEvent.SUBORDER_DELIVERED,
+  DomainEvent.SUBORDER_CANCELLED,
+  DomainEvent.PAYMENT_REFUNDED,
+  DomainEvent.PAYMENT_REFUND_FAILED,
+  DomainEvent.PAYMENT_CAPTURE_FAILED,
+  DomainEvent.SUBORDER_SHIP_BY_REMINDER,
+  DomainEvent.PAYMENT_HOLD_EXPIRING,
+]);
+
+export function isOrderDispatchEvent(eventType: string): boolean {
+  return DISPATCH_ORDER_EVENTS.has(eventType);
+}
+
+function makeJob(
+  eventId: string,
+  eventKey: string,
+  accountId: string,
+  payload: Record<string, unknown>,
+  correlationId?: string,
+): NotificationDispatchJob {
+  return {
+    eventId,
+    eventKey,
+    accountIds: [accountId],
+    payload: { locale: 'en', ...payload },
+    ...(correlationId ? { correlationId } : {}),
+  };
+}
+
+/**
+ * Turns a committed order domain event into per-recipient `NotificationDispatchJob`s
+ * for `QueueName.NOTIFICATION_DISPATCH` (plan/15 section 2, plan/42 section 8).
+ * Never includes `deliveryCode` or staff notes.
+ */
+export async function buildOrderDispatchJobs(
+  job: DomainEventJob,
+  reader: NoticeReader,
+  links: NoticeLinks,
+): Promise<NotificationDispatchJob[]> {
+  const correlationId =
+    job.headers && typeof job.headers['correlationId'] === 'string'
+      ? job.headers['correlationId']
+      : undefined;
+  const out: NotificationDispatchJob[] = [];
+
+  if (job.eventType === DomainEvent.ORDER_PLACED) {
+    const { orderId } = orderPayload.parse(job.payload);
+    for (const p of await reader.parcelsOfOrder(orderId)) {
+      if (!p.sellerAccountId) continue;
+      const due = p.shipBy ? ` Please pack it by ${dateText(p.shipBy)}.` : '';
+      const intro = p.autoAccepted
+        ? `You have a new order. It was accepted automatically.${due}`
+        : `You have a new order. Please confirm it.${due}`;
+      const itemsText = itemLines(p);
+      const sellerLink = `Open it: ${links.sellerOrder(p.subOrderId)}`;
+      const inApp: NotificationPayload = {
+        orderId,
+        subOrderId: p.subOrderId,
+        orderNumber: p.orderNumber,
+        amountMinor: p.totalMinor,
+        currency: p.currency,
+      };
+      out.push(
+        makeJob(
+          job.id,
+          'seller.order_new',
+          p.sellerAccountId,
+          {
+            ...inApp,
+            intro,
+            itemsText,
+            sellerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: `New order ${p.orderNumber}`,
+            _fallbackText: body(intro, itemsText, sellerLink),
+          },
+          correlationId,
+        ),
+      );
+    }
+    return out;
+  }
+
+  const parsedSub = subOrderPayload.parse(job.payload);
+  const p = await reader.parcel(parsedSub.subOrderId);
+  if (!p) return out;
+  const orderId = parsedSub.orderId ?? p.subOrderId;
+  const order = p.orderNumber;
+  const itemsText = itemLines(p);
+  const buyerLink = `See your order: ${links.buyerOrder(order)}`;
+  const sellerLink = `Open it: ${links.sellerOrder(p.subOrderId)}`;
+  const baseInApp: NotificationPayload = {
+    orderId,
+    subOrderId: p.subOrderId,
+    orderNumber: order,
+    sellerName: p.sellerName,
+  };
+
+  switch (job.eventType) {
+    case DomainEvent.SUBORDER_CONFIRMED: {
+      if (!p.buyerAccountId) break;
+      const cardParagraph = p.isCard
+        ? 'Your card is charged when the parcel leaves the seller.\n\n'
+        : '';
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.order_confirmed',
+          p.buyerAccountId,
+          {
+            ...baseInApp,
+            itemsText,
+            cardParagraph,
+            buyerLink,
+            _skipInApp: p.autoAccepted,
+            _inAppPayload: baseInApp,
+            _fallbackSubject: `Order ${order} confirmed by ${p.sellerName}`,
+            _fallbackText: body(
+              `${p.sellerName} confirmed your order and is getting it ready.`,
+              itemsText,
+              p.isCard ? 'Your card is charged when the parcel leaves the seller.' : null,
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.SUBORDER_PICKED_UP: {
+      if (!p.buyerAccountId) break;
+      const deliveryCodeNote = p.isCard
+        ? 'You will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.\n\n'
+        : '';
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.parcel_picked_up',
+          p.buyerAccountId,
+          {
+            ...baseInApp,
+            itemsText,
+            deliveryCodeNote,
+            buyerLink,
+            _inAppPayload: baseInApp,
+            _fallbackSubject: `Order ${order} is on its way`,
+            _fallbackText: body(
+              `Your parcel from ${p.sellerName} is on its way.`,
+              itemsText,
+              p.isCard
+                ? 'You will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.'
+                : null,
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.SUBORDER_ATTEMPT_FAILED: {
+      if (!p.buyerAccountId) break;
+      const { attemptNo, reason } = attemptPayload.parse(job.payload);
+      const whyReason = ATTEMPT_REASON[reason];
+      const refund = !p.isCard
+        ? 'You have nothing to pay.'
+        : reason === 'refused'
+          ? 'We refund the items and their tax. The shipping fee is not refunded.'
+          : 'We refund the full amount.';
+      const back = goesBack(reason, attemptNo);
+      const attemptSubject = back
+        ? `Order ${order} could not be delivered`
+        : `Order ${order}: delivery attempt failed`;
+      const nextStepText = back
+        ? `The parcel goes back to the seller. ${refund}`
+        : 'We will try again.';
+      const inApp: NotificationPayload = { ...baseInApp, attemptNo, reason };
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.attempt_failed',
+          p.buyerAccountId,
+          {
+            ...inApp,
+            whyReason,
+            attemptSubject,
+            nextStepText,
+            buyerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: attemptSubject,
+            _fallbackText: body(
+              `We could not deliver your parcel from ${p.sellerName} because ${whyReason}.`,
+              nextStepText,
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.SUBORDER_RETURNING: {
+      const sentBack = returningPayload.parse(job.payload).sentBackReason !== undefined;
+      if (p.sellerAccountId) {
+        const returningReasonText = sentBack
+          ? 'Our team stopped the delivery of this parcel. It is coming back to you.'
+          : 'This parcel could not be delivered and is coming back to you.';
+        out.push(
+          makeJob(
+            job.id,
+            'seller.parcel_returning',
+            p.sellerAccountId,
+            {
+              ...baseInApp,
+              returningReasonText,
+              itemsText,
+              sellerLink,
+              _inAppPayload: baseInApp,
+              _fallbackSubject: `Order ${order} is coming back`,
+              _fallbackText: body(
+                returningReasonText,
+                itemsText,
+                'When you have it, mark it as received back.',
+                sellerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      if (sentBack && p.buyerAccountId) {
+        const refundText = p.isCard ? 'We refund the full amount.' : 'You have nothing to pay.';
+        out.push(
+          makeJob(
+            job.id,
+            'buyer.parcel_stopped',
+            p.buyerAccountId,
+            {
+              ...baseInApp,
+              itemsText,
+              refundText,
+              buyerLink,
+              _skipInApp: true,
+              _fallbackSubject: `Order ${order}: parcel from ${p.sellerName} stopped`,
+              _fallbackText: body(
+                `We stopped the delivery of your parcel from ${p.sellerName}. It goes back to the seller.`,
+                itemsText,
+                refundText,
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.SUBORDER_DELIVERED: {
+      if (!p.buyerAccountId) break;
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.parcel_delivered',
+          p.buyerAccountId,
+          {
+            ...baseInApp,
+            itemsText,
+            buyerLink,
+            _inAppPayload: baseInApp,
+            _fallbackSubject: `Order ${order} was delivered`,
+            _fallbackText: body(
+              `Your parcel from ${p.sellerName} was delivered.`,
+              itemsText,
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.SUBORDER_CANCELLED: {
+      const inApp: NotificationPayload = {
+        ...baseInApp,
+        ...(p.cancelReason ? { reason: p.cancelReason } : {}),
+      };
+      if (p.buyerAccountId) {
+        const cancelIntro =
+          p.cancelledBy === 'buyer'
+            ? `You cancelled your parcel from ${p.sellerName}.`
+            : `Your parcel from ${p.sellerName} was cancelled.`;
+        const moneyText = p.isCard
+          ? 'You are not charged for this parcel. The amount reserved on your card is released; your bank may need a few days to show it.'
+          : 'You have nothing to pay for this parcel.';
+        out.push(
+          makeJob(
+            job.id,
+            'buyer.order_cancelled',
+            p.buyerAccountId,
+            {
+              ...inApp,
+              cancelIntro,
+              itemsText,
+              moneyText,
+              buyerLink,
+              _skipInApp: p.cancelledBy === 'buyer',
+              _inAppPayload: inApp,
+              _fallbackSubject: `Order ${order}: parcel from ${p.sellerName} cancelled`,
+              _fallbackText: body(cancelIntro, itemsText, moneyText, buyerLink),
+            },
+            correlationId,
+          ),
+        );
+      }
+      if (p.sellerAccountId && p.cancelledBy !== 'seller') {
+        const cancelIntro =
+          p.cancelledBy === 'buyer'
+            ? 'The buyer cancelled this order. Please do not send it.'
+            : 'This order was cancelled. Please do not send it.';
+        const reasonText = p.cancelReason ? SELLER_CANCEL_REASON[p.cancelReason] : undefined;
+        const reasonBlock = reasonText ? `${reasonText}\n\n` : '';
+        const noRestock = p.cancelReason === 'out_of_stock' || p.cancelReason === 'damaged';
+        const restockBlock = noRestock ? '' : 'The items are back in your stock.\n\n';
+        out.push(
+          makeJob(
+            job.id,
+            'seller.order_cancelled',
+            p.sellerAccountId,
+            {
+              ...inApp,
+              cancelIntro,
+              reasonBlock,
+              itemsText,
+              restockBlock,
+              sellerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Order ${order} was cancelled`,
+              _fallbackText: body(
+                cancelIntro,
+                reasonText ?? null,
+                itemsText,
+                noRestock ? null : 'The items are back in your stock.',
+                sellerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.PAYMENT_REFUNDED: {
+      if (!p.buyerAccountId) break;
+      const { amountMinor } = refundedPayload.parse(job.payload);
+      const amountFormatted = formatMoney(amountMinor, p.currency, 'en');
+      const inApp: NotificationPayload = { ...baseInApp, amountMinor, currency: p.currency };
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.payment_refunded',
+          p.buyerAccountId,
+          {
+            ...inApp,
+            amountFormatted,
+            buyerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: `Refund for order ${order}`,
+            _fallbackText: body(
+              `We refunded ${amountFormatted} to your card for your parcel from ${p.sellerName}. Your bank may need a few days to show it.`,
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.PAYMENT_REFUND_FAILED: {
+      if (!p.buyerAccountId) break;
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.payment_refund_failed',
+          p.buyerAccountId,
+          {
+            ...baseInApp,
+            _inAppPayload: baseInApp,
+            _fallbackSubject: `Refund failed for order ${order}`,
+            _fallbackText: `Refund failed for order ${order}.`,
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.PAYMENT_CAPTURE_FAILED: {
+      const { tryNo } = captureFailedPayload.parse(job.payload);
+      const final = tryNo >= CAPTURE_MAX_TRIES;
+      if (tryNo !== 1 && !final) break;
+      const amountFormatted = formatMoney(p.totalMinor, p.currency, 'en');
+      const inApp: NotificationPayload = { ...baseInApp, tryNo, isLastTry: final };
+      if (p.buyerAccountId) {
+        const nextText = final
+          ? 'You can cancel this parcel on your order page.'
+          : 'We may try again. You can also cancel this parcel on your order page.';
+        out.push(
+          makeJob(
+            job.id,
+            'buyer.payment_declined',
+            p.buyerAccountId,
+            {
+              ...inApp,
+              amountFormatted,
+              nextText,
+              buyerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Payment problem with order ${order}`,
+              _fallbackText: body(
+                `We could not charge ${amountFormatted} to your card for your parcel from ${p.sellerName}. You were not charged and the parcel was not sent.`,
+                nextText,
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      if (p.sellerAccountId) {
+        const declinedIntro = final
+          ? "The buyer's payment was declined for the last time. The parcel will not be picked up. Please cancel the order."
+          : "The buyer's payment was declined at pickup, so the parcel stays with you. We may try again.";
+        out.push(
+          makeJob(
+            job.id,
+            'seller.payment_declined',
+            p.sellerAccountId,
+            {
+              ...inApp,
+              declinedIntro,
+              sellerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Payment declined for order ${order}`,
+              _fallbackText: body(declinedIntro, sellerLink),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.SUBORDER_SHIP_BY_REMINDER: {
+      if (!p.sellerAccountId) break;
+      const { kind } = shipByReminderPayload.parse(job.payload);
+      const reminderSubject =
+        kind === 'tomorrow'
+          ? `Reminder: pack order ${order} by tomorrow`
+          : `Reminder: order ${order} is due today`;
+      const reminderIntro =
+        kind === 'tomorrow'
+          ? 'Please pack this order and mark it as packed by tomorrow.'
+          : 'Please pack this order and mark it as packed today.';
+      const shipByBlock = p.shipBy ? `Ship-by date: ${dateText(p.shipBy)}.\n\n` : '';
+      const inApp: NotificationPayload = { ...baseInApp, kind };
+      out.push(
+        makeJob(
+          job.id,
+          'seller.ship_by_reminder',
+          p.sellerAccountId,
+          {
+            ...inApp,
+            reminderSubject,
+            reminderIntro,
+            shipByBlock,
+            itemsText,
+            sellerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: reminderSubject,
+            _fallbackText: body(
+              reminderIntro,
+              p.shipBy ? `Ship-by date: ${dateText(p.shipBy)}.` : null,
+              itemsText,
+              sellerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.PAYMENT_HOLD_EXPIRING: {
+      const { target } = holdExpiringPayload.parse(job.payload);
+      if (target !== 'seller' || !p.sellerAccountId) break;
+      out.push(
+        makeJob(
+          job.id,
+          'seller.hold_expiring',
+          p.sellerAccountId,
+          {
+            ...baseInApp,
+            itemsText,
+            sellerLink,
+            _inAppPayload: baseInApp,
+            _fallbackSubject: `Action needed: card hold for order ${order} expires in 2 days`,
+            _fallbackText: body(
+              "The buyer's card hold expires in 2 days. Please pack this order soon so it can be picked up before it is cancelled.",
+              itemsText,
+              sellerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+  }
+
+  return out;
+}

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Actor } from '@shopnetic/auth';
 import {
   marketingOptOutInputSchema,
+  notificationAudienceSchema,
   notificationListQuerySchema,
   notificationReadRequestSchema,
   pushSubscriptionInputSchema,
@@ -66,8 +67,14 @@ export class NotificationsController {
   }
 
   @Get('preferences')
-  async getPreferences(@Req() req: Request, @CurrentActor() actor: Actor) {
-    return ok(req, await this.notifications.getPreferences(actor.accountId));
+  async getPreferences(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Query('audience') audienceRaw?: unknown,
+  ) {
+    const audience =
+      audienceRaw !== undefined ? notificationAudienceSchema.parse(audienceRaw) : undefined;
+    return ok(req, await this.notifications.getPreferences(actor.accountId, audience));
   }
 
   @Put('preferences')
@@ -75,8 +82,11 @@ export class NotificationsController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
     @Body(prefsBody) body: UpdateNotificationPreferencesInput,
+    @Query('audience') audienceRaw?: unknown,
   ) {
-    return ok(req, await this.notifications.updatePreferences(actor.accountId, body));
+    const audience =
+      audienceRaw !== undefined ? notificationAudienceSchema.parse(audienceRaw) : undefined;
+    return ok(req, await this.notifications.updatePreferences(actor.accountId, body, audience));
   }
 
   @Post('preferences/marketing-opt-out')
@@ -85,8 +95,11 @@ export class NotificationsController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
     @Body(marketingOptOutBody) body: MarketingOptOutInput,
+    @Query('audience') audienceRaw?: unknown,
   ) {
-    return ok(req, await this.notifications.setMarketingOptOut(actor.accountId, body));
+    const audience =
+      audienceRaw !== undefined ? notificationAudienceSchema.parse(audienceRaw) : undefined;
+    return ok(req, await this.notifications.setMarketingOptOut(actor.accountId, body, audience));
   }
 
   @Post('push/subscribe')

@@ -1,6 +1,11 @@
 import type { Job, JobsOptions } from 'bullmq';
 import { z } from 'zod';
-import { type DomainEventJob, type MailSendJob, DomainEvent } from '@shopnetic/events';
+import {
+  type DomainEventJob,
+  type MailSendJob,
+  type NotificationDispatchJob,
+  DomainEvent,
+} from '@shopnetic/events';
 import type { PrismaClient } from '@shopnetic/db';
 import type { Notice } from '../orders/order-notices.js';
 import type { LiveEventPublisher } from './live-event-publisher.js';
@@ -107,9 +112,17 @@ export interface EventNotices {
 }
 
 /** Durable in-app notifications of one event (plan/42 section 8, OL-8). */
-export interface EventInAppNotifications {
+export interface EventDispatchProducer {
   handles(eventType: string): boolean;
-  dispatch(job: DomainEventJob): Promise<number>;
+  build(job: DomainEventJob): Promise<NotificationDispatchJob[]>;
+}
+
+export interface NotificationDispatchQueueClient {
+  add(
+    name: string,
+    data: NotificationDispatchJob,
+    opts?: { jobId?: string; delay?: number; removeOnComplete?: boolean | number },
+  ): Promise<unknown>;
 }
 
 /**
@@ -372,8 +385,9 @@ export function processDomainEventJob(
   log: DomainEventLogger,
   mailQueue?: MailQueueClient,
   notices?: EventNotices,
-  inAppNotifications?: EventInAppNotifications,
+  dispatchProducer?: EventDispatchProducer,
   liveEvents?: LiveEventPublisher,
+  notificationDispatchQueue?: NotificationDispatchQueueClient,
 ): (job: Job<DomainEventJob>) => Promise<DomainEventProcessResult> {
   return async (job: Job<DomainEventJob>): Promise<DomainEventProcessResult> => {
     const data = job.data;
@@ -381,23 +395,32 @@ export function processDomainEventJob(
     let handledByOrderHooks = false;
 
     if (mailQueue && notices?.handles(data.eventType)) {
-      // A payload nobody can read stays in the failed jobs, it must not be lost silently.
+      // Staff-only notices (order:manage) continue to go directly to mailQueue.
       const list = await notices.of(data);
       for (const { key, to, subject, text } of list) {
         await mailQueue.add('send', { to, subject, text }, sendOnce(key));
       }
-      log.info(
-        { eventId: data.id, eventType: data.eventType, count: list.length },
-        'order emails enqueued',
-      );
+      if (list.length > 0) {
+        log.info(
+          { eventId: data.id, eventType: data.eventType, count: list.length },
+          'staff order emails enqueued',
+        );
+      }
       handledByOrderHooks = true;
     }
 
-    if (inAppNotifications?.handles(data.eventType)) {
-      const count = await inAppNotifications.dispatch(data);
+    if (notificationDispatchQueue && dispatchProducer?.handles(data.eventType)) {
+      const dispatchJobs = await dispatchProducer.build(data);
+      for (const dJob of dispatchJobs) {
+        const accountId = dJob.accountIds[0] ?? 'unknown';
+        await notificationDispatchQueue.add('dispatch', dJob, {
+          jobId: `${data.id}_${accountId}`,
+          removeOnComplete: 500,
+        });
+      }
       log.info(
-        { eventId: data.id, eventType: data.eventType, count },
-        'in-app notifications dispatched',
+        { eventId: data.id, eventType: data.eventType, count: dispatchJobs.length },
+        'notification dispatch jobs enqueued',
       );
       handledByOrderHooks = true;
     }

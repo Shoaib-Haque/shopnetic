@@ -4,13 +4,17 @@ import { proxyWithBearer } from '@/features/seller-api/proxy-with-bearer';
 
 export async function GET() {
   return proxyWithBearer((accessToken) =>
-    callApiRoot('/notifications/v1/preferences', { method: 'GET', accessToken }),
+    callApiRoot('/notifications/v1/preferences?audience=seller', { method: 'GET', accessToken }),
   );
 }
 
 export async function PUT(req: NextRequest) {
   const body = await req.text();
   return proxyWithBearer((accessToken) =>
-    callApiRoot('/notifications/v1/preferences', { method: 'PUT', accessToken, body }),
+    callApiRoot('/notifications/v1/preferences?audience=seller', {
+      method: 'PUT',
+      accessToken,
+      body,
+    }),
   );
 }

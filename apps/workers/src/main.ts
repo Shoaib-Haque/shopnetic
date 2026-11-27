@@ -5,6 +5,7 @@ import {
   QueueName,
   type DomainEventJob,
   type MailSendJob,
+  type NotificationDispatchJob,
   type SearchIndexJob,
   type VideoModerationJob,
   type VideoTranscodeJob,
@@ -41,11 +42,8 @@ import {
   DISPUTE_SLA_SCHEDULER_ID,
   sweepDisputeSla,
 } from './orders/dispute-sla-sweeper.js';
+import { buildOrderDispatchJobs, isOrderDispatchEvent } from './orders/order-dispatch.js';
 import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
-import {
-  dispatchOrderNotifications,
-  isOrderNotificationEvent,
-} from './orders/order-notifications.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 import { createLiveEventPublisher } from './outbox/live-event-publisher.js';
 import {
@@ -219,6 +217,10 @@ function main(): void {
   });
 
   const mailQueue = new Queue<MailSendJob>(QueueName.MAIL, { connection });
+  const notificationDispatchQueue = new Queue<NotificationDispatchJob>(
+    QueueName.NOTIFICATION_DISPATCH,
+    { connection },
+  );
 
   const noticeReader = createNoticeReader(prisma);
   const links = noticeLinks(env);
@@ -231,14 +233,18 @@ function main(): void {
       log,
       mailQueue,
       {
+        // Staff-only mails (order:manage card declined, hold expiring) remain direct;
+        // buyer and seller notifications go through QueueName.NOTIFICATION_DISPATCH.
         handles: isOrderNoticeEvent,
-        of: (job) => orderNotices(job, noticeReader, links),
+        of: async (job) =>
+          (await orderNotices(job, noticeReader, links)).filter((n) => n.key.includes('_admin_')),
       },
       {
-        handles: isOrderNotificationEvent,
-        dispatch: (job) => dispatchOrderNotifications(prisma, pubRedis, noticeReader, job, log),
+        handles: isOrderDispatchEvent,
+        build: (job) => buildOrderDispatchJobs(job, noticeReader, links),
       },
       liveEventPublisher,
+      notificationDispatchQueue,
     ),
     {
       connection,
@@ -516,6 +522,8 @@ function main(): void {
       mailFrom: env.MAIL_FROM,
       smsProvider,
       logger: log,
+      redisPub: pubRedis,
+      dispatchQueue: notificationDispatchQueue,
       ...(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
         ? {
             vapid: {

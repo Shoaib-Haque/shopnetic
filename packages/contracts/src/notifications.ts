@@ -12,6 +12,7 @@ export const NOTIFICATION_TYPES = [
   'buyer.parcel_picked_up',
   'buyer.parcel_delivered',
   'buyer.attempt_failed',
+  'buyer.parcel_stopped',
   'buyer.order_cancelled',
   'buyer.payment_refunded',
   'buyer.payment_refund_failed',
@@ -176,122 +177,208 @@ export type RealtimeGatewayEvent = z.infer<typeof realtimeGatewayEventSchema>;
 export const notificationChannelSchema = z.enum(['in_app', 'email', 'push', 'sms']);
 export type NotificationChannelType = z.infer<typeof notificationChannelSchema>;
 
+export const notificationAudienceSchema = z.enum(['buyer', 'seller']);
+export type NotificationAudience = z.infer<typeof notificationAudienceSchema>;
+
 export const notificationCategorySchema = z.enum(['transactional', 'marketing']);
 export type NotificationCategory = z.infer<typeof notificationCategorySchema>;
 
 export interface NotificationEventDefinition {
   eventKey: string;
+  audience: NotificationAudience;
   category: NotificationCategory;
+  /** Channels offered in preferences UI & evaluated by dispatch. */
+  channels: readonly NotificationChannelType[];
+  /** Channels enabled by default when no preference row exists. */
   defaultChannels: readonly NotificationChannelType[];
+  /** Channels that are always enabled and locked in UI/API (transactional email). */
+  lockedChannels: readonly NotificationChannelType[];
   digestEligible: boolean;
-  label: string;
+  /** Translation key inside each app's notificationPreferences.events (or admin). */
+  labelKey: string;
+  /** True when no backend emitter sends this event yet (hidden from UI). */
+  notSentYet?: boolean;
 }
+
+const BUYER_ORDER_CHANNELS: readonly NotificationChannelType[] = ['in_app', 'email', 'push', 'sms'];
+const SELLER_ORDER_CHANNELS: readonly NotificationChannelType[] = [
+  'in_app',
+  'email',
+  'push',
+  'sms',
+];
 
 export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] = [
   {
-    eventKey: 'order.placed',
+    eventKey: 'buyer.order_confirmed',
+    audience: 'buyer',
     category: 'transactional',
+    channels: BUYER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'Order placed',
+    labelKey: 'events.buyerOrderConfirmed',
   },
   {
-    eventKey: 'suborder.shipped',
+    eventKey: 'buyer.parcel_picked_up',
+    audience: 'buyer',
     category: 'transactional',
+    channels: BUYER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'push', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'Parcel shipped',
+    labelKey: 'events.buyerParcelPickedUp',
   },
   {
-    eventKey: 'suborder.delivered',
+    eventKey: 'buyer.parcel_delivered',
+    audience: 'buyer',
     category: 'transactional',
+    channels: BUYER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'push', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'Parcel delivered',
+    labelKey: 'events.buyerParcelDelivered',
   },
   {
-    eventKey: 'suborder.cancelled',
+    eventKey: 'buyer.attempt_failed',
+    audience: 'buyer',
     category: 'transactional',
+    channels: BUYER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'Order cancelled',
+    labelKey: 'events.buyerAttemptFailed',
   },
   {
-    eventKey: 'refund.issued',
+    eventKey: 'buyer.parcel_stopped',
+    audience: 'buyer',
     category: 'transactional',
+    channels: ['email'],
+    defaultChannels: ['email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerParcelStopped',
+  },
+  {
+    eventKey: 'buyer.order_cancelled',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: BUYER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'Refund issued',
+    labelKey: 'events.buyerOrderCancelled',
   },
   {
-    eventKey: 'suborder.new',
+    eventKey: 'buyer.payment_refunded',
+    audience: 'buyer',
     category: 'transactional',
+    channels: BUYER_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerPaymentRefunded',
+  },
+  {
+    eventKey: 'buyer.payment_refund_failed',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.buyerPaymentRefundFailed',
+  },
+  {
+    eventKey: 'buyer.payment_declined',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: BUYER_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerPaymentDeclined',
+  },
+  {
+    eventKey: 'seller.order_new',
+    audience: 'seller',
+    category: 'transactional',
+    channels: SELLER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'push', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'New seller order',
+    labelKey: 'events.sellerOrderNew',
   },
   {
-    eventKey: 'payout.sent',
+    eventKey: 'seller.order_cancelled',
+    audience: 'seller',
     category: 'transactional',
+    channels: SELLER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'Payout sent',
+    labelKey: 'events.sellerOrderCancelled',
   },
   {
-    eventKey: 'inventory.low_stock',
+    eventKey: 'seller.parcel_returning',
+    audience: 'seller',
     category: 'transactional',
+    channels: SELLER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
-    digestEligible: true,
-    label: 'Low stock alert',
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerParcelReturning',
   },
   {
-    eventKey: 'listing.moderation_result',
+    eventKey: 'seller.payment_declined',
+    audience: 'seller',
     category: 'transactional',
+    channels: SELLER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'Listing moderation result',
+    labelKey: 'events.sellerPaymentDeclined',
   },
   {
-    eventKey: 'dispute.opened',
+    eventKey: 'seller.ship_by_reminder',
+    audience: 'seller',
     category: 'transactional',
+    channels: SELLER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'A-to-Z dispute opened',
+    labelKey: 'events.sellerShipByReminder',
   },
   {
-    eventKey: 'dispute.resolved',
+    eventKey: 'seller.hold_expiring',
+    audience: 'seller',
     category: 'transactional',
+    channels: SELLER_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
     digestEligible: false,
-    label: 'A-to-Z dispute resolved',
+    labelKey: 'events.sellerHoldExpiring',
   },
   {
-    eventKey: 'report.new',
+    eventKey: 'seller.escrow_released',
+    audience: 'seller',
     category: 'transactional',
-    defaultChannels: ['in_app', 'email'],
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
     digestEligible: false,
-    label: 'New moderation report',
-  },
-  {
-    eventKey: 'price_drop',
-    category: 'marketing',
-    defaultChannels: ['in_app', 'push', 'email'],
-    digestEligible: false,
-    label: 'Wishlist price drop',
-  },
-  {
-    eventKey: 'back_in_stock',
-    category: 'marketing',
-    defaultChannels: ['in_app', 'push', 'email'],
-    digestEligible: false,
-    label: 'Back in stock',
+    labelKey: 'events.sellerEscrowReleased',
   },
   {
     eventKey: 'campaign.promo',
+    audience: 'buyer',
     category: 'marketing',
+    channels: ['email', 'push', 'sms'],
     defaultChannels: ['email', 'push'],
+    lockedChannels: [],
     digestEligible: false,
-    label: 'Promotions & campaigns',
+    labelKey: 'events.campaignPromo',
+    notSentYet: true,
   },
 ];
 
@@ -391,3 +478,241 @@ export function formatBadgeCount(count: number): string {
   if (count <= 0) return '0';
   return count > 99 ? '99+' : String(count);
 }
+
+export interface DefaultNotificationTemplateSeed {
+  eventKey: string;
+  channel: NotificationChannelType;
+  locale: string;
+  subject: string | null;
+  bodyTemplate: string;
+}
+
+export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplateSeed[] = [
+  {
+    eventKey: 'seller.order_new',
+    channel: 'email',
+    locale: 'en',
+    subject: 'New order {{orderNumber}}',
+    bodyTemplate: '{{intro}}\n\n{{itemsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.order_new',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'New parcel order {{orderNumber}} received.',
+  },
+  {
+    eventKey: 'buyer.order_confirmed',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} confirmed by {{sellerName}}',
+    bodyTemplate:
+      '{{sellerName}} confirmed your order and is getting it ready.\n\n{{itemsText}}\n\n{{cardParagraph}}{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_confirmed',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Order {{orderNumber}} confirmed by {{sellerName}}.',
+  },
+  {
+    eventKey: 'buyer.parcel_picked_up',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} is on its way',
+    bodyTemplate:
+      'Your parcel from {{sellerName}} is on its way.\n\n{{itemsText}}\n\n{{deliveryCodeNote}}{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.parcel_picked_up',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Parcel for order {{orderNumber}} is on its way.',
+  },
+  {
+    eventKey: 'buyer.parcel_picked_up',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} is on its way',
+    bodyTemplate: 'Your parcel from {{sellerName}} is on its way.',
+  },
+  {
+    eventKey: 'buyer.attempt_failed',
+    channel: 'email',
+    locale: 'en',
+    subject: '{{attemptSubject}}',
+    bodyTemplate:
+      'We could not deliver your parcel from {{sellerName}} because {{whyReason}}.\n\n{{nextStepText}}\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.attempt_failed',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Delivery attempt #{{attemptNo}} failed for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.parcel_returning',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} is coming back',
+    bodyTemplate:
+      '{{returningReasonText}}\n\n{{itemsText}}\n\nWhen you have it, mark it as received back.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.parcel_returning',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Parcel for order {{orderNumber}} is coming back.',
+  },
+  {
+    eventKey: 'buyer.parcel_stopped',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: parcel from {{sellerName}} stopped',
+    bodyTemplate:
+      'We stopped the delivery of your parcel from {{sellerName}}. It goes back to the seller.\n\n{{itemsText}}\n\n{{refundText}}\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.parcel_delivered',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} was delivered',
+    bodyTemplate:
+      'Your parcel from {{sellerName}} was delivered.\n\n{{itemsText}}\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.parcel_delivered',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Order {{orderNumber}} was delivered.',
+  },
+  {
+    eventKey: 'buyer.parcel_delivered',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} was delivered',
+    bodyTemplate: 'Your parcel from {{sellerName}} was delivered.',
+  },
+  {
+    eventKey: 'buyer.order_cancelled',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: parcel from {{sellerName}} cancelled',
+    bodyTemplate: '{{cancelIntro}}\n\n{{itemsText}}\n\n{{moneyText}}\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_cancelled',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Order {{orderNumber}} from {{sellerName}} was cancelled.',
+  },
+  {
+    eventKey: 'seller.order_cancelled',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} was cancelled',
+    bodyTemplate:
+      '{{cancelIntro}}\n\n{{reasonBlock}}{{itemsText}}\n\n{{restockBlock}}{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.order_cancelled',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Order {{orderNumber}} was cancelled.',
+  },
+  {
+    eventKey: 'buyer.payment_refunded',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate:
+      'We refunded {{amountFormatted}} to your card for your parcel from {{sellerName}}. Your bank may need a few days to show it.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.payment_refunded',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Refund of {{amountFormatted}} issued for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'buyer.payment_refund_failed',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Refund failed for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'buyer.payment_declined',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Payment problem with order {{orderNumber}}',
+    bodyTemplate:
+      'We could not charge {{amountFormatted}} to your card for your parcel from {{sellerName}}. You were not charged and the parcel was not sent.\n\n{{nextText}}\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.payment_declined',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Payment declined for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.payment_declined',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Payment declined for order {{orderNumber}}',
+    bodyTemplate: '{{declinedIntro}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.payment_declined',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Buyer payment declined for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder',
+    channel: 'email',
+    locale: 'en',
+    subject: '{{reminderSubject}}',
+    bodyTemplate: '{{reminderIntro}}\n\n{{shipByBlock}}{{itemsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Ship-by reminder for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.hold_expiring',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Action needed: card hold for order {{orderNumber}} expires in 2 days',
+    bodyTemplate:
+      "The buyer's card hold expires in 2 days. Please pack this order soon so it can be picked up before it is cancelled.\n\n{{itemsText}}\n\n{{sellerLink}}\n",
+  },
+  {
+    eventKey: 'seller.hold_expiring',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Card hold for order {{orderNumber}} expires in 2 days.',
+  },
+  {
+    eventKey: 'seller.escrow_released',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Escrow funds released for order {{orderNumber}}.',
+  },
+];

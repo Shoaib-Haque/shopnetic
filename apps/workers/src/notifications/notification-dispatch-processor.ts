@@ -1,11 +1,28 @@
 import type { Job } from 'bullmq';
 import type { Transporter } from 'nodemailer';
 import webpush from 'web-push';
-import type { PrismaClient } from '@shopnetic/db';
-import { NOTIFICATION_EVENT_CATALOG, type NotificationChannelType } from '@shopnetic/contracts';
+import { Prisma, type PrismaClient } from '@shopnetic/db';
+import {
+  NOTIFICATION_EVENT_CATALOG,
+  REALTIME_NOTIFICATION_CHANNEL,
+  type NotificationChannelType,
+  type RealtimeNotificationPush,
+} from '@shopnetic/contracts';
 import type { NotificationDispatchJob } from '@shopnetic/events';
 import type { Logger } from '@shopnetic/observability';
 import type { SmsProvider } from './sms-provider.js';
+
+export interface NotificationDispatchQueueLike {
+  add(
+    name: string,
+    data: NotificationDispatchJob,
+    opts?: { jobId?: string; delay?: number; removeOnComplete?: boolean | number },
+  ): Promise<unknown>;
+}
+
+export interface NotificationRedisPublisherLike {
+  publish(channel: string, message: string): Promise<number>;
+}
 
 export interface NotificationDispatchDeps {
   prisma: PrismaClient;
@@ -13,6 +30,8 @@ export interface NotificationDispatchDeps {
   mailFrom: string;
   smsProvider: SmsProvider;
   logger: Logger;
+  redisPub?: NotificationRedisPublisherLike;
+  dispatchQueue?: NotificationDispatchQueueLike;
   vapid?: {
     publicKey: string;
     privateKey: string;
@@ -37,6 +56,22 @@ export function renderTemplateString(template: string, data: Record<string, unkn
   });
 }
 
+function clockMinutesInTz(date: Date, timezone: string): number | null {
+  try {
+    const formatted = new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone || 'UTC',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+    const [hStr, mStr] = formatted.split(':');
+    const mins = Number(hStr) * 60 + Number(mStr);
+    return Number.isNaN(mins) ? null : mins;
+  } catch {
+    return null;
+  }
+}
+
 export function isWithinQuietHours(
   now: Date,
   start: string | null | undefined,
@@ -44,27 +79,51 @@ export function isWithinQuietHours(
   timezone: string,
 ): boolean {
   if (!start || !end) return false;
-  try {
-    const formatted = new Intl.DateTimeFormat('en-GB', {
-      timeZone: timezone || 'UTC',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(now);
-    const [hStr, mStr] = formatted.split(':');
-    const cur = Number(hStr) * 60 + Number(mStr);
-    const [sh, sm] = start.split(':').map(Number);
-    const [eh, em] = end.split(':').map(Number);
-    const startMin = (sh ?? 0) * 60 + (sm ?? 0);
-    const endMin = (eh ?? 0) * 60 + (em ?? 0);
-    if (Number.isNaN(cur) || Number.isNaN(startMin) || Number.isNaN(endMin)) return false;
-    if (startMin <= endMin) {
-      return cur >= startMin && cur < endMin;
-    }
-    return cur >= startMin || cur < endMin;
-  } catch {
-    return false;
+  const cur = clockMinutesInTz(now, timezone);
+  if (cur === null) return false;
+  const [sh, sm] = start.split(':').map(Number);
+  const [eh, em] = end.split(':').map(Number);
+  const startMin = (sh ?? 0) * 60 + (sm ?? 0);
+  const endMin = (eh ?? 0) * 60 + (em ?? 0);
+  if (Number.isNaN(startMin) || Number.isNaN(endMin)) return false;
+  if (startMin <= endMin) {
+    return cur >= startMin && cur < endMin;
   }
+  return cur >= startMin || cur < endMin;
+}
+
+/**
+ * Computes delay in ms until `quietHoursEnd` in the user's timezone (+ 60s buffer).
+ */
+export function computeQuietHoursEndDelayMs(
+  now: Date,
+  start: string | null | undefined,
+  end: string | null | undefined,
+  timezone: string,
+): number {
+  const FALLBACK_MS = 60 * 60 * 1000;
+  if (!start || !end) return FALLBACK_MS;
+  const cur = clockMinutesInTz(now, timezone);
+  if (cur === null) return FALLBACK_MS;
+  const [eh, em] = end.split(':').map(Number);
+  const endMin = (eh ?? 0) * 60 + (em ?? 0);
+  if (Number.isNaN(endMin)) return FALLBACK_MS;
+  let deltaMin = endMin - cur;
+  if (deltaMin <= 0) deltaMin += 24 * 60;
+  return (deltaMin + 1) * 60 * 1000;
+}
+
+function stripSensitiveFields(payload: Record<string, unknown>): Record<string, unknown> {
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(payload)) {
+    if (k === 'deliveryCode' || k === 'staffNote' || k === 'sentBackReason') continue;
+    clean[k] = v;
+  }
+  return clean;
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }
 
 export function processNotificationDispatchJob(
@@ -76,12 +135,13 @@ export function processNotificationDispatchJob(
 
   return async (job) => {
     const now = deps.now ? deps.now() : new Date();
-    const { eventId, eventKey, accountIds, payload } = job.data;
+    const { eventId, eventKey, accountIds, payload, correlationId } = job.data;
     const def = NOTIFICATION_EVENT_CATALOG.find((e) => e.eventKey === eventKey);
-    const defaultChannels: readonly NotificationChannelType[] = def?.defaultChannels ?? [
+    const channelsToEvaluate: readonly NotificationChannelType[] = def?.channels ?? [
       'in_app',
       'email',
     ];
+    const safePayload = stripSensitiveFields(payload ?? {});
 
     for (const accountId of accountIds) {
       const account = await deps.prisma.account.findUnique({
@@ -90,14 +150,41 @@ export function processNotificationDispatchJob(
       });
       if (!account) continue;
 
-      const prefs = await deps.prisma.notificationPreference.findMany({
-        where: { accountId, eventKey },
+      const allAccountPrefs = await deps.prisma.notificationPreference.findMany({
+        where: { accountId },
       });
-      const prefMap = new Map(prefs.map((p) => [p.channel, p]));
+      const eventPrefs = allAccountPrefs.filter((p) => p.eventKey === eventKey);
+      const prefMap = new Map(eventPrefs.map((p) => [p.channel, p]));
 
-      for (const channel of defaultChannels) {
+      // Marketing opt-out blocks every channel for marketing events only when all marketing prefs are disabled.
+      if (def?.category === 'marketing') {
+        const marketingDefs = NOTIFICATION_EVENT_CATALOG.filter((e) => e.category === 'marketing');
+        const prefByPair = new Map(
+          allAccountPrefs.map((p) => [`${p.eventKey}:${p.channel}`, p.enabled]),
+        );
+        const optedOutAll =
+          marketingDefs.length > 0 &&
+          marketingDefs.every((mDef) =>
+            mDef.channels.every((ch) => prefByPair.get(`${mDef.eventKey}:${ch}`) === false),
+          );
+        if (optedOutAll) {
+          continue;
+        }
+      }
+
+      const quietPref =
+        eventPrefs.find((p) => p.quietHoursStart && p.quietHoursEnd) ??
+        allAccountPrefs.find((p) => p.quietHoursStart && p.quietHoursEnd);
+
+      for (const channel of channelsToEvaluate) {
+        if (channel === 'in_app' && safePayload['_skipInApp'] === true) {
+          continue;
+        }
+
+        const isLocked = def?.lockedChannels.includes(channel) ?? false;
         const pref = prefMap.get(channel);
-        const enabled = pref ? pref.enabled : true;
+        const defaultEnabled = def ? def.defaultChannels.includes(channel) : true;
+        const enabled = isLocked ? true : pref ? pref.enabled : defaultEnabled;
         if (!enabled) continue;
 
         // Idempotency check on (eventId, accountId, channel)
@@ -106,7 +193,7 @@ export function processNotificationDispatchJob(
         });
         if (existingDelivery?.status === 'sent') continue;
 
-        // Digest rate-limit check (1 hour window for digestEligible events like low_stock)
+        // Digest rate-limit check (1 hour window for digestEligible events)
         if (def?.digestEligible) {
           const recent = await deps.prisma.notificationDelivery.findFirst({
             where: {
@@ -120,30 +207,57 @@ export function processNotificationDispatchJob(
           if (recent) continue;
         }
 
-        // Quiet-hours deferral for external channels
+        // Quiet-hours deferral: push & sms (all events) and marketing email; never transactional email or in_app.
+        const quietEligible =
+          channel === 'push' ||
+          channel === 'sms' ||
+          (channel === 'email' && def?.category === 'marketing');
         if (
-          channel !== 'in_app' &&
-          pref &&
-          isWithinQuietHours(now, pref.quietHoursStart, pref.quietHoursEnd, pref.timezone)
+          quietEligible &&
+          quietPref &&
+          isWithinQuietHours(
+            now,
+            quietPref.quietHoursStart,
+            quietPref.quietHoursEnd,
+            quietPref.timezone,
+          )
         ) {
+          const delayMs = computeQuietHoursEndDelayMs(
+            now,
+            quietPref.quietHoursStart,
+            quietPref.quietHoursEnd,
+            quietPref.timezone,
+          );
+          const scheduledFor = new Date(now.getTime() + delayMs);
           await deps.prisma.notificationDelivery.upsert({
             where: { eventId_accountId_channel: { eventId, accountId, channel } },
-            update: { status: 'deferred', scheduledFor: new Date(now.getTime() + 60 * 60 * 1000) },
+            update: { status: 'deferred', scheduledFor },
             create: {
               eventId,
               accountId,
               eventKey,
               channel,
               status: 'deferred',
-              scheduledFor: new Date(now.getTime() + 60 * 60 * 1000),
+              scheduledFor,
             },
           });
+          if (deps.dispatchQueue) {
+            await deps.dispatchQueue.add(
+              'dispatch-deferred',
+              { eventId, eventKey, accountIds: [accountId], payload, correlationId },
+              {
+                delay: delayMs,
+                jobId: `${eventId}_${accountId}_deferred_${scheduledFor.getTime()}`,
+                removeOnComplete: 500,
+              },
+            );
+          }
           continue;
         }
 
         const requestedLocale =
-          typeof payload['locale'] === 'string' && payload['locale'].trim().length > 0
-            ? payload['locale'].trim()
+          typeof safePayload['locale'] === 'string' && safePayload['locale'].trim().length > 0
+            ? safePayload['locale'].trim()
             : 'en';
         const tpl =
           (requestedLocale !== 'en'
@@ -156,12 +270,20 @@ export function processNotificationDispatchJob(
             where: { eventKey, channel, locale: 'en', isActive: true },
             orderBy: { version: 'desc' },
           }));
+
+        const fallbackSubject =
+          typeof safePayload['_fallbackSubject'] === 'string'
+            ? safePayload['_fallbackSubject']
+            : eventKey;
+        const fallbackText =
+          typeof safePayload['_fallbackText'] === 'string'
+            ? safePayload['_fallbackText']
+            : JSON.stringify(safePayload);
+
         const subject = tpl?.subject
-          ? renderTemplateString(tpl.subject, payload)
-          : (def?.label ?? eventKey);
-        const bodyText = tpl
-          ? renderTemplateString(tpl.bodyTemplate, payload)
-          : JSON.stringify(payload);
+          ? renderTemplateString(tpl.subject, safePayload)
+          : fallbackSubject;
+        const bodyText = tpl ? renderTemplateString(tpl.bodyTemplate, safePayload) : fallbackText;
 
         const delivery = await deps.prisma.notificationDelivery.upsert({
           where: { eventId_accountId_channel: { eventId, accountId, channel } },
@@ -178,7 +300,56 @@ export function processNotificationDispatchJob(
 
         try {
           let providerMessageId: string | null = null;
-          if (channel === 'email') {
+          if (channel === 'in_app') {
+            const rawInApp =
+              typeof safePayload['_inAppPayload'] === 'object' &&
+              safePayload['_inAppPayload'] !== null
+                ? (safePayload['_inAppPayload'] as Record<string, unknown>)
+                : safePayload;
+            let createdRow: { id: string; createdAt: Date } | null = null;
+            try {
+              createdRow = await deps.prisma.notification.create({
+                data: {
+                  accountId,
+                  eventId,
+                  type: eventKey,
+                  payload: rawInApp as Prisma.InputJsonValue,
+                },
+                select: { id: true, createdAt: true },
+              });
+            } catch (err: unknown) {
+              if (!isUniqueViolation(err)) throw err;
+            }
+            if (createdRow && deps.redisPub && def) {
+              try {
+                const unreadCount = await deps.prisma.notification.count({
+                  where: { accountId, readAt: null },
+                });
+                const pushMsg: RealtimeNotificationPush = {
+                  accountId,
+                  audience: def.audience,
+                  notification: {
+                    id: createdRow.id,
+                    type: eventKey as RealtimeNotificationPush['notification']['type'],
+                    payload: rawInApp as RealtimeNotificationPush['notification']['payload'],
+                    readAt: null,
+                    createdAt: createdRow.createdAt.toISOString(),
+                  },
+                  unreadCount,
+                };
+                await deps.redisPub.publish(REALTIME_NOTIFICATION_CHANNEL, JSON.stringify(pushMsg));
+              } catch (pubErr: unknown) {
+                deps.logger.warn(
+                  {
+                    eventId,
+                    accountId,
+                    err: pubErr instanceof Error ? pubErr.message : String(pubErr),
+                  },
+                  'realtime notification publish failed',
+                );
+              }
+            }
+          } else if (channel === 'email') {
             const info = await deps.transporter.sendMail({
               from: deps.mailFrom,
               to: account.email,
@@ -213,7 +384,8 @@ export function processNotificationDispatchJob(
               }
             }
           } else if (channel === 'sms') {
-            const phone = typeof payload['phone'] === 'string' ? payload['phone'] : account.email;
+            const phone =
+              typeof safePayload['phone'] === 'string' ? safePayload['phone'] : account.email;
             const res = await deps.smsProvider.send({ to: phone, text: bodyText });
             providerMessageId = res.messageId;
           }
