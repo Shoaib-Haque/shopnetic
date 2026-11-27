@@ -1,5 +1,16 @@
+import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { NotificationTemplatesView } from '@/features/notifications/notification-templates-view';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'admin.notificationTemplates' });
+  return { title: `${t('title')} — Shopnetic Admin` };
+}
 
 export default async function AdminNotificationTemplatesPage({
   params,

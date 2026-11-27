@@ -315,21 +315,23 @@ export function NotificationPreferencesView() {
       </Surface>
 
       <Surface padding="md" className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="font-semibold text-foreground">{t('marketingMasterTitle')}</h2>
-            <p className="text-body-sm text-muted-foreground">{t('marketingMasterBody')}</p>
+        {marketing.length > 0 ? (
+          <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
+            <div className="space-y-1">
+              <h2 className="font-semibold text-foreground">{t('marketingMasterTitle')}</h2>
+              <p className="text-body-sm text-muted-foreground">{t('marketingMasterBody')}</p>
+            </div>
+            <Switch
+              size="touch"
+              checked={!data.marketingOptOut}
+              disabled={saving}
+              aria-label={t('marketingMasterTitle')}
+              onCheckedChange={(checked) => void toggleMarketingMaster(!checked)}
+            />
           </div>
-          <Switch
-            size="touch"
-            checked={!data.marketingOptOut}
-            disabled={saving}
-            aria-label={t('marketingMasterTitle')}
-            onCheckedChange={(checked) => void toggleMarketingMaster(!checked)}
-          />
-        </div>
+        ) : null}
 
-        <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1">
             <label
               htmlFor="quiet-start"

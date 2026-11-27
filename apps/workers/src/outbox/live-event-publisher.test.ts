@@ -122,7 +122,9 @@ describe('createLiveEventPublisher', () => {
     };
     const publisher = createLiveEventPublisher(prisma, redis, { warn: vi.fn() });
 
-    await publisher.publish(makeJob('offer.updated', { offerId: 'offer-2', priceMinor: 1999 }));
+    await publisher.publish(
+      makeJob('offer.updated', { offerId: 'offer-2', priceMinor: 1999, priceChanged: true }),
+    );
     expect(publish).toHaveBeenCalledTimes(2);
     expect(JSON.parse(publish.mock.calls[0]![1] as string)).toMatchObject({
       namespace: '/catalog',
@@ -151,6 +153,7 @@ describe('createLiveEventPublisher', () => {
       makeJob('offer.updated', {
         offerId: 'offer-3',
         variantId: 'var-3',
+        status: 'active',
         priceChanged: false,
         statusChanged: false,
       }),
@@ -161,6 +164,21 @@ describe('createLiveEventPublisher', () => {
       namespace: '/catalog',
       room: 'product:prod-3',
       event: 'price.updated',
+    });
+
+    publish.mockClear();
+    await publisher.publish(
+      makeJob(DomainEvent.DISPUTE_RESOLVED, {
+        disputeId: 'disp-1',
+        caseNumber: 'DISP-1',
+        decision: 'refund_full',
+      }),
+    );
+    expect(JSON.parse(publish.mock.calls[0]![1] as string)).toMatchObject({
+      namespace: '/admin',
+      room: 'queue:disputes',
+      event: 'dispute.updated',
+      data: { disputeId: 'disp-1', caseNumber: 'DISP-1', status: 'resolved' },
     });
   });
 

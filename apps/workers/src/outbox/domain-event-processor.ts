@@ -414,7 +414,7 @@ export function processDomainEventJob(
       for (const dJob of dispatchJobs) {
         const accountId = dJob.accountIds[0] ?? 'unknown';
         await notificationDispatchQueue.add('dispatch', dJob, {
-          jobId: `${data.id}_${accountId}`,
+          jobId: `${data.id}_${accountId}_${dJob.eventKey}`,
           removeOnComplete: 500,
         });
       }

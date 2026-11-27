@@ -458,7 +458,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | OL-6 Cash on delivery, cash hand-in, blocked buyers | Shipped | `42` section 9 | |
 | OL-7a Admin orders, cancel, send back, flag checked, old-orders script | Shipped | `42` section 9 | |
 | OL-7b Deadline sweeper, reminders, daily overdue mail | Built, review pending | `42` section 9 | Batch 7: `&list=all` mail links, `(auth_expires_at, id)` pickup sort, shared `returnCommittedStock`. |
-| OL-8 Bell and notifications | Shipped | `42` section 9 | |
+| OL-8 Bell and notifications | Review pending | `42` section 9 | |
 | OL-9 Seller balance, escrow release, admin ledger view | Built, review pending | `42` section 9 | Batch 7: resolved ledger labels (no raw UUIDs), pre-check notification in `escrow-release-sweeper`. |
 | OL-10 Resiliency sweep, docs, manual tests | Shipped | `42` section 9 | |
 

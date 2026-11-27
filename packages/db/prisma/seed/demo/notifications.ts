@@ -2,11 +2,26 @@ import { DEFAULT_NOTIFICATION_TEMPLATES } from '@shopnetic/contracts';
 import type { PrismaClient } from '../../../src/index.js';
 import type { SeedCtx, SeedLog } from '../ctx.js';
 
+const LEGACY_PHASE16_TEMPLATE_KEYS = [
+  'dispute.opened',
+  'dispute.resolved',
+  'inventory.low_stock',
+  'order.placed',
+  'suborder.delivered',
+  'suborder.new',
+  'suborder.shipped',
+];
+
 export async function seedDemoNotifications(
   prisma: PrismaClient,
   _ctx: SeedCtx,
   log: SeedLog,
 ): Promise<void> {
+  await prisma.notificationTemplate.updateMany({
+    where: { eventKey: { in: LEGACY_PHASE16_TEMPLATE_KEYS }, isActive: true },
+    data: { isActive: false },
+  });
+
   for (const tpl of DEFAULT_NOTIFICATION_TEMPLATES) {
     await prisma.notificationTemplate.upsert({
       where: {

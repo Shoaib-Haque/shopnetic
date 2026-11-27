@@ -36,6 +36,10 @@ export function ReportProductButton({ productId }: { productId: string }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (evidenceText.trim().length < 10) {
+      setError(t('evidenceTooShort'));
+      return;
+    }
     if (!navigator.onLine) {
       setError(tErr('offline'));
       return;
@@ -94,11 +98,11 @@ export function ReportProductButton({ productId }: { productId: string }) {
       </Button>
 
       <Modal open={open} onOpenChange={setOpen}>
-        <ModalContent className="sm:max-w-md">
+        <ModalContent className="p-6 sm:max-w-md">
           <ModalHeader>
             <ModalTitle>{t('title')}</ModalTitle>
           </ModalHeader>
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="report-reason" className="text-body-sm font-medium text-foreground">
                 {t('reasonLabel')}

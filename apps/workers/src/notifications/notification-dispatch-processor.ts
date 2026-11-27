@@ -377,6 +377,8 @@ export function processNotificationDispatchJob(
               body: bodyText,
               url: pushUrl,
             });
+            let deliveredCount = 0;
+            let lastNonGoneErr: unknown = null;
             for (const sub of pushSubs) {
               try {
                 await sendNotification(
@@ -384,6 +386,7 @@ export function processNotificationDispatchJob(
                   pushPayload,
                   { TTL: 86400, urgency: 'normal' },
                 );
+                deliveredCount++;
               } catch (pushErr: unknown) {
                 const statusCode =
                   typeof pushErr === 'object' && pushErr !== null && 'statusCode' in pushErr
@@ -395,13 +398,34 @@ export function processNotificationDispatchJob(
                     data: { revokedAt: new Date() },
                   });
                 } else {
-                  throw pushErr;
+                  deps.logger.warn(
+                    {
+                      eventId,
+                      accountId,
+                      subscriptionId: sub.id,
+                      err: pushErr instanceof Error ? pushErr.message : String(pushErr),
+                    },
+                    'web-push delivery to subscription failed',
+                  );
+                  lastNonGoneErr = pushErr;
                 }
               }
             }
+            if (deliveredCount === 0 && lastNonGoneErr !== null) {
+              throw lastNonGoneErr;
+            }
           } else if (channel === 'sms') {
             const phone =
-              typeof safePayload['phone'] === 'string' ? safePayload['phone'] : account.email;
+              typeof safePayload['phone'] === 'string' && safePayload['phone'].trim().length > 0
+                ? safePayload['phone'].trim()
+                : null;
+            if (!phone) {
+              deps.logger.warn(
+                { eventId, accountId, channel },
+                'skipping sms notification without phone number',
+              );
+              continue;
+            }
             const res = await deps.smsProvider.send({ to: phone, text: bodyText });
             providerMessageId = res.messageId;
           }

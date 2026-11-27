@@ -176,8 +176,7 @@ export function createLiveEventPublisher(
             job.eventType === DomainEvent.OFFER_PRICE_CHANGED ||
             payload['priceChanged'] === true ||
             payload['statusChanged'] === true ||
-            payload['priceMinor'] !== undefined ||
-            payload['status'] !== undefined;
+            payload['buyboxChanged'] === true;
           if (priceOrStatusChanged) {
             await coalesceAndEmitCatalog(productId, 'buybox.updated');
           }
@@ -192,9 +191,7 @@ export function createLiveEventPublisher(
           const status =
             typeof payload['status'] === 'string'
               ? payload['status']
-              : typeof payload['decision'] === 'string'
-                ? payload['decision']
-                : (DISPUTE_STATUS_FALLBACK[job.eventType] ?? 'updated');
+              : (DISPUTE_STATUS_FALLBACK[job.eventType] ?? 'updated');
 
           await emitValidated({
             namespace: '/admin',

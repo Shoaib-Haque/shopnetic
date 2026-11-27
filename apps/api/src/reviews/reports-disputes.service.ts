@@ -365,6 +365,12 @@ export class ReportsDisputesService {
           if (targetSellerId) {
             suppressedSellerId = targetSellerId;
             const toSuppress = activeOffers.filter((o) => o.sellerId === targetSellerId);
+            if (toSuppress.length === 0) {
+              throw AppError.validation(
+                [{ field: 'sellerId', rule: 'custom', message: 'errors.field.invalid' }],
+                'Selected seller has no active offers for this product',
+              );
+            }
             if (toSuppress.length > 0) {
               suppressedOfferCount = toSuppress.length;
               await tx.offer.updateMany({

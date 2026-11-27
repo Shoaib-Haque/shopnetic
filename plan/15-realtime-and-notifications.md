@@ -1,6 +1,6 @@
 # 15 — Realtime & Notifications
 
-Status: IMPLEMENTED (Batches 16a–16d)
+Status: IMPLEMENTED (Batches 16a–16d + Realtime, Notification Dispatch, Web Push & Case Templates Batches 4–7; review pending)
 Related: `02-architecture.md`, `12-cart-checkout-orders.md`, `01-tech-stack.md`
 
 Two related but distinct systems:
@@ -81,6 +81,8 @@ Fallback: if gateway is down, UI works fine with manual refresh + polling of a
 lightweight `/updates?since=` endpoint.
 
 ## 2. Notification Service (its own deployable — spiky load, slow 3rd parties)
+
+> **Runtime dependency:** Both live gateway event fan-out (Section 1) and `QueueName.NOTIFICATION_DISPATCH` delivery (in-app, email, Web Push, SMS, quiet-hours deferral) require the `apps/workers` process to be running alongside `apps/api` and `apps/realtime`.
 
 ### Pipeline (as built, Batch 5)
 

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, AlertCircle } from 'lucide-react';
 import { io, type Socket } from 'socket.io-client';
+import { z } from 'zod';
 import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import {
   formatMoney,
@@ -115,9 +116,9 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
         });
         stopRenew = keepTicketFresh(socket, getTicket, first.renewWithin);
         socket.on('order.updated', (raw: unknown) => {
-          if (cancelled || !raw || typeof raw !== 'object') return;
-          const payload = raw as Record<string, unknown>;
-          if (payload['orderNumber'] !== orderNumber) return;
+          if (cancelled) return;
+          const parsed = z.object({ orderNumber: z.string() }).safeParse(raw);
+          if (!parsed.success || parsed.data.orderNumber !== orderNumber) return;
           if (debounceTimer) clearTimeout(debounceTimer);
           debounceTimer = setTimeout(() => {
             debounceTimer = null;

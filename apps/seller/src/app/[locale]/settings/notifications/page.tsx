@@ -1,7 +1,18 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { SellerNotificationPreferencesView } from '@/features/notifications/seller-notification-preferences-view';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: 'notificationPreferences' });
+  return { title: `${t('title')} — Shopnetic Seller` };
+}
 
 export default async function SellerNotificationSettingsPage({
   params,

@@ -249,7 +249,7 @@ describe('notification-dispatch-processor (Batch 5)', () => {
         eventId: 'evt-mkt-partial',
         eventKey: 'campaign.promo',
         accountIds: ['acc-1'],
-        payload: { title: 'Sale', _fallbackText: 'Sale text' },
+        payload: { title: 'Sale', phone: '+15551234567', _fallbackText: 'Sale text' },
       },
     } as object as Job<NotificationDispatchJob>);
     expect(sendMail).not.toHaveBeenCalled();
@@ -449,5 +449,62 @@ describe('notification-dispatch-processor (Batch 5)', () => {
 
     expect(notifCreate).not.toHaveBeenCalled();
     expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips SMS without a phone number and avoids rethrowing push error after partial device delivery', async () => {
+    const smsSend = vi.fn().mockResolvedValue({ messageId: 'sms-1' });
+    const warn = vi.fn();
+    sendNotificationMock.mockReset();
+    sendNotificationMock
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(Object.assign(new Error('Push gateway 500'), { statusCode: 500 }));
+
+    const prisma = makeBasePrisma({
+      pushSubscription: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'sub-ok', endpoint: 'https://push.test/ok', p256dh: 'k1', auth: 'a1' },
+          { id: 'sub-500', endpoint: 'https://push.test/500', p256dh: 'k2', auth: 'a2' },
+        ]),
+      },
+      notificationPreference: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            accountId: 'acc-1',
+            eventKey: 'buyer.parcel_picked_up',
+            channel: 'sms',
+            enabled: true,
+          },
+        ]),
+      },
+    });
+
+    const handler = processNotificationDispatchJob({
+      prisma,
+      transporter: { sendMail: vi.fn().mockResolvedValue({}) } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: smsSend } as object as SmsProvider,
+      logger: { info: vi.fn(), warn, error: vi.fn() } as object as Logger,
+      vapid: {
+        publicKey: 'pub',
+        privateKey: 'priv',
+        subject: 'mailto:no-reply@shopnetic.local',
+      },
+    });
+
+    await handler({
+      data: {
+        eventId: 'evt-low-9-13',
+        eventKey: 'buyer.parcel_picked_up.card',
+        accountIds: ['acc-1'],
+        payload: { orderNumber: 'SN-2026-100', sellerName: 'Acme' },
+      },
+    } as object as Job<NotificationDispatchJob>);
+
+    expect(smsSend).not.toHaveBeenCalled();
+    expect(sendNotificationMock).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: 'sms' }),
+      'skipping sms notification without phone number',
+    );
   });
 });

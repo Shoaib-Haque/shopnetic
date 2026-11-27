@@ -426,7 +426,7 @@ export function NotificationTemplatesView() {
             variant="outline"
             className="min-h-11 gap-1.5"
             loading={busy}
-            disabled={busy || !selectedId}
+            disabled={busy || !selectedId || channel !== 'email'}
             onClick={() => void testSend()}
           >
             <Send className="size-4" aria-hidden="true" />

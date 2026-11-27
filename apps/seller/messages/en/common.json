@@ -714,7 +714,7 @@
   },
   "notificationPreferences": {
     "title": "Notification preferences",
-    "subtitle": "Control order, low-stock, and payout alerts across email, Web Push, and SMS.",
+    "subtitle": "Control order, dispute, and payout alerts across email, Web Push, and SMS.",
     "pushTitle": "Browser Web Push",
     "pushBody": "Get instant notifications when a new parcel order arrives.",
     "enablePush": "Enable push alerts",

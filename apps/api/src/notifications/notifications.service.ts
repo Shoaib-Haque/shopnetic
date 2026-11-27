@@ -414,6 +414,12 @@ export class NotificationsService {
     if (!template) {
       throw new AppError('NOT_FOUND', 404, { detail: 'Notification template not found' });
     }
+    if (template.channel !== 'email') {
+      throw AppError.validation(
+        [{ field: 'templateId', rule: 'custom', message: 'errors.field.invalid' }],
+        'Test send is only supported for email templates',
+      );
+    }
 
     const renderedSubject = template.subject
       ? renderNotificationTemplate(template.subject, input.sampleData)
