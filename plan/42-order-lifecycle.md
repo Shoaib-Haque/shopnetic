@@ -373,13 +373,13 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 | # | Scenario | Steps | Expected | Status |
 |---|---|---|---|---|
-| 5.1 | Late | Pass ship-by | Red label; reminders sent once; buyer may cancel | Passed integration + unit tests 2026-11-26 (`order-sweepers.integration.test.ts` on scratch DB) |
-| 5.2 | Hold expiry | Not picked up | Reminder, then cancel 12 h before; stock back | Passed integration + unit tests 2026-11-26 (`order-sweepers.integration.test.ts` on scratch DB) |
-| 5.3 | Waiting for pickup | Packed, no pickup | Admin list, red 48 h before expiry; seller not late | Passed integration + UI + CDP sweep 2026-11-26 (`admin-deliveries-waiting-pickup.png`) |
-| 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email; never auto-delivered | Passed unit + UI + CDP sweep 2026-11-26 (`admin-deliveries-overdue.png`) |
-| 5.5 | Admin cancel | Before pickup, with reason and note; again with the old page; while the bank is asked; after pickup | Cancelled, hold released, stock back, emails, note only in history; 409 shows the newest state; refused; no button | Passed 2026-11-26 (Claude, review); RGM3Q4: double click = one cancel, hold voided, stock 21 to 22, buyer and seller mails without the note, one audit; VH5XNT cancelled by the seller behind the page: message and newest state. Bank asked: tests only |
-| 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Passed integration + UI + CDP sweep 2026-11-26 (`order-sweepers.integration.test.ts`, `seller-balance-loaded.png`, `seller-balance-390.png`) |
-| 5.7 | Bell | New order, status change | Count within a minute; read clears; 99+ | Passed unit + HTTP + Realtime + Seller CDP sweep 2026-11-26 (`seller-bell-open.png`; storefront bell tested in Vitest) |
+| 5.1 | Late | Pass ship-by | Red label; reminders sent once; buyer may cancel | Integration + unit tests 2026-11-26 (`order-sweepers.integration.test.ts` on scratch DB); review pending |
+| 5.2 | Hold expiry | Not picked up | Reminder, then cancel 12 h before; stock back | Integration + unit tests 2026-11-26 (`order-sweepers.integration.test.ts` on scratch DB); review pending |
+| 5.3 | Waiting for pickup | Packed, no pickup | Admin list sorted by hold expiry ascending (nulls last), red 48 h before expiry; seller not late | Integration + local UI sweep 2026-11-26 (`delivery.integration.test.ts` 2026-11-27); review pending |
+| 5.4 | Overdue delivery | 5 days after pickup | Overdue list + daily email (`&list=all`); never auto-delivered | Unit + local UI sweep 2026-11-26 (`order-deadline-sweeper.test.ts` 2026-11-27); review pending |
+| 5.5 | Admin cancel | Before pickup, with reason and note; again with the old page; while the bank is asked; after pickup | Cancelled, hold released, stock back, emails, note only in history; 409 shows the newest state; refused; no button | Integration + local UI sweep (Claude, review 2026-11-26); review pending |
+| 5.6 | Balance | Before and 7 days after delivery; COD not handed in | Pending, available; stays pending | Integration + local UI sweep 2026-11-26 (`order-sweepers.integration.test.ts`); review pending |
+| 5.7 | Bell | New order, status change | Count within a minute; read clears; 99+ | Unit + HTTP + Realtime + local seller CDP sweep 2026-11-26; review pending |
 | 5.8 | Shipping price | Admin changes it | New checkouts use it; placed orders unchanged | Passed integration tests 2026-11-26 (`shipping-price.integration.test.ts`: 17/17 on scratch DB) |
 | 5.9 | Orders list | Search by part of a number, by buyer email; filter a status; show more; reload the page | Matching orders, newest first; no repeats; search and filter kept | Passed 2026-11-26 (Claude, review); part of a number (lower case), buyer email, Cancelled filter, both kept in the address and after reload. Show more: tests only |
 | 5.10 | Order page | Open an order with two parcels | Buyer name, address, phone, email; parcels, attempts, history with notes | Passed 2026-11-26 (Claude, review); H1D0P6: both parcels with the right button each; XVQFYA: attempt note, declined refund, history |
@@ -387,6 +387,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 5.12 | Flag checked | Needs attention, delivered without code; double click | Leaves the list once; count goes down; audit entry | Passed 2026-11-26 (Claude, review); 6DCAJ5: count 2 to 1, one audit entry; the order link opens the order |
 | 5.13 | Old orders | Run `old-orders`, then with `--apply` | Lists, then cancels the open old parcels; no emails | Dry run 2026-11-26 (Claude) on dev: lists 74 parcels, changes nothing. `--apply` left to the owner; review has none |
 | 5.14 | Access | Delivery staff open /orders | 404; API 403 | Passed in part 2026-11-26 (Claude, review); API 403 for delivery staff. Page 404: same role check as /cash, not opened as delivery staff |
+| 5.15 | Admin ledger labels | Open `/ledger` | Seller shop/legal name, staff email, order+parcel, hand-in date; `(deleted)` fallback; no raw UUIDs | Unit + UI tests 2026-11-27 (`ledger-read.service.test.ts`, `ledger-view.test.tsx`), review pending |
 
 ### Group 6: Loading, error and network resiliency (OL-10)
 
@@ -401,6 +402,8 @@ Status column: Planned until the batch is built. Resiliency group last.
 | 6.7 | Crash mid-capture / refund | Kill API between steps | Sweeper finishes; one charge / refund | Passed integration tests 2026-11-26 (`operations.integration.test.ts` 67/67, `ledger.integration.test.ts` 36/36) |
 
 ## Changelog
+
+- 2026-11-27 — Batch 7 (verification leftovers): Admin `/ledger` resolves seller shop/legal name, staff email, order+parcel, and hand-in date (`(deleted)` fallback, no raw UUIDs); OL-7b mail links append `&list=all`; Admin `waiting_pickup` sorts by `(auth_expires_at ASC NULLS LAST, id ASC)` with keyset cursor and expand-only indexes (`20261130120000_batch7_indexes_and_template_unique`); shared `returnCommittedStock` moved to `@shopnetic/payments`; `escrow-release-sweeper` checks existing notification before insert instead of catching `P2002` inside tx; `order-sweepers.integration.test.ts` assertions scoped to its own sub-orders; rows 5.1–5.7 marked review pending. Status: Built, review pending.
 
 - 2026-11-27 — Batch 5 (notifications through `QueueName.NOTIFICATION_DISPATCH`) built: buyer and seller order notifications now route through `buildOrderDispatchJobs` -> `notification-dispatch-processor` with seeded v1 DB templates (golden-tested against `order-notices.ts`), locked transactional email, preference switches, quiet-hours delayed BullMQ deferral, and `in_app` bell push; staff-only `order:manage` alerts stay direct. Status: Built, review pending.
 

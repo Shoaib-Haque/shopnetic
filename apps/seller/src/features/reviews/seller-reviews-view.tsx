@@ -109,7 +109,16 @@ export function SellerReviewsView({ locale }: { locale: string }) {
         body: JSON.stringify({ response }),
       });
       if (!res.ok) {
-        notify.error(t('replyError'));
+        const errJson = (await res.json().catch(() => null)) as {
+          error?: {
+            code?: string;
+            fields?: Array<{ field?: string; message?: string }>;
+            errors?: Array<{ field?: string; message?: string }>;
+          };
+        } | null;
+        const fieldList = errJson?.error?.fields ?? errJson?.error?.errors;
+        const prohibited = fieldList?.some((e) => e.message === 'errors.field.prohibited_content');
+        notify.error(prohibited ? t('replyProhibited') : t('replyError'));
         return;
       }
       const json = (await res.json()) as {

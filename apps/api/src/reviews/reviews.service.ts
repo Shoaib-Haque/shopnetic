@@ -28,6 +28,7 @@ import { SearchIndexQueueService } from '../queue/search-index-queue.service.js'
 import { StorageService } from '../storage/storage.service.js';
 import { localizedTitle, maskEmail } from './author-label.js';
 import { screenReviewText } from './review-screening.js';
+import { throwZodValidation } from './validation-helper.js';
 
 export interface AdminReviewItem {
   id: string;
@@ -68,7 +69,10 @@ export class ReviewsService {
     const prefix = `reviews/${accountId}/`;
     for (const key of keys) {
       if (!key.startsWith(prefix) || key.includes('..') || !(await this.storage.fileExists(key))) {
-        throw new AppError('VALIDATION_ERROR', 400, { detail: 'Unknown review photo' });
+        throw AppError.validation(
+          [{ field: 'mediaKeys', rule: 'custom', message: 'errors.field.invalid' }],
+          'Unknown review photo',
+        );
       }
     }
   }
@@ -327,9 +331,10 @@ export class ReviewsService {
 
   async createUploadUrl(accountId: string, fileName: string, contentType: string) {
     if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: 'Only JPEG, PNG, and WebP review photos are supported',
-      });
+      throw AppError.validation(
+        [{ field: 'contentType', rule: 'custom', message: 'errors.field.invalid_type' }],
+        'Only JPEG, PNG, and WebP review photos are supported',
+      );
     }
     return this.storage.createUploadUrl({
       ownerType: 'reviews',
@@ -343,15 +348,14 @@ export class ReviewsService {
   async createReview(accountId: string, rawInput: unknown): Promise<ReviewItemDto> {
     const parsed = createReviewInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid review',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid review');
     }
     const input: CreateReviewInput = parsed.data;
     if (input.mediaKeys.length > MAX_REVIEW_MEDIA) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: `Maximum ${MAX_REVIEW_MEDIA} photos allowed`,
-      });
+      throw AppError.validation(
+        [{ field: 'mediaKeys', rule: 'too_big', message: 'errors.field.too_big' }],
+        `Maximum ${MAX_REVIEW_MEDIA} photos allowed`,
+      );
     }
 
     const deliveredLine = await this.prisma.orderLine.findFirst({
@@ -379,9 +383,10 @@ export class ReviewsService {
         select: { productId: true },
       });
       if (variant?.productId !== input.productId) {
-        throw new AppError('VALIDATION_ERROR', 400, {
-          detail: 'Variant is not part of this product',
-        });
+        throw AppError.validation(
+          [{ field: 'variantId', rule: 'custom', message: 'errors.field.invalid' }],
+          'Variant is not part of this product',
+        );
       }
     }
     await this.assertOwnMedia(accountId, input.mediaKeys);
@@ -445,9 +450,7 @@ export class ReviewsService {
   ): Promise<ReviewItemDto> {
     const parsed = updateReviewInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid review',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid review');
     }
     const input: UpdateReviewInput = parsed.data;
 
@@ -521,7 +524,7 @@ export class ReviewsService {
   }> {
     const parsed = reviewVoteInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, { detail: 'Invalid vote payload' });
+      throwZodValidation(parsed.error, 'Invalid vote payload');
     }
     const { helpful } = parsed.data;
 
@@ -660,9 +663,7 @@ export class ReviewsService {
   ): Promise<{ id: string; status: ReviewStatus }> {
     const parsed = moderateReviewInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid moderation',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid moderation');
     }
     const input: ModerateReviewInput = parsed.data;
     const nextStatus: ReviewStatus = input.action === 'publish' ? 'published' : 'hidden';

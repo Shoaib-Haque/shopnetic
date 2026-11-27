@@ -195,7 +195,44 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     await prisma.$disconnect();
   });
 
-  it('creates and resolves a product misinformation report (listing_suppressed)', async () => {
+  it('creates and resolves a product misinformation report (listing_suppressed) suppressing only the targeted seller offers', async () => {
+    const otherSellerAccountId = randomUUID();
+    const otherSellerId = randomUUID();
+    const otherOfferId = randomUUID();
+    await prisma.account.create({
+      data: {
+        id: otherSellerAccountId,
+        email: `other-seller-${otherSellerAccountId.slice(0, 8)}@shopnetic.test`,
+        plane: 'marketplace',
+        status: 'active',
+      },
+    });
+    await prisma.seller.create({
+      data: {
+        id: otherSellerId,
+        accountId: otherSellerAccountId,
+        legalName: 'Other Clean Seller',
+        country: 'US',
+        status: 'approved',
+        shop: {
+          create: {
+            slug: `clean-shop-${otherSellerId.slice(0, 8)}`,
+            displayName: 'Clean Shop',
+          },
+        },
+      },
+    });
+    await prisma.offer.create({
+      data: {
+        id: otherOfferId,
+        sellerId: otherSellerId,
+        variantId: ids.variantId,
+        priceMinor: 5200n,
+        currency: 'USD',
+        status: 'active',
+      },
+    });
+
     const report = await service.createReport(ids.buyerId, {
       targetType: 'product',
       targetId: ids.productId,
@@ -208,6 +245,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     const listed = await service.listAdminReports({ status: 'pending' });
     const found = listed.items.find((r) => r.id === report.id);
     expect(found?.targetLabel).toBe('Reported Gadget');
+    expect(found?.sellerOptions?.length).toBeGreaterThanOrEqual(2);
 
     const resolved = await service.resolveReport(
       ids.staffId,
@@ -215,7 +253,8 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
       {
         status: 'actioned',
         actionTaken: 'listing_suppressed',
-        resolutionNote: 'Verified counterfeit packaging report; listing archived.',
+        sellerId: ids.sellerId,
+        resolutionNote: 'Verified counterfeit packaging report; seller offer suppressed.',
       },
       { correlationId: randomUUID() },
     );
@@ -224,7 +263,28 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     expect(resolved.actionTaken).toBe('listing_suppressed');
 
     const prod = await prisma.product.findUnique({ where: { id: ids.productId } });
-    expect(prod?.status).toBe('archived');
+    expect(prod?.status).toBe('active');
+
+    const suppressedOffer = await prisma.offer.findUnique({ where: { id: ids.offerId } });
+    expect(suppressedOffer?.status).toBe('suppressed');
+
+    const otherOffer = await prisma.offer.findUnique({ where: { id: otherOfferId } });
+    expect(otherOffer?.status).toBe('active');
+  });
+
+  it('returns 422 VALIDATION_ERROR with field errors on invalid report payload', async () => {
+    await expect(
+      service.createReport(ids.buyerId, {
+        targetType: 'product',
+        targetId: ids.productId,
+        reasonCategory: 'counterfeit',
+        evidenceText: 'short',
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      fields: expect.arrayContaining([expect.objectContaining({ field: 'evidenceText' })]),
+    });
   });
 
   it('runs the full A-to-Z dispute lifecycle, escrow freeze check, and refund adjudication', async () => {

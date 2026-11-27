@@ -485,7 +485,6 @@ export type PreviewNotificationTemplateInput = z.infer<
 
 export const testSendNotificationTemplateInputSchema = z.object({
   templateId: z.string().uuid(),
-  recipientEmail: z.string().email().optional(),
   sampleData: z.record(z.unknown()).default({}),
 });
 export type TestSendNotificationTemplateInput = z.infer<

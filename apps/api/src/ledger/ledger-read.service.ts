@@ -161,6 +161,127 @@ export class LedgerReadService {
       ]),
     );
 
+    const hasMore = rawJournals.length > query.limit;
+    const slice = hasMore ? rawJournals.slice(0, query.limit) : rawJournals;
+
+    const sellerIds = new Set<string>();
+    const staffAccountIds = new Set<string>();
+    const extractAccountIds = (code: string) => {
+      if (code.startsWith('escrow:')) sellerIds.add(code.slice('escrow:'.length));
+      else if (code.startsWith('seller_available:')) {
+        sellerIds.add(code.slice('seller_available:'.length));
+      } else if (code.startsWith('cash_with_staff:')) {
+        staffAccountIds.add(code.slice('cash_with_staff:'.length));
+      }
+    };
+    for (const a of rawAccounts) extractAccountIds(a.code);
+    for (const j of slice) {
+      for (const e of j.entries) extractAccountIds(e.account.code);
+    }
+
+    const subOrderIds = [
+      ...new Set(slice.filter((j) => j.refType === 'sub_order').map((j) => j.refId)),
+    ];
+    const handinIds = [
+      ...new Set(slice.filter((j) => j.refType === 'cash_handin').map((j) => j.refId)),
+    ];
+
+    const [sellers, staffAccounts, subOrders, handins] = await Promise.all([
+      sellerIds.size > 0 && this.prisma.seller
+        ? this.prisma.seller.findMany({
+            where: { id: { in: [...sellerIds] } },
+            select: {
+              id: true,
+              legalName: true,
+              deletedAt: true,
+              shop: { select: { displayName: true } },
+            },
+          })
+        : Promise.resolve([]),
+      staffAccountIds.size > 0 && this.prisma.account
+        ? this.prisma.account.findMany({
+            where: { id: { in: [...staffAccountIds] } },
+            select: { id: true, email: true, deletedAt: true },
+          })
+        : Promise.resolve([]),
+      subOrderIds.length > 0 && this.prisma.subOrder
+        ? this.prisma.subOrder.findMany({
+            where: { id: { in: subOrderIds } },
+            select: {
+              id: true,
+              order: { select: { orderNumber: true } },
+              parcel: { select: { parcelCode: true } },
+            },
+          })
+        : Promise.resolve([]),
+      handinIds.length > 0 && this.prisma.cashHandin
+        ? this.prisma.cashHandin.findMany({
+            where: { id: { in: handinIds } },
+            select: { id: true, createdAt: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const sellerNameOf = new Map(
+      sellers.map((s) => [
+        s.id,
+        s.deletedAt
+          ? '(deleted)'
+          : s.shop?.displayName?.trim() || s.legalName?.trim() || '(deleted)',
+      ]),
+    );
+    const staffEmailOf = new Map(
+      staffAccounts.map((a) => [a.id, a.deletedAt ? '(deleted)' : a.email || '(deleted)']),
+    );
+    const subOrderLabelOf = new Map(
+      subOrders.map((s) => {
+        const orderNo = s.order.orderNumber;
+        const parcelCode = s.parcel?.parcelCode;
+        return [s.id, parcelCode ? `Order #${orderNo} (${parcelCode})` : `Order #${orderNo}`];
+      }),
+    );
+    const handinLabelOf = new Map(
+      handins.map((h) => [h.id, `Hand-in ${h.createdAt.toISOString().slice(0, 10)}`]),
+    );
+
+    const resolveAccountLabel = (code: string): string => {
+      if (code.startsWith('escrow:')) {
+        const name = sellerNameOf.get(code.slice('escrow:'.length)) ?? '(deleted)';
+        return `Escrow: ${name}`;
+      }
+      if (code.startsWith('seller_available:')) {
+        const name = sellerNameOf.get(code.slice('seller_available:'.length)) ?? '(deleted)';
+        return `Available: ${name}`;
+      }
+      if (code.startsWith('cash_with_staff:')) {
+        const email = staffEmailOf.get(code.slice('cash_with_staff:'.length)) ?? '(deleted)';
+        return `Cash with staff: ${email}`;
+      }
+      const platformLabels: Record<string, string> = {
+        cash_office: 'Cash office',
+        cash_difference: 'Cash difference',
+        commission_revenue: 'Commission revenue',
+        gateway_clearing: 'Gateway clearing',
+        card_processor: 'Card processor',
+        shipping_revenue: 'Shipping revenue',
+        tax_payable: 'Tax payable',
+      };
+      return platformLabels[code] ?? code;
+    };
+
+    const resolveRefLabel = (refType: string, refId: string): string => {
+      if (refType === 'sub_order') {
+        return subOrderLabelOf.get(refId) ?? 'Order (deleted)';
+      }
+      if (refType === 'cash_handin') {
+        return handinLabelOf.get(refId) ?? 'Hand-in (deleted)';
+      }
+      if (refType === 'journal') {
+        return 'Journal reversal';
+      }
+      return refType;
+    };
+
     const accounts: AdminLedgerAccountSummary[] = rawAccounts.map((a) => {
       const s = sumMap.get(a.id) ?? { debitMinor: 0, creditMinor: 0 };
       const balanceMinor =
@@ -170,6 +291,7 @@ export class LedgerReadService {
       return {
         id: a.id,
         code: a.code,
+        label: resolveAccountLabel(a.code),
         type: a.type,
         ownerType: a.ownerType,
         ownerId: a.ownerId,
@@ -179,19 +301,19 @@ export class LedgerReadService {
       };
     });
 
-    const hasMore = rawJournals.length > query.limit;
-    const slice = hasMore ? rawJournals.slice(0, query.limit) : rawJournals;
     const journals: AdminLedgerJournal[] = slice.map((j) => ({
       id: j.id,
       type: j.type,
       refType: j.refType,
       refId: j.refId,
+      refLabel: resolveRefLabel(j.refType, j.refId),
       currency: j.currency,
       description: j.description,
       createdAt: j.createdAt.toISOString(),
       entries: j.entries.map((e) => ({
         id: e.id,
         accountCode: e.account.code,
+        accountLabel: resolveAccountLabel(e.account.code),
         accountType: e.account.type,
         debitMinor: Number(e.debitMinor),
         creditMinor: Number(e.creditMinor),

@@ -95,6 +95,8 @@ describe('DisputesAdminView', () => {
                 status: 'under_review',
                 claimReason: 'damaged',
                 disputedAmountMinor: 2704,
+                sellerDeadlineAt: '2026-11-30T10:00:00.000Z',
+                createdAt: '2026-11-26T10:00:00.000Z',
                 messages: [],
               },
             ],

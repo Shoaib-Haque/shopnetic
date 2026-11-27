@@ -1,12 +1,22 @@
 import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import type { Actor } from '@shopnetic/auth';
+import {
+  createDisputeInputSchema,
+  createMisinformationReportInputSchema,
+  type CreateDisputeInput,
+  type CreateMisinformationReportInput,
+} from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { ok } from '../common/envelope.js';
 import { RateLimit } from '../common/rate-limit.decorator.js';
 import { RateLimitGuard } from '../common/rate-limit.guard.js';
+import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { ReportsDisputesService } from './reports-disputes.service.js';
+
+const createReportBody = new ZodBodyPipe(createMisinformationReportInputSchema);
+const createDisputeBody = new ZodBodyPipe(createDisputeInputSchema);
 
 @Controller('reviews/v1')
 @UseGuards(AuthGuard)
@@ -16,7 +26,11 @@ export class ReportsDisputesController {
   @Post('reports')
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'review:report', limit: 15, windowSeconds: 60 })
-  async createReport(@Req() req: Request, @CurrentActor() actor: Actor, @Body() body: unknown) {
+  async createReport(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(createReportBody) body: CreateMisinformationReportInput,
+  ) {
     return ok(req, await this.service.createReport(actor.accountId, body));
   }
 
@@ -28,7 +42,11 @@ export class ReportsDisputesController {
   @Post('disputes')
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'review:dispute-open', limit: 10, windowSeconds: 60 })
-  async openDispute(@Req() req: Request, @CurrentActor() actor: Actor, @Body() body: unknown) {
+  async openDispute(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(createDisputeBody) body: CreateDisputeInput,
+  ) {
     return ok(req, await this.service.createDispute(actor.accountId, body));
   }
 

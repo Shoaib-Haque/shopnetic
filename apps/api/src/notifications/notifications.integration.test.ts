@@ -142,6 +142,40 @@ describe.skipIf(!hasDb)(
         where: { actorAccountId: staffId, action: 'notification_template.upserted' },
       });
       expect(auditCount).toBe(2);
+
+      // Concurrent upsertTemplate race: one wins, the other gets 409 CONFLICT, and only one active row exists
+      const raceLocale = `race-${randomUUID().slice(0, 6)}`;
+      const results = await Promise.allSettled([
+        service.upsertTemplate(
+          staffId,
+          {
+            eventKey: 'buyer.order_confirmed',
+            channel: 'email',
+            locale: raceLocale,
+            subject: 'Race A',
+            bodyTemplate: 'Body A',
+          },
+          { correlationId: randomUUID() },
+        ),
+        service.upsertTemplate(
+          staffId,
+          {
+            eventKey: 'buyer.order_confirmed',
+            channel: 'email',
+            locale: raceLocale,
+            subject: 'Race B',
+            bodyTemplate: 'Body B',
+          },
+          { correlationId: randomUUID() },
+        ),
+      ]);
+      const fulfilled = results.filter((r) => r.status === 'fulfilled');
+      const rejected = results.filter((r) => r.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      if (rejected[0]?.status === 'rejected') {
+        expect(rejected[0].reason).toMatchObject({ status: 409, code: 'CONFLICT' });
+      }
     });
   },
 );

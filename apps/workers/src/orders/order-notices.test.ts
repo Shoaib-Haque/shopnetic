@@ -202,7 +202,7 @@ describe('orderNotices', () => {
     expect(adminNotices).toHaveLength(1);
     expect(adminNotices[0]?.to).toBe('admin@x.test');
     expect(adminNotices[0]?.text).toContain(
-      'https://admin.test/en/base/deliveries?view=waiting_pickup',
+      'https://admin.test/en/base/deliveries?view=waiting_pickup&list=all',
     );
   });
 });

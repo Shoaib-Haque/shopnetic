@@ -14,6 +14,18 @@ import type { Request } from 'express';
 import { Permission } from '@shopnetic/auth';
 import type { Actor } from '@shopnetic/auth';
 import { z } from 'zod';
+import {
+  createAnswerInputSchema,
+  createQuestionInputSchema,
+  createReviewInputSchema,
+  reviewVoteInputSchema,
+  updateReviewInputSchema,
+  type CreateAnswerInput,
+  type CreateQuestionInput,
+  type CreateReviewInput,
+  type ReviewVoteInput,
+  type UpdateReviewInput,
+} from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
@@ -22,6 +34,7 @@ import { AppError } from '../common/app-error.js';
 import { ok } from '../common/envelope.js';
 import { RateLimit } from '../common/rate-limit.decorator.js';
 import { RateLimitGuard } from '../common/rate-limit.guard.js';
+import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { JwksService } from '../crypto/jwks.service.js';
 import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
 import { QaService } from './qa.service.js';
@@ -31,6 +44,12 @@ const uploadUrlBodySchema = z.object({
   fileName: z.string().min(1).max(160),
   contentType: z.string().min(1).max(80),
 });
+const uploadUrlBody = new ZodBodyPipe(uploadUrlBodySchema);
+const createReviewBody = new ZodBodyPipe(createReviewInputSchema);
+const updateReviewBody = new ZodBodyPipe(updateReviewInputSchema);
+const reviewVoteBody = new ZodBodyPipe(reviewVoteInputSchema);
+const createQuestionBody = new ZodBodyPipe(createQuestionInputSchema);
+const createAnswerBody = new ZodBodyPipe(createAnswerInputSchema);
 
 @Controller('reviews/v1')
 export class ReviewsController {
@@ -84,7 +103,10 @@ export class ReviewsController {
     @Query('productId') productId?: string,
   ) {
     if (!productId) {
-      throw new AppError('VALIDATION_ERROR', 400, { detail: 'productId is required' });
+      throw AppError.validation(
+        [{ field: 'productId', rule: 'required', message: 'errors.field.required' }],
+        'productId is required',
+      );
     }
     return ok(req, await this.reviews.getEligibility(actor.accountId, productId));
   }
@@ -92,18 +114,14 @@ export class ReviewsController {
   @Post('upload-url')
   @UseGuards(AuthGuard, RateLimitGuard)
   @RateLimit({ name: 'review:upload-url', limit: 20, windowSeconds: 60 })
-  async uploadUrl(@Req() req: Request, @CurrentActor() actor: Actor, @Body() body: unknown) {
-    const parsed = uploadUrlBodySchema.safeParse(body);
-    if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, { detail: 'Invalid upload request' });
-    }
+  async uploadUrl(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(uploadUrlBody) body: z.infer<typeof uploadUrlBodySchema>,
+  ) {
     return ok(
       req,
-      await this.reviews.createUploadUrl(
-        actor.accountId,
-        parsed.data.fileName,
-        parsed.data.contentType,
-      ),
+      await this.reviews.createUploadUrl(actor.accountId, body.fileName, body.contentType),
     );
   }
 
@@ -111,7 +129,11 @@ export class ReviewsController {
   @UseGuards(AuthGuard, PermissionGuard, RateLimitGuard)
   @RequirePermission(Permission.REVIEW_WRITE)
   @RateLimit({ name: 'review:create', limit: 10, windowSeconds: 60 })
-  async create(@Req() req: Request, @CurrentActor() actor: Actor, @Body() body: unknown) {
+  async create(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(createReviewBody) body: CreateReviewInput,
+  ) {
     return ok(req, await this.reviews.createReview(actor.accountId, body));
   }
 
@@ -123,7 +145,7 @@ export class ReviewsController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Body(updateReviewBody) body: UpdateReviewInput,
   ) {
     return ok(req, await this.reviews.updateReview(actor.accountId, id, body));
   }
@@ -135,7 +157,7 @@ export class ReviewsController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Body(reviewVoteBody) body: ReviewVoteInput,
   ) {
     return ok(req, await this.reviews.voteReview(actor.accountId, id, body));
   }
@@ -158,7 +180,11 @@ export class ReviewsController {
   @Post('questions')
   @UseGuards(AuthGuard, RateLimitGuard)
   @RateLimit({ name: 'review:question', limit: 15, windowSeconds: 60 })
-  async createQuestion(@Req() req: Request, @CurrentActor() actor: Actor, @Body() body: unknown) {
+  async createQuestion(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(createQuestionBody) body: CreateQuestionInput,
+  ) {
     if (!this.qa) throw new AppError('NOT_FOUND', 404);
     return ok(req, await this.qa.createQuestion(actor.accountId, body));
   }
@@ -170,7 +196,7 @@ export class ReviewsController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Body(createAnswerBody) body: CreateAnswerInput,
   ) {
     if (!this.qa) throw new AppError('NOT_FOUND', 404);
     return ok(req, await this.qa.createAnswer(actor.accountId, id, body));

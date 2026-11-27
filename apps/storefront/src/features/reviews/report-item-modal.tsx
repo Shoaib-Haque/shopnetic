@@ -50,7 +50,19 @@ export function ReportProductButton({ productId }: { productId: string }) {
         }),
       });
       if (!res.ok) {
-        setError(t('submitFailed'));
+        const json = (await res.json().catch(() => null)) as {
+          error?: {
+            code?: string;
+            fields?: Array<{ field?: string }>;
+            errors?: Array<{ field?: string }>;
+          };
+        } | null;
+        const field = (json?.error?.fields ?? json?.error?.errors)?.[0]?.field;
+        setError(
+          json?.error?.code === 'VALIDATION_ERROR' && field === 'evidenceText'
+            ? t('evidenceTooShort')
+            : t('submitFailed'),
+        );
         return;
       }
       notify.saved(t('submitted'));

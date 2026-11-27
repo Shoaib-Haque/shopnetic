@@ -173,11 +173,58 @@ export type CreateMisinformationReportInput = z.infer<typeof createMisinformatio
 export const resolveMisinformationReportInputSchema = z.object({
   status: z.enum(['investigating', 'actioned', 'dismissed']),
   actionTaken: reportActionTakenSchema.optional(),
+  sellerId: z.string().uuid().optional(),
   resolutionNote: z.string().trim().min(3).max(500),
 });
 export type ResolveMisinformationReportInput = z.infer<
   typeof resolveMisinformationReportInputSchema
 >;
+
+export const adminDisputeMessageRowSchema = z.object({
+  id: z.string(),
+  senderRole: z.string(),
+  body: z.string(),
+});
+
+export const adminDisputeRowSchema = z.object({
+  id: z.string(),
+  caseNumber: z.string(),
+  claimReason: z.string(),
+  disputedAmountMinor: z.number(),
+  status: z.string(),
+  sellerDeadlineAt: z.string(),
+  createdAt: z.string(),
+  messages: z.array(adminDisputeMessageRowSchema),
+});
+export type AdminDisputeRow = z.infer<typeof adminDisputeRowSchema>;
+
+export const adminReportSellerOptionSchema = z.object({
+  sellerId: z.string(),
+  sellerName: z.string(),
+});
+export type AdminReportSellerOption = z.infer<typeof adminReportSellerOptionSchema>;
+
+export const adminReportRowSchema = z.object({
+  id: z.string(),
+  targetType: z.string(),
+  targetId: z.string(),
+  targetLabel: z.string().optional(),
+  reasonCategory: z.string(),
+  evidenceText: z.string().nullable(),
+  status: z.string(),
+  createdAt: z.string(),
+  sellerOptions: z.array(adminReportSellerOptionSchema).optional(),
+  defaultSellerId: z.string().nullable().optional(),
+});
+export type AdminReportRow = z.infer<typeof adminReportRowSchema>;
+
+export const adminDisputesListResponseSchema = z.object({
+  data: z.array(adminDisputeRowSchema),
+});
+
+export const adminReportsListResponseSchema = z.object({
+  data: z.array(adminReportRowSchema),
+});
 
 export const disputeClaimReasonSchema = z.enum([
   'not_received',

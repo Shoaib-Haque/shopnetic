@@ -13,3 +13,4 @@ export { beginVoid, requestVoid, runVoid, type VoidCall } from './operations/voi
 export type { LedgerTx as PaymentTx } from './ledger/ledger.js';
 export { beginRefund, requestRefund, runRefund, type RefundCall } from './operations/refund.js';
 export { settlePending, type SettleResult } from './operations/settle.js';
+export { returnCommittedStock } from './operations/return-stock.js';

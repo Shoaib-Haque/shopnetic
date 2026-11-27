@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { CryptoModule } from '../crypto/crypto.module.js';
+import { InventoryModule } from '../inventory/inventory.module.js';
 import { PaymentModule } from '../payment/payment.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { AdminDisputesController } from './admin-disputes.controller.js';
@@ -15,7 +16,7 @@ import { SellerDisputesController } from './seller-disputes.controller.js';
 import { SellerReviewsController } from './seller-reviews.controller.js';
 
 @Module({
-  imports: [AuthModule, CryptoModule, StorageModule, AuditModule, PaymentModule],
+  imports: [AuthModule, CryptoModule, StorageModule, AuditModule, PaymentModule, InventoryModule],
   controllers: [
     ReviewsController,
     AdminReviewsController,

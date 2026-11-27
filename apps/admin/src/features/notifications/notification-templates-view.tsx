@@ -34,7 +34,6 @@ export function NotificationTemplatesView() {
   const [subject, setSubject] = useState('');
   const [bodyTemplate, setBodyTemplate] = useState('');
   const [sampleJson, setSampleJson] = useState('{"orderNumber":"SN-10042","sellerName":"Acme"}');
-  const [testEmail, setTestEmail] = useState('');
   const [previewOut, setPreviewOut] = useState<{ subject: string | null; body: string } | null>(
     null,
   );
@@ -108,6 +107,11 @@ export function NotificationTemplatesView() {
         }),
       });
       const json = (await res.json().catch(() => null)) as { data?: TemplateRow } | null;
+      if (res.status === 409) {
+        notify.error(t('conflictReload'));
+        await load();
+        return;
+      }
       if (!res.ok || !json?.data) {
         notify.error(t('saveFailed'));
         return;
@@ -170,10 +174,13 @@ export function NotificationTemplatesView() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           templateId: selectedId,
-          ...(testEmail.trim() ? { recipientEmail: testEmail.trim() } : {}),
           sampleData: parseSampleData(),
         }),
       });
+      if (res.status === 429) {
+        notify.error(t('testSendRateLimited'));
+        return;
+      }
       if (!res.ok) {
         notify.error(t('testSendFailed'));
         return;
@@ -338,31 +345,17 @@ export function NotificationTemplatesView() {
           />
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
-            <label htmlFor="tpl-sample" className="text-caption font-medium">
-              {t('sampleJsonLabel')}
-            </label>
-            <Input
-              id="tpl-sample"
-              value={sampleJson}
-              onChange={(e) => setSampleJson(e.target.value)}
-              className="min-h-11 font-mono text-caption"
-            />
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="tpl-test-email" className="text-caption font-medium">
-              {t('testEmailLabel')}
-            </label>
-            <Input
-              id="tpl-test-email"
-              type="email"
-              value={testEmail}
-              onChange={(e) => setTestEmail(e.target.value)}
-              placeholder="qa@shopnetic.test"
-              className="min-h-11"
-            />
-          </div>
+        <div className="space-y-1">
+          <label htmlFor="tpl-sample" className="text-caption font-medium">
+            {t('sampleJsonLabel')}
+          </label>
+          <Input
+            id="tpl-sample"
+            value={sampleJson}
+            onChange={(e) => setSampleJson(e.target.value)}
+            className="min-h-11 font-mono text-caption"
+          />
+          <p className="text-caption text-muted-foreground">{t('testSendOwnEmail')}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">

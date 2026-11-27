@@ -57,15 +57,23 @@ export function OpenDisputeModal({
       });
       const json = (await res.json().catch(() => null)) as {
         data?: { caseNumber?: string };
-        error?: { code?: string; reason?: string };
+        error?: {
+          code?: string;
+          reason?: string;
+          fields?: Array<{ field?: string }>;
+          errors?: Array<{ field?: string }>;
+        };
       } | null;
       if (!res.ok || !json?.data) {
         const reason = disputeRefusalSchema.safeParse(json?.error?.reason);
-        setError(
-          json?.error?.code === 'DISPUTE_NOT_ALLOWED' && reason.success
-            ? t(`notAllowed.${reason.data}`)
-            : t('submitFailed'),
-        );
+        const field = (json?.error?.fields ?? json?.error?.errors)?.[0]?.field;
+        if (json?.error?.code === 'DISPUTE_NOT_ALLOWED' && reason.success) {
+          setError(t(`notAllowed.${reason.data}`));
+        } else if (json?.error?.code === 'VALIDATION_ERROR' && field === 'message') {
+          setError(t('messageTooShort'));
+        } else {
+          setError(t('submitFailed'));
+        }
         return;
       }
       notify.saved(t('openedToast', { caseNumber: json.data.caseNumber ?? '' }));

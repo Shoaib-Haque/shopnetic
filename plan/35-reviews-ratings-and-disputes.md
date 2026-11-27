@@ -202,6 +202,8 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 | # | Test Scenario | Target Feature / Modal | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|
 | **4.1** | Report Counterfeit Listing | `ReportItemModal` | Click "Report this product"; select "Suspected Counterfeit"; provide photos/text; submit. | Report queued in Service Admin queue; confirmation alert displayed; product remains live pending investigation. | `tmp/reviews/06-fraud-report-submitted.png` |
+| **4.2** | Suppress One Seller's Offers | Back Office Reports Queue | On a multi-seller product report, pick the reported seller, enter resolution note, click "Suppress Seller Offers". | Only that seller's offers become `suppressed` (buy box recalculated, search reindexed, audited); shared product and other sellers' offers stay `active`. | Integration test 2026-11-27 (`reports-disputes.integration.test.ts`), review pending |
+| **4.3** | Field-Level Validation (422) | Review / Q&A / Report / Dispute Forms | Submit invalid/short text on buyer or seller form. | API returns HTTP 422 `VALIDATION_ERROR` with `fields[]`; UI shows localized per-field guidance. | Integration + unit tests 2026-11-27, review pending |
 
 #### Group 5: A-to-Z Dispute Case Management & Mediation Console
 
@@ -215,6 +217,8 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 ---
 
 ## Changelog
+
+- 2026-11-27 — Batch 7 (verification leftovers): Fraud report `listing_suppressed` suppresses only the targeted seller's offers (pre-filled or chosen from sellers with offers on the product), recalculates buy box, enqueues `inventory.outbox` `offer.updated`, and audits, keeping the shared product and other sellers' offers live; Reviews, Q&A, reports, and disputes endpoints use `ZodBodyPipe` / 422 `VALIDATION_ERROR` with `fields[]` and localized storefront/seller/admin field error mapping; `DisputesAdminView` uses `@shopnetic/contracts` schemas (`adminDisputesListResponseSchema`, `adminReportsListResponseSchema`). Status: Built, review pending.
 
 - 2026-11-26 — Fixes from Claude's verification (batch 2, disputes): disputes only for delivered card parcels while the money is held (`canDispute`, 409 `DISPUTE_NOT_ALLOWED` with reason); SLA breach without a possible card refund goes to an admin once instead of failing every hour; an admin card refund on a cash on delivery case is refused instead of closing it as refunded with no money moved.
 - 2026-11-26 — Fixes from Claude's verification (batch 1): storefront review, Q&A, report and dispute BFF routes sent the body JSON-encoded twice, so every buyer write failed with 400; now parsed JSON. Hidden reviews stay hidden on edit. Rating recalculation locks the product row. Photos and variant are checked. Seller replies and the seller review list are limited to the seller of the purchase. Author name shows one letter.

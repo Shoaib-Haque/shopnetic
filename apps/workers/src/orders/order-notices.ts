@@ -381,7 +381,7 @@ export async function orderNotices(
             subject: `Hold expiring: parcel of order ${order} waits for pickup`,
             text: body(
               `The parcel from ${p.sellerName} is packed and waiting for pickup. The card hold expires in 2 days.`,
-              `Waiting for pickup: ${links.adminDeliveries()}?view=waiting_pickup`,
+              `Waiting for pickup: ${links.adminDeliveries()}?view=waiting_pickup&list=all`,
             ),
           });
         }

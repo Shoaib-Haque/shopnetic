@@ -699,6 +699,7 @@
     "sendReply": "Post reply",
     "replySaved": "Your public reply has been posted.",
     "replyError": "Could not post your reply.",
+    "replyProhibited": "Reply cannot contain external links, contact details, or prohibited language.",
     "answerPlaceholder": "Write an official seller answer...",
     "sendAnswer": "Post answer",
     "answerSaved": "Your answer has been posted.",

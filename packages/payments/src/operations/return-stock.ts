@@ -2,7 +2,8 @@ import { Prisma, type OfferStatus } from '@shopnetic/db';
 
 /**
  * Releases committed stock reservations of a cancelled sub-order and puts units back on the
- * original warehouse stock rows, once (plan/42 section 2, OL-7b). Returns touched variant IDs.
+ * original warehouse stock rows, once (plan/42 section 2, OL-7b). Returns touched variant IDs
+ * so each caller can run its own buy-box recalculation.
  */
 export async function returnCommittedStock(
   tx: Prisma.TransactionClient,
@@ -18,6 +19,7 @@ export async function returnCommittedStock(
       AND "status" = 'committed'
     RETURNING "stock_id", "qty"`);
 
+  // Same lock order everywhere, so two cancellations cannot wait for each other.
   const byStock = new Map<string, number>();
   for (const t of taken) byStock.set(t.stock_id, (byStock.get(t.stock_id) ?? 0) + t.qty);
 
@@ -65,6 +67,7 @@ export async function returnCommittedStock(
               sellerId: offer.sellerId,
               variantId: offer.variantId,
               status,
+              statusChanged: true,
             },
           },
         });

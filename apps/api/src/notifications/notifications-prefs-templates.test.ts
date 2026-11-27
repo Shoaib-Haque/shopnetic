@@ -79,6 +79,9 @@ describe('NotificationsService preferences & templates (Batch 16c)', () => {
           isActive: true,
         }),
       },
+      account: {
+        findUnique: vi.fn().mockResolvedValue({ email: 'staff@shopnetic.test' }),
+      },
     } as object as PrismaService;
     const audit = { record: vi.fn().mockResolvedValue(undefined) } as object as AuditService;
     const mailQueue = {
@@ -109,15 +112,54 @@ describe('NotificationsService preferences & templates (Batch 16c)', () => {
 
     const sent = await svc.testSendTemplate('staff-1', {
       templateId: 'tpl-3',
-      recipientEmail: 'qa@shopnetic.test',
       sampleData: { orderNumber: 'SN-42', name: 'Alice' },
     });
     expect(sent.sent).toBe(true);
+    expect(sent.recipientEmail).toBe('staff@shopnetic.test');
     expect(mailQueue.enqueue).toHaveBeenCalledWith({
-      to: 'qa@shopnetic.test',
+      to: 'staff@shopnetic.test',
       subject: '[TEST] Order SN-42',
       text: 'Hi Alice',
     });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorAccountId: 'staff-1',
+        action: 'notification_template.test_sent',
+        targetId: 'tpl-3',
+      }),
+    );
+  });
+
+  it('skips and logs malformed notification rows in list() without throwing 500', async () => {
+    const prisma = {
+      notification: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: '00000000-0000-4000-8000-000000000001',
+            type: 'unknown.bad_type',
+            payload: {},
+            readAt: null,
+            createdAt: new Date('2026-11-27T00:00:00Z'),
+          },
+          {
+            id: '00000000-0000-4000-8000-000000000002',
+            type: 'buyer.order_confirmed',
+            payload: {
+              orderId: '00000000-0000-4000-8000-000000000099',
+              orderNumber: 'SN-1',
+            },
+            readAt: null,
+            createdAt: new Date('2026-11-27T00:00:00Z'),
+          },
+        ]),
+        count: vi.fn().mockResolvedValue(1),
+      },
+    } as object as PrismaService;
+
+    const svc = new NotificationsService(prisma);
+    const res = await svc.list('buyer-1', { limit: 20, unreadOnly: false });
+    expect(res.data).toHaveLength(1);
+    expect(res.data[0]?.id).toBe('00000000-0000-4000-8000-000000000002');
   });
 
   it('revokes active subscription owned by another account on takeover', async () => {

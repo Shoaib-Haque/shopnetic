@@ -31,7 +31,13 @@
       "voteFailed": "Could not record your vote.",
       "submitFailed": "Could not save your review. Please try again.",
       "uploadFailed": "Could not upload photo.",
-      "verifiedOnly": "Only buyers with a delivered order can review this product."
+      "verifiedOnly": "Only buyers with a delivered order can review this product.",
+      "fields": {
+        "title": "Headline must be between 3 and 128 characters.",
+        "body": "Review text must be at least 10 characters.",
+        "rating": "Please select a star rating between 1 and 5.",
+        "mediaKeys": "One or more attached photos are invalid."
+      }
     },
     "modal": {
       "createTitle": "Write a Product Review",
@@ -70,7 +76,9 @@
       "submitError": "Could not post your message. Please sign in and try again.",
       "questionSaved": "Your question has been posted.",
       "answerSaved": "Your answer has been posted.",
-      "loadMore": "Load more questions"
+      "loadMore": "Load more questions",
+      "questionTooShort": "Please enter at least 5 characters for your question.",
+      "answerTooShort": "Please enter at least 2 characters for your answer."
     },
     "report": {
       "trigger": "Report this product",
@@ -87,7 +95,8 @@
       "submit": "Submit report",
       "cancel": "Cancel",
       "submitted": "Report submitted for review.",
-      "submitFailed": "Could not submit report."
+      "submitFailed": "Could not submit report.",
+      "evidenceTooShort": "Please provide at least 10 characters of details."
     },
     "dispute": {
       "title": "Open A-to-Z Dispute ({seller})",
@@ -104,6 +113,7 @@
       "cancel": "Cancel",
       "openedToast": "Dispute {caseNumber} opened. Escrow is frozen pending resolution.",
       "submitFailed": "Could not open dispute.",
+      "messageTooShort": "Please provide at least 10 characters describing the issue.",
       "notAllowed": {
         "not_delivered": "A dispute can be opened once the parcel is delivered.",
         "not_card": "Cash on delivery parcels are handled by support. Please contact us.",

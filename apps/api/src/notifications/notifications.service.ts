@@ -56,13 +56,22 @@ export class NotificationsService {
 
     const hasMore = rows.length > query.limit;
     const slice = hasMore ? rows.slice(0, query.limit) : rows;
-    const data: NotificationItem[] = slice.map((r) => ({
-      id: r.id,
-      type: notificationTypeSchema.parse(r.type),
-      payload: notificationPayloadSchema.parse(r.payload),
-      readAt: r.readAt ? r.readAt.toISOString() : null,
-      createdAt: r.createdAt.toISOString(),
-    }));
+    const data: NotificationItem[] = [];
+    for (const r of slice) {
+      const parsedType = notificationTypeSchema.safeParse(r.type);
+      const parsedPayload = notificationPayloadSchema.safeParse(r.payload);
+      if (!parsedType.success || !parsedPayload.success) {
+        this.logger.warn(`Skipping malformed notification row id=${r.id} type=${String(r.type)}`);
+        continue;
+      }
+      data.push({
+        id: r.id,
+        type: parsedType.data,
+        payload: parsedPayload.data,
+        readAt: r.readAt ? r.readAt.toISOString() : null,
+        createdAt: r.createdAt.toISOString(),
+      });
+    }
     const nextCursor = hasMore ? (slice.at(-1)?.id ?? null) : null;
     return { data, meta: { nextCursor, unreadCount } };
   }
@@ -312,42 +321,50 @@ export class NotificationsService {
     input: UpsertNotificationTemplateInput,
     meta: { ip?: string; correlationId?: string },
   ): Promise<NotificationTemplateDto> {
-    const created = await this.prisma.$transaction(async (tx) => {
-      const latest = await tx.notificationTemplate.findFirst({
-        where: {
-          eventKey: input.eventKey,
-          channel: input.channel,
-          locale: input.locale,
-        },
-        orderBy: { version: 'desc' },
-      });
+    let created;
+    try {
+      created = await this.prisma.$transaction(async (tx) => {
+        const latest = await tx.notificationTemplate.findFirst({
+          where: {
+            eventKey: input.eventKey,
+            channel: input.channel,
+            locale: input.locale,
+          },
+          orderBy: { version: 'desc' },
+        });
 
-      const nextVersion = (latest?.version ?? 0) + 1;
-      await tx.notificationTemplate.updateMany({
-        where: {
-          eventKey: input.eventKey,
-          channel: input.channel,
-          locale: input.locale,
-          isActive: true,
-        },
-        data: { isActive: false },
-      });
+        const nextVersion = (latest?.version ?? 0) + 1;
+        await tx.notificationTemplate.updateMany({
+          where: {
+            eventKey: input.eventKey,
+            channel: input.channel,
+            locale: input.locale,
+            isActive: true,
+          },
+          data: { isActive: false },
+        });
 
-      const row = await tx.notificationTemplate.create({
-        data: {
-          eventKey: input.eventKey,
-          channel: input.channel,
-          locale: input.locale,
-          version: nextVersion,
-          subject: input.subject ?? null,
-          bodyTemplate: input.bodyTemplate,
-          isActive: true,
-          updatedByAccountId: staffAccountId,
-        },
+        return tx.notificationTemplate.create({
+          data: {
+            eventKey: input.eventKey,
+            channel: input.channel,
+            locale: input.locale,
+            version: nextVersion,
+            subject: input.subject ?? null,
+            bodyTemplate: input.bodyTemplate,
+            isActive: true,
+            updatedByAccountId: staffAccountId,
+          },
+        });
       });
-
-      return row;
-    });
+    } catch (err: unknown) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new AppError('CONFLICT', 409, {
+          detail: 'Template was modified concurrently. Reload to view the newest version.',
+        });
+      }
+      throw err;
+    }
 
     if (this.audit) {
       await this.audit.record({
@@ -386,7 +403,11 @@ export class NotificationsService {
     };
   }
 
-  async testSendTemplate(staffAccountId: string, input: TestSendNotificationTemplateInput) {
+  async testSendTemplate(
+    staffAccountId: string,
+    input: TestSendNotificationTemplateInput,
+    meta: { ip?: string; correlationId?: string } = {},
+  ) {
     const template = await this.prisma.notificationTemplate.findUnique({
       where: { id: input.templateId },
     });
@@ -399,20 +420,38 @@ export class NotificationsService {
       : `Test: ${template.eventKey}`;
     const renderedBody = renderNotificationTemplate(template.bodyTemplate, input.sampleData);
 
-    let recipientEmail = input.recipientEmail ?? null;
+    const staff = await this.prisma.account.findUnique({
+      where: { id: staffAccountId },
+      select: { email: true },
+    });
+    const recipientEmail = staff?.email ?? null;
     if (!recipientEmail) {
-      const staff = await this.prisma.account.findUnique({
-        where: { id: staffAccountId },
-        select: { email: true },
-      });
-      recipientEmail = staff?.email ?? null;
+      throw new AppError('NOT_FOUND', 404, { detail: 'Staff email address not found' });
     }
 
-    if (template.channel === 'email' && recipientEmail && this.mailQueue) {
+    if (template.channel === 'email' && this.mailQueue) {
       await this.mailQueue.enqueue({
         to: recipientEmail,
         subject: `[TEST] ${renderedSubject}`,
         text: renderedBody,
+      });
+    }
+
+    if (this.audit) {
+      await this.audit.record({
+        actorAccountId: staffAccountId,
+        action: 'notification_template.test_sent',
+        targetType: 'notification_template',
+        targetId: template.id,
+        after: {
+          eventKey: template.eventKey,
+          channel: template.channel,
+          locale: template.locale,
+          version: template.version,
+          recipientEmail,
+        },
+        ...(meta.ip ? { ip: meta.ip } : {}),
+        ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
       });
     }
 

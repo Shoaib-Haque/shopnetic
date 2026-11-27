@@ -88,7 +88,19 @@ export function PdpQaSection({ productId, locale }: { productId: string; locale:
         body: JSON.stringify({ productId, questionText: questionText.trim() }),
       });
       if (!res.ok) {
-        notify.error(t('submitError'));
+        const errJson = (await res.json().catch(() => null)) as {
+          error?: {
+            code?: string;
+            fields?: Array<{ field?: string }>;
+            errors?: Array<{ field?: string }>;
+          };
+        } | null;
+        const field = (errJson?.error?.fields ?? errJson?.error?.errors)?.[0]?.field;
+        notify.error(
+          errJson?.error?.code === 'VALIDATION_ERROR' && field === 'questionText'
+            ? t('questionTooShort')
+            : t('submitError'),
+        );
         return;
       }
       const json = (await res.json()) as { data?: ProductQuestionDto };
@@ -118,7 +130,19 @@ export function PdpQaSection({ productId, locale }: { productId: string; locale:
         body: JSON.stringify({ answerText: answerText.trim() }),
       });
       if (!res.ok) {
-        notify.error(t('submitError'));
+        const errJson = (await res.json().catch(() => null)) as {
+          error?: {
+            code?: string;
+            fields?: Array<{ field?: string }>;
+            errors?: Array<{ field?: string }>;
+          };
+        } | null;
+        const field = (errJson?.error?.fields ?? errJson?.error?.errors)?.[0]?.field;
+        notify.error(
+          errJson?.error?.code === 'VALIDATION_ERROR' && field === 'answerText'
+            ? t('answerTooShort')
+            : t('submitError'),
+        );
         return;
       }
       setReplyOpenId(null);

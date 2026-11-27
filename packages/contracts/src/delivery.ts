@@ -243,7 +243,7 @@ export type AdminParcel = z.infer<typeof adminParcelSchema>;
 
 export const adminParcelListQuerySchema = z.object({
   view: adminParcelViewSchema.default('active'),
-  cursor: z.string().uuid().optional(),
+  cursor: z.string().min(1).max(120).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export type AdminParcelListQuery = z.infer<typeof adminParcelListQuerySchema>;

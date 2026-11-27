@@ -71,6 +71,7 @@ export type AdminLedgerQuery = z.infer<typeof adminLedgerQuerySchema>;
 export const adminLedgerAccountSummarySchema = z.object({
   id: z.string().uuid(),
   code: z.string(),
+  label: z.string(),
   type: z.enum(['asset', 'liability', 'revenue', 'difference']),
   ownerType: z.enum(['platform', 'seller', 'staff']),
   ownerId: z.string().nullable(),
@@ -83,6 +84,7 @@ export type AdminLedgerAccountSummary = z.infer<typeof adminLedgerAccountSummary
 export const adminLedgerEntryLineSchema = z.object({
   id: z.string().uuid(),
   accountCode: z.string(),
+  accountLabel: z.string(),
   accountType: z.enum(['asset', 'liability', 'revenue', 'difference']),
   debitMinor: z.number().int().nonnegative(),
   creditMinor: z.number().int().nonnegative(),
@@ -94,6 +96,7 @@ export const adminLedgerJournalSchema = z.object({
   type: ledgerJournalTypeSchema,
   refType: z.string(),
   refId: z.string(),
+  refLabel: z.string(),
   currency: z.string().length(3),
   description: z.string().nullable(),
   createdAt: z.string().datetime(),

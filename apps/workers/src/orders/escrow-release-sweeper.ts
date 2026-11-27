@@ -24,10 +24,6 @@ export interface EscrowReleaseDeps {
   now?: Date;
 }
 
-function isUniqueViolation(err: unknown): boolean {
-  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
-}
-
 /**
  * Hourly escrow-release job (plan/42 section 8, OL-9):
  * Moves delivered sub-orders' net seller proceeds from `escrow:{sellerId}` to
@@ -153,35 +149,39 @@ export async function sweepEscrowRelease({
           amountMinor: Number(sub.itemsSubtotalMinor - sub.commissionMinor),
           currency: sub.order.currency,
         };
-        try {
-          const created = await tx.notification.create({
-            data: {
-              accountId: seller.accountId,
-              eventId: `escrow_release:${sub.id}`,
-              type: 'seller.escrow_released',
-              payload,
-            },
-          });
-          const unreadCount = await tx.notification.count({
-            where: { accountId: seller.accountId, readAt: null },
-          });
-          const push: RealtimeNotificationPush = {
+        const existingNotif = await tx.notification.findFirst({
+          where: {
             accountId: seller.accountId,
-            audience: 'seller',
-            notification: {
-              id: created.id,
-              type: 'seller.escrow_released',
-              payload,
-              readAt: null,
-              createdAt: created.createdAt.toISOString(),
-            },
-            unreadCount,
-          };
-          return { push };
-        } catch (err: unknown) {
-          if (isUniqueViolation(err)) return { push: null };
-          throw err;
-        }
+            eventId: `escrow_release:${sub.id}`,
+          },
+          select: { id: true },
+        });
+        if (existingNotif) return { push: null };
+
+        const created = await tx.notification.create({
+          data: {
+            accountId: seller.accountId,
+            eventId: `escrow_release:${sub.id}`,
+            type: 'seller.escrow_released',
+            payload,
+          },
+        });
+        const unreadCount = await tx.notification.count({
+          where: { accountId: seller.accountId, readAt: null },
+        });
+        const push: RealtimeNotificationPush = {
+          accountId: seller.accountId,
+          audience: 'seller',
+          notification: {
+            id: created.id,
+            type: 'seller.escrow_released',
+            payload,
+            readAt: null,
+            createdAt: created.createdAt.toISOString(),
+          },
+          unreadCount,
+        };
+        return { push };
       });
 
       if (!outcome) {

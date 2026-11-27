@@ -10,6 +10,7 @@ import {
 import { DomainEvent, type MailSendJob } from '@shopnetic/events';
 import {
   beginVoid,
+  returnCommittedStock,
   runVoid,
   syncOrderStatus,
   SYSTEM_ACTOR,
@@ -19,7 +20,6 @@ import {
 import type { JobsOptions } from 'bullmq';
 import { recalculateBuybox } from '../catalog-import/recalculate-buybox.js';
 import type { NoticeLinks, NoticeReader } from './order-notices.js';
-import { returnCommittedStock } from './return-stock.js';
 
 export const ORDER_DEADLINE_QUEUE_NAME = 'order-deadline-sweep';
 export const ORDER_DEADLINE_SCHEDULER_ID = 'order-deadline-every-hour';
@@ -447,7 +447,7 @@ export async function sendOverdueDailyMail({
     return `- ${o.order.orderNumber}${code} · ${o.sellerNameSnapshot} · picked up ${picked}`;
   });
   const subject = `Daily overdue deliveries: ${overdue.length} parcel${overdue.length === 1 ? '' : 's'}`;
-  const text = `The following parcels were picked up ${DELIVERY_OVERDUE_DAYS}+ days ago and are still not delivered:\n\n${lines.join('\n')}\n\nOpen Overdue deliveries: ${links.adminDeliveries()}?view=overdue\n`;
+  const text = `The following parcels were picked up ${DELIVERY_OVERDUE_DAYS}+ days ago and are still not delivered:\n\n${lines.join('\n')}\n\nOpen Overdue deliveries: ${links.adminDeliveries()}?view=overdue&list=all\n`;
 
   for (const admin of admins) {
     await mailQueue.add(

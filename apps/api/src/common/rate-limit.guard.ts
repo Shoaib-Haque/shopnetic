@@ -32,8 +32,9 @@ export class RateLimitGuard implements CanActivate {
 
     const req = ctx.switchToHttp().getRequest<Request>();
     const res = ctx.switchToHttp().getResponse<Response>();
-    const ip = clientIp(req);
-    const key = `rl:${rule.name}:${ip}`;
+    const actor = (req as Request & { actor?: { accountId?: string } }).actor;
+    const identity = rule.keyBy === 'actor' && actor?.accountId ? actor.accountId : clientIp(req);
+    const key = `rl:${rule.name}:${identity}`;
 
     let count = 0;
     let resetIn = rule.windowSeconds;

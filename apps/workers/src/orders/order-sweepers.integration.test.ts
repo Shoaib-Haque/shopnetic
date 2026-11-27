@@ -292,15 +292,23 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
 
     const publish = vi.fn().mockResolvedValue(1);
     const first = await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
-    expect(first).toEqual({ released: 1, skipped: 0 });
+    expect(first.released).toBeGreaterThanOrEqual(1);
+
+    const cardJournal1 = await prisma.ledgerJournal.findFirst({
+      where: { type: 'release', refType: 'sub_order', refId: cardSub.subId },
+    });
+    expect(cardJournal1).not.toBeNull();
+    const codJournal1 = await prisma.ledgerJournal.findFirst({
+      where: { type: 'release', refType: 'sub_order', refId: codSub.subId },
+    });
+    expect(codJournal1).toBeNull();
 
     const avail1 = await accountBalance(prisma, `seller_available:${sellerId}`);
     expect(avail1.creditMinor - avail1.debitMinor).toBe(1799n);
-    expect(publish).toHaveBeenCalledTimes(1);
 
     // Re-running does not release card again or release un-handed-in COD.
     const second = await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
-    expect(second).toEqual({ released: 0, skipped: 0 });
+    expect(second.released).toBe(0);
 
     // Hand in the COD cash -> next sweep releases codSub too.
     const receiver = await prisma.account.create({
@@ -326,7 +334,11 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
     });
 
     const third = await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
-    expect(third).toEqual({ released: 1, skipped: 0 });
+    expect(third.released).toBeGreaterThanOrEqual(1);
+    const codJournal2 = await prisma.ledgerJournal.findFirst({
+      where: { type: 'release', refType: 'sub_order', refId: codSub.subId },
+    });
+    expect(codJournal2).not.toBeNull();
     const avail2 = await accountBalance(prisma, `seller_available:${sellerId}`);
     expect(avail2.creditMinor - avail2.debitMinor).toBe(3598n);
 

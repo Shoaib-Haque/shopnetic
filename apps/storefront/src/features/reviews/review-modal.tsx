@@ -158,12 +158,25 @@ export function ReviewFormModal({
 
       const json = (await res.json().catch(() => null)) as {
         data?: ReviewItemDto;
-        error?: { code?: string; message?: string };
+        error?: {
+          code?: string;
+          message?: string;
+          fields?: Array<{ field?: string }>;
+          errors?: Array<{ field?: string }>;
+        };
       } | null;
 
       if (!res.ok || !json?.data) {
+        const fieldList = json?.error?.fields ?? json?.error?.errors;
         if (json?.error?.code === 'VERIFIED_PURCHASE_REQUIRED') {
           setError(t('errors.verifiedOnly'));
+        } else if (json?.error?.code === 'VALIDATION_ERROR' && fieldList?.length) {
+          const field = fieldList[0]?.field;
+          if (field === 'title') setError(t('errors.fields.title'));
+          else if (field === 'body') setError(t('errors.fields.body'));
+          else if (field === 'rating') setError(t('errors.fields.rating'));
+          else if (field === 'mediaKeys') setError(t('errors.fields.mediaKeys'));
+          else setError(t('errors.submitFailed'));
         } else {
           setError(json?.error?.message || t('errors.submitFailed'));
         }

@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
+import { returnCommittedStock } from '@shopnetic/payments';
 import {
   isDateInPastUtc,
   isValidDateYearRange,
@@ -315,38 +316,8 @@ export class StockService {
     checkoutSessionId: string,
     offerIds: string[],
   ): Promise<void> {
-    if (offerIds.length === 0) return;
-    const taken = await tx.$queryRaw<{ stock_id: string; qty: number }[]>(Prisma.sql`
-      UPDATE "inventory"."stock_reservation"
-      SET "status" = 'released', "updated_at" = now()
-      WHERE "session_id" = ${checkoutSessionId}::uuid
-        AND "offer_id" IN (${Prisma.join(offerIds.map((id) => Prisma.sql`${id}::uuid`))})
-        AND "status" = 'committed'
-      RETURNING "stock_id", "qty"`);
-
-    // Same order everywhere, so two cancellations cannot wait for each other.
-    const byStock = new Map<string, number>();
-    for (const t of taken) byStock.set(t.stock_id, (byStock.get(t.stock_id) ?? 0) + t.qty);
-    const offers = new Set<string>();
-    for (const [stockId, qty] of [...byStock].sort(([a], [b]) => a.localeCompare(b))) {
-      const stock = await tx.stock.update({
-        where: { id: stockId },
-        data: { onHand: { increment: qty } },
-      });
-      offers.add(stock.offerId);
-      await writeInventoryOutbox(tx, 'stock', 'stock.updated', stock.id, {
-        stockId: stock.id,
-        offerId: stock.offerId,
-        warehouseId: stock.warehouseId,
-        onHand: stock.onHand,
-      });
-    }
-    for (const offerId of [...offers].sort()) {
-      await this.syncOfferStatus(tx, offerId);
-      const { variantId } = await tx.offer.findUniqueOrThrow({
-        where: { id: offerId },
-        select: { variantId: true },
-      });
+    const variantIds = await returnCommittedStock(tx, checkoutSessionId, offerIds);
+    for (const variantId of variantIds) {
       await this.buybox.recalculate(variantId, tx);
     }
   }

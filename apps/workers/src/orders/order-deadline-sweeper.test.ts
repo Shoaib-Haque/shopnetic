@@ -18,14 +18,11 @@ vi.mock('@shopnetic/payments', async (importOriginal) => {
   return {
     ...actual,
     beginVoid: paymentMocks.beginVoid,
+    returnCommittedStock: stockMocks.returnCommittedStock,
     runVoid: paymentMocks.runVoid,
     syncOrderStatus: paymentMocks.syncOrderStatus,
   };
 });
-
-vi.mock('./return-stock.js', () => ({
-  returnCommittedStock: stockMocks.returnCommittedStock,
-}));
 
 import {
   parseStartAt,
@@ -357,7 +354,7 @@ describe('sendOverdueDailyMail', () => {
       subject: 'Daily overdue deliveries: 1 parcel',
     });
     expect(String(add.mock.calls[0]?.[1]?.text)).toContain(
-      'https://admin.test/base/deliveries?view=overdue',
+      'https://admin.test/base/deliveries?view=overdue&list=all',
     );
     expect(add.mock.calls[0]?.[2]?.jobId).toBe('overdue_daily_2026-11-26_a1');
     expect(add.mock.calls[1]?.[2]?.jobId).toBe('overdue_daily_2026-11-26_a2');

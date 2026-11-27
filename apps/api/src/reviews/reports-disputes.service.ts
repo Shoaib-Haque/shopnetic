@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import {
@@ -15,10 +15,12 @@ import {
 } from '@shopnetic/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
+import { BuyboxService } from '../inventory/buybox.service.js';
 import { disputeRefusals } from '../orders/dispute-window.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ReviewsService } from './reviews.service.js';
+import { throwZodValidation } from './validation-helper.js';
 
 function makeCaseNumber(): string {
   const year = new Date().getUTCFullYear();
@@ -41,14 +43,13 @@ export class ReportsDisputesService {
     private readonly audit: AuditService,
     private readonly paymentOps: PaymentOperationsService,
     private readonly reviews: ReviewsService,
+    @Optional() private readonly buybox?: BuyboxService,
   ) {}
 
   async createReport(reporterAccountId: string, rawInput: unknown) {
     const parsed = createMisinformationReportInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid report',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid report');
     }
     const input = parsed.data;
 
@@ -127,7 +128,7 @@ export class ReportsDisputesService {
     const sellerIds = pageRows.filter((r) => r.targetType === 'seller').map((r) => r.targetId);
     const reviewIds = pageRows.filter((r) => r.targetType === 'review').map((r) => r.targetId);
 
-    const [products, sellers, reviews] = await Promise.all([
+    const [products, sellers, reviews, productVariants] = await Promise.all([
       productIds.length > 0
         ? this.prisma.product.findMany({
             where: { id: { in: productIds } },
@@ -146,7 +147,54 @@ export class ReportsDisputesService {
             select: { id: true, title: true, body: true },
           })
         : Promise.resolve([]),
+      productIds.length > 0 && this.prisma.variant
+        ? this.prisma.variant.findMany({
+            where: { productId: { in: productIds } },
+            select: { id: true, productId: true },
+          })
+        : Promise.resolve([]),
     ]);
+
+    const variantToProduct = new Map(productVariants.map((v) => [v.id, v.productId]));
+    const productOffers =
+      productVariants.length > 0 && this.prisma.offer
+        ? await this.prisma.offer.findMany({
+            where: {
+              variantId: { in: productVariants.map((v) => v.id) },
+              deletedAt: null,
+              status: { not: 'suppressed' },
+            },
+            select: { sellerId: true, variantId: true },
+          })
+        : [];
+    const offerSellerIds = [...new Set(productOffers.map((o) => o.sellerId))];
+    const offerSellers =
+      offerSellerIds.length > 0 && this.prisma.seller
+        ? await this.prisma.seller.findMany({
+            where: { id: { in: offerSellerIds } },
+            select: { id: true, legalName: true, shop: { select: { displayName: true } } },
+          })
+        : [];
+    const offerSellerName = new Map(
+      offerSellers.map((s) => [
+        s.id,
+        s.shop?.displayName?.trim() || s.legalName?.trim() || '(deleted)',
+      ]),
+    );
+
+    const productSellersMap = new Map<string, Map<string, string>>();
+    for (const o of productOffers) {
+      const pid = variantToProduct.get(o.variantId);
+      if (!pid) continue;
+      let sellersForProd = productSellersMap.get(pid);
+      if (!sellersForProd) {
+        sellersForProd = new Map();
+        productSellersMap.set(pid, sellersForProd);
+      }
+      if (!sellersForProd.has(o.sellerId)) {
+        sellersForProd.set(o.sellerId, offerSellerName.get(o.sellerId) ?? '(deleted)');
+      }
+    }
 
     const productMap = new Map(
       products.map((p) => {
@@ -167,18 +215,34 @@ export class ReportsDisputesService {
     };
 
     return {
-      items: pageRows.map((r) => ({
-        id: r.id,
-        targetType: r.targetType,
-        targetId: r.targetId,
-        targetLabel: resolveTargetLabel(r.targetType, r.targetId),
-        reasonCategory: r.reasonCategory,
-        evidenceText: r.evidenceText,
-        status: r.status,
-        actionTaken: r.actionTaken,
-        resolutionNote: r.resolutionNote,
-        createdAt: r.createdAt.toISOString(),
-      })),
+      items: pageRows.map((r) => {
+        const sellerMapForProd =
+          r.targetType === 'product' ? productSellersMap.get(r.targetId) : undefined;
+        const sellerOptions = sellerMapForProd
+          ? [...sellerMapForProd.entries()].map(([sellerId, sellerName]) => ({
+              sellerId,
+              sellerName,
+            }))
+          : [];
+        return {
+          id: r.id,
+          targetType: r.targetType,
+          targetId: r.targetId,
+          targetLabel: resolveTargetLabel(r.targetType, r.targetId),
+          reasonCategory: r.reasonCategory,
+          evidenceText: r.evidenceText,
+          status: r.status,
+          actionTaken: r.actionTaken,
+          resolutionNote: r.resolutionNote,
+          createdAt: r.createdAt.toISOString(),
+          ...(r.targetType === 'product'
+            ? {
+                sellerOptions,
+                defaultSellerId: sellerOptions.length === 1 ? sellerOptions[0]!.sellerId : null,
+              }
+            : {}),
+        };
+      }),
       nextCursor,
     };
   }
@@ -191,9 +255,7 @@ export class ReportsDisputesService {
   ) {
     const parsed = resolveMisinformationReportInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid resolution',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid resolution');
     }
     const input = parsed.data;
 
@@ -203,6 +265,9 @@ export class ReportsDisputesService {
     if (!existing) {
       throw new AppError('NOT_FOUND', 404, { detail: 'Report not found' });
     }
+
+    let suppressedSellerId: string | undefined;
+    let suppressedOfferCount = 0;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const res = await tx.misinformationReport.update({
@@ -236,10 +301,64 @@ export class ReportsDisputesService {
           input.actionTaken === 'listing_suppressed' &&
           existing.targetType === 'product'
         ) {
-          await tx.product.updateMany({
-            where: { id: existing.targetId },
-            data: { status: 'archived' },
+          const prodVariants = await tx.variant.findMany({
+            where: { productId: existing.targetId },
+            select: { id: true },
           });
+          const activeOffers =
+            prodVariants.length > 0
+              ? await tx.offer.findMany({
+                  where: {
+                    variantId: { in: prodVariants.map((v) => v.id) },
+                    deletedAt: null,
+                    status: { not: 'suppressed' },
+                  },
+                  select: { id: true, sellerId: true, variantId: true },
+                })
+              : [];
+          const distinctSellers = [...new Set(activeOffers.map((o) => o.sellerId))];
+          const targetSellerId =
+            input.sellerId ?? (distinctSellers.length === 1 ? distinctSellers[0] : undefined);
+          if (!targetSellerId && distinctSellers.length > 1) {
+            throw AppError.validation(
+              [{ field: 'sellerId', rule: 'custom', message: 'errors.field.required' }],
+              'Select the seller whose offers should be suppressed',
+            );
+          }
+          if (targetSellerId) {
+            suppressedSellerId = targetSellerId;
+            const toSuppress = activeOffers.filter((o) => o.sellerId === targetSellerId);
+            if (toSuppress.length > 0) {
+              suppressedOfferCount = toSuppress.length;
+              await tx.offer.updateMany({
+                where: { id: { in: toSuppress.map((o) => o.id) } },
+                data: { status: 'suppressed' },
+              });
+              const variantIds = [...new Set(toSuppress.map((o) => o.variantId))];
+              for (const o of toSuppress) {
+                await tx.inventoryOutbox.create({
+                  data: {
+                    aggregateType: 'offer',
+                    aggregateId: o.id,
+                    eventType: 'offer.updated',
+                    payload: {
+                      offerId: o.id,
+                      sellerId: targetSellerId,
+                      variantId: o.variantId,
+                      productId: existing.targetId,
+                      status: 'suppressed',
+                      statusChanged: true,
+                    },
+                  },
+                });
+              }
+              if (this.buybox) {
+                for (const variantId of variantIds) {
+                  await this.buybox.recalculate(variantId, tx);
+                }
+              }
+            }
+          }
         }
       }
 
@@ -248,7 +367,12 @@ export class ReportsDisputesService {
           aggregateType: 'misinformation_report',
           aggregateId: reportId,
           eventType: DomainEvent.REPORT_RESOLVED,
-          payload: { reportId, status: input.status, actionTaken: input.actionTaken ?? 'none' },
+          payload: {
+            reportId,
+            status: input.status,
+            actionTaken: input.actionTaken ?? 'none',
+            ...(suppressedSellerId ? { suppressedSellerId } : {}),
+          },
         },
       });
       return res;
@@ -260,7 +384,11 @@ export class ReportsDisputesService {
       targetType: 'misinformation_report',
       targetId: reportId,
       before: { status: existing.status },
-      after: { status: updated.status, actionTaken: updated.actionTaken },
+      after: {
+        status: updated.status,
+        actionTaken: updated.actionTaken,
+        ...(suppressedSellerId ? { suppressedSellerId, suppressedOfferCount } : {}),
+      },
       reason: input.resolutionNote,
       ...(meta.ip ? { ip: meta.ip } : {}),
       ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
@@ -272,9 +400,7 @@ export class ReportsDisputesService {
   async createDispute(buyerAccountId: string, rawInput: unknown) {
     const parsed = createDisputeInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid dispute',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid dispute');
     }
     const input = parsed.data;
 
@@ -442,9 +568,7 @@ export class ReportsDisputesService {
   async respondToDispute(accountId: string, disputeId: string, rawInput: unknown) {
     const parsed = postDisputeMessageInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid response',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid response');
     }
     const seller = await this.prisma.seller.findUnique({
       where: { accountId },
@@ -548,9 +672,7 @@ export class ReportsDisputesService {
   ) {
     const parsed = adjudicateDisputeInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid adjudication',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid adjudication');
     }
     const { decision, resolutionSummary } = parsed.data;
 

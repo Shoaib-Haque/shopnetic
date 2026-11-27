@@ -30,6 +30,7 @@ describe('LedgerView', () => {
             {
               id: '00000000-0000-4000-8000-000000000001',
               code: 'commission_revenue',
+              label: 'Commission revenue',
               type: 'revenue',
               ownerType: 'platform',
               ownerId: null,
@@ -44,6 +45,7 @@ describe('LedgerView', () => {
               type: 'commission',
               refType: 'sub_order',
               refId: '00000000-0000-4000-8000-000000000003',
+              refLabel: 'Order #SN-1001 (PCL-1)',
               currency: 'USD',
               description: null,
               createdAt: '2026-11-26T10:00:00.000Z',
@@ -51,6 +53,7 @@ describe('LedgerView', () => {
                 {
                   id: '00000000-0000-4000-8000-000000000004',
                   accountCode: 'escrow:s1',
+                  accountLabel: 'Escrow: Acme Shop',
                   accountType: 'liability',
                   debitMinor: 200,
                   creditMinor: 0,
@@ -58,6 +61,7 @@ describe('LedgerView', () => {
                 {
                   id: '00000000-0000-4000-8000-000000000005',
                   accountCode: 'commission_revenue',
+                  accountLabel: 'Commission revenue',
                   accountType: 'revenue',
                   debitMinor: 0,
                   creditMinor: 200,
@@ -71,7 +75,9 @@ describe('LedgerView', () => {
     );
 
     renderAdmin(<LedgerView locale="en" />);
-    expect(await screen.findByText('escrow:s1')).toBeTruthy();
+    expect(await screen.findByText('Escrow: Acme Shop')).toBeTruthy();
+    expect(screen.getByText('Order #SN-1001 (PCL-1)')).toBeTruthy();
+    expect(screen.queryByText('escrow:s1')).toBeNull();
     expect(screen.getByText('+$2.00')).toBeTruthy();
     expect(screen.getByText('Debit $2.00')).toBeTruthy();
     expect(screen.getByText('Credit $2.00')).toBeTruthy();

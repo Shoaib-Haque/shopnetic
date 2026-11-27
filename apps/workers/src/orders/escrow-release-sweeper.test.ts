@@ -64,6 +64,7 @@ describe('sweepEscrowRelease', () => {
 
     const txCashFind = vi.fn().mockResolvedValue({ handinId: null });
     const txSellerFind = vi.fn().mockResolvedValue({ accountId: ACC_1 });
+    const txNotifFindFirst = vi.fn().mockResolvedValue(null);
     const txNotifCreate = vi.fn().mockResolvedValue({
       id: '0193a000-0000-7000-8000-000000000099',
       createdAt: NOW,
@@ -81,7 +82,11 @@ describe('sweepEscrowRelease', () => {
       seller: { findUnique: txSellerFind } as Partial<
         Prisma.TransactionClient['seller']
       > as Prisma.TransactionClient['seller'],
-      notification: { create: txNotifCreate, count: txNotifCount } as Partial<
+      notification: {
+        findFirst: txNotifFindFirst,
+        create: txNotifCreate,
+        count: txNotifCount,
+      } as Partial<
         Prisma.TransactionClient['notification']
       > as Prisma.TransactionClient['notification'],
     };
@@ -123,5 +128,64 @@ describe('sweepEscrowRelease', () => {
       REALTIME_NOTIFICATION_CHANNEL,
       expect.stringContaining('"seller.escrow_released"'),
     );
+  });
+
+  it('still releases the money once when a notification already existed (no P2002 tx abort)', async () => {
+    const queryRaw = vi.fn().mockResolvedValue([{ id: SUB_1 }]);
+    const txSubFind = vi.fn().mockResolvedValue({
+      id: SUB_1,
+      orderId: 'o1',
+      sellerId: SELLER_1,
+      status: 'delivered',
+      deliveredAt: new Date(NOW.getTime() - 8 * 86_400_000),
+      itemsSubtotalMinor: 2000n,
+      shippingMinor: 500n,
+      taxMinor: 200n,
+      totalMinor: 2700n,
+      commissionMinor: 200n,
+      order: { orderNumber: 'SN-1', currency: 'USD', paymentMethodType: 'card' },
+    });
+    const txNotifFindFirst = vi.fn().mockResolvedValue({ id: 'existing-notif' });
+    const txNotifCreate = vi.fn();
+
+    const tx: Partial<Prisma.TransactionClient> = {
+      $queryRaw: vi.fn().mockResolvedValue([]) as Prisma.TransactionClient['$queryRaw'],
+      subOrder: { findUnique: txSubFind } as Partial<
+        Prisma.TransactionClient['subOrder']
+      > as Prisma.TransactionClient['subOrder'],
+      seller: { findUnique: vi.fn().mockResolvedValue({ accountId: ACC_1 }) } as Partial<
+        Prisma.TransactionClient['seller']
+      > as Prisma.TransactionClient['seller'],
+      notification: {
+        findFirst: txNotifFindFirst,
+        create: txNotifCreate,
+      } as Partial<
+        Prisma.TransactionClient['notification']
+      > as Prisma.TransactionClient['notification'],
+    };
+    const prisma: Partial<PrismaClient> = {
+      $queryRaw: queryRaw as PrismaClient['$queryRaw'],
+    };
+    Object.assign(prisma, {
+      $transaction: async <T>(fn: (client: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
+        fn(tx as Prisma.TransactionClient),
+    });
+
+    ledgerMocks.releaseJournal.mockReturnValue({
+      type: 'release',
+      refType: 'sub_order',
+      refId: SUB_1,
+      lines: [],
+    });
+    ledgerMocks.postJournal.mockResolvedValue({ journalId: 'j1', created: true });
+
+    const res = await sweepEscrowRelease({
+      prisma: prisma as PrismaClient,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      now: NOW,
+    });
+
+    expect(res).toEqual({ released: 1, skipped: 0 });
+    expect(txNotifCreate).not.toHaveBeenCalled();
   });
 });

@@ -14,6 +14,7 @@ import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { localizedTitle, maskEmail } from './author-label.js';
 import { screenReviewText } from './review-screening.js';
+import { throwZodValidation } from './validation-helper.js';
 
 @Injectable()
 export class QaService {
@@ -89,9 +90,7 @@ export class QaService {
   async createQuestion(accountId: string, rawInput: unknown): Promise<ProductQuestionDto> {
     const parsed = createQuestionInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid question',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid question');
     }
     const { productId, questionText } = parsed.data;
 
@@ -145,9 +144,7 @@ export class QaService {
   ) {
     const parsed = createAnswerInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid answer',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid answer');
     }
     const { answerText } = parsed.data;
 
@@ -347,9 +344,7 @@ export class QaService {
   async replyToReview(accountId: string, reviewId: string, rawInput: unknown) {
     const parsed = sellerReviewReplyInputSchema.safeParse(rawInput);
     if (!parsed.success) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: parsed.error.issues[0]?.message ?? 'Invalid reply',
-      });
+      throwZodValidation(parsed.error, parsed.error.issues[0]?.message ?? 'Invalid reply');
     }
 
     const review = await this.prisma.productReview.findUnique({
@@ -373,9 +368,10 @@ export class QaService {
 
     const screening = screenReviewText('', parsed.data.response);
     if (screening.flagged) {
-      throw new AppError('VALIDATION_ERROR', 400, {
-        detail: 'Reply cannot contain external links, contact details, or prohibited language',
-      });
+      throw AppError.validation(
+        [{ field: 'response', rule: 'custom', message: 'errors.field.prohibited_content' }],
+        'Reply cannot contain external links, contact details, or prohibited language',
+      );
     }
 
     const now = new Date();

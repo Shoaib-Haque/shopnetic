@@ -41,11 +41,13 @@
       "reports": "Fraud Reports"
     },
     "resolutionPlaceholder": "Resolution summary or note (min 5 chars)...",
+    "sellerSelectLabel": "Seller to suppress",
+    "sellerSelectPlaceholder": "Select seller...",
     "actions": {
       "grantRefund": "Grant Claim & Refund Buyer",
       "denyClaim": "Deny Claim",
       "hideReview": "Hide Review",
-      "suppressListing": "Suppress Listing",
+      "suppressListing": "Suppress Seller Offers",
       "dismiss": "Dismiss"
     },
     "empty": {
@@ -59,6 +61,7 @@
       "offline": "You are offline. Reconnect and try again.",
       "retry": "Try again",
       "actionFailed": "Could not update case.",
+      "selectSeller": "Select which seller's offers to suppress.",
       "codRefund": "Cash on delivery: no card refund is possible. Settle it with the buyer by hand, then deny the claim with a note."
     },
     "toast": {

@@ -1209,5 +1209,39 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
       ).toBe('voided');
       call.mockRestore();
     });
+
+    it('waiting_pickup sorts by authExpiresAt ascending (nulls last, then id) with keyset cursor', async () => {
+      const pLater = await parcel({ accountId: buyerId, status: 'packed' });
+      const pEarlier = await parcel({ accountId: buyerId, status: 'packed' });
+      const pNull = await parcel({ accountId: buyerId, status: 'packed', cod: true });
+
+      const tEarly = new Date(Date.now() + 2 * 3_600_000);
+      const tLate = new Date(Date.now() + 20 * 3_600_000);
+      await prisma.paymentAuthorization.update({
+        where: { subOrderId: pEarlier.id },
+        data: { authExpiresAt: tEarly },
+      });
+      await prisma.paymentAuthorization.update({
+        where: { subOrderId: pLater.id },
+        data: { authExpiresAt: tLate },
+      });
+
+      const collected: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await admin.list(
+          adminParcelListQuerySchema.parse({ view: 'waiting_pickup', limit: 2, cursor }),
+        );
+        collected.push(...page.data.map((x) => x.id));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+
+      const idxEarly = collected.indexOf(pEarlier.id);
+      const idxLate = collected.indexOf(pLater.id);
+      const idxNull = collected.indexOf(pNull.id);
+      expect(idxEarly).toBeGreaterThanOrEqual(0);
+      expect(idxLate).toBeGreaterThan(idxEarly);
+      expect(idxNull).toBeGreaterThan(idxLate);
+    });
   });
 });

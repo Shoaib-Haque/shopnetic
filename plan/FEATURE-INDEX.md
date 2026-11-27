@@ -238,7 +238,7 @@ Batches 16a (schema, migration `20261130100000_realtime_notifications_prefs_temp
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Built, review pending | `15` section 1 | Batch 16b + Batch 4: `@socket.io/redis-adapter`, `/buyer`, `/seller`, `/admin`, `/catalog` namespaces, outbox `live-event-publisher`, debounced PDP/order live sync, localized admin bell alerts. |
-| Notification Service (multi-channel, preferences, templates, delivery tracking) | Built, review pending | `15` section 2 | Batches 16a–16d + Batch 5 + Batch 6: `notification_pref` (audience-filtered, locked transactional email), `notification_template` (v1 seeded), `notification_delivery` idempotency, quiet-hours delayed BullMQ deferral, `QueueName.NOTIFICATION_DISPATCH`, and real VAPID Web Push (`sw.js`, 6 buyer/seller events, takeover/logout revoke). |
+| Notification Service (multi-channel, preferences, templates, delivery tracking) | Built, review pending | `15` section 2 | Batches 16a–16d + Batch 5 + Batch 6 + Batch 7: `notification_pref` (audience-filtered, locked transactional email), `notification_template` (v1 seeded, partial unique active index + 409 conflict handling, test-send to own email @ 10/hr/staff), `notification_delivery` idempotency, quiet-hours delayed BullMQ deferral, `QueueName.NOTIFICATION_DISPATCH`, `safeParse` list skipping, and real VAPID Web Push (`sw.js`, 6 buyer/seller events, takeover/logout revoke). |
 | Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes order confirmation, lifecycle emails, and template test-send. |
 
 ## 16 — Security
@@ -379,7 +379,7 @@ Batches 15a (schema, migration `20261129100000_review_disputes`, contracts, even
 |---|---|---|---|
 | Verified-purchase product reviews + media + helpful voting + seller reply | Built, review pending | `35` section 2–3 | Batches 15a–15c: verified buyer gating, 4-photo upload, auto-screening, rating/Meili sync, JSON-LD, Admin queue, Seller reply. 2026-11-26: buyer writes fixed (BFF body), hidden stays hidden on edit, reply only by the selling seller. |
 | Community Q&A (ask/answer, verified-owner/seller/staff attribution) | Built, review pending | `35` section 3 | Batch 15c: PDP Q&A + Seller Portal `/reviews` Q&A tab. |
-| Fraud/counterfeit/misinformation reporting channel | Built, review pending | `35` section 3 | Batch 15d: PDP & review reporting, Admin `/disputes` reports queue (`listing_suppressed` / `review_hidden`). |
+| Fraud/counterfeit/misinformation reporting channel | Built, review pending | `35` section 3 | Batch 15d + Batch 7: PDP & review reporting, Admin `/disputes` reports queue (suppresses targeted seller's offers only, buy box recalc, contracts-parsed responses, 422 field errors). |
 | A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Built, review pending | `35` section 3–4 | Batch 15d: buyer dispute modal, seller evidence response, escrow freeze, 72h SLA sweeper, Admin adjudication console. 2026-11-26: delivered card parcels in the escrow window only; unrefundable SLA cases go to an admin. |
 
 ## 36 — Social, immersive & advanced commerce
@@ -457,9 +457,9 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | OL-5 Buyer statuses, timeline, delivery code, cancel, emails | Shipped | `42` section 9 | |
 | OL-6 Cash on delivery, cash hand-in, blocked buyers | Shipped | `42` section 9 | |
 | OL-7a Admin orders, cancel, send back, flag checked, old-orders script | Shipped | `42` section 9 | |
-| OL-7b Deadline sweeper, reminders, daily overdue mail | Shipped | `42` section 9 | |
+| OL-7b Deadline sweeper, reminders, daily overdue mail | Built, review pending | `42` section 9 | Batch 7: `&list=all` mail links, `(auth_expires_at, id)` pickup sort, shared `returnCommittedStock`. |
 | OL-8 Bell and notifications | Shipped | `42` section 9 | |
-| OL-9 Seller balance, escrow release, admin ledger view | Shipped | `42` section 9 | |
+| OL-9 Seller balance, escrow release, admin ledger view | Built, review pending | `42` section 9 | Batch 7: resolved ledger labels (no raw UUIDs), pre-check notification in `escrow-release-sweeper`. |
 | OL-10 Resiliency sweep, docs, manual tests | Shipped | `42` section 9 | |
 
 ---

@@ -3,39 +3,36 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
-import { formatMoney } from '@shopnetic/contracts';
-import { Button, Input, Skeleton, StatusBadge, Surface, notify } from '@shopnetic/ui';
-
-interface DisputeRow {
-  id: string;
-  caseNumber: string;
-  claimReason: string;
-  disputedAmountMinor: number;
-  status: string;
-  sellerDeadlineAt: string;
-  createdAt: string;
-  messages: Array<{ id: string; senderRole: string; body: string }>;
-}
-
-interface ReportRow {
-  id: string;
-  targetType: string;
-  targetId: string;
-  targetLabel?: string;
-  reasonCategory: string;
-  evidenceText: string | null;
-  status: string;
-  createdAt: string;
-}
+import {
+  adminDisputesListResponseSchema,
+  adminReportsListResponseSchema,
+  formatMoney,
+  type AdminDisputeRow,
+  type AdminReportRow,
+} from '@shopnetic/contracts';
+import {
+  Button,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+  StatusBadge,
+  Surface,
+  notify,
+} from '@shopnetic/ui';
 
 export function DisputesAdminView({ locale }: { locale: string }) {
   const t = useTranslations('adminDisputes');
   const [tab, setTab] = useState<'disputes' | 'reports'>('disputes');
-  const [disputes, setDisputes] = useState<DisputeRow[]>([]);
-  const [reports, setReports] = useState<ReportRow[]>([]);
+  const [disputes, setDisputes] = useState<AdminDisputeRow[]>([]);
+  const [reports, setReports] = useState<AdminReportRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<'offline' | 'failed' | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [selectedSellers, setSelectedSellers] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -53,11 +50,23 @@ export function DisputesAdminView({ locale }: { locale: string }) {
         setError('failed');
         return;
       }
-      const json = (await res.json()) as { data?: unknown[] };
+      const raw: unknown = await res.json();
       if (tab === 'disputes') {
-        setDisputes(Array.isArray(json.data) ? (json.data as DisputeRow[]) : []);
+        const parsed = adminDisputesListResponseSchema.safeParse(raw);
+        setDisputes(parsed.success ? parsed.data.data : []);
       } else {
-        setReports(Array.isArray(json.data) ? (json.data as ReportRow[]) : []);
+        const parsed = adminReportsListResponseSchema.safeParse(raw);
+        const list = parsed.success ? parsed.data.data : [];
+        setReports(list);
+        setSelectedSellers((prev) => {
+          const next = { ...prev };
+          for (const r of list) {
+            if (!next[r.id] && r.defaultSellerId) {
+              next[r.id] = r.defaultSellerId;
+            }
+          }
+          return next;
+        });
       }
     } catch {
       setError(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'failed');
@@ -103,16 +112,35 @@ export function DisputesAdminView({ locale }: { locale: string }) {
     actionTaken: 'review_hidden' | 'listing_suppressed' | 'none',
   ) {
     const note = notes[id]?.trim() ?? '';
+    const sellerId = selectedSellers[id];
     if (busyId === id || note.length < 3) return;
+    if (actionTaken === 'listing_suppressed' && !sellerId) {
+      notify.error(t('errors.selectSeller'));
+      return;
+    }
     setBusyId(id);
     try {
       const res = await fetch(`/api/admin/reports/${encodeURIComponent(id)}/resolve`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ status, actionTaken, resolutionNote: note }),
+        body: JSON.stringify({
+          status,
+          actionTaken,
+          resolutionNote: note,
+          ...(actionTaken === 'listing_suppressed' && sellerId ? { sellerId } : {}),
+        }),
       });
       if (!res.ok) {
-        notify.error(t('errors.actionFailed'));
+        const json = (await res.json().catch(() => null)) as {
+          error?: {
+            code?: string;
+            fields?: Array<{ field?: string }>;
+            errors?: Array<{ field?: string }>;
+          };
+        } | null;
+        const fieldList = json?.error?.fields ?? json?.error?.errors;
+        const sellerErr = fieldList?.some((e) => e.field === 'sellerId');
+        notify.error(sellerErr ? t('errors.selectSeller') : t('errors.actionFailed'));
         return;
       }
       setReports((prev) => prev.filter((r) => r.id !== id));
@@ -254,6 +282,25 @@ export function DisputesAdminView({ locale }: { locale: string }) {
                 <p className="text-body-sm text-foreground">{r.evidenceText}</p>
               ) : null}
               <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row">
+                {r.targetType === 'product' && r.sellerOptions && r.sellerOptions.length > 0 ? (
+                  <Select
+                    value={selectedSellers[r.id] ?? ''}
+                    onValueChange={(val) =>
+                      setSelectedSellers((prev) => ({ ...prev, [r.id]: val }))
+                    }
+                  >
+                    <SelectTrigger aria-label={t('sellerSelectLabel')} className="min-h-11 sm:w-56">
+                      <SelectValue placeholder={t('sellerSelectPlaceholder')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {r.sellerOptions.map((opt) => (
+                        <SelectItem key={opt.sellerId} value={opt.sellerId}>
+                          {opt.sellerName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
                 <Input
                   value={notes[r.id] ?? ''}
                   onChange={(e) => setNotes((p) => ({ ...p, [r.id]: e.target.value }))}
@@ -266,7 +313,11 @@ export function DisputesAdminView({ locale }: { locale: string }) {
                       type="button"
                       className="min-h-11"
                       loading={busyId === r.id}
-                      disabled={busyId === r.id || (notes[r.id]?.trim().length ?? 0) < 3}
+                      disabled={
+                        busyId === r.id ||
+                        (notes[r.id]?.trim().length ?? 0) < 3 ||
+                        !r.sellerOptions?.length
+                      }
                       onClick={() => void resolveReport(r.id, 'actioned', 'listing_suppressed')}
                     >
                       {t('actions.suppressListing')}

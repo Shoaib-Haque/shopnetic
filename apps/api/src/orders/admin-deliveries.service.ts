@@ -53,25 +53,21 @@ export class AdminDeliveriesService {
       overdue,
     };
     const where = whereMap[query.view];
-    const oldestFirst = query.view === 'waiting_pickup' || query.view === 'overdue';
-    const [rows, activeCount, attentionCount, waitingCount, overdueCount] = await Promise.all([
-      this.prisma.subOrder.findMany({
-        where: query.cursor
-          ? { AND: [where, { id: oldestFirst ? { gt: query.cursor } : { lt: query.cursor } }] }
-          : where,
-        include,
-        orderBy: { id: oldestFirst ? 'asc' : 'desc' },
-        take: query.limit + 1,
-      }),
-      this.prisma.subOrder.count({ where: active }),
-      this.prisma.subOrder.count({ where: attention }),
-      this.prisma.subOrder.count({ where: waiting_pickup }),
-      this.prisma.subOrder.count({ where: overdue }),
-    ]);
-    const { page, nextCursor } = paginate(rows, query.limit);
+
+    const [pageResult, activeCount, attentionCount, waitingCount, overdueCount] = await Promise.all(
+      [
+        query.view === 'waiting_pickup'
+          ? this.listWaitingPickup(query.limit, query.cursor)
+          : this.listById(where, query.view === 'overdue', query.limit, query.cursor),
+        this.prisma.subOrder.count({ where: active }),
+        this.prisma.subOrder.count({ where: attention }),
+        this.prisma.subOrder.count({ where: waiting_pickup }),
+        this.prisma.subOrder.count({ where: overdue }),
+      ],
+    );
     return {
-      data: await this.views(page),
-      nextCursor: nextCursor ?? null,
+      data: await this.views(pageResult.page),
+      nextCursor: pageResult.nextCursor,
       counts: {
         active: activeCount,
         attention: attentionCount,
@@ -79,6 +75,77 @@ export class AdminDeliveriesService {
         overdue: overdueCount,
       },
     };
+  }
+
+  private async listById(
+    where: Prisma.SubOrderWhereInput,
+    oldestFirst: boolean,
+    limit: number,
+    cursor?: string,
+  ): Promise<{ page: ParcelRow[]; nextCursor: string | null }> {
+    const rows = await this.prisma.subOrder.findMany({
+      where: cursor
+        ? { AND: [where, { id: oldestFirst ? { gt: cursor } : { lt: cursor } }] }
+        : where,
+      include,
+      orderBy: { id: oldestFirst ? 'asc' : 'desc' },
+      take: limit + 1,
+    });
+    const { page, nextCursor } = paginate(rows, limit);
+    return { page, nextCursor: nextCursor ?? null };
+  }
+
+  /**
+   * Waiting for pickup sorts by auth hold expiry ascending (nulls last, then id) with a
+   * keyset cursor on `(auth_expires_at, id)` so the earliest expiring card holds surface first.
+   */
+  private async listWaitingPickup(
+    limit: number,
+    cursor?: string,
+  ): Promise<{ page: ParcelRow[]; nextCursor: string | null }> {
+    const parsedCursor = parsePickupCursor(cursor);
+    const cursorClause = parsedCursor
+      ? parsedCursor.authExpiresIso === null
+        ? Prisma.sql`AND pa."auth_expires_at" IS NULL AND s."id" > ${parsedCursor.id}::uuid`
+        : Prisma.sql`AND (
+            pa."auth_expires_at" > ${parsedCursor.authExpiresIso}::timestamptz
+            OR (pa."auth_expires_at" = ${parsedCursor.authExpiresIso}::timestamptz AND s."id" > ${parsedCursor.id}::uuid)
+            OR pa."auth_expires_at" IS NULL
+          )`
+      : Prisma.empty;
+
+    const idRows = await this.prisma.$queryRaw<{ id: string; auth_expires_iso: string | null }[]>(
+      Prisma.sql`
+        SELECT
+          s."id",
+          to_char(pa."auth_expires_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "auth_expires_iso"
+        FROM "orders"."sub_order" s
+        JOIN "orders"."parcel" p ON p."sub_order_id" = s."id"
+        LEFT JOIN "payment"."authorization" pa ON pa."sub_order_id" = s."id"
+        WHERE s."status" = 'packed'
+          ${cursorClause}
+        ORDER BY pa."auth_expires_at" ASC NULLS LAST, s."id" ASC
+        LIMIT ${limit + 1}
+      `,
+    );
+
+    const hasMore = idRows.length > limit;
+    const slice = hasMore ? idRows.slice(0, limit) : idRows;
+    if (slice.length === 0) return { page: [], nextCursor: null };
+
+    const ids = slice.map((r) => r.id);
+    const rows = await this.prisma.subOrder.findMany({
+      where: { id: { in: ids } },
+      include,
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const page = ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+    const last = slice.at(-1);
+    const nextCursor = hasMore && last ? `${last.auth_expires_iso ?? 'null'}|${last.id}` : null;
+    return { page, nextCursor };
   }
 
   /**
@@ -303,6 +370,19 @@ function deliveryStaff(): Prisma.AccountWhereInput {
 
 function notFound(): AppError {
   return new AppError('PARCEL_NOT_FOUND', 404, { detail: 'parcel not found' });
+}
+
+function parsePickupCursor(cursor?: string): { authExpiresIso: string | null; id: string } | null {
+  if (!cursor) return null;
+  const sep = cursor.indexOf('|');
+  if (sep === -1) return null;
+  const tsRaw = cursor.slice(0, sep);
+  const id = cursor.slice(sep + 1);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (tsRaw === 'null') return { authExpiresIso: null, id };
+  const date = new Date(tsRaw);
+  if (Number.isNaN(date.getTime())) return null;
+  return { authExpiresIso: tsRaw, id };
 }
 
 function toView(

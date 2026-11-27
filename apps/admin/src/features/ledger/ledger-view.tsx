@@ -123,7 +123,7 @@ export function LedgerView({ locale }: { locale: string }) {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {accounts.map((a) => (
               <div key={a.id} className="rounded-lg border bg-card p-3 text-sm">
-                <p className="truncate font-mono text-xs text-muted-foreground">{a.code}</p>
+                <p className="truncate text-xs font-medium text-muted-foreground">{a.label}</p>
                 <p className="mt-1 text-lg font-semibold tabular-nums">
                   {formatLedgerSigned(a.balanceMinor, 'USD', locale)}
                 </p>
@@ -198,18 +198,18 @@ export function LedgerView({ locale }: { locale: string }) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge tone="neutral">{t(`types.${j.type}`)}</StatusBadge>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {j.refType}:{j.refId}
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {j.refLabel}
                       </span>
                     </div>
                     <span className="text-xs text-muted-foreground">
                       {new Date(j.createdAt).toLocaleString(locale)}
                     </span>
                   </div>
-                  <div className="mt-3 space-y-1 border-t pt-2 font-mono text-xs">
+                  <div className="mt-3 space-y-1 border-t pt-2 text-xs">
                     {j.entries.map((e) => (
                       <div key={e.id} className="flex items-center justify-between gap-2">
-                        <span className="truncate">{e.accountCode}</span>
+                        <span className="truncate">{e.accountLabel}</span>
                         <span className="tabular-nums">
                           {e.debitMinor > 0
                             ? `${t('debit')} ${formatMoney(e.debitMinor, j.currency, locale)}`
