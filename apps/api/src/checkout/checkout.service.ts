@@ -28,6 +28,7 @@ import { toAddressView } from '../identity/address.service.js';
 import { toOrderDetailView } from '../orders/order-mapper.js';
 import { commissionMinor, shipBy } from '../orders/order-state.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { RedisService } from '../redis/redis.service.js';
 import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
 
@@ -626,6 +627,11 @@ export class CheckoutService {
             expiresAt,
           },
         });
+        await writeInventoryOutbox(tx, 'stock', 'stock.updated', res.stockId, {
+          stockId: res.stockId,
+          offerId: res.offerId,
+          reason: 'checkout_reserved',
+        });
       }
 
       await tx.checkoutSession.update({
@@ -1012,6 +1018,11 @@ export class CheckoutService {
                   "reserved" = GREATEST(0, "reserved" - ${c.qty})
               WHERE "id" = ${c.stock_id}::uuid
             `;
+            await writeInventoryOutbox(tx, 'stock', 'stock.updated', c.stock_id, {
+              stockId: c.stock_id,
+              offerId: c.offer_id,
+              reason: 'checkout_committed',
+            });
           }
 
           // Create Order

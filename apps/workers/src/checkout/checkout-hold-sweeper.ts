@@ -12,6 +12,7 @@ export interface CheckoutHoldLogger {
 export interface CheckoutHoldPrismaClient {
   stockReservation: Pick<Prisma.StockReservationDelegate, 'findMany'>;
   checkoutSession: Pick<Prisma.CheckoutSessionDelegate, 'updateMany'>;
+  inventoryOutbox?: Pick<Prisma.InventoryOutboxDelegate, 'create'>;
   $queryRaw<T = unknown>(query: TemplateStringsArray, ...values: unknown[]): Promise<T>;
   $executeRaw?(query: TemplateStringsArray, ...values: unknown[]): Promise<number>;
 }
@@ -65,6 +66,18 @@ export async function sweepCheckoutHolds({
 
     if (flippedRows.length > 0) {
       releasedCount++;
+      await prisma.inventoryOutbox?.create({
+        data: {
+          aggregateType: 'stock',
+          aggregateId: r.stockId,
+          eventType: 'stock.updated',
+          payload: {
+            stockId: r.stockId,
+            offerId: r.offerId,
+            reason: 'checkout_hold_released',
+          },
+        },
+      });
     }
   }
 

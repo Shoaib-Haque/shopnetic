@@ -63,6 +63,51 @@ describe('createLiveEventPublisher', () => {
     });
   });
 
+  it('emits a single trailing event after the coalesce window when rapid updates arrive', async () => {
+    vi.useFakeTimers();
+    try {
+      const seenKeys = new Set<string>();
+      const publish = vi.fn().mockResolvedValue(1);
+      const redis: LiveEventRedisPublisher = {
+        publish,
+        set: vi.fn(async (key: string) => {
+          if (seenKeys.has(key)) return null;
+          seenKeys.add(key);
+          return 'OK';
+        }),
+      };
+      const prisma: LiveEventDb = {
+        offer: {
+          findUnique: vi.fn().mockResolvedValue({ variantId: 'var-1' }),
+        } as object as LiveEventDb['offer'],
+        variant: {
+          findUnique: vi.fn().mockResolvedValue({ productId: 'prod-1' }),
+        } as object as LiveEventDb['variant'],
+        subOrder: {} as LiveEventDb['subOrder'],
+      };
+      const publisher = createLiveEventPublisher(prisma, redis, { warn: vi.fn() });
+
+      // Simulate 5 -> 1 -> 0 rapid changes within 2s
+      await publisher.publish(makeJob('stock.updated', { offerId: 'offer-1' }));
+      await publisher.publish(makeJob('stock.updated', { offerId: 'offer-1' }));
+      await publisher.publish(makeJob('stock.updated', { offerId: 'offer-1' }));
+
+      expect(publish).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(2000);
+
+      expect(publish).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(publish.mock.calls[1]![1] as string)).toEqual({
+        namespace: '/catalog',
+        room: 'product:prod-1',
+        event: 'stock.updated',
+        data: { productId: 'prod-1' },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('maps offer.updated price/status change to price.updated + buybox.updated', async () => {
     const publish = vi.fn().mockResolvedValue(1);
     const redis: LiveEventRedisPublisher = { publish };

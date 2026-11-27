@@ -45,6 +45,10 @@ export interface LiveEventPublisher {
   publish(job: DomainEventJob<Record<string, unknown>>): Promise<void>;
 }
 
+export interface LiveEventPublisherOptions {
+  coalesceMs?: number;
+}
+
 /**
  * Projects committed outbox events onto `REALTIME_GATEWAY_CHANNEL` (`plan/15` section 1).
  * Publish failures are logged and never fail or retry the outbox job.
@@ -53,7 +57,11 @@ export function createLiveEventPublisher(
   prisma: LiveEventDb,
   redis: LiveEventRedisPublisher,
   log: LiveEventLogger,
+  options?: LiveEventPublisherOptions,
 ): LiveEventPublisher {
+  const coalesceMs = options?.coalesceMs ?? 2000;
+  const pendingTrailing = new Map<string, ReturnType<typeof setTimeout>>();
+
   async function emitValidated(event: RealtimeGatewayEvent): Promise<void> {
     const parsed = realtimeGatewayEventSchema.safeParse(event);
     if (!parsed.success) return;
@@ -64,15 +72,42 @@ export function createLiveEventPublisher(
     productId: string,
     eventName: 'stock.updated' | 'price.updated' | 'buybox.updated',
   ): Promise<void> {
+    const key = `realtime:coalesce:${productId}:${eventName}`;
     if (redis.set) {
       const acquired = await redis.set(
-        `realtime:coalesce:${productId}:${eventName}`,
+        key,
         '1',
         'EX',
-        2,
+        Math.max(1, Math.ceil(coalesceMs / 1000)),
         'NX',
       );
-      if (acquired === null) return;
+      if (acquired === null) {
+        if (!pendingTrailing.has(key)) {
+          const timer = setTimeout(() => {
+            pendingTrailing.delete(key);
+            void emitValidated({
+              namespace: '/catalog',
+              room: `product:${productId}`,
+              event: eventName,
+              data: { productId },
+            }).catch((err: unknown) => {
+              log.warn(
+                {
+                  err: err instanceof Error ? err.message : String(err),
+                  productId,
+                  eventName,
+                },
+                'realtime trailing live event publish failed (ignored)',
+              );
+            });
+          }, coalesceMs);
+          if (typeof timer === 'object' && timer !== null && 'unref' in timer) {
+            timer.unref();
+          }
+          pendingTrailing.set(key, timer);
+        }
+        return;
+      }
     }
     await emitValidated({
       namespace: '/catalog',

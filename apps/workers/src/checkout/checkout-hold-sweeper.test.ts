@@ -8,16 +8,20 @@ describe('sweepCheckoutHolds', () => {
       .mockResolvedValueOnce([{ id: 'stock-1' }])
       .mockResolvedValueOnce([{ id: 'stock-2' }]);
     const updateSessionMock = vi.fn().mockResolvedValue({ count: 2 });
+    const createOutboxMock = vi.fn().mockResolvedValue({});
 
     const mockPrisma: CheckoutHoldPrismaClient = {
       stockReservation: {
         findMany: vi.fn().mockResolvedValue([
-          { id: 'res-1', stockId: 'stock-1', qty: 2 },
-          { id: 'res-2', stockId: 'stock-2', qty: 1 },
+          { id: 'res-1', stockId: 'stock-1', offerId: 'offer-1', qty: 2 },
+          { id: 'res-2', stockId: 'stock-2', offerId: 'offer-2', qty: 1 },
         ]),
       },
       checkoutSession: {
         updateMany: updateSessionMock,
+      },
+      inventoryOutbox: {
+        create: createOutboxMock,
       },
       $queryRaw: queryRawMock,
     };
@@ -29,6 +33,15 @@ describe('sweepCheckoutHolds', () => {
 
     expect(res.releasedReservations).toBe(2);
     expect(res.expiredSessions).toBe(2);
+    expect(createOutboxMock).toHaveBeenCalledTimes(2);
+    expect(createOutboxMock).toHaveBeenNthCalledWith(1, {
+      data: {
+        aggregateType: 'stock',
+        aggregateId: 'stock-1',
+        eventType: 'stock.updated',
+        payload: { stockId: 'stock-1', offerId: 'offer-1', reason: 'checkout_hold_released' },
+      },
+    });
 
     expect(queryRawMock).toHaveBeenCalledTimes(2);
     expect(updateSessionMock).toHaveBeenCalledWith({
