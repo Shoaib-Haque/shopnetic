@@ -294,8 +294,33 @@ _Prep: buyer@shopnetic.test, items from 2 sellers. Test cards only; never type a
 - [ ] **T197** Buyer cancel: cancel an unpacked parcel (or packed with declined card) with reason + optional note -> status `cancelled`, card hold voided / stock returned, confirmation email sent. [42 section 13: 3.4, 5.1]
 - [ ] **T198** Cash on delivery checkout: available when verified & under limit; disabled with reason when unverified or over limit; hidden when buyer is COD-blocked. [42 section 13: 4.1, 4.6, 4.7]
 - [ ] **T199** Buyer notification bell: signed-in header shows unread badge (capped at `99+`), updates live or within a minute, click marks read and opens order, "Mark all as read" clears unread state. [42 section 13: 5.7]
-- [ ] **T200** Seller balance & bell (`/en/balance`): shows Pending (Escrow), Available, Total cards, All / Pending / Available filter tabs, and bell notification when escrow releases 7 days after delivery. [42 section 13: 5.6, 5.7]
-- [ ] **T201** Admin deliveries & ledger (`/deliveries?list=all`, `/ledger`): `Waiting for pickup` and `Overdue` tabs, urgent 48h hold-expiry badge, and double-entry account balances + filterable journals. [42 section 13: 5.3, 5.4]
+- T200 and T201 are seller and admin tests: moved to `tmp/Manual_UI_tests.txt` section 5 (same numbers).
+
+### P. Reviews, Q&A, reports, disputes (`35`) (9)
+
+Use buyer@shopnetic.test. Delivered card parcels on review: SN-261125-7ADM2G, SN-261125-6DCAJ5, SN-261125-9M6FQK (delivered 2026-11-25, so disputes are possible until about 2026-12-02). Delivered cash parcel: SN-261126-4KYJ6B.
+
+- [ ] **T202** Write a review: open SN-261125-7ADM2G > "Write a Product Review" on the parcel > 4 stars, headline, text, one photo > Submit -> "Thank you! Your review has been published." The product page shows it with "Verified Purchase"; average and count change; the 4-star filter shows it. [35 section 2]
+- [ ] **T203** Review form errors: submit with no stars, a 2-letter headline and a 5-letter text -> one message under each field ("Please select a star rating…", "Headline must be between 3 and 128 characters.", "Review text must be at least 10 characters."); the form keeps what you typed. [35 section 2]
+- [ ] **T204** Edit and hidden review: edit your review -> "Edited" tag. Let admin hide it (T228), then edit it again -> it stays off the product page (not published again). [35 section 2]
+- [ ] **T205** Not allowed: on a product you never received, there is no write button, or it says "Only buyers with a delivered order can review this product." [35 section 2]
+- [ ] **T206** Helpful: on someone else's review click "Helpful" -> count goes up by 1; double click and reload -> still +1 only. [35 section 2]
+- [ ] **T207** Q&A: ask "ok" -> "Please enter at least 5 characters…"; ask a real question -> "Your question has been posted." and it shows at once. Answer it -> "Verified Buyer" badge when you bought the product. After the seller answers (T224) the answer shows "Seller". [35 section 3]
+- [ ] **T208** Report a product: on a product with 2 sellers (fx-vol-28) > "Report this product" > type "x" -> "Please provide at least 10 characters of details." (no browser bubble); write a real reason > Submit -> "Report submitted for review." Admin sees it with the buy-box seller already chosen (T230). [35 section 3]
+- [ ] **T209** Open a dispute: SN-261125-6DCAJ5 > "Open A-to-Z Dispute" > reason, a 5-letter message -> length message; a real message > "File dispute" -> "Dispute DISP-2026-… opened. Escrow is frozen pending resolution." Open the order again -> "A dispute for this parcel is already open." On the cash parcel SN-261126-4KYJ6B -> "Cash on delivery parcels are handled by support." On a parcel not delivered yet -> no dispute button. [35 section 4]
+- [ ] **T210** Dispute result: after admin grants it (T229) the parcel shows the refund, a refund email arrives in Mailpit, the bell shows it. After a denied dispute: an email says so and no refund is made. [35 section 4]
+
+### Q. Notifications, Web Push and live pages (`15`) (9)
+
+- [ ] **T211** Live order page: keep SN-… (a pending or confirmed parcel) open; in the seller app mark it packed -> the steps show "Packed" within about 2 s, no reload, nothing jumps. [15 section 5: 3]
+- [ ] **T212** Live product page: keep a product page open; in the seller app change that offer's stock or price -> the page refreshes within about 2 s (stock text or price changes). Also: start checkout for that product and pay with the "Card Declined" test card -> the page refreshes again (stock back). [15 section 5: 2]
+- [ ] **T213** Preferences (`/en/account/notifications`): only buyer events; every Email switch says "Always on" and cannot be turned off; Push only on Parcel on its way, Parcel delivered, Refund issued; change a switch > Save > reload -> kept. At 390 every switch is at least 44×44 px, no sideways scroll. [15 section 2]
+- [ ] **T214** Enable push: click "Enable push alerts" -> Chrome asks -> Allow -> enabled text and a "Disable push alerts" button. Do it again in a private window and click Block -> "Browser push permission was denied.", nothing breaks. In a browser without push -> "not supported" text. [15 section 2]
+- [ ] **T215** Receive a push: with push on, let delivery staff pick up one of your card parcels -> a system notification "Order … is on its way" within a minute; click it -> your order page opens on this site. Sign out -> the next event sends no push to this browser. [15 section 2]
+- [ ] **T216** Quiet hours: set quiet hours around the current time (timezone of your PC) > Save; trigger a push event -> no push now, the email still arrives; after the quiet hours end the push comes. [15 section 2]
+- [ ] **T217** Bell: a new order step -> badge within a minute; open the bell -> the item opens the order and the count clears; with more than 99 unread -> "99+". [42 section 13: 5.7]
+- [ ] **T218** Case emails: cancel a pending card parcel yourself ("It is late") -> Mailpit (http://localhost:8026) has "Order …: parcel from … cancelled" with "You cancelled your parcel…" and no in-app item for yourself; the seller gets "Order … was cancelled" with "The order was late." [15 section 2]
+- [ ] **T219** Errors: with DevTools offline, submit a review, a question, a report and a dispute -> a plain "offline" or "Could not …" message, the window stays open with your text; back online, submit once -> one request (Network tab), one toast. Double-click Submit -> still one. [35, 15]
 
 ## Coverage
 
@@ -305,8 +330,9 @@ Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one
 
 Same test under another number: 12-1.1 = 11.1, 12-2.1 = 10.9, 12-2.6 = 10.14.
 
-Not built, so no test: wishlist and heart burst, card quick-add, trending searches on an empty field, reviews and stars, forgot password /
-change password, order cancel / return / tracking, buyer messaging, coupons, guest checkout, /en/account address book.
+Not built, so no test: wishlist and heart burst, card quick-add, trending searches on an empty field, forgot password /
+change password, returns after delivery, carrier tracking, buyer messaging, coupons, guest checkout, /en/account address book.
+Sections O to Q follow `42` section 13, `35` and `15` section 5, not `04`.
 
 Known open: speed (T with "KNOWN FAIL"), pale mini-cart haze in dark, light plain 404 for /en/nope, dev-only script warning on in-app 404,
 account page text "once checkout opens", hard-coded "Payment" / "Review" on the phone checkout bar, screen reader 16.17 not run.
@@ -316,6 +342,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-11-27 — Added Section P (T202–T210: reviews, Q&A, reports, disputes) and Q (T211–T219: live pages, preferences, Web Push, quiet hours, bell, case emails, errors). T200–T201 moved to `tmp/Manual_UI_tests.txt` (seller/admin). Coverage note updated: reviews and order cancel are built.
 - 2026-11-26 — Batch OL-10: Added Section O (T196–T201) covering order detail/cancel, COD checkout, buyer/seller notification bells, seller balance, and admin deliveries/ledger.
 - 2026-11-24 — Batch OL-1b: T59 shipping rate and free threshold ($4.99 flat, free over $50.00) align with the platform shipping price configured in orders.platform_shipping and managed by admins.
 - 2026-11-24 — Created from the manual test list in `tmp/Manual_UI_tests.txt`: 187 tests covering all storefront rows of `04`, `12` and `40`. Owner passed T136 and T145 on a phone.

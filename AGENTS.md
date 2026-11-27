@@ -49,7 +49,7 @@ shopnetic/
 ├── apps/
 │   ├── admin/             # Next.js App Router — Back office / staff portal (port 3002)
 │   ├── api/               # NestJS — Modular monolith backend (port 4000)
-│   ├── realtime/          # Socket.IO gateway stub — WebSocket notifications (plan/15)
+│   ├── realtime/          # Socket.IO gateway: live events and bell pushes, short tickets (plan/15)
 │   ├── search-indexer/    # BullMQ worker — Meilisearch index synchronization (plan/11)
 │   ├── seller/            # Next.js App Router — Seller portal (port 3001)
 │   ├── storefront/        # Next.js App Router — Buyer/guest marketplace (port 3000)
@@ -289,7 +289,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 
 ## 7. Current Project Status & Feature Map
 
-> Last checked 2026-11-26. For one row per feature see `plan/FEATURE-INDEX.md`; for the running phase see `plan/42-order-lifecycle.md`.
+> Last checked 2026-11-27. For one row per feature see `plan/FEATURE-INDEX.md`; next phase work is listed under "What Still Left" below (order from `plan/21`).
 
 ### Implemented (Done)
 
@@ -328,7 +328,9 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 - [x] **Storefront Browsing:** Home, category, search, PDP, brand and shop pages, JSON-LD, sitemap, light/dark theme, Phase 14.5 visual refresh (`plan/40`).
 - [x] **Cart (`plan/29`):** Guest and buyer cart, merge on login, save for later, price/stock alerts, purge job.
 - [x] **Checkout & Order Placement (`plan/12`):** Addresses, stock hold with expiry sweeper, multi-seller order split, idempotent placement, confirmation email, order history. **Payment and tax providers are fakes.**
-- [x] **Order Lifecycle foundations (`plan/42`):** OL-1a (statuses, state rules, commission snapshot) and OL-1b (platform shipping price with admin screen), OL-2 (ledger, capture / void / refund, settle job), OL-3 (seller orders), OL-4a (delivery role, take and pickup with capture), OL-4b (attempts, delivery code, return with refund, reassign), OL-5 (buyer statuses, cancel, emails of the order steps), OL-6 (cash on delivery, hand-in, blocks), OL-7a (admin orders, cancel, send back, old-orders script).
+- [x] **Order Lifecycle (`plan/42`):** OL-1 to OL-10: statuses and state rules, commission snapshot, platform shipping price, ledger with capture / void / refund and settle job, seller orders, delivery role (take, pickup with capture, attempts, delivery code, return with refund, reassign), buyer statuses and cancel, cash on delivery with hand-in, admin orders, deadline sweeper with reminders and daily overdue mail, bell, seller balance and escrow release, admin ledger. Open review rows: `plan/42` section 13.
+- [x] **Realtime & Notifications (`plan/15`):** Socket.IO gateway with short tickets, live buyer order page, PDP stock/price, admin queue bell; notification dispatch queue with preferences, locked transactional email, quiet hours, case templates and admin template CMS; Web Push (browser check on review still pending).
+- [x] **Reviews, Q&A, Reports & Disputes (`plan/35`):** Built (15a–15d + fixes). Reports passed on review; writing reviews, Q&A and the dispute flow are still review pending.
 - [x] **Background Worker Service (`apps/workers`):**
   - BullMQ email, outbox relay (6 schemas), media processing, bulk import, checkout-hold, cart-purge and sale-window sweepers.
 
@@ -338,13 +340,15 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 
 #### Phase 2: Transactional MVP (Public Launch Gate, current phase)
 
-- [ ] **Order Lifecycle (`plan/42`, current):** OL-7b deadlines and daily overdue mail; OL-8 bell; OL-9 seller balance and escrow release; OL-10 resiliency sweep.
-- [ ] **Reviews & Ratings (Phase 15, `plan/35`):** Verified-purchase reviews, seller ratings, moderation queue. After OL-4.
-- [ ] **Real Payments & Tax:** Stripe Connect and Stripe Tax behind the existing interfaces, webhooks, reconciliation.
-- [ ] **Payouts:** Bank account verification, scheduled payout runs, statements.
-- [ ] **Coupons & Promotions (`plan/34`):** Platform and seller coupon engine, race-safe redemption limits.
-- [ ] **Customer Support & Trust:** User report flow, review moderation, dispute resolution, buyer management.
-- [ ] **Launch work:** Separate database role for the app (no rights to change ledger tables), hosting, monitoring, load test, security test, storefront speed (LCP target 2.5 s).
+Order from `plan/21` (MVP cut line):
+
+- [ ] **Coupons & Promotions (`plan/34`):** Platform and seller coupon engine, race-safe redemption limits. Next.
+- [ ] **Admin buyer and seller management:** Buyer management, seller rating gaps.
+- [ ] **Invoices:** PDF invoices per parcel.
+- [ ] **Real Payments (`plan/13`):** Stripe Connect behind the existing `PaymentProvider` (test mode first), webhooks, reconciliation.
+- [ ] **Tax (`plan/33`):** Stripe Tax behind the existing tax interface.
+- [ ] **Payouts:** Bank account verification, scheduled payout runs, statements, seller agreement.
+- [ ] **Launch work:** Separate database role for the app (no rights to change ledger tables), CSP and headers, hosting, monitoring, backups, load test, security test, storefront speed (LCP target 2.5 s), screen reader pass.
 
 #### Phase 3 & 4: Marketplace Depth & Scale
 

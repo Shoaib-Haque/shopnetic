@@ -1,6 +1,6 @@
 # Feature Index — flat, one row per capability
 
-Status: GENERATED SNAPSHOT (not hand-maintained)
+Status: hand-maintained; last checked 2026-11-27 against the code and the review stack
 
 ## What this is
 
@@ -19,7 +19,8 @@ a single `Ctrl+F`, not a re-read.
 
 | Status | Meaning |
 |---|---|
-| **Shipped** | Built — confirmed against actual code (`apps/`, `packages/`), not just a doc's "Built" claim, since docs can lag reality. |
+| **Shipped** | Built — confirmed against actual code (`apps/`, `packages/`), not just a doc's "Built" claim, since docs can lag reality. For work from `42` onward: also passed on the review stack. |
+| **Built, review pending** | Code and tests are in, but the flow has not yet passed in the browser on the review stack. |
 | **Building** | Has uncommitted/in-progress code in the working tree right now. |
 | **Planned, scheduled** | Specced and assigned to a numbered batch (today only `42`). |
 | **Decided** | An earlier open decision that the owner has settled. |
@@ -30,11 +31,11 @@ a single `Ctrl+F`, not a re-read.
 
 ## How to keep this honest
 
-This is a **derived snapshot**, not a source of truth — the plan docs and the
-actual code remain authoritative. Don't hand-edit rows into "done" when you
-ship something; instead, ask for a re-sweep (same prompt that built this:
-walk every `plan/*.md`, cross-check `git status` + the relevant code, rebuild
-the table). Treat a stale row here as a reason to re-sweep, not as fact.
+The plan docs and the actual code remain authoritative. Update a row in the
+same change as the code (CODING-RULES J5). Move a row to **Shipped** only
+after it passed on the review stack; until then it is **Built, review
+pending**. If a row looks wrong, check the code, fix the row, and say so in
+the commit message.
 
 ---
 
@@ -117,9 +118,9 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 | Consolidation-hub cross-docking manifests for sellers | Flagged gap | `05` section 11.8 / `38` section 3.5 | **Hold — Q37**. |
 | Shop policies (shipping/returns/cancellation/warranty) | Planned, unscheduled | `05` section 2 | |
 | Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. |
-| Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Planned, scheduled | `05` section 4 / `42` | `42` OL-3 (confirm, pack, cancel). Delivery is by platform staff (OL-4). Partial ship and RMA are out of scope for now. |
+| Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped (partial) | `05` section 4 / `42` | `42` OL-3 (confirm, pack, cancel) passed on review 2026-11-26/27; delivery is by platform staff (OL-4). Partial ship and RMA not built (Phase 3). |
 | Seller-scoped promotions/coupons within platform rules | Planned, unscheduled | `05` section 5 | |
-| Seller finance (balance, ledger view, fees, payout schedule, statements) | Planned, scheduled | `05` section 6 / `42` | `42` OL-9: balance and ledger view only. Payout schedule and statements later. |
+| Seller finance (balance, ledger view, fees, payout schedule, statements) | Built, review pending | `05` section 6 / `42` | `42` OL-9: seller balance and admin ledger view built; admin ledger passed on review 2026-11-27, seller balance page and 7-day release not yet run there. Payout schedule and statements need Stripe Connect (`13`). |
 | Seller analytics & insights (sales, traffic, quality metrics) | Planned, unscheduled | `05` section 7 | |
 | Account standing & enforcement ladder (warning→suppression→suspension) | Planned, unscheduled | `05` section 8 | |
 | Seller support (reply SLA, canned responses, tickets, dispute console) | Planned, unscheduled | `05` section 9 | |
@@ -139,13 +140,13 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 | Back-office KYC review queue (preview, verify, mandatory rejection reason) | Shipped | `06` section Phase2 | Live-verified 2026-11-13; dedicated binary-safe preview proxy, correct for both PDF and image documents. |
 | Impersonation / "view as" (read-only support, write-mode audited) | Planned, unscheduled | `06` | Deferred per doc header. |
 | Four-eyes approval workflow for platform config | Planned, unscheduled | `06` | Deferred per doc header. |
-| Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Deferred per doc header; see also `35`. |
+| Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Ticketing not built (Phase 3). The A-to-Z dispute and fraud report queues exist in admin `/disputes` (`35`). |
 | Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
 | Buyer management (search, suspend/ban, GDPR anonymize, store credit adjust) | Planned, unscheduled | `06` | |
 | Platform-wide promotions/campaigns admin UI | Planned, unscheduled | `06` / `34` | |
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. |
-| A-to-Z dispute mediation console | Flagged gap | `06` section Gap-analysis / `35` section 4 | |
+| A-to-Z dispute mediation console | Built, review pending | `06` section Gap-analysis / `35` section 4 | Admin `/disputes` (Phase 15d). The dispute flow has not yet been run on review. |
 | Executive platform BI & GMV analytics dashboard | Flagged gap | `06` section Gap-analysis / `30` | |
 | Super Admin: global financial config, feature flags, break-glass, four-eyes | Planned, unscheduled | `06` | |
 
@@ -190,7 +191,7 @@ the table). Treat a stale row here as a reason to re-sweep, not as fact.
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Rendering-per-page-type rules, canonical/noindex policy | Shipped | `10` | Canonicals and noindex rules on all public pages. |
-| JSON-LD structured data (Product/Offer/BreadcrumbList/Store) | Shipped | `10` section 4 | Ratings data waits for reviews (Phase 15). |
+| JSON-LD structured data (Product/Offer/BreadcrumbList/Store) | Shipped | `10` section 4 | Rating data comes with reviews (`35`, built, review pending). |
 | XML sitemaps, robots.txt, HTTP status hygiene | Shipped | `10` section 5 | `sitemap.ts`, `robots.ts` in `apps/storefront`. |
 
 ## 11 — Search & catalog
@@ -214,10 +215,10 @@ batch by batch in `42`; see that section below.
 | Guest + user cart, merge-on-login, live re-pricing | Shipped | `12` section 1 | With alerts, save-for-later and an abandoned-cart purge job. |
 | Checkout flow (address, shipping, promo, tax, review, reserve, confirm) | Shipped (partial) | `12` section 2 | Address, delivery, fake payment, fake tax, stock hold, place order. Promo codes not built. |
 | Place-order saga with per-step compensation | Shipped (partial) | `12` section 3 | Hold, authorize (fake provider), order, void on failure. Capture and refund are `42` OL-2. |
-| Order/sub-order lifecycle + escrow release timer | Building | `12` section 4 / `42` | `42` OL-1a/1b built (statuses, state rules, commission, shipping price). OL-2 to OL-10 planned; escrow release is OL-9. |
-| Cancellations, returns/refunds (RMA) | Planned, partly scheduled | `12` sections 5-6 / `42` | Seller cancel (OL-3) and buyer cancel (OL-5) are built, see `42`. Returns after delivery are out of scope of `42`. |
+| Order/sub-order lifecycle + escrow release timer | Shipped | `12` section 4 / `42` | `42` OL-1 to OL-10 built and passed on review 2026-11-26/27 (rows still open are in `42` section 13). The 7-day escrow release has not yet happened on review. |
+| Cancellations, returns/refunds (RMA) | Shipped (partial) | `12` sections 5-6 / `42` | Seller, buyer and admin cancel and send-back with refund passed on review (`42`). Returns after delivery (RMA) not built (Phase 3). |
 | Payment capture timing decision (authorize+capture-on-ship vs capture-now) | Decided | `12` section 7 / `22` Q3 / `42` | Authorize at placement, capture when delivery staff pick the parcel up (`42` OL-D5). |
-| Escrow + double-entry ledger + payouts | Planned, partly scheduled | `13` / `42` | Ledger is `42` OL-2, escrow release OL-9. Payouts need Stripe Connect. |
+| Escrow + double-entry ledger + payouts | Shipped (partial) | `13` / `42` | Ledger (`42` OL-2) and escrow hold built; admin ledger passed on review 2026-11-27. Escrow release (OL-9) not yet seen on review. Payouts need Stripe Connect. |
 | Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 | Provider interface and a fake provider exist. Stripe, webhooks and reconciliation not built. |
 | Crowdsourced split-pay escrow ledger (multi-party settlement) | Flagged gap | `13` section 13.1 / `38` section 3.1 | **Tension with Q4**. |
 | Trade-in credit deduction + contingent pre-auth hold | Flagged gap | `13` section 13.2 / `38` section 3.4 | **Hold — Q39** (instant-swap mechanic). |
@@ -237,8 +238,8 @@ Batches 16a (schema, migration `20261130100000_realtime_notifications_prefs_temp
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Built, review pending | `15` section 1 | Batch 16b + Batch 4: `@socket.io/redis-adapter`, `/buyer`, `/seller`, `/admin`, `/catalog` namespaces, outbox `live-event-publisher`, debounced PDP/order live sync, localized admin bell alerts. |
-| Notification Service (multi-channel, preferences, templates, delivery tracking) | Built, review pending | `15` section 2 | Batches 16a–16d + Batch 5 + Batch 6 + Batch 7: `notification_pref` (audience-filtered, locked transactional email), `notification_template` (v1 seeded, partial unique active index + 409 conflict handling, test-send to own email @ 10/hr/staff), `notification_delivery` idempotency, quiet-hours delayed BullMQ deferral, `QueueName.NOTIFICATION_DISPATCH`, `safeParse` list skipping, and real VAPID Web Push (`sw.js`, 6 buyer/seller events, takeover/logout revoke). |
+| Realtime Gateway (Socket.IO, namespaces/rooms, event projection) | Shipped | `15` section 1 | Batch 16b + Batch 4: `@socket.io/redis-adapter`, `/buyer`, `/seller`, `/admin`, `/catalog` namespaces, outbox `live-event-publisher`, debounced PDP/order live sync, localized admin bell alerts. Passed on review 2026-11-27: buyer order page, PDP stock, admin bell. |
+| Notification Service (multi-channel, preferences, templates, delivery tracking) | Shipped (partial) | `15` section 2 | Batches 16a–16d + Batch 5 + Batch 6 + Batch 7: `notification_pref` (audience-filtered, locked transactional email), `notification_template` (v1 seeded, partial unique active index + 409 conflict handling, test-send to own email @ 10/hr/staff), `notification_delivery` idempotency, quiet-hours delayed BullMQ deferral, `QueueName.NOTIFICATION_DISPATCH`, `safeParse` list skipping, and real VAPID Web Push (`sw.js`, 6 buyer/seller events, takeover/logout revoke). Passed on review 2026-11-27: in-app, email with case templates, preferences, template CMS and test send. Web Push in the browser and quiet hours: built, review pending. |
 | Transactional mail via BullMQ (`mail.send` queue) | Shipped | `15` / `31` section 8 | Includes order confirmation, lifecycle emails, and template test-send. |
 
 ## 16 — Security
@@ -379,7 +380,7 @@ Batches 15a (schema, migration `20261129100000_review_disputes`, contracts, even
 |---|---|---|---|
 | Verified-purchase product reviews + media + helpful voting + seller reply | Built, review pending | `35` section 2–3 | Batches 15a–15c: verified buyer gating, 4-photo upload, auto-screening, rating/Meili sync, JSON-LD, Admin queue, Seller reply. 2026-11-26: buyer writes fixed (BFF body), hidden stays hidden on edit, reply only by the selling seller. |
 | Community Q&A (ask/answer, verified-owner/seller/staff attribution) | Built, review pending | `35` section 3 | Batch 15c: PDP Q&A + Seller Portal `/reviews` Q&A tab. |
-| Fraud/counterfeit/misinformation reporting channel | Built, review pending | `35` section 3 | Batch 15d + Batch 7: PDP & review reporting, Admin `/disputes` reports queue (suppresses targeted seller's offers only, buy box recalc, contracts-parsed responses, 422 field errors). |
+| Fraud/counterfeit/misinformation reporting channel | Built, review pending | `35` section 3 | Batch 15d + Batch 7: PDP & review reporting, Admin `/disputes` reports queue (suppresses targeted seller's offers only, buy box recalc, contracts-parsed responses, 422 field errors). Passed on review 2026-11-27: report, buy-box seller saved and pre-filled, 422 fields, live admin alert. The suppress action has not yet been run there. |
 | A-to-Z dispute case management (escrow freeze, 72h SLA, adjudication) | Built, review pending | `35` section 3–4 | Batch 15d: buyer dispute modal, seller evidence response, escrow freeze, 72h SLA sweeper, Admin adjudication console. 2026-11-26: delivered card parcels in the escrow window only; unrefundable SLA cases go to an admin. |
 
 ## 36 — Social, immersive & advanced commerce
@@ -447,7 +448,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| OL-1a Statuses, state rules, parcel/capture/refund tables, commission snapshot, auto-accept at placement | Shipped | `42` | Auto-accept has no seller switch yet (OL-3). |
+| OL-1a Statuses, state rules, parcel/capture/refund tables, commission snapshot, auto-accept at placement | Shipped | `42` | The seller's auto-accept switch came with OL-3. |
 | OL-1b Platform shipping price | Shipped | `42` | Verified on 2026-11-25 (27c2d14). |
 | OL-2a Ledger schema and service | Shipped | `42` section 9 | |
 | OL-2b Capture, void, refund, settle sweeper | Shipped | `42` section 9 | |
@@ -457,15 +458,16 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | OL-5 Buyer statuses, timeline, delivery code, cancel, emails | Shipped | `42` section 9 | |
 | OL-6 Cash on delivery, cash hand-in, blocked buyers | Shipped | `42` section 9 | |
 | OL-7a Admin orders, cancel, send back, flag checked, old-orders script | Shipped | `42` section 9 | |
-| OL-7b Deadline sweeper, reminders, daily overdue mail | Built, review pending | `42` section 9 | Batch 7: `&list=all` mail links, `(auth_expires_at, id)` pickup sort, shared `returnCommittedStock`. |
-| OL-8 Bell and notifications | Review pending | `42` section 9 | |
-| OL-9 Seller balance, escrow release, admin ledger view | Built, review pending | `42` section 9 | Batch 7: resolved ledger labels (no raw UUIDs), pre-check notification in `escrow-release-sweeper`. |
+| OL-7b Deadline sweeper, reminders, daily overdue mail | Shipped | `42` section 9 | Batch 7: `&list=all` mail links, `(auth_expires_at, id)` pickup sort, shared `returnCommittedStock`. Passed on review 2026-11-27: late label, ship-by reminders once, Waiting for pickup sort. Overdue list had no rows on review. |
+| OL-8 Bell and notifications | Shipped | `42` section 9 | Passed on review 2026-11-27: in-app rows written, seller count shown, admin bell live. Read-clears and 99+ in the manual tests. |
+| OL-9 Seller balance, escrow release, admin ledger view | Built, review pending | `42` section 9 | Batch 7: resolved ledger labels (no raw UUIDs), pre-check notification in `escrow-release-sweeper`. Admin ledger passed on review 2026-11-27; seller balance page and 7-day release not yet run there. |
 | OL-10 Resiliency sweep, docs, manual tests | Shipped | `42` section 9 | |
 
 ---
 
 ## Changelog
 
+- 2026-11-27 — Hand-maintained from now on (header and "How to keep this honest" rewritten); new status "Built, review pending". Rows checked against the review stack after fix batches 1–7: realtime, OL-7b and OL-8 Shipped; notifications, cancellations, escrow/ledger and seller fulfilment Shipped (partial); seller finance, OL-9, the dispute console and reviews/Q&A/disputes stay Built, review pending. Old rows (seller fulfilment, seller finance, support queues, dispute console, JSON-LD ratings, order lifecycle, cancellations, escrow) brought up to date.
 - 2026-11-25 — Re-swept storefront, search, SEO, cart, checkout, payments, tax,
   shipping, jobs and caching rows against the code and `plan/22`; added the `42`
   section and the statuses "Planned, scheduled" and "Decided". Rows for `00`,

@@ -1,6 +1,6 @@
 # 15 — Realtime & Notifications
 
-Status: IMPLEMENTED (Batches 16a–16d + Realtime, Notification Dispatch, Web Push & Case Templates Batches 4–7; review pending)
+Status: Built (Batches 16a–16d, fix batches 3–7). Passed on review 2026-11-27: realtime (buyer order page, PDP stock, admin bell), in-app and email dispatch with case templates, preferences, template CMS. Review pending: Web Push in the browser, quiet hours
 Related: `02-architecture.md`, `12-cart-checkout-orders.md`, `01-tech-stack.md`
 
 Two related but distinct systems:
@@ -193,6 +193,7 @@ realtime reconnect reconciliation.
 
 ## Changelog
 
+- 2026-11-27 — Status header updated after the review-stack run: what passed and what is still review pending.
 - 2026-11-27 — Verification leftovers (Claude): every checkout hold release (re-hold, replaced session, decline/abandon release) writes `stock.updated`, and the decline/abandon release now runs in one transaction; the seed retires every active template whose event key the code does not send (old Phase-16 keys, split parent keys, `price_drop`), admin versions of sent keys stay; the admin bell shows a report's target type ("Product report") as the second line instead of repeating the title; storefront preferences subtitle no longer mentions a marketing opt-out. Status: Built, review pending.
 - 2026-11-27 — MED-6 (split notification templates per case): replaced sentence-carrying template variables (`attemptSubject`, `whyReason`, `nextStepText`, `cancelIntro`, `moneyText`, `reminderSubject`, `reminderIntro`, `returningReasonText`, `declinedIntro`, etc.) with case-specific `eventKey`s holding real editable sentences; `buildOrderDispatchJobs` selects the case key, `notification-dispatch-processor` resolves preferences/in-app type via `parentEventKey()`, `seedDemoNotifications` seeds v1 from `@shopnetic/contracts` `DEFAULT_NOTIFICATION_TEMPLATES`, and Admin CMS groups case keys under their parent event with short case labels. Status: Built, review pending.
 

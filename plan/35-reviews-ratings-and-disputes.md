@@ -1,6 +1,6 @@
 # 35 — Reviews, Ratings, Community Q&A & Dispute Resolution
 
-Status: Built (Batches 15a–15d); fixes from Claude's verification 2026-11-26 in progress, browser review pending  
+Status: Built (Batches 15a–15d); fixes from Claude's verification 2026-11-26 done (2026-11-27). Passed on review 2026-11-27: product report, seller pre-fill, 422 field errors. Review pending: writing and editing reviews, hide then edit, seller reply, Q&A, report suppress, the dispute flow  
 Related: `04-features-buyer.md`, `05-features-seller.md`, `06-features-admin.md`, `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payouts.md`
 
 ---
@@ -218,6 +218,7 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 
 ## Changelog
 
+- 2026-11-27 — Status header updated after the review-stack run: what passed and what is still review pending.
 - 2026-11-27 — Verification leftovers (Claude): a product report takes its seller from the reported offer (a different `sellerId` from the client is ignored); without an offer, a `sellerId` is kept only if that seller has an offer on the product. Status: Built, review pending.
 - 2026-11-27 — Batch 7 (verification leftovers): Fraud report `listing_suppressed` suppresses only the targeted seller's offers (pre-filled or chosen from sellers with offers on the product), recalculates buy box, enqueues `inventory.outbox` `offer.updated`, and audits, keeping the shared product and other sellers' offers live; Reviews, Q&A, reports, and disputes endpoints use `ZodBodyPipe` / 422 `VALIDATION_ERROR` with `fields[]` and localized storefront/seller/admin field error mapping; `DisputesAdminView` uses `@shopnetic/contracts` schemas (`adminDisputesListResponseSchema`, `adminReportsListResponseSchema`). Status: Built, review pending.
 
