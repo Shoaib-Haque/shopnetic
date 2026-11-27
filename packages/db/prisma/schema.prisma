@@ -2456,6 +2456,7 @@ model Coupon {
   appliesToSaleItems Boolean         @default(false) @map("applies_to_sale_items")
   isPublic           Boolean         @default(false) @map("is_public")
   status             CouponStatus    @default(active)
+  pausedBy           String?         @map("paused_by") @db.VarChar(16)
   maxRedemptions     Int?            @map("max_redemptions")
   maxPerBuyer        Int             @default(1) @map("max_per_buyer")
   budgetMinor        BigInt?         @map("budget_minor")

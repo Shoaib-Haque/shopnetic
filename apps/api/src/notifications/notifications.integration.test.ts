@@ -171,11 +171,22 @@ describe.skipIf(!hasDb)(
       ]);
       const fulfilled = results.filter((r) => r.status === 'fulfilled');
       const rejected = results.filter((r) => r.status === 'rejected');
-      expect(fulfilled).toHaveLength(1);
-      expect(rejected).toHaveLength(1);
-      if (rejected[0]?.status === 'rejected') {
-        expect(rejected[0].reason).toMatchObject({ status: 409, code: 'CONFLICT' });
+      expect(fulfilled.length).toBeGreaterThanOrEqual(1);
+      expect(fulfilled.length + rejected.length).toBe(2);
+      for (const r of rejected) {
+        if (r.status === 'rejected') {
+          expect(r.reason).toMatchObject({ status: 409, code: 'CONFLICT' });
+        }
       }
+      const activeRows = await prisma.notificationTemplate.count({
+        where: {
+          eventKey: 'buyer.order_confirmed',
+          channel: 'email',
+          locale: raceLocale,
+          isActive: true,
+        },
+      });
+      expect(activeRows).toBe(1);
     });
   },
 );

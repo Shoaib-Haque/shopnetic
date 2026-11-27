@@ -1092,5 +1092,121 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     const concAfter = await prisma.coupon.findUniqueOrThrow({ where: { id: concCoupon.id } });
     expect(concAfter.redemptionCount).toBe(0);
     expect(concAfter.spentMinor).toBe(0n);
+
+    // N3: Verify exactly 1 reversed redemption, 2 cancelled order events, and 2 audit events
+    const concRedemptions = await prisma.couponRedemption.findMany({
+      where: { orderId: placedConc.order.id },
+    });
+    expect(concRedemptions).toHaveLength(1);
+    expect(concRedemptions[0]!.reversedAt).not.toBeNull();
+    const cancelOrderEvents = await prisma.orderEvent.count({
+      where: { orderId: placedConc.order.id, type: 'cancelled' },
+    });
+    expect(cancelOrderEvents).toBe(2);
+    const cancelAuditEvents = await prisma.auditEvent.count({
+      where: {
+        action: 'orders.suborder_cancelled',
+        targetId: { in: [sub1!.id, sub2!.id] },
+      },
+    });
+    expect(cancelAuditEvents).toBe(2);
+  });
+
+  it('N1, N2, N4: edit after order placement, admin pause sticks against seller resume, paused filter & resume after endsAt', async () => {
+    const now = Date.now();
+    // N1: Place an order with a coupon, then raise its budget -> 200 (no 409 CONFLICT from microsecond now())
+    const n1Code = code('N1EDIT');
+    const n1Coupon = await couponService.createAdminCoupon(adminActor, {
+      ownerType: 'platform',
+      name: 'N1 Edit After Place',
+      kind: 'fixed',
+      code: n1Code,
+      amountMinor: 500,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 2,
+      budgetMinor: 1000,
+      startsAt: new Date(now - 60_000).toISOString(),
+      endsAt: new Date(now + 86_400_000).toISOString(),
+    });
+    const b = await createBuyer('n1');
+    const sess = await createCartAndSession(b.accountId, b.addressId, [
+      { offerId: offer1Id, sellerId: seller1Id, variantId: variant1Id, unitPrice: 10000n, qty: 1 },
+    ]);
+    const applied = await checkoutService.applyCoupon(b.accountId, sess.id, { code: n1Code });
+    await checkoutService.holdStock(b.accountId, sess.id);
+    await checkoutService.placeOrder(b.accountId, sess.id, randomUUID(), {
+      paymentMethodType: 'card',
+      paymentMethodRef: 'pm_test',
+      expectedGrandTotalMinor: applied.grandTotalMinor,
+    });
+    const afterPlace = await couponService.getAdminCoupon(adminActor, n1Coupon.id);
+    const raisedBudget = await couponService.updateAdminCoupon(adminActor, n1Coupon.id, {
+      expectedUpdatedAt: afterPlace.updatedAt,
+      budgetMinor: 2500,
+    });
+    expect(raisedBudget.budgetMinor).toBe(2500);
+
+    // N2: Admin pause -> seller resume 403 COUPON_PAUSED_BY_ADMIN -> admin resume 200; seller pause -> seller resume 200
+    const n2Coupon = await couponService.createSellerCoupon(seller1Actor, {
+      ownerType: 'seller',
+      name: 'N2 Pause Ownership',
+      kind: 'fixed',
+      code: code('N2PAUS'),
+      amountMinor: 200,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 1,
+      startsAt: new Date(now - 60_000).toISOString(),
+      endsAt: new Date(now + 86_400_000).toISOString(),
+    });
+    const adminPaused = await couponService.pauseAdminCoupon(adminActor, n2Coupon.id, {
+      note: 'Admin compliance pause',
+    });
+    expect(adminPaused.pausedBy).toBe('admin');
+    await expect(couponService.resumeSellerCoupon(seller1Actor, n2Coupon.id)).rejects.toMatchObject(
+      { code: 'COUPON_PAUSED_BY_ADMIN', status: 403 },
+    );
+
+    const adminResumed = await couponService.resumeAdminCoupon(adminActor, n2Coupon.id);
+    expect(adminResumed.status).toBe('active');
+    expect(adminResumed.pausedBy).toBeNull();
+
+    const sellerPaused = await couponService.pauseSellerCoupon(seller1Actor, n2Coupon.id);
+    expect(sellerPaused.pausedBy).toBe('seller');
+    const sellerResumed = await couponService.resumeSellerCoupon(seller1Actor, n2Coupon.id);
+    expect(sellerResumed.status).toBe('active');
+    expect(sellerResumed.pausedBy).toBeNull();
+
+    // N4: status=paused excludes expired paused coupons, and resuming after endsAt -> 422 COUPON_ENDED
+    const expCoupon = await couponService.createAdminCoupon(adminActor, {
+      ownerType: 'platform',
+      name: 'N4 Expired Paused',
+      kind: 'fixed',
+      code: code('N4EXP'),
+      amountMinor: 100,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 1,
+      startsAt: new Date(now - 120_000).toISOString(),
+      endsAt: new Date(now + 60_000).toISOString(),
+    });
+    await couponService.pauseAdminCoupon(adminActor, expCoupon.id);
+    await prisma.coupon.update({
+      where: { id: expCoupon.id },
+      data: { endsAt: new Date(now - 1_000) },
+    });
+    const pausedList = await couponService.listAdminCoupons(adminActor, {
+      limit: 50,
+      status: 'paused',
+    });
+    expect(pausedList.data.some((c) => c.id === expCoupon.id)).toBe(false);
+    await expect(couponService.resumeAdminCoupon(adminActor, expCoupon.id)).rejects.toMatchObject({
+      code: 'COUPON_ENDED',
+      status: 422,
+    });
   });
 });

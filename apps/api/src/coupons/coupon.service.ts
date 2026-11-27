@@ -103,6 +103,7 @@ function toCouponView(
     appliesToSaleItems: c.appliesToSaleItems,
     isPublic: c.isPublic,
     status: effectiveStatus(c, now),
+    pausedBy: c.pausedBy === 'admin' || c.pausedBy === 'seller' ? c.pausedBy : null,
     maxRedemptions: c.maxRedemptions,
     maxPerBuyer: c.maxPerBuyer,
     budgetMinor: c.budgetMinor !== null ? Number(c.budgetMinor) : null,
@@ -565,7 +566,7 @@ export class CouponService {
         UPDATE "promotion"."coupon"
         SET "redemption_count" = "redemption_count" + 1,
             "spent_minor"      = "spent_minor" + ${discountMinor},
-            "updated_at"       = now()
+            "updated_at"       = ${now}
         WHERE "id" = ${coupon.id}::uuid
       `;
     }
@@ -943,14 +944,26 @@ export class CouponService {
     }
     const expectedFrom = pause ? 'active' : 'paused';
     const nextStatus = pause ? 'paused' : 'active';
+    const now = new Date();
+    if (!pause) {
+      if (coupon.endsAt <= now || coupon.sellerStoppedAt !== null) {
+        throw new AppError('COUPON_ENDED', 422, { detail: 'Ended coupon cannot be resumed' });
+      }
+      if (requiredSellerId !== null && coupon.pausedBy === 'admin') {
+        throw new AppError('COUPON_PAUSED_BY_ADMIN', 403, {
+          detail: 'Coupon was paused by an admin and cannot be resumed by seller',
+        });
+      }
+    }
     if (coupon.status !== expectedFrom) {
       throw new AppError('VALIDATION_ERROR', 422, {
         detail: `Coupon must be ${expectedFrom} to ${pause ? 'pause' : 'resume'}`,
       });
     }
+    const nextPausedBy = pause ? (requiredSellerId === null ? 'admin' : 'seller') : null;
     const updated = await this.prisma.coupon.update({
       where: { id: couponId },
-      data: { status: nextStatus },
+      data: { status: nextStatus, pausedBy: nextPausedBy },
     });
     const sellerName = await this.sellerNameOf(coupon.sellerId);
     await this.audit.record({
@@ -986,7 +999,7 @@ export class CouponService {
       query.status === 'active'
         ? { status: 'active', endsAt: { gt: now }, sellerStoppedAt: null }
         : query.status === 'paused'
-          ? { status: 'paused' }
+          ? { status: 'paused', endsAt: { gt: now }, sellerStoppedAt: null }
           : query.status === 'ended'
             ? {
                 OR: [

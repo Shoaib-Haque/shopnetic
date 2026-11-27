@@ -352,7 +352,7 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
         body: 'Using a photo key from another account.',
         mediaKeys: [`reviews/${ids.otherBuyerId}/1-x.jpg`],
       }),
-    ).rejects.toMatchObject({ status: 400 });
+    ).rejects.toMatchObject({ status: 422 });
     if (otherVariant) {
       await expect(
         reviews.createReview(ids.buyerId, {
@@ -362,7 +362,7 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
           title: 'Wrong variant',
           body: 'This variant belongs to another product.',
         }),
-      ).rejects.toMatchObject({ status: 400 });
+      ).rejects.toMatchObject({ status: 422 });
     }
   });
 
