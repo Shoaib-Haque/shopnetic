@@ -2320,6 +2320,8 @@ model MisinformationReport {
   reporterAccountId String               @map("reporter_account_id") @db.Uuid
   targetType        ReportTargetType     @map("target_type")
   targetId          String               @map("target_id") @db.Uuid
+  offerId           String?              @map("offer_id") @db.Uuid
+  sellerId          String?              @map("seller_id") @db.Uuid
   reasonCategory    ReportReasonCategory @map("reason_category")
   evidenceText      String?              @map("evidence_text") @db.Text
   evidenceKeys      String[]             @default([]) @map("evidence_keys")

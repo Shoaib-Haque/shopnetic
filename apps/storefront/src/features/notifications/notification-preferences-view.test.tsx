@@ -66,6 +66,8 @@ describe('NotificationPreferencesView', () => {
     });
     const emailSwitch = screen.getByRole('switch', { name: 'Order confirmed by seller email' });
     expect((emailSwitch as HTMLButtonElement).disabled).toBe(true);
+    expect(emailSwitch.className).toContain('min-h-11');
+    expect(emailSwitch.className).toContain('min-w-11');
   });
 
   it('renders retry error state on 500', async () => {

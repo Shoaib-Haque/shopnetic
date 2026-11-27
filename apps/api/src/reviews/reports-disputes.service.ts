@@ -53,12 +53,40 @@ export class ReportsDisputesService {
     }
     const input = parsed.data;
 
+    let resolvedOfferId: string | null = null;
+    let resolvedSellerId: string | null = null;
+
     if (input.targetType === 'product') {
       const prod = await this.prisma.product.findUnique({
         where: { id: input.targetId },
         select: { id: true },
       });
       if (!prod) throw new AppError('NOT_FOUND', 404, { detail: 'Product not found' });
+
+      if (input.offerId && this.prisma.offer && this.prisma.variant) {
+        const offer = await this.prisma.offer.findUnique({
+          where: { id: input.offerId },
+          select: { id: true, sellerId: true, variantId: true },
+        });
+        if (offer) {
+          const variant = await this.prisma.variant.findUnique({
+            where: { id: offer.variantId },
+            select: { productId: true },
+          });
+          if (variant?.productId === input.targetId) {
+            resolvedOfferId = offer.id;
+            resolvedSellerId = input.sellerId ?? offer.sellerId;
+          }
+        }
+      } else if (input.sellerId && this.prisma.seller) {
+        const seller = await this.prisma.seller.findUnique({
+          where: { id: input.sellerId },
+          select: { id: true },
+        });
+        if (seller) {
+          resolvedSellerId = seller.id;
+        }
+      }
     } else if (input.targetType === 'seller') {
       const seller = await this.prisma.seller.findUnique({
         where: { id: input.targetId },
@@ -79,6 +107,8 @@ export class ReportsDisputesService {
           reporterAccountId,
           targetType: input.targetType,
           targetId: input.targetId,
+          offerId: resolvedOfferId,
+          sellerId: resolvedSellerId,
           reasonCategory: input.reasonCategory,
           evidenceText: input.evidenceText,
           evidenceKeys: input.evidenceKeys,
@@ -94,6 +124,8 @@ export class ReportsDisputesService {
             reportId: created.id,
             targetType: created.targetType,
             targetId: created.targetId,
+            offerId: created.offerId,
+            sellerId: created.sellerId,
             reasonCategory: created.reasonCategory,
           },
         },
@@ -237,8 +269,13 @@ export class ReportsDisputesService {
           createdAt: r.createdAt.toISOString(),
           ...(r.targetType === 'product'
             ? {
+                offerId: r.offerId ?? null,
+                sellerId: r.sellerId ?? null,
                 sellerOptions,
-                defaultSellerId: sellerOptions.length === 1 ? sellerOptions[0]!.sellerId : null,
+                defaultSellerId:
+                  (r.sellerId && sellerOptions.some((o) => o.sellerId === r.sellerId)
+                    ? r.sellerId
+                    : null) ?? (sellerOptions.length === 1 ? sellerOptions[0]!.sellerId : null),
               }
             : {}),
         };

@@ -164,6 +164,8 @@ export const reportActionTakenSchema = z.enum([
 export const createMisinformationReportInputSchema = z.object({
   targetType: reportTargetTypeSchema,
   targetId: z.string().uuid(),
+  offerId: z.string().uuid().optional(),
+  sellerId: z.string().uuid().optional(),
   reasonCategory: reportReasonCategorySchema,
   evidenceText: z.string().trim().min(10).max(REVIEW_BODY_MAX),
   evidenceKeys: z.array(z.string().min(1).max(512)).max(MAX_EVIDENCE_KEYS).default([]),
@@ -209,6 +211,8 @@ export const adminReportRowSchema = z.object({
   targetType: z.string(),
   targetId: z.string(),
   targetLabel: z.string().optional(),
+  offerId: z.string().nullable().optional(),
+  sellerId: z.string().nullable().optional(),
   reasonCategory: z.string(),
   evidenceText: z.string().nullable(),
   status: z.string(),

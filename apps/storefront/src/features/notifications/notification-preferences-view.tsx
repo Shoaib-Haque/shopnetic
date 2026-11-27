@@ -321,6 +321,7 @@ export function NotificationPreferencesView() {
             <p className="text-body-sm text-muted-foreground">{t('marketingMasterBody')}</p>
           </div>
           <Switch
+            size="touch"
             checked={!data.marketingOptOut}
             disabled={saving}
             aria-label={t('marketingMasterTitle')}
@@ -409,6 +410,7 @@ export function NotificationPreferencesView() {
                         }`}
                       >
                         <Switch
+                          size="touch"
                           checked={c.locked ? true : c.enabled}
                           disabled={Boolean(c.locked)}
                           aria-label={`${rowLabel} ${c.channel}`}

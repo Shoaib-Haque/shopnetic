@@ -13,11 +13,15 @@ import {
   notify,
 } from '@shopnetic/ui';
 import { useSession } from '@/features/auth/session-store';
+import { usePdpSelection } from '@/features/catalog/pdp/pdp-selection';
+import { buyBoxOffer } from '@/features/catalog/pdp/variant-model';
 
 export function ReportProductButton({ productId }: { productId: string }) {
   const t = useTranslations('reviews.report');
   const tErr = useTranslations('reviews.errors');
   const session = useSession();
+  const { variant } = usePdpSelection();
+  const buyBox = buyBoxOffer(variant);
 
   const [open, setOpen] = useState(false);
   const [reasonCategory, setReasonCategory] = useState<
@@ -45,6 +49,7 @@ export function ReportProductButton({ productId }: { productId: string }) {
         body: JSON.stringify({
           targetType: 'product',
           targetId: productId,
+          ...(buyBox ? { offerId: buyBox.id, sellerId: buyBox.sellerId } : {}),
           reasonCategory,
           evidenceText: evidenceText.trim(),
         }),

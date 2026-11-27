@@ -236,6 +236,8 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     const report = await service.createReport(ids.buyerId, {
       targetType: 'product',
       targetId: ids.productId,
+      offerId: ids.offerId,
+      sellerId: ids.sellerId,
       reasonCategory: 'counterfeit',
       evidenceText: 'Serial number sticker looks counterfeit and packaging is wrong.',
     });
@@ -245,6 +247,9 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     const listed = await service.listAdminReports({ status: 'pending' });
     const found = listed.items.find((r) => r.id === report.id);
     expect(found?.targetLabel).toBe('Reported Gadget');
+    expect(found?.offerId).toBe(ids.offerId);
+    expect(found?.sellerId).toBe(ids.sellerId);
+    expect(found?.defaultSellerId).toBe(ids.sellerId);
     expect(found?.sellerOptions?.length).toBeGreaterThanOrEqual(2);
 
     const resolved = await service.resolveReport(
