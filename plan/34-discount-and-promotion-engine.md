@@ -1,9 +1,31 @@
 # 34 — Discount & Promotion Engine: Multi-Channel Rules, Stackability & Gamification
 
-Status: DRAFT  
+Status: APPROVED SCOPE 2026-11-27 (owner decisions in section 0; batches C1–C6, none built yet). Where section 0 and an older section disagree, section 0 wins.  
 Related: `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payouts.md`, `26-catalog-options-variants-brands.md`, `29-cart-and-listing-change-alerts.md`
 
 ---
+
+## 0. Owner decisions (2026-11-27)
+
+Numbered CP-D1 … CP-D15. Builder: agy builds each batch; Claude verifies it on review before the next batch starts.
+
+| # | Decision |
+|---|---|
+| CP-D1 | All of this plan is in scope, built in batches (one batch at a time, verified on review): **C1** % and fixed codes (platform, seller, co-funded) with checkout totals, limits, budget and ledger; **C2** free-shipping codes; **C3** automatic spend tiers; **C4** BOGO; **C5** seller volume prices; **C6** loyalty points and daily check-in. Quiz and spin-the-wheel stay for later. |
+| CP-D2 | Owners: admin creates platform coupons (Shopnetic pays; the seller's earning and commission do not change). Sellers create coupons for their own shop (the seller pays). Co-funded coupons share the cost by a % split. |
+| CP-D3 | Co-funded: admin creates the coupon for one seller with a split; it works only after that seller clicks Accept in the seller app. The seller can stop their part later; then the coupon ends. |
+| CP-D4 | Commission is on the price after the seller-paid part of the discount. Seller-paid $10 off a $100 item: commission on $90. The Shopnetic-paid part never lowers the seller's earning or the commission base. |
+| CP-D5 | Seller coupons need no approval. Admin sees all coupons and can pause any; each pause is audited. |
+| CP-D6 | Sale items: each coupon has "also on sale items", off by default. When off, sale items get no discount and do not count toward the minimum spend. |
+| CP-D7 | Stacking: at most one platform code per order and one shop code per seller. A shop code only touches that seller's items. |
+| CP-D8 | Cancel and refund: the discount is split over parcels by item value when the order is placed. A cancelled or refunded parcel refunds what the buyer really paid for it. The coupon use (per-buyer limit, total count, budget) comes back only when the whole order is cancelled before pickup. |
+| CP-D9 | Floor: an item never goes below $0.00 and shipping never below $0.00. Each coupon may have a maximum discount. No platform-wide floor. |
+| CP-D10 | The buyer types codes in checkout only ("Promo code" in the order summary). The code is checked with the address, shipping and stock hold, and held for the 15-minute checkout window; it is used for good when the order is placed. |
+| CP-D11 | Each coupon is public or private. Public codes show as "Save 10% with code SHOP10" on the product and shop pages of the items they cover; private codes only work when typed. |
+| CP-D12 | Codes are unique across the platform, any letter case (spring20 = SPRING20), 4–32 letters, digits and dashes. |
+| CP-D13 | Loyalty (C6): 1 point per $1 paid, added when the parcel is delivered and taken back if it is refunded. 100 points = $1 off at checkout, paid by Shopnetic. Daily check-in gives a few points; a 7-day streak gives a bonus. |
+| CP-D14 | Order of evaluation stays as section 2 (volume, sale price, automatic promos, codes, points). |
+| CP-D15 | Each later batch (C2–C6) asks its own detail questions before it starts. |
 
 ## 1. Problem & Scope
 
@@ -198,3 +220,9 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
    - *Current State*: Volume tiers are fixed to single-buyer order line quantities.
    - *Specification*: Multi-buyer pooled order campaigns scoped to geographic geofences (neighborhood pickup points). When pooled order quantities cross dynamic thresholds (e.g., 5 orders = 10% off, 20 orders = 25% off + free group shipping), wholesale tiered discounts unlock for all participating neighbors.
 
+
+---
+
+## Changelog
+
+- 2026-11-27 — Owner decisions CP-D1 to CP-D15 added (section 0); status DRAFT -> approved scope; batches C1–C6.
