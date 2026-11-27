@@ -165,18 +165,29 @@ export interface AppliedCouponSlot {
   ownerType: CouponOwnerType;
   sellerId: string | null;
   couponId: string;
+  kind: CouponKind;
 }
 
 /**
  * Returns COUPON_SLOT_TAKEN if the new coupon conflicts with an existing applied coupon,
  * otherwise null.
- * Rules (T7): at most one platform code per checkout; at most one seller/co_funded per seller.
+ * Rules (T7, S2, CP-D17):
+ * - Item slots (percent/fixed): at most one platform code and one seller/co_funded per seller.
+ * - Free-shipping slots (free_shipping): at most one platform code and one seller code per seller.
  */
 export function checkSlot(
   existing: AppliedCouponSlot[],
-  newCoupon: { ownerType: CouponOwnerType; sellerId: string | null; couponId: string },
+  newCoupon: {
+    ownerType: CouponOwnerType;
+    sellerId: string | null;
+    couponId: string;
+    kind: CouponKind;
+  },
 ): CouponErrorCode | null {
+  const newIsShipping = newCoupon.kind === 'free_shipping';
   for (const slot of existing) {
+    const slotIsShipping = slot.kind === 'free_shipping';
+    if (slotIsShipping !== newIsShipping) continue;
     if (newCoupon.ownerType === 'platform' && slot.ownerType === 'platform') {
       return 'COUPON_SLOT_TAKEN';
     }
@@ -243,9 +254,14 @@ export interface EvaluatedCouponBreakdown {
 
 export interface SessionCouponEvaluation {
   discountTotalMinor: bigint;
+  shippingDiscountTotalMinor: bigint;
   perCoupon: EvaluatedCouponBreakdown[];
   perLine: Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>;
   perSeller: Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>;
+  perSellerShipping: Map<
+    string,
+    { platformShippingDiscountMinor: bigint; sellerShippingDiscountMinor: bigint }
+  >;
 }
 
 /**
@@ -291,20 +307,28 @@ function allocateLargestRemainder(
 }
 
 /**
- * Evaluates all applied coupons on a session in deterministic T7 order:
- * 1. Seller / co_funded coupons first (each on that seller's eligible lines).
- * 2. Platform coupon last on what remains of eligible lines.
- * Preserves exact minor-unit sums across lines, sub-orders, and coupon funding parts.
+ * Evaluates all applied coupons on a session in deterministic T7 / S3–S5 order:
+ * 1. Seller / co_funded item coupons first (each on that seller's eligible lines).
+ * 2. Platform item coupon next on what remains of eligible lines.
+ * 3. Resolve per-parcel shipping from discounted items per seller (CP-D19).
+ * 4. Seller free-shipping coupons on their own parcel, then platform free-shipping coupon on all parcels.
  */
 export function evaluateSessionCoupons(
   lines: LineForEval[],
   coupons: SessionCouponInput[],
+  shippingForItems?:
+    | ReadonlyMap<string, bigint>
+    | ((discountedItemsBySeller: Map<string, bigint>) => Map<string, bigint>),
 ): SessionCouponEvaluation {
   const remainingByLine = new Map<string, bigint>();
   const perLine = new Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>();
   const perSeller = new Map<
     string,
     { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }
+  >();
+  const perSellerShipping = new Map<
+    string,
+    { platformShippingDiscountMinor: bigint; sellerShippingDiscountMinor: bigint }
   >();
 
   for (const l of lines) {
@@ -313,16 +337,23 @@ export function evaluateSessionCoupons(
     if (!perSeller.has(l.sellerId)) {
       perSeller.set(l.sellerId, { platformDiscountMinor: 0n, sellerDiscountMinor: 0n });
     }
+    if (!perSellerShipping.has(l.sellerId)) {
+      perSellerShipping.set(l.sellerId, {
+        platformShippingDiscountMinor: 0n,
+        sellerShippingDiscountMinor: 0n,
+      });
+    }
   }
 
-  const shopCoupons = coupons.filter((c) => c.ownerType !== 'platform');
-  const platformCoupons = coupons.filter((c) => c.ownerType === 'platform');
-  const ordered = [...shopCoupons, ...platformCoupons];
+  const itemCoupons = coupons.filter((c) => c.kind !== 'free_shipping');
+  const shopItemCoupons = itemCoupons.filter((c) => c.ownerType !== 'platform');
+  const platformItemCoupons = itemCoupons.filter((c) => c.ownerType === 'platform');
+  const orderedItemCoupons = [...shopItemCoupons, ...platformItemCoupons];
 
   const perCoupon: EvaluatedCouponBreakdown[] = [];
   let discountTotalMinor = 0n;
 
-  for (const coupon of ordered) {
+  for (const coupon of orderedItemCoupons) {
     const eligibleLines = lines.filter((l) => isLineEligible(l, coupon));
     const eligibleMinor = eligibleLines.reduce(
       (sum, l) => sum + (remainingByLine.get(l.id) ?? 0n),
@@ -377,5 +408,85 @@ export function evaluateSessionCoupons(
     });
   }
 
-  return { discountTotalMinor, perCoupon, perLine, perSeller };
+  // Step 2 & 3: items after item discounts per seller -> shipping per seller
+  const discountedItemsBySeller = new Map<string, bigint>();
+  for (const l of lines) {
+    discountedItemsBySeller.set(
+      l.sellerId,
+      (discountedItemsBySeller.get(l.sellerId) ?? 0n) + (remainingByLine.get(l.id) ?? 0n),
+    );
+  }
+
+  const remainingShippingBySeller = new Map<string, bigint>();
+  const resolvedShipping =
+    typeof shippingForItems === 'function'
+      ? shippingForItems(discountedItemsBySeller)
+      : shippingForItems;
+  if (resolvedShipping) {
+    for (const [sellerId, ship] of resolvedShipping.entries()) {
+      remainingShippingBySeller.set(sellerId, ship > 0n ? ship : 0n);
+    }
+  }
+
+  // Step 5: Free-shipping codes (seller codes first, then platform code)
+  const shipCoupons = coupons.filter((c) => c.kind === 'free_shipping');
+  const sellerShipCoupons = shipCoupons.filter((c) => c.ownerType !== 'platform');
+  const platformShipCoupons = shipCoupons.filter((c) => c.ownerType === 'platform');
+  const orderedShipCoupons = [...sellerShipCoupons, ...platformShipCoupons];
+
+  let shippingDiscountTotalMinor = 0n;
+  const allSellers = Array.from(perSellerShipping.keys());
+
+  for (const coupon of orderedShipCoupons) {
+    const eligibleLines = lines.filter((l) => isLineEligible(l, coupon));
+    const eligibleMinor = eligibleLines.reduce(
+      (sum, l) => sum + (remainingByLine.get(l.id) ?? 0n),
+      0n,
+    );
+
+    const coveredSellers =
+      coupon.ownerType === 'platform'
+        ? allSellers
+        : coupon.sellerId && perSellerShipping.has(coupon.sellerId)
+          ? [coupon.sellerId]
+          : [];
+
+    let couponDiscountMinor = 0n;
+    for (const sellerId of coveredSellers) {
+      const shipLeft = remainingShippingBySeller.get(sellerId) ?? 0n;
+      const parcelDisc =
+        coupon.maxDiscountMinor !== null && shipLeft > coupon.maxDiscountMinor
+          ? coupon.maxDiscountMinor
+          : shipLeft;
+      if (parcelDisc <= 0n) continue;
+      remainingShippingBySeller.set(sellerId, shipLeft - parcelDisc);
+      couponDiscountMinor += parcelDisc;
+      const curShip = perSellerShipping.get(sellerId)!;
+      if (coupon.ownerType === 'platform') {
+        curShip.platformShippingDiscountMinor += parcelDisc;
+      } else {
+        curShip.sellerShippingDiscountMinor += parcelDisc;
+      }
+    }
+
+    const platformPartMinor = coupon.ownerType === 'platform' ? couponDiscountMinor : 0n;
+    const sellerPartMinor = coupon.ownerType === 'platform' ? 0n : couponDiscountMinor;
+    shippingDiscountTotalMinor += couponDiscountMinor;
+    perCoupon.push({
+      couponId: coupon.id,
+      eligibleMinor,
+      discountMinor: couponDiscountMinor,
+      platformPartMinor,
+      sellerPartMinor,
+    });
+  }
+
+  return {
+    discountTotalMinor,
+    shippingDiscountTotalMinor,
+    perCoupon,
+    perLine,
+    perSeller,
+    perSellerShipping,
+  };
 }

@@ -60,6 +60,8 @@ export const sellerOrderSummarySchema = z.object({
   itemsSubtotalMinor: z.number().int().min(0),
   platformDiscountMinor: z.number().int().min(0).default(0),
   sellerDiscountMinor: z.number().int().min(0).default(0),
+  platformShippingDiscountMinor: z.number().int().min(0).default(0),
+  sellerShippingDiscountMinor: z.number().int().min(0).default(0),
   /** null: placed before commission was saved. */
   commissionMinor: z.number().int().min(0).nullable(),
   parcelCode: z.string().nullable(),

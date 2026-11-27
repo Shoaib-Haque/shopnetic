@@ -276,33 +276,111 @@ describe('splitFunding', () => {
 
 describe('checkSlot', () => {
   it('platform + seller = OK (two different slots)', () => {
-    const existing = [{ ownerType: 'platform' as const, sellerId: null, couponId: 'c1' }];
-    const newC = { ownerType: 'seller' as const, sellerId: 'sellerA', couponId: 'c2' };
+    const existing = [
+      { ownerType: 'platform' as const, sellerId: null, couponId: 'c1', kind: 'percent' as const },
+    ];
+    const newC = {
+      ownerType: 'seller' as const,
+      sellerId: 'sellerA',
+      couponId: 'c2',
+      kind: 'percent' as const,
+    };
     expect(checkSlot(existing, newC)).toBeNull();
   });
 
   it('two platform coupons → COUPON_SLOT_TAKEN', () => {
-    const existing = [{ ownerType: 'platform' as const, sellerId: null, couponId: 'c1' }];
-    const newC = { ownerType: 'platform' as const, sellerId: null, couponId: 'c2' };
+    const existing = [
+      { ownerType: 'platform' as const, sellerId: null, couponId: 'c1', kind: 'percent' as const },
+    ];
+    const newC = {
+      ownerType: 'platform' as const,
+      sellerId: null,
+      couponId: 'c2',
+      kind: 'percent' as const,
+    };
     expect(checkSlot(existing, newC)).toBe('COUPON_SLOT_TAKEN');
   });
 
   it('two seller coupons for same seller → COUPON_SLOT_TAKEN', () => {
-    const existing = [{ ownerType: 'seller' as const, sellerId: 'sellerA', couponId: 'c1' }];
-    const newC = { ownerType: 'seller' as const, sellerId: 'sellerA', couponId: 'c2' };
+    const existing = [
+      {
+        ownerType: 'seller' as const,
+        sellerId: 'sellerA',
+        couponId: 'c1',
+        kind: 'percent' as const,
+      },
+    ];
+    const newC = {
+      ownerType: 'seller' as const,
+      sellerId: 'sellerA',
+      couponId: 'c2',
+      kind: 'percent' as const,
+    };
     expect(checkSlot(existing, newC)).toBe('COUPON_SLOT_TAKEN');
   });
 
   it('two seller coupons for different sellers → OK', () => {
-    const existing = [{ ownerType: 'seller' as const, sellerId: 'sellerA', couponId: 'c1' }];
-    const newC = { ownerType: 'seller' as const, sellerId: 'sellerB', couponId: 'c2' };
+    const existing = [
+      {
+        ownerType: 'seller' as const,
+        sellerId: 'sellerA',
+        couponId: 'c1',
+        kind: 'percent' as const,
+      },
+    ];
+    const newC = {
+      ownerType: 'seller' as const,
+      sellerId: 'sellerB',
+      couponId: 'c2',
+      kind: 'percent' as const,
+    };
     expect(checkSlot(existing, newC)).toBeNull();
   });
 
   it('co_funded for same seller → COUPON_SLOT_TAKEN', () => {
-    const existing = [{ ownerType: 'seller' as const, sellerId: 'sellerA', couponId: 'c1' }];
-    const newC = { ownerType: 'co_funded' as const, sellerId: 'sellerA', couponId: 'c2' };
+    const existing = [
+      {
+        ownerType: 'seller' as const,
+        sellerId: 'sellerA',
+        couponId: 'c1',
+        kind: 'percent' as const,
+      },
+    ];
+    const newC = {
+      ownerType: 'co_funded' as const,
+      sellerId: 'sellerA',
+      couponId: 'c2',
+      kind: 'percent' as const,
+    };
     expect(checkSlot(existing, newC)).toBe('COUPON_SLOT_TAKEN');
+  });
+
+  it('S2: platform % code + platform free-shipping code use different slots', () => {
+    const existing = [
+      { ownerType: 'platform' as const, sellerId: null, couponId: 'c1', kind: 'percent' as const },
+    ];
+    const ship = {
+      ownerType: 'platform' as const,
+      sellerId: null,
+      couponId: 'c2',
+      kind: 'free_shipping' as const,
+    };
+    expect(checkSlot(existing, ship)).toBeNull();
+    expect(checkSlot([...existing, ship], { ...ship, couponId: 'c3' })).toBe('COUPON_SLOT_TAKEN');
+  });
+
+  it('S2: seller % code + same seller free-shipping code = OK; second seller free-shipping → taken', () => {
+    const existing = [
+      { ownerType: 'seller' as const, sellerId: 'sellerA', couponId: 'c1', kind: 'fixed' as const },
+    ];
+    const ship = {
+      ownerType: 'seller' as const,
+      sellerId: 'sellerA',
+      couponId: 'c2',
+      kind: 'free_shipping' as const,
+    };
+    expect(checkSlot(existing, ship)).toBeNull();
+    expect(checkSlot([...existing, ship], { ...ship, couponId: 'c3' })).toBe('COUPON_SLOT_TAKEN');
   });
 });
 
@@ -501,5 +579,169 @@ describe('evaluateSessionCoupons (T4–T7)', () => {
       (res.perLine.get('l3')?.sellerDiscountMinor ?? 0n);
     expect(sumPlat).toBe(33n);
     expect(sumSell).toBe(67n);
+  });
+});
+
+describe('free-shipping coupons (plan/34 C2 S2–S5, CP-D17–CP-D19)', () => {
+  const platShip = {
+    id: 'ship-plat',
+    ownerType: 'platform' as const,
+    sellerId: null,
+    kind: 'free_shipping' as const,
+    percentBps: null,
+    maxDiscountMinor: null,
+    amountMinor: null,
+    appliesToSaleItems: false,
+    platformSharePct: 100,
+    minSpendMinor: 2500n,
+  };
+
+  const sellerShip = {
+    id: 'ship-apex',
+    ownerType: 'seller' as const,
+    sellerId: 'sellerA',
+    kind: 'free_shipping' as const,
+    percentBps: null,
+    maxDiscountMinor: null,
+    amountMinor: null,
+    appliesToSaleItems: false,
+    platformSharePct: 0,
+    minSpendMinor: 0n,
+  };
+
+  it('slots: free_shipping uses its own slots and stacks with item codes (CP-D17)', () => {
+    const existing = [
+      { couponId: 'w10', ownerType: 'platform' as const, sellerId: null, kind: 'percent' as const },
+      { couponId: 'a5', ownerType: 'seller' as const, sellerId: 'sellerA', kind: 'fixed' as const },
+    ];
+    expect(
+      checkSlot(existing, {
+        couponId: 'sf',
+        ownerType: 'platform',
+        sellerId: null,
+        kind: 'free_shipping',
+      }),
+    ).toBeNull();
+    expect(
+      checkSlot(existing, {
+        couponId: 'as',
+        ownerType: 'seller',
+        sellerId: 'sellerA',
+        kind: 'free_shipping',
+      }),
+    ).toBeNull();
+
+    const withShip = [
+      ...existing,
+      {
+        couponId: 'sf',
+        ownerType: 'platform' as const,
+        sellerId: null,
+        kind: 'free_shipping' as const,
+      },
+      {
+        couponId: 'as',
+        ownerType: 'seller' as const,
+        sellerId: 'sellerA',
+        kind: 'free_shipping' as const,
+      },
+    ];
+    expect(
+      checkSlot(withShip, {
+        couponId: 'sf2',
+        ownerType: 'platform',
+        sellerId: null,
+        kind: 'free_shipping',
+      }),
+    ).toBe('COUPON_SLOT_TAKEN');
+    expect(
+      checkSlot(withShip, {
+        couponId: 'as2',
+        ownerType: 'seller',
+        sellerId: 'sellerA',
+        kind: 'free_shipping',
+      }),
+    ).toBe('COUPON_SLOT_TAKEN');
+    expect(
+      checkSlot(withShip, {
+        couponId: 'bs',
+        ownerType: 'seller',
+        sellerId: 'sellerB',
+        kind: 'free_shipping',
+      }),
+    ).toBeNull();
+  });
+
+  it('S3 evaluation order: item codes -> $55 cart with $10 off crosses $50 threshold (CP-D19)', () => {
+    const lines = [line('l1', 'sellerA', 5500n, 1)];
+    const tenOff = {
+      id: 'off10',
+      ownerType: 'platform' as const,
+      sellerId: null,
+      kind: 'fixed' as const,
+      percentBps: null,
+      maxDiscountMinor: null,
+      amountMinor: 1000n,
+      appliesToSaleItems: false,
+      platformSharePct: 100,
+      minSpendMinor: 0n,
+    };
+
+    const res = evaluateSessionCoupons(lines, [tenOff, platShip], (discountedBySeller) => {
+      const out = new Map<string, bigint>();
+      for (const [sid, amt] of discountedBySeller.entries()) {
+        // $50 threshold on discounted items ($55 - $10 = $45 < $50 -> $4.99 shipping!)
+        out.set(sid, amt >= 5000n ? 0n : 499n);
+      }
+      return out;
+    });
+
+    expect(res.discountTotalMinor).toBe(1000n);
+    expect(res.shippingDiscountTotalMinor).toBe(499n);
+    expect(res.perSellerShipping.get('sellerA')).toEqual({
+      platformShippingDiscountMinor: 499n,
+      sellerShippingDiscountMinor: 0n,
+    });
+  });
+
+  it('S3/S4 seller free shipping runs before platform free shipping, respects cap per parcel', () => {
+    const lines = [line('l1', 'sellerA', 3000n, 1), line('l2', 'sellerB', 3000n, 1)];
+    const cappedPlat = { ...platShip, maxDiscountMinor: 300n };
+    const shipping = new Map<string, bigint>([
+      ['sellerA', 499n],
+      ['sellerB', 499n],
+    ]);
+
+    const res = evaluateSessionCoupons(lines, [cappedPlat, sellerShip], shipping);
+    // sellerShip covers sellerA's 499n first; cappedPlat covers 300n of sellerB's 499n (cap per parcel)
+    expect(res.shippingDiscountTotalMinor).toBe(799n);
+    expect(res.perSellerShipping.get('sellerA')).toEqual({
+      platformShippingDiscountMinor: 0n,
+      sellerShippingDiscountMinor: 499n,
+    });
+    expect(res.perSellerShipping.get('sellerB')).toEqual({
+      platformShippingDiscountMinor: 300n,
+      sellerShippingDiscountMinor: 0n,
+    });
+  });
+
+  it('S5 minimum spend uses covered items after item discounts and excludes sale items when off', () => {
+    const lines = [line('l1', 'sellerA', 2600n, 1, false), line('l2', 'sellerA', 1000n, 1, true)];
+    const w10 = {
+      id: 'w10',
+      ownerType: 'platform' as const,
+      sellerId: null,
+      kind: 'percent' as const,
+      percentBps: 1000,
+      maxDiscountMinor: null,
+      amountMinor: null,
+      appliesToSaleItems: false,
+      platformSharePct: 100,
+      minSpendMinor: 0n,
+    };
+    const res = evaluateSessionCoupons(lines, [w10, platShip], new Map([['sellerA', 499n]]));
+    const shipBreakdown = res.perCoupon.find((p) => p.couponId === 'ship-plat')!;
+    // l1 is 2600 - 260 = 2340; l2 is on sale and excluded -> eligibleMinor = 2340 (< 2500 minSpend!)
+    expect(shipBreakdown.eligibleMinor).toBe(2340n);
   });
 });

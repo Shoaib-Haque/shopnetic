@@ -17,6 +17,7 @@ export const orderPlacedPayloadSchema = z.object({
   email: z.string().email(),
   itemsSubtotalMinor: z.number(),
   discountTotalMinor: z.number().optional(),
+  shippingDiscountTotalMinor: z.number().optional(),
   shippingTotalMinor: z.number(),
   taxTotalMinor: z.number(),
   grandTotalMinor: z.number(),
@@ -340,6 +341,10 @@ async function handleOrderPlaced(
     (payload.discountTotalMinor ?? 0) > 0
       ? `\nDiscounts: -$${((payload.discountTotalMinor ?? 0) / 100).toFixed(2)}`
       : '';
+  const shippingDiscountLine =
+    (payload.shippingDiscountTotalMinor ?? 0) > 0
+      ? `\nShipping discount: -$${((payload.shippingDiscountTotalMinor ?? 0) / 100).toFixed(2)}`
+      : '';
   const parcelDiscountLines = (payload.parcels ?? [])
     .filter((p) => (p.discountMinor ?? 0) > 0)
     .map((p) => `- ${p.sellerName}: -$${((p.discountMinor ?? 0) / 100).toFixed(2)}`);
@@ -358,7 +363,7 @@ ${addressText}
 
 Order Summary:
 Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${discountLine}
-Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}
+Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}${shippingDiscountLine}
 Estimated Tax: $${(payload.taxTotalMinor / 100).toFixed(2)}
 Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${parcelDiscountsText}
 ${payload.paymentMethodType === 'cod' ? codText(payload.parcels ?? []) : ''}`;

@@ -5,7 +5,7 @@ import { z } from 'zod';
 export const couponOwnerTypeSchema = z.enum(['platform', 'seller', 'co_funded']);
 export type CouponOwnerType = z.infer<typeof couponOwnerTypeSchema>;
 
-export const couponKindSchema = z.enum(['percent', 'fixed']);
+export const couponKindSchema = z.enum(['percent', 'fixed', 'free_shipping']);
 export type CouponKind = z.infer<typeof couponKindSchema>;
 
 export const couponStatusSchema = z.enum(['active', 'paused', 'ended']);
@@ -124,6 +124,18 @@ export const adminCreateCouponInputSchema = couponBaseCreateSchema
   .refine((v) => v.ownerType !== 'co_funded' || v.platformSharePct !== undefined, {
     path: ['platformSharePct'],
     message: 'platformSharePct is required for co_funded coupons',
+  })
+  .refine((v) => v.kind !== 'free_shipping' || v.ownerType !== 'co_funded', {
+    path: ['ownerType'],
+    message: 'co_funded coupons cannot have free_shipping kind',
+  })
+  .refine((v) => v.kind !== 'free_shipping' || v.percentBps === undefined, {
+    path: ['percentBps'],
+    message: 'free_shipping coupons cannot have percentBps',
+  })
+  .refine((v) => v.kind !== 'free_shipping' || v.amountMinor === undefined, {
+    path: ['amountMinor'],
+    message: 'free_shipping coupons cannot have amountMinor',
   });
 
 export type AdminCreateCouponInput = z.infer<typeof adminCreateCouponInputSchema>;
@@ -143,6 +155,14 @@ export const sellerCreateCouponInputSchema = couponBaseCreateSchema
   .refine((v) => v.kind !== 'fixed' || v.amountMinor !== undefined, {
     path: ['amountMinor'],
     message: 'amountMinor is required for fixed kind',
+  })
+  .refine((v) => v.kind !== 'free_shipping' || v.percentBps === undefined, {
+    path: ['percentBps'],
+    message: 'free_shipping coupons cannot have percentBps',
+  })
+  .refine((v) => v.kind !== 'free_shipping' || v.amountMinor === undefined, {
+    path: ['amountMinor'],
+    message: 'free_shipping coupons cannot have amountMinor',
   });
 export type SellerCreateCouponInput = z.infer<typeof sellerCreateCouponInputSchema>;
 
@@ -206,6 +226,7 @@ export type CouponListResponse = z.infer<typeof couponListResponseSchema>;
 export const appliedCouponViewSchema = z.object({
   couponId: z.string().uuid(),
   code: z.string(),
+  kind: couponKindSchema,
   ownerType: couponOwnerTypeSchema,
   sellerId: z.string().uuid().nullable(),
   discountMinor: z.number().int().min(0),

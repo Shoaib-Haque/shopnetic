@@ -172,7 +172,8 @@ export function SellerCouponFormModal({
                   code: code.trim().toUpperCase(),
                   kind,
                   percentBps: kind === 'percent' ? Math.round(percentNum * 100) : null,
-                  maxDiscountMinor: kind === 'percent' ? maxDiscountMinor : null,
+                  maxDiscountMinor:
+                    kind === 'percent' || kind === 'free_shipping' ? maxDiscountMinor : null,
                   amountMinor: kind === 'fixed' ? amountMinor : null,
                   minSpendMinor,
                   appliesToSaleItems,
@@ -185,7 +186,9 @@ export function SellerCouponFormModal({
             code: code.trim().toUpperCase(),
             kind,
             ...(kind === 'percent' ? { percentBps: Math.round(percentNum * 100) } : {}),
-            ...(kind === 'percent' && maxDiscountMinor !== null ? { maxDiscountMinor } : {}),
+            ...((kind === 'percent' || kind === 'free_shipping') && maxDiscountMinor !== null
+              ? { maxDiscountMinor }
+              : {}),
             ...(kind === 'fixed' && amountMinor !== null ? { amountMinor } : {}),
             minSpendMinor,
             appliesToSaleItems,
@@ -275,7 +278,11 @@ export function SellerCouponFormModal({
               </label>
               <Select
                 value={kind}
-                onValueChange={(v) => setKind(v === 'fixed' ? 'fixed' : 'percent')}
+                onValueChange={(v) =>
+                  setKind(
+                    v === 'fixed' ? 'fixed' : v === 'free_shipping' ? 'free_shipping' : 'percent',
+                  )
+                }
                 disabled={locked}
               >
                 <SelectTrigger id="seller-coupon-kind">
@@ -284,6 +291,7 @@ export function SellerCouponFormModal({
                 <SelectContent>
                   <SelectItem value="percent">{t('kindPercent')}</SelectItem>
                   <SelectItem value="fixed">{t('kindFixed')}</SelectItem>
+                  <SelectItem value="free_shipping">{t('kindFreeShipping')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -323,7 +331,7 @@ export function SellerCouponFormModal({
                   />
                 </div>
               </>
-            ) : (
+            ) : kind === 'fixed' ? (
               <div className="space-y-1 sm:col-span-2">
                 <label className="text-sm font-medium" htmlFor="seller-coupon-amount">
                   {t('amount')}
@@ -340,6 +348,21 @@ export function SellerCouponFormModal({
                 {fieldErrors.amountMinor && (
                   <p className="text-xs text-destructive">{fieldErrors.amountMinor}</p>
                 )}
+              </div>
+            ) : (
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-sm font-medium" htmlFor="seller-coupon-max-discount">
+                  {t('capPerParcel')}
+                </label>
+                <Input
+                  id="seller-coupon-max-discount"
+                  type="number"
+                  min={0.01}
+                  step="0.01"
+                  value={maxDiscountStr}
+                  onChange={(e) => setMaxDiscountStr(e.target.value)}
+                  disabled={locked}
+                />
               </div>
             )}
           </div>

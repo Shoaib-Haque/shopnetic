@@ -30,6 +30,8 @@ function order(n: number, over: Partial<SellerOrderSummary> = {}): SellerOrderSu
     itemsSubtotalMinor: 3998,
     platformDiscountMinor: 0,
     sellerDiscountMinor: 0,
+    platformShippingDiscountMinor: 0,
+    sellerShippingDiscountMinor: 0,
     commissionMinor: 400,
     parcelCode: null,
     paymentFailed: false,
@@ -636,5 +638,26 @@ describe('received back', () => {
   it('not for a parcel that is on its way', () => {
     renderSeller(<OrderDetailView initialOrder={detail(1, { status: 'picked_up' })} locale="en" />);
     expect(screen.queryByRole('button', { name: /^Received order/ })).toBeNull();
+  });
+
+  it('shows seller free-shipping deduction inside You earn and platform shipping note without minus', () => {
+    renderSeller(
+      <OrderDetailView
+        initialOrder={detail(1, {
+          itemsSubtotalMinor: 5000,
+          sellerDiscountMinor: 0,
+          sellerShippingDiscountMinor: 499,
+          platformShippingDiscountMinor: 300,
+          commissionMinor: 500,
+        })}
+        locale="en"
+      />,
+    );
+    expect(screen.getByText('Free shipping you pay')).toBeInTheDocument();
+    expect(screen.getByText('-$4.99')).toBeInTheDocument();
+    expect(screen.getByText('$40.01')).toBeInTheDocument(); // 5000 - 499 - 500
+    expect(
+      screen.getByText("Shopnetic paid $3.00 of the buyer's shipping — not taken from you."),
+    ).toBeInTheDocument();
   });
 });

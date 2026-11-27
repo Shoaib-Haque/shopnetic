@@ -390,6 +390,8 @@ function toSummary(sub: SubOrderRow, payments: Map<string, ParcelPayment>): Sell
     itemsSubtotalMinor: Number(sub.itemsSubtotalMinor),
     platformDiscountMinor: Number(sub.platformDiscountMinor),
     sellerDiscountMinor: Number(sub.sellerDiscountMinor),
+    platformShippingDiscountMinor: Number(sub.platformShippingDiscountMinor),
+    sellerShippingDiscountMinor: Number(sub.sellerShippingDiscountMinor),
     commissionMinor: sub.commissionMinor === null ? null : Number(sub.commissionMinor),
     parcelCode: sub.parcel?.parcelCode ?? null,
     paymentFailed: payments.get(sub.id) === 'blocked',

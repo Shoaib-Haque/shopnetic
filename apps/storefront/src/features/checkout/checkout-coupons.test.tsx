@@ -65,6 +65,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
     address: mockAddress,
     itemsSubtotalMinor: 5000,
     discountTotalMinor: 0,
+    shippingDiscountTotalMinor: 0,
     shippingTotalMinor: 500,
     taxTotalMinor: 400,
     grandTotalMinor: 5900,
@@ -99,6 +100,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
         sellerName: 'Apex Sellers',
         itemsSubtotalMinor: 5000,
         discountMinor: 0,
+        shippingDiscountMinor: 0,
         shippingMinor: 500,
         taxMinor: 400,
         totalMinor: 5900,
@@ -146,6 +148,7 @@ describe('Checkout promo code summary', () => {
         {
           couponId: '0193a000-0000-7000-8000-000000000030',
           code: 'WELCOME10',
+          kind: 'percent',
           ownerType: 'platform',
           sellerId: null,
           discountMinor: 500,
@@ -301,6 +304,7 @@ describe('Checkout promo code summary', () => {
         {
           couponId: '0193a000-0000-7000-8000-000000000030',
           code: 'APEX5',
+          kind: 'fixed',
           ownerType: 'seller',
           sellerId: '0193a000-0000-7000-8000-000000000024',
           discountMinor: 500,
@@ -382,5 +386,51 @@ describe('Checkout promo code summary', () => {
     });
     expect(screen.queryByText('APEX5 -$5.00')).toBeNull();
     expect(screen.queryByText(/raw internal detail/)).toBeNull();
+  });
+
+  it('renders free-shipping chip and Shipping discount row', () => {
+    const session = makeSession({
+      shippingDiscountTotalMinor: 500,
+      grandTotalMinor: 5400,
+      appliedCoupons: [
+        {
+          couponId: '0193a000-0000-7000-8000-000000000031',
+          code: 'SHIPFREE',
+          kind: 'free_shipping',
+          ownerType: 'platform',
+          sellerId: null,
+          discountMinor: 500,
+          platformPartMinor: 500,
+          sellerPartMinor: 0,
+        },
+      ],
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CheckoutOrderSummary
+          session={session}
+          activeStep="delivery"
+          locale="en"
+          canContinueStep
+          canPlace
+          isHoldLive
+          holdRemainingSeconds={600}
+          isHolding={false}
+          isPlacing={false}
+          holdExpired={false}
+          holdFailed={false}
+          isOffline={false}
+          onContinueStep={vi.fn()}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          onApplyCoupon={vi.fn().mockResolvedValue(true)}
+          onRemoveCoupon={vi.fn().mockResolvedValue(undefined)}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText('SHIPFREE -$5.00')).toBeTruthy();
+    expect(screen.getByText('Shipping discount:')).toBeTruthy();
   });
 });

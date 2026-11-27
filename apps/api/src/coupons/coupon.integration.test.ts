@@ -169,7 +169,7 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     redisService = new RedisService(testEnv);
     await redisService.onModuleInit();
     addressService = new AddressService(pr, audit);
-    couponService = new CouponService(pr, audit);
+    couponService = new CouponService(pr, audit, shippingService);
     checkoutService = new CheckoutService(
       pr,
       shippingService,
@@ -1224,5 +1224,255 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     expect(reopened.groups.map((g) => ({ s: g.shippingMinor, t: g.taxMinor }))).toEqual(
       got.groups.map((g) => ({ s: g.shippingMinor, t: g.taxMinor })),
     );
+  });
+
+  it('C2: free-shipping codes stack with an item code, threshold after discounts, parcel money, ledger and full cancel', async () => {
+    const now = Date.now();
+    // CP-D19 proof setup: free over $95. Seller 1 has $100 of items, $90 after the 10% code -> shipping is charged.
+    await prisma.platformShipping.update({
+      where: { id: 1 },
+      data: { flatRateMinor: 500n, freeOverMinor: 9500n },
+    });
+    try {
+      const p10 = code('C2P10');
+      const shipP = code('C2SHP');
+      const shipS = code('C2SHS');
+      const base = {
+        minSpendMinor: 0,
+        appliesToSaleItems: false,
+        isPublic: false,
+        maxPerBuyer: 5,
+        startsAt: new Date(now - 60_000).toISOString(),
+        endsAt: new Date(now + 86_400_000).toISOString(),
+      };
+      await couponService.createAdminCoupon(adminActor, {
+        ...base,
+        ownerType: 'platform',
+        name: 'C2 ten percent',
+        kind: 'percent',
+        code: p10,
+        percentBps: 1000,
+      });
+      const platShip = await couponService.createAdminCoupon(adminActor, {
+        ...base,
+        ownerType: 'platform',
+        name: 'C2 platform free shipping',
+        kind: 'free_shipping',
+        code: shipP,
+        maxDiscountMinor: 300, // cap per parcel
+        minSpendMinor: 2500,
+      });
+      const sellerShip = await couponService.createSellerCoupon(seller1Actor, {
+        ...base,
+        ownerType: 'seller',
+        name: 'C2 seller free shipping',
+        kind: 'free_shipping',
+        code: shipS,
+      });
+
+      // co_funded free shipping is refused (S1)
+      await expect(
+        couponService.createAdminCoupon(adminActor, {
+          ...base,
+          ownerType: 'co_funded',
+          sellerId: seller1Id,
+          platformSharePct: 50,
+          name: 'bad',
+          kind: 'free_shipping',
+          code: code('C2BAD'),
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+
+      const b = await createBuyer('c2');
+      const sess = await createCartAndSession(b.accountId, b.addressId, [
+        {
+          offerId: offer1Id,
+          sellerId: seller1Id,
+          variantId: variant1Id,
+          unitPrice: 10000n,
+          qty: 1,
+        },
+        { offerId: offer2Id, sellerId: seller2Id, variantId: variant2Id, unitPrice: 5000n, qty: 1 },
+      ]);
+      // Before codes: seller1 $100 >= $95 -> free; seller2 $50 -> $5. Tax 10%: 1000 + 550.
+      expect(sess.shippingTotalMinor).toBe(500);
+
+      await checkoutService.applyCoupon(b.accountId, sess.id, { code: p10 });
+      await checkoutService.applyCoupon(b.accountId, sess.id, { code: shipS });
+      // Second seller free-shipping code for the same seller -> slot taken (S2)
+      await expect(
+        checkoutService.applyCoupon(b.accountId, sess.id, { code: shipS }),
+      ).rejects.toMatchObject({ code: 'COUPON_SLOT_TAKEN' });
+      const view = await checkoutService.applyCoupon(b.accountId, sess.id, { code: shipP });
+
+      // Items 15000, 10% = 1500 (seller1 1000, seller2 500).
+      // CP-D19: seller1 9000 < 9500 -> shipping 500; seller2 4500 -> 500. Shipping total 1000.
+      // Seller code frees seller1's 500 (seller pays); platform code caps seller2 at 300 (Shopnetic pays).
+      // Tax 10% on items after + shipping after: seller1 (9000 + 0) = 900; seller2 (4500 + 200) = 470.
+      expect(view.discountTotalMinor).toBe(1500);
+      expect(view.shippingTotalMinor).toBe(1000);
+      expect(view.shippingDiscountTotalMinor).toBe(800);
+      expect(view.taxTotalMinor).toBe(1370);
+      expect(view.grandTotalMinor).toBe(13500 + 200 + 1370);
+      const g1 = view.groups.find((g) => g.sellerId === seller1Id)!;
+      const g2 = view.groups.find((g) => g.sellerId === seller2Id)!;
+      expect({ ship: g1.shippingMinor, shipDisc: g1.shippingDiscountMinor }).toEqual({
+        ship: 500,
+        shipDisc: 500,
+      });
+      expect({ ship: g2.shippingMinor, shipDisc: g2.shippingDiscountMinor }).toEqual({
+        ship: 500,
+        shipDisc: 300,
+      });
+      expect(
+        view.appliedCoupons.map((c) => `${c.code}:${c.kind}:${c.discountMinor}`).sort(),
+      ).toEqual(
+        [`${p10}:percent:1500`, `${shipP}:free_shipping:300`, `${shipS}:free_shipping:500`].sort(),
+      );
+
+      await checkoutService.holdStock(b.accountId, sess.id);
+      const placed = await checkoutService.placeOrder(b.accountId, sess.id, randomUUID(), {
+        paymentMethodType: 'card',
+        paymentMethodRef: 'pm_test',
+        expectedGrandTotalMinor: view.grandTotalMinor,
+      });
+      const s1 = await prisma.subOrder.findFirstOrThrow({
+        where: { orderId: placed.order.id, sellerId: seller1Id },
+      });
+      const s2 = await prisma.subOrder.findFirstOrThrow({
+        where: { orderId: placed.order.id, sellerId: seller2Id },
+      });
+      expect([
+        s1.platformDiscountMinor,
+        s1.sellerDiscountMinor,
+        s1.shippingMinor,
+        s1.platformShippingDiscountMinor,
+        s1.sellerShippingDiscountMinor,
+        s1.taxMinor,
+        s1.totalMinor,
+        s1.commissionMinor,
+      ]).toEqual([1000n, 0n, 500n, 0n, 500n, 900n, 9900n, 1000n]); // commission not changed by shipping (S6)
+      expect([
+        s2.platformShippingDiscountMinor,
+        s2.sellerShippingDiscountMinor,
+        s2.totalMinor,
+      ]).toEqual([300n, 0n, 5170n]);
+      const order = await prisma.order.findUniqueOrThrow({ where: { id: placed.order.id } });
+      expect(order.shippingDiscountTotalMinor).toBe(800n);
+      const redemptions = await prisma.couponRedemption.findMany({
+        where: { orderId: placed.order.id },
+        include: { coupon: { select: { code: true } } },
+      });
+      expect(redemptions.map((r) => `${r.coupon.code}:${r.discountMinor}`).sort()).toEqual(
+        [`${p10}:1500`, `${shipP}:300`, `${shipS}:500`].sort(),
+      );
+
+      // Pickup with capture -> sale journal (S8): seller-paid shipping comes out of escrow,
+      // shipping_revenue gets the full shipping.
+      const payCtx = {
+        prisma,
+        provider: paymentProvider,
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+      };
+      const lines = async (subId: string, type: 'sale' | 'refund') => {
+        const j = await prisma.ledgerJournal.findFirstOrThrow({
+          where: { refId: subId, type },
+          include: { entries: { include: { account: { select: { code: true } } } } },
+        });
+        const dr = j.entries.reduce((a, e) => a + e.debitMinor, 0n);
+        const cr = j.entries.reduce((a, e) => a + e.creditMinor, 0n);
+        expect(dr).toBe(cr); // balanced
+        return Object.fromEntries(
+          j.entries.map((e) => [
+            e.account.code.split(':')[0]!,
+            Number(e.debitMinor) - Number(e.creditMinor),
+          ]),
+        );
+      };
+      for (const [i, sub] of [s1, s2].entries()) {
+        await prisma.subOrder.update({
+          where: { id: sub.id },
+          data: { status: 'packed', packedAt: new Date() },
+        });
+        const parcelCode = `C2-${i}-${stamp.slice(-6)}`;
+        await prisma.parcel.create({
+          data: {
+            subOrderId: sub.id,
+            parcelCode,
+            assignedTo: staffAccountId,
+            assignedAt: new Date(),
+          },
+        });
+        const out = await requestPickup(payCtx, sub.id, { staffAccountId, parcelCode });
+        expect(out.status).toBe('succeeded');
+      }
+      expect(await lines(s1.id, 'sale')).toMatchObject({
+        gateway_clearing: 9900,
+        promotion_expense: 1000,
+        escrow: -9500, // credit items 10000 - seller shipping 500
+        shipping_revenue: -500,
+        tax_payable: -900,
+      });
+      expect(await lines(s2.id, 'sale')).toMatchObject({
+        gateway_clearing: 5170,
+        promotion_expense: 800, // item 500 + shipping 300
+        escrow: -5000,
+        shipping_revenue: -500,
+      });
+
+      // Refused at the door (seller-paid free shipping): buyer gets items + items tax back,
+      // the seller still pays the shipping (seller_available debit, S8).
+      const refused = await requestRefund(payCtx, s1.id, 'buyer_refused', {
+        type: 'system',
+        accountId: null,
+      });
+      expect(refused.status).toBe('succeeded');
+      expect(await lines(s1.id, 'refund')).toMatchObject({
+        escrow: 9500,
+        seller_available: 500,
+        promotion_expense: -1000,
+        gateway_clearing: -9900,
+      });
+      // Full refund on the platform-paid parcel undoes the whole expense (item + shipping).
+      const full = await requestRefund(payCtx, s2.id, 'full', { type: 'system', accountId: null });
+      expect(full.status).toBe('succeeded');
+      expect(await lines(s2.id, 'refund')).toMatchObject({
+        escrow: 5000,
+        shipping_revenue: 500,
+        gateway_clearing: -5170,
+        promotion_expense: -800,
+      });
+
+      // Full cancel before pickup reverses free-shipping uses too (S9 / T14).
+      const sess2 = await createCartAndSession(b.accountId, b.addressId, [
+        { offerId: offer2Id, sellerId: seller2Id, variantId: variant2Id, unitPrice: 5000n, qty: 1 },
+      ]);
+      const v2 = await checkoutService.applyCoupon(b.accountId, sess2.id, { code: shipP });
+      expect(v2.shippingDiscountTotalMinor).toBe(300);
+      await checkoutService.holdStock(b.accountId, sess2.id);
+      const placed2 = await checkoutService.placeOrder(b.accountId, sess2.id, randomUUID(), {
+        paymentMethodType: 'card',
+        paymentMethodRef: 'pm_test',
+        expectedGrandTotalMinor: v2.grandTotalMinor,
+      });
+      const before = await prisma.coupon.findUniqueOrThrow({ where: { id: platShip.id } });
+      const cSub = placed2.order.subOrders[0]!;
+      await ordersService.cancelMySubOrder(
+        { accountId: b.accountId, plane: 'marketplace', grants: [] },
+        placed2.order.orderNumber,
+        cSub.id,
+        { expectedUpdatedAt: cSub.updatedAt, reason: 'changed_mind' },
+        {},
+      );
+      const after = await prisma.coupon.findUniqueOrThrow({ where: { id: platShip.id } });
+      expect(after.redemptionCount).toBe(before.redemptionCount - 1);
+      expect(after.spentMinor).toBe(before.spentMinor - 300n);
+      void sellerShip;
+    } finally {
+      await prisma.platformShipping.update({
+        where: { id: 1 },
+        data: { flatRateMinor: 500n, freeOverMinor: null },
+      });
+    }
   });
 });

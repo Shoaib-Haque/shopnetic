@@ -130,7 +130,19 @@ export async function buildOrderDispatchJobs(
       const intro = p.autoAccepted
         ? `You have a new order. It was accepted automatically.${due}`
         : `You have a new order. Please confirm it.${due}`;
-      const itemsText = itemLines(p);
+      const discountLine =
+        (p.discountMinor ?? 0) > 0
+          ? `Discount applied: -${formatMoney(p.discountMinor ?? 0, p.currency)}`
+          : null;
+      const earnsLine =
+        p.sellerEarnsMinor != null
+          ? `You earn: ${formatMoney(p.sellerEarnsMinor, p.currency)}`
+          : null;
+      // The money lines ride inside {{itemsText}} so the seeded and admin-edited templates
+      // (intro, itemsText, sellerLink) show them without a template change.
+      const moneyLines = [discountLine, earnsLine].filter((l): l is string => l !== null);
+      const itemsText =
+        moneyLines.length > 0 ? `${itemLines(p)}\n\n${moneyLines.join('\n')}` : itemLines(p);
       const sellerLink = `Open it: ${links.sellerOrder(p.subOrderId)}`;
       const inApp: NotificationPayload = {
         orderId,

@@ -119,7 +119,7 @@ the commit message.
 | Shop policies (shipping/returns/cancellation/warranty) | Planned, unscheduled | `05` section 2 | |
 | Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. |
 | Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped (partial) | `05` section 4 / `42` | `42` OL-3 (confirm, pack, cancel) passed on review 2026-11-26/27; delivery is by platform staff (OL-4). Partial ship and RMA not built (Phase 3). |
-| Seller-scoped promotions/coupons within platform rules | Built, review pending (C1b) | `05` section 5 / `34` | Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
+| Seller-scoped promotions/coupons within platform rules | Built, verified on review (C1) | `05` section 5 / `34` | Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
 | Seller finance (balance, ledger view, fees, payout schedule, statements) | Built, review pending | `05` section 6 / `42` | `42` OL-9: seller balance and admin ledger view built; admin ledger passed on review 2026-11-27, seller balance page and 7-day release not yet run there. Payout schedule and statements need Stripe Connect (`13`). |
 | Seller analytics & insights (sales, traffic, quality metrics) | Planned, unscheduled | `05` section 7 | |
 | Account standing & enforcement ladder (warning→suppression→suspension) | Planned, unscheduled | `05` section 8 | |
@@ -362,12 +362,13 @@ Only a fake fixed-rate `TaxService` exists (default 8.25%); the rest of the doma
 
 ## 34 — Discount & promotion engine
 
-Entire domain is **Planned, unscheduled** (seller sale prices exist as part of offers, not here).
+C1 (percent/fixed codes) is verified on review; C2 (free-shipping codes) is built, review pending; C3–C6 are planned (`34` section 0).
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Coupon/campaign data model + stackability waterfall + percent/fixed codes | Built, review pending (C1a) | `34` section 7 | C1a backend built: `promotion` schema, percent & fixed codes (`platform`/`seller`/`co_funded`), claims/redemption, ledger `promotion_expense`, cancel reversal. UI in C1b. |
-| Platform vs seller coupon management UI | Built, review pending (C1b) | `34` section 5 | C1b built: Admin `/coupons`, Seller `/coupons` + co-funded offers, Storefront checkout promo codes, public PDP/Shop badges, order/email/ledger discounts. |
+| Coupon/campaign data model + stackability waterfall + percent/fixed codes | Built, verified on review (C1) | `34` section 7 | C1a backend built: `promotion` schema, percent & fixed codes (`platform`/`seller`/`co_funded`), claims/redemption, ledger `promotion_expense`, cancel reversal. UI in C1b. |
+| Platform vs seller coupon management UI | Built, verified on review (C1) | `34` section 5 | C1b built: Admin `/coupons`, Seller `/coupons` + co-funded offers, Storefront checkout promo codes, public PDP/Shop badges, order/email/ledger discounts. |
+| Free-shipping codes (platform + seller, own slot, cap per parcel) | Built, review pending (C2) | `34` section 8 | Threshold "free over $X" now on items after discounts (CP-D19); ledger shipping discount lines incl. buyer_refused seller rule. |
 | Loyalty points, daily check-in streaks, spin-the-wheel vouchers (gamification) | Planned, unscheduled | `34` section 3 | |
 | Automated price-drop-protection engine (promotion-side) | Flagged gap | `34` section 6.1 / `38` section 3.6 | Same **Hold — Q40** as the payments/checkout-side rows. |
 | Community group-buy tiered bulk discounts | Flagged gap | `34` section 6.2 / `38` section 3.3 | **Hold — Q37**. |
@@ -467,6 +468,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-11-27 — `34`: C1 rows verified on review; new C2 free-shipping row (review pending).
 - 2026-11-27 — Hand-maintained from now on (header and "How to keep this honest" rewritten); new status "Built, review pending". Rows checked against the review stack after fix batches 1–7: realtime, OL-7b and OL-8 Shipped; notifications, cancellations, escrow/ledger and seller fulfilment Shipped (partial); seller finance, OL-9, the dispute console and reviews/Q&A/disputes stay Built, review pending. Old rows (seller fulfilment, seller finance, support queues, dispute console, JSON-LD ratings, order lifecycle, cancellations, escrow) brought up to date.
 - 2026-11-25 — Re-swept storefront, search, SEO, cart, checkout, payments, tax,
   shipping, jobs and caching rows against the code and `plan/22`; added the `42`

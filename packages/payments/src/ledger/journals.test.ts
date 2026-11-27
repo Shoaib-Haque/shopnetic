@@ -291,3 +291,117 @@ describe('journals with coupon discounts (plan/34 T13)', () => {
     expect(sums['gateway_clearing']).toBe(-550n);
   });
 });
+
+describe('journals with free-shipping discounts (plan/34 S8)', () => {
+  const platShip: ParcelAmounts = {
+    itemsMinor: 5000n,
+    platformDiscountMinor: 500n,
+    sellerDiscountMinor: 0n,
+    shippingMinor: 499n,
+    platformShippingDiscountMinor: 499n,
+    sellerShippingDiscountMinor: 0n,
+    taxMinor: 450n, // on 4500 + 0 = 4500
+    totalMinor: 4950n, // 4500 + 0 + 450
+  };
+
+  const sellerShip: ParcelAmounts = {
+    itemsMinor: 5000n,
+    platformDiscountMinor: 0n,
+    sellerDiscountMinor: 0n,
+    shippingMinor: 499n,
+    platformShippingDiscountMinor: 0n,
+    sellerShippingDiscountMinor: 499n,
+    taxMinor: 500n, // on 5000 + 0 = 5000
+    totalMinor: 5500n, // 5000 + 0 + 500
+  };
+
+  it('rejects shipping discounts exceeding shipping', () => {
+    expect(() =>
+      assertParcelAmounts({
+        itemsMinor: 1000n,
+        shippingMinor: 499n,
+        platformShippingDiscountMinor: 300n,
+        sellerShippingDiscountMinor: 200n,
+        taxMinor: 0n,
+        totalMinor: 999n,
+      }),
+    ).toThrow(/shipping discounts/);
+  });
+
+  it('platform free shipping: sale debits promotion_expense, release unchanged, full refund zeros all', () => {
+    expect(shown(saleJournal(parcel, platShip))).toEqual([
+      'gateway_clearing 4950 0',
+      'promotion_expense 999 0',
+      'escrow:s1 0 5000',
+      'shipping_revenue 0 499',
+      'tax_payable 0 450',
+    ]);
+    const releaseSums = net(
+      saleJournal(parcel, platShip),
+      commissionJournal(parcel, platShip, 500n),
+      releaseJournal(parcel, platShip, 500n),
+    );
+    expect(releaseSums['escrow:s1']).toBe(0n);
+    expect(releaseSums['seller_available:s1']).toBe(4500n);
+    expect(releaseSums['promotion_expense']).toBe(-999n);
+
+    const fullRefundSums = net(
+      saleJournal(parcel, platShip),
+      commissionJournal(parcel, platShip, 500n),
+      refundJournal(parcel, platShip, 'full'),
+      commissionReversalJournal(parcel, platShip, 500n),
+    );
+    expect(Object.values(fullRefundSums).every((v) => v === 0n)).toBe(true);
+  });
+
+  it('platform free shipping: buyer_refused keeps platform shipping discount as expense', () => {
+    const sums = net(
+      saleJournal(parcel, platShip),
+      commissionJournal(parcel, platShip, 500n),
+      refundJournal(parcel, platShip, 'buyer_refused'),
+      commissionReversalJournal(parcel, platShip, 500n),
+    );
+    expect(sums['escrow:s1']).toBe(0n);
+    expect(sums['promotion_expense']).toBe(-499n); // platform item discount reversed, shipping stays as expense
+    expect(sums['shipping_revenue']).toBe(499n);
+    expect(sums['tax_payable']).toBe(0n); // shipping after discount was 0, so itemsTax = 450
+    expect(sums['gateway_clearing']).toBe(0n);
+  });
+
+  it('seller free shipping: sale reduces escrow, release is escrow minus commission, COD works', () => {
+    expect(shown(codSaleJournal(parcel, sellerShip, 'a1'))).toEqual([
+      'cash_with_staff:a1 5500 0',
+      'escrow:s1 0 4501',
+      'shipping_revenue 0 499',
+      'tax_payable 0 500',
+    ]);
+    const releaseSums = net(
+      saleJournal(parcel, sellerShip),
+      commissionJournal(parcel, sellerShip, 500n), // 10% of 5000 (commission base ignores shipping discount)
+      releaseJournal(parcel, sellerShip, 500n),
+    );
+    expect(releaseSums['escrow:s1']).toBe(0n);
+    expect(releaseSums['seller_available:s1']).toBe(4001n); // 5000 - 499 - 500
+  });
+
+  it('seller free shipping: full refund zeros all; buyer_refused debits seller_available', () => {
+    const fullSums = net(
+      saleJournal(parcel, sellerShip),
+      commissionJournal(parcel, sellerShip, 500n),
+      refundJournal(parcel, sellerShip, 'full'),
+      commissionReversalJournal(parcel, sellerShip, 500n),
+    );
+    expect(Object.values(fullSums).every((v) => v === 0n)).toBe(true);
+
+    const refusedSums = net(
+      saleJournal(parcel, sellerShip),
+      commissionJournal(parcel, sellerShip, 500n),
+      refundJournal(parcel, sellerShip, 'buyer_refused'),
+      commissionReversalJournal(parcel, sellerShip, 500n),
+    );
+    expect(refusedSums['escrow:s1']).toBe(0n);
+    expect(refusedSums['seller_available:s1']).toBe(-499n);
+    expect(refusedSums['shipping_revenue']).toBe(499n);
+    expect(refusedSums['gateway_clearing']).toBe(0n);
+  });
+});

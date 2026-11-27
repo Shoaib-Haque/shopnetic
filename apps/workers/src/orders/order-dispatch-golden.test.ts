@@ -302,4 +302,28 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
       ).toBe(false);
     }
   });
+
+  it('ORDER_PLACED dispatch fallback text includes parcel discount and You earn (L1)', async () => {
+    const parcel = makeParcel({
+      discountMinor: 499,
+      sellerEarnsMinor: 2005,
+    });
+    const jobs = await buildOrderDispatchJobs(
+      makeJob(DomainEvent.ORDER_PLACED, { orderId: ORDER_ID }),
+      makeReader(parcel),
+      LINKS,
+    );
+    expect(jobs).toHaveLength(1);
+    const job = jobs[0]!;
+    // What the seller really gets: the seeded email template rendered with the job payload.
+    const tpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+      (t) => t.eventKey === job.eventKey && t.channel === 'email',
+    );
+    expect(tpl).toBeDefined();
+    const rendered = renderTemplateString(tpl!.bodyTemplate, job.payload);
+    expect(rendered).toContain('Discount applied: -$4.99');
+    expect(rendered).toContain('You earn: $20.05');
+    const fallback = String(job.payload['_fallbackText'] ?? '');
+    expect(fallback).toContain('You earn: $20.05');
+  });
 });

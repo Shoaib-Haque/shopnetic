@@ -61,7 +61,10 @@ async function returnHeldStock(
 export function toCheckoutSessionView(
   session: CheckoutSession & { lines: CheckoutLine[] },
   address: AddressView | null,
-  groupMeta: Map<string, { shippingMinor: number; taxMinor: number; handlingDays: number }>,
+  groupMeta: Map<
+    string,
+    { shippingMinor: number; shippingDiscountMinor: number; taxMinor: number; handlingDays: number }
+  >,
   cod: CodStatus,
   appliedCoupons: AppliedCouponView[] = [],
   perSellerDiscounts: Map<
@@ -112,13 +115,17 @@ export function toCheckoutSessionView(
     const itemsSubtotalMinor = group.lines.reduce((acc, l) => acc + l.lineTotalMinor, 0);
     const meta = groupMeta.get(sellerId);
     const shippingMinor = meta ? meta.shippingMinor : 0;
+    const shippingDiscountMinor = meta ? meta.shippingDiscountMinor : 0;
     const taxMinor = meta ? meta.taxMinor : 0;
     const handlingDays = meta ? meta.handlingDays : 1;
     const sellerDisc = perSellerDiscounts.get(sellerId);
     const discountMinor = Number(
       (sellerDisc?.platformDiscountMinor ?? 0n) + (sellerDisc?.sellerDiscountMinor ?? 0n),
     );
-    const totalMinor = Math.max(0, itemsSubtotalMinor - discountMinor) + shippingMinor + taxMinor;
+    const totalMinor =
+      Math.max(0, itemsSubtotalMinor - discountMinor) +
+      Math.max(0, shippingMinor - shippingDiscountMinor) +
+      taxMinor;
 
     return {
       sellerId,
@@ -127,6 +134,7 @@ export function toCheckoutSessionView(
       shippingMinor,
       taxMinor,
       discountMinor,
+      shippingDiscountMinor,
       totalMinor,
       handlingDays,
       lines: group.lines,
@@ -143,6 +151,7 @@ export function toCheckoutSessionView(
     shippingTotalMinor: Number(session.shippingTotalMinor),
     taxTotalMinor: Number(session.taxTotalMinor),
     discountTotalMinor: Number(session.discountTotalMinor),
+    shippingDiscountTotalMinor: Number(session.shippingDiscountTotalMinor),
     grandTotalMinor: Number(session.grandTotalMinor),
     holdExpiresAt: session.holdExpiresAt?.toISOString() ?? null,
     cod,
@@ -185,13 +194,25 @@ export class CheckoutService {
     knownPrice?: ShippingPrice,
   ): Promise<CheckoutSessionView> {
     const offerIds = session.lines.map((l) => l.offerId);
+    const price = address ? (knownPrice ?? (await this.shippingPrices.getPrice())) : undefined;
+    const shippingBySeller = new Map<string, bigint>();
+    const shippingForItems = price
+      ? (discountedItemsBySeller: Map<string, bigint>): Map<string, bigint> => {
+          for (const [sellerId, discountedItems] of discountedItemsBySeller.entries()) {
+            shippingBySeller.set(sellerId, calculateShipping(price, discountedItems));
+          }
+          return shippingBySeller;
+        }
+      : undefined;
+
     const [offers, couponEval] = await Promise.all([
       this.prisma.offer.findMany({
         where: { id: { in: offerIds } },
         select: { id: true, handlingDays: true },
       }),
-      this.coupons.evaluateForSession(session.lines, session.id),
+      this.coupons.evaluateForSession(session.lines, session.id, shippingForItems),
     ]);
+    // Read the chips after the re-evaluation has saved the new claim amounts (C1a L5).
     const appliedCoupons = await this.coupons.getActiveClaims(session.id);
     const offerMap = new Map(offers.map((o) => [o.id, o.handlingDays]));
 
@@ -213,23 +234,34 @@ export class CheckoutService {
 
     const groupMeta = new Map<
       string,
-      { shippingMinor: number; taxMinor: number; handlingDays: number }
+      {
+        shippingMinor: number;
+        shippingDiscountMinor: number;
+        taxMinor: number;
+        handlingDays: number;
+      }
     >();
 
     if (address) {
       const sellerList = Array.from(sellerSubtotals.keys());
       const subOrderTaxInputs: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
-      const shippingBySeller = new Map<string, bigint>();
-      const price = knownPrice ?? (await this.shippingPrices.getPrice());
 
       for (const sellerId of sellerList) {
         const itemsMinor = sellerSubtotals.get(sellerId) ?? 0n;
-        const shippingMinor = calculateShipping(price, itemsMinor);
-        shippingBySeller.set(sellerId, shippingMinor);
+        const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
         const disc = couponEval.perSeller.get(sellerId);
         const discTotal = (disc?.platformDiscountMinor ?? 0n) + (disc?.sellerDiscountMinor ?? 0n);
         const discountedItemsMinor = itemsMinor > discTotal ? itemsMinor - discTotal : 0n;
-        subOrderTaxInputs.push({ itemsMinor: discountedItemsMinor, shippingMinor });
+        const shipDisc = couponEval.perSellerShipping.get(sellerId);
+        const shipDiscTotal =
+          (shipDisc?.platformShippingDiscountMinor ?? 0n) +
+          (shipDisc?.sellerShippingDiscountMinor ?? 0n);
+        const discountedShippingMinor =
+          shippingMinor > shipDiscTotal ? shippingMinor - shipDiscTotal : 0n;
+        subOrderTaxInputs.push({
+          itemsMinor: discountedItemsMinor,
+          shippingMinor: discountedShippingMinor,
+        });
       }
 
       const taxQuotes = this.taxService.quote({
@@ -240,12 +272,17 @@ export class CheckoutService {
       for (let i = 0; i < sellerList.length; i++) {
         const sellerId = sellerList[i]!;
         const shipMinor = shippingBySeller.get(sellerId) ?? 0n;
+        const shipDisc = couponEval.perSellerShipping.get(sellerId);
+        const shipDiscTotal =
+          (shipDisc?.platformShippingDiscountMinor ?? 0n) +
+          (shipDisc?.sellerShippingDiscountMinor ?? 0n);
         const taxMinor = taxQuotes[i] ?? 0n;
         const lineOffers = sellerOfferIds.get(sellerId) ?? [];
         const handlingDays = Math.max(...lineOffers.map((oid) => offerMap.get(oid) ?? 1), 1);
 
         groupMeta.set(sellerId, {
           shippingMinor: Number(shipMinor),
+          shippingDiscountMinor: Number(shipDiscTotal),
           taxMinor: Number(taxMinor),
           handlingDays,
         });
@@ -257,6 +294,7 @@ export class CheckoutService {
 
         groupMeta.set(sellerId, {
           shippingMinor: 0,
+          shippingDiscountMinor: 0,
           taxMinor: 0,
           handlingDays,
         });
@@ -557,7 +595,22 @@ export class CheckoutService {
       if (addr) addressView = toAddressView(addr);
     }
 
-    const couponEval = await this.coupons.evaluateForSession(session.lines, session.id);
+    const price = addressView ? await this.shippingPrices.getPrice() : undefined;
+    const shippingBySeller = new Map<string, bigint>();
+    const shippingForItems = price
+      ? (discountedItemsBySeller: Map<string, bigint>): Map<string, bigint> => {
+          for (const [sellerId, discountedItems] of discountedItemsBySeller.entries()) {
+            shippingBySeller.set(sellerId, calculateShipping(price, discountedItems));
+          }
+          return shippingBySeller;
+        }
+      : undefined;
+
+    const couponEval = await this.coupons.evaluateForSession(
+      session.lines,
+      session.id,
+      shippingForItems,
+    );
     const sellerSubtotals = new Map<string, bigint>();
     for (const line of session.lines) {
       const current = sellerSubtotals.get(line.sellerId) ?? 0n;
@@ -566,20 +619,28 @@ export class CheckoutService {
 
     const itemsSubtotalMinor = Array.from(sellerSubtotals.values()).reduce((acc, s) => acc + s, 0n);
     const discountTotalMinor = couponEval.discountTotalMinor;
+    const shippingDiscountTotalMinor = couponEval.shippingDiscountTotalMinor;
     let shippingTotalMinor = 0n;
     let taxTotalMinor = 0n;
-    let price: ShippingPrice | undefined;
 
     if (addressView) {
-      price = await this.shippingPrices.getPrice();
       const subOrderQuotes: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
       for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
-        const shippingMinor = calculateShipping(price, itemsMinor);
+        const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
         shippingTotalMinor += shippingMinor;
         const disc = couponEval.perSeller.get(sellerId);
         const discTotal = (disc?.platformDiscountMinor ?? 0n) + (disc?.sellerDiscountMinor ?? 0n);
         const discountedItemsMinor = itemsMinor > discTotal ? itemsMinor - discTotal : 0n;
-        subOrderQuotes.push({ itemsMinor: discountedItemsMinor, shippingMinor });
+        const shipDisc = couponEval.perSellerShipping.get(sellerId);
+        const shipDiscTotal =
+          (shipDisc?.platformShippingDiscountMinor ?? 0n) +
+          (shipDisc?.sellerShippingDiscountMinor ?? 0n);
+        const discountedShippingMinor =
+          shippingMinor > shipDiscTotal ? shippingMinor - shipDiscTotal : 0n;
+        subOrderQuotes.push({
+          itemsMinor: discountedItemsMinor,
+          shippingMinor: discountedShippingMinor,
+        });
       }
       const taxQuotes = this.taxService.quote({
         address: addressView,
@@ -590,7 +651,9 @@ export class CheckoutService {
 
     const grandTotalMinor =
       (itemsSubtotalMinor > discountTotalMinor ? itemsSubtotalMinor - discountTotalMinor : 0n) +
-      shippingTotalMinor +
+      (shippingTotalMinor > shippingDiscountTotalMinor
+        ? shippingTotalMinor - shippingDiscountTotalMinor
+        : 0n) +
       taxTotalMinor;
 
     const updated = await this.prisma.checkoutSession.update({
@@ -598,6 +661,7 @@ export class CheckoutService {
       data: {
         itemsSubtotalMinor,
         discountTotalMinor,
+        shippingDiscountTotalMinor,
         shippingTotalMinor,
         taxTotalMinor,
         grandTotalMinor,
@@ -938,8 +1002,20 @@ export class CheckoutService {
         groupLines.push(repriced);
       }
 
-      const couponEval = await this.coupons.evaluateForSession(repricedLines, sessionId);
+      const price = await this.shippingPrices.getPrice();
+      const shippingBySeller = new Map<string, bigint>();
+      const couponEval = await this.coupons.evaluateForSession(
+        repricedLines,
+        sessionId,
+        (discountedItemsBySeller) => {
+          for (const [sellerId, discountedItems] of discountedItemsBySeller.entries()) {
+            shippingBySeller.set(sellerId, calculateShipping(price, discountedItems));
+          }
+          return shippingBySeller;
+        },
+      );
       const freshDiscountTotal = couponEval.discountTotalMinor;
+      const freshShippingDiscountTotal = couponEval.shippingDiscountTotalMinor;
 
       const addressView = addressViewSchema.parse(session.addressSnapshot);
 
@@ -950,6 +1026,8 @@ export class CheckoutService {
         itemsMinor: bigint;
         platformDiscountMinor: bigint;
         sellerDiscountMinor: bigint;
+        platformShippingDiscountMinor: bigint;
+        sellerShippingDiscountMinor: bigint;
         shippingMinor: bigint;
         taxMinor: bigint;
         totalMinor: bigint;
@@ -959,9 +1037,8 @@ export class CheckoutService {
 
       const subOrderTaxInputs: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
 
-      const price = await this.shippingPrices.getPrice();
       for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
-        const shippingMinor = calculateShipping(price, itemsMinor);
+        const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
         freshShippingTotal += shippingMinor;
         const disc = couponEval.perSeller.get(sellerId);
         const platformDiscountMinor = disc?.platformDiscountMinor ?? 0n;
@@ -970,7 +1047,16 @@ export class CheckoutService {
           itemsMinor > platformDiscountMinor + sellerDiscountMinor
             ? itemsMinor - platformDiscountMinor - sellerDiscountMinor
             : 0n;
-        subOrderTaxInputs.push({ itemsMinor: discountedItemsMinor, shippingMinor });
+        const shipDisc = couponEval.perSellerShipping.get(sellerId);
+        const platformShippingDiscountMinor = shipDisc?.platformShippingDiscountMinor ?? 0n;
+        const sellerShippingDiscountMinor = shipDisc?.sellerShippingDiscountMinor ?? 0n;
+        const shipDiscTotal = platformShippingDiscountMinor + sellerShippingDiscountMinor;
+        const discountedShippingMinor =
+          shippingMinor > shipDiscTotal ? shippingMinor - shipDiscTotal : 0n;
+        subOrderTaxInputs.push({
+          itemsMinor: discountedItemsMinor,
+          shippingMinor: discountedShippingMinor,
+        });
 
         const lines = sellerLines.get(sellerId) ?? [];
         const sellerName = lines[0]?.sellerNameSnapshot ?? 'Seller';
@@ -985,6 +1071,8 @@ export class CheckoutService {
           itemsMinor,
           platformDiscountMinor,
           sellerDiscountMinor,
+          platformShippingDiscountMinor,
+          sellerShippingDiscountMinor,
           shippingMinor,
           taxMinor: 0n, // set next
           totalMinor: 0n,
@@ -1007,13 +1095,18 @@ export class CheckoutService {
           b.itemsMinor > b.platformDiscountMinor + b.sellerDiscountMinor
             ? b.itemsMinor - b.platformDiscountMinor - b.sellerDiscountMinor
             : 0n;
-        b.totalMinor = discountedItems + b.shippingMinor + tax;
+        const shipDiscTotal = b.platformShippingDiscountMinor + b.sellerShippingDiscountMinor;
+        const discountedShipping =
+          b.shippingMinor > shipDiscTotal ? b.shippingMinor - shipDiscTotal : 0n;
+        b.totalMinor = discountedItems + discountedShipping + tax;
         freshTaxTotal += tax;
       }
 
       const freshGrandTotal =
         (freshItemsSubtotal > freshDiscountTotal ? freshItemsSubtotal - freshDiscountTotal : 0n) +
-        freshShippingTotal +
+        (freshShippingTotal > freshShippingDiscountTotal
+          ? freshShippingTotal - freshShippingDiscountTotal
+          : 0n) +
         freshTaxTotal;
 
       if (freshGrandTotal !== BigInt(input.expectedGrandTotalMinor)) {
@@ -1035,6 +1128,7 @@ export class CheckoutService {
             data: {
               itemsSubtotalMinor: freshItemsSubtotal,
               discountTotalMinor: freshDiscountTotal,
+              shippingDiscountTotalMinor: freshShippingDiscountTotal,
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
               grandTotalMinor: freshGrandTotal,
@@ -1183,6 +1277,7 @@ export class CheckoutService {
               currency: 'USD',
               itemsSubtotalMinor: freshItemsSubtotal,
               discountTotalMinor: freshDiscountTotal,
+              shippingDiscountTotalMinor: freshShippingDiscountTotal,
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
               grandTotalMinor: freshGrandTotal,
@@ -1232,6 +1327,8 @@ export class CheckoutService {
                 itemsSubtotalMinor: b.itemsMinor,
                 platformDiscountMinor: b.platformDiscountMinor,
                 sellerDiscountMinor: b.sellerDiscountMinor,
+                platformShippingDiscountMinor: b.platformShippingDiscountMinor,
+                sellerShippingDiscountMinor: b.sellerShippingDiscountMinor,
                 shippingMinor: b.shippingMinor,
                 taxMinor: b.taxMinor,
                 totalMinor: b.totalMinor,
@@ -1330,6 +1427,7 @@ export class CheckoutService {
               orderId: newOrder.id,
               itemsSubtotalMinor: freshItemsSubtotal,
               discountTotalMinor: freshDiscountTotal,
+              shippingDiscountTotalMinor: freshShippingDiscountTotal,
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
               grandTotalMinor: freshGrandTotal,
@@ -1388,6 +1486,7 @@ export class CheckoutService {
                 paymentMethodType: newOrder.paymentMethodType,
                 itemsSubtotalMinor: Number(newOrder.itemsSubtotalMinor),
                 discountTotalMinor: Number(newOrder.discountTotalMinor),
+                shippingDiscountTotalMinor: Number(newOrder.shippingDiscountTotalMinor),
                 shippingTotalMinor: Number(newOrder.shippingTotalMinor),
                 taxTotalMinor: Number(newOrder.taxTotalMinor),
                 grandTotalMinor: Number(newOrder.grandTotalMinor),
@@ -1402,7 +1501,12 @@ export class CheckoutService {
                 parcels: subOrderBreakdowns.map((b) => ({
                   sellerName: b.sellerName,
                   totalMinor: Number(b.totalMinor),
-                  discountMinor: Number(b.platformDiscountMinor + b.sellerDiscountMinor),
+                  discountMinor: Number(
+                    b.platformDiscountMinor +
+                      b.sellerDiscountMinor +
+                      b.platformShippingDiscountMinor +
+                      b.sellerShippingDiscountMinor,
+                  ),
                 })),
               },
             },

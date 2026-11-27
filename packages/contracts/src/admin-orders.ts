@@ -68,6 +68,8 @@ export const adminOrderParcelSchema = z.object({
   itemsSubtotalMinor: z.number().int().min(0),
   platformDiscountMinor: z.number().int().min(0).default(0),
   sellerDiscountMinor: z.number().int().min(0).default(0),
+  platformShippingDiscountMinor: z.number().int().min(0).default(0),
+  sellerShippingDiscountMinor: z.number().int().min(0).default(0),
   shippingMinor: z.number().int().min(0),
   taxMinor: z.number().int().min(0),
   totalMinor: z.number().int().min(0),
@@ -148,6 +150,7 @@ export const adminOrderDetailSchema = z.object({
   shippingTotalMinor: z.number().int().min(0),
   taxTotalMinor: z.number().int().min(0),
   discountTotalMinor: z.number().int().min(0).default(0),
+  shippingDiscountTotalMinor: z.number().int().min(0).default(0),
   grandTotalMinor: z.number().int().min(0),
   buyer: z.object({ accountId: z.string().uuid(), email: z.string().nullable() }),
   /** `null`: the saved address cannot be read. */

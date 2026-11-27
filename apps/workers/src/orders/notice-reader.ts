@@ -49,10 +49,20 @@ export function createNoticeReader(
       orderNumber: r.order.orderNumber,
       isCard: r.order.paymentMethodType === 'card',
       totalMinor: Number(r.totalMinor),
-      discountMinor: Number(r.platformDiscountMinor + r.sellerDiscountMinor),
+      discountMinor: Number(
+        r.platformDiscountMinor +
+          r.sellerDiscountMinor +
+          r.platformShippingDiscountMinor +
+          r.sellerShippingDiscountMinor,
+      ),
       sellerEarnsMinor:
         r.commissionMinor !== null
-          ? Number(r.itemsSubtotalMinor - r.sellerDiscountMinor - r.commissionMinor)
+          ? Number(
+              r.itemsSubtotalMinor -
+                r.sellerDiscountMinor -
+                r.sellerShippingDiscountMinor -
+                r.commissionMinor,
+            )
           : null,
       currency: r.order.currency,
       sellerName: r.sellerNameSnapshot,

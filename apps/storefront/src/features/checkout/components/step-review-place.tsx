@@ -198,6 +198,14 @@ export function StepReviewPlace({
                     <span>-{formatMoney(group.discountMinor, session.currency, locale)}</span>
                   </div>
                 )}
+                {group.shippingDiscountMinor > 0 && (
+                  <div className="flex items-center justify-between border-t border-border/60 pt-2 text-caption font-medium text-success">
+                    <span>{tSummary('parcelShippingDiscount')}</span>
+                    <span>
+                      -{formatMoney(group.shippingDiscountMinor, session.currency, locale)}
+                    </span>
+                  </div>
+                )}
               </div>
             ))}
           </div>

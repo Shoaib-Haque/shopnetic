@@ -1627,9 +1627,10 @@ model CheckoutSession {
   grandTotalMinor    BigInt                @default(0) @map("grand_total_minor")
   holdExpiresAt      DateTime?             @map("hold_expires_at") @db.Timestamptz(6)
   expiresAt          DateTime              @map("expires_at") @db.Timestamptz(6)
-  orderId            String?               @map("order_id") @db.Uuid
-  discountTotalMinor BigInt                @default(0) @map("discount_total_minor")
-  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  orderId                    String?               @map("order_id") @db.Uuid
+  discountTotalMinor         BigInt                @default(0) @map("discount_total_minor")
+  shippingDiscountTotalMinor BigInt                @default(0) @map("shipping_discount_total_minor")
+  createdAt                  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   lines       CheckoutLine[]
@@ -1676,9 +1677,10 @@ model Order {
   itemsSubtotalMinor BigInt            @map("items_subtotal_minor")
   shippingTotalMinor BigInt            @map("shipping_total_minor")
   taxTotalMinor      BigInt            @map("tax_total_minor")
-  grandTotalMinor    BigInt            @map("grand_total_minor")
-  discountTotalMinor BigInt            @default(0) @map("discount_total_minor")
-  shippingAddress    Json              @map("shipping_address") @db.JsonB
+  grandTotalMinor            BigInt            @map("grand_total_minor")
+  discountTotalMinor         BigInt            @default(0) @map("discount_total_minor")
+  shippingDiscountTotalMinor BigInt            @default(0) @map("shipping_discount_total_minor")
+  shippingAddress            Json              @map("shipping_address") @db.JsonB
   paymentMethodType  PaymentMethodType @default(card) @map("payment_method_type")
   placedAt           DateTime          @default(now()) @map("placed_at") @db.Timestamptz(6)
   createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1719,9 +1721,11 @@ model SubOrder {
   cancelNote         String?        @map("cancel_note") @db.VarChar(500)
   commissionBps      Int?           @map("commission_bps")
   commissionMinor    BigInt?        @map("commission_minor")
-  platformDiscountMinor BigInt      @default(0) @map("platform_discount_minor")
-  sellerDiscountMinor   BigInt      @default(0) @map("seller_discount_minor")
-  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  platformDiscountMinor         BigInt      @default(0) @map("platform_discount_minor")
+  sellerDiscountMinor           BigInt      @default(0) @map("seller_discount_minor")
+  platformShippingDiscountMinor BigInt      @default(0) @map("platform_shipping_discount_minor")
+  sellerShippingDiscountMinor   BigInt      @default(0) @map("seller_shipping_discount_minor")
+  createdAt                     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   order   Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -2427,6 +2431,7 @@ enum CouponOwnerType {
 enum CouponKind {
   percent
   fixed
+  free_shipping
 
   @@schema("promotion")
 }

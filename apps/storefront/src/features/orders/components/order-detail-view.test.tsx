@@ -50,6 +50,7 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
     totalMinor: 2704,
     platformDiscountMinor: 0,
     sellerDiscountMinor: 0,
+    shippingDiscountMinor: 0,
     handlingDays: 1,
     shipBy: AT,
     confirmedAt: null,

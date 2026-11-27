@@ -230,6 +230,12 @@ export function OrderDetailView({
                 <Amount label={t('discount')} value={`-${money(order.discountTotalMinor)}`} />
               ) : null}
               <Amount label={t('shipping')} value={money(order.shippingTotalMinor)} />
+              {order.shippingDiscountTotalMinor > 0 ? (
+                <Amount
+                  label={t('shippingDiscount')}
+                  value={`-${money(order.shippingDiscountTotalMinor)}`}
+                />
+              ) : null}
               <Amount label={t('tax')} value={money(order.taxTotalMinor)} />
               <Amount label={t('total')} value={money(order.grandTotalMinor)} strong />
               <p className="pt-1 text-muted-foreground">
@@ -347,6 +353,13 @@ function ParcelCard({
           <p>
             {t('parcelDiscount', {
               amount: money(p.platformDiscountMinor + p.sellerDiscountMinor),
+            })}
+          </p>
+        ) : null}
+        {p.platformShippingDiscountMinor + p.sellerShippingDiscountMinor > 0 ? (
+          <p>
+            {t('parcelShippingDiscount', {
+              amount: money(p.platformShippingDiscountMinor + p.sellerShippingDiscountMinor),
             })}
           </p>
         ) : null}

@@ -22,6 +22,7 @@ export interface OrderDetailSource {
   shippingTotalMinor: bigint;
   taxTotalMinor: bigint;
   discountTotalMinor?: bigint;
+  shippingDiscountTotalMinor?: bigint;
   grandTotalMinor: bigint;
   shippingAddress: unknown;
   placedAt: Date;
@@ -36,6 +37,8 @@ export interface OrderDetailSource {
     totalMinor: bigint;
     platformDiscountMinor: bigint;
     sellerDiscountMinor: bigint;
+    platformShippingDiscountMinor?: bigint;
+    sellerShippingDiscountMinor?: bigint;
     handlingDays: number;
     shipBy: Date | null;
     confirmedAt: Date | null;
@@ -110,6 +113,7 @@ export function toOrderDetailView(
     shippingTotalMinor: Number(order.shippingTotalMinor),
     taxTotalMinor: Number(order.taxTotalMinor),
     discountTotalMinor: Number(order.discountTotalMinor ?? 0n),
+    shippingDiscountTotalMinor: Number(order.shippingDiscountTotalMinor ?? 0n),
     grandTotalMinor: Number(order.grandTotalMinor),
     shippingAddress: order.shippingAddress as AddressView,
     placedAt: order.placedAt.toISOString(),
@@ -127,6 +131,9 @@ export function toOrderDetailView(
         totalMinor: Number(s.totalMinor),
         platformDiscountMinor: Number(s.platformDiscountMinor ?? 0n),
         sellerDiscountMinor: Number(s.sellerDiscountMinor ?? 0n),
+        shippingDiscountMinor: Number(
+          (s.platformShippingDiscountMinor ?? 0n) + (s.sellerShippingDiscountMinor ?? 0n),
+        ),
         handlingDays: s.handlingDays,
         shipBy: s.shipBy ? s.shipBy.toISOString() : null,
         confirmedAt: s.confirmedAt ? s.confirmedAt.toISOString() : null,

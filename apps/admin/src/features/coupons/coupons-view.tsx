@@ -133,9 +133,13 @@ export function CouponsView({ locale }: { locale: string }) {
   };
 
   const discountLabel = (c: CouponView) =>
-    c.kind === 'percent' && c.percentBps !== null
-      ? `${c.percentBps / 100}%`
-      : formatMoney(c.amountMinor ?? 0, 'USD', locale);
+    c.kind === 'free_shipping'
+      ? c.maxDiscountMinor !== null
+        ? t('freeShippingCapped', { cap: formatMoney(c.maxDiscountMinor, 'USD', locale) })
+        : t('freeShipping')
+      : c.kind === 'percent' && c.percentBps !== null
+        ? `${c.percentBps / 100}%`
+        : formatMoney(c.amountMinor ?? 0, 'USD', locale);
 
   return (
     <div className="space-y-6">

@@ -329,6 +329,13 @@ Use buyer@shopnetic.test. Delivered card parcels on review: SN-261125-7ADM2G, SN
 - [ ] **T239** Coupon validation & placement guard: enter an unknown code, an unmet-min-spend code, a reused per-buyer code (`You have already used this promo code.`), or a second code in the same slot -> plain localized error under the Promo code field and typed code remains in the input. Pause or exhaust a held code before clicking "Place your order" -> banner drops the chip, explains the change, and shows old and new order totals. [34 section 5]
 - [ ] **T240** Coupon resiliency & mobile (390px): at 390px, promo input, chips (remove tap target >= 44x44px), and totals fit with no horizontal scroll. With DevTools offline or synthetic 500 on Apply -> localized error message appears under the field; double-clicking Apply fires only one `POST /coupons` request. [34 section 5]
 
+### R2. Free-shipping codes (Batch C2)
+
+- [ ] **T246** Free-shipping badge: open a product page and `/en/shop/apex-sellers` -> "Free shipping with code SHIPFREE (on orders over $25.00)" shows next to the WELCOME10 badge; APEXSHIP (private) never shows. [34 section 8]
+- [ ] **T247** Stack three codes: cart with an Apex Sellers item ($20+) and an item from another shop; in `/en/checkout` apply `WELCOME10`, `SHIPFREE`, `APEXSHIP` -> three chips; Apex parcel header shows the struck shipping price and "Shipping: FREE with APEXSHIP", the other parcel "Shipping: FREE with SHIPFREE"; summary shows "Shipping discount -$..."; Order total = items - discounts + shipping - shipping discount + tax. Apply `SHIPFREE` again -> "You already have a promo code applied for this slot…". [34 section 8]
+- [ ] **T248** Minimum spend and threshold: with only a $10–20 item, apply `SHIPFREE` -> "Spend $x more on eligible items to use this code." (amount counts items after WELCOME10). If admin "free shipping over $X" is set, a cart just above $X that drops below it after WELCOME10 now pays shipping (threshold uses items after discounts). [34 CP-D19]
+- [ ] **T249** Place and check: place the T247 order -> buyer order page shows "Shipping discount" per parcel and in the Payment Summary; the confirmation email in Mailpit shows the parcel discounts. Cancel all parcels -> uses of the three codes come back (apply them again in a new checkout). [34 section 8]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -349,6 +356,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-11-27 — Section R2 (T246–T249): free-shipping codes (C2).
 - 2026-11-27 — Batch C1b: Added Section R (T237–T240: public coupon badges, checkout promo apply/stack/remove, error & placement guards, 390px & offline/500 resiliency). Seller & Admin coupon manual tests (T241–T245) added to `tmp/Manual_UI_tests.txt`.
 - 2026-11-27 — Added Section P (T202–T210: reviews, Q&A, reports, disputes) and Q (T211–T219: live pages, preferences, Web Push, quiet hours, bell, case emails, errors). T200–T201 moved to `tmp/Manual_UI_tests.txt` (seller/admin). Coverage note updated: reviews and order cancel are built.
 - 2026-11-26 — Batch OL-10: Added Section O (T196–T201) covering order detail/cancel, COD checkout, buyer/seller notification bells, seller balance, and admin deliveries/ledger.

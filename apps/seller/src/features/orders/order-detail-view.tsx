@@ -102,13 +102,22 @@ export function OrderDetailView({
             {order.sellerDiscountMinor > 0 ? (
               <Amount label={t('sellerDiscount')} value={money(-order.sellerDiscountMinor)} />
             ) : null}
+            {order.sellerShippingDiscountMinor > 0 ? (
+              <Amount
+                label={t('sellerShippingDiscount')}
+                value={money(-order.sellerShippingDiscountMinor)}
+              />
+            ) : null}
             {order.commissionMinor !== null && earns ? (
               <>
                 <Amount label={t('commission')} value={money(-order.commissionMinor)} />
                 <Amount
                   label={t('youEarn')}
                   value={money(
-                    order.itemsSubtotalMinor - order.sellerDiscountMinor - order.commissionMinor,
+                    order.itemsSubtotalMinor -
+                      order.sellerDiscountMinor -
+                      order.sellerShippingDiscountMinor -
+                      order.commissionMinor,
                   )}
                   strong
                 />
@@ -118,6 +127,13 @@ export function OrderDetailView({
           {order.platformDiscountMinor > 0 ? (
             <p className="text-xs text-muted-foreground">
               {t('platformDiscountNote', { amount: money(order.platformDiscountMinor) })}
+            </p>
+          ) : null}
+          {order.platformShippingDiscountMinor > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {t('platformShippingDiscountNote', {
+                amount: money(order.platformShippingDiscountMinor),
+              })}
             </p>
           ) : null}
         </section>

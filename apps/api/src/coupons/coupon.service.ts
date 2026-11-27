@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   COUPON_CODE_REGEX,
@@ -20,11 +20,12 @@ import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { calculateShipping, ShippingPriceService } from '../shipping/shipping-price.service.js';
 import {
   checkLimits,
   checkSlot,
-  computeEligibleMinor,
   evaluateSessionCoupons,
+  isLineEligible,
   type AppliedCouponSlot,
   type CouponForEval,
   type LineForEval,
@@ -142,6 +143,7 @@ export class CouponService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly shippingPrices?: ShippingPriceService,
   ) {}
 
   private async sellerOf(actor: Actor): Promise<{ id: string; shopName: string }> {
@@ -196,6 +198,7 @@ export class CouponService {
     return claims.map((claim) => ({
       couponId: claim.couponId,
       code: claim.coupon.code,
+      kind: claim.coupon.kind,
       ownerType: claim.coupon.ownerType,
       sellerId: claim.coupon.sellerId,
       discountMinor: Number(claim.discountMinor),
@@ -205,12 +208,15 @@ export class CouponService {
   }
 
   /**
-   * Re-evaluates all active claims on a session against `lines` (in T7 order: shop first, then platform).
+   * Re-evaluates all active claims on a session against `lines` (in T7 / S3 order).
    * Updates stored claim discount amounts if re-pricing changed them.
    */
   async evaluateForSession(
     lines: CheckoutLine[],
     sessionId: string,
+    shippingForItems?:
+      | ReadonlyMap<string, bigint>
+      | ((discountedItemsBySeller: Map<string, bigint>) => Map<string, bigint>),
     tx?: Prisma.TransactionClient,
   ): Promise<SessionCouponEvaluation> {
     const db = tx ?? this.prisma;
@@ -221,11 +227,12 @@ export class CouponService {
       orderBy: { createdAt: 'asc' },
     });
     if (claims.length === 0) {
-      return evaluateSessionCoupons(lines.map(toLineForEval), []);
+      return evaluateSessionCoupons(lines.map(toLineForEval), [], shippingForItems);
     }
     const evalResult = evaluateSessionCoupons(
       lines.map(toLineForEval),
       claims.map((c) => toSessionCouponInput(c.coupon)),
+      shippingForItems,
     );
     for (const claim of claims) {
       const breakdown = evalResult.perCoupon.find((p) => p.couponId === claim.couponId);
@@ -298,11 +305,13 @@ export class CouponService {
         ownerType: c.coupon.ownerType,
         sellerId: c.coupon.sellerId,
         couponId: c.couponId,
+        kind: c.coupon.kind,
       }));
       const slotErr = checkSlot(slots, {
         ownerType: coupon.ownerType,
         sellerId: coupon.sellerId,
         couponId: coupon.id,
+        kind: coupon.kind,
       });
       if (slotErr) {
         throw new AppError('COUPON_SLOT_TAKEN', 409, {
@@ -310,15 +319,33 @@ export class CouponService {
         });
       }
 
-      // Evaluate in T7 order (shop coupons first, then platform)
+      // Evaluate in T7 / S3 order (item codes first, then shipping, then free-shipping codes)
       const linesForEval = session.lines.map(toLineForEval);
       const allCoupons = [...activeClaims.map((c) => c.coupon), coupon];
-      const evaluation = evaluateSessionCoupons(linesForEval, allCoupons.map(toSessionCouponInput));
+      const hasAddress = Boolean(session.addressId || session.addressSnapshot);
+      const shipPrice =
+        hasAddress && this.shippingPrices ? await this.shippingPrices.getPrice() : undefined;
+      const shippingForItems = shipPrice
+        ? (discountedItemsBySeller: Map<string, bigint>): Map<string, bigint> => {
+            const out = new Map<string, bigint>();
+            for (const [sid, amt] of discountedItemsBySeller.entries()) {
+              out.set(sid, calculateShipping(shipPrice, amt));
+            }
+            return out;
+          }
+        : undefined;
+      const evaluation = evaluateSessionCoupons(
+        linesForEval,
+        allCoupons.map(toSessionCouponInput),
+        shippingForItems,
+      );
       const thisBreakdown = evaluation.perCoupon.find((p) => p.couponId === coupon.id);
-      const eligibleMinor =
-        thisBreakdown?.eligibleMinor ?? computeEligibleMinor(linesForEval, toCouponForEval(coupon));
+      const eligibleLinesCount = linesForEval.filter((l) =>
+        isLineEligible(l, toCouponForEval(coupon)),
+      ).length;
+      const eligibleMinor = thisBreakdown?.eligibleMinor ?? 0n;
 
-      if (eligibleMinor <= 0n) {
+      if (eligibleLinesCount === 0 || (eligibleMinor <= 0n && coupon.minSpendMinor === 0n)) {
         throw new AppError('COUPON_NO_ELIGIBLE_ITEMS', 422, {
           detail: 'No eligible items for this coupon',
         });
@@ -497,7 +524,7 @@ export class CouponService {
       const sellerPartMinor = breakdown?.sellerPartMinor ?? claim.sellerPartMinor;
       const eligibleMinor = breakdown?.eligibleMinor ?? 0n;
 
-      if (eligibleMinor <= 0n) {
+      if (eligibleMinor <= 0n && coupon.minSpendMinor === 0n) {
         throw new CouponInvalidError(coupon.id, coupon.code, 'COUPON_NO_ELIGIBLE_ITEMS');
       }
       if (eligibleMinor < coupon.minSpendMinor) {
@@ -617,6 +644,13 @@ export class CouponService {
       sellerName = seller.shop?.displayName ?? null;
     }
 
+    if (input.kind === 'free_shipping' && input.ownerType === 'co_funded') {
+      throw new AppError('VALIDATION_ERROR', 422, {
+        detail: 'co_funded coupons cannot have free_shipping kind',
+        extra: { field: 'ownerType' },
+      });
+    }
+
     const platformSharePct =
       input.ownerType === 'platform'
         ? 100
@@ -634,7 +668,8 @@ export class CouponService {
         codeNormalized: normalized,
         percentBps: input.kind === 'percent' ? (input.percentBps ?? null) : null,
         maxDiscountMinor:
-          input.kind === 'percent' && input.maxDiscountMinor !== undefined
+          (input.kind === 'percent' || input.kind === 'free_shipping') &&
+          input.maxDiscountMinor !== undefined
             ? BigInt(input.maxDiscountMinor)
             : null,
         amountMinor:
@@ -774,7 +809,8 @@ export class CouponService {
         codeNormalized: normalized,
         percentBps: input.kind === 'percent' ? (input.percentBps ?? null) : null,
         maxDiscountMinor:
-          input.kind === 'percent' && input.maxDiscountMinor !== undefined
+          (input.kind === 'percent' || input.kind === 'free_shipping') &&
+          input.maxDiscountMinor !== undefined
             ? BigInt(input.maxDiscountMinor)
             : null,
         amountMinor:
@@ -1160,12 +1196,18 @@ export class CouponService {
     }
 
     const nextKind = input.kind ?? coupon.kind;
+    if (nextKind === 'free_shipping' && coupon.ownerType === 'co_funded') {
+      throw new AppError('VALIDATION_ERROR', 422, {
+        detail: 'co_funded coupons cannot have free_shipping kind',
+        extra: { field: 'kind' },
+      });
+    }
     const nextPercentBps =
-      nextKind === 'fixed'
-        ? null
-        : input.percentBps !== undefined
+      nextKind === 'percent'
+        ? input.percentBps !== undefined
           ? input.percentBps
-          : coupon.percentBps;
+          : coupon.percentBps
+        : null;
     const nextMaxDiscountMinor =
       nextKind === 'fixed'
         ? null
@@ -1175,13 +1217,13 @@ export class CouponService {
             : BigInt(input.maxDiscountMinor)
           : coupon.maxDiscountMinor;
     const nextAmountMinor =
-      nextKind === 'percent'
-        ? null
-        : input.amountMinor !== undefined
+      nextKind === 'fixed'
+        ? input.amountMinor !== undefined
           ? input.amountMinor === null
             ? null
             : BigInt(input.amountMinor)
-          : coupon.amountMinor;
+          : coupon.amountMinor
+        : null;
 
     if (nextKind === 'percent') {
       if (input.amountMinor !== undefined && input.amountMinor !== null) {
@@ -1196,7 +1238,7 @@ export class CouponService {
           extra: { field: 'percentBps' },
         });
       }
-    } else {
+    } else if (nextKind === 'fixed') {
       if (input.percentBps !== undefined && input.percentBps !== null) {
         throw new AppError('VALIDATION_ERROR', 422, {
           detail: 'percentBps cannot be set on a fixed coupon',
@@ -1212,6 +1254,19 @@ export class CouponService {
       if (nextAmountMinor === null) {
         throw new AppError('VALIDATION_ERROR', 422, {
           detail: 'amountMinor is required for fixed coupon',
+          extra: { field: 'amountMinor' },
+        });
+      }
+    } else {
+      if (input.percentBps !== undefined && input.percentBps !== null) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'percentBps cannot be set on a free_shipping coupon',
+          extra: { field: 'percentBps' },
+        });
+      }
+      if (input.amountMinor !== undefined && input.amountMinor !== null) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'amountMinor cannot be set on a free_shipping coupon',
           extra: { field: 'amountMinor' },
         });
       }

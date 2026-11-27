@@ -76,17 +76,26 @@ function sale(
   amounts: ParcelAmounts,
 ): JournalDraft {
   assertParcelAmounts(amounts);
-  const { platformDiscountMinor, sellerDiscountMinor } = discountsOf(amounts);
+  const {
+    platformDiscountMinor,
+    sellerDiscountMinor,
+    platformShippingDiscountMinor,
+    sellerShippingDiscountMinor,
+  } = discountsOf(amounts);
+  const totalPlatformExpense = platformDiscountMinor + platformShippingDiscountMinor;
+  const escrowCredit = amounts.itemsMinor - sellerDiscountMinor - sellerShippingDiscountMinor;
   return {
     type,
     refType: SUB_ORDER,
     refId: parcel.subOrderId,
     lines: [
       debit(paidInto, amounts.totalMinor),
-      ...(platformDiscountMinor > 0n
-        ? [debit(ledgerAccounts.promotionExpense, platformDiscountMinor)]
+      ...(totalPlatformExpense > 0n
+        ? [debit(ledgerAccounts.promotionExpense, totalPlatformExpense)]
         : []),
-      credit(ledgerAccounts.escrow(parcel.sellerId), amounts.itemsMinor - sellerDiscountMinor),
+      escrowCredit >= 0n
+        ? credit(ledgerAccounts.escrow(parcel.sellerId), escrowCredit)
+        : debit(ledgerAccounts.escrow(parcel.sellerId), -escrowCredit),
       credit(ledgerAccounts.shippingRevenue, amounts.shippingMinor),
       credit(ledgerAccounts.taxPayable, amounts.taxMinor),
     ],
@@ -118,18 +127,27 @@ export function releaseJournal(
   amounts: ParcelAmounts,
   commissionMinor: bigint | null,
 ): JournalDraft | null {
-  const { sellerDiscountMinor } = discountsOf(amounts);
+  const { sellerDiscountMinor, sellerShippingDiscountMinor } = discountsOf(amounts);
   const minor =
-    amounts.itemsMinor - sellerDiscountMinor - savedCommission(amounts, commissionMinor);
+    amounts.itemsMinor -
+    sellerDiscountMinor -
+    sellerShippingDiscountMinor -
+    savedCommission(amounts, commissionMinor);
   if (minor === 0n) return null;
   return {
     type: 'release',
     refType: SUB_ORDER,
     refId: parcel.subOrderId,
-    lines: [
-      debit(ledgerAccounts.escrow(parcel.sellerId), minor),
-      credit(ledgerAccounts.sellerAvailable(parcel.sellerId), minor),
-    ],
+    lines:
+      minor > 0n
+        ? [
+            debit(ledgerAccounts.escrow(parcel.sellerId), minor),
+            credit(ledgerAccounts.sellerAvailable(parcel.sellerId), minor),
+          ]
+        : [
+            debit(ledgerAccounts.sellerAvailable(parcel.sellerId), -minor),
+            credit(ledgerAccounts.escrow(parcel.sellerId), -minor),
+          ],
   };
 }
 
@@ -140,16 +158,50 @@ export function refundJournal(
   kind: RefundKind,
 ): JournalDraft {
   const back = refundAmounts(amounts, kind);
-  const { platformDiscountMinor, sellerDiscountMinor } = discountsOf(amounts);
+  const {
+    platformDiscountMinor,
+    sellerDiscountMinor,
+    platformShippingDiscountMinor,
+    sellerShippingDiscountMinor,
+  } = discountsOf(amounts);
+  const escrowDebit = amounts.itemsMinor - sellerDiscountMinor - sellerShippingDiscountMinor;
+  const escrowLine =
+    escrowDebit >= 0n
+      ? debit(ledgerAccounts.escrow(parcel.sellerId), escrowDebit)
+      : credit(ledgerAccounts.escrow(parcel.sellerId), -escrowDebit);
+
+  if (kind === 'full') {
+    const platformPromoCredit = platformDiscountMinor + platformShippingDiscountMinor;
+    return {
+      type: 'refund',
+      refType: SUB_ORDER,
+      refId: parcel.subOrderId,
+      description: kind,
+      lines: [
+        escrowLine,
+        debit(ledgerAccounts.shippingRevenue, amounts.shippingMinor),
+        debit(ledgerAccounts.taxPayable, amounts.taxMinor),
+        credit(ledgerAccounts.gatewayClearing, back.totalMinor),
+        ...(platformPromoCredit > 0n
+          ? [credit(ledgerAccounts.promotionExpense, platformPromoCredit)]
+          : []),
+      ],
+    };
+  }
+
+  // buyer_refused: platform keeps shipping; platform shipping discount stays as expense;
+  // seller shipping discount stays with the seller (Dr seller_available).
   return {
     type: 'refund',
     refType: SUB_ORDER,
     refId: parcel.subOrderId,
     description: kind,
     lines: [
-      debit(ledgerAccounts.escrow(parcel.sellerId), amounts.itemsMinor - sellerDiscountMinor),
-      debit(ledgerAccounts.shippingRevenue, back.shippingMinor),
+      escrowLine,
       debit(ledgerAccounts.taxPayable, back.taxMinor),
+      ...(sellerShippingDiscountMinor > 0n
+        ? [debit(ledgerAccounts.sellerAvailable(parcel.sellerId), sellerShippingDiscountMinor)]
+        : []),
       credit(ledgerAccounts.gatewayClearing, back.totalMinor),
       ...(platformDiscountMinor > 0n
         ? [credit(ledgerAccounts.promotionExpense, platformDiscountMinor)]

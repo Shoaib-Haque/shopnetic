@@ -356,6 +356,13 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </div>
                   ) : null}
 
+                  {sub.shippingDiscountMinor > 0 ? (
+                    <div className="flex justify-between border-t border-border/60 pt-2 text-caption font-medium text-success">
+                      <span>{t('parcelShippingDiscount')}</span>
+                      <span>-{formatMoney(sub.shippingDiscountMinor, order.currency, locale)}</span>
+                    </div>
+                  ) : null}
+
                   <ParcelHistory events={order.events} parcelId={sub.id} locale={locale} />
 
                   {sub.canCancel || sub.canDispute ? (
@@ -450,6 +457,15 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                         : formatMoney(order.shippingTotalMinor, order.currency, locale)}
                     </span>
                   </div>
+
+                  {order.shippingDiscountTotalMinor > 0 ? (
+                    <div className="flex justify-between text-success">
+                      <span>{t('shippingDiscount')}</span>
+                      <span className="font-medium">
+                        -{formatMoney(order.shippingDiscountTotalMinor, order.currency, locale)}
+                      </span>
+                    </div>
+                  ) : null}
 
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('tax')}</span>

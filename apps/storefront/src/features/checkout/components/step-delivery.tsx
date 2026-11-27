@@ -76,7 +76,17 @@ export function StepDelivery({
       <AnimatedCollapse open={isOpen} className="mt-4 pl-0 sm:pl-10">
         <div className="space-y-6">
           {session.groups.map((group) => {
-            const isFree = group.shippingMinor === 0;
+            const shipDisc = group.shippingDiscountMinor ?? 0;
+            const netShipping = Math.max(0, group.shippingMinor - shipDisc);
+            const isFree = netShipping === 0;
+            const shipCouponCode =
+              shipDisc > 0
+                ? (session.appliedCoupons.find(
+                    (c) =>
+                      c.kind === 'free_shipping' &&
+                      (c.ownerType === 'seller' ? c.sellerId === group.sellerId : true),
+                  )?.code ?? null)
+                : null;
             return (
               <div
                 key={group.sellerId}
@@ -93,13 +103,20 @@ export function StepDelivery({
                   </div>
 
                   <div className="text-left sm:text-right">
+                    {shipDisc > 0 && group.shippingMinor > 0 && (
+                      <span className="mr-1.5 text-caption text-muted-foreground line-through">
+                        {formatMoney(group.shippingMinor, session.currency, locale)}
+                      </span>
+                    )}
                     <span
                       className={`text-body-sm font-semibold ${isFree ? 'text-success' : 'text-foreground'}`}
                     >
                       {isFree
-                        ? t('freeShipping')
+                        ? shipCouponCode
+                          ? t('freeShippingWithCode', { code: shipCouponCode })
+                          : t('freeShipping')
                         : t('shippingCost', {
-                            cost: formatMoney(group.shippingMinor, session.currency, locale),
+                            cost: formatMoney(netShipping, session.currency, locale),
                           })}
                     </span>
                   </div>

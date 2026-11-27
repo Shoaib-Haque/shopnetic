@@ -40,6 +40,7 @@
         "handling": "Ships in {days, plural, one {# day} other {# days}}",
         "shippingCost": "Shipping: {cost}",
         "freeShipping": "FREE Shipping",
+        "freeShippingWithCode": "Shipping: FREE with {code}",
         "freeOverThreshold": "Free shipping on orders over {amount}",
         "qtyLabel": "Qty: {qty}"
       },
@@ -84,7 +85,9 @@
       "heading": "Order Summary",
       "items": "Items ({count}):",
       "discounts": "Discounts:",
+      "shippingDiscount": "Shipping discount:",
       "parcelDiscount": "Discount:",
+      "parcelShippingDiscount": "Shipping discount:",
       "shipping": "Shipping & handling:",
       "tax": "Estimated tax:",
       "total": "Order total:",

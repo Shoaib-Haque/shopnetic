@@ -173,7 +173,11 @@ export function CheckoutOrderSummary({
                   className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success-muted px-3 py-1 text-caption font-semibold text-success"
                 >
                   <span>
-                    {c.code} -{formatMoney(c.discountMinor, session.currency, locale)}
+                    {c.discountMinor > 0
+                      ? `${c.code} -${formatMoney(c.discountMinor, session.currency, locale)}`
+                      : c.kind === 'free_shipping'
+                        ? `${c.code} (${t('free')})`
+                        : c.code}
                   </span>
                   {onRemoveCoupon && (
                     <button
@@ -219,6 +223,15 @@ export function CheckoutOrderSummary({
               : formatMoney(session.shippingTotalMinor, session.currency, locale)}
           </span>
         </div>
+
+        {session.shippingDiscountTotalMinor > 0 && (
+          <div className="flex items-center justify-between text-caption sm:text-body-sm">
+            <span className="text-muted-foreground">{t('shippingDiscount')}</span>
+            <span className="font-medium text-success">
+              -{formatMoney(session.shippingDiscountTotalMinor, session.currency, locale)}
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center justify-between text-caption sm:text-body-sm">
           <span className="text-muted-foreground">{t('tax')}</span>

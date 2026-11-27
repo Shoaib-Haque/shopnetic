@@ -53,10 +53,11 @@ sub-orders, coordinated by a **saga** with explicit compensations.
 2. **Address** — choose/add shipping address; per-seller **serviceability**
    check; billing address.
 3. **Shipping** — one platform price per seller's parcel (`42` OL-D18, OL-D27;
-   `orders.platform_shipping`), free from the free-over amount; ETA from handling
+   `orders.platform_shipping`), free from the free-over amount — measured on the
+   parcel's items after coupon discounts (`34` CP-D19); ETA from handling
    days. Read once per request; a change before Place gives `TOTAL_CHANGED`.
 4. **Promotions** — apply platform + seller coupons; validate eligibility,
-   stacking rules, budget; compute discount allocation per line (`total = items - platform_discount - seller_discount + shipping + tax`, tax quoted on discounted items + shipping).
+   stacking rules, budget; compute discount allocation per line. Free-shipping codes (`34` section 8) run after the shipping price: seller code on its parcel, then the platform code on what is left. `total = items - item discounts + shipping - shipping discounts + tax`, tax quoted on discounted items + discounted shipping.
 5. **Tax** — compute per line/sub-order (Tax config; seller is merchant of
    record). Show line items.
 6. **Review** — full breakdown per seller + grand total; T&C acceptance.
@@ -253,6 +254,7 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-11-27 — Steps 3–4: free-over amount uses items after coupon discounts; free-shipping codes and the total rule (`34` section 8, C2).
 - 2026-11-24 — Batch OL-1b admin settings: platform shipping rates managed via /settings/shipping (gated by Permission.SHIPPING_MANAGE) directly govern the flat shipping rate and free-over threshold applied during Step 2 of checkout.
 - 2026-11-24 — Section 2 step 3: platform shipping price (`42` OL-1b) replaces per-seller rates.
 - 2026-11-24 — Sections 4–7: `42` is the approved order lifecycle; capture timing decided (at pickup by delivery staff).

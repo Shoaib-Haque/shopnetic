@@ -99,7 +99,55 @@ export async function seedDemoCoupons(
       },
       update: {},
     });
+
+    await prisma.coupon.upsert({
+      where: { codeNormalized: 'APEXSHIP' },
+      create: {
+        ownerType: 'seller',
+        sellerId: apexSellerId,
+        name: 'Apex Free Shipping',
+        kind: 'free_shipping',
+        code: 'APEXSHIP',
+        codeNormalized: 'APEXSHIP',
+        percentBps: null,
+        maxDiscountMinor: null,
+        amountMinor: null,
+        minSpendMinor: 0n,
+        platformSharePct: 0,
+        appliesToSaleItems: false,
+        isPublic: false,
+        status: 'active',
+        maxPerBuyer: 1,
+        startsAt,
+        endsAt,
+      },
+      update: {},
+    });
   }
+
+  await prisma.coupon.upsert({
+    where: { codeNormalized: 'SHIPFREE' },
+    create: {
+      ownerType: 'platform',
+      sellerId: null,
+      name: 'Free Shipping Over $25',
+      kind: 'free_shipping',
+      code: 'SHIPFREE',
+      codeNormalized: 'SHIPFREE',
+      percentBps: null,
+      maxDiscountMinor: null,
+      amountMinor: null,
+      minSpendMinor: 2500n,
+      platformSharePct: 100,
+      appliesToSaleItems: false,
+      isPublic: true,
+      status: 'active',
+      maxPerBuyer: 1,
+      startsAt,
+      endsAt,
+    },
+    update: {},
+  });
 
   log.info({ hasSeller: Boolean(apexSellerId) }, 'demo coupons seeded');
 }

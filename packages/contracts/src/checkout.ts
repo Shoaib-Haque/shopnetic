@@ -32,6 +32,7 @@ export const sellerCheckoutGroupSchema = z.object({
   taxMinor: z.number().int().min(0),
   totalMinor: z.number().int().min(0),
   discountMinor: z.number().int().min(0).default(0),
+  shippingDiscountMinor: z.number().int().min(0).default(0),
   handlingDays: z.number().int().min(1),
   lines: z.array(checkoutLineViewSchema),
 });
@@ -51,6 +52,7 @@ export const checkoutSessionViewSchema = z.object({
   shippingTotalMinor: z.number().int().min(0),
   taxTotalMinor: z.number().int().min(0),
   discountTotalMinor: z.number().int().min(0).default(0),
+  shippingDiscountTotalMinor: z.number().int().min(0).default(0),
   grandTotalMinor: z.number().int().min(0),
   cod: codStatusSchema,
   holdExpiresAt: z.string().datetime().nullable(),

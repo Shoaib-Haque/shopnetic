@@ -22,15 +22,17 @@ export function PublicCouponBadges({
       {visible.map((c) => {
         const pct = c.percentBps != null ? Number((c.percentBps / 100).toFixed(2)) : 0;
         const base =
-          c.kind === 'percent' && c.percentBps != null
-            ? t('promoPercent', {
-                percent: pct,
-                code: c.code,
-              })
-            : t('promoFixed', {
-                amount: formatMoney(c.amountMinor ?? 0, 'USD', locale),
-                code: c.code,
-              });
+          c.kind === 'free_shipping'
+            ? t('promoFreeShipping', { code: c.code })
+            : c.kind === 'percent' && c.percentBps != null
+              ? t('promoPercent', {
+                  percent: pct,
+                  code: c.code,
+                })
+              : t('promoFixed', {
+                  amount: formatMoney(c.amountMinor ?? 0, 'USD', locale),
+                  code: c.code,
+                });
         const label =
           c.minSpendMinor > 0
             ? `${base} (${t('promoMinSpend', {

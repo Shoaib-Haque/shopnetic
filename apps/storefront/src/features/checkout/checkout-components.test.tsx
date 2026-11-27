@@ -137,6 +137,7 @@ const mockSession: CheckoutSessionView = {
   shippingTotalMinor: 599,
   taxTotalMinor: 462,
   discountTotalMinor: 0,
+  shippingDiscountTotalMinor: 0,
   grandTotalMinor: 6061,
   cod: 'available',
   holdExpiresAt: new Date(Date.now() + 600 * 1000).toISOString(),
@@ -169,6 +170,7 @@ const mockSession: CheckoutSessionView = {
       shippingMinor: 599,
       taxMinor: 462,
       discountMinor: 0,
+      shippingDiscountMinor: 0,
       totalMinor: 6061,
       handlingDays: 2,
       lines: [
