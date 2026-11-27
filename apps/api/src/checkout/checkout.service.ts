@@ -185,14 +185,14 @@ export class CheckoutService {
     knownPrice?: ShippingPrice,
   ): Promise<CheckoutSessionView> {
     const offerIds = session.lines.map((l) => l.offerId);
-    const [offers, appliedCoupons, couponEval] = await Promise.all([
+    const [offers, couponEval] = await Promise.all([
       this.prisma.offer.findMany({
         where: { id: { in: offerIds } },
         select: { id: true, handlingDays: true },
       }),
-      this.coupons.getActiveClaims(session.id),
       this.coupons.evaluateForSession(session.lines, session.id),
     ]);
+    const appliedCoupons = await this.coupons.getActiveClaims(session.id);
     const offerMap = new Map(offers.map((o) => [o.id, o.handlingDays]));
 
     // Group lines by seller

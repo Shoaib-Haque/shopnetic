@@ -1,15 +1,21 @@
+import { Prisma } from '@shopnetic/db';
 import type { LedgerTx } from '../ledger/ledger.js';
 
 /**
  * T14 (plan/34 CP-D8): When every sub-order of the order is cancelled before pickup,
  * mark each active coupon redemption reversed_at and decrement redemption_count / spent_minor
  * in the same transaction as the last cancel. Otherwise the use stays.
+ * Locks the parent order row so concurrent cancels of the last two parcels serialize (M5).
  */
 export async function reverseCouponRedemptionsIfFullCancel(
   tx: LedgerTx,
   orderId: string,
   now: Date = new Date(),
 ): Promise<number> {
+  await tx.$queryRaw(
+    Prisma.sql`SELECT "id" FROM "orders"."order" WHERE "id" = ${orderId}::uuid FOR UPDATE`,
+  );
+
   const subOrders = await tx.subOrder.findMany({
     where: { orderId },
     select: { status: true, pickedUpAt: true },

@@ -859,4 +859,238 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     });
     expect(red.reversedAt).not.toBeNull();
   });
+
+  it('M1-M6 & L1/L8: list paging/search/status/sellerName, pause/resume note, parallel apply race, seller own list, concurrent last-cancel reversal, accepted co_funded lock', async () => {
+    const now = Date.now();
+    // M4: Seller own list excludes co_funded; M1: 3 seller coupons with limit=1 paging
+    const sc1 = await couponService.createSellerCoupon(seller1Actor, {
+      ownerType: 'seller',
+      name: 'Page One',
+      kind: 'fixed',
+      code: code('PG1'),
+      amountMinor: 100,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 1,
+      startsAt: new Date(now - 60_000).toISOString(),
+      endsAt: new Date(now + 86_400_000).toISOString(),
+    });
+    const sc2 = await couponService.createSellerCoupon(seller1Actor, {
+      ownerType: 'seller',
+      name: 'Page Two',
+      kind: 'fixed',
+      code: code('PG2'),
+      amountMinor: 100,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 1,
+      startsAt: new Date(now - 60_000).toISOString(),
+      endsAt: new Date(now + 86_400_000).toISOString(),
+    });
+    const sc3 = await couponService.createSellerCoupon(seller1Actor, {
+      ownerType: 'seller',
+      name: 'Page Three',
+      kind: 'fixed',
+      code: code('PG3'),
+      amountMinor: 100,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 1,
+      startsAt: new Date(now - 60_000).toISOString(),
+      endsAt: new Date(now + 86_400_000).toISOString(),
+    });
+
+    const cof = await couponService.createAdminCoupon(adminActor, {
+      ownerType: 'co_funded',
+      sellerId: seller1Id,
+      platformSharePct: 50,
+      name: 'CoFunded Lock Test',
+      kind: 'percent',
+      code: code('COFLK'),
+      percentBps: 1500,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 1,
+      startsAt: new Date(now - 60_000).toISOString(),
+      endsAt: new Date(now + 86_400_000).toISOString(),
+    });
+    expect(cof.sellerName).toBe('Shop One');
+
+    // M4: Seller own list only has ownerType === 'seller', never co_funded
+    const p1 = await couponService.listSellerCoupons(seller1Actor, { limit: 1 });
+    expect(p1.data).toHaveLength(1);
+    expect(p1.data.every((c) => c.ownerType === 'seller')).toBe(true);
+    expect(p1.meta.nextCursor).not.toBeNull();
+    const p2 = await couponService.listSellerCoupons(seller1Actor, {
+      limit: 1,
+      cursor: p1.meta.nextCursor!,
+    });
+    const p3 = await couponService.listSellerCoupons(seller1Actor, {
+      limit: 1,
+      cursor: p2.meta.nextCursor!,
+    });
+    const pagedIds = [p1.data[0]!.id, p2.data[0]!.id, p3.data[0]!.id];
+    expect(new Set(pagedIds).size).toBe(3);
+    expect(pagedIds).toEqual([sc3.id, sc2.id, sc1.id]);
+
+    // M2: Search q + pause/resume with note
+    const searchRes = await couponService.listAdminCoupons(adminActor, {
+      limit: 20,
+      q: 'Page Two',
+    });
+    expect(searchRes.data.some((c) => c.id === sc2.id)).toBe(true);
+
+    const paused = await couponService.pauseSellerCoupon(seller1Actor, sc1.id, {
+      note: 'Pausing temporarily',
+    });
+    expect(paused.status).toBe('paused');
+    const resumed = await couponService.resumeSellerCoupon(seller1Actor, sc1.id, {
+      note: 'Resuming now',
+    });
+    expect(resumed.status).toBe('active');
+
+    // M6: Co-funded accepted locks terms
+    await couponService.acceptCoFundedCoupon(seller1Actor, cof.id);
+    const cofAccepted = await couponService.getAdminCoupon(adminActor, cof.id);
+    await expect(
+      couponService.updateAdminCoupon(adminActor, cof.id, {
+        expectedUpdatedAt: cofAccepted.updatedAt,
+        percentBps: 2000,
+      }),
+    ).rejects.toMatchObject({ status: 422, extra: { field: 'percentBps' } });
+
+    // L1: unlimited -> limited blocked after accept/activity; amountMinor on percent blocked
+    await expect(
+      couponService.updateAdminCoupon(adminActor, cof.id, {
+        expectedUpdatedAt: cofAccepted.updatedAt,
+        maxRedemptions: 5,
+      }),
+    ).rejects.toMatchObject({ status: 422, extra: { field: 'maxRedemptions' } });
+
+    // L1: maxPerBuyer CAN be raised after accept/activity
+    const raised = await couponService.updateAdminCoupon(adminActor, cof.id, {
+      expectedUpdatedAt: cofAccepted.updatedAt,
+      maxPerBuyer: 3,
+    });
+    expect(raised.maxPerBuyer).toBe(3);
+
+    // L8: createAdminCoupon rejects unapproved seller
+    const draftAcc = await prisma.account.create({
+      data: { email: tag('draft-seller@test.local'), plane: 'marketplace' },
+    });
+    const draftSeller = await prisma.seller.create({
+      data: {
+        accountId: draftAcc.id,
+        legalName: tag('Draft LLC'),
+        type: 'business',
+        country: 'US',
+        status: 'draft',
+      },
+    });
+    await expect(
+      couponService.createAdminCoupon(adminActor, {
+        ownerType: 'seller',
+        sellerId: draftSeller.id,
+        name: 'Draft Seller Coupon',
+        kind: 'fixed',
+        code: code('DRFT'),
+        amountMinor: 100,
+        minSpendMinor: 0,
+        appliesToSaleItems: false,
+        isPublic: false,
+        maxPerBuyer: 1,
+        startsAt: new Date(now - 60_000).toISOString(),
+        endsAt: new Date(now + 86_400_000).toISOString(),
+      }),
+    ).rejects.toMatchObject({ code: 'SELLER_NOT_APPROVED', status: 422 });
+
+    // M3: Two buyers apply the last remaining use in parallel -> 1 succeeds, 1 gets COUPON_LIMIT_REACHED
+    const parCode = code('PAR1');
+    await couponService.createAdminCoupon(adminActor, {
+      ownerType: 'platform',
+      name: 'Parallel Apply 1',
+      kind: 'fixed',
+      code: parCode,
+      amountMinor: 500,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxRedemptions: 1,
+      maxPerBuyer: 1,
+      startsAt: new Date(now - 60_000).toISOString(),
+      endsAt: new Date(now + 86_400_000).toISOString(),
+    });
+    const pb1 = await createBuyer('par1');
+    const pb2 = await createBuyer('par2');
+    const ps1 = await createCartAndSession(pb1.accountId, pb1.addressId, [
+      { offerId: offer1Id, sellerId: seller1Id, variantId: variant1Id, unitPrice: 10000n, qty: 1 },
+    ]);
+    const ps2 = await createCartAndSession(pb2.accountId, pb2.addressId, [
+      { offerId: offer1Id, sellerId: seller1Id, variantId: variant1Id, unitPrice: 10000n, qty: 1 },
+    ]);
+    const [apply1, apply2] = await Promise.allSettled([
+      checkoutService.applyCoupon(pb1.accountId, ps1.id, { code: parCode }),
+      checkoutService.applyCoupon(pb2.accountId, ps2.id, { code: parCode }),
+    ]);
+    const applyOk = [apply1, apply2].filter((r) => r.status === 'fulfilled');
+    const applyErr = [apply1, apply2].filter(
+      (r): r is PromiseRejectedResult => r.status === 'rejected',
+    );
+    expect(applyOk).toHaveLength(1);
+    expect(applyErr).toHaveLength(1);
+    expect((applyErr[0]!.reason as AppError).code).toBe('COUPON_LIMIT_REACHED');
+
+    // M5: Concurrent cancel of both parcels of a 2-seller order reverses redemption exactly once
+    const concCode = code('CONC');
+    const concCoupon = await couponService.createAdminCoupon(adminActor, {
+      ownerType: 'platform',
+      name: 'Concurrent Cancel',
+      kind: 'fixed',
+      code: concCode,
+      amountMinor: 1000,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 2,
+      startsAt: new Date(now - 60_000).toISOString(),
+      endsAt: new Date(now + 86_400_000).toISOString(),
+    });
+    const cb = await createBuyer('concb');
+    const cs = await createCartAndSession(cb.accountId, cb.addressId, [
+      { offerId: offer1Id, sellerId: seller1Id, variantId: variant1Id, unitPrice: 10000n, qty: 1 },
+      { offerId: offer2Id, sellerId: seller2Id, variantId: variant2Id, unitPrice: 5000n, qty: 1 },
+    ]);
+    const csApplied = await checkoutService.applyCoupon(cb.accountId, cs.id, { code: concCode });
+    await checkoutService.holdStock(cb.accountId, cs.id);
+    const placedConc = await checkoutService.placeOrder(cb.accountId, cs.id, randomUUID(), {
+      paymentMethodType: 'card',
+      paymentMethodRef: 'pm_test',
+      expectedGrandTotalMinor: csApplied.grandTotalMinor,
+    });
+    const cActor: Actor = { accountId: cb.accountId, plane: 'marketplace', grants: [] };
+    const [sub1, sub2] = placedConc.order.subOrders;
+    await Promise.all([
+      ordersService.cancelMySubOrder(
+        cActor,
+        placedConc.order.orderNumber,
+        sub1!.id,
+        { expectedUpdatedAt: sub1!.updatedAt, reason: 'changed_mind' },
+        {},
+      ),
+      ordersService.cancelMySubOrder(
+        cActor,
+        placedConc.order.orderNumber,
+        sub2!.id,
+        { expectedUpdatedAt: sub2!.updatedAt, reason: 'changed_mind' },
+        {},
+      ),
+    ]);
+    const concAfter = await prisma.coupon.findUniqueOrThrow({ where: { id: concCoupon.id } });
+    expect(concAfter.redemptionCount).toBe(0);
+    expect(concAfter.spentMinor).toBe(0n);
+  });
 });

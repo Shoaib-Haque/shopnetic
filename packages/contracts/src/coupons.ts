@@ -45,6 +45,7 @@ export const couponViewSchema = z.object({
   id: z.string().uuid(),
   ownerType: couponOwnerTypeSchema,
   sellerId: z.string().uuid().nullable(),
+  sellerName: z.string().nullable().default(null),
   name: z.string(),
   kind: couponKindSchema,
   code: z.string(),
@@ -145,20 +146,29 @@ export const updateCouponInputSchema = z.object({
   expectedUpdatedAt: z.string().datetime(),
   name: z.string().trim().min(1).max(128).optional(),
   endsAt: z.string().datetime().optional(),
-  maxRedemptions: z.number().int().positive().optional(),
-  budgetMinor: z.number().int().positive().optional(),
+  maxRedemptions: z.number().int().positive().nullable().optional(),
+  budgetMinor: z.number().int().positive().nullable().optional(),
   isPublic: z.boolean().optional(),
-  // Fields only allowed before first claim or redemption:
+  maxPerBuyer: z.number().int().min(1).optional(),
+  // Fields only allowed before first claim/redemption (and before accept for co_funded):
   code: z.string().trim().min(4).max(32).optional(),
-  percentBps: z.number().int().min(1).max(10000).optional(),
-  maxDiscountMinor: z.number().int().positive().optional(),
-  amountMinor: z.number().int().positive().optional(),
+  kind: couponKindSchema.optional(),
+  percentBps: z.number().int().min(1).max(10000).nullable().optional(),
+  maxDiscountMinor: z.number().int().positive().nullable().optional(),
+  amountMinor: z.number().int().positive().nullable().optional(),
   minSpendMinor: z.number().int().min(0).optional(),
   appliesToSaleItems: z.boolean().optional(),
-  maxPerBuyer: z.number().int().min(1).optional(),
   startsAt: z.string().datetime().optional(),
+  platformSharePct: z.number().int().min(1).max(99).optional(),
 });
 export type UpdateCouponInput = z.infer<typeof updateCouponInputSchema>;
+
+export const pauseResumeCouponInputSchema = z
+  .object({
+    note: z.string().trim().max(500).optional(),
+  })
+  .strict();
+export type PauseResumeCouponInput = z.infer<typeof pauseResumeCouponInputSchema>;
 
 // ─── Apply / remove coupon inputs ────────────────────────────────────────────
 
@@ -174,6 +184,7 @@ export const couponListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   status: couponStatusSchema.optional(),
   ownerType: couponOwnerTypeSchema.optional(),
+  q: z.string().trim().max(64).optional(),
 });
 export type CouponListQuery = z.infer<typeof couponListQuerySchema>;
 

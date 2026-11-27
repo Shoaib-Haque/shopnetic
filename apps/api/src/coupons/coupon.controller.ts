@@ -16,11 +16,13 @@ import { Permission, type Actor } from '@shopnetic/auth';
 import {
   adminCreateCouponInputSchema,
   couponListQuerySchema,
+  pauseResumeCouponInputSchema,
   sellerCreateCouponInputSchema,
   updateCouponInputSchema,
   type AdminCreateCouponInput,
   type CouponListQuery,
   type CouponView,
+  type PauseResumeCouponInput,
   type SellerCreateCouponInput,
   type UpdateCouponInput,
 } from '@shopnetic/contracts';
@@ -39,6 +41,7 @@ const listQuery = new ZodBodyPipe(couponListQuerySchema);
 const adminCreateBody = new ZodBodyPipe(adminCreateCouponInputSchema);
 const sellerCreateBody = new ZodBodyPipe(sellerCreateCouponInputSchema);
 const updateBody = new ZodBodyPipe(updateCouponInputSchema);
+const pauseResumeBody = new ZodBodyPipe(pauseResumeCouponInputSchema);
 const couponIdPipe = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('COUPON_NOT_FOUND', 404, { detail: 'Coupon not found' }),
 });
@@ -99,8 +102,21 @@ export class AdminCouponsController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
     @Param('id', couponIdPipe) id: string,
+    @Body(pauseResumeBody) input: PauseResumeCouponInput = {},
   ): Promise<{ data: CouponView; meta: { requestId: string } }> {
-    const data = await this.coupons.pauseAdminCoupon(actor, id, requestMeta(req));
+    const data = await this.coupons.pauseAdminCoupon(actor, id, input, requestMeta(req));
+    return ok(req, data);
+  }
+
+  @Post(':id/resume')
+  @HttpCode(200)
+  async resume(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', couponIdPipe) id: string,
+    @Body(pauseResumeBody) input: PauseResumeCouponInput = {},
+  ): Promise<{ data: CouponView; meta: { requestId: string } }> {
+    const data = await this.coupons.resumeAdminCoupon(actor, id, input, requestMeta(req));
     return ok(req, data);
   }
 }
@@ -185,8 +201,21 @@ export class SellerCouponsController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
     @Param('id', couponIdPipe) id: string,
+    @Body(pauseResumeBody) input: PauseResumeCouponInput = {},
   ): Promise<{ data: CouponView; meta: { requestId: string } }> {
-    const data = await this.coupons.pauseSellerCoupon(actor, id, requestMeta(req));
+    const data = await this.coupons.pauseSellerCoupon(actor, id, input, requestMeta(req));
+    return ok(req, data);
+  }
+
+  @Post(':id/resume')
+  @HttpCode(200)
+  async resume(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', couponIdPipe) id: string,
+    @Body(pauseResumeBody) input: PauseResumeCouponInput = {},
+  ): Promise<{ data: CouponView; meta: { requestId: string } }> {
+    const data = await this.coupons.resumeSellerCoupon(actor, id, input, requestMeta(req));
     return ok(req, data);
   }
 }

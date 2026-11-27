@@ -8,7 +8,9 @@ import {
   type ApplyCouponInput,
   type CouponErrorCode,
   type CouponListQuery,
+  type CouponStatus,
   type CouponView,
+  type PauseResumeCouponInput,
   type SellerCreateCouponInput,
   type UpdateCouponInput,
 } from '@shopnetic/contracts';
@@ -72,11 +74,23 @@ function toLineForEval(line: CheckoutLine): LineForEval {
   };
 }
 
-function toCouponView(c: Coupon): CouponView {
+function effectiveStatus(c: Coupon, now: Date): CouponStatus {
+  if (c.status === 'ended' || c.endsAt <= now || c.sellerStoppedAt !== null) {
+    return 'ended';
+  }
+  return c.status;
+}
+
+function toCouponView(
+  c: Coupon,
+  sellerName: string | null = null,
+  now: Date = new Date(),
+): CouponView {
   return {
     id: c.id,
     ownerType: c.ownerType,
     sellerId: c.sellerId,
+    sellerName,
     name: c.name,
     kind: c.kind,
     code: c.code,
@@ -88,7 +102,7 @@ function toCouponView(c: Coupon): CouponView {
     platformSharePct: c.platformSharePct,
     appliesToSaleItems: c.appliesToSaleItems,
     isPublic: c.isPublic,
-    status: c.status,
+    status: effectiveStatus(c, now),
     maxRedemptions: c.maxRedemptions,
     maxPerBuyer: c.maxPerBuyer,
     budgetMinor: c.budgetMinor !== null ? Number(c.budgetMinor) : null,
@@ -148,13 +162,20 @@ export class CouponService {
     return { id: seller.id, shopName: seller.shop?.displayName ?? seller.id };
   }
 
+  private async sellerNamesOf(sellerIds: readonly (string | null)[]): Promise<Map<string, string>> {
+    const ids = [...new Set(sellerIds.filter((x): x is string => x !== null))];
+    if (ids.length === 0) return new Map();
+    const shops = await this.prisma.shop.findMany({
+      where: { sellerId: { in: ids } },
+      select: { sellerId: true, displayName: true },
+    });
+    return new Map(shops.map((s) => [s.sellerId, s.displayName]));
+  }
+
   private async sellerNameOf(sellerId: string | null): Promise<string | null> {
     if (!sellerId) return null;
-    const seller = await this.prisma.seller.findUnique({
-      where: { id: sellerId },
-      select: { shop: { select: { displayName: true } } },
-    });
-    return seller?.shop?.displayName ?? null;
+    const map = await this.sellerNamesOf([sellerId]);
+    return map.get(sellerId) ?? null;
   }
 
   // ─── Checkout integration ────────────────────────────────────────────────
@@ -419,13 +440,16 @@ export class CouponService {
     await tx.couponClaim.deleteMany({ where: { sessionId } });
   }
 
+  /**
+   * Updates only still-active claims on re-hold so expired claims are never resurrected (L6).
+   */
   async updateClaimExpiries(
     tx: Prisma.TransactionClient,
     sessionId: string,
     newExpiresAt: Date,
   ): Promise<void> {
     await tx.couponClaim.updateMany({
-      where: { sessionId },
+      where: { sessionId, expiresAt: { gt: new Date() } },
       data: { expiresAt: newExpiresAt },
     });
   }
@@ -549,40 +573,6 @@ export class CouponService {
     await tx.couponClaim.deleteMany({ where: { sessionId } });
   }
 
-  /**
-   * T14: When every sub-order of the order is cancelled before pickup, reverse redemptions.
-   */
-  async reverseIfFullCancelBefore(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
-    const subOrders = await tx.subOrder.findMany({
-      where: { orderId },
-      select: { status: true, pickedUpAt: true },
-    });
-
-    const allCancelledBeforePickup =
-      subOrders.length > 0 &&
-      subOrders.every((s) => s.status === 'cancelled' && s.pickedUpAt === null);
-
-    if (!allCancelledBeforePickup) return;
-
-    const redemptions = await tx.couponRedemption.findMany({
-      where: { orderId, reversedAt: null },
-    });
-
-    for (const redemption of redemptions) {
-      await tx.couponRedemption.update({
-        where: { id: redemption.id },
-        data: { reversedAt: new Date() },
-      });
-      await tx.$executeRaw`
-        UPDATE "promotion"."coupon"
-        SET "redemption_count" = GREATEST(0, "redemption_count" - 1),
-            "spent_minor"      = GREATEST(0, "spent_minor" - ${redemption.discountMinor}),
-            "updated_at"       = now()
-        WHERE "id" = ${redemption.couponId}::uuid
-      `;
-    }
-  }
-
   // ─── Admin CRUD ──────────────────────────────────────────────────────────
 
   async createAdminCoupon(
@@ -596,6 +586,7 @@ export class CouponService {
     if (!COUPON_CODE_REGEX.test(normalized)) {
       throw new AppError('VALIDATION_ERROR', 422, {
         detail: 'Code must match ^[A-Z0-9-]{4,32}$ after upper-casing',
+        extra: { field: 'code' },
       });
     }
 
@@ -608,9 +599,19 @@ export class CouponService {
     if (input.sellerId) {
       const seller = await this.prisma.seller.findUnique({
         where: { id: input.sellerId },
-        select: { id: true, shop: { select: { displayName: true } } },
+        select: {
+          id: true,
+          status: true,
+          deletedAt: true,
+          shop: { select: { displayName: true } },
+        },
       });
-      if (!seller) throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'Seller not found' });
+      if (!seller || seller.deletedAt !== null) {
+        throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'Seller not found' });
+      }
+      if (seller.status !== 'approved') {
+        throw new AppError('SELLER_NOT_APPROVED', 422, { detail: 'Seller is not approved' });
+      }
       sellerName = seller.shop?.displayName ?? null;
     }
 
@@ -629,10 +630,15 @@ export class CouponService {
         kind: input.kind,
         code: input.code.trim(),
         codeNormalized: normalized,
-        percentBps: input.percentBps ?? null,
+        percentBps: input.kind === 'percent' ? (input.percentBps ?? null) : null,
         maxDiscountMinor:
-          input.maxDiscountMinor !== undefined ? BigInt(input.maxDiscountMinor) : null,
-        amountMinor: input.amountMinor !== undefined ? BigInt(input.amountMinor) : null,
+          input.kind === 'percent' && input.maxDiscountMinor !== undefined
+            ? BigInt(input.maxDiscountMinor)
+            : null,
+        amountMinor:
+          input.kind === 'fixed' && input.amountMinor !== undefined
+            ? BigInt(input.amountMinor)
+            : null,
         minSpendMinor: BigInt(input.minSpendMinor),
         platformSharePct,
         appliesToSaleItems: input.appliesToSaleItems,
@@ -661,7 +667,7 @@ export class CouponService {
       ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
     });
 
-    return toCouponView(coupon);
+    return toCouponView(coupon, sellerName);
   }
 
   async updateAdminCoupon(
@@ -677,40 +683,21 @@ export class CouponService {
   async pauseAdminCoupon(
     actor: Actor,
     couponId: string,
+    input: PauseResumeCouponInput = {},
     meta: RequestMeta = {},
   ): Promise<CouponView> {
     assertCan(actor, Permission.COUPON_MANAGE);
-    const coupon = await this.prisma.coupon.findUnique({ where: { id: couponId } });
-    if (!coupon) throw new AppError('COUPON_NOT_FOUND', 404, { detail: 'Coupon not found' });
-    if (coupon.status !== 'active') {
-      throw new AppError('VALIDATION_ERROR', 422, { detail: 'Coupon is not active' });
-    }
-    const updated = await this.prisma.coupon.update({
-      where: { id: couponId },
-      data: { status: 'paused' },
-    });
-    const sellerName = await this.sellerNameOf(coupon.sellerId);
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: 'coupons.coupon_paused',
-      targetType: 'coupon',
-      targetId: couponId,
-      before: {
-        name: coupon.name,
-        code: coupon.codeNormalized,
-        ...(sellerName ? { sellerName } : {}),
-        status: coupon.status,
-      },
-      after: {
-        name: updated.name,
-        code: updated.codeNormalized,
-        ...(sellerName ? { sellerName } : {}),
-        status: updated.status,
-      },
-      ...(meta.ip ? { ip: meta.ip } : {}),
-      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
-    return toCouponView(updated);
+    return this.setPausedInternal(actor.accountId, null, couponId, true, input.note, meta);
+  }
+
+  async resumeAdminCoupon(
+    actor: Actor,
+    couponId: string,
+    input: PauseResumeCouponInput = {},
+    meta: RequestMeta = {},
+  ): Promise<CouponView> {
+    assertCan(actor, Permission.COUPON_MANAGE);
+    return this.setPausedInternal(actor.accountId, null, couponId, false, input.note, meta);
   }
 
   async listAdminCoupons(
@@ -728,7 +715,8 @@ export class CouponService {
     assertCan(actor, Permission.COUPON_MANAGE);
     const coupon = await this.prisma.coupon.findUnique({ where: { id: couponId } });
     if (!coupon) throw new AppError('COUPON_NOT_FOUND', 404, { detail: 'Coupon not found' });
-    return toCouponView(coupon);
+    const sellerName = await this.sellerNameOf(coupon.sellerId);
+    return toCouponView(coupon, sellerName);
   }
 
   // ─── Seller CRUD ─────────────────────────────────────────────────────────
@@ -741,7 +729,8 @@ export class CouponService {
     meta: { nextCursor: string | null; count: number };
   }> {
     const seller = await this.sellerOf(actor);
-    return this.listCouponsInternal(query, seller.id);
+    // M4: own coupons list returns ownerType = 'seller' only
+    return this.listCouponsInternal({ ...query, ownerType: 'seller' }, seller.id);
   }
 
   async listSellerCoFundedOffers(
@@ -766,6 +755,7 @@ export class CouponService {
     if (!COUPON_CODE_REGEX.test(normalized)) {
       throw new AppError('VALIDATION_ERROR', 422, {
         detail: 'Code must match ^[A-Z0-9-]{4,32}$ after upper-casing',
+        extra: { field: 'code' },
       });
     }
     const existing = await this.prisma.coupon.findUnique({ where: { codeNormalized: normalized } });
@@ -780,10 +770,15 @@ export class CouponService {
         kind: input.kind,
         code: input.code.trim(),
         codeNormalized: normalized,
-        percentBps: input.percentBps ?? null,
+        percentBps: input.kind === 'percent' ? (input.percentBps ?? null) : null,
         maxDiscountMinor:
-          input.maxDiscountMinor !== undefined ? BigInt(input.maxDiscountMinor) : null,
-        amountMinor: input.amountMinor !== undefined ? BigInt(input.amountMinor) : null,
+          input.kind === 'percent' && input.maxDiscountMinor !== undefined
+            ? BigInt(input.maxDiscountMinor)
+            : null,
+        amountMinor:
+          input.kind === 'fixed' && input.amountMinor !== undefined
+            ? BigInt(input.amountMinor)
+            : null,
         minSpendMinor: BigInt(input.minSpendMinor),
         platformSharePct: 0,
         appliesToSaleItems: input.appliesToSaleItems,
@@ -812,7 +807,7 @@ export class CouponService {
       ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
     });
 
-    return toCouponView(coupon);
+    return toCouponView(coupon, seller.shopName);
   }
 
   async updateSellerCoupon(
@@ -828,44 +823,21 @@ export class CouponService {
   async pauseSellerCoupon(
     actor: Actor,
     couponId: string,
+    input: PauseResumeCouponInput = {},
     meta: RequestMeta = {},
   ): Promise<CouponView> {
     const seller = await this.sellerOf(actor);
-    const coupon = await this.prisma.coupon.findUnique({ where: { id: couponId } });
-    if (!coupon) throw new AppError('COUPON_NOT_FOUND', 404, { detail: 'Coupon not found' });
-    if (coupon.sellerId !== seller.id || coupon.ownerType !== 'seller') {
-      throw new AppError('FORBIDDEN', 403, {
-        detail: 'You can only pause your own seller coupons',
-      });
-    }
-    if (coupon.status !== 'active') {
-      throw new AppError('VALIDATION_ERROR', 422, { detail: 'Coupon is not active' });
-    }
-    const updated = await this.prisma.coupon.update({
-      where: { id: couponId },
-      data: { status: 'paused' },
-    });
-    await this.audit.record({
-      actorAccountId: actor.accountId,
-      action: 'coupons.coupon_paused',
-      targetType: 'coupon',
-      targetId: couponId,
-      before: {
-        name: coupon.name,
-        code: coupon.codeNormalized,
-        sellerName: seller.shopName,
-        status: coupon.status,
-      },
-      after: {
-        name: updated.name,
-        code: updated.codeNormalized,
-        sellerName: seller.shopName,
-        status: updated.status,
-      },
-      ...(meta.ip ? { ip: meta.ip } : {}),
-      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
-    });
-    return toCouponView(updated);
+    return this.setPausedInternal(actor.accountId, seller.id, couponId, true, input.note, meta);
+  }
+
+  async resumeSellerCoupon(
+    actor: Actor,
+    couponId: string,
+    input: PauseResumeCouponInput = {},
+    meta: RequestMeta = {},
+  ): Promise<CouponView> {
+    const seller = await this.sellerOf(actor);
+    return this.setPausedInternal(actor.accountId, seller.id, couponId, false, input.note, meta);
   }
 
   async acceptCoFundedCoupon(
@@ -906,7 +878,7 @@ export class CouponService {
       ...(meta.ip ? { ip: meta.ip } : {}),
       ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
     });
-    return toCouponView(updated);
+    return toCouponView(updated, seller.shopName);
   }
 
   async stopCoFundedCoupon(
@@ -947,36 +919,141 @@ export class CouponService {
       ...(meta.ip ? { ip: meta.ip } : {}),
       ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
     });
-    return toCouponView(updated);
+    return toCouponView(updated, seller.shopName);
   }
 
   // ─── Shared helpers ──────────────────────────────────────────────────────
+
+  private async setPausedInternal(
+    actorAccountId: string,
+    requiredSellerId: string | null,
+    couponId: string,
+    pause: boolean,
+    note: string | undefined,
+    meta: RequestMeta,
+  ): Promise<CouponView> {
+    const coupon = await this.prisma.coupon.findUnique({ where: { id: couponId } });
+    if (!coupon) throw new AppError('COUPON_NOT_FOUND', 404, { detail: 'Coupon not found' });
+    if (requiredSellerId !== null) {
+      if (coupon.sellerId !== requiredSellerId || coupon.ownerType !== 'seller') {
+        throw new AppError('FORBIDDEN', 403, {
+          detail: 'You can only manage your own seller coupons',
+        });
+      }
+    }
+    const expectedFrom = pause ? 'active' : 'paused';
+    const nextStatus = pause ? 'paused' : 'active';
+    if (coupon.status !== expectedFrom) {
+      throw new AppError('VALIDATION_ERROR', 422, {
+        detail: `Coupon must be ${expectedFrom} to ${pause ? 'pause' : 'resume'}`,
+      });
+    }
+    const updated = await this.prisma.coupon.update({
+      where: { id: couponId },
+      data: { status: nextStatus },
+    });
+    const sellerName = await this.sellerNameOf(coupon.sellerId);
+    await this.audit.record({
+      actorAccountId,
+      action: pause ? 'coupons.coupon_paused' : 'coupons.coupon_resumed',
+      targetType: 'coupon',
+      targetId: couponId,
+      before: {
+        name: coupon.name,
+        code: coupon.codeNormalized,
+        ...(sellerName ? { sellerName } : {}),
+        status: coupon.status,
+      },
+      after: {
+        name: updated.name,
+        code: updated.codeNormalized,
+        ...(sellerName ? { sellerName } : {}),
+        status: updated.status,
+        ...(note ? { note } : {}),
+      },
+      ...(meta.ip ? { ip: meta.ip } : {}),
+      ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
+    });
+    return toCouponView(updated, sellerName);
+  }
 
   private async listCouponsInternal(
     query: CouponListQuery,
     sellerId?: string,
   ): Promise<{ data: CouponView[]; meta: { nextCursor: string | null; count: number } }> {
-    const where: Prisma.CouponWhereInput = {
-      ...(query.status ? { status: query.status } : {}),
+    const now = new Date();
+    const statusFilter: Prisma.CouponWhereInput =
+      query.status === 'active'
+        ? { status: 'active', endsAt: { gt: now }, sellerStoppedAt: null }
+        : query.status === 'paused'
+          ? { status: 'paused' }
+          : query.status === 'ended'
+            ? {
+                OR: [
+                  { status: 'ended' },
+                  { endsAt: { lte: now } },
+                  { sellerStoppedAt: { not: null } },
+                ],
+              }
+            : {};
+
+    const searchFilter: Prisma.CouponWhereInput =
+      query.q && query.q.length > 0
+        ? {
+            OR: [
+              { codeNormalized: { contains: query.q.toUpperCase(), mode: 'insensitive' } },
+              { name: { contains: query.q, mode: 'insensitive' } },
+            ],
+          }
+        : {};
+
+    let cursorFilter: Prisma.CouponWhereInput = {};
+    if (query.cursor) {
+      const anchor = await this.prisma.coupon.findUnique({
+        where: { id: query.cursor },
+        select: { createdAt: true, id: true },
+      });
+      if (anchor) {
+        cursorFilter = {
+          OR: [
+            { createdAt: { lt: anchor.createdAt } },
+            { createdAt: anchor.createdAt, id: { lt: anchor.id } },
+          ],
+        };
+      }
+    }
+
+    const baseWhere: Prisma.CouponWhereInput = {
       ...(query.ownerType ? { ownerType: query.ownerType } : {}),
       ...(sellerId ? { sellerId } : {}),
-      ...(query.cursor ? { id: { gt: query.cursor } } : {}),
+      AND: [statusFilter, searchFilter],
+    };
+
+    const pageWhere: Prisma.CouponWhereInput = {
+      ...baseWhere,
+      AND: [statusFilter, searchFilter, cursorFilter],
     };
 
     const [coupons, count] = await Promise.all([
       this.prisma.coupon.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
+        where: pageWhere,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: query.limit + 1,
       }),
-      this.prisma.coupon.count({ where }),
+      this.prisma.coupon.count({ where: baseWhere }),
     ]);
 
     const hasMore = coupons.length > query.limit;
     const data = hasMore ? coupons.slice(0, query.limit) : coupons;
     const nextCursor = hasMore ? (data[data.length - 1]?.id ?? null) : null;
+    const sellerNames = await this.sellerNamesOf(data.map((c) => c.sellerId));
 
-    return { data: data.map(toCouponView), meta: { nextCursor, count } };
+    return {
+      data: data.map((c) =>
+        toCouponView(c, c.sellerId ? (sellerNames.get(c.sellerId) ?? null) : null, now),
+      ),
+      meta: { nextCursor, count },
+    };
   }
 
   private async updateCouponInternal(
@@ -1005,50 +1082,123 @@ export class CouponService {
       coupon.redemptionCount > 0 ||
       (await this.prisma.couponClaim.count({ where: { couponId: coupon.id } })) > 0 ||
       (await this.prisma.couponRedemption.count({ where: { couponId: coupon.id } })) > 0;
+    const isAcceptedCoFunded = coupon.ownerType === 'co_funded' && coupon.sellerAcceptedAt !== null;
 
-    if (hasActivity) {
+    if (hasActivity || isAcceptedCoFunded) {
       const restrictedFields: (keyof UpdateCouponInput)[] = [
         'code',
+        'kind',
         'percentBps',
         'maxDiscountMinor',
         'amountMinor',
         'minSpendMinor',
         'appliesToSaleItems',
-        'maxPerBuyer',
         'startsAt',
+        'platformSharePct',
       ];
       for (const field of restrictedFields) {
         if (input[field] !== undefined) {
           throw new AppError('VALIDATION_ERROR', 422, {
-            detail: `Field '${field}' cannot be changed after coupon has been claimed or redeemed`,
+            detail: `Field '${field}' cannot be changed after coupon is used or accepted`,
             extra: { field },
           });
         }
       }
       if (input.endsAt !== undefined && new Date(input.endsAt) < coupon.endsAt) {
         throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'endsAt can only be moved later after coupon has been used',
+          detail: 'endsAt can only be moved later',
           extra: { field: 'endsAt' },
+        });
+      }
+      if (input.maxPerBuyer !== undefined && input.maxPerBuyer < coupon.maxPerBuyer) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'maxPerBuyer can only be raised',
+          extra: { field: 'maxPerBuyer' },
         });
       }
       if (
         input.maxRedemptions !== undefined &&
-        coupon.maxRedemptions !== null &&
-        input.maxRedemptions < coupon.maxRedemptions
+        input.maxRedemptions !== null &&
+        (coupon.maxRedemptions === null || input.maxRedemptions < coupon.maxRedemptions)
       ) {
         throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'maxRedemptions can only be raised after coupon has been used',
+          detail: 'maxRedemptions can only be raised',
           extra: { field: 'maxRedemptions' },
         });
       }
       if (
         input.budgetMinor !== undefined &&
-        coupon.budgetMinor !== null &&
-        BigInt(input.budgetMinor) < coupon.budgetMinor
+        input.budgetMinor !== null &&
+        (coupon.budgetMinor === null || BigInt(input.budgetMinor) < coupon.budgetMinor)
       ) {
         throw new AppError('VALIDATION_ERROR', 422, {
-          detail: 'budgetMinor can only be raised after coupon has been used',
+          detail: 'budgetMinor can only be raised',
           extra: { field: 'budgetMinor' },
+        });
+      }
+    }
+
+    if (input.platformSharePct !== undefined && coupon.ownerType !== 'co_funded') {
+      throw new AppError('VALIDATION_ERROR', 422, {
+        detail: 'platformSharePct only applies to co_funded coupons',
+        extra: { field: 'platformSharePct' },
+      });
+    }
+
+    const nextKind = input.kind ?? coupon.kind;
+    const nextPercentBps =
+      nextKind === 'fixed'
+        ? null
+        : input.percentBps !== undefined
+          ? input.percentBps
+          : coupon.percentBps;
+    const nextMaxDiscountMinor =
+      nextKind === 'fixed'
+        ? null
+        : input.maxDiscountMinor !== undefined
+          ? input.maxDiscountMinor === null
+            ? null
+            : BigInt(input.maxDiscountMinor)
+          : coupon.maxDiscountMinor;
+    const nextAmountMinor =
+      nextKind === 'percent'
+        ? null
+        : input.amountMinor !== undefined
+          ? input.amountMinor === null
+            ? null
+            : BigInt(input.amountMinor)
+          : coupon.amountMinor;
+
+    if (nextKind === 'percent') {
+      if (input.amountMinor !== undefined && input.amountMinor !== null) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'amountMinor cannot be set on a percent coupon',
+          extra: { field: 'amountMinor' },
+        });
+      }
+      if (nextPercentBps === null) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'percentBps is required for percent coupon',
+          extra: { field: 'percentBps' },
+        });
+      }
+    } else {
+      if (input.percentBps !== undefined && input.percentBps !== null) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'percentBps cannot be set on a fixed coupon',
+          extra: { field: 'percentBps' },
+        });
+      }
+      if (input.maxDiscountMinor !== undefined && input.maxDiscountMinor !== null) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'maxDiscountMinor cannot be set on a fixed coupon',
+          extra: { field: 'maxDiscountMinor' },
+        });
+      }
+      if (nextAmountMinor === null) {
+        throw new AppError('VALIDATION_ERROR', 422, {
+          detail: 'amountMinor is required for fixed coupon',
+          extra: { field: 'amountMinor' },
         });
       }
     }
@@ -1082,36 +1232,43 @@ export class CouponService {
       });
     }
 
-    const updated = await this.prisma.coupon.update({
-      where: { id: couponId },
+    const unlocked = !(hasActivity || isAcceptedCoFunded);
+    const updatedCount = await this.prisma.coupon.updateMany({
+      where: { id: couponId, updatedAt: coupon.updatedAt },
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.endsAt !== undefined ? { endsAt: nextEndsAt } : {}),
         ...(input.maxRedemptions !== undefined ? { maxRedemptions: input.maxRedemptions } : {}),
-        ...(input.budgetMinor !== undefined ? { budgetMinor: BigInt(input.budgetMinor) } : {}),
+        ...(input.maxPerBuyer !== undefined ? { maxPerBuyer: input.maxPerBuyer } : {}),
+        ...(input.budgetMinor !== undefined
+          ? { budgetMinor: input.budgetMinor === null ? null : BigInt(input.budgetMinor) }
+          : {}),
         ...(input.isPublic !== undefined ? { isPublic: input.isPublic } : {}),
-        ...(hasActivity
-          ? {}
-          : {
+        ...(unlocked
+          ? {
               ...(codeUpdate ?? {}),
-              ...(input.percentBps !== undefined ? { percentBps: input.percentBps } : {}),
-              ...(input.maxDiscountMinor !== undefined
-                ? { maxDiscountMinor: BigInt(input.maxDiscountMinor) }
-                : {}),
-              ...(input.amountMinor !== undefined
-                ? { amountMinor: BigInt(input.amountMinor) }
-                : {}),
+              ...(input.kind !== undefined ? { kind: input.kind } : {}),
+              percentBps: nextPercentBps,
+              maxDiscountMinor: nextMaxDiscountMinor,
+              amountMinor: nextAmountMinor,
               ...(input.minSpendMinor !== undefined
                 ? { minSpendMinor: BigInt(input.minSpendMinor) }
                 : {}),
               ...(input.appliesToSaleItems !== undefined
                 ? { appliesToSaleItems: input.appliesToSaleItems }
                 : {}),
-              ...(input.maxPerBuyer !== undefined ? { maxPerBuyer: input.maxPerBuyer } : {}),
               ...(input.startsAt !== undefined ? { startsAt: nextStartsAt } : {}),
-            }),
+              ...(input.platformSharePct !== undefined
+                ? { platformSharePct: input.platformSharePct }
+                : {}),
+            }
+          : {}),
       },
     });
+    if (updatedCount.count === 0) {
+      throw AppError.conflict('CONFLICT', 'Coupon was modified by another request');
+    }
+    const updated = await this.prisma.coupon.findUniqueOrThrow({ where: { id: couponId } });
 
     const sellerName = await this.sellerNameOf(coupon.sellerId);
     await this.audit.record({
@@ -1137,6 +1294,6 @@ export class CouponService {
       ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
     });
 
-    return toCouponView(updated);
+    return toCouponView(updated, sellerName);
   }
 }
