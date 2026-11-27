@@ -16,6 +16,7 @@ import {
 import type { Request, Response } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import {
+  applyCouponInputSchema,
   placeOrderSchema,
   setSessionAddressSchema,
   type CheckoutSessionView,
@@ -122,5 +123,32 @@ export class CheckoutController {
   ): Promise<{ data: { success: true }; meta: { requestId: string } }> {
     await this.checkoutService.abandonSession(actor.accountId, id);
     return ok(req, { success: true });
+  }
+
+  @Post(':id/coupons')
+  @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'checkout:coupon_apply', limit: 10, windowSeconds: 60, keyBy: 'actor' })
+  async applyCoupon(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ): Promise<{ data: CheckoutSessionView; meta: { requestId: string } }> {
+    const input = applyCouponInputSchema.parse(body);
+    const data = await this.checkoutService.applyCoupon(actor.accountId, id, input);
+    return ok(req, data);
+  }
+
+  @Delete(':id/coupons/:code')
+  @HttpCode(200)
+  async removeCoupon(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('code') code: string,
+  ): Promise<{ data: CheckoutSessionView; meta: { requestId: string } }> {
+    const data = await this.checkoutService.removeCoupon(actor.accountId, id, code);
+    return ok(req, data);
   }
 }

@@ -58,6 +58,8 @@ export const sellerOrderSummarySchema = z.object({
   firstItemTitle: z.string(),
   lineCount: z.number().int().min(0),
   itemsSubtotalMinor: z.number().int().min(0),
+  platformDiscountMinor: z.number().int().min(0).default(0),
+  sellerDiscountMinor: z.number().int().min(0).default(0),
   /** null: placed before commission was saved. */
   commissionMinor: z.number().int().min(0).nullable(),
   parcelCode: z.string().nullable(),
@@ -77,6 +79,8 @@ export const sellerOrderLineSchema = z.object({
   qty: z.number().int().min(1),
   unitPriceMinor: z.number().int().min(0),
   lineTotalMinor: z.number().int().min(0),
+  platformDiscountMinor: z.number().int().min(0).default(0),
+  sellerDiscountMinor: z.number().int().min(0).default(0),
 });
 export type SellerOrderLine = z.infer<typeof sellerOrderLineSchema>;
 

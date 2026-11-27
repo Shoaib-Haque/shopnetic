@@ -12,6 +12,7 @@ export interface CheckoutHoldLogger {
 export interface CheckoutHoldPrismaClient {
   stockReservation: Pick<Prisma.StockReservationDelegate, 'findMany'>;
   checkoutSession: Pick<Prisma.CheckoutSessionDelegate, 'updateMany'>;
+  couponClaim?: Pick<Prisma.CouponClaimDelegate, 'deleteMany'>;
   inventoryOutbox?: Pick<Prisma.InventoryOutboxDelegate, 'create'>;
   $queryRaw<T = unknown>(query: TemplateStringsArray, ...values: unknown[]): Promise<T>;
   $executeRaw?(query: TemplateStringsArray, ...values: unknown[]): Promise<number>;
@@ -90,6 +91,11 @@ export async function sweepCheckoutHolds({
     data: {
       status: 'expired',
     },
+  });
+
+  // 3) Release expired coupon claims (T10)
+  await prisma.couponClaim?.deleteMany({
+    where: { expiresAt: { lt: now } },
   });
 
   if (releasedCount > 0 || expiredSessionsResult.count > 0) {

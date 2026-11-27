@@ -47,6 +47,7 @@ export const Permission = {
   BUYER_MANAGE: 'buyer:manage',
   SELLER_APPROVE: 'seller:approve',
   ORDER_MANAGE: 'order:manage',
+  COUPON_MANAGE: 'coupon:manage',
   COUPON_PLATFORM_MANAGE: 'coupon.platform:manage',
   CMS_MANAGE: 'cms:manage',
   /** The platform's shipping price (plan/42 OL-D18). */
@@ -163,6 +164,7 @@ const ADMIN_PERMS: Permission[] = [
   P.ORDER_MANAGE,
   P.CASH_RECEIVE,
   P.LEDGER_READ,
+  P.COUPON_MANAGE,
   P.COUPON_PLATFORM_MANAGE,
   P.COUPON_SELLER_MANAGE,
   P.CMS_MANAGE,

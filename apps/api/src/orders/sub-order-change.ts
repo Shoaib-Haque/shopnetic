@@ -1,7 +1,11 @@
 import { Prisma } from '@shopnetic/db';
 import type { ActorType, CancelReason, SubOrderStatus } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import { syncOrderStatus, type VoidCall } from '@shopnetic/payments';
+import {
+  reverseCouponRedemptionsIfFullCancel,
+  syncOrderStatus,
+  type VoidCall,
+} from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import type { StockService } from '../inventory/stock.service.js';
@@ -134,6 +138,7 @@ export async function cancelLocked(
       sub.lines.map((l) => l.offerId),
     );
   }
+  await reverseCouponRedemptionsIfFullCancel(tx, sub.orderId);
   await recordSubOrderChange(
     tx,
     sub,

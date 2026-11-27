@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refundAmounts, splitTax, type ParcelAmounts } from './amounts.js';
+import { assertParcelAmounts, refundAmounts, splitTax, type ParcelAmounts } from './amounts.js';
 import {
   cashHandinJournal,
   codSaleJournal,
@@ -205,5 +205,89 @@ describe('journals (plan/42 section 4 example)', () => {
     );
     expect(sums['escrow:s1']).toBe(0n);
     expect(sums['seller_available:s1']).toBe(1799n);
+  });
+});
+
+describe('journals with coupon discounts (plan/34 T13)', () => {
+  const discounted: ParcelAmounts = {
+    itemsMinor: 10000n,
+    platformDiscountMinor: 1000n,
+    sellerDiscountMinor: 2000n,
+    shippingMinor: 500n,
+    taxMinor: 750n, // on (10000 - 3000) + 500 = 7500
+    totalMinor: 8250n, // 7000 + 500 + 750
+  };
+
+  it('rejects discounts exceeding items', () => {
+    expect(() =>
+      assertParcelAmounts({
+        itemsMinor: 1000n,
+        platformDiscountMinor: 600n,
+        sellerDiscountMinor: 500n,
+        shippingMinor: 0n,
+        taxMinor: 0n,
+        totalMinor: 0n,
+      }),
+    ).toThrow(/discounts/);
+  });
+
+  it('sale debits promotion_expense for platform part and credits escrow for items minus seller part', () => {
+    expect(shown(saleJournal(parcel, discounted))).toEqual([
+      'gateway_clearing 8250 0',
+      'promotion_expense 1000 0',
+      'escrow:s1 0 8000',
+      'shipping_revenue 0 500',
+      'tax_payable 0 750',
+    ]);
+  });
+
+  it('codSale debits promotion_expense and cash_with_staff', () => {
+    expect(shown(codSaleJournal(parcel, discounted, 'a1'))).toEqual([
+      'cash_with_staff:a1 8250 0',
+      'promotion_expense 1000 0',
+      'escrow:s1 0 8000',
+      'shipping_revenue 0 500',
+      'tax_payable 0 750',
+    ]);
+  });
+
+  it('release moves escrow (items - sellerDiscount) minus commission', () => {
+    // Commission on items - sellerDiscount = 8000 * 10% = 800
+    const sums = net(
+      saleJournal(parcel, discounted),
+      commissionJournal(parcel, discounted, 800n),
+      releaseJournal(parcel, discounted, 800n),
+    );
+    expect(sums['escrow:s1']).toBe(0n);
+    expect(sums['seller_available:s1']).toBe(7200n);
+    expect(sums['promotion_expense']).toBe(-1000n);
+  });
+
+  it('commission above items - sellerDiscount is refused', () => {
+    expect(() => commissionJournal(parcel, discounted, 8001n)).toThrow(/seller discount/);
+  });
+
+  it('full refund credits promotion_expense and zeros every account', () => {
+    const sums = net(
+      saleJournal(parcel, discounted),
+      commissionJournal(parcel, discounted, 800n),
+      refundJournal(parcel, discounted, 'full'),
+      commissionReversalJournal(parcel, discounted, 800n),
+    );
+    expect(Object.values(sums).every((v) => v === 0n)).toBe(true);
+  });
+
+  it('buyer_refused refund undoes promotion_expense and keeps shipping + shipping tax', () => {
+    const sums = net(
+      saleJournal(parcel, discounted),
+      commissionJournal(parcel, discounted, 800n),
+      refundJournal(parcel, discounted, 'buyer_refused'),
+      commissionReversalJournal(parcel, discounted, 800n),
+    );
+    expect(sums['escrow:s1']).toBe(0n);
+    expect(sums['promotion_expense']).toBe(0n);
+    expect(sums['shipping_revenue']).toBe(500n);
+    expect(sums['tax_payable']).toBe(50n); // 750 - 700 (items tax on 7000/(7000+500))
+    expect(sums['gateway_clearing']).toBe(-550n);
   });
 });

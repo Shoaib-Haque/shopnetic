@@ -205,6 +205,35 @@ Group 5: Resiliency, Stacking Violations & Concurrency Tests
 |---|---|---|---|---|---|
 | **5.1** | Non-Stackable Coupon Rejection | Storefront Cart | Apply second coupon `EXTRA10` while `SPRING20` is already applied. | System blocks second entry with message: *"Only one coupon code may be applied per order."* | `tmp/promotions/07-stacking-rejected.png` |
 | **5.2** | Concurrent Last-Redemption Race Condition | Two parallel checkouts | Two buyers attempt final redemption on a coupon with 1 remaining slot. | First checkout commits; second checkout cleanly catches slot exhaustion, rollbacks discount, and prompts user to proceed at regular price. | `tmp/promotions/08-redemption-race-resilience.png` |
+| **5.3** | C1 Coupon Apply / Error / Race / Full-Cancel Reversal | Checkout Promo Input + Order Cancel | Apply valid code (`WELCOME10` / `APEX5`); test `COUPON_MIN_SPEND`, `COUPON_SLOT_TAKEN`, concurrent race (`409 COUPON_INVALID` with fresh total); cancel all parcels before pickup. | Discounts apply in shop-then-platform order; tax and commission follow T8/T9; full pre-pickup cancel restores coupon count and budget, partial cancel does not. | `tmp/promotions/09-c1-coupon-lifecycle.png` |
+
+---
+
+## 7. C1 design (Backend C1a)
+
+### T1–T16 Technical Decisions
+- **T1 Owner types:** `platform` (Shopnetic pays 100%), `seller` (that seller pays 100%, only that seller's items), `co_funded` (one seller's items; `platform_share_pct` 1–99, rest by seller; usable only when `seller_accepted_at` is set and `seller_stopped_at` is null).
+- **T2 Kind & limits:** `percent` (`percent_bps` 1–10000, optional `max_discount_minor`) or `fixed` (`amount_minor` > 0); `min_spend_minor` (counts only eligible items), `starts_at`, `ends_at` (`ends_at > starts_at`), `max_redemptions`, `max_per_buyer` (default 1), `budget_minor`, `applies_to_sale_items` (default false), `is_public`, `status` (`active` | `paused` | `ended`).
+- **T3 Code:** `code_normalized` upper-case with UNIQUE index; display `code` kept as typed; `^[A-Z0-9-]{4,32}$` after upper-casing.
+- **T4 Eligible items:** Checkout lines of covered sellers minus sale items (`effectivePriceMinor < list_unit_price_minor`, stored via `list_unit_price_minor` and `on_sale` on `checkout_line` and `order_line`) when `applies_to_sale_items = false`.
+- **T5 Amount:** `percent = floor(eligible * bps / 10000)` capped by `max_discount_minor`; `fixed = min(amount, eligible)`. Never exceeds eligible items. Shipping untouched in C1.
+- **T6 Line & funding split:** Proportional to line value via largest-remainder method in minor units (ties by line id asc). Each `order_line` stores `platform_discount_minor` and `seller_discount_minor`. Funding split per coupon: `platform_part = floor(discount * platform_share_pct / 100)`, `seller_part = discount - platform_part`.
+- **T7 Stacking:** At most one `platform` code per checkout and one `seller`/`co_funded` code per seller. Shop codes evaluate first on each seller's lines, then the platform code on remaining eligible line values. Second code in the same slot returns `409 COUPON_SLOT_TAKEN`.
+- **T8 Tax:** Tax quote uses `(items - platform_discount - seller_discount) + shipping` per parcel. Note: Stripe Tax (later) must receive discounted line amounts.
+- **T9 Commission:** `commissionMinor(items - seller_discount, bps)`. Platform part never lowers commission.
+- **T10 Holding:** Applying a code inserts `promotion.coupon_claim` (`expires_at` = session hold expiry, or session expiry before hold). Active claims count toward `max_redemptions`, `max_per_buyer`, and `budget_minor`. Claims are deleted on code removal, session replace/abandon, hold release, and sweeper expiry.
+- **T11 Placing:** Inside `placeOrder` tx, lock each coupon row (`SELECT ... FOR UPDATE`), re-check status/dates/acceptance/limits/budget, insert `promotion.coupon_redemption` (`UNIQUE(coupon_id, order_id)`), increment `redemption_count` and `spent_minor`. On failure, roll back, drop invalid claim, recompute session, return `409 COUPON_INVALID { code, reason, session }`. Idempotent replay does not redeem twice.
+- **T12 Order money:** `sub_order.platform_discount_minor`, `sub_order.seller_discount_minor`, `order.discount_total_minor`, `checkout_session.discount_total_minor`. Rule: `total = items - platform_discount - seller_discount + shipping + tax`. `itemsSubtotalMinor` stays the list total at checkout price.
+- **T13 Ledger:** New platform account `promotion_expense` (`LedgerAccountType.expense`). Sale / COD sale: Dr paid-into (`total`), Dr `promotion_expense` (`platform_discount`), Cr `escrow` (`items - seller_discount`), Cr `shipping_revenue`, Cr `tax_payable`. Commission on T9 base; release moves `escrow - commission`. Refund (`full` / `buyer_refused`): debits `escrow` (`items - seller_discount`), `shipping_revenue`, `tax_payable`; credits `gateway_clearing` (buyer paid) and `promotion_expense` (`platform_discount`).
+- **T14 Cancel reversal:** Cancelled/refunded parcel refunds what the buyer paid for it. Only when every parcel of the order is cancelled before pickup (`picked_up_at IS NULL`) are redemptions marked `reversed_at` and coupon `redemption_count` / `spent_minor` decremented in the same transaction.
+- **T15 Pause & stop:** Admin pause sets `status = 'paused'` (audited); seller stopping `co_funded` sets `seller_stopped_at` (audited). Neither touches placed orders.
+- **T16 Editing:** Before first claim or redemption, all fields may change. After first activity, only `name`, a later `ends_at`, higher `max_redemptions`, higher `budget_minor`, and `is_public` may change (`422` with `field` otherwise). Updates require `expectedUpdatedAt` (`409 CONFLICT` on stale write).
+
+### C1 Endpoints & Error Codes
+- Buyer: `POST /checkout/v1/sessions/:id/coupons`, `DELETE /checkout/v1/sessions/:id/coupons/:code` (10/min rate limit per actor on POST).
+- Admin (`coupon:manage`): `GET /admin/v1/coupons`, `POST /admin/v1/coupons`, `GET /admin/v1/coupons/:id`, `PUT /admin/v1/coupons/:id`, `POST /admin/v1/coupons/:id/pause`.
+- Seller (`coupon.seller:manage`): `GET /seller/v1/coupons`, `POST /seller/v1/coupons`, `PUT /seller/v1/coupons/:id`, `POST /seller/v1/coupons/:id/pause`, `GET /seller/v1/coupons/co-funded`, `POST /seller/v1/coupons/co-funded/:id/accept`, `POST /seller/v1/coupons/co-funded/:id/stop`.
+- Error codes: `COUPON_NOT_FOUND`, `COUPON_NOT_STARTED`, `COUPON_EXPIRED`, `COUPON_PAUSED`, `COUPON_ENDED`, `COUPON_NOT_ACCEPTED`, `COUPON_MIN_SPEND`, `COUPON_LIMIT_REACHED`, `COUPON_BUDGET_SPENT`, `COUPON_NO_ELIGIBLE_ITEMS`, `COUPON_SLOT_TAKEN`, `COUPON_INVALID`, `COUPON_CODE_CONFLICT`.
 
 ---
 
@@ -226,3 +255,4 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 ## Changelog
 
 - 2026-11-27 — Owner decisions CP-D1 to CP-D15 added (section 0); status DRAFT -> approved scope; batches C1–C6.
+- 2026-11-27 — Batch C1a backend built: `promotion` schema, `coupon:manage` permission, `coupon-eval` + `CouponService` + endpoints, checkout/order/cancel integration, `promotion_expense` ledger account & journals, section 7 design & UI test row 5.3 added.

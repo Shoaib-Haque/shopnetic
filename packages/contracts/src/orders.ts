@@ -92,8 +92,12 @@ export const orderLineViewSchema = z.object({
   mediaKey: z.string().nullable(),
   qty: z.number().int().min(1),
   unitPriceMinor: z.number().int().min(0),
+  listUnitPriceMinor: z.number().int().min(0).nullable().default(null),
+  onSale: z.boolean().default(false),
   lineTotalMinor: z.number().int().min(0),
   taxMinor: z.number().int().min(0),
+  platformDiscountMinor: z.number().int().min(0).default(0),
+  sellerDiscountMinor: z.number().int().min(0).default(0),
 });
 export type OrderLineView = z.infer<typeof orderLineViewSchema>;
 
@@ -106,6 +110,8 @@ export const subOrderViewSchema = z.object({
   shippingMinor: z.number().int().min(0),
   taxMinor: z.number().int().min(0),
   totalMinor: z.number().int().min(0),
+  platformDiscountMinor: z.number().int().min(0).default(0),
+  sellerDiscountMinor: z.number().int().min(0).default(0),
   handlingDays: z.number().int().min(0).max(30),
   shipBy: z.string().datetime().nullable(),
   confirmedAt: z.string().datetime().nullable(),
@@ -164,6 +170,7 @@ export const orderDetailViewSchema = z.object({
   itemsSubtotalMinor: z.number().int().min(0),
   shippingTotalMinor: z.number().int().min(0),
   taxTotalMinor: z.number().int().min(0),
+  discountTotalMinor: z.number().int().min(0).default(0),
   grandTotalMinor: z.number().int().min(0),
   shippingAddress: addressViewSchema,
   placedAt: z.string().datetime(),

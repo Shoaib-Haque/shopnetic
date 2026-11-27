@@ -3,6 +3,8 @@ import {
   addressViewSchema,
   effectivePriceMinor,
   type AddressView,
+  type AppliedCouponView,
+  type ApplyCouponInput,
   type CheckoutLineView,
   type CheckoutSessionView,
   type CodStatus,
@@ -28,6 +30,7 @@ import { toAddressView } from '../identity/address.service.js';
 import { toOrderDetailView } from '../orders/order-mapper.js';
 import { commissionMinor, shipBy } from '../orders/order-state.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import { CouponInvalidError, CouponService } from '../coupons/coupon.service.js';
 import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { RedisService } from '../redis/redis.service.js';
 import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
@@ -60,6 +63,11 @@ export function toCheckoutSessionView(
   address: AddressView | null,
   groupMeta: Map<string, { shippingMinor: number; taxMinor: number; handlingDays: number }>,
   cod: CodStatus,
+  appliedCoupons: AppliedCouponView[] = [],
+  perSellerDiscounts: Map<
+    string,
+    { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }
+  > = new Map(),
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -82,6 +90,8 @@ export function toCheckoutSessionView(
       productId: line.productId,
       qty: line.qty,
       unitPriceMinor: Number(line.unitPriceMinor),
+      listUnitPriceMinor: line.listUnitPriceMinor !== null ? Number(line.listUnitPriceMinor) : null,
+      onSale: line.onSale,
       lineTotalMinor: Number(line.unitPriceMinor) * line.qty,
       title,
       mediaKey: line.mediaKey,
@@ -104,7 +114,11 @@ export function toCheckoutSessionView(
     const shippingMinor = meta ? meta.shippingMinor : 0;
     const taxMinor = meta ? meta.taxMinor : 0;
     const handlingDays = meta ? meta.handlingDays : 1;
-    const totalMinor = itemsSubtotalMinor + shippingMinor + taxMinor;
+    const sellerDisc = perSellerDiscounts.get(sellerId);
+    const discountMinor = Number(
+      (sellerDisc?.platformDiscountMinor ?? 0n) + (sellerDisc?.sellerDiscountMinor ?? 0n),
+    );
+    const totalMinor = Math.max(0, itemsSubtotalMinor - discountMinor) + shippingMinor + taxMinor;
 
     return {
       sellerId,
@@ -112,6 +126,7 @@ export function toCheckoutSessionView(
       itemsSubtotalMinor,
       shippingMinor,
       taxMinor,
+      discountMinor,
       totalMinor,
       handlingDays,
       lines: group.lines,
@@ -127,9 +142,11 @@ export function toCheckoutSessionView(
     itemsSubtotalMinor: Number(session.itemsSubtotalMinor),
     shippingTotalMinor: Number(session.shippingTotalMinor),
     taxTotalMinor: Number(session.taxTotalMinor),
+    discountTotalMinor: Number(session.discountTotalMinor),
     grandTotalMinor: Number(session.grandTotalMinor),
     holdExpiresAt: session.holdExpiresAt?.toISOString() ?? null,
     cod,
+    appliedCoupons,
     expiresAt: session.expiresAt.toISOString(),
     orderId: session.orderId,
     groups,
@@ -158,6 +175,7 @@ export class CheckoutService {
     private readonly audit: AuditService,
     @Inject(API_ENV) private readonly env: ApiEnv,
     private readonly redis: RedisService,
+    private readonly coupons: CouponService,
   ) {}
 
   private async enrichSessionView(
@@ -167,10 +185,14 @@ export class CheckoutService {
     knownPrice?: ShippingPrice,
   ): Promise<CheckoutSessionView> {
     const offerIds = session.lines.map((l) => l.offerId);
-    const offers = await this.prisma.offer.findMany({
-      where: { id: { in: offerIds } },
-      select: { id: true, handlingDays: true },
-    });
+    const [offers, appliedCoupons, couponEval] = await Promise.all([
+      this.prisma.offer.findMany({
+        where: { id: { in: offerIds } },
+        select: { id: true, handlingDays: true },
+      }),
+      this.coupons.getActiveClaims(session.id),
+      this.coupons.evaluateForSession(session.lines, session.id),
+    ]);
     const offerMap = new Map(offers.map((o) => [o.id, o.handlingDays]));
 
     // Group lines by seller
@@ -204,7 +226,10 @@ export class CheckoutService {
         const itemsMinor = sellerSubtotals.get(sellerId) ?? 0n;
         const shippingMinor = calculateShipping(price, itemsMinor);
         shippingBySeller.set(sellerId, shippingMinor);
-        subOrderTaxInputs.push({ itemsMinor, shippingMinor });
+        const disc = couponEval.perSeller.get(sellerId);
+        const discTotal = (disc?.platformDiscountMinor ?? 0n) + (disc?.sellerDiscountMinor ?? 0n);
+        const discountedItemsMinor = itemsMinor > discTotal ? itemsMinor - discTotal : 0n;
+        subOrderTaxInputs.push({ itemsMinor: discountedItemsMinor, shippingMinor });
       }
 
       const taxQuotes = this.taxService.quote({
@@ -244,7 +269,14 @@ export class CheckoutService {
       session.grandTotalMinor,
       this.env.COD_MAX_ORDER_MINOR,
     );
-    return toCheckoutSessionView(session, address, groupMeta, cod);
+    return toCheckoutSessionView(
+      session,
+      address,
+      groupMeta,
+      cod,
+      appliedCoupons,
+      couponEval.perSeller,
+    );
   }
 
   async createSession(accountId: string): Promise<CheckoutSessionView> {
@@ -335,6 +367,7 @@ export class CheckoutService {
         });
 
         await returnHeldStock(tx, held, 'checkout_session_replaced');
+        await this.coupons.releaseClaims(tx, existingSession.id);
 
         if (held.length > 0) {
           await tx.stockReservation.updateMany({
@@ -384,6 +417,8 @@ export class CheckoutService {
         const productId = variantProductMap.get(item.variantId) ?? item.variantId;
         const off = offerMap.get(item.offerId);
         const unitPriceMinor = off ? BigInt(effectivePriceMinor(off, now)) : item.addedPriceMinor;
+        const listUnitPriceMinor = off ? off.priceMinor : null;
+        const onSale = off ? unitPriceMinor < off.priceMinor : false;
 
         await tx.checkoutLine.create({
           data: {
@@ -395,6 +430,8 @@ export class CheckoutService {
             productId,
             qty: item.qty,
             unitPriceMinor,
+            listUnitPriceMinor,
+            onSale,
             titleSnapshot: titleSnapshot as object,
             mediaKey,
             sellerNameSnapshot,
@@ -460,38 +497,99 @@ export class CheckoutService {
 
     const addressView = toAddressView(address);
 
-    // Group lines by seller to compute shipping and tax
+    await this.prisma.checkoutSession.update({
+      where: { id: sessionId },
+      data: {
+        addressId,
+        addressSnapshot: addressView as Prisma.InputJsonObject,
+      },
+    });
+
+    return this.recomputeAndGetSession(accountId, sessionId, addressView);
+  }
+
+  async applyCoupon(
+    accountId: string,
+    sessionId: string,
+    input: ApplyCouponInput,
+  ): Promise<CheckoutSessionView> {
+    await this.coupons.applyCoupon(accountId, sessionId, input);
+    return this.recomputeAndGetSession(accountId, sessionId);
+  }
+
+  async removeCoupon(
+    accountId: string,
+    sessionId: string,
+    code: string,
+  ): Promise<CheckoutSessionView> {
+    await this.coupons.removeCoupon(accountId, sessionId, code);
+    return this.recomputeAndGetSession(accountId, sessionId);
+  }
+
+  private async recomputeAndGetSession(
+    accountId: string,
+    sessionId: string,
+    knownAddress?: AddressView | null,
+  ): Promise<CheckoutSessionView> {
+    const session = await this.prisma.checkoutSession.findFirst({
+      where: { id: sessionId, accountId },
+      include: { lines: true },
+    });
+    if (!session) {
+      throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {
+        detail: 'Checkout session not found',
+      });
+    }
+
+    let addressView: AddressView | null = knownAddress ?? null;
+    if (!addressView && session.addressId) {
+      const addr = await this.prisma.address.findFirst({
+        where: { id: session.addressId, deletedAt: null },
+      });
+      if (addr) addressView = toAddressView(addr);
+    }
+
+    const couponEval = await this.coupons.evaluateForSession(session.lines, session.id);
     const sellerSubtotals = new Map<string, bigint>();
     for (const line of session.lines) {
       const current = sellerSubtotals.get(line.sellerId) ?? 0n;
       sellerSubtotals.set(line.sellerId, current + line.unitPriceMinor * BigInt(line.qty));
     }
 
+    const itemsSubtotalMinor = Array.from(sellerSubtotals.values()).reduce((acc, s) => acc + s, 0n);
+    const discountTotalMinor = couponEval.discountTotalMinor;
     let shippingTotalMinor = 0n;
-    const subOrderQuotes: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
+    let taxTotalMinor = 0n;
+    let price: ShippingPrice | undefined;
 
-    const price = await this.shippingPrices.getPrice();
-    for (const itemsMinor of sellerSubtotals.values()) {
-      const shippingMinor = calculateShipping(price, itemsMinor);
-      shippingTotalMinor += shippingMinor;
-      subOrderQuotes.push({ itemsMinor, shippingMinor });
+    if (addressView) {
+      price = await this.shippingPrices.getPrice();
+      const subOrderQuotes: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
+      for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
+        const shippingMinor = calculateShipping(price, itemsMinor);
+        shippingTotalMinor += shippingMinor;
+        const disc = couponEval.perSeller.get(sellerId);
+        const discTotal = (disc?.platformDiscountMinor ?? 0n) + (disc?.sellerDiscountMinor ?? 0n);
+        const discountedItemsMinor = itemsMinor > discTotal ? itemsMinor - discTotal : 0n;
+        subOrderQuotes.push({ itemsMinor: discountedItemsMinor, shippingMinor });
+      }
+      const taxQuotes = this.taxService.quote({
+        address: addressView,
+        subOrders: subOrderQuotes,
+      });
+      taxTotalMinor = taxQuotes.reduce((acc, t) => acc + t, 0n);
     }
 
-    const taxQuotes = this.taxService.quote({
-      address: addressView,
-      subOrders: subOrderQuotes,
-    });
-    const taxTotalMinor = taxQuotes.reduce((acc, t) => acc + t, 0n);
-
-    const itemsSubtotalMinor = Array.from(sellerSubtotals.values()).reduce((acc, s) => acc + s, 0n);
-    const grandTotalMinor = itemsSubtotalMinor + shippingTotalMinor + taxTotalMinor;
+    const grandTotalMinor =
+      (itemsSubtotalMinor > discountTotalMinor ? itemsSubtotalMinor - discountTotalMinor : 0n) +
+      shippingTotalMinor +
+      taxTotalMinor;
 
     const updated = await this.prisma.checkoutSession.update({
       where: { id: sessionId },
       data: {
-        addressId,
-        addressSnapshot: addressView as Prisma.InputJsonObject,
         itemsSubtotalMinor,
+        discountTotalMinor,
         shippingTotalMinor,
         taxTotalMinor,
         grandTotalMinor,
@@ -649,6 +747,7 @@ export class CheckoutService {
         where: { id: sessionId },
         data: { holdExpiresAt: expiresAt },
       });
+      await this.coupons.updateClaimExpiries(tx, sessionId, expiresAt);
     });
 
     return { holdExpiresAt: expiresAt.toISOString() };
@@ -802,28 +901,37 @@ export class CheckoutService {
         });
       }
 
-      // 5) Re-price lines with effectivePriceMinor (C1) and recompute shipping/tax
+      // 5) Re-price lines with effectivePriceMinor (C1) and recompute discounts/shipping/tax
       const now = new Date();
       let freshItemsSubtotal = 0n;
       const sellerSubtotals = new Map<string, bigint>();
       const sellerLines = new Map<string, (typeof session.lines)[number][]>();
+      const repricedLines: (typeof session.lines)[number][] = [];
 
       for (const line of session.lines) {
         const offer = offerMap.get(line.offerId);
         const livePrice = offer ? BigInt(effectivePriceMinor(offer, now)) : line.unitPriceMinor;
+        const listUnitPriceMinor = offer ? offer.priceMinor : line.listUnitPriceMinor;
+        const onSale = offer ? livePrice < offer.priceMinor : line.onSale;
         const lineTotal = livePrice * BigInt(line.qty);
         freshItemsSubtotal += lineTotal;
 
         const currentSellerTotal = sellerSubtotals.get(line.sellerId) ?? 0n;
         sellerSubtotals.set(line.sellerId, currentSellerTotal + lineTotal);
 
+        const repriced = { ...line, unitPriceMinor: livePrice, listUnitPriceMinor, onSale };
+        repricedLines.push(repriced);
+
         let groupLines = sellerLines.get(line.sellerId);
         if (!groupLines) {
           groupLines = [];
           sellerLines.set(line.sellerId, groupLines);
         }
-        groupLines.push({ ...line, unitPriceMinor: livePrice });
+        groupLines.push(repriced);
       }
+
+      const couponEval = await this.coupons.evaluateForSession(repricedLines, sessionId);
+      const freshDiscountTotal = couponEval.discountTotalMinor;
 
       const addressView = addressViewSchema.parse(session.addressSnapshot);
 
@@ -832,6 +940,8 @@ export class CheckoutService {
         sellerId: string;
         sellerName: string;
         itemsMinor: bigint;
+        platformDiscountMinor: bigint;
+        sellerDiscountMinor: bigint;
         shippingMinor: bigint;
         taxMinor: bigint;
         totalMinor: bigint;
@@ -845,7 +955,14 @@ export class CheckoutService {
       for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
         const shippingMinor = calculateShipping(price, itemsMinor);
         freshShippingTotal += shippingMinor;
-        subOrderTaxInputs.push({ itemsMinor, shippingMinor });
+        const disc = couponEval.perSeller.get(sellerId);
+        const platformDiscountMinor = disc?.platformDiscountMinor ?? 0n;
+        const sellerDiscountMinor = disc?.sellerDiscountMinor ?? 0n;
+        const discountedItemsMinor =
+          itemsMinor > platformDiscountMinor + sellerDiscountMinor
+            ? itemsMinor - platformDiscountMinor - sellerDiscountMinor
+            : 0n;
+        subOrderTaxInputs.push({ itemsMinor: discountedItemsMinor, shippingMinor });
 
         const lines = sellerLines.get(sellerId) ?? [];
         const sellerName = lines[0]?.sellerNameSnapshot ?? 'Seller';
@@ -858,6 +975,8 @@ export class CheckoutService {
           sellerId,
           sellerName,
           itemsMinor,
+          platformDiscountMinor,
+          sellerDiscountMinor,
           shippingMinor,
           taxMinor: 0n, // set next
           totalMinor: 0n,
@@ -876,30 +995,38 @@ export class CheckoutService {
         const tax = taxQuotes[i] ?? 0n;
         const b = subOrderBreakdowns[i]!;
         b.taxMinor = tax;
-        b.totalMinor = b.itemsMinor + b.shippingMinor + tax;
+        const discountedItems =
+          b.itemsMinor > b.platformDiscountMinor + b.sellerDiscountMinor
+            ? b.itemsMinor - b.platformDiscountMinor - b.sellerDiscountMinor
+            : 0n;
+        b.totalMinor = discountedItems + b.shippingMinor + tax;
         freshTaxTotal += tax;
       }
 
-      const freshGrandTotal = freshItemsSubtotal + freshShippingTotal + freshTaxTotal;
+      const freshGrandTotal =
+        (freshItemsSubtotal > freshDiscountTotal ? freshItemsSubtotal - freshDiscountTotal : 0n) +
+        freshShippingTotal +
+        freshTaxTotal;
 
       if (freshGrandTotal !== BigInt(input.expectedGrandTotalMinor)) {
         // Grand total changed! Update session and lines, then throw 409 TOTAL_CHANGED
         const updatedSession = await this.prisma.$transaction(async (tx) => {
-          for (const line of session.lines) {
-            const offer = offerMap.get(line.offerId);
-            const livePrice = offer ? BigInt(effectivePriceMinor(offer, now)) : line.unitPriceMinor;
-            if (livePrice !== line.unitPriceMinor) {
-              await tx.checkoutLine.update({
-                where: { id: line.id },
-                data: { unitPriceMinor: livePrice },
-              });
-            }
+          for (const line of repricedLines) {
+            await tx.checkoutLine.update({
+              where: { id: line.id },
+              data: {
+                unitPriceMinor: line.unitPriceMinor,
+                listUnitPriceMinor: line.listUnitPriceMinor,
+                onSale: line.onSale,
+              },
+            });
           }
 
           return tx.checkoutSession.update({
             where: { id: sessionId },
             data: {
               itemsSubtotalMinor: freshItemsSubtotal,
+              discountTotalMinor: freshDiscountTotal,
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
               grandTotalMinor: freshGrandTotal,
@@ -1047,6 +1174,7 @@ export class CheckoutService {
               paymentMethodType,
               currency: 'USD',
               itemsSubtotalMinor: freshItemsSubtotal,
+              discountTotalMinor: freshDiscountTotal,
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
               grandTotalMinor: freshGrandTotal,
@@ -1082,7 +1210,9 @@ export class CheckoutService {
             const subOrderStatus = autoAccept ? 'confirmed' : 'pending';
             const confirmedAt = autoAccept ? newOrder.placedAt : null;
             const shipByDate = shipBy(newOrder.placedAt, b.handlingDays);
-            const commMinor = commissionMinor(b.itemsMinor, commissionBps);
+            const commBase =
+              b.itemsMinor > b.sellerDiscountMinor ? b.itemsMinor - b.sellerDiscountMinor : 0n;
+            const commMinor = commissionMinor(commBase, commissionBps);
 
             const subOrder = await tx.subOrder.create({
               data: {
@@ -1092,6 +1222,8 @@ export class CheckoutService {
                 status: subOrderStatus,
                 confirmedAt,
                 itemsSubtotalMinor: b.itemsMinor,
+                platformDiscountMinor: b.platformDiscountMinor,
+                sellerDiscountMinor: b.sellerDiscountMinor,
                 shippingMinor: b.shippingMinor,
                 taxMinor: b.taxMinor,
                 totalMinor: b.totalMinor,
@@ -1133,9 +1265,14 @@ export class CheckoutService {
               // Update checkout_line unitPriceMinor if re-priced (C1)
               await tx.checkoutLine.update({
                 where: { id: line.id },
-                data: { unitPriceMinor: line.unitPriceMinor },
+                data: {
+                  unitPriceMinor: line.unitPriceMinor,
+                  listUnitPriceMinor: line.listUnitPriceMinor,
+                  onSale: line.onSale,
+                },
               });
 
+              const lineDisc = couponEval.perLine.get(line.id);
               await tx.orderLine.create({
                 data: {
                   subOrderId: subOrder.id,
@@ -1146,8 +1283,12 @@ export class CheckoutService {
                   mediaKey: line.mediaKey,
                   qty: line.qty,
                   unitPriceMinor: line.unitPriceMinor,
+                  listUnitPriceMinor: line.listUnitPriceMinor,
+                  onSale: line.onSale,
                   lineTotalMinor: lineTotal,
                   taxMinor: lineTax,
+                  platformDiscountMinor: lineDisc?.platformDiscountMinor ?? 0n,
+                  sellerDiscountMinor: lineDisc?.sellerDiscountMinor ?? 0n,
                 },
               });
             }
@@ -1170,6 +1311,9 @@ export class CheckoutService {
             }
           }
 
+          // Redeem applied coupons atomically (T11)
+          await this.coupons.redeemAtPlacement(tx, sessionId, newOrder.id, accountId, couponEval);
+
           // Update session: status placed, orderId
           await tx.checkoutSession.update({
             where: { id: sessionId },
@@ -1177,6 +1321,7 @@ export class CheckoutService {
               status: 'placed',
               orderId: newOrder.id,
               itemsSubtotalMinor: freshItemsSubtotal,
+              discountTotalMinor: freshDiscountTotal,
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
               grandTotalMinor: freshGrandTotal,
@@ -1287,6 +1432,20 @@ export class CheckoutService {
           await this.voidHold(auth.providerRef).catch(() => {});
         }
 
+        // Coupon invalid at placement (T11): drop the invalid code, return 409 with fresh session
+        if (err instanceof CouponInvalidError) {
+          await this.coupons.dropInvalidClaim(sessionId, err.couponId);
+          const freshSession = await this.recomputeAndGetSession(accountId, sessionId);
+          throw new AppError('COUPON_INVALID', 409, {
+            detail: err.message,
+            extra: {
+              code: err.code,
+              reason: err.reason,
+              session: freshSession,
+            },
+          });
+        }
+
         // Handle concurrent session placement by another tab (D2)
         if (err instanceof SessionAlreadyPlacedError) {
           const placedOrder = await this.prisma.order.findUnique({
@@ -1365,6 +1524,7 @@ export class CheckoutService {
       });
 
       await returnHeldStock(tx, held, 'checkout_released');
+      await this.coupons.releaseClaims(tx, sessionId);
 
       if (held.length > 0) {
         await tx.stockReservation.updateMany({

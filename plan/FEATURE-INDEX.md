@@ -366,8 +366,8 @@ Entire domain is **Planned, unscheduled** (seller sale prices exist as part of o
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Coupon/campaign data model + stackability waterfall + floor-price guard | Planned, unscheduled | `34` section 2–3 | |
-| Platform vs seller coupon management UI | Planned, unscheduled | `34` section 5 | |
+| Coupon/campaign data model + stackability waterfall + floor-price guard | Built, review pending (C1a) | `34` section 7 | C1a backend built: `promotion` schema, percent & fixed codes (`platform`/`seller`/`co_funded`), claims/redemption, ledger `promotion_expense`, cancel reversal. UI in C1b. |
+| Platform vs seller coupon management UI | Planned, unscheduled | `34` section 5 | Scheduled for C1b. |
 | Loyalty points, daily check-in streaks, spin-the-wheel vouchers (gamification) | Planned, unscheduled | `34` section 3 | |
 | Automated price-drop-protection engine (promotion-side) | Flagged gap | `34` section 6.1 / `38` section 3.6 | Same **Hold — Q40** as the payments/checkout-side rows. |
 | Community group-buy tiered bulk discounts | Flagged gap | `34` section 6.2 / `38` section 3.3 | **Hold — Q37**. |

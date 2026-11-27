@@ -107,6 +107,8 @@ CREATE TABLE tax.liability (
 
 ## 4. Tax Calculation Flow (Checkout Integration)
 
+> **C1a note (2026-11-27):** Per `34` section 7 (T8), tax is quoted on `(items - platform_discount - seller_discount) + shipping` per parcel. When Stripe Tax is wired in later, it must receive the discounted line amounts.
+
 ```mermaid
 sequenceDiagram
     autonumber

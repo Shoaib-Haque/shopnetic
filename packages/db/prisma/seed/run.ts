@@ -7,6 +7,7 @@ import type { PrismaClient } from '../../src/index.js';
 import { createSeedCtx, type SeedCtx, type SeedLog } from './ctx.js';
 import type { SeedProfile } from './profile.js';
 import { seedDemoCatalog } from './demo/catalog.js';
+import { seedDemoCoupons } from './demo/coupons.js';
 import { seedDemoIdentity } from './demo/identity.js';
 import { seedDemoInventory } from './demo/inventory.js';
 import { seedDemoMedia } from './demo/media.js';
@@ -24,6 +25,7 @@ const DEMO: Domain[] = [
   seedDemoInventory,
   seedDemoMedia,
   seedDemoNotifications,
+  seedDemoCoupons,
 ];
 // `seedFixtureSellers` runs before `seedFixtureCatalog` — fixture products
 // reference 3P seller shop slugs for origin-filter coverage. `seedFixtureInventory`

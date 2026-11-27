@@ -2,6 +2,7 @@ import type { LedgerJournalType } from '@shopnetic/db';
 import { ledgerAccounts, type AccountRef } from './accounts.js';
 import {
   assertParcelAmounts,
+  discountsOf,
   refundAmounts,
   type ParcelAmounts,
   type RefundKind,
@@ -43,8 +44,13 @@ function savedCommission(amounts: ParcelAmounts, commissionMinor: bigint | null)
   if (commissionMinor === null) {
     throw new LedgerError('INVALID_AMOUNT', 'Sub-order has no saved commission');
   }
-  if (commissionMinor < 0n || commissionMinor > amounts.itemsMinor) {
-    throw new LedgerError('INVALID_AMOUNT', 'Commission must be between 0 and the items amount');
+  const { sellerDiscountMinor } = discountsOf(amounts);
+  const base = amounts.itemsMinor - sellerDiscountMinor;
+  if (commissionMinor < 0n || commissionMinor > base) {
+    throw new LedgerError(
+      'INVALID_AMOUNT',
+      'Commission must be between 0 and items minus seller discount',
+    );
   }
   return commissionMinor;
 }
@@ -70,13 +76,17 @@ function sale(
   amounts: ParcelAmounts,
 ): JournalDraft {
   assertParcelAmounts(amounts);
+  const { platformDiscountMinor, sellerDiscountMinor } = discountsOf(amounts);
   return {
     type,
     refType: SUB_ORDER,
     refId: parcel.subOrderId,
     lines: [
       debit(paidInto, amounts.totalMinor),
-      credit(ledgerAccounts.escrow(parcel.sellerId), amounts.itemsMinor),
+      ...(platformDiscountMinor > 0n
+        ? [debit(ledgerAccounts.promotionExpense, platformDiscountMinor)]
+        : []),
+      credit(ledgerAccounts.escrow(parcel.sellerId), amounts.itemsMinor - sellerDiscountMinor),
       credit(ledgerAccounts.shippingRevenue, amounts.shippingMinor),
       credit(ledgerAccounts.taxPayable, amounts.taxMinor),
     ],
@@ -108,7 +118,9 @@ export function releaseJournal(
   amounts: ParcelAmounts,
   commissionMinor: bigint | null,
 ): JournalDraft | null {
-  const minor = amounts.itemsMinor - savedCommission(amounts, commissionMinor);
+  const { sellerDiscountMinor } = discountsOf(amounts);
+  const minor =
+    amounts.itemsMinor - sellerDiscountMinor - savedCommission(amounts, commissionMinor);
   if (minor === 0n) return null;
   return {
     type: 'release',
@@ -128,16 +140,20 @@ export function refundJournal(
   kind: RefundKind,
 ): JournalDraft {
   const back = refundAmounts(amounts, kind);
+  const { platformDiscountMinor, sellerDiscountMinor } = discountsOf(amounts);
   return {
     type: 'refund',
     refType: SUB_ORDER,
     refId: parcel.subOrderId,
     description: kind,
     lines: [
-      debit(ledgerAccounts.escrow(parcel.sellerId), back.itemsMinor),
+      debit(ledgerAccounts.escrow(parcel.sellerId), amounts.itemsMinor - sellerDiscountMinor),
       debit(ledgerAccounts.shippingRevenue, back.shippingMinor),
       debit(ledgerAccounts.taxPayable, back.taxMinor),
       credit(ledgerAccounts.gatewayClearing, back.totalMinor),
+      ...(platformDiscountMinor > 0n
+        ? [credit(ledgerAccounts.promotionExpense, platformDiscountMinor)]
+        : []),
     ],
   };
 }

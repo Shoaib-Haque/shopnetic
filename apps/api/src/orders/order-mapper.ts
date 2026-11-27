@@ -21,6 +21,7 @@ export interface OrderDetailSource {
   itemsSubtotalMinor: bigint;
   shippingTotalMinor: bigint;
   taxTotalMinor: bigint;
+  discountTotalMinor?: bigint;
   grandTotalMinor: bigint;
   shippingAddress: unknown;
   placedAt: Date;
@@ -33,6 +34,8 @@ export interface OrderDetailSource {
     shippingMinor: bigint;
     taxMinor: bigint;
     totalMinor: bigint;
+    platformDiscountMinor: bigint;
+    sellerDiscountMinor: bigint;
     handlingDays: number;
     shipBy: Date | null;
     confirmedAt: Date | null;
@@ -53,8 +56,12 @@ export interface OrderDetailSource {
       mediaKey: string | null;
       qty: number;
       unitPriceMinor: bigint;
+      listUnitPriceMinor: bigint | null;
+      onSale: boolean;
       lineTotalMinor: bigint;
       taxMinor: bigint;
+      platformDiscountMinor: bigint;
+      sellerDiscountMinor: bigint;
     }[];
   }[];
   events: {
@@ -102,6 +109,7 @@ export function toOrderDetailView(
     itemsSubtotalMinor: Number(order.itemsSubtotalMinor),
     shippingTotalMinor: Number(order.shippingTotalMinor),
     taxTotalMinor: Number(order.taxTotalMinor),
+    discountTotalMinor: Number(order.discountTotalMinor ?? 0n),
     grandTotalMinor: Number(order.grandTotalMinor),
     shippingAddress: order.shippingAddress as AddressView,
     placedAt: order.placedAt.toISOString(),
@@ -117,6 +125,8 @@ export function toOrderDetailView(
         shippingMinor: Number(s.shippingMinor),
         taxMinor: Number(s.taxMinor),
         totalMinor: Number(s.totalMinor),
+        platformDiscountMinor: Number(s.platformDiscountMinor ?? 0n),
+        sellerDiscountMinor: Number(s.sellerDiscountMinor ?? 0n),
         handlingDays: s.handlingDays,
         shipBy: s.shipBy ? s.shipBy.toISOString() : null,
         confirmedAt: s.confirmedAt ? s.confirmedAt.toISOString() : null,
@@ -144,8 +154,12 @@ export function toOrderDetailView(
             mediaKey: l.mediaKey,
             qty: l.qty,
             unitPriceMinor: Number(l.unitPriceMinor),
+            listUnitPriceMinor: l.listUnitPriceMinor !== null ? Number(l.listUnitPriceMinor) : null,
+            onSale: l.onSale,
             lineTotalMinor: Number(l.lineTotalMinor),
             taxMinor: Number(l.taxMinor),
+            platformDiscountMinor: Number(l.platformDiscountMinor),
+            sellerDiscountMinor: Number(l.sellerDiscountMinor),
           };
         }),
       };

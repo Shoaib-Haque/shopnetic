@@ -69,6 +69,9 @@ export type {
   LedgerAccount,
   LedgerJournal,
   LedgerEntry,
+  Coupon,
+  CouponClaim,
+  CouponRedemption,
 } from '@prisma/client';
 
 export {
@@ -114,6 +117,9 @@ export {
   LedgerAccountType,
   LedgerOwnerType,
   LedgerJournalType,
+  CouponOwnerType,
+  CouponKind,
+  CouponStatus,
 } from '@prisma/client';
 
 /**
@@ -130,4 +136,5 @@ export const DATABASE_SCHEMAS = [
   'orders',
   'payment',
   'ledger',
+  'promotion',
 ] as const;

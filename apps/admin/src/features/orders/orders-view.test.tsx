@@ -33,6 +33,8 @@ function parcel(o: Partial<AdminOrderParcel> = {}): AdminOrderParcel {
     shipBy: '2026-11-28T08:00:00.000Z',
     late: false,
     itemsSubtotalMinor: 1999,
+    platformDiscountMinor: 0,
+    sellerDiscountMinor: 0,
     shippingMinor: 499,
     taxMinor: 206,
     totalMinor: 2704,
@@ -67,6 +69,7 @@ function detail(p: AdminOrderParcel = parcel()): AdminOrderDetail {
     itemsSubtotalMinor: 1999,
     shippingTotalMinor: 499,
     taxTotalMinor: 206,
+    discountTotalMinor: 0,
     grandTotalMinor: 2704,
     buyer: { accountId: id(2), email: 'jane@shopnetic.test' },
     shippingAddress: {

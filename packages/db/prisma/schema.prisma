@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1628,10 +1628,11 @@ model CheckoutSession {
   holdExpiresAt      DateTime?             @map("hold_expires_at") @db.Timestamptz(6)
   expiresAt          DateTime              @map("expires_at") @db.Timestamptz(6)
   orderId            String?               @map("order_id") @db.Uuid
+  discountTotalMinor BigInt                @default(0) @map("discount_total_minor")
   createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  lines CheckoutLine[]
+  lines       CheckoutLine[]
 
   @@index([accountId, status], map: "checkout_session_account_status_idx")
   @@index([status, expiresAt], map: "checkout_session_status_expires_idx")
@@ -1650,6 +1651,8 @@ model CheckoutLine {
   productId          String          @map("product_id") @db.Uuid
   qty                Int
   unitPriceMinor     BigInt          @map("unit_price_minor")
+  listUnitPriceMinor BigInt?         @map("list_unit_price_minor")
+  onSale             Boolean         @default(false) @map("on_sale")
   titleSnapshot      Json            @map("title_snapshot") @db.JsonB
   mediaKey           String?         @map("media_key")
   sellerNameSnapshot String          @map("seller_name_snapshot")
@@ -1674,6 +1677,7 @@ model Order {
   shippingTotalMinor BigInt            @map("shipping_total_minor")
   taxTotalMinor      BigInt            @map("tax_total_minor")
   grandTotalMinor    BigInt            @map("grand_total_minor")
+  discountTotalMinor BigInt            @default(0) @map("discount_total_minor")
   shippingAddress    Json              @map("shipping_address") @db.JsonB
   paymentMethodType  PaymentMethodType @default(card) @map("payment_method_type")
   placedAt           DateTime          @default(now()) @map("placed_at") @db.Timestamptz(6)
@@ -1715,6 +1719,8 @@ model SubOrder {
   cancelNote         String?        @map("cancel_note") @db.VarChar(500)
   commissionBps      Int?           @map("commission_bps")
   commissionMinor    BigInt?        @map("commission_minor")
+  platformDiscountMinor BigInt      @default(0) @map("platform_discount_minor")
+  sellerDiscountMinor   BigInt      @default(0) @map("seller_discount_minor")
   createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1745,8 +1751,12 @@ model OrderLine {
   mediaKey       String?  @map("media_key")
   qty            Int
   unitPriceMinor BigInt   @map("unit_price_minor")
+  listUnitPriceMinor BigInt? @map("list_unit_price_minor")
+  onSale         Boolean  @default(false) @map("on_sale")
   lineTotalMinor BigInt   @map("line_total_minor")
   taxMinor       BigInt   @map("tax_minor")
+  platformDiscountMinor BigInt @default(0) @map("platform_discount_minor")
+  sellerDiscountMinor   BigInt @default(0) @map("seller_discount_minor")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   subOrder SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
@@ -2034,6 +2044,7 @@ enum LedgerAccountType {
   liability
   revenue
   difference
+  expense
 
   @@schema("ledger")
 }
@@ -2397,4 +2408,114 @@ model ReviewOutbox {
   @@index([publishedAt, createdAt], map: "review_outbox_pending_idx")
   @@map("outbox")
   @@schema("review")
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Context: Promotion (plan/34 section 7, C1a).
+// Coupon codes — percent and fixed-amount only. Future batches add more types.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum CouponOwnerType {
+  platform
+  seller
+  co_funded
+
+  @@schema("promotion")
+}
+
+enum CouponKind {
+  percent
+  fixed
+
+  @@schema("promotion")
+}
+
+enum CouponStatus {
+  active
+  paused
+  ended
+
+  @@schema("promotion")
+}
+
+/// A discount code owned by the platform, a seller, or co-funded (plan/34 T1–T3).
+model Coupon {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  ownerType          CouponOwnerType @map("owner_type")
+  sellerId           String?         @map("seller_id") @db.Uuid
+  name               String          @db.VarChar(128)
+  kind               CouponKind
+  code               String          @db.VarChar(64)
+  codeNormalized     String          @unique @map("code_normalized") @db.VarChar(64)
+  percentBps         Int?            @map("percent_bps")
+  maxDiscountMinor   BigInt?         @map("max_discount_minor")
+  amountMinor        BigInt?         @map("amount_minor")
+  minSpendMinor      BigInt          @default(0) @map("min_spend_minor")
+  platformSharePct   Int             @default(0) @map("platform_share_pct")
+  appliesToSaleItems Boolean         @default(false) @map("applies_to_sale_items")
+  isPublic           Boolean         @default(false) @map("is_public")
+  status             CouponStatus    @default(active)
+  maxRedemptions     Int?            @map("max_redemptions")
+  maxPerBuyer        Int             @default(1) @map("max_per_buyer")
+  budgetMinor        BigInt?         @map("budget_minor")
+  redemptionCount    Int             @default(0) @map("redemption_count")
+  spentMinor         BigInt          @default(0) @map("spent_minor")
+  startsAt           DateTime        @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime        @map("ends_at") @db.Timestamptz(6)
+  sellerAcceptedAt   DateTime?       @map("seller_accepted_at") @db.Timestamptz(6)
+  sellerStoppedAt    DateTime?       @map("seller_stopped_at") @db.Timestamptz(6)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  claims      CouponClaim[]
+  redemptions CouponRedemption[]
+
+  @@index([sellerId, status], map: "coupon_seller_status_idx")
+  @@index([status, endsAt], map: "coupon_status_ends_at_idx")
+  @@map("coupon")
+  @@schema("promotion")
+}
+
+/// Temporary hold created when a buyer applies a code during checkout (plan/34 T10).
+model CouponClaim {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  couponId           String         @map("coupon_id") @db.Uuid
+  sessionId          String         @map("session_id") @db.Uuid
+  accountId          String         @map("account_id") @db.Uuid
+  discountMinor      BigInt         @map("discount_minor")
+  platformPartMinor  BigInt         @default(0) @map("platform_part_minor")
+  sellerPartMinor    BigInt         @default(0) @map("seller_part_minor")
+  expiresAt          DateTime       @map("expires_at") @db.Timestamptz(6)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  coupon  Coupon         @relation(fields: [couponId], references: [id], onDelete: Restrict)
+
+  @@unique([couponId, sessionId], map: "coupon_claim_coupon_session_key")
+  @@index([couponId, expiresAt], map: "coupon_claim_coupon_expires_idx")
+  @@index([sessionId], map: "coupon_claim_session_idx")
+  @@index([accountId, couponId], map: "coupon_claim_account_coupon_idx")
+  @@map("coupon_claim")
+  @@schema("promotion")
+}
+
+/// Committed coupon use created inside the placeOrder transaction (plan/34 T11).
+model CouponRedemption {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  couponId           String    @map("coupon_id") @db.Uuid
+  orderId            String    @map("order_id") @db.Uuid
+  accountId          String    @map("account_id") @db.Uuid
+  discountMinor      BigInt    @map("discount_minor")
+  platformPartMinor  BigInt    @default(0) @map("platform_part_minor")
+  sellerPartMinor    BigInt    @default(0) @map("seller_part_minor")
+  reversedAt         DateTime? @map("reversed_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+
+  @@unique([couponId, orderId], map: "coupon_redemption_coupon_order_key")
+  @@index([couponId, accountId], map: "coupon_redemption_coupon_account_active_idx")
+  @@index([orderId], map: "coupon_redemption_order_idx")
+  @@map("coupon_redemption")
+  @@schema("promotion")
 }

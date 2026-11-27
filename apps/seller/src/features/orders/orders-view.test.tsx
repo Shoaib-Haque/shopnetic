@@ -28,6 +28,8 @@ function order(n: number, over: Partial<SellerOrderSummary> = {}): SellerOrderSu
     firstItemTitle: 'Cotton Tee',
     lineCount: 1,
     itemsSubtotalMinor: 3998,
+    platformDiscountMinor: 0,
+    sellerDiscountMinor: 0,
     commissionMinor: 400,
     parcelCode: null,
     paymentFailed: false,
@@ -52,6 +54,8 @@ function detail(n: number, over: Partial<SellerOrderDetail> = {}): SellerOrderDe
         qty: 2,
         unitPriceMinor: 1999,
         lineTotalMinor: 3998,
+        platformDiscountMinor: 0,
+        sellerDiscountMinor: 0,
       },
     ],
     events: [

@@ -84,7 +84,7 @@ Parent order status is calculated from its sub-order statuses via `rollupOrderSt
 
 ## 4. Ledger
 
-Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, commission_revenue, shipping_revenue, tax_payable.
+Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`).
 Every journal balances (checked in code AND by a database constraint trigger); entries are never updated or deleted; corrections are reversal journals.
 
 Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
@@ -92,12 +92,13 @@ Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
 | Event | Debit | Credit |
 |---|---|---|
 | Pickup (card capture) | gateway_clearing 27.04 | escrow 19.99, shipping_revenue 4.99, tax_payable 2.06 |
-| COD delivered instead | cash_with_staff 27.04 | same three |
+| Pickup with coupon (platform_disc P, seller_disc S) | gateway_clearing (total), promotion_expense P | escrow (items - S), shipping_revenue, tax_payable |
+| COD delivered instead | cash_with_staff 27.04 (or total) | same credits (plus Dr promotion_expense P if coupon) |
 | Cash handed in | cash_office 27.04 | cash_with_staff 27.04 |
-| Commission (with the sale) | escrow 2.00 | commission_revenue 2.00 |
-| Release, 7 days after delivered | escrow 17.99 | seller_available 17.99 |
-| Refund, failed delivery | escrow 19.99, shipping_revenue 4.99, tax_payable 2.06; commission reversed | gateway_clearing 27.04 |
-| Refund, buyer refused | escrow 19.99, tax_payable 1.65 (tax of the items); commission reversed | gateway_clearing 21.64 (platform keeps 4.99 + 0.41 tax) |
+| Commission (with the sale) | escrow (commission on items - S) | commission_revenue |
+| Release, 7 days after delivered | escrow (items - S - commission) | seller_available |
+| Refund, failed delivery | escrow (items - S), shipping_revenue, tax_payable; commission reversed | gateway_clearing (total), promotion_expense P |
+| Refund, buyer refused | escrow (items - S), tax_payable (tax of discounted items); commission reversed | gateway_clearing (discounted items + items tax), promotion_expense P |
 
 Commission is rounded half-up to the cent per sub-order. Card fee: recorded with Stripe later (platform absorbs).
 

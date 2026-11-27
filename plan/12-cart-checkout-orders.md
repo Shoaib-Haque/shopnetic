@@ -56,7 +56,7 @@ sub-orders, coordinated by a **saga** with explicit compensations.
    `orders.platform_shipping`), free from the free-over amount; ETA from handling
    days. Read once per request; a change before Place gives `TOTAL_CHANGED`.
 4. **Promotions** — apply platform + seller coupons; validate eligibility,
-   stacking rules, budget; compute discount allocation per line.
+   stacking rules, budget; compute discount allocation per line (`total = items - platform_discount - seller_discount + shipping + tax`, tax quoted on discounted items + shipping).
 5. **Tax** — compute per line/sub-order (Tax config; seller is merchant of
    record). Show line items.
 6. **Review** — full breakdown per seller + grand total; T&C acceptance.

@@ -63,6 +63,8 @@ export async function lockParcel(tx: LedgerTx, subOrderId: string): Promise<Lock
     parcel: { subOrderId, sellerId: sub.sellerId },
     amounts: {
       itemsMinor: sub.itemsSubtotalMinor,
+      platformDiscountMinor: sub.platformDiscountMinor,
+      sellerDiscountMinor: sub.sellerDiscountMinor,
       shippingMinor: sub.shippingMinor,
       taxMinor: sub.taxMinor,
       totalMinor: sub.totalMinor,

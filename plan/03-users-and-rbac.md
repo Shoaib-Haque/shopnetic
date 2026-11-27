@@ -191,6 +191,7 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `seller:approve`                                    | —     | —      | —             | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
+| `coupon:manage` (platform, seller, co-funded)       | —     | —      | —             | yes     | yes         |
 | `coupon:platform:manage`                            | —     | —      | —             | yes     | yes         |
 | `shipping:manage`                                   | —     | —      | —             | yes     | yes         |
 | `cash:receive`                                      | —     | —      | —             | yes     | yes         |

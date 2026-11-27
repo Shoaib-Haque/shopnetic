@@ -7,6 +7,7 @@ import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
 import { FakePaymentProvider } from '@shopnetic/payments';
 import { CheckoutService } from './checkout.service.js';
+import { CouponService } from '../coupons/coupon.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { DeliveryCodeService } from '../orders/delivery-code.service.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
@@ -138,6 +139,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       audit,
       testEnv,
       redisService,
+      new CouponService(pr, audit),
     );
     ordersService = new OrdersService(
       pr,
@@ -793,6 +795,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       new AuditService(prisma as PrismaService),
       customEnv,
       redisService,
+      new CouponService(prisma as PrismaService, new AuditService(prisma as PrismaService)),
     );
 
     await prisma.seller.update({

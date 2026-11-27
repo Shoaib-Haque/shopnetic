@@ -72,7 +72,7 @@ export const adminLedgerAccountSummarySchema = z.object({
   id: z.string().uuid(),
   code: z.string(),
   label: z.string(),
-  type: z.enum(['asset', 'liability', 'revenue', 'difference']),
+  type: z.enum(['asset', 'liability', 'revenue', 'difference', 'expense']),
   ownerType: z.enum(['platform', 'seller', 'staff']),
   ownerId: z.string().nullable(),
   debitMinor: z.number().int().nonnegative(),
@@ -85,7 +85,7 @@ export const adminLedgerEntryLineSchema = z.object({
   id: z.string().uuid(),
   accountCode: z.string(),
   accountLabel: z.string(),
-  accountType: z.enum(['asset', 'liability', 'revenue', 'difference']),
+  accountType: z.enum(['asset', 'liability', 'revenue', 'difference', 'expense']),
   debitMinor: z.number().int().nonnegative(),
   creditMinor: z.number().int().nonnegative(),
 });

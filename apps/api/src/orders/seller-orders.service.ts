@@ -176,6 +176,8 @@ export class SellerOrdersService {
         qty: l.qty,
         unitPriceMinor: Number(l.unitPriceMinor),
         lineTotalMinor: Number(l.lineTotalMinor),
+        platformDiscountMinor: Number(l.platformDiscountMinor),
+        sellerDiscountMinor: Number(l.sellerDiscountMinor),
       })),
       events: events.flatMap((e) => {
         const type = sellerOrderEventSchema.shape.type.safeParse(e.type);
@@ -386,6 +388,8 @@ function toSummary(sub: SubOrderRow, payments: Map<string, ParcelPayment>): Sell
     firstItemTitle: lineTitle(sub.lines[0]?.titleSnapshot),
     lineCount: sub.lines.length,
     itemsSubtotalMinor: Number(sub.itemsSubtotalMinor),
+    platformDiscountMinor: Number(sub.platformDiscountMinor),
+    sellerDiscountMinor: Number(sub.sellerDiscountMinor),
     commissionMinor: sub.commissionMinor === null ? null : Number(sub.commissionMinor),
     parcelCode: sub.parcel?.parcelCode ?? null,
     paymentFailed: payments.get(sub.id) === 'blocked',
