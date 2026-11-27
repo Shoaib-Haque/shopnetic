@@ -11,7 +11,9 @@ import {
 } from '@shopnetic/contracts';
 import { RatingStars, SectionHeader, Surface } from '@shopnetic/ui';
 import { Container } from '@/components/layout/container';
-import { fetchCategories, fetchProductBySlug } from '@/features/catalog/api';
+import { fetchCategories, fetchProductBySlug, fetchPublicCoupons } from '@/features/catalog/api';
+import { PublicCouponBadges } from '@/features/catalog/components/public-coupon-badges';
+import { buyBoxOffer } from '@/features/catalog/pdp/variant-model';
 import { serverEnv } from '@/config/server-env';
 import type { ProductLdReview } from '@/features/catalog/pdp/product-ld';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
@@ -100,6 +102,8 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
   // `?v=` is resolved on the server so the first paint (and JSON-LD) is that variant (plan/28 section 2).
   const { variant, staleParam } = resolveVariantParam(product, (await searchParams).v);
   const doc = descriptionDoc(product, locale);
+  const buyBoxSellerId = variant ? buyBoxOffer(variant)?.sellerId : undefined;
+  const publicCoupons = await fetchPublicCoupons(buyBoxSellerId);
 
   const chain = product.categoryPath.map((seg, i) => {
     const cat = categories.find((c) => c.slug === seg);
@@ -193,6 +197,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
                 )}
               </div>
               <PdpVariantPicker />
+              <PublicCouponBadges coupons={publicCoupons} locale={locale} />
               <PdpBuyBox />
               <ReportProductButton productId={product.id} />
             </div>

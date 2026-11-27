@@ -265,6 +265,7 @@ export class LedgerReadService {
         card_processor: 'Card processor',
         shipping_revenue: 'Shipping revenue',
         tax_payable: 'Tax payable',
+        promotion_expense: 'Promotion expense',
       };
       return platformLabels[code] ?? code;
     };

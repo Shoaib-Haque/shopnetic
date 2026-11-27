@@ -43,6 +43,8 @@
     "noAddress": "The address cannot be shown.",
     "payment": "Payment",
     "items": "Items",
+    "discount": "Discounts",
+    "parcelDiscount": "Discount -{amount}",
     "shipping": "Shipping",
     "tax": "Tax",
     "total": "Total",

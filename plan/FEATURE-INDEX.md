@@ -119,7 +119,7 @@ the commit message.
 | Shop policies (shipping/returns/cancellation/warranty) | Planned, unscheduled | `05` section 2 | |
 | Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. |
 | Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped (partial) | `05` section 4 / `42` | `42` OL-3 (confirm, pack, cancel) passed on review 2026-11-26/27; delivery is by platform staff (OL-4). Partial ship and RMA not built (Phase 3). |
-| Seller-scoped promotions/coupons within platform rules | Planned, unscheduled | `05` section 5 | |
+| Seller-scoped promotions/coupons within platform rules | Built, review pending (C1b) | `05` section 5 / `34` | Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
 | Seller finance (balance, ledger view, fees, payout schedule, statements) | Built, review pending | `05` section 6 / `42` | `42` OL-9: seller balance and admin ledger view built; admin ledger passed on review 2026-11-27, seller balance page and 7-day release not yet run there. Payout schedule and statements need Stripe Connect (`13`). |
 | Seller analytics & insights (sales, traffic, quality metrics) | Planned, unscheduled | `05` section 7 | |
 | Account standing & enforcement ladder (warning→suppression→suspension) | Planned, unscheduled | `05` section 8 | |
@@ -367,7 +367,7 @@ Entire domain is **Planned, unscheduled** (seller sale prices exist as part of o
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Coupon/campaign data model + stackability waterfall + percent/fixed codes | Built, review pending (C1a) | `34` section 7 | C1a backend built: `promotion` schema, percent & fixed codes (`platform`/`seller`/`co_funded`), claims/redemption, ledger `promotion_expense`, cancel reversal. UI in C1b. |
-| Platform vs seller coupon management UI | Planned, unscheduled | `34` section 5 | Scheduled for C1b. |
+| Platform vs seller coupon management UI | Built, review pending (C1b) | `34` section 5 | C1b built: Admin `/coupons`, Seller `/coupons` + co-funded offers, Storefront checkout promo codes, public PDP/Shop badges, order/email/ledger discounts. |
 | Loyalty points, daily check-in streaks, spin-the-wheel vouchers (gamification) | Planned, unscheduled | `34` section 3 | |
 | Automated price-drop-protection engine (promotion-side) | Flagged gap | `34` section 6.1 / `38` section 3.6 | Same **Hold — Q40** as the payments/checkout-side rows. |
 | Community group-buy tiered bulk discounts | Flagged gap | `34` section 6.2 / `38` section 3.3 | **Hold — Q37**. |

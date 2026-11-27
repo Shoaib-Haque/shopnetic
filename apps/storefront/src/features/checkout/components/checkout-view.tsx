@@ -88,6 +88,11 @@ export function CheckoutView({ locale }: { locale: string }) {
   const [stockUnavailableMap, setStockUnavailableMap] = useState<Record<string, number>>({});
   const [isOffline, setIsOffline] = useState(false);
 
+  // Coupon state
+  const [couponBusy, setCouponBusy] = useState(false);
+  const couponBusyRef = useRef(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
+
   // Idempotency key reference: preserved across network retries, regenerated on changes
   const idempotencyKeyRef = useRef<string>(
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -439,16 +444,18 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
-          if (code === 'TOTAL_CHANGED') {
+          if (code === 'TOTAL_CHANGED' || code === 'COUPON_INVALID') {
             const freshSessionParsed = checkoutSessionViewSchema.safeParse(err.session);
             if (freshSessionParsed.success) {
               const freshSession = freshSessionParsed.data;
               const oldTotal = session.grandTotalMinor;
               const newTotal = freshSession.grandTotalMinor;
               setSession(freshSession);
+              resetIdempotencyKey();
               setPlaceErrorBanner({
                 type: 'total_changed',
-                message: tErrors('totalChanged'),
+                message:
+                  code === 'COUPON_INVALID' ? tErrors('couponInvalid') : tErrors('totalChanged'),
                 oldTotal,
                 newTotal,
               });
@@ -537,6 +544,137 @@ export function CheckoutView({ locale }: { locale: string }) {
       setIsPlacing(false);
     }
   };
+
+  const mapCouponError = useCallback(
+    (code: string, extra?: Record<string, unknown>, currency = 'USD'): string => {
+      if (code === 'COUPON_MIN_SPEND') {
+        const missing = typeof extra?.missingMinor === 'number' ? extra.missingMinor : 0;
+        return tErrors('coupon.COUPON_MIN_SPEND', {
+          amount: formatMoney(missing, currency, locale),
+        });
+      }
+      const knownCodes = new Set([
+        'COUPON_NOT_FOUND',
+        'COUPON_EXPIRED',
+        'COUPON_NOT_STARTED',
+        'COUPON_PAUSED',
+        'COUPON_STOPPED',
+        'COUPON_NOT_ACCEPTED',
+        'COUPON_LIMIT_REACHED',
+        'COUPON_BUYER_LIMIT',
+        'COUPON_BUDGET_EXHAUSTED',
+        'COUPON_NO_ELIGIBLE_ITEMS',
+        'COUPON_SLOT_TAKEN',
+        'COUPON_STACK_SAME_CODE',
+      ]);
+      if (knownCodes.has(code)) {
+        return tErrors(`coupon.${code}`);
+      }
+      return tErrors('coupon.COUPON_GENERIC');
+    },
+    [locale, tErrors],
+  );
+
+  const handleApplyCoupon = useCallback(
+    async (code: string) => {
+      if (!session || couponBusyRef.current) return;
+      if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        setCouponError(tErrors('coupon.COUPON_OFFLINE'));
+        return;
+      }
+      couponBusyRef.current = true;
+      setCouponBusy(true);
+      setCouponError(null);
+      try {
+        const res = await fetch(`/api/checkout/sessions/${session.id}/coupons`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ code }),
+        });
+        const raw: unknown = await res.json().catch(() => null);
+        if (res.ok) {
+          const parsed = z.object({ data: checkoutSessionViewSchema }).safeParse(raw);
+          if (parsed.success) {
+            setSession(parsed.data.data);
+            resetIdempotencyKey();
+          }
+          return;
+        }
+        if (res.status >= 500) {
+          setCouponError(tErrors('coupon.COUPON_SERVER'));
+          return;
+        }
+        const errParsed = apiErrorSchema.safeParse(raw);
+        if (errParsed.success) {
+          const errObj = errParsed.data.error;
+          const nestedExtra =
+            'extra' in errObj && typeof errObj.extra === 'object' && errObj.extra !== null
+              ? (errObj.extra as Record<string, unknown>)
+              : {};
+          const extraObj: Record<string, unknown> = {
+            ...nestedExtra,
+            ...(typeof errObj.missingMinor === 'number'
+              ? { missingMinor: errObj.missingMinor }
+              : {}),
+          };
+          setCouponError(mapCouponError(errObj.code, extraObj, session.currency));
+        } else {
+          setCouponError(tErrors('coupon.COUPON_GENERIC'));
+        }
+      } catch {
+        setCouponError(
+          typeof navigator !== 'undefined' && !navigator.onLine
+            ? tErrors('coupon.COUPON_OFFLINE')
+            : tErrors('coupon.COUPON_SERVER'),
+        );
+      } finally {
+        couponBusyRef.current = false;
+        setCouponBusy(false);
+      }
+    },
+    [session, isOffline, mapCouponError, resetIdempotencyKey, tErrors],
+  );
+
+  const handleRemoveCoupon = useCallback(
+    async (code: string) => {
+      if (!session || couponBusyRef.current) return;
+      if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        setCouponError(tErrors('coupon.COUPON_OFFLINE'));
+        return;
+      }
+      couponBusyRef.current = true;
+      setCouponBusy(true);
+      setCouponError(null);
+      try {
+        const res = await fetch(
+          `/api/checkout/sessions/${session.id}/coupons/${encodeURIComponent(code)}`,
+          { method: 'DELETE' },
+        );
+        const raw: unknown = await res.json().catch(() => null);
+        if (res.ok) {
+          const parsed = z.object({ data: checkoutSessionViewSchema }).safeParse(raw);
+          if (parsed.success) {
+            setSession(parsed.data.data);
+            resetIdempotencyKey();
+          }
+        } else if (res.status >= 500) {
+          setCouponError(tErrors('coupon.COUPON_SERVER'));
+        } else {
+          setCouponError(tErrors('coupon.COUPON_GENERIC'));
+        }
+      } catch {
+        setCouponError(
+          typeof navigator !== 'undefined' && !navigator.onLine
+            ? tErrors('coupon.COUPON_OFFLINE')
+            : tErrors('coupon.COUPON_SERVER'),
+        );
+      } finally {
+        couponBusyRef.current = false;
+        setCouponBusy(false);
+      }
+    },
+    [session, isOffline, resetIdempotencyKey, tErrors],
+  );
 
   // Back to cart with optional session abandon
   const handleBackToCart = async () => {
@@ -778,6 +916,10 @@ export function CheckoutView({ locale }: { locale: string }) {
             isHolding={isHolding}
             holdFailed={holdFailed}
             isStockUnavailable={isStockUnavailable}
+            onApplyCoupon={handleApplyCoupon}
+            onRemoveCoupon={handleRemoveCoupon}
+            couponBusy={couponBusy}
+            couponError={couponError}
           />
         </div>
       </div>

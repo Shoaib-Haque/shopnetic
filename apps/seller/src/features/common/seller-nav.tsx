@@ -17,6 +17,7 @@ import {
   Building2,
   ClipboardList,
   MessageSquare,
+  Ticket,
   Wallet,
 } from 'lucide-react';
 
@@ -83,6 +84,13 @@ export function SellerNav({ actor, seller, locale }: SellerNavProps) {
                   >
                     <Package className="h-4 w-4" />
                     <span>{t('navOffers')}</span>
+                  </Link>
+                  <Link
+                    href={`/${locale}/coupons`}
+                    className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
+                  >
+                    <Ticket className="h-4 w-4" />
+                    <span>{t('navCoupons')}</span>
                   </Link>
                   <Link
                     href={`/${locale}/warehouses`}

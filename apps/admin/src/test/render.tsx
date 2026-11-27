@@ -12,6 +12,7 @@ import deliveries from '../../messages/en/deliveries.json';
 import cash from '../../messages/en/cash.json';
 import orders from '../../messages/en/orders.json';
 import ledger from '../../messages/en/ledger.json';
+import coupons from '../../messages/en/coupons.json';
 
 // Mirrors `src/i18n/request.ts`'s namespace merge, so a test asserts against
 // the real English copy (not a translation key) — a typo'd or missing message
@@ -27,6 +28,7 @@ const messages = {
   ...cash,
   ...orders,
   ...ledger,
+  ...coupons,
 };
 
 /**

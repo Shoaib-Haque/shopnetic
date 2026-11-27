@@ -45,6 +45,7 @@
       "cash": "Cash",
       "ledger": "Ledger",
       "shippingPrice": "Shipping price",
+      "coupons": "Coupons",
       "categories": "Categories",
       "brands": "Brands",
       "optionTypes": "Option types",

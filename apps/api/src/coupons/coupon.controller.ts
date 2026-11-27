@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -17,12 +18,15 @@ import {
   adminCreateCouponInputSchema,
   couponListQuerySchema,
   pauseResumeCouponInputSchema,
+  publicCouponQuerySchema,
   sellerCreateCouponInputSchema,
   updateCouponInputSchema,
   type AdminCreateCouponInput,
   type CouponListQuery,
   type CouponView,
   type PauseResumeCouponInput,
+  type PublicCouponQuery,
+  type PublicCouponView,
   type SellerCreateCouponInput,
   type UpdateCouponInput,
 } from '@shopnetic/contracts';
@@ -38,6 +42,7 @@ import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { CouponService } from './coupon.service.js';
 
 const listQuery = new ZodBodyPipe(couponListQuerySchema);
+const publicCouponQuery = new ZodBodyPipe(publicCouponQuerySchema);
 const adminCreateBody = new ZodBodyPipe(adminCreateCouponInputSchema);
 const sellerCreateBody = new ZodBodyPipe(sellerCreateCouponInputSchema);
 const updateBody = new ZodBodyPipe(updateCouponInputSchema);
@@ -216,6 +221,21 @@ export class SellerCouponsController {
     @Body(pauseResumeBody) input: PauseResumeCouponInput = {},
   ): Promise<{ data: CouponView; meta: { requestId: string } }> {
     const data = await this.coupons.resumeSellerCoupon(actor, id, input, requestMeta(req));
+    return ok(req, data);
+  }
+}
+
+@Controller('coupons/v1/public')
+export class PublicCouponsController {
+  constructor(private readonly coupons: CouponService) {}
+
+  @Get()
+  @Header('Cache-Control', 'public, max-age=60')
+  async list(
+    @Req() req: Request,
+    @Query(publicCouponQuery) query: PublicCouponQuery,
+  ): Promise<{ data: PublicCouponView[]; meta: { requestId: string } }> {
+    const data = await this.coupons.listPublicCoupons(query.sellerId);
     return ok(req, data);
   }
 }

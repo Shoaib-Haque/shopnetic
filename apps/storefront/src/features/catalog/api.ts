@@ -7,7 +7,9 @@ import {
   storefrontBrandDirectorySchema,
   storefrontBrandDetailSchema,
   homeDepartmentTilesResponseSchema,
+  publicCouponViewSchema,
   type DepartmentTile,
+  type PublicCouponView,
   type StorefrontShopQuery,
 } from '@shopnetic/contracts';
 import type {
@@ -219,4 +221,20 @@ async function readOnce<T>(
   const json: unknown = await res.json();
   const parsed = schema.safeParse(json);
   return parsed.success ? parsed.data.data : INVALID_SHAPE;
+}
+
+const publicCouponsEnvelopeSchema = z.object({ data: z.array(publicCouponViewSchema) });
+
+export async function fetchPublicCoupons(sellerId?: string): Promise<PublicCouponView[]> {
+  const qs = sellerId ? `?sellerId=${encodeURIComponent(sellerId)}` : '';
+  try {
+    const res = await fetch(`${serverEnv.API_BASE_URL}/coupons/v1/public${qs}`, {
+      next: { revalidate: 60 },
+    });
+    if (!res.ok) return [];
+    const parsed = publicCouponsEnvelopeSchema.safeParse(await res.json());
+    return parsed.success ? parsed.data.data : [];
+  } catch {
+    return [];
+  }
 }

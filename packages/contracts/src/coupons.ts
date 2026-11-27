@@ -211,3 +211,25 @@ export const appliedCouponViewSchema = z.object({
   sellerPartMinor: z.number().int().min(0),
 });
 export type AppliedCouponView = z.infer<typeof appliedCouponViewSchema>;
+
+// ─── Public coupon view (PDP / shop badges; never includes private codes) ────
+
+export const publicCouponViewSchema = z.object({
+  id: z.string().uuid(),
+  code: z.string(),
+  ownerType: couponOwnerTypeSchema,
+  sellerId: z.string().uuid().nullable(),
+  kind: couponKindSchema,
+  percentBps: z.number().int().nullable(),
+  amountMinor: z.number().int().nullable(),
+  maxDiscountMinor: z.number().int().nullable(),
+  minSpendMinor: z.number().int().min(0),
+  appliesToSaleItems: z.boolean(),
+  endsAt: z.string().datetime(),
+});
+export type PublicCouponView = z.infer<typeof publicCouponViewSchema>;
+
+export const publicCouponQuerySchema = z.object({
+  sellerId: z.string().uuid().optional(),
+});
+export type PublicCouponQuery = z.infer<typeof publicCouponQuerySchema>;

@@ -11,6 +11,7 @@ import {
   type CouponStatus,
   type CouponView,
   type PauseResumeCouponInput,
+  type PublicCouponView,
   type SellerCreateCouponInput,
   type UpdateCouponInput,
 } from '@shopnetic/contracts';
@@ -1308,5 +1309,47 @@ export class CouponService {
     });
 
     return toCouponView(updated, sellerName);
+  }
+
+  /**
+   * Public active coupons for PDP / shop badges (CP-D11).
+   * Strictly excludes private codes (`isPublic: false`), paused/ended, unaccepted/stopped co-funded,
+   * and exhausted coupons.
+   */
+  async listPublicCoupons(sellerId?: string): Promise<PublicCouponView[]> {
+    const now = new Date();
+    const rows = await this.prisma.coupon.findMany({
+      where: {
+        isPublic: true,
+        status: 'active',
+        startsAt: { lte: now },
+        endsAt: { gt: now },
+        sellerStoppedAt: null,
+        OR: [{ ownerType: 'platform' }, ...(sellerId ? [{ sellerId }] : [])],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+    });
+
+    return rows
+      .filter((c) => {
+        if (c.ownerType === 'co_funded' && c.sellerAcceptedAt === null) return false;
+        if (c.maxRedemptions !== null && c.redemptionCount >= c.maxRedemptions) return false;
+        if (c.budgetMinor !== null && c.spentMinor >= c.budgetMinor) return false;
+        return true;
+      })
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        ownerType: c.ownerType,
+        sellerId: c.sellerId,
+        kind: c.kind,
+        percentBps: c.percentBps,
+        amountMinor: c.amountMinor !== null ? Number(c.amountMinor) : null,
+        maxDiscountMinor: c.maxDiscountMinor !== null ? Number(c.maxDiscountMinor) : null,
+        minSpendMinor: Number(c.minSpendMinor),
+        appliesToSaleItems: c.appliesToSaleItems,
+        endsAt: c.endsAt.toISOString(),
+      }));
   }
 }

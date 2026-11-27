@@ -226,6 +226,9 @@ export function OrderDetailView({
             <dl className="space-y-1 rounded-xl border bg-card p-4 text-sm shadow-sm">
               <h2 className="font-semibold">{t('payment')}</h2>
               <Amount label={t('items')} value={money(order.itemsSubtotalMinor)} />
+              {order.discountTotalMinor > 0 ? (
+                <Amount label={t('discount')} value={`-${money(order.discountTotalMinor)}`} />
+              ) : null}
               <Amount label={t('shipping')} value={money(order.shippingTotalMinor)} />
               <Amount label={t('tax')} value={money(order.taxTotalMinor)} />
               <Amount label={t('total')} value={money(order.grandTotalMinor)} strong />
@@ -339,6 +342,13 @@ function ParcelCard({
         ) : null}
         {p.commissionMinor !== null ? (
           <p>{t('commission', { amount: money(p.commissionMinor) })}</p>
+        ) : null}
+        {p.platformDiscountMinor + p.sellerDiscountMinor > 0 ? (
+          <p>
+            {t('parcelDiscount', {
+              amount: money(p.platformDiscountMinor + p.sellerDiscountMinor),
+            })}
+          </p>
         ) : null}
         {p.attempts.map((a) => (
           <p key={a.attemptNo} className="break-words">

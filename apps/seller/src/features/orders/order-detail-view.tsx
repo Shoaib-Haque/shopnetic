@@ -99,12 +99,20 @@ export function OrderDetailView({
           </ul>
           <dl className="space-y-1 rounded-xl border bg-card p-4 text-sm">
             <Amount label={t('itemsTotal')} value={money(order.itemsSubtotalMinor)} />
+            {order.sellerDiscountMinor > 0 ? (
+              <Amount label={t('sellerDiscount')} value={money(-order.sellerDiscountMinor)} />
+            ) : null}
+            {order.platformDiscountMinor > 0 ? (
+              <Amount label={t('platformDiscount')} value={money(-order.platformDiscountMinor)} />
+            ) : null}
             {order.commissionMinor !== null && earns ? (
               <>
                 <Amount label={t('commission')} value={money(-order.commissionMinor)} />
                 <Amount
                   label={t('youEarn')}
-                  value={money(order.itemsSubtotalMinor - order.commissionMinor)}
+                  value={money(
+                    order.itemsSubtotalMinor - order.sellerDiscountMinor - order.commissionMinor,
+                  )}
                   strong
                 />
               </>

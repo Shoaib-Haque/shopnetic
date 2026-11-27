@@ -322,6 +322,13 @@ Use buyer@shopnetic.test. Delivered card parcels on review: SN-261125-7ADM2G, SN
 - [ ] **T218** Case emails: cancel a pending card parcel yourself ("It is late") -> Mailpit (http://localhost:8026) has "Order …: parcel from … cancelled" with "You cancelled your parcel…" and no in-app item for yourself; the seller gets "Order … was cancelled" with "The order was late." [15 section 2]
 - [ ] **T219** Errors: with DevTools offline, submit a review, a question, a report and a dispute -> a plain "offline" or "Could not …" message, the window stays open with your text; back online, submit once -> one request (Network tab), one toast. Double-click Submit -> still one. [35, 15]
 
+## R. Coupons (Batch C1b)
+
+- [ ] **T237** Public coupon badges: open `/en/shop/apex-sellers` and a product sold by Apex Sellers -> public platform coupon (`Save 10% with code WELCOME10`) shows; private codes (`APEX5`) never appear on product or shop pages. [34 section 5]
+- [ ] **T238** Apply & stack coupons at checkout: with items from Shopnetic Retail and Apex Sellers in `/en/checkout`, apply `WELCOME10` then `APEX5` -> both chips (`WELCOME10 -$...`, `APEX5 -$...`) appear, `Discounts:` row and per-parcel discount row update, and removing a chip recalculates totals. Place order -> buyer order detail page (`/en/account/orders/<orderNumber>`) and order confirmation email in Mailpit show the discounts. [34 section 5]
+- [ ] **T239** Coupon validation & placement guard: enter an unknown code, an unmet-min-spend code, or a second code in the same slot -> plain localized error under the Promo code field. Pause or exhaust a held code before clicking "Place your order" -> banner explains the change and shows the updated order total. [34 section 5]
+- [ ] **T240** Coupon resiliency & mobile (390px): at 390px, promo input, chips, and totals fit with no horizontal scroll. With DevTools offline or synthetic 500 on Apply -> localized error message appears under the field; double-clicking Apply fires only one `POST /coupons` request. [34 section 5]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -342,6 +349,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-11-27 — Batch C1b: Added Section R (T237–T240: public coupon badges, checkout promo apply/stack/remove, error & placement guards, 390px & offline/500 resiliency). Seller & Admin coupon manual tests (T241–T245) added to `tmp/Manual_UI_tests.txt`.
 - 2026-11-27 — Added Section P (T202–T210: reviews, Q&A, reports, disputes) and Q (T211–T219: live pages, preferences, Web Push, quiet hours, bell, case emails, errors). T200–T201 moved to `tmp/Manual_UI_tests.txt` (seller/admin). Coverage note updated: reviews and order cancel are built.
 - 2026-11-26 — Batch OL-10: Added Section O (T196–T201) covering order detail/cancel, COD checkout, buyer/seller notification bells, seller balance, and admin deliveries/ledger.
 - 2026-11-24 — Batch OL-1b: T59 shipping rate and free threshold ($4.99 flat, free over $50.00) align with the platform shipping price configured in orders.platform_shipping and managed by admins.

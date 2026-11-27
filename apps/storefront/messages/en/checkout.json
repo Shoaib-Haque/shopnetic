@@ -83,10 +83,17 @@
     "summary": {
       "heading": "Order Summary",
       "items": "Items ({count}):",
+      "discounts": "Discounts:",
+      "parcelDiscount": "Discount:",
       "shipping": "Shipping & handling:",
       "tax": "Estimated tax:",
       "total": "Order total:",
-      "free": "FREE"
+      "free": "FREE",
+      "promoLabel": "Promo code",
+      "promoPlaceholder": "Enter promo code",
+      "promoApply": "Apply",
+      "promoApplying": "Applying...",
+      "promoRemove": "Remove {code}"
     },
     "guest": {
       "title": "Sign in to check out",
@@ -117,7 +124,26 @@
       "selectShippingAddress": "Please select or add a shipping address",
       "saveAddressFailed": "Failed to save address",
       "saveAddressNetwork": "Network error saving address",
-      "codNotAvailable": "Cash on delivery is not available for this order. Please choose another payment method."
+      "codNotAvailable": "Cash on delivery is not available for this order. Please choose another payment method.",
+      "couponInvalid": "A promo code was removed or updated because it is no longer valid. Please review your new total.",
+      "coupon": {
+        "COUPON_NOT_FOUND": "That promo code was not found.",
+        "COUPON_EXPIRED": "This promo code has expired.",
+        "COUPON_NOT_STARTED": "This promo code is not active yet.",
+        "COUPON_PAUSED": "This promo code is currently paused.",
+        "COUPON_STOPPED": "This promo code has ended.",
+        "COUPON_NOT_ACCEPTED": "This promo code is not active for this shop yet.",
+        "COUPON_LIMIT_REACHED": "This promo code has reached its usage limit.",
+        "COUPON_BUYER_LIMIT": "You have already used this promo code the maximum number of times.",
+        "COUPON_BUDGET_EXHAUSTED": "This promo code is no longer available.",
+        "COUPON_MIN_SPEND": "Spend {amount} more on eligible items to use this code.",
+        "COUPON_NO_ELIGIBLE_ITEMS": "This promo code does not apply to any items in your order.",
+        "COUPON_SLOT_TAKEN": "You already have a promo code applied for this slot. Remove it first to swap.",
+        "COUPON_STACK_SAME_CODE": "This promo code is already applied.",
+        "COUPON_GENERIC": "Could not apply promo code. Please try again.",
+        "COUPON_OFFLINE": "You are offline. Check your connection and try again.",
+        "COUPON_SERVER": "We could not apply your promo code right now. Please try again."
+      }
     }
   }
 }

@@ -45,6 +45,7 @@ export function StepReviewPlace({
   isStockUnavailable = false,
 }: StepReviewPlaceProps) {
   const t = useTranslations('checkout.steps.review');
+  const tSummary = useTranslations('checkout.summary');
   const tDelivery = useTranslations('checkout.steps.delivery');
   const tErrors = useTranslations('checkout.errors');
 
@@ -190,6 +191,13 @@ export function StepReviewPlace({
                     );
                   })}
                 </div>
+
+                {group.discountMinor > 0 && (
+                  <div className="flex items-center justify-between border-t border-border/60 pt-2 text-caption font-medium text-success">
+                    <span>{tSummary('parcelDiscount')}</span>
+                    <span>-{formatMoney(group.discountMinor, session.currency, locale)}</span>
+                  </div>
+                )}
               </div>
             ))}
           </div>

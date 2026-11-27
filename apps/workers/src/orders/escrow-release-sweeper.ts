@@ -87,6 +87,8 @@ export async function sweepEscrowRelease({
             status: true,
             deliveredAt: true,
             itemsSubtotalMinor: true,
+            platformDiscountMinor: true,
+            sellerDiscountMinor: true,
             shippingMinor: true,
             taxMinor: true,
             totalMinor: true,
@@ -125,6 +127,8 @@ export async function sweepEscrowRelease({
           { subOrderId: sub.id, sellerId: sub.sellerId },
           {
             itemsMinor: sub.itemsSubtotalMinor,
+            platformDiscountMinor: sub.platformDiscountMinor,
+            sellerDiscountMinor: sub.sellerDiscountMinor,
             shippingMinor: sub.shippingMinor,
             taxMinor: sub.taxMinor,
             totalMinor: sub.totalMinor,
@@ -146,7 +150,9 @@ export async function sweepEscrowRelease({
           orderId: sub.orderId,
           subOrderId: sub.id,
           orderNumber: sub.order.orderNumber,
-          amountMinor: Number(sub.itemsSubtotalMinor - sub.commissionMinor),
+          amountMinor: Number(
+            sub.itemsSubtotalMinor - sub.sellerDiscountMinor - sub.commissionMinor,
+          ),
           currency: sub.order.currency,
         };
         const existingNotif = await tx.notification.findFirst({

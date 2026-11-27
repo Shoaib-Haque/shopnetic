@@ -1,0 +1,100 @@
+{
+  "coupons": {
+    "title": "Coupons",
+    "intro": "Create and manage marketplace, seller, and co-funded promo codes.",
+    "create": "Create coupon",
+    "refresh": "Refresh",
+    "retry": "Try again",
+    "loadMore": "Load more",
+    "loading": "Loading coupons",
+    "empty": "No coupons found.",
+    "emptyFiltered": "No coupons match the current filters.",
+    "searchLabel": "Search coupons",
+    "searchPlaceholder": "Code or name",
+    "ownerLabel": "Owner",
+    "allOwners": "All owners",
+    "tabs": {
+      "active": "Active",
+      "paused": "Paused",
+      "ended": "Ended",
+      "all": "All"
+    },
+    "ownerTypes": {
+      "platform": "Platform",
+      "seller": "Seller",
+      "co_funded": "Co-funded"
+    },
+    "status": {
+      "active": "Active",
+      "paused": "Paused",
+      "ended": "Ended"
+    },
+    "badges": {
+      "waitingForSeller": "Waiting for seller",
+      "stoppedBySeller": "Stopped by seller",
+      "public": "Public",
+      "private": "Private",
+      "saleItems": "Includes sale items"
+    },
+    "columns": {
+      "code": "Code",
+      "owner": "Owner",
+      "discount": "Discount",
+      "uses": "Uses",
+      "spent": "Spent",
+      "dates": "Dates",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "unlimited": "Unlimited",
+    "edit": "Edit",
+    "pause": "Pause",
+    "resume": "Resume",
+    "pauseTitle": "Pause coupon {code}",
+    "resumeTitle": "Resume coupon {code}",
+    "noteLabel": "Note (optional)",
+    "notePlaceholder": "Reason for pausing or resuming…",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "saving": "Saving…",
+    "form": {
+      "createTitle": "Create coupon",
+      "editTitle": "Edit coupon {code}",
+      "lockedHint": "This coupon has already been used or accepted by the seller, so core discount terms and code are locked.",
+      "name": "Name",
+      "code": "Code",
+      "ownerType": "Owner type",
+      "seller": "Seller",
+      "platformSharePct": "Platform share (%)",
+      "kind": "Discount kind",
+      "kindPercent": "Percentage (%)",
+      "kindFixed": "Fixed amount ($)",
+      "percent": "Percent off (%)",
+      "maxDiscount": "Max discount ($)",
+      "amount": "Amount off ($)",
+      "minSpend": "Minimum spend ($)",
+      "startsAt": "Starts at",
+      "endsAt": "Ends at",
+      "maxRedemptions": "Max total uses",
+      "maxPerBuyer": "Max uses per buyer",
+      "budget": "Budget cap ($)",
+      "appliesToSaleItems": "Applies to sale items",
+      "isPublic": "Show publicly on product & shop pages",
+      "save": "Save coupon",
+      "create": "Create coupon"
+    },
+    "errors": {
+      "load": "Could not load coupons.",
+      "offline": "You are offline. Reconnect and try again.",
+      "save": "Could not save coupon.",
+      "codeConflict": "A coupon with this code already exists.",
+      "stale": "This coupon was modified by someone else. Close and reopen to edit.",
+      "nameRequired": "Enter a coupon name.",
+      "codeRequired": "Enter a code (4–32 letters or numbers).",
+      "sellerRequired": "Select a seller for a co-funded coupon.",
+      "percentRequired": "Enter a percentage between 1 and 100.",
+      "amountRequired": "Enter a fixed discount amount greater than 0.",
+      "endsAfterStarts": "End date must be after start date."
+    }
+  }
+}

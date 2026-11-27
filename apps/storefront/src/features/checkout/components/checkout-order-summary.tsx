@@ -1,7 +1,10 @@
 'use client';
 
+import { useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
+import { X } from 'lucide-react';
 import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
+import { Button, Input } from '@shopnetic/ui';
 import { MotionButton, CountdownRing, NumberRoll } from '@shopnetic/ui/motion';
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
@@ -23,6 +26,10 @@ export interface CheckoutOrderSummaryProps {
   isHolding: boolean;
   holdFailed?: boolean;
   isStockUnavailable?: boolean;
+  onApplyCoupon?: (code: string) => Promise<void>;
+  onRemoveCoupon?: (code: string) => Promise<void>;
+  couponBusy?: boolean;
+  couponError?: string | null;
 }
 
 export function CheckoutOrderSummary({
@@ -42,11 +49,24 @@ export function CheckoutOrderSummary({
   isHolding,
   holdFailed = false,
   isStockUnavailable = false,
+  onApplyCoupon,
+  onRemoveCoupon,
+  couponBusy = false,
+  couponError = null,
 }: CheckoutOrderSummaryProps) {
   const t = useTranslations('checkout.summary');
   const tReview = useTranslations('checkout.steps.review');
   const tPayment = useTranslations('checkout.steps.payment');
   const tErrors = useTranslations('checkout.errors');
+  const [promoCode, setPromoCode] = useState('');
+
+  const handlePromoSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = promoCode.trim();
+    if (!trimmed || !onApplyCoupon || couponBusy || isOffline) return;
+    await onApplyCoupon(trimmed);
+    setPromoCode('');
+  };
 
   // Format remaining seconds mm:ss
   const formatCountdown = (secs: number) => {
@@ -113,6 +133,66 @@ export function CheckoutOrderSummary({
         </div>
       )}
 
+      {/* Promo Code Input & Applied Chips */}
+      {onApplyCoupon && (
+        <div className="space-y-2 border-b border-border pb-4">
+          <form onSubmit={(e) => void handlePromoSubmit(e)} className="flex gap-2">
+            <label htmlFor="checkout-promo-input" className="sr-only">
+              {t('promoLabel')}
+            </label>
+            <Input
+              id="checkout-promo-input"
+              value={promoCode}
+              onChange={(e) => setPromoCode(e.target.value)}
+              placeholder={t('promoPlaceholder')}
+              disabled={couponBusy || isOffline}
+              className="h-11 min-h-[44px] flex-1 uppercase"
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={couponBusy || isOffline || !promoCode.trim()}
+              loading={couponBusy}
+              className="h-11 min-h-[44px] shrink-0 px-4"
+            >
+              {couponBusy ? t('promoApplying') : t('promoApply')}
+            </Button>
+          </form>
+
+          {couponError && (
+            <p role="alert" className="text-caption font-medium text-destructive">
+              {couponError}
+            </p>
+          )}
+
+          {session.appliedCoupons.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {session.appliedCoupons.map((c) => (
+                <span
+                  key={c.couponId}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success-muted px-3 py-1 text-caption font-semibold text-success"
+                >
+                  <span>
+                    {c.code} -{formatMoney(c.discountMinor, session.currency, locale)}
+                  </span>
+                  {onRemoveCoupon && (
+                    <button
+                      type="button"
+                      disabled={couponBusy || isOffline}
+                      aria-label={t('promoRemove', { code: c.code })}
+                      onClick={() => void onRemoveCoupon(c.code)}
+                      className="rounded-full p-0.5 hover:bg-success/20 disabled:opacity-50"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Totals Table */}
       <div className="space-y-2.5 text-body-sm">
         <div className="flex items-center justify-between">
@@ -121,6 +201,15 @@ export function CheckoutOrderSummary({
             {formatMoney(session.itemsSubtotalMinor, session.currency, locale)}
           </span>
         </div>
+
+        {session.discountTotalMinor > 0 && (
+          <div className="flex items-center justify-between text-caption sm:text-body-sm">
+            <span className="text-muted-foreground">{t('discounts')}</span>
+            <span className="font-medium text-success">
+              -{formatMoney(session.discountTotalMinor, session.currency, locale)}
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center justify-between text-caption sm:text-body-sm">
           <span className="text-muted-foreground">{t('shipping')}</span>

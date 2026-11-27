@@ -16,6 +16,7 @@ export const orderPlacedPayloadSchema = z.object({
   accountId: z.string(),
   email: z.string().email(),
   itemsSubtotalMinor: z.number(),
+  discountTotalMinor: z.number().optional(),
   shippingTotalMinor: z.number(),
   taxTotalMinor: z.number(),
   grandTotalMinor: z.number(),
@@ -39,7 +40,15 @@ export const orderPlacedPayloadSchema = z.object({
   ),
   // Older events have neither: they were all paid by card.
   paymentMethodType: z.enum(['card', 'cod']).optional(),
-  parcels: z.array(z.object({ sellerName: z.string(), totalMinor: z.number() })).optional(),
+  parcels: z
+    .array(
+      z.object({
+        sellerName: z.string(),
+        totalMinor: z.number(),
+        discountMinor: z.number().optional(),
+      }),
+    )
+    .optional(),
 });
 
 export const draftApprovedPayloadSchema = z.object({
@@ -327,6 +336,16 @@ async function handleOrderPlaced(
   const addr = payload.shippingAddress;
   const addressText = `${addr.fullName}\n${addr.line1}${addr.line2 ? `\n${addr.line2}` : ''}\n${addr.city}, ${addr.state} ${addr.postalCode}\n${addr.country}`;
 
+  const discountLine =
+    (payload.discountTotalMinor ?? 0) > 0
+      ? `\nDiscounts: -$${((payload.discountTotalMinor ?? 0) / 100).toFixed(2)}`
+      : '';
+  const parcelDiscountLines = (payload.parcels ?? [])
+    .filter((p) => (p.discountMinor ?? 0) > 0)
+    .map((p) => `- ${p.sellerName}: -$${((p.discountMinor ?? 0) / 100).toFixed(2)}`);
+  const parcelDiscountsText =
+    parcelDiscountLines.length > 0 ? `\nParcel Discounts:\n${parcelDiscountLines.join('\n')}` : '';
+
   const text = `Thank you for your order!
 
 Order Number: ${payload.orderNumber}
@@ -338,10 +357,10 @@ Shipping Address:
 ${addressText}
 
 Order Summary:
-Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}
+Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${discountLine}
 Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}
 Estimated Tax: $${(payload.taxTotalMinor / 100).toFixed(2)}
-Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}
+Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${parcelDiscountsText}
 ${payload.paymentMethodType === 'cod' ? codText(payload.parcels ?? []) : ''}`;
 
   if (mailQueue) {

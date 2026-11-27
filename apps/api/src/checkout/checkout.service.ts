@@ -1379,6 +1379,7 @@ export class CheckoutService {
                 email: buyerAccount.email,
                 paymentMethodType: newOrder.paymentMethodType,
                 itemsSubtotalMinor: Number(newOrder.itemsSubtotalMinor),
+                discountTotalMinor: Number(newOrder.discountTotalMinor),
                 shippingTotalMinor: Number(newOrder.shippingTotalMinor),
                 taxTotalMinor: Number(newOrder.taxTotalMinor),
                 grandTotalMinor: Number(newOrder.grandTotalMinor),
@@ -1393,6 +1394,7 @@ export class CheckoutService {
                 parcels: subOrderBreakdowns.map((b) => ({
                   sellerName: b.sellerName,
                   totalMinor: Number(b.totalMinor),
+                  discountMinor: Number(b.platformDiscountMinor + b.sellerDiscountMinor),
                 })),
               },
             },

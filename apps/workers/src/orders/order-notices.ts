@@ -26,6 +26,7 @@ export interface NoticeParcel {
   orderNumber: string;
   isCard: boolean;
   totalMinor: number;
+  discountMinor?: number;
   currency: string;
   sellerName: string;
   shipBy: Date | null;
@@ -149,6 +150,9 @@ export async function orderNotices(
             ? `You have a new order. It was accepted automatically.${due}`
             : `You have a new order. Please confirm it.${due}`,
           itemLines(p),
+          (p.discountMinor ?? 0) > 0
+            ? `Discount applied: -${formatMoney(p.discountMinor ?? 0, p.currency)}`
+            : null,
           sellerLink(p),
         ),
       );

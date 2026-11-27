@@ -12,6 +12,7 @@ export class AdminApiError extends Error {
     readonly details?:
       | {
           detail?: string | undefined;
+          field?: string | undefined;
           errors?: Array<{ field: string; rule: string; message: string }> | undefined;
         }
       | undefined,
@@ -123,6 +124,8 @@ function createApiClient(basePath: string) {
           error?: {
             code?: string;
             detail?: string;
+            field?: string;
+            extra?: { field?: string };
             errors?: Array<{ field: string; rule: string; message: string }>;
           };
         } | null
@@ -134,6 +137,7 @@ function createApiClient(basePath: string) {
       if (code === 'UNAUTHENTICATED') redirectToLogin();
       throw new AdminApiError(code, res.status, {
         detail: errObj?.detail,
+        field: errObj?.field ?? errObj?.extra?.field,
         errors: errObj?.errors,
       });
     }
