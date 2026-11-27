@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { unsubscribeBrowserPush } from '@shopnetic/http-client';
 import type { SessionUser, SellerWithShop } from '@shopnetic/contracts';
 import { Button, buttonVariants } from '@shopnetic/ui';
 import { canSeeOrders } from '@/features/orders/access';
@@ -30,7 +31,12 @@ export function SellerNav({ actor, seller, locale }: SellerNavProps) {
   const router = useRouter();
 
   async function handleLogout() {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    const pushEndpoint = await unsubscribeBrowserPush();
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(pushEndpoint ? { pushEndpoint } : {}),
+    });
     router.push(`/${locale}/login`);
     router.refresh();
   }

@@ -237,6 +237,49 @@ const DEFAULT_TEMPLATES: readonly DefaultTemplateSeed[] = [
     subject: null,
     bodyTemplate: 'Escrow funds released for order {{orderNumber}}.',
   },
+  {
+    eventKey: 'seller.dispute_opened',
+    channel: 'email',
+    locale: 'en',
+    subject: 'A-to-Z dispute {{caseNumber}} opened',
+    bodyTemplate:
+      'Dispute {{caseNumber}} has been opened for order {{orderNumber}}. Please respond within 72 hours.\n',
+  },
+  {
+    eventKey: 'seller.dispute_opened',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Dispute {{caseNumber}} opened for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.dispute_opened',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Dispute {{caseNumber}} opened',
+    bodyTemplate: 'A-to-Z dispute opened for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'buyer.payment_refunded',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate: 'We refunded {{amountFormatted}} for your parcel from {{sellerName}}.',
+  },
+  {
+    eventKey: 'seller.order_new',
+    channel: 'push',
+    locale: 'en',
+    subject: 'New order {{orderNumber}}',
+    bodyTemplate: 'You received a new parcel order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.order_cancelled',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} was cancelled',
+    bodyTemplate: 'Order {{orderNumber}} was cancelled.',
+  },
 ];
 
 export async function seedDemoNotifications(

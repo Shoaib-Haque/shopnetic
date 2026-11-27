@@ -75,6 +75,7 @@ const DISPATCH_ORDER_EVENTS = new Set<string>([
   DomainEvent.PAYMENT_CAPTURE_FAILED,
   DomainEvent.SUBORDER_SHIP_BY_REMINDER,
   DomainEvent.PAYMENT_HOLD_EXPIRING,
+  DomainEvent.DISPUTE_OPENED,
 ]);
 
 export function isOrderDispatchEvent(eventType: string): boolean {
@@ -140,6 +141,7 @@ export async function buildOrderDispatchJobs(
             intro,
             itemsText,
             sellerLink,
+            url: `/en/orders/${p.subOrderId}`,
             _inAppPayload: inApp,
             _fallbackSubject: `New order ${p.orderNumber}`,
             _fallbackText: body(intro, itemsText, sellerLink),
@@ -213,6 +215,7 @@ export async function buildOrderDispatchJobs(
             itemsText,
             deliveryCodeNote,
             buyerLink,
+            url: `/en/account/orders/${encodeURIComponent(order)}`,
             _inAppPayload: baseInApp,
             _fallbackSubject: `Order ${order} is on its way`,
             _fallbackText: body(
@@ -340,6 +343,7 @@ export async function buildOrderDispatchJobs(
             ...baseInApp,
             itemsText,
             buyerLink,
+            url: `/en/account/orders/${encodeURIComponent(order)}`,
             _inAppPayload: baseInApp,
             _fallbackSubject: `Order ${order} was delivered`,
             _fallbackText: body(
@@ -408,6 +412,7 @@ export async function buildOrderDispatchJobs(
               itemsText,
               restockBlock,
               sellerLink,
+              url: `/en/orders/${p.subOrderId}`,
               _inAppPayload: inApp,
               _fallbackSubject: `Order ${order} was cancelled`,
               _fallbackText: body(
@@ -439,6 +444,7 @@ export async function buildOrderDispatchJobs(
             ...inApp,
             amountFormatted,
             buyerLink,
+            url: `/en/account/orders/${encodeURIComponent(order)}`,
             _inAppPayload: inApp,
             _fallbackSubject: `Refund for order ${order}`,
             _fallbackText: body(
@@ -586,6 +592,29 @@ export async function buildOrderDispatchJobs(
               itemsText,
               sellerLink,
             ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    case DomainEvent.DISPUTE_OPENED: {
+      if (!p.sellerAccountId) break;
+      const caseNumber =
+        typeof job.payload?.['caseNumber'] === 'string' ? job.payload['caseNumber'] : '';
+      out.push(
+        makeJob(
+          job.id,
+          'seller.dispute_opened',
+          p.sellerAccountId,
+          {
+            ...baseInApp,
+            caseNumber,
+            url: `/en/orders/${p.subOrderId}`,
+            _inAppPayload: baseInApp,
+            _fallbackSubject: `A-to-Z dispute ${caseNumber} opened`,
+            _fallbackText: `Dispute ${caseNumber} has been opened for order ${order}. Please respond within 72 hours.\n`,
           },
           correlationId,
         ),

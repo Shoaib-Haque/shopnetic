@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import {
   NOTIFICATION_EVENT_CATALOG,
@@ -31,6 +31,8 @@ const ALL_CHANNELS: readonly NotificationChannelType[] = ['in_app', 'email', 'pu
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly audit?: AuditService,
@@ -223,6 +225,25 @@ export class NotificationsService {
   }
 
   async registerPushSubscription(accountId: string, input: PushSubscriptionInput) {
+    const existing = await this.prisma.pushSubscription.findUnique({
+      where: { endpoint: input.endpoint },
+      select: { id: true, accountId: true, revokedAt: true },
+    });
+    if (existing && existing.accountId !== accountId && existing.revokedAt === null) {
+      await this.prisma.pushSubscription.update({
+        where: { id: existing.id },
+        data: { revokedAt: new Date() },
+      });
+      this.logger.log(
+        {
+          previousAccountId: existing.accountId,
+          newAccountId: accountId,
+          subscriptionId: existing.id,
+        },
+        'revoked active push subscription owned by another account on takeover',
+      );
+    }
+
     const sub = await this.prisma.pushSubscription.upsert({
       where: { endpoint: input.endpoint },
       update: {

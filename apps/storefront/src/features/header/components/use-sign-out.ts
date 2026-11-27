@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { unsubscribeBrowserPush } from '@shopnetic/http-client';
 import { postJson } from '@/features/auth/submit';
 import { markSignedOut } from '@/features/auth/session-store';
 
@@ -13,7 +14,8 @@ export function useSignOut(locale: string) {
     if (busy) return;
     setBusy(true);
     try {
-      await postJson('/api/auth/logout', {});
+      const pushEndpoint = await unsubscribeBrowserPush();
+      await postJson('/api/auth/logout', pushEndpoint ? { pushEndpoint } : {});
     } finally {
       // Cookies are cleared server-side even if the API call failed; never leave the header "signed in".
       markSignedOut();

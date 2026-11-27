@@ -4,6 +4,18 @@ import type { Transporter } from 'nodemailer';
 import type { PrismaClient } from '@shopnetic/db';
 import type { NotificationDispatchJob } from '@shopnetic/events';
 import type { Logger } from '@shopnetic/observability';
+
+const { sendNotificationMock, setVapidDetailsMock } = vi.hoisted(() => ({
+  sendNotificationMock: vi.fn(),
+  setVapidDetailsMock: vi.fn(),
+}));
+
+vi.mock('web-push', () => ({
+  default: {
+    sendNotification: sendNotificationMock,
+    setVapidDetails: setVapidDetailsMock,
+  },
+}));
 import {
   computeQuietHoursEndDelayMs,
   isWithinQuietHours,
@@ -294,5 +306,104 @@ describe('notification-dispatch-processor (Batch 5)', () => {
     const mailArg = sendMail.mock.calls[0]![0] as { text: string };
     expect(mailArg.text).not.toContain('999999');
     expect(mailArg.text).toBe('Code= Order=SN-55');
+  });
+
+  it('sends Web Push with TTL=86400, urgency=normal, safe {title,body,url} payload, revokes on 410, and skips when no active subscription', async () => {
+    sendNotificationMock.mockReset();
+    setVapidDetailsMock.mockReset();
+    sendNotificationMock
+      .mockResolvedValueOnce({ statusCode: 201, headers: {}, body: '' })
+      .mockRejectedValueOnce({ statusCode: 410 });
+
+    const revokeUpdate = vi.fn().mockResolvedValue({});
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-1' });
+    const prisma = makeBasePrisma({
+      pushSubscription: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'sub-ok',
+            endpoint: 'https://fcm.googleapis.com/fcm/send/ok',
+            p256dh: 'k1',
+            auth: 'a1',
+          },
+          {
+            id: 'sub-gone',
+            endpoint: 'https://fcm.googleapis.com/fcm/send/gone',
+            p256dh: 'k2',
+            auth: 'a2',
+          },
+        ]),
+        update: revokeUpdate,
+      },
+    });
+
+    const handler = processNotificationDispatchJob({
+      prisma,
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+      vapid: {
+        publicKey: 'pub',
+        privateKey: 'priv',
+        subject: 'mailto:no-reply@shopnetic.local',
+      },
+    });
+
+    await handler({
+      data: {
+        eventId: 'evt-push',
+        eventKey: 'buyer.parcel_picked_up',
+        accountIds: ['acc-1'],
+        payload: {
+          orderNumber: 'SN-PUSH-1',
+          url: '/en/account/orders/SN-PUSH-1',
+          deliveryCode: 'SECRET_123',
+          _fallbackSubject: 'Order SN-PUSH-1 is on its way',
+          _fallbackText: 'Your parcel is on its way.',
+        },
+      },
+    } as object as Job<NotificationDispatchJob>);
+
+    expect(sendNotificationMock).toHaveBeenCalledTimes(2);
+    const [, rawPayload, pushOpts] = sendNotificationMock.mock.calls[0]!;
+    expect(pushOpts).toEqual({ TTL: 86400, urgency: 'normal' });
+    const parsed = JSON.parse(rawPayload as string);
+    expect(parsed).toEqual({
+      title: 'Order SN-PUSH-1 is on its way',
+      body: 'Your parcel is on its way.',
+      url: '/en/account/orders/SN-PUSH-1',
+    });
+    expect(rawPayload).not.toContain('SECRET_123');
+    expect(revokeUpdate).toHaveBeenCalledWith({
+      where: { id: 'sub-gone' },
+      data: { revokedAt: expect.any(Date) },
+    });
+
+    // No active subscriptions -> push skipped cleanly
+    sendNotificationMock.mockClear();
+    const noSubHandler = processNotificationDispatchJob({
+      prisma: makeBasePrisma({
+        pushSubscription: { findMany: vi.fn().mockResolvedValue([]) },
+      }),
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+      vapid: {
+        publicKey: 'pub',
+        privateKey: 'priv',
+        subject: 'mailto:no-reply@shopnetic.local',
+      },
+    });
+    await noSubHandler({
+      data: {
+        eventId: 'evt-no-sub',
+        eventKey: 'buyer.parcel_picked_up',
+        accountIds: ['acc-1'],
+        payload: { orderNumber: 'SN-2' },
+      },
+    } as object as Job<NotificationDispatchJob>);
+    expect(sendNotificationMock).not.toHaveBeenCalled();
   });
 });

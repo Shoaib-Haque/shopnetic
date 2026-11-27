@@ -114,17 +114,38 @@ describe('Notifications endpoints over HTTP', () => {
     });
     expect(prefs.status).toBe(200);
 
+    const pubKeyRes = await app.request('GET', '/notifications/v1/push/public-key', {
+      actor: buyer,
+      audience: STOREFRONT_AUDIENCE,
+    });
+    expect(pubKeyRes.status).toBe(200);
+
     const badPush = await app.request('POST', '/notifications/v1/push/subscribe', {
       actor: buyer,
       audience: STOREFRONT_AUDIENCE,
-      body: { endpoint: 'ftp://bad.example.com', keys: { p256dh: 'a', auth: 'b' } },
+      body: { endpoint: 'http://bad.example.com', keys: { p256dh: 'a', auth: 'b' } },
     });
     expect(badPush.status).toBe(422);
 
+    const fakeKeysPush = await app.request('POST', '/notifications/v1/push/subscribe', {
+      actor: buyer,
+      audience: STOREFRONT_AUDIENCE,
+      body: {
+        endpoint: 'https://fcm.googleapis.com/sub/1',
+        keys: { p256dh: 'webpush-client-key', auth: 'webpush-client-auth' },
+      },
+    });
+    expect(fakeKeysPush.status).toBe(422);
+
+    const validP256dh = Buffer.alloc(65, 4).toString('base64url');
+    const validAuth = Buffer.alloc(16, 7).toString('base64url');
     const goodPush = await app.request('POST', '/notifications/v1/push/subscribe', {
       actor: buyer,
       audience: STOREFRONT_AUDIENCE,
-      body: { endpoint: 'https://fcm.googleapis.com/sub/1', keys: { p256dh: 'a', auth: 'b' } },
+      body: {
+        endpoint: 'https://fcm.googleapis.com/sub/1',
+        keys: { p256dh: validP256dh, auth: validAuth },
+      },
     });
     expect(goodPush.status).toBe(200);
 

@@ -145,6 +145,9 @@ const envSchema = z.object({
     z.coerce.number().int().min(1).optional(),
   ),
   COMMISSION_DEFAULT_BPS: z.coerce.number().int().min(0).max(10000).default(1000),
+
+  // Web Push (VAPID public key only — private key lives in apps/workers)
+  VAPID_PUBLIC_KEY: z.string().optional(),
 });
 
 export type ApiEnv = z.infer<typeof envSchema>;

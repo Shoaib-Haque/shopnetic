@@ -1,4 +1,16 @@
-import { Body, Controller, Get, HttpCode, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Optional,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
 import type { Actor } from '@shopnetic/auth';
@@ -21,6 +33,7 @@ import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
+import { API_ENV, type ApiEnv } from '../config/env.js';
 import { NotificationsService } from './notifications.service.js';
 
 const readBody = new ZodBodyPipe(notificationReadRequestSchema);
@@ -32,7 +45,15 @@ const pushUnsubscribeBody = new ZodBodyPipe(z.object({ endpoint: z.string().url(
 @Controller('notifications/v1')
 @UseGuards(AuthGuard)
 export class NotificationsController {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
+  ) {}
+
+  @Get('push/public-key')
+  getPushPublicKey(@Req() req: Request) {
+    return ok(req, { publicKey: this.env?.VAPID_PUBLIC_KEY ?? null });
+  }
 
   @Get()
   async list(

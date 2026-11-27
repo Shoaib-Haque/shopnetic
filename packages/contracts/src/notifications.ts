@@ -8,6 +8,7 @@ export const NOTIFICATION_TYPES = [
   'seller.ship_by_reminder',
   'seller.hold_expiring',
   'seller.escrow_released',
+  'seller.dispute_opened',
   'buyer.order_confirmed',
   'buyer.parcel_picked_up',
   'buyer.parcel_delivered',
@@ -200,20 +201,15 @@ export interface NotificationEventDefinition {
   notSentYet?: boolean;
 }
 
-const BUYER_ORDER_CHANNELS: readonly NotificationChannelType[] = ['in_app', 'email', 'push', 'sms'];
-const SELLER_ORDER_CHANNELS: readonly NotificationChannelType[] = [
-  'in_app',
-  'email',
-  'push',
-  'sms',
-];
+const NO_PUSH_ORDER_CHANNELS: readonly NotificationChannelType[] = ['in_app', 'email', 'sms'];
+const PUSH_ORDER_CHANNELS: readonly NotificationChannelType[] = ['in_app', 'email', 'push', 'sms'];
 
 export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] = [
   {
     eventKey: 'buyer.order_confirmed',
     audience: 'buyer',
     category: 'transactional',
-    channels: BUYER_ORDER_CHANNELS,
+    channels: NO_PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -223,7 +219,7 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'buyer.parcel_picked_up',
     audience: 'buyer',
     category: 'transactional',
-    channels: BUYER_ORDER_CHANNELS,
+    channels: PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'push', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -233,7 +229,7 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'buyer.parcel_delivered',
     audience: 'buyer',
     category: 'transactional',
-    channels: BUYER_ORDER_CHANNELS,
+    channels: PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'push', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -243,7 +239,7 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'buyer.attempt_failed',
     audience: 'buyer',
     category: 'transactional',
-    channels: BUYER_ORDER_CHANNELS,
+    channels: NO_PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -263,7 +259,7 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'buyer.order_cancelled',
     audience: 'buyer',
     category: 'transactional',
-    channels: BUYER_ORDER_CHANNELS,
+    channels: NO_PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -273,8 +269,8 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'buyer.payment_refunded',
     audience: 'buyer',
     category: 'transactional',
-    channels: BUYER_ORDER_CHANNELS,
-    defaultChannels: ['in_app', 'email'],
+    channels: PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'push', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.buyerPaymentRefunded',
@@ -293,7 +289,7 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'buyer.payment_declined',
     audience: 'buyer',
     category: 'transactional',
-    channels: BUYER_ORDER_CHANNELS,
+    channels: NO_PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -303,7 +299,7 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'seller.order_new',
     audience: 'seller',
     category: 'transactional',
-    channels: SELLER_ORDER_CHANNELS,
+    channels: PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'push', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -313,17 +309,27 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'seller.order_cancelled',
     audience: 'seller',
     category: 'transactional',
-    channels: SELLER_ORDER_CHANNELS,
-    defaultChannels: ['in_app', 'email'],
+    channels: PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'push', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.sellerOrderCancelled',
   },
   {
+    eventKey: 'seller.dispute_opened',
+    audience: 'seller',
+    category: 'transactional',
+    channels: PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'push', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerDisputeOpened',
+  },
+  {
     eventKey: 'seller.parcel_returning',
     audience: 'seller',
     category: 'transactional',
-    channels: SELLER_ORDER_CHANNELS,
+    channels: NO_PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -333,7 +339,7 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'seller.payment_declined',
     audience: 'seller',
     category: 'transactional',
-    channels: SELLER_ORDER_CHANNELS,
+    channels: NO_PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -343,7 +349,7 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'seller.ship_by_reminder',
     audience: 'seller',
     category: 'transactional',
-    channels: SELLER_ORDER_CHANNELS,
+    channels: NO_PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -353,7 +359,7 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'seller.hold_expiring',
     audience: 'seller',
     category: 'transactional',
-    channels: SELLER_ORDER_CHANNELS,
+    channels: NO_PUSH_ORDER_CHANNELS,
     defaultChannels: ['in_app', 'email'],
     lockedChannels: ['email'],
     digestEligible: false,
@@ -373,8 +379,8 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     eventKey: 'campaign.promo',
     audience: 'buyer',
     category: 'marketing',
-    channels: ['email', 'push', 'sms'],
-    defaultChannels: ['email', 'push'],
+    channels: ['email', 'sms'],
+    defaultChannels: ['email'],
     lockedChannels: [],
     digestEligible: false,
     labelKey: 'events.campaignPromo',
@@ -418,17 +424,29 @@ export const marketingOptOutInputSchema = z.object({
 });
 export type MarketingOptOutInput = z.infer<typeof marketingOptOutInputSchema>;
 
+const BASE64URL_REGEX = /^[A-Za-z0-9_-]+={0,2}$/;
+
+function base64UrlDecodedByteLength(value: string): number {
+  if (!BASE64URL_REGEX.test(value)) return -1;
+  const unpaddedLen = value.replace(/=+$/, '').length;
+  return Math.floor((unpaddedLen * 3) / 4);
+}
+
 export const pushSubscriptionInputSchema = z.object({
   endpoint: z
     .string()
     .url()
     .max(2048)
-    .refine((u) => u.startsWith('https://') || u.startsWith('http://'), {
-      message: 'Push endpoint must use http or https',
+    .refine((u) => u.startsWith('https://'), {
+      message: 'Push endpoint must use https://',
     }),
   keys: z.object({
-    p256dh: z.string().min(1).max(512),
-    auth: z.string().min(1).max(256),
+    p256dh: z.string().refine((v) => base64UrlDecodedByteLength(v) === 65, {
+      message: 'p256dh must be a base64url-encoded 65-byte P-256 public key',
+    }),
+    auth: z.string().refine((v) => base64UrlDecodedByteLength(v) === 16, {
+      message: 'auth must be a base64url-encoded 16-byte secret',
+    }),
   }),
   userAgent: z.string().max(512).optional(),
 });
@@ -714,5 +732,48 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'Escrow funds released for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.dispute_opened',
+    channel: 'email',
+    locale: 'en',
+    subject: 'A-to-Z dispute {{caseNumber}} opened',
+    bodyTemplate:
+      'Dispute {{caseNumber}} has been opened for order {{orderNumber}}. Please respond within 72 hours.\n',
+  },
+  {
+    eventKey: 'seller.dispute_opened',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Dispute {{caseNumber}} opened for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.dispute_opened',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Dispute {{caseNumber}} opened',
+    bodyTemplate: 'A-to-Z dispute opened for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'buyer.payment_refunded',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate: 'We refunded {{amountFormatted}} for your parcel from {{sellerName}}.',
+  },
+  {
+    eventKey: 'seller.order_new',
+    channel: 'push',
+    locale: 'en',
+    subject: 'New order {{orderNumber}}',
+    bodyTemplate: 'You received a new parcel order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.order_cancelled',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} was cancelled',
+    bodyTemplate: 'Order {{orderNumber}} was cancelled.',
   },
 ];

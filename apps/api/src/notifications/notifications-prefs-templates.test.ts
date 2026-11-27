@@ -119,4 +119,44 @@ describe('NotificationsService preferences & templates (Batch 16c)', () => {
       text: 'Hi Alice',
     });
   });
+
+  it('revokes active subscription owned by another account on takeover', async () => {
+    const validP256dh = Buffer.alloc(65, 4).toString('base64url');
+    const validAuth = Buffer.alloc(16, 7).toString('base64url');
+    const update = vi.fn().mockResolvedValue({});
+    const upsert = vi.fn().mockResolvedValue({
+      id: 'sub-1',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/shared',
+      createdAt: new Date('2026-11-27T00:00:00Z'),
+    });
+    const prisma = {
+      pushSubscription: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'sub-1',
+          accountId: 'acc-old',
+          revokedAt: null,
+        }),
+        update,
+        upsert,
+      },
+    } as object as PrismaService;
+
+    const svc = new NotificationsService(prisma);
+    await svc.registerPushSubscription('acc-new', {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/shared',
+      keys: { p256dh: validP256dh, auth: validAuth },
+    });
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'sub-1' },
+        data: expect.objectContaining({ revokedAt: expect.any(Date) }),
+      }),
+    );
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({ accountId: 'acc-new', revokedAt: null }),
+      }),
+    );
+  });
 });

@@ -213,4 +213,33 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
       expect(dJob.payload).not.toHaveProperty('deliveryCode');
     }
   });
+
+  it('builds seller.dispute_opened for DISPUTE_OPENED and renders seeded push/email templates', async () => {
+    const p = makeParcel();
+    const reader = makeReader(p);
+    const job = makeJob(DomainEvent.DISPUTE_OPENED, {
+      disputeId: '0193a000-0000-7000-8000-000000000099',
+      caseNumber: 'DISP-2026-42',
+      subOrderId: SUB_ID,
+      orderId: ORDER_ID,
+    });
+
+    const dispatchJobs = await buildOrderDispatchJobs(job, reader, LINKS);
+    expect(dispatchJobs).toHaveLength(1);
+    const dJob = dispatchJobs[0]!;
+    expect(dJob.eventKey).toBe('seller.dispute_opened');
+    expect(dJob.accountIds).toEqual([SELLER_ID]);
+    expect(dJob.payload['url']).toBe(`/en/orders/${SUB_ID}`);
+
+    const pushTpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+      (t) => t.eventKey === 'seller.dispute_opened' && t.channel === 'push' && t.locale === 'en',
+    );
+    expect(pushTpl).toBeDefined();
+    expect(renderTemplateString(pushTpl!.subject!, dJob.payload)).toBe(
+      'Dispute DISP-2026-42 opened',
+    );
+    expect(renderTemplateString(pushTpl!.bodyTemplate, dJob.payload)).toBe(
+      'A-to-Z dispute opened for order SN-2026-42.',
+    );
+  });
 });

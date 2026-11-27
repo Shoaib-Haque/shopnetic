@@ -4,6 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertCircle, Bell, BellOff, Clock, ShieldCheck } from 'lucide-react';
+import {
+  disableWebPush,
+  enableWebPush,
+  getWebPushStatus,
+  type WebPushStatus,
+} from '@shopnetic/http-client';
 import { Button, Input, Skeleton, StatusBadge, Surface, Switch, notify } from '@shopnetic/ui';
 import { useSession } from '@/features/auth/session-store';
 
@@ -40,6 +46,11 @@ export function NotificationPreferencesView() {
   const [error, setError] = useState<'offline' | 'failed' | null>(null);
   const [saving, setSaving] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatus, setPushStatus] = useState<WebPushStatus>('disabled');
+
+  useEffect(() => {
+    void getWebPushStatus().then(setPushStatus);
+  }, []);
 
   const load = useCallback(async () => {
     if (session.status !== 'user') return;
@@ -168,37 +179,39 @@ export function NotificationPreferencesView() {
     if (pushBusy || typeof window === 'undefined') return;
     setPushBusy(true);
     try {
-      if ('Notification' in window && Notification.permission === 'default') {
-        const perm = await Notification.requestPermission();
-        if (perm !== 'granted') {
-          notify.error(t('pushDenied'));
-          return;
-        }
-      }
-      const endpoint = `${window.location.origin}/push-device/${crypto.randomUUID()}`;
-      const res = await fetch('/api/notifications/push/subscribe', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          endpoint,
-          keys: { p256dh: 'webpush-client-key', auth: 'webpush-client-auth' },
-          userAgent: navigator.userAgent,
-        }),
+      const result = await enableWebPush({
+        publicKeyUrl: '/api/notifications/push/public-key',
+        subscribeUrl: '/api/notifications/push/subscribe',
       });
-      const json = (await res.json().catch(() => null)) as {
-        data?: { id: string; endpoint: string; createdAt: string };
-      } | null;
-      if (!res.ok || !json?.data) {
-        notify.error(t('saveFailed'));
+      if (!result.ok) {
+        if (result.reason === 'unsupported') {
+          setPushStatus('unsupported');
+          notify.error(t('pushUnsupported'));
+        } else if (result.reason === 'denied') {
+          setPushStatus('denied');
+          notify.error(t('pushDenied'));
+        } else if (result.reason === 'no_vapid_key') {
+          notify.error(t('pushNotConfigured'));
+        } else {
+          notify.error(t('saveFailed'));
+        }
         return;
       }
-      const sub = json.data;
+      setPushStatus('enabled');
       setData((prev) =>
-        prev ? { ...prev, pushSubscriptions: [sub, ...prev.pushSubscriptions] } : prev,
+        prev
+          ? {
+              ...prev,
+              pushSubscriptions: [
+                result.subscription,
+                ...prev.pushSubscriptions.filter(
+                  (s) => s.endpoint !== result.subscription.endpoint,
+                ),
+              ],
+            }
+          : prev,
       );
       notify.saved(t('pushEnabled'));
-    } catch {
-      notify.error(t('saveFailed'));
     } finally {
       setPushBusy(false);
     }
@@ -208,20 +221,16 @@ export function NotificationPreferencesView() {
     if (pushBusy) return;
     setPushBusy(true);
     try {
-      const res = await fetch('/api/notifications/push/unsubscribe', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ endpoint }),
+      const removed = await disableWebPush({
+        unsubscribeUrl: '/api/notifications/push/unsubscribe',
+        fallbackEndpoint: endpoint,
       });
-      if (!res.ok) {
-        notify.error(t('saveFailed'));
-        return;
-      }
+      setPushStatus('disabled');
       setData((prev) =>
         prev
           ? {
               ...prev,
-              pushSubscriptions: prev.pushSubscriptions.filter((s) => s.endpoint !== endpoint),
+              pushSubscriptions: prev.pushSubscriptions.filter((s) => s.endpoint !== removed),
             }
           : prev,
       );
@@ -271,6 +280,13 @@ export function NotificationPreferencesView() {
             {t('pushTitle')}
           </h2>
           <p className="text-body-sm text-muted-foreground">{t('pushBody')}</p>
+          {pushStatus === 'unsupported' ? (
+            <p className="text-caption text-muted-foreground">{t('pushUnsupported')}</p>
+          ) : pushStatus === 'denied' ? (
+            <p className="text-caption text-destructive">{t('pushDenied')}</p>
+          ) : data.pushSubscriptions.length === 0 ? (
+            <p className="text-caption text-muted-foreground">{t('pushHintDisabled')}</p>
+          ) : null}
         </div>
         {data.pushSubscriptions.length > 0 ? (
           <Button
@@ -289,7 +305,7 @@ export function NotificationPreferencesView() {
             type="button"
             className="min-h-11 gap-1.5"
             loading={pushBusy}
-            disabled={pushBusy}
+            disabled={pushBusy || pushStatus === 'unsupported' || pushStatus === 'denied'}
             onClick={() => void enableBrowserPush()}
           >
             <Bell className="size-4" aria-hidden="true" />

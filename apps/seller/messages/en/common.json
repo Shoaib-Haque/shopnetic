@@ -721,6 +721,9 @@
     "pushEnabled": "Push notifications enabled.",
     "pushDisabled": "Push notifications disabled.",
     "pushDenied": "Browser push permission was denied.",
+    "pushUnsupported": "Web Push is not supported in this browser.",
+    "pushNotConfigured": "Push notifications are not configured on the server yet.",
+    "pushHintDisabled": "Enable browser push alerts above to receive push notifications on this device.",
     "quietStart": "Quiet hours start",
     "quietEnd": "Quiet hours end",
     "timezone": "Timezone (IANA)",
@@ -736,6 +739,7 @@
     "events": {
       "sellerOrderNew": "New parcel order",
       "sellerOrderCancelled": "Order cancelled",
+      "sellerDisputeOpened": "A-to-Z dispute opened",
       "sellerParcelReturning": "Parcel returning to you",
       "sellerPaymentDeclined": "Buyer payment declined",
       "sellerShipByReminder": "Ship-by deadline reminder",

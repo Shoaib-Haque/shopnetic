@@ -54,20 +54,42 @@ describe('Notification contracts (Batch 16a)', () => {
     ).toBe(false);
   });
 
-  it('rejects non-http(s) push subscription endpoints', () => {
+  it('rejects non-https endpoints and fake/wrong-length push keys, accepts real 65B p256dh + 16B auth', () => {
+    const validP256dh = Buffer.alloc(65, 4).toString('base64url');
+    const validAuth = Buffer.alloc(16, 7).toString('base64url');
+
     expect(
       pushSubscriptionInputSchema.safeParse({
-        endpoint: 'ftp://push.example.com/sub',
-        keys: { p256dh: 'abc', auth: 'def' },
+        endpoint: 'http://push.example.com/sub',
+        keys: { p256dh: validP256dh, auth: validAuth },
       }).success,
     ).toBe(false);
 
     expect(
       pushSubscriptionInputSchema.safeParse({
         endpoint: 'https://fcm.googleapis.com/fcm/send/123',
-        keys: { p256dh: 'abc', auth: 'def' },
+        keys: { p256dh: 'webpush-client-key', auth: 'webpush-client-auth' },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      pushSubscriptionInputSchema.safeParse({
+        endpoint: 'https://fcm.googleapis.com/fcm/send/123',
+        keys: { p256dh: validP256dh, auth: validAuth },
       }).success,
     ).toBe(true);
+
+    const pushEvents = NOTIFICATION_EVENT_CATALOG.filter((e) => e.channels.includes('push')).map(
+      (e) => e.eventKey,
+    );
+    expect(pushEvents.sort()).toEqual([
+      'buyer.parcel_delivered',
+      'buyer.parcel_picked_up',
+      'buyer.payment_refunded',
+      'seller.dispute_opened',
+      'seller.order_cancelled',
+      'seller.order_new',
+    ]);
   });
 
   it('validates realtimeGatewayEventSchema namespaces and template upsert', () => {

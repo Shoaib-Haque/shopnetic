@@ -285,6 +285,16 @@ export function processNotificationDispatchJob(
           : fallbackSubject;
         const bodyText = tpl ? renderTemplateString(tpl.bodyTemplate, safePayload) : fallbackText;
 
+        let pushSubs: Array<{ id: string; endpoint: string; p256dh: string; auth: string }> = [];
+        if (channel === 'push') {
+          if (!deps.vapid) continue;
+          pushSubs = await deps.prisma.pushSubscription.findMany({
+            where: { accountId, revokedAt: null },
+            select: { id: true, endpoint: true, p256dh: true, auth: true },
+          });
+          if (pushSubs.length === 0) continue;
+        }
+
         const delivery = await deps.prisma.notificationDelivery.upsert({
           where: { eventId_accountId_channel: { eventId, accountId, channel } },
           update: { attemptCount: { increment: 1 } },
@@ -358,15 +368,21 @@ export function processNotificationDispatchJob(
             });
             providerMessageId = typeof info?.messageId === 'string' ? info.messageId : null;
           } else if (channel === 'push') {
-            const subs = await deps.prisma.pushSubscription.findMany({
-              where: { accountId, revokedAt: null },
+            const pushUrl =
+              typeof safePayload['url'] === 'string' && safePayload['url'].startsWith('/')
+                ? safePayload['url']
+                : '/';
+            const pushPayload = JSON.stringify({
+              title: subject,
+              body: bodyText,
+              url: pushUrl,
             });
-            for (const sub of subs) {
-              if (!deps.vapid) continue;
+            for (const sub of pushSubs) {
               try {
                 await webpush.sendNotification(
                   { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-                  JSON.stringify({ title: subject, body: bodyText, eventKey }),
+                  pushPayload,
+                  { TTL: 86400, urgency: 'normal' },
                 );
               } catch (pushErr: unknown) {
                 const statusCode =
