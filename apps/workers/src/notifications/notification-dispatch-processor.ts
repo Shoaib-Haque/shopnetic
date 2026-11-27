@@ -3,8 +3,9 @@ import type { Transporter } from 'nodemailer';
 import { sendNotification, setVapidDetails } from 'web-push';
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import {
-  NOTIFICATION_EVENT_CATALOG,
   REALTIME_NOTIFICATION_CHANNEL,
+  findNotificationEventDef,
+  parentEventKey,
   type NotificationChannelType,
   type RealtimeNotificationPush,
 } from '@shopnetic/contracts';
@@ -136,7 +137,8 @@ export function processNotificationDispatchJob(
   return async (job) => {
     const now = deps.now ? deps.now() : new Date();
     const { eventId, eventKey, accountIds, payload, correlationId } = job.data;
-    const def = NOTIFICATION_EVENT_CATALOG.find((e) => e.eventKey === eventKey);
+    const def = findNotificationEventDef(eventKey);
+    const prefEventKey = def?.eventKey ?? parentEventKey(eventKey);
     const channelsToEvaluate: readonly NotificationChannelType[] = def?.channels ?? [
       'in_app',
       'email',
@@ -153,20 +155,18 @@ export function processNotificationDispatchJob(
       const allAccountPrefs = await deps.prisma.notificationPreference.findMany({
         where: { accountId },
       });
-      const eventPrefs = allAccountPrefs.filter((p) => p.eventKey === eventKey);
+      const eventPrefs = allAccountPrefs.filter((p) => p.eventKey === prefEventKey);
       const prefMap = new Map(eventPrefs.map((p) => [p.channel, p]));
 
       // Marketing opt-out blocks every channel for marketing events only when all marketing prefs are disabled.
       if (def?.category === 'marketing') {
-        const marketingDefs = NOTIFICATION_EVENT_CATALOG.filter((e) => e.category === 'marketing');
         const prefByPair = new Map(
           allAccountPrefs.map((p) => [`${p.eventKey}:${p.channel}`, p.enabled]),
         );
-        const optedOutAll =
-          marketingDefs.length > 0 &&
-          marketingDefs.every((mDef) =>
-            mDef.channels.every((ch) => prefByPair.get(`${mDef.eventKey}:${ch}`) === false),
-          );
+        const marketingDef = def;
+        const optedOutAll = marketingDef.channels.every(
+          (ch) => prefByPair.get(`${marketingDef.eventKey}:${ch}`) === false,
+        );
         if (optedOutAll) {
           continue;
         }
@@ -322,7 +322,7 @@ export function processNotificationDispatchJob(
                 data: {
                   accountId,
                   eventId,
-                  type: eventKey,
+                  type: prefEventKey,
                   payload: rawInApp as Prisma.InputJsonValue,
                 },
                 select: { id: true, createdAt: true },
@@ -340,7 +340,7 @@ export function processNotificationDispatchJob(
                   audience: def.audience,
                   notification: {
                     id: createdRow.id,
-                    type: eventKey as RealtimeNotificationPush['notification']['type'],
+                    type: prefEventKey as RealtimeNotificationPush['notification']['type'],
                     payload: rawInApp as RealtimeNotificationPush['notification']['payload'],
                     readAt: null,
                     createdAt: createdRow.createdAt.toISOString(),

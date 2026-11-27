@@ -118,7 +118,18 @@ committed outbox row
 - **Idempotency**: `(event_id, recipient, channel)` unique → no duplicate sends
   on event redelivery.
 - **Templates**: versioned, stored in DB, editable by Admin (CMS), MJML/
-  Handlebars, previewable, test-send, locale fallback chain.
+  Handlebars, previewable, test-send, locale fallback chain. Every case with distinct wording has its own case `eventKey` holding real sentences (variables carry only data: `orderNumber`, `sellerName`, `itemsText`, `shipByDate`, `amountFormatted`, `attemptNo`, `caseNumber`, `buyerLink`, `sellerLink`), while preferences remain grouped under the parent event key:
+  - `seller.order_new.{auto_accepted,manual,auto_accepted_no_date,manual_no_date}`
+  - `buyer.order_confirmed.{card,cod}`
+  - `buyer.parcel_picked_up.{card,cod}`
+  - `buyer.attempt_failed.{nobody_home_retry,nobody_home_card,nobody_home_cod,wrong_address_card,wrong_address_cod,refused_card,refused_cod,unsafe_card,unsafe_cod,damaged_card,damaged_cod,other_card,other_cod}`
+  - `seller.parcel_returning.{stopped,undeliverable}`
+  - `buyer.parcel_stopped.{card,cod}`
+  - `buyer.order_cancelled.{by_buyer_card,by_buyer_cash,by_seller_card,by_seller_cash,by_support_card,by_support_cash}`
+  - `seller.order_cancelled.{by_buyer,by_support}[_{changed_mind,buyer_request,wrong_price,cannot_fulfil,out_of_stock,damaged,late,hold_expired,capture_failed}]`
+  - `buyer.payment_declined.{retry,final}` & `seller.payment_declined.{retry,final}`
+  - `seller.ship_by_reminder.{due,overdue,due_no_date,overdue_no_date}`
+  - Single-case keys: `buyer.parcel_delivered`, `buyer.payment_refunded`, `buyer.payment_refund_failed`, `seller.hold_expiring`, `seller.escrow_released`, `seller.dispute_opened`.
 - **Quiet hours / timezone**: defer non-urgent notifications; batch into digests.
 - **Localization**: render in recipient's locale; `Intl` formatting; RTL-safe.
 
@@ -179,6 +190,8 @@ realtime reconnect reconciliation.
 ---
 
 ## Changelog
+
+- 2026-11-27 — MED-6 (split notification templates per case): replaced sentence-carrying template variables (`attemptSubject`, `whyReason`, `nextStepText`, `cancelIntro`, `moneyText`, `reminderSubject`, `reminderIntro`, `returningReasonText`, `declinedIntro`, etc.) with case-specific `eventKey`s holding real editable sentences; `buildOrderDispatchJobs` selects the case key, `notification-dispatch-processor` resolves preferences/in-app type via `parentEventKey()`, `seedDemoNotifications` seeds v1 from `@shopnetic/contracts` `DEFAULT_NOTIFICATION_TEMPLATES`, and Admin CMS groups case keys under their parent event with short case labels. Status: Built, review pending.
 
 - 2026-11-27 — Batch 7 (verification leftovers): `testSendTemplate` sends strictly to the signed-in staff member's own email (`recipientEmail` removed from contract/UI), rate-limited to 10/hr per staff member (`keyBy: 'actor'`), and audited (`notification_template.test_sent`); `upsertTemplate` protected by partial unique index `notification_template_one_active_idx` (`WHERE is_active = true`, migration `20261130120000_batch7_indexes_and_template_unique`) returning `409 CONFLICT` on concurrent race with Admin UI reload; `NotificationsService.list` uses `safeParse` and skips+logs malformed rows without 500ing. Status: Built, review pending.
 

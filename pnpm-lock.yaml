@@ -672,6 +672,9 @@ importers:
       '@shopnetic/auth':
         specifier: workspace:*
         version: link:../auth
+      '@shopnetic/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@shopnetic/observability':
         specifier: workspace:*
         version: link:../observability

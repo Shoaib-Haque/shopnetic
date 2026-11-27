@@ -118,7 +118,15 @@ export async function buildOrderDispatchJobs(
     const { orderId } = orderPayload.parse(job.payload);
     for (const p of await reader.parcelsOfOrder(orderId)) {
       if (!p.sellerAccountId) continue;
-      const due = p.shipBy ? ` Please pack it by ${dateText(p.shipBy)}.` : '';
+      const shipByDate = p.shipBy ? dateText(p.shipBy) : undefined;
+      const caseKey = p.autoAccepted
+        ? p.shipBy
+          ? 'seller.order_new.auto_accepted'
+          : 'seller.order_new.auto_accepted_no_date'
+        : p.shipBy
+          ? 'seller.order_new.manual'
+          : 'seller.order_new.manual_no_date';
+      const due = shipByDate ? ` Please pack it by ${shipByDate}.` : '';
       const intro = p.autoAccepted
         ? `You have a new order. It was accepted automatically.${due}`
         : `You have a new order. Please confirm it.${due}`;
@@ -134,11 +142,11 @@ export async function buildOrderDispatchJobs(
       out.push(
         makeJob(
           job.id,
-          'seller.order_new',
+          caseKey,
           p.sellerAccountId,
           {
             ...inApp,
-            intro,
+            ...(shipByDate ? { shipByDate } : {}),
             itemsText,
             sellerLink,
             url: `/en/orders/${p.subOrderId}`,
@@ -171,18 +179,14 @@ export async function buildOrderDispatchJobs(
   switch (job.eventType) {
     case DomainEvent.SUBORDER_CONFIRMED: {
       if (!p.buyerAccountId) break;
-      const cardParagraph = p.isCard
-        ? 'Your card is charged when the parcel leaves the seller.\n\n'
-        : '';
       out.push(
         makeJob(
           job.id,
-          'buyer.order_confirmed',
+          p.isCard ? 'buyer.order_confirmed.card' : 'buyer.order_confirmed.cod',
           p.buyerAccountId,
           {
             ...baseInApp,
             itemsText,
-            cardParagraph,
             buyerLink,
             _skipInApp: p.autoAccepted,
             _inAppPayload: baseInApp,
@@ -202,18 +206,14 @@ export async function buildOrderDispatchJobs(
 
     case DomainEvent.SUBORDER_PICKED_UP: {
       if (!p.buyerAccountId) break;
-      const deliveryCodeNote = p.isCard
-        ? 'You will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.\n\n'
-        : '';
       out.push(
         makeJob(
           job.id,
-          'buyer.parcel_picked_up',
+          p.isCard ? 'buyer.parcel_picked_up.card' : 'buyer.parcel_picked_up.cod',
           p.buyerAccountId,
           {
             ...baseInApp,
             itemsText,
-            deliveryCodeNote,
             buyerLink,
             url: `/en/account/orders/${encodeURIComponent(order)}`,
             _inAppPayload: baseInApp,
@@ -249,17 +249,17 @@ export async function buildOrderDispatchJobs(
       const nextStepText = back
         ? `The parcel goes back to the seller. ${refund}`
         : 'We will try again.';
+      const caseKey = !back
+        ? 'buyer.attempt_failed.nobody_home_retry'
+        : `buyer.attempt_failed.${reason}_${p.isCard ? 'card' : 'cod'}`;
       const inApp: NotificationPayload = { ...baseInApp, attemptNo, reason };
       out.push(
         makeJob(
           job.id,
-          'buyer.attempt_failed',
+          caseKey,
           p.buyerAccountId,
           {
             ...inApp,
-            whyReason,
-            attemptSubject,
-            nextStepText,
             buyerLink,
             _inAppPayload: inApp,
             _fallbackSubject: attemptSubject,
@@ -284,11 +284,10 @@ export async function buildOrderDispatchJobs(
         out.push(
           makeJob(
             job.id,
-            'seller.parcel_returning',
+            sentBack ? 'seller.parcel_returning.stopped' : 'seller.parcel_returning.undeliverable',
             p.sellerAccountId,
             {
               ...baseInApp,
-              returningReasonText,
               itemsText,
               sellerLink,
               _inAppPayload: baseInApp,
@@ -309,12 +308,11 @@ export async function buildOrderDispatchJobs(
         out.push(
           makeJob(
             job.id,
-            'buyer.parcel_stopped',
+            p.isCard ? 'buyer.parcel_stopped.card' : 'buyer.parcel_stopped.cod',
             p.buyerAccountId,
             {
               ...baseInApp,
               itemsText,
-              refundText,
               buyerLink,
               _skipInApp: true,
               _fallbackSubject: `Order ${order}: parcel from ${p.sellerName} stopped`,
@@ -371,16 +369,21 @@ export async function buildOrderDispatchJobs(
         const moneyText = p.isCard
           ? 'You are not charged for this parcel. The amount reserved on your card is released; your bank may need a few days to show it.'
           : 'You have nothing to pay for this parcel.';
+        const who =
+          p.cancelledBy === 'buyer'
+            ? 'by_buyer'
+            : p.cancelledBy === 'seller'
+              ? 'by_seller'
+              : 'by_support';
+        const pm = p.isCard ? 'card' : 'cash';
         out.push(
           makeJob(
             job.id,
-            'buyer.order_cancelled',
+            `buyer.order_cancelled.${who}_${pm}`,
             p.buyerAccountId,
             {
               ...inApp,
-              cancelIntro,
               itemsText,
-              moneyText,
               buyerLink,
               _skipInApp: p.cancelledBy === 'buyer',
               _inAppPayload: inApp,
@@ -397,20 +400,17 @@ export async function buildOrderDispatchJobs(
             ? 'The buyer cancelled this order. Please do not send it.'
             : 'This order was cancelled. Please do not send it.';
         const reasonText = p.cancelReason ? SELLER_CANCEL_REASON[p.cancelReason] : undefined;
-        const reasonBlock = reasonText ? `${reasonText}\n\n` : '';
         const noRestock = p.cancelReason === 'out_of_stock' || p.cancelReason === 'damaged';
-        const restockBlock = noRestock ? '' : 'The items are back in your stock.\n\n';
+        const who = p.cancelledBy === 'buyer' ? 'by_buyer' : 'by_support';
+        const reasonKey = reasonText && p.cancelReason ? `_${p.cancelReason}` : '';
         out.push(
           makeJob(
             job.id,
-            'seller.order_cancelled',
+            `seller.order_cancelled.${who}${reasonKey}`,
             p.sellerAccountId,
             {
               ...inApp,
-              cancelIntro,
-              reasonBlock,
               itemsText,
-              restockBlock,
               sellerLink,
               url: `/en/orders/${p.subOrderId}`,
               _inAppPayload: inApp,
@@ -490,12 +490,11 @@ export async function buildOrderDispatchJobs(
         out.push(
           makeJob(
             job.id,
-            'buyer.payment_declined',
+            final ? 'buyer.payment_declined.final' : 'buyer.payment_declined.retry',
             p.buyerAccountId,
             {
               ...inApp,
               amountFormatted,
-              nextText,
               buyerLink,
               _inAppPayload: inApp,
               _fallbackSubject: `Payment problem with order ${order}`,
@@ -516,11 +515,10 @@ export async function buildOrderDispatchJobs(
         out.push(
           makeJob(
             job.id,
-            'seller.payment_declined',
+            final ? 'seller.payment_declined.final' : 'seller.payment_declined.retry',
             p.sellerAccountId,
             {
               ...inApp,
-              declinedIntro,
               sellerLink,
               _inAppPayload: inApp,
               _fallbackSubject: `Payment declined for order ${order}`,
@@ -544,25 +542,31 @@ export async function buildOrderDispatchJobs(
         kind === 'tomorrow'
           ? 'Please pack this order and mark it as packed by tomorrow.'
           : 'Please pack this order and mark it as packed today.';
-      const shipByBlock = p.shipBy ? `Ship-by date: ${dateText(p.shipBy)}.\n\n` : '';
+      const shipByDate = p.shipBy ? dateText(p.shipBy) : undefined;
+      const caseKey =
+        kind === 'tomorrow'
+          ? p.shipBy
+            ? 'seller.ship_by_reminder.due'
+            : 'seller.ship_by_reminder.due_no_date'
+          : p.shipBy
+            ? 'seller.ship_by_reminder.overdue'
+            : 'seller.ship_by_reminder.overdue_no_date';
       const inApp: NotificationPayload = { ...baseInApp, kind };
       out.push(
         makeJob(
           job.id,
-          'seller.ship_by_reminder',
+          caseKey,
           p.sellerAccountId,
           {
             ...inApp,
-            reminderSubject,
-            reminderIntro,
-            shipByBlock,
+            ...(shipByDate ? { shipByDate } : {}),
             itemsText,
             sellerLink,
             _inAppPayload: inApp,
             _fallbackSubject: reminderSubject,
             _fallbackText: body(
               reminderIntro,
-              p.shipBy ? `Ship-by date: ${dateText(p.shipBy)}.` : null,
+              shipByDate ? `Ship-by date: ${shipByDate}.` : null,
               itemsText,
               sellerLink,
             ),

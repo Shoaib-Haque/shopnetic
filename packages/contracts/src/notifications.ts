@@ -498,101 +498,453 @@ export function formatBadgeCount(count: number): string {
 
 export interface DefaultNotificationTemplateSeed {
   eventKey: string;
+  caseLabel?: string;
   channel: NotificationChannelType;
   locale: string;
   subject: string | null;
   bodyTemplate: string;
 }
 
+const CATALOG_PARENT_KEYS: readonly string[] = NOTIFICATION_EVENT_CATALOG.map((e) => e.eventKey);
+
+/** Maps a case-specific template key (e.g. `buyer.order_cancelled.by_buyer_card`) to its parent preference key. */
+export function parentEventKey(eventKey: string): string {
+  if (CATALOG_PARENT_KEYS.includes(eventKey)) return eventKey;
+  const match = CATALOG_PARENT_KEYS.find((p) => eventKey.startsWith(`${p}.`));
+  return match ?? eventKey;
+}
+
+/** Looks up the catalog definition for either a parent event key or any of its case keys. */
+export function findNotificationEventDef(
+  eventKey: string,
+): NotificationEventDefinition | undefined {
+  const parent = parentEventKey(eventKey);
+  return NOTIFICATION_EVENT_CATALOG.find((e) => e.eventKey === parent);
+}
+
+const ATTEMPT_REASONS: ReadonlyArray<{ key: string; label: string; why: string }> = [
+  { key: 'nobody_home', label: 'Nobody home', why: 'nobody was home' },
+  { key: 'wrong_address', label: 'Wrong address', why: 'the address could not be found' },
+  { key: 'refused', label: 'Refused', why: 'the parcel was refused' },
+  { key: 'unsafe', label: 'Unsafe to deliver', why: 'it was not safe to deliver' },
+  { key: 'damaged', label: 'Damaged', why: 'the parcel was damaged' },
+  { key: 'other', label: 'Other problem', why: 'of a problem at the address' },
+];
+
+const SELLER_CANCEL_REASONS: ReadonlyArray<{
+  key: string;
+  label: string;
+  sentence: string;
+  restock: boolean;
+}> = [
+  {
+    key: 'changed_mind',
+    label: 'Changed mind',
+    sentence: 'The buyer changed their mind.',
+    restock: true,
+  },
+  {
+    key: 'buyer_request',
+    label: 'Buyer request',
+    sentence: 'The buyer asked to cancel it.',
+    restock: true,
+  },
+  { key: 'wrong_price', label: 'Wrong price', sentence: 'The price was wrong.', restock: true },
+  {
+    key: 'cannot_fulfil',
+    label: 'Cannot fulfil',
+    sentence: 'The order could not be sent.',
+    restock: true,
+  },
+  {
+    key: 'out_of_stock',
+    label: 'Out of stock',
+    sentence: 'The item is out of stock.',
+    restock: false,
+  },
+  { key: 'damaged', label: 'Damaged', sentence: 'The item was damaged.', restock: false },
+  { key: 'late', label: 'Late', sentence: 'The order was late.', restock: true },
+  {
+    key: 'hold_expired',
+    label: 'Hold expired',
+    sentence: 'The payment hold ran out.',
+    restock: true,
+  },
+  {
+    key: 'capture_failed',
+    label: 'Capture failed',
+    sentence: 'The payment failed.',
+    restock: true,
+  },
+];
+
+function buildSellerOrderNewSeeds(): DefaultNotificationTemplateSeed[] {
+  const cases = [
+    {
+      key: 'seller.order_new.auto_accepted',
+      caseLabel: 'Auto-accepted',
+      intro:
+        'You have a new order. It was accepted automatically. Please pack it by {{shipByDate}}.',
+    },
+    {
+      key: 'seller.order_new.manual',
+      caseLabel: 'Manual confirmation',
+      intro: 'You have a new order. Please confirm it. Please pack it by {{shipByDate}}.',
+    },
+    {
+      key: 'seller.order_new.auto_accepted_no_date',
+      caseLabel: 'Auto-accepted (no ship-by date)',
+      intro: 'You have a new order. It was accepted automatically.',
+    },
+    {
+      key: 'seller.order_new.manual_no_date',
+      caseLabel: 'Manual confirmation (no ship-by date)',
+      intro: 'You have a new order. Please confirm it.',
+    },
+  ];
+  return cases.flatMap((c) => [
+    {
+      eventKey: c.key,
+      caseLabel: c.caseLabel,
+      channel: 'email' as const,
+      locale: 'en',
+      subject: 'New order {{orderNumber}}',
+      bodyTemplate: `${c.intro}\n\n{{itemsText}}\n\n{{sellerLink}}\n`,
+    },
+    {
+      eventKey: c.key,
+      caseLabel: c.caseLabel,
+      channel: 'in_app' as const,
+      locale: 'en',
+      subject: null,
+      bodyTemplate: 'New parcel order {{orderNumber}} received.',
+    },
+    {
+      eventKey: c.key,
+      caseLabel: c.caseLabel,
+      channel: 'push' as const,
+      locale: 'en',
+      subject: 'New order {{orderNumber}}',
+      bodyTemplate: 'You received a new parcel order {{orderNumber}}.',
+    },
+  ]);
+}
+
+function buildBuyerAttemptFailedSeeds(): DefaultNotificationTemplateSeed[] {
+  const out: DefaultNotificationTemplateSeed[] = [
+    {
+      eventKey: 'buyer.attempt_failed.nobody_home_retry',
+      caseLabel: 'Nobody home (retry)',
+      channel: 'email',
+      locale: 'en',
+      subject: 'Order {{orderNumber}}: delivery attempt failed',
+      bodyTemplate:
+        'We could not deliver your parcel from {{sellerName}} because nobody was home.\n\nWe will try again.\n\n{{buyerLink}}\n',
+    },
+    {
+      eventKey: 'buyer.attempt_failed.nobody_home_retry',
+      caseLabel: 'Nobody home (retry)',
+      channel: 'in_app',
+      locale: 'en',
+      subject: null,
+      bodyTemplate: 'Delivery attempt #{{attemptNo}} failed for order {{orderNumber}}.',
+    },
+  ];
+
+  for (const r of ATTEMPT_REASONS) {
+    const cardRefund =
+      r.key === 'refused'
+        ? 'We refund the items and their tax. The shipping fee is not refunded.'
+        : 'We refund the full amount.';
+    const variants = [
+      { key: `buyer.attempt_failed.${r.key}_card`, label: `${r.label} (card)`, refund: cardRefund },
+      {
+        key: `buyer.attempt_failed.${r.key}_cod`,
+        label: `${r.label} (cash on delivery)`,
+        refund: 'You have nothing to pay.',
+      },
+    ];
+    for (const v of variants) {
+      out.push(
+        {
+          eventKey: v.key,
+          caseLabel: v.label,
+          channel: 'email',
+          locale: 'en',
+          subject: 'Order {{orderNumber}} could not be delivered',
+          bodyTemplate: `We could not deliver your parcel from {{sellerName}} because ${r.why}.\n\nThe parcel goes back to the seller. ${v.refund}\n\n{{buyerLink}}\n`,
+        },
+        {
+          eventKey: v.key,
+          caseLabel: v.label,
+          channel: 'in_app',
+          locale: 'en',
+          subject: null,
+          bodyTemplate: 'Delivery attempt #{{attemptNo}} failed for order {{orderNumber}}.',
+        },
+      );
+    }
+  }
+  return out;
+}
+
+function buildBuyerOrderCancelledSeeds(): DefaultNotificationTemplateSeed[] {
+  const whos = [
+    {
+      key: 'by_buyer',
+      label: 'By buyer',
+      intro: 'You cancelled your parcel from {{sellerName}}.',
+    },
+    {
+      key: 'by_seller',
+      label: 'By seller',
+      intro: 'Your parcel from {{sellerName}} was cancelled.',
+    },
+    {
+      key: 'by_support',
+      label: 'By support',
+      intro: 'Your parcel from {{sellerName}} was cancelled.',
+    },
+  ];
+  const payments = [
+    {
+      key: 'card',
+      label: 'card',
+      money:
+        'You are not charged for this parcel. The amount reserved on your card is released; your bank may need a few days to show it.',
+    },
+    {
+      key: 'cash',
+      label: 'cash on delivery',
+      money: 'You have nothing to pay for this parcel.',
+    },
+  ];
+  return whos.flatMap((w) =>
+    payments.flatMap((pm) => {
+      const eventKey = `buyer.order_cancelled.${w.key}_${pm.key}`;
+      const caseLabel = `${w.label} (${pm.label})`;
+      return [
+        {
+          eventKey,
+          caseLabel,
+          channel: 'email' as const,
+          locale: 'en',
+          subject: 'Order {{orderNumber}}: parcel from {{sellerName}} cancelled',
+          bodyTemplate: `${w.intro}\n\n{{itemsText}}\n\n${pm.money}\n\n{{buyerLink}}\n`,
+        },
+        {
+          eventKey,
+          caseLabel,
+          channel: 'in_app' as const,
+          locale: 'en',
+          subject: null,
+          bodyTemplate: 'Order {{orderNumber}} from {{sellerName}} was cancelled.',
+        },
+      ];
+    }),
+  );
+}
+
+function buildSellerOrderCancelledSeeds(): DefaultNotificationTemplateSeed[] {
+  const whos = [
+    {
+      key: 'by_buyer',
+      label: 'By buyer',
+      intro: 'The buyer cancelled this order. Please do not send it.',
+    },
+    {
+      key: 'by_support',
+      label: 'By support',
+      intro: 'This order was cancelled. Please do not send it.',
+    },
+  ];
+  const reasons: Array<{
+    key: string | null;
+    label: string;
+    sentence: string | null;
+    restock: boolean;
+  }> = [{ key: null, label: 'No reason', sentence: null, restock: true }, ...SELLER_CANCEL_REASONS];
+  return whos.flatMap((w) =>
+    reasons.flatMap((r) => {
+      const eventKey = r.key
+        ? `seller.order_cancelled.${w.key}_${r.key}`
+        : `seller.order_cancelled.${w.key}`;
+      const caseLabel = r.key ? `${w.label} — ${r.label}` : w.label;
+      const parts = [
+        w.intro,
+        r.sentence,
+        '{{itemsText}}',
+        r.restock ? 'The items are back in your stock.' : null,
+        '{{sellerLink}}',
+      ].filter((p): p is string => p !== null);
+      return [
+        {
+          eventKey,
+          caseLabel,
+          channel: 'email' as const,
+          locale: 'en',
+          subject: 'Order {{orderNumber}} was cancelled',
+          bodyTemplate: `${parts.join('\n\n')}\n`,
+        },
+        {
+          eventKey,
+          caseLabel,
+          channel: 'in_app' as const,
+          locale: 'en',
+          subject: null,
+          bodyTemplate: 'Order {{orderNumber}} was cancelled.',
+        },
+        {
+          eventKey,
+          caseLabel,
+          channel: 'push' as const,
+          locale: 'en',
+          subject: 'Order {{orderNumber}} was cancelled',
+          bodyTemplate: 'Order {{orderNumber}} was cancelled.',
+        },
+      ];
+    }),
+  );
+}
+
 export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplateSeed[] = [
+  ...buildSellerOrderNewSeeds(),
   {
-    eventKey: 'seller.order_new',
-    channel: 'email',
-    locale: 'en',
-    subject: 'New order {{orderNumber}}',
-    bodyTemplate: '{{intro}}\n\n{{itemsText}}\n\n{{sellerLink}}\n',
-  },
-  {
-    eventKey: 'seller.order_new',
-    channel: 'in_app',
-    locale: 'en',
-    subject: null,
-    bodyTemplate: 'New parcel order {{orderNumber}} received.',
-  },
-  {
-    eventKey: 'buyer.order_confirmed',
+    eventKey: 'buyer.order_confirmed.card',
+    caseLabel: 'Card',
     channel: 'email',
     locale: 'en',
     subject: 'Order {{orderNumber}} confirmed by {{sellerName}}',
     bodyTemplate:
-      '{{sellerName}} confirmed your order and is getting it ready.\n\n{{itemsText}}\n\n{{cardParagraph}}{{buyerLink}}\n',
+      '{{sellerName}} confirmed your order and is getting it ready.\n\n{{itemsText}}\n\nYour card is charged when the parcel leaves the seller.\n\n{{buyerLink}}\n',
   },
   {
-    eventKey: 'buyer.order_confirmed',
+    eventKey: 'buyer.order_confirmed.card',
+    caseLabel: 'Card',
     channel: 'in_app',
     locale: 'en',
     subject: null,
     bodyTemplate: 'Order {{orderNumber}} confirmed by {{sellerName}}.',
   },
   {
-    eventKey: 'buyer.parcel_picked_up',
+    eventKey: 'buyer.order_confirmed.cod',
+    caseLabel: 'Cash on delivery',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} confirmed by {{sellerName}}',
+    bodyTemplate:
+      '{{sellerName}} confirmed your order and is getting it ready.\n\n{{itemsText}}\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.order_confirmed.cod',
+    caseLabel: 'Cash on delivery',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Order {{orderNumber}} confirmed by {{sellerName}}.',
+  },
+  {
+    eventKey: 'buyer.parcel_picked_up.card',
+    caseLabel: 'Card (delivery code)',
     channel: 'email',
     locale: 'en',
     subject: 'Order {{orderNumber}} is on its way',
     bodyTemplate:
-      'Your parcel from {{sellerName}} is on its way.\n\n{{itemsText}}\n\n{{deliveryCodeNote}}{{buyerLink}}\n',
+      'Your parcel from {{sellerName}} is on its way.\n\n{{itemsText}}\n\nYou will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.\n\n{{buyerLink}}\n',
   },
   {
-    eventKey: 'buyer.parcel_picked_up',
+    eventKey: 'buyer.parcel_picked_up.card',
+    caseLabel: 'Card (delivery code)',
     channel: 'in_app',
     locale: 'en',
     subject: null,
     bodyTemplate: 'Parcel for order {{orderNumber}} is on its way.',
   },
   {
-    eventKey: 'buyer.parcel_picked_up',
+    eventKey: 'buyer.parcel_picked_up.card',
+    caseLabel: 'Card (delivery code)',
     channel: 'push',
     locale: 'en',
     subject: 'Order {{orderNumber}} is on its way',
     bodyTemplate: 'Your parcel from {{sellerName}} is on its way.',
   },
   {
-    eventKey: 'buyer.attempt_failed',
+    eventKey: 'buyer.parcel_picked_up.cod',
+    caseLabel: 'Cash on delivery',
     channel: 'email',
     locale: 'en',
-    subject: '{{attemptSubject}}',
+    subject: 'Order {{orderNumber}} is on its way',
     bodyTemplate:
-      'We could not deliver your parcel from {{sellerName}} because {{whyReason}}.\n\n{{nextStepText}}\n\n{{buyerLink}}\n',
+      'Your parcel from {{sellerName}} is on its way.\n\n{{itemsText}}\n\n{{buyerLink}}\n',
   },
   {
-    eventKey: 'buyer.attempt_failed',
+    eventKey: 'buyer.parcel_picked_up.cod',
+    caseLabel: 'Cash on delivery',
     channel: 'in_app',
     locale: 'en',
     subject: null,
-    bodyTemplate: 'Delivery attempt #{{attemptNo}} failed for order {{orderNumber}}.',
+    bodyTemplate: 'Parcel for order {{orderNumber}} is on its way.',
   },
   {
-    eventKey: 'seller.parcel_returning',
+    eventKey: 'buyer.parcel_picked_up.cod',
+    caseLabel: 'Cash on delivery',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} is on its way',
+    bodyTemplate: 'Your parcel from {{sellerName}} is on its way.',
+  },
+  ...buildBuyerAttemptFailedSeeds(),
+  {
+    eventKey: 'seller.parcel_returning.stopped',
+    caseLabel: 'Stopped by support',
     channel: 'email',
     locale: 'en',
     subject: 'Order {{orderNumber}} is coming back',
     bodyTemplate:
-      '{{returningReasonText}}\n\n{{itemsText}}\n\nWhen you have it, mark it as received back.\n\n{{sellerLink}}\n',
+      'Our team stopped the delivery of this parcel. It is coming back to you.\n\n{{itemsText}}\n\nWhen you have it, mark it as received back.\n\n{{sellerLink}}\n',
   },
   {
-    eventKey: 'seller.parcel_returning',
+    eventKey: 'seller.parcel_returning.stopped',
+    caseLabel: 'Stopped by support',
     channel: 'in_app',
     locale: 'en',
     subject: null,
     bodyTemplate: 'Parcel for order {{orderNumber}} is coming back.',
   },
   {
-    eventKey: 'buyer.parcel_stopped',
+    eventKey: 'seller.parcel_returning.undeliverable',
+    caseLabel: 'Undeliverable',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}} is coming back',
+    bodyTemplate:
+      'This parcel could not be delivered and is coming back to you.\n\n{{itemsText}}\n\nWhen you have it, mark it as received back.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.parcel_returning.undeliverable',
+    caseLabel: 'Undeliverable',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Parcel for order {{orderNumber}} is coming back.',
+  },
+  {
+    eventKey: 'buyer.parcel_stopped.card',
+    caseLabel: 'Card',
     channel: 'email',
     locale: 'en',
     subject: 'Order {{orderNumber}}: parcel from {{sellerName}} stopped',
     bodyTemplate:
-      'We stopped the delivery of your parcel from {{sellerName}}. It goes back to the seller.\n\n{{itemsText}}\n\n{{refundText}}\n\n{{buyerLink}}\n',
+      'We stopped the delivery of your parcel from {{sellerName}}. It goes back to the seller.\n\n{{itemsText}}\n\nWe refund the full amount.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.parcel_stopped.cod',
+    caseLabel: 'Cash on delivery',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Order {{orderNumber}}: parcel from {{sellerName}} stopped',
+    bodyTemplate:
+      'We stopped the delivery of your parcel from {{sellerName}}. It goes back to the seller.\n\n{{itemsText}}\n\nYou have nothing to pay.\n\n{{buyerLink}}\n',
   },
   {
     eventKey: 'buyer.parcel_delivered',
@@ -616,35 +968,8 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     subject: 'Order {{orderNumber}} was delivered',
     bodyTemplate: 'Your parcel from {{sellerName}} was delivered.',
   },
-  {
-    eventKey: 'buyer.order_cancelled',
-    channel: 'email',
-    locale: 'en',
-    subject: 'Order {{orderNumber}}: parcel from {{sellerName}} cancelled',
-    bodyTemplate: '{{cancelIntro}}\n\n{{itemsText}}\n\n{{moneyText}}\n\n{{buyerLink}}\n',
-  },
-  {
-    eventKey: 'buyer.order_cancelled',
-    channel: 'in_app',
-    locale: 'en',
-    subject: null,
-    bodyTemplate: 'Order {{orderNumber}} from {{sellerName}} was cancelled.',
-  },
-  {
-    eventKey: 'seller.order_cancelled',
-    channel: 'email',
-    locale: 'en',
-    subject: 'Order {{orderNumber}} was cancelled',
-    bodyTemplate:
-      '{{cancelIntro}}\n\n{{reasonBlock}}{{itemsText}}\n\n{{restockBlock}}{{sellerLink}}\n',
-  },
-  {
-    eventKey: 'seller.order_cancelled',
-    channel: 'in_app',
-    locale: 'en',
-    subject: null,
-    bodyTemplate: 'Order {{orderNumber}} was cancelled.',
-  },
+  ...buildBuyerOrderCancelledSeeds(),
+  ...buildSellerOrderCancelledSeeds(),
   {
     eventKey: 'buyer.payment_refunded',
     channel: 'email',
@@ -661,6 +986,13 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     bodyTemplate: 'Refund of {{amountFormatted}} issued for order {{orderNumber}}.',
   },
   {
+    eventKey: 'buyer.payment_refunded',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate: 'We refunded {{amountFormatted}} for your parcel from {{sellerName}}.',
+  },
+  {
     eventKey: 'buyer.payment_refund_failed',
     channel: 'in_app',
     locale: 'en',
@@ -668,43 +1000,136 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     bodyTemplate: 'Refund failed for order {{orderNumber}}.',
   },
   {
-    eventKey: 'buyer.payment_declined',
+    eventKey: 'buyer.payment_declined.retry',
+    caseLabel: 'Retryable',
     channel: 'email',
     locale: 'en',
     subject: 'Payment problem with order {{orderNumber}}',
     bodyTemplate:
-      'We could not charge {{amountFormatted}} to your card for your parcel from {{sellerName}}. You were not charged and the parcel was not sent.\n\n{{nextText}}\n\n{{buyerLink}}\n',
+      'We could not charge {{amountFormatted}} to your card for your parcel from {{sellerName}}. You were not charged and the parcel was not sent.\n\nWe may try again. You can also cancel this parcel on your order page.\n\n{{buyerLink}}\n',
   },
   {
-    eventKey: 'buyer.payment_declined',
+    eventKey: 'buyer.payment_declined.retry',
+    caseLabel: 'Retryable',
     channel: 'in_app',
     locale: 'en',
     subject: null,
     bodyTemplate: 'Payment declined for order {{orderNumber}}.',
   },
   {
-    eventKey: 'seller.payment_declined',
+    eventKey: 'buyer.payment_declined.final',
+    caseLabel: 'Final decline',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Payment problem with order {{orderNumber}}',
+    bodyTemplate:
+      'We could not charge {{amountFormatted}} to your card for your parcel from {{sellerName}}. You were not charged and the parcel was not sent.\n\nYou can cancel this parcel on your order page.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.payment_declined.final',
+    caseLabel: 'Final decline',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Payment declined for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.payment_declined.retry',
+    caseLabel: 'Retryable',
     channel: 'email',
     locale: 'en',
     subject: 'Payment declined for order {{orderNumber}}',
-    bodyTemplate: '{{declinedIntro}}\n\n{{sellerLink}}\n',
+    bodyTemplate:
+      "The buyer's payment was declined at pickup, so the parcel stays with you. We may try again.\n\n{{sellerLink}}\n",
   },
   {
-    eventKey: 'seller.payment_declined',
+    eventKey: 'seller.payment_declined.retry',
+    caseLabel: 'Retryable',
     channel: 'in_app',
     locale: 'en',
     subject: null,
     bodyTemplate: 'Buyer payment declined for order {{orderNumber}}.',
   },
   {
-    eventKey: 'seller.ship_by_reminder',
+    eventKey: 'seller.payment_declined.final',
+    caseLabel: 'Final decline',
     channel: 'email',
     locale: 'en',
-    subject: '{{reminderSubject}}',
-    bodyTemplate: '{{reminderIntro}}\n\n{{shipByBlock}}{{itemsText}}\n\n{{sellerLink}}\n',
+    subject: 'Payment declined for order {{orderNumber}}',
+    bodyTemplate:
+      "The buyer's payment was declined for the last time. The parcel will not be picked up. Please cancel the order.\n\n{{sellerLink}}\n",
   },
   {
-    eventKey: 'seller.ship_by_reminder',
+    eventKey: 'seller.payment_declined.final',
+    caseLabel: 'Final decline',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Buyer payment declined for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.due',
+    caseLabel: 'Due tomorrow',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Reminder: pack order {{orderNumber}} by tomorrow',
+    bodyTemplate:
+      'Please pack this order and mark it as packed by tomorrow.\n\nShip-by date: {{shipByDate}}.\n\n{{itemsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.due',
+    caseLabel: 'Due tomorrow',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Ship-by reminder for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.overdue',
+    caseLabel: 'Due today',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Reminder: order {{orderNumber}} is due today',
+    bodyTemplate:
+      'Please pack this order and mark it as packed today.\n\nShip-by date: {{shipByDate}}.\n\n{{itemsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.overdue',
+    caseLabel: 'Due today',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Ship-by reminder for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.due_no_date',
+    caseLabel: 'Due tomorrow (no ship-by date)',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Reminder: pack order {{orderNumber}} by tomorrow',
+    bodyTemplate:
+      'Please pack this order and mark it as packed by tomorrow.\n\n{{itemsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.due_no_date',
+    caseLabel: 'Due tomorrow (no ship-by date)',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Ship-by reminder for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.overdue_no_date',
+    caseLabel: 'Due today (no ship-by date)',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Reminder: order {{orderNumber}} is due today',
+    bodyTemplate:
+      'Please pack this order and mark it as packed today.\n\n{{itemsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.ship_by_reminder.overdue_no_date',
+    caseLabel: 'Due today (no ship-by date)',
     channel: 'in_app',
     locale: 'en',
     subject: null,
@@ -754,25 +1179,30 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     subject: 'Dispute {{caseNumber}} opened',
     bodyTemplate: 'A-to-Z dispute opened for order {{orderNumber}}.',
   },
-  {
-    eventKey: 'buyer.payment_refunded',
-    channel: 'push',
-    locale: 'en',
-    subject: 'Refund for order {{orderNumber}}',
-    bodyTemplate: 'We refunded {{amountFormatted}} for your parcel from {{sellerName}}.',
-  },
-  {
-    eventKey: 'seller.order_new',
-    channel: 'push',
-    locale: 'en',
-    subject: 'New order {{orderNumber}}',
-    bodyTemplate: 'You received a new parcel order {{orderNumber}}.',
-  },
-  {
-    eventKey: 'seller.order_cancelled',
-    channel: 'push',
-    locale: 'en',
-    subject: 'Order {{orderNumber}} was cancelled',
-    bodyTemplate: 'Order {{orderNumber}} was cancelled.',
-  },
 ];
+
+export const NOTIFICATION_CASE_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
+  DEFAULT_NOTIFICATION_TEMPLATES.filter((t) => t.caseLabel).map((t) => [t.eventKey, t.caseLabel!]),
+);
+
+export interface NotificationTemplateEventOption {
+  parentEventKey: string;
+  eventKey: string;
+  caseLabel: string | null;
+}
+
+/** Unique selectable event keys grouped under their parent catalog key for Admin CMS. */
+export function getNotificationTemplateEventOptions(): NotificationTemplateEventOption[] {
+  const seen = new Set<string>();
+  const out: NotificationTemplateEventOption[] = [];
+  for (const tpl of DEFAULT_NOTIFICATION_TEMPLATES) {
+    if (seen.has(tpl.eventKey)) continue;
+    seen.add(tpl.eventKey);
+    out.push({
+      parentEventKey: parentEventKey(tpl.eventKey),
+      eventKey: tpl.eventKey,
+      caseLabel: tpl.caseLabel ?? null,
+    });
+  }
+  return out;
+}

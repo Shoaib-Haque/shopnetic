@@ -102,13 +102,42 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
       }),
     },
     {
-      name: 'SUBORDER_ATTEMPT_FAILED goesBack refused',
+      name: 'SUBORDER_ATTEMPT_FAILED goesBack refused card',
       job: makeJob(DomainEvent.SUBORDER_ATTEMPT_FAILED, {
         orderId: ORDER_ID,
         subOrderId: SUB_ID,
         attemptNo: 1,
         reason: 'refused',
       }),
+    },
+    {
+      name: 'SUBORDER_ATTEMPT_FAILED goesBack refused cod',
+      job: makeJob(DomainEvent.SUBORDER_ATTEMPT_FAILED, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        attemptNo: 1,
+        reason: 'refused',
+      }),
+      parcel: { isCard: false },
+    },
+    {
+      name: 'SUBORDER_ATTEMPT_FAILED goesBack damaged card',
+      job: makeJob(DomainEvent.SUBORDER_ATTEMPT_FAILED, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        attemptNo: 1,
+        reason: 'damaged',
+      }),
+    },
+    {
+      name: 'SUBORDER_ATTEMPT_FAILED goesBack wrong_address cod',
+      job: makeJob(DomainEvent.SUBORDER_ATTEMPT_FAILED, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        attemptNo: 1,
+        reason: 'wrong_address',
+      }),
+      parcel: { isCard: false },
     },
     {
       name: 'SUBORDER_RETURNING carrier',
@@ -127,14 +156,29 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
       job: makeJob(DomainEvent.SUBORDER_DELIVERED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
     },
     {
-      name: 'SUBORDER_CANCELLED by buyer',
+      name: 'SUBORDER_CANCELLED by buyer card',
       job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
       parcel: { cancelledBy: 'buyer', cancelReason: 'changed_mind' },
     },
     {
-      name: 'SUBORDER_CANCELLED out_of_stock',
+      name: 'SUBORDER_CANCELLED by buyer cash',
       job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
-      parcel: { cancelledBy: 'staff', cancelReason: 'out_of_stock' },
+      parcel: { cancelledBy: 'buyer', cancelReason: 'buyer_request', isCard: false },
+    },
+    {
+      name: 'SUBORDER_CANCELLED by seller card',
+      job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { cancelledBy: 'seller', cancelReason: 'out_of_stock' },
+    },
+    {
+      name: 'SUBORDER_CANCELLED by support out_of_stock cash',
+      job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { cancelledBy: 'staff', cancelReason: 'out_of_stock', isCard: false },
+    },
+    {
+      name: 'SUBORDER_CANCELLED by support no reason',
+      job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { cancelledBy: 'staff', cancelReason: null },
     },
     {
       name: 'PAYMENT_REFUNDED',
@@ -241,5 +285,21 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     expect(renderTemplateString(pushTpl!.bodyTemplate, dJob.payload)).toBe(
       'A-to-Z dispute opened for order SN-2026-42.',
     );
+  });
+
+  it('never seeds a template whose subject or body is only a single variable', () => {
+    const singleVarRegex = /^\s*\{\{[^}]+\}\}\s*$/;
+    for (const tpl of DEFAULT_NOTIFICATION_TEMPLATES) {
+      if (tpl.subject !== null) {
+        expect(
+          singleVarRegex.test(tpl.subject),
+          `${tpl.eventKey} (${tpl.channel}) subject is only a single variable: ${tpl.subject}`,
+        ).toBe(false);
+      }
+      expect(
+        singleVarRegex.test(tpl.bodyTemplate),
+        `${tpl.eventKey} (${tpl.channel}) bodyTemplate is only a single variable: ${tpl.bodyTemplate}`,
+      ).toBe(false);
+    }
   });
 });

@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, Eye, FileCode2, Send } from 'lucide-react';
-import { NOTIFICATION_EVENT_CATALOG } from '@shopnetic/contracts';
+import {
+  NOTIFICATION_CASE_LABELS,
+  getNotificationTemplateEventOptions,
+  parentEventKey,
+} from '@shopnetic/contracts';
 import { Button, Input, Skeleton, StatusBadge, Surface, notify } from '@shopnetic/ui';
 
 interface TemplateRow {
@@ -25,9 +29,10 @@ export function NotificationTemplatesView() {
   const [error, setError] = useState<'offline' | 'failed' | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const eventOptions = getNotificationTemplateEventOptions();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [eventKey, setEventKey] = useState<string>(
-    NOTIFICATION_EVENT_CATALOG.find((e) => !e.notSentYet)?.eventKey ?? 'buyer.order_confirmed',
+    eventOptions[0]?.eventKey ?? 'buyer.order_confirmed.card',
   );
   const [channel, setChannel] = useState<'in_app' | 'email' | 'push' | 'sms'>('email');
   const [localeCode, setLocaleCode] = useState('en');
@@ -239,28 +244,54 @@ export function NotificationTemplatesView() {
         {templates.length === 0 ? (
           <p className="py-6 text-center text-body-sm text-muted-foreground">{t('empty')}</p>
         ) : (
-          <div className="space-y-2">
-            {templates.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={() => selectTemplate(tpl)}
-                className={`flex min-h-11 w-full flex-col gap-1 rounded-control border p-3 text-left transition-colors ${
-                  selectedId === tpl.id
-                    ? 'border-primary bg-primary/5'
-                    : 'border-border hover:bg-muted/50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-body-sm font-medium text-foreground">{tpl.eventKey}</span>
-                  <StatusBadge tone="neutral">v{tpl.version}</StatusBadge>
+          <div className="space-y-4">
+            {Array.from(
+              templates.reduce((acc, tpl) => {
+                const parent = parentEventKey(tpl.eventKey);
+                const list = acc.get(parent) ?? [];
+                list.push(tpl);
+                acc.set(parent, list);
+                return acc;
+              }, new Map<string, TemplateRow[]>()),
+            ).map(([parent, group]) => (
+              <div key={parent} className="space-y-1.5">
+                <p className="text-caption font-semibold text-muted-foreground">{parent}</p>
+                <div className="space-y-2">
+                  {group.map((tpl) => {
+                    const caseLabel = NOTIFICATION_CASE_LABELS[tpl.eventKey];
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => selectTemplate(tpl)}
+                        className={`flex min-h-11 w-full flex-col gap-1 rounded-control border p-3 text-left transition-colors ${
+                          selectedId === tpl.id
+                            ? 'border-primary bg-primary/5'
+                            : 'border-border hover:bg-muted/50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-body-sm font-medium text-foreground">
+                            {tpl.eventKey}
+                          </span>
+                          <StatusBadge tone="neutral">v{tpl.version}</StatusBadge>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+                          {caseLabel ? (
+                            <>
+                              <span className="font-medium text-foreground/80">{caseLabel}</span>
+                              <span>·</span>
+                            </>
+                          ) : null}
+                          <span>{tpl.channel}</span>
+                          <span>·</span>
+                          <span>{tpl.locale}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="flex gap-2 text-caption text-muted-foreground">
-                  <span>{tpl.channel}</span>
-                  <span>·</span>
-                  <span>{tpl.locale}</span>
-                </div>
-              </button>
+              </div>
             ))}
           </div>
         )}
@@ -283,10 +314,21 @@ export function NotificationTemplatesView() {
               onChange={(e) => setEventKey(e.target.value)}
               className="min-h-11 w-full rounded-control border border-input bg-background px-3 text-body-sm text-foreground"
             >
-              {NOTIFICATION_EVENT_CATALOG.filter((ev) => !ev.notSentYet).map((ev) => (
-                <option key={ev.eventKey} value={ev.eventKey}>
-                  {ev.eventKey}
-                </option>
+              {Array.from(
+                eventOptions.reduce((acc, opt) => {
+                  const list = acc.get(opt.parentEventKey) ?? [];
+                  list.push(opt);
+                  acc.set(opt.parentEventKey, list);
+                  return acc;
+                }, new Map<string, typeof eventOptions>()),
+              ).map(([parent, opts]) => (
+                <optgroup key={parent} label={parent}>
+                  {opts.map((opt) => (
+                    <option key={opt.eventKey} value={opt.eventKey}>
+                      {opt.caseLabel ? `${opt.eventKey} — ${opt.caseLabel}` : opt.eventKey}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>

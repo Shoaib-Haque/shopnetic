@@ -404,4 +404,50 @@ describe('notification-dispatch-processor (Batch 5)', () => {
     } as object as Job<NotificationDispatchJob>);
     expect(sendNotificationMock).not.toHaveBeenCalled();
   });
+
+  it('resolves parent event preferences and stores parent notification type for case keys', async () => {
+    const sendMail = vi.fn().mockResolvedValue({});
+    const notifCreate = vi.fn().mockResolvedValue({ id: 'n-case-1', createdAt: new Date() });
+    const prisma = makeBasePrisma({
+      notificationPreference: {
+        findMany: vi.fn().mockResolvedValue([
+          // Parent key disables in_app, while email stays locked on
+          {
+            accountId: 'acc-1',
+            eventKey: 'buyer.order_cancelled',
+            channel: 'in_app',
+            enabled: false,
+          },
+        ]),
+      },
+      notification: {
+        create: notifCreate,
+        count: vi.fn().mockResolvedValue(0),
+      },
+    });
+    const handler = processNotificationDispatchJob({
+      prisma,
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+    });
+
+    await handler({
+      data: {
+        eventId: 'evt-case-1',
+        eventKey: 'buyer.order_cancelled.by_buyer_card',
+        accountIds: ['acc-1'],
+        payload: {
+          orderNumber: 'SN-2026-99',
+          sellerName: 'Acme',
+          _fallbackSubject: 'Cancelled',
+          _fallbackText: 'Cancelled body',
+        },
+      },
+    } as object as Job<NotificationDispatchJob>);
+
+    expect(notifCreate).not.toHaveBeenCalled();
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
 });

@@ -32,6 +32,7 @@
   "dependencies": {
     "@prisma/client": "6.3.1",
     "@shopnetic/auth": "workspace:*",
+    "@shopnetic/contracts": "workspace:*",
     "@shopnetic/observability": "workspace:*",
     "zod": "3.24.1"
   },
