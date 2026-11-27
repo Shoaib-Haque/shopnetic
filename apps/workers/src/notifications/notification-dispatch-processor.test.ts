@@ -11,10 +11,8 @@ const { sendNotificationMock, setVapidDetailsMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('web-push', () => ({
-  default: {
-    sendNotification: sendNotificationMock,
-    setVapidDetails: setVapidDetailsMock,
-  },
+  sendNotification: sendNotificationMock,
+  setVapidDetails: setVapidDetailsMock,
 }));
 import {
   computeQuietHoursEndDelayMs,

@@ -1,6 +1,6 @@
 import type { Job } from 'bullmq';
 import type { Transporter } from 'nodemailer';
-import webpush from 'web-push';
+import { sendNotification, setVapidDetails } from 'web-push';
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import {
   NOTIFICATION_EVENT_CATALOG,
@@ -130,7 +130,7 @@ export function processNotificationDispatchJob(
   deps: NotificationDispatchDeps,
 ): (job: Job<NotificationDispatchJob>) => Promise<void> {
   if (deps.vapid) {
-    webpush.setVapidDetails(deps.vapid.subject, deps.vapid.publicKey, deps.vapid.privateKey);
+    setVapidDetails(deps.vapid.subject, deps.vapid.publicKey, deps.vapid.privateKey);
   }
 
   return async (job) => {
@@ -379,7 +379,7 @@ export function processNotificationDispatchJob(
             });
             for (const sub of pushSubs) {
               try {
-                await webpush.sendNotification(
+                await sendNotification(
                   { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
                   pushPayload,
                   { TTL: 86400, urgency: 'normal' },
