@@ -41,4 +41,51 @@ describe('NotificationTemplatesView', () => {
       expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     });
   });
+
+  it('filters out orphan parent-key templates and selects the first valid case key', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: 'tpl-orphan',
+              eventKey: 'buyer.order_cancelled',
+              channel: 'email',
+              locale: 'en',
+              version: 1,
+              subject: 'Old parent subject',
+              bodyTemplate: '{{cancelIntro}}',
+              isActive: true,
+              updatedAt: '2026-11-27T00:00:00.000Z',
+            },
+            {
+              id: 'tpl-case',
+              eventKey: 'buyer.order_cancelled.by_buyer_card',
+              channel: 'email',
+              locale: 'en',
+              version: 1,
+              subject: 'Order {{orderNumber}}: parcel from {{sellerName}} cancelled',
+              bodyTemplate: 'You cancelled your parcel from {{sellerName}}.',
+              isActive: true,
+              updatedAt: '2026-11-27T00:00:00.000Z',
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={adminMessages}>
+        <NotificationTemplatesView />
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('By buyer (card)')).toBeTruthy();
+    });
+    expect(screen.queryByDisplayValue('Old parent subject')).toBeNull();
+    const select = screen.getByLabelText('Event key') as HTMLSelectElement;
+    expect(select.value).toBe('buyer.order_cancelled.by_buyer_card');
+  });
 });

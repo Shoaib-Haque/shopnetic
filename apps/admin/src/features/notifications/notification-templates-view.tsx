@@ -30,10 +30,12 @@ export function NotificationTemplatesView() {
   const [busy, setBusy] = useState(false);
 
   const eventOptions = getNotificationTemplateEventOptions();
+  const validEventKeys = new Set(eventOptions.map((o) => o.eventKey));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [eventKey, setEventKey] = useState<string>(
     eventOptions[0]?.eventKey ?? 'buyer.order_confirmed.card',
   );
+  const isKnownEventKey = validEventKeys.has(eventKey);
   const [channel, setChannel] = useState<'in_app' | 'email' | 'push' | 'sms'>('email');
   const [localeCode, setLocaleCode] = useState('en');
   const [subject, setSubject] = useState('');
@@ -58,7 +60,10 @@ export function NotificationTemplatesView() {
         return;
       }
       const json = (await res.json()) as { data?: TemplateRow[] };
-      const list = Array.isArray(json.data) ? json.data : [];
+      const validKeys = new Set(getNotificationTemplateEventOptions().map((o) => o.eventKey));
+      const list = (Array.isArray(json.data) ? json.data : []).filter((tpl) =>
+        validKeys.has(tpl.eventKey),
+      );
       setTemplates(list);
       if (list[0]) {
         selectTemplate(list[0]);
@@ -314,6 +319,11 @@ export function NotificationTemplatesView() {
               onChange={(e) => setEventKey(e.target.value)}
               className="min-h-11 w-full rounded-control border border-input bg-background px-3 text-body-sm text-foreground"
             >
+              {!isKnownEventKey ? (
+                <option value={eventKey} disabled>
+                  {eventKey}
+                </option>
+              ) : null}
               {Array.from(
                 eventOptions.reduce((acc, opt) => {
                   const list = acc.get(opt.parentEventKey) ?? [];
@@ -405,7 +415,7 @@ export function NotificationTemplatesView() {
             type="button"
             className="min-h-11"
             loading={busy}
-            disabled={busy || !bodyTemplate.trim()}
+            disabled={busy || !isKnownEventKey || !bodyTemplate.trim()}
             onClick={() => void saveTemplate()}
           >
             {t('saveVersion')}
