@@ -1,21 +1,10 @@
-import { DEFAULT_NOTIFICATION_TEMPLATES, NOTIFICATION_EVENT_CATALOG } from '@shopnetic/contracts';
+import { DEFAULT_NOTIFICATION_TEMPLATES } from '@shopnetic/contracts';
 import type { PrismaClient } from '../../../src/index.js';
 import type { SeedCtx, SeedLog } from '../ctx.js';
 
-const LEGACY_PHASE16_TEMPLATE_KEYS = [
-  'dispute.opened',
-  'dispute.resolved',
-  'inventory.low_stock',
-  'order.placed',
-  'suborder.delivered',
-  'suborder.new',
-  'suborder.shipped',
-];
-
-const SEEDED_EVENT_KEYS = new Set(DEFAULT_NOTIFICATION_TEMPLATES.map((t) => t.eventKey));
-const SPLIT_PARENT_EVENT_KEYS = NOTIFICATION_EVENT_CATALOG.map((e) => e.eventKey).filter(
-  (k) => !SEEDED_EVENT_KEYS.has(k),
-);
+/** Event keys the code sends; every template for another key is retired (old Phase-16 keys,
+ * split parent keys, removed events like price_drop). Admin versions of these keys are kept. */
+const SEEDED_EVENT_KEYS = [...new Set(DEFAULT_NOTIFICATION_TEMPLATES.map((t) => t.eventKey))];
 
 export async function seedDemoNotifications(
   prisma: PrismaClient,
@@ -23,10 +12,7 @@ export async function seedDemoNotifications(
   log: SeedLog,
 ): Promise<void> {
   await prisma.notificationTemplate.updateMany({
-    where: {
-      eventKey: { in: [...LEGACY_PHASE16_TEMPLATE_KEYS, ...SPLIT_PARENT_EVENT_KEYS] },
-      isActive: true,
-    },
+    where: { eventKey: { notIn: SEEDED_EVENT_KEYS }, isActive: true },
     data: { isActive: false },
   });
 

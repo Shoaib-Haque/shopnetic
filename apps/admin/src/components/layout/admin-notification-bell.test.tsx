@@ -76,4 +76,38 @@ describe('AdminNotificationBell', () => {
       expect(screen.getByText('No live alerts yet.')).toBeTruthy();
     });
   });
+
+  it('shows a report alert with its target type, not the label twice', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            ticket: 'realtime-ticket',
+            expiresIn: 60,
+            renewWithin: 300,
+            realtimeUrl: 'http://localhost:4001',
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={adminMessages}>
+        <AdminNotificationBell />
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockSocket.handlers.has('report.new')).toBe(true);
+    });
+    mockSocket.handlers.get('report.new')?.({ reportId: 'r1', targetType: 'product' });
+    mockSocket.handlers.get('report.new')?.({ reportId: 'r2' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }));
+    await waitFor(() => {
+      expect(screen.getAllByText('New fraud report')).toHaveLength(2);
+      expect(screen.getByText('Product report')).toBeTruthy();
+    });
+  });
 });

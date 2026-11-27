@@ -92,7 +92,7 @@
     "notificationPreferences": {
       "metaTitle": "Notification preferences — Shopnetic",
       "title": "Notification preferences",
-      "subtitle": "Manage email, Web Push, and SMS alerts, quiet hours, and marketing opt-out.",
+      "subtitle": "Manage email, Web Push, and SMS alerts and quiet hours.",
       "pushTitle": "Browser Web Push",
       "pushBody": "Receive instant shipping and refund alerts in your browser.",
       "enablePush": "Enable push alerts",

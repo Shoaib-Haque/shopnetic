@@ -1494,6 +1494,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     expect(stockBefore.reserved).toBe(1);
 
     const freshSession = await checkoutService.getSession(buyer.buyerId, session.id);
+    const declineStartedAt = new Date();
 
     try {
       await checkoutService.placeOrder(buyer.buyerId, session.id, `idem_decl_${stamp}`, {
@@ -1511,6 +1512,17 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
 
     const stockAfter = await prisma.stock.findUniqueOrThrow({ where: { id: stockId } });
     expect(stockAfter.reserved).toBe(0);
+
+    // The released unit is announced, so an open product page refreshes (plan/15 section 1).
+    const released = await prisma.inventoryOutbox.findMany({
+      where: {
+        aggregateId: stockId,
+        eventType: 'stock.updated',
+        createdAt: { gte: declineStartedAt },
+        payload: { path: ['reason'], equals: 'checkout_released' },
+      },
+    });
+    expect(released).toHaveLength(1);
 
     const sessionAfter = await checkoutService.getSession(buyer.buyerId, session.id);
     expect(sessionAfter.status).toBe('open');

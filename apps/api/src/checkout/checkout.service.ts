@@ -32,6 +32,29 @@ import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { RedisService } from '../redis/redis.service.js';
 import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
 
+/**
+ * Gives held units back to their stock rows and tells open product pages, in the caller's
+ * transaction (plan/15 section 1: every availability change writes `stock.updated`).
+ */
+async function returnHeldStock(
+  tx: Prisma.TransactionClient,
+  held: readonly { stockId: string; offerId: string; qty: number }[],
+  reason: string,
+): Promise<void> {
+  for (const r of held) {
+    await tx.$executeRaw`
+      UPDATE "inventory"."stock"
+      SET "reserved" = GREATEST(0, "reserved" - ${r.qty})
+      WHERE "id" = ${r.stockId}::uuid
+    `;
+    await writeInventoryOutbox(tx, 'stock', 'stock.updated', r.stockId, {
+      stockId: r.stockId,
+      offerId: r.offerId,
+      reason,
+    });
+  }
+}
+
 export function toCheckoutSessionView(
   session: CheckoutSession & { lines: CheckoutLine[] },
   address: AddressView | null,
@@ -311,13 +334,7 @@ export class CheckoutService {
           where: { sessionId: existingSession.id, status: 'held' },
         });
 
-        for (const r of held) {
-          await tx.$executeRaw`
-            UPDATE "inventory"."stock"
-            SET "reserved" = GREATEST(0, "reserved" - ${r.qty})
-            WHERE "id" = ${r.stockId}::uuid
-          `;
-        }
+        await returnHeldStock(tx, held, 'checkout_session_replaced');
 
         if (held.length > 0) {
           await tx.stockReservation.updateMany({
@@ -548,13 +565,7 @@ export class CheckoutService {
       const oldHeld = await tx.stockReservation.findMany({
         where: { sessionId, status: 'held' },
       });
-      for (const o of oldHeld) {
-        await tx.$executeRaw`
-          UPDATE "inventory"."stock"
-          SET "reserved" = GREATEST(0, "reserved" - ${o.qty})
-          WHERE "id" = ${o.stockId}::uuid
-        `;
-      }
+      await returnHeldStock(tx, oldHeld, 'checkout_rehold');
       if (oldHeld.length > 0) {
         await tx.stockReservation.deleteMany({
           where: { sessionId, status: 'held' },
@@ -1348,28 +1359,24 @@ export class CheckoutService {
   }
 
   private async releaseHoldsInternal(sessionId: string): Promise<void> {
-    const held = await this.prisma.stockReservation.findMany({
-      where: { sessionId, status: 'held' },
-    });
-
-    for (const r of held) {
-      await this.prisma.$executeRaw`
-        UPDATE "inventory"."stock"
-        SET "reserved" = GREATEST(0, "reserved" - ${r.qty})
-        WHERE "id" = ${r.stockId}::uuid
-      `;
-    }
-
-    if (held.length > 0) {
-      await this.prisma.stockReservation.updateMany({
+    await this.prisma.$transaction(async (tx) => {
+      const held = await tx.stockReservation.findMany({
         where: { sessionId, status: 'held' },
-        data: { status: 'released' },
       });
-    }
 
-    await this.prisma.checkoutSession.update({
-      where: { id: sessionId },
-      data: { holdExpiresAt: null },
+      await returnHeldStock(tx, held, 'checkout_released');
+
+      if (held.length > 0) {
+        await tx.stockReservation.updateMany({
+          where: { sessionId, status: 'held' },
+          data: { status: 'released' },
+        });
+      }
+
+      await tx.checkoutSession.update({
+        where: { id: sessionId },
+        data: { holdExpiresAt: null },
+      });
     });
   }
 }

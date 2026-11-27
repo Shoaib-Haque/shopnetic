@@ -17,6 +17,11 @@
         "systemAlert": "System alert",
         "notification": "Staff notification"
       },
+      "alertTargets": {
+        "product": "Product report",
+        "seller": "Seller report",
+        "review": "Review report"
+      },
       "account": "Account menu",
       "changePassword": "Change password",
       "mySessions": "Sessions",

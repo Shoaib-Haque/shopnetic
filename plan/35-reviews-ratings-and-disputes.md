@@ -218,6 +218,7 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 
 ## Changelog
 
+- 2026-11-27 — Verification leftovers (Claude): a product report takes its seller from the reported offer (a different `sellerId` from the client is ignored); without an offer, a `sellerId` is kept only if that seller has an offer on the product. Status: Built, review pending.
 - 2026-11-27 — Batch 7 (verification leftovers): Fraud report `listing_suppressed` suppresses only the targeted seller's offers (pre-filled or chosen from sellers with offers on the product), recalculates buy box, enqueues `inventory.outbox` `offer.updated`, and audits, keeping the shared product and other sellers' offers live; Reviews, Q&A, reports, and disputes endpoints use `ZodBodyPipe` / 422 `VALIDATION_ERROR` with `fields[]` and localized storefront/seller/admin field error mapping; `DisputesAdminView` uses `@shopnetic/contracts` schemas (`adminDisputesListResponseSchema`, `adminReportsListResponseSchema`). Status: Built, review pending.
 
 - 2026-11-26 — Fixes from Claude's verification (batch 2, disputes): disputes only for delivered card parcels while the money is held (`canDispute`, 409 `DISPUTE_NOT_ALLOWED` with reason); SLA breach without a possible card refund goes to an admin once instead of failing every hour; an admin card refund on a cash on delivery case is refused instead of closing it as refunded with no money moved.

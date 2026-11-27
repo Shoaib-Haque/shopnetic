@@ -74,18 +74,29 @@ export class ReportsDisputesService {
             select: { productId: true },
           });
           if (variant?.productId === input.targetId) {
+            // The offer decides the seller; a different sellerId from the client is ignored.
             resolvedOfferId = offer.id;
-            resolvedSellerId = input.sellerId ?? offer.sellerId;
+            resolvedSellerId = offer.sellerId;
           }
         }
-      } else if (input.sellerId && this.prisma.seller) {
-        const seller = await this.prisma.seller.findUnique({
-          where: { id: input.sellerId },
+      } else if (input.sellerId && this.prisma.offer && this.prisma.variant) {
+        // Only a seller that sells this product can be the reported seller.
+        const variants = await this.prisma.variant.findMany({
+          where: { productId: input.targetId },
           select: { id: true },
         });
-        if (seller) {
-          resolvedSellerId = seller.id;
-        }
+        const sellerOffer =
+          variants.length > 0
+            ? await this.prisma.offer.findFirst({
+                where: {
+                  sellerId: input.sellerId,
+                  variantId: { in: variants.map((v) => v.id) },
+                  deletedAt: null,
+                },
+                select: { sellerId: true },
+              })
+            : null;
+        resolvedSellerId = sellerOffer?.sellerId ?? null;
       }
     } else if (input.targetType === 'seller') {
       const seller = await this.prisma.seller.findUnique({

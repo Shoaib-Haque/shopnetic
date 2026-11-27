@@ -3,10 +3,18 @@
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Bell } from 'lucide-react';
+import { z } from 'zod';
 import { io, type Socket } from 'socket.io-client';
 import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import { formatBadgeCount } from '@shopnetic/contracts';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@shopnetic/ui';
+
+/** Fields an admin queue event may carry (plan/15 section 1); anything else is ignored. */
+const alertDataSchema = z.object({
+  caseNumber: z.string().optional(),
+  title: z.string().optional(),
+  targetType: z.string().optional(),
+});
 
 interface StaffAlertItem {
   id: string;
@@ -58,22 +66,32 @@ export function AdminNotificationBell() {
           }
         };
 
+        const targetLabel = (targetType: string | undefined) => {
+          switch (targetType) {
+            case 'product':
+              return t('shell.alertTargets.product');
+            case 'seller':
+              return t('shell.alertTargets.seller');
+            case 'review':
+              return t('shell.alertTargets.review');
+            default:
+              return '';
+          }
+        };
+
         const pushAlert = (event: string, data: unknown) => {
           if (cancelled) return;
-          const record = (data ?? {}) as Record<string, unknown>;
-          const label =
-            typeof record['caseNumber'] === 'string' && record['caseNumber'].length > 0
-              ? record['caseNumber']
-              : typeof record['title'] === 'string' && record['title'].length > 0
-                ? record['title']
-                : labelForEvent(event);
+          const parsed = alertDataSchema.safeParse(data);
+          const record = parsed.success ? parsed.data : {};
+          // Second line: case number, title or report target; never the title repeated.
+          const summary = record.caseNumber || record.title || targetLabel(record.targetType);
           setUnreadCount((c) => c + 1);
           setAlerts((prev) =>
             [
               {
                 id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                 event: labelForEvent(event),
-                summary: label,
+                summary,
                 createdAt: new Date().toISOString(),
               },
               ...prev,
@@ -140,7 +158,7 @@ export function AdminNotificationBell() {
             {alerts.map((a) => (
               <li key={a.id} className="rounded-control border border-border p-2">
                 <p className="font-medium text-foreground">{a.event}</p>
-                <p className="text-muted-foreground">{a.summary}</p>
+                {a.summary ? <p className="text-muted-foreground">{a.summary}</p> : null}
               </li>
             ))}
           </ul>

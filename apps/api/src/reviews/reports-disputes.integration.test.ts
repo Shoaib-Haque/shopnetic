@@ -252,6 +252,54 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     expect(found?.defaultSellerId).toBe(ids.sellerId);
     expect(found?.sellerOptions?.length).toBeGreaterThanOrEqual(2);
 
+    // The offer decides the seller: a different sellerId from the client is ignored.
+    const mismatched = await service.createReport(ids.buyerId, {
+      targetType: 'product',
+      targetId: ids.productId,
+      offerId: ids.offerId,
+      sellerId: otherSellerId,
+      reasonCategory: 'counterfeit',
+      evidenceText: 'Second report sends a seller that does not own the offer.',
+    });
+    const mismatchedRow = await prisma.misinformationReport.findUniqueOrThrow({
+      where: { id: mismatched.id },
+    });
+    expect(mismatchedRow.sellerId).toBe(ids.sellerId);
+
+    // Without an offer, only a seller that sells this product is kept.
+    const strangerAccountId = randomUUID();
+    await prisma.account.create({
+      data: {
+        id: strangerAccountId,
+        email: `stranger-seller-${strangerAccountId.slice(0, 8)}@shopnetic.test`,
+        plane: 'marketplace',
+        status: 'active',
+      },
+    });
+    const strangerSeller = await prisma.seller.create({
+      data: {
+        accountId: strangerAccountId,
+        legalName: 'Stranger Seller',
+        country: 'US',
+        status: 'approved',
+      },
+      select: { id: true },
+    });
+    const stranger = await service.createReport(ids.buyerId, {
+      targetType: 'product',
+      targetId: ids.productId,
+      sellerId: strangerSeller.id,
+      reasonCategory: 'counterfeit',
+      evidenceText: 'Third report names a seller with no offer on this product.',
+    });
+    const strangerRow = await prisma.misinformationReport.findUniqueOrThrow({
+      where: { id: stranger.id },
+    });
+    expect(strangerRow.sellerId).toBeNull();
+    await prisma.misinformationReport.deleteMany({
+      where: { id: { in: [mismatched.id, stranger.id] } },
+    });
+
     const resolved = await service.resolveReport(
       ids.staffId,
       report.id,
