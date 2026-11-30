@@ -106,6 +106,11 @@ export async function createOffer(data: CreateOfferRequest): Promise<Offer> {
   return handleResponse<Offer>(res);
 }
 
+export async function getOffer(id: string): Promise<Offer> {
+  const res = await fetch(`/api/seller/offers/${encodeURIComponent(id)}`);
+  return handleResponse<Offer>(res);
+}
+
 export async function updateOffer(id: string, data: UpdateOfferRequest): Promise<Offer> {
   const res = await fetch(`/api/seller/offers/${encodeURIComponent(id)}`, {
     method: 'PATCH',

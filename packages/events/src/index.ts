@@ -196,6 +196,8 @@ export interface SearchIndexJob {
   action: SearchIndexAction;
   variantId?: string | undefined;
   productId?: string | undefined;
+  /** Set for stock events that only know the offer; the indexer resolves it to the offer's variant. */
+  offerId?: string | undefined;
   sellerId?: string | undefined;
   sourceEvent?: string | undefined;
   timestamp?: string | undefined;

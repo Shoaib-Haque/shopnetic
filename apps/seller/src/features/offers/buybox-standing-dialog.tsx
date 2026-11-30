@@ -126,6 +126,9 @@ export function BuyboxStandingDialog({ open, onOpenChange, offer }: BuyboxStandi
                           <span>{t('factorStockTitle')}</span>
                         </>
                       )}
+                      {standing.blockedBy === 'offerNotActive' && (
+                        <span>{t('factorNotActiveTitle')}</span>
+                      )}
                       {!standing.blockedBy && <span>{t('factorGeneralTitle')}</span>}
                     </div>
 
@@ -133,6 +136,12 @@ export function BuyboxStandingDialog({ open, onOpenChange, offer }: BuyboxStandi
                       {standing.blockedBy === 'price' && t('factorPriceDesc')}
                       {standing.blockedBy === 'handlingTime' && t('factorHandlingDesc')}
                       {standing.blockedBy === 'stock' && t('factorStockDesc')}
+                      {standing.blockedBy === 'offerNotActive' &&
+                        (standing.offerStatus === 'paused'
+                          ? t('factorNotActivePaused')
+                          : standing.offerStatus === 'under_review'
+                            ? t('factorNotActiveReview')
+                            : t('factorNotActiveSuppressed'))}
                       {!standing.blockedBy && t('factorGeneralDesc')}
                     </p>
                   </div>

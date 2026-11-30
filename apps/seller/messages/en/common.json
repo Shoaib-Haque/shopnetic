@@ -312,8 +312,9 @@
       "used_fair": "Used – Fair"
     },
     "form": {
-      "createTitle": "Create Offer",
-      "createSubtitle": "Set your price, condition, and fulfillment parameters for this variant.",
+      "createTitle": "Create offer: {title}",
+      "standardVariant": "Standard variant",
+      "createSubtitle": "{variant} (SKU {sku}). Set your price, condition, and fulfillment for this variant.",
       "editTitle": "Edit Offer",
       "editSubtitle": "Update offer pricing, sale schedules, and order quantity limits.",
       "price": "Standard Price",
@@ -415,6 +416,10 @@
       "factorStockDesc": "Ensure your inventory is in stock with available units at an active warehouse.",
       "factorRatingTitle": "Seller Performance",
       "factorRatingDesc": "Maintain high fulfillment metrics, on-time delivery, and positive customer feedback.",
+      "factorNotActiveTitle": "Offer not live",
+      "factorNotActivePaused": "Your offer is paused, so it can't win the Buy Box. Resume it to compete again.",
+      "factorNotActiveReview": "Your offer is under review, so it can't win the Buy Box until the review is done.",
+      "factorNotActiveSuppressed": "Shopnetic has hidden this offer after a review or report, so it can't win the Buy Box. Contact support if you think this is a mistake.",
       "factorGeneralTitle": "Algorithm Factors",
       "factorGeneralDesc": "Review your overall pricing, fulfillment speed, and inventory availability.",
       "privacyNote": "To protect marketplace integrity and prevent collusion, specific competitor prices, identities, and margins are strictly confidential.",
@@ -461,6 +466,7 @@
       "offerDeleted": "Offer deleted successfully",
       "stockUpdated": "Stock levels updated successfully",
       "conflict": "This offer was modified concurrently. Please reload to see the latest state.",
+      "conflictReloaded": "Someone changed this offer while you were editing. We loaded the latest saved values; check them and save again.",
       "saveFailed": "Failed to save offer",
       "deleteFailed": "Failed to delete offer"
     }

@@ -100,7 +100,7 @@ describe('StockService (Sensitivity & Shadow Draft)', () => {
 
     const auditMock = { record: vi.fn().mockResolvedValue(undefined) };
     const buyboxMock = {
-      recalculate: vi.fn().mockResolvedValue(undefined),
+      recalculate: vi.fn().mockResolvedValue({ winningOfferId: null }),
     };
 
     const service = new StockService(
@@ -188,7 +188,7 @@ describe('StockService (Sensitivity & Shadow Draft)', () => {
 
     const auditMock = { record: vi.fn().mockResolvedValue(undefined) };
     const buyboxMock = {
-      recalculate: vi.fn().mockResolvedValue(undefined),
+      recalculate: vi.fn().mockResolvedValue({ winningOfferId: null }),
     };
 
     const service = new StockService(

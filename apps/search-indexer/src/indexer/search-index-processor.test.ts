@@ -47,6 +47,7 @@ describe('search-index-processor', () => {
       } as object as PrismaClient['product'],
       offer: {
         findMany: vi.fn().mockResolvedValue([]),
+        findUnique: vi.fn().mockResolvedValue(null),
       } as object as PrismaClient['offer'],
       seller: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -79,6 +80,30 @@ describe('search-index-processor', () => {
 
     expect(mockIndex.deleteDocument).toHaveBeenCalledWith('018f0000-0000-7000-8000-000000000001');
     expect(mockIndex.addDocuments).not.toHaveBeenCalled();
+  });
+
+  it('resolves a stock event offerId to its variant and rebuilds that variant document', async () => {
+    (mockPrisma.offer!.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
+      variantId: '018f0000-0000-7000-8000-000000000009',
+    });
+    (mockPrisma.variant!.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+
+    const processor = createSearchIndexProcessor({
+      prisma: mockPrisma as PrismaClient,
+      meilisearch: mockMeilisearch as Meilisearch,
+      env,
+    });
+
+    await processor({
+      id: 'job-offer',
+      data: { action: 'upsert', offerId: '018f0000-0000-7000-8000-0000000000aa' },
+    } as Job<SearchIndexJob>);
+
+    expect(mockPrisma.offer!.findUnique).toHaveBeenCalledWith({
+      where: { id: '018f0000-0000-7000-8000-0000000000aa' },
+      select: { variantId: true },
+    });
+    expect(mockIndex.deleteDocument).toHaveBeenCalledWith('018f0000-0000-7000-8000-000000000009');
   });
 
   it('indexes document when variant and product are active', async () => {

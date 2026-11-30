@@ -251,6 +251,56 @@ describe('OfferList', () => {
     });
   });
 
+  it('updates the Buy Box column from the stock update response without a reload', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: {
+          id: 'stk-1',
+          warehouseId: 'wh-1',
+          warehouseName: 'Central Hub',
+          onHand: 0,
+          reserved: 0,
+          available: 0,
+          safetyStock: 0,
+          backorder: false,
+          restockEta: null,
+          offerStatus: 'out_of_stock',
+          isBuyboxWinner: false,
+        },
+      }),
+    });
+
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+    expect(screen.getAllByText('Winning Buy Box')).toHaveLength(1);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Adjust Stock' })[0]!);
+    fireEvent.change(screen.getByLabelText('Total Units On Hand'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update Stock' }));
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('Winning Buy Box')).toHaveLength(0);
+    });
+  });
+
+  it('explains a suppressed offer in the Buy Box standing dialog', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: { isWinning: false, blockedBy: 'offerNotActive', offerStatus: 'suppressed' },
+      }),
+    });
+
+    renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
+    fireEvent.click(screen.getAllByText('View Buy Box Standing')[0]!);
+
+    await waitFor(() => {
+      expect(screen.getByText('Offer not live')).toBeInTheDocument();
+      expect(screen.getByText(/Shopnetic has hidden this offer/)).toBeInTheDocument();
+      expect(screen.queryByText('Algorithm Factors')).not.toBeInTheDocument();
+    });
+  });
+
   it('deletes offer upon confirmation', async () => {
     (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       ok: true,
@@ -304,6 +354,36 @@ describe('OfferList', () => {
       expect(
         screen.getByText('Handling time must be an integer between 0 and 5 days.'),
       ).toBeInTheDocument();
+    });
+  });
+
+  it('after a 409 on edit, loads the latest offer into the form and the list row', async () => {
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        json: async () => ({ error: { code: 'CONFLICT', detail: 'stale' } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: { ...baseOffers[0], priceMinor: '15999', updatedAt: '2026-10-05T10:00:00.000Z' },
+        }),
+      });
+
+    renderSeller(
+      <OfferList initialOffers={[baseOffers[0]!]} warehouses={baseWarehouses} locale="en" />,
+    );
+
+    fireEvent.click(screen.getByTitle('Edit Offer'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/seller/offers/off-1');
+      expect(screen.getByText(/We loaded the latest saved values/)).toBeInTheDocument();
+      expect(screen.getByDisplayValue('159.99')).toBeInTheDocument();
     });
   });
 });

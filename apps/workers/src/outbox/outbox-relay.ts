@@ -84,6 +84,54 @@ export interface PollResult {
   bySchema: Record<OutboxSourceSchema, number>;
 }
 
+/**
+ * Catalog and inventory outbox events that change a search document, by the names the API really writes
+ * (`writeCatalogOutbox` / `writeInventoryOutbox`, e.g. `offer.created`, `product.updated`, `stock.updated`).
+ * Brand, category, option-type and value-set events carry no product or variant id and are not mapped here.
+ */
+const SEARCH_EVENT_PREFIXES = [
+  'product.',
+  'variant.',
+  'media.',
+  'offer.',
+  'stock.',
+  'catalog.draft_',
+] as const;
+
+/**
+ * Maps one catalog/inventory outbox row to a search-index job, or null when the event does not touch a
+ * search document. Every job is an `upsert`: the indexer rebuilds the variant/product document and drops it
+ * when the product, variant or its last live offer is gone, so a deleted offer never removes a variant that
+ * other sellers still sell.
+ */
+export function toSearchIndexJob(
+  row: Pick<RawOutboxRow, 'aggregate_type' | 'aggregate_id' | 'event_type'>,
+  payload: Record<string, unknown>,
+  timestamp: string,
+): SearchIndexJob | null {
+  if (!SEARCH_EVENT_PREFIXES.some((p) => row.event_type.startsWith(p))) return null;
+
+  const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+  let productId = row.aggregate_type === 'product' ? row.aggregate_id : str(payload.productId);
+  let variantId = row.aggregate_type === 'variant' ? row.aggregate_id : str(payload.variantId);
+  const offerId = row.aggregate_type === 'offer' ? row.aggregate_id : str(payload.offerId);
+
+  if (row.aggregate_type === 'media_asset') {
+    if (payload.ownerType === 'product') productId = str(payload.ownerId) ?? productId;
+    if (payload.ownerType === 'variant') variantId = str(payload.ownerId) ?? variantId;
+  }
+
+  if (!productId && !variantId && !offerId) return null;
+  return {
+    action: 'upsert',
+    productId,
+    variantId,
+    ...(offerId && !variantId ? { offerId } : {}),
+    sourceEvent: row.event_type,
+    timestamp,
+  };
+}
+
 function parseJsonObject(val: unknown): Record<string, unknown> {
   if (typeof val === 'object' && val !== null && !Array.isArray(val)) {
     return val as Record<string, unknown>;
@@ -356,43 +404,11 @@ export class OutboxRelay {
             continue;
           }
 
-          const payload = parseJsonObject(row.payload);
-          const isCatalogOrInventory =
-            row.event_type.startsWith('catalog.product_') ||
-            row.event_type.startsWith('catalog.variant_') ||
-            row.event_type.startsWith('catalog.media_') ||
-            row.event_type.startsWith('catalog.category_') ||
-            row.event_type.startsWith('catalog.brand_') ||
-            row.event_type.startsWith('catalog.draft_') ||
-            row.event_type.startsWith('inventory.offer_');
-
-          if (isCatalogOrInventory) {
-            const isDelete =
-              row.event_type.endsWith('_deleted') || row.event_type.endsWith('_archived');
-            let productId: string | undefined;
-            let variantId: string | undefined;
-
-            if (row.aggregate_type === 'product') {
-              productId = row.aggregate_id;
-            } else if (typeof payload.productId === 'string') {
-              productId = payload.productId;
-            }
-
-            if (row.aggregate_type === 'variant') {
-              variantId = row.aggregate_id;
-            } else if (typeof payload.variantId === 'string') {
-              variantId = payload.variantId;
-            }
-
+          const searchJob = toSearchIndexJob(row, parseJsonObject(row.payload), timestamp);
+          if (searchJob) {
             searchJobs.push({
               name: row.event_type,
-              data: {
-                action: isDelete ? 'delete' : 'upsert',
-                productId,
-                variantId,
-                sourceEvent: row.event_type,
-                timestamp,
-              },
+              data: searchJob,
               opts: {
                 jobId: `search_${schema}_${row.id}`,
                 removeOnComplete: true,

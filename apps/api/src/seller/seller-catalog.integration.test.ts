@@ -536,6 +536,22 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     expect(standing.data.isWinning).toBe(false);
     expect(standing.data.blockedBy).toBe('price');
     expect(Object.keys(standing.data)).toEqual(['isWinning', 'blockedBy']);
+
+    // A suppressed or paused offer names its own status, still with no competitor data
+    for (const status of ['suppressed', 'paused'] as const) {
+      await prisma.offer.update({ where: { id: myOffer.id }, data: { status } });
+      const notLive = await controller.getOfferBuyboxStanding(
+        mockReq,
+        approvedSellerActor,
+        myOffer.id,
+      );
+      expect(notLive.data).toEqual({
+        isWinning: false,
+        blockedBy: 'offerNotActive',
+        offerStatus: status,
+      });
+    }
+    await prisma.offer.update({ where: { id: myOffer.id }, data: { status: 'active' } });
   });
 
   it('seller can propose a brand-new product in pending status and list own proposals', async () => {

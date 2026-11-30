@@ -104,7 +104,20 @@ export function createSearchIndexProcessor(ctx: ProcessorContext) {
     );
   }
 
-  async function handleUpsert(data: SearchIndexJob): Promise<void> {
+  async function handleUpsert(job: SearchIndexJob): Promise<void> {
+    let data = job;
+    if (!data.variantId && !data.productId && data.offerId) {
+      const offer = await prisma.offer.findUnique({
+        where: { id: data.offerId },
+        select: { variantId: true },
+      });
+      if (!offer) {
+        log.info({ offerId: data.offerId }, 'offer not found; nothing to index');
+        return;
+      }
+      data = { ...data, variantId: offer.variantId };
+    }
+
     if (data.variantId) {
       const doc = await buildSearchDocumentForVariant(prisma, data.variantId);
       if (!doc) {

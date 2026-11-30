@@ -116,7 +116,7 @@ stateDiagram-v2
 | **Inventory & Warehouses** | Per SKU per warehouse. Safety stock, backorder toggle, restock date. Warehouses maintain canonical list ordering (`isDefault: desc`, `createdAt: asc`) across server responses and optimistic UI updates. Deleting a warehouse is blocked if allocated stock rows exist. |
 | **Bulk ops** | CSV/XLSX import & export, template download, dry-run with row-level errors, async job with progress + report. |
 | **Offer status & Zero-Stock Guard** | `active / paused / out_of_stock / under_review / suppressed`. Seller offer creation binds strictly to `sellerCreateOfferRequestSchema` (omitting `status` and `sellerId`), preventing zero-stock bypass or unauthorized status self-assignment. Offers created with `initialStock = 0` (or without an attached warehouse) safely initialize as `out_of_stock`. Stock updates return authoritative `offerStatus` in `StockLevel` response to eliminate client/server drift. "All Offers" tab transmits explicit `status=all` to bypass the `active` query default. |
-| **Buy-box / ranking hints** | Explain why an offer isn't winning via `getOfferBuyboxStanding`: evaluated strictly against real factors (`price` -> `stock` -> `handlingTime` -> fallback to `stock`), never leaking competitor identities or fake metrics. |
+| **Buy-box / ranking hints** | Explain why an offer isn't winning via `getOfferBuyboxStanding`: evaluated strictly against real factors (`price` -> `stock` -> `handlingTime` -> fallback to `stock`), never leaking competitor identities or fake metrics. An offer that is paused, under review or suppressed returns `offerNotActive` with its `offerStatus`, and the dialog says why it cannot compete (2026-11-30). The stock-update response carries `isBuyboxWinner`, so the My Offers Buy Box column updates after Adjust Stock without a reload. |
 | **Audit Log Entity Resolution** | Mutations on `warehouse`, `offer`, and `stock` record append-only audit entries with clean, unprefixed target resolution (`warehouse: <name>`, `offer: <Product Title> — <Variant SKU> [<Seller>]`, `stock: <Product Title> — <Variant SKU> @ <Warehouse Name>`), including composite target IDs without duplicated entity-type prefixes. |
 
 ---
@@ -352,7 +352,7 @@ Group 9: Network, Loading & Resiliency Tests
 |---|---|---|---|---|---|
 | **7.1** | Warehouse Stock Adjustment Modal | Stock modal | Click "Adjust Stock" on offer row; select facility; update on-hand units, safety stock, backorder toggle, restock ETA. | Calls `PUT /api/seller/offers/:id/stock/:whId`; saves stock levels; updates table metrics. | `tmp/seller/stock/01-stock-adjust-modal.png` |
 | **7.2** | Stock-Driven Offer Status Auto-Sync | Stock adjustment to 0 | Adjust on-hand units to 0 (with backorder disabled) on active offer. | Transaction automatically flips offer status from `active` to `out_of_stock` in real-time. Restocking auto-activates offer. | `tmp/seller/stock/02-stock-auto-sync.png` |
-| **7.3** | Private Buy-Box Standing Inspection | Buy-Box standing dialog | Click "Winning Buy Box" badge or "View Buy Box Standing" on offer row. | Displays seller's own Buy-Box standing and factor guidance (`price`, `handlingTime`, `stock`, `rating`) without leaking competitor data. | `tmp/seller/buybox/01-buybox-standing.png` |
+| **7.3** | Private Buy-Box Standing Inspection | Buy-Box standing dialog | Click "Winning Buy Box" badge or "View Buy Box Standing" on offer row. | Displays seller's own Buy-Box standing and factor guidance (`price`, `handlingTime`, `stock`, `offerNotActive` for paused / under review / suppressed offers) without leaking competitor data; after Adjust Stock the Buy Box column updates in place. | `tmp/seller/buybox/01-buybox-standing.png` |
 
 ---
 
@@ -417,6 +417,7 @@ Group 9: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-11-30 — Fixes from the owner's Seller Portal Phase 1 manual tests (Claude): Buy Box standing names a not-live offer (`offerNotActive` + `offerStatus`) instead of the generic text; Buy Box column updates after Adjust Stock (`StockLevel.isBuyboxWinner`); Create Offer header shows the product, variant and SKU; after a 409 on Edit Offer the dialog loads the latest saved offer and says so. Search freshness bug fixed in `11` (new offers now reach search).
 - 2026-11-25 — `42` OL-4b: "Received back" (fine or damaged) for parcels that could not be delivered.
 - 2026-11-25 — `42` OL-4a: printable parcel label with QR code; "Payment declined" on parcels that cannot be charged.
 - 2026-11-25 — Seller orders built (`42` OL-3): `/orders`, `/orders/[id]`, auto-accept; UI tests are `42` section 13 group 1.

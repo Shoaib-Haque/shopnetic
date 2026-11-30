@@ -162,7 +162,7 @@ export class BuyboxService {
       return { isWinning: false, blockedBy: 'stock' };
     }
     if (offer.status !== 'active') {
-      return { isWinning: false, blockedBy: null };
+      return { isWinning: false, blockedBy: 'offerNotActive', offerStatus: offer.status };
     }
 
     if (!buybox || !buybox.winningOfferId) {

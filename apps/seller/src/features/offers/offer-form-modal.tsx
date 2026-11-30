@@ -46,7 +46,7 @@ import {
   integerKeyDownHandler,
   integerPasteHandler,
 } from '@/lib/numeric-input';
-import { createOffer, updateOffer, SellerApiError } from './api';
+import { createOffer, getOffer, updateOffer, SellerApiError } from './api';
 
 export interface OfferFormModalProps {
   open: boolean;
@@ -189,6 +189,8 @@ export function OfferFormModal({
   const isEdit = Boolean(offer);
 
   const [conflictError, setConflictError] = useState<string | null>(null);
+  // Set after a 409 on edit once the latest offer is loaded; kept while the form resets to it.
+  const [reloadedAfterConflict, setReloadedAfterConflict] = useState(false);
   const [duplicateOfferError, setDuplicateOfferError] = useState<boolean>(false);
 
   const defaultValues: OfferFormValues = {
@@ -221,6 +223,10 @@ export function OfferFormModal({
 
   const selectedCurrency = watch('currency');
   const currencyExp = getCurrencyExponent(selectedCurrency);
+
+  useEffect(() => {
+    if (!open) setReloadedAfterConflict(false);
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -314,6 +320,17 @@ export function OfferFormModal({
           return;
         }
         if (err.status === 409) {
+          if (isEdit && offer) {
+            try {
+              // Load the latest offer so the form (and the list row) show what is saved now.
+              const latest = await getOffer(offer.id);
+              setReloadedAfterConflict(true);
+              onSaved(latest);
+              return;
+            } catch {
+              // fall through to the plain conflict message
+            }
+          }
           setConflictError(t('messages.conflict'));
           return;
         }
@@ -347,7 +364,12 @@ export function OfferFormModal({
             {isEdit
               ? t('form.editSubtitle', { sku: offer?.skuCode || offer?.id.slice(0, 8) || '' })
               : t('form.createSubtitle', {
-                  sku: selectedVariant?.skuCode || 'Standard Variant',
+                  variant:
+                    selectedVariant?.selections
+                      .map((sel) => sel.optionValueLabel?.en ?? sel.optionValueCode ?? '')
+                      .filter((label) => label !== '')
+                      .join(' / ') || t('form.standardVariant'),
+                  sku: selectedVariant?.skuCode || '—',
                 })}
           </ModalDescription>
         </ModalHeader>
@@ -369,6 +391,14 @@ export function OfferFormModal({
             )}
 
             {/* Conflict Alert */}
+            {reloadedAfterConflict && !conflictError && (
+              <div
+                role="alert"
+                className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-foreground"
+              >
+                {t('messages.conflictReloaded')}
+              </div>
+            )}
             {conflictError && (
               <div
                 role="alert"

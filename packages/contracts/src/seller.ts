@@ -127,7 +127,11 @@ export type UpdateMyShopRequest = z.infer<typeof updateMyShopRequestSchema>;
 
 export const sellerBuyboxStandingSchema = z.object({
   isWinning: z.boolean(),
-  blockedBy: z.enum(['price', 'handlingTime', 'rating', 'stock']).nullable(),
+  /** `offerNotActive`: the offer is paused, under review or suppressed, so it cannot compete (see offerStatus). */
+  blockedBy: z.enum(['price', 'handlingTime', 'rating', 'stock', 'offerNotActive']).nullable(),
+  offerStatus: z
+    .enum(['active', 'paused', 'out_of_stock', 'under_review', 'suppressed'])
+    .optional(),
 });
 export type SellerBuyboxStanding = z.infer<typeof sellerBuyboxStandingSchema>;
 

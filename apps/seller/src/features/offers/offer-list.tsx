@@ -205,12 +205,15 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
           totalOnHand,
           totalAvailable,
           status: updatedStock.offerStatus ?? o.status,
+          isBuyboxWinner: updatedStock.isBuyboxWinner ?? o.isBuyboxWinner,
         };
       }),
     );
   };
 
   const handleOfferSaved = (saved: Offer) => {
+    // Keep an open edit form on the saved/reloaded offer (409 reload keeps the dialog open).
+    setEditingOffer((cur) => (cur && cur.id === saved.id ? saved : cur));
     setOffers((prev) => {
       const idx = prev.findIndex((o) => o.id === saved.id);
       if (idx >= 0) {

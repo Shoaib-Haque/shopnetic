@@ -92,6 +92,8 @@ export const stockLevelSchema = z.object({
   restockEta: z.string().datetime().nullable(),
   shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
   offerStatus: offerStatusSchema.optional(),
+  /** Whether the offer holds the Buy Box after this stock change (set by the stock update response). */
+  isBuyboxWinner: z.boolean().optional(),
   updatedAt: z.string().datetime().optional(),
 });
 export type StockLevel = z.infer<typeof stockLevelSchema>;

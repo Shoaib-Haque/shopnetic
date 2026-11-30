@@ -221,7 +221,7 @@ export class StockService {
       // Recompute and auto-sync offer status (decision 4b)
       const finalOfferStatus = await this.syncOfferStatus(tx, offerId);
 
-      await this.buybox.recalculate(offer.variantId, tx);
+      const buybox = await this.buybox.recalculate(offer.variantId, tx);
 
       await writeInventoryOutbox(tx, 'stock', 'stock.updated', stock.id, {
         stockId: stock.id,
@@ -230,7 +230,12 @@ export class StockService {
         onHand: stock.onHand,
       });
 
-      return { stock, existingStock: txStock, finalOfferStatus };
+      return {
+        stock,
+        existingStock: txStock,
+        finalOfferStatus,
+        isBuyboxWinner: buybox.winningOfferId === offerId,
+      };
     });
 
     const beforeSerialized = updated.existingStock
@@ -275,6 +280,7 @@ export class StockService {
       restockEta: updated.stock.restockEta ? updated.stock.restockEta.toISOString() : null,
       shadowDraft,
       offerStatus: updated.finalOfferStatus,
+      isBuyboxWinner: updated.isBuyboxWinner,
       updatedAt: updated.stock.updatedAt.toISOString(),
     };
   }
