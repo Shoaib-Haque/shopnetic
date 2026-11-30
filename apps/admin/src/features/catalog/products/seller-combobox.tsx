@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react';
 import type { SellerStatus, SellerWithShop } from '@shopnetic/contracts';
 import { Popover, PopoverContent, PopoverTrigger, SearchInput, StatusBadge } from '@shopnetic/ui';
-import { useComboboxKeyboardNav } from '@/hooks/use-combobox-keyboard-nav';
+import { useComboboxKeyboardNav } from '@shopnetic/ui';
 import { useDebouncedSearch } from '@/hooks/use-debounced-search';
 import { useScrollLoad } from '@/components/crud/use-scroll-load';
 import { listSellersPage } from '@/features/sellers/api';

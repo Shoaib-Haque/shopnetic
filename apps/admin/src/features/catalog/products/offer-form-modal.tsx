@@ -22,7 +22,8 @@ import {
   decimalToMinor,
   minorToDecimal,
   getCurrencyExponent,
-  normalizeCurrency,
+  OFFER_CURRENCIES,
+  isOfferCurrency,
   isValidDateYearRange,
 } from '@shopnetic/contracts';
 import {
@@ -325,6 +326,12 @@ export function OfferFormModal({
   const activeSellerId = isEditing && offer ? offer.sellerId : selectedSellerId;
   const currentCurrency = watch('currency') || 'USD';
   const currencyExponent = getCurrencyExponent(currentCurrency);
+  // New offers: USD only. An older offer in another currency keeps showing it until changed.
+  const savedCurrency = offer?.currency;
+  const currencyOptions =
+    savedCurrency && !OFFER_CURRENCIES.some((c) => c.code === savedCurrency)
+      ? [...OFFER_CURRENCIES, ...SUPPORTED_CURRENCIES.filter((c) => c.code === savedCurrency)]
+      : OFFER_CURRENCIES;
   const currencySymbol =
     SUPPORTED_CURRENCIES.find((c) => c.code === currentCurrency)?.symbol ?? '$';
   const currencyPaddingClass = useMemo(() => {
@@ -375,7 +382,7 @@ export function OfferFormModal({
         sellerId: '',
         variantId: initialVariantId,
         price: '',
-        currency: normalizeCurrency(product.currency, 'USD'),
+        currency: 'USD',
         salePrice: '',
         saleStartsAt: '',
         saleEndsAt: '',
@@ -462,7 +469,11 @@ export function OfferFormModal({
       if (isEditing && offer) {
         const updateBody: UpdateOfferRequest = {
           priceMinor,
-          currency: data.currency,
+          // Sent only when changed: an older non-USD offer stays editable, and the API
+          // accepts USD only (OFFER_CURRENCIES).
+          ...(data.currency !== offer.currency && isOfferCurrency(data.currency)
+            ? { currency: data.currency }
+            : {}),
           salePriceMinor,
           saleStartsAt: data.saleStartsAt ? new Date(data.saleStartsAt).toISOString() : null,
           saleEndsAt: data.saleEndsAt ? new Date(data.saleEndsAt).toISOString() : null,
@@ -667,7 +678,7 @@ export function OfferFormModal({
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {SUPPORTED_CURRENCIES.map((c) => (
+                            {currencyOptions.map((c) => (
                               <SelectItem key={c.code} value={c.code}>
                                 {c.label}
                               </SelectItem>

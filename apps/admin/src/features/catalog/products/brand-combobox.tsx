@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react';
 import type { Brand } from '@shopnetic/contracts';
 import { Popover, PopoverContent, PopoverTrigger, SearchInput } from '@shopnetic/ui';
-import { useComboboxKeyboardNav } from '@/hooks/use-combobox-keyboard-nav';
+import { useComboboxKeyboardNav } from '@shopnetic/ui';
 import { listBrandsPage } from '@/features/catalog/brands/api';
 
 export interface BrandComboboxProps {

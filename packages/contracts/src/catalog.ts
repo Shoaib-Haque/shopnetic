@@ -600,6 +600,21 @@ export const sellerProposeProductRequestSchema = z.object({
 });
 export type SellerProposeProductRequest = z.infer<typeof sellerProposeProductRequestSchema>;
 
+/**
+ * Seller edits a rejected (now `draft`) proposal and sends it back for review: status goes
+ * back to `pending` and the review note is cleared. Category and SKU stay as proposed; a
+ * wrong category means proposing a new product.
+ */
+export const sellerResubmitProductRequestSchema = z.object({
+  brandId: z.string().uuid().nullish(),
+  title: localizedTextSchema,
+  description: productDescriptionSchema.nullish(),
+  basePriceMinor: priceMinorSchema.nullish(),
+  currency: currencySchema.nullish(),
+  expectedUpdatedAt: z.string().datetime(),
+});
+export type SellerResubmitProductRequest = z.infer<typeof sellerResubmitProductRequestSchema>;
+
 // ── Product options (plan/26 section 2.2) ─────────────────────────────────────────
 
 export const productOptionValueRefSchema = z.object({

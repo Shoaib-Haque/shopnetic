@@ -19,6 +19,7 @@ import {
   decimalToMinor,
   minorToDecimal,
   getCurrencyExponent,
+  OFFER_CURRENCIES,
 } from '@shopnetic/contracts';
 import {
   Button,
@@ -195,7 +196,7 @@ export function OfferFormModal({
 
   const defaultValues: OfferFormValues = {
     price: offer ? minorToDecimal(offer.priceMinor, offer.currency) : '',
-    currency: (offer?.currency ?? selectedProduct?.currency ?? 'USD') as SupportedCurrencyCode,
+    currency: (offer?.currency ?? 'USD') as SupportedCurrencyCode,
     salePrice: offer?.salePriceMinor ? minorToDecimal(offer.salePriceMinor, offer.currency) : '',
     saleStartsAt: offer?.saleStartsAt ? offer.saleStartsAt.slice(0, 10) : '',
     saleEndsAt: offer?.saleEndsAt ? offer.saleEndsAt.slice(0, 10) : '',
@@ -222,6 +223,10 @@ export function OfferFormModal({
   });
 
   const selectedCurrency = watch('currency');
+  // New offers: USD only (OFFER_CURRENCIES). An older offer keeps showing its own currency.
+  const currencyOptions = OFFER_CURRENCIES.some((c) => c.code === selectedCurrency)
+    ? OFFER_CURRENCIES
+    : [...OFFER_CURRENCIES, ...SUPPORTED_CURRENCIES.filter((c) => c.code === selectedCurrency)];
   const currencyExp = getCurrencyExponent(selectedCurrency);
 
   useEffect(() => {
@@ -234,7 +239,7 @@ export function OfferFormModal({
       setDuplicateOfferError(false);
       reset({
         price: offer ? minorToDecimal(offer.priceMinor, offer.currency) : '',
-        currency: (offer?.currency ?? selectedProduct?.currency ?? 'USD') as SupportedCurrencyCode,
+        currency: (offer?.currency ?? 'USD') as SupportedCurrencyCode,
         salePrice: offer?.salePriceMinor
           ? minorToDecimal(offer.salePriceMinor, offer.currency)
           : '',
@@ -266,9 +271,10 @@ export function OfferFormModal({
 
       let saved: Offer;
       if (isEdit && offer) {
+        // Currency is fixed after create (the picker is disabled on edit), so it isn't sent:
+        // an older non-USD offer can still be edited.
         saved = await updateOffer(offer.id, {
           priceMinor: pMinor,
-          currency: data.currency,
           salePriceMinor: sMinor,
           saleStartsAt: data.saleStartsAt ? new Date(data.saleStartsAt).toISOString() : null,
           saleEndsAt: data.saleEndsAt ? new Date(data.saleEndsAt).toISOString() : null,
@@ -445,7 +451,7 @@ export function OfferFormModal({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {SUPPORTED_CURRENCIES.map((c) => (
+                        {currencyOptions.map((c) => (
                           <SelectItem key={c.code} value={c.code}>
                             {c.label}
                           </SelectItem>

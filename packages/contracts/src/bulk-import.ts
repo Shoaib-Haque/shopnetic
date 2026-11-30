@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { currencySchema } from './currency.js';
+import { offerCurrencySchema } from './currency.js';
 import { offerConditionSchema, HANDLING_DAYS_MAX } from './inventory.js';
 
 export const BULK_IMPORT_MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -71,7 +71,7 @@ export type BulkExportOffersQuery = z.infer<typeof bulkExportOffersQuerySchema>;
 export const csvOfferRowSchema = z.object({
   variantSku: z.string().trim().min(1, 'variant SKU is required'),
   priceMinor: z.string().trim().regex(/^\d+$/, 'price in minor units must be positive digits'),
-  currency: currencySchema,
+  currency: offerCurrencySchema,
   condition: offerConditionSchema.default('new'),
   conditionNotes: z.string().trim().max(500).optional(),
   handlingDays: z.coerce

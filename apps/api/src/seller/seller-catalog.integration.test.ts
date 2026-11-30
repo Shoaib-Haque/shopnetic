@@ -555,8 +555,11 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
   });
 
   it('seller can propose a brand-new product in pending status and list own proposals', async () => {
-    // Look up or create a category and brand
-    const cat = await prisma.category.findFirst({ where: { deletedAt: null } });
+    // Look up a category that allows a brand (an unordered findFirst could pick a 'none' one)
+    const cat = await prisma.category.findFirst({
+      where: { deletedAt: null, brandRequirement: { not: 'none' } },
+      orderBy: { createdAt: 'asc' },
+    });
     expect(cat).toBeTruthy();
     const brand = await prisma.brand.findFirst({ where: { deletedAt: null } });
 
@@ -605,5 +608,77 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     expect(Array.isArray(brands.data)).toBe(true);
     expect(brands.data.length).toBeGreaterThan(0);
     expect(brands.data[0]).toHaveProperty('name');
+  });
+  it('seller resubmits a rejected proposal; pending and foreign proposals are refused', async () => {
+    const cat = await prisma.category.findFirst({
+      where: { deletedAt: null, brandRequirement: { not: 'required' } },
+    });
+    expect(cat).toBeTruthy();
+
+    const proposed = await controller.proposeProduct(mockReq, approvedSellerActor, {
+      categoryId: cat!.id,
+      title: { en: s('Resubmit Lamp') },
+    });
+
+    // Still pending: nothing to resubmit yet.
+    await expect(
+      controller.resubmitProposedProduct(mockReq, approvedSellerActor, proposed.data.id, {
+        title: { en: s('Resubmit Lamp v2') },
+        expectedUpdatedAt: proposed.data.updatedAt,
+      }),
+    ).rejects.toMatchObject({ code: 'PRODUCT_NOT_RESUBMITTABLE', status: 409 });
+
+    // Admin rejects it (status -> draft with a note), as the admin product form does.
+    const rejected = await prisma.product.update({
+      where: { id: proposed.data.id },
+      data: { status: 'draft', lastReviewNote: 'Title is too vague' },
+    });
+
+    // The seller sees the status and the note in their proposals list.
+    const before = await controller.listProposedProducts(mockReq, approvedSellerActor);
+    const row = before.data.find((p) => p.id === proposed.data.id);
+    expect(row?.status).toBe('draft');
+    expect(row?.lastReviewNote).toBe('Title is too vague');
+
+    // Another seller cannot touch it.
+    const competitorActor: Actor = {
+      ...approvedSellerActor,
+      accountId: competitorAccountId,
+      grants: approvedSellerActor.grants.map((g) => ({ ...g, scopeId: competitorSellerId })),
+    };
+    await expect(
+      controller.resubmitProposedProduct(mockReq, competitorActor, proposed.data.id, {
+        title: { en: s('Hijack') },
+        expectedUpdatedAt: rejected.updatedAt.toISOString(),
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+
+    // A stale updatedAt is a 409 conflict.
+    await expect(
+      controller.resubmitProposedProduct(mockReq, approvedSellerActor, proposed.data.id, {
+        title: { en: s('Resubmit Lamp v2') },
+        expectedUpdatedAt: proposed.data.updatedAt,
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+
+    const resubmitted = await controller.resubmitProposedProduct(
+      mockReq,
+      approvedSellerActor,
+      proposed.data.id,
+      {
+        title: { en: s('Resubmit Lamp v2') },
+        basePriceMinor: 2500,
+        currency: 'USD',
+        expectedUpdatedAt: rejected.updatedAt.toISOString(),
+      },
+    );
+    expect(resubmitted.data.status).toBe('pending');
+    expect(resubmitted.data.lastReviewNote ?? null).toBeNull();
+    expect(resubmitted.data.title.en).toContain('Resubmit Lamp v2');
+
+    const audit = await prisma.auditEvent.findFirst({
+      where: { action: 'catalog.product_resubmitted', targetId: proposed.data.id },
+    });
+    expect(audit).toBeTruthy();
   });
 });

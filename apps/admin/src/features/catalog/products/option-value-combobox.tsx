@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { cn, Popover, PopoverContent, PopoverTrigger, SearchInput } from '@shopnetic/ui';
 import { Check, ChevronsUpDown } from 'lucide-react';
-import { useComboboxKeyboardNav } from '@/hooks/use-combobox-keyboard-nav';
+import { useComboboxKeyboardNav } from '@shopnetic/ui';
 import { matchScore, tokenize } from '@/lib/search';
 
 export interface OptionValueItem {

@@ -2,15 +2,26 @@
 
 import { useMemo, useState } from 'react';
 import { Check, ChevronsUpDown } from 'lucide-react';
-import type { Category } from '@shopnetic/contracts';
-import { Popover, PopoverContent, PopoverTrigger, SearchInput } from '@shopnetic/ui';
-import { useComboboxKeyboardNav } from '@/hooks/use-combobox-keyboard-nav';
+import { Popover, PopoverContent, PopoverTrigger } from './popover';
+import { SearchInput } from './search-input';
+import { useComboboxKeyboardNav } from './use-combobox-keyboard-nav';
 
+/** The fields the picker needs; admin's `Category` and the seller's category options both fit. */
+export interface CategoryComboboxOption {
+  id: string;
+  slug: string;
+  name: Partial<Record<string, string>>;
+  parentId?: string | null | undefined;
+}
+
+type Category = CategoryComboboxOption;
+
+/** Searchable category picker showing full breadcrumbs ("Electronics > Audio > Headphones"). */
 export interface CategoryComboboxProps {
   id?: string;
   value: string;
   onChange: (categoryId: string) => void;
-  categories: Category[];
+  categories: readonly Category[];
   disabled?: boolean;
   invalid?: boolean;
   placeholder?: string;

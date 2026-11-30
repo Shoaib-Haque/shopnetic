@@ -235,18 +235,20 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
     );
     offer2Id = off2.id;
 
-    // Create Offer EUR (EUR, €10.00)
+    // Offer EUR (EUR, €10.00). New offers are USD only, so a USD offer is created and then
+    // turned into an older-style EUR row straight in the DB.
     const offEur = await offerService.create(
       sellerId,
       {
         variantId: variantEur.id,
         condition: 'new',
         priceMinor: '1000',
-        currency: 'EUR',
+        currency: 'USD',
       },
       staffActor,
       { ip: '127.0.0.1' },
     );
+    await prisma.offer.update({ where: { id: offEur.id }, data: { currency: 'EUR' } });
     offerEurId = offEur.id;
   });
 

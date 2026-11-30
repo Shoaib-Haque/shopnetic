@@ -386,6 +386,7 @@ export class ProductService {
 
     const isApproval = current.status === 'pending' && input.status === 'active';
     const isRejection = current.status === 'pending' && input.status === 'draft';
+    const isResubmission = current.status === 'draft' && input.status === 'pending';
 
     const outboxEvent = isApproval
       ? 'product.approved'
@@ -397,7 +398,9 @@ export class ProductService {
       ? 'catalog.product_approved'
       : isRejection
         ? 'catalog.product_rejected'
-        : 'catalog.product_updated';
+        : isResubmission
+          ? 'catalog.product_resubmitted'
+          : 'catalog.product_updated';
 
     const rejectionNote =
       isRejection && input.spec && typeof input.spec === 'object' && 'rejectionNote' in input.spec

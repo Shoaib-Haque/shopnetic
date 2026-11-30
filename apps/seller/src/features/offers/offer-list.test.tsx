@@ -116,6 +116,46 @@ describe('OfferList', () => {
     expect(screen.getAllByText('Paused').length).toBeGreaterThan(0);
   });
 
+  it('loads the next page of offers with the cursor and appends it', async () => {
+    const third: Offer = {
+      ...baseOffers[0]!,
+      id: 'off-3',
+      variantId: 'var-3',
+      skuCode: 'ELEC-PRO-256',
+      productTitle: { en: 'Pro Smartphone 256GB' },
+      isBuyboxWinner: false,
+    };
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: baseOffers, meta: { total: 3, nextCursor: 'cur-2' } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [third], meta: { total: 3 } }),
+      });
+
+    renderSeller(
+      <OfferList
+        initialOffers={baseOffers}
+        initialNextCursor="cur-2"
+        warehouses={baseWarehouses}
+        locale="en"
+      />,
+    );
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Pro Smartphone 256GB')).toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(expect.stringContaining('cursor=cur-2'));
+    expect(screen.getByText('Pro Smartphone 64GB')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+  });
+
   it('renders empty state when no offers exist', () => {
     renderSeller(<OfferList initialOffers={[]} warehouses={baseWarehouses} locale="en" />);
 

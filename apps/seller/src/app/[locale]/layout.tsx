@@ -5,7 +5,8 @@ import { setRequestLocale } from 'next-intl/server';
 import { Toaster } from '@shopnetic/ui';
 import { routing } from '@/i18n/routing';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
-import { SellerNav } from '@/features/common/seller-nav';
+import { SellerShell } from '@/features/common/shell/seller-shell';
+import { PublicHeader } from '@/features/common/shell/public-header';
 import { OfflineIndicator } from '@/features/common/offline-indicator';
 
 export function generateStaticParams() {
@@ -29,10 +30,16 @@ export default async function LocaleLayout({
     <html lang={locale} suppressHydrationWarning>
       <body className="min-h-screen bg-background font-sans antialiased text-foreground">
         <NextIntlClientProvider>
-          <div className="relative flex min-h-screen flex-col">
-            <SellerNav actor={actor} seller={seller} locale={locale} />
-            <main className="flex-1">{children}</main>
-          </div>
+          {actor ? (
+            <SellerShell actor={actor} seller={seller} locale={locale}>
+              {children}
+            </SellerShell>
+          ) : (
+            <div className="relative flex min-h-screen flex-col">
+              <PublicHeader locale={locale} />
+              <main className="flex-1">{children}</main>
+            </div>
+          )}
           <Toaster />
           <OfflineIndicator />
         </NextIntlClientProvider>

@@ -104,3 +104,14 @@ export {
   type EmptyStateIllustration,
 } from './components/empty-state';
 export * from './illustrations';
+export {
+  CategoryCombobox,
+  formatCategoryBreadcrumb,
+  type CategoryComboboxOption,
+  type CategoryComboboxProps,
+} from './components/category-combobox';
+export {
+  useComboboxKeyboardNav,
+  type UseComboboxKeyboardNavOptions,
+  type UseComboboxKeyboardNavReturn,
+} from './components/use-combobox-keyboard-nav';

@@ -36,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
   StatusBadge,
+  CategoryCombobox,
 } from '@shopnetic/ui';
 import { FormModal } from '@/components/crud/form-modal';
 import { slugify, slugifyLive } from '@/lib/slugify';
@@ -50,7 +51,6 @@ import {
 } from '@/lib/numeric-input';
 import { createProduct, getSeller, updateProduct } from './api';
 import { RichTextEditor } from './rich-text-editor';
-import { CategoryCombobox } from './category-combobox';
 import { BrandCombobox } from './brand-combobox';
 
 const textareaCls =

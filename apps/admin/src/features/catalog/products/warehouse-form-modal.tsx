@@ -19,7 +19,7 @@ import {
   type SellerWithShop,
   type Warehouse,
 } from '@shopnetic/contracts';
-import { useComboboxKeyboardNav } from '@/hooks/use-combobox-keyboard-nav';
+import { useComboboxKeyboardNav } from '@shopnetic/ui';
 import {
   Button,
   Checkbox,

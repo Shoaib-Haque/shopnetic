@@ -8,6 +8,7 @@ import type {
   Product,
   SellerBuyboxStanding,
   SellerProposeProductRequest,
+  SellerResubmitProductRequest,
   StockLevel,
   UpdateOfferRequest,
   UpdateStockRequest,
@@ -190,6 +191,19 @@ export async function proposeProduct(data: SellerProposeProductRequest): Promise
 export async function fetchProposedProducts(): Promise<Product[]> {
   const res = await fetch('/api/seller/products/proposed');
   return handleResponse<Product[]>(res);
+}
+
+/** Edit a rejected (draft) proposal and send it back for review. */
+export async function resubmitProduct(
+  id: string,
+  data: SellerResubmitProductRequest,
+): Promise<Product> {
+  const res = await fetch(`/api/seller/products/proposed/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<Product>(res);
 }
 
 export async function downloadOfferImportTemplate(): Promise<string> {

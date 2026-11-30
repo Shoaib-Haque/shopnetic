@@ -1235,19 +1235,21 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
         {},
       );
 
-      // Offer 2: JPY 500 (500 minor units, which numerically is < 1000) with stock
-      await offerService.create(
+      // Offer 2: JPY 500 (500 minor units, which numerically is < 1000) with stock.
+      // New offers are USD only, so it is created in USD and turned into an older JPY row in the DB.
+      const jpyOffer = await offerService.create(
         testSeller2Id,
         {
           variantId: variant.id,
           priceMinor: '500',
-          currency: 'JPY',
+          currency: 'USD',
           warehouseId: whSeller2.id,
           initialStock: 10,
         },
         staffActor,
         {},
       );
+      await prisma.offer.update({ where: { id: jpyOffer.id }, data: { currency: 'JPY' } });
 
       const buybox = await buyboxService.recalculate(variant.id);
 

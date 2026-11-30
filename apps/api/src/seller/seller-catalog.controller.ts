@@ -20,6 +20,7 @@ import {
   sellerCreateOfferRequestSchema,
   sellerCreateWarehouseRequestSchema,
   sellerProposeProductRequestSchema,
+  sellerResubmitProductRequestSchema,
   updateOfferRequestSchema,
   updateStockRequestSchema,
   updateWarehouseRequestSchema,
@@ -31,6 +32,7 @@ import {
   type SellerCreateOfferRequest,
   type SellerCreateWarehouseRequest,
   type SellerProposeProductRequest,
+  type SellerResubmitProductRequest,
   type SellerWithShop,
   type StockLevel,
   type UpdateOfferRequest,
@@ -59,6 +61,7 @@ const createWarehouseBody = new ZodBodyPipe(sellerCreateWarehouseRequestSchema);
 const updateWarehouseBody = new ZodBodyPipe(updateWarehouseRequestSchema);
 const updateStockBody = new ZodBodyPipe(updateStockRequestSchema);
 const proposeProductBody = new ZodBodyPipe(sellerProposeProductRequestSchema);
+const resubmitProductBody = new ZodBodyPipe(sellerResubmitProductRequestSchema);
 
 function slugify(text: string): string {
   return text
@@ -524,5 +527,47 @@ export class SellerCatalogController {
     const items: Product[] = await Promise.all(rows.map((row) => this.products.get(row.id)));
 
     return ok(req, items, { count: items.length });
+  }
+
+  /** Edit a rejected (draft) proposal and send it back to the admin review queue. */
+  @Put('products/proposed/:id')
+  async resubmitProposedProduct(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body(resubmitProductBody) body: SellerResubmitProductRequest,
+  ): Promise<Envelope<Product>> {
+    const seller = await this.getApprovedSeller(actor);
+    assertCan(actor, Permission.PRODUCT_PROPOSE, { sellerId: seller.id });
+
+    const row = await this.prisma.product.findFirst({
+      where: { id, proposedBySellerId: seller.id, deletedAt: null },
+      select: { status: true },
+    });
+    if (!row) {
+      throw new AppError('NOT_FOUND', 404, { detail: `product ${id} not found` });
+    }
+    if (row.status !== 'draft') {
+      throw new AppError('PRODUCT_NOT_RESUBMITTABLE', 409, {
+        detail: `only a rejected proposal can be resubmitted (status: ${row.status})`,
+      });
+    }
+
+    const product = await this.products.update(
+      id,
+      {
+        title: body.title,
+        description: body.description ?? null,
+        brandId: body.brandId ?? null,
+        basePriceMinor: body.basePriceMinor ?? null,
+        currency: body.currency ?? null,
+        status: 'pending',
+        lastReviewNote: null,
+        expectedUpdatedAt: body.expectedUpdatedAt,
+      },
+      actor,
+      meta(req),
+    );
+    return ok(req, product);
   }
 }

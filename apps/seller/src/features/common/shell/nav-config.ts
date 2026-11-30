@@ -1,0 +1,103 @@
+import {
+  Building2,
+  ClipboardList,
+  FileText,
+  LayoutDashboard,
+  MessageSquare,
+  Package,
+  Percent,
+  Settings,
+  ShieldCheck,
+  BellRing,
+  Ticket,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+
+/** Who sees an item: `approved` = approved sellers only, `orders` = anyone who may see orders. */
+export type NavAudience = 'approved' | 'orders';
+
+export interface SellerNavItem {
+  /** Message key under `common.nav`. */
+  key: string;
+  /** Path after `/<locale>`. */
+  path: string;
+  icon: LucideIcon;
+  audience: NavAudience;
+}
+
+export interface SellerNavSection {
+  /** Message key under `common.nav.sections`. */
+  key: string;
+  items: SellerNavItem[];
+}
+
+export const SELLER_NAV_SECTIONS: SellerNavSection[] = [
+  {
+    key: 'overview',
+    items: [{ key: 'dashboard', path: '/dashboard', icon: LayoutDashboard, audience: 'approved' }],
+  },
+  {
+    key: 'sales',
+    items: [
+      { key: 'orders', path: '/orders', icon: ClipboardList, audience: 'orders' },
+      { key: 'balance', path: '/balance', icon: Wallet, audience: 'approved' },
+      { key: 'reviews', path: '/reviews', icon: MessageSquare, audience: 'approved' },
+    ],
+  },
+  {
+    key: 'catalog',
+    items: [
+      { key: 'offers', path: '/offers', icon: Package, audience: 'approved' },
+      { key: 'proposals', path: '/proposals', icon: FileText, audience: 'approved' },
+      { key: 'warehouses', path: '/warehouses', icon: Building2, audience: 'approved' },
+    ],
+  },
+  {
+    key: 'promotions',
+    items: [
+      { key: 'coupons', path: '/coupons', icon: Ticket, audience: 'approved' },
+      { key: 'spendTiers', path: '/spend-tiers', icon: Percent, audience: 'approved' },
+    ],
+  },
+  {
+    key: 'settings',
+    items: [
+      { key: 'shop', path: '/settings/shop', icon: Settings, audience: 'approved' },
+      { key: 'kyc', path: '/settings/kyc', icon: ShieldCheck, audience: 'approved' },
+      {
+        key: 'notifications',
+        path: '/settings/notifications',
+        icon: BellRing,
+        audience: 'approved',
+      },
+    ],
+  },
+];
+
+/** Sections with only the items this seller may open; empty sections are dropped. */
+export function visibleSellerNav(access: {
+  isApproved: boolean;
+  showOrders: boolean;
+}): SellerNavSection[] {
+  return SELLER_NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) =>
+      item.audience === 'approved' ? access.isApproved : access.showOrders,
+    ),
+  })).filter((section) => section.items.length > 0);
+}
+
+/** Longest matching nav path wins, so "/settings/shop" is not lit up by "/settings". */
+export function activeNavPath(pathname: string, locale: string): string | null {
+  let best: string | null = null;
+  for (const section of SELLER_NAV_SECTIONS) {
+    for (const item of section.items) {
+      const href = `/${locale}${item.path}`;
+      if (pathname === href || pathname.startsWith(`${href}/`)) {
+        if (!best || item.path.length > best.length) best = item.path;
+      }
+    }
+  }
+  return best;
+}

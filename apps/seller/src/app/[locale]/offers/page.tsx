@@ -33,6 +33,7 @@ export default async function OffersPage({ params }: OffersPageProps) {
   const token = jar.get(ACCESS_COOKIE)?.value ?? '';
   let initialOffers: Offer[] = [];
   let warehouses: Warehouse[] = [];
+  let initialNextCursor: string | undefined;
 
   if (token) {
     const [offersRes, warehousesRes] = await Promise.all([
@@ -47,6 +48,11 @@ export default async function OffersPage({ params }: OffersPageProps) {
       'data' in offersRes.body
     ) {
       initialOffers = offersRes.body.data as Offer[];
+      const meta: unknown = 'meta' in offersRes.body ? offersRes.body.meta : undefined;
+      if (meta && typeof meta === 'object' && 'nextCursor' in meta) {
+        const cursor: unknown = meta.nextCursor;
+        if (typeof cursor === 'string' && cursor) initialNextCursor = cursor;
+      }
     }
 
     if (
@@ -61,7 +67,12 @@ export default async function OffersPage({ params }: OffersPageProps) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <OfferList initialOffers={initialOffers} warehouses={warehouses} locale={locale} />
+      <OfferList
+        initialOffers={initialOffers}
+        initialNextCursor={initialNextCursor}
+        warehouses={warehouses}
+        locale={locale}
+      />
     </div>
   );
 }

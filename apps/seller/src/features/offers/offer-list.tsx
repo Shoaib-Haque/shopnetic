@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import type {
   CatalogSearchResultItem,
@@ -47,18 +47,38 @@ import { BulkImportModal } from './bulk-import-modal';
 
 export interface OfferListProps {
   initialOffers: Offer[];
+  /** Cursor for the page after `initialOffers` (undefined = nothing more). */
+  initialNextCursor?: string | undefined;
   warehouses: Warehouse[];
   locale: string;
   onProposeNewProduct?: (() => void) | undefined;
 }
 
-export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: OfferListProps) {
+function filterParams(status: string, q: string): { status?: string; q?: string } {
+  const params: { status?: string; q?: string } = {};
+  if (status) params.status = status;
+  if (q.trim()) params.q = q.trim();
+  return params;
+}
+
+export function OfferList({
+  initialOffers,
+  initialNextCursor,
+  warehouses,
+  onProposeNewProduct,
+}: OfferListProps) {
   const t = useTranslations('offers');
 
   const [offers, setOffers] = useState<Offer[]>(initialOffers);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [loading, setLoading] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | undefined>(initialNextCursor);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+  // Bumped by every first-page reload, so a late "load more" reply for an old filter is dropped.
+  const listSeqRef = useRef(0);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Dialog states
   const [catalogSearchOpen, setCatalogSearchOpen] = useState(false);
@@ -93,21 +113,58 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
 
   // Reload offers on status or search filter change
   const reloadOffers = (status = statusFilter, q = searchQuery) => {
+    const seq = ++listSeqRef.current;
     setLoading(true);
-    const params: { status?: string | undefined; q?: string | undefined } = {};
-    if (status) params.status = status;
-    if (q.trim()) params.q = q.trim();
-    fetchMyOffers(params)
+    setLoadMoreFailed(false);
+    fetchMyOffers(filterParams(status, q))
       .then((res) => {
+        if (seq !== listSeqRef.current) return;
         setOffers(res.items);
+        setNextCursor(res.nextCursor);
       })
       .catch((err) => {
+        if (seq !== listSeqRef.current) return;
         notify.error(err instanceof Error ? err.message : 'Failed to load offers');
       })
       .finally(() => {
-        setLoading(false);
+        if (seq === listSeqRef.current) setLoading(false);
       });
   };
+
+  const loadMore = () => {
+    if (!nextCursor || loadingMore || loading) return;
+    const seq = listSeqRef.current;
+    setLoadingMore(true);
+    setLoadMoreFailed(false);
+    fetchMyOffers({ ...filterParams(statusFilter, searchQuery), cursor: nextCursor })
+      .then((res) => {
+        if (seq !== listSeqRef.current) return;
+        setOffers((prev) => {
+          const seen = new Set(prev.map((o) => o.id));
+          return [...prev, ...res.items.filter((o) => !seen.has(o.id))];
+        });
+        setNextCursor(res.items.length > 0 ? res.nextCursor : undefined);
+      })
+      .catch(() => {
+        if (seq === listSeqRef.current) setLoadMoreFailed(true);
+      })
+      .finally(() => setLoadingMore(false));
+  };
+
+  // Load the next page when the bottom of the list scrolls into view.
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !nextCursor || loadMoreFailed || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadMoreRef.current();
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [nextCursor, loadMoreFailed, loading, offers.length]);
 
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -523,6 +580,23 @@ export function OfferList({ initialOffers, warehouses, onProposeNewProduct }: Of
               </tbody>
             </table>
           </div>
+          {nextCursor && (
+            <div ref={sentinelRef} className="flex justify-center border-t py-3">
+              {loadMoreFailed ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span>{t('loadMoreFailed')}</span>
+                  <Button variant="outline" size="sm" onClick={loadMore}>
+                    {t('tryAgain')}
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="ghost" size="sm" onClick={loadMore} disabled={loadingMore}>
+                  {loadingMore && <Spinner className="mr-2 h-3.5 w-3.5" />}
+                  <span>{loadingMore ? t('loadingMore') : t('loadMore')}</span>
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

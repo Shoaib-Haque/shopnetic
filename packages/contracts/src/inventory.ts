@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { currencySchema, productShadowDraftDtoSchema } from './catalog.js';
+import { offerCurrencySchema } from './currency.js';
 
 export const OFFER_PRICE_MAX_MINOR = 99_999_900n; // $999,999.00
 export const OFFER_QTY_MAX = 999_999;
@@ -181,7 +182,7 @@ export const createOfferRequestSchema = z.object({
     .refine((v) => BigInt(v) <= OFFER_PRICE_MAX_MINOR, {
       message: 'price exceeds maximum allowed value',
     }),
-  currency: currencySchema,
+  currency: offerCurrencySchema,
   salePriceMinor: z
     .string()
     .regex(/^\d+$/)
@@ -217,7 +218,7 @@ export const updateOfferRequestSchema = z.object({
       message: 'price exceeds maximum allowed value',
     })
     .optional(),
-  currency: currencySchema.optional(),
+  currency: offerCurrencySchema.optional(),
   salePriceMinor: z
     .string()
     .regex(/^\d+$/)

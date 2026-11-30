@@ -2,21 +2,43 @@
   "common": {
     "appName": "Shopnetic Seller",
     "sellerCenter": "Shopnetic Seller Portal",
-    "navDashboard": "Dashboard",
-    "navOffers": "My Offers",
-    "navCoupons": "Coupons",
-    "navSpendTiers": "Spend tiers",
-    "navOrders": "Orders",
-    "navWarehouses": "Warehouses",
-    "navBalance": "Balance",
-    "navReviews": "Reviews & Q&A",
-    "navSettings": "Shop Settings",
     "login": "Sign in",
     "logout": "Sign out",
     "offlineMessage": "You are currently offline. Check your internet connection.",
     "errorTitle": "Something went wrong",
     "errorBody": "Please try again in a moment.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "nav": {
+      "sections": {
+        "overview": "Overview",
+        "sales": "Sales",
+        "catalog": "Catalog",
+        "promotions": "Promotions",
+        "settings": "Settings"
+      },
+      "dashboard": "Dashboard",
+      "orders": "Orders",
+      "balance": "Balance",
+      "reviews": "Reviews & Q&A",
+      "offers": "My Offers",
+      "proposals": "Proposals",
+      "warehouses": "Warehouses",
+      "coupons": "Coupons",
+      "spendTiers": "Spend tiers",
+      "shop": "Shop profile",
+      "kyc": "Verification (KYC)",
+      "notifications": "Notifications"
+    },
+    "shell": {
+      "openMenu": "Open menu",
+      "closeMenu": "Close menu",
+      "collapseSidebar": "Collapse sidebar",
+      "expandSidebar": "Expand sidebar",
+      "account": "Account",
+      "mainNav": "Main",
+      "signingOut": "Signing out…",
+      "signOutFailed": "Could not sign out. Check your connection and try again."
+    }
   },
   "auth": {
     "loginTitle": "Sign in to Seller Center",
@@ -397,8 +419,19 @@
       },
       "messages": {
         "proposalSubmitted": "Product proposal submitted successfully. Our catalog moderation team will review it.",
-        "proposalFailed": "Failed to submit product proposal"
-      }
+        "proposalFailed": "Failed to submit product proposal",
+        "resubmitted": "Proposal sent back for review.",
+        "resubmitConflict": "This proposal changed since you opened it. Close and open it again to see the latest version."
+      },
+      "categorySearchPlaceholder": "Search categories…",
+      "noCategories": "No categories found",
+      "listsLoadFailed": "Could not load categories or brands. Check your connection and try again.",
+      "retry": "Try again",
+      "resubmitTitle": "Edit and resubmit proposal",
+      "resubmitSubtitle": "Fix what the reviewer asked for and send it back for review. The category and SKU stay as proposed.",
+      "reviewNoteLabel": "Reviewer note",
+      "resubmit": "Resubmit for review",
+      "resubmitting": "Resubmitting…"
     },
     "buybox": {
       "title": "Buy Box Standing",
@@ -469,7 +502,11 @@
       "conflictReloaded": "Someone changed this offer while you were editing. We loaded the latest saved values; check them and save again.",
       "saveFailed": "Failed to save offer",
       "deleteFailed": "Failed to delete offer"
-    }
+    },
+    "loadMore": "Load more",
+    "loadingMore": "Loading more…",
+    "loadMoreFailed": "Could not load more offers.",
+    "tryAgain": "Try again"
   },
   "orders": {
     "title": "Orders",
@@ -895,6 +932,29 @@
       "saveBelowThreshold": "Saving must be less than threshold.",
       "thresholdRising": "Threshold must be higher than previous step.",
       "saveRising": "Saving must be higher than previous step."
+    }
+  },
+  "proposals": {
+    "title": "My product proposals",
+    "subtitle": "Products you asked to add to the catalog, and what the review team decided.",
+    "propose": "Propose new product",
+    "emptyTitle": "No proposals yet",
+    "emptyDesc": "When a product is not in the catalog, propose it here or from Add Offer. Its review status shows up in this list.",
+    "editResubmit": "Edit and resubmit",
+    "columns": {
+      "product": "Product",
+      "category": "Category",
+      "status": "Status",
+      "note": "Reviewer note",
+      "updated": "Last update",
+      "actions": "Actions"
+    },
+    "status": {
+      "pending": "Pending review",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "draft": "Not submitted",
+      "archived": "Archived"
     }
   }
 }

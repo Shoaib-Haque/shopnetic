@@ -9,10 +9,16 @@ import {
   type Product,
   currencySchema,
   decimalToMinor,
+  docToPlainText,
   getCurrencyExponent,
+  isSupportedCurrency,
+  minorToDecimal,
+  plainTextToDoc,
 } from '@shopnetic/contracts';
 import {
   Button,
+  CategoryCombobox,
+  formatCategoryBreadcrumb,
   Field,
   Input,
   Modal,
@@ -39,14 +45,18 @@ import {
   fetchCatalogBrands,
   fetchCatalogCategories,
   proposeProduct,
+  resubmitProduct,
   type CatalogBrandOption,
   type CatalogCategoryOption,
+  SellerApiError,
 } from './api';
 
 export interface ProposeProductModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onProposed?: (product: Product) => void;
+  /** A rejected (draft) proposal to edit and resubmit. Category and SKU stay fixed. */
+  product?: Product | null;
 }
 
 const proposeFormSchema = z
@@ -75,13 +85,46 @@ const proposeFormSchema = z
 
 type ProposeFormValues = z.infer<typeof proposeFormSchema>;
 
-export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeProductModalProps) {
+function formValuesFor(product: Product | null | undefined): ProposeFormValues {
+  if (!product) {
+    return {
+      categoryId: '',
+      brandId: '',
+      title: '',
+      sku: '',
+      price: '',
+      currency: 'USD',
+      description: '',
+    };
+  }
+  const currency = isSupportedCurrency(product.currency) ? product.currency : 'USD';
+  return {
+    categoryId: product.categoryId,
+    brandId: product.brandId ?? '',
+    title: product.title['en'] ?? '',
+    sku: '',
+    price: product.basePriceMinor ? minorToDecimal(product.basePriceMinor, currency) : '',
+    currency,
+    description: docToPlainText(product.description?.['en']),
+  };
+}
+
+export function ProposeProductModal({
+  open,
+  onOpenChange,
+  onProposed,
+  product,
+}: ProposeProductModalProps) {
+  const isResubmit = Boolean(product);
   const t = useTranslations('offers');
   const [categories, setCategories] = useState<CatalogCategoryOption[]>([]);
   const [brands, setBrands] = useState<CatalogBrandOption[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(false);
   const [loadingBrands, setLoadingBrands] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  // A failed list load shows a message with a retry, instead of an empty dropdown.
+  const [listsFailed, setListsFailed] = useState(false);
+  const [listsAttempt, setListsAttempt] = useState(0);
 
   const {
     register,
@@ -93,15 +136,7 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
     formState: { errors, isSubmitting },
   } = useForm<ProposeFormValues>({
     resolver: zodResolver(proposeFormSchema),
-    defaultValues: {
-      categoryId: '',
-      brandId: '',
-      title: '',
-      sku: '',
-      price: '',
-      currency: 'USD',
-      description: '',
-    },
+    defaultValues: formValuesFor(product),
   });
 
   const selectedCurrency = watch('currency');
@@ -111,27 +146,44 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
   useEffect(() => {
     if (open) {
       setApiError(null);
-      reset({
-        categoryId: '',
-        brandId: '',
-        title: '',
-        sku: '',
-        price: '',
-        currency: 'USD',
-        description: '',
-      });
-      setLoadingCategories(true);
-      setLoadingBrands(true);
-      fetchCatalogCategories()
-        .then(setCategories)
-        .catch(() => setCategories([]))
-        .finally(() => setLoadingCategories(false));
-      fetchCatalogBrands()
-        .then(setBrands)
-        .catch(() => setBrands([]))
-        .finally(() => setLoadingBrands(false));
+      reset(formValuesFor(product));
     }
-  }, [open, reset]);
+  }, [open, reset, product]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setListsFailed(false);
+    setLoadingCategories(true);
+    setLoadingBrands(true);
+    fetchCatalogCategories()
+      .then((rows) => {
+        if (!cancelled) setCategories(rows);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCategories([]);
+        setListsFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCategories(false);
+      });
+    fetchCatalogBrands()
+      .then((rows) => {
+        if (!cancelled) setBrands(rows);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setBrands([]);
+        setListsFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingBrands(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, listsAttempt]);
 
   const fieldError = (name: Path<ProposeFormValues>) => {
     const err = errors[name];
@@ -143,23 +195,10 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
   const selectedCategory = categoryMap.get(selectedCategoryId);
   const brandReq = selectedCategory?.brandRequirement ?? (selectedCategoryId ? 'none' : 'optional');
 
-  const formatBreadcrumb = (c: CatalogCategoryOption): string => {
-    const parts: string[] = [];
-    let current: CatalogCategoryOption | undefined = c;
-    while (current) {
-      parts.unshift(current.name['en'] || current.slug);
-      if (!current.parentId) break;
-      current = categoryMap.get(current.parentId);
-    }
-    return parts.join(' > ');
-  };
-
-  const formattedCategories = categories
-    .map((cat) => ({
-      ...cat,
-      label: formatBreadcrumb(cat),
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+  const sortedCategories = categories
+    .map((cat) => ({ cat, label: formatCategoryBreadcrumb(cat, categoryMap) }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+    .map(({ cat }) => cat);
 
   const onSubmit = async (data: ProposeFormValues) => {
     try {
@@ -171,35 +210,40 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
 
       const pMinor = data.price?.trim() ? decimalToMinor(data.price, data.currency) : null;
 
-      const description = data.description?.trim()
-        ? {
-            en: {
-              type: 'doc' as const,
-              content: [
-                {
-                  type: 'paragraph' as const,
-                  content: [{ type: 'text' as const, text: data.description.trim() }],
-                },
-              ],
-            },
-          }
-        : undefined;
+      const descriptionText = data.description?.trim() ?? '';
+      const description = descriptionText ? { en: plainTextToDoc(descriptionText) } : undefined;
 
-      const proposed = await proposeProduct({
-        categoryId: data.categoryId,
-        brandId: data.brandId ? data.brandId : undefined,
-        title: { en: data.title },
-        description,
-        basePriceMinor: pMinor ? Number(pMinor) : null,
-        currency: data.price?.trim() ? data.currency : null,
-        initialVariantSku: data.sku?.trim() || undefined,
-      });
+      const proposed = product
+        ? await resubmitProduct(product.id, {
+            brandId: data.brandId ? data.brandId : null,
+            title: { en: data.title },
+            description: description ?? null,
+            basePriceMinor: pMinor ? Number(pMinor) : null,
+            currency: data.price?.trim() ? data.currency : null,
+            expectedUpdatedAt: product.updatedAt,
+          })
+        : await proposeProduct({
+            categoryId: data.categoryId,
+            brandId: data.brandId ? data.brandId : undefined,
+            title: { en: data.title },
+            description,
+            basePriceMinor: pMinor ? Number(pMinor) : null,
+            currency: data.price?.trim() ? data.currency : null,
+            initialVariantSku: data.sku?.trim() || undefined,
+          });
 
-      notify.saved(t('propose.messages.proposalSubmitted'));
+      notify.saved(
+        isResubmit ? t('propose.messages.resubmitted') : t('propose.messages.proposalSubmitted'),
+      );
       onOpenChange(false);
       onProposed?.(proposed);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('propose.messages.proposalFailed');
+      const msg =
+        err instanceof SellerApiError && err.status === 409
+          ? t('propose.messages.resubmitConflict')
+          : err instanceof Error
+            ? err.message
+            : t('propose.messages.proposalFailed');
       setApiError(msg);
       notify.error(msg, 6000);
     }
@@ -211,9 +255,13 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
         <ModalHeader className="border-b p-4 sm:p-6 pb-4 shrink-0">
           <div className="flex items-center gap-2">
             <PackagePlus className="h-5 w-5 text-primary" />
-            <ModalTitle>{t('propose.modalTitle')}</ModalTitle>
+            <ModalTitle>
+              {isResubmit ? t('propose.resubmitTitle') : t('propose.modalTitle')}
+            </ModalTitle>
           </div>
-          <ModalDescription>{t('propose.modalSubtitle')}</ModalDescription>
+          <ModalDescription>
+            {isResubmit ? t('propose.resubmitSubtitle') : t('propose.modalSubtitle')}
+          </ModalDescription>
         </ModalHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col flex-1 min-h-0">
@@ -227,7 +275,33 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
               </div>
             )}
 
-            {/* Category Select */}
+            {product?.lastReviewNote && (
+              <div className="rounded-md border border-warning/40 bg-warning-muted p-3 text-sm">
+                <p className="font-medium">{t('propose.reviewNoteLabel')}</p>
+                <p className="mt-1 whitespace-pre-wrap text-muted-foreground">
+                  {product.lastReviewNote}
+                </p>
+              </div>
+            )}
+
+            {listsFailed && (
+              <div
+                className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive-muted p-3 text-sm text-destructive"
+                role="alert"
+              >
+                <span>{t('propose.listsLoadFailed')}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setListsAttempt((n) => n + 1)}
+                >
+                  {t('propose.retry')}
+                </Button>
+              </div>
+            )}
+
+            {/* Category picker (search + full breadcrumbs, same as admin) */}
             <Field
               label={t('propose.categoryLabel')}
               htmlFor="prop-category"
@@ -237,25 +311,21 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
                 control={control}
                 name="categoryId"
                 render={({ field }) => (
-                  <Select
+                  <CategoryCombobox
+                    id="prop-category"
                     value={field.value}
-                    onValueChange={(val) => {
+                    onChange={(val) => {
                       setApiError(null);
                       field.onChange(val);
                     }}
-                    disabled={isSubmitting || loadingCategories}
-                  >
-                    <SelectTrigger id="prop-category">
-                      <SelectValue placeholder={t('propose.categoryPlaceholder')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {formattedCategories.map((cat) => (
-                        <SelectItem key={cat.id} value={cat.id}>
-                          {cat.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    categories={sortedCategories}
+                    disabled={isSubmitting || loadingCategories || isResubmit}
+                    invalid={Boolean(errors.categoryId)}
+                    placeholder={t('propose.categoryPlaceholder')}
+                    searchPlaceholder={t('propose.categorySearchPlaceholder')}
+                    emptyText={t('propose.noCategories')}
+                    ariaLabel={t('propose.categoryLabel')}
+                  />
                 )}
               />
             </Field>
@@ -313,14 +383,16 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
 
             {/* SKU and Pricing */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Field label={t('propose.skuLabel')} htmlFor="prop-sku" error={fieldError('sku')}>
-                <Input
-                  id="prop-sku"
-                  {...register('sku')}
-                  disabled={isSubmitting}
-                  placeholder={t('propose.skuPlaceholder')}
-                />
-              </Field>
+              {!isResubmit && (
+                <Field label={t('propose.skuLabel')} htmlFor="prop-sku" error={fieldError('sku')}>
+                  <Input
+                    id="prop-sku"
+                    {...register('sku')}
+                    disabled={isSubmitting}
+                    placeholder={t('propose.skuPlaceholder')}
+                  />
+                </Field>
+              )}
 
               <Field
                 label={t('propose.priceLabel')}
@@ -390,7 +462,13 @@ export function ProposeProductModal({ open, onOpenChange, onProposed }: ProposeP
               {t('propose.cancel')}
             </Button>
             <Button type="submit" loading={isSubmitting}>
-              {isSubmitting ? t('propose.submitting') : t('propose.submit')}
+              {isResubmit
+                ? isSubmitting
+                  ? t('propose.resubmitting')
+                  : t('propose.resubmit')
+                : isSubmitting
+                  ? t('propose.submitting')
+                  : t('propose.submit')}
             </Button>
           </ModalFooter>
         </form>

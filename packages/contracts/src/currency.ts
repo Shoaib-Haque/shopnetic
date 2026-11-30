@@ -45,6 +45,33 @@ export const currencySchema = z.preprocess(
 
 export type Currency = z.infer<typeof currencySchema>;
 
+/**
+ * Currencies a NEW offer may be priced in. Checkout and the cart take USD only at launch
+ * (cart CURRENCY_MISMATCH), so offers in any other currency could never be bought.
+ * Widen this list when multi-currency checkout ships. Existing offers keep reading with
+ * `currencySchema`.
+ */
+export const OFFER_CURRENCY_CODES = ['USD'] as const;
+
+export const OFFER_CURRENCIES = SUPPORTED_CURRENCIES.filter((c) =>
+  (OFFER_CURRENCY_CODES as readonly string[]).includes(c.code),
+);
+
+export const offerCurrencySchema = z.preprocess(
+  (val) => (typeof val === 'string' ? val.trim().toUpperCase() : val),
+  z.enum(OFFER_CURRENCY_CODES, {
+    errorMap: () => ({
+      message: `Offers can only be priced in ${OFFER_CURRENCY_CODES.join(', ')} for now`,
+    }),
+  }),
+);
+
+export type OfferCurrency = (typeof OFFER_CURRENCY_CODES)[number];
+
+export function isOfferCurrency(val: unknown): val is OfferCurrency {
+  return (OFFER_CURRENCY_CODES as readonly unknown[]).includes(val);
+}
+
 export function isSupportedCurrency(val: unknown): val is Currency {
   return currencySchema.safeParse(val).success;
 }

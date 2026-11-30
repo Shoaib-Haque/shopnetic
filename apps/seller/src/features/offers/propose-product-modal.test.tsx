@@ -175,4 +175,95 @@ describe('ProposeProductModal', () => {
       expect(screen.getByText('Please select a product category.')).toBeInTheDocument();
     });
   });
+  it('picks a category by searching its breadcrumb, then shows the required Brand field', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
+      if (url.includes('/api/seller/catalog/categories')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: '11111111-1111-1111-1111-111111111111',
+                name: { en: 'Electronics' },
+                slug: 'electronics',
+                parentId: null,
+                brandRequirement: 'required',
+              },
+              {
+                id: '33333333-3333-3333-3333-333333333333',
+                name: { en: 'Headphones' },
+                slug: 'headphones',
+                parentId: '11111111-1111-1111-1111-111111111111',
+                brandRequirement: 'required',
+              },
+              {
+                id: '22222222-2222-2222-2222-222222222222',
+                name: { en: 'Home & Kitchen' },
+                slug: 'home-kitchen',
+                parentId: null,
+                brandRequirement: 'none',
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ data: [{ id: 'brand-1', name: 'Acme Audio' }] }) };
+    });
+
+    renderSeller(<ProposeProductModal open={true} onOpenChange={vi.fn()} />);
+
+    const trigger = screen.getByRole('combobox', { name: 'Product Category' });
+    await waitFor(() => expect(trigger).not.toBeDisabled());
+    fireEvent.click(trigger);
+    fireEvent.change(screen.getByPlaceholderText('Search categories…'), {
+      target: { value: 'head' },
+    });
+
+    expect(screen.queryByRole('option', { name: 'Home & Kitchen' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'Electronics > Headphones' }));
+
+    await waitFor(() => {
+      expect(trigger).toHaveTextContent('Electronics > Headphones');
+      expect(screen.getByText('Brand')).toBeInTheDocument();
+    });
+  });
+
+  it('shows a message with retry when the category list fails to load', async () => {
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    let categoryCalls = 0;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes('/api/seller/catalog/categories')) {
+        categoryCalls += 1;
+        if (categoryCalls === 1) throw new TypeError('Failed to fetch');
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              { id: '22222222-2222-2222-2222-222222222222', name: { en: 'Home' }, slug: 'home' },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ data: [] }) };
+    });
+
+    renderSeller(<ProposeProductModal open={true} onOpenChange={vi.fn()} />);
+
+    expect(
+      await screen.findByText(
+        'Could not load categories or brands. Check your connection and try again.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => {
+      expect(categoryCalls).toBe(2);
+      expect(
+        screen.queryByText(
+          'Could not load categories or brands. Check your connection and try again.',
+        ),
+      ).not.toBeInTheDocument();
+    });
+  });
 });
