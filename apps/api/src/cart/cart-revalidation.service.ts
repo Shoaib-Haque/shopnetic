@@ -13,6 +13,13 @@ import { OfferService } from '../inventory/offer.service.js';
 import { SellerService } from '../seller/seller.service.js';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import {
+  computeSpendTierNudges,
+  evaluateSessionCoupons,
+  type LineForEval,
+} from '../coupons/coupon-eval.js';
+import { SpendTierService } from '../coupons/spend-tier.service.js';
+import { loadLiveSpendTiers } from '../coupons/spend-tier-loader.js';
 
 interface CartWithItemsAndAlerts extends Cart {
   items: CartItem[];
@@ -36,6 +43,7 @@ export class CartRevalidationService {
     private readonly offerService: OfferService,
     private readonly sellerService: SellerService,
     @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
+    @Optional() private readonly spendTiers?: SpendTierService,
   ) {}
 
   async revalidate(cart: CartWithItemsAndAlerts): Promise<CartResponse> {
@@ -44,12 +52,14 @@ export class CartRevalidationService {
       Math.max(1, this.env?.CART_LINE_QTY_CAP ?? PLATFORM_LINE_QTY_CAP),
     );
     const availableLines: CartLineItem[] = [];
+    const availableEvalLines: LineForEval[] = [];
     const unavailableLines: CartLineItem[] = [];
 
     for (const item of cart.items) {
       let isAvailable = true;
       let availableStock = 0;
       let livePriceMinor = item.addedPriceMinor;
+      let isOnSale = false;
       let currentSellerName = '';
       let isSellerApproved = true;
       let offerMinQty = 1;
@@ -126,6 +136,7 @@ export class CartRevalidationService {
             saleStartsAt: offer.saleStartsAt,
             saleEndsAt: offer.saleEndsAt,
           });
+          isOnSale = livePriceMinor < BigInt(offer.priceMinor);
           if (livePriceMinor < item.addedPriceMinor) {
             // Price drop -> update baseline automatically + info alert
             await this.resolveAlerts(item.id, ['price_increased']);
@@ -219,6 +230,13 @@ export class CartRevalidationService {
 
       if (isAvailable) {
         availableLines.push(lineItem);
+        availableEvalLines.push({
+          id: item.id,
+          sellerId: item.sellerId,
+          unitPriceMinor: livePriceMinor,
+          qty: item.qty,
+          onSale: isOnSale,
+        });
       } else {
         unavailableLines.push(lineItem);
       }
@@ -262,6 +280,37 @@ export class CartRevalidationService {
       (a) => a.severity === 'blocking' || a.severity === 'action_required',
     );
     const canCheckout = availableLines.length > 0 && !hasBlockingOrActionAlerts;
+    const liveTiers =
+      availableEvalLines.length > 0
+        ? this.spendTiers
+          ? await this.spendTiers.getLiveTiersForEval(groups.map((g) => g.sellerId))
+          : await loadLiveSpendTiers(
+              this.prisma,
+              groups.map((g) => g.sellerId),
+            )
+        : [];
+    const tierEval = evaluateSessionCoupons(availableEvalLines, [], undefined, liveTiers);
+    const appliedSpendTiers = tierEval.appliedSpendTiers.map((t) => ({
+      tierId: t.tierId,
+      name: t.name,
+      ownerType: t.ownerType,
+      sellerId: t.sellerId,
+      sellerName: t.sellerName,
+      thresholdMinor: Number(t.thresholdMinor),
+      saveMinor: Number(t.saveMinor),
+      discountMinor: Number(t.discountMinor),
+    }));
+    const spendTierNudges = computeSpendTierNudges(availableEvalLines, liveTiers).map((n) => ({
+      tierId: n.tierId,
+      name: n.name,
+      ownerType: n.ownerType,
+      sellerId: n.sellerId,
+      sellerName: n.sellerName,
+      thresholdMinor: Number(n.thresholdMinor),
+      currentMinor: Number(n.currentMinor),
+      missingMinor: Number(n.missingMinor),
+      saveMinor: Number(n.saveMinor),
+    }));
 
     return {
       id: cart.id,
@@ -284,6 +333,8 @@ export class CartRevalidationService {
         createdAt: a.createdAt.toISOString(),
       })),
       canCheckout,
+      appliedSpendTiers,
+      spendTierNudges,
     };
   }
 

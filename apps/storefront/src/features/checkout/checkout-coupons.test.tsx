@@ -76,6 +76,8 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
     updatedAt: '2026-01-01T00:00:00.000Z',
     orderId: null,
     appliedCoupons: [],
+    appliedSpendTiers: [],
+    spendTierNudges: [],
     lines: [
       {
         id: '0193a000-0000-7000-8000-000000000020',
@@ -100,6 +102,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
         sellerName: 'Apex Sellers',
         itemsSubtotalMinor: 5000,
         discountMinor: 0,
+        spendTierDiscountMinor: 0,
         shippingDiscountMinor: 0,
         shippingMinor: 500,
         taxMinor: 400,
@@ -432,5 +435,68 @@ describe('Checkout promo code summary', () => {
 
     expect(screen.getByText('SHIPFREE -$5.00')).toBeTruthy();
     expect(screen.getByText('Shipping discount:')).toBeTruthy();
+  });
+
+  it('renders applied spend tier row above code Discounts (which shows code part only) and nudge progressbar', () => {
+    const session = makeSession({
+      itemsSubtotalMinor: 12000,
+      discountTotalMinor: 2500, // 1500 tier + 1000 code
+      grandTotalMinor: 10400,
+      appliedSpendTiers: [
+        {
+          tierId: '0193a000-0000-7000-8000-000000000040',
+          name: 'Spend more, save more',
+          ownerType: 'platform',
+          sellerId: null,
+          sellerName: null,
+          thresholdMinor: 10000,
+          saveMinor: 1500,
+          discountMinor: 1500,
+        },
+      ],
+      spendTierNudges: [
+        {
+          tierId: '0193a000-0000-7000-8000-000000000040',
+          name: 'Spend more, save more',
+          ownerType: 'platform',
+          sellerId: null,
+          sellerName: null,
+          thresholdMinor: 20000,
+          currentMinor: 12000,
+          missingMinor: 8000,
+          saveMinor: 4000,
+        },
+      ],
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CheckoutOrderSummary
+          session={session}
+          activeStep="delivery"
+          locale="en"
+          canContinueStep
+          canPlace
+          isHoldLive
+          holdRemainingSeconds={600}
+          isHolding={false}
+          isPlacing={false}
+          holdExpired={false}
+          holdFailed={false}
+          isOffline={false}
+          onContinueStep={vi.fn()}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          onApplyCoupon={vi.fn().mockResolvedValue(true)}
+          onRemoveCoupon={vi.fn().mockResolvedValue(undefined)}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText('Spend $100.00, save $15.00')).toBeTruthy();
+    expect(screen.getByText('-$15.00')).toBeTruthy();
+    expect(screen.getByText('Discounts:')).toBeTruthy();
+    expect(screen.getByText('-$10.00')).toBeTruthy();
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('12000');
   });
 });

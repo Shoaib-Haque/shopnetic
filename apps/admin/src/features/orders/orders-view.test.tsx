@@ -75,6 +75,7 @@ function detail(p: AdminOrderParcel = parcel()): AdminOrderDetail {
     shippingDiscountTotalMinor: 0,
     grandTotalMinor: 2704,
     buyer: { accountId: id(2), email: 'jane@shopnetic.test' },
+    spendTiers: [],
     shippingAddress: {
       fullName: 'Jane Buyer',
       line1: '1 Congress Ave',

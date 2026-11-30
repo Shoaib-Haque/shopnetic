@@ -99,6 +99,54 @@
       "percentRequired": "Enter a percentage between 1 and 100.",
       "amountRequired": "Enter a fixed discount amount greater than 0.",
       "endsAfterStarts": "End date must be after start date."
+    },
+    "spendTiers": {
+      "title": "Spend tiers",
+      "intro": "Automatic spend-and-save promotions across the marketplace or individual shops.",
+      "create": "Create spend tier",
+      "loading": "Loading spend tiers",
+      "empty": "No spend tiers found.",
+      "emptyFiltered": "No spend tiers match the current filters.",
+      "searchLabel": "Search spend tiers",
+      "searchPlaceholder": "Tier name",
+      "stepSummary": "Spend {threshold}, save {save}",
+      "pauseTitle": "Pause spend tier {name}",
+      "resumeTitle": "Resume spend tier {name}",
+      "columns": {
+        "name": "Name",
+        "steps": "Steps"
+      },
+      "form": {
+        "createTitle": "Create spend tier",
+        "editTitle": "Edit spend tier {name}",
+        "lockedHint": "This spend tier has already been used, so steps, start date, and sale-item rules are locked.",
+        "name": "Name",
+        "stepsLabel": "Steps (1–5)",
+        "addStep": "Add step",
+        "removeStep": "Remove step",
+        "threshold": "Spend ($)",
+        "saveAmount": "Save ($)",
+        "startsAt": "Starts at",
+        "endsAt": "Ends at",
+        "budget": "Budget cap ($)",
+        "appliesToSaleItems": "Also on sale items",
+        "cancel": "Cancel",
+        "save": "Save tier",
+        "create": "Create tier"
+      },
+      "errors": {
+        "load": "Could not load spend tiers.",
+        "offline": "You are offline. Reconnect and try again.",
+        "save": "Could not save spend tier.",
+        "stale": "This spend tier was modified by someone else. Close and reopen to edit.",
+        "nameRequired": "Enter a tier name.",
+        "endsAfterStarts": "End date must be after start date.",
+        "thresholdRange": "Threshold must be between $1.00 and $100,000.00.",
+        "savePositive": "Saving must be greater than $0.00.",
+        "saveBelowThreshold": "Saving must be less than threshold.",
+        "thresholdRising": "Threshold must be higher than previous step.",
+        "saveRising": "Saving must be higher than previous step."
+      }
     }
   }
 }

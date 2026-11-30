@@ -440,6 +440,15 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </span>
                   </div>
 
+                  {order.spendTiers.map((tier) => (
+                    <div key={tier.tierId} className="flex justify-between text-success">
+                      <span>{tier.name}</span>
+                      <span className="font-medium">
+                        -{formatMoney(tier.discountMinor, order.currency, locale)}
+                      </span>
+                    </div>
+                  ))}
+
                   {order.discountTotalMinor > 0 ? (
                     <div className="flex justify-between text-success">
                       <span>{t('discounts')}</span>

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { localizedTextSchema } from './catalog.js';
 import { offerConditionSchema } from './inventory.js';
+import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-tiers.js';
 
 export const PLATFORM_LINE_QTY_CAP = 10;
 export const MAX_CART_LINES = 50;
@@ -99,6 +100,8 @@ export const cartResponseSchema = z.object({
   unavailableItems: z.array(cartLineItemSchema),
   unacknowledgedAlerts: z.array(cartItemAlertSchema),
   canCheckout: z.boolean(),
+  appliedSpendTiers: z.array(appliedSpendTierViewSchema).default([]),
+  spendTierNudges: z.array(spendTierNudgeViewSchema).default([]),
 });
 export type CartResponse = z.infer<typeof cartResponseSchema>;
 

@@ -93,6 +93,13 @@ export function SellerNav({ actor, seller, locale }: SellerNavProps) {
                     <span>{t('navCoupons')}</span>
                   </Link>
                   <Link
+                    href={`/${locale}/spend-tiers`}
+                    className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
+                  >
+                    <Ticket className="h-4 w-4" />
+                    <span>{t('navSpendTiers')}</span>
+                  </Link>
+                  <Link
                     href={`/${locale}/warehouses`}
                     className="text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1.5"
                   >

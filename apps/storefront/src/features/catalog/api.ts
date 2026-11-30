@@ -238,3 +238,37 @@ export async function fetchPublicCoupons(sellerId?: string): Promise<PublicCoupo
     return [];
   }
 }
+
+const publicSpendTiersEnvelopeSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string().uuid(),
+      ownerType: z.enum(['platform', 'seller']),
+      sellerId: z.string().uuid().nullable(),
+      name: z.string(),
+      appliesToSaleItems: z.boolean(),
+      steps: z.array(
+        z.object({
+          id: z.string().uuid(),
+          thresholdMinor: z.number().int().positive(),
+          saveMinor: z.number().int().positive(),
+        }),
+      ),
+      endsAt: z.string().datetime(),
+    }),
+  ),
+});
+
+export async function fetchPublicSpendTiers(sellerId?: string) {
+  const qs = sellerId ? `?sellerId=${encodeURIComponent(sellerId)}` : '';
+  try {
+    const res = await fetch(`${serverEnv.API_BASE_URL}/promotions/v1/spend-tiers/public${qs}`, {
+      next: { revalidate: 60 },
+    });
+    if (!res.ok) return [];
+    const parsed = publicSpendTiersEnvelopeSchema.safeParse(await res.json());
+    return parsed.success ? parsed.data.data : [];
+  } catch {
+    return [];
+  }
+}

@@ -85,6 +85,8 @@
       "promoPercent": "Save {percent}% with code {code}",
       "promoFixed": "{amount} off with code {code}",
       "promoFreeShipping": "Free shipping with code {code}",
+      "promoSpendTierStep": "Spend {threshold}, save {save}",
+      "promoSpendTierMore": "{threshold}, save {save}",
       "promoMinSpend": "on orders over {amount}",
       "inStock": "In Stock",
       "lowStock": "Only {count} left in stock",

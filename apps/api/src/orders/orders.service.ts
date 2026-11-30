@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type { Actor } from '@shopnetic/auth';
 import {
   canTransition,
@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
+import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { disputeRefusals } from './dispute-window.js';
@@ -26,6 +27,7 @@ export class OrdersService {
     private readonly deliveryCodes: DeliveryCodeService,
     private readonly payments: PaymentOperationsService,
     private readonly stock: StockService,
+    @Optional() private readonly spendTiers?: SpendTierService,
   ) {}
 
   async listMyOrders(
@@ -108,7 +110,7 @@ export class OrdersService {
 
     const waiting = o.paymentMethodType === 'card' ? o.subOrders : [];
     const packed = o.subOrders.filter((x) => x.status === 'packed').map((x) => x.id);
-    const [codes, paymentFailed, refunds, refusals] = await Promise.all([
+    const [codes, paymentFailed, refunds, refusals, spendTiers] = await Promise.all([
       this.deliveryCodes.forBuyer(waiting.filter((x) => x.status === 'picked_up').map((x) => x.id)),
       this.paymentFailed(this.prisma, packed),
       this.prisma.paymentRefund.findMany({
@@ -116,10 +118,12 @@ export class OrdersService {
         select: { subOrderId: true, amountMinor: true, status: true },
       }),
       disputeRefusals(this.prisma, o.paymentMethodType, o.subOrders),
+      this.spendTiers ? this.spendTiers.getOrderSpendTiers(o.id) : Promise.resolve([]),
     ]);
     return toOrderDetailView(o, {
       codes,
       paymentFailed,
+      spendTiers,
       disputable: new Set([...refusals].flatMap(([id, why]) => (why === null ? [id] : []))),
       // A declined refund is asked again by an admin, so for the buyer it is still on its way.
       refunds: new Map(

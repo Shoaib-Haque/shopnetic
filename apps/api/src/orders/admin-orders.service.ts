@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import type { Actor } from '@shopnetic/auth';
 import {
@@ -19,6 +19,7 @@ import {
 import { DomainEvent } from '@shopnetic/events';
 import type { RefundCall, VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
+import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { escapeLike } from '../common/escape-like.js';
 import { isRecord } from '../common/is-record.js';
 import { paginate } from '../common/pagination.js';
@@ -63,6 +64,7 @@ export class AdminOrdersService {
     private readonly prisma: PrismaService,
     private readonly payments: PaymentOperationsService,
     private readonly stock: StockService,
+    @Optional() private readonly spendTiers?: SpendTierService,
   ) {}
 
   async list(query: AdminOrderListQuery): Promise<AdminOrderPage> {
@@ -168,6 +170,7 @@ export class AdminOrdersService {
         payload: isRecord(e.payload) ? e.payload : {},
         createdAt: e.createdAt.toISOString(),
       })),
+      spendTiers: this.spendTiers ? await this.spendTiers.getOrderSpendTiers(order.id) : [],
     };
   }
 

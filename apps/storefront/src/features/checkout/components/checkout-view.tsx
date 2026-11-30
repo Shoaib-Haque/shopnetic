@@ -470,6 +470,33 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
+          if (code === 'PROMOTION_CHANGED') {
+            const oldTotal = session.grandTotalMinor;
+            const refreshed = await fetch(`/api/checkout/sessions/${session.id}`);
+            if (refreshed.ok) {
+              const body = (await refreshed.json()) as { data?: unknown };
+              const parsed = checkoutSessionViewSchema.safeParse(body.data);
+              if (parsed.success) {
+                setSession(parsed.data);
+                resetIdempotencyKey();
+                setPlaceErrorBanner({
+                  type: 'total_changed',
+                  message: tErrors('promotionChanged'),
+                  oldTotal,
+                  newTotal: parsed.data.grandTotalMinor,
+                });
+                return false;
+              }
+            }
+            setPlaceErrorBanner({
+              type: 'total_changed',
+              message: tErrors('promotionChanged'),
+              oldTotal,
+              newTotal: oldTotal,
+            });
+            return false;
+          }
+
           if (code === 'TOTAL_CHANGED' || code === 'COUPON_INVALID') {
             const freshSessionParsed = checkoutSessionViewSchema.safeParse(err.session);
             if (freshSessionParsed.success) {

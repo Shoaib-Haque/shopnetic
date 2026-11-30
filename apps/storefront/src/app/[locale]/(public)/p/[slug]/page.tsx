@@ -11,7 +11,12 @@ import {
 } from '@shopnetic/contracts';
 import { RatingStars, SectionHeader, Surface } from '@shopnetic/ui';
 import { Container } from '@/components/layout/container';
-import { fetchCategories, fetchProductBySlug, fetchPublicCoupons } from '@/features/catalog/api';
+import {
+  fetchCategories,
+  fetchProductBySlug,
+  fetchPublicCoupons,
+  fetchPublicSpendTiers,
+} from '@/features/catalog/api';
 import { PublicCouponBadges } from '@/features/catalog/components/public-coupon-badges';
 import { buyBoxOffer } from '@/features/catalog/pdp/variant-model';
 import { serverEnv } from '@/config/server-env';
@@ -103,7 +108,10 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
   const { variant, staleParam } = resolveVariantParam(product, (await searchParams).v);
   const doc = descriptionDoc(product, locale);
   const buyBox = variant ? buyBoxOffer(variant) : undefined;
-  const publicCoupons = await fetchPublicCoupons(buyBox?.sellerId);
+  const [publicCoupons, publicSpendTiers] = await Promise.all([
+    fetchPublicCoupons(buyBox?.sellerId),
+    fetchPublicSpendTiers(buyBox?.sellerId),
+  ]);
   const isSalePrice = buyBox?.salePriceMinor != null;
 
   const chain = product.categoryPath.map((seg, i) => {
@@ -200,6 +208,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
               <PdpVariantPicker />
               <PublicCouponBadges
                 coupons={publicCoupons}
+                spendTiers={publicSpendTiers}
                 locale={locale}
                 isSalePrice={isSalePrice}
               />

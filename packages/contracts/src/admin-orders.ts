@@ -11,6 +11,7 @@ import {
   staffCancelReasonSchema,
   subOrderStatusSchema,
 } from './orders.js';
+import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 
 /**
  * Orders for staff with `order:manage` (plan/42 section 8, OL-7a). Admins see the buyer's contact
@@ -157,6 +158,7 @@ export const adminOrderDetailSchema = z.object({
   shippingAddress: adminShippingAddressSchema.nullable(),
   parcels: z.array(adminOrderParcelSchema),
   events: z.array(adminOrderEventSchema),
+  spendTiers: z.array(orderSpendTierUseViewSchema).default([]),
 });
 export type AdminOrderDetail = z.infer<typeof adminOrderDetailSchema>;
 

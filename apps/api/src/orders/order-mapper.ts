@@ -84,6 +84,7 @@ export interface BuyerExtras {
   refunds: ReadonlyMap<string, { amountMinor: number; done: boolean }>;
   /** Sub-orders that may get an A-to-Z dispute now. */
   disputable: ReadonlySet<string>;
+  spendTiers?: OrderDetailView['spendTiers'];
 }
 const NO_EXTRAS: BuyerExtras = {
   codes: new Map(),
@@ -182,5 +183,6 @@ export function toOrderDetailView(
         actorType: e.actorType,
         createdAt: e.createdAt.toISOString(),
       })),
+    spendTiers: extras.spendTiers ?? [],
   };
 }

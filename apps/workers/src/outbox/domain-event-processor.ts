@@ -50,6 +50,15 @@ export const orderPlacedPayloadSchema = z.object({
       }),
     )
     .optional(),
+  spendTiers: z
+    .array(
+      z.object({
+        name: z.string(),
+        ownerType: z.enum(['platform', 'seller']),
+        discountMinor: z.number(),
+      }),
+    )
+    .optional(),
 });
 
 export const draftApprovedPayloadSchema = z.object({
@@ -350,6 +359,11 @@ async function handleOrderPlaced(
     .map((p) => `- ${p.sellerName}: -$${((p.discountMinor ?? 0) / 100).toFixed(2)}`);
   const parcelDiscountsText =
     parcelDiscountLines.length > 0 ? `\nParcel Discounts:\n${parcelDiscountLines.join('\n')}` : '';
+  const tierDiscountLines = (payload.spendTiers ?? [])
+    .filter((t) => t.discountMinor > 0)
+    .map((t) => `- ${t.name}: -$${(t.discountMinor / 100).toFixed(2)}`);
+  const tierDiscountsText =
+    tierDiscountLines.length > 0 ? `\nSpend Tiers:\n${tierDiscountLines.join('\n')}` : '';
 
   const text = `Thank you for your order!
 
@@ -365,7 +379,7 @@ Order Summary:
 Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${discountLine}
 Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}${shippingDiscountLine}
 Estimated Tax: $${(payload.taxTotalMinor / 100).toFixed(2)}
-Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${parcelDiscountsText}
+Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${tierDiscountsText}${parcelDiscountsText}
 ${payload.paymentMethodType === 'cod' ? codText(payload.parcels ?? []) : ''}`;
 
   if (mailQueue) {

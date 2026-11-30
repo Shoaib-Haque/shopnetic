@@ -27,6 +27,7 @@ export interface NoticeParcel {
   isCard: boolean;
   totalMinor: number;
   discountMinor?: number;
+  spendTiers?: { name: string; ownerType: 'platform' | 'seller'; discountMinor: number }[];
   sellerEarnsMinor?: number | null;
   currency: string;
   sellerName: string;

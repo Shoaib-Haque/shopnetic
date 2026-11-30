@@ -306,6 +306,7 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
   it('ORDER_PLACED dispatch fallback text includes parcel discount and You earn (L1)', async () => {
     const parcel = makeParcel({
       discountMinor: 499,
+      spendTiers: [{ name: 'Apex bundle', ownerType: 'seller', discountMinor: 600 }],
       sellerEarnsMinor: 2005,
     });
     const jobs = await buildOrderDispatchJobs(
@@ -321,6 +322,7 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     );
     expect(tpl).toBeDefined();
     const rendered = renderTemplateString(tpl!.bodyTemplate, job.payload);
+    expect(rendered).toContain('Apex bundle: -$6.00');
     expect(rendered).toContain('Discount applied: -$4.99');
     expect(rendered).toContain('You earn: $20.05');
     const fallback = String(job.payload['_fallbackText'] ?? '');

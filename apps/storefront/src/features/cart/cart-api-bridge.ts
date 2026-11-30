@@ -30,6 +30,8 @@ const EMPTY_CART_ENVELOPE: CartEnvelope = {
     unavailableItems: [],
     unacknowledgedAlerts: [],
     canCheckout: false,
+    appliedSpendTiers: [],
+    spendTierNudges: [],
   },
 };
 

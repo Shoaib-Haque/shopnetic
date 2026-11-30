@@ -20,6 +20,7 @@ import { CartAlertBanner } from './cart-alert-banner';
 import { CartEmptyState } from './cart-empty-state';
 import { CartSkeleton } from './cart-skeleton';
 import { CartSummarySidebar } from './cart-summary-sidebar';
+import { SpendTierBannerList } from './spend-tier-nudge';
 import { SavedForLaterSection } from './saved-for-later-section';
 import { SellerCartGroup } from './seller-cart-group';
 import { UnavailableItemsSection } from './unavailable-items-section';
@@ -549,6 +550,12 @@ export function CartView({ locale }: CartViewProps) {
                   currency="USD"
                   items={group.items}
                   locale={locale}
+                  appliedTiers={(cart?.appliedSpendTiers ?? []).filter(
+                    (t) => t.ownerType === 'seller' && t.sellerId === group.sellerId,
+                  )}
+                  tierNudges={(cart?.spendTierNudges ?? []).filter(
+                    (n) => n.ownerType === 'seller' && n.sellerId === group.sellerId,
+                  )}
                   onUpdateQty={handleUpdateQty}
                   onPreviewQty={(id, qty) => setOverride(id, qty)}
                   onRemove={stageDelete}
@@ -580,7 +587,12 @@ export function CartView({ locale }: CartViewProps) {
           </div>
 
           {/* Sticky Order Summary Sidebar (Desktop) */}
-          <div className="lg:col-span-4">
+          <div className="space-y-4 lg:col-span-4">
+            <SpendTierBannerList
+              applied={(cart?.appliedSpendTiers ?? []).filter((t) => t.ownerType === 'platform')}
+              nudges={(cart?.spendTierNudges ?? []).filter((n) => n.ownerType === 'platform')}
+              locale={locale}
+            />
             <CartSummarySidebar
               itemCount={totalItemCount}
               subtotalMinor={totalSubtotal}

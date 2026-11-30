@@ -200,6 +200,7 @@ export const ErrorCode = {
   COUPON_SLOT_TAKEN: 'COUPON_SLOT_TAKEN',
   COUPON_INVALID: 'COUPON_INVALID',
   COUPON_CODE_CONFLICT: 'COUPON_CODE_CONFLICT',
+  PROMOTION_CHANGED: 'PROMOTION_CHANGED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

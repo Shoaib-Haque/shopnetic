@@ -46,6 +46,7 @@
       "ledger": "Ledger",
       "shippingPrice": "Shipping price",
       "coupons": "Coupons",
+      "spendTiers": "Spend tiers",
       "categories": "Categories",
       "brands": "Brands",
       "optionTypes": "Option types",

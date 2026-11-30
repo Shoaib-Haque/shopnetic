@@ -45,5 +45,42 @@ export async function reverseCouponRedemptionsIfFullCancel(
     `;
   }
 
-  return redemptions.length;
+  // ST9 (plan/34 C3): Reverse active spend_tier_use rows, restore spent_minor, and reopen
+  // an ended-by-budget tier if a step fits again and it is still inside its dates.
+  const tierUses = await tx.spendTierUse.findMany({
+    where: { orderId, reversedAt: null },
+  });
+  const tierTotals = new Map<string, bigint>();
+  for (const use of tierUses) {
+    await tx.spendTierUse.update({
+      where: { id: use.id },
+      data: { reversedAt: now },
+    });
+    tierTotals.set(use.tierId, (tierTotals.get(use.tierId) ?? 0n) + use.discountMinor);
+  }
+  const sortedTierTotals = [...tierTotals.entries()].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  for (const [tierId, totalDiscount] of sortedTierTotals) {
+    await tx.$executeRaw`
+      UPDATE "promotion"."spend_tier"
+      SET "spent_minor" = GREATEST(0, "spent_minor" - ${totalDiscount}),
+          "status" = CASE
+            WHEN "status" = 'ended'
+              AND "ends_at" > ${now}
+              AND "budget_minor" IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM "promotion"."spend_tier_step" s
+                WHERE s."tier_id" = "promotion"."spend_tier"."id"
+                  AND s."save_minor" <= ("budget_minor" - GREATEST(0, "spent_minor" - ${totalDiscount}))
+              )
+            THEN 'active'::"promotion"."CouponStatus"
+            ELSE "status"
+          END,
+          "updated_at" = ${now}
+      WHERE "id" = ${tierId}::uuid
+    `;
+  }
+
+  return redemptions.length + tierUses.length;
 }

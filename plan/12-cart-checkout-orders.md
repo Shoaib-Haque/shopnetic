@@ -254,6 +254,7 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-11-30 — Cart & Checkout: `appliedSpendTiers` + `spendTierNudges` on cart/checkout, Step 0a/0b automatic spend tiers before coupon codes, and `409 PROMOTION_CHANGED` handling (`34` section 9, C3).
 - 2026-11-27 — Steps 3–4: free-over amount uses items after coupon discounts; free-shipping codes and the total rule (`34` section 8, C2).
 - 2026-11-24 — Batch OL-1b admin settings: platform shipping rates managed via /settings/shipping (gated by Permission.SHIPPING_MANAGE) directly govern the flat shipping rate and free-over threshold applied during Step 2 of checkout.
 - 2026-11-24 — Section 2 step 3: platform shipping price (`42` OL-1b) replaces per-seller rates.

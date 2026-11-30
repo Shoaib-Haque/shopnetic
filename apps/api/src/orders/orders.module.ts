@@ -3,6 +3,7 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { PaymentModule } from '../payment/payment.module.js';
+import { CouponModule } from '../coupons/coupon.module.js';
 import { AdminDeliveriesController } from './admin-deliveries.controller.js';
 import { AdminDeliveriesService } from './admin-deliveries.service.js';
 import { AdminOrdersController } from './admin-orders.controller.js';
@@ -19,7 +20,7 @@ import { SellerOrdersController } from './seller-orders.controller.js';
 import { SellerOrdersService } from './seller-orders.service.js';
 
 @Module({
-  imports: [PrismaModule, AuthModule, InventoryModule, PaymentModule],
+  imports: [PrismaModule, AuthModule, InventoryModule, PaymentModule, CouponModule],
   controllers: [
     OrdersController,
     SellerOrdersController,

@@ -226,6 +226,13 @@ export function OrderDetailView({
             <dl className="space-y-1 rounded-xl border bg-card p-4 text-sm shadow-sm">
               <h2 className="font-semibold">{t('payment')}</h2>
               <Amount label={t('items')} value={money(order.itemsSubtotalMinor)} />
+              {order.spendTiers.map((tier) => (
+                <Amount
+                  key={tier.tierId}
+                  label={tier.name}
+                  value={`-${money(tier.discountMinor)}`}
+                />
+              ))}
               {order.discountTotalMinor > 0 ? (
                 <Amount label={t('discount')} value={`-${money(order.discountTotalMinor)}`} />
               ) : null}

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { addressViewSchema } from './address.js';
 import { paymentMethodTypeSchema } from './orders.js';
 import { appliedCouponViewSchema } from './coupons.js';
+import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-tiers.js';
 
 export const checkoutSessionStatusSchema = z.enum(['open', 'placed', 'abandoned', 'expired']);
 export type CheckoutSessionStatus = z.infer<typeof checkoutSessionStatusSchema>;
@@ -32,6 +33,7 @@ export const sellerCheckoutGroupSchema = z.object({
   taxMinor: z.number().int().min(0),
   totalMinor: z.number().int().min(0),
   discountMinor: z.number().int().min(0).default(0),
+  spendTierDiscountMinor: z.number().int().min(0).default(0),
   shippingDiscountMinor: z.number().int().min(0).default(0),
   handlingDays: z.number().int().min(1),
   lines: z.array(checkoutLineViewSchema),
@@ -59,6 +61,8 @@ export const checkoutSessionViewSchema = z.object({
   expiresAt: z.string().datetime(),
   orderId: z.string().uuid().nullable(),
   appliedCoupons: z.array(appliedCouponViewSchema).default([]),
+  appliedSpendTiers: z.array(appliedSpendTierViewSchema).default([]),
+  spendTierNudges: z.array(spendTierNudgeViewSchema).default([]),
   groups: z.array(sellerCheckoutGroupSchema),
   lines: z.array(checkoutLineViewSchema),
   createdAt: z.string().datetime(),

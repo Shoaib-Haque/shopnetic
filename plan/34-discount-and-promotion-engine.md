@@ -1,13 +1,13 @@
 # 34 — Discount & Promotion Engine: Multi-Channel Rules, Stackability & Gamification
 
-Status: APPROVED SCOPE 2026-11-27 (owner decisions in section 0; C1 built and verified on review; C2 built, review pending). Where section 0 and an older section disagree, section 0 wins.  
+Status: APPROVED SCOPE 2026-11-27 (owner decisions in section 0; C1 and C2 built and verified on review; C3 decisions taken). Where section 0 and an older section disagree, section 0 wins.  
 Related: `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payouts.md`, `26-catalog-options-variants-brands.md`, `29-cart-and-listing-change-alerts.md`
 
 ---
 
 ## 0. Owner decisions (2026-11-27)
 
-Numbered CP-D1 … CP-D15. Builder: agy builds each batch; Claude verifies it on review before the next batch starts.
+Numbered CP-D1 … CP-D26. Builder: agy builds each batch; Claude verifies it on review before the next batch starts.
 
 | # | Decision |
 |---|---|
@@ -30,6 +30,13 @@ Numbered CP-D1 … CP-D15. Builder: agy builds each batch; Claude verifies it on
 | CP-D17 | A free-shipping code has its own slot: one platform free-shipping code per order and one per seller, on top of the C1 slots (so WELCOME10 + a platform free-shipping code + a shop code can all apply). |
 | CP-D18 | A platform free-shipping code frees the shipping of every parcel (optional cap per parcel); a seller code frees only that seller's parcel. Minimum spend counts the covered items after item discounts. |
 | CP-D19 | The platform "free shipping over $X" rule looks at the parcel's items after coupon discounts (what the buyer pays), not the list total. |
+| CP-D20 | C3 spend tiers apply automatically (no code). Admin makes platform tiers on the whole order (Shopnetic pays); sellers make tiers on their own items (the seller pays). No co-funded tiers in C3. |
+| CP-D21 | A spend tier stacks with all codes (item, shop and free-shipping codes): the tier comes first on the items, then codes on what is left (CP-D14). Item never below $0 (CP-D9); each code keeps its own max discount. |
+| CP-D22 | The threshold counts the covered items at their current price (after sale prices, before codes). Sale items count only when the tier has "also on sale items" on (CP-D6). Shipping and tax never count. |
+| CP-D23 | A tier is a list of steps "spend $X, save $Y" (fixed $ off only). The highest step reached applies, not the sum. |
+| CP-D24 | At most one platform tier per order and one shop tier per seller. If two tiers of the same owner match, the buyer gets the bigger saving. |
+| CP-D25 | Limits: start/end dates and an optional total budget (the tier ends when the budget is used). No per-buyer limit and no use count. |
+| CP-D26 | Buyers see tiers in cart and checkout ("Spend $23.00 more to save $15" with a small progress bar; a summary row once reached) and as a badge "Spend $100, save $15" on the product and shop pages of covered items. |
 
 ## 1. Problem & Scope
 
@@ -214,6 +221,7 @@ Group 5: Resiliency, Stacking Violations & Concurrency Tests
 | **5.5** | C1b Seller `/coupons` & Co-Funded Offers | `SellerCouponsView`, `SellerCouponFormModal` | Create own shop coupon; check admin-paused badge; accept and stop co-funded offer in "Offers from Shopnetic". | Admin-paused coupons show "Paused by Shopnetic" with no Resume button; Accept activates offer; Stop shows confirm warning and ends coupon. | `tmp/coupons/c1b/03-seller-coupons-cofunded-pending.png`, `04-seller-coupons-accepted.png` |
 | **5.6** | C1b Storefront Checkout, Public Badges, Orders & Resiliency | `CheckoutOrderSummary`, `PublicCouponBadges`, Order Pages, Ledger | View public badge on PDP/Shop (`on orders over $20.00`, non-sale hidden on sale price, fractional `%`); test offline/500/error codes (typed code kept); test `44x44` chip remove at `390px`; pause code between Apply & Place (`409 COUPON_INVALID { couponCode, reason, session }`); place order -> buyer/seller/admin orders. | Private codes never appear in public list; double-click Apply fires 1 request; offline/500 & all `couponErrorCodeSchema` codes show localized errors; `COUPON_INVALID` drops chip & shows old/new total banner; seller order lines sum to `You earn` with platform note without minus. | `tmp/coupons/c1b-fix/01-admin-edit-seller-coupon.png` .. `05-seller-order-earnings.png` |
 | **5.7** | C2 Free-Shipping Codes: Stack, Threshold, Parcels, Orders & Ledger | `CheckoutOrderSummary`, `StepDelivery`, coupon forms, order pages, Ledger | Buyer applies `WELCOME10` + `SHIPFREE` + `APEXSHIP` (min spend $25 met); parcel header shows struck price and *"Shipping: FREE with APEXSHIP"*; summary shows *"Shipping discount −$x"*. Second free-shipping code of the same slot → *COUPON_SLOT_TAKEN*. Cart under min spend → *COUPON_MIN_SPEND* with the missing amount. Admin/seller create a *Free shipping* coupon with a cap per parcel; co-funded is disabled for that kind. After placing: buyer, seller and admin order pages show the shipping discount; seller *You earn* subtracts a seller-paid shipping discount, a Shopnetic-paid one is a note. After pickup the admin ledger shows *promotion_expense* for the platform part. | Chips, rows and totals match the API; *"free over $X"* uses items after discounts (CP-D19); no raw API text on errors. |
+| **5.8** | C3 Automatic Spend Tiers: Nudges, Stacking, Orders & Ledger | `SpendTierBannerList`, `CheckoutOrderSummary`, `PublicCouponBadges`, Admin/Seller `/spend-tiers`, Order Pages | Admin & Seller resume seeded paused tiers (`Spend more, save more`, `Apex bundle`); verify falling-threshold per-row errors in Admin modal; guest cart shows *"Spend $X more to save $Y"* with `[role="progressbar"]`; PDP & Shop show public spend-tier badges; buyer stacks seller tier + platform tier + `WELCOME10` + `SHIPFREE` at `/checkout` (and 390px mobile); place order -> buyer/seller/admin order pages and emails show spend-tier savings. | No code entry required; highest step reached applies (never summed); seller tier lowers seller earning and commission while platform tier does not; full pre-pickup cancel reverses `spend_tier_use` and reopens `ended`-by-budget tiers; budget race returns `409 PROMOTION_CHANGED` banner. | `tmp/coupons/c3/admin-spend-tiers-paused.png` .. `tmp/coupons/c3/mailpit-order-email.png` |
 
 ---
 
@@ -279,6 +287,20 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ---
 
+## 9. C3 design (automatic spend tiers)
+
+Owner decisions CP-D20–CP-D26 (section 0). Automatic tiers require no coupon code; they apply in `evaluateSessionCoupons` before C1/C2 codes.
+
+- **ST1 Owners:** `platform` (Shopnetic pays 100%, covers all non-excluded items across sellers) and `seller` (seller pays 100%, covers only that seller's items). No `co_funded`.
+- **ST2 Steps:** 1–5 steps (`threshold_minor`, `save_minor`), each `$1.00–$100,000.00`, strictly rising `threshold_minor` and `save_minor`, with `save_minor < threshold_minor` (enforced in `@shopnetic/contracts` `addStepIssues` and DB CHECKs). Only the **highest step reached** applies (never summed, CP-D23).
+- **ST3–ST5 Evaluation & Stacking:** Both seller and platform tiers measure covered items at their pre-tier, pre-code unit price (`applies_to_sale_items` default `false`). At most one winning tier per owner (`seller:<id>`, `platform`), breaking ties by highest `save_minor`, then earliest `created_at`, then lowest `id`. Winning seller tiers allocate first across that seller's covered lines, then the winning platform tier allocates across remaining covered lines (largest remainder, floor `$0`).
+- **ST6 Sequence:** (0a) Seller spend tiers → (0b) Platform spend tier → (1) C1 item codes (`minSpend` measured on remaining covered items) → (2) Free-over-`$X` shipping threshold on remaining items → (3) C2 free-shipping codes.
+- **ST7 Money & Ledger:** Tier savings book directly into `order_line` / `sub_order` `platform_discount_minor` (platform tier) and `seller_discount_minor` (seller tier), so existing commission (`items - seller_discount`) and ledger `promotion_expense` / `escrow` journals work with zero new money columns.
+- **ST8 Placement Lock & Budget:** Inside `placeOrder` tx (after coupon locks), `SpendTierService.recordAtPlacement` locks each applied tier (`SELECT ... FOR UPDATE` in `id` asc order), re-checks `status = 'active'`, `starts_at <= now < ends_at`, and `budget_minor`, inserts `promotion.spend_tier_use` rows per touched `sub_order`, and increments `spent_minor` (setting `status = 'ended'` if no step fits remaining budget). Failure rolls back and throws `409 PROMOTION_CHANGED`. Full pre-pickup cancel sets `reversed_at` on `spend_tier_use`, restores `spent_minor`, and reopens an `ended` tier if `ends_at > now` and a step fits.
+- **ST9–ST14 Admin, Seller, Storefront & Seed:** Admin `/spend-tiers` (`COUPON_MANAGE`) and Seller `/spend-tiers` (`COUPON_SELLER_MANAGE`) with `paused_by` (`403 COUPON_PAUSED_BY_ADMIN`), `expectedUpdatedAt` (`409 CONFLICT`), and step/owner/sale-item edit lock after first use (`422`). Public endpoint `GET /promotions/v1/spend-tiers/public` (`Cache-Control: public, max-age=60`) powers PDP/Shop badges; `GET /cart` returns `appliedSpendTiers` and `spendTierNudges` for both guests and buyers; Checkout renders `SpendTierBannerList`, tier rows, and `409 PROMOTION_CHANGED` reload notice; Buyer/Seller/Admin order details and emails render spend-tier lines. Seeded paused tiers: `"Spend more, save more"` (`$100 -> $15`, `$200 -> $40`, `$10,000` budget) and `"Apex bundle"` (`$60 -> $6`).
+
+---
+
 ## Changelog
 
 - 2026-11-27 — Owner decisions CP-D1 to CP-D15 added (section 0); status DRAFT -> approved scope; batches C1–C6.
@@ -288,3 +310,5 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 - 2026-11-27 — Batch C1b-fix: `AllExceptionsFilter` extra-key guard + `409 COUPON_INVALID` `couponCode`, `COUPON_BUYER_LIMIT_REACHED` + exhaustive `CouponErrorCode` map, Admin edit ownerType/sellerName + readable warning banner (`text-foreground` on `bg-warning-muted`) + dialog padding, Seller order arithmetic + platform note without minus + `"No active coupons"` empty copy, `44x44` chip remove button, keep typed code on error, PDP badge sale-price filter + `on orders over $X` + exact fractional `%`, seller new-order email discount + earnings, `createSession` saved-address shipping/tax reuse.
 - 2026-11-27 — C2 owner decisions CP-D16–CP-D19 (free-shipping codes: owners, own slot, coverage, threshold after discounts). C1 verified on review (09c787f, eba5917, 7752dea, ab1c3d8, d2dde6d); seller new-order email line still open (carried into C2).
 - 2026-11-27 — Batch C2 built (free-shipping codes): section 8 (S1–S12), UI Tests row 5.7, `free_shipping` kind, own slots, threshold after discounts, shipping discount columns, ledger lines incl. `buyer_refused` seller rule, seller new-order email money lines. Review pending.
+- 2026-11-30 — C2 verified on review (5c7761d). C3 owner decisions CP-D20–CP-D26 (spend tiers: owners, stacking, threshold, fixed steps, one per owner, dates + budget, cart nudge and badges).
+- 2026-11-30 — Batch C3 built (automatic spend tiers): section 9 (ST1–ST14), UI Tests row 5.8, `promotion.spend_tier` / `spend_tier_step` / `spend_tier_use` tables, Step 0a/0b evaluation + `computeSpendTierNudges`, `409 PROMOTION_CHANGED` placement lock & full-cancel reversal, Admin/Seller `/spend-tiers` UIs, guest/buyer Cart nudges & progressbar, Checkout stacking, PDP/Shop badges, Order views & emails. Review pending.

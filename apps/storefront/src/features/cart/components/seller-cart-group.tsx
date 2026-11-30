@@ -2,10 +2,16 @@
 
 import { useTranslations } from 'next-intl';
 import { Store } from 'lucide-react';
-import { formatMoney, type CartLineItem as CartLineItemType } from '@shopnetic/contracts';
+import {
+  formatMoney,
+  type AppliedSpendTierView,
+  type CartLineItem as CartLineItemType,
+  type SpendTierNudgeView,
+} from '@shopnetic/contracts';
 import { Surface } from '@shopnetic/ui';
 import { NumberRoll } from '@shopnetic/ui/motion';
 import { CartLineItem } from './cart-line-item';
+import { SpendTierBannerList } from './spend-tier-nudge';
 
 interface SellerCartGroupProps {
   sellerId: string;
@@ -14,6 +20,8 @@ interface SellerCartGroupProps {
   currency: 'USD';
   items: CartLineItemType[];
   locale: string;
+  appliedTiers?: readonly AppliedSpendTierView[];
+  tierNudges?: readonly SpendTierNudgeView[];
   onUpdateQty: (id: string, qty: number, expectedUpdatedAt: string) => Promise<void>;
   onPreviewQty?: ((id: string, qty: number) => void) | undefined;
   onRemove: (id: string) => void;
@@ -30,6 +38,8 @@ export function SellerCartGroup({
   currency,
   items,
   locale,
+  appliedTiers = [],
+  tierNudges = [],
   onUpdateQty,
   onPreviewQty,
   onRemove,
@@ -62,6 +72,17 @@ export function SellerCartGroup({
           />
         </div>
       </div>
+
+      {(appliedTiers.length > 0 || tierNudges.length > 0) && (
+        <div className="pt-3">
+          <SpendTierBannerList
+            applied={appliedTiers}
+            nudges={tierNudges}
+            locale={locale}
+            currency={currency}
+          />
+        </div>
+      )}
 
       <div className="divide-y divide-border">
         {items.map((item) => (

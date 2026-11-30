@@ -2,7 +2,12 @@
  * Pure evaluation functions for coupon discount calculations (plan/34 T4–T7).
  * No database access; all logic is testable in isolation.
  */
-import type { CouponOwnerType, CouponKind, CouponErrorCode } from '@shopnetic/contracts';
+import type {
+  CouponOwnerType,
+  CouponKind,
+  CouponErrorCode,
+  SpendTierOwnerType,
+} from '@shopnetic/contracts';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -48,11 +53,14 @@ export function computeEligibleMinor(lines: LineForEval[], coupon: CouponForEval
   return total;
 }
 
-export function isLineEligible(line: LineForEval, coupon: CouponForEval): boolean {
+export function isLineEligible(
+  line: LineForEval,
+  promo: { ownerType: CouponOwnerType; sellerId: string | null; appliesToSaleItems: boolean },
+): boolean {
   // Seller filter
-  if (coupon.ownerType !== 'platform' && line.sellerId !== coupon.sellerId) return false;
+  if (promo.ownerType !== 'platform' && line.sellerId !== promo.sellerId) return false;
   // Sale item filter
-  if (!coupon.appliesToSaleItems && line.onSale) return false;
+  if (!promo.appliesToSaleItems && line.onSale) return false;
   return true;
 }
 
@@ -252,12 +260,58 @@ export interface EvaluatedCouponBreakdown {
   sellerPartMinor: bigint;
 }
 
+export interface SpendTierStepForEval {
+  thresholdMinor: bigint;
+  saveMinor: bigint;
+}
+
+export interface SpendTierForEval {
+  id: string;
+  name: string;
+  ownerType: SpendTierOwnerType;
+  sellerId: string | null;
+  sellerName: string | null;
+  appliesToSaleItems: boolean;
+  budgetMinor: bigint | null;
+  spentMinor: bigint;
+  createdAt: Date;
+  steps: SpendTierStepForEval[];
+}
+
+export interface AppliedSpendTierResult {
+  tierId: string;
+  name: string;
+  ownerType: SpendTierOwnerType;
+  sellerId: string | null;
+  sellerName: string | null;
+  thresholdMinor: bigint;
+  saveMinor: bigint;
+  discountMinor: bigint;
+  perSellerMinor: Map<string, bigint>;
+}
+
+export interface SpendTierNudgeResult {
+  tierId: string;
+  name: string;
+  ownerType: SpendTierOwnerType;
+  sellerId: string | null;
+  sellerName: string | null;
+  thresholdMinor: bigint;
+  currentMinor: bigint;
+  missingMinor: bigint;
+  saveMinor: bigint;
+}
+
 export interface SessionCouponEvaluation {
   discountTotalMinor: bigint;
+  couponDiscountTotalMinor: bigint;
+  spendTierDiscountTotalMinor: bigint;
   shippingDiscountTotalMinor: bigint;
+  appliedSpendTiers: AppliedSpendTierResult[];
   perCoupon: EvaluatedCouponBreakdown[];
   perLine: Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>;
   perSeller: Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>;
+  perSellerSpendTier: Map<string, bigint>;
   perSellerShipping: Map<
     string,
     { platformShippingDiscountMinor: bigint; sellerShippingDiscountMinor: bigint }
@@ -306,12 +360,195 @@ function allocateLargestRemainder(
   return out;
 }
 
+function tierBudgetLeft(tier: SpendTierForEval): bigint | null {
+  if (tier.budgetMinor === null) return null;
+  return tier.budgetMinor > tier.spentMinor ? tier.budgetMinor - tier.spentMinor : 0n;
+}
+
+function highestFittingStep(
+  tier: SpendTierForEval,
+  eligibleBaseMinor: bigint,
+): SpendTierStepForEval | null {
+  const budgetLeft = tierBudgetLeft(tier);
+  const sorted = [...tier.steps].sort((a, b) =>
+    b.thresholdMinor > a.thresholdMinor ? 1 : b.thresholdMinor < a.thresholdMinor ? -1 : 0,
+  );
+  for (const step of sorted) {
+    if (eligibleBaseMinor < step.thresholdMinor) continue;
+    if (budgetLeft !== null && step.saveMinor > budgetLeft) continue;
+    return step;
+  }
+  return null;
+}
+
+function nextUnreachedStep(
+  tier: SpendTierForEval,
+  eligibleBaseMinor: bigint,
+): SpendTierStepForEval | null {
+  const budgetLeft = tierBudgetLeft(tier);
+  const sorted = [...tier.steps].sort((a, b) =>
+    a.thresholdMinor < b.thresholdMinor ? -1 : a.thresholdMinor > b.thresholdMinor ? 1 : 0,
+  );
+  for (const step of sorted) {
+    if (step.thresholdMinor <= eligibleBaseMinor) continue;
+    if (budgetLeft !== null && step.saveMinor > budgetLeft) continue;
+    return step;
+  }
+  return null;
+}
+
+function compareTierTie(a: SpendTierForEval, b: SpendTierForEval): number {
+  const timeDiff = a.createdAt.getTime() - b.createdAt.getTime();
+  if (timeDiff !== 0) return timeDiff;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+function selectWinningTiers(
+  lines: LineForEval[],
+  spendTiers: SpendTierForEval[],
+): { tier: SpendTierForEval; step: SpendTierStepForEval }[] {
+  const winnersByOwner = new Map<string, { tier: SpendTierForEval; step: SpendTierStepForEval }>();
+  for (const tier of spendTiers) {
+    const eligibleLines = lines.filter((l) => isLineEligible(l, tier));
+    if (eligibleLines.length === 0) continue;
+    const baseMinor = eligibleLines.reduce((s, l) => s + l.unitPriceMinor * BigInt(l.qty), 0n);
+    const step = highestFittingStep(tier, baseMinor);
+    if (!step) continue;
+
+    const ownerKey = tier.ownerType === 'platform' ? 'platform' : `seller:${tier.sellerId ?? ''}`;
+    const current = winnersByOwner.get(ownerKey);
+    if (!current) {
+      winnersByOwner.set(ownerKey, { tier, step });
+    } else if (
+      step.saveMinor > current.step.saveMinor ||
+      (step.saveMinor === current.step.saveMinor && compareTierTie(tier, current.tier) < 0)
+    ) {
+      winnersByOwner.set(ownerKey, { tier, step });
+    }
+  }
+  const sellerWinners = Array.from(winnersByOwner.values()).filter(
+    (w) => w.tier.ownerType === 'seller',
+  );
+  const platformWinners = Array.from(winnersByOwner.values()).filter(
+    (w) => w.tier.ownerType === 'platform',
+  );
+  return [...sellerWinners, ...platformWinners];
+}
+
 /**
- * Evaluates all applied coupons on a session in deterministic T7 / S3–S5 order:
- * 1. Seller / co_funded item coupons first (each on that seller's eligible lines).
- * 2. Platform item coupon next on what remains of eligible lines.
- * 3. Resolve per-parcel shipping from discounted items per seller (CP-D19).
- * 4. Seller free-shipping coupons on their own parcel, then platform free-shipping coupon on all parcels.
+ * Pure spend-tier nudge calculation shared by Cart and Checkout (ST4, ST11, CP-D26).
+ * Uses covered items at their current unit price (before tiers and codes).
+ */
+export function computeSpendTierNudges(
+  lines: LineForEval[],
+  spendTiers: SpendTierForEval[],
+): SpendTierNudgeResult[] {
+  if (lines.length === 0 || spendTiers.length === 0) return [];
+  const sellerIds = [...new Set(lines.map((l) => l.sellerId))];
+  const ownerKeys: ('platform' | `seller:${string}`)[] = [
+    ...sellerIds.map((sid): `seller:${string}` => `seller:${sid}`),
+    'platform',
+  ];
+
+  const nudges: SpendTierNudgeResult[] = [];
+  for (const ownerKey of ownerKeys) {
+    const isPlatform = ownerKey === 'platform';
+    const sellerId = isPlatform ? null : ownerKey.slice('seller:'.length);
+    const ownerTiers = spendTiers.filter((t) =>
+      isPlatform ? t.ownerType === 'platform' : t.ownerType === 'seller' && t.sellerId === sellerId,
+    );
+    if (ownerTiers.length === 0) continue;
+
+    // Check if any tier of this owner already matched a step (ST5 winner)
+    let matchedWinner: {
+      tier: SpendTierForEval;
+      step: SpendTierStepForEval;
+      baseMinor: bigint;
+    } | null = null;
+
+    for (const tier of ownerTiers) {
+      const eligibleLines = lines.filter((l) => isLineEligible(l, tier));
+      if (eligibleLines.length === 0) continue;
+      const baseMinor = eligibleLines.reduce((s, l) => s + l.unitPriceMinor * BigInt(l.qty), 0n);
+      const step = highestFittingStep(tier, baseMinor);
+      if (!step) continue;
+      if (
+        !matchedWinner ||
+        step.saveMinor > matchedWinner.step.saveMinor ||
+        (step.saveMinor === matchedWinner.step.saveMinor &&
+          compareTierTie(tier, matchedWinner.tier) < 0)
+      ) {
+        matchedWinner = { tier, step, baseMinor };
+      }
+    }
+
+    if (matchedWinner) {
+      const nextStep = nextUnreachedStep(matchedWinner.tier, matchedWinner.baseMinor);
+      if (nextStep) {
+        nudges.push({
+          tierId: matchedWinner.tier.id,
+          name: matchedWinner.tier.name,
+          ownerType: matchedWinner.tier.ownerType,
+          sellerId: matchedWinner.tier.sellerId,
+          sellerName: matchedWinner.tier.sellerName,
+          thresholdMinor: nextStep.thresholdMinor,
+          currentMinor: matchedWinner.baseMinor,
+          missingMinor: nextStep.thresholdMinor - matchedWinner.baseMinor,
+          saveMinor: nextStep.saveMinor,
+        });
+      }
+      continue;
+    }
+
+    // No step reached yet: pick the tier with smallest missingMinor to its next step
+    let bestNudge: {
+      tier: SpendTierForEval;
+      missing: bigint;
+      next: SpendTierStepForEval;
+      base: bigint;
+    } | null = null;
+    for (const tier of ownerTiers) {
+      const eligibleLines = lines.filter((l) => isLineEligible(l, tier));
+      if (eligibleLines.length === 0) continue;
+      const baseMinor = eligibleLines.reduce((s, l) => s + l.unitPriceMinor * BigInt(l.qty), 0n);
+      const next = nextUnreachedStep(tier, baseMinor);
+      if (!next) continue;
+      const missing = next.thresholdMinor - baseMinor;
+      if (
+        !bestNudge ||
+        missing < bestNudge.missing ||
+        (missing === bestNudge.missing && next.saveMinor > bestNudge.next.saveMinor) ||
+        (missing === bestNudge.missing &&
+          next.saveMinor === bestNudge.next.saveMinor &&
+          compareTierTie(tier, bestNudge.tier) < 0)
+      ) {
+        bestNudge = { tier, missing, next, base: baseMinor };
+      }
+    }
+    if (bestNudge) {
+      nudges.push({
+        tierId: bestNudge.tier.id,
+        name: bestNudge.tier.name,
+        ownerType: bestNudge.tier.ownerType,
+        sellerId: bestNudge.tier.sellerId,
+        sellerName: bestNudge.tier.sellerName,
+        thresholdMinor: bestNudge.next.thresholdMinor,
+        currentMinor: bestNudge.base,
+        missingMinor: bestNudge.missing,
+        saveMinor: bestNudge.next.saveMinor,
+      });
+    }
+  }
+  return nudges;
+}
+
+/**
+ * Evaluates automatic spend tiers (step 0) and applied coupons in deterministic ST6 / T7 / S3–S5 order:
+ * 0a. Winning seller spend tiers on each seller's covered lines.
+ * 0b. Winning platform spend tier on remaining covered lines.
+ * 1. Seller / co_funded item coupons, then platform item coupon on remaining eligible lines.
+ * 2. Items after all item discounts -> resolve per-parcel shipping (CP-D19).
+ * 3. Seller free-shipping coupons, then platform free-shipping coupon.
  */
 export function evaluateSessionCoupons(
   lines: LineForEval[],
@@ -319,6 +556,7 @@ export function evaluateSessionCoupons(
   shippingForItems?:
     | ReadonlyMap<string, bigint>
     | ((discountedItemsBySeller: Map<string, bigint>) => Map<string, bigint>),
+  spendTiers: SpendTierForEval[] = [],
 ): SessionCouponEvaluation {
   const remainingByLine = new Map<string, bigint>();
   const perLine = new Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>();
@@ -326,6 +564,7 @@ export function evaluateSessionCoupons(
     string,
     { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }
   >();
+  const perSellerSpendTier = new Map<string, bigint>();
   const perSellerShipping = new Map<
     string,
     { platformShippingDiscountMinor: bigint; sellerShippingDiscountMinor: bigint }
@@ -337,6 +576,9 @@ export function evaluateSessionCoupons(
     if (!perSeller.has(l.sellerId)) {
       perSeller.set(l.sellerId, { platformDiscountMinor: 0n, sellerDiscountMinor: 0n });
     }
+    if (!perSellerSpendTier.has(l.sellerId)) {
+      perSellerSpendTier.set(l.sellerId, 0n);
+    }
     if (!perSellerShipping.has(l.sellerId)) {
       perSellerShipping.set(l.sellerId, {
         platformShippingDiscountMinor: 0n,
@@ -345,13 +587,64 @@ export function evaluateSessionCoupons(
     }
   }
 
+  // Step 0: Automatic spend tiers (seller tiers first, then platform tier)
+  const winningTiers = selectWinningTiers(lines, spendTiers);
+  const appliedSpendTiers: AppliedSpendTierResult[] = [];
+  let spendTierDiscountTotalMinor = 0n;
+
+  for (const { tier, step } of winningTiers) {
+    const eligibleLines = lines.filter((l) => isLineEligible(l, tier));
+    const remainingSum = eligibleLines.reduce(
+      (sum, l) => sum + (remainingByLine.get(l.id) ?? 0n),
+      0n,
+    );
+    const discountMinor = step.saveMinor > remainingSum ? remainingSum : step.saveMinor;
+    if (discountMinor <= 0n) continue;
+
+    const lineDiscounts = allocateLargestRemainder(
+      eligibleLines.map((l) => ({ id: l.id, weight: remainingByLine.get(l.id) ?? 0n })),
+      discountMinor,
+    );
+    const perSellerMinor = new Map<string, bigint>();
+    for (const l of eligibleLines) {
+      const lineDisc = lineDiscounts.get(l.id) ?? 0n;
+      if (lineDisc <= 0n) continue;
+      remainingByLine.set(l.id, (remainingByLine.get(l.id) ?? 0n) - lineDisc);
+
+      const curLine = perLine.get(l.id)!;
+      const curSeller = perSeller.get(l.sellerId)!;
+      if (tier.ownerType === 'platform') {
+        curLine.platformDiscountMinor += lineDisc;
+        curSeller.platformDiscountMinor += lineDisc;
+      } else {
+        curLine.sellerDiscountMinor += lineDisc;
+        curSeller.sellerDiscountMinor += lineDisc;
+      }
+      perSellerSpendTier.set(l.sellerId, (perSellerSpendTier.get(l.sellerId) ?? 0n) + lineDisc);
+      perSellerMinor.set(l.sellerId, (perSellerMinor.get(l.sellerId) ?? 0n) + lineDisc);
+    }
+
+    spendTierDiscountTotalMinor += discountMinor;
+    appliedSpendTiers.push({
+      tierId: tier.id,
+      name: tier.name,
+      ownerType: tier.ownerType,
+      sellerId: tier.sellerId,
+      sellerName: tier.sellerName,
+      thresholdMinor: step.thresholdMinor,
+      saveMinor: step.saveMinor,
+      discountMinor,
+      perSellerMinor,
+    });
+  }
+
   const itemCoupons = coupons.filter((c) => c.kind !== 'free_shipping');
   const shopItemCoupons = itemCoupons.filter((c) => c.ownerType !== 'platform');
   const platformItemCoupons = itemCoupons.filter((c) => c.ownerType === 'platform');
   const orderedItemCoupons = [...shopItemCoupons, ...platformItemCoupons];
 
   const perCoupon: EvaluatedCouponBreakdown[] = [];
-  let discountTotalMinor = 0n;
+  let couponDiscountTotalMinor = 0n;
 
   for (const coupon of orderedItemCoupons) {
     const eligibleLines = lines.filter((l) => isLineEligible(l, coupon));
@@ -398,7 +691,7 @@ export function evaluateSessionCoupons(
       curSeller.sellerDiscountMinor += lineSeller;
     }
 
-    discountTotalMinor += discountMinor;
+    couponDiscountTotalMinor += discountMinor;
     perCoupon.push({
       couponId: coupon.id,
       eligibleMinor,
@@ -407,6 +700,8 @@ export function evaluateSessionCoupons(
       sellerPartMinor,
     });
   }
+
+  const discountTotalMinor = spendTierDiscountTotalMinor + couponDiscountTotalMinor;
 
   // Step 2 & 3: items after item discounts per seller -> shipping per seller
   const discountedItemsBySeller = new Map<string, bigint>();
@@ -483,10 +778,14 @@ export function evaluateSessionCoupons(
 
   return {
     discountTotalMinor,
+    couponDiscountTotalMinor,
+    spendTierDiscountTotalMinor,
     shippingDiscountTotalMinor,
+    appliedSpendTiers,
     perCoupon,
     perLine,
     perSeller,
+    perSellerSpendTier,
     perSellerShipping,
   };
 }

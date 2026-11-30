@@ -7,8 +7,10 @@ import {
   checkSlot,
   checkLimits,
   evaluateSessionCoupons,
+  computeSpendTierNudges,
   type LineForEval,
   type CouponForEval,
+  type SpendTierForEval,
 } from './coupon-eval.js';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -743,5 +745,172 @@ describe('free-shipping coupons (plan/34 C2 S2–S5, CP-D17–CP-D19)', () => {
     const shipBreakdown = res.perCoupon.find((p) => p.couponId === 'ship-plat')!;
     // l1 is 2600 - 260 = 2340; l2 is on sale and excluded -> eligibleMinor = 2340 (< 2500 minSpend!)
     expect(shipBreakdown.eligibleMinor).toBe(2340n);
+  });
+});
+
+describe('automatic spend tiers (plan/34 C3 ST2–ST8, CP-D20–CP-D26)', () => {
+  function tier(over: Partial<SpendTierForEval> = {}): SpendTierForEval {
+    return {
+      id: 'tier-plat-1',
+      name: 'Spend more, save more',
+      ownerType: 'platform',
+      sellerId: null,
+      sellerName: null,
+      appliesToSaleItems: false,
+      budgetMinor: null,
+      spentMinor: 0n,
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      steps: [
+        { thresholdMinor: 10_000n, saveMinor: 1500n },
+        { thresholdMinor: 20_000n, saveMinor: 4000n },
+      ],
+      ...over,
+    };
+  }
+
+  it('ST2/CP-D23: picks highest step reached, never sums steps', () => {
+    const lines = [line('l1', 'sellerA', 21_000n, 1)];
+    const res = evaluateSessionCoupons(lines, [], undefined, [tier()]);
+    expect(res.spendTierDiscountTotalMinor).toBe(4000n);
+    expect(res.appliedSpendTiers).toHaveLength(1);
+    expect(res.appliedSpendTiers[0]?.thresholdMinor).toBe(20_000n);
+    expect(res.appliedSpendTiers[0]?.saveMinor).toBe(4000n);
+  });
+
+  it('ST3/ST4: sale items excluded when appliesToSaleItems is false, included when true', () => {
+    const lines = [line('l1', 'sellerA', 8000n, 1, false), line('l2', 'sellerA', 3000n, 1, true)];
+    const resOff = evaluateSessionCoupons(lines, [], undefined, [
+      tier({ appliesToSaleItems: false }),
+    ]);
+    expect(resOff.spendTierDiscountTotalMinor).toBe(0n);
+
+    const resOn = evaluateSessionCoupons(lines, [], undefined, [
+      tier({ appliesToSaleItems: true }),
+    ]);
+    expect(resOn.spendTierDiscountTotalMinor).toBe(1500n);
+  });
+
+  it('ST4/ST5: platform and seller tiers both measure on pre-tier/pre-code amount; one per owner, bigger saving wins, tie by older createdAt then lower id', () => {
+    const lines = [line('l1', 'sellerA', 6000n, 1), line('l2', 'sellerB', 5000n, 1)];
+    const sellerTier = tier({
+      id: 'tier-sell-a',
+      name: 'Apex bundle',
+      ownerType: 'seller',
+      sellerId: 'sellerA',
+      sellerName: 'Apex Sellers',
+      steps: [{ thresholdMinor: 6000n, saveMinor: 600n }],
+    });
+    // Both platform tiers match $110: older $15 vs newer $20 -> $20 wins!
+    const platOld = tier({
+      id: 'tier-a',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      steps: [{ thresholdMinor: 10_000n, saveMinor: 1500n }],
+    });
+    const platBigger = tier({
+      id: 'tier-z',
+      createdAt: new Date('2026-02-01T00:00:00Z'),
+      steps: [{ thresholdMinor: 10_000n, saveMinor: 2000n }],
+    });
+
+    const res = evaluateSessionCoupons(lines, [], undefined, [sellerTier, platOld, platBigger]);
+    // sellerTier saves 600 on sellerA; platform tier still measures $110 (6000+5000) and saves 2000!
+    expect(res.spendTierDiscountTotalMinor).toBe(2600n);
+    expect(res.appliedSpendTiers.map((t) => t.tierId)).toEqual(['tier-sell-a', 'tier-z']);
+
+    // Tie on saveMinor -> older createdAt wins, then lower id
+    const tie1 = tier({
+      id: 'tier-b',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      steps: [{ thresholdMinor: 10_000n, saveMinor: 1500n }],
+    });
+    const tie2 = tier({
+      id: 'tier-a',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      steps: [{ thresholdMinor: 10_000n, saveMinor: 1500n }],
+    });
+    const tieRes = evaluateSessionCoupons(lines, [], undefined, [tie1, tie2]);
+    expect(tieRes.appliedSpendTiers[0]?.tierId).toBe('tier-a');
+  });
+
+  it('ST6: tier -> C1 code -> minSpend after tier -> free-over-$X after tier; $105 cart with $15 tier leaves $90 so $95 code gets eligibleMinor=9000 (<9500)', () => {
+    const lines = [line('l1', 'sellerA', 10_500n, 1)];
+    const w10 = {
+      id: 'w10',
+      ownerType: 'platform' as const,
+      sellerId: null,
+      kind: 'percent' as const,
+      percentBps: 1000,
+      maxDiscountMinor: null,
+      amountMinor: null,
+      appliesToSaleItems: false,
+      platformSharePct: 100,
+      minSpendMinor: 9500n,
+    };
+    let shippingBaseSeen = 0n;
+    const res = evaluateSessionCoupons(
+      lines,
+      [w10],
+      (discountedBySeller) => {
+        shippingBaseSeen = discountedBySeller.get('sellerA') ?? 0n;
+        return new Map([['sellerA', shippingBaseSeen >= 10_000n ? 0n : 499n]]);
+      },
+      [tier()],
+    );
+    expect(res.spendTierDiscountTotalMinor).toBe(1500n);
+    // Code sees 10500 - 1500 = 9000 (< 9500 minSpend -> CouponService throws COUPON_MIN_SPEND missing $5.00)
+    expect(res.perCoupon[0]?.eligibleMinor).toBe(9000n);
+    // Shipping threshold sees 9000 - 900 = 8100 (< 10000 -> $4.99 shipping)
+    expect(shippingBaseSeen).toBe(8100n);
+  });
+
+  it('CP-D9 floor $0: seller tier + platform tier never drive item below $0', () => {
+    const lines = [line('l1', 'sellerA', 10_000n, 1)];
+    const bigSeller = tier({
+      id: 's1',
+      ownerType: 'seller',
+      sellerId: 'sellerA',
+      steps: [{ thresholdMinor: 10_000n, saveMinor: 9500n }],
+    });
+    const bigPlat = tier({
+      id: 'p1',
+      steps: [{ thresholdMinor: 10_000n, saveMinor: 1500n }],
+    });
+    const res = evaluateSessionCoupons(lines, [], undefined, [bigSeller, bigPlat]);
+    expect(res.spendTierDiscountTotalMinor).toBe(10_000n);
+    expect(res.perLine.get('l1')).toEqual({
+      platformDiscountMinor: 500n,
+      sellerDiscountMinor: 9500n,
+    });
+  });
+
+  it('ST8 budget: highest fitting step applies; falls back to lower step if top step exceeds budget left; 0 if none fits', () => {
+    const lines = [line('l1', 'sellerA', 22_000n, 1)];
+    // Budget left = $20 -> $40 step does not fit, falls back to $15 step!
+    const resLower = evaluateSessionCoupons(lines, [], undefined, [
+      tier({ budgetMinor: 5000n, spentMinor: 3000n }),
+    ]);
+    expect(resLower.spendTierDiscountTotalMinor).toBe(1500n);
+
+    // Budget left = $10 -> neither step fits -> $0
+    const resNone = evaluateSessionCoupons(lines, [], undefined, [
+      tier({ budgetMinor: 5000n, spentMinor: 4000n }),
+    ]);
+    expect(resNone.spendTierDiscountTotalMinor).toBe(0n);
+  });
+
+  it('ST11 nudges: returns missingMinor for next step and none when top step is reached', () => {
+    const t = tier();
+    const n1 = computeSpendTierNudges([line('l1', 'sellerA', 7700n, 1)], [t]);
+    expect(n1).toHaveLength(1);
+    expect(n1[0]?.missingMinor).toBe(2300n);
+    expect(n1[0]?.saveMinor).toBe(1500n);
+
+    const n2 = computeSpendTierNudges([line('l1', 'sellerA', 12_000n, 1)], [t]);
+    expect(n2).toHaveLength(1);
+    expect(n2[0]?.missingMinor).toBe(8000n);
+    expect(n2[0]?.saveMinor).toBe(4000n);
+
+    const nTop = computeSpendTierNudges([line('l1', 'sellerA', 20_000n, 1)], [t]);
+    expect(nTop).toHaveLength(0);
   });
 });

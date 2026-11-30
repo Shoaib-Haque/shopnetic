@@ -2525,3 +2525,62 @@ model CouponRedemption {
   @@map("coupon_redemption")
   @@schema("promotion")
 }
+
+/// Automatic spend tier promotion (plan/34 C3 ST1).
+model SpendTier {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  ownerType          CouponOwnerType @map("owner_type")
+  sellerId           String?         @map("seller_id") @db.Uuid
+  name               String          @db.VarChar(128)
+  appliesToSaleItems Boolean         @default(false) @map("applies_to_sale_items")
+  status             CouponStatus    @default(active)
+  pausedBy           String?         @map("paused_by") @db.VarChar(16)
+  budgetMinor        BigInt?         @map("budget_minor")
+  spentMinor         BigInt          @default(0) @map("spent_minor")
+  startsAt           DateTime        @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime        @map("ends_at") @db.Timestamptz(6)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  steps SpendTierStep[]
+  uses  SpendTierUse[]
+
+  @@index([status, endsAt], map: "spend_tier_status_ends_at_idx")
+  @@index([sellerId, status], map: "spend_tier_seller_status_idx")
+  @@map("spend_tier")
+  @@schema("promotion")
+}
+
+/// One step in a spend tier: spend threshold_minor, save save_minor (plan/34 ST2).
+model SpendTierStep {
+  id             String @id @default(uuid(7)) @db.Uuid
+  tierId         String @map("tier_id") @db.Uuid
+  thresholdMinor BigInt @map("threshold_minor")
+  saveMinor      BigInt @map("save_minor")
+
+  tier SpendTier @relation(fields: [tierId], references: [id], onDelete: Cascade)
+
+  @@unique([tierId, thresholdMinor], map: "spend_tier_step_tier_threshold_key")
+  @@map("spend_tier_step")
+  @@schema("promotion")
+}
+
+/// Committed spend tier use per sub-order created inside placeOrder (plan/34 ST1, ST8).
+model SpendTierUse {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tierId        String    @map("tier_id") @db.Uuid
+  orderId       String    @map("order_id") @db.Uuid
+  subOrderId    String    @map("sub_order_id") @db.Uuid
+  accountId     String    @map("account_id") @db.Uuid
+  discountMinor BigInt    @map("discount_minor")
+  reversedAt    DateTime? @map("reversed_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tier SpendTier @relation(fields: [tierId], references: [id], onDelete: Restrict)
+
+  @@unique([tierId, subOrderId], map: "spend_tier_use_tier_sub_order_key")
+  @@index([orderId], map: "spend_tier_use_order_idx")
+  @@index([tierId, reversedAt], map: "spend_tier_use_tier_reversed_idx")
+  @@map("spend_tier_use")
+  @@schema("promotion")
+}

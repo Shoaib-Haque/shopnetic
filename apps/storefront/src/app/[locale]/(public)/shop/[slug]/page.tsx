@@ -4,7 +4,12 @@ import { notFound } from 'next/navigation';
 import { setRequestLocale, getTranslations } from 'next-intl/server';
 import type { StorefrontSellerProfile } from '@shopnetic/contracts';
 import { Container } from '@/components/layout/container';
-import { fetchCategories, fetchPublicCoupons, fetchSellerBySlug } from '@/features/catalog/api';
+import {
+  fetchCategories,
+  fetchPublicCoupons,
+  fetchPublicSpendTiers,
+  fetchSellerBySlug,
+} from '@/features/catalog/api';
 import { PublicCouponBadges } from '@/features/catalog/components/public-coupon-badges';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
 import { ListingResults, sortsFor } from '@/features/catalog/listing/listing-results';
@@ -87,7 +92,10 @@ export default async function ShopPage({ params, searchParams }: Props) {
 
   const [shop, categories] = await Promise.all([loadShop(slug, listing), fetchCategories()]);
   if (!shop) notFound();
-  const publicCoupons = await fetchPublicCoupons(shop.id);
+  const [publicCoupons, publicSpendTiers] = await Promise.all([
+    fetchPublicCoupons(shop.id),
+    fetchPublicSpendTiers(shop.id),
+  ]);
 
   const basePath = `/${locale}/shop/${slug}`;
   const crumbs = [
@@ -102,7 +110,7 @@ export default async function ShopPage({ params, searchParams }: Props) {
       <Container className="flex flex-col gap-4 py-6">
         <Breadcrumbs items={crumbs} />
         <ShopHeader shop={shop} locale={locale} basePath={basePath} q={listing.q} />
-        <PublicCouponBadges coupons={publicCoupons} locale={locale} />
+        <PublicCouponBadges coupons={publicCoupons} spendTiers={publicSpendTiers} locale={locale} />
         <ListingChips
           locale={locale}
           basePath={basePath}

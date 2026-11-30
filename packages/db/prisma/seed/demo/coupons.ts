@@ -123,6 +123,29 @@ export async function seedDemoCoupons(
       },
       update: {},
     });
+
+    const existingApexBundle = await prisma.spendTier.findFirst({
+      where: { ownerType: 'seller', sellerId: apexSellerId, name: 'Apex bundle' },
+      select: { id: true },
+    });
+    if (!existingApexBundle) {
+      await prisma.spendTier.create({
+        data: {
+          ownerType: 'seller',
+          sellerId: apexSellerId,
+          name: 'Apex bundle',
+          appliesToSaleItems: false,
+          status: 'paused',
+          pausedBy: 'seller',
+          budgetMinor: null,
+          startsAt,
+          endsAt,
+          steps: {
+            create: [{ thresholdMinor: 6000n, saveMinor: 600n }],
+          },
+        },
+      });
+    }
   }
 
   await prisma.coupon.upsert({
@@ -148,6 +171,32 @@ export async function seedDemoCoupons(
     },
     update: {},
   });
+
+  const existingPlatformTier = await prisma.spendTier.findFirst({
+    where: { ownerType: 'platform', sellerId: null, name: 'Spend more, save more' },
+    select: { id: true },
+  });
+  if (!existingPlatformTier) {
+    await prisma.spendTier.create({
+      data: {
+        ownerType: 'platform',
+        sellerId: null,
+        name: 'Spend more, save more',
+        appliesToSaleItems: false,
+        status: 'paused',
+        pausedBy: 'admin',
+        budgetMinor: 1_000_000n,
+        startsAt,
+        endsAt,
+        steps: {
+          create: [
+            { thresholdMinor: 10_000n, saveMinor: 1500n },
+            { thresholdMinor: 20_000n, saveMinor: 4000n },
+          ],
+        },
+      },
+    });
+  }
 
   log.info({ hasSeller: Boolean(apexSellerId) }, 'demo coupons seeded');
 }

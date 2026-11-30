@@ -27,7 +27,8 @@ function title(snapshot: Prisma.JsonValue): string {
 }
 
 export function createNoticeReader(
-  prisma: Pick<PrismaClient, 'subOrder' | 'seller' | 'account'>,
+  prisma: Pick<PrismaClient, 'subOrder' | 'seller' | 'account'> &
+    Partial<Pick<PrismaClient, 'spendTierUse'>>,
 ): NoticeReader {
   async function toParcels(rows: Row[]): Promise<NoticeParcel[]> {
     if (rows.length === 0) return [];
@@ -44,6 +45,28 @@ export function createNoticeReader(
       select: { id: true, email: true },
     });
     const emailOf = new Map(accounts.map((a) => [a.id, a.email]));
+    const subOrderIds = rows.map((r) => r.id);
+    const tierUses =
+      prisma.spendTierUse && subOrderIds.length > 0
+        ? await prisma.spendTierUse.findMany({
+            where: { subOrderId: { in: subOrderIds } },
+            include: { tier: { select: { name: true, ownerType: true } } },
+            orderBy: { createdAt: 'asc' },
+          })
+        : [];
+    const tiersBySubOrder = new Map<
+      string,
+      { name: string; ownerType: 'platform' | 'seller'; discountMinor: number }[]
+    >();
+    for (const u of tierUses) {
+      const list = tiersBySubOrder.get(u.subOrderId) ?? [];
+      list.push({
+        name: u.tier.name,
+        ownerType: u.tier.ownerType === 'platform' ? 'platform' : 'seller',
+        discountMinor: Number(u.discountMinor),
+      });
+      tiersBySubOrder.set(u.subOrderId, list);
+    }
     return rows.map((r) => ({
       subOrderId: r.id,
       orderNumber: r.order.orderNumber,
@@ -55,6 +78,7 @@ export function createNoticeReader(
           r.platformShippingDiscountMinor +
           r.sellerShippingDiscountMinor,
       ),
+      spendTiers: tiersBySubOrder.get(r.id) ?? [],
       sellerEarnsMinor:
         r.commissionMinor !== null
           ? Number(

@@ -9,6 +9,7 @@ import {
   subOrderStatusSchema,
   type SubOrderStatus,
 } from './orders.js';
+import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 
 /**
  * Seller order screens (plan/42 sections 7 and 8, OL-3). One "order" here is the seller's own
@@ -109,6 +110,7 @@ export const sellerOrderDetailSchema = sellerOrderSummarySchema.extend({
   cancelNote: z.string().nullable(),
   lines: z.array(sellerOrderLineSchema),
   events: z.array(sellerOrderEventSchema),
+  spendTiers: z.array(orderSpendTierUseViewSchema).default([]),
 });
 export type SellerOrderDetail = z.infer<typeof sellerOrderDetailSchema>;
 

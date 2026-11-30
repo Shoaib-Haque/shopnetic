@@ -9,11 +9,24 @@ import {
   SellerCouponsController,
 } from './coupon.controller.js';
 import { CouponService } from './coupon.service.js';
+import {
+  AdminSpendTiersController,
+  PublicSpendTiersController,
+  SellerSpendTiersController,
+} from './spend-tier.controller.js';
+import { SpendTierService } from './spend-tier.service.js';
 
 @Module({
   imports: [PrismaModule, AuditModule, AuthModule, ShippingModule],
-  controllers: [AdminCouponsController, SellerCouponsController, PublicCouponsController],
-  providers: [CouponService],
-  exports: [CouponService],
+  controllers: [
+    AdminCouponsController,
+    SellerCouponsController,
+    PublicCouponsController,
+    AdminSpendTiersController,
+    SellerSpendTiersController,
+    PublicSpendTiersController,
+  ],
+  providers: [CouponService, SpendTierService],
+  exports: [CouponService, SpendTierService],
 })
 export class CouponModule {}

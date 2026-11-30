@@ -1,9 +1,10 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   addressViewSchema,
   effectivePriceMinor,
   type AddressView,
   type AppliedCouponView,
+  type AppliedSpendTierView,
   type ApplyCouponInput,
   type CheckoutLineView,
   type CheckoutSessionView,
@@ -11,6 +12,7 @@ import {
   type HoldResponse,
   type PlaceOrderInput,
   type SellerCheckoutGroup,
+  type SpendTierNudgeView,
   type OrderDetailView,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
@@ -31,6 +33,8 @@ import { toOrderDetailView } from '../orders/order-mapper.js';
 import { commissionMinor, shipBy } from '../orders/order-state.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { CouponInvalidError, CouponService } from '../coupons/coupon.service.js';
+import { computeSpendTierNudges } from '../coupons/coupon-eval.js';
+import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { RedisService } from '../redis/redis.service.js';
 import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
@@ -71,6 +75,9 @@ export function toCheckoutSessionView(
     string,
     { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }
   > = new Map(),
+  appliedSpendTiers: AppliedSpendTierView[] = [],
+  spendTierNudges: SpendTierNudgeView[] = [],
+  perSellerSpendTier: Map<string, bigint> = new Map(),
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -122,6 +129,7 @@ export function toCheckoutSessionView(
     const discountMinor = Number(
       (sellerDisc?.platformDiscountMinor ?? 0n) + (sellerDisc?.sellerDiscountMinor ?? 0n),
     );
+    const spendTierDiscountMinor = Number(perSellerSpendTier.get(sellerId) ?? 0n);
     const totalMinor =
       Math.max(0, itemsSubtotalMinor - discountMinor) +
       Math.max(0, shippingMinor - shippingDiscountMinor) +
@@ -134,6 +142,7 @@ export function toCheckoutSessionView(
       shippingMinor,
       taxMinor,
       discountMinor,
+      spendTierDiscountMinor,
       shippingDiscountMinor,
       totalMinor,
       handlingDays,
@@ -156,6 +165,8 @@ export function toCheckoutSessionView(
     holdExpiresAt: session.holdExpiresAt?.toISOString() ?? null,
     cod,
     appliedCoupons,
+    appliedSpendTiers,
+    spendTierNudges,
     expiresAt: session.expiresAt.toISOString(),
     orderId: session.orderId,
     groups,
@@ -185,6 +196,7 @@ export class CheckoutService {
     @Inject(API_ENV) private readonly env: ApiEnv,
     private readonly redis: RedisService,
     private readonly coupons: CouponService,
+    @Optional() private readonly spendTiers?: SpendTierService,
   ) {}
 
   private async enrichSessionView(
@@ -205,12 +217,15 @@ export class CheckoutService {
         }
       : undefined;
 
+    const sellerIds = [...new Set(session.lines.map((l) => l.sellerId))];
+    const liveTiers = this.spendTiers ? await this.spendTiers.getLiveTiersForEval(sellerIds) : [];
+
     const [offers, couponEval] = await Promise.all([
       this.prisma.offer.findMany({
         where: { id: { in: offerIds } },
         select: { id: true, handlingDays: true },
       }),
-      this.coupons.evaluateForSession(session.lines, session.id, shippingForItems),
+      this.coupons.evaluateForSession(session.lines, session.id, shippingForItems, liveTiers),
     ]);
     // Read the chips after the re-evaluation has saved the new claim amounts (C1a L5).
     const appliedCoupons = await this.coupons.getActiveClaims(session.id);
@@ -307,6 +322,37 @@ export class CheckoutService {
       session.grandTotalMinor,
       this.env.COD_MAX_ORDER_MINOR,
     );
+    const appliedSpendTiers: AppliedSpendTierView[] = couponEval.appliedSpendTiers.map((t) => ({
+      tierId: t.tierId,
+      name: t.name,
+      ownerType: t.ownerType,
+      sellerId: t.sellerId,
+      sellerName: t.sellerName,
+      thresholdMinor: Number(t.thresholdMinor),
+      saveMinor: Number(t.saveMinor),
+      discountMinor: Number(t.discountMinor),
+    }));
+    const spendTierNudges: SpendTierNudgeView[] = computeSpendTierNudges(
+      session.lines.map((l) => ({
+        id: l.id,
+        sellerId: l.sellerId,
+        unitPriceMinor: l.unitPriceMinor,
+        qty: l.qty,
+        onSale: l.onSale,
+      })),
+      liveTiers,
+    ).map((n) => ({
+      tierId: n.tierId,
+      name: n.name,
+      ownerType: n.ownerType,
+      sellerId: n.sellerId,
+      sellerName: n.sellerName,
+      thresholdMinor: Number(n.thresholdMinor),
+      currentMinor: Number(n.currentMinor),
+      missingMinor: Number(n.missingMinor),
+      saveMinor: Number(n.saveMinor),
+    }));
+
     return toCheckoutSessionView(
       session,
       address,
@@ -314,6 +360,9 @@ export class CheckoutService {
       cod,
       appliedCoupons,
       couponEval.perSeller,
+      appliedSpendTiers,
+      spendTierNudges,
+      couponEval.perSellerSpendTier,
     );
   }
 
@@ -606,10 +655,14 @@ export class CheckoutService {
         }
       : undefined;
 
+    const liveTiers = this.spendTiers
+      ? await this.spendTiers.getLiveTiersForEval(session.lines.map((l) => l.sellerId))
+      : [];
     const couponEval = await this.coupons.evaluateForSession(
       session.lines,
       session.id,
       shippingForItems,
+      liveTiers,
     );
     const sellerSubtotals = new Map<string, bigint>();
     for (const line of session.lines) {
@@ -1004,6 +1057,12 @@ export class CheckoutService {
 
       const price = await this.shippingPrices.getPrice();
       const shippingBySeller = new Map<string, bigint>();
+      const liveTiers = this.spendTiers
+        ? await this.spendTiers.getLiveTiersForEval(
+            repricedLines.map((l) => l.sellerId),
+            now,
+          )
+        : [];
       const couponEval = await this.coupons.evaluateForSession(
         repricedLines,
         sessionId,
@@ -1013,6 +1072,7 @@ export class CheckoutService {
           }
           return shippingBySeller;
         },
+        liveTiers,
       );
       const freshDiscountTotal = couponEval.discountTotalMinor;
       const freshShippingDiscountTotal = couponEval.shippingDiscountTotalMinor;
@@ -1300,6 +1360,7 @@ export class CheckoutService {
             },
           });
           const sellerMap = new Map(sellers.map((s) => [s.id, s]));
+          const subOrderIdBySeller = new Map<string, string>();
 
           // Create SubOrders, Lines, and Authorizations
           for (const b of subOrderBreakdowns) {
@@ -1338,6 +1399,7 @@ export class CheckoutService {
                 commissionMinor: commMinor,
               },
             });
+            subOrderIdBySeller.set(b.sellerId, subOrder.id);
 
             if (autoAccept) {
               await tx.orderEvent.create({
@@ -1416,8 +1478,18 @@ export class CheckoutService {
             }
           }
 
-          // Redeem applied coupons atomically (T11)
+          // Redeem applied coupons + spend tiers atomically (T11, ST8: coupons locked first, then tiers)
           await this.coupons.redeemAtPlacement(tx, sessionId, newOrder.id, accountId, couponEval);
+          if (this.spendTiers) {
+            await this.spendTiers.recordAtPlacement(
+              tx,
+              newOrder.id,
+              accountId,
+              couponEval.appliedSpendTiers,
+              subOrderIdBySeller,
+              now,
+            );
+          }
 
           // Update session: status placed, orderId
           await tx.checkoutSession.update({
@@ -1507,6 +1579,11 @@ export class CheckoutService {
                       b.platformShippingDiscountMinor +
                       b.sellerShippingDiscountMinor,
                   ),
+                })),
+                spendTiers: couponEval.appliedSpendTiers.map((t) => ({
+                  name: t.name,
+                  ownerType: t.ownerType,
+                  discountMinor: Number(t.discountMinor),
                 })),
               },
             },

@@ -85,6 +85,7 @@
       "heading": "Order Summary",
       "items": "Items ({count}):",
       "discounts": "Discounts:",
+      "spendTierLine": "Spend {threshold}, save {save}",
       "shippingDiscount": "Shipping discount:",
       "parcelDiscount": "Discount:",
       "parcelShippingDiscount": "Shipping discount:",
@@ -129,6 +130,7 @@
       "saveAddressNetwork": "Network error saving address",
       "codNotAvailable": "Cash on delivery is not available for this order. Please choose another payment method.",
       "couponInvalid": "A promo code was removed or updated because it is no longer valid. Please review your new total.",
+      "promotionChanged": "A promotion changed. Please check your total.",
       "coupon": {
         "COUPON_NOT_FOUND": "That promo code was not found.",
         "COUPON_EXPIRED": "This promo code has expired.",

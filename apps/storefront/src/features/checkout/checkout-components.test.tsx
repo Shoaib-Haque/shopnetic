@@ -144,6 +144,8 @@ const mockSession: CheckoutSessionView = {
   expiresAt: new Date(Date.now() + 86400 * 1000).toISOString(),
   orderId: null,
   appliedCoupons: [],
+  appliedSpendTiers: [],
+  spendTierNudges: [],
   lines: [
     {
       id: 'b0000000-0000-0000-0000-000000000001',
@@ -170,6 +172,7 @@ const mockSession: CheckoutSessionView = {
       shippingMinor: 599,
       taxMinor: 462,
       discountMinor: 0,
+      spendTierDiscountMinor: 0,
       shippingDiscountMinor: 0,
       totalMinor: 6061,
       handlingDays: 2,

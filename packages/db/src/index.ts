@@ -72,6 +72,9 @@ export type {
   Coupon,
   CouponClaim,
   CouponRedemption,
+  SpendTier,
+  SpendTierStep,
+  SpendTierUse,
 } from '@prisma/client';
 
 export {

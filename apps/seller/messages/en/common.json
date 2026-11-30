@@ -5,6 +5,7 @@
     "navDashboard": "Dashboard",
     "navOffers": "My Offers",
     "navCoupons": "Coupons",
+    "navSpendTiers": "Spend tiers",
     "navOrders": "Orders",
     "navWarehouses": "Warehouses",
     "navBalance": "Balance",
@@ -580,8 +581,10 @@
     "lineQty": "{qty} × {price}",
     "itemsTotal": "Items total",
     "sellerDiscount": "Your coupon discount",
+    "sellerSpendTier": "{name}",
     "sellerShippingDiscount": "Free shipping you pay",
     "platformDiscountNote": "Shopnetic paid {amount} of the buyer's discount — not taken from you.",
+    "platformTierNote": "Shopnetic paid {amount} ({name}) — not taken from you.",
     "platformShippingDiscountNote": "Shopnetic paid {amount} of the buyer's shipping — not taken from you.",
     "commission": "Commission",
     "youEarn": "You earn",
@@ -845,6 +848,47 @@
       "percentRequired": "Enter a percentage between 1 and 100.",
       "amountRequired": "Enter a fixed discount amount greater than 0.",
       "endsAfterStarts": "End date must be after start date."
+    }
+  },
+  "spendTiers": {
+    "title": "Spend tiers",
+    "intro": "Automatic spend-and-save promotions for your shop.",
+    "create": "Create spend tier",
+    "loading": "Loading spend tiers",
+    "empty": "No spend tiers yet.",
+    "emptyFiltered": "No spend tiers match your search.",
+    "searchLabel": "Search spend tiers",
+    "searchPlaceholder": "Tier name",
+    "stepSummary": "Spend {threshold}, save {save}",
+    "pauseTitle": "Pause spend tier {name}",
+    "resumeTitle": "Resume spend tier {name}",
+    "form": {
+      "createTitle": "Create shop spend tier",
+      "editTitle": "Edit spend tier {name}",
+      "lockedHint": "This spend tier has already been used, so steps, start date, and sale-item rules are locked.",
+      "name": "Name",
+      "stepsLabel": "Steps (1–5)",
+      "addStep": "Add step",
+      "removeStep": "Remove step",
+      "threshold": "Spend ($)",
+      "saveAmount": "Save ($)",
+      "appliesToSaleItems": "Also on sale items",
+      "cancel": "Cancel",
+      "save": "Save tier",
+      "create": "Create tier"
+    },
+    "errors": {
+      "load": "Could not load spend tiers.",
+      "offline": "You are offline. Reconnect and try again.",
+      "save": "Could not save spend tier.",
+      "stale": "This spend tier was modified by someone else. Close and reopen to edit.",
+      "nameRequired": "Enter a tier name.",
+      "endsAfterStarts": "End date must be after start date.",
+      "thresholdRange": "Threshold must be between $1.00 and $100,000.00.",
+      "savePositive": "Saving must be greater than $0.00.",
+      "saveBelowThreshold": "Saving must be less than threshold.",
+      "thresholdRising": "Threshold must be higher than previous step.",
+      "saveRising": "Saving must be higher than previous step."
     }
   }
 }

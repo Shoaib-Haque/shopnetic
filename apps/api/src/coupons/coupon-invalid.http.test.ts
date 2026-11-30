@@ -32,6 +32,13 @@ class TestCouponErrorsController {
       },
     });
   }
+
+  @Post('promotion-changed')
+  throwPromotionChanged(): never {
+    throw new AppError('PROMOTION_CHANGED', 409, {
+      detail: 'Spend tier promotion changed or budget exhausted',
+    });
+  }
 }
 
 describe('AllExceptionsFilter & COUPON_INVALID 409 envelope (H1)', () => {
@@ -76,5 +83,13 @@ describe('AllExceptionsFilter & COUPON_INVALID 409 envelope (H1)', () => {
     expect(String(body.error.requestId)).toMatch(/^req_/);
     expect(body.error.correlationId).not.toBe('evil-cor');
     expect(body.error.couponCode).toBe('APEX5');
+  });
+
+  it('returns 409 PROMOTION_CHANGED through AllExceptionsFilter (C3 ST8)', async () => {
+    const res = await app.request('POST', '/test-coupon-errors/promotion-changed');
+    expect(res.status).toBe(409);
+    const body = res.body as { error: { code: string; status: number } };
+    expect(body.error.code).toBe('PROMOTION_CHANGED');
+    expect(body.error.status).toBe(409);
   });
 });

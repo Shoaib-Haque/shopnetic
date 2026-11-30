@@ -23,6 +23,10 @@
       "soldBy": "Sold by",
       "sellerSubtotal": "Seller subtotal"
     },
+    "spendTiers": {
+      "nudge": "Spend {missing} more to save {save}",
+      "reached": "You save {save} with {name}"
+    },
     "line": {
       "quantity": "Quantity",
       "decreaseQty": "Decrease quantity",

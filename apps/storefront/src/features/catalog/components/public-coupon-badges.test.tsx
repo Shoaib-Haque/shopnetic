@@ -120,4 +120,42 @@ describe('PublicCouponBadges', () => {
       screen.getByText('Free shipping with code SHIPFREE (on orders over $25.00)'),
     ).toBeTruthy();
   });
+
+  it('renders public spend tier badge with multiple steps and hides when non-sale on sale item (ST13)', () => {
+    const tiers = [
+      {
+        id: '0193a000-0000-7000-8000-000000000010',
+        ownerType: 'platform' as const,
+        sellerId: null,
+        name: 'Spend more, save more',
+        appliesToSaleItems: false,
+        steps: [
+          {
+            id: '0193a000-0000-7000-8000-000000000011',
+            thresholdMinor: 10000,
+            saveMinor: 1500,
+          },
+          {
+            id: '0193a000-0000-7000-8000-000000000012',
+            thresholdMinor: 20000,
+            saveMinor: 4000,
+          },
+        ],
+        endsAt: '2028-01-01T00:00:00.000Z',
+      },
+    ];
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={catalogMessages}>
+        <PublicCouponBadges coupons={[]} spendTiers={tiers} locale="en" />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText('Spend $100.00, save $15.00 · $200.00, save $40.00')).toBeTruthy();
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={catalogMessages}>
+        <PublicCouponBadges coupons={[]} spendTiers={tiers} locale="en" isSalePrice />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText(/Spend \$100/)).toBeNull();
+  });
 });

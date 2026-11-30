@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { addressViewSchema } from './address.js';
+import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 
 export const orderStatusSchema = z.enum([
   'placed',
@@ -178,6 +179,7 @@ export const orderDetailViewSchema = z.object({
   placedAt: z.string().datetime(),
   subOrders: z.array(subOrderViewSchema),
   events: z.array(orderEventViewSchema),
+  spendTiers: z.array(orderSpendTierUseViewSchema).default([]),
 });
 export type OrderDetailView = z.infer<typeof orderDetailViewSchema>;
 

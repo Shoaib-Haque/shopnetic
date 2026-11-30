@@ -60,6 +60,8 @@ export class CartService {
       unavailableItems: [],
       unacknowledgedAlerts: [],
       canCheckout: false,
+      appliedSpendTiers: [],
+      spendTierNudges: [],
     };
   }
 

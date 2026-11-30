@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
 import { Button, Input } from '@shopnetic/ui';
 import { MotionButton, CountdownRing, NumberRoll } from '@shopnetic/ui/motion';
+import { SpendTierBannerList } from '@/features/cart/components/spend-tier-nudge';
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
@@ -206,14 +207,35 @@ export function CheckoutOrderSummary({
           </span>
         </div>
 
-        {session.discountTotalMinor > 0 && (
-          <div className="flex items-center justify-between text-caption sm:text-body-sm">
-            <span className="text-muted-foreground">{t('discounts')}</span>
+        {session.appliedSpendTiers.map((tier) => (
+          <div
+            key={tier.tierId}
+            className="flex items-center justify-between text-caption sm:text-body-sm"
+          >
+            <span className="text-muted-foreground">
+              {t('spendTierLine', {
+                threshold: formatMoney(tier.thresholdMinor, session.currency, locale),
+                save: formatMoney(tier.saveMinor, session.currency, locale),
+              })}
+            </span>
             <span className="font-medium text-success">
-              -{formatMoney(session.discountTotalMinor, session.currency, locale)}
+              -{formatMoney(tier.discountMinor, session.currency, locale)}
             </span>
           </div>
-        )}
+        ))}
+
+        {(() => {
+          const tierTotal = session.appliedSpendTiers.reduce((s, x) => s + x.discountMinor, 0);
+          const codeDiscountMinor = Math.max(0, session.discountTotalMinor - tierTotal);
+          return codeDiscountMinor > 0 ? (
+            <div className="flex items-center justify-between text-caption sm:text-body-sm">
+              <span className="text-muted-foreground">{t('discounts')}</span>
+              <span className="font-medium text-success">
+                -{formatMoney(codeDiscountMinor, session.currency, locale)}
+              </span>
+            </div>
+          ) : null;
+        })()}
 
         <div className="flex items-center justify-between text-caption sm:text-body-sm">
           <span className="text-muted-foreground">{t('shipping')}</span>
@@ -249,6 +271,17 @@ export function CheckoutOrderSummary({
             className="text-h3 text-foreground"
           />
         </div>
+
+        {session.spendTierNudges.length > 0 && (
+          <div className="pt-2">
+            <SpendTierBannerList
+              applied={[]}
+              nudges={session.spendTierNudges}
+              locale={locale}
+              currency={session.currency}
+            />
+          </div>
+        )}
       </div>
 
       {/* Step Action CTA: advances current step, or places order if on Step 4 */}

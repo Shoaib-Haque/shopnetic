@@ -103,6 +103,11 @@ export function StepDelivery({
                   </div>
 
                   <div className="text-left sm:text-right">
+                    {group.spendTierDiscountMinor > 0 && (
+                      <div className="text-caption font-medium text-success">
+                        -{formatMoney(group.spendTierDiscountMinor, session.currency, locale)}
+                      </div>
+                    )}
                     {shipDisc > 0 && group.shippingMinor > 0 && (
                       <span className="mr-1.5 text-caption text-muted-foreground line-through">
                         {formatMoney(group.shippingMinor, session.currency, locale)}

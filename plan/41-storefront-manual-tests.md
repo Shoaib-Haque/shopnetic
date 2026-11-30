@@ -336,6 +336,13 @@ Use buyer@shopnetic.test. Delivered card parcels on review: SN-261125-7ADM2G, SN
 - [ ] **T248** Minimum spend and threshold: with only a $10–20 item, apply `SHIPFREE` -> "Spend $x more on eligible items to use this code." (amount counts items after WELCOME10). If admin "free shipping over $X" is set, a cart just above $X that drops below it after WELCOME10 now pays shipping (threshold uses items after discounts). [34 CP-D19]
 - [ ] **T249** Place and check: place the T247 order -> buyer order page shows "Shipping discount" per parcel and in the Payment Summary; the confirmation email in Mailpit shows the parcel discounts. Cancel all parcels -> uses of the three codes come back (apply them again in a new checkout). [34 section 8]
 
+### R3. Automatic spend tiers (Batch C3)
+
+- [ ] **T254** Public badges & guest cart nudge: resume `"Spend more, save more"` (admin) and `"Apex bundle"` (seller); open a non-sale Apex Sellers product (`/en/p/...`) and `/en/shop/apex-sellers` -> badges show `"Spend $60.00 save $6.00"` and `"Spend $100.00 save $15.00"`; add 1 non-sale Apex item (< $60) as guest -> `/en/cart` shows `"Spend $... more to save $6.00"` with `[role="progressbar"]`. [34 section 9]
+- [ ] **T255** Checkout stacking & 390px: sign in as buyer with >= $100 non-sale Apex items -> `/en/checkout` shows both spend tiers (`-$6.00`, `-$15.00`) plus applied `WELCOME10` and `SHIPFREE`, and next-step nudge (`$200 -> $40`); at `390px` viewport there is no horizontal overflow. [34 section 9]
+- [ ] **T256** Order & email: place the T255 order -> buyer order detail and Mailpit confirmation email show the spend-tier savings. [34 section 9]
+- [ ] **T257** Promotion changed notice: pause an active spend tier after checkout summary loads, then click Place Order -> `409 PROMOTION_CHANGED` banner appears and reloads the checkout summary cleanly. [34 section 9]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -356,6 +363,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-11-30 — Section R3 (T254–T257): automatic spend tiers (C3).
 - 2026-11-27 — Section R2 (T246–T249): free-shipping codes (C2).
 - 2026-11-27 — Batch C1b: Added Section R (T237–T240: public coupon badges, checkout promo apply/stack/remove, error & placement guards, 390px & offline/500 resiliency). Seller & Admin coupon manual tests (T241–T245) added to `tmp/Manual_UI_tests.txt`.
 - 2026-11-27 — Added Section P (T202–T210: reviews, Q&A, reports, disputes) and Q (T211–T219: live pages, preferences, Web Push, quiet hours, bell, case emails, errors). T200–T201 moved to `tmp/Manual_UI_tests.txt` (seller/admin). Coverage note updated: reviews and order cancel are built.

@@ -91,6 +91,12 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Ticket,
         allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
       },
+      {
+        key: 'spendTiers',
+        path: '/spend-tiers',
+        icon: Tags,
+        allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
     ],
   },
   {

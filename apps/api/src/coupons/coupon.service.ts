@@ -31,7 +31,9 @@ import {
   type LineForEval,
   type SessionCouponEvaluation,
   type SessionCouponInput,
+  type SpendTierForEval,
 } from './coupon-eval.js';
+import { loadLiveSpendTiers } from './spend-tier-loader.js';
 
 /** Thrown inside placeOrder tx when a coupon fails re-validation (T11). */
 export class CouponInvalidError extends Error {
@@ -146,7 +148,7 @@ export class CouponService {
     @Optional() private readonly shippingPrices?: ShippingPriceService,
   ) {}
 
-  private async sellerOf(actor: Actor): Promise<{ id: string; shopName: string }> {
+  async sellerOf(actor: Actor): Promise<{ id: string; shopName: string }> {
     const seller = await this.prisma.seller.findUnique({
       where: { accountId: actor.accountId },
       select: {
@@ -166,7 +168,7 @@ export class CouponService {
     return { id: seller.id, shopName: seller.shop?.displayName ?? seller.id };
   }
 
-  private async sellerNamesOf(sellerIds: readonly (string | null)[]): Promise<Map<string, string>> {
+  async sellerNamesOf(sellerIds: readonly (string | null)[]): Promise<Map<string, string>> {
     const ids = [...new Set(sellerIds.filter((x): x is string => x !== null))];
     if (ids.length === 0) return new Map();
     const shops = await this.prisma.shop.findMany({
@@ -176,7 +178,7 @@ export class CouponService {
     return new Map(shops.map((s) => [s.sellerId, s.displayName]));
   }
 
-  private async sellerNameOf(sellerId: string | null): Promise<string | null> {
+  async sellerNameOf(sellerId: string | null): Promise<string | null> {
     if (!sellerId) return null;
     const map = await this.sellerNamesOf([sellerId]);
     return map.get(sellerId) ?? null;
@@ -217,22 +219,31 @@ export class CouponService {
     shippingForItems?:
       | ReadonlyMap<string, bigint>
       | ((discountedItemsBySeller: Map<string, bigint>) => Map<string, bigint>),
+    spendTiers?: SpendTierForEval[],
     tx?: Prisma.TransactionClient,
   ): Promise<SessionCouponEvaluation> {
     const db = tx ?? this.prisma;
     const now = new Date();
+    const tiers =
+      spendTiers ??
+      (await loadLiveSpendTiers(
+        this.prisma,
+        lines.map((l) => l.sellerId),
+        now,
+      ));
     const claims = await db.couponClaim.findMany({
       where: { sessionId, expiresAt: { gt: now } },
       include: { coupon: true },
       orderBy: { createdAt: 'asc' },
     });
     if (claims.length === 0) {
-      return evaluateSessionCoupons(lines.map(toLineForEval), [], shippingForItems);
+      return evaluateSessionCoupons(lines.map(toLineForEval), [], shippingForItems, tiers);
     }
     const evalResult = evaluateSessionCoupons(
       lines.map(toLineForEval),
       claims.map((c) => toSessionCouponInput(c.coupon)),
       shippingForItems,
+      tiers,
     );
     for (const claim of claims) {
       const breakdown = evalResult.perCoupon.find((p) => p.couponId === claim.couponId);
@@ -334,10 +345,16 @@ export class CouponService {
             return out;
           }
         : undefined;
+      const liveTiers = await loadLiveSpendTiers(
+        this.prisma,
+        linesForEval.map((l) => l.sellerId),
+        now,
+      );
       const evaluation = evaluateSessionCoupons(
         linesForEval,
         allCoupons.map(toSessionCouponInput),
         shippingForItems,
+        liveTiers,
       );
       const thisBreakdown = evaluation.perCoupon.find((p) => p.couponId === coupon.id);
       const eligibleLinesCount = linesForEval.filter((l) =>

@@ -129,6 +129,20 @@ export function OrderDetailView({
               {t('platformDiscountNote', { amount: money(order.platformDiscountMinor) })}
             </p>
           ) : null}
+          {order.spendTiers
+            .filter((st) => st.ownerType === 'seller')
+            .map((st) => (
+              <p key={st.tierId} className="text-xs text-muted-foreground">
+                {t('sellerSpendTier', { name: st.name })}: -{money(st.discountMinor)}
+              </p>
+            ))}
+          {order.spendTiers
+            .filter((st) => st.ownerType === 'platform')
+            .map((st) => (
+              <p key={st.tierId} className="text-xs text-muted-foreground">
+                {t('platformTierNote', { name: st.name, amount: money(st.discountMinor) })}
+              </p>
+            ))}
           {order.platformShippingDiscountMinor > 0 ? (
             <p className="text-xs text-muted-foreground">
               {t('platformShippingDiscountNote', {

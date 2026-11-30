@@ -239,6 +239,8 @@ describe('Cart UI Components', () => {
       ],
       unavailableItems: [],
       unacknowledgedAlerts: [],
+      appliedSpendTiers: [],
+      spendTierNudges: [],
     };
 
     const { container, unmount } = render(
@@ -298,6 +300,8 @@ describe('Cart UI Components', () => {
           createdAt: new Date().toISOString(),
         },
       ],
+      appliedSpendTiers: [],
+      spendTierNudges: [],
     };
 
     const { container, unmount } = render(

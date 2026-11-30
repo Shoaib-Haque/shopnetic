@@ -63,6 +63,7 @@ function detail(n: number, over: Partial<SellerOrderDetail> = {}): SellerOrderDe
     events: [
       { id: id(8), type: 'placed', actorType: 'buyer', createdAt: '2026-11-25T08:00:00.000Z' },
     ],
+    spendTiers: [],
     ...over,
   };
 }

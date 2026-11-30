@@ -29,6 +29,8 @@ const mockCart: CartResponse = {
   subtotalMinor: 1999,
   updatedAt: '2026-11-20T10:00:00.000Z',
   canCheckout: true,
+  appliedSpendTiers: [],
+  spendTierNudges: [],
   groups: [
     {
       sellerId: SELLER_ID,
