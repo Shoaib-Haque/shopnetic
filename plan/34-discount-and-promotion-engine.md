@@ -1,13 +1,13 @@
 # 34 — Discount & Promotion Engine: Multi-Channel Rules, Stackability & Gamification
 
-Status: APPROVED SCOPE 2026-11-27 (owner decisions in section 0; C1 and C2 built and verified on review; C3 decisions taken). Where section 0 and an older section disagree, section 0 wins.  
+Status: APPROVED SCOPE 2026-11-27 (owner decisions in section 0; C1, C2 and C3 built and verified on review; C4 decisions taken). Where section 0 and an older section disagree, section 0 wins.  
 Related: `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payouts.md`, `26-catalog-options-variants-brands.md`, `29-cart-and-listing-change-alerts.md`
 
 ---
 
 ## 0. Owner decisions (2026-11-27)
 
-Numbered CP-D1 … CP-D26. Builder: agy builds each batch; Claude verifies it on review before the next batch starts.
+Numbered CP-D1 … CP-D34. Builder: agy builds each batch; Claude verifies it on review before the next batch starts.
 
 | # | Decision |
 |---|---|
@@ -37,6 +37,14 @@ Numbered CP-D1 … CP-D26. Builder: agy builds each batch; Claude verifies it on
 | CP-D24 | At most one platform tier per order and one shop tier per seller. If two tiers of the same owner match, the buyer gets the bigger saving. |
 | CP-D25 | Limits: start/end dates and an optional total budget (the tier ends when the budget is used). No per-buyer limit and no use count. |
 | CP-D26 | Buyers see tiers in cart and checkout ("Spend $23.00 more to save $15" with a small progress bar; a summary row once reached) and as a badge "Spend $100, save $15" on the product and shop pages of covered items. |
+| CP-D27 | C4 "buy X, get Y" deals apply automatically (no code). Admin makes platform deals (Shopnetic pays); sellers make deals on their own products (the seller pays). No co-funded deals. |
+| CP-D28 | The "get" reward is free, % off or fixed $ off per get item. The cheapest qualifying get items get the reward. |
+| CP-D29 | A deal has a separate buy list and get list of products (e.g. buy a phone, get a case free). Both lists belong to one seller; an admin deal names that seller first. |
+| CP-D30 | A deal repeats as often as the cart allows (buy 2 get 1: 6 items give 2 rewards), with an optional maximum per order. |
+| CP-D31 | Nothing is added to the cart automatically. The cart and checkout nudge "Add 1 more from … to get 1 free" with a link. |
+| CP-D32 | Order: deals first, then spend tiers (their threshold now counts items after deals), then codes. All stack; an item never goes below $0 (CP-D9). This updates CP-D22. |
+| CP-D33 | Each item unit counts for at most one deal, chosen to give the buyer the biggest saving. A parcel cancel or refund returns what the buyer paid (CP-D8); the deal is not charged back. |
+| CP-D34 | Limits and display as tiers: dates, optional budget, "also on sale items" (CP-D6); public badge "Buy 2, get 1 free" on covered products and the shop page. |
 
 ## 1. Problem & Scope
 
@@ -318,3 +326,4 @@ Owner decisions CP-D20–CP-D26 (section 0). Automatic tiers require no coupon c
 - 2026-11-30 — C2 verified on review (5c7761d). C3 owner decisions CP-D20–CP-D26 (spend tiers: owners, stacking, threshold, fixed steps, one per owner, dates + budget, cart nudge and badges).
 - 2026-11-30 — Batch C3 built (automatic spend tiers): section 9 (ST1–ST14), UI Tests row 5.8, `promotion.spend_tier` / `spend_tier_step` / `spend_tier_use` tables, Step 0a/0b evaluation + `computeSpendTierNudges`, `409 PROMOTION_CHANGED` placement lock & full-cancel reversal, Admin/Seller `/spend-tiers` UIs, guest/buyer Cart nudges & progressbar, Checkout stacking, PDP/Shop badges, Order views & emails. Review pending.
 - 2026-11-30 — Batch C3-fix: sync stored `checkout_session` totals on `enrichSessionView` (M1); buyer/admin order pages and confirmation email show code-only Discounts alongside tier rows (M2); seller order wording (`Your discounts` + combined Shopnetic note, L1); shared local `toDatetimeLocal` / `toIsoFromLocal` in `@shopnetic/ui` (L2); `plan/34` ST6/ST9–ST14 & `plan/41` T257 docs (L3); nudge `(sale items not included)` / `in total`, step blur/submit validation, quoted pause/resume titles (L4); Zod envelope parse in `checkout-view.tsx` (L5).
+- 2026-11-30 — C3 verified on review (2b0bd44, 45f4a4f). C4 owner decisions CP-D27–CP-D34 (buy X get Y: owners, reward, separate lists, repeat, nudge, order before tiers, best for buyer, limits and badges).
