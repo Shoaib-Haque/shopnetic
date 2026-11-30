@@ -474,16 +474,18 @@ export function CheckoutView({ locale }: { locale: string }) {
             const oldTotal = session.grandTotalMinor;
             const refreshed = await fetch(`/api/checkout/sessions/${session.id}`);
             if (refreshed.ok) {
-              const body = (await refreshed.json()) as { data?: unknown };
-              const parsed = checkoutSessionViewSchema.safeParse(body.data);
+              const parsed = z
+                .object({ data: checkoutSessionViewSchema })
+                .safeParse(await refreshed.json());
               if (parsed.success) {
-                setSession(parsed.data);
+                const nextSession = parsed.data.data;
+                setSession(nextSession);
                 resetIdempotencyKey();
                 setPlaceErrorBanner({
                   type: 'total_changed',
                   message: tErrors('promotionChanged'),
                   oldTotal,
-                  newTotal: parsed.data.grandTotalMinor,
+                  newTotal: nextSession.grandTotalMinor,
                 });
                 return false;
               }

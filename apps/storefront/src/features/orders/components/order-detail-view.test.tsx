@@ -416,4 +416,44 @@ describe('order page', () => {
     expect(fetchMock).toHaveBeenCalledTimes(initialOrderCalls + 1);
     vi.useRealTimers();
   });
+
+  it('M2: shows spend tiers and code-only Discounts so visible rows add up to grandTotal', async () => {
+    await show(
+      order([parcel(1)], {
+        itemsSubtotalMinor: 13192,
+        discountTotalMinor: 3039, // 600 + 1500 tiers + 939 code
+        shippingTotalMinor: 499,
+        shippingDiscountTotalMinor: 499,
+        taxTotalMinor: 837,
+        grandTotalMinor: 10990, // 13192 - 600 - 1500 - 939 + 499 - 499 + 837
+        spendTiers: [
+          {
+            tierId: uuid(10),
+            name: 'Apex bundle',
+            ownerType: 'seller',
+            sellerId: uuid(1),
+            sellerName: 'Shop 1',
+            discountMinor: 600,
+          },
+          {
+            tierId: uuid(11),
+            name: 'Spend more, save more',
+            ownerType: 'platform',
+            sellerId: null,
+            sellerName: null,
+            discountMinor: 1500,
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText('$131.92')).toBeTruthy();
+    expect(screen.getByText('Apex bundle')).toBeTruthy();
+    expect(screen.getByText('-$6.00')).toBeTruthy();
+    expect(screen.getByText('Spend more, save more')).toBeTruthy();
+    expect(screen.getByText('-$15.00')).toBeTruthy();
+    expect(screen.getByText('-$9.39')).toBeTruthy();
+    expect(screen.queryByText('-$30.39')).toBeNull();
+    expect(screen.getByText('$109.90')).toBeTruthy();
+  });
 });

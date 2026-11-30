@@ -287,5 +287,26 @@ describe('domain-event-processor', () => {
       expect(await text({})).toContain('Order Total: $54.08');
       expect(await text({})).not.toContain('Cash');
     });
+
+    it('M2: buyer confirmation email shows spend tiers and code-only Discounts without double counting', async () => {
+      const mail = await text({
+        itemsSubtotalMinor: 13192,
+        discountTotalMinor: 3039,
+        shippingTotalMinor: 499,
+        shippingDiscountTotalMinor: 499,
+        taxTotalMinor: 837,
+        grandTotalMinor: 10990,
+        spendTiers: [
+          { name: 'Apex bundle', ownerType: 'seller', discountMinor: 600 },
+          { name: 'Spend more, save more', ownerType: 'platform', discountMinor: 1500 },
+        ],
+      });
+      expect(mail).toContain('Items Subtotal: $131.92');
+      expect(mail).toContain('Apex bundle: -$6.00');
+      expect(mail).toContain('Spend more, save more: -$15.00');
+      expect(mail).toContain('Discounts: -$9.39');
+      expect(mail).not.toContain('Discounts: -$30.39');
+      expect(mail).toContain('Order Total: $109.90');
+    });
   });
 });

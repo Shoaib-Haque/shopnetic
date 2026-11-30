@@ -233,9 +233,13 @@ export function OrderDetailView({
                   value={`-${money(tier.discountMinor)}`}
                 />
               ))}
-              {order.discountTotalMinor > 0 ? (
-                <Amount label={t('discount')} value={`-${money(order.discountTotalMinor)}`} />
-              ) : null}
+              {(() => {
+                const tierTotal = order.spendTiers.reduce((s, t) => s + t.discountMinor, 0);
+                const codeDiscountMinor = Math.max(0, order.discountTotalMinor - tierTotal);
+                return codeDiscountMinor > 0 ? (
+                  <Amount label={t('discount')} value={`-${money(codeDiscountMinor)}`} />
+                ) : null;
+              })()}
               <Amount label={t('shipping')} value={money(order.shippingTotalMinor)} />
               {order.shippingDiscountTotalMinor > 0 ? (
                 <Amount

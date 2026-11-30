@@ -33,6 +33,7 @@ interface SellerCartGroupProps {
 }
 
 export function SellerCartGroup({
+  sellerId,
   sellerName,
   subtotalMinor,
   currency,
@@ -80,6 +81,7 @@ export function SellerCartGroup({
             nudges={tierNudges}
             locale={locale}
             currency={currency}
+            subtotalBySeller={new Map([[sellerId, subtotalMinor]])}
           />
         </div>
       )}

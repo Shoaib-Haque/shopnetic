@@ -8,7 +8,17 @@ import {
   updateSpendTierInputSchema,
   type SpendTierView,
 } from '@shopnetic/contracts';
-import { Button, Input, Modal, ModalContent, ModalHeader, ModalTitle, Switch } from '@shopnetic/ui';
+import {
+  Button,
+  Input,
+  Modal,
+  ModalContent,
+  ModalHeader,
+  ModalTitle,
+  Switch,
+  toDatetimeLocal,
+  toIsoFromLocal,
+} from '@shopnetic/ui';
 import { Plus, Trash2 } from 'lucide-react';
 import { createSellerSpendTier, SellerSpendTierError, updateSellerSpendTier } from './api';
 
@@ -22,15 +32,6 @@ export interface SellerSpendTierFormModalProps {
   tier: SpendTierView | null;
   onClose: () => void;
   onSaved: (tier: SpendTierView) => void;
-}
-
-function toDatetimeLocal(iso: string): string {
-  return iso.slice(0, 16);
-}
-
-function toIsoFromLocal(local: string): string {
-  const d = new Date(local);
-  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
 function minorToInput(minor: number | null): string {
@@ -107,11 +108,17 @@ export function SellerSpendTierFormModal({
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [touchedSteps, setTouchedSteps] = useState<
+    Record<number, { threshold?: boolean; save?: boolean }>
+  >({});
 
   useEffect(() => {
     if (!open) return;
     setFieldErrors({});
     setFormError(null);
+    setSubmitted(false);
+    setTouchedSteps({});
     if (tier) {
       setName(tier.name);
       setSteps(
@@ -141,6 +148,7 @@ export function SellerSpendTierFormModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (saving) return;
+    setSubmitted(true);
 
     const errs: Record<string, string> = { ...liveStepErrors };
     if (!name.trim()) errs.name = tErrors('nameRequired');
@@ -302,12 +310,14 @@ export function SellerSpendTierFormModal({
             </div>
             <div className="space-y-2">
               {steps.map((row, idx) => {
+                const showT = submitted || Boolean(touchedSteps[idx]?.threshold);
+                const showS = submitted || Boolean(touchedSteps[idx]?.save);
                 const tErr =
                   fieldErrors[`steps[${idx}].thresholdMinor`] ??
-                  liveStepErrors[`steps[${idx}].thresholdMinor`];
+                  (showT ? liveStepErrors[`steps[${idx}].thresholdMinor`] : undefined);
                 const sErr =
                   fieldErrors[`steps[${idx}].saveMinor`] ??
-                  liveStepErrors[`steps[${idx}].saveMinor`];
+                  (showS ? liveStepErrors[`steps[${idx}].saveMinor`] : undefined);
                 return (
                   <div key={idx} className="rounded-md border p-3 space-y-2">
                     <div className="flex items-end gap-2">
@@ -333,6 +343,12 @@ export function SellerSpendTierFormModal({
                               ),
                             )
                           }
+                          onBlur={() =>
+                            setTouchedSteps((prev) => ({
+                              ...prev,
+                              [idx]: { ...prev[idx], threshold: true },
+                            }))
+                          }
                         />
                       </div>
                       <div className="flex-1 space-y-1">
@@ -356,6 +372,12 @@ export function SellerSpendTierFormModal({
                               ),
                             )
                           }
+                          onBlur={() =>
+                            setTouchedSteps((prev) => ({
+                              ...prev,
+                              [idx]: { ...prev[idx], save: true },
+                            }))
+                          }
                         />
                       </div>
                       {!locked && steps.length > 1 && (
@@ -365,7 +387,26 @@ export function SellerSpendTierFormModal({
                           size="sm"
                           aria-label={t('removeStep')}
                           className="min-h-10 min-w-10 text-destructive"
-                          onClick={() => setSteps((prev) => prev.filter((_, i) => i !== idx))}
+                          onClick={() => {
+                            setSteps((prev) => prev.filter((_, i) => i !== idx));
+                            setTouchedSteps((prev) => {
+                              const next: Record<number, { threshold?: boolean; save?: boolean }> =
+                                {};
+                              for (const [k, v] of Object.entries(prev)) {
+                                const n = Number(k);
+                                if (n < idx) next[n] = v;
+                                else if (n > idx) next[n - 1] = v;
+                              }
+                              return next;
+                            });
+                            setFieldErrors((prev) => {
+                              const next: Record<string, string> = {};
+                              for (const [k, v] of Object.entries(prev)) {
+                                if (!k.startsWith('steps[')) next[k] = v;
+                              }
+                              return next;
+                            });
+                          }}
                         >
                           <Trash2 className="size-4" aria-hidden />
                         </Button>

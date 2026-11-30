@@ -341,7 +341,7 @@ Use buyer@shopnetic.test. Delivered card parcels on review: SN-261125-7ADM2G, SN
 - [ ] **T254** Public badges & guest cart nudge: resume `"Spend more, save more"` (admin) and `"Apex bundle"` (seller); open a non-sale Apex Sellers product (`/en/p/...`) and `/en/shop/apex-sellers` -> badges show `"Spend $60.00 save $6.00"` and `"Spend $100.00 save $15.00"`; add 1 non-sale Apex item (< $60) as guest -> `/en/cart` shows `"Spend $... more to save $6.00"` with `[role="progressbar"]`. [34 section 9]
 - [ ] **T255** Checkout stacking & 390px: sign in as buyer with >= $100 non-sale Apex items -> `/en/checkout` shows both spend tiers (`-$6.00`, `-$15.00`) plus applied `WELCOME10` and `SHIPFREE`, and next-step nudge (`$200 -> $40`); at `390px` viewport there is no horizontal overflow. [34 section 9]
 - [ ] **T256** Order & email: place the T255 order -> buyer order detail and Mailpit confirmation email show the spend-tier savings. [34 section 9]
-- [ ] **T257** Promotion changed notice: pause an active spend tier after checkout summary loads, then click Place Order -> `409 PROMOTION_CHANGED` banner appears and reloads the checkout summary cleanly. [34 section 9]
+- [ ] **T257** Promotion changed notice: pause an active spend tier after checkout summary loads, then click Place Order -> `TOTAL_CHANGED` banner (`Prices or taxes changed …`) appears and reloads the checkout summary cleanly (`PROMOTION_CHANGED` is only for a concurrent budget/status race inside the place transaction). [34 section 9]
 
 ## Coverage
 

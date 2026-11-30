@@ -346,10 +346,14 @@ async function handleOrderPlaced(
   const addr = payload.shippingAddress;
   const addressText = `${addr.fullName}\n${addr.line1}${addr.line2 ? `\n${addr.line2}` : ''}\n${addr.city}, ${addr.state} ${addr.postalCode}\n${addr.country}`;
 
+  const tierDiscountList = (payload.spendTiers ?? []).filter((t) => t.discountMinor > 0);
+  const tierTotal = tierDiscountList.reduce((s, t) => s + t.discountMinor, 0);
+  const codeDiscountMinor = Math.max(0, (payload.discountTotalMinor ?? 0) - tierTotal);
+  const tierSummaryLines = tierDiscountList
+    .map((t) => `\n${t.name}: -$${(t.discountMinor / 100).toFixed(2)}`)
+    .join('');
   const discountLine =
-    (payload.discountTotalMinor ?? 0) > 0
-      ? `\nDiscounts: -$${((payload.discountTotalMinor ?? 0) / 100).toFixed(2)}`
-      : '';
+    codeDiscountMinor > 0 ? `\nDiscounts: -$${(codeDiscountMinor / 100).toFixed(2)}` : '';
   const shippingDiscountLine =
     (payload.shippingDiscountTotalMinor ?? 0) > 0
       ? `\nShipping discount: -$${((payload.shippingDiscountTotalMinor ?? 0) / 100).toFixed(2)}`
@@ -359,11 +363,6 @@ async function handleOrderPlaced(
     .map((p) => `- ${p.sellerName}: -$${((p.discountMinor ?? 0) / 100).toFixed(2)}`);
   const parcelDiscountsText =
     parcelDiscountLines.length > 0 ? `\nParcel Discounts:\n${parcelDiscountLines.join('\n')}` : '';
-  const tierDiscountLines = (payload.spendTiers ?? [])
-    .filter((t) => t.discountMinor > 0)
-    .map((t) => `- ${t.name}: -$${(t.discountMinor / 100).toFixed(2)}`);
-  const tierDiscountsText =
-    tierDiscountLines.length > 0 ? `\nSpend Tiers:\n${tierDiscountLines.join('\n')}` : '';
 
   const text = `Thank you for your order!
 
@@ -376,10 +375,10 @@ Shipping Address:
 ${addressText}
 
 Order Summary:
-Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${discountLine}
+Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${tierSummaryLines}${discountLine}
 Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}${shippingDiscountLine}
 Estimated Tax: $${(payload.taxTotalMinor / 100).toFixed(2)}
-Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${tierDiscountsText}${parcelDiscountsText}
+Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${parcelDiscountsText}
 ${payload.paymentMethodType === 'cod' ? codText(payload.parcels ?? []) : ''}`;
 
   if (mailQueue) {

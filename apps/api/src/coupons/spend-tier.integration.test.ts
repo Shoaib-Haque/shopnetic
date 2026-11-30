@@ -739,4 +739,68 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
 
     await spendTierService.pauseAdminTier(adminActor, pTier.id);
   });
+
+  it('M1: GET session syncs stored session totals when a live tier is paused or resumed', async () => {
+    const startsAt = new Date(Date.now() - 60_000).toISOString();
+    const endsAt = new Date(Date.now() + 86_400_000).toISOString();
+
+    const sTier = await spendTierService.createSellerTier(seller1Actor, {
+      ownerType: 'seller',
+      name: tag('m1-sync'),
+      appliesToSaleItems: false,
+      startsAt,
+      endsAt,
+      steps: [{ thresholdMinor: 6000, saveMinor: 600 }],
+    });
+    const pctCode = code('M1');
+    await couponService.createAdminCoupon(adminActor, {
+      ownerType: 'platform',
+      name: 'M1 10%',
+      kind: 'percent',
+      code: pctCode,
+      percentBps: 1000,
+      minSpendMinor: 0,
+      appliesToSaleItems: false,
+      isPublic: false,
+      maxPerBuyer: 2,
+      startsAt,
+      endsAt,
+    });
+
+    const buyer = await makeBuyerWithCart([{ offerId: offer1Id, qty: 1 }]);
+    const session = await checkoutService.createSession(buyer.accountId);
+    await checkoutService.setAddress(buyer.accountId, session.id, buyer.addressId);
+    const initial = await couponService
+      .applyCoupon(buyer.accountId, session.id, { code: pctCode })
+      .then(() => checkoutService.getSession(buyer.accountId, session.id));
+    expect(initial.appliedSpendTiers).toHaveLength(1);
+    expect(initial.discountTotalMinor).toBe(600 + 540);
+
+    const sumGroups = (v: typeof initial) => v.groups.reduce((sum, g) => sum + g.totalMinor, 0);
+
+    // Pause tier -> GET session must update stored session totals to match live groups
+    await spendTierService.pauseSellerTier(seller1Actor, sTier.id);
+    const afterPause = await checkoutService.getSession(buyer.accountId, session.id);
+    expect(afterPause.appliedSpendTiers).toHaveLength(0);
+    expect(afterPause.discountTotalMinor).toBe(600); // 10% of $60
+    expect(afterPause.grandTotalMinor).toBe(sumGroups(afterPause));
+    const storedPaused = await prisma.checkoutSession.findUniqueOrThrow({
+      where: { id: session.id },
+    });
+    expect(Number(storedPaused.grandTotalMinor)).toBe(afterPause.grandTotalMinor);
+    expect(Number(storedPaused.discountTotalMinor)).toBe(afterPause.discountTotalMinor);
+
+    // Resume tier -> GET session must sync session totals back up with the resumed tier
+    await spendTierService.resumeSellerTier(seller1Actor, sTier.id, {});
+    const afterResume = await checkoutService.getSession(buyer.accountId, session.id);
+    expect(afterResume.appliedSpendTiers).toHaveLength(1);
+    expect(afterResume.discountTotalMinor).toBe(600 + 540);
+    expect(afterResume.grandTotalMinor).toBe(sumGroups(afterResume));
+    const storedResumed = await prisma.checkoutSession.findUniqueOrThrow({
+      where: { id: session.id },
+    });
+    expect(Number(storedResumed.grandTotalMinor)).toBe(afterResume.grandTotalMinor);
+
+    await spendTierService.pauseSellerTier(seller1Actor, sTier.id);
+  });
 });

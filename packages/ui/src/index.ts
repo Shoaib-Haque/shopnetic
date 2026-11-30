@@ -68,6 +68,7 @@ export {
   type PopoverContentProps,
 } from './components/popover';
 export { isToastInteraction } from './lib/overlay-parts';
+export { toDatetimeLocal, toIsoFromLocal } from './lib/datetime-local';
 export {
   Select,
   SelectGroup,

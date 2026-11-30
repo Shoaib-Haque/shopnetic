@@ -279,6 +279,11 @@ export function CheckoutOrderSummary({
               nudges={session.spendTierNudges}
               locale={locale}
               currency={session.currency}
+              totalSubtotalMinor={session.itemsSubtotalMinor}
+              subtotalBySeller={
+                new Map(session.groups.map((g) => [g.sellerId, g.itemsSubtotalMinor]))
+              }
+              reachedTierIds={session.appliedSpendTiers.map((t) => t.tierId)}
             />
           </div>
         )}

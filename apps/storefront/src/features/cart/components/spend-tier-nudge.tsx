@@ -12,6 +12,12 @@ export interface SpendTierBannerListProps {
   nudges: readonly SpendTierNudgeView[];
   locale: string;
   currency?: string;
+  /** Total items subtotal (for platform nudges) to detect excluded sale items. */
+  totalSubtotalMinor?: number;
+  /** Per-seller items subtotal (for seller nudges) to detect excluded sale items. */
+  subtotalBySeller?: ReadonlyMap<string, number>;
+  /** Tier IDs that already reached a lower step (used when applied banners are shown elsewhere). */
+  reachedTierIds?: readonly string[];
 }
 
 export function SpendTierBannerList({
@@ -19,10 +25,15 @@ export function SpendTierBannerList({
   nudges,
   locale,
   currency = 'USD',
+  totalSubtotalMinor,
+  subtotalBySeller,
+  reachedTierIds,
 }: SpendTierBannerListProps) {
   const t = useTranslations('cart.spendTiers');
 
   if (applied.length === 0 && nudges.length === 0) return null;
+
+  const reachedSet = new Set<string>([...applied.map((a) => a.tierId), ...(reachedTierIds ?? [])]);
 
   return (
     <div className="space-y-2">
@@ -42,10 +53,16 @@ export function SpendTierBannerList({
           100,
           Math.max(0, Math.round((nudge.currentMinor / nudge.thresholdMinor) * 100)),
         );
-        const label = t('nudge', {
+        const ownerSubtotal =
+          nudge.ownerType === 'seller' && nudge.sellerId
+            ? subtotalBySeller?.get(nudge.sellerId)
+            : totalSubtotalMinor;
+        const hasExcludedSale = ownerSubtotal !== undefined && nudge.currentMinor < ownerSubtotal;
+        const baseLabel = t(reachedSet.has(nudge.tierId) ? 'nudgeInTotal' : 'nudge', {
           missing: formatMoney(nudge.missingMinor, currency, locale),
           save: formatMoney(nudge.saveMinor, currency, locale),
         });
+        const label = hasExcludedSale ? `${baseLabel} ${t('saleItemsExcluded')}` : baseLabel;
         return (
           <div
             key={`nudge-${nudge.tierId}`}

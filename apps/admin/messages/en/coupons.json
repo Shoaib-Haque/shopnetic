@@ -110,8 +110,8 @@
       "searchLabel": "Search spend tiers",
       "searchPlaceholder": "Tier name",
       "stepSummary": "Spend {threshold}, save {save}",
-      "pauseTitle": "Pause spend tier {name}",
-      "resumeTitle": "Resume spend tier {name}",
+      "pauseTitle": "Pause spend tier “{name}”?",
+      "resumeTitle": "Resume spend tier “{name}”?",
       "columns": {
         "name": "Name",
         "steps": "Steps"

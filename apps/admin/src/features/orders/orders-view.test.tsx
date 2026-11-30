@@ -274,4 +274,48 @@ describe('OrderDetailView', () => {
     expect(await screen.findByText('This order does not exist.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
+
+  it('M2: shows spend tiers and code-only Discount so visible rows add up to total', async () => {
+    const base = detail();
+    show(
+      json({
+        data: {
+          ...base,
+          itemsSubtotalMinor: 13192,
+          discountTotalMinor: 3039,
+          shippingTotalMinor: 499,
+          shippingDiscountTotalMinor: 499,
+          taxTotalMinor: 837,
+          grandTotalMinor: 10990,
+          spendTiers: [
+            {
+              tierId: id(8),
+              name: 'Apex bundle',
+              ownerType: 'seller',
+              sellerId: id(3),
+              sellerName: 'Apex',
+              discountMinor: 600,
+            },
+            {
+              tierId: id(9),
+              name: 'Spend more, save more',
+              ownerType: 'platform',
+              sellerId: null,
+              sellerName: null,
+              discountMinor: 1500,
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(await screen.findByText('$131.92')).toBeTruthy();
+    expect(screen.getByText('Apex bundle')).toBeTruthy();
+    expect(screen.getByText('-$6.00')).toBeTruthy();
+    expect(screen.getByText('Spend more, save more')).toBeTruthy();
+    expect(screen.getByText('-$15.00')).toBeTruthy();
+    expect(screen.getByText('-$9.39')).toBeTruthy();
+    expect(screen.queryByText('-$30.39')).toBeNull();
+    expect(screen.getByText('$109.90')).toBeTruthy();
+  });
 });

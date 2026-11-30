@@ -316,6 +316,53 @@ export class CheckoutService {
       }
     }
 
+    // M1: keep session-level totals in sync with live tier/coupon/group evaluation
+    let nextItemsSubtotalMinor = 0n;
+    let nextDiscountTotalMinor = 0n;
+    let nextShippingTotalMinor = 0n;
+    let nextShippingDiscountTotalMinor = 0n;
+    let nextTaxTotalMinor = 0n;
+    for (const [sellerId, sellerItems] of sellerSubtotals.entries()) {
+      nextItemsSubtotalMinor += sellerItems;
+      const disc = couponEval.perSeller.get(sellerId);
+      nextDiscountTotalMinor +=
+        (disc?.platformDiscountMinor ?? 0n) + (disc?.sellerDiscountMinor ?? 0n);
+      const meta = groupMeta.get(sellerId);
+      if (meta) {
+        nextShippingTotalMinor += BigInt(meta.shippingMinor);
+        nextShippingDiscountTotalMinor += BigInt(meta.shippingDiscountMinor);
+        nextTaxTotalMinor += BigInt(meta.taxMinor);
+      }
+    }
+    const nextGrandTotalMinor =
+      nextItemsSubtotalMinor -
+      nextDiscountTotalMinor +
+      nextShippingTotalMinor -
+      nextShippingDiscountTotalMinor +
+      nextTaxTotalMinor;
+
+    if (
+      session.itemsSubtotalMinor !== nextItemsSubtotalMinor ||
+      session.discountTotalMinor !== nextDiscountTotalMinor ||
+      session.shippingTotalMinor !== nextShippingTotalMinor ||
+      session.shippingDiscountTotalMinor !== nextShippingDiscountTotalMinor ||
+      session.taxTotalMinor !== nextTaxTotalMinor ||
+      session.grandTotalMinor !== nextGrandTotalMinor
+    ) {
+      session = await this.prisma.checkoutSession.update({
+        where: { id: session.id },
+        data: {
+          itemsSubtotalMinor: nextItemsSubtotalMinor,
+          discountTotalMinor: nextDiscountTotalMinor,
+          shippingTotalMinor: nextShippingTotalMinor,
+          shippingDiscountTotalMinor: nextShippingDiscountTotalMinor,
+          taxTotalMinor: nextTaxTotalMinor,
+          grandTotalMinor: nextGrandTotalMinor,
+        },
+        include: { lines: true },
+      });
+    }
+
     const cod = await codStatus(
       this.prisma,
       session.accountId,

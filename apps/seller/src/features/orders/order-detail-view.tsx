@@ -100,7 +100,20 @@ export function OrderDetailView({
           <dl className="space-y-1 rounded-xl border bg-card p-4 text-sm">
             <Amount label={t('itemsTotal')} value={money(order.itemsSubtotalMinor)} />
             {order.sellerDiscountMinor > 0 ? (
-              <Amount label={t('sellerDiscount')} value={money(-order.sellerDiscountMinor)} />
+              <>
+                <Amount label={t('sellerDiscount')} value={money(-order.sellerDiscountMinor)} />
+                {order.spendTiers
+                  .filter((st) => st.ownerType === 'seller')
+                  .map((st) => (
+                    <div
+                      key={st.tierId}
+                      className="flex items-baseline justify-between gap-4 pl-4 text-xs text-muted-foreground"
+                    >
+                      <dt>{t('sellerSpendTier', { name: st.name })}</dt>
+                      <dd className="tabular-nums">{money(-st.discountMinor)}</dd>
+                    </div>
+                  ))}
+              </>
             ) : null}
             {order.sellerShippingDiscountMinor > 0 ? (
               <Amount
@@ -124,25 +137,29 @@ export function OrderDetailView({
               </>
             ) : null}
           </dl>
-          {order.platformDiscountMinor > 0 ? (
-            <p className="text-xs text-muted-foreground">
-              {t('platformDiscountNote', { amount: money(order.platformDiscountMinor) })}
-            </p>
-          ) : null}
-          {order.spendTiers
-            .filter((st) => st.ownerType === 'seller')
-            .map((st) => (
-              <p key={st.tierId} className="text-xs text-muted-foreground">
-                {t('sellerSpendTier', { name: st.name })}: -{money(st.discountMinor)}
-              </p>
-            ))}
-          {order.spendTiers
-            .filter((st) => st.ownerType === 'platform')
-            .map((st) => (
-              <p key={st.tierId} className="text-xs text-muted-foreground">
-                {t('platformTierNote', { name: st.name, amount: money(st.discountMinor) })}
-              </p>
-            ))}
+          {order.platformDiscountMinor > 0
+            ? (() => {
+                const platformTiers = order.spendTiers.filter((st) => st.ownerType === 'platform');
+                if (platformTiers.length > 0) {
+                  const tiersText = platformTiers
+                    .map((st) => `${money(st.discountMinor)} ${st.name}`)
+                    .join(', ');
+                  return (
+                    <p className="text-xs text-muted-foreground">
+                      {t('platformDiscountWithTiersNote', {
+                        amount: money(order.platformDiscountMinor),
+                        tiers: tiersText,
+                      })}
+                    </p>
+                  );
+                }
+                return (
+                  <p className="text-xs text-muted-foreground">
+                    {t('platformDiscountNote', { amount: money(order.platformDiscountMinor) })}
+                  </p>
+                );
+              })()
+            : null}
           {order.platformShippingDiscountMinor > 0 ? (
             <p className="text-xs text-muted-foreground">
               {t('platformShippingDiscountNote', {

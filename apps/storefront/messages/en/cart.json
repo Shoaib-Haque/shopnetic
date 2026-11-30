@@ -25,6 +25,8 @@
     },
     "spendTiers": {
       "nudge": "Spend {missing} more to save {save}",
+      "nudgeInTotal": "Spend {missing} more to save {save} in total",
+      "saleItemsExcluded": "(sale items not included)",
       "reached": "You save {save} with {name}"
     },
     "line": {

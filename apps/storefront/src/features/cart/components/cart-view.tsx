@@ -592,6 +592,7 @@ export function CartView({ locale }: CartViewProps) {
               applied={(cart?.appliedSpendTiers ?? []).filter((t) => t.ownerType === 'platform')}
               nudges={(cart?.spendTierNudges ?? []).filter((n) => n.ownerType === 'platform')}
               locale={locale}
+              totalSubtotalMinor={cart?.subtotalMinor ?? 0}
             />
             <CartSummarySidebar
               itemCount={totalItemCount}

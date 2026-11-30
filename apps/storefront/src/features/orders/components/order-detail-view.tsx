@@ -449,14 +449,18 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </div>
                   ))}
 
-                  {order.discountTotalMinor > 0 ? (
-                    <div className="flex justify-between text-success">
-                      <span>{t('discounts')}</span>
-                      <span className="font-medium">
-                        -{formatMoney(order.discountTotalMinor, order.currency, locale)}
-                      </span>
-                    </div>
-                  ) : null}
+                  {(() => {
+                    const tierTotal = order.spendTiers.reduce((s, t) => s + t.discountMinor, 0);
+                    const codeDiscountMinor = Math.max(0, order.discountTotalMinor - tierTotal);
+                    return codeDiscountMinor > 0 ? (
+                      <div className="flex justify-between text-success">
+                        <span>{t('discounts')}</span>
+                        <span className="font-medium">
+                          -{formatMoney(codeDiscountMinor, order.currency, locale)}
+                        </span>
+                      </div>
+                    ) : null;
+                  })()}
 
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('shipping')}</span>

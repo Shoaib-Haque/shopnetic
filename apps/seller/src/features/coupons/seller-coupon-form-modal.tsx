@@ -16,6 +16,8 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
+  toDatetimeLocal,
+  toIsoFromLocal,
 } from '@shopnetic/ui';
 import { createSellerCoupon, SellerCouponError, updateSellerCoupon } from './api';
 
@@ -24,15 +26,6 @@ export interface SellerCouponFormModalProps {
   coupon: CouponView | null;
   onClose: () => void;
   onSaved: (coupon: CouponView) => void;
-}
-
-function toDatetimeLocal(iso: string): string {
-  return iso.slice(0, 16);
-}
-
-function toIsoFromLocal(local: string): string {
-  const d = new Date(local);
-  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
 function minorToInput(minor: number | null): string {
