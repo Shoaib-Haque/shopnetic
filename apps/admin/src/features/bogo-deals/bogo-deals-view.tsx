@@ -123,10 +123,13 @@ export function BogoDealsView({ locale }: { locale: string }) {
   const handleSaved = (saved: BogoDealView) => {
     setModalOpen(false);
     setEditing(null);
+    // A save can change the status (a budget raise reopens an ended deal), so the row leaves a
+    // tab it no longer belongs to, as after pause/resume.
     setDeals((prev) =>
-      prev.some((x) => x.id === saved.id)
+      (prev.some((x) => x.id === saved.id)
         ? prev.map((x) => (x.id === saved.id ? saved : x))
-        : [saved, ...prev],
+        : [saved, ...prev]
+      ).filter((x) => tab === 'all' || x.status === tab),
     );
   };
 

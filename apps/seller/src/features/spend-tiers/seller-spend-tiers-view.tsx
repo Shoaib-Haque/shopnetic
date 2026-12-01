@@ -109,10 +109,12 @@ export function SellerSpendTiersView({ locale }: { locale: string }) {
   const handleSaved = (saved: SpendTierView) => {
     setModalOpen(false);
     setEditing(null);
+    // A save can change the status (a budget raise reopens an ended tier), so the row leaves a
+    // tab it no longer belongs to, as after pause/resume.
     setTiers((prev) => {
       const exists = prev.some((x) => x.id === saved.id);
-      if (exists) return prev.map((x) => (x.id === saved.id ? saved : x));
-      return [saved, ...prev];
+      const next = exists ? prev.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...prev];
+      return next.filter((x) => tab === 'all' || x.status === tab);
     });
   };
 
