@@ -635,4 +635,68 @@ describe('ShippingPriceForm', () => {
     expect(clickEvent.defaultPrevented).toBe(false);
     expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
   });
+
+  it('takes exactly the max on both fields, written with commas ("1,000" and "1,000,000")', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+    mockedUpdateShippingPrice.mockResolvedValueOnce({
+      ...MOCK_VIEW,
+      flatRateMinor: 100_000,
+      freeOverMinor: 100_000_000,
+    });
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    const freeInput = screen.getByDisplayValue('50.00');
+    fireEvent.change(flatInput, { target: { value: '1,000' } });
+    fireEvent.blur(flatInput);
+    fireEvent.change(freeInput, { target: { value: '1,000,000.00' } });
+    fireEvent.blur(freeInput);
+
+    expect(screen.queryByText('Flat rate cannot exceed $1,000.00.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Free shipping threshold cannot exceed $1,000,000.00.'),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await waitFor(() => {
+      expect(mockedUpdateShippingPrice).toHaveBeenCalledWith({
+        flatRateMinor: 100_000,
+        freeOverMinor: 100_000_000,
+        expectedUpdatedAt: '2026-11-24T18:00:00.000Z',
+      });
+    });
+  });
+
+  it('reads ".5" as $0.50 and shows a $0 flat rate as "free" in the preview', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    fireEvent.change(flatInput, { target: { value: '.5' } });
+    expect(screen.getByText('Items $49.99 → shipping $0.50; $50.00 → free')).toBeInTheDocument();
+
+    fireEvent.change(flatInput, { target: { value: '0' } });
+    expect(screen.getByText('Items $49.99 → shipping free; $50.00 → free')).toBeInTheDocument();
+  });
+
+  it('shows no field error until the field is left (blur)', async () => {
+    mockedGetShippingPrice.mockResolvedValueOnce(MOCK_VIEW);
+
+    renderAdmin(<ShippingPriceForm locale="en" />);
+
+    const flatInput = await screen.findByDisplayValue('4.99');
+    const freeInput = screen.getByDisplayValue('50.00');
+    fireEvent.change(flatInput, { target: { value: 'abc' } });
+    fireEvent.change(freeInput, { target: { value: 'abc' } });
+
+    expect(screen.queryByText('Flat rate must be a valid number.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/threshold must be a valid number/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+
+    fireEvent.blur(flatInput);
+    fireEvent.blur(freeInput);
+    expect(await screen.findByText('Flat rate must be a valid number.')).toBeInTheDocument();
+    expect(screen.getByText(/threshold must be a valid number/i)).toBeInTheDocument();
+  });
 });

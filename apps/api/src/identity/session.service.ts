@@ -216,17 +216,23 @@ export class SessionService {
         }
       }
 
+      // One audit row per family: a family already revoked for reuse is only logged again.
+      const alreadyFlagged =
+        (await this.prisma.session.count({
+          where: { familyId: session.familyId, revokedReason: 'reuse_detected' },
+        })) > 0;
       await this.revokeFamily(session.familyId, 'reuse_detected');
       this.logger.warn(`refresh token reuse detected — revoked family ${session.familyId}`);
-      await this.audit.record({
-        actorAccountId: session.accountId,
-        action: 'identity.token_reuse_detected',
-        targetType: 'session_family',
-        targetId: session.familyId,
-        reason: 'rotated-out refresh token was presented again',
-        ...(ctx.ip !== undefined ? { ip: ctx.ip } : {}),
-        ...(ctx.correlationId !== undefined ? { correlationId: ctx.correlationId } : {}),
-      });
+      if (!alreadyFlagged)
+        await this.audit.record({
+          actorAccountId: session.accountId,
+          action: 'identity.token_reuse_detected',
+          targetType: 'session_family',
+          targetId: session.familyId,
+          reason: 'rotated-out refresh token was presented again',
+          ...(ctx.ip !== undefined ? { ip: ctx.ip } : {}),
+          ...(ctx.correlationId !== undefined ? { correlationId: ctx.correlationId } : {}),
+        });
       throw new AppError('SESSION_REVOKED', 401, {
         detail: 'refresh token reuse detected; all sessions in this family revoked',
       });

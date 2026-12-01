@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /**
  * Minimal account page (owner decision 2026-11-18, Phase 10): who you're
- * signed in as, email verification state, orders placeholder, sign out.
+ * signed in as, email verification state, latest order, sign out.
  * Static shell; the per-viewer part is a client island (see AccountDetails).
  */
 export default async function AccountPage({ params }: Props) {

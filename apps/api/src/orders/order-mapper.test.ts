@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { toOrderDetailView } from './order-mapper.js';
 
+const ADDRESS = {
+  id: '0193a000-0000-7000-8000-000000000001',
+  accountId: '0193a000-0000-7000-8000-000000000002',
+  fullName: 'Test Buyer',
+  line1: '123 Main St',
+  line2: null,
+  city: 'Austin',
+  state: 'TX',
+  postalCode: '78701',
+  phone: null,
+  country: 'US',
+  isDefault: true,
+  createdAt: '2026-11-25T00:00:00.000Z',
+  updatedAt: '2026-11-25T00:00:00.000Z',
+};
+
 describe('toOrderDetailView events', () => {
   it('hides payment events and internal details from the buyer', () => {
     const at = new Date('2026-11-25T00:00:00Z');
@@ -22,7 +38,7 @@ describe('toOrderDetailView events', () => {
       shippingTotalMinor: 0n,
       taxTotalMinor: 0n,
       grandTotalMinor: 1n,
-      shippingAddress: {},
+      shippingAddress: ADDRESS,
       placedAt: at,
       subOrders: [],
       events: [

@@ -854,7 +854,6 @@ export function CheckoutView({ locale }: { locale: string }) {
       setCompletedSteps((prev) => ({ ...prev, delivery: true }));
       setActiveStep('payment');
     } else if (activeStep === 'payment') {
-      setPaymentError(null);
       void handleEnterReviewStep();
     }
   };
@@ -1063,7 +1062,7 @@ export function CheckoutView({ locale }: { locale: string }) {
                 disabled={isOffline}
                 className="w-full h-11 min-h-[44px] font-semibold text-body-sm shadow-1"
               >
-                Payment
+                {t('steps.delivery.continueToPayment')}
               </Button>
             )}
 
@@ -1074,7 +1073,7 @@ export function CheckoutView({ locale }: { locale: string }) {
                 disabled={isOffline}
                 className="w-full h-11 min-h-[44px] font-semibold text-body-sm shadow-1"
               >
-                Review
+                {t('steps.payment.continueToReview')}
               </Button>
             )}
 

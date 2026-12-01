@@ -54,6 +54,9 @@ import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { RedisService } from '../redis/redis.service.js';
 import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
 
+/** Order for stock rows touched in one transaction; plain code-point order of the uuid text. */
+const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
  * Gives held units back to their stock rows and tells open product pages, in the caller's
  * transaction (plan/15 section 1: every availability change writes `stock.updated`).
@@ -63,7 +66,8 @@ async function returnHeldStock(
   held: readonly { stockId: string; offerId: string; qty: number }[],
   reason: string,
 ): Promise<void> {
-  for (const r of held) {
+  // Stock id order, as everywhere else that changes several stock rows (OL-3: no deadlock).
+  for (const r of [...held].sort((a, b) => byId(a.stockId, b.stockId))) {
     await tx.$executeRaw`
       UPDATE "inventory"."stock"
       SET "reserved" = GREATEST(0, "reserved" - ${r.qty})
@@ -977,10 +981,27 @@ export class CheckoutService {
 
     // Hold allocation CAS + stock_reservation insert in a single transaction (C8)
     await this.prisma.$transaction(async (tx) => {
-      // First release any older held reservations for this session if any
       const oldHeld = await tx.stockReservation.findMany({
         where: { sessionId, status: 'held' },
       });
+      // Lock every stock row this hold may touch, in id order, before changing any (OL-3):
+      // two checkouts with the same items in a different order then wait instead of deadlocking.
+      const offerIds = [...new Set(session.lines.map((l) => l.offerId))];
+      const oldStockIds = [...new Set(oldHeld.map((r) => r.stockId))];
+      await tx.$queryRaw(Prisma.sql`
+        SELECT "id" FROM "inventory"."stock"
+        WHERE "offer_id" IN (${Prisma.join(
+          offerIds.length > 0 ? offerIds.map((id) => Prisma.sql`${id}::uuid`) : [Prisma.sql`NULL`],
+        )})
+           OR "id" IN (${Prisma.join(
+             oldStockIds.length > 0
+               ? oldStockIds.map((id) => Prisma.sql`${id}::uuid`)
+               : [Prisma.sql`NULL`],
+           )})
+        ORDER BY "id"
+        FOR UPDATE`);
+
+      // First release any older held reservations for this session if any
       await returnHeldStock(tx, oldHeld, 'checkout_rehold');
       if (oldHeld.length > 0) {
         await tx.stockReservation.deleteMany({
@@ -1540,8 +1561,8 @@ export class CheckoutService {
             }
           }
 
-          // Decrement stock on_hand and reserved for committed rows
-          for (const c of committed) {
+          // Decrement stock on_hand and reserved for committed rows, in stock id order (OL-3)
+          for (const c of [...committed].sort((a, b) => byId(a.stock_id, b.stock_id))) {
             await tx.$executeRaw`
               UPDATE "inventory"."stock"
               SET "on_hand" = "on_hand" - ${c.qty},

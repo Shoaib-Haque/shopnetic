@@ -13,11 +13,12 @@ export function parseDollarsToMinor(str: string): ParseResult {
   if (trimmed === '') {
     return { success: false, error: 'required' };
   }
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+  // "1000", "1,000" (commas only as thousands groups), "0.5" and ".5" are all fine.
+  if (!/^(\d+|\d{1,3}(,\d{3})+)?(\.\d+)?$/.test(trimmed) || /^\.?$/.test(trimmed)) {
     return { success: false, error: 'nan' };
   }
-  const parts = trimmed.split('.');
-  const wholePart = parts[0]!;
+  const parts = trimmed.replace(/,/g, '').split('.');
+  const wholePart = parts[0] || '0';
   const fracPart = parts[1] ?? '';
   if (fracPart.length > 2) {
     return { success: false, error: 'decimals' };

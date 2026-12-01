@@ -4,8 +4,9 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { BadgeCheck, Bell, MailWarning, Package, Coins } from 'lucide-react';
+import { BadgeCheck, Bell, MailWarning, Coins } from 'lucide-react';
 import { useSession } from '@/features/auth/session-store';
+import { LatestOrderCard } from '@/features/orders/components/latest-order-card';
 import { SignOutButton } from './sign-out-button';
 
 /**
@@ -53,13 +54,7 @@ export function AccountDetails({ locale }: { locale: string }) {
         </p>
       </section>
 
-      <section className="rounded-lg border border-border bg-background p-5">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <Package className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-          {t('ordersTitle')}
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">{t('ordersSoon')}</p>
-      </section>
+      <LatestOrderCard locale={locale} />
 
       <section className="rounded-lg border border-border bg-background p-5">
         <h2 className="font-semibold">{t('securityTitle')}</h2>

@@ -331,6 +331,20 @@ describe.skipIf(!hasDb)('SessionService (integration)', () => {
       });
       expect(auditEvent).not.toBeNull();
       expect(auditEvent?.reason).toBe('rotated-out refresh token was presented again');
+
+      // Presenting it again is still refused, but the family gets no second audit row.
+      await expect(sessionsWithGrace.rotate(initial.refreshToken, {})).rejects.toMatchObject({
+        code: 'SESSION_REVOKED',
+      });
+      expect(
+        await prisma.auditEvent.count({
+          where: {
+            action: 'identity.token_reuse_detected',
+            targetType: 'session_family',
+            targetId: initialRow.familyId,
+          },
+        }),
+      ).toBe(1);
     });
 
     it('step-1 guard: updateMany count 0 rolls back and safely returns grace tokens', async () => {

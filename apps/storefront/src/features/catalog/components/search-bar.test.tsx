@@ -122,4 +122,21 @@ describe('SearchBar Shortcut guards (M5)', () => {
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
     expect(document.activeElement).toBe(searchInput);
   });
+
+  it('ignores keydown events without a key (browser autofill) instead of throwing', () => {
+    const { container } = render(wrap(<SearchBar locale="en" scopes={[]} />));
+    for (const input of container.querySelectorAll<HTMLInputElement>('input[name="q"]')) {
+      Object.defineProperty(input, 'offsetParent', { value: document.body, configurable: true });
+    }
+    const errors: unknown[] = [];
+    const onError = (e: ErrorEvent) => {
+      errors.push(e.error);
+      e.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    // Autofill dispatches a plain Event named "keydown": no `key` at all.
+    document.dispatchEvent(new Event('keydown'));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+  });
 });

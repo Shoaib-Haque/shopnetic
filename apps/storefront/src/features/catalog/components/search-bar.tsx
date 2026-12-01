@@ -94,7 +94,8 @@ function useSearchShortcut(inputRef: RefObject<HTMLInputElement | null>, onFocus
       if (!input || input.offsetParent === null || e.defaultPrevented) return;
       if (isTypingTarget(document.activeElement)) return;
       const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
-      const cmdK = e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey;
+      // Autofill fires keydown events with no `key`.
+      const cmdK = e.key?.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey;
       if (!slash && !cmdK) return;
       e.preventDefault();
       input.focus();

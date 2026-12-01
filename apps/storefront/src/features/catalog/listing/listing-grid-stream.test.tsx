@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
@@ -119,5 +120,83 @@ describe('ListingGridStream', () => {
 
     expect(html).not.toContain('Back to page 1');
     expect(html).toContain('Server Numbered Pagination');
+  });
+});
+
+describe('ListingGridStream (in the browser)', () => {
+  type Callback = (entries: Array<{ isIntersecting: boolean }>) => void;
+  let observed: Callback[] = [];
+
+  afterEach(() => {
+    cleanup();
+    observed = [];
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  function mount(initialPage: number) {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(cb: Callback) {
+          observed.push(cb);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: { hits: [{ ...sampleProduct, id: 'v2', slug: 'test-product-2' }] },
+            }),
+          ),
+      ),
+    );
+    return rtlRender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <ListingGridStream
+          initialHits={[sampleProduct]}
+          initialPage={initialPage}
+          totalPages={5}
+          totalHits={100}
+          locale="en"
+          basePath="/en/search"
+          params={{ ...defaultParams, page: initialPage }}
+        >
+          <nav aria-label="Pagination">Server Numbered Pagination</nav>
+        </ListingGridStream>
+      </NextIntlClientProvider>,
+    );
+  }
+
+  const numbered = () => screen.queryAllByText('Server Numbered Pagination');
+  // The <noscript> copy is not shown in a browser; only the visible copy counts.
+  const visibleNumbered = () => numbered().filter((el) => !el.closest('noscript'));
+
+  it('hides the numbered pagination on page 1 once the page runs in the browser', () => {
+    mount(1);
+    expect(visibleNumbered()).toHaveLength(0);
+  });
+
+  it('keeps it on a deep link (page 2), then hides it once the next page streams in', async () => {
+    mount(2);
+    expect(visibleNumbered()).toHaveLength(1);
+
+    const fire = observed.at(-1);
+    expect(fire).toBeDefined();
+    await act(async () => {
+      fire?.([{ isIntersecting: true }]);
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole('link').some((a) => a.getAttribute('href') === '/en/p/test-product-2'),
+      ).toBe(true);
+    });
+    expect(visibleNumbered()).toHaveLength(0);
   });
 });

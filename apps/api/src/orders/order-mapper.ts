@@ -125,6 +125,8 @@ export function toOrderDetailView(
     shippingDiscountTotalMinor: Number(order.shippingDiscountTotalMinor ?? 0n),
     pointsDiscountMinor: Number(order.pointsDiscountMinor ?? 0n),
     grandTotalMinor: Number(order.grandTotalMinor),
+    // A snapshot written at placement (checkout writes a full AddressView). Not parsed on read on
+    // purpose: a field added to the address contract later must not break old order pages.
     shippingAddress: order.shippingAddress as AddressView,
     placedAt: order.placedAt.toISOString(),
     subOrders: order.subOrders.map((s) => {

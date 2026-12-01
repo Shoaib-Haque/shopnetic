@@ -2008,4 +2008,73 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     });
     await prisma.cart.deleteMany({ where: { id: cart.id } });
   });
+
+  it('two holds with the same two items in opposite order never deadlock (OL-3)', async () => {
+    await prisma.stock.update({ where: { id: stockId }, data: { onHand: 100, reserved: 0 } });
+    const variantB = await prisma.variant.create({
+      data: { productId, skuCode: s('SKU-OL3'), comboSignature: s('ol3'), status: 'active' },
+    });
+    const offerB = await prisma.offer.create({
+      data: {
+        variantId: variantB.id,
+        sellerId,
+        priceMinor: 1500n,
+        currency: 'USD',
+        status: 'active',
+        handlingDays: 2,
+      },
+    });
+    const stockB = await prisma.stock.create({
+      data: { offerId: offerB.id, warehouseId, onHand: 100, reserved: 0 },
+    });
+    const item = (o: string, v: string) => ({
+      offerId: o,
+      variantId: v,
+      sellerId,
+      qty: 1,
+      addedPriceMinor: 2000n,
+      currency: 'USD',
+      snapshot: {
+        productTitle: { en: 'Checkout Test Product' },
+        variantTitle: 'Default',
+        sku: 'SKU-OL3',
+        sellerName: 'Test Seller Shop',
+      },
+    });
+
+    const buyers = [await createTestBuyer('ol3_a'), await createTestBuyer('ol3_b')];
+    const sessions: string[] = [];
+    const carts: string[] = [];
+    for (const [i, b] of buyers.entries()) {
+      const cart = await prisma.cart.create({
+        data: { accountId: b.buyerId, currency: 'USD', status: 'active' },
+      });
+      carts.push(cart.id);
+      // Buyer A adds A then B; buyer B adds B then A.
+      const order =
+        i === 0
+          ? [item(offerId, variantId), item(offerB.id, variantB.id)]
+          : [item(offerB.id, variantB.id), item(offerId, variantId)];
+      for (const it of order) await prisma.cartItem.create({ data: { cartId: cart.id, ...it } });
+      sessions.push((await checkoutService.createSession(b.buyerId)).id);
+    }
+
+    for (let round = 0; round < 8; round++) {
+      const results = await Promise.allSettled(
+        buyers.map((b, i) => checkoutService.holdStock(b.buyerId, sessions[i] ?? '')),
+      );
+      expect(results.filter((r) => r.status === 'rejected')).toEqual([]);
+    }
+    for (const id of [stockId, stockB.id]) {
+      expect((await prisma.stock.findUniqueOrThrow({ where: { id } })).reserved).toBe(2);
+    }
+
+    for (const [i, b] of buyers.entries()) {
+      await checkoutService.abandonSession(b.buyerId, sessions[i] ?? '');
+    }
+    for (const id of [stockId, stockB.id]) {
+      expect((await prisma.stock.findUniqueOrThrow({ where: { id } })).reserved).toBe(0);
+    }
+    await prisma.cart.deleteMany({ where: { id: { in: carts } } });
+  });
 });

@@ -84,7 +84,7 @@ export const DrawerContent = forwardRef<ElementRef<typeof RDialog.Content>, Draw
       <RDialog.Portal>
         <RDialog.Overlay
           className={cn(
-            'fixed inset-0 z-50 bg-foreground/40 transition-opacity duration-300 ease-out',
+            'fixed inset-0 z-50 bg-foreground/40 dark:bg-black/60 transition-opacity duration-300 ease-out',
             'data-[state=closed]:opacity-0 data-[state=open]:opacity-100',
           )}
         />
@@ -191,7 +191,7 @@ const BottomSheetContent = forwardRef<ElementRef<typeof RDialog.Content>, Bottom
 
     return (
       <RDialog.Portal>
-        <RDialog.Overlay className="fixed inset-0 z-drawer bg-foreground/40" />
+        <RDialog.Overlay className="fixed inset-0 z-drawer bg-foreground/40 dark:bg-black/60" />
         <LazyMotion features={domMax} strict={false}>
           <RDialog.Content
             asChild

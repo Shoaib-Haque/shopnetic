@@ -193,7 +193,7 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
             >
               <div
                 className={cn(
-                  'absolute inset-0 bg-foreground/30 transition-opacity duration-300 ease-out',
+                  'absolute inset-0 bg-foreground/30 dark:bg-black/60 transition-opacity duration-300 ease-out',
                   mobileOpen ? 'opacity-100' : 'opacity-0',
                 )}
                 onClick={() => setMobileOpen(false)}
