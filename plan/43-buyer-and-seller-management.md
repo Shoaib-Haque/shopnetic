@@ -95,10 +95,17 @@ Each batch is checked on review before the next starts.
 - Storefront: sign-in messages for suspended/closed accounts; "You can't buy / do this with your account right now" in checkout, review, Q&A, report and check-in.
 - Not in BM1: admin screens (BM2), anonymize and self-serve delete (BM3), seller rating (BM4).
 
+### BM2 as built (2026-12-01)
+
+- Admin `/buyers` (nav "Buyers" for Service Admin, Admin, Super Admin): search box (email, address name, order number; a typed full email is pinned first), status select (all five statuses; a select like Orders, not tabs), scroll by "Load more", refresh, offline banner.
+- Admin `/buyers/:id`: header with status and the actions this staff member may take; profile (verification, phone, joined, last sign-in, devices, time zone, addresses, points with a link to Buyer points for Admin+); activity counts; parcels not finished (first 10, "Show all"); last 5 orders (links for Admin+, plain text for Service Admin); status history with staff email, reason, note and cancelled-parcel count.
+- Action dialog: reason (3–500, staff only), optional note to the buyer (only this goes in the email), and for suspend/ban with open parcels a one-line summary, the "also cancel the N parcels not picked up yet" box and a collapsible scrolling list. A seller account sees that only buying stops. Stale data (409) closes the dialog and reloads; other errors stay in the dialog.
+- API change: `GET admin/v1/buyers` pins an exact email match to the top of page 1 (never repeated on later pages).
+
 ## 7. UI Tests Specification
 
 ### Group A — Buyers list and page
-- A1 `/buyers` as Admin: search by email, name and order number; tabs filter by status; scroll-load; empty search text.
+- A1 `/buyers` as Admin: search by email, name and order number (an exact email comes first); the status select filters; Load more; empty search text.
 - A2 Buyer page shows profile, status history, orders, points, addresses, counts with working links.
 - A3 Service Admin sees the list and Suspend/Reinstate only; no Ban, Lift ban, Anonymize.
 
@@ -128,5 +135,6 @@ Each batch is checked on review before the next starts.
 
 ## Changelog
 
+- 2026-12-01 — BM2 built (admin buyers list, buyer page, action dialog); "BM2 as built" in section 6.
 - 2026-12-01 — BM1 built (backend, gate, emails, storefront messages); "BM1 as built" in section 6.
 - 2026-12-01 — Created with owner decisions BM-D1 to BM-D11 and batches BM1–BM4.

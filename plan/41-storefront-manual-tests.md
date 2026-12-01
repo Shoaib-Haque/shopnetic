@@ -375,6 +375,14 @@ Seed (`db:seed:dev`): buyer@ has 1,500 points. 100 points = $1.
 - [ ] **T289** Dark overlay: in dark mode add an item to the cart -> the page behind the mini-cart is dimmed dark (not a pale haze); the same for any dialog and the phone menu. Light mode looks as before. [40]
 - [ ] **T290** Sign in with the browser's saved password (autofill) on any page with the header search -> no red `1 issue` / TypeError in dev; `/` and `Ctrl+K` still jump to the search box. [04 1.x]
 
+### R8. Suspended and banned buyers (plan/43 BM1, BM2)
+
+Set up in admin first (`/buyers`, see `tmp/Manual_UI_tests.txt` section 10). Put each account back to Active afterwards.
+
+- [ ] **T294** Suspended buyer: admin suspends buyer@ -> any open storefront tab is signed out within a minute; sign in again -> `Your account is suspended. Contact Shopnetic support if you think this is a mistake.`; email `Your Shopnetic account is suspended` arrives (Mailpit) with the note if one was typed, never the staff reason. Reinstate -> sign-in works, email `…active again`. [43 BM-D8, BM-D9]
+- [ ] **T295** Banned buyer (Super Admin): same as T294 with `Your account is closed. …` and the closed / open-again emails. [43 BM-D1]
+- [ ] **T296** Seller account blocked as a buyer: suspend seller@ in `/buyers` -> seller@ stays signed in on the storefront and in the seller portal; `/checkout` says `You can't buy with this account right now. …`; Check in, write a review, ask a question and report a product all show `You can't do this with your account right now. …`; order pages and the cart still open. [43 BM-D7]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -394,6 +402,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-01 — Section R8 (T294–T296): suspended, banned and blocked seller accounts (plan/43 BM1, BM2).
 - 2026-12-01 — Section R7 (T287–T290): latest order on the account page, phone checkout bar text, dark overlay, autofill search crash.
 - 2026-12-01 — Section R6 (T276–T282): loyalty points, check-in and expiry (C6a, C6b).
 - 2026-12-01 — Section R4 (T261–T264): buy X, get Y (C4).
