@@ -139,7 +139,8 @@
         "buyerPaymentRefundFailed": "Refund failed",
         "buyerPaymentDeclined": "Payment declined",
         "campaignPromo": "Promotions & campaigns",
-        "buyerPointsExpiring": "Points about to expire"
+        "buyerPointsExpiring": "Points about to expire",
+        "buyerAccountStatus": "Account suspended or restored"
       },
       "save": "Save preferences",
       "saved": "Notification preferences saved.",
@@ -217,7 +218,8 @@
         "errors": {
           "generic": "We couldn't check you in. Please try again.",
           "server": "Something went wrong on our side. Please try again.",
-          "offline": "You are offline. Reconnect to check in."
+          "offline": "You are offline. Reconnect to check in.",
+          "buyerBlocked": "You can't do this with your account right now. Contact Shopnetic support if you think this is a mistake."
         }
       }
     }

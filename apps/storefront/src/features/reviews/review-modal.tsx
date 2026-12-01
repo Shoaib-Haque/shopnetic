@@ -168,7 +168,9 @@ export function ReviewFormModal({
 
       if (!res.ok || !json?.data) {
         const fieldList = json?.error?.fields ?? json?.error?.errors;
-        if (json?.error?.code === 'VERIFIED_PURCHASE_REQUIRED') {
+        if (json?.error?.code === 'BUYER_BLOCKED') {
+          setError(t('errors.buyerBlocked'));
+        } else if (json?.error?.code === 'VERIFIED_PURCHASE_REQUIRED') {
           setError(t('errors.verifiedOnly'));
         } else if (json?.error?.code === 'VALIDATION_ERROR' && fieldList?.length) {
           const field = fieldList[0]?.field;

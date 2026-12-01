@@ -26,6 +26,7 @@ import {
   type PointsSummaryView,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { BuyerActiveGuard } from '../auth/buyer-active.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
 import { RequirePermission } from '../auth/require-permission.decorator.js';
@@ -65,7 +66,7 @@ export class BuyerPointsController {
   /** CI1: daily check-in. */
   @Post('check-in')
   @HttpCode(200)
-  @UseGuards(RateLimitGuard)
+  @UseGuards(BuyerActiveGuard, RateLimitGuard)
   @RateLimit({ name: 'points:check_in', limit: 10, windowSeconds: 60, keyBy: 'actor' })
   async checkIn(
     @Req() req: Request,

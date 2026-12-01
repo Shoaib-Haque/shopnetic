@@ -35,15 +35,20 @@ datasource db {
 /// One per human login. Marketplace and staff accounts never share a row and
 /// never share a token audience (plan/03 §1).
 model Account {
-  id              String        @id @default(uuid(7)) @db.Uuid
-  email           String        @unique @db.Citext
-  plane           AccountPlane
-  status          AccountStatus @default(active)
-  emailVerifiedAt DateTime?     @map("email_verified_at") @db.Timestamptz(6)
-  phone           String?
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt       DateTime?     @map("deleted_at") @db.Timestamptz(6)
+  id                   String        @id @default(uuid(7)) @db.Uuid
+  email                String        @unique @db.Citext
+  plane                AccountPlane
+  status               AccountStatus @default(active)
+  /// plan/43 BM-D7: buying only; separate from `status`, which also guards the seller portal.
+  buyerStatus          BuyerStatus   @default(active) @map("buyer_status")
+  buyerStatusChangedAt DateTime?     @map("buyer_status_changed_at") @db.Timestamptz(6)
+  /// plan/43 BM-D4: set while `buyerStatus` is `deletion_scheduled`.
+  deletionDueAt        DateTime?     @map("deletion_due_at") @db.Timestamptz(6)
+  emailVerifiedAt      DateTime?     @map("email_verified_at") @db.Timestamptz(6)
+  phone                String?
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt            DateTime?     @map("deleted_at") @db.Timestamptz(6)
 
   credential             Credential?
   grants                 Grant[]
@@ -61,6 +66,7 @@ model Account {
   pushSubscriptions      PushSubscription[]
 
   @@index([deletedAt])
+  @@index([buyerStatus])
   @@map("account")
   @@schema("identity")
 }
@@ -424,6 +430,17 @@ enum AccountStatus {
   active
   locked
   disabled
+  anonymized
+
+  @@schema("identity")
+}
+
+/// plan/43 BM1. `deletion_scheduled` and `anonymized` are set by BM3.
+enum BuyerStatus {
+  active
+  suspended
+  banned
+  deletion_scheduled
   anonymized
 
   @@schema("identity")

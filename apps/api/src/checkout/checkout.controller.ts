@@ -25,6 +25,7 @@ import {
   type OrderDetailView,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { BuyerActiveGuard } from '../auth/buyer-active.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { ok } from '../common/envelope.js';
 import { RateLimit } from '../common/rate-limit.decorator.js';
@@ -38,6 +39,7 @@ export class CheckoutController {
   constructor(private readonly checkoutService: CheckoutService) {}
 
   @Post()
+  @UseGuards(BuyerActiveGuard)
   async createSession(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
@@ -57,6 +59,7 @@ export class CheckoutController {
   }
 
   @Put(':id/address')
+  @UseGuards(BuyerActiveGuard)
   async setAddress(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
@@ -69,6 +72,7 @@ export class CheckoutController {
   }
 
   @Post(':id/hold')
+  @UseGuards(BuyerActiveGuard)
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'checkout:hold', limit: 30, windowSeconds: 60 })
   async holdStock(
@@ -81,6 +85,7 @@ export class CheckoutController {
   }
 
   @Post(':id/place')
+  @UseGuards(BuyerActiveGuard)
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'checkout:place', limit: 20, windowSeconds: 60 })
   async placeOrder(
@@ -127,6 +132,7 @@ export class CheckoutController {
   }
 
   @Post(':id/coupons')
+  @UseGuards(BuyerActiveGuard)
   @HttpCode(200)
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'checkout:coupon_apply', limit: 10, windowSeconds: 60, keyBy: 'actor' })
@@ -155,6 +161,7 @@ export class CheckoutController {
 
   /** LP4: "Use points" (0 removes them). */
   @Put(':id/points')
+  @UseGuards(BuyerActiveGuard)
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'checkout:points', limit: 20, windowSeconds: 60, keyBy: 'actor' })
   async setPoints(

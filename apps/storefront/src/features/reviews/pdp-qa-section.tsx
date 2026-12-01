@@ -97,9 +97,11 @@ export function PdpQaSection({ productId, locale }: { productId: string; locale:
         } | null;
         const field = (errJson?.error?.fields ?? errJson?.error?.errors)?.[0]?.field;
         notify.error(
-          errJson?.error?.code === 'VALIDATION_ERROR' && field === 'questionText'
-            ? t('questionTooShort')
-            : t('submitError'),
+          errJson?.error?.code === 'BUYER_BLOCKED'
+            ? tErr('buyerBlocked')
+            : errJson?.error?.code === 'VALIDATION_ERROR' && field === 'questionText'
+              ? t('questionTooShort')
+              : t('submitError'),
         );
         return;
       }
@@ -139,9 +141,11 @@ export function PdpQaSection({ productId, locale }: { productId: string; locale:
         } | null;
         const field = (errJson?.error?.fields ?? errJson?.error?.errors)?.[0]?.field;
         notify.error(
-          errJson?.error?.code === 'VALIDATION_ERROR' && field === 'answerText'
-            ? t('answerTooShort')
-            : t('submitError'),
+          errJson?.error?.code === 'BUYER_BLOCKED'
+            ? tErr('buyerBlocked')
+            : errJson?.error?.code === 'VALIDATION_ERROR' && field === 'answerText'
+              ? t('answerTooShort')
+              : t('submitError'),
         );
         return;
       }

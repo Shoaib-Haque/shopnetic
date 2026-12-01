@@ -68,9 +68,11 @@ export function ReportProductButton({ productId }: { productId: string }) {
         } | null;
         const field = (json?.error?.fields ?? json?.error?.errors)?.[0]?.field;
         setError(
-          json?.error?.code === 'VALIDATION_ERROR' && field === 'evidenceText'
-            ? t('evidenceTooShort')
-            : t('submitFailed'),
+          json?.error?.code === 'BUYER_BLOCKED'
+            ? tErr('buyerBlocked')
+            : json?.error?.code === 'VALIDATION_ERROR' && field === 'evidenceText'
+              ? t('evidenceTooShort')
+              : t('submitFailed'),
         );
         return;
       }

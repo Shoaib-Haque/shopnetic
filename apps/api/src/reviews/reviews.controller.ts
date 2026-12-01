@@ -27,6 +27,7 @@ import {
   type UpdateReviewInput,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { BuyerActiveGuard } from '../auth/buyer-active.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
 import { RequirePermission } from '../auth/require-permission.decorator.js';
@@ -112,7 +113,7 @@ export class ReviewsController {
   }
 
   @Post('upload-url')
-  @UseGuards(AuthGuard, RateLimitGuard)
+  @UseGuards(AuthGuard, BuyerActiveGuard, RateLimitGuard)
   @RateLimit({ name: 'review:upload-url', limit: 20, windowSeconds: 60 })
   async uploadUrl(
     @Req() req: Request,
@@ -126,7 +127,7 @@ export class ReviewsController {
   }
 
   @Post('reviews')
-  @UseGuards(AuthGuard, PermissionGuard, RateLimitGuard)
+  @UseGuards(AuthGuard, BuyerActiveGuard, PermissionGuard, RateLimitGuard)
   @RequirePermission(Permission.REVIEW_WRITE)
   @RateLimit({ name: 'review:create', limit: 10, windowSeconds: 60 })
   async create(
@@ -138,7 +139,7 @@ export class ReviewsController {
   }
 
   @Patch('reviews/:id')
-  @UseGuards(AuthGuard, PermissionGuard, RateLimitGuard)
+  @UseGuards(AuthGuard, BuyerActiveGuard, PermissionGuard, RateLimitGuard)
   @RequirePermission(Permission.REVIEW_WRITE)
   @RateLimit({ name: 'review:update', limit: 15, windowSeconds: 60 })
   async update(
@@ -151,7 +152,7 @@ export class ReviewsController {
   }
 
   @Post('reviews/:id/vote')
-  @UseGuards(AuthGuard, RateLimitGuard)
+  @UseGuards(AuthGuard, BuyerActiveGuard, RateLimitGuard)
   @RateLimit({ name: 'review:vote', limit: 40, windowSeconds: 60 })
   async vote(
     @Req() req: Request,
@@ -178,7 +179,7 @@ export class ReviewsController {
   }
 
   @Post('questions')
-  @UseGuards(AuthGuard, RateLimitGuard)
+  @UseGuards(AuthGuard, BuyerActiveGuard, RateLimitGuard)
   @RateLimit({ name: 'review:question', limit: 15, windowSeconds: 60 })
   async createQuestion(
     @Req() req: Request,
@@ -190,7 +191,7 @@ export class ReviewsController {
   }
 
   @Post('questions/:id/answers')
-  @UseGuards(AuthGuard, RateLimitGuard)
+  @UseGuards(AuthGuard, BuyerActiveGuard, RateLimitGuard)
   @RateLimit({ name: 'review:answer', limit: 20, windowSeconds: 60 })
   async createAnswer(
     @Req() req: Request,

@@ -7,6 +7,7 @@ import {
   type ScopeType,
 } from '@shopnetic/auth';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { hasSellerGrant, isBuyerBlocked } from './buyer-gate.js';
 
 const KNOWN_PERMISSIONS = new Set<string>(PERMISSIONS);
 
@@ -38,6 +39,9 @@ export class ActorService {
         .map((rp) => rp.permission.key)
         .filter((key): key is Permission => KNOWN_PERMISSIONS.has(key)),
     }));
+
+    // plan/43 BM-D9: a blocked buyer without a seller loses access at once, even with a live token.
+    if (isBuyerBlocked(account.buyerStatus) && !hasSellerGrant(grants)) return null;
 
     return {
       accountId: account.id,

@@ -43,6 +43,7 @@ import {
   sweepDisputeSla,
 } from './orders/dispute-sla-sweeper.js';
 import { buildOrderDispatchJobs, isOrderDispatchEvent } from './orders/order-dispatch.js';
+import { buildBuyerDispatchJobs, isBuyerDispatchEvent } from './identity/buyer-dispatch.js';
 import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 import { createLiveEventPublisher } from './outbox/live-event-publisher.js';
@@ -245,8 +246,11 @@ function main(): void {
           (await orderNotices(job, noticeReader, links)).filter((n) => n.key.includes('_admin_')),
       },
       {
-        handles: isOrderDispatchEvent,
-        build: (job) => buildOrderDispatchJobs(job, noticeReader, links),
+        handles: (eventType) => isOrderDispatchEvent(eventType) || isBuyerDispatchEvent(eventType),
+        build: async (job) =>
+          isBuyerDispatchEvent(job.eventType)
+            ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
+            : buildOrderDispatchJobs(job, noticeReader, links),
       },
       liveEventPublisher,
       notificationDispatchQueue,

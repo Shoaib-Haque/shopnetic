@@ -10,6 +10,8 @@ export const DomainEvent = {
   // identity
   ACCOUNT_REGISTERED: 'identity.account_registered',
   ACCOUNT_ANONYMIZED: 'identity.account_anonymized',
+  /** plan/43 BM1: suspend, reinstate, ban, unban. Payload `BuyerStatusChangedPayload`. */
+  BUYER_STATUS_CHANGED: 'identity.buyer_status_changed',
   // catalog
   CATEGORY_CREATED: 'catalog.category_created',
   CATEGORY_UPDATED: 'catalog.category_updated',

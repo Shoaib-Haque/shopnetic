@@ -121,6 +121,7 @@
       "stockUnavailable": "Some items in your cart have limited stock. Please adjust quantities.",
       "cartBlocked": "Some items in your cart are no longer available. Please review changes in your cart.",
       "reviewCartFirst": "Review the changes in your cart first.",
+      "buyerBlocked": "You can't buy with this account right now. Contact Shopnetic support if you think this is a mistake.",
       "inProgress": "Order placement is in progress. Please wait a moment...",
       "updateCart": "Update cart",
       "backToCart": "Back to cart",

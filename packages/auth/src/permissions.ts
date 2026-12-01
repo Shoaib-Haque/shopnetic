@@ -45,6 +45,14 @@ export const Permission = {
 
   // Operations (admin)
   BUYER_MANAGE: 'buyer:manage',
+  /** See buyers and their account status (plan/43 BM-D1). Every staff role that works with buyers. */
+  BUYER_READ: 'buyer:read',
+  /** Suspend and reinstate a buyer (plan/43 BM-D1). Service Admin, Admin, Super Admin. */
+  BUYER_SUSPEND: 'buyer:suspend',
+  /** Ban a buyer and lift a ban (plan/43 BM-D1). Super Admin only. */
+  BUYER_BAN: 'buyer:ban',
+  /** Clear a buyer's personal data, GDPR (plan/43 BM-D3). Super Admin only. */
+  BUYER_ANONYMIZE: 'buyer:anonymize',
   SELLER_APPROVE: 'seller:approve',
   ORDER_MANAGE: 'order:manage',
   COUPON_MANAGE: 'coupon:manage',
@@ -149,6 +157,8 @@ const SERVICE_ADMIN_PERMS: Permission[] = [
   P.DISPUTE_REFUND, // refund cap is enforced in code, not by a separate permission
   P.CONTENT_MODERATE,
   P.AUDITLOG_READ, // "partial" — see AUDITLOG_READ_FULL's doc comment
+  P.BUYER_READ,
+  P.BUYER_SUSPEND,
 ];
 
 const ADMIN_PERMS: Permission[] = [
@@ -183,6 +193,8 @@ const SUPER_ADMIN_PERMS: Permission[] = [
   P.FEATUREFLAG_TOGGLE,
   P.CONFIG_MANAGE,
   P.AUDITLOG_READ_FULL,
+  P.BUYER_BAN,
+  P.BUYER_ANONYMIZE,
 ];
 
 /** Role → permission keys. De-duplicated; used by the DB seed. */

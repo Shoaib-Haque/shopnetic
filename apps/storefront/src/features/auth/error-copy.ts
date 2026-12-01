@@ -13,6 +13,8 @@ const CODE_TO_KEY: Record<string, string> = {
   RATE_LIMITED: 'errors.rateLimited',
   VALIDATION_ERROR: 'errors.validation',
   ACCOUNT_LOCKED: 'errors.accountLocked',
+  ACCOUNT_SUSPENDED: 'errors.accountSuspended',
+  ACCOUNT_BANNED: 'errors.accountBanned',
 };
 
 export function authErrorKey(code: string | undefined): string {

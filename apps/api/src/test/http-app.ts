@@ -5,6 +5,7 @@ import { Module, type INestApplication, type Type } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
 import type { Actor } from '@shopnetic/auth';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { BuyerActiveGuard } from '../auth/buyer-active.guard.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
 import { AllExceptionsFilter } from '../common/all-exceptions.filter.js';
@@ -13,6 +14,7 @@ import { API_ENV, loadApiEnv } from '../config/env.js';
 import { JwksService } from '../crypto/jwks.service.js';
 import { ActorService } from '../identity/actor.service.js';
 import { STAFF_AUDIENCE } from '../identity/access-token.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 
 /**
@@ -35,6 +37,8 @@ export interface HttpApp {
     path: string,
     options?: { actor?: Actor; body?: unknown; token?: string; ip?: string; audience?: string },
   ): Promise<{ status: number; body: unknown; headers: Headers }>;
+  /** plan/43 BM-D7: makes `BuyerActiveGuard` refuse this account (suspended or banned buyer). */
+  blockBuyer(accountId: string): void;
   close(): Promise<void>;
 }
 
@@ -58,10 +62,20 @@ export async function startHttpApp(units: ControllerUnderTest[]): Promise<HttpAp
   await jwks.onModuleInit();
   const actors = new Map<string, Actor>();
   const actorService = { forAccount: async (id: string) => actors.get(id) ?? null };
+  // `BuyerActiveGuard` reads the buyer status; this database knows only the blocked ones.
+  const blockedBuyers = new Set<string>();
+  const buyerStatusDb = {
+    account: {
+      findUnique: async ({ where }: { where: { id: string } }) => ({
+        buyerStatus: blockedBuyers.has(where.id) ? 'suspended' : 'active',
+      }),
+    },
+  };
 
   paramTypes(AuthGuard, [JwksService, ActorService]);
   paramTypes(StaffAuthGuard, [JwksService, ActorService]);
   paramTypes(PermissionGuard, [Reflector]);
+  paramTypes(BuyerActiveGuard, [PrismaService]);
   // The third parameter comes from `@Inject(API_ENV)`.
   paramTypes(RateLimitGuard, [Reflector, RedisService, Object]);
   for (const u of units)
@@ -77,6 +91,7 @@ export async function startHttpApp(units: ControllerUnderTest[]): Promise<HttpAp
       { provide: JwksService, useValue: jwks },
       { provide: ActorService, useValue: actorService },
       { provide: RedisService, useValue: new MemoryRedis() },
+      { provide: PrismaService, useValue: buyerStatusDb },
       ...units.flatMap((u) => u.deps.map((d) => ({ provide: d.token, useValue: d.value }))),
     ],
   })
@@ -115,6 +130,7 @@ export async function startHttpApp(units: ControllerUnderTest[]): Promise<HttpAp
       const text = await res.text();
       return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
     },
+    blockBuyer: (accountId) => blockedBuyers.add(accountId),
     close: () => app.close(),
   };
 }

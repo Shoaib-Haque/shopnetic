@@ -37,7 +37,8 @@
         "body": "Review text must be at least 10 characters.",
         "rating": "Please select a star rating between 1 and 5.",
         "mediaKeys": "One or more attached photos are invalid."
-      }
+      },
+      "buyerBlocked": "You can't do this with your account right now. Contact Shopnetic support if you think this is a mistake."
     },
     "modal": {
       "createTitle": "Write a Product Review",

@@ -214,7 +214,9 @@ export function CheckoutView({ locale }: { locale: string }) {
           setInitError(
             sessionRes.status === 429 || sessionJson?.error?.code === 'RATE_LIMITED'
               ? tErrors('rateLimited')
-              : (sessionJson?.error?.message ?? tErrors('load')),
+              : sessionJson?.error?.code === 'BUYER_BLOCKED'
+                ? tErrors('buyerBlocked')
+                : (sessionJson?.error?.message ?? tErrors('load')),
           );
           return;
         }

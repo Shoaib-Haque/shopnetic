@@ -10,6 +10,7 @@ import type {
 import type { Account } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { API_ENV, authRelaxed, type ApiEnv } from '../config/env.js';
+import { hasSellerGrant, signInRefusal } from './buyer-gate.js';
 import { AppError } from '../common/app-error.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PasswordService } from './password.service.js';
@@ -148,6 +149,8 @@ export class IdentityService {
     if (account.status !== 'active') {
       throw new AppError('ACCOUNT_LOCKED', 403, { detail: `account status is ${account.status}` });
     }
+    const refusal = signInRefusal(account.buyerStatus, await this.ownsSeller(account.id));
+    if (refusal) throw refusal;
     if (account.emailVerifiedAt === null && !authRelaxed(this.env)) {
       throw new AppError('EMAIL_NOT_VERIFIED', 403, {
         detail: 'confirm your email before signing in',
@@ -191,10 +194,22 @@ export class IdentityService {
     }
     const { accountId } = await this.sessions.resolveActive(presentedToken);
     const account = await this.prisma.account.findUnique({ where: { id: accountId } });
-    if (!account || account.status !== 'active') {
+    if (
+      !account ||
+      account.status !== 'active' ||
+      signInRefusal(account.buyerStatus, await this.ownsSeller(account.id))
+    ) {
       throw new AppError('UNAUTHENTICATED', 401, { detail: 'account unavailable' });
     }
     return toSessionUser(account);
+  }
+
+  private async ownsSeller(accountId: string): Promise<boolean> {
+    const grants = await this.prisma.grant.findMany({
+      where: { accountId },
+      select: { role: { select: { key: true } } },
+    });
+    return hasSellerGrant(grants.map((g) => ({ role: g.role.key })));
   }
 
   private verifyUrl(token: string): string {

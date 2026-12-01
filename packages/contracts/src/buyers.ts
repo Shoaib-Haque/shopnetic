@@ -1,0 +1,148 @@
+import { z } from 'zod';
+import { orderStatusSchema, subOrderStatusSchema } from './orders.js';
+
+/**
+ * Admin buyer management (plan/43 BM1). `buyerStatus` is separate from the account status: it
+ * blocks buying only, so a seller's portal keeps working (BM-D7).
+ */
+export const buyerStatusSchema = z.enum([
+  'active',
+  'suspended',
+  'banned',
+  'deletion_scheduled',
+  'anonymized',
+]);
+export type BuyerStatus = z.infer<typeof buyerStatusSchema>;
+
+export const BUYER_REASON_MIN = 3;
+export const BUYER_REASON_MAX = 500;
+export const BUYER_NOTE_MAX = 500;
+export const BUYER_SEARCH_MAX = 100;
+
+export const adminBuyerListQuerySchema = z.object({
+  q: z.string().trim().max(BUYER_SEARCH_MAX).optional(),
+  status: buyerStatusSchema.optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type AdminBuyerListQuery = z.infer<typeof adminBuyerListQuerySchema>;
+
+export const adminBuyerSummarySchema = z.object({
+  id: z.string().uuid(),
+  email: z.string(),
+  /** From the default (else newest) saved address; accounts have no name of their own. */
+  name: z.string().nullable(),
+  status: buyerStatusSchema,
+  joinedAt: z.string().datetime(),
+  orderCount: z.number().int().min(0),
+  lastOrderAt: z.string().datetime().nullable(),
+  points: z.number().int().min(0),
+  /** The account also owns a seller: a block stops buying only (BM-D7). */
+  sellerName: z.string().nullable(),
+});
+export type AdminBuyerSummary = z.infer<typeof adminBuyerSummarySchema>;
+
+export const adminBuyerPageSchema = z.object({
+  data: z.array(adminBuyerSummarySchema),
+  nextCursor: z.string().uuid().nullable(),
+});
+export type AdminBuyerPage = z.infer<typeof adminBuyerPageSchema>;
+
+export const buyerActionSchema = z.enum(['suspend', 'reinstate', 'ban', 'unban']);
+export type BuyerAction = z.infer<typeof buyerActionSchema>;
+
+export const buyerStatusEventSchema = z.object({
+  action: buyerActionSchema,
+  from: buyerStatusSchema,
+  to: buyerStatusSchema,
+  reason: z.string().nullable(),
+  noteToBuyer: z.string().nullable(),
+  cancelledParcels: z.number().int().min(0),
+  staffEmail: z.string().nullable(),
+  at: z.string().datetime(),
+});
+export type BuyerStatusEvent = z.infer<typeof buyerStatusEventSchema>;
+
+/** A parcel that is not final yet (BM-D2). Only `canCancel` ones are cancelled by the dialog. */
+export const adminBuyerOpenParcelSchema = z.object({
+  id: z.string().uuid(),
+  orderId: z.string().uuid(),
+  orderNumber: z.string(),
+  sellerName: z.string(),
+  status: subOrderStatusSchema,
+  totalMinor: z.number().int().min(0),
+  /** Before pickup: the suspend/ban dialog may cancel it. */
+  canCancel: z.boolean(),
+});
+export type AdminBuyerOpenParcel = z.infer<typeof adminBuyerOpenParcelSchema>;
+
+export const adminBuyerOrderSchema = z.object({
+  id: z.string().uuid(),
+  orderNumber: z.string(),
+  status: orderStatusSchema,
+  placedAt: z.string().datetime(),
+  grandTotalMinor: z.number().int().min(0),
+});
+export type AdminBuyerOrder = z.infer<typeof adminBuyerOrderSchema>;
+
+export const adminBuyerDetailSchema = adminBuyerSummarySchema.extend({
+  emailVerified: z.boolean(),
+  phone: z.string().nullable(),
+  statusChangedAt: z.string().datetime().nullable(),
+  /** For `expectedUpdatedAt` on actions. */
+  updatedAt: z.string().datetime(),
+  lastSignInAt: z.string().datetime().nullable(),
+  activeSessions: z.number().int().min(0),
+  timezone: z.string().nullable(),
+  addressCount: z.number().int().min(0),
+  counts: z.object({
+    reviews: z.number().int().min(0),
+    questions: z.number().int().min(0),
+    reports: z.number().int().min(0),
+    disputes: z.number().int().min(0),
+  }),
+  recentOrders: z.array(adminBuyerOrderSchema),
+  openParcels: z.array(adminBuyerOpenParcelSchema),
+  history: z.array(buyerStatusEventSchema),
+  /** What this staff member may do now (by permission and status). */
+  allowedActions: z.array(buyerActionSchema),
+});
+export type AdminBuyerDetail = z.infer<typeof adminBuyerDetailSchema>;
+
+export const adminBuyerActionInputSchema = z.object({
+  action: buyerActionSchema,
+  reason: z.string().trim().min(BUYER_REASON_MIN).max(BUYER_REASON_MAX),
+  /** BM-D8: optional; only this goes in the email. */
+  noteToBuyer: z
+    .string()
+    .trim()
+    .max(BUYER_NOTE_MAX)
+    .optional()
+    .transform((v) => (v ? v : undefined)),
+  /** BM-D2: cancel the parcels that are not picked up yet (suspend and ban only). */
+  cancelOpenParcels: z.boolean().default(false),
+  expectedUpdatedAt: z.string().datetime(),
+});
+export type AdminBuyerActionInput = z.input<typeof adminBuyerActionInputSchema>;
+export type AdminBuyerActionParsed = z.output<typeof adminBuyerActionInputSchema>;
+
+/** Which status an action moves to, and from which statuses it is allowed. */
+export const BUYER_ACTION_RULES: Record<
+  BuyerAction,
+  { from: readonly BuyerStatus[]; to: BuyerStatus }
+> = {
+  suspend: { from: ['active'], to: 'suspended' },
+  reinstate: { from: ['suspended'], to: 'active' },
+  ban: { from: ['active', 'suspended'], to: 'banned' },
+  unban: { from: ['banned'], to: 'active' },
+};
+
+/** Payload of the identity outbox event `buyer.status_changed` (email, BM-D8). */
+export const buyerStatusChangedPayloadSchema = z.object({
+  accountId: z.string().uuid(),
+  action: buyerActionSchema,
+  from: buyerStatusSchema,
+  to: buyerStatusSchema,
+  noteToBuyer: z.string().nullable(),
+});
+export type BuyerStatusChangedPayload = z.infer<typeof buyerStatusChangedPayloadSchema>;

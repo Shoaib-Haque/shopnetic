@@ -91,6 +91,7 @@ export type {
 export {
   AccountPlane,
   AccountStatus,
+  BuyerStatus,
   EmailVerificationPurpose,
   SessionRevokedReason,
   GrantScopeType,

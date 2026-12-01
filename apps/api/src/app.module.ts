@@ -22,6 +22,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { LedgerModule } from './ledger/ledger.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
 import { CouponModule } from './coupons/coupon.module.js';
+import { BuyersModule } from './buyers/buyers.module.js';
 import { HealthController } from './health/health.controller.js';
 import { CorrelationMiddleware } from './common/correlation.middleware.js';
 
@@ -55,6 +56,7 @@ import { CorrelationMiddleware } from './common/correlation.middleware.js';
     LedgerModule,
     ReviewsModule,
     CouponModule,
+    BuyersModule,
   ],
   controllers: [HealthController],
 })

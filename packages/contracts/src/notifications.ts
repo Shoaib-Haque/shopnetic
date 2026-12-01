@@ -307,6 +307,17 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     labelKey: 'events.buyerPointsExpiring',
   },
   {
+    // plan/43 BM-D8: suspended, banned, reinstated, ban lifted. Always sent.
+    eventKey: 'buyer.account_status',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: ['email'],
+    defaultChannels: ['email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerAccountStatus',
+  },
+  {
     eventKey: 'seller.order_new',
     audience: 'seller',
     category: 'transactional',
@@ -1051,6 +1062,42 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     subject: '{{points}} Shopnetic points expire on {{expiresOn}}',
     bodyTemplate:
       '{{points}} of your points ({{valueFormatted}}) expire on {{expiresOn}}.\n\nUse them at checkout before then: 100 points = $1, up to half of the items.\n\n{{pointsLink}}\n',
+  },
+  {
+    eventKey: 'buyer.account_status.suspended',
+    caseLabel: 'Suspended',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic account is suspended',
+    bodyTemplate:
+      'Your Shopnetic account has been suspended. You cannot sign in or buy for now.\n\n{{noteToBuyer}}Parcels already on the way will still be delivered.\n\nIf you think this is a mistake, please contact Shopnetic support.\n',
+  },
+  {
+    eventKey: 'buyer.account_status.banned',
+    caseLabel: 'Banned',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic account is closed',
+    bodyTemplate:
+      'Your Shopnetic account has been closed. You can no longer sign in or buy.\n\n{{noteToBuyer}}Parcels already on the way will still be delivered.\n\nIf you think this is a mistake, please contact Shopnetic support.\n',
+  },
+  {
+    eventKey: 'buyer.account_status.reinstated',
+    caseLabel: 'Reinstated',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic account is active again',
+    bodyTemplate:
+      'Your Shopnetic account is active again. You can sign in and shop as before.\n\n{{noteToBuyer}}{{signInLink}}\n',
+  },
+  {
+    eventKey: 'buyer.account_status.unbanned',
+    caseLabel: 'Ban lifted',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic account is open again',
+    bodyTemplate:
+      'Your Shopnetic account has been opened again. You can sign in and shop as before.\n\n{{noteToBuyer}}{{signInLink}}\n',
   },
   {
     eventKey: 'seller.payment_declined.retry',

@@ -8,6 +8,7 @@ import {
   type CreateMisinformationReportInput,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
+import { BuyerActiveGuard } from '../auth/buyer-active.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { ok } from '../common/envelope.js';
 import { RateLimit } from '../common/rate-limit.decorator.js';
@@ -24,7 +25,7 @@ export class ReportsDisputesController {
   constructor(private readonly service: ReportsDisputesService) {}
 
   @Post('reports')
-  @UseGuards(RateLimitGuard)
+  @UseGuards(BuyerActiveGuard, RateLimitGuard)
   @RateLimit({ name: 'review:report', limit: 15, windowSeconds: 60 })
   async createReport(
     @Req() req: Request,

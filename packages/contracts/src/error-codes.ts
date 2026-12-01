@@ -212,6 +212,17 @@ export const ErrorCode = {
   POINTS_INSUFFICIENT: 'POINTS_INSUFFICIENT',
   /** C6b: one check-in per day (CI1). */
   CHECKIN_DONE: 'CHECKIN_DONE',
+
+  // Buyer management (plan/43)
+  /** BM-D9: a suspended buyer without a seller cannot sign in. */
+  ACCOUNT_SUSPENDED: 'ACCOUNT_SUSPENDED',
+  /** BM-D9: a banned buyer without a seller cannot sign in. */
+  ACCOUNT_BANNED: 'ACCOUNT_BANNED',
+  /** BM-D7: a suspended or banned account that owns a seller cannot buy, review, ask or check in. */
+  BUYER_BLOCKED: 'BUYER_BLOCKED',
+  /** BM1: the action does not fit the buyer's current status (e.g. reinstate an active buyer). */
+  BUYER_STATUS_INVALID: 'BUYER_STATUS_INVALID',
+  BUYER_NOT_FOUND: 'BUYER_NOT_FOUND',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

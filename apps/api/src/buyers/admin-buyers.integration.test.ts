@@ -1,0 +1,387 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
+import { ROLE_PERMISSIONS, Role, type Actor } from '@shopnetic/auth';
+import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
+import { adminBuyerActionInputSchema, type AdminBuyerActionInput } from '@shopnetic/contracts';
+import { DomainEvent } from '@shopnetic/events';
+import { FakePaymentProvider } from '@shopnetic/payments';
+import { AuditService } from '../audit/audit.service.js';
+import { BuyerActiveGuard } from '../auth/buyer-active.guard.js';
+import { ActorService } from '../identity/actor.service.js';
+import { BuyboxService } from '../inventory/buybox.service.js';
+import { StockService } from '../inventory/stock.service.js';
+import { PaymentOperationsService } from '../payment/payment-operations.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { AdminBuyersService } from './admin-buyers.service.js';
+import { loadApiEnv } from '../config/env.js';
+import { JwksService } from '../crypto/jwks.service.js';
+import { SecretBoxService } from '../crypto/secret-box.service.js';
+import { AccessTokenService } from '../identity/access-token.service.js';
+import { IdentityService } from '../identity/identity.service.js';
+import { MailService } from '../identity/mail.service.js';
+import { PasswordService } from '../identity/password.service.js';
+import { SessionService } from '../identity/session.service.js';
+import { VerificationService } from '../identity/verification.service.js';
+import { MailQueueService } from '../queue/mail-queue.service.js';
+import { RedisService } from '../redis/redis.service.js';
+
+const url = process.env['DATABASE_URL'];
+const mayUseDb =
+  url !== undefined && (process.env['CI'] === 'true' || new URL(url).pathname.includes('scratch'));
+
+function staff(role: Role): Actor {
+  return {
+    accountId: randomUUID(),
+    plane: 'staff',
+    grants: [{ role, scopeType: 'global', scopeId: null, permissions: ROLE_PERMISSIONS[role] }],
+  };
+}
+
+describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
+  let prisma: PrismaClient;
+  let service: AdminBuyersService;
+  let actors: ActorService;
+  let guard: BuyerActiveGuard;
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  const meta = { correlationId: `itest-${stamp}` };
+  const serviceAdmin = staff(Role.SERVICE_ADMIN);
+  const admin = staff(Role.ADMIN);
+  const superAdmin = staff(Role.SUPER_ADMIN);
+
+  beforeAll(async () => {
+    prisma = getPrismaClient();
+    const pr = prisma as PrismaService;
+    const provider = new FakePaymentProvider();
+    provider.onModuleInit();
+    service = new AdminBuyersService(
+      pr,
+      new PaymentOperationsService(pr, provider),
+      new StockService(pr, new AuditService(pr), new BuyboxService(pr)),
+    );
+    actors = new ActorService(pr);
+    guard = new BuyerActiveGuard(pr);
+    // Staff accounts so audit rows can point at them.
+    for (const s of [serviceAdmin, admin, superAdmin]) {
+      await prisma.account.create({
+        data: { id: s.accountId, email: `itest-buyers-${s.accountId}@test.local`, plane: 'staff' },
+      });
+    }
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  async function newBuyer(opts: { seller?: boolean } = {}) {
+    const account = await prisma.account.create({
+      data: { email: `itest-buyer-${randomUUID()}@test.local`, plane: 'marketplace' },
+    });
+    const role = await prisma.role.findUniqueOrThrow({ where: { key: Role.BUYER } });
+    await prisma.grant.create({
+      data: { accountId: account.id, roleId: role.id, scopeType: 'self' },
+    });
+    if (opts.seller) {
+      const sellerRole = await prisma.role.findUniqueOrThrow({ where: { key: Role.SELLER } });
+      await prisma.grant.create({
+        data: { accountId: account.id, roleId: sellerRole.id, scopeType: 'self' },
+      });
+    }
+    await prisma.session.create({
+      data: {
+        accountId: account.id,
+        familyId: randomUUID(),
+        refreshTokenHash: randomUUID(),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    return account;
+  }
+
+  /** An order with one pending parcel and one parcel on the way. */
+  async function orderOf(accountId: string) {
+    const order = await prisma.order.create({
+      data: {
+        orderNumber: `IT-${randomUUID().slice(0, 18)}`,
+        accountId,
+        checkoutSessionId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        itemsSubtotalMinor: 4000n,
+        shippingTotalMinor: 0n,
+        taxTotalMinor: 0n,
+        grandTotalMinor: 4000n,
+        shippingAddress: {},
+        subOrders: {
+          create: [
+            {
+              sellerId: randomUUID(),
+              sellerNameSnapshot: 'Pending Shop',
+              status: 'pending',
+              itemsSubtotalMinor: 2000n,
+              shippingMinor: 0n,
+              taxMinor: 0n,
+              totalMinor: 2000n,
+              commissionBps: 1000,
+              commissionMinor: 200n,
+            },
+            {
+              sellerId: randomUUID(),
+              sellerNameSnapshot: 'On The Way Shop',
+              status: 'picked_up',
+              itemsSubtotalMinor: 2000n,
+              shippingMinor: 0n,
+              taxMinor: 0n,
+              totalMinor: 2000n,
+              commissionBps: 1000,
+              commissionMinor: 200n,
+            },
+          ],
+        },
+      },
+      include: { subOrders: true },
+    });
+    return order;
+  }
+
+  const input = (over: Partial<AdminBuyerActionInput> & { expectedUpdatedAt: string }) =>
+    adminBuyerActionInputSchema.parse({ action: 'suspend', reason: 'itest reason', ...over });
+
+  const guardCtx = (accountId: string) => new ExecutionContextHost([{ actor: { accountId } }]);
+
+  it('suspend a buyer without a seller: signed out, no actor, audit and outbox (BM-D1, BM-D9)', async () => {
+    const buyer = await newBuyer();
+    const detail = await service.get(serviceAdmin, buyer.id);
+    expect(detail.status).toBe('active');
+    expect(detail.allowedActions).toEqual(['suspend']);
+    expect(detail.activeSessions).toBe(1);
+
+    const after = await service.act(
+      serviceAdmin,
+      buyer.id,
+      input({ expectedUpdatedAt: detail.updatedAt, noteToBuyer: 'Please call us' }),
+      meta,
+    );
+    expect(after.status).toBe('suspended');
+    expect(after.activeSessions).toBe(0);
+    expect(after.allowedActions).toEqual(['reinstate']);
+    expect(after.history[0]).toMatchObject({
+      action: 'suspend',
+      from: 'active',
+      to: 'suspended',
+      reason: 'itest reason',
+      noteToBuyer: 'Please call us',
+    });
+    expect(await actors.forAccount(buyer.id)).toBeNull();
+
+    const outbox = await prisma.outbox.findFirstOrThrow({
+      where: { aggregateId: buyer.id, eventType: DomainEvent.BUYER_STATUS_CHANGED },
+    });
+    expect(outbox.payload).toEqual({
+      accountId: buyer.id,
+      action: 'suspend',
+      from: 'active',
+      to: 'suspended',
+      noteToBuyer: 'Please call us',
+    });
+
+    // Reinstate gives the actor back (new sign-in needed; old sessions stay ended).
+    const back = await service.act(
+      serviceAdmin,
+      buyer.id,
+      input({ action: 'reinstate', expectedUpdatedAt: after.updatedAt }),
+      meta,
+    );
+    expect(back.status).toBe('active');
+    expect(await actors.forAccount(buyer.id)).not.toBeNull();
+  });
+
+  it('a seller account blocked as a buyer keeps its sessions and actor, but cannot buy (BM-D7)', async () => {
+    const owner = await newBuyer({ seller: true });
+    const before = await service.get(admin, owner.id);
+    const after = await service.act(
+      admin,
+      owner.id,
+      input({ expectedUpdatedAt: before.updatedAt }),
+      meta,
+    );
+    expect(after.activeSessions).toBe(1);
+    expect(await actors.forAccount(owner.id)).not.toBeNull();
+    await expect(guard.canActivate(guardCtx(owner.id))).rejects.toMatchObject({
+      code: 'BUYER_BLOCKED',
+      status: 403,
+    });
+    const active = await newBuyer();
+    await expect(guard.canActivate(guardCtx(active.id))).resolves.toBe(true);
+  });
+
+  it('cancels only parcels before pickup when asked, and only lists open ones (BM-D2)', async () => {
+    const buyer = await newBuyer();
+    const order = await orderOf(buyer.id);
+    const detail = await service.get(admin, buyer.id);
+    expect(detail.openParcels.map((p) => [p.sellerName, p.canCancel])).toEqual([
+      ['Pending Shop', true],
+      ['On The Way Shop', false],
+    ]);
+
+    const after = await service.act(
+      admin,
+      buyer.id,
+      input({ expectedUpdatedAt: detail.updatedAt, cancelOpenParcels: true }),
+      meta,
+    );
+    const statuses = await prisma.subOrder.findMany({
+      where: { orderId: order.id },
+      orderBy: { sellerNameSnapshot: 'asc' },
+      select: { sellerNameSnapshot: true, status: true, cancelReason: true },
+    });
+    expect(statuses).toEqual([
+      { sellerNameSnapshot: 'On The Way Shop', status: 'picked_up', cancelReason: null },
+      { sellerNameSnapshot: 'Pending Shop', status: 'cancelled', cancelReason: 'other' },
+    ]);
+    expect(after.history[0]?.cancelledParcels).toBe(1);
+    expect(after.openParcels.map((p) => p.sellerName)).toEqual(['On The Way Shop']);
+  });
+
+  it('without the box ticked no parcel is cancelled', async () => {
+    const buyer = await newBuyer();
+    const order = await orderOf(buyer.id);
+    const detail = await service.get(admin, buyer.id);
+    await service.act(admin, buyer.id, input({ expectedUpdatedAt: detail.updatedAt }), meta);
+    expect(await prisma.subOrder.count({ where: { orderId: order.id, status: 'cancelled' } })).toBe(
+      0,
+    );
+  });
+
+  it('only Super Admin bans and lifts a ban; wrong status and stale data are refused', async () => {
+    const buyer = await newBuyer();
+    const detail = await service.get(admin, buyer.id);
+    expect(detail.allowedActions).toEqual(['suspend']);
+    await expect(
+      service.act(
+        admin,
+        buyer.id,
+        input({ action: 'ban', expectedUpdatedAt: detail.updatedAt }),
+        meta,
+      ),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect((await service.get(superAdmin, buyer.id)).allowedActions).toEqual(['suspend', 'ban']);
+
+    await expect(
+      service.act(
+        superAdmin,
+        buyer.id,
+        input({ action: 'reinstate', expectedUpdatedAt: detail.updatedAt }),
+        meta,
+      ),
+    ).rejects.toMatchObject({ code: 'BUYER_STATUS_INVALID', status: 409 });
+    await expect(
+      service.act(
+        superAdmin,
+        buyer.id,
+        input({ action: 'ban', expectedUpdatedAt: '2020-01-01T00:00:00.000Z' }),
+        meta,
+      ),
+    ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+
+    const banned = await service.act(
+      superAdmin,
+      buyer.id,
+      input({ action: 'ban', expectedUpdatedAt: detail.updatedAt }),
+      meta,
+    );
+    expect(banned.status).toBe('banned');
+    expect(banned.allowedActions).toEqual(['unban']);
+    expect((await service.get(admin, buyer.id)).allowedActions).toEqual([]);
+    const open = await service.act(
+      superAdmin,
+      buyer.id,
+      input({ action: 'unban', expectedUpdatedAt: banned.updatedAt }),
+      meta,
+    );
+    expect(open.status).toBe('active');
+  });
+
+  it('two staff at once: exactly one wins', async () => {
+    const buyer = await newBuyer();
+    const detail = await service.get(admin, buyer.id);
+    const results = await Promise.allSettled([
+      service.act(admin, buyer.id, input({ expectedUpdatedAt: detail.updatedAt }), meta),
+      service.act(serviceAdmin, buyer.id, input({ expectedUpdatedAt: detail.updatedAt }), meta),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(
+      await prisma.auditEvent.count({ where: { targetType: 'buyer', targetId: buyer.id } }),
+    ).toBe(1);
+  });
+
+  it('lists and searches by email, address name and order number, with status filter', async () => {
+    const buyer = await newBuyer();
+    await prisma.address.create({
+      data: {
+        accountId: buyer.id,
+        fullName: `Zed Itest ${stamp}`,
+        line1: '1 Main',
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US',
+        isDefault: true,
+      },
+    });
+    const order = await orderOf(buyer.id);
+    for (const q of [buyer.email, `Zed Itest ${stamp}`, order.orderNumber]) {
+      const page = await service.list({ q, limit: 20 });
+      expect(page.data.map((b) => b.id)).toContain(buyer.id);
+    }
+    const row = (await service.list({ q: buyer.email, limit: 20 })).data[0];
+    expect(row).toMatchObject({ name: `Zed Itest ${stamp}`, orderCount: 1, status: 'active' });
+    expect((await service.list({ q: buyer.email, status: 'banned', limit: 20 })).data).toEqual([]);
+  });
+
+  it('sign-in: refused for a blocked buyer, allowed for a blocked seller account (BM-D9)', async () => {
+    const env = loadApiEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: url ?? '',
+      REDIS_URL: process.env['REDIS_URL'] ?? 'redis://localhost:6380',
+    });
+    const pr = prisma as PrismaService;
+    const redis = new RedisService(env);
+    await redis.onModuleInit();
+    const jwks = new JwksService(env);
+    await jwks.onModuleInit();
+    const accessTokens = new AccessTokenService(env, jwks);
+    const audit = new AuditService(pr);
+    const passwords = new PasswordService(env);
+    const identity = new IdentityService(
+      pr,
+      env,
+      passwords,
+      new VerificationService(pr, env),
+      new MailService(new MailQueueService(env)),
+      new SessionService(pr, env, audit, redis, new SecretBoxService(env), accessTokens),
+      accessTokens,
+      audit,
+    );
+    const hash = await passwords.hash('12345678');
+    const signIn = async (seller: boolean, status: 'suspended' | 'banned') => {
+      const a = await newBuyer({ seller });
+      await prisma.credential.create({ data: { accountId: a.id, passwordHash: hash } });
+      await prisma.account.update({
+        where: { id: a.id },
+        data: { buyerStatus: status, emailVerifiedAt: new Date() },
+      });
+      return identity.login({ email: a.email, password: '12345678' }, {});
+    };
+    try {
+      await expect(signIn(false, 'suspended')).rejects.toMatchObject({
+        code: 'ACCOUNT_SUSPENDED',
+        status: 403,
+      });
+      await expect(signIn(false, 'banned')).rejects.toMatchObject({ code: 'ACCOUNT_BANNED' });
+      const ok = await signIn(true, 'banned');
+      expect(ok.tokens.accessToken).toBeTruthy();
+    } finally {
+      await redis.onModuleDestroy();
+    }
+  });
+});

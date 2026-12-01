@@ -57,7 +57,13 @@ export function CheckinCard({
         onCheckedIn();
         return;
       }
-      setError(res.status >= 500 ? t('errors.server') : t('errors.generic'));
+      setError(
+        err.success && err.data.error.code === 'BUYER_BLOCKED'
+          ? t('errors.buyerBlocked')
+          : res.status >= 500
+            ? t('errors.server')
+            : t('errors.generic'),
+      );
     } catch {
       setError(
         typeof navigator !== 'undefined' && !navigator.onLine
