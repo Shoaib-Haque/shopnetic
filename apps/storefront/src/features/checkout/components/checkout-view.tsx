@@ -118,6 +118,10 @@ export function CheckoutView({ locale }: { locale: string }) {
   const [couponBusy, setCouponBusy] = useState(false);
   const couponBusyRef = useRef(false);
   const [couponError, setCouponError] = useState<string | null>(null);
+  // Points state (plan/34 LP4)
+  const [pointsBusy, setPointsBusy] = useState(false);
+  const pointsBusyRef = useRef(false);
+  const [pointsError, setPointsError] = useState<string | null>(null);
 
   // Idempotency key reference: preserved across network retries, regenerated on changes
   const idempotencyKeyRef = useRef<string>(
@@ -712,6 +716,63 @@ export function CheckoutView({ locale }: { locale: string }) {
     [session, isOffline, resetIdempotencyKey, tErrors],
   );
 
+  const handleSetPoints = useCallback(
+    async (points: number): Promise<boolean> => {
+      if (!session || pointsBusyRef.current) return false;
+      if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        setPointsError(tErrors('points.offline'));
+        return false;
+      }
+      pointsBusyRef.current = true;
+      setPointsBusy(true);
+      setPointsError(null);
+      try {
+        const res = await fetch(`/api/checkout/sessions/${session.id}/points`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ points }),
+        });
+        const raw: unknown = await res.json().catch(() => null);
+        if (res.ok) {
+          const parsed = z.object({ data: checkoutSessionViewSchema }).safeParse(raw);
+          if (parsed.success) {
+            setSession(parsed.data.data);
+            resetIdempotencyKey();
+          }
+          return true;
+        }
+        if (res.status >= 500) {
+          setPointsError(tErrors('points.server'));
+          return false;
+        }
+        const errParsed = apiErrorSchema.safeParse(raw);
+        const code = errParsed.success ? errParsed.data.error.code : null;
+        const max = z
+          .object({ error: z.object({ maxUsable: z.number().int() }).passthrough() })
+          .safeParse(raw);
+        setPointsError(
+          code === 'POINTS_OVER_LIMIT'
+            ? tErrors('points.overLimit', { max: max.success ? max.data.error.maxUsable : 0 })
+            : code === 'POINTS_BELOW_MINIMUM'
+              ? tErrors('points.belowMinimum')
+              : tErrors('points.generic'),
+        );
+        return false;
+      } catch {
+        setPointsError(
+          typeof navigator !== 'undefined' && !navigator.onLine
+            ? tErrors('points.offline')
+            : tErrors('points.server'),
+        );
+        return false;
+      } finally {
+        pointsBusyRef.current = false;
+        setPointsBusy(false);
+      }
+    },
+    [session, isOffline, resetIdempotencyKey, tErrors],
+  );
+
   // Back to cart with optional session abandon
   const handleBackToCart = async () => {
     if (session) {
@@ -956,6 +1017,9 @@ export function CheckoutView({ locale }: { locale: string }) {
             onRemoveCoupon={handleRemoveCoupon}
             couponBusy={couponBusy}
             couponError={couponError}
+            onSetPoints={handleSetPoints}
+            pointsBusy={pointsBusy}
+            pointsError={pointsError}
           />
         </div>
       </div>

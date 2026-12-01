@@ -17,7 +17,7 @@ import {
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import type { RefundCall, VoidCall } from '@shopnetic/payments';
+import { returnSpentPoints, type RefundCall, type VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
@@ -224,6 +224,8 @@ export class AdminOrdersService {
         await tx.subOrder.update({ where: { id: sub.id }, data: { status: 'returning' } });
         // Locks the authorization, so before the order (plan/42 section 5).
         const call = await this.payments.beginRefund(tx, sub.id, 'full');
+        // CP-D49: the parcel's points go back to the buyer.
+        await returnSpentPoints(tx, sub.id);
         await recordSubOrderChange(
           tx,
           sub,

@@ -35,3 +35,4 @@ export * from './coupons.js';
 export * from './spend-tiers.js';
 export * from './bogo-deals.js';
 export * from './volume-prices.js';
+export * from './points.js';

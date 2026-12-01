@@ -15,3 +15,29 @@ export { beginRefund, requestRefund, runRefund, type RefundCall } from './operat
 export { settlePending, type SettleResult } from './operations/settle.js';
 export { returnCommittedStock } from './operations/return-stock.js';
 export { reverseCouponRedemptionsIfFullCancel } from './operations/coupon-reversal.js';
+export {
+  PointsError,
+  adjustPoints,
+  batchExpiry,
+  earnPointsForParcel,
+  lockPointsAccount,
+  pointsForPaidItems,
+  returnSpentPoints,
+  reverseEarnedPoints,
+  spendPointsAtPlacement,
+  usablePoints,
+  type ParcelPoints,
+  type PointsAdjustment,
+  type PointsErrorCode,
+} from './points/points.js';
+export {
+  addDays,
+  checkIn,
+  checkinPoints,
+  checkinState,
+  localDay,
+  nextStreakDay,
+  type CheckinResult,
+  type CheckinState,
+} from './points/checkin.js';
+export { expireBatch, pointsExpiringSoon, type ExpiringPoints } from './points/expiry.js';

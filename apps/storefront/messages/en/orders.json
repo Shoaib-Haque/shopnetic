@@ -206,7 +206,9 @@
         "card": "Card",
         "cod": "Cash on delivery"
       },
-      "dealSaving": "Deal saving {amount}"
+      "dealSaving": "Deal saving {amount}",
+      "points": "Points",
+      "pointsEarned": "You earned {points, number} points with this parcel."
     },
     "status": {
       "placed": "Placed",

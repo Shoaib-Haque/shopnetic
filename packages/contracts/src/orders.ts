@@ -119,6 +119,10 @@ export const subOrderViewSchema = z.object({
   platformDiscountMinor: z.number().int().min(0).default(0),
   sellerDiscountMinor: z.number().int().min(0).default(0),
   shippingDiscountMinor: z.number().int().min(0).default(0),
+  /** Part of `platformDiscountMinor` paid with points (plan/34 LP4). */
+  pointsDiscountMinor: z.number().int().min(0).default(0),
+  /** Points this parcel earned on delivery; null when none (LP7). */
+  pointsEarned: z.number().int().min(0).nullable().default(null),
   handlingDays: z.number().int().min(0).max(30),
   shipBy: z.string().datetime().nullable(),
   confirmedAt: z.string().datetime().nullable(),
@@ -179,6 +183,8 @@ export const orderDetailViewSchema = z.object({
   taxTotalMinor: z.number().int().min(0),
   discountTotalMinor: z.number().int().min(0).default(0),
   shippingDiscountTotalMinor: z.number().int().min(0).default(0),
+  /** Part of `discountTotalMinor` paid with points (plan/34 LP4). */
+  pointsDiscountMinor: z.number().int().min(0).default(0),
   grandTotalMinor: z.number().int().min(0),
   shippingAddress: addressViewSchema,
   placedAt: z.string().datetime(),

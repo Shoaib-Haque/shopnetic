@@ -131,6 +131,8 @@ const mockSession: CheckoutSessionView = {
   id: 'a0000000-0000-0000-0000-000000000001',
   status: 'open',
   currency: 'USD',
+  pointsDiscountMinor: 0,
+  points: null,
   addressId: mockAddress.id,
   address: mockAddress,
   itemsSubtotalMinor: 5000,

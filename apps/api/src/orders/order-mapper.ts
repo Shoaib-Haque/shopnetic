@@ -23,6 +23,7 @@ export interface OrderDetailSource {
   taxTotalMinor: bigint;
   discountTotalMinor?: bigint;
   shippingDiscountTotalMinor?: bigint;
+  pointsDiscountMinor?: bigint;
   grandTotalMinor: bigint;
   shippingAddress: unknown;
   placedAt: Date;
@@ -39,6 +40,7 @@ export interface OrderDetailSource {
     sellerDiscountMinor: bigint;
     platformShippingDiscountMinor?: bigint;
     sellerShippingDiscountMinor?: bigint;
+    pointsDiscountMinor?: bigint;
     handlingDays: number;
     shipBy: Date | null;
     confirmedAt: Date | null;
@@ -89,6 +91,8 @@ export interface BuyerExtras {
   disputable: ReadonlySet<string>;
   spendTiers?: OrderDetailView['spendTiers'];
   deals?: OrderDetailView['deals'];
+  /** Points each delivered parcel earned (plan/34 LP7). */
+  pointsEarned?: ReadonlyMap<string, number>;
 }
 const NO_EXTRAS: BuyerExtras = {
   codes: new Map(),
@@ -119,6 +123,7 @@ export function toOrderDetailView(
     taxTotalMinor: Number(order.taxTotalMinor),
     discountTotalMinor: Number(order.discountTotalMinor ?? 0n),
     shippingDiscountTotalMinor: Number(order.shippingDiscountTotalMinor ?? 0n),
+    pointsDiscountMinor: Number(order.pointsDiscountMinor ?? 0n),
     grandTotalMinor: Number(order.grandTotalMinor),
     shippingAddress: order.shippingAddress as AddressView,
     placedAt: order.placedAt.toISOString(),
@@ -139,6 +144,8 @@ export function toOrderDetailView(
         shippingDiscountMinor: Number(
           (s.platformShippingDiscountMinor ?? 0n) + (s.sellerShippingDiscountMinor ?? 0n),
         ),
+        pointsDiscountMinor: Number(s.pointsDiscountMinor ?? 0n),
+        pointsEarned: extras.pointsEarned?.get(s.id) ?? null,
         handlingDays: s.handlingDays,
         shipBy: s.shipBy ? s.shipBy.toISOString() : null,
         confirmedAt: s.confirmedAt ? s.confirmedAt.toISOString() : null,

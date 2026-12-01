@@ -296,6 +296,17 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     labelKey: 'events.buyerPaymentDeclined',
   },
   {
+    // C6b EX2 (plan/34 CP-D53): the 14-day warning; the buyer can turn it off.
+    eventKey: 'buyer.points_expiring',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: ['email'],
+    defaultChannels: ['email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.buyerPointsExpiring',
+  },
+  {
     eventKey: 'seller.order_new',
     audience: 'seller',
     category: 'transactional',
@@ -1032,6 +1043,14 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'Payment declined for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'buyer.points_expiring',
+    channel: 'email',
+    locale: 'en',
+    subject: '{{points}} Shopnetic points expire on {{expiresOn}}',
+    bodyTemplate:
+      '{{points}} of your points ({{valueFormatted}}) expire on {{expiresOn}}.\n\nUse them at checkout before then: 100 points = $1, up to half of the items.\n\n{{pointsLink}}\n',
   },
   {
     eventKey: 'seller.payment_declined.retry',

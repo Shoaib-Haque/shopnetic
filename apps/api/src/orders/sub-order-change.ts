@@ -2,6 +2,7 @@ import { Prisma } from '@shopnetic/db';
 import type { ActorType, CancelReason, SubOrderStatus } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
 import {
+  returnSpentPoints,
   reverseCouponRedemptionsIfFullCancel,
   syncOrderStatus,
   type VoidCall,
@@ -139,6 +140,8 @@ export async function cancelLocked(
     );
   }
   await reverseCouponRedemptionsIfFullCancel(tx, sub.orderId);
+  // CP-D49: the parcel's points go back to the buyer.
+  await returnSpentPoints(tx, sub.id);
   await recordSubOrderChange(
     tx,
     sub,

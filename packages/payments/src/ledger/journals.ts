@@ -82,7 +82,9 @@ function sale(
     platformShippingDiscountMinor,
     sellerShippingDiscountMinor,
   } = discountsOf(amounts);
-  const totalPlatformExpense = platformDiscountMinor + platformShippingDiscountMinor;
+  // Points were already booked as an expense when they were earned (LP6).
+  const points = amounts.pointsDiscountMinor ?? 0n;
+  const totalPlatformExpense = platformDiscountMinor - points + platformShippingDiscountMinor;
   const escrowCredit = amounts.itemsMinor - sellerDiscountMinor - sellerShippingDiscountMinor;
   return {
     type,
@@ -93,6 +95,7 @@ function sale(
       ...(totalPlatformExpense > 0n
         ? [debit(ledgerAccounts.promotionExpense, totalPlatformExpense)]
         : []),
+      ...(points > 0n ? [debit(ledgerAccounts.pointsLiability, points)] : []),
       escrowCredit >= 0n
         ? credit(ledgerAccounts.escrow(parcel.sellerId), escrowCredit)
         : debit(ledgerAccounts.escrow(parcel.sellerId), -escrowCredit),
@@ -170,8 +173,11 @@ export function refundJournal(
       ? debit(ledgerAccounts.escrow(parcel.sellerId), escrowDebit)
       : credit(ledgerAccounts.escrow(parcel.sellerId), -escrowDebit);
 
+  // The points of the parcel go back to the buyer (CP-D49), so they are owed again.
+  const points = amounts.pointsDiscountMinor ?? 0n;
+  const pointsLine = points > 0n ? [credit(ledgerAccounts.pointsLiability, points)] : [];
   if (kind === 'full') {
-    const platformPromoCredit = platformDiscountMinor + platformShippingDiscountMinor;
+    const platformPromoCredit = platformDiscountMinor - points + platformShippingDiscountMinor;
     return {
       type: 'refund',
       refType: SUB_ORDER,
@@ -185,6 +191,7 @@ export function refundJournal(
         ...(platformPromoCredit > 0n
           ? [credit(ledgerAccounts.promotionExpense, platformPromoCredit)]
           : []),
+        ...pointsLine,
       ],
     };
   }
@@ -203,9 +210,10 @@ export function refundJournal(
         ? [debit(ledgerAccounts.sellerAvailable(parcel.sellerId), sellerShippingDiscountMinor)]
         : []),
       credit(ledgerAccounts.gatewayClearing, back.totalMinor),
-      ...(platformDiscountMinor > 0n
-        ? [credit(ledgerAccounts.promotionExpense, platformDiscountMinor)]
+      ...(platformDiscountMinor - points > 0n
+        ? [credit(ledgerAccounts.promotionExpense, platformDiscountMinor - points)]
         : []),
+      ...pointsLine,
     ],
   };
 }
@@ -248,5 +256,40 @@ export function cashHandinJournal(
         : credit(ledgerAccounts.cashDifference, -missing),
       credit(ledgerAccounts.cashWithStaff(staffAccountId), expectedMinor),
     ],
+  };
+}
+
+export type PointsJournalType =
+  | 'points_earn'
+  | 'points_earn_reversal'
+  | 'points_adjust'
+  | 'points_checkin'
+  | 'points_expire';
+
+/**
+ * Points given or taken back (plan/34 LP6). 1 point = 1 minor unit. Giving: Dr promotion_expense,
+ * Cr points_liability; a negative amount swaps the sides. One per points entry.
+ */
+export function pointsJournal(
+  type: PointsJournalType,
+  entryId: string,
+  points: bigint,
+): JournalDraft {
+  if (points === 0n) throw new LedgerError('INVALID_AMOUNT', 'A points journal needs points');
+  const minor = points > 0n ? points : -points;
+  return {
+    type,
+    refType: 'points_entry',
+    refId: entryId,
+    lines:
+      points > 0n
+        ? [
+            debit(ledgerAccounts.promotionExpense, minor),
+            credit(ledgerAccounts.pointsLiability, minor),
+          ]
+        : [
+            debit(ledgerAccounts.pointsLiability, minor),
+            credit(ledgerAccounts.promotionExpense, minor),
+          ],
   };
 }

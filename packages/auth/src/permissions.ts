@@ -49,6 +49,8 @@ export const Permission = {
   ORDER_MANAGE: 'order:manage',
   COUPON_MANAGE: 'coupon:manage',
   COUPON_PLATFORM_MANAGE: 'coupon.platform:manage',
+  /** Add or remove a buyer's loyalty points by hand (plan/34 CP-D50). */
+  POINTS_ADJUST: 'points:adjust',
   CMS_MANAGE: 'cms:manage',
   /** The platform's shipping price (plan/42 OL-D18). */
   SHIPPING_MANAGE: 'shipping:manage',
@@ -167,6 +169,7 @@ const ADMIN_PERMS: Permission[] = [
   P.COUPON_MANAGE,
   P.COUPON_PLATFORM_MANAGE,
   P.COUPON_SELLER_MANAGE,
+  P.POINTS_ADJUST,
   P.CMS_MANAGE,
   P.SHIPPING_MANAGE,
   P.REPORT_READ,

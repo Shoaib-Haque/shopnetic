@@ -62,6 +62,8 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
     id: '0193a000-0000-7000-8000-000000000001',
     status: 'open',
     currency: 'USD',
+    pointsDiscountMinor: 0,
+    points: null,
     addressId: mockAddress.id,
     address: mockAddress,
     itemsSubtotalMinor: 5000,

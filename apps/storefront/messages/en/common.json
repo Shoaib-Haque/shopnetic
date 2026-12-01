@@ -49,7 +49,8 @@
       "theme": "Theme",
       "themeSystem": "System",
       "themeLight": "Light",
-      "themeDark": "Dark"
+      "themeDark": "Dark",
+      "points": "Your points"
     },
     "carousel": {
       "prev": "Previous items",
@@ -87,7 +88,8 @@
       "ordersSoon": "Order history will appear here once checkout opens.",
       "securityTitle": "Sign-in & security",
       "signOutHint": "Signs you out on this device.",
-      "notificationsLink": "Notification preferences"
+      "notificationsLink": "Notification preferences",
+      "pointsLink": "Your points"
     },
     "notificationPreferences": {
       "metaTitle": "Notification preferences — Shopnetic",
@@ -128,7 +130,8 @@
         "buyerPaymentRefunded": "Refund issued",
         "buyerPaymentRefundFailed": "Refund failed",
         "buyerPaymentDeclined": "Payment declined",
-        "campaignPromo": "Promotions & campaigns"
+        "campaignPromo": "Promotions & campaigns",
+        "buyerPointsExpiring": "Points about to expire"
       },
       "save": "Save preferences",
       "saved": "Notification preferences saved.",
@@ -159,6 +162,55 @@
         "buyer_payment_refunded": "Refund issued for order {number}",
         "buyer_payment_refund_failed": "Refund failed for order {number}",
         "buyer_payment_declined": "Card payment declined for order {number}"
+      }
+    },
+    "points": {
+      "metaTitle": "Your points | Shopnetic",
+      "title": "Your points",
+      "subtitle": "Earn points on what you buy and use them at checkout.",
+      "loading": "Loading your points",
+      "balance": "{points, number} points",
+      "worth": "Worth {value}",
+      "howEarn": "You earn 1 point for every whole $1 you pay for items, when the parcel is delivered.",
+      "howSpend": "From {min, number} points you can use them at checkout: 100 points = $1, up to half of the items.",
+      "howExpire": "Points expire 12 months after you get them. The oldest points are used first.",
+      "historyTitle": "History",
+      "empty": "No points yet. You earn points when a parcel is delivered.",
+      "order": "Order {number}",
+      "expires": "{points, number} left, expire on {date}",
+      "pointsShort": "{points, number} pts",
+      "loadMore": "Load more",
+      "retry": "Try again",
+      "kind": {
+        "earn": "Earned",
+        "earn_reversed": "Taken back (refund)",
+        "spend": "Used at checkout",
+        "spend_reversed": "Given back",
+        "adjust": "Adjusted by Shopnetic",
+        "checkin": "Daily check-in",
+        "expire": "Expired"
+      },
+      "errors": {
+        "load": "We couldn't load your points. Please try again.",
+        "offline": "You are offline. Reconnect to see your points."
+      },
+      "expiringSoon": "{points, number} points expire on {date}. Use them at checkout before then.",
+      "checkin": {
+        "title": "Daily check-in",
+        "today": "Check in today for {points, number} points.",
+        "comeBack": "You checked in today. Come back tomorrow for {points, number} points.",
+        "checkIn": "Check in",
+        "checkingIn": "Checking in...",
+        "checkedIn": "Checked in",
+        "done": "+{points, number} points. Day {day} of your streak.",
+        "streak": "Streak: day {day} of 7",
+        "bonusDay": "7 +50",
+        "rules": "5 points a day. Check in 7 days in a row for 50 extra points. Missing a day starts the streak again.",
+        "errors": {
+          "generic": "We couldn't check you in. Please try again.",
+          "server": "Something went wrong on our side. Please try again.",
+          "offline": "You are offline. Reconnect to check in."
+        }
       }
     }
   }

@@ -8,15 +8,20 @@ import {
   type AppliedSpendTierView,
   type ApplyCouponInput,
   type CheckoutLineView,
+  type CheckoutPointsView,
   type CheckoutSessionView,
   type CodStatus,
   type DealNudgeView,
   type HoldResponse,
   type PlaceOrderInput,
   type SellerCheckoutGroup,
+  type SetCheckoutPointsInput,
   type SpendTierNudgeView,
   type OrderDetailView,
+  POINTS_MIN_BALANCE,
+  POINTS_STEP,
 } from '@shopnetic/contracts';
+import { PointsError, spendPointsAtPlacement } from '@shopnetic/payments';
 import { DomainEvent } from '@shopnetic/events';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -34,7 +39,11 @@ import { toAddressView } from '../identity/address.service.js';
 import { toOrderDetailView } from '../orders/order-mapper.js';
 import { commissionMinor, shipBy } from '../orders/order-state.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
-import { CouponInvalidError, CouponService } from '../coupons/coupon.service.js';
+import {
+  CouponInvalidError,
+  CouponService,
+  type SessionPoints,
+} from '../coupons/coupon.service.js';
 import { computeSpendTierNudges } from '../coupons/coupon-eval.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
@@ -90,6 +99,7 @@ export function toCheckoutSessionView(
     perSellerDeal?: ReadonlyMap<string, bigint>;
     perLineDeal?: ReadonlyMap<string, bigint>;
   } = {},
+  points: CheckoutPointsView | null = null,
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -177,6 +187,8 @@ export function toCheckoutSessionView(
     taxTotalMinor: Number(session.taxTotalMinor),
     discountTotalMinor: Number(session.discountTotalMinor),
     shippingDiscountTotalMinor: Number(session.shippingDiscountTotalMinor),
+    pointsDiscountMinor: Number(session.pointsDiscountMinor),
+    points,
     grandTotalMinor: Number(session.grandTotalMinor),
     holdExpiresAt: session.holdExpiresAt?.toISOString() ?? null,
     cod,
@@ -191,6 +203,19 @@ export function toCheckoutSessionView(
     lines: lineViews,
     createdAt: session.createdAt.toISOString(),
     updatedAt: session.updatedAt.toISOString(),
+  };
+}
+
+function toCheckoutPointsView(points: SessionPoints | null): CheckoutPointsView | null {
+  if (!points) return null;
+  return {
+    balance: points.balance,
+    requested: points.requested,
+    applied: points.applied,
+    maxUsable: points.maxUsable,
+    minBalance: POINTS_MIN_BALANCE,
+    step: POINTS_STEP,
+    expiring: points.expiring,
   };
 }
 
@@ -361,6 +386,7 @@ export class CheckoutService {
         nextTaxTotalMinor += BigInt(meta.taxMinor);
       }
     }
+    const nextPointsDiscountMinor = BigInt(couponEval.points?.applied ?? 0);
     const nextGrandTotalMinor =
       nextItemsSubtotalMinor -
       nextDiscountTotalMinor +
@@ -376,6 +402,7 @@ export class CheckoutService {
         session.shippingTotalMinor !== nextShippingTotalMinor ||
         session.shippingDiscountTotalMinor !== nextShippingDiscountTotalMinor ||
         session.taxTotalMinor !== nextTaxTotalMinor ||
+        session.pointsDiscountMinor !== nextPointsDiscountMinor ||
         session.grandTotalMinor !== nextGrandTotalMinor)
     ) {
       session = await this.prisma.checkoutSession.update({
@@ -383,6 +410,7 @@ export class CheckoutService {
         data: {
           itemsSubtotalMinor: nextItemsSubtotalMinor,
           discountTotalMinor: nextDiscountTotalMinor,
+          pointsDiscountMinor: nextPointsDiscountMinor,
           shippingTotalMinor: nextShippingTotalMinor,
           shippingDiscountTotalMinor: nextShippingDiscountTotalMinor,
           taxTotalMinor: nextTaxTotalMinor,
@@ -450,6 +478,7 @@ export class CheckoutService {
         perSellerDeal: couponEval.perSellerDeal,
         perLineDeal: couponEval.perLineDeal,
       },
+      toCheckoutPointsView(couponEval.points),
     );
   }
 
@@ -718,6 +747,54 @@ export class CheckoutService {
     return this.recomputeAndGetSession(accountId, sessionId);
   }
 
+  /**
+   * LP4: the buyer's "Use points" choice, kept on the open session. 0 removes it. More than fits
+   * the cart or balance is refused with the most that fits, so the buyer sees why.
+   */
+  async setPoints(
+    accountId: string,
+    sessionId: string,
+    input: SetCheckoutPointsInput,
+  ): Promise<CheckoutSessionView> {
+    const session = await this.prisma.checkoutSession.findFirst({
+      where: { id: sessionId, accountId, status: 'open' },
+      select: { id: true, pointsRequested: true },
+    });
+    if (!session) {
+      throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {
+        detail: 'Open checkout session not found',
+      });
+    }
+    if (input.points > 0) {
+      // Evaluate with the request to learn the limits on the current cart.
+      await this.prisma.checkoutSession.update({
+        where: { id: sessionId },
+        data: { pointsRequested: input.points },
+      });
+      const view = await this.recomputeAndGetSession(accountId, sessionId);
+      const points = view.points;
+      if (!points || points.balance < POINTS_MIN_BALANCE || points.applied < input.points) {
+        // Keep the earlier choice; the session totals follow it again.
+        await this.prisma.checkoutSession.update({
+          where: { id: sessionId },
+          data: { pointsRequested: session.pointsRequested },
+        });
+        await this.recomputeAndGetSession(accountId, sessionId);
+        const below = !points || points.balance < POINTS_MIN_BALANCE;
+        throw new AppError(below ? 'POINTS_BELOW_MINIMUM' : 'POINTS_OVER_LIMIT', 422, {
+          detail: below ? 'Points need a balance of 500' : 'More points than fit this order',
+          extra: { maxUsable: points?.maxUsable ?? 0, balance: points?.balance ?? 0 },
+        });
+      }
+      return view;
+    }
+    await this.prisma.checkoutSession.update({
+      where: { id: sessionId },
+      data: { pointsRequested: 0 },
+    });
+    return this.recomputeAndGetSession(accountId, sessionId);
+  }
+
   async removeCoupon(
     accountId: string,
     sessionId: string,
@@ -783,6 +860,7 @@ export class CheckoutService {
 
     const itemsSubtotalMinor = Array.from(sellerSubtotals.values()).reduce((acc, s) => acc + s, 0n);
     const discountTotalMinor = couponEval.discountTotalMinor;
+    const pointsDiscountMinor = BigInt(couponEval.points?.applied ?? 0);
     const shippingDiscountTotalMinor = couponEval.shippingDiscountTotalMinor;
     let shippingTotalMinor = 0n;
     let taxTotalMinor = 0n;
@@ -825,6 +903,7 @@ export class CheckoutService {
       data: {
         itemsSubtotalMinor,
         discountTotalMinor,
+        pointsDiscountMinor,
         shippingDiscountTotalMinor,
         shippingTotalMinor,
         taxTotalMinor,
@@ -1218,6 +1297,7 @@ export class CheckoutService {
         liveDeals,
       );
       const freshDiscountTotal = couponEval.discountTotalMinor;
+      const freshPointsDiscount = BigInt(couponEval.points?.applied ?? 0);
       const freshShippingDiscountTotal = couponEval.shippingDiscountTotalMinor;
 
       const addressView = addressViewSchema.parse(session.addressSnapshot);
@@ -1228,6 +1308,7 @@ export class CheckoutService {
         sellerName: string;
         itemsMinor: bigint;
         platformDiscountMinor: bigint;
+        pointsDiscountMinor: bigint;
         sellerDiscountMinor: bigint;
         platformShippingDiscountMinor: bigint;
         sellerShippingDiscountMinor: bigint;
@@ -1273,6 +1354,7 @@ export class CheckoutService {
           sellerName,
           itemsMinor,
           platformDiscountMinor,
+          pointsDiscountMinor: couponEval.points?.perSeller.get(sellerId) ?? 0n,
           sellerDiscountMinor,
           platformShippingDiscountMinor,
           sellerShippingDiscountMinor,
@@ -1332,6 +1414,7 @@ export class CheckoutService {
             data: {
               itemsSubtotalMinor: freshItemsSubtotal,
               discountTotalMinor: freshDiscountTotal,
+              pointsDiscountMinor: freshPointsDiscount,
               shippingDiscountTotalMinor: freshShippingDiscountTotal,
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
@@ -1481,6 +1564,7 @@ export class CheckoutService {
               currency: 'USD',
               itemsSubtotalMinor: freshItemsSubtotal,
               discountTotalMinor: freshDiscountTotal,
+              pointsDiscountMinor: freshPointsDiscount,
               shippingDiscountTotalMinor: freshShippingDiscountTotal,
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
@@ -1531,6 +1615,7 @@ export class CheckoutService {
                 confirmedAt,
                 itemsSubtotalMinor: b.itemsMinor,
                 platformDiscountMinor: b.platformDiscountMinor,
+                pointsDiscountMinor: b.pointsDiscountMinor,
                 sellerDiscountMinor: b.sellerDiscountMinor,
                 platformShippingDiscountMinor: b.platformShippingDiscountMinor,
                 sellerShippingDiscountMinor: b.sellerShippingDiscountMinor,
@@ -1649,6 +1734,18 @@ export class CheckoutService {
             );
           }
 
+          // LP4: points last, under the points account lock (409 PROMOTION_CHANGED below).
+          await spendPointsAtPlacement(
+            tx,
+            accountId,
+            newOrder.id,
+            subOrderBreakdowns.map((b) => ({
+              subOrderId: subOrderIdBySeller.get(b.sellerId) ?? '',
+              points: Number(b.pointsDiscountMinor),
+            })),
+            now,
+          );
+
           // Update session: status placed, orderId
           await tx.checkoutSession.update({
             where: { id: sessionId },
@@ -1657,6 +1754,7 @@ export class CheckoutService {
               orderId: newOrder.id,
               itemsSubtotalMinor: freshItemsSubtotal,
               discountTotalMinor: freshDiscountTotal,
+              pointsDiscountMinor: freshPointsDiscount,
               shippingDiscountTotalMinor: freshShippingDiscountTotal,
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
@@ -1716,6 +1814,7 @@ export class CheckoutService {
                 paymentMethodType: newOrder.paymentMethodType,
                 itemsSubtotalMinor: Number(newOrder.itemsSubtotalMinor),
                 discountTotalMinor: Number(newOrder.discountTotalMinor),
+                pointsDiscountMinor: Number(newOrder.pointsDiscountMinor),
                 shippingDiscountTotalMinor: Number(newOrder.shippingDiscountTotalMinor),
                 shippingTotalMinor: Number(newOrder.shippingTotalMinor),
                 taxTotalMinor: Number(newOrder.taxTotalMinor),
@@ -1803,6 +1902,15 @@ export class CheckoutService {
               reason: err.reason,
               session: freshSession,
             },
+          });
+        }
+
+        // LP4: the points balance no longer covers the points (another order used them).
+        if (err instanceof PointsError) {
+          const freshSession = await this.recomputeAndGetSession(accountId, sessionId);
+          throw new AppError('PROMOTION_CHANGED', 409, {
+            detail: 'Your points balance changed. Please review before placing.',
+            extra: { reason: 'points', session: freshSession },
           });
         }
 

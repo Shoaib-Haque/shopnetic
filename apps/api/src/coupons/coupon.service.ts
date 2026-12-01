@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
   COUPON_CODE_REGEX,
+  POINTS_EXPIRING_WARN_DAYS,
   normalizeCode,
   type AdminCreateCouponInput,
   type AppliedCouponView,
@@ -36,6 +37,69 @@ import {
 import { loadLiveSpendTiers } from './spend-tier-loader.js';
 import { loadLiveDeals } from './bogo-deal-loader.js';
 import type { BogoDealForEval } from './bogo-eval.js';
+import { applyPoints } from './points-eval.js';
+import { pointsExpiringSoon, usablePoints } from '@shopnetic/payments';
+
+/** Points part of a session evaluation (plan/34 LP4). */
+export interface SessionPoints {
+  balance: number;
+  requested: number;
+  applied: number;
+  maxUsable: number;
+  perSeller: Map<string, bigint>;
+  /** EX2: points expiring within 30 days. */
+  expiring: { points: number; expiresAt: string } | null;
+}
+
+export type SessionEvaluation = SessionCouponEvaluation & { points: SessionPoints | null };
+
+/**
+ * LP4: points after codes, deals and tiers. They are a Shopnetic-paid item discount, so they are
+ * added to the platform part of each line and seller (shipping was already priced).
+ */
+function withPoints(
+  evaluation: SessionCouponEvaluation,
+  lines: readonly CheckoutLine[],
+  requested: number,
+  balance: number,
+  expiring: SessionPoints['expiring'] = null,
+): SessionEvaluation {
+  const result = applyPoints(
+    lines.map((l) => {
+      const d = evaluation.perLine.get(l.id);
+      const off = (d?.platformDiscountMinor ?? 0n) + (d?.sellerDiscountMinor ?? 0n);
+      return { id: l.id, sellerId: l.sellerId, paidMinor: l.unitPriceMinor * BigInt(l.qty) - off };
+    }),
+    requested,
+    balance,
+  );
+  for (const [lineId, pts] of result.perLine) {
+    const d = evaluation.perLine.get(lineId);
+    evaluation.perLine.set(lineId, {
+      platformDiscountMinor: (d?.platformDiscountMinor ?? 0n) + pts,
+      sellerDiscountMinor: d?.sellerDiscountMinor ?? 0n,
+    });
+  }
+  for (const [sellerId, pts] of result.perSeller) {
+    const d = evaluation.perSeller.get(sellerId);
+    evaluation.perSeller.set(sellerId, {
+      platformDiscountMinor: (d?.platformDiscountMinor ?? 0n) + pts,
+      sellerDiscountMinor: d?.sellerDiscountMinor ?? 0n,
+    });
+  }
+  evaluation.discountTotalMinor += BigInt(result.applied);
+  return {
+    ...evaluation,
+    points: {
+      balance,
+      requested,
+      applied: result.applied,
+      maxUsable: result.maxUsable,
+      perSeller: result.perSeller,
+      expiring,
+    },
+  };
+}
 
 /** Thrown inside placeOrder tx when a coupon fails re-validation (T11). */
 export class CouponInvalidError extends Error {
@@ -225,6 +289,43 @@ export class CouponService {
     spendTiers?: SpendTierForEval[],
     tx?: Prisma.TransactionClient,
     /** C4 live deals; loaded here when the caller does not pass them (BG7). */
+    deals?: BogoDealForEval[],
+  ): Promise<SessionEvaluation> {
+    const coupons = await this.evaluateCouponsForSession(
+      lines,
+      sessionId,
+      shippingForItems,
+      spendTiers,
+      tx,
+      deals,
+    );
+    const db = tx ?? this.prisma;
+    const session = await db.checkoutSession.findUnique({
+      where: { id: sessionId },
+      select: { accountId: true, pointsRequested: true },
+    });
+    if (!session) return { ...coupons, points: null };
+    const [balance, soon] = await Promise.all([
+      usablePoints(db, session.accountId),
+      pointsExpiringSoon(db, session.accountId, POINTS_EXPIRING_WARN_DAYS),
+    ]);
+    return withPoints(
+      coupons,
+      lines,
+      session.pointsRequested,
+      balance,
+      soon ? { points: soon.points, expiresAt: soon.expiresAt.toISOString() } : null,
+    );
+  }
+
+  private async evaluateCouponsForSession(
+    lines: CheckoutLine[],
+    sessionId: string,
+    shippingForItems?:
+      | ReadonlyMap<string, bigint>
+      | ((discountedItemsBySeller: Map<string, bigint>) => Map<string, bigint>),
+    spendTiers?: SpendTierForEval[],
+    tx?: Prisma.TransactionClient,
     deals?: BogoDealForEval[],
   ): Promise<SessionCouponEvaluation> {
     const db = tx ?? this.prisma;

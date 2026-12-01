@@ -11,6 +11,7 @@ export const CLIENT_MESSAGE_PATHS = [
   'common.accountPage',
   'common.notifications',
   'common.notificationPreferences',
+  'common.points',
   'common.carousel',
   'common.errorTitle',
   'common.errorBody',

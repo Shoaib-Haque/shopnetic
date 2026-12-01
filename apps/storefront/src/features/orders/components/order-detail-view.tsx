@@ -281,6 +281,12 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     <CashNotice parcel={sub} currency={order.currency} locale={locale} />
                   )}
 
+                  {sub.pointsEarned ? (
+                    <p className="text-caption font-medium text-success">
+                      {t('pointsEarned', { points: sub.pointsEarned })}
+                    </p>
+                  ) : null}
+
                   {sub.deliveryCode ? (
                     <div className="rounded-control bg-muted p-4 space-y-1">
                       <p className="text-caption font-semibold text-foreground">

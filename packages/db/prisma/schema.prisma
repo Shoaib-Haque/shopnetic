@@ -1630,6 +1630,10 @@ model CheckoutSession {
   orderId                    String?               @map("order_id") @db.Uuid
   discountTotalMinor         BigInt                @default(0) @map("discount_total_minor")
   shippingDiscountTotalMinor BigInt                @default(0) @map("shipping_discount_total_minor")
+  /// Points the buyer chose to use, steps of 100 (plan/34 LP4).
+  pointsRequested            Int                   @default(0) @map("points_requested")
+  /// Points discount now applied (1 point = 1 minor unit); part of discount_total_minor.
+  pointsDiscountMinor        BigInt                @default(0) @map("points_discount_minor")
   createdAt                  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1682,6 +1686,8 @@ model Order {
   grandTotalMinor            BigInt            @map("grand_total_minor")
   discountTotalMinor         BigInt            @default(0) @map("discount_total_minor")
   shippingDiscountTotalMinor BigInt            @default(0) @map("shipping_discount_total_minor")
+  /// Part of discount_total_minor paid with points (plan/34 LP4).
+  pointsDiscountMinor        BigInt            @default(0) @map("points_discount_minor")
   shippingAddress            Json              @map("shipping_address") @db.JsonB
   paymentMethodType          PaymentMethodType @default(card) @map("payment_method_type")
   placedAt                   DateTime          @default(now()) @map("placed_at") @db.Timestamptz(6)
@@ -1727,6 +1733,8 @@ model SubOrder {
   sellerDiscountMinor           BigInt         @default(0) @map("seller_discount_minor")
   platformShippingDiscountMinor BigInt         @default(0) @map("platform_shipping_discount_minor")
   sellerShippingDiscountMinor   BigInt         @default(0) @map("seller_shipping_discount_minor")
+  /// Part of platform_discount_minor paid with points (plan/34 LP4, LP6).
+  pointsDiscountMinor           BigInt         @default(0) @map("points_discount_minor")
   createdAt                     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2076,6 +2084,11 @@ enum LedgerJournalType {
   cod_sale
   cash_handin
   reversal
+  points_earn
+  points_earn_reversal
+  points_adjust
+  points_checkin
+  points_expire
 
   @@schema("ledger")
 }
@@ -2704,5 +2717,96 @@ model VolumePriceStep {
 
   @@unique([volumePriceId, minQty], map: "volume_price_step_rule_qty_key")
   @@map("volume_price_step")
+  @@schema("promotion")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Loyalty points (plan/34 C6). 100 points = $1; Shopnetic pays for every point.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum PointsEntryKind {
+  earn
+  earn_reversed
+  spend
+  spend_reversed
+  adjust
+  checkin
+  expire
+
+  @@schema("promotion")
+}
+
+/// One per buyer; `balance` caches the sum of the buyer's entries (LP1).
+model PointsAccount {
+  accountId String   @id @map("account_id") @db.Uuid
+  balance   Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  entries PointsEntry[]
+
+  @@map("points_account")
+  @@schema("promotion")
+}
+
+/// Signed points. Entries that add new points (earn, adjust +, check-in) are batches with
+/// `expiresAt` and `remaining` (CP-D45). Earn, reversals and spend are unique per parcel.
+model PointsEntry {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  accountId      String          @map("account_id") @db.Uuid
+  kind           PointsEntryKind
+  points         Int
+  orderId        String?         @map("order_id") @db.Uuid
+  subOrderId     String?         @map("sub_order_id") @db.Uuid
+  staffAccountId String?         @map("staff_account_id") @db.Uuid
+  reason         String?         @db.VarChar(500)
+  expiresAt      DateTime?       @map("expires_at") @db.Timestamptz(6)
+  remaining      Int?
+  /// EX2: when the 14-day warning for this batch was sent.
+  expiryWarnedAt DateTime?       @map("expiry_warned_at") @db.Timestamptz(6)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account     PointsAccount      @relation(fields: [accountId], references: [accountId], onDelete: Restrict)
+  checkin     PointsCheckin?
+  allocations PointsAllocation[] @relation("PointsAllocationEntry")
+  usedBy      PointsAllocation[] @relation("PointsAllocationBatch")
+
+  @@unique([kind, subOrderId], map: "points_entry_kind_sub_order_key")
+  @@index([accountId, createdAt(sort: Desc)], map: "points_entry_account_created_idx")
+  @@index([orderId], map: "points_entry_order_idx")
+  @@map("points_entry")
+  @@schema("promotion")
+}
+
+/// Which batches a negative entry took its points from, so a reversal can put them back (LP5).
+model PointsAllocation {
+  id      String @id @default(uuid(7)) @db.Uuid
+  entryId String @map("entry_id") @db.Uuid
+  batchId String @map("batch_id") @db.Uuid
+  points  Int
+
+  entry PointsEntry @relation("PointsAllocationEntry", fields: [entryId], references: [id], onDelete: Restrict)
+  batch PointsEntry @relation("PointsAllocationBatch", fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@unique([entryId, batchId], map: "points_allocation_entry_batch_key")
+  @@index([batchId], map: "points_allocation_batch_idx")
+  @@map("points_allocation")
+  @@schema("promotion")
+}
+
+/// One daily check-in (plan/34 CI1). `day` is the buyer's own date; unique per buyer and day.
+model PointsCheckin {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  day       DateTime @db.Date
+  streakDay Int      @map("streak_day")
+  points    Int
+  entryId   String   @unique @map("entry_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  entry PointsEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+
+  @@unique([accountId, day], map: "points_checkin_account_day_key")
+  @@map("points_checkin")
   @@schema("promotion")
 }

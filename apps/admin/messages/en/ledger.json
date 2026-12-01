@@ -24,7 +24,12 @@
       "refund": "Refund",
       "commission_reversal": "Commission reversal",
       "cash_handin": "Cash hand-in",
-      "reversal": "Reversal"
+      "reversal": "Reversal",
+      "points_earn": "Points earned",
+      "points_earn_reversal": "Points taken back",
+      "points_adjust": "Points adjusted",
+      "points_checkin": "Points check-in",
+      "points_expire": "Points expired"
     }
   }
 }

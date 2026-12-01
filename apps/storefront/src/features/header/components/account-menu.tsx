@@ -128,6 +128,9 @@ export function AccountMenu({ locale }: { locale: string }) {
             <DropdownMenuItem asChild className="min-h-11">
               <Link href={`/${locale}/account/orders`}>{t('orders')}</Link>
             </DropdownMenuItem>
+            <DropdownMenuItem asChild className="min-h-11">
+              <Link href={`/${locale}/account/points`}>{t('points')}</Link>
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             {themeSubmenu}
             <DropdownMenuSeparator />

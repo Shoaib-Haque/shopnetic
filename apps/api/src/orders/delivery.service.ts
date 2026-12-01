@@ -20,7 +20,13 @@ import {
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import { CAPTURE_MAX_TRIES, syncOrderStatus, type RefundCall } from '@shopnetic/payments';
+import {
+  CAPTURE_MAX_TRIES,
+  earnPointsForParcel,
+  returnSpentPoints,
+  syncOrderStatus,
+  type RefundCall,
+} from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -269,6 +275,8 @@ export class DeliveryService {
         id,
         reason === 'refused' ? 'buyer_refused' : 'full',
       );
+      // CP-D49: the parcel's points go back to the buyer (card and cash on delivery).
+      await returnSpentPoints(tx, id);
       await syncOrderStatus(tx, sub.orderId);
       await this.changed(tx, sub, actor, meta, {
         type: 'returning',
@@ -356,6 +364,8 @@ export class DeliveryService {
           where: { id },
           data: { status: 'delivered', deliveredAt: now },
         });
+        // LP2: points for the items the buyer paid, once per parcel.
+        await earnPointsForParcel(tx, id, now);
         await syncOrderStatus(tx, sub.orderId);
         await this.changed(tx, sub, actor, meta, {
           type: 'delivered',

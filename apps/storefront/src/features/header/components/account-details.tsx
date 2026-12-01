@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { BadgeCheck, Bell, MailWarning, Package } from 'lucide-react';
+import { BadgeCheck, Bell, MailWarning, Package, Coins } from 'lucide-react';
 import { useSession } from '@/features/auth/session-store';
 import { SignOutButton } from './sign-out-button';
 
@@ -71,6 +71,13 @@ export function AccountDetails({ locale }: { locale: string }) {
           >
             <Bell className="h-4 w-4" aria-hidden="true" />
             {t('notificationsLink')}
+          </Link>
+          <Link
+            href={`/${locale}/account/points`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-input px-4 text-sm font-medium hover:bg-muted"
+          >
+            <Coins className="h-4 w-4" aria-hidden="true" />
+            {t('pointsLink')}
           </Link>
           <SignOutButton locale={locale} className="min-h-11 w-full sm:w-auto" />
         </div>

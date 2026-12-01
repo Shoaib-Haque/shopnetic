@@ -76,6 +76,11 @@ import {
 } from './orders/order-deadline-sweeper.js';
 import { processNotificationDispatchJob } from './notifications/notification-dispatch-processor.js';
 import { SandboxSmsProvider } from './notifications/sms-provider.js';
+import {
+  POINTS_EXPIRY_QUEUE_NAME,
+  POINTS_EXPIRY_SCHEDULER_ID,
+  sweepPointsExpiry,
+} from './promotions/points-expiry-sweeper.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -513,6 +518,36 @@ function main(): void {
     },
   );
 
+  // plan/34 C6b EX1/EX2: nightly points expiry and the 14-day warning email.
+  const pointsExpiryQueue = new Queue(POINTS_EXPIRY_QUEUE_NAME, { connection });
+  const pointsExpiryWorker = new Worker(
+    POINTS_EXPIRY_QUEUE_NAME,
+    async () => {
+      await sweepPointsExpiry({
+        prisma,
+        logger: log,
+        pointsLink: `${env.APP_WEB_URL}/en/account/points`,
+        dispatch: (job) =>
+          notificationDispatchQueue.add('dispatch', job, {
+            jobId: job.eventId.replace(/:/g, '_'),
+            removeOnComplete: 500,
+          }),
+      });
+    },
+    { connection, concurrency: 1 },
+  );
+  pointsExpiryWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'points expiry worker failed'),
+  );
+  void pointsExpiryQueue.upsertJobScheduler(
+    POINTS_EXPIRY_SCHEDULER_ID,
+    { pattern: '15 0 * * *', tz: 'UTC' },
+    {
+      name: 'daily',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const smsProvider = new SandboxSmsProvider(log);
   const notificationDispatchWorker = new Worker(
     QueueName.NOTIFICATION_DISPATCH,
@@ -561,6 +596,8 @@ function main(): void {
       orderOverdueWorker.close(),
       escrowReleaseWorker.close(),
       disputeSlaWorker.close(),
+      pointsExpiryWorker.close(),
+      pointsExpiryQueue.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),

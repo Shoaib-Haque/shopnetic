@@ -4,6 +4,7 @@ import { paymentMethodTypeSchema } from './orders.js';
 import { appliedCouponViewSchema } from './coupons.js';
 import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-tiers.js';
 import { appliedDealViewSchema, dealNudgeViewSchema } from './bogo-deals.js';
+import { checkoutPointsViewSchema } from './points.js';
 
 export const checkoutSessionStatusSchema = z.enum(['open', 'placed', 'abandoned', 'expired']);
 export type CheckoutSessionStatus = z.infer<typeof checkoutSessionStatusSchema>;
@@ -71,6 +72,9 @@ export const checkoutSessionViewSchema = z.object({
   spendTierNudges: z.array(spendTierNudgeViewSchema).default([]),
   appliedDeals: z.array(appliedDealViewSchema).default([]),
   dealNudges: z.array(dealNudgeViewSchema).default([]),
+  /** Part of `discountTotalMinor` paid with points (plan/34 LP4). */
+  pointsDiscountMinor: z.number().int().min(0).default(0),
+  points: checkoutPointsViewSchema.nullable().default(null),
   groups: z.array(sellerCheckoutGroupSchema),
   lines: z.array(checkoutLineViewSchema),
   createdAt: z.string().datetime(),

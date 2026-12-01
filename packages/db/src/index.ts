@@ -80,6 +80,10 @@ export type {
   BogoDealUse,
   VolumePrice,
   VolumePriceStep,
+  PointsAccount,
+  PointsEntry,
+  PointsAllocation,
+  PointsCheckin,
   BogoRewardKind,
   BogoListRole,
 } from '@prisma/client';
@@ -130,6 +134,7 @@ export {
   CouponOwnerType,
   CouponKind,
   CouponStatus,
+  PointsEntryKind,
 } from '@prisma/client';
 
 /**

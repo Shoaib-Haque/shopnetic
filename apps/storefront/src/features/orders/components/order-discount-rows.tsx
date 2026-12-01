@@ -19,7 +19,11 @@ export function OrderDiscountRows({ order, locale }: Props) {
   const dealRewardText = useDealRewardText(locale);
   const tierTotal = order.spendTiers.reduce((s, x) => s + x.discountMinor, 0);
   const dealTotal = order.deals.reduce((s, d) => s + d.discountMinor, 0);
-  const codeDiscountMinor = Math.max(0, order.discountTotalMinor - tierTotal - dealTotal);
+  // Points have their own row (plan/34 LP7).
+  const codeDiscountMinor = Math.max(
+    0,
+    order.discountTotalMinor - tierTotal - dealTotal - order.pointsDiscountMinor,
+  );
 
   return (
     <>
@@ -46,6 +50,15 @@ export function OrderDiscountRows({ order, locale }: Props) {
           <span>{t('discounts')}</span>
           <span className="font-medium">
             -{formatMoney(codeDiscountMinor, order.currency, locale)}
+          </span>
+        </div>
+      ) : null}
+
+      {order.pointsDiscountMinor > 0 ? (
+        <div className="flex justify-between text-success">
+          <span>{t('points')}</span>
+          <span className="font-medium">
+            -{formatMoney(order.pointsDiscountMinor, order.currency, locale)}
           </span>
         </div>
       ) : null}

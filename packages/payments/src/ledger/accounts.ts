@@ -30,6 +30,8 @@ export const ledgerAccounts = {
   shippingRevenue: platform('shipping_revenue', 'revenue'),
   taxPayable: platform('tax_payable', 'liability'),
   promotionExpense: platform('promotion_expense', 'expense'),
+  /** Points owed to buyers (plan/34 LP6). */
+  pointsLiability: platform('points_liability', 'liability'),
   escrow: (sellerId: string): AccountRef => seller('escrow', sellerId),
   sellerAvailable: (sellerId: string): AccountRef => seller('seller_available', sellerId),
   cashWithStaff: (accountId: string): AccountRef => ({

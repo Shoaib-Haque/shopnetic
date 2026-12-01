@@ -187,6 +187,15 @@ export function proxyOrdersRequest(
   return proxyBuyerApiRequest(url, req, opts);
 }
 
+export function proxyPointsRequest(
+  subpath: string,
+  req: Request,
+  opts: BuyerApiProxyOptions,
+): Promise<NextResponse> {
+  const url = `${serverEnv.API_BASE_URL}/promotions/v1/me/points${subpath}`;
+  return proxyBuyerApiRequest(url, req, opts);
+}
+
 export function proxyNotificationsRequest(
   subpath: string,
   req: Request,

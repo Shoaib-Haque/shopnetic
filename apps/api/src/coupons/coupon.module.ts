@@ -27,6 +27,8 @@ import {
   SellerVolumePricesController,
 } from './volume-price.controller.js';
 import { VolumePriceService } from './volume-price.service.js';
+import { AdminPointsController, BuyerPointsController } from './points.controller.js';
+import { PointsService } from './points.service.js';
 
 @Module({
   imports: [PrismaModule, AuditModule, AuthModule, ShippingModule],
@@ -43,8 +45,10 @@ import { VolumePriceService } from './volume-price.service.js';
     AdminVolumePricesController,
     SellerVolumePricesController,
     PublicVolumePricesController,
+    BuyerPointsController,
+    AdminPointsController,
   ],
-  providers: [CouponService, SpendTierService, BogoDealService, VolumePriceService],
+  providers: [CouponService, SpendTierService, BogoDealService, VolumePriceService, PointsService],
   exports: [CouponService, SpendTierService, BogoDealService, VolumePriceService],
 })
 export class CouponModule {}

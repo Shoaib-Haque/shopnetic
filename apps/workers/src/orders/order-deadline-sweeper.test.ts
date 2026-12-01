@@ -20,6 +20,7 @@ vi.mock('@shopnetic/payments', async (importOriginal) => {
     beginVoid: paymentMocks.beginVoid,
     returnCommittedStock: stockMocks.returnCommittedStock,
     reverseCouponRedemptionsIfFullCancel: vi.fn().mockResolvedValue(0),
+    returnSpentPoints: vi.fn().mockResolvedValue(0),
     runVoid: paymentMocks.runVoid,
     syncOrderStatus: paymentMocks.syncOrderStatus,
   };

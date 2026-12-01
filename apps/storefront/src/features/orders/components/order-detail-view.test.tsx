@@ -48,6 +48,8 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
     sellerId: uuid(n + 100),
     sellerName: `Shop ${n}`,
     status: 'pending',
+    pointsDiscountMinor: 0,
+    pointsEarned: null,
     itemsSubtotalMinor: 1999,
     shippingMinor: 499,
     taxMinor: 206,

@@ -63,7 +63,8 @@
       "staffInvite": "Invite",
       "staffSessions": "Sessions",
       "auditLog": "Audit log",
-      "notificationTemplates": "Notification templates"
+      "notificationTemplates": "Notification templates",
+      "buyerPoints": "Buyer points"
     },
     "footer": {
       "text": "© 2026 Shopnetic — Admin"
@@ -169,6 +170,48 @@
       "loadFailed": "Could not load notification templates.",
       "offline": "You are offline. Reconnect and try again.",
       "retry": "Try again"
+    },
+    "points": {
+      "title": "Buyer points",
+      "intro": "Find a buyer by email to see their loyalty points and add or remove points by hand. 100 points = $1.",
+      "owed": "Points owed to all buyers: {points, number} ({value})",
+      "emailLabel": "Buyer email",
+      "emailPlaceholder": "buyer@example.com",
+      "find": "Find buyer",
+      "balance": "{points, number} points ({value})",
+      "adjustTitle": "Add or remove points",
+      "adjustHint": "Use a plus number to add and a minus number to remove. The reason is saved in the audit log and shown to the buyer.",
+      "pointsLabel": "Points (+ or −)",
+      "reasonLabel": "Reason",
+      "save": "Save",
+      "saved": "Saved {points, number} points. New balance: {balance, number}.",
+      "historyTitle": "History",
+      "loading": "Loading history",
+      "empty": "No points yet.",
+      "order": "Order {number}",
+      "expires": "{points, number} left, expire {date}",
+      "loadMore": "Load more",
+      "retry": "Try again",
+      "kind": {
+        "earn": "Earned",
+        "earn_reversed": "Taken back (refund)",
+        "spend": "Used at checkout",
+        "spend_reversed": "Given back",
+        "adjust": "Adjusted by staff",
+        "checkin": "Daily check-in",
+        "expire": "Expired"
+      },
+      "errors": {
+        "points": "Enter a whole number other than 0, up to {max, number} either way.",
+        "tooMany": "The buyer has only {balance, number} points.",
+        "reason": "Enter a reason (at least 3 characters).",
+        "notFound": "No buyer with that email.",
+        "forbidden": "You do not have permission to do this.",
+        "offline": "You are offline. Reconnect and try again.",
+        "failed": "Something went wrong. Please try again.",
+        "load": "Could not load the history.",
+        "save": "Could not save the change. Please try again."
+      }
     }
   }
 }

@@ -12,6 +12,11 @@ export const LEDGER_JOURNAL_TYPES = [
   'commission_reversal',
   'cash_handin',
   'reversal',
+  'points_earn',
+  'points_earn_reversal',
+  'points_adjust',
+  'points_checkin',
+  'points_expire',
 ] as const;
 
 export const ledgerJournalTypeSchema = z.enum(LEDGER_JOURNAL_TYPES);

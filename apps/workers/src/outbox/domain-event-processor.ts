@@ -19,6 +19,8 @@ export const orderPlacedPayloadSchema = z.object({
   itemsSubtotalMinor: z.number(),
   discountTotalMinor: z.number().optional(),
   shippingDiscountTotalMinor: z.number().optional(),
+  /** C6a: part of the discount total paid with points (plan/34 LP7); older events have none. */
+  pointsDiscountMinor: z.number().optional(),
   shippingTotalMinor: z.number(),
   taxTotalMinor: z.number(),
   grandTotalMinor: z.number(),
@@ -367,8 +369,13 @@ async function handleOrderPlaced(
   const tierTotal = tierDiscountList.reduce((s, t) => s + t.discountMinor, 0);
   const dealList = (payload.deals ?? []).filter((d) => d.discountMinor > 0);
   const dealTotal = dealList.reduce((s, d) => s + d.discountMinor, 0);
-  // "Discounts" stays code only: the deal and tier rows are listed on their own (BG13).
-  const codeDiscountMinor = Math.max(0, (payload.discountTotalMinor ?? 0) - tierTotal - dealTotal);
+  const pointsMinor = payload.pointsDiscountMinor ?? 0;
+  // "Discounts" stays code only: deals, tiers and points are listed on their own (BG13, LP7).
+  const codeDiscountMinor = Math.max(
+    0,
+    (payload.discountTotalMinor ?? 0) - tierTotal - dealTotal - pointsMinor,
+  );
+  const pointsLine = pointsMinor > 0 ? `\nPoints: -$${(pointsMinor / 100).toFixed(2)}` : '';
   const dealSummaryLines = dealList
     .map((d) => `\n${d.name} (${dealLabel(d)}): -$${(d.discountMinor / 100).toFixed(2)}`)
     .join('');
@@ -398,7 +405,7 @@ Shipping Address:
 ${addressText}
 
 Order Summary:
-Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${dealSummaryLines}${tierSummaryLines}${discountLine}
+Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${dealSummaryLines}${tierSummaryLines}${discountLine}${pointsLine}
 Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}${shippingDiscountLine}
 Estimated Tax: $${(payload.taxTotalMinor / 100).toFixed(2)}
 Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${parcelDiscountsText}

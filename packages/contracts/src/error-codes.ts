@@ -204,6 +204,14 @@ export const ErrorCode = {
   PROMOTION_CHANGED: 'PROMOTION_CHANGED',
   /** C5: the product already has a volume price from this seller (VP1). */
   VOLUME_PRICE_EXISTS: 'VOLUME_PRICE_EXISTS',
+  /** C6a: points need a balance of 500 (CP-D44). */
+  POINTS_BELOW_MINIMUM: 'POINTS_BELOW_MINIMUM',
+  /** C6a: more points than fit this cart or the balance (CP-D44). */
+  POINTS_OVER_LIMIT: 'POINTS_OVER_LIMIT',
+  /** C6a: a manual adjustment would take more points than the buyer has (LP8). */
+  POINTS_INSUFFICIENT: 'POINTS_INSUFFICIENT',
+  /** C6b: one check-in per day (CI1). */
+  CHECKIN_DONE: 'CHECKIN_DONE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

@@ -97,7 +97,8 @@
       "promoPlaceholder": "Enter promo code",
       "promoApply": "Apply",
       "promoApplying": "Applying...",
-      "promoRemove": "Remove {code}"
+      "promoRemove": "Remove {code}",
+      "points": "Points:"
     },
     "guest": {
       "title": "Sign in to check out",
@@ -149,7 +150,30 @@
         "COUPON_GENERIC": "Could not apply promo code. Please try again.",
         "COUPON_OFFLINE": "You are offline. Check your connection and try again.",
         "COUPON_SERVER": "We could not apply your promo code right now. Please try again."
+      },
+      "points": {
+        "overLimit": "You can use up to {max, number} points on this order.",
+        "belowMinimum": "You need at least 500 points to use them.",
+        "generic": "We couldn't apply your points. Please try again.",
+        "server": "Something went wrong on our side. Please try again.",
+        "offline": "You are offline. Reconnect to use your points."
       }
+    },
+    "points": {
+      "heading": "Use points",
+      "label": "Points to use",
+      "balance": "You have {points, number} points ({value})",
+      "apply": "Use",
+      "applying": "Applying...",
+      "applied": "{points, number} points −{value}",
+      "remove": "Stop using points",
+      "hint": "Up to {max, number} points ({value}) on this order. 100 points = $1.",
+      "lowered": "Lowered to {points, number} points to fit this order.",
+      "belowMinimum": "You can use points from {min, number} points.",
+      "nothingFits": "Points can pay up to half of the items. Add items to use them.",
+      "stepError": "Use steps of {step, number} points.",
+      "overError": "You can use up to {max, number} points on this order.",
+      "expiring": "{points, number} points expire on {date}."
     }
   }
 }

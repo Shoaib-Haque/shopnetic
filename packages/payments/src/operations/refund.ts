@@ -2,6 +2,7 @@ import { DomainEvent } from '@shopnetic/events';
 import { refundAmounts, type RefundKind } from '../ledger/amounts.js';
 import { commissionReversalJournal, refundJournal } from '../ledger/journals.js';
 import type { LedgerTx } from '../ledger/ledger.js';
+import { returnSpentPoints, reverseEarnedPoints } from '../points/points.js';
 import type { OperationResult } from '../provider/provider.js';
 import {
   backoffSeconds,
@@ -188,6 +189,9 @@ async function saveRefund(
     refundJournal(locked.parcel, locked.amounts, refundKind(refund.reason)),
     commissionReversalJournal(locked.parcel, locked.amounts, locked.commissionMinor),
   ]);
+  // CP-D49 and CP-D48: points used on the parcel come back, points it earned go.
+  await returnSpentPoints(tx, call.subOrderId);
+  await reverseEarnedPoints(tx, call.subOrderId);
   await recordResult(tx, locked, actor, {
     name: DomainEvent.PAYMENT_REFUNDED,
     type: 'payment_refunded',

@@ -11,6 +11,7 @@ import { DomainEvent, type MailSendJob } from '@shopnetic/events';
 import {
   beginVoid,
   returnCommittedStock,
+  returnSpentPoints,
   reverseCouponRedemptionsIfFullCancel,
   runVoid,
   syncOrderStatus,
@@ -324,6 +325,8 @@ async function autoCancelSubOrder(
         sub.lines.map((l) => l.offerId),
       );
       await reverseCouponRedemptionsIfFullCancel(tx, sub.orderId, now);
+      // CP-D49: the parcel's points go back to the buyer.
+      await returnSpentPoints(tx, sub.id);
       await syncOrderStatus(tx, sub.orderId);
       await tx.orderEvent.create({
         data: {

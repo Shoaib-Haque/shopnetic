@@ -266,6 +266,7 @@ export class LedgerReadService {
         shipping_revenue: 'Shipping revenue',
         tax_payable: 'Tax payable',
         promotion_expense: 'Promotion expense',
+        points_liability: 'Points owed to buyers',
       };
       return platformLabels[code] ?? code;
     };
@@ -279,6 +280,9 @@ export class LedgerReadService {
       }
       if (refType === 'journal') {
         return 'Journal reversal';
+      }
+      if (refType === 'points_entry') {
+        return 'Buyer points';
       }
       return refType;
     };

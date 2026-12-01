@@ -4,6 +4,8 @@ import { LedgerError } from './errors.js';
 export interface ParcelAmounts {
   itemsMinor: bigint;
   platformDiscountMinor?: bigint;
+  /** Part of `platformDiscountMinor` paid with points (plan/34 LP6). */
+  pointsDiscountMinor?: bigint;
   sellerDiscountMinor?: bigint;
   shippingMinor: bigint;
   platformShippingDiscountMinor?: bigint;
@@ -53,6 +55,13 @@ export function assertParcelAmounts(amounts: ParcelAmounts): void {
     sellerShippingDiscountMinor < 0n
   ) {
     throw new LedgerError('INVALID_AMOUNT', 'Parcel amounts must not be negative, items above 0');
+  }
+  const pointsDiscountMinor = amounts.pointsDiscountMinor ?? 0n;
+  if (pointsDiscountMinor < 0n || pointsDiscountMinor > platformDiscountMinor) {
+    throw new LedgerError(
+      'INVALID_AMOUNT',
+      'Points discount must be part of the platform discount',
+    );
   }
   if (platformDiscountMinor + sellerDiscountMinor > itemsMinor) {
     throw new LedgerError('INVALID_AMOUNT', 'Parcel discounts cannot exceed items amount');

@@ -8,6 +8,7 @@ import { Button, Input } from '@shopnetic/ui';
 import { MotionButton, CountdownRing, NumberRoll } from '@shopnetic/ui/motion';
 import { SpendTierBannerList } from '@/features/cart/components/spend-tier-nudge';
 import { DealBannerList, useDealRewardText } from '@/features/cart/components/deal-banner';
+import { CheckoutPoints } from './checkout-points';
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
@@ -32,6 +33,9 @@ export interface CheckoutOrderSummaryProps {
   onRemoveCoupon?: (code: string) => Promise<void>;
   couponBusy?: boolean;
   couponError?: string | null;
+  onSetPoints?: (points: number) => Promise<boolean>;
+  pointsBusy?: boolean;
+  pointsError?: string | null;
 }
 
 export function CheckoutOrderSummary({
@@ -55,6 +59,9 @@ export function CheckoutOrderSummary({
   onRemoveCoupon,
   couponBusy = false,
   couponError = null,
+  onSetPoints,
+  pointsBusy = false,
+  pointsError = null,
 }: CheckoutOrderSummaryProps) {
   const t = useTranslations('checkout.summary');
   const dealRewardText = useDealRewardText(locale);
@@ -200,6 +207,19 @@ export function CheckoutOrderSummary({
         </div>
       )}
 
+      {/* Use points (plan/34 LP4), under the promo code */}
+      {onSetPoints && session.points && (
+        <CheckoutPoints
+          points={session.points}
+          currency={session.currency}
+          locale={locale}
+          busy={pointsBusy}
+          isOffline={isOffline}
+          error={pointsError}
+          onSetPoints={onSetPoints}
+        />
+      )}
+
       {/* Totals Table */}
       <div className="space-y-2.5 text-body-sm">
         <div className="flex items-center justify-between">
@@ -242,8 +262,11 @@ export function CheckoutOrderSummary({
         {(() => {
           const tierTotal = session.appliedSpendTiers.reduce((s, x) => s + x.discountMinor, 0);
           const dealTotal = session.appliedDeals.reduce((s, x) => s + x.discountMinor, 0);
-          // "Discounts" is code only: deals and tiers have their own rows (C3 M2, BG13).
-          const codeDiscountMinor = Math.max(0, session.discountTotalMinor - tierTotal - dealTotal);
+          // "Discounts" is code only: deals, tiers and points have their own rows (C3 M2, BG13).
+          const codeDiscountMinor = Math.max(
+            0,
+            session.discountTotalMinor - tierTotal - dealTotal - session.pointsDiscountMinor,
+          );
           return codeDiscountMinor > 0 ? (
             <div className="flex items-center justify-between text-caption sm:text-body-sm">
               <span className="text-muted-foreground">{t('discounts')}</span>
@@ -253,6 +276,15 @@ export function CheckoutOrderSummary({
             </div>
           ) : null;
         })()}
+
+        {session.pointsDiscountMinor > 0 && (
+          <div className="flex items-center justify-between text-caption sm:text-body-sm">
+            <span className="text-muted-foreground">{t('points')}</span>
+            <span className="font-medium text-success">
+              -{formatMoney(session.pointsDiscountMinor, session.currency, locale)}
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center justify-between text-caption sm:text-body-sm">
           <span className="text-muted-foreground">{t('shipping')}</span>
