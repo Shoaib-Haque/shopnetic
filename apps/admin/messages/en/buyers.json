@@ -1,0 +1,136 @@
+{
+  "buyers": {
+    "title": "Buyers",
+    "intro": "Find a buyer by email, name or order number. Suspend, ban or reinstate an account.",
+    "refresh": "Refresh",
+    "searchLabel": "Search buyers",
+    "searchPlaceholder": "Email, name or order number",
+    "clearSearch": "Clear search",
+    "statusLabel": "Status",
+    "allStatuses": "All statuses",
+    "loading": "Loading buyers",
+    "loadingOne": "Loading buyer",
+    "empty": "No buyers yet.",
+    "emptyFiltered": "No buyers match this search.",
+    "loadMore": "Load more",
+    "retry": "Try again",
+    "back": "All buyers",
+    "noName": "No name yet",
+    "seller": "Also a seller: {shop}",
+    "sellerNote": "This account also owns the shop {shop}. A suspension or ban stops buying only; the seller portal keeps working. Use the seller status for shop problems.",
+    "row": "{orders, plural, =0 {No orders} one {# order} other {# orders}} · {points, plural, =0 {no points} one {# point} other {# points}}",
+    "joined": "Joined",
+    "lastOrder": "Last order",
+    "status": {
+      "active": "Active",
+      "suspended": "Suspended",
+      "banned": "Banned",
+      "deletion_scheduled": "Deletion scheduled",
+      "anonymized": "Anonymized"
+    },
+    "profile": {
+      "title": "Profile",
+      "email": "Email",
+      "verified": "Email verified",
+      "notVerified": "Email not verified",
+      "phone": "Phone",
+      "none": "—",
+      "joined": "Joined",
+      "lastSignIn": "Last sign-in",
+      "never": "Never",
+      "sessions": "Signed in on",
+      "sessionsValue": "{count, plural, =0 {no devices} one {# device} other {# devices}}",
+      "timezone": "Time zone",
+      "addresses": "Saved addresses",
+      "points": "Points",
+      "pointsLink": "Open in Buyer points",
+      "statusSince": "Status since"
+    },
+    "activity": {
+      "title": "Activity",
+      "reviews": "Reviews",
+      "questions": "Questions",
+      "reports": "Reports",
+      "disputes": "Disputes"
+    },
+    "orders": {
+      "title": "Recent orders",
+      "none": "No orders yet.",
+      "open": "Parcels not finished",
+      "openNone": "No open parcels.",
+      "onTheWay": "On the way",
+      "beforePickup": "Not picked up",
+      "showAll": "Show all {count} parcels"
+    },
+    "history": {
+      "title": "Status history",
+      "none": "No changes yet.",
+      "line": "{action} by {staff}",
+      "unknownStaff": "a staff member",
+      "reason": "Reason: {reason}",
+      "note": "Note to the buyer: {note}",
+      "cancelled": "{count, plural, one {# parcel cancelled} other {# parcels cancelled}}"
+    },
+    "actions": {
+      "suspend": "Suspend",
+      "reinstate": "Reinstate",
+      "ban": "Ban",
+      "unban": "Lift ban"
+    },
+    "past": {
+      "suspend": "Suspended",
+      "reinstate": "Reinstated",
+      "ban": "Banned",
+      "unban": "Ban lifted"
+    },
+    "dialog": {
+      "suspend": {
+        "title": "Suspend {email}?",
+        "body": "They cannot buy until reinstated.",
+        "submit": "Suspend buyer",
+        "done": "{email} is suspended."
+      },
+      "ban": {
+        "title": "Ban {email}?",
+        "body": "The account is closed for buying for good. Only a Super Admin can lift a ban.",
+        "submit": "Ban buyer",
+        "done": "{email} is banned."
+      },
+      "reinstate": {
+        "title": "Reinstate {email}?",
+        "body": "They can sign in and buy again.",
+        "submit": "Reinstate buyer",
+        "done": "{email} is active again."
+      },
+      "unban": {
+        "title": "Lift the ban on {email}?",
+        "body": "They can sign in and buy again.",
+        "submit": "Lift ban",
+        "done": "The ban on {email} is lifted."
+      },
+      "signedOut": "They are signed out on every device and cannot sign in.",
+      "reason": "Reason (staff only)",
+      "reasonHint": "Kept in the audit log. Not sent to the buyer.",
+      "reasonRequired": "Enter a reason (at least {min} characters).",
+      "note": "Note to the buyer (optional)",
+      "noteHint": "Only this note goes in the email to the buyer.",
+      "openTitle": "Open parcels",
+      "cancelOpen": "Also cancel {count, plural, one {the parcel} other {the # parcels}} not picked up yet (refund and points back)",
+      "onTheWayNote": "Parcels already on the way will still be delivered.",
+      "keep": "Keep as is",
+      "close": "Close",
+      "openSummary": "{before, plural, =0 {No parcels} one {# parcel} other {# parcels}} not picked up yet ({beforeTotal}){onTheWay, plural, =0 {} one {, # on the way} other {, # on the way}}.",
+      "showParcels": "Show {count, plural, one {the parcel} other {all # parcels}}"
+    },
+    "errors": {
+      "offline": "You're offline. Check your connection and try again.",
+      "changed": "This buyer was changed by someone else. The page has been reloaded.",
+      "checking": "A payment for one of the parcels is running. Try again in a minute.",
+      "notFound": "This buyer does not exist.",
+      "rateLimited": "Too many requests. Please wait a moment.",
+      "forbidden": "You are not allowed to do this.",
+      "validation": "Check the fields and try again.",
+      "generic": "Something went wrong. Please try again."
+    }
+  }
+}

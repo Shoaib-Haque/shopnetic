@@ -22,6 +22,7 @@ import {
   Ticket,
   Truck,
   UserPlus,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -80,6 +81,12 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       { key: 'cash', path: '/cash', icon: Banknote, allowedRoles: ['ADMIN', 'SUPER_ADMIN'] },
       { key: 'ledger', path: '/ledger', icon: BookOpen, allowedRoles: ['ADMIN', 'SUPER_ADMIN'] },
+      {
+        key: 'buyers',
+        path: '/buyers',
+        icon: Users,
+        allowedRoles: ['SERVICE_ADMIN', 'ADMIN', 'SUPER_ADMIN'],
+      },
       { key: 'sellers', path: '/sellers', icon: Store },
       { key: 'kycQueue', path: '/sellers/kyc', icon: ShieldCheck },
       {

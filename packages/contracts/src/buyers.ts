@@ -48,6 +48,13 @@ export const adminBuyerPageSchema = z.object({
 });
 export type AdminBuyerPage = z.infer<typeof adminBuyerPageSchema>;
 
+/** The list envelope over the wire: `{ data, meta: { nextCursor } }`. */
+export const adminBuyerListResponseSchema = z.object({
+  data: z.array(adminBuyerSummarySchema),
+  meta: z.object({ nextCursor: z.string().uuid().nullable() }),
+});
+export type AdminBuyerListResponse = z.infer<typeof adminBuyerListResponseSchema>;
+
 export const buyerActionSchema = z.enum(['suspend', 'reinstate', 'ban', 'unban']);
 export type BuyerAction = z.infer<typeof buyerActionSchema>;
 

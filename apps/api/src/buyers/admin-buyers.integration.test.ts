@@ -336,6 +336,19 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
     const row = (await service.list({ q: buyer.email, limit: 20 })).data[0];
     expect(row).toMatchObject({ name: `Zed Itest ${stamp}`, orderCount: 1, status: 'active' });
     expect((await service.list({ q: buyer.email, status: 'banned', limit: 20 })).data).toEqual([]);
+
+    // The exact email comes first even when newer accounts contain the same text, and only once.
+    const older = await prisma.account.create({
+      data: { email: `a-${buyer.email}`, plane: 'marketplace' },
+    });
+    const newer = await prisma.account.create({
+      data: { email: `b-${buyer.email}`, plane: 'marketplace' },
+    });
+    const first = await service.list({ q: buyer.email.toUpperCase(), limit: 1 });
+    expect(first.data.map((b) => b.id)).toEqual([buyer.id, newer.id]);
+    expect(first.nextCursor).toBe(newer.id);
+    const next = await service.list({ q: buyer.email, limit: 1, cursor: newer.id });
+    expect(next.data.map((b) => b.id)).toEqual([older.id]);
   });
 
   it('sign-in: refused for a blocked buyer, allowed for a blocked seller account (BM-D9)', async () => {

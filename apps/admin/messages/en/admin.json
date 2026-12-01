@@ -64,7 +64,8 @@
       "staffSessions": "Sessions",
       "auditLog": "Audit log",
       "notificationTemplates": "Notification templates",
-      "buyerPoints": "Buyer points"
+      "buyerPoints": "Buyer points",
+      "buyers": "Buyers"
     },
     "footer": {
       "text": "© 2026 Shopnetic — Admin"

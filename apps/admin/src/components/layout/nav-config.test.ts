@@ -39,6 +39,7 @@ describe('visibleNavSections', () => {
       'deliveries',
       'cash',
       'ledger',
+      'buyers',
       'sellers',
       'kycQueue',
       'shippingPrice',
@@ -55,6 +56,7 @@ describe('visibleNavSections', () => {
       'deliveries',
       'cash',
       'ledger',
+      'buyers',
       'sellers',
       'kycQueue',
       'shippingPrice',
@@ -68,7 +70,7 @@ describe('visibleNavSections', () => {
     const serviceAdminOps = visibleNavSections(['SERVICE_ADMIN']).find(
       (s) => s.key === 'operations',
     );
-    expect(serviceAdminOps?.items.map((i) => i.key)).toEqual(['sellers', 'kycQueue']);
+    expect(serviceAdminOps?.items.map((i) => i.key)).toEqual(['buyers', 'sellers', 'kycQueue']);
 
     const emptyOps = visibleNavSections([]).find((s) => s.key === 'operations');
     expect(emptyOps?.items.map((i) => i.key)).toEqual(['sellers', 'kycQueue']);

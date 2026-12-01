@@ -88,6 +88,11 @@ export class AdminBuyersService {
         ],
       });
     }
+    // A typed full email shows that buyer first (only on the first page, never twice).
+    const exact = q
+      ? await this.prisma.account.findFirst({ where: { AND: [...and, { email: q }] } })
+      : null;
+    if (exact) and.push({ id: { not: exact.id } });
     if (query.cursor) and.push({ id: { lt: query.cursor } });
     const rows = await this.prisma.account.findMany({
       where: { AND: and },
@@ -95,9 +100,10 @@ export class AdminBuyersService {
       take: query.limit + 1,
     });
     const { page, nextCursor } = paginate(rows, query.limit);
-    const extras = await this.summaryExtras(page.map((a) => a.id));
+    const shown = exact && !query.cursor ? [exact, ...page] : page;
+    const extras = await this.summaryExtras(shown.map((a) => a.id));
     return {
-      data: page.map((a) => this.toSummary(a, extras)),
+      data: shown.map((a) => this.toSummary(a, extras)),
       nextCursor: nextCursor ?? null,
     };
   }

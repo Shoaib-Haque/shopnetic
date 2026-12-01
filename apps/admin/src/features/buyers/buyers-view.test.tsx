@@ -1,0 +1,322 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  AdminBuyerDetail,
+  AdminBuyerOpenParcel,
+  AdminBuyerSummary,
+} from '@shopnetic/contracts';
+import { renderAdmin } from '@/test/render';
+import { BuyerDetailView } from './buyer-detail-view';
+import { BuyersView } from './buyers-view';
+
+const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+const AT = '2026-12-01T08:00:00.000Z';
+
+function summary(n: number, o: Partial<AdminBuyerSummary> = {}): AdminBuyerSummary {
+  return {
+    id: id(n),
+    email: `buyer${n}@shopnetic.test`,
+    name: 'Jane Buyer',
+    status: 'active',
+    joinedAt: AT,
+    orderCount: 2,
+    lastOrderAt: AT,
+    points: 1500,
+    sellerName: null,
+    ...o,
+  };
+}
+
+function openParcel(o: Partial<AdminBuyerOpenParcel> = {}): AdminBuyerOpenParcel {
+  return {
+    id: id(5),
+    orderId: id(6),
+    orderNumber: 'SN-261201-AAAA1',
+    sellerName: 'Apex',
+    status: 'pending',
+    totalMinor: 2704,
+    canCancel: true,
+    ...o,
+  };
+}
+
+function detail(o: Partial<AdminBuyerDetail> = {}): AdminBuyerDetail {
+  return {
+    ...summary(1),
+    emailVerified: true,
+    phone: null,
+    statusChangedAt: null,
+    updatedAt: AT,
+    lastSignInAt: AT,
+    activeSessions: 1,
+    timezone: 'America/Chicago',
+    addressCount: 1,
+    counts: { reviews: 3, questions: 1, reports: 0, disputes: 0 },
+    recentOrders: [
+      {
+        id: id(6),
+        orderNumber: 'SN-261201-AAAA1',
+        status: 'placed',
+        placedAt: AT,
+        grandTotalMinor: 2704,
+      },
+    ],
+    openParcels: [],
+    history: [],
+    allowedActions: ['suspend'],
+    ...o,
+  };
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+const page = (data: AdminBuyerSummary[], nextCursor: string | null = null) =>
+  json({ data, meta: { nextCursor } });
+const fail = (code: string, status: number) => json({ error: { code, status } }, status);
+
+const fetchMock = vi.fn<typeof fetch>();
+const url = (n: number): string => String(fetchMock.mock.calls[n]?.[0]);
+const lastBody = (): unknown => JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn(() => false);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('BuyersView (plan/43 BM2)', () => {
+  const show = (q = '', status: AdminBuyerSummary['status'] | null = null) =>
+    renderAdmin(
+      <BuyersView locale="en" buyersPath="/en/x/buyers" initialQ={q} initialStatus={status} />,
+    );
+
+  it('lists buyers with status, seller shop, orders and points; the filter is sent', async () => {
+    fetchMock.mockResolvedValueOnce(
+      page([summary(1, { status: 'suspended', sellerName: 'Apex Sellers', name: null })]),
+    );
+    show('jane', 'suspended');
+    const link = await screen.findByRole('link', { name: /buyer1@shopnetic\.test/ });
+    expect(link.getAttribute('href')).toBe(`/en/x/buyers/${id(1)}`);
+    expect(within(link).getByText('Suspended')).toBeTruthy();
+    expect(within(link).getByText('Also a seller: Apex Sellers')).toBeTruthy();
+    expect(within(link).getByText('No name yet')).toBeTruthy();
+    expect(within(link).getByText(/2 orders · 1,500 points/)).toBeTruthy();
+    expect(url(0)).toContain('q=jane');
+    expect(url(0)).toContain('status=suspended');
+  });
+
+  it('searches after typing stops, once', async () => {
+    fetchMock.mockResolvedValue(page([summary(1)]));
+    show();
+    await screen.findByRole('link', { name: /buyer1/ });
+    const box = screen.getByRole('searchbox', { name: 'Search buyers' });
+    fireEvent.change(box, { target: { value: 'ja' } });
+    fireEvent.change(box, { target: { value: 'SN-26' } });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(url(1)).toContain('q=SN-26');
+  });
+
+  it('error with retry, empty search text, more pages without repeats', async () => {
+    fetchMock.mockResolvedValueOnce(fail('INTERNAL', 500));
+    show('nobody');
+    expect(await screen.findByText('Something went wrong. Please try again.')).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(page([]));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No buyers match this search.')).toBeTruthy();
+    cleanup();
+    fetchMock.mockResolvedValueOnce(page([summary(1)], id(1)));
+    show();
+    const more = await screen.findByRole('button', { name: 'Load more' });
+    fetchMock.mockResolvedValueOnce(page([summary(1), summary(2)]));
+    fireEvent.click(more);
+    expect(await screen.findByRole('link', { name: /buyer2/ })).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /buyer1/ })).toHaveLength(1);
+  });
+
+  it('offline: a distinct message', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    show();
+    expect(
+      (await screen.findAllByText("You're offline. Check your connection and try again.")).length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe('BuyerDetailView (plan/43 BM2)', () => {
+  const show = (first: Response, ordersPath: string | null = '/en/x/orders') => {
+    fetchMock.mockResolvedValueOnce(first);
+    renderAdmin(
+      <BuyerDetailView
+        locale="en"
+        buyerId={id(1)}
+        buyersPath="/en/x/buyers"
+        ordersPath={ordersPath}
+        pointsPath={ordersPath ? '/en/x/points' : null}
+      />,
+    );
+  };
+
+  it('shows profile, activity, orders and only the allowed actions', async () => {
+    show(json({ data: detail({ allowedActions: ['suspend', 'ban'] }) }));
+    expect(await screen.findByRole('heading', { name: 'buyer1@shopnetic.test' })).toBeTruthy();
+    expect(screen.getByText('America/Chicago')).toBeTruthy();
+    expect(screen.getByText('1 device')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'SN-261201-AAAA1' }).getAttribute('href')).toBe(
+      `/en/x/orders/${id(6)}`,
+    );
+    expect(screen.getByRole('button', { name: 'Suspend' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ban' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reinstate' })).toBeNull();
+  });
+
+  it('Service Admin: order numbers are plain text, no points link', async () => {
+    show(json({ data: detail() }), null);
+    await screen.findByRole('heading', { name: 'buyer1@shopnetic.test' });
+    expect(screen.queryByRole('link', { name: 'SN-261201-AAAA1' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open in Buyer points' })).toBeNull();
+  });
+
+  it('suspend: reason required, no parcel box without open parcels, one request, result shown', async () => {
+    show(json({ data: detail() }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Suspend' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByTestId('open-parcels')).toBeNull();
+    expect(dialog.getByText(/signed out on every device/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Suspend buyer' }));
+    expect(dialog.getByText('Enter a reason (at least 3 characters).')).toBeTruthy();
+    const [reason, note] = dialog.getAllByRole('textbox');
+    fireEvent.change(reason!, { target: { value: '  Chargeback fraud  ' } });
+    fireEvent.change(note!, { target: { value: ' Please call us ' } });
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: detail({
+          status: 'suspended',
+          allowedActions: ['reinstate'],
+          activeSessions: 0,
+          history: [
+            {
+              action: 'suspend',
+              from: 'active',
+              to: 'suspended',
+              reason: 'Chargeback fraud',
+              noteToBuyer: 'Please call us',
+              cancelledParcels: 0,
+              staffEmail: 'admin@shopnetic.test',
+              at: AT,
+            },
+          ],
+        }),
+      }),
+    );
+    const submit = dialog.getByRole('button', { name: 'Suspend buyer' });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(await screen.findByText('Suspended by admin@shopnetic.test')).toBeTruthy();
+    expect(screen.getByText('Reason: Chargeback fraud')).toBeTruthy();
+    expect(screen.getByText('Note to the buyer: Please call us')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reinstate' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(url(1)).toContain(`/buyers/${id(1)}/status`);
+    expect(lastBody()).toEqual({
+      action: 'suspend',
+      reason: 'Chargeback fraud',
+      noteToBuyer: 'Please call us',
+      cancelOpenParcels: false,
+      expectedUpdatedAt: AT,
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('with open parcels: lists them, the box cancels only the ones not picked up (BM-D2)', async () => {
+    show(
+      json({
+        data: detail({
+          openParcels: [
+            openParcel(),
+            openParcel({ id: id(7), sellerName: 'Nordic', status: 'picked_up', canCancel: false }),
+          ],
+        }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Suspend' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const box = dialog.getByTestId('open-parcels');
+    expect(within(box).getByText(/Apex/)).toBeTruthy();
+    expect(within(box).getByText(/Nordic/)).toBeTruthy();
+    expect(dialog.getByText('Parcels already on the way will still be delivered.')).toBeTruthy();
+    fireEvent.click(dialog.getByRole('checkbox'));
+    fireEvent.change(dialog.getAllByRole('textbox')[0]!, { target: { value: 'Fraud' } });
+    fetchMock.mockResolvedValueOnce(json({ data: detail({ status: 'suspended' }) }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Suspend buyer' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(lastBody()).toMatchObject({ cancelOpenParcels: true });
+    expect(lastBody()).not.toHaveProperty('noteToBuyer');
+  });
+
+  it('shows 10 open parcels, then all on request', async () => {
+    const many = Array.from({ length: 12 }, (_, n) =>
+      openParcel({
+        id: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`,
+        sellerName: `Shop ${n}`,
+      }),
+    );
+    show(json({ data: detail({ openParcels: many }) }));
+    expect(await screen.findByText('Shop 9')).toBeTruthy();
+    expect(screen.queryByText('Shop 10')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 12 parcels' }));
+    expect(screen.getByText('Shop 11')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show all 12 parcels' })).toBeNull();
+  });
+
+  it('a seller account: the dialog says only buying stops', async () => {
+    show(json({ data: detail({ sellerName: 'Apex Sellers' }) }));
+    expect(await screen.findByText(/also owns the shop Apex Sellers/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/stops buying only/)).toBeTruthy();
+    expect(dialog.queryByText(/signed out on every device/)).toBeNull();
+  });
+
+  it('changed meanwhile: the dialog closes and the newest state is shown', async () => {
+    show(json({ data: detail() }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Suspend' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getAllByRole('textbox')[0]!, { target: { value: 'Fraud' } });
+    fetchMock
+      .mockResolvedValueOnce(fail('CONFLICT', 409))
+      .mockResolvedValueOnce(json({ data: detail({ status: 'banned', allowedActions: [] }) }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Suspend buyer' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('Banned')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Suspend' })).toBeNull();
+  });
+
+  it('a failure that can be tried again stays in the dialog', async () => {
+    show(json({ data: detail() }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Suspend' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getAllByRole('textbox')[0]!, { target: { value: 'Fraud' } });
+    fetchMock.mockResolvedValueOnce(fail('INTERNAL', 500));
+    await act(async () => {
+      fireEvent.click(dialog.getByRole('button', { name: 'Suspend buyer' }));
+    });
+    expect(await dialog.findByText('Something went wrong. Please try again.')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('an unknown buyer says so without a retry', async () => {
+    show(fail('BUYER_NOT_FOUND', 404));
+    expect(await screen.findByText('This buyer does not exist.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});
