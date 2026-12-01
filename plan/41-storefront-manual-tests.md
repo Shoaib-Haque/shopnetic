@@ -356,6 +356,18 @@ Use buyer@shopnetic.test. Delivered card parcels on review: SN-261125-7ADM2G, SN
 - [ ] **T270** Cart price & nudge: 2 tees -> `"Add 1 more to save 5% on this item"` under the line; 3 tees -> unit price $29.45 with the struck $30.99 and `Volume price −5%`, nudge `"Add 2 more to save 10% instead"`; 5 tees -> $27.90, no nudge; no price-change alert appears at any step. [34 section 11]
 - [ ] **T271** Stacking, change & order: with 5 tees and `"Apex 3 for 2"` resumed, checkout shows $27.90 each and the deal row `−$27.90`; pause the volume price after the review step, Place -> old/new total banner; resume, place -> the order line shows `Volume price −10%`; seller page `You earn` uses $27.90. [34 section 11]
 
+### R6. Loyalty points, daily check-in and expiry (Batches C6a, C6b)
+
+Seed (`db:seed:dev`): buyer@ has 1,500 points. 100 points = $1.
+
+- [ ] **T276** Points page: account menu -> `Your points` -> `/en/account/points` shows `1,500 points`, `Worth $15.00`, the three rules, the check-in card and the history (`Adjusted by Shopnetic +1,500 pts`, `1,500 left, expire on <date a year ahead>`). [34 section 12 LP7]
+- [ ] **T277** Use points at checkout: 2 Apex tees -> `/en/checkout` -> the `Use points` box says `You have 1,500 points ($15.00)` and is pre-filled with the most usable points; type `150` -> `Use steps of 100 points.`; type more than the limit -> `You can use up to … points on this order.`; type `1000` -> chip `1,000 points −$10.00`, summary row `Points: −$10.00`, tax goes down, shipping does not change; step 4 parcel row `Points: −$10.00`; the `x` on the chip removes them. A buyer under 500 points sees `You can use points from 500 points.` [34 section 12 LP4, CP-D44]
+- [ ] **T278** Place and give back: place with 1,000 points -> confirmation and email show `Points −$10.00`; the order page parcel row shows `Points −$10.00`; `/account/points` shows `Used at checkout −1,000 pts` with the order link and the balance is 500. Cancel the parcel -> notice `Your 1,000 points for this parcel were given back.`, history `Given back +1,000 pts`, balance back. [34 section 12 LP5, CP-D49]
+- [ ] **T279** Earn on delivery: after a parcel is delivered (delivery staff flow), the order page shows `You earned X points with this parcel.` (1 point per whole $1 paid for items, not shipping or tax) and the history shows `Earned`. [34 section 12 LP2, CP-D43]
+- [ ] **T280** Daily check-in: click `Check in` -> toast `+5 points. Day 1 of your streak.`, button `Checked in`, day 1 dot filled, history `Daily check-in +5 pts`; a double click gives one check-in; reload the next day -> day 2. Day 7 in a row gives 55. A missed day starts again at 1. The day follows the buyer's time zone in notification settings. [34 section 12 CI1, CP-D46, CP-D52]
+- [ ] **T281** Expiring points: with a batch expiring within 30 days -> `X points expire on <date>` on `/account/points` and in the checkout points box; 14 days before, one email `X Shopnetic points expire on <date>`; turning off `Points about to expire` in notification settings stops the email. After the date the nightly job removes them (`Expired`). [34 section 12 EX1, EX2, CP-D53]
+- [ ] **T282** States: `/account/points` with a slow API -> skeleton; a 500 -> `We couldn't load your points. Please try again.` + `Try again`; offline -> `You are offline. Reconnect to see your points.`; at `390px` no sideways scroll and the order links are easy to tap. [34 section 12]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -365,7 +377,7 @@ Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one
 Same test under another number: 12-1.1 = 11.1, 12-2.1 = 10.9, 12-2.6 = 10.14.
 
 Not built, so no test: wishlist and heart burst, card quick-add, trending searches on an empty field, forgot password /
-change password, returns after delivery, carrier tracking, buyer messaging, coupons, guest checkout, /en/account address book.
+change password, returns after delivery, carrier tracking, buyer messaging, guest checkout, /en/account address book.
 Sections O to Q follow `42` section 13, `35` and `15` section 5, not `04`.
 
 Known open: speed (T with "KNOWN FAIL"), pale mini-cart haze in dark, light plain 404 for /en/nope, dev-only script warning on in-app 404,
@@ -376,6 +388,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-01 — Section R6 (T276–T282): loyalty points, check-in and expiry (C6a, C6b).
 - 2026-12-01 — Section R4 (T261–T264): buy X, get Y (C4).
 - 2026-12-01 — Section R5 (T269–T271): seller volume prices (C5).
 - 2026-11-30 — Section R3 (T254–T257): automatic spend tiers (C3).
