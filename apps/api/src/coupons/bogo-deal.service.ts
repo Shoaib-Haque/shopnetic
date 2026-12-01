@@ -77,6 +77,47 @@ function toView(
   };
 }
 
+type AuditValue = string | number | boolean | null;
+
+/**
+ * The editable terms of a deal as an audit reader sees them: products by title (never raw ids),
+ * money in minor units, dates as ISO strings.
+ */
+export function dealAuditFields(v: BogoDealView): Record<string, AuditValue> {
+  const titles = (list: BogoDealView['buyProducts']): string =>
+    list.map((p) => p.title || p.slug || '(deleted product)').join(', ');
+  return {
+    sellerName: v.sellerName,
+    buyProducts: titles(v.buyProducts),
+    getProducts: titles(v.getProducts),
+    buyQty: v.buyQty,
+    getQty: v.getQty,
+    rewardKind: v.rewardKind,
+    percentBps: v.percentBps,
+    amountMinor: v.amountMinor,
+    maxSetsPerOrder: v.maxSetsPerOrder,
+    appliesToSaleItems: v.appliesToSaleItems,
+    budgetMinor: v.budgetMinor,
+    startsAt: v.startsAt,
+    endsAt: v.endsAt,
+  };
+}
+
+/** Only the fields that changed, on both sides. */
+export function auditDiff(
+  before: Record<string, AuditValue>,
+  after: Record<string, AuditValue>,
+): { before: Record<string, AuditValue>; after: Record<string, AuditValue> } {
+  const changedBefore: Record<string, AuditValue> = {};
+  const changedAfter: Record<string, AuditValue> = {};
+  for (const key of Object.keys(after)) {
+    if (before[key] === after[key]) continue;
+    changedBefore[key] = before[key] ?? null;
+    changedAfter[key] = after[key] ?? null;
+  }
+  return { before: changedBefore, after: changedAfter };
+}
+
 function auditMeta(meta: RequestMeta): { ip?: string; correlationId?: string } {
   return {
     ...(meta.ip ? { ip: meta.ip } : {}),
@@ -546,6 +587,7 @@ export class BogoDealService {
     ) {
       throw new AppError('FORBIDDEN', 403, { detail: 'You can only update your own deals' });
     }
+    const beforeView = await this.viewOf(deal);
     if (deal.updatedAt.toISOString() !== input.expectedUpdatedAt) {
       throw AppError.conflict('CONFLICT', 'Deal was modified by another request');
     }
@@ -667,13 +709,14 @@ export class BogoDealService {
     });
 
     const view = await this.viewOf(updated);
+    const diff = auditDiff(dealAuditFields(beforeView), dealAuditFields(view));
     await this.audit.record({
       actorAccountId,
       action: 'coupons.bogo_deal_updated',
       targetType: 'bogo_deal',
       targetId: dealId,
-      before: { name: deal.name, endsAt: deal.endsAt.toISOString() },
-      after: { name: updated.name, endsAt: updated.endsAt.toISOString() },
+      before: { name: deal.name, ...diff.before },
+      after: { name: updated.name, ...diff.after },
       ...auditMeta(meta),
     });
     return view;

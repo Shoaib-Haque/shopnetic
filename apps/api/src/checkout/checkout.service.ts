@@ -442,7 +442,9 @@ export class CheckoutService {
       couponEval.perSellerSpendTier,
       {
         appliedDeals: couponEval.appliedDeals.map(toAppliedDealView),
-        dealNudges: computeDealNudges(evalLines, liveDeals).map(toDealNudgeView),
+        dealNudges: computeDealNudges(evalLines, liveDeals, couponEval.appliedDeals).map(
+          toDealNudgeView,
+        ),
         perSellerDeal: couponEval.perSellerDeal,
         perLineDeal: couponEval.perLineDeal,
       },

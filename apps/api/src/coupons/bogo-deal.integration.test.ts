@@ -654,8 +654,18 @@ describe.skipIf(!hasDb)('Buy X get Y deals (C4 integration)', () => {
     const renamed = await dealService.updateSellerDeal(seller1Actor, sellerDeal.id, {
       expectedUpdatedAt: fresh.updatedAt.toISOString(),
       name: tag('3for2-renamed'),
+      budgetMinor: 900_000,
     });
     expect(renamed.hasUses).toBe(true);
+
+    // The audit row names what changed (budget included), not only the name.
+    const auditRow = await prisma.auditEvent.findFirstOrThrow({
+      where: { targetId: sellerDeal.id, action: 'coupons.bogo_deal_updated' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(auditRow.after).toMatchObject({ name: tag('3for2-renamed'), budgetMinor: 900_000 });
+    expect(auditRow.before).toMatchObject({ budgetMinor: sellerDeal.budgetMinor });
+    expect(auditRow.after).not.toHaveProperty('endsAt');
 
     // Ledger: sale + commission at pickup, then release; the escrow moves exactly
     // items − seller discount − commission, and Shopnetic's part is promotion expense.

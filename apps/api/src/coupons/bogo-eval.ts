@@ -346,22 +346,57 @@ function sameProductLists(deal: BogoDealForEval): boolean {
 }
 
 /**
+ * Saving of one more set, for the budget check of a nudge: the deal's own saving per set when it
+ * already applies (the measure placement uses to end it, BG6), else the reward on the cheapest
+ * get-list unit in the cart (or the fixed amount). Null when it cannot be known from the cart.
+ */
+function nextSetSaving(
+  deal: BogoDealForEval,
+  pools: Pools,
+  own: AppliedDealResult | undefined,
+): bigint | null {
+  if (own && own.sets > 0) return own.discountMinor / BigInt(own.sets);
+  let cheapest: bigint | null = null;
+  for (const key of pools.get) {
+    const price = pools.units.get(key)?.priceMinor;
+    if (price !== undefined && (cheapest === null || price < cheapest)) cheapest = price;
+  }
+  if (cheapest !== null) return rewardForUnit(deal, cheapest) * BigInt(deal.getQty);
+  if (deal.rewardKind === 'fixed' && deal.amountMinor !== null) {
+    return deal.amountMinor * BigInt(deal.getQty);
+  }
+  return null;
+}
+
+/**
  * BG13 / CP-D31 nudges: for each deal the cart touches (at least one unit in its lists, in scope),
- * what is missing for one more set. Measured on the deal alone over the whole cart. No nudge
- * when the deal is at its max sets or its budget is used up.
+ * what is missing for one more set. Measured on the units the other applied deals left free (a
+ * unit counts for one deal only, BG5), so following a nudge really adds a set. No nudge when the
+ * deal is at its max sets or its budget left cannot pay one more set (BG6).
  */
 export function computeDealNudges(
   lines: readonly DealLineForEval[],
   deals: readonly BogoDealForEval[],
+  applied: readonly AppliedDealResult[] = [],
 ): DealNudgeResult[] {
-  const all = new Set(expandUnits(lines).map(unitKey));
+  const all = expandUnits(lines).map(unitKey);
   const nudges: DealNudgeResult[] = [];
 
   for (const deal of [...deals].sort(olderDealFirst)) {
-    const pools = poolsFor(deal, lines, all);
+    const usedByOthers = new Set(
+      applied.filter((a) => a.deal.id !== deal.id).flatMap((a) => a.usedUnitKeys),
+    );
+    const free = new Set(all.filter((k) => !usedByOthers.has(k)));
+    const pools = poolsFor(deal, lines, free);
     if (pools.units.size === 0) continue;
+    const own = applied.find((a) => a.deal.id === deal.id);
     const left = budgetLeft(deal);
-    if (left !== null && left <= 0n) continue;
+    if (left !== null) {
+      const leftAfterThisCart = left - (own?.discountMinor ?? 0n);
+      if (leftAfterThisCart <= 0n) continue;
+      const perSet = nextSetSaving(deal, pools, own);
+      if (perSet !== null && leftAfterThisCart < perSet) continue;
+    }
 
     const c = counts(pools);
     const now = maxSetsByCount(c, deal.buyQty, deal.getQty);

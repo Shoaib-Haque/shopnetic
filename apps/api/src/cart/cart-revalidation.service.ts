@@ -326,7 +326,9 @@ export class CartRevalidationService {
       }
     }
     const appliedDeals = tierEval.appliedDeals.map(toAppliedDealView);
-    const dealNudges = computeDealNudges(availableEvalLines, liveDeals).map(toDealNudgeView);
+    const dealNudges = computeDealNudges(availableEvalLines, liveDeals, tierEval.appliedDeals).map(
+      toDealNudgeView,
+    );
     const appliedSpendTiers = tierEval.appliedSpendTiers.map((t) => ({
       tierId: t.tierId,
       name: t.name,

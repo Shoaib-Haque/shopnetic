@@ -350,4 +350,57 @@ describe('BG13 nudges', () => {
       ),
     ).toEqual([]);
   });
+
+  // Review 2026-12-01: 4 tees + 1 cap, "3 for 2" on tees and "tee + cap at 50% off" (budget $15).
+  const PAIR = deal({
+    id: 'd-pair',
+    name: 'Tee + cap',
+    ownerType: 'platform',
+    buyQty: 1,
+    getQty: 1,
+    rewardKind: 'percent',
+    percentBps: 5000,
+    budgetMinor: 1500n,
+    createdAt: new Date('2026-11-02T00:00:00Z'),
+    buyProducts: [TEE],
+    getProducts: [CAP],
+  });
+  const reviewCart = (caps: number) => [
+    line('l-tee', TEE.productId, 3099n, 4),
+    line('l-cap', CAP.productId, 2196n, caps),
+  ];
+
+  it('no nudge when the budget left after this cart cannot pay one more set', () => {
+    const cart = reviewCart(1);
+    const res = evaluateDeals(cart, [deal(), PAIR]);
+    expect(res.totalMinor).toBe(3099n + 1098n);
+    const n = computeDealNudges(cart, [deal(), PAIR], res.applied);
+    expect(n.map((x) => x.deal.id)).toEqual(['d-1']);
+  });
+
+  it('no nudge when the budget cannot pay even the first set', () => {
+    const cart = [line('l-tee', TEE.productId, 3099n, 1), line('l-cap', CAP.productId, 2196n, 1)];
+    const low = { ...PAIR, budgetMinor: 1000n };
+    const res = evaluateDeals(cart, [low]);
+    expect(res.applied).toEqual([]);
+    expect(computeDealNudges(cart, [low], res.applied)).toEqual([]);
+  });
+
+  it('counts only units the other deals left free: a set needs a new buy unit too', () => {
+    const roomy = { ...PAIR, budgetMinor: null };
+    const cart = reviewCart(1);
+    const res = evaluateDeals(cart, [deal(), roomy]);
+    const n = computeDealNudges(cart, [deal(), roomy], res.applied).find(
+      (x) => x.deal.id === 'd-pair',
+    );
+    // The "3 for 2" deal holds 3 of the 4 tees, so one more set needs a tee and a cap.
+    expect(n?.missingBuyQty).toBe(1);
+    expect(n?.missingGetQty).toBe(1);
+    // Following that nudge really adds the set.
+    const after = evaluateDeals(
+      [line('l-tee', TEE.productId, 3099n, 5), line('l-cap', CAP.productId, 2196n, 2)],
+      [deal(), roomy],
+    );
+    expect(after.applied.find((a) => a.deal.id === 'd-pair')?.sets).toBe(2);
+  });
 });

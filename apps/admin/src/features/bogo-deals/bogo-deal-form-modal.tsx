@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   BOGO_MAX_PRODUCTS_PER_LIST,
@@ -107,6 +107,13 @@ export function BogoDealFormModal({ open, deal, onClose, onSaved }: BogoDealForm
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  // Lists cleared by a seller change, kept until the lists are edited by hand, so switching back
+  // to that seller restores them (VERIFY_RULES section 3, round trip).
+  const clearedLists = useRef<{
+    sellerId: string;
+    buy: AsyncMultiSelectOption[];
+    get: AsyncMultiSelectOption[];
+  } | null>(null);
 
   useClearFieldErrorsOnChange(
     {
@@ -128,6 +135,7 @@ export function BogoDealFormModal({ open, deal, onClose, onSaved }: BogoDealForm
 
   useEffect(() => {
     if (!open) return;
+    clearedLists.current = null;
     setFieldErrors({});
     setFormError(null);
     if (deal) {
@@ -317,8 +325,22 @@ export function BogoDealFormModal({ open, deal, onClose, onSaved }: BogoDealForm
                 id="bogo-seller"
                 value={sellerId}
                 onChange={(next) => {
-                  // The lists belong to one seller (CP-D29): a new seller starts them empty.
-                  if (next !== sellerId) {
+                  if (next === sellerId) return;
+                  // The lists belong to one seller (CP-D29): a new seller starts them empty,
+                  // and going back to the seller they were cleared for brings them back.
+                  const memory = clearedLists.current;
+                  if (memory && memory.sellerId === next) {
+                    setBuyProducts(memory.buy);
+                    setGetProducts(memory.get);
+                    clearedLists.current = null;
+                  } else {
+                    if (buyProducts.length > 0 || getProducts.length > 0) {
+                      clearedLists.current = {
+                        sellerId,
+                        buy: buyProducts,
+                        get: getProducts,
+                      };
+                    }
                     setBuyProducts([]);
                     setGetProducts([]);
                   }
@@ -340,7 +362,10 @@ export function BogoDealFormModal({ open, deal, onClose, onSaved }: BogoDealForm
               <AsyncMultiSelect
                 id="bogo-buy"
                 value={buyProducts}
-                onChange={setBuyProducts}
+                onChange={(next) => {
+                  clearedLists.current = null;
+                  setBuyProducts(next);
+                }}
                 loadOptions={loadProducts}
                 labels={pickerLabels}
                 disabled={locked || !sellerId}
@@ -355,7 +380,10 @@ export function BogoDealFormModal({ open, deal, onClose, onSaved }: BogoDealForm
               <AsyncMultiSelect
                 id="bogo-get"
                 value={getProducts}
-                onChange={setGetProducts}
+                onChange={(next) => {
+                  clearedLists.current = null;
+                  setGetProducts(next);
+                }}
                 loadOptions={loadProducts}
                 labels={pickerLabels}
                 disabled={locked || !sellerId}
