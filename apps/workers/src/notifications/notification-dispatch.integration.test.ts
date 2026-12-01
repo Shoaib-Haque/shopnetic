@@ -179,7 +179,8 @@ describe.skipIf(!runDb)('NotificationDispatch DB integration (Batch 5)', () => {
     } as Job<DomainEventJob>);
 
     expect(enqueued).toHaveLength(1);
-    expect(enqueued[0]?.eventKey).toBe('buyer.order_confirmed');
+    // Order emails use case keys since 5f4c928 (card vs cash); the in-app row keeps the parent type.
+    expect(enqueued[0]?.eventKey).toBe('buyer.order_confirmed.card');
 
     const dispatchProcessor = processNotificationDispatchJob({
       prisma,
