@@ -32,6 +32,8 @@ export const bogoDealProductViewSchema = z.object({
   productId: z.string().uuid(),
   title: z.string(),
   slug: z.string(),
+  /** Variant of the deal seller's offer, for links to the PDP (`?v=`). Nudges only. */
+  variantId: z.string().uuid().nullable().optional(),
 });
 export type BogoDealProductView = z.infer<typeof bogoDealProductViewSchema>;
 

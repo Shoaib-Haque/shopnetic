@@ -692,6 +692,18 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
     const tierAfter = await prisma.spendTier.findUniqueOrThrow({ where: { id: pTier.id } });
     expect(tierAfter.spentMinor).toBe(1500n);
     expect(tierAfter.status).toBe('ended');
+
+    // A raise below one step ($15) keeps it ended; a raise that pays a step reopens it.
+    const small = await spendTierService.updateAdminTier(adminActor, pTier.id, {
+      expectedUpdatedAt: tierAfter.updatedAt.toISOString(),
+      budgetMinor: 2000,
+    });
+    expect(small.status).toBe('ended');
+    const raised = await spendTierService.updateAdminTier(adminActor, pTier.id, {
+      expectedUpdatedAt: small.updatedAt,
+      budgetMinor: 3000,
+    });
+    expect(raised.status).toBe('active');
   });
 
   it('guest cart receives spendTierNudges without sign-in', async () => {

@@ -142,14 +142,13 @@ export function OrderConfirmationView({
     );
   }
 
+  // The order loads in the browser, so this is the reader's own time zone, as on the order page.
   const placedDate = new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-    timeZone: 'UTC',
-    timeZoneName: 'short',
   }).format(new Date(order.placedAt));
 
   return (

@@ -871,6 +871,30 @@ describe.skipIf(!hasDb)('Buy X get Y deals (C4 integration)', () => {
     const after = await prisma.bogoDeal.findUniqueOrThrow({ where: { id: deal.id } });
     expect(after.spentMinor).toBe(2000n);
     expect(after.status).toBe('ended');
+
+    // An ended deal cannot be paused: the guarded write never puts "paused" over "ended".
+    await expect(dealService.pauseAdminDeal(adminActor, deal.id, {})).rejects.toMatchObject({
+      status: 422,
+    });
+
+    // A raise that still cannot pay one more set ($20.00) keeps it ended.
+    const small = await dealService.updateAdminDeal(adminActor, deal.id, {
+      expectedUpdatedAt: after.updatedAt.toISOString(),
+      budgetMinor: 3000,
+    });
+    expect(small.status).toBe('ended');
+    // A raise that pays one more set reopens it.
+    const raised = await dealService.updateAdminDeal(adminActor, deal.id, {
+      expectedUpdatedAt: small.updatedAt,
+      budgetMinor: 4000,
+    });
+    expect(raised.status).toBe('active');
+    const auditRow = await prisma.auditEvent.findFirstOrThrow({
+      where: { targetId: deal.id, action: 'coupons.bogo_deal_updated' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(auditRow.before).toMatchObject({ status: 'ended', budgetMinor: 3000 });
+    expect(auditRow.after).toMatchObject({ status: 'active', budgetMinor: 4000 });
   });
 
   it('the budget is re-checked under the row lock even while the deal is still active (BG6)', async () => {
@@ -969,6 +993,9 @@ describe.skipIf(!hasDb)('Buy X get Y deals (C4 integration)', () => {
       missingGetQty: 1,
       targetProduct: { productId: s1.cap.productId },
     });
+    // "View product" opens the variant this seller sells (`?v=`), not the PDP default.
+    const capOffer = await prisma.offer.findUniqueOrThrow({ where: { id: s1.cap.offerId } });
+    expect(guest.dealNudges[0]?.targetProduct?.variantId).toBe(capOffer.variantId);
 
     await addItem(s1.cap.offerId, 1);
     guest = await cartService.getCart(owner);

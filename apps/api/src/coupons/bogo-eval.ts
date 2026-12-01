@@ -18,6 +18,8 @@ export interface DealProductForEval {
   productId: string;
   title: string;
   slug: string;
+  /** Variant where the deal seller sells it (nudge link, `?v=`); set only for live deals. */
+  variantId?: string | null;
 }
 
 export interface BogoDealForEval {

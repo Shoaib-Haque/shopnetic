@@ -101,5 +101,64 @@ export async function loadLiveDeals(
     select: { sellerId: true, displayName: true },
   });
   const names = new Map(shops.map((s) => [s.sellerId, s.displayName]));
-  return rows.map((r) => toDealForEval(r, info, names.get(r.sellerId) ?? null));
+  const variants = await dealSellerVariants(prisma, rows);
+  return rows.map((r) => {
+    const deal = toDealForEval(r, info, names.get(r.sellerId) ?? null);
+    const withVariant = (p: DealProductForEval): DealProductForEval => ({
+      ...p,
+      variantId: variants.get(`${r.sellerId}:${p.productId}`) ?? null,
+    });
+    return {
+      ...deal,
+      buyProducts: deal.buyProducts.map(withVariant),
+      getProducts: deal.getProducts.map(withVariant),
+    };
+  });
+}
+
+/**
+ * For each deal seller and listed product, the variant a nudge link opens (`?v=`): one where the
+ * seller's active offer holds the buy box, else the seller's oldest active offer. The PDP adds the
+ * buy-box offer to the cart, so this is what makes "View product" land on the deal seller.
+ */
+async function dealSellerVariants(
+  prisma: PrismaService,
+  rows: readonly DealWithProducts[],
+): Promise<Map<string, string>> {
+  const sellerIds = [...new Set(rows.map((r) => r.sellerId))];
+  const productIds = [...new Set(rows.flatMap((r) => r.products.map((p) => p.productId)))];
+  const variants = await prisma.variant.findMany({
+    where: { productId: { in: productIds } },
+    select: { id: true, productId: true },
+  });
+  if (variants.length === 0) return new Map();
+  const productOf = new Map(variants.map((v) => [v.id, v.productId]));
+  const [offers, boxes] = await Promise.all([
+    prisma.offer.findMany({
+      where: {
+        sellerId: { in: sellerIds },
+        variantId: { in: variants.map((v) => v.id) },
+        status: 'active',
+        deletedAt: null,
+      },
+      select: { id: true, sellerId: true, variantId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    prisma.buybox.findMany({
+      where: { variantId: { in: variants.map((v) => v.id) } },
+      select: { variantId: true, winningOfferId: true },
+    }),
+  ]);
+  const winner = new Map(boxes.map((b) => [b.variantId, b.winningOfferId]));
+  const out = new Map<string, string>();
+  const wins = new Set<string>();
+  for (const o of offers) {
+    const key = `${o.sellerId}:${productOf.get(o.variantId) ?? ''}`;
+    const isWinner = winner.get(o.variantId) === o.id;
+    if (!out.has(key) || (isWinner && !wins.has(key))) {
+      out.set(key, o.variantId);
+      if (isWinner) wins.add(key);
+    }
+  }
+  return out;
 }

@@ -521,5 +521,15 @@ describe('confirmation page', () => {
     expect(screen.getByText('-$15.00')).toBeTruthy();
     expect(screen.getByText('-$10.29')).toBeTruthy();
     expect(screen.getByText('$100.32')).toBeTruthy();
+    // Placed time in the reader's own time zone, as on the order page (not a fixed UTC label).
+    const local = new Intl.DateTimeFormat('en', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(AT));
+    expect(screen.getByText(`Placed on ${local}`)).toBeTruthy();
+    expect(screen.queryByText(/UTC/)).toBeNull();
   });
 });

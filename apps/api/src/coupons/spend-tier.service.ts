@@ -557,10 +557,23 @@ export class SpendTierService {
 
     const unlocked = !hasUses;
     const now = new Date();
+    // Only a used-up budget sets a tier to `ended` (ST8). Raising or removing the budget reopens it
+    // inside its dates when the budget left pays at least one step, the cancel rule (ST9).
+    const nextSteps =
+      unlocked && input.steps !== undefined
+        ? input.steps.map((x) => BigInt(x.saveMinor))
+        : tier.steps.map((x) => x.saveMinor);
+    const reopen =
+      tier.status === 'ended' &&
+      input.budgetMinor !== undefined &&
+      nextEndsAt > now &&
+      (input.budgetMinor === null ||
+        nextSteps.some((save) => save <= BigInt(input.budgetMinor ?? 0) - tier.spentMinor));
     const updated = await this.prisma.$transaction(async (tx) => {
       const res = await tx.spendTier.updateMany({
         where: { id: tierId, updatedAt: tier.updatedAt },
         data: {
+          ...(reopen ? { status: 'active' as const } : {}),
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.endsAt !== undefined ? { endsAt: nextEndsAt } : {}),
           ...(input.budgetMinor !== undefined
@@ -653,9 +666,16 @@ export class SpendTierService {
     }
 
     const nextPausedBy = pause ? (requiredSellerId === null ? 'admin' : 'seller') : null;
-    const updated = await this.prisma.spendTier.update({
-      where: { id: tierId },
+    // Conditional on the status read above, so a placement that ends the tier in between wins.
+    const res = await this.prisma.spendTier.updateMany({
+      where: { id: tierId, status: expectedFrom },
       data: { status: nextStatus, pausedBy: nextPausedBy, updatedAt: now },
+    });
+    if (res.count === 0) {
+      throw AppError.conflict('CONFLICT', 'Spend tier was modified by another request');
+    }
+    const updated = await this.prisma.spendTier.findUniqueOrThrow({
+      where: { id: tierId },
       include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
     });
     const sellerName = await this.coupons.sellerNameOf(tier.sellerId);

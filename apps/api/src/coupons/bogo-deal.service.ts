@@ -87,6 +87,7 @@ export function dealAuditFields(v: BogoDealView): Record<string, AuditValue> {
   const titles = (list: BogoDealView['buyProducts']): string =>
     list.map((p) => p.title || p.slug || '(deleted product)').join(', ');
   return {
+    status: v.status,
     sellerName: v.sellerName,
     buyProducts: titles(v.buyProducts),
     getProducts: titles(v.getProducts),
@@ -664,10 +665,12 @@ export class BogoDealService {
     }
 
     const now = new Date();
+    const reopen = await this.reopensOnBudget(deal, input, nextEndsAt, now);
     const updated = await this.prisma.$transaction(async (tx) => {
       const res = await tx.bogoDeal.updateMany({
         where: { id: dealId, updatedAt: deal.updatedAt },
         data: {
+          ...(reopen ? { status: 'active' as const } : {}),
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.endsAt !== undefined ? { endsAt: nextEndsAt } : {}),
           ...(input.budgetMinor !== undefined
@@ -722,6 +725,29 @@ export class BogoDealService {
     return view;
   }
 
+  /**
+   * Only a used-up budget sets a deal to `ended` (BG10). Raising or removing the budget reopens it
+   * while it is inside its dates and the budget left pays one more set: the saving per set of its
+   * latest use, the same measure placement and cancel use (BG9).
+   */
+  private async reopensOnBudget(
+    deal: DealRow,
+    input: UpdateBogoDealInput,
+    nextEndsAt: Date,
+    now: Date,
+  ): Promise<boolean> {
+    if (deal.status !== 'ended' || input.budgetMinor === undefined || nextEndsAt <= now) {
+      return false;
+    }
+    if (input.budgetMinor === null) return true;
+    const last = await this.prisma.bogoDealUse.findFirst({
+      where: { dealId: deal.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    const perSet = last ? last.discountMinor / BigInt(Math.max(1, last.sets)) : 1n;
+    return BigInt(input.budgetMinor) - deal.spentMinor >= perSet;
+  }
+
   private async setPausedInternal(
     actorAccountId: string,
     requiredSellerId: string | null,
@@ -754,15 +780,20 @@ export class BogoDealService {
         detail: `Deal must be ${expectedFrom} to ${pause ? 'pause' : 'resume'}`,
       });
     }
-    const updated = await this.prisma.bogoDeal.update({
-      where: { id: dealId },
+    // Conditional on the status read above: a placement that ends the deal in between wins, and
+    // this request gets a 409 instead of writing "paused" over "ended".
+    const res = await this.prisma.bogoDeal.updateMany({
+      where: { id: dealId, status: expectedFrom },
       data: {
         status: pause ? 'paused' : 'active',
         pausedBy: pause ? (requiredSellerId === null ? 'admin' : 'seller') : null,
         updatedAt: now,
       },
-      include: { products: true },
     });
+    if (res.count === 0) {
+      throw AppError.conflict('CONFLICT', 'Deal was modified by another request');
+    }
+    const updated = await this.rowOrThrow(dealId);
     const view = await this.viewOf(updated);
     await this.audit.record({
       actorAccountId,

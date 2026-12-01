@@ -201,6 +201,7 @@ describe('Cart UI Components', () => {
               productId: '0193a000-0000-7000-8000-000000000062',
               title: 'Wireless Headphones',
               slug: 'wireless-headphones',
+              variantId: '0193a000-0000-7000-8000-000000000063',
             },
             getProductTitle: null,
           },
@@ -213,7 +214,10 @@ describe('Cart UI Components', () => {
     );
     expect(html).toContain('Buy 2, get 1 free — you saved $25.00');
     expect(html).toContain('Add 3 more from Wireless Headphones to get 1 free');
-    expect(html).toContain('href="/en/p/wireless-headphones"');
+    // The link opens the deal seller's variant, so Add to cart picks that seller's offer.
+    expect(html).toContain(
+      'href="/en/p/wireless-headphones?v=0193a000-0000-7000-8000-000000000063"',
+    );
     expect(html).toContain('FREE');
   });
 

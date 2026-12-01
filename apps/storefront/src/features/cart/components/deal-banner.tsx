@@ -96,7 +96,7 @@ export function DealBannerList({ applied, nudges, locale, currency = 'USD' }: De
             </p>
             {product && (
               <Link
-                href={`/${locale}/p/${product.slug}`}
+                href={`/${locale}/p/${product.slug}${product.variantId ? `?v=${product.variantId}` : ''}`}
                 className="inline-flex min-h-11 items-center rounded-control px-2 text-caption font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 {t('viewProduct')}
