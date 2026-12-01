@@ -9,10 +9,11 @@ import {
 } from '@shopnetic/contracts';
 import checkoutMessages from '../../../messages/en/checkout.json';
 import commonMessages from '../../../messages/en/common.json';
+import cartMessages from '../../../messages/en/cart.json';
 import { CheckoutOrderSummary } from './components/checkout-order-summary';
 import { CheckoutView } from './components/checkout-view';
 
-const messages = { ...commonMessages, ...checkoutMessages };
+const messages = { ...commonMessages, ...checkoutMessages, ...cartMessages };
 
 const pushMock = vi.fn();
 const mockRouter = { push: pushMock, replace: vi.fn(), refresh: vi.fn() };
@@ -78,6 +79,8 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
     appliedCoupons: [],
     appliedSpendTiers: [],
     spendTierNudges: [],
+    appliedDeals: [],
+    dealNudges: [],
     lines: [
       {
         id: '0193a000-0000-7000-8000-000000000020',
@@ -94,6 +97,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
         listUnitPriceMinor: null,
         onSale: false,
         lineTotalMinor: 5000,
+        dealDiscountMinor: 0,
       },
     ],
     groups: [
@@ -103,6 +107,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
         itemsSubtotalMinor: 5000,
         discountMinor: 0,
         spendTierDiscountMinor: 0,
+        dealDiscountMinor: 0,
         shippingDiscountMinor: 0,
         shippingMinor: 500,
         taxMinor: 400,
@@ -124,6 +129,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
             listUnitPriceMinor: null,
             onSale: false,
             lineTotalMinor: 5000,
+            dealDiscountMinor: 0,
           },
         ],
       },
@@ -498,5 +504,99 @@ describe('Checkout promo code summary', () => {
     expect(screen.getByText('Discounts:')).toBeTruthy();
     expect(screen.getByText('-$10.00')).toBeTruthy();
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('12000');
+  });
+
+  it('C4: deal row above the tier row, Discounts code only, and a nudge with a product link', () => {
+    const reward = {
+      buyQty: 2,
+      getQty: 1,
+      rewardKind: 'free' as const,
+      percentBps: null,
+      amountMinor: null,
+    };
+    const session = makeSession({
+      itemsSubtotalMinor: 13192,
+      discountTotalMinor: 3738, // 1299 deal + 1500 tier + 939 code
+      grandTotalMinor: 10291,
+      appliedDeals: [
+        {
+          dealId: '0193a000-0000-7000-8000-000000000050',
+          name: 'Apex 3 for 2',
+          ownerType: 'seller',
+          sellerId: '0193a000-0000-7000-8000-000000000051',
+          sellerName: 'Apex',
+          ...reward,
+          sets: 1,
+          discountMinor: 1299,
+          getLineIds: [],
+        },
+      ],
+      appliedSpendTiers: [
+        {
+          tierId: '0193a000-0000-7000-8000-000000000040',
+          name: 'Spend more, save more',
+          ownerType: 'platform',
+          sellerId: null,
+          sellerName: null,
+          thresholdMinor: 10000,
+          saveMinor: 1500,
+          discountMinor: 1500,
+        },
+      ],
+      dealNudges: [
+        {
+          dealId: '0193a000-0000-7000-8000-000000000052',
+          name: 'Tee + cap',
+          ownerType: 'seller',
+          sellerId: '0193a000-0000-7000-8000-000000000051',
+          sellerName: 'Apex',
+          ...reward,
+          buyQty: 1,
+          missingBuyQty: 0,
+          missingGetQty: 1,
+          getProductIds: ['0193a000-0000-7000-8000-000000000053'],
+          targetProduct: {
+            productId: '0193a000-0000-7000-8000-000000000053',
+            title: 'Cap',
+            slug: 'apex-cap',
+          },
+          getProductTitle: 'Cap',
+        },
+      ],
+    });
+    const { container } = render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CheckoutOrderSummary
+          session={session}
+          activeStep="delivery"
+          locale="en"
+          canContinueStep
+          canPlace
+          isHoldLive
+          holdRemainingSeconds={600}
+          isHolding={false}
+          isPlacing={false}
+          holdExpired={false}
+          holdFailed={false}
+          isOffline={false}
+          onContinueStep={vi.fn()}
+          onPlaceOrder={vi.fn()}
+          onRehold={vi.fn()}
+          onApplyCoupon={vi.fn().mockResolvedValue(true)}
+          onRemoveCoupon={vi.fn().mockResolvedValue(undefined)}
+        />
+      </NextIntlClientProvider>,
+    );
+    const text = container.textContent ?? '';
+    expect(screen.getByText('Buy 2, get 1 free')).toBeTruthy();
+    expect(screen.getByText('-$12.99')).toBeTruthy();
+    expect(text.indexOf('Buy 2, get 1 free')).toBeLessThan(
+      text.indexOf('Spend $100.00, save $15.00'),
+    );
+    expect(screen.getByText('-$9.39')).toBeTruthy(); // Discounts: code part only
+    expect(screen.getByText('Add 1 × Cap to get it free')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View product' }).getAttribute('href')).toBe(
+      '/en/p/apex-cap',
+    );
   });
 });

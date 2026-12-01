@@ -75,6 +75,11 @@ export type {
   SpendTier,
   SpendTierStep,
   SpendTierUse,
+  BogoDeal,
+  BogoDealProduct,
+  BogoDealUse,
+  BogoRewardKind,
+  BogoListRole,
 } from '@prisma/client';
 
 export {

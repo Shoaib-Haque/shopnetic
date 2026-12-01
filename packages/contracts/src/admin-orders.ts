@@ -12,6 +12,7 @@ import {
   subOrderStatusSchema,
 } from './orders.js';
 import { orderSpendTierUseViewSchema } from './spend-tiers.js';
+import { orderDealUseViewSchema } from './bogo-deals.js';
 
 /**
  * Orders for staff with `order:manage` (plan/42 section 8, OL-7a). Admins see the buyer's contact
@@ -82,6 +83,7 @@ export const adminOrderParcelSchema = z.object({
       qty: z.number().int().min(1),
       unitPriceMinor: z.number().int().min(0),
       lineTotalMinor: z.number().int().min(0),
+      dealDiscountMinor: z.number().int().min(0).default(0),
     }),
   ),
   parcelCode: z.string().nullable(),
@@ -159,6 +161,7 @@ export const adminOrderDetailSchema = z.object({
   parcels: z.array(adminOrderParcelSchema),
   events: z.array(adminOrderEventSchema),
   spendTiers: z.array(orderSpendTierUseViewSchema).default([]),
+  deals: z.array(orderDealUseViewSchema).default([]),
 });
 export type AdminOrderDetail = z.infer<typeof adminOrderDetailSchema>;
 

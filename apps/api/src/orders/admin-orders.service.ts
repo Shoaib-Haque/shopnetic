@@ -20,6 +20,7 @@ import { DomainEvent } from '@shopnetic/events';
 import type { RefundCall, VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
+import { BogoDealService } from '../coupons/bogo-deal.service.js';
 import { escapeLike } from '../common/escape-like.js';
 import { isRecord } from '../common/is-record.js';
 import { paginate } from '../common/pagination.js';
@@ -65,6 +66,7 @@ export class AdminOrdersService {
     private readonly payments: PaymentOperationsService,
     private readonly stock: StockService,
     @Optional() private readonly spendTiers?: SpendTierService,
+    @Optional() private readonly bogoDeals?: BogoDealService,
   ) {}
 
   async list(query: AdminOrderListQuery): Promise<AdminOrderPage> {
@@ -171,6 +173,7 @@ export class AdminOrdersService {
         createdAt: e.createdAt.toISOString(),
       })),
       spendTiers: this.spendTiers ? await this.spendTiers.getOrderSpendTiers(order.id) : [],
+      deals: this.bogoDeals ? await this.bogoDeals.getOrderDeals(order.id) : [],
     };
   }
 
@@ -287,6 +290,7 @@ function toParcel(
       qty: l.qty,
       unitPriceMinor: Number(l.unitPriceMinor),
       lineTotalMinor: Number(l.lineTotalMinor),
+      dealDiscountMinor: Number(l.dealDiscountMinor),
     })),
     parcelCode: s.parcel?.parcelCode ?? null,
     assignedTo: assigned === null ? null : { id: assigned, email: emails.get(assigned) ?? '' },

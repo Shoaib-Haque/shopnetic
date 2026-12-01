@@ -8,6 +8,7 @@ import {
 } from '@shopnetic/contracts';
 import { DomainEvent, type DomainEventJob } from '@shopnetic/events';
 import { CAPTURE_MAX_TRIES } from '@shopnetic/payments';
+import type { DealLabelInput } from './deal-label.js';
 
 /**
  * Emails of the order steps (plan/42 section 8, OL-5): which event tells whom what. No code of a
@@ -28,6 +29,12 @@ export interface NoticeParcel {
   totalMinor: number;
   discountMinor?: number;
   spendTiers?: { name: string; ownerType: 'platform' | 'seller'; discountMinor: number }[];
+  /** C4 deals on this parcel (BG13). */
+  deals?: (DealLabelInput & {
+    name: string;
+    ownerType: 'platform' | 'seller';
+    discountMinor: number;
+  })[];
   sellerEarnsMinor?: number | null;
   currency: string;
   sellerName: string;

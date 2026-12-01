@@ -20,6 +20,7 @@ import type { AppliedSpendTierResult, SpendTierForEval } from './coupon-eval.js'
 import { CouponService } from './coupon.service.js';
 import { loadLiveSpendTiers, sortedSteps } from './spend-tier-loader.js';
 
+/** `_count.uses` counts only active (non-reversed) uses: a fully cancelled order does not lock the tier (BG14b). */
 type SpendTierWithSteps = SpendTier & {
   steps: SpendTierStep[];
   _count?: { uses: number };
@@ -228,7 +229,7 @@ export class SpendTierService {
     assertCan(actor, Permission.COUPON_MANAGE);
     const tier = await this.prisma.spendTier.findUnique({
       where: { id },
-      include: { steps: true, _count: { select: { uses: true } } },
+      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
     });
     if (!tier) throw new AppError('NOT_FOUND', 404, { detail: 'Spend tier not found' });
     const sellerName = await this.coupons.sellerNameOf(tier.sellerId);
@@ -257,7 +258,7 @@ export class SpendTierService {
           })),
         },
       },
-      include: { steps: true, _count: { select: { uses: true } } },
+      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
     });
 
     await this.audit.record({
@@ -335,7 +336,7 @@ export class SpendTierService {
           })),
         },
       },
-      include: { steps: true, _count: { select: { uses: true } } },
+      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
     });
 
     await this.audit.record({
@@ -472,7 +473,7 @@ export class SpendTierService {
     const [tiers, count] = await Promise.all([
       this.prisma.spendTier.findMany({
         where: pageWhere,
-        include: { steps: true, _count: { select: { uses: true } } },
+        include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: query.limit + 1,
       }),
@@ -501,7 +502,7 @@ export class SpendTierService {
   ): Promise<SpendTierView> {
     const tier = await this.prisma.spendTier.findUnique({
       where: { id: tierId },
-      include: { steps: true, _count: { select: { uses: true } } },
+      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
     });
     if (!tier) throw new AppError('NOT_FOUND', 404, { detail: 'Spend tier not found' });
 
@@ -591,7 +592,7 @@ export class SpendTierService {
       }
       return tx.spendTier.findUniqueOrThrow({
         where: { id: tierId },
-        include: { steps: true, _count: { select: { uses: true } } },
+        include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
       });
     });
 
@@ -620,7 +621,7 @@ export class SpendTierService {
   ): Promise<SpendTierView> {
     const tier = await this.prisma.spendTier.findUnique({
       where: { id: tierId },
-      include: { steps: true, _count: { select: { uses: true } } },
+      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
     });
     if (!tier) throw new AppError('NOT_FOUND', 404, { detail: 'Spend tier not found' });
 
@@ -655,7 +656,7 @@ export class SpendTierService {
     const updated = await this.prisma.spendTier.update({
       where: { id: tierId },
       data: { status: nextStatus, pausedBy: nextPausedBy, updatedAt: now },
-      include: { steps: true, _count: { select: { uses: true } } },
+      include: { steps: true, _count: { select: { uses: { where: { reversedAt: null } } } } },
     });
     const sellerName = await this.coupons.sellerNameOf(tier.sellerId);
     await this.audit.record({

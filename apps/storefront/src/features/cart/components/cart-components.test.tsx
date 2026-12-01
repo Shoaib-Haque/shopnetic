@@ -67,6 +67,7 @@ const mockLineItem: CartLineItem = {
   addedPriceMinor: 2500,
   currency: 'USD',
   lineTotalMinor: 5000,
+  dealDiscountMinor: 0,
   snapshot: {
     productTitle: { en: 'Wireless Headphones' },
     variantTitle: 'Matte Black',
@@ -156,6 +157,66 @@ describe('Cart UI Components', () => {
     expect(html).toContain('Wireless Headphones');
   });
 
+  it('SellerCartGroup shows the applied deal, the next-set nudge and the FREE get line (C4)', () => {
+    const reward = {
+      buyQty: 2,
+      getQty: 1,
+      rewardKind: 'free' as const,
+      percentBps: null,
+      amountMinor: null,
+    };
+    const html = wrap(
+      <SellerCartGroup
+        sellerId="seller-1"
+        sellerName="Audio Direct"
+        subtotalMinor={7500}
+        currency="USD"
+        items={[{ ...mockLineItem, qty: 1, dealDiscountMinor: mockLineItem.unitPriceMinor }]}
+        locale="en"
+        appliedDeals={[
+          {
+            dealId: '0193a000-0000-7000-8000-000000000060',
+            name: '3 for 2',
+            ownerType: 'seller',
+            sellerId: '0193a000-0000-7000-8000-000000000061',
+            sellerName: 'Audio Direct',
+            ...reward,
+            sets: 1,
+            discountMinor: 2500,
+            getLineIds: [],
+          },
+        ]}
+        dealNudges={[
+          {
+            dealId: '0193a000-0000-7000-8000-000000000060',
+            name: '3 for 2',
+            ownerType: 'seller',
+            sellerId: '0193a000-0000-7000-8000-000000000061',
+            sellerName: 'Audio Direct',
+            ...reward,
+            missingBuyQty: 3,
+            missingGetQty: 0,
+            getProductIds: [],
+            targetProduct: {
+              productId: '0193a000-0000-7000-8000-000000000062',
+              title: 'Wireless Headphones',
+              slug: 'wireless-headphones',
+            },
+            getProductTitle: null,
+          },
+        ]}
+        onUpdateQty={vi.fn()}
+        onRemove={vi.fn()}
+        onSaveForLater={vi.fn()}
+        onAcknowledgeAlert={vi.fn()}
+      />,
+    );
+    expect(html).toContain('Buy 2, get 1 free — you saved $25.00');
+    expect(html).toContain('Add 3 more from Wireless Headphones to get 1 free');
+    expect(html).toContain('href="/en/p/wireless-headphones"');
+    expect(html).toContain('FREE');
+  });
+
   it('UnavailableItemsSection displays out-of-stock items and reason', () => {
     const unavailableItem: CartLineItem = {
       ...mockLineItem,
@@ -241,6 +302,8 @@ describe('Cart UI Components', () => {
       unacknowledgedAlerts: [],
       appliedSpendTiers: [],
       spendTierNudges: [],
+      appliedDeals: [],
+      dealNudges: [],
     };
 
     const { container, unmount } = render(
@@ -302,6 +365,8 @@ describe('Cart UI Components', () => {
       ],
       appliedSpendTiers: [],
       spendTierNudges: [],
+      appliedDeals: [],
+      dealNudges: [],
     };
 
     const { container, unmount } = render(

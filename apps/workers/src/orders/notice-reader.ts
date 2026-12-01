@@ -28,7 +28,7 @@ function title(snapshot: Prisma.JsonValue): string {
 
 export function createNoticeReader(
   prisma: Pick<PrismaClient, 'subOrder' | 'seller' | 'account'> &
-    Partial<Pick<PrismaClient, 'spendTierUse'>>,
+    Partial<Pick<PrismaClient, 'spendTierUse' | 'bogoDealUse'>>,
 ): NoticeReader {
   async function toParcels(rows: Row[]): Promise<NoticeParcel[]> {
     if (rows.length === 0) return [];
@@ -67,6 +67,29 @@ export function createNoticeReader(
       });
       tiersBySubOrder.set(u.subOrderId, list);
     }
+    const dealUses =
+      prisma.bogoDealUse && subOrderIds.length > 0
+        ? await prisma.bogoDealUse.findMany({
+            where: { subOrderId: { in: subOrderIds } },
+            include: { deal: true },
+            orderBy: { createdAt: 'asc' },
+          })
+        : [];
+    const dealsBySubOrder = new Map<string, NonNullable<NoticeParcel['deals']>>();
+    for (const u of dealUses) {
+      const list = dealsBySubOrder.get(u.subOrderId) ?? [];
+      list.push({
+        name: u.deal.name,
+        ownerType: u.deal.ownerType === 'platform' ? 'platform' : 'seller',
+        buyQty: u.deal.buyQty,
+        getQty: u.deal.getQty,
+        rewardKind: u.deal.rewardKind,
+        percentBps: u.deal.percentBps,
+        amountMinor: u.deal.amountMinor !== null ? Number(u.deal.amountMinor) : null,
+        discountMinor: Number(u.discountMinor),
+      });
+      dealsBySubOrder.set(u.subOrderId, list);
+    }
     return rows.map((r) => ({
       subOrderId: r.id,
       orderNumber: r.order.orderNumber,
@@ -79,6 +102,7 @@ export function createNoticeReader(
           r.sellerShippingDiscountMinor,
       ),
       spendTiers: tiersBySubOrder.get(r.id) ?? [],
+      deals: dealsBySubOrder.get(r.id) ?? [],
       sellerEarnsMinor:
         r.commissionMinor !== null
           ? Number(

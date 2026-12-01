@@ -8,6 +8,7 @@ import {
   storefrontBrandDetailSchema,
   homeDepartmentTilesResponseSchema,
   publicCouponViewSchema,
+  publicDealViewSchema,
   type DepartmentTile,
   type PublicCouponView,
   type StorefrontShopQuery,
@@ -267,6 +268,30 @@ export async function fetchPublicSpendTiers(sellerId?: string) {
     });
     if (!res.ok) return [];
     const parsed = publicSpendTiersEnvelopeSchema.safeParse(await res.json());
+    return parsed.success ? parsed.data.data : [];
+  } catch {
+    return [];
+  }
+}
+
+const publicDealsEnvelopeSchema = z.object({ data: z.array(publicDealViewSchema) });
+
+/**
+ * Live C4 deals for badges (plan/34 BG12/BG13): with a product, only deals whose buy list
+ * holds it; with a seller, that seller's deals. Fails quiet: no badge, never a broken page.
+ */
+export async function fetchPublicDeals(filter: { sellerId?: string; productId?: string }) {
+  if (!filter.sellerId && !filter.productId) return [];
+  const params = new URLSearchParams();
+  if (filter.sellerId) params.set('sellerId', filter.sellerId);
+  if (filter.productId) params.set('productId', filter.productId);
+  try {
+    const res = await fetch(
+      `${serverEnv.API_BASE_URL}/promotions/v1/bogo-deals/public?${params.toString()}`,
+      { next: { revalidate: 60 } },
+    );
+    if (!res.ok) return [];
+    const parsed = publicDealsEnvelopeSchema.safeParse(await res.json());
     return parsed.success ? parsed.data.data : [];
   } catch {
     return [];

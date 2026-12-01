@@ -58,12 +58,14 @@ function detail(n: number, over: Partial<SellerOrderDetail> = {}): SellerOrderDe
         lineTotalMinor: 3998,
         platformDiscountMinor: 0,
         sellerDiscountMinor: 0,
+        dealDiscountMinor: 0,
       },
     ],
     events: [
       { id: id(8), type: 'placed', actorType: 'buyer', createdAt: '2026-11-25T08:00:00.000Z' },
     ],
     spendTiers: [],
+    deals: [],
     ...over,
   };
 }
@@ -528,6 +530,66 @@ describe('order detail', () => {
     expect(screen.getByText('2 × $19.99')).toBeInTheDocument();
     expect(screen.getByText('broken box')).toBeInTheDocument();
     expect(screen.getByText(/you/, { selector: 'span span' })).toBeInTheDocument();
+  });
+
+  it('lists a seller deal under your discounts and a platform deal in the Shopnetic note (C4)', () => {
+    const reward = {
+      buyQty: 2,
+      getQty: 1,
+      rewardKind: 'free' as const,
+      percentBps: null,
+      amountMinor: null,
+    };
+    renderSeller(
+      <OrderDetailView
+        locale="en"
+        initialOrder={detail(1, {
+          sellerDiscountMinor: 1999,
+          platformDiscountMinor: 500,
+          lines: [
+            {
+              id: id(9),
+              title: 'Cotton Tee',
+              mediaKey: null,
+              qty: 3,
+              unitPriceMinor: 1999,
+              lineTotalMinor: 5997,
+              platformDiscountMinor: 0,
+              sellerDiscountMinor: 1999,
+              dealDiscountMinor: 1999,
+            },
+          ],
+          deals: [
+            {
+              dealId: id(30),
+              name: 'Apex 3 for 2',
+              ownerType: 'seller',
+              sellerId: id(31),
+              sellerName: 'Apex',
+              ...reward,
+              sets: 1,
+              discountMinor: 1999,
+            },
+            {
+              dealId: id(32),
+              name: 'Tee + pack',
+              ownerType: 'platform',
+              sellerId: id(31),
+              sellerName: 'Apex',
+              ...reward,
+              rewardKind: 'percent',
+              percentBps: 5000,
+              buyQty: 1,
+              sets: 1,
+              discountMinor: 500,
+            },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText('Your deal “Apex 3 for 2” (Buy 2, get 1 free)')).toBeInTheDocument();
+    expect(screen.getByText('Deal saving $19.99')).toBeInTheDocument();
+    expect(screen.getByText(/\$5\.00 Tee \+ pack \(Buy 1, get 1 at 50% off\)/)).toBeInTheDocument();
   });
 
   it('works out the earnings', () => {

@@ -10,6 +10,7 @@ import {
   type SubOrderStatus,
 } from './orders.js';
 import { orderSpendTierUseViewSchema } from './spend-tiers.js';
+import { orderDealUseViewSchema } from './bogo-deals.js';
 
 /**
  * Seller order screens (plan/42 sections 7 and 8, OL-3). One "order" here is the seller's own
@@ -84,6 +85,7 @@ export const sellerOrderLineSchema = z.object({
   lineTotalMinor: z.number().int().min(0),
   platformDiscountMinor: z.number().int().min(0).default(0),
   sellerDiscountMinor: z.number().int().min(0).default(0),
+  dealDiscountMinor: z.number().int().min(0).default(0),
 });
 export type SellerOrderLine = z.infer<typeof sellerOrderLineSchema>;
 
@@ -111,6 +113,7 @@ export const sellerOrderDetailSchema = sellerOrderSummarySchema.extend({
   lines: z.array(sellerOrderLineSchema),
   events: z.array(sellerOrderEventSchema),
   spendTiers: z.array(orderSpendTierUseViewSchema).default([]),
+  deals: z.array(orderDealUseViewSchema).default([]),
 });
 export type SellerOrderDetail = z.infer<typeof sellerOrderDetailSchema>;
 

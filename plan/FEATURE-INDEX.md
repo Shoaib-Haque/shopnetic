@@ -362,7 +362,7 @@ Only a fake fixed-rate `TaxService` exists (default 8.25%); the rest of the doma
 
 ## 34 — Discount & promotion engine
 
-C1 (percent/fixed codes) and C2 (free-shipping codes) are verified on review; C3 (automatic spend tiers) is built, review pending; C4–C6 are planned (`34` section 0).
+C1 (percent/fixed codes) and C2 (free-shipping codes) are verified on review; C3 (automatic spend tiers) is verified on review; C4 (buy X, get Y) is built, review pending; C5–C6 are planned (`34` section 0).
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
@@ -370,6 +370,7 @@ C1 (percent/fixed codes) and C2 (free-shipping codes) are verified on review; C3
 | Platform vs seller coupon management UI | Built, verified on review (C1) | `34` section 5 | C1b built: Admin `/coupons`, Seller `/coupons` + co-funded offers, Storefront checkout promo codes, public PDP/Shop badges, order/email/ledger discounts. |
 | Free-shipping codes (platform + seller, own slot, cap per parcel) | Built, verified on review (C2) | `34` section 8 | Threshold "free over $X" now on items after discounts (CP-D19); ledger shipping discount lines incl. buyer_refused seller rule. |
 | Automatic spend tiers (platform + seller, 1–5 fixed steps, nudges & stacking) | Built, verified on review (C3) | `34` section 9 | `promotion.spend_tier` / `step` / `use`, Step 0a/0b evaluation before codes, cart nudges + progressbar, PDP/Shop badges, Admin & Seller `/spend-tiers`, `409 PROMOTION_CHANGED` budget lock & cancel reversal. C3-fix applied (session sync, order/email discount split, local datetime-local, L1/L4/L5). |
+| Buy X, get Y deals (platform + seller, automatic, nudges & stacking) | Built, review pending (C4) | `34` section 10 | `promotion.bogo_deal` / `bogo_deal_product` / `bogo_deal_use`, step −1 evaluation before tiers and codes, cart nudges and FREE lines, PDP/Shop badges, Admin & Seller `/bogo-deals`, `409 PROMOTION_CHANGED` lock, cancel reversal. |
 | Loyalty points, daily check-in streaks, spin-the-wheel vouchers (gamification) | Planned, unscheduled | `34` section 3 | |
 | Automated price-drop-protection engine (promotion-side) | Flagged gap | `34` section 6.1 / `38` section 3.6 | Same **Hold — Q40** as the payments/checkout-side rows. |
 | Community group-buy tiered bulk discounts | Flagged gap | `34` section 6.2 / `38` section 3.3 | **Hold — Q37**. |
@@ -469,6 +470,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-01 — `34`: C3 verified on review; added C4 buy X get Y row (review pending).
 - 2026-11-30 — `34`: C2 verified on review; added C3 automatic spend tiers row (review pending); C3-fix applied.
 - 2026-11-27 — `34`: C1 rows verified on review; new C2 free-shipping row (review pending).
 - 2026-11-27 — Hand-maintained from now on (header and "How to keep this honest" rewritten); new status "Built, review pending". Rows checked against the review stack after fix batches 1–7: realtime, OL-7b and OL-8 Shipped; notifications, cancellations, escrow/ledger and seller fulfilment Shipped (partial); seller finance, OL-9, the dispute console and reviews/Q&A/disputes stay Built, review pending. Old rows (seller fulfilment, seller finance, support queues, dispute console, JSON-LD ratings, order lifecycle, cancellations, escrow) brought up to date.

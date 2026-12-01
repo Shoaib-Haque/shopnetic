@@ -27,7 +27,8 @@
       "spendTiers": "Spend tiers",
       "shop": "Shop profile",
       "kyc": "Verification (KYC)",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "bogoDeals": "Buy X get Y"
     },
     "shell": {
       "openMenu": "Open menu",
@@ -676,7 +677,9 @@
       "required": "Please choose one.",
       "notYet": "Not yet",
       "confirm": "Received back"
-    }
+    },
+    "sellerDeal": "Your deal “{name}” ({reward})",
+    "lineDealSaving": "Deal saving {amount}"
   },
   "notifications": {
     "title": "Notifications",
@@ -907,7 +910,7 @@
     "resumeTitle": "Resume spend tier “{name}”?",
     "form": {
       "createTitle": "Create shop spend tier",
-      "editTitle": "Edit spend tier {name}",
+      "editTitle": "Edit spend tier “{name}”",
       "lockedHint": "This spend tier has already been used, so steps, start date, and sale-item rules are locked.",
       "name": "Name",
       "stepsLabel": "Steps (1–5)",
@@ -955,6 +958,78 @@
       "rejected": "Rejected",
       "draft": "Not submitted",
       "archived": "Archived"
+    }
+  },
+  "bogoDeals": {
+    "title": "Buy X get Y",
+    "intro": "Automatic deals on your products: buy some, get others free or cheaper. You pay for your deals.",
+    "create": "Create deal",
+    "loading": "Loading deals",
+    "empty": "No deals yet.",
+    "emptyFiltered": "No deals match your search.",
+    "searchLabel": "Search deals",
+    "searchPlaceholder": "Deal name",
+    "pauseTitle": "Pause deal “{name}”?",
+    "resumeTitle": "Resume deal “{name}”?",
+    "buyLine": "Buy: {names}",
+    "getLine": "Get: {names}",
+    "productsMore": "{first} and {count} more",
+    "spentLine": "Spent {spent} of {budget}",
+    "paidByShopnetic": "Paid by Shopnetic",
+    "reward": {
+      "free": "Buy {buy}, get {get} free",
+      "percent": "Buy {buy}, get {get} at {percent}% off",
+      "fixed": "Buy {buy}, get {get} at {amount} off"
+    },
+    "form": {
+      "createTitle": "Create buy X get Y deal",
+      "editTitle": "Edit deal “{name}”",
+      "lockedHint": "This deal has been used in an order, so the products, quantities, reward, sale-item rule and start date are locked.",
+      "name": "Name",
+      "buyList": "Buy list",
+      "getList": "Get list",
+      "listsHint": "Only your products with an active offer can be added. The cheapest qualifying items get the reward.",
+      "addProduct": "Add product",
+      "searchProducts": "Search your products",
+      "noProducts": "No live products found",
+      "loadingProducts": "Loading products…",
+      "productsFailed": "Could not load products.",
+      "removeProduct": "Remove {name}",
+      "buyQty": "Buy (qty)",
+      "getQty": "Get (qty)",
+      "reward": "Reward on the get items",
+      "rewardKinds": {
+        "free": "Free",
+        "percent": "% off",
+        "fixed": "$ off"
+      },
+      "percent": "Percent off (%)",
+      "amount": "Amount off per item ($)",
+      "maxSets": "Max times per order",
+      "budget": "Budget cap ($)",
+      "noLimit": "No limit",
+      "startsAt": "Starts at",
+      "endsAt": "Ends at",
+      "appliesToSaleItems": "Also on sale items",
+      "cancel": "Cancel",
+      "save": "Save deal",
+      "create": "Create deal"
+    },
+    "errors": {
+      "load": "Could not load deals.",
+      "offline": "You are offline. Reconnect and try again.",
+      "save": "Could not save the deal.",
+      "stale": "This deal was changed somewhere else. Close and reopen to edit.",
+      "pausedByAdmin": "Shopnetic paused this deal. Contact support to resume it.",
+      "nameRequired": "Enter a deal name.",
+      "productsRequired": "Add at least one product.",
+      "productsNotSold": "Every product must have an active offer from your shop.",
+      "qtyRange": "Enter a whole number from 1 to 10.",
+      "percentRange": "Enter a percent from 0.01 to 100.",
+      "amountPositive": "Enter an amount above $0.00.",
+      "maxSetsRange": "Enter a whole number from 1 to 50, or leave empty.",
+      "budgetPositive": "Enter a budget above $0.00, or leave empty.",
+      "endsAfterStarts": "End date must be after start date."
     }
   }
 }

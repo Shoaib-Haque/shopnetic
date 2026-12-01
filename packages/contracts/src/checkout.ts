@@ -3,6 +3,7 @@ import { addressViewSchema } from './address.js';
 import { paymentMethodTypeSchema } from './orders.js';
 import { appliedCouponViewSchema } from './coupons.js';
 import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-tiers.js';
+import { appliedDealViewSchema, dealNudgeViewSchema } from './bogo-deals.js';
 
 export const checkoutSessionStatusSchema = z.enum(['open', 'placed', 'abandoned', 'expired']);
 export type CheckoutSessionStatus = z.infer<typeof checkoutSessionStatusSchema>;
@@ -22,6 +23,8 @@ export const checkoutLineViewSchema = z.object({
   title: z.string(),
   mediaKey: z.string().nullable(),
   sellerName: z.string(),
+  /** C4 deal saving on this line (get units only; BG11). */
+  dealDiscountMinor: z.number().int().min(0).default(0),
 });
 export type CheckoutLineView = z.infer<typeof checkoutLineViewSchema>;
 
@@ -34,6 +37,7 @@ export const sellerCheckoutGroupSchema = z.object({
   totalMinor: z.number().int().min(0),
   discountMinor: z.number().int().min(0).default(0),
   spendTierDiscountMinor: z.number().int().min(0).default(0),
+  dealDiscountMinor: z.number().int().min(0).default(0),
   shippingDiscountMinor: z.number().int().min(0).default(0),
   handlingDays: z.number().int().min(1),
   lines: z.array(checkoutLineViewSchema),
@@ -63,6 +67,8 @@ export const checkoutSessionViewSchema = z.object({
   appliedCoupons: z.array(appliedCouponViewSchema).default([]),
   appliedSpendTiers: z.array(appliedSpendTierViewSchema).default([]),
   spendTierNudges: z.array(spendTierNudgeViewSchema).default([]),
+  appliedDeals: z.array(appliedDealViewSchema).default([]),
+  dealNudges: z.array(dealNudgeViewSchema).default([]),
   groups: z.array(sellerCheckoutGroupSchema),
   lines: z.array(checkoutLineViewSchema),
   createdAt: z.string().datetime(),

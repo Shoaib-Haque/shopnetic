@@ -113,7 +113,11 @@
       "details": "Product details",
       "brand": "Brand",
       "category": "Category",
-      "moreInCategory": "More in {category}"
+      "moreInCategory": "More in {category}",
+      "promoDealFree": "Buy {buy}, get {get} free",
+      "promoDealPercent": "Buy {buy}, get {get} at {percent}% off",
+      "promoDealFixed": "Buy {buy}, get {get} at {amount} off",
+      "promoDealGet": "{reward}: {name}"
     },
     "seller": {
       "metaTitle": "{name} | Shopnetic",

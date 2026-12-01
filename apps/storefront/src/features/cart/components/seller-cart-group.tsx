@@ -4,7 +4,9 @@ import { useTranslations } from 'next-intl';
 import { Store } from 'lucide-react';
 import {
   formatMoney,
+  type AppliedDealView,
   type AppliedSpendTierView,
+  type DealNudgeView,
   type CartLineItem as CartLineItemType,
   type SpendTierNudgeView,
 } from '@shopnetic/contracts';
@@ -12,16 +14,21 @@ import { Surface } from '@shopnetic/ui';
 import { NumberRoll } from '@shopnetic/ui/motion';
 import { CartLineItem } from './cart-line-item';
 import { SpendTierBannerList } from './spend-tier-nudge';
+import { DealBannerList } from './deal-banner';
 
 interface SellerCartGroupProps {
   sellerId: string;
   sellerName: string;
   subtotalMinor: number;
+  /** Deal and seller-tier savings of this group; the header shows the subtotal after them. */
+  savingsMinor?: number;
   currency: 'USD';
   items: CartLineItemType[];
   locale: string;
   appliedTiers?: readonly AppliedSpendTierView[];
   tierNudges?: readonly SpendTierNudgeView[];
+  appliedDeals?: readonly AppliedDealView[];
+  dealNudges?: readonly DealNudgeView[];
   onUpdateQty: (id: string, qty: number, expectedUpdatedAt: string) => Promise<void>;
   onPreviewQty?: ((id: string, qty: number) => void) | undefined;
   onRemove: (id: string) => void;
@@ -36,11 +43,14 @@ export function SellerCartGroup({
   sellerId,
   sellerName,
   subtotalMinor,
+  savingsMinor = 0,
   currency,
   items,
   locale,
   appliedTiers = [],
   tierNudges = [],
+  appliedDeals = [],
+  dealNudges = [],
   onUpdateQty,
   onPreviewQty,
   onRemove,
@@ -67,12 +77,24 @@ export function SellerCartGroup({
         <div className="text-body-sm text-muted-foreground">
           {t('sellerSubtotal')}:{' '}
           <NumberRoll
-            value={subtotalMinor}
+            value={Math.max(0, subtotalMinor - savingsMinor)}
             format={(n) => formatMoney(n, currency, locale)}
             className="font-semibold text-foreground"
           />
         </div>
       </div>
+
+      {/* C4 deals come before tiers, the order they apply in (BG7). */}
+      {(appliedDeals.length > 0 || dealNudges.length > 0) && (
+        <div className="pt-3">
+          <DealBannerList
+            applied={appliedDeals}
+            nudges={dealNudges}
+            locale={locale}
+            currency={currency}
+          />
+        </div>
+      )}
 
       {(appliedTiers.length > 0 || tierNudges.length > 0) && (
         <div className="pt-3">

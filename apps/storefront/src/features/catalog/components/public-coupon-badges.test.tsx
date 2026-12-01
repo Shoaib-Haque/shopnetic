@@ -158,4 +158,54 @@ describe('PublicCouponBadges', () => {
     );
     expect(screen.queryByText(/Spend \$100/)).toBeNull();
   });
+
+  it('renders deal badges with the get product name, hidden on a sale item when the flag is off (BG13)', () => {
+    const base = {
+      ownerType: 'seller' as const,
+      sellerId: '0193a000-0000-7000-8000-000000000020',
+      appliesToSaleItems: false,
+      buyProductIds: ['0193a000-0000-7000-8000-000000000021'],
+      endsAt: '2028-01-01T00:00:00.000Z',
+      percentBps: null,
+      amountMinor: null,
+    };
+    const deals = [
+      {
+        ...base,
+        id: '0193a000-0000-7000-8000-000000000022',
+        name: '3 for 2',
+        buyQty: 2,
+        getQty: 1,
+        rewardKind: 'free' as const,
+        getProductIds: ['0193a000-0000-7000-8000-000000000021'],
+        getProductTitle: null,
+      },
+      {
+        ...base,
+        id: '0193a000-0000-7000-8000-000000000023',
+        name: 'Tee + cap',
+        buyQty: 1,
+        getQty: 1,
+        rewardKind: 'percent' as const,
+        percentBps: 5000,
+        getProductIds: ['0193a000-0000-7000-8000-000000000024'],
+        getProductTitle: 'Cap',
+        appliesToSaleItems: true,
+      },
+    ];
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={catalogMessages}>
+        <PublicCouponBadges coupons={[]} deals={deals} locale="en" />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText('Buy 2, get 1 free')).toBeTruthy();
+    expect(screen.getByText('Buy 1, get 1 at 50% off: Cap')).toBeTruthy();
+    rerender(
+      <NextIntlClientProvider locale="en" messages={catalogMessages}>
+        <PublicCouponBadges coupons={[]} deals={deals} locale="en" isSalePrice />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText('Buy 2, get 1 free')).toBeNull();
+    expect(screen.getByText('Buy 1, get 1 at 50% off: Cap')).toBeTruthy();
+  });
 });

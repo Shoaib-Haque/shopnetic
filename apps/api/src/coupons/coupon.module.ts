@@ -15,6 +15,12 @@ import {
   SellerSpendTiersController,
 } from './spend-tier.controller.js';
 import { SpendTierService } from './spend-tier.service.js';
+import {
+  AdminBogoDealsController,
+  PublicBogoDealsController,
+  SellerBogoDealsController,
+} from './bogo-deal.controller.js';
+import { BogoDealService } from './bogo-deal.service.js';
 
 @Module({
   imports: [PrismaModule, AuditModule, AuthModule, ShippingModule],
@@ -25,8 +31,11 @@ import { SpendTierService } from './spend-tier.service.js';
     AdminSpendTiersController,
     SellerSpendTiersController,
     PublicSpendTiersController,
+    AdminBogoDealsController,
+    SellerBogoDealsController,
+    PublicBogoDealsController,
   ],
-  providers: [CouponService, SpendTierService],
-  exports: [CouponService, SpendTierService],
+  providers: [CouponService, SpendTierService, BogoDealService],
+  exports: [CouponService, SpendTierService, BogoDealService],
 })
 export class CouponModule {}

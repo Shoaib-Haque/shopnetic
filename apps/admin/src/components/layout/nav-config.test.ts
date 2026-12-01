@@ -44,6 +44,7 @@ describe('visibleNavSections', () => {
       'shippingPrice',
       'coupons',
       'spendTiers',
+      'bogoDeals',
     ]);
 
     const adminOps = visibleNavSections(['ADMIN']).find((s) => s.key === 'operations');
@@ -57,6 +58,7 @@ describe('visibleNavSections', () => {
       'shippingPrice',
       'coupons',
       'spendTiers',
+      'bogoDeals',
     ]);
 
     const serviceAdminOps = visibleNavSections(['SERVICE_ADMIN']).find(

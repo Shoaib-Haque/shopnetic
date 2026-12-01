@@ -1,10 +1,17 @@
 import { useTranslations } from 'next-intl';
-import { Tag } from 'lucide-react';
-import { formatMoney, type PublicCouponView, type PublicSpendTierView } from '@shopnetic/contracts';
+import { Gift, Tag } from 'lucide-react';
+import {
+  formatMoney,
+  type PublicCouponView,
+  type PublicDealView,
+  type PublicSpendTierView,
+} from '@shopnetic/contracts';
 
 export interface PublicCouponBadgesProps {
   coupons: PublicCouponView[];
   spendTiers?: PublicSpendTierView[];
+  /** C4 deals (BG13). */
+  deals?: PublicDealView[];
   locale: string;
   isSalePrice?: boolean;
 }
@@ -12,16 +19,46 @@ export interface PublicCouponBadgesProps {
 export function PublicCouponBadges({
   coupons,
   spendTiers = [],
+  deals = [],
   locale,
   isSalePrice = false,
 }: PublicCouponBadgesProps) {
   const t = useTranslations('catalog.pdp');
   const visible = isSalePrice ? coupons.filter((c) => c.appliesToSaleItems) : coupons;
   const visibleTiers = isSalePrice ? spendTiers.filter((st) => st.appliesToSaleItems) : spendTiers;
-  if (visible.length === 0 && visibleTiers.length === 0) return null;
+  // No deal badge on a sale item when the deal leaves sale items out (CP-D6, BG13).
+  const visibleDeals = isSalePrice ? deals.filter((d) => d.appliesToSaleItems) : deals;
+  if (visible.length === 0 && visibleTiers.length === 0 && visibleDeals.length === 0) return null;
+
+  const dealText = (d: PublicDealView) => {
+    const reward =
+      d.rewardKind === 'free'
+        ? t('promoDealFree', { buy: d.buyQty, get: d.getQty })
+        : d.rewardKind === 'percent'
+          ? t('promoDealPercent', {
+              buy: d.buyQty,
+              get: d.getQty,
+              percent: (d.percentBps ?? 0) / 100,
+            })
+          : t('promoDealFixed', {
+              buy: d.buyQty,
+              get: d.getQty,
+              amount: formatMoney(d.amountMinor ?? 0, 'USD', locale),
+            });
+    return d.getProductTitle ? t('promoDealGet', { reward, name: d.getProductTitle }) : reward;
+  };
 
   return (
     <div className="flex flex-wrap gap-2" data-testid="public-coupon-badges">
+      {visibleDeals.map((deal) => (
+        <span
+          key={`deal-${deal.id}`}
+          className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success-muted px-3 py-1 text-caption font-semibold text-success"
+        >
+          <Gift className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{dealText(deal)}</span>
+        </span>
+      ))}
       {visibleTiers.map((tier) => {
         if (tier.steps.length === 0) return null;
         const first = tier.steps[0]!;

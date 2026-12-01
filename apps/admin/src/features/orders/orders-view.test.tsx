@@ -41,7 +41,16 @@ function parcel(o: Partial<AdminOrderParcel> = {}): AdminOrderParcel {
     taxMinor: 206,
     totalMinor: 2704,
     commissionMinor: 200,
-    lines: [{ id: id(6), title: 'Tee', qty: 2, unitPriceMinor: 999, lineTotalMinor: 1998 }],
+    lines: [
+      {
+        id: id(6),
+        title: 'Tee',
+        qty: 2,
+        unitPriceMinor: 999,
+        lineTotalMinor: 1998,
+        dealDiscountMinor: 0,
+      },
+    ],
     parcelCode: 'P-7F3K2',
     assignedTo: null,
     attempts: [],
@@ -76,6 +85,7 @@ function detail(p: AdminOrderParcel = parcel()): AdminOrderDetail {
     grandTotalMinor: 2704,
     buyer: { accountId: id(2), email: 'jane@shopnetic.test' },
     spendTiers: [],
+    deals: [],
     shippingAddress: {
       fullName: 'Jane Buyer',
       line1: '1 Congress Ave',

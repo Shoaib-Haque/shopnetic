@@ -18,6 +18,7 @@ import { useOnline } from '@/hooks/use-online';
 import { cancelParcel, fetchOrder, sendBackParcel } from './api';
 import { isStale, orderErrorKey, type OrderErrorKey } from './error-copy';
 import { toneOf } from './orders-view';
+import { useDealRewardText } from '@/features/bogo-deals/bogo-deals-view';
 import { ParcelActionDialog, type ParcelAction } from './parcel-action-dialog';
 
 const PARCEL_TONE: Record<
@@ -57,6 +58,7 @@ export function OrderDetailView({
   // State is too late for a second click in the same frame.
   const running = useRef(false);
   const money = (minor: number): string => formatMoney(minor, 'USD', locale);
+  const dealRewardText = useDealRewardText(locale);
 
   const load = useCallback(
     async (keep = false): Promise<void> => {
@@ -226,6 +228,14 @@ export function OrderDetailView({
             <dl className="space-y-1 rounded-xl border bg-card p-4 text-sm shadow-sm">
               <h2 className="font-semibold">{t('payment')}</h2>
               <Amount label={t('items')} value={money(order.itemsSubtotalMinor)} />
+              {/* C4 deal rows sit above the tier rows (plan/34 BG13). */}
+              {order.deals.map((deal) => (
+                <Amount
+                  key={deal.dealId}
+                  label={`${deal.name} (${dealRewardText(deal)})`}
+                  value={`-${money(deal.discountMinor)}`}
+                />
+              ))}
               {order.spendTiers.map((tier) => (
                 <Amount
                   key={tier.tierId}
@@ -235,7 +245,12 @@ export function OrderDetailView({
               ))}
               {(() => {
                 const tierTotal = order.spendTiers.reduce((s, t) => s + t.discountMinor, 0);
-                const codeDiscountMinor = Math.max(0, order.discountTotalMinor - tierTotal);
+                const dealTotal = order.deals.reduce((s, d) => s + d.discountMinor, 0);
+                // "Discount" stays code only (BG13).
+                const codeDiscountMinor = Math.max(
+                  0,
+                  order.discountTotalMinor - tierTotal - dealTotal,
+                );
                 return codeDiscountMinor > 0 ? (
                   <Amount label={t('discount')} value={`-${money(codeDiscountMinor)}`} />
                 ) : null;

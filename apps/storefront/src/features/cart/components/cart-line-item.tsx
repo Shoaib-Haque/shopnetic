@@ -11,6 +11,7 @@ import {
 import { Button, PriceTag, StatusBadge } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { ProductMedia } from '@/components/product-media';
+import { DealLineNote } from './deal-banner';
 
 interface CartLineItemProps {
   item: CartLineItemType;
@@ -158,13 +159,21 @@ export function CartLineItem({
               ) : null}
             </div>
             {/* Line total updates with the stepper, before the server answers (plan/40 section 6.2). */}
-            <PriceTag
-              amountMinor={item.unitPriceMinor * localQty}
-              currency={item.currency}
-              locale={locale}
-              size="md"
-              className="shrink-0"
-            />
+            <div className="flex shrink-0 flex-col items-end gap-0.5">
+              <PriceTag
+                amountMinor={Math.max(0, item.unitPriceMinor * localQty - item.dealDiscountMinor)}
+                currency={item.currency}
+                locale={locale}
+                size="md"
+              />
+              {/* C4: the get line shows its deal saving (BG13). */}
+              <DealLineNote
+                dealDiscountMinor={item.dealDiscountMinor}
+                lineTotalMinor={item.unitPriceMinor * localQty}
+                locale={locale}
+                currency={item.currency}
+              />
+            </div>
           </div>
 
           {/* Stepper + text actions (all targets 44px) */}

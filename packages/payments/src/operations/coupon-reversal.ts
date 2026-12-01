@@ -82,5 +82,44 @@ export async function reverseCouponRedemptionsIfFullCancel(
     `;
   }
 
-  return redemptions.length + tierUses.length;
+  // BG9 (plan/34 C4): Reverse active bogo_deal_use rows, restore spent_minor, and reopen an
+  // ended-by-budget deal when one set fits again (budget left >= the reversed use's saving per
+  // set, the same measure placement uses to end it) and it is still inside its dates.
+  const dealUses = await tx.bogoDealUse.findMany({
+    where: { orderId, reversedAt: null },
+  });
+  const dealTotals = new Map<string, { discount: bigint; perSet: bigint }>();
+  for (const use of dealUses) {
+    await tx.bogoDealUse.update({
+      where: { id: use.id },
+      data: { reversedAt: now },
+    });
+    const perSet = use.discountMinor / BigInt(Math.max(1, use.sets));
+    const cur = dealTotals.get(use.dealId);
+    dealTotals.set(use.dealId, {
+      discount: (cur?.discount ?? 0n) + use.discountMinor,
+      perSet: cur && cur.perSet < perSet ? cur.perSet : perSet,
+    });
+  }
+  const sortedDealTotals = [...dealTotals.entries()].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  for (const [dealId, { discount, perSet }] of sortedDealTotals) {
+    await tx.$executeRaw`
+      UPDATE "promotion"."bogo_deal"
+      SET "spent_minor" = GREATEST(0, "spent_minor" - ${discount}),
+          "status" = CASE
+            WHEN "status" = 'ended'
+              AND "ends_at" > ${now}
+              AND "budget_minor" IS NOT NULL
+              AND ("budget_minor" - GREATEST(0, "spent_minor" - ${discount})) >= ${perSet}
+            THEN 'active'::"promotion"."CouponStatus"
+            ELSE "status"
+          END,
+          "updated_at" = ${now}
+      WHERE "id" = ${dealId}::uuid
+    `;
+  }
+
+  return redemptions.length + tierUses.length + dealUses.length;
 }

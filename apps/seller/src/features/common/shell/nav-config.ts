@@ -2,6 +2,7 @@ import {
   Building2,
   ClipboardList,
   FileText,
+  Gift,
   LayoutDashboard,
   MessageSquare,
   Package,
@@ -58,6 +59,7 @@ export const SELLER_NAV_SECTIONS: SellerNavSection[] = [
     items: [
       { key: 'coupons', path: '/coupons', icon: Ticket, audience: 'approved' },
       { key: 'spendTiers', path: '/spend-tiers', icon: Percent, audience: 'approved' },
+      { key: 'bogoDeals', path: '/bogo-deals', icon: Gift, audience: 'approved' },
     ],
   },
   {

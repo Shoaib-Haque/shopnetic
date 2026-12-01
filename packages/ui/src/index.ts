@@ -69,6 +69,7 @@ export {
 } from './components/popover';
 export { isToastInteraction } from './lib/overlay-parts';
 export { toDatetimeLocal, toIsoFromLocal } from './lib/datetime-local';
+export { useClearFieldErrorsOnChange } from './lib/use-clear-field-errors';
 export {
   Select,
   SelectGroup,
@@ -115,3 +116,9 @@ export {
   type UseComboboxKeyboardNavOptions,
   type UseComboboxKeyboardNavReturn,
 } from './components/use-combobox-keyboard-nav';
+export {
+  AsyncMultiSelect,
+  type AsyncMultiSelectOption,
+  type AsyncMultiSelectLabels,
+  type AsyncMultiSelectProps,
+} from './components/async-multi-select';

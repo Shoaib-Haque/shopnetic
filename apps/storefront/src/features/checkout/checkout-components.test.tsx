@@ -146,6 +146,8 @@ const mockSession: CheckoutSessionView = {
   appliedCoupons: [],
   appliedSpendTiers: [],
   spendTierNudges: [],
+  appliedDeals: [],
+  dealNudges: [],
   lines: [
     {
       id: 'b0000000-0000-0000-0000-000000000001',
@@ -162,6 +164,7 @@ const mockSession: CheckoutSessionView = {
       listUnitPriceMinor: null,
       onSale: false,
       lineTotalMinor: 5000,
+      dealDiscountMinor: 0,
     },
   ],
   groups: [
@@ -173,6 +176,7 @@ const mockSession: CheckoutSessionView = {
       taxMinor: 462,
       discountMinor: 0,
       spendTierDiscountMinor: 0,
+      dealDiscountMinor: 0,
       shippingDiscountMinor: 0,
       totalMinor: 6061,
       handlingDays: 2,
@@ -192,6 +196,7 @@ const mockSession: CheckoutSessionView = {
           listUnitPriceMinor: null,
           onSale: false,
           lineTotalMinor: 5000,
+          dealDiscountMinor: 0,
         },
       ],
     },

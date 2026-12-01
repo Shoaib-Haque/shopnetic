@@ -16,6 +16,7 @@ import {
   fetchProductBySlug,
   fetchPublicCoupons,
   fetchPublicSpendTiers,
+  fetchPublicDeals,
 } from '@/features/catalog/api';
 import { PublicCouponBadges } from '@/features/catalog/components/public-coupon-badges';
 import { buyBoxOffer } from '@/features/catalog/pdp/variant-model';
@@ -108,9 +109,11 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
   const { variant, staleParam } = resolveVariantParam(product, (await searchParams).v);
   const doc = descriptionDoc(product, locale);
   const buyBox = variant ? buyBoxOffer(variant) : undefined;
-  const [publicCoupons, publicSpendTiers] = await Promise.all([
+  const [publicCoupons, publicSpendTiers, publicDeals] = await Promise.all([
     fetchPublicCoupons(buyBox?.sellerId),
     fetchPublicSpendTiers(buyBox?.sellerId),
+    // Deals of the buy-box seller whose buy list holds this product (BG13).
+    buyBox ? fetchPublicDeals({ sellerId: buyBox.sellerId, productId: product.id }) : [],
   ]);
   const isSalePrice = buyBox?.salePriceMinor != null;
 
@@ -209,6 +212,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
               <PublicCouponBadges
                 coupons={publicCoupons}
                 spendTiers={publicSpendTiers}
+                deals={publicDeals}
                 locale={locale}
                 isSalePrice={isSalePrice}
               />

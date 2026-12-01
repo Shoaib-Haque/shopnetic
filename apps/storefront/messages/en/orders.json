@@ -205,7 +205,8 @@
       "method": {
         "card": "Card",
         "cod": "Cash on delivery"
-      }
+      },
+      "dealSaving": "Deal saving {amount}"
     },
     "status": {
       "placed": "Placed",

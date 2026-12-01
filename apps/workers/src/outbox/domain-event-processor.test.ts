@@ -308,5 +308,35 @@ describe('domain-event-processor', () => {
       expect(mail).not.toContain('Discounts: -$30.39');
       expect(mail).toContain('Order Total: $109.90');
     });
+
+    it('C4: deal rows sit above tier rows and Discounts stays code only', async () => {
+      // Items $131.92; deal $12.99 + tier $15.00 + code $9.39 = $37.38 off.
+      const mail = await text({
+        itemsSubtotalMinor: 13192,
+        discountTotalMinor: 3738,
+        shippingTotalMinor: 499,
+        shippingDiscountTotalMinor: 499,
+        taxTotalMinor: 837,
+        grandTotalMinor: 10291,
+        spendTiers: [{ name: 'Spend more, save more', ownerType: 'platform', discountMinor: 1500 }],
+        deals: [
+          {
+            name: 'Apex 3 for 2',
+            ownerType: 'seller',
+            buyQty: 2,
+            getQty: 1,
+            rewardKind: 'free',
+            percentBps: null,
+            amountMinor: null,
+            sets: 1,
+            discountMinor: 1299,
+          },
+        ],
+      });
+      expect(mail).toContain('Apex 3 for 2 (Buy 2, get 1 free): -$12.99');
+      expect(mail).toContain('Discounts: -$9.39');
+      expect(mail.indexOf('Apex 3 for 2')).toBeLessThan(mail.indexOf('Spend more, save more'));
+      expect(mail).toContain('Order Total: $102.91');
+    });
   });
 });

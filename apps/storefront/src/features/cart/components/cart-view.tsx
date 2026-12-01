@@ -444,6 +444,22 @@ export function CartView({ locale }: CartViewProps) {
   );
 
   const totalSubtotal = activeGroups.reduce((sum, g) => sum + g.subtotalMinor, 0);
+  // Automatic savings known in the cart (deals, then tiers), so the cart matches checkout.
+  const groupSavings = (sellerId: string, items: readonly { dealDiscountMinor: number }[]) =>
+    items.reduce((sum, item) => sum + item.dealDiscountMinor, 0) +
+    (cart?.appliedSpendTiers ?? [])
+      .filter((tier) => tier.ownerType === 'seller' && tier.sellerId === sellerId)
+      .reduce((sum, tier) => sum + tier.discountMinor, 0);
+  const platformTierSavings = activeGroups.length
+    ? (cart?.appliedSpendTiers ?? [])
+        .filter((tier) => tier.ownerType === 'platform')
+        .reduce((sum, tier) => sum + tier.discountMinor, 0)
+    : 0;
+  const totalSavings = Math.min(
+    totalSubtotal,
+    activeGroups.reduce((sum, g) => sum + groupSavings(g.sellerId, g.items), 0) +
+      platformTierSavings,
+  );
   const totalItemCount = activeGroups.reduce((sum, g) => sum + g.itemCount, 0);
 
   // Sync header badge dynamically with active item count excluding pending deletes (P3)
@@ -547,6 +563,7 @@ export function CartView({ locale }: CartViewProps) {
                   sellerId={group.sellerId}
                   sellerName={group.sellerName}
                   subtotalMinor={group.subtotalMinor}
+                  savingsMinor={groupSavings(group.sellerId, group.items)}
                   currency="USD"
                   items={group.items}
                   locale={locale}
@@ -556,6 +573,10 @@ export function CartView({ locale }: CartViewProps) {
                   tierNudges={(cart?.spendTierNudges ?? []).filter(
                     (n) => n.ownerType === 'seller' && n.sellerId === group.sellerId,
                   )}
+                  appliedDeals={(cart?.appliedDeals ?? []).filter(
+                    (d) => d.sellerId === group.sellerId,
+                  )}
+                  dealNudges={(cart?.dealNudges ?? []).filter((n) => n.sellerId === group.sellerId)}
                   onUpdateQty={handleUpdateQty}
                   onPreviewQty={(id, qty) => setOverride(id, qty)}
                   onRemove={stageDelete}
@@ -597,6 +618,7 @@ export function CartView({ locale }: CartViewProps) {
             <CartSummarySidebar
               itemCount={totalItemCount}
               subtotalMinor={totalSubtotal}
+              savingsMinor={totalSavings}
               currency="USD"
               locale={locale}
               canCheckout={canCheckout}
@@ -612,10 +634,12 @@ export function CartView({ locale }: CartViewProps) {
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <span className="block text-caption text-muted-foreground">
-                {t('summary.subtotal', { count: totalItemCount })}
+                {totalSavings > 0
+                  ? t('summary.total')
+                  : t('summary.subtotal', { count: totalItemCount })}
               </span>
               <NumberRoll
-                value={totalSubtotal}
+                value={totalSubtotal - totalSavings}
                 format={(n) => formatMoney(n, 'USD', locale)}
                 className="text-h3 text-foreground"
               />

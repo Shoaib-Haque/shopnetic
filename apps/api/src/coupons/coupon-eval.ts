@@ -8,15 +8,25 @@ import type {
   CouponErrorCode,
   SpendTierOwnerType,
 } from '@shopnetic/contracts';
+import { evaluateDeals, type AppliedDealResult, type BogoDealForEval } from './bogo-eval.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export interface LineForEval {
   id: string;
   sellerId: string;
+  /** Needed only for C4 deals (lines without it never match a deal). */
+  productId?: string | undefined;
   unitPriceMinor: bigint;
   qty: number;
   onSale: boolean;
+}
+
+/** Line value after C4 deals: what spend tiers measure (CP-D32). */
+function valueAfterDeals(line: LineForEval, dealByLine?: ReadonlyMap<string, bigint>): bigint {
+  const gross = line.unitPriceMinor * BigInt(line.qty);
+  const deal = dealByLine?.get(line.id) ?? 0n;
+  return gross > deal ? gross - deal : 0n;
 }
 
 export interface CouponForEval {
@@ -306,8 +316,13 @@ export interface SessionCouponEvaluation {
   discountTotalMinor: bigint;
   couponDiscountTotalMinor: bigint;
   spendTierDiscountTotalMinor: bigint;
+  dealDiscountTotalMinor: bigint;
   shippingDiscountTotalMinor: bigint;
   appliedSpendTiers: AppliedSpendTierResult[];
+  appliedDeals: AppliedDealResult[];
+  /** C4 deal saving per line (part of perLine's platform/seller amounts). */
+  perLineDeal: Map<string, bigint>;
+  perSellerDeal: Map<string, bigint>;
   perCoupon: EvaluatedCouponBreakdown[];
   perLine: Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>;
   perSeller: Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>;
@@ -406,12 +421,14 @@ function compareTierTie(a: SpendTierForEval, b: SpendTierForEval): number {
 function selectWinningTiers(
   lines: LineForEval[],
   spendTiers: SpendTierForEval[],
+  dealByLine?: ReadonlyMap<string, bigint>,
 ): { tier: SpendTierForEval; step: SpendTierStepForEval }[] {
   const winnersByOwner = new Map<string, { tier: SpendTierForEval; step: SpendTierStepForEval }>();
   for (const tier of spendTiers) {
     const eligibleLines = lines.filter((l) => isLineEligible(l, tier));
     if (eligibleLines.length === 0) continue;
-    const baseMinor = eligibleLines.reduce((s, l) => s + l.unitPriceMinor * BigInt(l.qty), 0n);
+    // CP-D32: the threshold counts covered items after C4 deals.
+    const baseMinor = eligibleLines.reduce((s, l) => s + valueAfterDeals(l, dealByLine), 0n);
     const step = highestFittingStep(tier, baseMinor);
     if (!step) continue;
 
@@ -437,11 +454,12 @@ function selectWinningTiers(
 
 /**
  * Pure spend-tier nudge calculation shared by Cart and Checkout (ST4, ST11, CP-D26).
- * Uses covered items at their current unit price (before tiers and codes).
+ * Uses covered items at their current unit price after C4 deals (CP-D32), before tiers and codes.
  */
 export function computeSpendTierNudges(
   lines: LineForEval[],
   spendTiers: SpendTierForEval[],
+  dealByLine?: ReadonlyMap<string, bigint>,
 ): SpendTierNudgeResult[] {
   if (lines.length === 0 || spendTiers.length === 0) return [];
   const sellerIds = [...new Set(lines.map((l) => l.sellerId))];
@@ -469,7 +487,7 @@ export function computeSpendTierNudges(
     for (const tier of ownerTiers) {
       const eligibleLines = lines.filter((l) => isLineEligible(l, tier));
       if (eligibleLines.length === 0) continue;
-      const baseMinor = eligibleLines.reduce((s, l) => s + l.unitPriceMinor * BigInt(l.qty), 0n);
+      const baseMinor = eligibleLines.reduce((s, l) => s + valueAfterDeals(l, dealByLine), 0n);
       const step = highestFittingStep(tier, baseMinor);
       if (!step) continue;
       if (
@@ -510,7 +528,7 @@ export function computeSpendTierNudges(
     for (const tier of ownerTiers) {
       const eligibleLines = lines.filter((l) => isLineEligible(l, tier));
       if (eligibleLines.length === 0) continue;
-      const baseMinor = eligibleLines.reduce((s, l) => s + l.unitPriceMinor * BigInt(l.qty), 0n);
+      const baseMinor = eligibleLines.reduce((s, l) => s + valueAfterDeals(l, dealByLine), 0n);
       const next = nextUnreachedStep(tier, baseMinor);
       if (!next) continue;
       const missing = next.thresholdMinor - baseMinor;
@@ -543,8 +561,10 @@ export function computeSpendTierNudges(
 }
 
 /**
- * Evaluates automatic spend tiers (step 0) and applied coupons in deterministic ST6 / T7 / S3–S5 order:
- * 0a. Winning seller spend tiers on each seller's covered lines.
+ * Evaluates C4 deals (step −1), automatic spend tiers (step 0) and applied coupons in the
+ * deterministic BG7 / ST6 / T7 / S3–S5 order:
+ * −1. Deals on units (BG3–BG5); the saving sits on the get lines.
+ * 0a. Winning seller spend tiers on each seller's covered lines (threshold after deals, CP-D32).
  * 0b. Winning platform spend tier on remaining covered lines.
  * 1. Seller / co_funded item coupons, then platform item coupon on remaining eligible lines.
  * 2. Items after all item discounts -> resolve per-parcel shipping (CP-D19).
@@ -557,6 +577,7 @@ export function evaluateSessionCoupons(
     | ReadonlyMap<string, bigint>
     | ((discountedItemsBySeller: Map<string, bigint>) => Map<string, bigint>),
   spendTiers: SpendTierForEval[] = [],
+  deals: BogoDealForEval[] = [],
 ): SessionCouponEvaluation {
   const remainingByLine = new Map<string, bigint>();
   const perLine = new Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>();
@@ -587,8 +608,33 @@ export function evaluateSessionCoupons(
     }
   }
 
+  // Step −1: C4 deals (BG7). The deal saving sits on the get lines, in the column of the payer (BG8).
+  const dealEval = evaluateDeals(lines, deals);
+  const perLineDeal = new Map<string, bigint>();
+  const perSellerDeal = new Map<string, bigint>();
+  for (const l of lines) perSellerDeal.set(l.sellerId, 0n);
+  for (const applied of dealEval.applied) {
+    for (const [lineId, lineDisc] of applied.perLine) {
+      const line = lines.find((l) => l.id === lineId);
+      if (!line || lineDisc <= 0n) continue;
+      remainingByLine.set(lineId, (remainingByLine.get(lineId) ?? 0n) - lineDisc);
+      perLineDeal.set(lineId, (perLineDeal.get(lineId) ?? 0n) + lineDisc);
+      perSellerDeal.set(line.sellerId, (perSellerDeal.get(line.sellerId) ?? 0n) + lineDisc);
+      const curLine = perLine.get(lineId)!;
+      const curSeller = perSeller.get(line.sellerId)!;
+      if (applied.deal.ownerType === 'platform') {
+        curLine.platformDiscountMinor += lineDisc;
+        curSeller.platformDiscountMinor += lineDisc;
+      } else {
+        curLine.sellerDiscountMinor += lineDisc;
+        curSeller.sellerDiscountMinor += lineDisc;
+      }
+    }
+  }
+  const dealDiscountTotalMinor = dealEval.totalMinor;
+
   // Step 0: Automatic spend tiers (seller tiers first, then platform tier)
-  const winningTiers = selectWinningTiers(lines, spendTiers);
+  const winningTiers = selectWinningTiers(lines, spendTiers, perLineDeal);
   const appliedSpendTiers: AppliedSpendTierResult[] = [];
   let spendTierDiscountTotalMinor = 0n;
 
@@ -701,7 +747,8 @@ export function evaluateSessionCoupons(
     });
   }
 
-  const discountTotalMinor = spendTierDiscountTotalMinor + couponDiscountTotalMinor;
+  const discountTotalMinor =
+    dealDiscountTotalMinor + spendTierDiscountTotalMinor + couponDiscountTotalMinor;
 
   // Step 2 & 3: items after item discounts per seller -> shipping per seller
   const discountedItemsBySeller = new Map<string, bigint>();
@@ -780,8 +827,12 @@ export function evaluateSessionCoupons(
     discountTotalMinor,
     couponDiscountTotalMinor,
     spendTierDiscountTotalMinor,
+    dealDiscountTotalMinor,
     shippingDiscountTotalMinor,
     appliedSpendTiers,
+    appliedDeals: dealEval.applied,
+    perLineDeal,
+    perSellerDeal,
     perCoupon,
     perLine,
     perSeller,

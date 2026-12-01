@@ -11,6 +11,8 @@ import { useSession } from '@/features/auth/session-store';
 interface CartSummarySidebarProps {
   itemCount: number;
   subtotalMinor: number;
+  /** Automatic savings (deals and spend tiers) already known in the cart. */
+  savingsMinor?: number;
   currency: 'USD';
   locale: string;
   canCheckout: boolean;
@@ -20,6 +22,7 @@ interface CartSummarySidebarProps {
 export function CartSummarySidebar({
   itemCount,
   subtotalMinor,
+  savingsMinor = 0,
   currency,
   locale,
   canCheckout,
@@ -30,6 +33,7 @@ export function CartSummarySidebar({
   const isSignedIn = session.status === 'user';
 
   const money = (n: number) => formatMoney(n, currency, locale);
+  const totalMinor = Math.max(0, subtotalMinor - savingsMinor);
   const disabled = !canCheckout || itemCount === 0;
   const cta = cn(
     buttonVariants({ size: 'lg' }),
@@ -48,6 +52,12 @@ export function CartSummarySidebar({
             <NumberRoll value={subtotalMinor} format={money} />
           </dd>
         </div>
+        {savingsMinor > 0 && (
+          <div className="flex items-center justify-between text-success">
+            <dt>{t('savings')}</dt>
+            <dd className="font-semibold">-{money(savingsMinor)}</dd>
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <dt className="text-muted-foreground">{t('shipping')}</dt>
           <dd className="text-muted-foreground">{t('shippingNotice')}</dd>
@@ -59,7 +69,7 @@ export function CartSummarySidebar({
         <div className="flex items-center justify-between border-t border-border pt-3">
           <dt className="text-body font-semibold text-foreground">{t('total')}</dt>
           <dd className="text-h3 text-foreground">
-            <NumberRoll value={subtotalMinor} format={money} />
+            <NumberRoll value={totalMinor} format={money} />
           </dd>
         </div>
       </dl>

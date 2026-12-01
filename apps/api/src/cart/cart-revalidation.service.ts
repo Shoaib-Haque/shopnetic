@@ -20,6 +20,10 @@ import {
 } from '../coupons/coupon-eval.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { loadLiveSpendTiers } from '../coupons/spend-tier-loader.js';
+import { BogoDealService } from '../coupons/bogo-deal.service.js';
+import { loadLiveDeals } from '../coupons/bogo-deal-loader.js';
+import { computeDealNudges } from '../coupons/bogo-eval.js';
+import { toAppliedDealView, toDealNudgeView } from '../coupons/bogo-views.js';
 
 interface CartWithItemsAndAlerts extends Cart {
   items: CartItem[];
@@ -44,6 +48,7 @@ export class CartRevalidationService {
     private readonly sellerService: SellerService,
     @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
     @Optional() private readonly spendTiers?: SpendTierService,
+    @Optional() private readonly bogoDeals?: BogoDealService,
   ) {}
 
   async revalidate(cart: CartWithItemsAndAlerts): Promise<CartResponse> {
@@ -52,7 +57,7 @@ export class CartRevalidationService {
       Math.max(1, this.env?.CART_LINE_QTY_CAP ?? PLATFORM_LINE_QTY_CAP),
     );
     const availableLines: CartLineItem[] = [];
-    const availableEvalLines: LineForEval[] = [];
+    const availableEvalLines: (LineForEval & { variantId: string })[] = [];
     const unavailableLines: CartLineItem[] = [];
 
     for (const item of cart.items) {
@@ -225,6 +230,7 @@ export class CartRevalidationService {
           acknowledgedAt: a.acknowledgedAt?.toISOString() ?? null,
           createdAt: a.createdAt.toISOString(),
         })),
+        dealDiscountMinor: 0,
         updatedAt: item.updatedAt.toISOString(),
       };
 
@@ -233,6 +239,7 @@ export class CartRevalidationService {
         availableEvalLines.push({
           id: item.id,
           sellerId: item.sellerId,
+          variantId: item.variantId,
           unitPriceMinor: livePriceMinor,
           qty: item.qty,
           onSale: isOnSale,
@@ -289,7 +296,37 @@ export class CartRevalidationService {
               groups.map((g) => g.sellerId),
             )
         : [];
-    const tierEval = evaluateSessionCoupons(availableEvalLines, [], undefined, liveTiers);
+    // C4 deals (BG7, BG13): same pure functions as checkout, for guests too.
+    const sellerIdsInCart = groups.map((g) => g.sellerId);
+    const liveDeals =
+      availableEvalLines.length > 0
+        ? this.bogoDeals
+          ? await this.bogoDeals.getLiveDealsForEval(sellerIdsInCart)
+          : await loadLiveDeals(this.prisma, sellerIdsInCart)
+        : [];
+    if (liveDeals.length > 0) {
+      // Deals work on products; a cart item knows only its variant.
+      const variants = await this.prisma.variant.findMany({
+        where: { id: { in: availableEvalLines.map((l) => l.variantId) } },
+        select: { id: true, productId: true },
+      });
+      const productByVariant = new Map(variants.map((v) => [v.id, v.productId]));
+      for (const l of availableEvalLines) l.productId = productByVariant.get(l.variantId);
+    }
+    const tierEval = evaluateSessionCoupons(
+      availableEvalLines,
+      [],
+      undefined,
+      liveTiers,
+      liveDeals,
+    );
+    for (const g of groups) {
+      for (const item of g.items) {
+        item.dealDiscountMinor = Number(tierEval.perLineDeal.get(item.id) ?? 0n);
+      }
+    }
+    const appliedDeals = tierEval.appliedDeals.map(toAppliedDealView);
+    const dealNudges = computeDealNudges(availableEvalLines, liveDeals).map(toDealNudgeView);
     const appliedSpendTiers = tierEval.appliedSpendTiers.map((t) => ({
       tierId: t.tierId,
       name: t.name,
@@ -300,7 +337,11 @@ export class CartRevalidationService {
       saveMinor: Number(t.saveMinor),
       discountMinor: Number(t.discountMinor),
     }));
-    const spendTierNudges = computeSpendTierNudges(availableEvalLines, liveTiers).map((n) => ({
+    const spendTierNudges = computeSpendTierNudges(
+      availableEvalLines,
+      liveTiers,
+      tierEval.perLineDeal,
+    ).map((n) => ({
       tierId: n.tierId,
       name: n.name,
       ownerType: n.ownerType,
@@ -335,6 +376,8 @@ export class CartRevalidationService {
       canCheckout,
       appliedSpendTiers,
       spendTierNudges,
+      appliedDeals,
+      dealNudges,
     };
   }
 

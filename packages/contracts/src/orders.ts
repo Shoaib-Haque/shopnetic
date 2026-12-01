@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { addressViewSchema } from './address.js';
 import { orderSpendTierUseViewSchema } from './spend-tiers.js';
+import { orderDealUseViewSchema } from './bogo-deals.js';
 
 export const orderStatusSchema = z.enum([
   'placed',
@@ -99,6 +100,8 @@ export const orderLineViewSchema = z.object({
   taxMinor: z.number().int().min(0),
   platformDiscountMinor: z.number().int().min(0).default(0),
   sellerDiscountMinor: z.number().int().min(0).default(0),
+  /** Part of the two discounts above that came from a C4 deal (BG11). */
+  dealDiscountMinor: z.number().int().min(0).default(0),
 });
 export type OrderLineView = z.infer<typeof orderLineViewSchema>;
 
@@ -180,6 +183,7 @@ export const orderDetailViewSchema = z.object({
   subOrders: z.array(subOrderViewSchema),
   events: z.array(orderEventViewSchema),
   spendTiers: z.array(orderSpendTierUseViewSchema).default([]),
+  deals: z.array(orderDealUseViewSchema).default([]),
 });
 export type OrderDetailView = z.infer<typeof orderDetailViewSchema>;
 

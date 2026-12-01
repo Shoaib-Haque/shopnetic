@@ -405,6 +405,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-12-01 — No ledger rule changed for `34` Batch C4 (buy X get Y): a deal saving is booked as `platform_discount_minor` (platform deal) or `seller_discount_minor` (seller deal), so the existing coupon rows of the pickup, refund and `buyer_refused` journals cover it.
 - 2026-11-27 — Section 4: free-shipping code lines (C2, `34` section 8 S8). Failed-delivery refund also credits promotion_expense PS and debits escrow items - S - SS; on buyer refused a seller-paid shipping discount is debited from seller_available, which may go below 0 until payouts exist.
 - 2026-11-27 — Header set to built (OL-1 to OL-10). Rows 5.1, 5.3, 5.7 and 5.15 updated with the review-stack run after fix batches 1–7.
 - 2026-11-27 — Batch 7 (verification leftovers): Admin `/ledger` resolves seller shop/legal name, staff email, order+parcel, and hand-in date (`(deleted)` fallback, no raw UUIDs); OL-7b mail links append `&list=all`; Admin `waiting_pickup` sorts by `(auth_expires_at ASC NULLS LAST, id ASC)` with keyset cursor and expand-only indexes (`20261130120000_batch7_indexes_and_template_unique`); shared `returnCommittedStock` moved to `@shopnetic/payments`; `escrow-release-sweeper` checks existing notification before insert instead of catching `P2002` inside tx; `order-sweepers.integration.test.ts` assertions scoped to its own sub-orders; rows 5.1–5.7 marked review pending. Status: Built, review pending.

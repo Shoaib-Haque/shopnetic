@@ -8,6 +8,7 @@ import { formatMoney, type OrderDetailView } from '@shopnetic/contracts';
 import { Button, ResponsiveImage, Skeleton } from '@shopnetic/ui';
 import { SuccessCheckBurst, FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
+import { OrderDiscountRows, OrderShippingDiscountRow } from './order-discount-rows';
 
 export function OrderConfirmationView({
   locale,
@@ -300,6 +301,8 @@ export function OrderConfirmationView({
                     </span>
                   </div>
 
+                  <OrderDiscountRows order={order} locale={locale} />
+
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('shipping')}</span>
                     <span className="font-medium text-foreground">
@@ -308,6 +311,8 @@ export function OrderConfirmationView({
                         : formatMoney(order.shippingTotalMinor, order.currency, locale)}
                     </span>
                   </div>
+
+                  <OrderShippingDiscountRow order={order} locale={locale} />
 
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('tax')}</span>

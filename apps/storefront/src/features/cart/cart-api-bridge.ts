@@ -32,6 +32,8 @@ const EMPTY_CART_ENVELOPE: CartEnvelope = {
     canCheckout: false,
     appliedSpendTiers: [],
     spendTierNudges: [],
+    appliedDeals: [],
+    dealNudges: [],
   },
 };
 

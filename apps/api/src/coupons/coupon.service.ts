@@ -34,6 +34,8 @@ import {
   type SpendTierForEval,
 } from './coupon-eval.js';
 import { loadLiveSpendTiers } from './spend-tier-loader.js';
+import { loadLiveDeals } from './bogo-deal-loader.js';
+import type { BogoDealForEval } from './bogo-eval.js';
 
 /** Thrown inside placeOrder tx when a coupon fails re-validation (T11). */
 export class CouponInvalidError extends Error {
@@ -72,6 +74,7 @@ function toLineForEval(line: CheckoutLine): LineForEval {
   return {
     id: line.id,
     sellerId: line.sellerId,
+    productId: line.productId,
     unitPriceMinor: line.unitPriceMinor,
     qty: line.qty,
     onSale: line.onSale,
@@ -221,6 +224,8 @@ export class CouponService {
       | ((discountedItemsBySeller: Map<string, bigint>) => Map<string, bigint>),
     spendTiers?: SpendTierForEval[],
     tx?: Prisma.TransactionClient,
+    /** C4 live deals; loaded here when the caller does not pass them (BG7). */
+    deals?: BogoDealForEval[],
   ): Promise<SessionCouponEvaluation> {
     const db = tx ?? this.prisma;
     const now = new Date();
@@ -231,19 +236,33 @@ export class CouponService {
         lines.map((l) => l.sellerId),
         now,
       ));
+    const liveDeals =
+      deals ??
+      (await loadLiveDeals(
+        this.prisma,
+        lines.map((l) => l.sellerId),
+        now,
+      ));
     const claims = await db.couponClaim.findMany({
       where: { sessionId, expiresAt: { gt: now } },
       include: { coupon: true },
       orderBy: { createdAt: 'asc' },
     });
     if (claims.length === 0) {
-      return evaluateSessionCoupons(lines.map(toLineForEval), [], shippingForItems, tiers);
+      return evaluateSessionCoupons(
+        lines.map(toLineForEval),
+        [],
+        shippingForItems,
+        tiers,
+        liveDeals,
+      );
     }
     const evalResult = evaluateSessionCoupons(
       lines.map(toLineForEval),
       claims.map((c) => toSessionCouponInput(c.coupon)),
       shippingForItems,
       tiers,
+      liveDeals,
     );
     for (const claim of claims) {
       const breakdown = evalResult.perCoupon.find((p) => p.couponId === claim.couponId);
@@ -345,16 +364,18 @@ export class CouponService {
             return out;
           }
         : undefined;
-      const liveTiers = await loadLiveSpendTiers(
-        this.prisma,
-        linesForEval.map((l) => l.sellerId),
-        now,
-      );
+      const sellerIds = linesForEval.map((l) => l.sellerId);
+      const [liveTiers, liveDeals] = await Promise.all([
+        loadLiveSpendTiers(this.prisma, sellerIds, now),
+        loadLiveDeals(this.prisma, sellerIds, now),
+      ]);
+      // Minimum spend counts the items after deals and tiers (BG7).
       const evaluation = evaluateSessionCoupons(
         linesForEval,
         allCoupons.map(toSessionCouponInput),
         shippingForItems,
         liveTiers,
+        liveDeals,
       );
       const thisBreakdown = evaluation.perCoupon.find((p) => p.couponId === coupon.id);
       const eligibleLinesCount = linesForEval.filter((l) =>

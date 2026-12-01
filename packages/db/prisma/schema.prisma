@@ -1761,6 +1761,8 @@ model OrderLine {
   taxMinor       BigInt   @map("tax_minor")
   platformDiscountMinor BigInt @default(0) @map("platform_discount_minor")
   sellerDiscountMinor   BigInt @default(0) @map("seller_discount_minor")
+  /// Part of the two discount columns above that came from a C4 deal (plan/34 BG11). Informational.
+  dealDiscountMinor     BigInt @default(0) @map("deal_discount_minor")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   subOrder SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
@@ -2582,5 +2584,87 @@ model SpendTierUse {
   @@index([orderId], map: "spend_tier_use_order_idx")
   @@index([tierId, reversedAt], map: "spend_tier_use_tier_reversed_idx")
   @@map("spend_tier_use")
+  @@schema("promotion")
+}
+
+enum BogoRewardKind {
+  free
+  percent
+  fixed
+
+  @@schema("promotion")
+}
+
+enum BogoListRole {
+  buy
+  get
+
+  @@schema("promotion")
+}
+
+/// Automatic "buy X, get Y" deal on one seller's products (plan/34 C4 BG1). ownerType platform|seller only.
+model BogoDeal {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  ownerType          CouponOwnerType @map("owner_type")
+  sellerId           String          @map("seller_id") @db.Uuid
+  name               String          @db.VarChar(128)
+  buyQty             Int             @map("buy_qty")
+  getQty             Int             @map("get_qty")
+  rewardKind         BogoRewardKind  @map("reward_kind")
+  percentBps         Int?            @map("percent_bps")
+  amountMinor        BigInt?         @map("amount_minor")
+  maxSetsPerOrder    Int?            @map("max_sets_per_order")
+  appliesToSaleItems Boolean         @default(false) @map("applies_to_sale_items")
+  status             CouponStatus    @default(active)
+  pausedBy           String?         @map("paused_by") @db.VarChar(16)
+  budgetMinor        BigInt?         @map("budget_minor")
+  spentMinor         BigInt          @default(0) @map("spent_minor")
+  startsAt           DateTime        @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime        @map("ends_at") @db.Timestamptz(6)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  products BogoDealProduct[]
+  uses     BogoDealUse[]
+
+  @@index([status, endsAt], map: "bogo_deal_status_ends_at_idx")
+  @@index([sellerId, status], map: "bogo_deal_seller_status_idx")
+  @@map("bogo_deal")
+  @@schema("promotion")
+}
+
+/// A product in a deal's buy or get list; any variant of the product counts (plan/34 BG1).
+model BogoDealProduct {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  dealId    String       @map("deal_id") @db.Uuid
+  productId String       @map("product_id") @db.Uuid
+  role      BogoListRole
+
+  deal BogoDeal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@unique([dealId, productId, role], map: "bogo_deal_product_deal_product_role_key")
+  @@index([productId], map: "bogo_deal_product_product_idx")
+  @@map("bogo_deal_product")
+  @@schema("promotion")
+}
+
+/// Committed deal use per sub-order created inside placeOrder (plan/34 BG6).
+model BogoDealUse {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  dealId        String    @map("deal_id") @db.Uuid
+  orderId       String    @map("order_id") @db.Uuid
+  subOrderId    String    @map("sub_order_id") @db.Uuid
+  accountId     String    @map("account_id") @db.Uuid
+  sets          Int
+  discountMinor BigInt    @map("discount_minor")
+  reversedAt    DateTime? @map("reversed_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  deal BogoDeal @relation(fields: [dealId], references: [id], onDelete: Restrict)
+
+  @@unique([dealId, subOrderId], map: "bogo_deal_use_deal_sub_order_key")
+  @@index([orderId], map: "bogo_deal_use_order_idx")
+  @@index([dealId, reversedAt], map: "bogo_deal_use_deal_reversed_idx")
+  @@map("bogo_deal_use")
   @@schema("promotion")
 }

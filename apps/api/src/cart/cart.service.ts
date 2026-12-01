@@ -62,6 +62,8 @@ export class CartService {
       canCheckout: false,
       appliedSpendTiers: [],
       spendTierNudges: [],
+      appliedDeals: [],
+      dealNudges: [],
     };
   }
 

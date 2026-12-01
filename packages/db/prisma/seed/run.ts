@@ -16,6 +16,7 @@ import { seedFixtureCatalog } from './fixtures/catalog/index.js';
 import { seedFixtureIdentity } from './fixtures/identity.js';
 import { seedFixtureInventory } from './fixtures/inventory.js';
 import { seedFixtureSellers } from './fixtures/sellers.js';
+import { seedFixtureDeals } from './fixtures/deals.js';
 
 type Domain = (prisma: PrismaClient, ctx: SeedCtx, log: SeedLog) => Promise<void>;
 
@@ -35,6 +36,8 @@ const FIXTURES: Domain[] = [
   seedFixtureSellers,
   seedFixtureCatalog,
   seedFixtureInventory,
+  // C4 deals use fixture products, so they run last (plan/34 BG15).
+  seedFixtureDeals,
 ];
 
 export async function runSeedProfile(

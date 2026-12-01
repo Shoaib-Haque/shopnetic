@@ -22,6 +22,7 @@ import { DomainEvent } from '@shopnetic/events';
 import type { VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
+import { BogoDealService } from '../coupons/bogo-deal.service.js';
 import { escapeLike } from '../common/escape-like.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -74,6 +75,7 @@ export class SellerOrdersService {
     private readonly payments: PaymentOperationsService,
     private readonly stock: StockService,
     @Optional() private readonly spendTiers?: SpendTierService,
+    @Optional() private readonly bogoDeals?: BogoDealService,
   ) {}
 
   /**
@@ -180,6 +182,7 @@ export class SellerOrdersService {
         lineTotalMinor: Number(l.lineTotalMinor),
         platformDiscountMinor: Number(l.platformDiscountMinor),
         sellerDiscountMinor: Number(l.sellerDiscountMinor),
+        dealDiscountMinor: Number(l.dealDiscountMinor),
       })),
       events: events.flatMap((e) => {
         const type = sellerOrderEventSchema.shape.type.safeParse(e.type);
@@ -195,6 +198,7 @@ export class SellerOrdersService {
           : [];
       }),
       spendTiers: this.spendTiers ? await this.spendTiers.getSubOrderSpendTiers(sub.id) : [],
+      deals: this.bogoDeals ? await this.bogoDeals.getSubOrderDeals(sub.id) : [],
     };
   }
 

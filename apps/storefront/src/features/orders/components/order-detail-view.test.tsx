@@ -7,8 +7,12 @@ import {
   type SubOrderView,
 } from '@shopnetic/contracts';
 import { notify } from '@shopnetic/ui';
-import messages from '../../../../messages/en/orders.json';
+import orderMessages from '../../../../messages/en/orders.json';
+import cartMessages from '../../../../messages/en/cart.json';
+
+const messages = { ...orderMessages, ...cartMessages };
 import { OrderDetailView as View } from './order-detail-view';
+import { OrderConfirmationView } from './order-confirmation-view';
 
 const { mockSocket, fetchRealtimeTicketMock } = vi.hoisted(() => ({
   mockSocket: {
@@ -81,6 +85,7 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
         listUnitPriceMinor: null,
         onSale: false,
         lineTotalMinor: 1999,
+        dealDiscountMinor: 0,
         taxMinor: 206,
         platformDiscountMinor: 0,
         sellerDiscountMinor: 0,
@@ -455,5 +460,66 @@ describe('order page', () => {
     expect(screen.getByText('-$9.39')).toBeTruthy();
     expect(screen.queryByText('-$30.39')).toBeNull();
     expect(screen.getByText('$109.90')).toBeTruthy();
+  });
+});
+
+describe('confirmation page', () => {
+  it('shows the deal, tier and code rows so the summary adds up to the grand total', async () => {
+    const data = order([parcel(1)], {
+      itemsSubtotalMinor: 15495,
+      discountTotalMinor: 6228, // 3099 deal + 600 + 1500 tiers + 1029 code
+      shippingTotalMinor: 0,
+      taxTotalMinor: 765,
+      grandTotalMinor: 10032, // 15495 - 6228 + 765
+      deals: [
+        {
+          dealId: uuid(12),
+          name: 'Apex 3 for 2',
+          ownerType: 'seller',
+          sellerId: uuid(1),
+          sellerName: 'Shop 1',
+          buyQty: 2,
+          getQty: 1,
+          rewardKind: 'free',
+          percentBps: null,
+          amountMinor: null,
+          sets: 1,
+          discountMinor: 3099,
+        },
+      ],
+      spendTiers: [
+        {
+          tierId: uuid(10),
+          name: 'Apex bundle',
+          ownerType: 'seller',
+          sellerId: uuid(1),
+          sellerName: 'Shop 1',
+          discountMinor: 600,
+        },
+        {
+          tierId: uuid(11),
+          name: 'Spend more, save more',
+          ownerType: 'platform',
+          sellerId: null,
+          sellerName: null,
+          discountMinor: 1500,
+        },
+      ],
+    });
+    fetchMock.mockImplementation(async (input) =>
+      String(input).includes('/api/orders/') ? json({ data }) : json({}, 401),
+    );
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <OrderConfirmationView locale="en" orderNumber="SN-1" />
+      </NextIntlClientProvider>,
+    );
+    expect(await screen.findByText('Buy 2, get 1 free')).toBeTruthy();
+    expect(screen.getByText('-$30.99')).toBeTruthy();
+    expect(screen.getByText('Apex bundle')).toBeTruthy();
+    expect(screen.getByText('-$6.00')).toBeTruthy();
+    expect(screen.getByText('-$15.00')).toBeTruthy();
+    expect(screen.getByText('-$10.29')).toBeTruthy();
+    expect(screen.getByText('$100.32')).toBeTruthy();
   });
 });

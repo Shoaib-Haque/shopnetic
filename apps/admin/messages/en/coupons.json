@@ -118,7 +118,7 @@
       },
       "form": {
         "createTitle": "Create spend tier",
-        "editTitle": "Edit spend tier {name}",
+        "editTitle": "Edit spend tier “{name}”",
         "lockedHint": "This spend tier has already been used, so steps, start date, and sale-item rules are locked.",
         "name": "Name",
         "stepsLabel": "Steps (1–5)",
@@ -146,6 +146,88 @@
         "saveBelowThreshold": "Saving must be less than threshold.",
         "thresholdRising": "Threshold must be higher than previous step.",
         "saveRising": "Saving must be higher than previous step."
+      }
+    },
+    "bogoDeals": {
+      "title": "Buy X get Y",
+      "intro": "Automatic deals on one seller's products: buy some, get others free or cheaper. Platform deals are paid by Shopnetic.",
+      "create": "Create deal",
+      "loading": "Loading deals",
+      "empty": "No deals found.",
+      "emptyFiltered": "No deals match the current filters.",
+      "searchLabel": "Search deals",
+      "searchPlaceholder": "Deal name",
+      "pauseTitle": "Pause deal “{name}”?",
+      "resumeTitle": "Resume deal “{name}”?",
+      "buyLine": "Buy: {names}",
+      "getLine": "Get: {names}",
+      "productsMore": "{first} and {count} more",
+      "maxSetsLine": "{count, plural, one {At most # time per order} other {At most # times per order}}",
+      "pausedBy": {
+        "admin": "Paused by admin",
+        "seller": "Paused by seller"
+      },
+      "columns": {
+        "name": "Name",
+        "deal": "Deal"
+      },
+      "reward": {
+        "free": "Buy {buy}, get {get} free",
+        "percent": "Buy {buy}, get {get} at {percent}% off",
+        "fixed": "Buy {buy}, get {get} at {amount} off"
+      },
+      "form": {
+        "createTitle": "Create buy X get Y deal",
+        "editTitle": "Edit deal “{name}”",
+        "lockedHint": "This deal has been used in an order, so the products, quantities, reward, sale-item rule and start date are locked.",
+        "name": "Name",
+        "seller": "Seller",
+        "sellerPlaceholder": "Select seller…",
+        "sellerHint": "Both lists must be this seller's products with an active offer. Shopnetic pays for the deal.",
+        "pickSellerFirst": "Choose the seller first, then the products.",
+        "buyList": "Buy list",
+        "getList": "Get list",
+        "addProduct": "Add product",
+        "searchProducts": "Search the seller's products",
+        "noProducts": "No live products found",
+        "loadingProducts": "Loading products…",
+        "productsFailed": "Could not load products.",
+        "removeProduct": "Remove {name}",
+        "buyQty": "Buy (qty)",
+        "getQty": "Get (qty)",
+        "reward": "Reward on the get items",
+        "rewardKinds": {
+          "free": "Free",
+          "percent": "% off",
+          "fixed": "$ off"
+        },
+        "percent": "Percent off (%)",
+        "amount": "Amount off per item ($)",
+        "maxSets": "Max times per order",
+        "budget": "Budget cap ($)",
+        "noLimit": "No limit",
+        "startsAt": "Starts at",
+        "endsAt": "Ends at",
+        "appliesToSaleItems": "Also on sale items",
+        "cancel": "Cancel",
+        "save": "Save deal",
+        "create": "Create deal"
+      },
+      "errors": {
+        "load": "Could not load deals.",
+        "offline": "You are offline. Reconnect and try again.",
+        "save": "Could not save the deal.",
+        "stale": "This deal was changed by someone else. Close and reopen to edit.",
+        "nameRequired": "Enter a deal name.",
+        "sellerRequired": "Choose a seller.",
+        "productsRequired": "Add at least one product.",
+        "productsNotSold": "Every product must have an active offer from this seller.",
+        "qtyRange": "Enter a whole number from 1 to 10.",
+        "percentRange": "Enter a percent from 0.01 to 100.",
+        "amountPositive": "Enter an amount above $0.00.",
+        "maxSetsRange": "Enter a whole number from 1 to 50, or leave empty.",
+        "budgetPositive": "Enter a budget above $0.00, or leave empty.",
+        "endsAfterStarts": "End date must be after start date."
       }
     }
   }

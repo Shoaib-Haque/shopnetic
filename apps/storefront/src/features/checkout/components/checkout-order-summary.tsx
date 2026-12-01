@@ -7,6 +7,7 @@ import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
 import { Button, Input } from '@shopnetic/ui';
 import { MotionButton, CountdownRing, NumberRoll } from '@shopnetic/ui/motion';
 import { SpendTierBannerList } from '@/features/cart/components/spend-tier-nudge';
+import { DealBannerList, useDealRewardText } from '@/features/cart/components/deal-banner';
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
@@ -56,6 +57,7 @@ export function CheckoutOrderSummary({
   couponError = null,
 }: CheckoutOrderSummaryProps) {
   const t = useTranslations('checkout.summary');
+  const dealRewardText = useDealRewardText(locale);
   const tReview = useTranslations('checkout.steps.review');
   const tPayment = useTranslations('checkout.steps.payment');
   const tErrors = useTranslations('checkout.errors');
@@ -207,6 +209,19 @@ export function CheckoutOrderSummary({
           </span>
         </div>
 
+        {/* One row per applied deal, above the tier rows (BG13). */}
+        {session.appliedDeals.map((deal) => (
+          <div
+            key={deal.dealId}
+            className="flex items-center justify-between gap-2 text-caption sm:text-body-sm"
+          >
+            <span className="text-muted-foreground">{dealRewardText(deal)}</span>
+            <span className="font-medium text-success">
+              -{formatMoney(deal.discountMinor, session.currency, locale)}
+            </span>
+          </div>
+        ))}
+
         {session.appliedSpendTiers.map((tier) => (
           <div
             key={tier.tierId}
@@ -226,7 +241,9 @@ export function CheckoutOrderSummary({
 
         {(() => {
           const tierTotal = session.appliedSpendTiers.reduce((s, x) => s + x.discountMinor, 0);
-          const codeDiscountMinor = Math.max(0, session.discountTotalMinor - tierTotal);
+          const dealTotal = session.appliedDeals.reduce((s, x) => s + x.discountMinor, 0);
+          // "Discounts" is code only: deals and tiers have their own rows (C3 M2, BG13).
+          const codeDiscountMinor = Math.max(0, session.discountTotalMinor - tierTotal - dealTotal);
           return codeDiscountMinor > 0 ? (
             <div className="flex items-center justify-between text-caption sm:text-body-sm">
               <span className="text-muted-foreground">{t('discounts')}</span>
@@ -271,6 +288,17 @@ export function CheckoutOrderSummary({
             className="text-h3 text-foreground"
           />
         </div>
+
+        {session.dealNudges.length > 0 && (
+          <div className="pt-2">
+            <DealBannerList
+              applied={[]}
+              nudges={session.dealNudges}
+              locale={locale}
+              currency={session.currency}
+            />
+          </div>
+        )}
 
         {session.spendTierNudges.length > 0 && (
           <div className="pt-2">

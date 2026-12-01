@@ -5,6 +5,7 @@ import { Check, Truck } from 'lucide-react';
 import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
 import { Button, ResponsiveImage } from '@shopnetic/ui';
 import { AnimatedCollapse } from '@shopnetic/ui/motion';
+import { DealBannerList, DealLineNote } from '@/features/cart/components/deal-banner';
 
 export interface StepDeliveryProps {
   session: CheckoutSessionView;
@@ -127,6 +128,14 @@ export function StepDelivery({
                   </div>
                 </div>
 
+                {/* C4 deals on this parcel, then what is missing for the next set (BG13). */}
+                <DealBannerList
+                  applied={session.appliedDeals.filter((d) => d.sellerId === group.sellerId)}
+                  nudges={session.dealNudges.filter((n) => n.sellerId === group.sellerId)}
+                  locale={locale}
+                  currency={session.currency}
+                />
+
                 {/* Items in this shipment */}
                 <div className="divide-y divide-border/60">
                   {group.lines.map((line) => {
@@ -154,8 +163,18 @@ export function StepDelivery({
                           </p>
                         </div>
 
-                        <div className="text-right text-body-sm font-semibold text-foreground shrink-0">
-                          {formatMoney(line.lineTotalMinor, session.currency, locale)}
+                        <div className="flex shrink-0 flex-col items-end text-right text-body-sm font-semibold text-foreground">
+                          {formatMoney(
+                            Math.max(0, line.lineTotalMinor - line.dealDiscountMinor),
+                            session.currency,
+                            locale,
+                          )}
+                          <DealLineNote
+                            dealDiscountMinor={line.dealDiscountMinor}
+                            lineTotalMinor={line.lineTotalMinor}
+                            locale={locale}
+                            currency={session.currency}
+                          />
                         </div>
                       </div>
                     );

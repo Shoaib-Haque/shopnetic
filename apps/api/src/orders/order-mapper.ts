@@ -65,6 +65,8 @@ export interface OrderDetailSource {
       taxMinor: bigint;
       platformDiscountMinor: bigint;
       sellerDiscountMinor: bigint;
+      /** Optional so older callers and fixtures need not set it (defaults to 0). */
+      dealDiscountMinor?: bigint;
     }[];
   }[];
   events: {
@@ -85,6 +87,7 @@ export interface BuyerExtras {
   /** Sub-orders that may get an A-to-Z dispute now. */
   disputable: ReadonlySet<string>;
   spendTiers?: OrderDetailView['spendTiers'];
+  deals?: OrderDetailView['deals'];
 }
 const NO_EXTRAS: BuyerExtras = {
   codes: new Map(),
@@ -168,6 +171,7 @@ export function toOrderDetailView(
             taxMinor: Number(l.taxMinor),
             platformDiscountMinor: Number(l.platformDiscountMinor),
             sellerDiscountMinor: Number(l.sellerDiscountMinor),
+            dealDiscountMinor: Number(l.dealDiscountMinor ?? 0n),
           };
         }),
       };
@@ -184,5 +188,6 @@ export function toOrderDetailView(
         createdAt: e.createdAt.toISOString(),
       })),
     spendTiers: extras.spendTiers ?? [],
+    deals: extras.deals ?? [],
   };
 }

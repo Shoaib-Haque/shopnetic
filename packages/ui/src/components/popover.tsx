@@ -59,6 +59,11 @@ export const PopoverContent = forwardRef<ElementRef<typeof RPopover.Content>, Po
           ref={ref}
           align={align}
           sideOffset={sideOffset}
+          // Inside a modal, keep the panel within the modal too: it is portalled there, so
+          // spilling past the modal's edge scrolls the modal sideways.
+          {...(modalBoundary && !container
+            ? { collisionBoundary: modalBoundary, collisionPadding: 8 }
+            : {})}
           className={cn(
             'sn-popover z-50 w-80 max-w-[calc(100vw_-_2rem)] rounded-md border border-border',
             'bg-background p-4 shadow-md focus:outline-none',

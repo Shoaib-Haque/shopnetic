@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { localizedTextSchema } from './catalog.js';
 import { offerConditionSchema } from './inventory.js';
 import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-tiers.js';
+import { appliedDealViewSchema, dealNudgeViewSchema } from './bogo-deals.js';
 
 export const PLATFORM_LINE_QTY_CAP = 10;
 export const MAX_CART_LINES = 50;
@@ -76,6 +77,8 @@ export const cartLineItemSchema = z.object({
   minQty: z.number().int().min(1),
   maxQty: z.number().int().min(0),
   alerts: z.array(cartItemAlertSchema),
+  /** C4 deal saving on this item (get units only; BG13). */
+  dealDiscountMinor: z.number().int().min(0).default(0),
   updatedAt: z.string().datetime(),
 });
 export type CartLineItem = z.infer<typeof cartLineItemSchema>;
@@ -102,6 +105,8 @@ export const cartResponseSchema = z.object({
   canCheckout: z.boolean(),
   appliedSpendTiers: z.array(appliedSpendTierViewSchema).default([]),
   spendTierNudges: z.array(spendTierNudgeViewSchema).default([]),
+  appliedDeals: z.array(appliedDealViewSchema).default([]),
+  dealNudges: z.array(dealNudgeViewSchema).default([]),
 });
 export type CartResponse = z.infer<typeof cartResponseSchema>;
 

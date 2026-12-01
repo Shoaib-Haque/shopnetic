@@ -56,7 +56,7 @@ sub-orders, coordinated by a **saga** with explicit compensations.
    `orders.platform_shipping`), free from the free-over amount — measured on the
    parcel's items after coupon discounts (`34` CP-D19); ETA from handling
    days. Read once per request; a change before Place gives `TOTAL_CHANGED`.
-4. **Promotions** — apply platform + seller coupons; validate eligibility,
+4. **Promotions** — order (`34` CP-D32): buy X get Y deals first (`34` section 10), then spend tiers (threshold counts items after deals), then codes. Apply platform + seller coupons; validate eligibility,
    stacking rules, budget; compute discount allocation per line. Free-shipping codes (`34` section 8) run after the shipping price: seller code on its parcel, then the platform code on what is left. `total = items - item discounts + shipping - shipping discounts + tax`, tax quoted on discounted items + discounted shipping.
 5. **Tax** — compute per line/sub-order (Tax config; seller is merchant of
    record). Show line items.
@@ -254,6 +254,7 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-12-01 — Promotions step order: deals → spend tiers → codes (`34` CP-D32, Batch C4).
 - 2026-11-30 — Cart & Checkout: `appliedSpendTiers` + `spendTierNudges` on cart/checkout, Step 0a/0b automatic spend tiers before coupon codes, and `409 PROMOTION_CHANGED` handling (`34` section 9, C3).
 - 2026-11-27 — Steps 3–4: free-over amount uses items after coupon discounts; free-shipping codes and the total rule (`34` section 8, C2).
 - 2026-11-24 — Batch OL-1b admin settings: platform shipping rates managed via /settings/shipping (gated by Permission.SHIPPING_MANAGE) directly govern the flat shipping rate and free-over threshold applied during Step 2 of checkout.

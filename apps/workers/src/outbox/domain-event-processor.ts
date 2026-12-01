@@ -9,6 +9,7 @@ import {
 import type { PrismaClient } from '@shopnetic/db';
 import type { Notice } from '../orders/order-notices.js';
 import type { LiveEventPublisher } from './live-event-publisher.js';
+import { dealLabel } from '../orders/deal-label.js';
 
 export const orderPlacedPayloadSchema = z.object({
   orderId: z.string(),
@@ -55,6 +56,22 @@ export const orderPlacedPayloadSchema = z.object({
       z.object({
         name: z.string(),
         ownerType: z.enum(['platform', 'seller']),
+        discountMinor: z.number(),
+      }),
+    )
+    .optional(),
+  /** C4 deals (plan/34 BG13); older events have none. */
+  deals: z
+    .array(
+      z.object({
+        name: z.string(),
+        ownerType: z.enum(['platform', 'seller']),
+        buyQty: z.number(),
+        getQty: z.number(),
+        rewardKind: z.enum(['free', 'percent', 'fixed']),
+        percentBps: z.number().nullable(),
+        amountMinor: z.number().nullable(),
+        sets: z.number(),
         discountMinor: z.number(),
       }),
     )
@@ -348,7 +365,13 @@ async function handleOrderPlaced(
 
   const tierDiscountList = (payload.spendTiers ?? []).filter((t) => t.discountMinor > 0);
   const tierTotal = tierDiscountList.reduce((s, t) => s + t.discountMinor, 0);
-  const codeDiscountMinor = Math.max(0, (payload.discountTotalMinor ?? 0) - tierTotal);
+  const dealList = (payload.deals ?? []).filter((d) => d.discountMinor > 0);
+  const dealTotal = dealList.reduce((s, d) => s + d.discountMinor, 0);
+  // "Discounts" stays code only: the deal and tier rows are listed on their own (BG13).
+  const codeDiscountMinor = Math.max(0, (payload.discountTotalMinor ?? 0) - tierTotal - dealTotal);
+  const dealSummaryLines = dealList
+    .map((d) => `\n${d.name} (${dealLabel(d)}): -$${(d.discountMinor / 100).toFixed(2)}`)
+    .join('');
   const tierSummaryLines = tierDiscountList
     .map((t) => `\n${t.name}: -$${(t.discountMinor / 100).toFixed(2)}`)
     .join('');
@@ -375,7 +398,7 @@ Shipping Address:
 ${addressText}
 
 Order Summary:
-Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${tierSummaryLines}${discountLine}
+Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${dealSummaryLines}${tierSummaryLines}${discountLine}
 Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}${shippingDiscountLine}
 Estimated Tax: $${(payload.taxTotalMinor / 100).toFixed(2)}
 Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${parcelDiscountsText}

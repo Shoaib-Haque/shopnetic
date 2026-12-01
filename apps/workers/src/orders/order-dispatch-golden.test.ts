@@ -303,6 +303,50 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     }
   });
 
+  it('ORDER_PLACED seller email lists deals; a platform deal says Shopnetic pays (C4 BG13)', async () => {
+    const parcel = makeParcel({
+      discountMinor: 1799,
+      deals: [
+        {
+          name: 'Apex 3 for 2',
+          ownerType: 'seller',
+          buyQty: 2,
+          getQty: 1,
+          rewardKind: 'free',
+          percentBps: null,
+          amountMinor: null,
+          discountMinor: 1299,
+        },
+        {
+          name: 'Tee + volume pack',
+          ownerType: 'platform',
+          buyQty: 1,
+          getQty: 1,
+          rewardKind: 'percent',
+          percentBps: 5000,
+          amountMinor: null,
+          discountMinor: 500,
+        },
+      ],
+      sellerEarnsMinor: 2005,
+    });
+    const jobs = await buildOrderDispatchJobs(
+      makeJob(DomainEvent.ORDER_PLACED, { orderId: ORDER_ID }),
+      makeReader(parcel),
+      LINKS,
+    );
+    const job = jobs[0]!;
+    const tpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+      (t) => t.eventKey === job.eventKey && t.channel === 'email',
+    );
+    const rendered = renderTemplateString(tpl!.bodyTemplate, job.payload);
+    expect(rendered).toContain('Apex 3 for 2 (Buy 2, get 1 free): -$12.99');
+    expect(rendered).not.toContain('Apex 3 for 2 (Buy 2, get 1 free): -$12.99 (paid by Shopnetic)');
+    expect(rendered).toContain(
+      'Tee + volume pack (Buy 1, get 1 at 50% off): -$5.00 (paid by Shopnetic)',
+    );
+  });
+
   it('ORDER_PLACED dispatch fallback text includes parcel discount and You earn (L1)', async () => {
     const parcel = makeParcel({
       discountMinor: 499,

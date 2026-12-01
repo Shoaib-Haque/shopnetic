@@ -8,6 +8,7 @@ import {
   fetchCategories,
   fetchPublicCoupons,
   fetchPublicSpendTiers,
+  fetchPublicDeals,
   fetchSellerBySlug,
 } from '@/features/catalog/api';
 import { PublicCouponBadges } from '@/features/catalog/components/public-coupon-badges';
@@ -92,9 +93,10 @@ export default async function ShopPage({ params, searchParams }: Props) {
 
   const [shop, categories] = await Promise.all([loadShop(slug, listing), fetchCategories()]);
   if (!shop) notFound();
-  const [publicCoupons, publicSpendTiers] = await Promise.all([
+  const [publicCoupons, publicSpendTiers, publicDeals] = await Promise.all([
     fetchPublicCoupons(shop.id),
     fetchPublicSpendTiers(shop.id),
+    fetchPublicDeals({ sellerId: shop.id }),
   ]);
 
   const basePath = `/${locale}/shop/${slug}`;
@@ -110,7 +112,12 @@ export default async function ShopPage({ params, searchParams }: Props) {
       <Container className="flex flex-col gap-4 py-6">
         <Breadcrumbs items={crumbs} />
         <ShopHeader shop={shop} locale={locale} basePath={basePath} q={listing.q} />
-        <PublicCouponBadges coupons={publicCoupons} spendTiers={publicSpendTiers} locale={locale} />
+        <PublicCouponBadges
+          coupons={publicCoupons}
+          spendTiers={publicSpendTiers}
+          deals={publicDeals}
+          locale={locale}
+        />
         <ListingChips
           locale={locale}
           basePath={basePath}

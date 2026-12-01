@@ -33,3 +33,4 @@ export * from './ledger.js';
 export * from './reviews.js';
 export * from './coupons.js';
 export * from './spend-tiers.js';
+export * from './bogo-deals.js';

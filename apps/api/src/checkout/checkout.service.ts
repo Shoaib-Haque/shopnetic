@@ -4,11 +4,13 @@ import {
   effectivePriceMinor,
   type AddressView,
   type AppliedCouponView,
+  type AppliedDealView,
   type AppliedSpendTierView,
   type ApplyCouponInput,
   type CheckoutLineView,
   type CheckoutSessionView,
   type CodStatus,
+  type DealNudgeView,
   type HoldResponse,
   type PlaceOrderInput,
   type SellerCheckoutGroup,
@@ -35,6 +37,9 @@ import { API_ENV, type ApiEnv } from '../config/env.js';
 import { CouponInvalidError, CouponService } from '../coupons/coupon.service.js';
 import { computeSpendTierNudges } from '../coupons/coupon-eval.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
+import { BogoDealService } from '../coupons/bogo-deal.service.js';
+import { computeDealNudges } from '../coupons/bogo-eval.js';
+import { toAppliedDealView, toDealNudgeView } from '../coupons/bogo-views.js';
 import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { RedisService } from '../redis/redis.service.js';
 import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
@@ -78,6 +83,12 @@ export function toCheckoutSessionView(
   appliedSpendTiers: AppliedSpendTierView[] = [],
   spendTierNudges: SpendTierNudgeView[] = [],
   perSellerSpendTier: Map<string, bigint> = new Map(),
+  deals: {
+    appliedDeals?: AppliedDealView[];
+    dealNudges?: DealNudgeView[];
+    perSellerDeal?: ReadonlyMap<string, bigint>;
+    perLineDeal?: ReadonlyMap<string, bigint>;
+  } = {},
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -106,6 +117,7 @@ export function toCheckoutSessionView(
       title,
       mediaKey: line.mediaKey,
       sellerName: line.sellerNameSnapshot,
+      dealDiscountMinor: Number(deals.perLineDeal?.get(line.id) ?? 0n),
     };
 
     let group = sellerMap.get(line.sellerId);
@@ -130,6 +142,7 @@ export function toCheckoutSessionView(
       (sellerDisc?.platformDiscountMinor ?? 0n) + (sellerDisc?.sellerDiscountMinor ?? 0n),
     );
     const spendTierDiscountMinor = Number(perSellerSpendTier.get(sellerId) ?? 0n);
+    const dealDiscountMinor = Number(deals.perSellerDeal?.get(sellerId) ?? 0n);
     const totalMinor =
       Math.max(0, itemsSubtotalMinor - discountMinor) +
       Math.max(0, shippingMinor - shippingDiscountMinor) +
@@ -143,6 +156,7 @@ export function toCheckoutSessionView(
       taxMinor,
       discountMinor,
       spendTierDiscountMinor,
+      dealDiscountMinor,
       shippingDiscountMinor,
       totalMinor,
       handlingDays,
@@ -167,6 +181,8 @@ export function toCheckoutSessionView(
     appliedCoupons,
     appliedSpendTiers,
     spendTierNudges,
+    appliedDeals: deals.appliedDeals ?? [],
+    dealNudges: deals.dealNudges ?? [],
     expiresAt: session.expiresAt.toISOString(),
     orderId: session.orderId,
     groups,
@@ -197,6 +213,7 @@ export class CheckoutService {
     private readonly redis: RedisService,
     private readonly coupons: CouponService,
     @Optional() private readonly spendTiers?: SpendTierService,
+    @Optional() private readonly bogoDeals?: BogoDealService,
   ) {}
 
   private async enrichSessionView(
@@ -219,13 +236,21 @@ export class CheckoutService {
 
     const sellerIds = [...new Set(session.lines.map((l) => l.sellerId))];
     const liveTiers = this.spendTiers ? await this.spendTiers.getLiveTiersForEval(sellerIds) : [];
+    const liveDeals = this.bogoDeals ? await this.bogoDeals.getLiveDealsForEval(sellerIds) : [];
 
     const [offers, couponEval] = await Promise.all([
       this.prisma.offer.findMany({
         where: { id: { in: offerIds } },
         select: { id: true, handlingDays: true },
       }),
-      this.coupons.evaluateForSession(session.lines, session.id, shippingForItems, liveTiers),
+      this.coupons.evaluateForSession(
+        session.lines,
+        session.id,
+        shippingForItems,
+        liveTiers,
+        undefined,
+        liveDeals,
+      ),
     ]);
     // Read the chips after the re-evaluation has saved the new claim amounts (C1a L5).
     const appliedCoupons = await this.coupons.getActiveClaims(session.id);
@@ -341,13 +366,15 @@ export class CheckoutService {
       nextShippingDiscountTotalMinor +
       nextTaxTotalMinor;
 
+    // BG14a: only an open session follows live prices; a placed or expired one keeps its totals.
     if (
-      session.itemsSubtotalMinor !== nextItemsSubtotalMinor ||
-      session.discountTotalMinor !== nextDiscountTotalMinor ||
-      session.shippingTotalMinor !== nextShippingTotalMinor ||
-      session.shippingDiscountTotalMinor !== nextShippingDiscountTotalMinor ||
-      session.taxTotalMinor !== nextTaxTotalMinor ||
-      session.grandTotalMinor !== nextGrandTotalMinor
+      session.status === 'open' &&
+      (session.itemsSubtotalMinor !== nextItemsSubtotalMinor ||
+        session.discountTotalMinor !== nextDiscountTotalMinor ||
+        session.shippingTotalMinor !== nextShippingTotalMinor ||
+        session.shippingDiscountTotalMinor !== nextShippingDiscountTotalMinor ||
+        session.taxTotalMinor !== nextTaxTotalMinor ||
+        session.grandTotalMinor !== nextGrandTotalMinor)
     ) {
       session = await this.prisma.checkoutSession.update({
         where: { id: session.id },
@@ -379,15 +406,18 @@ export class CheckoutService {
       saveMinor: Number(t.saveMinor),
       discountMinor: Number(t.discountMinor),
     }));
+    const evalLines = session.lines.map((l) => ({
+      id: l.id,
+      sellerId: l.sellerId,
+      productId: l.productId,
+      unitPriceMinor: l.unitPriceMinor,
+      qty: l.qty,
+      onSale: l.onSale,
+    }));
     const spendTierNudges: SpendTierNudgeView[] = computeSpendTierNudges(
-      session.lines.map((l) => ({
-        id: l.id,
-        sellerId: l.sellerId,
-        unitPriceMinor: l.unitPriceMinor,
-        qty: l.qty,
-        onSale: l.onSale,
-      })),
+      evalLines,
       liveTiers,
+      couponEval.perLineDeal,
     ).map((n) => ({
       tierId: n.tierId,
       name: n.name,
@@ -410,6 +440,12 @@ export class CheckoutService {
       appliedSpendTiers,
       spendTierNudges,
       couponEval.perSellerSpendTier,
+      {
+        appliedDeals: couponEval.appliedDeals.map(toAppliedDealView),
+        dealNudges: computeDealNudges(evalLines, liveDeals).map(toDealNudgeView),
+        perSellerDeal: couponEval.perSellerDeal,
+        perLineDeal: couponEval.perLineDeal,
+      },
     );
   }
 
@@ -705,11 +741,16 @@ export class CheckoutService {
     const liveTiers = this.spendTiers
       ? await this.spendTiers.getLiveTiersForEval(session.lines.map((l) => l.sellerId))
       : [];
+    const liveDeals = this.bogoDeals
+      ? await this.bogoDeals.getLiveDealsForEval(session.lines.map((l) => l.sellerId))
+      : [];
     const couponEval = await this.coupons.evaluateForSession(
       session.lines,
       session.id,
       shippingForItems,
       liveTiers,
+      undefined,
+      liveDeals,
     );
     const sellerSubtotals = new Map<string, bigint>();
     for (const line of session.lines) {
@@ -1110,6 +1151,12 @@ export class CheckoutService {
             now,
           )
         : [];
+      const liveDeals = this.bogoDeals
+        ? await this.bogoDeals.getLiveDealsForEval(
+            repricedLines.map((l) => l.sellerId),
+            now,
+          )
+        : [];
       const couponEval = await this.coupons.evaluateForSession(
         repricedLines,
         sessionId,
@@ -1120,6 +1167,8 @@ export class CheckoutService {
           return shippingBySeller;
         },
         liveTiers,
+        undefined,
+        liveDeals,
       );
       const freshDiscountTotal = couponEval.discountTotalMinor;
       const freshShippingDiscountTotal = couponEval.shippingDiscountTotalMinor;
@@ -1503,6 +1552,7 @@ export class CheckoutService {
                   taxMinor: lineTax,
                   platformDiscountMinor: lineDisc?.platformDiscountMinor ?? 0n,
                   sellerDiscountMinor: lineDisc?.sellerDiscountMinor ?? 0n,
+                  dealDiscountMinor: couponEval.perLineDeal.get(line.id) ?? 0n,
                 },
               });
             }
@@ -1525,7 +1575,8 @@ export class CheckoutService {
             }
           }
 
-          // Redeem applied coupons + spend tiers atomically (T11, ST8: coupons locked first, then tiers)
+          // Redeem applied coupons, spend tiers and deals atomically
+          // (T11, ST8, BG6 lock order: coupons, then tiers, then deals; each by id)
           await this.coupons.redeemAtPlacement(tx, sessionId, newOrder.id, accountId, couponEval);
           if (this.spendTiers) {
             await this.spendTiers.recordAtPlacement(
@@ -1533,6 +1584,16 @@ export class CheckoutService {
               newOrder.id,
               accountId,
               couponEval.appliedSpendTiers,
+              subOrderIdBySeller,
+              now,
+            );
+          }
+          if (this.bogoDeals) {
+            await this.bogoDeals.recordAtPlacement(
+              tx,
+              newOrder.id,
+              accountId,
+              couponEval.appliedDeals,
               subOrderIdBySeller,
               now,
             );
@@ -1631,6 +1692,17 @@ export class CheckoutService {
                   name: t.name,
                   ownerType: t.ownerType,
                   discountMinor: Number(t.discountMinor),
+                })),
+                deals: couponEval.appliedDeals.map((d) => ({
+                  name: d.deal.name,
+                  ownerType: d.deal.ownerType,
+                  buyQty: d.deal.buyQty,
+                  getQty: d.deal.getQty,
+                  rewardKind: d.deal.rewardKind,
+                  percentBps: d.deal.percentBps,
+                  amountMinor: d.deal.amountMinor !== null ? Number(d.deal.amountMinor) : null,
+                  sets: d.sets,
+                  discountMinor: Number(d.discountMinor),
                 })),
               },
             },

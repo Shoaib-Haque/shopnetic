@@ -14,6 +14,7 @@
       "shippingNotice": "Calculated at checkout",
       "tax": "Estimated Tax",
       "taxNotice": "Calculated at checkout",
+      "savings": "Automatic savings",
       "total": "Estimated Total",
       "checkoutGuest": "Sign in to check out",
       "checkout": "Proceed to checkout",
@@ -114,6 +115,25 @@
     "common": {
       "undo": "Undo",
       "retry": "Try again"
+    },
+    "deals": {
+      "reward": {
+        "free": "Buy {buy}, get {get} free",
+        "percent": "Buy {buy}, get {get} at {percent}% off",
+        "fixed": "Buy {buy}, get {get} at {amount} off"
+      },
+      "suffix": {
+        "free": "free",
+        "percent": "at {percent}% off",
+        "fixed": "at {amount} off"
+      },
+      "applied": "{reward} — you saved {saved}",
+      "nudgeBuy": "Add {count} more from {product} to get {get} {reward}",
+      "nudgeBuyNamed": "Add {count} more from {product} to get {get} × {getName} {reward}",
+      "nudgeGet": "Add {count} × {product} to get {count, plural, one {it} other {them}} {reward}",
+      "viewProduct": "View product",
+      "free": "FREE",
+      "lineSaving": "Deal −{amount}"
     }
   }
 }

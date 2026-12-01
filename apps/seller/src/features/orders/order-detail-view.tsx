@@ -14,6 +14,7 @@ import { SellerProductMedia } from '@/components/product-media';
 import { ArrowLeft } from 'lucide-react';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
+import { useDealRewardText } from '@/features/bogo-deals/seller-bogo-deals-view';
 import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
 import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason, isToBePacked } from './status';
 import { useOrderActions } from './use-order-actions';
@@ -36,6 +37,7 @@ export function OrderDetailView({
   const earns =
     order.status !== 'cancelled' && order.status !== 'returning' && order.status !== 'returned';
   const money = (minor: number) => formatMoney(minor, 'USD', locale);
+  const dealRewardText = useDealRewardText(locale);
 
   return (
     <div className="space-y-6">
@@ -90,6 +92,11 @@ export function OrderDetailView({
                   <p className="text-xs text-muted-foreground">
                     {t('lineQty', { qty: line.qty, price: money(line.unitPriceMinor) })}
                   </p>
+                  {line.dealDiscountMinor > 0 ? (
+                    <p className="text-xs text-success">
+                      {t('lineDealSaving', { amount: money(line.dealDiscountMinor) })}
+                    </p>
+                  ) : null}
                 </div>
                 <span className="text-sm font-medium tabular-nums">
                   {money(line.lineTotalMinor)}
@@ -102,6 +109,17 @@ export function OrderDetailView({
             {order.sellerDiscountMinor > 0 ? (
               <>
                 <Amount label={t('sellerDiscount')} value={money(-order.sellerDiscountMinor)} />
+                {order.deals
+                  .filter((d) => d.ownerType === 'seller')
+                  .map((d) => (
+                    <div
+                      key={d.dealId}
+                      className="flex items-baseline justify-between gap-4 pl-4 text-xs text-muted-foreground"
+                    >
+                      <dt>{t('sellerDeal', { name: d.name, reward: dealRewardText(d) })}</dt>
+                      <dd className="tabular-nums">{money(-d.discountMinor)}</dd>
+                    </div>
+                  ))}
                 {order.spendTiers
                   .filter((st) => st.ownerType === 'seller')
                   .map((st) => (
@@ -140,10 +158,15 @@ export function OrderDetailView({
           {order.platformDiscountMinor > 0
             ? (() => {
                 const platformTiers = order.spendTiers.filter((st) => st.ownerType === 'platform');
-                if (platformTiers.length > 0) {
-                  const tiersText = platformTiers
-                    .map((st) => `${money(st.discountMinor)} ${st.name}`)
-                    .join(', ');
+                // Platform deals are paid by Shopnetic too: named in the same note (BG13).
+                const platformDeals = order.deals.filter((d) => d.ownerType === 'platform');
+                if (platformTiers.length > 0 || platformDeals.length > 0) {
+                  const tiersText = [
+                    ...platformDeals.map(
+                      (d) => `${money(d.discountMinor)} ${d.name} (${dealRewardText(d)})`,
+                    ),
+                    ...platformTiers.map((st) => `${money(st.discountMinor)} ${st.name}`),
+                  ].join(', ');
                   return (
                     <p className="text-xs text-muted-foreground">
                       {t('platformDiscountWithTiersNote', {

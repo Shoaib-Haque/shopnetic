@@ -9,6 +9,7 @@ import {
 import { DomainEvent, type DomainEventJob, type NotificationDispatchJob } from '@shopnetic/events';
 import { CAPTURE_MAX_TRIES } from '@shopnetic/payments';
 import type { NoticeLinks, NoticeParcel, NoticeReader } from './order-notices.js';
+import { dealLabel } from './deal-label.js';
 
 const subOrderPayload = z.object({
   orderId: z.string().uuid().optional(),
@@ -130,6 +131,15 @@ export async function buildOrderDispatchJobs(
       const intro = p.autoAccepted
         ? `You have a new order. It was accepted automatically.${due}`
         : `You have a new order. Please confirm it.${due}`;
+      // A seller deal is the seller's own discount; a platform deal is paid by Shopnetic (BG13).
+      const dealLines = (p.deals ?? [])
+        .filter((d) => d.discountMinor > 0)
+        .map(
+          (d) =>
+            `${d.name} (${dealLabel(d, p.currency)}): -${formatMoney(d.discountMinor, p.currency)}${
+              d.ownerType === 'platform' ? ' (paid by Shopnetic)' : ''
+            }`,
+        );
       const tierLines = (p.spendTiers ?? [])
         .filter((t) => t.discountMinor > 0)
         .map((t) => `${t.name}: -${formatMoney(t.discountMinor, p.currency)}`);
@@ -143,7 +153,7 @@ export async function buildOrderDispatchJobs(
           : null;
       // The money lines ride inside {{itemsText}} so the seeded and admin-edited templates
       // (intro, itemsText, sellerLink) show them without a template change.
-      const moneyLines = [...tierLines, discountLine, earnsLine].filter(
+      const moneyLines = [...dealLines, ...tierLines, discountLine, earnsLine].filter(
         (l): l is string => l !== null,
       );
       const itemsText =

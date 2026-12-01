@@ -24,6 +24,7 @@ import { ParcelHistory, ParcelSteps } from './parcel-progress';
 import { CashNotice, ParcelNotice } from './parcel-notice';
 import { ReviewFormModal } from '@/features/reviews/review-modal';
 import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
+import { OrderDiscountRows, OrderShippingDiscountRow } from './order-discount-rows';
 
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
   const t = useTranslations('orders.detail');
@@ -321,6 +322,13 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                           <span className="block text-body-sm font-bold text-foreground">
                             {formatMoney(line.lineTotalMinor, order.currency, locale)}
                           </span>
+                          {line.dealDiscountMinor > 0 ? (
+                            <span className="block text-caption font-semibold text-success">
+                              {t('dealSaving', {
+                                amount: formatMoney(line.dealDiscountMinor, order.currency, locale),
+                              })}
+                            </span>
+                          ) : null}
                           {sub.status === 'delivered' ? (
                             <Button
                               type="button"
@@ -440,27 +448,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </span>
                   </div>
 
-                  {order.spendTiers.map((tier) => (
-                    <div key={tier.tierId} className="flex justify-between text-success">
-                      <span>{tier.name}</span>
-                      <span className="font-medium">
-                        -{formatMoney(tier.discountMinor, order.currency, locale)}
-                      </span>
-                    </div>
-                  ))}
-
-                  {(() => {
-                    const tierTotal = order.spendTiers.reduce((s, t) => s + t.discountMinor, 0);
-                    const codeDiscountMinor = Math.max(0, order.discountTotalMinor - tierTotal);
-                    return codeDiscountMinor > 0 ? (
-                      <div className="flex justify-between text-success">
-                        <span>{t('discounts')}</span>
-                        <span className="font-medium">
-                          -{formatMoney(codeDiscountMinor, order.currency, locale)}
-                        </span>
-                      </div>
-                    ) : null;
-                  })()}
+                  <OrderDiscountRows order={order} locale={locale} />
 
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('shipping')}</span>
@@ -471,14 +459,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </span>
                   </div>
 
-                  {order.shippingDiscountTotalMinor > 0 ? (
-                    <div className="flex justify-between text-success">
-                      <span>{t('shippingDiscount')}</span>
-                      <span className="font-medium">
-                        -{formatMoney(order.shippingDiscountTotalMinor, order.currency, locale)}
-                      </span>
-                    </div>
-                  ) : null}
+                  <OrderShippingDiscountRow order={order} locale={locale} />
 
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('tax')}</span>

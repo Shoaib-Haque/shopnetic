@@ -31,6 +31,8 @@ const mockCart: CartResponse = {
   canCheckout: true,
   appliedSpendTiers: [],
   spendTierNudges: [],
+  appliedDeals: [],
+  dealNudges: [],
   groups: [
     {
       sellerId: SELLER_ID,
@@ -48,6 +50,7 @@ const mockCart: CartResponse = {
           addedPriceMinor: 1999,
           currency: 'USD',
           lineTotalMinor: 1999,
+          dealDiscountMinor: 0,
           snapshot: {
             productTitle: { en: 'Organic Cotton T-Shirt' },
             variantTitle: 'Navy / Large',
@@ -159,6 +162,7 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
                   ...mockCart.groups[0]!.items[0]!,
                   qty: 2, // clamped by server!
                   lineTotalMinor: 3998,
+                  dealDiscountMinor: 0,
                   updatedAt: '2026-11-20T10:00:01.000Z',
                 },
               ],
@@ -226,6 +230,7 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
               addedPriceMinor: 1999,
               currency: 'USD',
               lineTotalMinor: 1999,
+              dealDiscountMinor: 0,
               snapshot: {
                 productTitle: { en: 'Linen Cap' },
                 variantTitle: 'Beige / Medium',
@@ -568,5 +573,80 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
         expect.anything(),
       );
     });
+  });
+});
+
+describe('CartView automatic savings', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('seller subtotal and Estimated Total take off deal and tier savings', async () => {
+    const item = mockCart.groups[0]!.items[0]!;
+    const cart: CartResponse = {
+      ...mockCart,
+      itemCount: 3,
+      subtotalMinor: 9297,
+      appliedDeals: [
+        {
+          dealId: '019340f1-0000-7000-8000-000000000010',
+          name: 'Apex 3 for 2',
+          ownerType: 'seller',
+          sellerId: SELLER_ID,
+          sellerName: 'Acme Store',
+          buyQty: 2,
+          getQty: 1,
+          rewardKind: 'free',
+          percentBps: null,
+          amountMinor: null,
+          sets: 1,
+          discountMinor: 3099,
+          getLineIds: [ITEM_ID],
+        },
+      ],
+      appliedSpendTiers: [
+        {
+          tierId: '019340f1-0000-7000-8000-000000000011',
+          name: 'Spend more',
+          ownerType: 'platform',
+          sellerId: null,
+          sellerName: null,
+          thresholdMinor: 5000,
+          saveMinor: 500,
+          discountMinor: 500,
+        },
+      ],
+      groups: [
+        {
+          ...mockCart.groups[0]!,
+          subtotalMinor: 9297,
+          itemCount: 3,
+          items: [
+            {
+              ...item,
+              qty: 3,
+              unitPriceMinor: 3099,
+              lineTotalMinor: 9297,
+              dealDiscountMinor: 3099,
+            },
+          ],
+        },
+      ],
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url: RequestInfo | URL) =>
+      Promise.resolve(
+        new Response(JSON.stringify({ data: String(url).endsWith('/api/cart') ? cart : [] }), {
+          status: 200,
+        }),
+      ),
+    );
+
+    render(wrap(<CartView locale="en" />));
+
+    // Seller subtotal: 92.97 - 30.99 deal = 61.98; total also takes the $5 platform tier.
+    expect(await screen.findByText('Automatic savings')).toBeTruthy();
+    expect(screen.getByText('-$35.99')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText('$56.98').length).toBeGreaterThan(0));
   });
 });
