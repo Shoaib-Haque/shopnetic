@@ -1,0 +1,132 @@
+# 43 — Admin Buyer and Seller Management
+
+Status: DRAFT 2026-12-01 (owner decisions in section 0). Where section 0 and an older doc disagree, section 0 wins.  
+Related: `03-users-and-rbac.md`, `06-features-admin.md`, `12-cart-checkout-orders.md`, `15-realtime-and-notifications.md`, `34-discount-and-promotion-engine.md`, `35-reviews-ratings-and-disputes.md`, `42-order-lifecycle.md`
+
+Shorthand used in this file: **BM-D** = owner decision, **BM1…BM4** = build batches, "final parcel" = a parcel in `delivered`, `cancelled` or `returned`.
+
+---
+
+## 0. Owner decisions (2026-12-01)
+
+| # | Decision |
+|---|---|
+| BM-D1 | Buyer actions: **Suspend** (reversible) and **Ban** (permanent). Service Admin, Admin and Super Admin may suspend and reinstate; only Super Admin may ban or lift a ban. A reason is required for every action (kept in the audit log). |
+| BM-D2 | Open orders: when the buyer has parcels that are not final, the suspend/ban dialog lists them and asks "Also cancel parcels that have not been picked up" (refund and points back as a normal cancel). Without open parcels the dialog does not ask. Parcels already on the way always continue. |
+| BM-D3 | GDPR: admin **Anonymize** (Super Admin) and self-serve **Delete my account** on `/account`. Both clear personal data and keep orders and ledger rows. Cannot be undone. Not allowed while a parcel is not final or a dispute is open. |
+| BM-D4 | Self-serve delete has a 7-day cool-off. Signing in during the cool-off cancels it, but the sign-in page first shows "Your account is set to be deleted on <date>. Sign in and keep your account?" with a confirm button; only the confirm signs in and cancels. Emails: when requested, when cancelled, when done. |
+| BM-D5 | Store credit is dropped. Goodwill is a points adjustment (C6, already built and audited). plan/06 is updated. |
+| BM-D6 | Seller rating = the average stars of verified reviews on items bought from that seller in the last 12 months, with the count. Shown on the shop page, PDP "Sold by" and the admin seller page. No new buyer form. |
+| BM-D7 | Suspending or banning an account that also owns a seller blocks **buying only**: checkout, reviews, Q&A, reports, check-in and points. The seller portal keeps working; seller problems use the existing seller status (suspend / offboard). |
+| BM-D8 | The buyer gets an email when suspended, banned, reinstated or unbanned (locked, not in preferences). The admin may add an optional "Note to the buyer"; only that note goes in the email. The required reason stays internal. |
+| BM-D9 | A suspended or banned buyer who does not own a seller cannot sign in ("Your account is suspended. Contact support."); all sessions end at the action. Open parcels still send their emails. |
+| BM-D10 | Anonymize expires the buyer's remaining points with a normal `points_expire` journal (balance 0). |
+| BM-D11 | Claude builds each batch in main; the owner commits and refreshes review; Claude checks it live on review. |
+
+---
+
+## 1. What exists already
+
+- Login and every API call refuse accounts whose `identity.account.status` is not `active` (`identity.service.ts`, `actor.service.ts`). Statuses `locked`, `disabled`, `anonymized` exist; staff use them, buyers don't yet.
+- Seller status moderation (`draft → in_review → approved / suspended / offboarding / closed`) with reason, OCC, outbox and audit; a suspended seller's shop is 404, carts block its items, open parcels are still fulfilled (plan/06, plan/42).
+- Admin "Buyer points" (`/points`) finds a buyer by email (C6).
+- Permissions: `buyer:manage` (Admin, Super Admin), `points:adjust`.
+- Product ratings (`rating_avg`, `rating_count` on product) from verified reviews (plan/35). No seller rating.
+
+## 2. Buyer status (BM-D1, BM-D7)
+
+A new `buyer_status` on the account, separate from `account.status` (which also guards the seller portal):
+
+| buyer_status | Meaning |
+|---|---|
+| `active` | Normal. |
+| `suspended` | Reversible. |
+| `banned` | Permanent; only Super Admin lifts it. |
+| `deletion_scheduled` | Self-serve delete requested; `deletion_due_at` set (BM-D4). |
+| `anonymized` | Personal data cleared (BM-D3); final. |
+
+- **Account without a seller**: `suspended`/`banned` → sign-in refused with `ACCOUNT_SUSPENDED` / `ACCOUNT_BANNED` ("Your account is suspended. Contact support."), all sessions revoked at the moment of the action.
+- **Account that owns a seller**: sessions stay; buyer-only endpoints answer `403 BUYER_BLOCKED` (create/hold/place checkout, apply code, set points, review/Q&A/report writes, check-in). Order pages, cancel of own parcels and opening a dispute on an existing order stay allowed.
+- Every change writes `identity.audit_event` (`buyer.suspended`, `buyer.reinstated`, `buyer.banned`, `buyer.unbanned`, `buyer.anonymized`, `buyer.deletion_requested`, `buyer.deletion_cancelled`) with before/after and reason.
+- Changes use `expectedUpdatedAt` (409 `CONFLICT` on stale writes).
+
+## 3. Admin screens
+
+- **Buyers list** `/buyers` (`buyer:manage`; Service Admin read-only + suspend): search by email, name or order number (debounced); status tabs All / Active / Suspended / Banned / Deletion scheduled / Anonymized; columns email, name, joined, status, orders, last order, points; scroll-load.
+- **Buyer page** `/buyers/:id`: profile (email, verified, joined, last sign-in, time zone), status with history, orders (links to admin order page), points (links to `/points`), saved addresses, reviews/Q&A/reports/disputes counts with links, active sessions count. Actions by permission: Suspend, Reinstate, Ban, Lift ban, Anonymize.
+- **Action dialog**: reason (required, 3–500), "Note to the buyer" (optional, 0–500, goes in the email, BM-D8), open-parcel checkbox only when there are non-final parcels (BM-D2), Anonymize needs typing the buyer's email.
+- Admin seller page: seller rating line (BM-D6).
+
+## 4. GDPR anonymize and self-serve delete (BM-D3, BM-D4)
+
+Anonymize clears, in one transaction:
+- account email → `deleted-<id>@anonymized.invalid`, password and verification tokens removed, `buyer_status = anonymized`, `account.status = anonymized` (unless the account owns a seller — then refused: close the seller first);
+- saved addresses deleted; order `shipping_address` snapshots keep only city, state, postal code, country (tax/legal); name, lines, phone cleared;
+- review and Q&A author shown as "Former customer" (text stays, it is public content about a product);
+- sessions, push subscriptions, notification preferences, cart, saved-for-later, alerts deleted;
+- points left are expired with a `points_expire` journal (balance 0, ledger stays balanced);
+- orders, parcels, payments, ledger, disputes and reports stay (legal records).
+
+Self-serve: `/account` → "Delete my account" → password + type `DELETE` → `deletion_scheduled`, due in 7 days, email. The nightly worker anonymizes due accounts (re-checking open parcels/disputes; if blocked, it waits and emails the buyer once). Sign-in during the cool-off: login page shows the BM-D4 confirm; confirm cancels and signs in, email "Deletion cancelled".
+
+## 5. Seller rating (BM-D6)
+
+- `seller.rating_avg` (Decimal 3,2) and `seller.rating_count`, recalculated when a verified review on a parcel of that seller is created, edited, hidden or restored, and nightly (the 12-month window moves).
+- Shown: shop page header ("4.6 ★ (128 ratings)"), PDP "Sold by <seller> · 4.6 ★", admin seller page. Under 3 ratings: "New seller" instead of stars.
+- Search index gets `sellerRatingAvg` for later sorting (not used in UI yet).
+
+## 6. Batches
+
+| Batch | Content |
+|---|---|
+| **BM1** | Backend: migration (buyer_status enum + columns, seller rating columns), permissions (`buyer:suspend` for Service Admin+, `buyer:ban` and `buyer:anonymize` for Super Admin), sign-in/refresh gate and `BUYER_BLOCKED` guard, admin buyers API (list, detail, suspend/reinstate/ban/unban with open-parcel cancel), emails, audit. |
+| **BM2** | Admin buyers list, buyer page and dialogs; storefront sign-in messages for suspended/banned; manual tests. |
+| **BM3** | Anonymize (admin), self-serve delete with cool-off, nightly worker, sign-in confirm, emails. |
+| **BM4** | Seller rating: columns, recalculation, nightly job, shop/PDP/admin display, search field. |
+
+Each batch is checked on review before the next starts.
+
+### BM1 as built (2026-12-01)
+
+- Migrations `20261209100000_buyer_status_enum`, `20261209101000_buyer_status`: `identity.account.buyer_status` (default `active`), `buyer_status_changed_at`, `deletion_due_at` (used by BM3); permissions `buyer:read` and `buyer:suspend` (Service Admin, Admin, Super Admin), `buyer:ban` and `buyer:anonymize` (Super Admin).
+- Gate (`identity/buyer-gate.ts`): sign-in and session read refuse a suspended/banned buyer without a SELLER grant (`ACCOUNT_SUSPENDED`, `ACCOUNT_BANNED`); `ActorService` returns no actor for them, so a live access token stops working at once. `BuyerActiveGuard` answers `403 BUYER_BLOCKED` on checkout create/address/hold/place/code/points, review and Q&A writes, votes, photo upload, reports and check-in. Cart, order pages, parcel cancel and disputes stay open.
+- Admin API `admin/v1/buyers`: `GET` list (search by email, address name or order number; status filter; cursor), `GET :id` (profile, sessions, counts, last 5 orders, open parcels, status history from the audit log, `allowedActions`), `POST :id/status` (`suspend | reinstate | ban | unban`, reason 3–500, optional note to the buyer, `cancelOpenParcels`, `expectedUpdatedAt`). One transaction: row lock, OCC, status, sign-out (no seller), parcel cancels before pickup (reason `other`, staff note "Buyer account blocked"), audit `buyer.*`, identity outbox `identity.buyer_status_changed`.
+- Email: catalog `buyer.account_status` (email, locked) with cases `suspended`, `banned`, `reinstated`, `unbanned`; only the note goes in it. Built by `apps/workers/src/identity/buyer-dispatch.ts`.
+- Storefront: sign-in messages for suspended/closed accounts; "You can't buy / do this with your account right now" in checkout, review, Q&A, report and check-in.
+- Not in BM1: admin screens (BM2), anonymize and self-serve delete (BM3), seller rating (BM4).
+
+## 7. UI Tests Specification
+
+### Group A — Buyers list and page
+- A1 `/buyers` as Admin: search by email, name and order number; tabs filter by status; scroll-load; empty search text.
+- A2 Buyer page shows profile, status history, orders, points, addresses, counts with working links.
+- A3 Service Admin sees the list and Suspend/Reinstate only; no Ban, Lift ban, Anonymize.
+
+### Group B — Suspend, ban, reinstate
+- B1 Suspend a buyer with no open parcels: no parcel checkbox; reason required; the buyer is signed out and sign-in says the account is suspended; email arrives, with the note only if one was typed.
+- B2 Suspend with open parcels: checkbox lists them; checked → unshipped parcels cancelled with refund and points back; parcels on the way continue.
+- B3 Reinstate: sign-in works again; email.
+- B4 Ban and lift ban as Super Admin; Admin cannot.
+- B5 Suspend seller@ as a buyer: seller portal still works; checkout, review, Q&A, check-in answer "You can't buy with this account right now".
+- B6 Two admins act at once: the second gets the conflict message and the fresh status.
+
+### Group C — GDPR
+- C1 Anonymize as Super Admin after typing the email: list shows "Anonymized", order pages keep totals and city/state only, reviews show "Former customer", points 0 with a journal.
+- C2 Anonymize refused while a parcel is open or a dispute is open; refused for an account that owns a seller.
+- C3 Self-serve delete: password + `DELETE`; account page shows the date; email.
+- C4 Sign in during cool-off: confirm screen; confirm → signed in, deletion cancelled, email; going back does not sign in.
+- C5 After 7 days the worker anonymizes; with an open parcel it waits and emails once.
+
+### Group D — Seller rating
+- D1 Shop page and PDP show the seller rating and count; under 3 ratings "New seller".
+- D2 A new verified review changes the rating; hiding it changes it back.
+
+### Group E — Loading, Error & Network Resiliency
+- E1 Buyers list: delay → skeleton; 500 → error with retry; offline → offline message; search debounced.
+- E2 Action dialogs: double click sends one request; 409 shows the conflict and fresh data; 500 keeps the dialog open with the error.
+- E3 Storefront delete flow and sign-in confirm: offline and 500 messages, no double submit.
+
+## Changelog
+
+- 2026-12-01 — BM1 built (backend, gate, emails, storefront messages); "BM1 as built" in section 6.
+- 2026-12-01 — Created with owner decisions BM-D1 to BM-D11 and batches BM1–BM4.

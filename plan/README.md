@@ -57,6 +57,7 @@ Start at `00-vision-and-scope.md`, then `01-tech-stack.md` and
 | `40-storefront-visual-refresh.md` | Phase 14.5 storefront visual refresh: exact tokens (type, surfaces, radius, elevation, motion), shared components, per-page specs, motion specs, dark mode, 7 batches, verification protocol and Group 16 UI tests |
 | `41-storefront-manual-tests.md` | Storefront manual UI tests: step-by-step walk-through with checkboxes, setup, fault injection help and coverage against `04`, `12` and `40` |
 | `42-order-lifecycle.md` | Approved order lifecycle: seller confirm/pack, platform delivery staff, capture at pickup, delivery code, COD, ledger, refunds on failed delivery, batches OL-1 to OL-10 and UI tests |
+| `43-buyer-and-seller-management.md` | Admin buyer management (suspend, ban, GDPR anonymize, self-serve delete) and seller rating; owner decisions BM-D1..11 |
 | `adr/` | Architecture Decision Records — one file per irreversible decision (see `adr/README.md`) |
 
 ### ADRs written so far

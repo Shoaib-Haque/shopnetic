@@ -22,7 +22,7 @@ a single `Ctrl+F`, not a re-read.
 | **Shipped** | Built — confirmed against actual code (`apps/`, `packages/`), not just a doc's "Built" claim, since docs can lag reality. For work from `42` onward: also passed on the review stack. |
 | **Built, review pending** | Code and tests are in, but the flow has not yet passed in the browser on the review stack. |
 | **Building** | Has uncommitted/in-progress code in the working tree right now. |
-| **Planned, scheduled** | Specced and assigned to a numbered batch (today only `42`). |
+| **Planned, scheduled** | Specced and assigned to a numbered batch (today `42` and `43`). |
 | **Decided** | An earlier open decision that the owner has settled. |
 | **Planned, unscheduled** | Fully specced in a plan doc, no code yet, not explicitly deferred. |
 | **Deferred** | Explicitly out-of-scope-for-v1 with a stated reason (usually `plan/00` section 5). |
@@ -142,7 +142,8 @@ the commit message.
 | Four-eyes approval workflow for platform config | Planned, unscheduled | `06` | Deferred per doc header. |
 | Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Ticketing not built (Phase 3). The A-to-Z dispute and fraud report queues exist in admin `/disputes` (`35`). |
 | Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
-| Buyer management (search, suspend/ban, GDPR anonymize, store credit adjust) | Planned, unscheduled | `06` | |
+| Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Planned, scheduled | `06` / `43` | Batches BM1–BM3; store credit dropped (`43` BM-D5). |
+| Seller rating (from verified product reviews, 12 months) | Planned, scheduled | `43` section 5 | Batch BM4. |
 | Platform-wide promotions/campaigns admin UI | Planned, unscheduled | `06` / `34` | |
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. |
