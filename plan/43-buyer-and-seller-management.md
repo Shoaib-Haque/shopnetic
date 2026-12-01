@@ -135,6 +135,7 @@ Each batch is checked on review before the next starts.
 
 ## Changelog
 
+- 2026-12-01 — BM1 and BM2 checked live on review (aabf293): suspend/reinstate, emails, sign-in block, seller account, resiliency.
 - 2026-12-01 — BM2 built (admin buyers list, buyer page, action dialog); "BM2 as built" in section 6.
 - 2026-12-01 — BM1 built (backend, gate, emails, storefront messages); "BM1 as built" in section 6.
 - 2026-12-01 — Created with owner decisions BM-D1 to BM-D11 and batches BM1–BM4.
