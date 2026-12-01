@@ -192,10 +192,24 @@ export function StepReviewPlace({
                   })}
                 </div>
 
-                {group.discountMinor > 0 && (
+                {/* Points have their own row (plan/34 LP7). */}
+                {group.discountMinor - group.pointsDiscountMinor > 0 && (
                   <div className="flex items-center justify-between border-t border-border/60 pt-2 text-caption font-medium text-success">
                     <span>{tSummary('parcelDiscount')}</span>
-                    <span>-{formatMoney(group.discountMinor, session.currency, locale)}</span>
+                    <span>
+                      -
+                      {formatMoney(
+                        group.discountMinor - group.pointsDiscountMinor,
+                        session.currency,
+                        locale,
+                      )}
+                    </span>
+                  </div>
+                )}
+                {group.pointsDiscountMinor > 0 && (
+                  <div className="flex items-center justify-between border-t border-border/60 pt-2 text-caption font-medium text-success">
+                    <span>{tSummary('parcelPoints')}</span>
+                    <span>-{formatMoney(group.pointsDiscountMinor, session.currency, locale)}</span>
                   </div>
                 )}
                 {group.shippingDiscountMinor > 0 && (

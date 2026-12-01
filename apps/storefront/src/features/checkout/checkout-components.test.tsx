@@ -178,6 +178,7 @@ const mockSession: CheckoutSessionView = {
       shippingMinor: 599,
       taxMinor: 462,
       discountMinor: 0,
+      pointsDiscountMinor: 0,
       spendTierDiscountMinor: 0,
       dealDiscountMinor: 0,
       shippingDiscountMinor: 0,

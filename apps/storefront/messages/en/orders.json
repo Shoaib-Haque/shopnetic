@@ -136,7 +136,8 @@
         "refundDone": "We refunded {amount} to your card.",
         "refundPending": "A refund of {amount} is on its way to your card.",
         "codDue": "Cash on delivery: please have exactly {amount} ready when this parcel arrives.",
-        "codPaid": "You paid {amount} in cash."
+        "codPaid": "You paid {amount} in cash.",
+        "pointsBack": "Your {points, number} points for this parcel were given back."
       },
       "cancelReason": {
         "out_of_stock": "Reason: out of stock",
@@ -208,7 +209,8 @@
       },
       "dealSaving": "Deal saving {amount}",
       "points": "Points",
-      "pointsEarned": "You earned {points, number} points with this parcel."
+      "pointsEarned": "You earned {points, number} points with this parcel.",
+      "parcelPoints": "Points"
     },
     "status": {
       "placed": "Placed",

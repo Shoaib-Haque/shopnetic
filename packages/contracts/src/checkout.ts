@@ -41,6 +41,8 @@ export const sellerCheckoutGroupSchema = z.object({
   discountMinor: z.number().int().min(0).default(0),
   spendTierDiscountMinor: z.number().int().min(0).default(0),
   dealDiscountMinor: z.number().int().min(0).default(0),
+  /** Part of `discountMinor` paid with points (plan/34 LP7). */
+  pointsDiscountMinor: z.number().int().min(0).default(0),
   shippingDiscountMinor: z.number().int().min(0).default(0),
   handlingDays: z.number().int().min(1),
   lines: z.array(checkoutLineViewSchema),

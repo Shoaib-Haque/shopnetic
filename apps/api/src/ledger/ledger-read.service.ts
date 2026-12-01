@@ -290,7 +290,8 @@ export class LedgerReadService {
     const accounts: AdminLedgerAccountSummary[] = rawAccounts.map((a) => {
       const s = sumMap.get(a.id) ?? { debitMinor: 0, creditMinor: 0 };
       const balanceMinor =
-        a.type === 'asset' || a.type === 'difference'
+        // Debit-normal accounts: assets, cash differences and expenses (promotion_expense).
+        a.type === 'asset' || a.type === 'difference' || a.type === 'expense'
           ? s.debitMinor - s.creditMinor
           : s.creditMinor - s.debitMinor;
       return {

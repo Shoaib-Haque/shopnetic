@@ -104,12 +104,20 @@ describe('LedgerReadService', () => {
             ownerType: 'platform',
             ownerId: null,
           },
+          {
+            id: 'a3',
+            code: 'promotion_expense',
+            type: 'expense',
+            ownerType: 'platform',
+            ownerId: null,
+          },
         ]),
       } as Partial<PrismaService['ledgerAccount']> as PrismaService['ledgerAccount'],
       ledgerEntry: {
         groupBy: vi.fn().mockResolvedValue([
           { accountId: 'a1', _sum: { debitMinor: 2000n, creditMinor: 0n } },
           { accountId: 'a2', _sum: { debitMinor: 0n, creditMinor: 200n } },
+          { accountId: 'a3', _sum: { debitMinor: 1605n, creditMinor: 100n } },
         ]),
       } as Partial<PrismaService['ledgerEntry']> as PrismaService['ledgerEntry'],
       ledgerJournal: {
@@ -147,6 +155,8 @@ describe('LedgerReadService', () => {
     expect(res.data.accounts[0]?.label).toBe('Gateway clearing');
     expect(res.data.accounts[1]?.balanceMinor).toBe(200);
     expect(res.data.accounts[1]?.label).toBe('Commission revenue');
+    // Expenses are debit-normal: spent promotion money shows as a positive amount.
+    expect(res.data.accounts[2]?.balanceMinor).toBe(1505);
     expect(res.data.journals).toHaveLength(1);
     expect(res.data.journals[0]?.refLabel).toBe('Order (deleted)');
     expect(res.data.journals[0]?.entries[0]?.accountLabel).toBe('Escrow: (deleted)');

@@ -241,6 +241,25 @@ describe('order page', () => {
     expect(screen.getAllByRole('list', { name: 'Parcel progress' })).toHaveLength(2);
   });
 
+  it('points: own parcel row, "given back" on a cancelled parcel, earned on delivery (LP7, CP-D49)', async () => {
+    await show(
+      order([
+        parcel(1, {
+          status: 'cancelled',
+          cancelledBy: 'buyer',
+          platformDiscountMinor: 1500,
+          pointsDiscountMinor: 1000,
+        }),
+        parcel(2, { status: 'delivered', pointsEarned: 45 }),
+      ]),
+    );
+    expect(screen.getByText('Your 1,000 points for this parcel were given back.')).toBeDefined();
+    // The code part ($5.00) and the points ($10.00) are separate rows.
+    expect(screen.getByText('-$5.00')).toBeDefined();
+    expect(screen.getAllByText('Points').length).toBeGreaterThan(0);
+    expect(screen.getByText('You earned 45 points with this parcel.')).toBeDefined();
+  });
+
   it('the history has only the events of that parcel and of the whole order', async () => {
     const event = (n: number, type: string, sub: number | null, payload = {}) => ({
       id: uuid(n),

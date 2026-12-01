@@ -42,6 +42,12 @@ export function ParcelNotice({
   const t = useTranslations('orders.detail');
   const money = (minor: number) => formatMoney(minor, currency, locale);
 
+  // CP-D49: points used on a cancelled or returned parcel come back to the buyer.
+  const pointsBack =
+    parcel.pointsDiscountMinor > 0 ? (
+      <p>{t('notice.pointsBack', { points: parcel.pointsDiscountMinor })}</p>
+    ) : null;
+
   if (parcel.status === 'cancelled') {
     const by =
       parcel.cancelledBy === 'buyer'
@@ -58,6 +64,7 @@ export function ParcelNotice({
             ? t('notice.notCharged', { amount: money(parcel.totalMinor) })
             : t('notice.nothingToPay')}
         </p>
+        {pointsBack}
       </Box>
     );
   }
@@ -72,6 +79,7 @@ export function ParcelNotice({
             })}
           </p>
         ) : null}
+        {pointsBack}
       </Box>
     );
   }

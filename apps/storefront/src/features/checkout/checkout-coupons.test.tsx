@@ -109,6 +109,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
         sellerName: 'Apex Sellers',
         itemsSubtotalMinor: 5000,
         discountMinor: 0,
+        pointsDiscountMinor: 0,
         spendTierDiscountMinor: 0,
         dealDiscountMinor: 0,
         shippingDiscountMinor: 0,

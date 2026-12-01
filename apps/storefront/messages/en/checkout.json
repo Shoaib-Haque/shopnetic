@@ -98,7 +98,8 @@
       "promoApply": "Apply",
       "promoApplying": "Applying...",
       "promoRemove": "Remove {code}",
-      "points": "Points:"
+      "points": "Points:",
+      "parcelPoints": "Points:"
     },
     "guest": {
       "title": "Sign in to check out",

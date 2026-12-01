@@ -191,7 +191,7 @@ export function PointsView({ locale }: { locale: string }) {
                         {' · '}
                         <Link
                           href={`/${locale}/account/orders/${encodeURIComponent(e.orderNumber)}`}
-                          className="underline underline-offset-2 hover:text-foreground"
+                          className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground"
                         >
                           {t('order', { number: e.orderNumber })}
                         </Link>

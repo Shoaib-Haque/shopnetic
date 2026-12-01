@@ -100,6 +100,7 @@ export function toCheckoutSessionView(
     perLineDeal?: ReadonlyMap<string, bigint>;
   } = {},
   points: CheckoutPointsView | null = null,
+  perSellerPoints: ReadonlyMap<string, bigint> = new Map(),
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -169,6 +170,7 @@ export function toCheckoutSessionView(
       discountMinor,
       spendTierDiscountMinor,
       dealDiscountMinor,
+      pointsDiscountMinor: Number(perSellerPoints.get(sellerId) ?? 0n),
       shippingDiscountMinor,
       totalMinor,
       handlingDays,
@@ -479,6 +481,7 @@ export class CheckoutService {
         perLineDeal: couponEval.perLineDeal,
       },
       toCheckoutPointsView(couponEval.points),
+      couponEval.points?.perSeller,
     );
   }
 

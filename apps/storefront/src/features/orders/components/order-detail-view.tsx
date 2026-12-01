@@ -363,17 +363,28 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     ))}
                   </div>
 
-                  {sub.platformDiscountMinor + sub.sellerDiscountMinor > 0 ? (
+                  {/* Points have their own row (plan/34 LP7). */}
+                  {sub.platformDiscountMinor + sub.sellerDiscountMinor - sub.pointsDiscountMinor >
+                  0 ? (
                     <div className="flex justify-between border-t border-border/60 pt-2 text-caption font-medium text-success">
                       <span>{t('parcelDiscount')}</span>
                       <span>
                         -
                         {formatMoney(
-                          sub.platformDiscountMinor + sub.sellerDiscountMinor,
+                          sub.platformDiscountMinor +
+                            sub.sellerDiscountMinor -
+                            sub.pointsDiscountMinor,
                           order.currency,
                           locale,
                         )}
                       </span>
+                    </div>
+                  ) : null}
+
+                  {sub.pointsDiscountMinor > 0 ? (
+                    <div className="flex justify-between border-t border-border/60 pt-2 text-caption font-medium text-success">
+                      <span>{t('parcelPoints')}</span>
+                      <span>-{formatMoney(sub.pointsDiscountMinor, order.currency, locale)}</span>
                     </div>
                   ) : null}
 
