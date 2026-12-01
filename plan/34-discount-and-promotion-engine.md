@@ -7,7 +7,7 @@ Related: `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payo
 
 ## 0. Owner decisions (2026-11-27)
 
-Numbered CP-D1 … CP-D42. Builder: agy builds each batch; Claude verifies it on review before the next batch starts.
+Numbered CP-D1 … CP-D47. Builder: agy builds each batch; Claude verifies it on review before the next batch starts.
 
 | # | Decision |
 |---|---|
@@ -53,6 +53,11 @@ Numbered CP-D1 … CP-D42. Builder: agy builds each batch; Claude verifies it on
 | CP-D40 | Up to 4 breaks per product; quantities 2–999, each break a higher quantity and a bigger %; 1–50 % off. |
 | CP-D41 | Always on by default; optional start and end dates (either or both). Pause and resume at any time. |
 | CP-D42 | Buyers see a price table on the PDP (buy-box seller), a cart nudge "Add 2 more to save 10 %", a cart line note with the struck price, and a "Volume discount" badge on search and shop cards. |
+| CP-D43 | C6 points are earned on what the buyer paid for the items after codes, deals, tiers and points; no points for shipping or tax. Whole dollars, rounded down ($45.80 earns 45). |
+| CP-D44 | Points pay at most 50 % of the items' cost, in steps of 100 points ($1), and only from a balance of 500 points ($5). Points stack with codes, deals and tiers. |
+| CP-D45 | Each batch of earned points expires 12 months after it was earned; the oldest points are spent first; the buyer sees "X points expire on <date>". |
+| CP-D46 | Daily check-in gives 5 points; the 7th day in a row gives 50 bonus points, then the streak starts again; a missed day resets it. |
+| CP-D47 | C6 is built in two batches, each verified on review: **C6a** points (earn, spend, reversal, ledger, buyer points page, admin view and adjust) and **C6b** daily check-in and expiry. |
 
 ## 1. Problem & Scope
 
@@ -308,6 +313,35 @@ Owner decisions CP-D35–CP-D42 (section 0). Builder: Claude (owner, 2026-12-01)
 
 ---
 
+## 12. C6 design (loyalty points and daily check-in)
+
+Owner decisions CP-D13 and CP-D43–CP-D47 (section 0). 100 points = $1. Shopnetic pays for every point (CP-D13): a point never lowers the seller's earning or the commission base (CP-D4). Built as C6a then C6b (CP-D47). Details marked "ask" are asked before that batch starts (CP-D15).
+
+### C6a — points
+
+- **LP1 Tables (expand-only):** a points account per buyer (balance cache) and an append-only points entry table (earn, spend, spend reversed, earn reversed, admin adjust, later check-in and expire), each with an amount, a reason, the order or sub-order it belongs to, and for earn entries the expiry date and the points still left in that batch (CP-D45). The balance is always the sum of entries; the cache is checked against it in tests.
+- **LP2 Earn (CP-D43):** when a sub-order is delivered, the worker adds floor((items − all item discounts − the points used on it) / 100) points for that parcel, once per sub-order (unique key). No points for shipping or tax. COD parcels earn on delivery like card ones.
+- **LP3 Earn reversal (CP-D13):** a refund of a delivered parcel takes back its points. If some were already spent, the balance may go below 0 until new points cover it; spending needs a positive balance (ask: allow below 0, or take back only what is left).
+- **LP4 Spend at checkout (CP-D44):** a "Use points" control in the checkout order summary next to "Promo code". It applies in steps of 100, from a balance of 500, up to 50 % of the items' value after codes, deals and tiers; it is held for the 15-minute checkout window like a code (CP-D10) and committed at Place under a row lock on the points account (race-safe, `409 PROMOTION_CHANGED` when the balance changed). Order of evaluation: after codes, before shipping (section 4, CP-D14). The points discount is split over parcels by item value like a platform code (CP-D8) and booked as a Shopnetic-paid discount.
+- **LP5 Cancel and refund (CP-D8):** a full cancel before pickup gives the spent points back (spend reversed) to their original batches and dates; a partial cancel or a refund pays the buyer what they really paid for that parcel, and the points used on it stay spent (as coupon uses). Ask whether points used on a refunded parcel should come back.
+- **LP6 Ledger (plan/42, rules to add in C6a):** points owed to buyers are a liability, `points_liability`. Earn: Dr `promotion_expense`, Cr `points_liability`. Spend at pickup: Dr `points_liability`, and the points discount is booked like a platform discount (escrow gets the full item value). Reversals mirror these. Expiry (C6b): Dr `points_liability`, Cr `promotion_expense` (or a separate `points_breakage` income; ask).
+- **LP7 Buyer UI:** `/account/points` with the balance ($ value), history (earned, spent, reversed, adjusted, with order links) and, from C6b, "expiring soon"; header or account menu shows the balance; checkout "Use points" with the most usable amount pre-filled; order pages and the confirmation email show "Points −$X"; delivered parcels show "You earned X points".
+- **LP8 Admin UI:** buyer points on the buyer detail page (balance, history), manual adjust (+/− with a required reason, audited, `COUPON_MANAGE` or a new permission; ask), and the total points owed on the ledger page.
+- **LP9 Seller view:** sellers see nothing new; the points discount is in the "Shopnetic paid" note on their order page and does not change "You earn".
+
+### C6b — daily check-in and expiry
+
+- **CI1 Check-in (CP-D46):** a "Check in" button on `/account/points` (and a small reminder on the account menu) gives 5 points once per day; day 7 in a row gives 50 more, then the streak restarts; a missed day resets it. One check-in per buyer per day is a unique key (race-safe). The day boundary is ask: the buyer's time zone or UTC.
+- **CI2 Check-in points** expire 12 months later like earned points (CP-D45).
+- **EX1 Expiry job:** a nightly worker job expires every batch whose date passed, writes an expire entry for the points still left, updates the balance and posts the ledger entry (LP6). Idempotent per batch.
+- **EX2 Warning:** "X points expire on <date>" on `/account/points` and checkout when points expire within 30 days; an email 14 days before (ask: send or not; uses the notification preferences of plan/15).
+
+### Tests to write (both batches)
+
+Earn once per parcel (redelivery events do not double it); earn reversal with spent points; spend caps (50 %, steps of 100, 500 minimum); spend race between two checkouts on one balance; hold expiry with the checkout window; full cancel restores batches and dates; partial cancel keeps the spend; ledger journals balance to 0; check-in twice in one day; streak across the day boundary; expiry job run twice; balance cache equals the sum of entries.
+
+---
+
 ## 6. Master Architectural Blueprint & Future Commerce Differentiators Gap Analysis & Flagged Implementations
 
 The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTIATORS_2026_10_28.md` and `plan/38-future-commerce-differentiators.md` represent gaps in the current implementation of Promotions and Pricing Mechanics:
@@ -383,3 +417,4 @@ Owner decisions CP-D27–CP-D34 (section 0). Deals apply automatically (no code)
 - 2026-12-01 — C4 closed (06e3fa8). C5 owner decisions CP-D35–CP-D42 (volume prices: all variants of a product count, % breaks, lower of sale and volume, it is the price, seller-only with admin pause, up to 4 breaks 1–50 %, optional dates, PDP table + cart nudge + line note + search/shop badge). Section 11 C5 design. Builder: Claude.
 - 2026-12-01 — Batch C5 built (seller volume prices): section 11 (VP1–VP11), UI Tests row 5.10, `promotion.volume_price` / `volume_price_step`, `volume_bps` on checkout and order lines, pure `volume-eval.ts`, cart/checkout/placement pricing, cart nudge and line note, PDP table, search/shop badge with sweeper re-index on rule dates, Seller and Admin `/volume-prices`, seed (paused). Review pending.
 - 2026-12-01 — C5 verified on review (e483d0e): seller form and lists, cart 2/3/5 units, PDP table, shop badge, checkout with a deal, pause before Place, order pages and commission, admin pause, delete + undo, loading/500/offline, 390 px. Evidence `tmp/coupons/c5/review/`.
+- 2026-12-01 — C6 owner decisions CP-D43–CP-D47 (points on items after discounts, 50 % cap with 500 minimum, 12-month expiry per batch, check-in 5/day + 50 on day 7, split into C6a points and C6b check-in + expiry). Section 12 C6 design. No code yet.

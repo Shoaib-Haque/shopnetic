@@ -362,7 +362,7 @@ Only a fake fixed-rate `TaxService` exists (default 8.25%); the rest of the doma
 
 ## 34 — Discount & promotion engine
 
-C1 (percent/fixed codes) and C2 (free-shipping codes) are verified on review; C3 (automatic spend tiers) is verified on review; C4 (buy X, get Y) is verified on review; C5 (seller volume prices) is verified on review; C6 is planned (`34` section 0).
+C1 (percent/fixed codes) and C2 (free-shipping codes) are verified on review; C3 (automatic spend tiers) is verified on review; C4 (buy X, get Y) is verified on review; C5 (seller volume prices) is verified on review; C6 is designed (`34` section 12), to be built as C6a (points) and C6b (check-in and expiry).
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
@@ -474,6 +474,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 - 2026-12-01 — `34`: C3 verified on review; added C4 buy X get Y row (review pending).
 - 2026-12-01 — `34`: C4 verified on review; added C5 seller volume prices row (review pending).
 - 2026-12-01 — `34`: C5 verified on review (e483d0e).
+- 2026-12-01 — `34`: C6 designed (section 12, CP-D43–CP-D47), split into C6a and C6b.
 - 2026-11-30 — `34`: C2 verified on review; added C3 automatic spend tiers row (review pending); C3-fix applied.
 - 2026-11-27 — `34`: C1 rows verified on review; new C2 free-shipping row (review pending).
 - 2026-11-27 — Hand-maintained from now on (header and "How to keep this honest" rewritten); new status "Built, review pending". Rows checked against the review stack after fix batches 1–7: realtime, OL-7b and OL-8 Shipped; notifications, cancellations, escrow/ledger and seller fulfilment Shipped (partial); seller finance, OL-9, the dispute console and reviews/Q&A/disputes stay Built, review pending. Old rows (seller fulfilment, seller finance, support queues, dispute console, JSON-LD ratings, order lifecycle, cancellations, escrow) brought up to date.
