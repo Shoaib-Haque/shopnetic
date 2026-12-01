@@ -17,9 +17,11 @@ import {
   fetchPublicCoupons,
   fetchPublicSpendTiers,
   fetchPublicDeals,
+  fetchPublicVolumePrice,
 } from '@/features/catalog/api';
 import { PublicCouponBadges } from '@/features/catalog/components/public-coupon-badges';
 import { buyBoxOffer } from '@/features/catalog/pdp/variant-model';
+import { VolumePriceTable } from '@/features/catalog/pdp/volume-price-table';
 import { serverEnv } from '@/config/server-env';
 import type { ProductLdReview } from '@/features/catalog/pdp/product-ld';
 import { Breadcrumbs } from '@/features/catalog/components/breadcrumbs';
@@ -109,11 +111,13 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
   const { variant, staleParam } = resolveVariantParam(product, (await searchParams).v);
   const doc = descriptionDoc(product, locale);
   const buyBox = variant ? buyBoxOffer(variant) : undefined;
-  const [publicCoupons, publicSpendTiers, publicDeals] = await Promise.all([
+  const [publicCoupons, publicSpendTiers, publicDeals, volumePrice] = await Promise.all([
     fetchPublicCoupons(buyBox?.sellerId),
     fetchPublicSpendTiers(buyBox?.sellerId),
     // Deals of the buy-box seller whose buy list holds this product (BG13).
     buyBox ? fetchPublicDeals({ sellerId: buyBox.sellerId, productId: product.id }) : [],
+    // C5: the buy-box seller's volume price on this product (VP9).
+    buyBox ? fetchPublicVolumePrice(buyBox.sellerId, product.id) : null,
   ]);
   const isSalePrice = buyBox?.salePriceMinor != null;
 
@@ -216,6 +220,7 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
                 locale={locale}
                 isSalePrice={isSalePrice}
               />
+              <VolumePriceTable rule={volumePrice} />
               <PdpBuyBox />
               <ReportProductButton productId={product.id} />
             </div>

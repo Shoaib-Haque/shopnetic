@@ -67,6 +67,7 @@ export interface OrderDetailSource {
       sellerDiscountMinor: bigint;
       /** Optional so older callers and fixtures need not set it (defaults to 0). */
       dealDiscountMinor?: bigint;
+      volumeBps?: number;
     }[];
   }[];
   events: {
@@ -172,6 +173,7 @@ export function toOrderDetailView(
             platformDiscountMinor: Number(l.platformDiscountMinor),
             sellerDiscountMinor: Number(l.sellerDiscountMinor),
             dealDiscountMinor: Number(l.dealDiscountMinor ?? 0n),
+            volumeBps: l.volumeBps ?? 0,
           };
         }),
       };

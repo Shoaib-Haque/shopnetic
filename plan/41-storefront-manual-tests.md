@@ -350,6 +350,12 @@ Use buyer@shopnetic.test. Delivered card parcels on review: SN-261125-7ADM2G, SN
 - [ ] **T263** Checkout stacking & 390px: resume both seeded tiers; as buyer with 5 tees `/en/checkout` shows rows `Buy 2, get 1 free −$30.99`, `−$6.00`, `−$15.00`, a code under `Discounts`; the tier nudge counts items after the deal ($200 − $123.96 = $76.04); at 390px nothing scrolls sideways. [34 section 10]
 - [ ] **T264** Changed deal & orders: pause the deal after the review step, click Place -> old/new total banner; resume, place -> confirmation and `/en/account/orders/<no>` show the deal row above the tier rows and add up to the grand total; cancel the parcel -> deal use reversed. [34 section 10]
 
+### R5. Seller volume prices (Batch C5)
+
+- [ ] **T269** PDP table & badge: seller resumes the volume price on the Apex tee; open `/en/p/fx-mega-variants`, pick Gray / XXL (Apex buy box) -> `"Buy more, save more"` with `3+ · 5% off` and `5+ · 10% off`; `/en/shop/apex-sellers` and search show `"Volume discount"` on the tee card. [34 section 11]
+- [ ] **T270** Cart price & nudge: 2 tees -> `"Add 1 more to save 5% on this item"` under the line; 3 tees -> unit price $29.45 with the struck $30.99 and `Volume price −5%`, nudge `"Add 2 more to save 10% instead"`; 5 tees -> $27.90, no nudge; no price-change alert appears at any step. [34 section 11]
+- [ ] **T271** Stacking, change & order: with 5 tees and `"Apex 3 for 2"` resumed, checkout shows $27.90 each and the deal row `−$27.90`; pause the volume price after the review step, Place -> old/new total banner; resume, place -> the order line shows `Volume price −10%`; seller page `You earn` uses $27.90. [34 section 11]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -371,6 +377,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 ## Changelog
 
 - 2026-12-01 — Section R4 (T261–T264): buy X, get Y (C4).
+- 2026-12-01 — Section R5 (T269–T271): seller volume prices (C5).
 - 2026-11-30 — Section R3 (T254–T257): automatic spend tiers (C3).
 - 2026-11-27 — Section R2 (T246–T249): free-shipping codes (C2).
 - 2026-11-27 — Batch C1b: Added Section R (T237–T240: public coupon badges, checkout promo apply/stack/remove, error & placement guards, 390px & offline/500 resiliency). Seller & Admin coupon manual tests (T241–T245) added to `tmp/Manual_UI_tests.txt`.

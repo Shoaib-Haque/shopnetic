@@ -33,6 +33,7 @@ const mockCart: CartResponse = {
   spendTierNudges: [],
   appliedDeals: [],
   dealNudges: [],
+  volumeNudges: [],
   groups: [
     {
       sellerId: SELLER_ID,
@@ -51,6 +52,8 @@ const mockCart: CartResponse = {
           currency: 'USD',
           lineTotalMinor: 1999,
           dealDiscountMinor: 0,
+          listUnitPriceMinor: null,
+          volumeBps: 0,
           snapshot: {
             productTitle: { en: 'Organic Cotton T-Shirt' },
             variantTitle: 'Navy / Large',
@@ -163,6 +166,8 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
                   qty: 2, // clamped by server!
                   lineTotalMinor: 3998,
                   dealDiscountMinor: 0,
+                  listUnitPriceMinor: null,
+                  volumeBps: 0,
                   updatedAt: '2026-11-20T10:00:01.000Z',
                 },
               ],
@@ -231,6 +236,8 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
               currency: 'USD',
               lineTotalMinor: 1999,
               dealDiscountMinor: 0,
+              listUnitPriceMinor: null,
+              volumeBps: 0,
               snapshot: {
                 productTitle: { en: 'Linen Cap' },
                 variantTitle: 'Beige / Medium',

@@ -38,6 +38,7 @@ describe('ProductCard', () => {
     buyBoxPriceMinor: 2500,
     buyBoxCurrency: 'USD',
     buyBoxWinningSellerName: 'Apex Sellers',
+    buyBoxVolumeMaxBps: null,
     sellerSlugs: ['apex-sellers', 'beta-shop'],
     inStockSellerSlugs: ['apex-sellers'],
     sellerOffers: [
@@ -47,6 +48,7 @@ describe('ProductCard', () => {
         listPriceMinor: null,
         currency: 'USD',
         inStock: true,
+        volumeMaxBps: null,
       },
       {
         sellerSlug: 'beta-shop',
@@ -54,6 +56,7 @@ describe('ProductCard', () => {
         listPriceMinor: 3100,
         currency: 'USD',
         inStock: false,
+        volumeMaxBps: null,
       },
     ],
     ratingAvg: 0,
@@ -101,6 +104,7 @@ describe('ProductCard', () => {
       priceRangeMinor: { min: 0, max: 0 },
       sellerCount: 0,
       buyBoxWinningSellerName: null,
+      buyBoxVolumeMaxBps: null,
     });
 
     expect(html).toContain('Currently unavailable');
@@ -122,6 +126,19 @@ describe('ProductCard', () => {
     expect(html).toContain('Out of stock');
     expect(html).not.toContain('Sold by');
     expect(html).not.toContain('offers from');
+  });
+
+  it('C5: "Volume discount" follows the buy-box seller, and on a shop page that shop (VP10)', () => {
+    expect(render(dummyProduct)).not.toContain('Volume discount');
+    expect(render({ ...dummyProduct, buyBoxVolumeMaxBps: 1000 })).toContain('Volume discount');
+    const shopOnly = {
+      ...dummyProduct,
+      sellerOffers: dummyProduct.sellerOffers.map((o) =>
+        o.sellerSlug === 'beta-shop' ? { ...o, volumeMaxBps: 500 } : o,
+      ),
+    };
+    expect(render(shopOnly, 'beta-shop')).toContain('Volume discount');
+    expect(render(shopOnly, 'apex-sellers')).not.toContain('Volume discount');
   });
 
   it('renders overlay link at z-[1] and brand link with self-start, w-fit and truncation (B1, B2, N1)', () => {

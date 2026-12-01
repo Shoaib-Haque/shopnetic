@@ -134,6 +134,14 @@
       "viewProduct": "View product",
       "free": "FREE",
       "lineSaving": "Deal −{amount}"
+    },
+    "volume": {
+      "lineNote": "Volume price −{percent}%",
+      "nudge": "Add {count} more to save {percent}% on this item",
+      "nudgeMore": "Add {count} more to save {percent}% instead",
+      "tableTitle": "Buy more, save more",
+      "tableStep": "{qty}+ · {percent}% off",
+      "badge": "Volume discount"
     }
   }
 }

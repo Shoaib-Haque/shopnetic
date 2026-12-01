@@ -68,6 +68,8 @@ const mockLineItem: CartLineItem = {
   currency: 'USD',
   lineTotalMinor: 5000,
   dealDiscountMinor: 0,
+  listUnitPriceMinor: null,
+  volumeBps: 0,
   snapshot: {
     productTitle: { en: 'Wireless Headphones' },
     variantTitle: 'Matte Black',
@@ -221,6 +223,61 @@ describe('Cart UI Components', () => {
     expect(html).toContain('FREE');
   });
 
+  it('C5: a volume line shows the struck list price and its %, and the nudge sits under it (VP9)', () => {
+    const html = wrap(
+      <SellerCartGroup
+        sellerId="seller-1"
+        sellerName="Audio Direct"
+        subtotalMinor={6840}
+        currency="USD"
+        items={[
+          {
+            ...mockLineItem,
+            qty: 3,
+            unitPriceMinor: 2280,
+            listUnitPriceMinor: 2400,
+            volumeBps: 500,
+            lineTotalMinor: 6840,
+          },
+        ]}
+        locale="en"
+        volumeNudges={[
+          {
+            sellerId: 'seller-1',
+            productId: '0193a000-0000-7000-8000-000000000062',
+            lineId: 'item-1',
+            missingQty: 2,
+            nextBps: 1000,
+            currentBps: 500,
+          },
+        ]}
+        onUpdateQty={vi.fn()}
+        onRemove={vi.fn()}
+        onSaveForLater={vi.fn()}
+        onAcknowledgeAlert={vi.fn()}
+      />,
+    );
+    expect(html).toContain('Volume price −5%');
+    expect(html).toContain('$24.00');
+    expect(html).toContain('Add 2 more to save 10% instead');
+    // A line without a volume price shows neither.
+    const plain = wrap(
+      <SellerCartGroup
+        sellerId="seller-1"
+        sellerName="Audio Direct"
+        subtotalMinor={5000}
+        currency="USD"
+        items={[mockLineItem]}
+        locale="en"
+        onUpdateQty={vi.fn()}
+        onRemove={vi.fn()}
+        onSaveForLater={vi.fn()}
+        onAcknowledgeAlert={vi.fn()}
+      />,
+    );
+    expect(plain).not.toContain('Volume price');
+  });
+
   it('UnavailableItemsSection displays out-of-stock items and reason', () => {
     const unavailableItem: CartLineItem = {
       ...mockLineItem,
@@ -308,6 +365,7 @@ describe('Cart UI Components', () => {
       spendTierNudges: [],
       appliedDeals: [],
       dealNudges: [],
+      volumeNudges: [],
     };
 
     const { container, unmount } = render(
@@ -371,6 +429,7 @@ describe('Cart UI Components', () => {
       spendTierNudges: [],
       appliedDeals: [],
       dealNudges: [],
+      volumeNudges: [],
     };
 
     const { container, unmount } = render(

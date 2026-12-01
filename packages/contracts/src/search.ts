@@ -18,6 +18,8 @@ export const searchSellerOfferSchema = z.object({
   listPriceMinor: z.number().int().nonnegative().nullable().default(null),
   currency: z.string(),
   inStock: z.boolean(),
+  /** C5: largest % of this seller's live volume price on the product; null without one (VP10). */
+  volumeMaxBps: z.number().int().min(1).max(5000).nullable().default(null),
 });
 
 export type SearchSellerOffer = z.infer<typeof searchSellerOfferSchema>;
@@ -52,6 +54,8 @@ export const searchDocumentSchema = z.object({
   buyBoxPriceMinor: z.number().int().nonnegative().nullable().default(null),
   buyBoxCurrency: z.string().default('USD'),
   buyBoxWinningSellerName: z.string().nullable().default(null),
+  /** C5: largest live volume % of the buy-box seller on this product (search card badge, VP10). */
+  buyBoxVolumeMaxBps: z.number().int().min(1).max(5000).nullable().default(null),
   /** Shop slugs of approved sellers with an active offer (filter for the shop page). */
   sellerSlugs: z.array(z.string()).default([]),
   /** Subset of `sellerSlugs` that have stock (the shop page's "in stock" filter). */

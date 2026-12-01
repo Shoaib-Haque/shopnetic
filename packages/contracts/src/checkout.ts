@@ -25,6 +25,8 @@ export const checkoutLineViewSchema = z.object({
   sellerName: z.string(),
   /** C4 deal saving on this line (get units only; BG11). */
   dealDiscountMinor: z.number().int().min(0).default(0),
+  /** C5 volume % that set the unit price; 0 when none (VP6). */
+  volumeBps: z.number().int().min(0).max(5000).default(0),
 });
 export type CheckoutLineView = z.infer<typeof checkoutLineViewSchema>;
 

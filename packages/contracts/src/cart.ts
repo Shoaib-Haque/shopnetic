@@ -3,6 +3,7 @@ import { localizedTextSchema } from './catalog.js';
 import { offerConditionSchema } from './inventory.js';
 import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-tiers.js';
 import { appliedDealViewSchema, dealNudgeViewSchema } from './bogo-deals.js';
+import { volumeNudgeViewSchema } from './volume-prices.js';
 
 export const PLATFORM_LINE_QTY_CAP = 10;
 export const MAX_CART_LINES = 50;
@@ -79,6 +80,10 @@ export const cartLineItemSchema = z.object({
   alerts: z.array(cartItemAlertSchema),
   /** C4 deal saving on this item (get units only; BG13). */
   dealDiscountMinor: z.number().int().min(0).default(0),
+  /** C5: offer price before the volume price, for the struck display; null without one (VP9). */
+  listUnitPriceMinor: z.number().int().min(0).nullable().default(null),
+  /** C5: volume % that set `unitPriceMinor`; 0 when none. */
+  volumeBps: z.number().int().min(0).max(5000).default(0),
   updatedAt: z.string().datetime(),
 });
 export type CartLineItem = z.infer<typeof cartLineItemSchema>;
@@ -107,6 +112,7 @@ export const cartResponseSchema = z.object({
   spendTierNudges: z.array(spendTierNudgeViewSchema).default([]),
   appliedDeals: z.array(appliedDealViewSchema).default([]),
   dealNudges: z.array(dealNudgeViewSchema).default([]),
+  volumeNudges: z.array(volumeNudgeViewSchema).default([]),
 });
 export type CartResponse = z.infer<typeof cartResponseSchema>;
 

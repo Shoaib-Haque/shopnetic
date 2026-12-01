@@ -9,6 +9,7 @@ import {
   type DealNudgeView,
   type CartLineItem as CartLineItemType,
   type SpendTierNudgeView,
+  type VolumeNudgeView,
 } from '@shopnetic/contracts';
 import { Surface } from '@shopnetic/ui';
 import { NumberRoll } from '@shopnetic/ui/motion';
@@ -29,6 +30,8 @@ interface SellerCartGroupProps {
   tierNudges?: readonly SpendTierNudgeView[];
   appliedDeals?: readonly AppliedDealView[];
   dealNudges?: readonly DealNudgeView[];
+  /** C5: "Add 2 more to save 10%" under the first line of a product (VP9). */
+  volumeNudges?: readonly VolumeNudgeView[];
   onUpdateQty: (id: string, qty: number, expectedUpdatedAt: string) => Promise<void>;
   onPreviewQty?: ((id: string, qty: number) => void) | undefined;
   onRemove: (id: string) => void;
@@ -51,6 +54,7 @@ export function SellerCartGroup({
   tierNudges = [],
   appliedDeals = [],
   dealNudges = [],
+  volumeNudges = [],
   onUpdateQty,
   onPreviewQty,
   onRemove,
@@ -121,6 +125,7 @@ export function SellerCartGroup({
             onAcknowledgeAlert={onAcknowledgeAlert}
             isBusy={isBusy}
             isSaving={busyItemIds?.has(item.id) ?? false}
+            volumeNudge={volumeNudges.find((n) => n.lineId === item.id)}
           />
         ))}
       </div>

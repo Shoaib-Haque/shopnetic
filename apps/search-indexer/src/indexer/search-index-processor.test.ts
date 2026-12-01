@@ -52,6 +52,9 @@ describe('search-index-processor', () => {
       seller: {
         findMany: vi.fn().mockResolvedValue([]),
       } as object as PrismaClient['seller'],
+      volumePrice: {
+        findMany: vi.fn().mockResolvedValue([]),
+      } as object as PrismaClient['volumePrice'],
       buybox: {
         findUnique: vi.fn().mockResolvedValue(null),
       } as object as PrismaClient['buybox'],

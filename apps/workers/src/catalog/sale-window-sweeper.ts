@@ -29,6 +29,8 @@ export interface SweepSaleWindowsParams {
 
 export interface SweepSaleWindowsResult {
   variantsDispatched: number;
+  /** C5: products re-indexed because a volume price started or ended. */
+  productsDispatched: number;
   from: Date;
   to: Date;
 }
@@ -111,6 +113,37 @@ export async function sweepSaleWindows({
     }
   }
 
+  // C5 (plan/34 VP10): volume prices whose start or end passed re-index their product, so the
+  // search and shop badge follow the rule's dates.
+  const volumeRows = await prisma.$queryRaw<Array<{ product_id: string }>>`
+    SELECT DISTINCT product_id
+    FROM "promotion"."volume_price"
+    WHERE (starts_at > ${from} AND starts_at <= ${to})
+       OR (ends_at > ${from} AND ends_at <= ${to})
+  `;
+  let productsDispatched = 0;
+  for (const row of volumeRows) {
+    try {
+      await searchIndexQueue.add(
+        'product.volume_price_window_transition',
+        { action: 'upsert', productId: row.product_id },
+        {
+          jobId: `volume_window_${row.product_id}_${nowEpochMinute}`,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+          removeOnComplete: true,
+        },
+      );
+      productsDispatched++;
+    } catch (err) {
+      hasFailures = true;
+      logger?.error(
+        { productId: row.product_id, err },
+        'failed to enqueue search upsert for a volume price window transition',
+      );
+    }
+  }
+
   // Only advance watermark if all transitioned variants were successfully processed
   if (!hasFailures) {
     await redis.set(SALE_WINDOW_REDIS_KEY, now.getTime().toString());
@@ -118,6 +151,7 @@ export async function sweepSaleWindows({
       {
         variantsCount: rows.length,
         variantsDispatched,
+        productsDispatched,
         from: from.toISOString(),
         to: to.toISOString(),
       },
@@ -135,5 +169,5 @@ export async function sweepSaleWindows({
     );
   }
 
-  return { variantsDispatched, from, to };
+  return { variantsDispatched, productsDispatched, from, to };
 }

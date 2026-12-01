@@ -92,6 +92,11 @@ export function OrderDetailView({
                   <p className="text-xs text-muted-foreground">
                     {t('lineQty', { qty: line.qty, price: money(line.unitPriceMinor) })}
                   </p>
+                  {line.volumeBps > 0 ? (
+                    <p className="text-xs text-success">
+                      {t('lineVolumePrice', { percent: Number((line.volumeBps / 100).toFixed(2)) })}
+                    </p>
+                  ) : null}
                   {line.dealDiscountMinor > 0 ? (
                     <p className="text-xs text-success">
                       {t('lineDealSaving', { amount: money(line.dealDiscountMinor) })}

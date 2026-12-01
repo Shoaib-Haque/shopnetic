@@ -98,6 +98,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
         onSale: false,
         lineTotalMinor: 5000,
         dealDiscountMinor: 0,
+        volumeBps: 0,
       },
     ],
     groups: [
@@ -130,6 +131,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
             onSale: false,
             lineTotalMinor: 5000,
             dealDiscountMinor: 0,
+            volumeBps: 0,
           },
         ],
       },

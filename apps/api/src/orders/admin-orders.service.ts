@@ -291,6 +291,7 @@ function toParcel(
       unitPriceMinor: Number(l.unitPriceMinor),
       lineTotalMinor: Number(l.lineTotalMinor),
       dealDiscountMinor: Number(l.dealDiscountMinor),
+      volumeBps: l.volumeBps,
     })),
     parcelCode: s.parcel?.parcelCode ?? null,
     assignedTo: assigned === null ? null : { id: assigned, email: emails.get(assigned) ?? '' },

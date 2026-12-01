@@ -6,6 +6,7 @@ import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
 import { Button, ResponsiveImage } from '@shopnetic/ui';
 import { AnimatedCollapse } from '@shopnetic/ui/motion';
 import { DealBannerList, DealLineNote } from '@/features/cart/components/deal-banner';
+import { VolumePriceNote } from '@/features/cart/components/volume-price-note';
 
 export interface StepDeliveryProps {
   session: CheckoutSessionView;
@@ -161,6 +162,12 @@ export function StepDelivery({
                             {t('qtyLabel', { qty: line.qty })} •{' '}
                             {formatMoney(line.unitPriceMinor, session.currency, locale)} each
                           </p>
+                          <VolumePriceNote
+                            volumeBps={line.volumeBps}
+                            listUnitPriceMinor={line.listUnitPriceMinor}
+                            locale={locale}
+                            currency={session.currency}
+                          />
                         </div>
 
                         <div className="flex shrink-0 flex-col items-end text-right text-body-sm font-semibold text-foreground">

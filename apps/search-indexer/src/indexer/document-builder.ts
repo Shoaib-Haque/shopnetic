@@ -86,6 +86,26 @@ export async function buildSearchDocumentForVariant(
   const shopSlugBySeller = new Map(
     sellers.flatMap((s) => (s.shop && !s.shop.deletedAt ? [[s.id, s.shop.slug] as const] : [])),
   );
+  // C5 (plan/34 VP10): each seller's live volume price on this product, largest % for the badge.
+  const volumeRules = await prisma.volumePrice.findMany({
+    where: {
+      productId: product.id,
+      sellerId: { in: [...new Set(offers.map((o) => o.sellerId))] },
+      status: 'active',
+      deletedAt: null,
+      AND: [
+        { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+        { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+      ],
+    },
+    include: { steps: { select: { percentBps: true } } },
+  });
+  const volumeMaxBySeller = new Map(
+    volumeRules.flatMap((r) => {
+      const max = r.steps.reduce((m, st) => Math.max(m, st.percentBps), 0);
+      return max > 0 ? [[r.sellerId, max] as const] : [];
+    }),
+  );
   const sellerOffers = bestOfferPerSeller(
     offers.flatMap((o) => {
       const sellerSlug = shopSlugBySeller.get(o.sellerId);
@@ -100,6 +120,7 @@ export async function buildSearchDocumentForVariant(
           listPriceMinor: onSale ? Number(o.priceMinor) : null,
           currency: o.currency,
           inStock: available > 0 || o.stocks.some((s) => s.backorder),
+          volumeMaxBps: volumeMaxBySeller.get(o.sellerId) ?? null,
         },
       ];
     }),
@@ -217,6 +238,9 @@ export async function buildSearchDocumentForVariant(
     buyBoxPriceMinor: buybox?.winningPriceMinor != null ? Number(buybox.winningPriceMinor) : null,
     buyBoxCurrency: buybox?.winningCurrency ?? product.currency ?? 'USD',
     buyBoxWinningSellerName: buybox?.winningSellerName ?? null,
+    buyBoxVolumeMaxBps: buybox?.winningSellerId
+      ? (volumeMaxBySeller.get(buybox.winningSellerId) ?? null)
+      : null,
     sellerSlugs: sellerOffers.map((o) => o.sellerSlug),
     inStockSellerSlugs: sellerOffers.filter((o) => o.inStock).map((o) => o.sellerSlug),
     sellerOffers,

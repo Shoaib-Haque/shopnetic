@@ -165,6 +165,7 @@ const mockSession: CheckoutSessionView = {
       onSale: false,
       lineTotalMinor: 5000,
       dealDiscountMinor: 0,
+      volumeBps: 0,
     },
   ],
   groups: [
@@ -197,6 +198,7 @@ const mockSession: CheckoutSessionView = {
           onSale: false,
           lineTotalMinor: 5000,
           dealDiscountMinor: 0,
+          volumeBps: 0,
         },
       ],
     },

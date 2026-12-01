@@ -8,6 +8,7 @@ import type { SeedCtx, SeedLog } from '../ctx.js';
  * 1. seller@ (Apex Sellers) "Apex 3 for 2": buy 2 fx-mega-variants, get 1 free, max 2 sets.
  * 2. Platform deal for Apex "Tee + volume pack": buy 1 fx-mega-variants, get 1 fx-vol-12 at
  *    50% off, budget $500.
+ * 3. C5 volume price on the Apex tee: 3+ 5 % off, 5+ 10 % off (paused, plan/34 VP11).
  */
 export async function seedFixtureDeals(
   prisma: PrismaClient,
@@ -92,4 +93,27 @@ export async function seedFixtureDeals(
     });
   }
   log.info({}, 'deals: Apex 3 for 2 and Tee + volume pack present (paused)');
+
+  // C5 (plan/34 VP11): paused volume price on the Apex tee, 3+ 5 %, 5+ 10 %.
+  const teeVolumePrice = await prisma.volumePrice.findFirst({
+    where: { sellerId: apexSellerId, productId: tee, deletedAt: null },
+    select: { id: true },
+  });
+  if (!teeVolumePrice) {
+    await prisma.volumePrice.create({
+      data: {
+        sellerId: apexSellerId,
+        productId: tee,
+        status: 'paused',
+        pausedBy: 'seller',
+        steps: {
+          create: [
+            { minQty: 3, percentBps: 500 },
+            { minQty: 5, percentBps: 1000 },
+          ],
+        },
+      },
+    });
+  }
+  log.info({}, 'volume prices: Apex tee 3+ 5 %, 5+ 10 % present (paused)');
 }

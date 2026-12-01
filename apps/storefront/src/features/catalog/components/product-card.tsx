@@ -40,6 +40,8 @@ export interface ProductTileData {
   ratingCount: number;
   /** Already-localized line under the price ("3 offers from $25", "Sold by …"). */
   sellerLine: string | null;
+  /** C5: the shown seller has a live volume price (plan/34 VP9/VP10). */
+  volumeDiscount?: boolean;
 }
 
 interface ProductTileProps {
@@ -149,6 +151,11 @@ export function ProductTile({
           {data.sellerLine && (
             <p className="mt-1 truncate text-caption text-muted-foreground">{data.sellerLine}</p>
           )}
+          {data.volumeDiscount ? (
+            <p className="mt-1 truncate text-caption font-semibold text-success">
+              {t('volumeDiscount')}
+            </p>
+          ) : null}
         </div>
       </div>
     </Surface>
@@ -205,6 +212,10 @@ export function ProductCard({
         ratingAvg: product.ratingAvg,
         ratingCount: product.ratingCount,
         sellerLine,
+        // C5: on a shop page that shop's volume price, else the buy-box seller's (VP10).
+        volumeDiscount: shopSlug
+          ? (shopOffer?.volumeMaxBps ?? null) !== null
+          : product.buyBoxVolumeMaxBps !== null,
       }}
     />
   );

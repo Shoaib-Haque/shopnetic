@@ -183,6 +183,7 @@ export class SellerOrdersService {
         platformDiscountMinor: Number(l.platformDiscountMinor),
         sellerDiscountMinor: Number(l.sellerDiscountMinor),
         dealDiscountMinor: Number(l.dealDiscountMinor),
+        volumeBps: l.volumeBps,
       })),
       events: events.flatMap((e) => {
         const type = sellerOrderEventSchema.shape.type.safeParse(e.type);

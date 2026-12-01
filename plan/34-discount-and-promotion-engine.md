@@ -1,13 +1,13 @@
 # 34 — Discount & Promotion Engine: Multi-Channel Rules, Stackability & Gamification
 
-Status: APPROVED SCOPE 2026-11-27 (owner decisions in section 0; C1, C2 and C3 built and verified on review; C4 decisions taken). Where section 0 and an older section disagree, section 0 wins.  
+Status: APPROVED SCOPE 2026-11-27 (owner decisions in section 0; C1–C4 built and verified on review; C5 built, review pending). Where section 0 and an older section disagree, section 0 wins.  
 Related: `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payouts.md`, `26-catalog-options-variants-brands.md`, `29-cart-and-listing-change-alerts.md`
 
 ---
 
 ## 0. Owner decisions (2026-11-27)
 
-Numbered CP-D1 … CP-D34. Builder: agy builds each batch; Claude verifies it on review before the next batch starts.
+Numbered CP-D1 … CP-D42. Builder: agy builds each batch; Claude verifies it on review before the next batch starts.
 
 | # | Decision |
 |---|---|
@@ -45,6 +45,14 @@ Numbered CP-D1 … CP-D34. Builder: agy builds each batch; Claude verifies it on
 | CP-D32 | Order: deals first, then spend tiers (their threshold now counts items after deals), then codes. All stack; an item never goes below $0 (CP-D9). This updates CP-D22. |
 | CP-D33 | Each item unit counts for at most one deal, chosen to give the buyer the biggest saving. A parcel cancel or refund returns what the buyer paid (CP-D8); the deal is not charged back. |
 | CP-D34 | Limits and display as tiers: dates, optional budget, "also on sale items" (CP-D6); public badge "Buy 2, get 1 free" on covered products and the shop page. |
+| CP-D35 | C5 volume prices count every unit of one product from one seller together, across variants (2 Black M + 3 Gray L = 5). |
+| CP-D36 | A break is a % off (for example 3+ = 5 % off, 5+ = 10 % off), so one rule fits variants with different prices. |
+| CP-D37 | With a sale price the buyer pays the lower of the sale price and the volume price, never both. |
+| CP-D38 | The volume price is the item's price: codes, deals and spend tiers work on it, commission is charged on it, and no budget or ledger entry is needed (the seller pays by selling cheaper). It does not make the item a "sale item". |
+| CP-D39 | Only sellers create volume prices, for their own products. Admin sees all and can pause any (audited); a seller cannot resume an admin pause. |
+| CP-D40 | Up to 4 breaks per product; quantities 2–999, each break a higher quantity and a bigger %; 1–50 % off. |
+| CP-D41 | Always on by default; optional start and end dates (either or both). Pause and resume at any time. |
+| CP-D42 | Buyers see a price table on the PDP (buy-box seller), a cart nudge "Add 2 more to save 10 %", a cart line note with the struck price, and a "Volume discount" badge on search and shop cards. |
 
 ## 1. Problem & Scope
 
@@ -231,6 +239,7 @@ Group 5: Resiliency, Stacking Violations & Concurrency Tests
 | **5.7** | C2 Free-Shipping Codes: Stack, Threshold, Parcels, Orders & Ledger | `CheckoutOrderSummary`, `StepDelivery`, coupon forms, order pages, Ledger | Buyer applies `WELCOME10` + `SHIPFREE` + `APEXSHIP` (min spend $25 met); parcel header shows struck price and *"Shipping: FREE with APEXSHIP"*; summary shows *"Shipping discount −$x"*. Second free-shipping code of the same slot → *COUPON_SLOT_TAKEN*. Cart under min spend → *COUPON_MIN_SPEND* with the missing amount. Admin/seller create a *Free shipping* coupon with a cap per parcel; co-funded is disabled for that kind. After placing: buyer, seller and admin order pages show the shipping discount; seller *You earn* subtracts a seller-paid shipping discount, a Shopnetic-paid one is a note. After pickup the admin ledger shows *promotion_expense* for the platform part. | Chips, rows and totals match the API; *"free over $X"* uses items after discounts (CP-D19); no raw API text on errors. |
 | **5.8** | C3 Automatic Spend Tiers: Nudges, Stacking, Orders & Ledger | `SpendTierBannerList`, `CheckoutOrderSummary`, `PublicCouponBadges`, Admin/Seller `/spend-tiers`, Order Pages | Admin & Seller resume seeded paused tiers (`Spend more, save more`, `Apex bundle`); verify falling-threshold per-row errors in Admin modal; guest cart shows *"Spend $X more to save $Y"* with `[role="progressbar"]`; PDP & Shop show public spend-tier badges; buyer stacks seller tier + platform tier + `WELCOME10` + `SHIPFREE` at `/checkout` (and 390px mobile); place order -> buyer/seller/admin order pages and emails show spend-tier savings. | No code entry required; highest step reached applies (never summed); seller tier lowers seller earning and commission while platform tier does not; full pre-pickup cancel reverses `spend_tier_use` and reopens `ended`-by-budget tiers; budget race returns `409 PROMOTION_CHANGED` banner. | `tmp/coupons/c3/admin-spend-tiers-paused.png` .. `tmp/coupons/c3/mailpit-order-email.png` |
 | **5.9** | C4 Buy X Get Y: Nudges, FREE Line, Stacking, Orders & Reversal | `DealBannerList`, `DealLineNote`, `CheckoutOrderSummary`, `PublicCouponBadges`, Admin/Seller `/bogo-deals`, order pages | Admin creates a platform deal (seller picker, buy/get product pickers stay inside the modal, `% off` round trip, row errors clear as each field is fixed; seller A → B empties the lists and back to A restores them unless a list was edited in between) and pauses it; seller resumes `Apex 3 for 2`; guest cart with 1 tee shows *"Add 2 more from … to get 1 free"*; 3 tees show the deal banner and *"Deal −$30.99"* on the line; 5 tees show the next-set nudge; checkout stacks deal + seller tier + platform tier + a code; pause the deal between review and place → old/new total banner; place → confirmation, buyer, seller and admin order pages; full cancel. | Deal row sits above tier rows; tier threshold counts items after deals; `Discounts` stays code only; every summary adds up to the grand total; seller *You earn* subtracts a seller deal, a platform deal is in the Shopnetic note; full cancel reverses `bogo_deal_use` and restores `spent_minor`; PDP and shop badges *"Buy 2, get 1 free"* for the buy-box seller; 390px has no sideways scroll. | `tmp/coupons/c4/ui-10-form-errors.jpg` .. `tmp/coupons/c4/ui-33-buyer-order-page.jpg` |
+| **5.10** | C5 Seller Volume Prices: Price, Nudge, Badges, Orders | `VolumePriceNote`, `VolumeNudge`, `VolumePriceTable`, product card, Seller `/volume-prices`, Admin `/volume-prices` | Seller adds 3+ 5 % / 5+ 10 % on the tee (row errors for no product, falling breaks, % over 50); dates (scheduled), pause/resume, delete + undo; admin filters by seller and pauses (seller cannot resume); buyer cart 2 → 3 → 5 tees across variants; checkout with `Apex 3 for 2`; pause before Place; order pages. | Variants count together; struck list price and `Volume price −X%`; nudge until the top break; no price-change alert from a qty change; lower of sale and volume; deal and commission on the volume price; old/new total banner; PDP table and search/shop badge only for the shown seller; audit rows by product title. | `tmp/coupons/c5/` (to be captured on review) |
 
 ---
 
@@ -278,6 +287,24 @@ Owner decisions CP-D16–CP-D19 (section 0). Extends section 7; anything not nam
 - **S12 Seed (idempotent):** `SHIPFREE` platform free shipping, public, min spend $25; `APEXSHIP` seller@'s shop free shipping, private.
 - **Seller new-order email:** the parcel discount (items + shipping) and "You earn" are sent inside the `{{itemsText}}` variable (`order-dispatch.ts`), so the seeded and admin-edited `seller.order_new.*` templates show them without a template change. `order-notices.ts` builds only admin notices in production (`main.ts` keeps `_admin_` keys).
 
+
+---
+
+## 11. C5 design (seller volume prices)
+
+Owner decisions CP-D35–CP-D42 (section 0). Builder: Claude (owner, 2026-12-01). A volume price is a price, not a discount: it sets the line's unit price before any promotion (section 4 step 1), so C1–C4 need no change in their rules.
+
+- **VP1 Tables:** `promotion.volume_price` (seller, product, `status` active / paused, `paused_by`, optional `starts_at` / `ends_at`, `deleted_at`; one live rule per seller and product, partial unique index) and `promotion.volume_price_step` (`min_qty` 2–999, `percent_bps` 1–5000, unique per rule). `orders.checkout_line.volume_bps` and `orders.order_line.volume_bps` (0 when no break applies). Expand-only.
+- **VP2 Rule checks:** 1–4 steps; quantities and % both strictly rising; the product must have an active offer of that seller; `ends_at > starts_at` when both are set.
+- **VP3 Price (pure engine `apps/api/src/coupons/volume-eval.ts`):** units of the same seller and product are summed over all lines (CP-D35); the highest step with `min_qty ≤ units` gives `bps`; volume unit price = list − floor(list × bps / 10000) per line, from that line's offer list price. If an active sale price is lower or equal, the sale price stays (`on_sale` true, `volume_bps` 0); otherwise the volume price wins (`on_sale` false, CP-D37/38).
+- **VP4 Live rule:** status active, not deleted, inside its dates (null = open). Paused, deleted or outside the dates: no volume price.
+- **VP5 Where it runs:** cart revalidation (after the price-change alerts, which keep comparing the offer price, so a quantity change never raises a price alert), checkout session create, placement re-price (a change between review and place shows the existing old/new total banner), then deals, tiers and codes on the new unit prices.
+- **VP6 Money:** `unit_price_minor` is the volume price; `list_unit_price_minor` keeps the offer price for the struck display. Commission, ledger, refunds and cancel use the unit price as for any price (plan/42 unchanged).
+- **VP7 Endpoints:** `seller/v1/volume-prices` (`COUPON_SELLER_MANAGE`, own shop): list (tabs, search by product, cursor), get, create, update (`expectedUpdatedAt`), pause / resume, delete (soft, with undo restore), product options. `admin/v1/volume-prices` (`COUPON_MANAGE`): list (all sellers, seller filter), get, pause / resume. `GET /promotions/v1/volume-prices/public?sellerId&productId` (`Cache-Control: public, max-age=60`).
+- **VP8 Audit:** create, update (changed fields only, product by title), pause, resume, delete, restore.
+- **VP9 Display (CP-D42):** PDP table for the buy-box seller ("Buy more, save more: 3+ 5 % off · 5+ 10 % off"); cart line: struck list price and "Volume price −10 %"; cart nudge on the first line of the product: "Add 2 more to save 10 % on this item"; checkout and order lines show the same note; search and shop cards "Volume discount" when the shown seller has a live rule.
+- **VP10 Search:** the search document carries the largest live % per seller offer and for the buy-box seller; a rule change re-indexes the product's variants through the outbox; the sale-window sweeper also re-indexes when a rule's start or end passes.
+- **VP11 Seed (idempotent):** paused rule on the Apex tee (`fx-mega-variants`): 3+ 5 %, 5+ 10 %.
 
 ---
 
@@ -353,3 +380,5 @@ Owner decisions CP-D27–CP-D34 (section 0). Deals apply automatically (no code)
 - 2026-12-01 — C4 verified on review (200ebb9, `plan/VERIFY_RULES.md`). Fixes: deal nudge measured on units left free by other deals and hidden when the budget cannot pay one more set (BG13); admin form restores the buy/get lists on a seller round trip; deal edit audit rows record every changed term (budget, reward, lists by product title, dates), not only name and end date.
 - 2026-12-01 — C4 leftovers fixed: nudge link opens the deal seller's variant; a budget raise reopens a deal or spend tier ended by its budget; pause/resume guarded against a concurrent end; order confirmation time shown in the reader's time zone.
 - 2026-12-01 — C4 fixes re-checked live on review (464bd3d): seller round trip, nudge budget and link, audit diff, budget reopen, local confirmation time. Admin and seller deal and tier lists drop a saved row from a tab it no longer matches (a budget raise moves an ended deal out of Ended), as pause/resume already did.
+- 2026-12-01 — C4 closed (06e3fa8). C5 owner decisions CP-D35–CP-D42 (volume prices: all variants of a product count, % breaks, lower of sale and volume, it is the price, seller-only with admin pause, up to 4 breaks 1–50 %, optional dates, PDP table + cart nudge + line note + search/shop badge). Section 11 C5 design. Builder: Claude.
+- 2026-12-01 — Batch C5 built (seller volume prices): section 11 (VP1–VP11), UI Tests row 5.10, `promotion.volume_price` / `volume_price_step`, `volume_bps` on checkout and order lines, pure `volume-eval.ts`, cart/checkout/placement pricing, cart nudge and line note, PDP table, search/shop badge with sweeper re-index on rule dates, Seller and Admin `/volume-prices`, seed (paused). Review pending.

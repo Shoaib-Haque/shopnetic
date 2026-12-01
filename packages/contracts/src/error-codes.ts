@@ -202,6 +202,8 @@ export const ErrorCode = {
   COUPON_INVALID: 'COUPON_INVALID',
   COUPON_CODE_CONFLICT: 'COUPON_CODE_CONFLICT',
   PROMOTION_CHANGED: 'PROMOTION_CHANGED',
+  /** C5: the product already has a volume price from this seller (VP1). */
+  VOLUME_PRICE_EXISTS: 'VOLUME_PRICE_EXISTS',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

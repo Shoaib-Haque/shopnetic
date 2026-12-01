@@ -577,6 +577,9 @@ export function CartView({ locale }: CartViewProps) {
                     (d) => d.sellerId === group.sellerId,
                   )}
                   dealNudges={(cart?.dealNudges ?? []).filter((n) => n.sellerId === group.sellerId)}
+                  volumeNudges={(cart?.volumeNudges ?? []).filter(
+                    (n) => n.sellerId === group.sellerId,
+                  )}
                   onUpdateQty={handleUpdateQty}
                   onPreviewQty={(id, qty) => setOverride(id, qty)}
                   onRemove={stageDelete}

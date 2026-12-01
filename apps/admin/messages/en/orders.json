@@ -53,6 +53,7 @@
     "paidCard": "Paid by card",
     "paidCod": "Paid in cash at the door",
     "parcels": "{count, plural, one {# parcel} other {# parcels}}",
+    "volumePrice": "volume price −{percent}%",
     "shipBy": "Pack by",
     "parcelCode": "Parcel code {code}",
     "with": "With {name}",

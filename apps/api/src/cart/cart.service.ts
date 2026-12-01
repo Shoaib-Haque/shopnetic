@@ -64,6 +64,7 @@ export class CartService {
       spendTierNudges: [],
       appliedDeals: [],
       dealNudges: [],
+      volumeNudges: [],
     };
   }
 

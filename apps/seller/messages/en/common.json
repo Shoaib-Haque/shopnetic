@@ -28,7 +28,8 @@
       "shop": "Shop profile",
       "kyc": "Verification (KYC)",
       "notifications": "Notifications",
-      "bogoDeals": "Buy X get Y"
+      "bogoDeals": "Buy X get Y",
+      "volumePrices": "Volume prices"
     },
     "shell": {
       "openMenu": "Open menu",
@@ -679,7 +680,8 @@
       "confirm": "Received back"
     },
     "sellerDeal": "Your deal “{name}” ({reward})",
-    "lineDealSaving": "Deal saving {amount}"
+    "lineDealSaving": "Deal saving {amount}",
+    "lineVolumePrice": "Your volume price −{percent}%"
   },
   "notifications": {
     "title": "Notifications",
@@ -1030,6 +1032,71 @@
       "maxSetsRange": "Enter a whole number from 1 to 50, or leave empty.",
       "budgetPositive": "Enter a budget above $0.00, or leave empty.",
       "endsAfterStarts": "End date must be after start date."
+    }
+  },
+  "volumePrices": {
+    "title": "Volume prices",
+    "intro": "Sell cheaper when a buyer takes more of one product. All variants count together. It is your price, not a coupon.",
+    "create": "Add volume price",
+    "loading": "Loading volume prices",
+    "empty": "No volume prices yet.",
+    "emptyFiltered": "No volume prices match your search.",
+    "searchLabel": "Search volume prices",
+    "searchPlaceholder": "Product name",
+    "step": "{qty}+ {percent}% off",
+    "scheduled": "Scheduled",
+    "alwaysOn": "Always on",
+    "datesBoth": "{from} – {to}",
+    "datesFrom": "From {from}",
+    "datesUntil": "Until {to}",
+    "pauseTitle": "Pause the volume price on “{name}”?",
+    "resumeTitle": "Resume the volume price on “{name}”?",
+    "delete": "Delete",
+    "deleted": "Volume price on “{name}” deleted.",
+    "restored": "Volume price restored.",
+    "undo": "Undo",
+    "form": {
+      "createTitle": "Add volume price",
+      "editTitle": "Edit volume price on “{name}”",
+      "product": "Product",
+      "productHint": "Your products with an active offer and no volume price yet.",
+      "chooseProduct": "Choose product",
+      "searchProducts": "Search your products",
+      "noProducts": "No products found",
+      "loadingProducts": "Loading products…",
+      "productsFailed": "Could not load products.",
+      "removeProduct": "Remove {name}",
+      "breaks": "Price breaks",
+      "breaksHint": "Up to 4 breaks. Each needs a higher quantity and a bigger % than the one before (1–50%).",
+      "minQty": "From quantity",
+      "percent": "% off",
+      "remove": "Remove",
+      "removeBreak": "Remove break {n}",
+      "addBreak": "Add break",
+      "startsAt": "Starts at (optional)",
+      "startsHint": "Empty: starts now.",
+      "endsAt": "Ends at (optional)",
+      "endsHint": "Empty: no end.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "create": "Add volume price"
+    },
+    "errors": {
+      "load": "Could not load volume prices.",
+      "offline": "You are offline. Reconnect and try again.",
+      "save": "Could not save the volume price.",
+      "action": "Something went wrong. Try again.",
+      "restore": "Could not restore the volume price.",
+      "stale": "This volume price was changed somewhere else. Close and reopen to edit.",
+      "pausedByAdmin": "Shopnetic paused this volume price. Contact support to resume it.",
+      "productRequired": "Choose a product.",
+      "productNotSold": "Choose one of your products with an active offer.",
+      "exists": "This product already has a volume price.",
+      "qtyRange": "Enter a whole number from 2 to 999.",
+      "qtyRising": "Needs a higher quantity than the break before.",
+      "percentRange": "Enter a percent from 0.01 to 50.",
+      "percentRising": "Needs a bigger % than the break before.",
+      "endsAfterStarts": "End must be after start."
     }
   }
 }

@@ -102,6 +102,8 @@ export const orderLineViewSchema = z.object({
   sellerDiscountMinor: z.number().int().min(0).default(0),
   /** Part of the two discounts above that came from a C4 deal (BG11). */
   dealDiscountMinor: z.number().int().min(0).default(0),
+  /** C5 volume % that set the unit price; 0 when none (VP6). */
+  volumeBps: z.number().int().min(0).max(5000).default(0),
 });
 export type OrderLineView = z.infer<typeof orderLineViewSchema>;
 

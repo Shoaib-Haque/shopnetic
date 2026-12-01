@@ -13,6 +13,7 @@ import {
   type OrderDetailView,
   type SubOrderView,
 } from '@shopnetic/contracts';
+import { VolumePriceNote } from '@/features/cart/components/volume-price-note';
 import { Button, StatusBadge, ResponsiveImage, Skeleton, notify } from '@shopnetic/ui';
 import { FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
@@ -316,6 +317,12 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                             <span>•</span>
                             <span>{t('qty', { qty: line.qty })}</span>
                           </div>
+                          <VolumePriceNote
+                            volumeBps={line.volumeBps}
+                            listUnitPriceMinor={line.listUnitPriceMinor}
+                            locale={locale}
+                            currency={order.currency}
+                          />
                         </div>
 
                         <div className="text-right shrink-0 space-y-2">

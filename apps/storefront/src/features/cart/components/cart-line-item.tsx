@@ -7,11 +7,13 @@ import {
   formatMoney,
   priceChangedAlertPayloadSchema,
   type CartLineItem as CartLineItemType,
+  type VolumeNudgeView,
 } from '@shopnetic/contracts';
 import { Button, PriceTag, StatusBadge } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { ProductMedia } from '@/components/product-media';
 import { DealLineNote } from './deal-banner';
+import { VolumeNudge, VolumePriceNote } from './volume-price-note';
 
 interface CartLineItemProps {
   item: CartLineItemType;
@@ -25,6 +27,8 @@ interface CartLineItemProps {
   isBusy?: boolean;
   /** A request for this line is in flight. */
   isSaving?: boolean;
+  /** C5: the volume nudge of this product, on its first line (VP9). */
+  volumeNudge?: VolumeNudgeView | undefined;
 }
 
 export function CartLineItem({
@@ -37,6 +41,7 @@ export function CartLineItem({
   onAcknowledgeAlert,
   isBusy = false,
   isSaving = false,
+  volumeNudge,
 }: CartLineItemProps) {
   const t = useTranslations('cart.line');
   const tAlerts = useTranslations('cart.alerts');
@@ -150,6 +155,13 @@ export function CartLineItem({
                   </span>
                 ) : null}
               </p>
+              {/* C5: the volume price set the unit price (VP9). */}
+              <VolumePriceNote
+                volumeBps={item.volumeBps}
+                listUnitPriceMinor={item.listUnitPriceMinor}
+                locale={locale}
+                currency={item.currency}
+              />
               {snapshot.condition && snapshot.condition !== 'new' ? (
                 <div className="mt-1">
                   <StatusBadge tone="neutral">
@@ -283,6 +295,9 @@ export function CartLineItem({
           {tAlerts('qtyReduced', { count: localQty })}
         </div>
       ) : null}
+
+      {/* C5: next volume break of this product (VP9). */}
+      {volumeNudge ? <VolumeNudge nudge={volumeNudge} /> : null}
     </div>
   );
 }

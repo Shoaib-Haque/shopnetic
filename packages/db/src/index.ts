@@ -78,6 +78,8 @@ export type {
   BogoDeal,
   BogoDealProduct,
   BogoDealUse,
+  VolumePrice,
+  VolumePriceStep,
   BogoRewardKind,
   BogoListRole,
 } from '@prisma/client';

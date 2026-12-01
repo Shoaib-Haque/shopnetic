@@ -357,6 +357,11 @@ function ParcelCard({
           <li key={l.id} className="flex justify-between gap-2">
             <span className="break-words">
               {l.qty} × {l.title}
+              {l.volumeBps > 0 ? (
+                <span className="ms-2 text-xs text-success">
+                  {t('volumePrice', { percent: Number((l.volumeBps / 100).toFixed(2)) })}
+                </span>
+              ) : null}
             </span>
             <span className="tabular-nums">{money(l.lineTotalMinor)}</span>
           </li>

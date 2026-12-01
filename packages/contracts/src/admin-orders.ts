@@ -84,6 +84,8 @@ export const adminOrderParcelSchema = z.object({
       unitPriceMinor: z.number().int().min(0),
       lineTotalMinor: z.number().int().min(0),
       dealDiscountMinor: z.number().int().min(0).default(0),
+      /** C5 volume % that set the unit price; 0 when none (VP6). */
+      volumeBps: z.number().int().min(0).max(5000).default(0),
     }),
   ),
   parcelCode: z.string().nullable(),

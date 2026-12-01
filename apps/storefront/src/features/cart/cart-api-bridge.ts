@@ -34,6 +34,7 @@ const EMPTY_CART_ENVELOPE: CartEnvelope = {
     spendTierNudges: [],
     appliedDeals: [],
     dealNudges: [],
+    volumeNudges: [],
   },
 };
 

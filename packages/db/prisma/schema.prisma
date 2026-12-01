@@ -45,14 +45,14 @@ model Account {
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt       DateTime?     @map("deleted_at") @db.Timestamptz(6)
 
-  credential         Credential?
-  grants             Grant[]
-  sessions           Session[]
-  emailVerifications EmailVerification[]
-  totpSecret         TotpSecret?
-  recoveryCodes      RecoveryCode[]
-  invitesSent        StaffInvite[]       @relation("InviteInvitedBy")
-  inviteAccepted     StaffInvite?        @relation("InviteAcceptedBy")
+  credential             Credential?
+  grants                 Grant[]
+  sessions               Session[]
+  emailVerifications     EmailVerification[]
+  totpSecret             TotpSecret?
+  recoveryCodes          RecoveryCode[]
+  invitesSent            StaffInvite[]            @relation("InviteInvitedBy")
+  inviteAccepted         StaffInvite?             @relation("InviteAcceptedBy")
   auditEvents            AuditEvent[]             @relation("AuditActor")
   addresses              Address[]
   notifications          Notification[]
@@ -1615,25 +1615,25 @@ enum DeliveryAttemptReason {
 
 /// Ephemeral checkout snapshot of the buyer's cart with address and hold TTL (plan/12 §2).
 model CheckoutSession {
-  id                 String                @id @default(uuid(7)) @db.Uuid
-  accountId          String                @map("account_id") @db.Uuid
-  status             CheckoutSessionStatus @default(open)
-  addressId          String?               @map("address_id") @db.Uuid
-  addressSnapshot    Json?                 @map("address_snapshot") @db.JsonB
-  currency           String                @default("USD") @db.Char(3)
-  itemsSubtotalMinor BigInt                @default(0) @map("items_subtotal_minor")
-  shippingTotalMinor BigInt                @default(0) @map("shipping_total_minor")
-  taxTotalMinor      BigInt                @default(0) @map("tax_total_minor")
-  grandTotalMinor    BigInt                @default(0) @map("grand_total_minor")
-  holdExpiresAt      DateTime?             @map("hold_expires_at") @db.Timestamptz(6)
-  expiresAt          DateTime              @map("expires_at") @db.Timestamptz(6)
+  id                         String                @id @default(uuid(7)) @db.Uuid
+  accountId                  String                @map("account_id") @db.Uuid
+  status                     CheckoutSessionStatus @default(open)
+  addressId                  String?               @map("address_id") @db.Uuid
+  addressSnapshot            Json?                 @map("address_snapshot") @db.JsonB
+  currency                   String                @default("USD") @db.Char(3)
+  itemsSubtotalMinor         BigInt                @default(0) @map("items_subtotal_minor")
+  shippingTotalMinor         BigInt                @default(0) @map("shipping_total_minor")
+  taxTotalMinor              BigInt                @default(0) @map("tax_total_minor")
+  grandTotalMinor            BigInt                @default(0) @map("grand_total_minor")
+  holdExpiresAt              DateTime?             @map("hold_expires_at") @db.Timestamptz(6)
+  expiresAt                  DateTime              @map("expires_at") @db.Timestamptz(6)
   orderId                    String?               @map("order_id") @db.Uuid
   discountTotalMinor         BigInt                @default(0) @map("discount_total_minor")
   shippingDiscountTotalMinor BigInt                @default(0) @map("shipping_discount_total_minor")
   createdAt                  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedAt                  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  lines       CheckoutLine[]
+  lines CheckoutLine[]
 
   @@index([accountId, status], map: "checkout_session_account_status_idx")
   @@index([status, expiresAt], map: "checkout_session_status_expires_idx")
@@ -1643,20 +1643,22 @@ model CheckoutSession {
 
 /// Frozen cart line item captured in a checkout session.
 model CheckoutLine {
-  id                 String          @id @default(uuid(7)) @db.Uuid
-  sessionId          String          @map("session_id") @db.Uuid
-  cartItemId         String          @map("cart_item_id") @db.Uuid
-  offerId            String          @map("offer_id") @db.Uuid
-  sellerId           String          @map("seller_id") @db.Uuid
-  variantId          String          @map("variant_id") @db.Uuid
-  productId          String          @map("product_id") @db.Uuid
+  id                 String  @id @default(uuid(7)) @db.Uuid
+  sessionId          String  @map("session_id") @db.Uuid
+  cartItemId         String  @map("cart_item_id") @db.Uuid
+  offerId            String  @map("offer_id") @db.Uuid
+  sellerId           String  @map("seller_id") @db.Uuid
+  variantId          String  @map("variant_id") @db.Uuid
+  productId          String  @map("product_id") @db.Uuid
   qty                Int
-  unitPriceMinor     BigInt          @map("unit_price_minor")
-  listUnitPriceMinor BigInt?         @map("list_unit_price_minor")
-  onSale             Boolean         @default(false) @map("on_sale")
-  titleSnapshot      Json            @map("title_snapshot") @db.JsonB
-  mediaKey           String?         @map("media_key")
-  sellerNameSnapshot String          @map("seller_name_snapshot")
+  unitPriceMinor     BigInt  @map("unit_price_minor")
+  listUnitPriceMinor BigInt? @map("list_unit_price_minor")
+  onSale             Boolean @default(false) @map("on_sale")
+  /// Volume % that set the unit price (plan/34 VP6); 0 when none.
+  volumeBps          Int     @default(0) @map("volume_bps")
+  titleSnapshot      Json    @map("title_snapshot") @db.JsonB
+  mediaKey           String? @map("media_key")
+  sellerNameSnapshot String  @map("seller_name_snapshot")
 
   session CheckoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
@@ -1667,24 +1669,24 @@ model CheckoutLine {
 
 /// Top-level order encompassing multi-seller checkout placement (plan/12 §3).
 model Order {
-  id                 String            @id @default(uuid(7)) @db.Uuid
-  orderNumber        String            @unique @map("order_number") @db.VarChar(32)
-  accountId          String            @map("account_id") @db.Uuid
-  checkoutSessionId  String            @unique @map("checkout_session_id") @db.Uuid
-  idempotencyKey     String            @unique @map("idempotency_key") @db.VarChar(128)
-  status             OrderStatus       @default(placed)
-  currency           String            @default("USD") @db.Char(3)
-  itemsSubtotalMinor BigInt            @map("items_subtotal_minor")
-  shippingTotalMinor BigInt            @map("shipping_total_minor")
-  taxTotalMinor      BigInt            @map("tax_total_minor")
+  id                         String            @id @default(uuid(7)) @db.Uuid
+  orderNumber                String            @unique @map("order_number") @db.VarChar(32)
+  accountId                  String            @map("account_id") @db.Uuid
+  checkoutSessionId          String            @unique @map("checkout_session_id") @db.Uuid
+  idempotencyKey             String            @unique @map("idempotency_key") @db.VarChar(128)
+  status                     OrderStatus       @default(placed)
+  currency                   String            @default("USD") @db.Char(3)
+  itemsSubtotalMinor         BigInt            @map("items_subtotal_minor")
+  shippingTotalMinor         BigInt            @map("shipping_total_minor")
+  taxTotalMinor              BigInt            @map("tax_total_minor")
   grandTotalMinor            BigInt            @map("grand_total_minor")
   discountTotalMinor         BigInt            @default(0) @map("discount_total_minor")
   shippingDiscountTotalMinor BigInt            @default(0) @map("shipping_discount_total_minor")
   shippingAddress            Json              @map("shipping_address") @db.JsonB
-  paymentMethodType  PaymentMethodType @default(card) @map("payment_method_type")
-  placedAt           DateTime          @default(now()) @map("placed_at") @db.Timestamptz(6)
-  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  paymentMethodType          PaymentMethodType @default(card) @map("payment_method_type")
+  placedAt                   DateTime          @default(now()) @map("placed_at") @db.Timestamptz(6)
+  createdAt                  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   subOrders SubOrder[]
   events    OrderEvent[]
@@ -1696,42 +1698,42 @@ model Order {
 
 /// Per-seller fulfilment slice of an order (plan/12 section 4, plan/42).
 model SubOrder {
-  id                 String         @id @default(uuid(7)) @db.Uuid
-  orderId            String         @map("order_id") @db.Uuid
-  sellerId           String         @map("seller_id") @db.Uuid
-  sellerNameSnapshot String         @map("seller_name_snapshot")
-  status             SubOrderStatus @default(pending)
-  itemsSubtotalMinor BigInt         @map("items_subtotal_minor")
-  shippingMinor      BigInt         @map("shipping_minor")
-  taxMinor           BigInt         @map("tax_minor")
-  totalMinor         BigInt         @map("total_minor")
-  handlingDays       Int            @default(1) @map("handling_days")
-  shipBy             DateTime?      @map("ship_by") @db.Timestamptz(6)
-  confirmedAt        DateTime?      @map("confirmed_at") @db.Timestamptz(6)
-  packedAt           DateTime?      @map("packed_at") @db.Timestamptz(6)
-  pickedUpAt         DateTime?      @map("picked_up_at") @db.Timestamptz(6)
-  deliveredAt        DateTime?      @map("delivered_at") @db.Timestamptz(6)
-  cancelledAt        DateTime?      @map("cancelled_at") @db.Timestamptz(6)
-  returnedAt         DateTime?      @map("returned_at") @db.Timestamptz(6)
-  lateAt             DateTime?      @map("late_at") @db.Timestamptz(6)
-  shipByRemindedDayBeforeAt DateTime? @map("ship_by_reminded_day_before_at") @db.Timestamptz(6)
-  shipByRemindedDayOfAt     DateTime? @map("ship_by_reminded_day_of_at") @db.Timestamptz(6)
-  cancelledBy        ActorType?     @map("cancelled_by")
-  cancelReason       CancelReason?  @map("cancel_reason")
-  cancelNote         String?        @map("cancel_note") @db.VarChar(500)
-  commissionBps      Int?           @map("commission_bps")
-  commissionMinor    BigInt?        @map("commission_minor")
-  platformDiscountMinor         BigInt      @default(0) @map("platform_discount_minor")
-  sellerDiscountMinor           BigInt      @default(0) @map("seller_discount_minor")
-  platformShippingDiscountMinor BigInt      @default(0) @map("platform_shipping_discount_minor")
-  sellerShippingDiscountMinor   BigInt      @default(0) @map("seller_shipping_discount_minor")
-  createdAt                     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                            String         @id @default(uuid(7)) @db.Uuid
+  orderId                       String         @map("order_id") @db.Uuid
+  sellerId                      String         @map("seller_id") @db.Uuid
+  sellerNameSnapshot            String         @map("seller_name_snapshot")
+  status                        SubOrderStatus @default(pending)
+  itemsSubtotalMinor            BigInt         @map("items_subtotal_minor")
+  shippingMinor                 BigInt         @map("shipping_minor")
+  taxMinor                      BigInt         @map("tax_minor")
+  totalMinor                    BigInt         @map("total_minor")
+  handlingDays                  Int            @default(1) @map("handling_days")
+  shipBy                        DateTime?      @map("ship_by") @db.Timestamptz(6)
+  confirmedAt                   DateTime?      @map("confirmed_at") @db.Timestamptz(6)
+  packedAt                      DateTime?      @map("packed_at") @db.Timestamptz(6)
+  pickedUpAt                    DateTime?      @map("picked_up_at") @db.Timestamptz(6)
+  deliveredAt                   DateTime?      @map("delivered_at") @db.Timestamptz(6)
+  cancelledAt                   DateTime?      @map("cancelled_at") @db.Timestamptz(6)
+  returnedAt                    DateTime?      @map("returned_at") @db.Timestamptz(6)
+  lateAt                        DateTime?      @map("late_at") @db.Timestamptz(6)
+  shipByRemindedDayBeforeAt     DateTime?      @map("ship_by_reminded_day_before_at") @db.Timestamptz(6)
+  shipByRemindedDayOfAt         DateTime?      @map("ship_by_reminded_day_of_at") @db.Timestamptz(6)
+  cancelledBy                   ActorType?     @map("cancelled_by")
+  cancelReason                  CancelReason?  @map("cancel_reason")
+  cancelNote                    String?        @map("cancel_note") @db.VarChar(500)
+  commissionBps                 Int?           @map("commission_bps")
+  commissionMinor               BigInt?        @map("commission_minor")
+  platformDiscountMinor         BigInt         @default(0) @map("platform_discount_minor")
+  sellerDiscountMinor           BigInt         @default(0) @map("seller_discount_minor")
+  platformShippingDiscountMinor BigInt         @default(0) @map("platform_shipping_discount_minor")
+  sellerShippingDiscountMinor   BigInt         @default(0) @map("seller_shipping_discount_minor")
+  createdAt                     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  order   Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  lines   OrderLine[]
-  events  OrderEvent[]
-  parcel  Parcel?
+  order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines     OrderLine[]
+  events    OrderEvent[]
+  parcel    Parcel?
   codUnpaid CodUnpaid?
 
   @@index([orderId], map: "sub_order_order_id_idx")
@@ -1746,24 +1748,26 @@ model SubOrder {
 
 /// Individual item line within a seller's sub-order.
 model OrderLine {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  subOrderId     String   @map("sub_order_id") @db.Uuid
-  offerId        String   @map("offer_id") @db.Uuid
-  variantId      String   @map("variant_id") @db.Uuid
-  productId      String   @map("product_id") @db.Uuid
-  titleSnapshot  Json     @map("title_snapshot") @db.JsonB
-  mediaKey       String?  @map("media_key")
-  qty            Int
-  unitPriceMinor BigInt   @map("unit_price_minor")
-  listUnitPriceMinor BigInt? @map("list_unit_price_minor")
-  onSale         Boolean  @default(false) @map("on_sale")
-  lineTotalMinor BigInt   @map("line_total_minor")
-  taxMinor       BigInt   @map("tax_minor")
-  platformDiscountMinor BigInt @default(0) @map("platform_discount_minor")
-  sellerDiscountMinor   BigInt @default(0) @map("seller_discount_minor")
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  subOrderId            String   @map("sub_order_id") @db.Uuid
+  offerId               String   @map("offer_id") @db.Uuid
+  variantId             String   @map("variant_id") @db.Uuid
+  productId             String   @map("product_id") @db.Uuid
+  titleSnapshot         Json     @map("title_snapshot") @db.JsonB
+  mediaKey              String?  @map("media_key")
+  qty                   Int
+  unitPriceMinor        BigInt   @map("unit_price_minor")
+  listUnitPriceMinor    BigInt?  @map("list_unit_price_minor")
+  onSale                Boolean  @default(false) @map("on_sale")
+  lineTotalMinor        BigInt   @map("line_total_minor")
+  taxMinor              BigInt   @map("tax_minor")
+  platformDiscountMinor BigInt   @default(0) @map("platform_discount_minor")
+  sellerDiscountMinor   BigInt   @default(0) @map("seller_discount_minor")
   /// Part of the two discount columns above that came from a C4 deal (plan/34 BG11). Informational.
-  dealDiscountMinor     BigInt @default(0) @map("deal_discount_minor")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  dealDiscountMinor     BigInt   @default(0) @map("deal_discount_minor")
+  /// Volume % that set the unit price (plan/34 VP6); 0 when none.
+  volumeBps             Int      @default(0) @map("volume_bps")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   subOrder SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
 
@@ -1917,23 +1921,23 @@ enum PaymentOperationStatus {
 
 /// Sub-order payment authorization record (plan/13 section 2, plan/42 section 3.5).
 model PaymentAuthorization {
-  id               String                     @id @default(uuid(7)) @db.Uuid
-  subOrderId       String                     @unique @map("sub_order_id") @db.Uuid
-  provider         PaymentProviderType
-  providerRef      String                     @map("provider_ref") @db.VarChar(128)
-  amountMinor      BigInt                     @map("amount_minor")
-  currency         String                     @default("USD") @db.Char(3)
-  status           PaymentAuthorizationStatus
-  declineCode      String?                    @map("decline_code") @db.VarChar(64)
-  authorizedAt     DateTime?                  @map("authorized_at") @db.Timestamptz(6)
-  authExpiresAt    DateTime?                  @map("auth_expires_at") @db.Timestamptz(6)
-  expiryRemindedAt DateTime?                  @map("expiry_reminded_at") @db.Timestamptz(6)
-  paymentMethodRef String?                    @map("payment_method_ref") @db.VarChar(128)
-  voidTryNo         Int                       @default(0) @map("void_try_no") @db.SmallInt
-  voidAttempts      Int                       @default(0) @map("void_attempts")
-  voidNextAttemptAt DateTime?                 @map("void_next_attempt_at") @db.Timestamptz(6)
-  createdAt        DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                String                     @id @default(uuid(7)) @db.Uuid
+  subOrderId        String                     @unique @map("sub_order_id") @db.Uuid
+  provider          PaymentProviderType
+  providerRef       String                     @map("provider_ref") @db.VarChar(128)
+  amountMinor       BigInt                     @map("amount_minor")
+  currency          String                     @default("USD") @db.Char(3)
+  status            PaymentAuthorizationStatus
+  declineCode       String?                    @map("decline_code") @db.VarChar(64)
+  authorizedAt      DateTime?                  @map("authorized_at") @db.Timestamptz(6)
+  authExpiresAt     DateTime?                  @map("auth_expires_at") @db.Timestamptz(6)
+  expiryRemindedAt  DateTime?                  @map("expiry_reminded_at") @db.Timestamptz(6)
+  paymentMethodRef  String?                    @map("payment_method_ref") @db.VarChar(128)
+  voidTryNo         Int                        @default(0) @map("void_try_no") @db.SmallInt
+  voidAttempts      Int                        @default(0) @map("void_attempts")
+  voidNextAttemptAt DateTime?                  @map("void_next_attempt_at") @db.Timestamptz(6)
+  createdAt         DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   captures PaymentCapture[]
   refunds  PaymentRefund[]
@@ -2232,27 +2236,27 @@ enum DisputeSenderRole {
 }
 
 model ProductReview {
-  id                 String        @id @default(uuid(7)) @db.Uuid
-  productId          String        @map("product_id") @db.Uuid
-  variantId          String?       @map("variant_id") @db.Uuid
-  accountId          String        @map("account_id") @db.Uuid
-  orderLineId        String?       @map("order_line_id") @db.Uuid
-  isVerifiedPurchase Boolean       @default(false) @map("is_verified_purchase")
-  rating             Int           @db.SmallInt
-  title              String        @db.VarChar(128)
-  body               String        @db.Text
-  helpfulCount       Int           @default(0) @map("helpful_count")
-  unhelpfulCount     Int           @default(0) @map("unhelpful_count")
-  status             ReviewStatus  @default(published)
-  flagReason         String?       @map("flag_reason") @db.VarChar(128)
-  moderatedBy        String?       @map("moderated_by") @db.Uuid
-  moderatedAt        DateTime?     @map("moderated_at") @db.Timestamptz(6)
-  moderationNote     String?       @map("moderation_note") @db.VarChar(500)
-  sellerResponse     String?       @map("seller_response") @db.Text
-  sellerRespondedAt  DateTime?     @map("seller_responded_at") @db.Timestamptz(6)
-  editedAt           DateTime?     @map("edited_at") @db.Timestamptz(6)
-  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  productId          String       @map("product_id") @db.Uuid
+  variantId          String?      @map("variant_id") @db.Uuid
+  accountId          String       @map("account_id") @db.Uuid
+  orderLineId        String?      @map("order_line_id") @db.Uuid
+  isVerifiedPurchase Boolean      @default(false) @map("is_verified_purchase")
+  rating             Int          @db.SmallInt
+  title              String       @db.VarChar(128)
+  body               String       @db.Text
+  helpfulCount       Int          @default(0) @map("helpful_count")
+  unhelpfulCount     Int          @default(0) @map("unhelpful_count")
+  status             ReviewStatus @default(published)
+  flagReason         String?      @map("flag_reason") @db.VarChar(128)
+  moderatedBy        String?      @map("moderated_by") @db.Uuid
+  moderatedAt        DateTime?    @map("moderated_at") @db.Timestamptz(6)
+  moderationNote     String?      @map("moderation_note") @db.VarChar(500)
+  sellerResponse     String?      @map("seller_response") @db.Text
+  sellerRespondedAt  DateTime?    @map("seller_responded_at") @db.Timestamptz(6)
+  editedAt           DateTime?    @map("edited_at") @db.Timestamptz(6)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   media ReviewMedia[]
   votes ReviewVote[]
@@ -2356,21 +2360,21 @@ model MisinformationReport {
 }
 
 model DisputeCase {
-  id                  String             @id @default(uuid(7)) @db.Uuid
-  caseNumber          String             @unique @map("case_number") @db.VarChar(32)
-  orderId             String             @map("order_id") @db.Uuid
-  subOrderId          String             @map("sub_order_id") @db.Uuid
-  buyerAccountId      String             @map("buyer_account_id") @db.Uuid
-  sellerId            String             @map("seller_id") @db.Uuid
-  claimReason         DisputeClaimReason @map("claim_reason")
-  disputedAmountMinor BigInt             @map("disputed_amount_minor")
-  status              DisputeStatus      @default(opened)
-  sellerDeadlineAt    DateTime           @map("seller_deadline_at") @db.Timestamptz(6)
-  adjudicatorAccountId String?           @map("adjudicator_account_id") @db.Uuid
-  resolutionSummary   String?            @map("resolution_summary") @db.Text
-  refundTransactionId String?            @map("refund_transaction_id") @db.Uuid
-  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  caseNumber           String             @unique @map("case_number") @db.VarChar(32)
+  orderId              String             @map("order_id") @db.Uuid
+  subOrderId           String             @map("sub_order_id") @db.Uuid
+  buyerAccountId       String             @map("buyer_account_id") @db.Uuid
+  sellerId             String             @map("seller_id") @db.Uuid
+  claimReason          DisputeClaimReason @map("claim_reason")
+  disputedAmountMinor  BigInt             @map("disputed_amount_minor")
+  status               DisputeStatus      @default(opened)
+  sellerDeadlineAt     DateTime           @map("seller_deadline_at") @db.Timestamptz(6)
+  adjudicatorAccountId String?            @map("adjudicator_account_id") @db.Uuid
+  resolutionSummary    String?            @map("resolution_summary") @db.Text
+  refundTransactionId  String?            @map("refund_transaction_id") @db.Uuid
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   messages DisputeMessage[]
 
@@ -2415,7 +2419,6 @@ model ReviewOutbox {
   @@map("outbox")
   @@schema("review")
 }
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Context: Promotion (plan/34 section 7, C1a).
@@ -2487,17 +2490,17 @@ model Coupon {
 
 /// Temporary hold created when a buyer applies a code during checkout (plan/34 T10).
 model CouponClaim {
-  id                 String         @id @default(uuid(7)) @db.Uuid
-  couponId           String         @map("coupon_id") @db.Uuid
-  sessionId          String         @map("session_id") @db.Uuid
-  accountId          String         @map("account_id") @db.Uuid
-  discountMinor      BigInt         @map("discount_minor")
-  platformPartMinor  BigInt         @default(0) @map("platform_part_minor")
-  sellerPartMinor    BigInt         @default(0) @map("seller_part_minor")
-  expiresAt          DateTime       @map("expires_at") @db.Timestamptz(6)
-  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                String   @id @default(uuid(7)) @db.Uuid
+  couponId          String   @map("coupon_id") @db.Uuid
+  sessionId         String   @map("session_id") @db.Uuid
+  accountId         String   @map("account_id") @db.Uuid
+  discountMinor     BigInt   @map("discount_minor")
+  platformPartMinor BigInt   @default(0) @map("platform_part_minor")
+  sellerPartMinor   BigInt   @default(0) @map("seller_part_minor")
+  expiresAt         DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  coupon  Coupon         @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
 
   @@unique([couponId, sessionId], map: "coupon_claim_coupon_session_key")
   @@index([couponId, expiresAt], map: "coupon_claim_coupon_expires_idx")
@@ -2509,15 +2512,15 @@ model CouponClaim {
 
 /// Committed coupon use created inside the placeOrder transaction (plan/34 T11).
 model CouponRedemption {
-  id                 String    @id @default(uuid(7)) @db.Uuid
-  couponId           String    @map("coupon_id") @db.Uuid
-  orderId            String    @map("order_id") @db.Uuid
-  accountId          String    @map("account_id") @db.Uuid
-  discountMinor      BigInt    @map("discount_minor")
-  platformPartMinor  BigInt    @default(0) @map("platform_part_minor")
-  sellerPartMinor    BigInt    @default(0) @map("seller_part_minor")
-  reversedAt         DateTime? @map("reversed_at") @db.Timestamptz(6)
-  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                String    @id @default(uuid(7)) @db.Uuid
+  couponId          String    @map("coupon_id") @db.Uuid
+  orderId           String    @map("order_id") @db.Uuid
+  accountId         String    @map("account_id") @db.Uuid
+  discountMinor     BigInt    @map("discount_minor")
+  platformPartMinor BigInt    @default(0) @map("platform_part_minor")
+  sellerPartMinor   BigInt    @default(0) @map("seller_part_minor")
+  reversedAt        DateTime? @map("reversed_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
 
@@ -2666,5 +2669,40 @@ model BogoDealUse {
   @@index([orderId], map: "bogo_deal_use_order_idx")
   @@index([dealId, reversedAt], map: "bogo_deal_use_deal_reversed_idx")
   @@map("bogo_deal_use")
+  @@schema("promotion")
+}
+
+/// Seller volume price on one product, all variants counted together (plan/34 C5 VP1).
+model VolumePrice {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  sellerId  String       @map("seller_id") @db.Uuid
+  productId String       @map("product_id") @db.Uuid
+  status    CouponStatus @default(active)
+  pausedBy  String?      @map("paused_by") @db.VarChar(16)
+  startsAt  DateTime?    @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime?    @map("ends_at") @db.Timestamptz(6)
+  deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  steps VolumePriceStep[]
+
+  @@index([sellerId, status], map: "volume_price_seller_status_idx")
+  @@index([productId], map: "volume_price_product_idx")
+  @@map("volume_price")
+  @@schema("promotion")
+}
+
+/// One break of a volume price: from `minQty` units, `percentBps` off the list price (VP2).
+model VolumePriceStep {
+  id            String @id @default(uuid(7)) @db.Uuid
+  volumePriceId String @map("volume_price_id") @db.Uuid
+  minQty        Int    @map("min_qty")
+  percentBps    Int    @map("percent_bps")
+
+  volumePrice VolumePrice @relation(fields: [volumePriceId], references: [id], onDelete: Cascade)
+
+  @@unique([volumePriceId, minQty], map: "volume_price_step_rule_qty_key")
+  @@map("volume_price_step")
   @@schema("promotion")
 }

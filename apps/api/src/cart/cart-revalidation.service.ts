@@ -1,6 +1,7 @@
 import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import type { Cart, CartItem, CartItemAlert, CartItemAlertChangeType, Prisma } from '@shopnetic/db';
 import {
+  activeSalePriceMinor,
   cartItemSnapshotSchema,
   effectivePriceMinor,
   PLATFORM_LINE_QTY_CAP,
@@ -24,6 +25,8 @@ import { BogoDealService } from '../coupons/bogo-deal.service.js';
 import { loadLiveDeals } from '../coupons/bogo-deal-loader.js';
 import { computeDealNudges } from '../coupons/bogo-eval.js';
 import { toAppliedDealView, toDealNudgeView } from '../coupons/bogo-views.js';
+import { computeVolumeNudges, priceLines, type VolumeLineInput } from '../coupons/volume-eval.js';
+import { loadLiveVolumeRules } from '../coupons/volume-price-loader.js';
 
 interface CartWithItemsAndAlerts extends Cart {
   items: CartItem[];
@@ -59,6 +62,11 @@ export class CartRevalidationService {
     const availableLines: CartLineItem[] = [];
     const availableEvalLines: (LineForEval & { variantId: string })[] = [];
     const unavailableLines: CartLineItem[] = [];
+    /** C5: list and sale price per available line, for the volume pass after the loop (VP5). */
+    const listAndSale = new Map<
+      string,
+      { listPriceMinor: bigint; salePriceMinor: bigint | null }
+    >();
 
     for (const item of cart.items) {
       let isAvailable = true;
@@ -142,6 +150,14 @@ export class CartRevalidationService {
             saleEndsAt: offer.saleEndsAt,
           });
           isOnSale = livePriceMinor < BigInt(offer.priceMinor);
+          listAndSale.set(item.id, {
+            listPriceMinor: BigInt(offer.priceMinor),
+            salePriceMinor: activeSalePriceMinor({
+              salePriceMinor: offer.salePriceMinor != null ? BigInt(offer.salePriceMinor) : null,
+              saleStartsAt: offer.saleStartsAt,
+              saleEndsAt: offer.saleEndsAt,
+            }),
+          });
           if (livePriceMinor < item.addedPriceMinor) {
             // Price drop -> update baseline automatically + info alert
             await this.resolveAlerts(item.id, ['price_increased']);
@@ -231,6 +247,8 @@ export class CartRevalidationService {
           createdAt: a.createdAt.toISOString(),
         })),
         dealDiscountMinor: 0,
+        listUnitPriceMinor: null,
+        volumeBps: 0,
         updatedAt: item.updatedAt.toISOString(),
       };
 
@@ -246,6 +264,45 @@ export class CartRevalidationService {
         });
       } else {
         unavailableLines.push(lineItem);
+      }
+    }
+
+    // C5 volume prices (VP3, VP5): after the price-change alerts, which compare the offer price,
+    // so a quantity change never raises a price alert. All variants of a product count together.
+    let volumeNudges: CartResponse['volumeNudges'] = [];
+    if (availableEvalLines.length > 0) {
+      const variants = await this.prisma.variant.findMany({
+        where: { id: { in: availableEvalLines.map((l) => l.variantId) } },
+        select: { id: true, productId: true },
+      });
+      const productByVariant = new Map(variants.map((v) => [v.id, v.productId]));
+      for (const l of availableEvalLines) l.productId = productByVariant.get(l.variantId);
+      const volumeInputs: VolumeLineInput[] = availableEvalLines.flatMap((l) => {
+        const prices = listAndSale.get(l.id);
+        return prices
+          ? [{ id: l.id, sellerId: l.sellerId, productId: l.productId, qty: l.qty, ...prices }]
+          : [];
+      });
+      const volumeRules = await loadLiveVolumeRules(
+        this.prisma,
+        volumeInputs.map((l) => ({ sellerId: l.sellerId, productId: l.productId })),
+      );
+      if (volumeRules.length > 0) {
+        const priced = priceLines(volumeInputs, volumeRules);
+        const lineById = new Map(availableLines.map((l) => [l.id, l]));
+        for (const evalLine of availableEvalLines) {
+          const price = priced.get(evalLine.id);
+          const line = lineById.get(evalLine.id);
+          const prices = listAndSale.get(evalLine.id);
+          if (!price || !line || !prices || price.volumeBps === 0) continue;
+          evalLine.unitPriceMinor = price.unitPriceMinor;
+          evalLine.onSale = price.onSale;
+          line.unitPriceMinor = Number(price.unitPriceMinor);
+          line.lineTotalMinor = line.unitPriceMinor * line.qty;
+          line.listUnitPriceMinor = Number(prices.listPriceMinor);
+          line.volumeBps = price.volumeBps;
+        }
+        volumeNudges = computeVolumeNudges(volumeInputs, volumeRules);
       }
     }
 
@@ -304,15 +361,6 @@ export class CartRevalidationService {
           ? await this.bogoDeals.getLiveDealsForEval(sellerIdsInCart)
           : await loadLiveDeals(this.prisma, sellerIdsInCart)
         : [];
-    if (liveDeals.length > 0) {
-      // Deals work on products; a cart item knows only its variant.
-      const variants = await this.prisma.variant.findMany({
-        where: { id: { in: availableEvalLines.map((l) => l.variantId) } },
-        select: { id: true, productId: true },
-      });
-      const productByVariant = new Map(variants.map((v) => [v.id, v.productId]));
-      for (const l of availableEvalLines) l.productId = productByVariant.get(l.variantId);
-    }
     const tierEval = evaluateSessionCoupons(
       availableEvalLines,
       [],
@@ -380,6 +428,7 @@ export class CartRevalidationService {
       spendTierNudges,
       appliedDeals,
       dealNudges,
+      volumeNudges,
     };
   }
 

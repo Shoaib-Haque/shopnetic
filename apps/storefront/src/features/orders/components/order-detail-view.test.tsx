@@ -86,6 +86,7 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
         onSale: false,
         lineTotalMinor: 1999,
         dealDiscountMinor: 0,
+        volumeBps: 0,
         taxMinor: 206,
         platformDiscountMinor: 0,
         sellerDiscountMinor: 0,

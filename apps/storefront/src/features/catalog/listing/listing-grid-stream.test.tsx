@@ -30,6 +30,7 @@ const sampleProduct: SearchDocument = {
   buyBoxPriceMinor: 2500,
   buyBoxCurrency: 'USD',
   buyBoxWinningSellerName: 'Apex Sellers',
+  buyBoxVolumeMaxBps: null,
   sellerSlugs: ['apex-sellers'],
   inStockSellerSlugs: ['apex-sellers'],
   sellerOffers: [],
@@ -85,6 +86,7 @@ describe('ListingGridStream', () => {
           listPriceMinor: null,
           currency: 'USD',
           inStock: true,
+          volumeMaxBps: null,
         },
       ],
     };

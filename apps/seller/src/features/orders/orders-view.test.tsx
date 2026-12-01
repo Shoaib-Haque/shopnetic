@@ -59,6 +59,7 @@ function detail(n: number, over: Partial<SellerOrderDetail> = {}): SellerOrderDe
         platformDiscountMinor: 0,
         sellerDiscountMinor: 0,
         dealDiscountMinor: 0,
+        volumeBps: 0,
       },
     ],
     events: [
@@ -557,6 +558,7 @@ describe('order detail', () => {
               platformDiscountMinor: 0,
               sellerDiscountMinor: 1999,
               dealDiscountMinor: 1999,
+              volumeBps: 0,
             },
           ],
           deals: [

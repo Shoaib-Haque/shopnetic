@@ -91,6 +91,14 @@ describe('document-builder', () => {
           { id: 'seller-b', shop: { slug: 'beta', deletedAt: null } },
         ]),
       },
+      // C5: seller-a has a live volume price (largest 10 %); seller-b none.
+      volumePrice: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { sellerId: 'seller-a', steps: [{ percentBps: 500 }, { percentBps: 1000 }] },
+          ]),
+      },
       buybox: {
         findUnique: vi.fn().mockResolvedValue({
           variantId: '018f0000-0000-7000-8000-000000000001',
@@ -101,6 +109,7 @@ describe('document-builder', () => {
           winningPriceMinor: 1200,
           winningCurrency: 'USD',
           winningSellerName: 'TechStore',
+          winningSellerId: 'seller-a',
         }),
       },
       mediaAsset: {
@@ -139,6 +148,7 @@ describe('document-builder', () => {
         listPriceMinor: 1500,
         currency: 'USD',
         inStock: true,
+        volumeMaxBps: 1000,
       },
       {
         sellerSlug: 'beta',
@@ -146,8 +156,11 @@ describe('document-builder', () => {
         listPriceMinor: null,
         currency: 'USD',
         inStock: false,
+        volumeMaxBps: null,
       },
     ]);
+    // The search card badge follows the buy-box seller (plan/34 VP10).
+    expect(doc?.buyBoxVolumeMaxBps).toBe(1000);
   });
 
   it('ignores expired sales and treats them as regular prices', async () => {
@@ -194,6 +207,7 @@ describe('document-builder', () => {
             { id: 'seller-expired', shop: { slug: 'expired-shop', deletedAt: null } },
           ]),
       },
+      volumePrice: { findMany: vi.fn().mockResolvedValue([]) },
       buybox: {
         findUnique: vi.fn().mockResolvedValue(null),
       },
@@ -211,6 +225,7 @@ describe('document-builder', () => {
         listPriceMinor: null,
         currency: 'USD',
         inStock: true,
+        volumeMaxBps: null,
       },
     ]);
     expect(doc?.priceRangeMinor).toEqual({ min: 2000, max: 2000 });
@@ -261,6 +276,7 @@ describe('document-builder', () => {
           .fn()
           .mockResolvedValue([{ id: 'seller-1', shop: { slug: 'apex', deletedAt: null } }]),
       },
+      volumePrice: { findMany: vi.fn().mockResolvedValue([]) },
       buybox: {
         findUnique: vi.fn().mockResolvedValue({
           variantId: 'var-expired',
@@ -293,6 +309,7 @@ describe('bestOfferPerSeller', () => {
     listPriceMinor: null,
     currency: 'USD',
     inStock,
+    volumeMaxBps: null,
   });
   it('keeps one offer per seller: in stock beats cheaper out-of-stock, then cheapest', () => {
     expect(bestOfferPerSeller([o('a', 500, false), o('a', 900, true), o('a', 800, true)])).toEqual([

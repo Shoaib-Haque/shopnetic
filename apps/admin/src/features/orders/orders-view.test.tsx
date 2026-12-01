@@ -49,6 +49,7 @@ function parcel(o: Partial<AdminOrderParcel> = {}): AdminOrderParcel {
         unitPriceMinor: 999,
         lineTotalMinor: 1998,
         dealDiscountMinor: 0,
+        volumeBps: 0,
       },
     ],
     parcelCode: 'P-7F3K2',

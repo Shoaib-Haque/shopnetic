@@ -2,6 +2,7 @@ import 'server-only';
 import { serverEnv } from '@/config/server-env';
 import { z } from 'zod';
 import {
+  publicVolumePriceSchema,
   storefrontProductDetailSchema,
   storefrontSellerProfileSchema,
   storefrontBrandDirectorySchema,
@@ -295,5 +296,26 @@ export async function fetchPublicDeals(filter: { sellerId?: string; productId?: 
     return parsed.success ? parsed.data.data : [];
   } catch {
     return [];
+  }
+}
+
+const publicVolumeEnvelopeSchema = z.object({ data: publicVolumePriceSchema.nullable() });
+
+/**
+ * C5: the live volume price of the buy-box seller on this product, for the PDP table (plan/34
+ * VP9). Fails quiet: no table, never a broken page.
+ */
+export async function fetchPublicVolumePrice(sellerId: string, productId: string) {
+  const params = new URLSearchParams({ sellerId, productId });
+  try {
+    const res = await fetch(
+      `${serverEnv.API_BASE_URL}/promotions/v1/volume-prices/public?${params.toString()}`,
+      { next: { revalidate: 60 } },
+    );
+    if (!res.ok) return null;
+    const parsed = publicVolumeEnvelopeSchema.safeParse(await res.json());
+    return parsed.success ? parsed.data.data : null;
+  } catch {
+    return null;
   }
 }

@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   addressViewSchema,
-  effectivePriceMinor,
+  activeSalePriceMinor,
   type AddressView,
   type AppliedCouponView,
   type AppliedDealView,
@@ -39,6 +39,7 @@ import { computeSpendTierNudges } from '../coupons/coupon-eval.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
 import { computeDealNudges } from '../coupons/bogo-eval.js';
+import { priceWithVolume } from '../coupons/volume-pricing.js';
 import { toAppliedDealView, toDealNudgeView } from '../coupons/bogo-views.js';
 import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { RedisService } from '../redis/redis.service.js';
@@ -118,6 +119,7 @@ export function toCheckoutSessionView(
       mediaKey: line.mediaKey,
       sellerName: line.sellerNameSnapshot,
       dealDiscountMinor: Number(deals.perLineDeal?.get(line.id) ?? 0n),
+      volumeBps: line.volumeBps,
     };
 
     let group = sellerMap.get(line.sellerId);
@@ -561,10 +563,26 @@ export class CheckoutService {
       const offerMap = new Map(liveOffers.map((o) => [o.id, o]));
       const now = new Date();
 
+      // C5 (VP3, VP5): the line price is the lower of the sale and volume price.
+      const priced = await priceWithVolume(
+        this.prisma,
+        cart.items.map((item) => {
+          const off = offerMap.get(item.offerId);
+          return {
+            id: item.id,
+            sellerId: item.sellerId,
+            productId: off ? variantProductMap.get(item.variantId) : undefined,
+            qty: item.qty,
+            listPriceMinor: off ? off.priceMinor : item.addedPriceMinor,
+            salePriceMinor: off ? activeSalePriceMinor(off, now) : null,
+          };
+        }),
+        now,
+      );
+
       // Create a new session
       const itemsSubtotalMinor = cart.items.reduce((acc, item) => {
-        const off = offerMap.get(item.offerId);
-        const price = off ? BigInt(effectivePriceMinor(off, now)) : item.addedPriceMinor;
+        const price = priced.get(item.id)?.unitPriceMinor ?? item.addedPriceMinor;
         return acc + price * BigInt(item.qty);
       }, 0n);
 
@@ -588,9 +606,11 @@ export class CheckoutService {
         const sellerNameSnapshot = (snap.sellerName as string) ?? 'Seller';
         const productId = variantProductMap.get(item.variantId) ?? item.variantId;
         const off = offerMap.get(item.offerId);
-        const unitPriceMinor = off ? BigInt(effectivePriceMinor(off, now)) : item.addedPriceMinor;
+        const price = priced.get(item.id);
+        const unitPriceMinor = price?.unitPriceMinor ?? item.addedPriceMinor;
         const listUnitPriceMinor = off ? off.priceMinor : null;
-        const onSale = off ? unitPriceMinor < off.priceMinor : false;
+        const onSale = price?.onSale ?? false;
+        const volumeBps = price?.volumeBps ?? 0;
 
         await tx.checkoutLine.create({
           data: {
@@ -604,6 +624,7 @@ export class CheckoutService {
             unitPriceMinor,
             listUnitPriceMinor,
             onSale,
+            volumeBps,
             titleSnapshot: titleSnapshot as object,
             mediaKey,
             sellerNameSnapshot,
@@ -1122,19 +1143,43 @@ export class CheckoutService {
       const sellerSubtotals = new Map<string, bigint>();
       const sellerLines = new Map<string, (typeof session.lines)[number][]>();
       const repricedLines: (typeof session.lines)[number][] = [];
+      // C5 (VP5): live volume prices at placement; a change shows the old/new total banner.
+      const livePrices = await priceWithVolume(
+        this.prisma,
+        session.lines.map((line) => {
+          const offer = offerMap.get(line.offerId);
+          return {
+            id: line.id,
+            sellerId: line.sellerId,
+            productId: offer ? line.productId : undefined,
+            qty: line.qty,
+            listPriceMinor: offer ? offer.priceMinor : line.unitPriceMinor,
+            salePriceMinor: offer ? activeSalePriceMinor(offer, now) : null,
+          };
+        }),
+        now,
+      );
 
       for (const line of session.lines) {
         const offer = offerMap.get(line.offerId);
-        const livePrice = offer ? BigInt(effectivePriceMinor(offer, now)) : line.unitPriceMinor;
+        const live = livePrices.get(line.id);
+        const livePrice = offer && live ? live.unitPriceMinor : line.unitPriceMinor;
         const listUnitPriceMinor = offer ? offer.priceMinor : line.listUnitPriceMinor;
-        const onSale = offer ? livePrice < offer.priceMinor : line.onSale;
+        const onSale = offer && live ? live.onSale : line.onSale;
+        const volumeBps = offer && live ? live.volumeBps : line.volumeBps;
         const lineTotal = livePrice * BigInt(line.qty);
         freshItemsSubtotal += lineTotal;
 
         const currentSellerTotal = sellerSubtotals.get(line.sellerId) ?? 0n;
         sellerSubtotals.set(line.sellerId, currentSellerTotal + lineTotal);
 
-        const repriced = { ...line, unitPriceMinor: livePrice, listUnitPriceMinor, onSale };
+        const repriced = {
+          ...line,
+          unitPriceMinor: livePrice,
+          listUnitPriceMinor,
+          onSale,
+          volumeBps,
+        };
         repricedLines.push(repriced);
 
         let groupLines = sellerLines.get(line.sellerId);
@@ -1277,6 +1322,7 @@ export class CheckoutService {
                 unitPriceMinor: line.unitPriceMinor,
                 listUnitPriceMinor: line.listUnitPriceMinor,
                 onSale: line.onSale,
+                volumeBps: line.volumeBps,
               },
             });
           }
@@ -1534,6 +1580,7 @@ export class CheckoutService {
                   unitPriceMinor: line.unitPriceMinor,
                   listUnitPriceMinor: line.listUnitPriceMinor,
                   onSale: line.onSale,
+                  volumeBps: line.volumeBps,
                 },
               });
 
@@ -1555,6 +1602,7 @@ export class CheckoutService {
                   platformDiscountMinor: lineDisc?.platformDiscountMinor ?? 0n,
                   sellerDiscountMinor: lineDisc?.sellerDiscountMinor ?? 0n,
                   dealDiscountMinor: couponEval.perLineDeal.get(line.id) ?? 0n,
+                  volumeBps: line.volumeBps,
                 },
               });
             }
