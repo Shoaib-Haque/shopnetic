@@ -368,6 +368,13 @@ Seed (`db:seed:dev`): buyer@ has 1,500 points. 100 points = $1.
 - [ ] **T281** Expiring points: with a batch expiring within 30 days -> `X points expire on <date>` on `/account/points` and in the checkout points box; 14 days before, one email `X Shopnetic points expire on <date>`; turning off `Points about to expire` in notification settings stops the email. After the date the nightly job removes them (`Expired`). [34 section 12 EX1, EX2, CP-D53]
 - [ ] **T282** States: `/account/points` with a slow API -> skeleton; a 500 -> `We couldn't load your points. Please try again.` + `Try again`; offline -> `You are offline. Reconnect to see your points.`; at `390px` no sideways scroll and the order links are easy to tap. [34 section 12]
 
+### R7. Open-list cleanup (2026-12-01)
+
+- [ ] **T287** Account page: `/en/account` as buyer@ -> the `Your orders` card shows the latest order number (link), its status badge, `Placed <date> · <total>` and `View all orders`; a buyer with no orders sees `No orders yet.` and `Start shopping`. The old text `once checkout opens` is gone. [04 5b.4]
+- [ ] **T288** Phone checkout bar: at `390px` go through checkout -> the bottom bar button reads `Continue to payment` on the delivery step and `Continue to review` on the payment step (no plain `Payment` / `Review`). [12, 40 section 5]
+- [ ] **T289** Dark overlay: in dark mode add an item to the cart -> the page behind the mini-cart is dimmed dark (not a pale haze); the same for any dialog and the phone menu. Light mode looks as before. [40]
+- [ ] **T290** Sign in with the browser's saved password (autofill) on any page with the header search -> no red `1 issue` / TypeError in dev; `/` and `Ctrl+K` still jump to the search box. [04 1.x]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -380,14 +387,14 @@ Not built, so no test: wishlist and heart burst, card quick-add, trending search
 change password, returns after delivery, carrier tracking, buyer messaging, guest checkout, /en/account address book.
 Sections O to Q follow `42` section 13, `35` and `15` section 5, not `04`.
 
-Known open: speed (T with "KNOWN FAIL"), pale mini-cart haze in dark, light plain 404 for /en/nope, dev-only script warning on in-app 404,
-account page text "once checkout opens", hard-coded "Payment" / "Review" on the phone checkout bar, screen reader 16.17 not run.
+Known open: speed (T with "KNOWN FAIL"), light plain 404 for /en/nope, dev-only script warning on in-app 404, screen reader 16.17 not run.
 
 Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Signed in as", 5b.4 Orders "soon", 5b.7 "coming soon", 6b.5 "max 6",
 7.11 disabled Add to Cart, 11.10 "Checkout opens soon", 15.9 "decline toast".
 
 ## Changelog
 
+- 2026-12-01 — Section R7 (T287–T290): latest order on the account page, phone checkout bar text, dark overlay, autofill search crash.
 - 2026-12-01 — Section R6 (T276–T282): loyalty points, check-in and expiry (C6a, C6b).
 - 2026-12-01 — Section R4 (T261–T264): buy X, get Y (C4).
 - 2026-12-01 — Section R5 (T269–T271): seller volume prices (C5).
