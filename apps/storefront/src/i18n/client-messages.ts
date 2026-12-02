@@ -9,6 +9,7 @@ export const CLIENT_MESSAGE_PATHS = [
   'common.header',
   'common.account',
   'common.accountPage',
+  'common.deleteAccount',
   'common.notifications',
   'common.notificationPreferences',
   'common.points',
