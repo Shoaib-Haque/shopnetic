@@ -89,6 +89,22 @@ describe('Delete my account (plan/43 BM3b)', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it('a new try clears the last server error', async () => {
+    const d = open();
+    fill(d, 'wrongpass1', 'DELETE');
+    fetchMock.mockResolvedValueOnce(
+      json({ error: { code: 'INVALID_CREDENTIALS', status: 422 } }, 422),
+    );
+    await act(async () => {
+      fireEvent.click(d.getByRole('button', { name: 'Delete my account' }));
+    });
+    expect(await d.findByText('That password is not right.')).toBeTruthy();
+    fill(d, '', '');
+    fireEvent.click(d.getByRole('button', { name: 'Delete my account' }));
+    expect(d.getByText('Enter your password.')).toBeTruthy();
+    expect(d.queryByText('That password is not right.')).toBeNull();
+  });
+
   it('offline: the connection message', async () => {
     const d = open();
     fill(d, '12345678', 'DELETE');

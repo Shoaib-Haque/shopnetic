@@ -60,10 +60,10 @@ export function DeleteAccount({ locale }: { locale: string }) {
     event.preventDefault();
     if (running.current) return;
     setTried(true);
+    setError(null);
     if (!password || !wordOk) return;
     running.current = true;
     setBusy(true);
-    setError(null);
     let leaving = false;
     try {
       const res = await postJson('/api/account/deletion', {
