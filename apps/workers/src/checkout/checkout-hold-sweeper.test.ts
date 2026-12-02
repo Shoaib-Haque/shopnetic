@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { FakePaymentProvider, createPaymentProvider } from '@shopnetic/payments';
 import { sweepCheckoutHolds, type CheckoutHoldPrismaClient } from './checkout-hold-sweeper.js';
 
 describe('sweepCheckoutHolds', () => {
@@ -95,5 +96,52 @@ describe('sweepCheckoutHolds', () => {
 
     expect(res.releasedReservations).toBe(0);
     expect(res.expiredSessions).toBe(0);
+  });
+
+  it('voids open checkout_authorization rows for expired/abandoned sessions (SP-T11)', async () => {
+    const registry = createPaymentProvider('fake', { nodeEnv: 'test' });
+    const fake = registry.for('fake') as FakePaymentProvider;
+    const authUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const mockPrisma: CheckoutHoldPrismaClient = {
+      stockReservation: { findMany: vi.fn().mockResolvedValue([]) },
+      checkoutSession: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findMany: vi.fn().mockResolvedValue([{ id: 'sess_expired' }]),
+      },
+      checkoutAuthorization: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'ca_1',
+            sessionId: 'sess_expired',
+            provider: 'fake',
+            providerRef: 'fake_auth_abandoned',
+            status: 'authorized',
+          },
+          {
+            id: 'ca_2',
+            sessionId: 'sess_still_open',
+            provider: 'fake',
+            providerRef: 'fake_auth_live',
+            status: 'authorized',
+          },
+        ]),
+        updateMany: authUpdateMany,
+      },
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      $executeRaw: vi.fn(),
+    };
+
+    const res = await sweepCheckoutHolds({
+      prisma: mockPrisma,
+      paymentProviders: registry,
+    });
+
+    expect(res.cancelledHolds).toBe(1);
+    expect(fake.voidedRefs.has('fake_auth_abandoned')).toBe(true);
+    expect(fake.voidedRefs.has('fake_auth_live')).toBe(false);
+    expect(authUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'ca_1', status: 'authorized' },
+      data: { status: 'cancelled' },
+    });
   });
 });

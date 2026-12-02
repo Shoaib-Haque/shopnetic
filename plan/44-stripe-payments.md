@@ -141,6 +141,16 @@ Each batch is built by agy, stopped, committed by the owner, refreshed on review
 | **S4** | Connect Express onboarding: SP-T27–SP-T30. |
 | **S5** | Reconciliation: SP-T31–SP-T33. |
 
+### S1 as built (2026-12-02)
+
+- **Packages & env:** Pinned `stripe@23.1.0` (`STRIPE_API_VERSION = 2026-10-28.endive`), `@stripe/stripe-js@10.3.0`, `@stripe/react-stripe-js@7.1.0`. Env schemas in `apps/api` and `apps/workers` validate `STRIPE_SECRET_KEY` (must be `sk_test_`/`rk_test_`; `sk_live_`/`rk_live_` refused at boot). Placeholders added to `.env.example` in `api`, `workers`, `storefront`.
+- **Provider & routing (`@shopnetic/payments`):** `StripeClient` (`stripe-client.ts`), `StripePaymentProvider` (`stripe-provider.ts`), `createPaymentProvider` returning `PaymentProviderRegistry` (`{ primary, fake?, stripe?, defaultProvider(), for(name) }`). `capture`, `void`, and `refund` route via `authorization.provider` (`fake` stays registered in non-production for pre-switch orders).
+- **Migration (`20261212100000_stripe_s1`):** `ledger.LedgerJournalType` adds `card_fee`, `ledger.account` inserts `card_fee_expense`, `payment.capture` adds `fee_minor` + `charge_ref`, new `payment.stripe_customer` and `payment.checkout_authorization` tables.
+- **Checkout & workers:** `CheckoutSessionView.paymentProvider`, `placeOrder` Customer creation + PM attach/detach (`saveCard: false`), `payment.checkout_authorization` hold creation/reuse/cancel-on-change, `402 PAYMENT_ACTION_REQUIRED` (`actions: [{ sellerId, clientSecret }]`), `checkout-hold-sweeper` cancels abandoned/expired checkout holds.
+- **Ledger:** `cardFeeJournal` (`Dr card_fee_expense / Cr gateway_clearing`, `refType = 'capture'`) posted on capture when `feeMinor > 0`.
+- **Storefront:** `StripeCardForm` (cards-only `PaymentElement`, `paymentMethodCreation: 'manual'`, Apple/Google Pay off, skeleton + load-error retry), multi-seller hold note, sequential 3-D Secure `handleNextAction` loop retrying with the same idempotency key.
+- **Smoke script:** `pnpm --filter @shopnetic/payments stripe:smoke` (`src/scripts/stripe-smoke.ts`, refuses non-`sk_test_` keys).
+
 ## 5. Owner setup on review (before S1 is verified)
 
 1. Stripe dashboard in **test mode**: Developers → API keys → copy the publishable key (`pk_test_…`) and the secret key (`sk_test_…`). For S4 also: Connect → Get started (platform profile, Express).
@@ -198,3 +208,4 @@ Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242
 ## Changelog
 
 - 2026-12-02 — Created: owner decisions SP-D1–SP-D13, technical design SP-T1–SP-T36, batches S1–S5, UI Tests Specification.
+- 2026-12-02 — S1 built: Stripe client/provider, provider-per-authorization registry, S1 migration (`checkout_authorization`, `stripe_customer`, `capture.fee_minor` + `charge_ref`, `card_fee_expense`), checkout 3-D Secure + hold reuse, storefront Payment Element, `stripe:smoke`.

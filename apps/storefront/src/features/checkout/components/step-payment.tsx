@@ -1,20 +1,27 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, Banknote, Check, CreditCard, ShieldAlert } from 'lucide-react';
 import { formatMoney, type CodStatus, type SellerCheckoutGroup } from '@shopnetic/contracts';
 import { Button, StatusBadge } from '@shopnetic/ui';
 import { AnimatedCollapse } from '@shopnetic/ui/motion';
+import { StripeCardForm, type StripeCardHandle } from './stripe-card-form';
 
 export type PaymentMethodRef =
   | 'pm_card_visa'
   | 'pm_card_chargeDeclined'
   | 'pm_card_insufficientFunds'
+  | 'stripe_card'
   | 'cod';
 
 export interface StepPaymentProps {
   selectedMethod: PaymentMethodRef;
+  paymentProvider?: 'fake' | 'stripe';
+  amountMinor?: number;
+  stripeCardRef?: RefObject<StripeCardHandle | null>;
+  stripeReady?: boolean;
+  onStripeReadyChange?: (ready: boolean) => void;
   isOpen: boolean;
   isCompleted: boolean;
   onOpen: () => void;
@@ -30,6 +37,11 @@ export interface StepPaymentProps {
 
 export function StepPayment({
   selectedMethod,
+  paymentProvider = 'fake',
+  amountMinor = 0,
+  stripeCardRef,
+  stripeReady = false,
+  onStripeReadyChange,
   isOpen,
   isCompleted,
   onOpen,
@@ -43,6 +55,7 @@ export function StepPayment({
 }: StepPaymentProps) {
   const t = useTranslations('checkout.steps.payment');
   const errorRef = useRef<HTMLDivElement>(null);
+  const noopReady = useRef(() => {}).current;
 
   useEffect(() => {
     if (errorMessage && isOpen) {
@@ -58,10 +71,15 @@ export function StepPayment({
         return t('chargeDeclined');
       case 'pm_card_insufficientFunds':
         return t('insufficientFunds');
+      case 'stripe_card':
+        return t('stripeCardLabel');
       case 'cod':
         return t('cod');
     }
   };
+
+  const isStripe = paymentProvider === 'stripe';
+  const continueDisabled = isStripe && selectedMethod !== 'cod' && !stripeReady;
 
   return (
     <section className="rounded-card bg-surface p-4 sm:p-6 shadow-1">
@@ -110,179 +128,299 @@ export function StepPayment({
       )}
 
       {/* Open step content */}
-      <AnimatedCollapse open={isOpen} className="mt-4 pl-0 sm:pl-10">
-        <div className="space-y-4">
-          {errorMessage && (
-            <div
-              ref={errorRef}
-              role="alert"
-              tabIndex={-1}
-              className="rounded-card border border-destructive/30 bg-destructive-muted p-3.5 flex items-start gap-2.5 text-body-sm font-medium text-destructive outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <AlertCircle
-                className="h-4 w-4 shrink-0 mt-0.5 text-destructive"
-                aria-hidden="true"
-              />
-              <p>{errorMessage}</p>
-            </div>
-          )}
-
-          <div className="rounded-card border border-warning/40 bg-warning/5 p-3 flex items-start gap-2.5 text-caption text-muted-foreground">
-            <ShieldAlert className="h-4 w-4 text-warning shrink-0 mt-0.5" />
-            <p>{t('sandboxNote')}</p>
-          </div>
-
-          <div className="space-y-3">
-            <h3 className="text-body-sm font-semibold text-foreground">{t('testCardsHeading')}</h3>
-
-            <div className="space-y-2">
-              {/* Option 1: Visa Success */}
-              <label
-                className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
-                  selectedMethod === 'pm_card_visa'
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                    : 'border-border hover:border-primary/50 bg-background'
-                }`}
+      {isStripe ? (
+        <div className={isOpen ? 'mt-4 pl-0 sm:pl-10' : 'hidden'}>
+          <div className="space-y-4">
+            {errorMessage && (
+              <div
+                ref={errorRef}
+                role="alert"
+                tabIndex={-1}
+                className="rounded-card border border-destructive/30 bg-destructive-muted p-3.5 flex items-start gap-2.5 text-body-sm font-medium text-destructive outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
-                <input
-                  type="radio"
-                  name="paymentMethod"
-                  value="pm_card_visa"
-                  checked={selectedMethod === 'pm_card_visa'}
-                  onChange={() => onSelectMethod('pm_card_visa')}
-                  className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                <AlertCircle
+                  className="h-4 w-4 shrink-0 mt-0.5 text-destructive"
+                  aria-hidden="true"
                 />
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-body-sm font-semibold text-foreground">
-                      {t('visaSuccess')}
-                    </span>
-                    <span className="text-caption font-medium text-success bg-success-muted px-1.5 py-0.5 rounded">
-                      Approved (Test)
-                    </span>
-                  </div>
-                  <p className="text-caption text-muted-foreground">{t('visaSuccessDesc')}</p>
-                </div>
-              </label>
+                <p>{errorMessage}</p>
+              </div>
+            )}
 
-              {/* Option 2: Declined */}
-              <label
-                className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
-                  selectedMethod === 'pm_card_chargeDeclined'
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                    : 'border-border hover:border-primary/50 bg-background'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="paymentMethod"
-                  value="pm_card_chargeDeclined"
-                  checked={selectedMethod === 'pm_card_chargeDeclined'}
-                  onChange={() => onSelectMethod('pm_card_chargeDeclined')}
-                  className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
-                />
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-body-sm font-semibold text-foreground">
-                      {t('chargeDeclined')}
-                    </span>
-                    <span className="text-caption font-medium text-destructive bg-destructive-muted px-1.5 py-0.5 rounded">
-                      Card Declined (Test)
-                    </span>
-                  </div>
-                  <p className="text-caption text-muted-foreground">{t('chargeDeclinedDesc')}</p>
-                </div>
-              </label>
-
-              {/* Option 3: Insufficient Funds */}
-              <label
-                className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
-                  selectedMethod === 'pm_card_insufficientFunds'
-                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                    : 'border-border hover:border-primary/50 bg-background'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="paymentMethod"
-                  value="pm_card_insufficientFunds"
-                  checked={selectedMethod === 'pm_card_insufficientFunds'}
-                  onChange={() => onSelectMethod('pm_card_insufficientFunds')}
-                  className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
-                />
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-body-sm font-semibold text-foreground">
-                      {t('insufficientFunds')}
-                    </span>
-                    <span className="text-caption font-medium text-destructive bg-destructive-muted px-1.5 py-0.5 rounded">
-                      Insufficient Funds (Test)
-                    </span>
-                  </div>
-                  <p className="text-caption text-muted-foreground">{t('insufficientFundsDesc')}</p>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          {/* A blocked buyer does not see it at all (plan/42 OL-D24). */}
-          {cod !== 'blocked' && (
             <label
-              className={`flex items-start gap-3 rounded-card border p-3.5 transition-all ${
-                cod !== 'available'
-                  ? 'cursor-not-allowed border-border bg-muted'
-                  : selectedMethod === 'cod'
-                    ? 'cursor-pointer border-primary bg-primary/5 ring-1 ring-primary'
-                    : 'cursor-pointer border-border hover:border-primary/50 bg-background'
+              className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
+                selectedMethod !== 'cod'
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                  : 'border-border hover:border-primary/50 bg-background'
               }`}
             >
               <input
                 type="radio"
                 name="paymentMethod"
-                value="cod"
-                checked={selectedMethod === 'cod'}
-                disabled={cod !== 'available'}
-                onChange={() => onSelectMethod('cod')}
+                value="stripe_card"
+                checked={selectedMethod !== 'cod'}
+                onChange={() => onSelectMethod('stripe_card')}
                 className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
               />
-              <span className="min-w-0 flex-1 space-y-0.5">
-                <span className="block text-body-sm font-semibold text-foreground">{t('cod')}</span>
-                <span className="block text-caption text-muted-foreground">
-                  {t(cod === 'available' ? 'codDesc' : `codUnavailable.${cod}`)}
+              <div className="min-w-0 flex-1 space-y-3">
+                <span className="block text-body-sm font-semibold text-foreground">
+                  {t('stripeCardLabel')}
                 </span>
-                {selectedMethod === 'cod' && cod === 'available' ? (
-                  <span className="block space-y-1 pt-2 text-caption text-foreground">
-                    {groups.length > 1 ? (
-                      <>
-                        <span className="block">{t('codSplit')}</span>
-                        {groups.map((g) => (
-                          <span key={g.sellerId} className="flex justify-between gap-3">
-                            <span className="min-w-0 break-words">{g.sellerName}</span>
-                            <span className="shrink-0 font-semibold tabular-nums">
-                              {formatMoney(g.totalMinor, currency, locale)}
-                            </span>
-                          </span>
-                        ))}
-                      </>
-                    ) : null}
-                    <span className="block">{t('codExact')}</span>
-                  </span>
-                ) : null}
-              </span>
+                <div className={selectedMethod !== 'cod' ? '' : 'hidden'}>
+                  <StripeCardForm
+                    ref={stripeCardRef}
+                    amountMinor={amountMinor}
+                    onReadyChange={onStripeReadyChange ?? noopReady}
+                  />
+                  {groups.length > 1 && (
+                    <p className="mt-2.5 text-caption text-muted-foreground">
+                      {t('multiSellerHoldNote')}
+                    </p>
+                  )}
+                </div>
+              </div>
             </label>
-          )}
 
-          <div className="pt-2">
-            <Button
-              type="button"
-              onClick={onContinue}
-              className="h-11 min-h-[44px] px-6 font-semibold"
-            >
-              {t('continueToReview')}
-            </Button>
+            {cod !== 'blocked' && (
+              <label
+                className={`flex items-start gap-3 rounded-card border p-3.5 transition-all ${
+                  cod !== 'available'
+                    ? 'cursor-not-allowed border-border bg-muted'
+                    : selectedMethod === 'cod'
+                      ? 'cursor-pointer border-primary bg-primary/5 ring-1 ring-primary'
+                      : 'cursor-pointer border-border hover:border-primary/50 bg-background'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="cod"
+                  checked={selectedMethod === 'cod'}
+                  disabled={cod !== 'available'}
+                  onChange={() => onSelectMethod('cod')}
+                  className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                />
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span className="block text-body-sm font-semibold text-foreground">
+                    {t('cod')}
+                  </span>
+                  <span className="block text-caption text-muted-foreground">
+                    {t(cod === 'available' ? 'codDesc' : `codUnavailable.${cod}`)}
+                  </span>
+                  {selectedMethod === 'cod' && cod === 'available' ? (
+                    <span className="block space-y-1 pt-2 text-caption text-foreground">
+                      {groups.length > 1 ? (
+                        <>
+                          <span className="block">{t('codSplit')}</span>
+                          {groups.map((g) => (
+                            <span key={g.sellerId} className="flex justify-between gap-3">
+                              <span className="min-w-0 break-words">{g.sellerName}</span>
+                              <span className="shrink-0 font-semibold tabular-nums">
+                                {formatMoney(g.totalMinor, currency, locale)}
+                              </span>
+                            </span>
+                          ))}
+                        </>
+                      ) : null}
+                      <span className="block">{t('codExact')}</span>
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            )}
+
+            <div className="pt-2">
+              <Button
+                type="button"
+                disabled={continueDisabled}
+                onClick={onContinue}
+                className="h-11 min-h-[44px] px-6 font-semibold"
+              >
+                {t('continueToReview')}
+              </Button>
+            </div>
           </div>
         </div>
-      </AnimatedCollapse>
+      ) : (
+        <AnimatedCollapse open={isOpen} className="mt-4 pl-0 sm:pl-10">
+          <div className="space-y-4">
+            {errorMessage && (
+              <div
+                ref={errorRef}
+                role="alert"
+                tabIndex={-1}
+                className="rounded-card border border-destructive/30 bg-destructive-muted p-3.5 flex items-start gap-2.5 text-body-sm font-medium text-destructive outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <AlertCircle
+                  className="h-4 w-4 shrink-0 mt-0.5 text-destructive"
+                  aria-hidden="true"
+                />
+                <p>{errorMessage}</p>
+              </div>
+            )}
+
+            <div className="rounded-card border border-warning/40 bg-warning/5 p-3 flex items-start gap-2.5 text-caption text-muted-foreground">
+              <ShieldAlert className="h-4 w-4 text-warning shrink-0 mt-0.5" />
+              <p>{t('sandboxNote')}</p>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="text-body-sm font-semibold text-foreground">
+                {t('testCardsHeading')}
+              </h3>
+
+              <div className="space-y-2">
+                {/* Option 1: Visa Success */}
+                <label
+                  className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
+                    selectedMethod === 'pm_card_visa'
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                      : 'border-border hover:border-primary/50 bg-background'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="pm_card_visa"
+                    checked={selectedMethod === 'pm_card_visa'}
+                    onChange={() => onSelectMethod('pm_card_visa')}
+                    className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                  />
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-body-sm font-semibold text-foreground">
+                        {t('visaSuccess')}
+                      </span>
+                      <span className="text-caption font-medium text-success bg-success-muted px-1.5 py-0.5 rounded">
+                        Approved (Test)
+                      </span>
+                    </div>
+                    <p className="text-caption text-muted-foreground">{t('visaSuccessDesc')}</p>
+                  </div>
+                </label>
+
+                {/* Option 2: Declined */}
+                <label
+                  className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
+                    selectedMethod === 'pm_card_chargeDeclined'
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                      : 'border-border hover:border-primary/50 bg-background'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="pm_card_chargeDeclined"
+                    checked={selectedMethod === 'pm_card_chargeDeclined'}
+                    onChange={() => onSelectMethod('pm_card_chargeDeclined')}
+                    className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                  />
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-body-sm font-semibold text-foreground">
+                        {t('chargeDeclined')}
+                      </span>
+                      <span className="text-caption font-medium text-destructive bg-destructive-muted px-1.5 py-0.5 rounded">
+                        Card Declined (Test)
+                      </span>
+                    </div>
+                    <p className="text-caption text-muted-foreground">{t('chargeDeclinedDesc')}</p>
+                  </div>
+                </label>
+
+                {/* Option 3: Insufficient Funds */}
+                <label
+                  className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
+                    selectedMethod === 'pm_card_insufficientFunds'
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                      : 'border-border hover:border-primary/50 bg-background'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="pm_card_insufficientFunds"
+                    checked={selectedMethod === 'pm_card_insufficientFunds'}
+                    onChange={() => onSelectMethod('pm_card_insufficientFunds')}
+                    className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                  />
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-body-sm font-semibold text-foreground">
+                        {t('insufficientFunds')}
+                      </span>
+                      <span className="text-caption font-medium text-destructive bg-destructive-muted px-1.5 py-0.5 rounded">
+                        Insufficient Funds (Test)
+                      </span>
+                    </div>
+                    <p className="text-caption text-muted-foreground">
+                      {t('insufficientFundsDesc')}
+                    </p>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            {/* A blocked buyer does not see it at all (plan/42 OL-D24). */}
+            {cod !== 'blocked' && (
+              <label
+                className={`flex items-start gap-3 rounded-card border p-3.5 transition-all ${
+                  cod !== 'available'
+                    ? 'cursor-not-allowed border-border bg-muted'
+                    : selectedMethod === 'cod'
+                      ? 'cursor-pointer border-primary bg-primary/5 ring-1 ring-primary'
+                      : 'cursor-pointer border-border hover:border-primary/50 bg-background'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="cod"
+                  checked={selectedMethod === 'cod'}
+                  disabled={cod !== 'available'}
+                  onChange={() => onSelectMethod('cod')}
+                  className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                />
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span className="block text-body-sm font-semibold text-foreground">
+                    {t('cod')}
+                  </span>
+                  <span className="block text-caption text-muted-foreground">
+                    {t(cod === 'available' ? 'codDesc' : `codUnavailable.${cod}`)}
+                  </span>
+                  {selectedMethod === 'cod' && cod === 'available' ? (
+                    <span className="block space-y-1 pt-2 text-caption text-foreground">
+                      {groups.length > 1 ? (
+                        <>
+                          <span className="block">{t('codSplit')}</span>
+                          {groups.map((g) => (
+                            <span key={g.sellerId} className="flex justify-between gap-3">
+                              <span className="min-w-0 break-words">{g.sellerName}</span>
+                              <span className="shrink-0 font-semibold tabular-nums">
+                                {formatMoney(g.totalMinor, currency, locale)}
+                              </span>
+                            </span>
+                          ))}
+                        </>
+                      ) : null}
+                      <span className="block">{t('codExact')}</span>
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            )}
+
+            <div className="pt-2">
+              <Button
+                type="button"
+                onClick={onContinue}
+                className="h-11 min-h-[44px] px-6 font-semibold"
+              >
+                {t('continueToReview')}
+              </Button>
+            </div>
+          </div>
+        </AnimatedCollapse>
+      )}
     </section>
   );
 }

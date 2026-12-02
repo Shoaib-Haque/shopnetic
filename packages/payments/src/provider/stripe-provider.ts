@@ -1,0 +1,207 @@
+import Stripe from 'stripe';
+import type {
+  AuthorizeParams,
+  AuthorizeResult,
+  OperationParams,
+  OperationResult,
+  PaymentProvider,
+  VoidParams,
+} from './provider.js';
+import type { StripeClient } from './stripe-client.js';
+
+function captureBeforeDate(pi: Stripe.PaymentIntent): Date {
+  const latestCharge =
+    typeof pi.latest_charge === 'object' && pi.latest_charge !== null ? pi.latest_charge : null;
+  const captureBefore = latestCharge?.payment_method_details?.card?.capture_before;
+  if (typeof captureBefore === 'number' && captureBefore > 0) {
+    return new Date(captureBefore * 1000);
+  }
+  return new Date((pi.created + 7 * 24 * 60 * 60) * 1000);
+}
+
+function mapPaymentIntentAuth(pi: Stripe.PaymentIntent): AuthorizeResult {
+  if (pi.status === 'requires_capture') {
+    return {
+      status: 'authorized',
+      providerRef: pi.id,
+      authExpiresAt: captureBeforeDate(pi),
+    };
+  }
+  if (pi.status === 'requires_action' && pi.client_secret) {
+    return {
+      status: 'requires_action',
+      providerRef: pi.id,
+      clientSecret: pi.client_secret,
+    };
+  }
+  return {
+    status: 'declined',
+    declineCode:
+      pi.last_payment_error?.decline_code ?? pi.last_payment_error?.code ?? 'card_declined',
+  };
+}
+
+function finalErrorCode(err: unknown): string | null {
+  if (err instanceof Stripe.errors.StripeCardError) {
+    return err.decline_code ?? err.code ?? 'card_declined';
+  }
+  if (err instanceof Stripe.errors.StripeInvalidRequestError) {
+    return err.code ?? 'invalid_request';
+  }
+  return null;
+}
+
+function isExpiredCaptureError(err: Stripe.errors.StripeInvalidRequestError): boolean {
+  if (err.code === 'charge_expired_for_capture') return true;
+  if (
+    err.code === 'payment_intent_unexpected_state' &&
+    (err.payment_intent?.status === 'canceled' || err.message.toLowerCase().includes('canceled'))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export class StripePaymentProvider implements PaymentProvider {
+  readonly name = 'stripe' as const;
+
+  constructor(private readonly client: StripeClient) {}
+
+  async createCustomer(accountId: string, email: string): Promise<string> {
+    const customer = await this.client.customers.create(
+      { email, metadata: { accountId } },
+      { idempotencyKey: `customer:${accountId}` },
+    );
+    return customer.id;
+  }
+
+  async attachPaymentMethod(paymentMethodRef: string, customerRef: string): Promise<void> {
+    await this.client.paymentMethods.attach(paymentMethodRef, { customer: customerRef });
+  }
+
+  async detachPaymentMethod(paymentMethodRef: string): Promise<void> {
+    await this.client.paymentMethods.detach(paymentMethodRef);
+  }
+
+  async authorize(params: AuthorizeParams): Promise<AuthorizeResult> {
+    try {
+      const pi = await this.client.paymentIntents.create(
+        {
+          amount: Number(params.amountMinor),
+          currency: params.currency.toLowerCase(),
+          capture_method: 'manual',
+          ...(params.customerRef ? { customer: params.customerRef } : {}),
+          payment_method: params.paymentMethodRef,
+          confirm: true,
+          allowed_payment_method_types: ['card'],
+          metadata: params.metadata ?? { subOrderId: params.subOrderId },
+          expand: ['latest_charge'],
+        },
+        { idempotencyKey: params.idempotencyKey },
+      );
+      return mapPaymentIntentAuth(pi);
+    } catch (err: unknown) {
+      const code = finalErrorCode(err);
+      if (code !== null) {
+        return { status: 'declined', declineCode: code };
+      }
+      throw err;
+    }
+  }
+
+  async getAuthorization(providerRef: string): Promise<AuthorizeResult> {
+    try {
+      const pi = await this.client.paymentIntents.retrieve(providerRef, {
+        expand: ['latest_charge'],
+      });
+      return mapPaymentIntentAuth(pi);
+    } catch (err: unknown) {
+      const code = finalErrorCode(err);
+      if (code !== null) {
+        return { status: 'declined', declineCode: code };
+      }
+      throw err;
+    }
+  }
+
+  async capture(params: OperationParams): Promise<OperationResult> {
+    try {
+      const pi = await this.client.paymentIntents.capture(
+        params.providerRef,
+        {
+          amount_to_capture: Number(params.amountMinor),
+          expand: ['latest_charge.balance_transaction'],
+        },
+        { idempotencyKey: params.idempotencyKey },
+      );
+      const latestCharge =
+        typeof pi.latest_charge === 'object' && pi.latest_charge !== null ? pi.latest_charge : null;
+      const chargeRef =
+        typeof pi.latest_charge === 'string' ? pi.latest_charge : (latestCharge?.id ?? null);
+      const balanceTx =
+        latestCharge &&
+        typeof latestCharge.balance_transaction === 'object' &&
+        latestCharge.balance_transaction !== null
+          ? latestCharge.balance_transaction
+          : null;
+      const feeMinor =
+        balanceTx && typeof balanceTx.fee === 'number' ? BigInt(balanceTx.fee) : null;
+      return {
+        status: 'succeeded',
+        providerRef: pi.id,
+        chargeRef,
+        feeMinor,
+      };
+    } catch (err: unknown) {
+      if (err instanceof Stripe.errors.StripeInvalidRequestError && isExpiredCaptureError(err)) {
+        return { status: 'failed', code: 'authorization_expired' };
+      }
+      const code = finalErrorCode(err);
+      if (code !== null) {
+        return { status: 'failed', code };
+      }
+      throw err;
+    }
+  }
+
+  async void(params: VoidParams): Promise<OperationResult> {
+    try {
+      const pi = await this.client.paymentIntents.cancel(params.providerRef, undefined, {
+        idempotencyKey: params.idempotencyKey,
+      });
+      return { status: 'succeeded', providerRef: pi.id };
+    } catch (err: unknown) {
+      if (
+        err instanceof Stripe.errors.StripeInvalidRequestError &&
+        err.code === 'payment_intent_unexpected_state' &&
+        err.payment_intent?.status === 'canceled'
+      ) {
+        return { status: 'succeeded', providerRef: params.providerRef };
+      }
+      const code = finalErrorCode(err);
+      if (code !== null) {
+        return { status: 'failed', code };
+      }
+      throw err;
+    }
+  }
+
+  async refund(params: OperationParams): Promise<OperationResult> {
+    try {
+      const refund = await this.client.refunds.create(
+        {
+          charge: params.providerRef,
+          amount: Number(params.amountMinor),
+        },
+        { idempotencyKey: params.idempotencyKey },
+      );
+      return { status: 'succeeded', providerRef: refund.id };
+    } catch (err: unknown) {
+      const code = finalErrorCode(err);
+      if (code !== null) {
+        return { status: 'failed', code };
+      }
+      throw err;
+    }
+  }
+}

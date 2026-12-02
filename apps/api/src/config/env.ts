@@ -136,6 +136,9 @@ const envSchema = z.object({
 
   // Checkout, Payments & Tax Engine (Phase 14)
   PAYMENT_PROVIDER: z.enum(['fake', 'stripe']).default('fake'),
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  STRIPE_CONNECT_WEBHOOK_SECRET: z.string().optional(),
   TAX_PROVIDER: z.enum(['fake', 'stripe_tax']).default('fake'),
   TAX_FAKE_RATE_BPS: z.coerce.number().int().min(0).max(10000).default(825),
   CHECKOUT_HOLD_TTL_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
@@ -186,6 +189,18 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.PAYMENT_PROVIDER === 'fake') {
     throw new Error('PAYMENT_PROVIDER=fake must not be used in production');
+  }
+  if (parsed.data.STRIPE_SECRET_KEY) {
+    const k = parsed.data.STRIPE_SECRET_KEY.trim();
+    if (k.startsWith('sk_live_') || k.startsWith('rk_live_')) {
+      throw new Error('Live Stripe keys (sk_live_/rk_live_) are not allowed in this phase');
+    }
+    if (!k.startsWith('sk_test_') && !k.startsWith('rk_test_')) {
+      throw new Error('STRIPE_SECRET_KEY must be a test-mode key (sk_test_ or rk_test_)');
+    }
+  }
+  if (parsed.data.PAYMENT_PROVIDER === 'stripe' && !parsed.data.STRIPE_SECRET_KEY) {
+    throw new Error('STRIPE_SECRET_KEY is required when PAYMENT_PROVIDER=stripe');
   }
   return parsed.data;
 }

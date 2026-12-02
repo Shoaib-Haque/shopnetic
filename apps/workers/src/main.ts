@@ -368,12 +368,19 @@ function main(): void {
     },
   );
 
+  const paymentRegistry = createPaymentProvider(env.PAYMENT_PROVIDER, {
+    ...(env.STRIPE_SECRET_KEY ? { stripeSecretKey: env.STRIPE_SECRET_KEY } : {}),
+    nodeEnv: env.NODE_ENV,
+  });
+  const paymentProvider = paymentRegistry.defaultProvider();
+
   const checkoutHoldSweepQueue = new Queue(CHECKOUT_HOLD_QUEUE_NAME, { connection });
   const checkoutHoldSweepWorker = new Worker(
     CHECKOUT_HOLD_QUEUE_NAME,
     async () => {
       await sweepCheckoutHolds({
         prisma,
+        paymentProviders: paymentRegistry,
         logger: log,
       });
     },
@@ -399,12 +406,16 @@ function main(): void {
     },
   );
 
-  const paymentProvider = createPaymentProvider(env.PAYMENT_PROVIDER);
   const paymentSettleQueue = new Queue(PAYMENT_SETTLE_QUEUE_NAME, { connection });
   const paymentSettleWorker = new Worker(
     PAYMENT_SETTLE_QUEUE_NAME,
     async () => {
-      const result = await settlePending({ prisma, provider: paymentProvider, logger: log });
+      const result = await settlePending({
+        prisma,
+        provider: paymentProvider,
+        providers: paymentRegistry,
+        logger: log,
+      });
       if (result.settled > 0 || result.stillPending > 0) {
         log.info({ ...result }, 'payment settle sweeper finished a run');
       }
@@ -438,6 +449,7 @@ function main(): void {
       await sweepOrderDeadlines({
         prisma,
         provider: paymentProvider,
+        providers: paymentRegistry,
         logger: log,
         startAt: deadlineStartAt,
       });
@@ -514,7 +526,7 @@ function main(): void {
     async () => {
       await sweepDisputeSla({
         prisma,
-        payment: { prisma, provider: paymentProvider, logger: log },
+        payment: { prisma, provider: paymentProvider, providers: paymentRegistry, logger: log },
         logger: log,
       });
     },

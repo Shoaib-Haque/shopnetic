@@ -191,6 +191,7 @@ describe('StorageService', () => {
       STORAGE_BUCKET: 'prod-media',
       STORAGE_REGION: 'us-east-1',
       PAYMENT_PROVIDER: 'stripe',
+      STRIPE_SECRET_KEY: 'sk_test_dummy',
     });
 
     let service: StorageService | undefined;

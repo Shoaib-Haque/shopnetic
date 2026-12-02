@@ -1,6 +1,10 @@
 import { Prisma, type PrismaClient, type SubOrderStatus } from '@shopnetic/db';
 import type { DomainEvent } from '@shopnetic/events';
-import type { OperationResult } from '../provider/provider.js';
+import type {
+  OperationResult,
+  PaymentProvider,
+  PaymentProviderName,
+} from '../provider/provider.js';
 import type { ParcelAmounts } from '../ledger/amounts.js';
 import type { JournalDraft, ParcelRef } from '../ledger/journals.js';
 import { postJournal, type LedgerTx } from '../ledger/ledger.js';
@@ -31,6 +35,7 @@ export interface LockedParcel {
   currency: string;
   authorization: {
     id: string;
+    provider: PaymentProviderName;
     providerRef: string;
     amountMinor: bigint;
     status: string;
@@ -76,6 +81,22 @@ export async function lockParcel(tx: LedgerTx, subOrderId: string): Promise<Lock
     currency: sub.order.currency,
     authorization,
   };
+}
+
+/** Picks the provider that created the authorization (plan/44 SP-T5). */
+export function resolveProvider(ctx: PaymentContext, name: PaymentProviderName): PaymentProvider {
+  if (ctx.providers) {
+    try {
+      return ctx.providers.for(name);
+    } catch (err: unknown) {
+      throw new PaymentError(
+        'INVALID_STATE',
+        err instanceof Error ? err.message : `Payment provider ${name} is not configured`,
+      );
+    }
+  }
+  if (ctx.provider.name === name) return ctx.provider;
+  throw new PaymentError('INVALID_STATE', `Payment provider ${name} is not configured`);
 }
 
 /** The card authorization of a locked parcel, or an error for COD and old orders. */

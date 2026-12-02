@@ -17,6 +17,7 @@ export const LEDGER_JOURNAL_TYPES = [
   'points_adjust',
   'points_checkin',
   'points_expire',
+  'card_fee',
 ] as const;
 
 export const ledgerJournalTypeSchema = z.enum(LEDGER_JOURNAL_TYPES);

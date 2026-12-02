@@ -1,6 +1,6 @@
 import { DomainEvent } from '@shopnetic/events';
 import type { LedgerTx } from '../ledger/ledger.js';
-import type { OperationResult } from '../provider/provider.js';
+import type { OperationResult, PaymentProviderName } from '../provider/provider.js';
 import {
   backoffSeconds,
   callProvider,
@@ -10,6 +10,7 @@ import {
   inTransaction,
   lockParcel,
   recordResult,
+  resolveProvider,
   saveResult,
 } from './common.js';
 import {
@@ -25,6 +26,7 @@ export interface VoidCall {
   subOrderId: string;
   tryNo: number;
   providerRef: string;
+  provider?: PaymentProviderName;
 }
 
 function voidKey(call: VoidCall): string {
@@ -87,6 +89,7 @@ async function prepare(
       subOrderId,
       tryNo,
       providerRef: authorization.providerRef,
+      provider: authorization.provider,
     },
   };
 }
@@ -99,7 +102,10 @@ export async function runVoid(
 ): Promise<PaymentOutcome> {
   const info = { authorizationId: call.authorizationId, subOrderId: call.subOrderId };
   const result = await callProvider(ctx, info, () =>
-    ctx.provider.void({ providerRef: call.providerRef, idempotencyKey: voidKey(call) }),
+    resolveProvider(ctx, call.provider ?? ctx.provider.name).void({
+      providerRef: call.providerRef,
+      idempotencyKey: voidKey(call),
+    }),
   );
   if (!result) return { status: 'pending' };
   return saveResult(ctx, info, (tx) => saveVoid(ctx, tx, call, result, actor));

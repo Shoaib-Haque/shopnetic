@@ -50,6 +50,24 @@ describe('FakePaymentProvider', () => {
     }
   });
 
+  it('requires_action for pm_card_authenticationRequired and authorizes on getAuthorization', async () => {
+    const res = await provider.authorize({
+      subOrderId: 'sub_123',
+      amountMinor: 2500n,
+      currency: 'USD',
+      paymentMethodRef: 'pm_card_authenticationRequired',
+      idempotencyKey: 'key_3ds',
+    });
+
+    expect(res.status).toBe('requires_action');
+    if (res.status === 'requires_action') {
+      expect(res.providerRef).toMatch(/^fake_auth_3ds_/);
+      expect(res.clientSecret).toMatch(/^fake_secret_/);
+      const after = await provider.getAuthorization(res.providerRef);
+      expect(after.status).toBe('authorized');
+    }
+  });
+
   it('voids an authorized providerRef', async () => {
     await provider.void({ providerRef: 'fake_auth_abc', idempotencyKey: 'k' });
     expect(provider.voidedRefs.has('fake_auth_abc')).toBe(true);
@@ -113,8 +131,8 @@ describe('FakePaymentProvider', () => {
     });
   });
 
-  it('createPaymentProvider refuses stripe, and the fake in production', () => {
-    expect(() => createPaymentProvider('stripe')).toThrow(/Unsupported/);
+  it('createPaymentProvider refuses stripe without key, and the fake in production', () => {
+    expect(() => createPaymentProvider('stripe')).toThrow(/STRIPE_SECRET_KEY/);
     const orig = process.env['NODE_ENV'];
     try {
       process.env['NODE_ENV'] = 'production';

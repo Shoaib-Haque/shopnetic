@@ -59,6 +59,7 @@ const envSchema = z.object({
 
   // Payment provider of the settle sweeper; same value as apps/api (plan/42 section 5).
   PAYMENT_PROVIDER: z.enum(['fake', 'stripe']).default('fake'),
+  STRIPE_SECRET_KEY: z.string().optional(),
 
   // Sale Window Freshness Sweeper (plan/31, plan/11)
   SALE_WINDOW_SWEEP_MS: z.preprocess((v) => (v ? Number(v) : 300_000), z.number()).default(300_000),
@@ -80,6 +81,18 @@ export function loadWorkersEnv(source: NodeJS.ProcessEnv = process.env): Workers
       .map((i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`)
       .join('\n');
     throw new Error(`Invalid workers environment:\n${issues}`);
+  }
+  if (parsed.data.STRIPE_SECRET_KEY) {
+    const k = parsed.data.STRIPE_SECRET_KEY.trim();
+    if (k.startsWith('sk_live_') || k.startsWith('rk_live_')) {
+      throw new Error('Live Stripe keys (sk_live_/rk_live_) are not allowed in this phase');
+    }
+    if (!k.startsWith('sk_test_') && !k.startsWith('rk_test_')) {
+      throw new Error('STRIPE_SECRET_KEY must be a test-mode key (sk_test_ or rk_test_)');
+    }
+  }
+  if (parsed.data.PAYMENT_PROVIDER === 'stripe' && !parsed.data.STRIPE_SECRET_KEY) {
+    throw new Error('STRIPE_SECRET_KEY is required when PAYMENT_PROVIDER=stripe');
   }
   return parsed.data;
 }

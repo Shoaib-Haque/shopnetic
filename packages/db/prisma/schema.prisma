@@ -1989,6 +1989,8 @@ model PaymentCapture {
   currency        String                 @default("USD") @db.Char(3)
   status          PaymentOperationStatus @default(pending)
   providerRef     String?                @map("provider_ref") @db.VarChar(128)
+  chargeRef       String?                @map("charge_ref") @db.VarChar(128)
+  feeMinor        BigInt?                @map("fee_minor")
   failureCode     String?                @map("failure_code") @db.VarChar(64)
   idempotencyKey  String                 @unique @map("idempotency_key") @db.VarChar(128)
   /// Grows only after a FINAL refusal (a new try with a new key).
@@ -2074,6 +2076,46 @@ model CashCollection {
   @@schema("payment")
 }
 
+/// Stripe Customer per buyer account (plan/44 SP-T13).
+model StripeCustomer {
+  accountId   String   @id @map("account_id") @db.Uuid
+  customerRef String   @unique @map("customer_ref") @db.VarChar(128)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("stripe_customer")
+  @@schema("payment")
+}
+
+enum CheckoutAuthorizationStatus {
+  pending
+  requires_action
+  authorized
+  declined
+  cancelled
+  used
+
+  @@schema("payment")
+}
+
+/// Per-seller checkout hold before placement transaction (plan/44 SP-T9).
+model CheckoutAuthorization {
+  id               String                      @id @default(uuid(7)) @db.Uuid
+  sessionId        String                      @map("session_id") @db.Uuid
+  sellerId         String                      @map("seller_id") @db.Uuid
+  provider         PaymentProviderType
+  providerRef      String                      @map("provider_ref") @db.VarChar(128)
+  amountMinor      BigInt                      @map("amount_minor")
+  paymentMethodRef String?                     @map("payment_method_ref") @db.VarChar(128)
+  status           CheckoutAuthorizationStatus
+  createdAt        DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([sessionId, sellerId], map: "checkout_auth_session_seller_key")
+  @@index([sessionId, status], map: "checkout_auth_session_status_idx")
+  @@map("checkout_authorization")
+  @@schema("payment")
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Ledger (plan/42 section 4, plan/13). Append-only: the database refuses every
 // update, delete and truncate, and refuses an unbalanced journal at commit.
@@ -2112,6 +2154,7 @@ enum LedgerJournalType {
   points_adjust
   points_checkin
   points_expire
+  card_fee
 
   @@schema("ledger")
 }

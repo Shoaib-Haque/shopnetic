@@ -11,17 +11,17 @@ not features and are left out of the totals.
 |---|---|
 | Shipped | 98 |
 | Shipped (partial) | 20 |
-| Built, review pending | 7 |
+| Built, review pending | 8 |
 | Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 53 |
 | Flagged gap | 35 |
 | Deferred | 15 |
-| **Features (total)** | **228** |
+| **Features (total)** | **229** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 98 of 228 features = 43.0 %.**
-- **Done of the launch scope (Deferred left out): 98 of 213 = 46.0 %.**
+- **Done: 98 of 229 features = 42.8 %.**
+- **Done of the launch scope (Deferred left out): 98 of 214 = 45.8 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -248,6 +248,7 @@ batch by batch in `42`; see that section below.
 | Payment capture timing decision (authorize+capture-on-ship vs capture-now) | Decided | `12` section 7 / `22` Q3 / `42` | Authorize at placement, capture when delivery staff pick the parcel up (`42` OL-D5). |
 | Escrow + double-entry ledger + payouts | Shipped (partial) | `13` / `42` | Ledger (`42` OL-2) and escrow hold built; admin ledger passed on review 2026-11-27. Escrow release (OL-9) not yet seen on review. Payouts need Stripe Connect. |
 | Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 / `44` | Provider interface and a fake provider exist. Stripe (test mode), webhooks, chargebacks, Connect Express onboarding and reconciliation planned in `44` (batches S1–S5). |
+| Stripe test-mode card holds, 3-D Secure, capture/void/refund & card fee journal (S1) | Built, review pending | `44` section 3–4 | S1 built (`StripePaymentProvider`, provider-per-authorization registry, `checkout_authorization`, `stripe_customer`, `card_fee_expense`, Payment Element + 3DS loop, `stripe:smoke`). |
 | Crowdsourced split-pay escrow ledger (multi-party settlement) | Flagged gap | `13` section 13.1 / `38` section 3.1 | **Tension with Q4**. |
 | Trade-in credit deduction + contingent pre-auth hold | Flagged gap | `13` section 13.2 / `38` section 3.4 | **Hold — Q39** (instant-swap mechanic). |
 | Automated price-drop-protection wallet credit ledger | Flagged gap | `13` section 13.3 / `38` section 3.6 | **Hold — Q40** (anti-gaming design missing). |

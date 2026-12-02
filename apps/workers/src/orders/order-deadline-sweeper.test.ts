@@ -48,6 +48,7 @@ function makeProvider(): PaymentProvider {
   return {
     name: 'fake',
     authorize: vi.fn(),
+    getAuthorization: vi.fn(),
     capture: vi.fn(),
     void: vi.fn(),
     refund: vi.fn(),

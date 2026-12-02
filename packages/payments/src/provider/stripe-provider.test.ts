@@ -1,0 +1,378 @@
+import Stripe from 'stripe';
+import { describe, expect, it, vi } from 'vitest';
+import { cardFeeJournal } from '../ledger/journals.js';
+import { createPaymentProvider } from './fake-provider.js';
+import { assertTestStripeKey, type StripeClient } from './stripe-client.js';
+import { StripePaymentProvider } from './stripe-provider.js';
+
+function fakeStripeClient(overrides: Partial<StripeClient> = {}): StripeClient {
+  return {
+    customers: {
+      create: vi.fn(async () => ({ id: 'cus_123' }) as Stripe.Customer),
+    },
+    paymentMethods: {
+      attach: vi.fn(async () => ({ id: 'pm_123' }) as Stripe.PaymentMethod),
+      detach: vi.fn(async () => ({ id: 'pm_123' }) as Stripe.PaymentMethod),
+    },
+    paymentIntents: {
+      create: vi.fn(
+        async () =>
+          ({
+            id: 'pi_123',
+            status: 'requires_capture',
+            created: 1700000000,
+          }) as Stripe.PaymentIntent,
+      ),
+      retrieve: vi.fn(
+        async () =>
+          ({
+            id: 'pi_123',
+            status: 'requires_capture',
+            created: 1700000000,
+          }) as Stripe.PaymentIntent,
+      ),
+      capture: vi.fn(
+        async () =>
+          ({ id: 'pi_123', status: 'succeeded', latest_charge: 'ch_123' }) as Stripe.PaymentIntent,
+      ),
+      cancel: vi.fn(async () => ({ id: 'pi_123', status: 'canceled' }) as Stripe.PaymentIntent),
+    },
+    refunds: {
+      create: vi.fn(async () => ({ id: 're_123', status: 'succeeded' }) as Stripe.Refund),
+    },
+    ...overrides,
+  };
+}
+
+function cardError(code: string, declineCode?: string): Stripe.errors.StripeCardError {
+  return new Stripe.errors.StripeCardError({
+    message: 'Card error',
+    type: 'card_error',
+    code,
+    ...(declineCode ? { decline_code: declineCode } : {}),
+  });
+}
+
+function invalidRequestError(
+  code: string,
+  paymentIntent?: Stripe.PaymentIntent,
+): Stripe.errors.StripeInvalidRequestError {
+  return new Stripe.errors.StripeInvalidRequestError({
+    message: `Invalid request (${code})`,
+    type: 'invalid_request_error',
+    code,
+    ...(paymentIntent ? { payment_intent: paymentIntent } : {}),
+  });
+}
+
+function apiError(): Stripe.errors.StripeAPIError {
+  return new Stripe.errors.StripeAPIError({
+    message: 'Stripe 500',
+    type: 'api_error',
+  });
+}
+
+describe('Stripe key & registry guards', () => {
+  it('refuses live keys and accepts test keys', () => {
+    expect(() => assertTestStripeKey('sk_live_abc')).toThrow(/Live Stripe keys/);
+    expect(() => assertTestStripeKey('rk_live_abc')).toThrow(/Live Stripe keys/);
+    expect(() => assertTestStripeKey('invalid')).toThrow(/test-mode key/);
+    expect(() => assertTestStripeKey('sk_test_123')).not.toThrow();
+    expect(() => assertTestStripeKey('rk_test_123')).not.toThrow();
+  });
+
+  it('builds a registry with both fake and stripe in non-production when stripe key is set', () => {
+    const reg = createPaymentProvider('stripe', {
+      stripeSecretKey: 'sk_test_123',
+      nodeEnv: 'development',
+    });
+    expect(reg.primary).toBe('stripe');
+    expect(reg.defaultProvider().name).toBe('stripe');
+    expect(reg.for('stripe').name).toBe('stripe');
+    expect(reg.for('fake').name).toBe('fake');
+  });
+
+  it('refuses fake in production and missing key for stripe', () => {
+    expect(() => createPaymentProvider('fake', { nodeEnv: 'production' })).toThrow(/Refusing/);
+    expect(() => createPaymentProvider('stripe', { nodeEnv: 'development' })).toThrow(
+      /STRIPE_SECRET_KEY/,
+    );
+  });
+});
+
+describe('StripePaymentProvider', () => {
+  it('authorizes requires_capture and reads capture_before', async () => {
+    const captureBefore = 1700600000;
+    const client = fakeStripeClient({
+      paymentIntents: {
+        ...fakeStripeClient().paymentIntents,
+        create: vi.fn(
+          async () =>
+            ({
+              id: 'pi_auth_1',
+              status: 'requires_capture',
+              created: 1700000000,
+              latest_charge: {
+                id: 'ch_1',
+                payment_method_details: { card: { capture_before: captureBefore } },
+              },
+            }) as Stripe.PaymentIntent,
+        ),
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+    const res = await provider.authorize({
+      subOrderId: 'sub_1',
+      amountMinor: 2704n,
+      currency: 'USD',
+      customerRef: 'cus_1',
+      paymentMethodRef: 'pm_1',
+      idempotencyKey: 'idem_auth_1',
+      metadata: { checkoutSessionId: 'sess_1' },
+    });
+
+    expect(res).toEqual({
+      status: 'authorized',
+      providerRef: 'pi_auth_1',
+      authExpiresAt: new Date(captureBefore * 1000),
+    });
+    expect(client.paymentIntents.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 2704,
+        currency: 'usd',
+        capture_method: 'manual',
+        customer: 'cus_1',
+        payment_method: 'pm_1',
+        confirm: true,
+        allowed_payment_method_types: ['card'],
+        metadata: { checkoutSessionId: 'sess_1' },
+      }),
+      { idempotencyKey: 'idem_auth_1' },
+    );
+  });
+
+  it('maps requires_action to requires_action with clientSecret and re-reads via getAuthorization', async () => {
+    const client = fakeStripeClient({
+      paymentIntents: {
+        ...fakeStripeClient().paymentIntents,
+        create: vi.fn(
+          async () =>
+            ({
+              id: 'pi_3ds',
+              status: 'requires_action',
+              client_secret: 'pi_3ds_secret',
+              created: 1700000000,
+            }) as Stripe.PaymentIntent,
+        ),
+        retrieve: vi.fn(
+          async () =>
+            ({
+              id: 'pi_3ds',
+              status: 'requires_capture',
+              created: 1700000000,
+            }) as Stripe.PaymentIntent,
+        ),
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+    const first = await provider.authorize({
+      subOrderId: 'sub_1',
+      amountMinor: 1000n,
+      currency: 'USD',
+      paymentMethodRef: 'pm_3ds',
+      idempotencyKey: 'idem_3ds',
+    });
+    expect(first).toEqual({
+      status: 'requires_action',
+      providerRef: 'pi_3ds',
+      clientSecret: 'pi_3ds_secret',
+    });
+
+    const second = await provider.getAuthorization('pi_3ds');
+    expect(second.status).toBe('authorized');
+  });
+
+  it('maps card errors on authorize to declined and rethrows transient API errors', async () => {
+    const client = fakeStripeClient({
+      paymentIntents: {
+        ...fakeStripeClient().paymentIntents,
+        create: vi
+          .fn()
+          .mockRejectedValueOnce(cardError('card_declined', 'insufficient_funds'))
+          .mockRejectedValueOnce(apiError()),
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+
+    const declined = await provider.authorize({
+      subOrderId: 'sub_1',
+      amountMinor: 1000n,
+      currency: 'USD',
+      paymentMethodRef: 'pm_1',
+      idempotencyKey: 'k1',
+    });
+    expect(declined).toEqual({ status: 'declined', declineCode: 'insufficient_funds' });
+
+    await expect(
+      provider.authorize({
+        subOrderId: 'sub_1',
+        amountMinor: 1000n,
+        currency: 'USD',
+        paymentMethodRef: 'pm_1',
+        idempotencyKey: 'k2',
+      }),
+    ).rejects.toThrow(/Stripe 500/);
+  });
+
+  it('captures with feeMinor and chargeRef, handles null fee, and maps expired holds', async () => {
+    const client = fakeStripeClient({
+      paymentIntents: {
+        ...fakeStripeClient().paymentIntents,
+        capture: vi
+          .fn()
+          .mockResolvedValueOnce({
+            id: 'pi_1',
+            status: 'succeeded',
+            latest_charge: { id: 'ch_1', balance_transaction: { fee: 108 } },
+          } as Stripe.PaymentIntent)
+          .mockResolvedValueOnce({
+            id: 'pi_2',
+            status: 'succeeded',
+            latest_charge: { id: 'ch_2', balance_transaction: null },
+          } as Stripe.PaymentIntent)
+          .mockRejectedValueOnce(invalidRequestError('charge_expired_for_capture'))
+          .mockRejectedValueOnce(apiError()),
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+
+    const cap1 = await provider.capture({
+      providerRef: 'pi_1',
+      amountMinor: 2704n,
+      currency: 'USD',
+      idempotencyKey: 'cap:1',
+    });
+    expect(cap1).toEqual({
+      status: 'succeeded',
+      providerRef: 'pi_1',
+      chargeRef: 'ch_1',
+      feeMinor: 108n,
+    });
+    expect(client.paymentIntents.capture).toHaveBeenCalledWith(
+      'pi_1',
+      { amount_to_capture: 2704, expand: ['latest_charge.balance_transaction'] },
+      { idempotencyKey: 'cap:1' },
+    );
+
+    const cap2 = await provider.capture({
+      providerRef: 'pi_2',
+      amountMinor: 1000n,
+      currency: 'USD',
+      idempotencyKey: 'cap:2',
+    });
+    expect(cap2).toEqual({
+      status: 'succeeded',
+      providerRef: 'pi_2',
+      chargeRef: 'ch_2',
+      feeMinor: null,
+    });
+
+    const expired = await provider.capture({
+      providerRef: 'pi_3',
+      amountMinor: 1000n,
+      currency: 'USD',
+      idempotencyKey: 'cap:3',
+    });
+    expect(expired).toEqual({ status: 'failed', code: 'authorization_expired' });
+
+    await expect(
+      provider.capture({
+        providerRef: 'pi_4',
+        amountMinor: 1000n,
+        currency: 'USD',
+        idempotencyKey: 'cap:4',
+      }),
+    ).rejects.toThrow(/Stripe 500/);
+  });
+
+  it('voids and treats already-canceled PI as succeeded', async () => {
+    const client = fakeStripeClient({
+      paymentIntents: {
+        ...fakeStripeClient().paymentIntents,
+        cancel: vi
+          .fn()
+          .mockResolvedValueOnce({ id: 'pi_1', status: 'canceled' } as Stripe.PaymentIntent)
+          .mockRejectedValueOnce(
+            invalidRequestError('payment_intent_unexpected_state', {
+              id: 'pi_2',
+              status: 'canceled',
+            } as Stripe.PaymentIntent),
+          )
+          .mockRejectedValueOnce(invalidRequestError('resource_missing')),
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+
+    expect(await provider.void({ providerRef: 'pi_1', idempotencyKey: 'void:1' })).toEqual({
+      status: 'succeeded',
+      providerRef: 'pi_1',
+    });
+    expect(client.paymentIntents.cancel).toHaveBeenCalledWith('pi_1', undefined, {
+      idempotencyKey: 'void:1',
+    });
+
+    expect(await provider.void({ providerRef: 'pi_2', idempotencyKey: 'void:2' })).toEqual({
+      status: 'succeeded',
+      providerRef: 'pi_2',
+    });
+    expect(await provider.void({ providerRef: 'pi_3', idempotencyKey: 'void:3' })).toEqual({
+      status: 'failed',
+      code: 'resource_missing',
+    });
+  });
+
+  it('refunds against chargeRef with idempotencyKey', async () => {
+    const client = fakeStripeClient({
+      refunds: {
+        create: vi
+          .fn()
+          .mockResolvedValueOnce({ id: 're_1' } as Stripe.Refund)
+          .mockRejectedValueOnce(invalidRequestError('charge_already_refunded')),
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+
+    expect(
+      await provider.refund({
+        providerRef: 'ch_1',
+        amountMinor: 2704n,
+        currency: 'USD',
+        idempotencyKey: 'ref:1',
+      }),
+    ).toEqual({ status: 'succeeded', providerRef: 're_1' });
+    expect(client.refunds.create).toHaveBeenCalledWith(
+      { charge: 'ch_1', amount: 2704 },
+      { idempotencyKey: 'ref:1' },
+    );
+
+    expect(
+      await provider.refund({
+        providerRef: 'ch_1',
+        amountMinor: 2704n,
+        currency: 'USD',
+        idempotencyKey: 'ref:2',
+      }),
+    ).toEqual({ status: 'failed', code: 'charge_already_refunded' });
+  });
+
+  it('builds a balanced card_fee journal', () => {
+    const draft = cardFeeJournal('cap_1', 108n);
+    expect(draft.type).toBe('card_fee');
+    expect(draft.refType).toBe('capture');
+    expect(draft.refId).toBe('cap_1');
+    const debits = draft.lines.reduce((s, l) => s + l.debitMinor, 0n);
+    const credits = draft.lines.reduce((s, l) => s + l.creditMinor, 0n);
+    expect(debits).toBe(108n);
+    expect(credits).toBe(108n);
+  });
+});

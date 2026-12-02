@@ -41,6 +41,7 @@ export const apiErrorSchema = z.object({
       requestId: z.string(),
       correlationId: z.string().optional(),
       declineCode: z.string().optional(),
+      actions: z.array(z.object({ sellerId: z.string(), clientSecret: z.string() })).optional(),
       session: z.unknown().optional(),
       lines: z.array(z.object({ offerId: z.string(), available: z.number() })).optional(),
       lineIds: z.array(z.string()).optional(),

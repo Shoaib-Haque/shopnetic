@@ -65,6 +65,7 @@ export const checkoutSessionViewSchema = z.object({
   discountTotalMinor: z.number().int().min(0).default(0),
   shippingDiscountTotalMinor: z.number().int().min(0).default(0),
   grandTotalMinor: z.number().int().min(0),
+  paymentProvider: z.enum(['fake', 'stripe']).default('fake'),
   cod: codStatusSchema,
   holdExpiresAt: z.string().datetime().nullable(),
   expiresAt: z.string().datetime(),
@@ -94,11 +95,23 @@ export const holdResponseSchema = z.object({
 });
 export type HoldResponse = z.infer<typeof holdResponseSchema>;
 
+export const paymentActionItemSchema = z.object({
+  sellerId: z.string().uuid(),
+  clientSecret: z.string().min(1),
+});
+export type PaymentActionItem = z.infer<typeof paymentActionItemSchema>;
+
+export const paymentActionRequiredExtraSchema = z.object({
+  actions: z.array(paymentActionItemSchema).min(1),
+});
+export type PaymentActionRequiredExtra = z.infer<typeof paymentActionRequiredExtraSchema>;
+
 export const placeOrderSchema = z
   .object({
     paymentMethodType: paymentMethodTypeSchema.default('card'),
     /** The card; cash on delivery has none. */
     paymentMethodRef: z.string().trim().min(1).optional(),
+    saveCard: z.boolean().default(false).optional(),
     expectedGrandTotalMinor: z.number().int().min(0),
   })
   .refine((v) => (v.paymentMethodType === 'card') === (v.paymentMethodRef !== undefined), {

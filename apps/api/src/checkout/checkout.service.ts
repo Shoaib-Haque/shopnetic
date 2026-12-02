@@ -21,7 +21,12 @@ import {
   POINTS_MIN_BALANCE,
   POINTS_STEP,
 } from '@shopnetic/contracts';
-import { PointsError, spendPointsAtPlacement } from '@shopnetic/payments';
+import {
+  PointsError,
+  spendPointsAtPlacement,
+  StripePaymentProvider,
+  type PaymentProviderName,
+} from '@shopnetic/payments';
 import { DomainEvent } from '@shopnetic/events';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -33,7 +38,12 @@ import {
 } from '../shipping/shipping-price.service.js';
 import { TaxService } from '../tax/tax.service.js';
 import { codStatus } from '../orders/cod.js';
-import { PAYMENT_PROVIDER, type PaymentProvider } from '../payment/payment-provider.interface.js';
+import {
+  PAYMENT_PROVIDER,
+  PAYMENT_PROVIDER_REGISTRY,
+  type PaymentProvider,
+  type PaymentProviderRegistry,
+} from '../payment/payment-provider.interface.js';
 import { generateOrderNumber } from '../orders/order-number.js';
 import { toAddressView } from '../identity/address.service.js';
 import { toOrderDetailView } from '../orders/order-mapper.js';
@@ -105,6 +115,7 @@ export function toCheckoutSessionView(
   } = {},
   points: CheckoutPointsView | null = null,
   perSellerPoints: ReadonlyMap<string, bigint> = new Map(),
+  paymentProvider: PaymentProviderName = 'fake',
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -196,6 +207,7 @@ export function toCheckoutSessionView(
     pointsDiscountMinor: Number(session.pointsDiscountMinor),
     points,
     grandTotalMinor: Number(session.grandTotalMinor),
+    paymentProvider,
     holdExpiresAt: session.holdExpiresAt?.toISOString() ?? null,
     cod,
     appliedCoupons,
@@ -247,6 +259,9 @@ export class CheckoutService {
     private readonly coupons: CouponService,
     @Optional() private readonly spendTiers?: SpendTierService,
     @Optional() private readonly bogoDeals?: BogoDealService,
+    @Optional()
+    @Inject(PAYMENT_PROVIDER_REGISTRY)
+    private readonly paymentRegistry?: PaymentProviderRegistry,
   ) {}
 
   private async enrichSessionView(
@@ -486,6 +501,7 @@ export class CheckoutService {
       },
       toCheckoutPointsView(couponEval.points),
       couponEval.points?.perSeller,
+      this.paymentProvider.name,
     );
   }
 
@@ -1481,40 +1497,191 @@ export class CheckoutService {
         amountMinor: bigint;
         authExpiresAt: Date;
       }[] = [];
+      const requiresActionItems: { sellerId: string; clientSecret: string; providerRef: string }[] =
+        [];
+      let firstDeclineCode: string | null = null;
 
-      for (const subOrder of isCod ? [] : subOrderBreakdowns) {
-        const tempSubOrderId = `sub_${subOrder.sellerId}`;
-        const authRes = await this.paymentProvider.authorize({
-          subOrderId: tempSubOrderId,
-          amountMinor: subOrder.totalMinor,
-          currency: 'USD',
-          paymentMethodRef: input.paymentMethodRef ?? '',
-          idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}`,
+      if (!isCod) {
+        const pmRef = input.paymentMethodRef ?? '';
+        let customerRef: string | null = null;
+        if (this.paymentProvider instanceof StripePaymentProvider) {
+          customerRef = await this.ensureStripeCustomer(accountId);
+          try {
+            await this.paymentProvider.attachPaymentMethod(pmRef, customerRef);
+          } catch (err: unknown) {
+            this.logger.warn(
+              `Stripe attachPaymentMethod failed: ${err instanceof Error ? err.message : String(err)}`,
+            );
+            await this.releaseHoldsInternal(sessionId);
+            throw new AppError('PAYMENT_DECLINED', 402, {
+              detail: 'Payment authorization declined',
+              extra: { declineCode: 'card_declined' },
+            });
+          }
+        }
+
+        const existingAuths = await this.prisma.checkoutAuthorization.findMany({
+          where: { sessionId },
         });
+        const existingBySeller = new Map(existingAuths.map((a) => [a.sellerId, a]));
+        const subOrderBySeller = new Map(subOrderBreakdowns.map((b) => [b.sellerId, b]));
 
-        if (authRes.status === 'declined') {
-          // Void any successful authorizations so far
-          for (const auth of authorizations) {
-            await this.voidHold(auth.providerRef);
+        // Cancel any open holds whose seller/amount/PM/provider no longer matches (SP-T10).
+        for (const existing of existingAuths) {
+          if (existing.status !== 'authorized' && existing.status !== 'requires_action') continue;
+          const matching = subOrderBySeller.get(existing.sellerId);
+          const stillMatches =
+            matching !== undefined &&
+            existing.provider === this.paymentProvider.name &&
+            existing.amountMinor === matching.totalMinor &&
+            existing.paymentMethodRef === pmRef;
+          if (!stillMatches) {
+            await this.voidHold(existing.providerRef, existing.provider).catch(() => {});
+            await this.prisma.checkoutAuthorization.update({
+              where: { id: existing.id },
+              data: { status: 'cancelled' },
+            });
+            existingBySeller.delete(existing.sellerId);
+          }
+        }
+
+        for (const subOrder of subOrderBreakdowns) {
+          const tempSubOrderId = `sub_${subOrder.sellerId}`;
+          const existing = existingBySeller.get(subOrder.sellerId);
+          const canReuse =
+            existing !== undefined &&
+            existing.provider === this.paymentProvider.name &&
+            existing.amountMinor === subOrder.totalMinor &&
+            existing.paymentMethodRef === pmRef &&
+            (existing.status === 'authorized' || existing.status === 'requires_action');
+
+          const authRes = canReuse
+            ? await this.paymentProvider.getAuthorization(existing.providerRef)
+            : await this.paymentProvider.authorize({
+                subOrderId: tempSubOrderId,
+                amountMinor: subOrder.totalMinor,
+                currency: 'USD',
+                customerRef,
+                paymentMethodRef: pmRef,
+                idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}:${subOrder.totalMinor}`,
+                metadata: {
+                  checkoutSessionId: sessionId,
+                  sellerId: subOrder.sellerId,
+                  accountId,
+                },
+              });
+
+          if (authRes.status === 'declined') {
+            await this.prisma.checkoutAuthorization.upsert({
+              where: { sessionId_sellerId: { sessionId, sellerId: subOrder.sellerId } },
+              create: {
+                sessionId,
+                sellerId: subOrder.sellerId,
+                provider: this.paymentProvider.name,
+                providerRef: existing?.providerRef ?? `declined_${subOrder.sellerId}`,
+                amountMinor: subOrder.totalMinor,
+                paymentMethodRef: pmRef,
+                status: 'declined',
+              },
+              update: {
+                status: 'declined',
+                amountMinor: subOrder.totalMinor,
+                paymentMethodRef: pmRef,
+              },
+            });
+            firstDeclineCode = authRes.declineCode;
+            break;
           }
 
-          // Release holds
-          await this.releaseHoldsInternal(sessionId);
+          if (authRes.status === 'requires_action') {
+            await this.prisma.checkoutAuthorization.upsert({
+              where: { sessionId_sellerId: { sessionId, sellerId: subOrder.sellerId } },
+              create: {
+                sessionId,
+                sellerId: subOrder.sellerId,
+                provider: this.paymentProvider.name,
+                providerRef: authRes.providerRef,
+                amountMinor: subOrder.totalMinor,
+                paymentMethodRef: pmRef,
+                status: 'requires_action',
+              },
+              update: {
+                provider: this.paymentProvider.name,
+                providerRef: authRes.providerRef,
+                amountMinor: subOrder.totalMinor,
+                paymentMethodRef: pmRef,
+                status: 'requires_action',
+              },
+            });
+            requiresActionItems.push({
+              sellerId: subOrder.sellerId,
+              clientSecret: authRes.clientSecret,
+              providerRef: authRes.providerRef,
+            });
+            continue;
+          }
 
-          // Keep session open, throw 402 PAYMENT_DECLINED
-          throw new AppError('PAYMENT_DECLINED', 402, {
-            detail: 'Payment authorization declined',
-            extra: { declineCode: authRes.declineCode },
+          await this.prisma.checkoutAuthorization.upsert({
+            where: { sessionId_sellerId: { sessionId, sellerId: subOrder.sellerId } },
+            create: {
+              sessionId,
+              sellerId: subOrder.sellerId,
+              provider: this.paymentProvider.name,
+              providerRef: authRes.providerRef,
+              amountMinor: subOrder.totalMinor,
+              paymentMethodRef: pmRef,
+              status: 'authorized',
+            },
+            update: {
+              provider: this.paymentProvider.name,
+              providerRef: authRes.providerRef,
+              amountMinor: subOrder.totalMinor,
+              paymentMethodRef: pmRef,
+              status: 'authorized',
+            },
+          });
+
+          authorizations.push({
+            subOrderId: tempSubOrderId,
+            sellerId: subOrder.sellerId,
+            providerRef: authRes.providerRef,
+            amountMinor: subOrder.totalMinor,
+            authExpiresAt: authRes.authExpiresAt,
           });
         }
 
-        authorizations.push({
-          subOrderId: tempSubOrderId,
-          sellerId: subOrder.sellerId,
-          providerRef: authRes.providerRef,
-          amountMinor: subOrder.totalMinor,
-          authExpiresAt: authRes.authExpiresAt,
-        });
+        if (firstDeclineCode !== null) {
+          for (const auth of authorizations) {
+            await this.voidHold(auth.providerRef).catch(() => {});
+          }
+          for (const act of requiresActionItems) {
+            await this.voidHold(act.providerRef).catch(() => {});
+          }
+          await this.prisma.checkoutAuthorization.updateMany({
+            where: { sessionId, status: { in: ['authorized', 'requires_action'] } },
+            data: { status: 'cancelled' },
+          });
+          if (this.paymentProvider instanceof StripePaymentProvider && !input.saveCard && pmRef) {
+            await this.paymentProvider.detachPaymentMethod(pmRef).catch(() => {});
+          }
+          await this.releaseHoldsInternal(sessionId);
+          throw new AppError('PAYMENT_DECLINED', 402, {
+            detail: 'Payment authorization declined',
+            extra: { declineCode: firstDeclineCode },
+          });
+        }
+
+        if (requiresActionItems.length > 0) {
+          throw new AppError('PAYMENT_ACTION_REQUIRED', 402, {
+            detail: 'Additional card authentication is required',
+            extra: {
+              actions: requiresActionItems.map((a) => ({
+                sellerId: a.sellerId,
+                clientSecret: a.clientSecret,
+              })),
+            },
+          });
+        }
       }
 
       // 7) Execute atomic placement transaction
@@ -1734,6 +1901,13 @@ export class CheckoutService {
             }
           }
 
+          if (!isCod) {
+            await tx.checkoutAuthorization.updateMany({
+              where: { sessionId, status: 'authorized' },
+              data: { status: 'used' },
+            });
+          }
+
           // Redeem applied coupons, spend tiers and deals atomically
           // (T11, ST8, BG6 lock order: coupons, then tiers, then deals; each by id)
           await this.coupons.redeemAtPlacement(tx, sessionId, newOrder.id, accountId, couponEval);
@@ -1906,6 +2080,20 @@ export class CheckoutService {
           ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
         });
 
+        // SP-T8: detach non-saved payment method after placement succeeds.
+        if (
+          !isCod &&
+          this.paymentProvider instanceof StripePaymentProvider &&
+          !input.saveCard &&
+          input.paymentMethodRef
+        ) {
+          await this.paymentProvider.detachPaymentMethod(input.paymentMethodRef).catch((err) => {
+            this.logger.warn(
+              `Failed to detach payment method after placement: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          });
+        }
+
         return { order: toOrderDetailView(order), isReplay: false };
       } catch (err) {
         this.logger.error(`Failed to place order tx: ${err}`);
@@ -1981,9 +2169,40 @@ export class CheckoutService {
     }
   }
 
+  /** Ensures a Stripe Customer exists for this buyer account (plan/44 SP-T8, SP-T13). */
+  private async ensureStripeCustomer(accountId: string): Promise<string> {
+    const existing = await this.prisma.stripeCustomer.findUnique({
+      where: { accountId },
+      select: { customerRef: true },
+    });
+    if (existing) return existing.customerRef;
+
+    if (!(this.paymentProvider instanceof StripePaymentProvider)) {
+      throw new Error('StripePaymentProvider required for ensureStripeCustomer');
+    }
+    const account = await this.prisma.account.findUnique({
+      where: { id: accountId },
+      select: { email: true },
+    });
+    if (!account?.email) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Buyer email not found' });
+    }
+    const customerRef = await this.paymentProvider.createCustomer(accountId, account.email);
+    await this.prisma.stripeCustomer.upsert({
+      where: { accountId },
+      create: { accountId, customerRef },
+      update: {},
+    });
+    return customerRef;
+  }
+
   /** Gives back a hold of an order that was not placed. */
-  private async voidHold(providerRef: string): Promise<void> {
-    await this.paymentProvider.void({ providerRef, idempotencyKey: `void:${providerRef}` });
+  private async voidHold(providerRef: string, providerName?: PaymentProviderName): Promise<void> {
+    const provider =
+      providerName && this.paymentRegistry
+        ? this.paymentRegistry.for(providerName)
+        : this.paymentProvider;
+    await provider.void({ providerRef, idempotencyKey: `void:${providerRef}` });
   }
 
   async abandonSession(accountId: string, sessionId: string): Promise<void> {
@@ -2010,6 +2229,19 @@ export class CheckoutService {
   }
 
   private async releaseHoldsInternal(sessionId: string): Promise<void> {
+    const openAuths = await this.prisma.checkoutAuthorization.findMany({
+      where: { sessionId, status: { in: ['pending', 'requires_action', 'authorized'] } },
+    });
+    for (const auth of openAuths) {
+      await this.voidHold(auth.providerRef, auth.provider).catch(() => {});
+    }
+    if (openAuths.length > 0) {
+      await this.prisma.checkoutAuthorization.updateMany({
+        where: { id: { in: openAuths.map((a) => a.id) } },
+        data: { status: 'cancelled' },
+      });
+    }
+
     await this.prisma.$transaction(async (tx) => {
       const held = await tx.stockReservation.findMany({
         where: { sessionId, status: 'held' },

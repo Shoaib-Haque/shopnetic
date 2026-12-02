@@ -141,6 +141,7 @@ const mockSession: CheckoutSessionView = {
   discountTotalMinor: 0,
   shippingDiscountTotalMinor: 0,
   grandTotalMinor: 6061,
+  paymentProvider: 'fake',
   cod: 'available',
   holdExpiresAt: new Date(Date.now() + 600 * 1000).toISOString(),
   expiresAt: new Date(Date.now() + 86400 * 1000).toISOString(),

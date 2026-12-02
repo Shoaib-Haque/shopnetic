@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   beginRefund,
   beginVoid,
@@ -15,6 +15,7 @@ import {
   type PaymentContext,
   type PaymentOutcome,
   type PaymentProvider,
+  type PaymentProviderRegistry,
   type PaymentTx,
   type PickupRequest,
   type RefundCall,
@@ -23,7 +24,7 @@ import {
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { PAYMENT_PROVIDER } from './payment-provider.interface.js';
+import { PAYMENT_PROVIDER, PAYMENT_PROVIDER_REGISTRY } from './payment-provider.interface.js';
 
 /** API side of `@shopnetic/payments`: logging and HTTP errors (plan/42 sections 5 and 7). */
 @Injectable()
@@ -31,11 +32,16 @@ export class PaymentOperationsService {
   private readonly logger = new Logger(PaymentOperationsService.name);
   private readonly ctx: PaymentContext;
 
-  constructor(prisma: PrismaService, @Inject(PAYMENT_PROVIDER) provider: PaymentProvider) {
+  constructor(
+    prisma: PrismaService,
+    @Inject(PAYMENT_PROVIDER) provider: PaymentProvider,
+    @Optional() @Inject(PAYMENT_PROVIDER_REGISTRY) providers?: PaymentProviderRegistry,
+  ) {
     const line = (obj: Record<string, unknown>, msg: string) => `${msg} ${JSON.stringify(obj)}`;
     this.ctx = {
       prisma,
       provider,
+      ...(providers ? { providers } : {}),
       logger: {
         info: (obj, msg) => this.logger.log(line(obj, msg)),
         warn: (obj, msg) => this.logger.warn(line(obj, msg)),

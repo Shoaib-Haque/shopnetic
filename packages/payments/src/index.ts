@@ -5,6 +5,8 @@ export * from './ledger/journals.js';
 export * from './ledger/ledger.js';
 export * from './provider/provider.js';
 export * from './provider/fake-provider.js';
+export * from './provider/stripe-client.js';
+export * from './provider/stripe-provider.js';
 export * from './operations/types.js';
 export { requestPickup, type PickupRequest } from './operations/pickup.js';
 export { collectCash, receiveCash, type CashHandinRequest } from './operations/cash.js';

@@ -1,5 +1,5 @@
 import { DomainEvent } from '@shopnetic/events';
-import { commissionJournal, saleJournal } from '../ledger/journals.js';
+import { cardFeeJournal, commissionJournal, saleJournal } from '../ledger/journals.js';
 import type { LedgerTx } from '../ledger/ledger.js';
 import type { OperationResult } from '../provider/provider.js';
 import {
@@ -12,6 +12,7 @@ import {
   lockParcel,
   postAll,
   recordResult,
+  resolveProvider,
   saveResult,
 } from './common.js';
 import { markPickedUp, unassignParcel } from './parcel.js';
@@ -101,15 +102,15 @@ export async function runCapture(
 ): Promise<PaymentOutcome> {
   const capture = await ctx.prisma.paymentCapture.findUnique({
     where: { id: call.captureId },
-    include: { authorization: { select: { providerRef: true } } },
+    include: { authorization: { select: { providerRef: true, provider: true } } },
   });
   if (!capture?.authorization) {
     ctx.logger.error({ ...call }, 'capture without authorization');
     return { status: 'pending' };
   }
-  const { providerRef } = capture.authorization;
+  const { providerRef, provider: authProvider } = capture.authorization;
   const result = await callProvider(ctx, { ...call }, () =>
-    ctx.provider.capture({
+    resolveProvider(ctx, authProvider).capture({
       providerRef,
       amountMinor: capture.amountMinor,
       currency: capture.currency,
@@ -163,7 +164,12 @@ async function saveCapture(
 
   await tx.paymentCapture.update({
     where: { id: capture.id },
-    data: { status: 'succeeded', providerRef: result.providerRef },
+    data: {
+      status: 'succeeded',
+      providerRef: result.providerRef,
+      chargeRef: result.chargeRef ?? null,
+      feeMinor: result.feeMinor ?? null,
+    },
   });
   await tx.paymentAuthorization.update({
     where: { id: authorization.id },
@@ -172,6 +178,9 @@ async function saveCapture(
   await postAll(tx, [
     saleJournal(locked.parcel, locked.amounts),
     commissionJournal(locked.parcel, locked.amounts, locked.commissionMinor),
+    ...(result.feeMinor !== undefined && result.feeMinor !== null && result.feeMinor > 0n
+      ? [cardFeeJournal(capture.id, result.feeMinor)]
+      : []),
   ]);
   await recordResult(tx, locked, actor, {
     name: DomainEvent.PAYMENT_CAPTURED,

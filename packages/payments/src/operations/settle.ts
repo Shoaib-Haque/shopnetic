@@ -1,4 +1,5 @@
 import { Prisma } from '@shopnetic/db';
+import type { PaymentProviderName } from '../provider/provider.js';
 import { runCapture } from './capture.js';
 import { runRefund } from './refund.js';
 import type { PaymentContext, PaymentOutcome } from './types.js';
@@ -23,6 +24,7 @@ interface ClaimedOperation {
 interface ClaimedVoid {
   id: string;
   sub_order_id: string;
+  provider: PaymentProviderName;
   provider_ref: string;
   void_try_no: number;
   attempts: number;
@@ -70,7 +72,7 @@ async function claimVoid(ctx: PaymentContext): Promise<ClaimedVoid | undefined> 
       LIMIT 1
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING "id", "sub_order_id", "provider_ref", "void_try_no", "void_attempts" AS "attempts"`);
+    RETURNING "id", "sub_order_id", "provider", "provider_ref", "void_try_no", "void_attempts" AS "attempts"`);
   return rows[0];
 }
 
@@ -150,6 +152,7 @@ export async function settlePending(
       subOrderId: row.sub_order_id,
       tryNo: row.void_try_no,
       providerRef: row.provider_ref,
+      provider: row.provider,
     };
     return { subOrderId: row.sub_order_id, attempts: row.attempts, run: () => runVoid(ctx, call) };
   });

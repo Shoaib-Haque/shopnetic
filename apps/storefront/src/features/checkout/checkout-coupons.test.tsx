@@ -72,6 +72,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
     shippingTotalMinor: 500,
     taxTotalMinor: 400,
     grandTotalMinor: 5900,
+    paymentProvider: 'fake',
     cod: 'available',
     holdExpiresAt: new Date(Date.now() + 600_000).toISOString(),
     expiresAt: new Date(Date.now() + 86_400_000).toISOString(),

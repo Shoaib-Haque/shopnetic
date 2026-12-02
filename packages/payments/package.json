@@ -17,12 +17,14 @@
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "test:integration": "vitest run --config vitest.integration.config.ts --passWithNoTests",
+    "stripe:smoke": "node --env-file-if-exists=.env --experimental-strip-types src/scripts/stripe-smoke.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
     "@shopnetic/contracts": "workspace:*",
     "@shopnetic/db": "workspace:*",
-    "@shopnetic/events": "workspace:*"
+    "@shopnetic/events": "workspace:*",
+    "stripe": "23.1.0"
   },
   "devDependencies": {
     "@shopnetic/config": "workspace:*",

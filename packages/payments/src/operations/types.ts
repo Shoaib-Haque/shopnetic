@@ -1,5 +1,5 @@
 import type { ActorType, PrismaClient } from '@shopnetic/db';
-import type { PaymentProvider } from '../provider/provider.js';
+import type { PaymentProvider, PaymentProviderRegistry } from '../provider/provider.js';
 
 /** Who asked. The sweeper finishes as `system`. */
 export interface PaymentActor {
@@ -50,6 +50,7 @@ export interface PaymentLogger {
 export interface PaymentContext {
   prisma: PrismaClient;
   provider: PaymentProvider;
+  providers?: PaymentProviderRegistry;
   logger: PaymentLogger;
   /** Only tests change it. Must stay well below the first retry (60 s). */
   timeoutMs?: number;

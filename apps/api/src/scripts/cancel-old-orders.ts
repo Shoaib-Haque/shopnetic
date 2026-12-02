@@ -23,10 +23,11 @@ async function main(): Promise<void> {
   const env = loadApiEnv();
   const prisma = new PrismaService();
   try {
-    const payments = new PaymentOperationsService(
-      prisma,
-      createPaymentProvider(env.PAYMENT_PROVIDER),
-    );
+    const registry = createPaymentProvider(env.PAYMENT_PROVIDER, {
+      ...(env.STRIPE_SECRET_KEY ? { stripeSecretKey: env.STRIPE_SECRET_KEY } : {}),
+      nodeEnv: env.NODE_ENV,
+    });
+    const payments = new PaymentOperationsService(prisma, registry.defaultProvider(), registry);
     const stock = new StockService(prisma, new AuditService(prisma), new BuyboxService(prisma));
     const result = await cancelOldOrders({ prisma, payments, stock }, { apply });
     for (const p of result.found)

@@ -65,6 +65,15 @@ and `start` (`node dist/`) are unaffected.
 | GET/POST       | `/admin/v1/products/:productId/media`                                     | **staff Bearer** + `product:manage` — a product's photos/videos (`product`-owned only for now)                                                                                                                                                                                                                                                                                |
 | \*             | `/admin/v1/media/:id` (+ `…/tags/:optionTypeId`)                          | **staff Bearer** + `product:manage` — media metadata/status + option-value tags (per-variant gallery)                                                                                                                                                                                                                                                                         |
 
+## Stripe test mode (`plan/44`)
+
+- Set `PAYMENT_PROVIDER=stripe` and `STRIPE_SECRET_KEY=sk_test_...` in `apps/api/.env` and `apps/workers/.env`, and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` in `apps/storefront/.env`. Live keys (`sk_live_` / `rk_live_`) are refused at boot.
+- For webhooks (from S3) via Stripe CLI:
+  ```bash
+  stripe listen --forward-to localhost:4010/payments/v1/stripe/webhook --forward-connect-to localhost:4010/payments/v1/stripe/webhook
+  ```
+  Copy the printed `whsec_...` into `apps/api/.env` as `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`.
+
 Responses use the envelope from `@shopnetic/contracts` (`{ data, meta }` /
 `{ error }`, RFC-9457). Auth routes are per-IP rate limited (`X-RateLimit-*`,
 `429` + `Retry-After`). Protected routes need `Authorization: Bearer <access-jwt>`.

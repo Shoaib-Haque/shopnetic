@@ -24,6 +24,7 @@ import { CheckoutSkeleton } from './checkout-skeleton';
 import { StepShippingAddress } from './step-shipping-address';
 import { StepDelivery } from './step-delivery';
 import { StepPayment, type PaymentMethodRef } from './step-payment';
+import { type StripeCardHandle } from './stripe-card-form';
 import { StepReviewPlace } from './step-review-place';
 import { CheckoutOrderSummary } from './checkout-order-summary';
 
@@ -87,6 +88,8 @@ export function CheckoutView({ locale }: { locale: string }) {
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodRef>('pm_card_visa');
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const stripeCardRef = useRef<StripeCardHandle | null>(null);
+  const [stripeReady, setStripeReady] = useState(false);
   const [activeStep, setActiveStep] = useState<CheckoutStep>('shipping');
   const [completedSteps, setCompletedSteps] = useState<Record<CheckoutStep, boolean>>({
     shipping: false,
@@ -229,6 +232,9 @@ export function CheckoutView({ locale }: { locale: string }) {
 
         if (!isMounted) return;
         setSession(sess);
+        if (sess.paymentProvider === 'stripe') {
+          setPaymentMethod('stripe_card');
+        }
 
         // 2. GET /api/addresses
         const addrRes = await fetch('/api/addresses', {
@@ -386,6 +392,13 @@ export function CheckoutView({ locale }: { locale: string }) {
   // Transition to review step triggers hold
   const handleEnterReviewStep = async () => {
     if (!session) return;
+    if (session.paymentProvider === 'stripe' && paymentMethod !== 'cod') {
+      const sub = await stripeCardRef.current?.submit();
+      if (!sub?.ok) {
+        if (sub?.message) setPaymentError(sub.message);
+        return;
+      }
+    }
     setPaymentError(null);
     setCompletedSteps((prev) => ({ ...prev, payment: true }));
     setActiveStep('review');
@@ -411,6 +424,18 @@ export function CheckoutView({ locale }: { locale: string }) {
         if (!holdOk) return;
       }
 
+      let resolvedPmRef: string | undefined = paymentMethod === 'cod' ? undefined : paymentMethod;
+      if (session.paymentProvider === 'stripe' && paymentMethod !== 'cod') {
+        const created = await stripeCardRef.current?.createPaymentMethod();
+        if (!created || 'error' in created) {
+          setActiveStep('payment');
+          setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+          setPaymentError(created?.error ?? tErrors('paymentDeclined'));
+          return;
+        }
+        resolvedPmRef = created.paymentMethodRef;
+      }
+
       const idempotencyKey = idempotencyKeyRef.current;
       let attempts = 0;
 
@@ -425,7 +450,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             body: JSON.stringify({
               ...(paymentMethod === 'cod'
                 ? { paymentMethodType: 'cod' }
-                : { paymentMethodType: 'card', paymentMethodRef: paymentMethod }),
+                : { paymentMethodType: 'card', paymentMethodRef: resolvedPmRef }),
               expectedGrandTotalMinor: session.grandTotalMinor,
             }),
           });
@@ -524,9 +549,25 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
+          if (code === 'PAYMENT_ACTION_REQUIRED') {
+            const actions = err.actions ?? [];
+            for (const action of actions) {
+              const res3ds = await stripeCardRef.current?.handleNextAction(action.clientSecret);
+              if (!res3ds?.ok) {
+                resetIdempotencyKey();
+                setActiveStep('payment');
+                setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+                setPaymentError(res3ds?.message ?? tErrors('threeDsFailed'));
+                return false;
+              }
+            }
+            return executePlace();
+          }
+
           if (code === 'PAYMENT_DECLINED') {
             const declineCode = err.declineCode;
             // Hold was released server-side
+            resetIdempotencyKey();
             setHoldExpired(true);
             setActiveStep('payment');
             setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
@@ -543,7 +584,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             const cod = codStatusSchema.safeParse(err.cod);
             if (cod.success) setSession({ ...session, cod: cod.data });
             resetIdempotencyKey();
-            setPaymentMethod('pm_card_visa');
+            setPaymentMethod(session.paymentProvider === 'stripe' ? 'stripe_card' : 'pm_card_visa');
             setActiveStep('payment');
             setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
             setPaymentError(tErrors('codNotAvailable'));
@@ -957,6 +998,11 @@ export function CheckoutView({ locale }: { locale: string }) {
           {/* Step 3: Payment Method */}
           <StepPayment
             selectedMethod={paymentMethod}
+            paymentProvider={session.paymentProvider}
+            amountMinor={session.grandTotalMinor}
+            stripeCardRef={stripeCardRef}
+            stripeReady={stripeReady}
+            onStripeReadyChange={setStripeReady}
             isOpen={activeStep === 'payment'}
             isCompleted={completedSteps.payment}
             onOpen={() => setActiveStep('payment')}
@@ -1001,7 +1047,15 @@ export function CheckoutView({ locale }: { locale: string }) {
             session={session}
             locale={locale}
             activeStep={activeStep}
-            canContinueStep={activeStep === 'shipping' ? Boolean(selectedAddressId) : true}
+            canContinueStep={
+              activeStep === 'shipping'
+                ? Boolean(selectedAddressId)
+                : activeStep === 'payment' &&
+                    session.paymentProvider === 'stripe' &&
+                    paymentMethod !== 'cod'
+                  ? stripeReady
+                  : true
+            }
             onContinueStep={handleContinueCurrentStep}
             isPlacing={isPlacing}
             holdRemainingSeconds={holdRemainingSeconds}

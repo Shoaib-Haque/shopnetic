@@ -5,8 +5,12 @@ import type {
   OperationParams,
   OperationResult,
   PaymentProvider,
+  PaymentProviderName,
+  PaymentProviderRegistry,
   VoidParams,
 } from './provider.js';
+import { assertTestStripeKey, createStripeClient } from './stripe-client.js';
+import { StripePaymentProvider } from './stripe-provider.js';
 
 /** Test cards whose outcome shows only later; the reference carries it, the fake keeps no state. */
 const LATER_OUTCOME: Record<string, string> = {
@@ -41,12 +45,31 @@ export class FakePaymentProvider implements PaymentProvider {
     if (params.paymentMethodRef === 'pm_card_insufficientFunds') {
       return { status: 'declined', declineCode: 'insufficient_funds' };
     }
+    if (params.paymentMethodRef === 'pm_card_authenticationRequired') {
+      const ref = `fake_auth_3ds_${randomUUID().replace(/-/g, '')}`;
+      return {
+        status: 'requires_action',
+        providerRef: ref,
+        clientSecret: `fake_secret_${ref}`,
+      };
+    }
     const later = LATER_OUTCOME[params.paymentMethodRef] ?? '';
     return {
       status: 'authorized',
       providerRef: `fake_auth_${later}${randomUUID().replace(/-/g, '')}`,
       authExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
     };
+  }
+
+  async getAuthorization(providerRef: string): Promise<AuthorizeResult> {
+    if (providerRef.startsWith('fake_auth_')) {
+      return {
+        status: 'authorized',
+        providerRef,
+        authExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      };
+    }
+    return { status: 'declined', declineCode: 'card_declined' };
   }
 
   async capture(params: OperationParams): Promise<OperationResult> {
@@ -57,6 +80,8 @@ export class FakePaymentProvider implements PaymentProvider {
     return {
       status: 'succeeded',
       providerRef: refFromKey(`fake_cap_${later}`, params.idempotencyKey),
+      feeMinor: null,
+      chargeRef: null,
     };
   }
 
@@ -73,10 +98,50 @@ export class FakePaymentProvider implements PaymentProvider {
   }
 }
 
-/** Used by the API and the workers, so both refuse the same things. */
-export function createPaymentProvider(name: 'fake' | 'stripe'): FakePaymentProvider {
-  if (name !== 'fake') throw new Error(`Unsupported PAYMENT_PROVIDER: ${name}`);
-  const provider = new FakePaymentProvider();
-  provider.onModuleInit();
-  return provider;
+export interface CreatePaymentProviderOptions {
+  stripeSecretKey?: string;
+  nodeEnv?: string;
+}
+
+/**
+ * Builds the provider registry used by the API and workers (plan/44 SP-T5).
+ * In non-production, `fake` is always registered so pre-switch fake orders continue to work.
+ */
+export function createPaymentProvider(
+  primary: PaymentProviderName,
+  options: CreatePaymentProviderOptions = {},
+): PaymentProviderRegistry {
+  const nodeEnv = options.nodeEnv ?? process.env['NODE_ENV'];
+  if (nodeEnv === 'production' && primary === 'fake') {
+    throw new Error('Refusing to boot FakePaymentProvider in production (NODE_ENV=production)');
+  }
+  if (options.stripeSecretKey) {
+    assertTestStripeKey(options.stripeSecretKey);
+  }
+  if (primary === 'stripe' && !options.stripeSecretKey) {
+    throw new Error('STRIPE_SECRET_KEY is required when PAYMENT_PROVIDER=stripe');
+  }
+
+  const fake = nodeEnv === 'production' ? undefined : new FakePaymentProvider();
+  const stripe = options.stripeSecretKey
+    ? new StripePaymentProvider(createStripeClient(options.stripeSecretKey))
+    : undefined;
+
+  return {
+    primary,
+    ...(fake ? { fake } : {}),
+    ...(stripe ? { stripe } : {}),
+    defaultProvider(): PaymentProvider {
+      const found = primary === 'stripe' ? stripe : fake;
+      if (!found) throw new Error(`Payment provider ${primary} is not configured`);
+      return found;
+    },
+    for(name: PaymentProviderName): PaymentProvider {
+      const found = name === 'stripe' ? stripe : fake;
+      if (!found) {
+        throw new Error(`Payment provider ${name} is not configured for this environment`);
+      }
+      return found;
+    },
+  };
 }

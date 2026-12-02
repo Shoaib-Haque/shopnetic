@@ -65,7 +65,11 @@
           "over_limit": "This order is too large to pay in cash."
         },
         "codSplit": "Each seller sends a parcel of its own. You pay each one when it arrives:",
-        "codExact": "Please have the exact amount ready."
+        "codExact": "Please have the exact amount ready.",
+        "stripeCardLabel": "Credit or debit card",
+        "multiSellerHoldNote": "You'll see one pending hold per seller. Each is charged when that seller's parcel leaves.",
+        "paymentElementLoadError": "The payment form could not load. Check your connection or try again.",
+        "stripeRetryLoad": "Try again"
       },
       "review": {
         "title": "4. Review & Place Order",
@@ -117,6 +121,7 @@
       "holdExpired": "Your stock hold has expired. Please hold items again before placing your order.",
       "paymentDeclined": "Your card was declined. Please choose another payment method.",
       "insufficientFunds": "Your card has insufficient funds. Please choose another payment method.",
+      "threeDsFailed": "Your bank did not confirm the payment. Try again or use another card.",
       "totalChanged": "Prices or taxes changed — review your new total before placing.",
       "stockUnavailable": "Some items in your cart have limited stock. Please adjust quantities.",
       "cartBlocked": "Some items in your cart are no longer available. Please review changes in your cart.",

@@ -13,6 +13,7 @@ import {
   lockParcel,
   postAll,
   recordResult,
+  resolveProvider,
   saveResult,
 } from './common.js';
 import {
@@ -122,14 +123,16 @@ export async function runRefund(
   const refund = await ctx.prisma.paymentRefund.findUnique({ where: { id: call.refundId } });
   const capture = await ctx.prisma.paymentCapture.findUnique({
     where: { subOrderId: call.subOrderId },
+    include: { authorization: { select: { provider: true } } },
   });
-  const providerRef = capture?.providerRef;
+  const providerRef = capture?.chargeRef ?? capture?.providerRef;
   if (!refund || !providerRef) {
     ctx.logger.error({ ...call }, 'refund without captured payment');
     return { status: 'pending' };
   }
+  const authProvider = capture?.authorization?.provider ?? ctx.provider.name;
   const result = await callProvider(ctx, { ...call }, () =>
-    ctx.provider.refund({
+    resolveProvider(ctx, authProvider).refund({
       providerRef,
       amountMinor: refund.amountMinor,
       currency: refund.currency,

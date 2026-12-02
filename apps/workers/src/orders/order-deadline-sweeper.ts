@@ -18,6 +18,7 @@ import {
   SYSTEM_ACTOR,
   type PaymentLogger,
   type PaymentProvider,
+  type PaymentProviderRegistry,
 } from '@shopnetic/payments';
 import type { JobsOptions } from 'bullmq';
 import { recalculateBuybox } from '../catalog-import/recalculate-buybox.js';
@@ -42,6 +43,7 @@ export interface DeadlineSweepResult {
 export interface DeadlineSweeperDeps {
   prisma: PrismaClient;
   provider: PaymentProvider;
+  providers?: PaymentProviderRegistry;
   logger: PaymentLogger;
   startAt?: Date | null;
   now?: Date;
@@ -68,6 +70,7 @@ export function parseStartAt(raw: string | undefined): Date | null {
 export async function sweepOrderDeadlines({
   prisma,
   provider,
+  providers,
   logger,
   startAt = null,
   now = new Date(),
@@ -248,7 +251,13 @@ export async function sweepOrderDeadlines({
       orderBy: { id: 'asc' },
     });
     for (const s of cardSubs) {
-      if (await autoCancelSubOrder({ prisma, provider, logger, now }, s.id, 'hold_expired')) {
+      if (
+        await autoCancelSubOrder(
+          { prisma, provider, ...(providers ? { providers } : {}), logger, now },
+          s.id,
+          'hold_expired',
+        )
+      ) {
         result.cancelledCard++;
       }
     }
@@ -269,7 +278,13 @@ export async function sweepOrderDeadlines({
     orderBy: { id: 'asc' },
   });
   for (const s of codSubs) {
-    if (await autoCancelSubOrder({ prisma, provider, logger, now }, s.id, 'late')) {
+    if (
+      await autoCancelSubOrder(
+        { prisma, provider, ...(providers ? { providers } : {}), logger, now },
+        s.id,
+        'late',
+      )
+    ) {
       result.cancelledCod++;
     }
   }
@@ -287,11 +302,17 @@ export async function sweepOrderDeadlines({
 }
 
 async function autoCancelSubOrder(
-  deps: { prisma: PrismaClient; provider: PaymentProvider; logger: PaymentLogger; now: Date },
+  deps: {
+    prisma: PrismaClient;
+    provider: PaymentProvider;
+    providers?: PaymentProviderRegistry;
+    logger: PaymentLogger;
+    now: Date;
+  },
   subOrderId: string,
   reason: SystemCancelReason,
 ): Promise<boolean> {
-  const { prisma, provider, logger, now } = deps;
+  const { prisma, provider, providers, logger, now } = deps;
   try {
     const committed = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
@@ -378,7 +399,11 @@ async function autoCancelSubOrder(
     }
     if (committed.voidCall) {
       try {
-        await runVoid({ prisma, provider, logger }, committed.voidCall, SYSTEM_ACTOR);
+        await runVoid(
+          { prisma, provider, ...(providers ? { providers } : {}), logger },
+          committed.voidCall,
+          SYSTEM_ACTOR,
+        );
       } catch (err: unknown) {
         logger.warn(
           { subOrderId, err: err instanceof Error ? err.message : String(err) },

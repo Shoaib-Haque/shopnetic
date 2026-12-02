@@ -237,6 +237,20 @@ export function commissionReversalJournal(
   };
 }
 
+/** Stripe card processing fee on a capture (plan/44 SP-D7, SP-T19). */
+export function cardFeeJournal(captureId: string, feeMinor: bigint): JournalDraft {
+  if (feeMinor <= 0n) throw new LedgerError('INVALID_AMOUNT', 'Card fee must be positive');
+  return {
+    type: 'card_fee',
+    refType: 'capture',
+    refId: captureId,
+    lines: [
+      debit(ledgerAccounts.cardFeeExpense, feeMinor),
+      credit(ledgerAccounts.gatewayClearing, feeMinor),
+    ],
+  };
+}
+
 /** Cash counted at the office. Missing or extra money goes to the difference account. */
 export function cashHandinJournal(
   handinId: string,
