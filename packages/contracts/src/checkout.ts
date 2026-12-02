@@ -109,14 +109,33 @@ export type PaymentActionRequiredExtra = z.infer<typeof paymentActionRequiredExt
 export const placeOrderSchema = z
   .object({
     paymentMethodType: paymentMethodTypeSchema.default('card'),
-    /** The card; cash on delivery has none. */
+    /** New card PaymentMethod id (`pm_...`); cash on delivery has none. */
     paymentMethodRef: z.string().trim().min(1).optional(),
+    /** Saved card id (mutually exclusive with `paymentMethodRef`). */
+    savedCardId: z.string().uuid().optional(),
     saveCard: z.boolean().default(false).optional(),
     expectedGrandTotalMinor: z.number().int().min(0),
   })
-  .refine((v) => (v.paymentMethodType === 'card') === (v.paymentMethodRef !== undefined), {
-    path: ['paymentMethodRef'],
-    message: 'a card needs a reference, cash on delivery has none',
+  .superRefine((v, ctx) => {
+    if (v.paymentMethodType === 'cod') {
+      if (v.paymentMethodRef !== undefined || v.savedCardId !== undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['paymentMethodRef'],
+          message: 'cash on delivery cannot include a card reference',
+        });
+      }
+      return;
+    }
+    const hasNew = v.paymentMethodRef !== undefined;
+    const hasSaved = v.savedCardId !== undefined;
+    if (hasNew === hasSaved) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [hasNew && hasSaved ? 'savedCardId' : 'paymentMethodRef'],
+        message: 'a card needs either paymentMethodRef or savedCardId',
+      });
+    }
   });
 export type PlaceOrderInput = z.input<typeof placeOrderSchema>;
 

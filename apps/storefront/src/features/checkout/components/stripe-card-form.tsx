@@ -86,6 +86,22 @@ function getStripePromise(publishableKey: string | undefined): Promise<Stripe | 
   return cachedStripePromise;
 }
 
+export async function runStripeNextAction(
+  clientSecret: string,
+  fallbackErrorMessage: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const promise = getStripePromise(process.env['NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY']);
+  const stripe = promise ? await promise : null;
+  if (!stripe) {
+    return { ok: false, message: fallbackErrorMessage };
+  }
+  const result = await stripe.handleNextAction({ clientSecret });
+  if (result.error) {
+    return { ok: false, message: result.error.message ?? fallbackErrorMessage };
+  }
+  return { ok: true };
+}
+
 interface InnerStripeCardProps {
   amountMinor: number;
   onReadyChange: (ready: boolean) => void;

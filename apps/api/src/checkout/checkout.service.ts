@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   addressViewSchema,
   activeSalePriceMinor,
+  SAVED_CARD_LIMIT,
   type AddressView,
   type AppliedCouponView,
   type AppliedDealView,
@@ -27,9 +29,12 @@ import {
   spendPointsAtPlacement,
   StripeIdempotencyConflictError,
   StripePaymentProvider,
+  type AttachedCardDetails,
   type PaymentProviderName,
 } from '@shopnetic/payments';
 import { DomainEvent } from '@shopnetic/events';
+import { isBuyerBlocked } from '../identity/buyer-gate.js';
+import { isSavedCardExpired } from '../payment/saved-cards.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
@@ -244,6 +249,20 @@ class SessionAlreadyPlacedError extends Error {
     super('Session already placed');
     this.name = 'SessionAlreadyPlacedError';
   }
+}
+
+const PLACE_LOCK_TTL_SECONDS = 60;
+const SESSION_LOCK_MAX_WAIT_ITERS = 300; // 300 * 200ms = 60s (matches lock TTL; L1)
+const RELEASE_LOCK_LUA =
+  'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end';
+
+export async function releaseOwnedRedisLock(
+  redis: { eval: (script: string, numkeys: number, ...args: string[]) => Promise<unknown> },
+  key: string,
+  token: string,
+): Promise<boolean> {
+  const res = await redis.eval(RELEASE_LOCK_LUA, 1, key, token);
+  return Number(res) === 1;
 }
 
 @Injectable()
@@ -1117,13 +1136,20 @@ export class CheckoutService {
     input: PlaceOrderInput,
     meta?: { ip?: string; correlationId?: string },
   ): Promise<{ order: OrderDetailView; isReplay: boolean }> {
-    // 1) Redis SET NX pending lock to serialize concurrent attempts (C3, D3)
+    // 1) Redis SET NX pending lock to serialize concurrent attempts (C3, D3, L2)
     const lockKey = `checkout:place:${accountId}:${idempotencyKey}`;
-    let acquired = await this.redis.client.set(lockKey, 'pending', 'EX', 60, 'NX');
+    const lockToken = randomUUID();
+    let acquired = await this.redis.client.set(
+      lockKey,
+      lockToken,
+      'EX',
+      PLACE_LOCK_TTL_SECONDS,
+      'NX',
+    );
 
     if (!acquired) {
-      // Another request is in-flight; poll up to 4s (20 x 200ms) for completion
-      for (let i = 0; i < 20; i++) {
+      // Another request is in-flight; poll up to lock TTL for completion
+      for (let i = 0; i < SESSION_LOCK_MAX_WAIT_ITERS; i++) {
         await new Promise((r) => setTimeout(r, 200));
         const order = await this.prisma.order.findUnique({
           where: { idempotencyKey },
@@ -1141,7 +1167,13 @@ export class CheckoutService {
           return { order: toOrderDetailView(order), isReplay: true };
         }
         // If winner failed and released the lock, try acquiring the lock (D3)
-        const retryAcquired = await this.redis.client.set(lockKey, 'pending', 'EX', 60, 'NX');
+        const retryAcquired = await this.redis.client.set(
+          lockKey,
+          lockToken,
+          'EX',
+          PLACE_LOCK_TTL_SECONDS,
+          'NX',
+        );
         if (retryAcquired) {
           acquired = retryAcquired;
           break;
@@ -1155,6 +1187,7 @@ export class CheckoutService {
     }
 
     let sessionLockKey: string | null = null;
+    const sessionLockToken = randomUUID();
     let sessionLockAcquired: string | null = null;
 
     try {
@@ -1178,11 +1211,17 @@ export class CheckoutService {
         return { order: toOrderDetailView(existingOrder), isReplay: true };
       }
 
-      // M2: Serialize step 6 + 7 per session so two tabs with different keys cannot overwrite holds.
+      // M2/L1/L2: Serialize step 6 + 7 per session with owner token and wait up to lock TTL.
       sessionLockKey = `checkout:place-session:${sessionId}`;
-      sessionLockAcquired = await this.redis.client.set(sessionLockKey, 'pending', 'EX', 60, 'NX');
+      sessionLockAcquired = await this.redis.client.set(
+        sessionLockKey,
+        sessionLockToken,
+        'EX',
+        PLACE_LOCK_TTL_SECONDS,
+        'NX',
+      );
       if (!sessionLockAcquired) {
-        for (let i = 0; i < 20; i++) {
+        for (let i = 0; i < SESSION_LOCK_MAX_WAIT_ITERS; i++) {
           await new Promise((r) => setTimeout(r, 200));
           const placed = await this.prisma.order.findFirst({
             where: { checkoutSessionId: sessionId },
@@ -1196,7 +1235,13 @@ export class CheckoutService {
             }
             return { order: toOrderDetailView(placed), isReplay: true };
           }
-          const retrySess = await this.redis.client.set(sessionLockKey, 'pending', 'EX', 60, 'NX');
+          const retrySess = await this.redis.client.set(
+            sessionLockKey,
+            sessionLockToken,
+            'EX',
+            PLACE_LOCK_TTL_SECONDS,
+            'NX',
+          );
           if (retrySess) {
             sessionLockAcquired = retrySess;
             break;
@@ -1537,28 +1582,54 @@ export class CheckoutService {
       const requiresActionItems: { sellerId: string; clientSecret: string; providerRef: string }[] =
         [];
       let firstDeclineCode: string | null = null;
+      let pmRef = '';
+      let usingSavedCard = false;
+      let attachedCardDetails: AttachedCardDetails | null = null;
+      let cardSavedInTx = false;
 
       if (!isCod) {
-        const pmRef = input.paymentMethodRef ?? '';
         let customerRef: string | null = null;
-        if (this.paymentProvider instanceof StripePaymentProvider) {
-          customerRef = await this.ensureStripeCustomer(accountId);
-          try {
-            await this.paymentProvider.attachPaymentMethod(pmRef, customerRef);
-          } catch (err: unknown) {
-            const declineCode = mapStripeDeclineError(err);
-            if (declineCode === null) {
-              // Transient error (network, 5xx, rate limit): rethrow without releasing stock (M1).
-              throw err;
-            }
-            this.logger.warn(
-              `Stripe attachPaymentMethod declined (${declineCode}): ${err instanceof Error ? err.message : String(err)}`,
-            );
-            await this.releaseHoldsInternal(sessionId);
-            throw new AppError('PAYMENT_DECLINED', 402, {
-              detail: 'Payment authorization declined',
-              extra: { declineCode },
+        if (input.savedCardId) {
+          const savedCard = await this.prisma.savedCard.findFirst({
+            where: { id: input.savedCardId, accountId },
+          });
+          if (!savedCard) {
+            throw new AppError('NOT_FOUND', 404, { detail: 'Saved card not found' });
+          }
+          if (isSavedCardExpired(savedCard.expMonth, savedCard.expYear)) {
+            throw new AppError('SAVED_CARD_EXPIRED', 422, {
+              detail: 'This saved card has expired. Please use another card.',
             });
+          }
+          usingSavedCard = true;
+          pmRef = savedCard.providerPmRef;
+          if (this.paymentProvider instanceof StripePaymentProvider) {
+            customerRef = await this.ensureStripeCustomer(accountId);
+          }
+        } else {
+          pmRef = input.paymentMethodRef ?? '';
+          if (this.paymentProvider instanceof StripePaymentProvider) {
+            customerRef = await this.ensureStripeCustomer(accountId);
+            try {
+              attachedCardDetails = await this.paymentProvider.attachPaymentMethod(
+                pmRef,
+                customerRef,
+              );
+            } catch (err: unknown) {
+              const declineCode = mapStripeDeclineError(err);
+              if (declineCode === null) {
+                // Transient error (network, 5xx, rate limit): rethrow without releasing stock (M1).
+                throw err;
+              }
+              this.logger.warn(
+                `Stripe attachPaymentMethod declined (${declineCode}): ${err instanceof Error ? err.message : String(err)}`,
+              );
+              await this.releaseHoldsInternal(sessionId);
+              throw new AppError('PAYMENT_DECLINED', 402, {
+                detail: 'Payment authorization declined',
+                extra: { declineCode },
+              });
+            }
           }
         }
 
@@ -1716,7 +1787,7 @@ export class CheckoutService {
           for (const act of requiresActionItems) {
             await this.voidHold(act.providerRef).catch(() => {});
           }
-          if (this.paymentProvider instanceof StripePaymentProvider && !input.saveCard && pmRef) {
+          if (this.paymentProvider instanceof StripePaymentProvider && !usingSavedCard && pmRef) {
             await this.paymentProvider.detachPaymentMethod(pmRef).catch(() => {});
           }
           throw new AppError('PAYMENT_DECLINED', 402, {
@@ -2046,7 +2117,7 @@ export class CheckoutService {
           // Write to orders.outbox (C9: fail if buyer email missing, no hardcoded test fallback)
           const buyerAccount = await tx.account.findUnique({
             where: { id: accountId },
-            select: { email: true },
+            select: { email: true, buyerStatus: true },
           });
 
           if (!buyerAccount?.email) {
@@ -2109,6 +2180,38 @@ export class CheckoutService {
             },
           });
 
+          // SP-T14: Save card ONLY after order is placed inside the placement tx.
+          if (
+            !isCod &&
+            !usingSavedCard &&
+            input.saveCard &&
+            attachedCardDetails &&
+            this.paymentProvider instanceof StripePaymentProvider &&
+            !isBuyerBlocked(buyerAccount.buyerStatus)
+          ) {
+            const savedCount = await tx.savedCard.count({ where: { accountId } });
+            const duplicate = attachedCardDetails.fingerprint
+              ? await tx.savedCard.findFirst({
+                  where: { accountId, fingerprint: attachedCardDetails.fingerprint },
+                  select: { id: true },
+                })
+              : null;
+            if (savedCount < SAVED_CARD_LIMIT && !duplicate) {
+              await tx.savedCard.create({
+                data: {
+                  accountId,
+                  providerPmRef: pmRef,
+                  fingerprint: attachedCardDetails.fingerprint,
+                  brand: attachedCardDetails.brand,
+                  last4: attachedCardDetails.last4,
+                  expMonth: attachedCardDetails.expMonth,
+                  expYear: attachedCardDetails.expYear,
+                },
+              });
+              cardSavedInTx = true;
+            }
+          }
+
           return tx.order.findUniqueOrThrow({
             where: { id: newOrder.id },
             include: {
@@ -2134,14 +2237,15 @@ export class CheckoutService {
           ...(meta?.correlationId ? { correlationId: meta.correlationId } : {}),
         });
 
-        // SP-T8: detach non-saved payment method after placement succeeds.
+        // SP-T8 / SP-T14: detach non-saved (or duplicate/over-limit) PM after placement succeeds; never detach saved cards.
         if (
           !isCod &&
+          !usingSavedCard &&
+          !cardSavedInTx &&
           this.paymentProvider instanceof StripePaymentProvider &&
-          !input.saveCard &&
-          input.paymentMethodRef
+          pmRef
         ) {
-          await this.paymentProvider.detachPaymentMethod(input.paymentMethodRef).catch((err) => {
+          await this.paymentProvider.detachPaymentMethod(pmRef).catch((err) => {
             this.logger.warn(
               `Failed to detach payment method after placement: ${err instanceof Error ? err.message : String(err)}`,
             );
@@ -2222,18 +2326,28 @@ export class CheckoutService {
           });
         }
 
-        // Release remaining holds
+        // Release remaining holds and detach new PM on tx failure
         await this.releaseHoldsInternal(sessionId).catch(() => {});
+        if (
+          !isCod &&
+          !usingSavedCard &&
+          this.paymentProvider instanceof StripePaymentProvider &&
+          pmRef
+        ) {
+          await this.paymentProvider.detachPaymentMethod(pmRef).catch(() => {});
+        }
 
         throw err;
       }
     } finally {
-      // Clear Redis locks only if acquired
+      // Clear Redis locks only if owned by this request (L2)
       if (sessionLockAcquired && sessionLockKey) {
-        await this.redis.client.del(sessionLockKey).catch(() => {});
+        await releaseOwnedRedisLock(this.redis.client, sessionLockKey, sessionLockToken).catch(
+          () => {},
+        );
       }
       if (acquired) {
-        await this.redis.client.del(lockKey).catch(() => {});
+        await releaseOwnedRedisLock(this.redis.client, lockKey, lockToken).catch(() => {});
       }
     }
   }

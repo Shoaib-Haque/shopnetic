@@ -2086,6 +2086,36 @@ model StripeCustomer {
   @@schema("payment")
 }
 
+/// Buyer saved card (plan/44 SP-T14). Max 5 per account, never exposes provider_pm_ref to browser.
+model SavedCard {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  providerPmRef String   @unique @map("provider_pm_ref") @db.VarChar(128)
+  fingerprint   String?  @db.VarChar(128)
+  brand         String   @db.VarChar(32)
+  last4         String   @db.VarChar(4)
+  expMonth      Int      @map("exp_month")
+  expYear       Int      @map("exp_year")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([accountId], map: "saved_card_account_id_idx")
+  @@index([accountId, fingerprint], map: "saved_card_account_fingerprint_idx")
+  @@map("saved_card")
+  @@schema("payment")
+}
+
+/// Queued Stripe Customer deletions after buyer anonymize (plan/44 SP-T16).
+model StripeCustomerCleanup {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  customerRef String    @unique @map("customer_ref") @db.VarChar(128)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  doneAt      DateTime? @map("done_at") @db.Timestamptz(6)
+
+  @@index([doneAt, createdAt], map: "stripe_customer_cleanup_done_at_created_at_idx")
+  @@map("stripe_customer_cleanup")
+  @@schema("payment")
+}
+
 enum CheckoutAuthorizationStatus {
   pending
   requires_action

@@ -4,11 +4,17 @@ import {
   type PaymentProvider,
   type PaymentProviderRegistry,
 } from '@shopnetic/payments';
+import { AuditModule } from '../audit/audit.module.js';
+import { AuthModule } from '../auth/auth.module.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { PaymentOperationsService } from './payment-operations.service.js';
 import { PAYMENT_PROVIDER, PAYMENT_PROVIDER_REGISTRY } from './payment-provider.interface.js';
+import { SavedCardsController } from './saved-cards.controller.js';
+import { SavedCardsService } from './saved-cards.service.js';
 
 @Module({
+  imports: [AuditModule, AuthModule],
+  controllers: [SavedCardsController],
   providers: [
     {
       provide: PAYMENT_PROVIDER_REGISTRY,
@@ -26,7 +32,13 @@ import { PAYMENT_PROVIDER, PAYMENT_PROVIDER_REGISTRY } from './payment-provider.
       inject: [PAYMENT_PROVIDER_REGISTRY],
     },
     PaymentOperationsService,
+    SavedCardsService,
   ],
-  exports: [PAYMENT_PROVIDER, PAYMENT_PROVIDER_REGISTRY, PaymentOperationsService],
+  exports: [
+    PAYMENT_PROVIDER,
+    PAYMENT_PROVIDER_REGISTRY,
+    PaymentOperationsService,
+    SavedCardsService,
+  ],
 })
 export class PaymentModule {}

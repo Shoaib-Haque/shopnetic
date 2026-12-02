@@ -76,6 +76,28 @@ function isExpiredCaptureError(err: Stripe.errors.StripeInvalidRequestError): bo
   return false;
 }
 
+export interface AttachedCardDetails {
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+  fingerprint: string | null;
+}
+
+export function isStripeResourceMissing(err: unknown): boolean {
+  if (err instanceof Stripe.errors.StripeInvalidRequestError) {
+    if (err.code === 'resource_missing' || err.statusCode === 404) return true;
+    const msg = err.message.toLowerCase();
+    return (
+      msg.includes('not attached') ||
+      msg.includes('already detached') ||
+      msg.includes('no such paymentmethod') ||
+      msg.includes('no such customer')
+    );
+  }
+  return false;
+}
+
 export class StripePaymentProvider implements PaymentProvider {
   readonly name = 'stripe' as const;
 
@@ -89,12 +111,49 @@ export class StripePaymentProvider implements PaymentProvider {
     return customer.id;
   }
 
-  async attachPaymentMethod(paymentMethodRef: string, customerRef: string): Promise<void> {
-    await this.client.paymentMethods.attach(paymentMethodRef, { customer: customerRef });
+  async deleteCustomer(customerRef: string): Promise<'deleted' | 'missing'> {
+    if (!this.client.customers.del) {
+      throw new Error('StripeClient.customers.del is not configured');
+    }
+    try {
+      await this.client.customers.del(customerRef);
+      return 'deleted';
+    } catch (err: unknown) {
+      if (isStripeResourceMissing(err)) {
+        return 'missing';
+      }
+      throw err;
+    }
   }
 
-  async detachPaymentMethod(paymentMethodRef: string): Promise<void> {
-    await this.client.paymentMethods.detach(paymentMethodRef);
+  async attachPaymentMethod(
+    paymentMethodRef: string,
+    customerRef: string,
+  ): Promise<AttachedCardDetails | null> {
+    const pm = await this.client.paymentMethods.attach(paymentMethodRef, { customer: customerRef });
+    const card = pm?.card;
+    if (!card?.brand || !card?.last4 || !card?.exp_month || !card?.exp_year) {
+      return null;
+    }
+    return {
+      brand: card.brand,
+      last4: card.last4,
+      expMonth: card.exp_month,
+      expYear: card.exp_year,
+      fingerprint: card.fingerprint ?? null,
+    };
+  }
+
+  async detachPaymentMethod(paymentMethodRef: string): Promise<'detached' | 'missing'> {
+    try {
+      await this.client.paymentMethods.detach(paymentMethodRef);
+      return 'detached';
+    } catch (err: unknown) {
+      if (isStripeResourceMissing(err)) {
+        return 'missing';
+      }
+      throw err;
+    }
   }
 
   async authorize(params: AuthorizeParams): Promise<AuthorizeResult> {

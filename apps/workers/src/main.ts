@@ -77,6 +77,11 @@ import {
   PAYMENT_SETTLE_SCHEDULER_ID,
 } from './payments/payment-settle-sweeper.js';
 import {
+  STRIPE_CUSTOMER_CLEANUP_QUEUE_NAME,
+  STRIPE_CUSTOMER_CLEANUP_SCHEDULER_ID,
+  sweepStripeCustomerCleanup,
+} from './payments/stripe-customer-cleanup.js';
+import {
   ORDER_DEADLINE_QUEUE_NAME,
   ORDER_DEADLINE_SCHEDULER_ID,
   ORDER_OVERDUE_QUEUE_NAME,
@@ -574,6 +579,31 @@ function main(): void {
     },
   );
 
+  // plan/44 SP-T16: delete Stripe Customers queued by buyer anonymize, every 15 min.
+  const stripeCustomerCleanupQueue = new Queue(STRIPE_CUSTOMER_CLEANUP_QUEUE_NAME, { connection });
+  const stripeCustomerCleanupWorker = new Worker(
+    STRIPE_CUSTOMER_CLEANUP_QUEUE_NAME,
+    async () => {
+      await sweepStripeCustomerCleanup({
+        prisma,
+        paymentProviders: paymentRegistry,
+        logger: log,
+      });
+    },
+    { connection, concurrency: 1 },
+  );
+  stripeCustomerCleanupWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'stripe customer cleanup worker failed'),
+  );
+  void stripeCustomerCleanupQueue.upsertJobScheduler(
+    STRIPE_CUSTOMER_CLEANUP_SCHEDULER_ID,
+    { pattern: '*/15 * * * *' },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   // plan/43 BM3b: nightly self-serve deletion after the 7-day cool-off.
   const buyerDeletionQueue = new Queue(BUYER_DELETION_QUEUE_NAME, { connection });
   const buyerDeletionWorker = new Worker(
@@ -677,6 +707,8 @@ function main(): void {
       disputeSlaWorker.close(),
       pointsExpiryWorker.close(),
       pointsExpiryQueue.close(),
+      stripeCustomerCleanupWorker.close(),
+      stripeCustomerCleanupQueue.close(),
       buyerDeletionWorker.close(),
       buyerDeletionQueue.close(),
       sellerRatingWorker.close(),

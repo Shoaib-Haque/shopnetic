@@ -12,9 +12,12 @@ import {
   checkoutSessionViewSchema,
   codStatusSchema,
   couponErrorCodeSchema,
+  SAVED_CARD_LIMIT,
+  savedCardListResponseSchema,
   type AddressView,
   type CheckoutSessionView,
   type CouponErrorCode,
+  type SavedCardView,
 } from '@shopnetic/contracts';
 import { Button, notify } from '@shopnetic/ui';
 import { MotionButton, FadeIn } from '@shopnetic/ui/motion';
@@ -24,7 +27,7 @@ import { CheckoutSkeleton } from './checkout-skeleton';
 import { StepShippingAddress } from './step-shipping-address';
 import { StepDelivery } from './step-delivery';
 import { StepPayment, type PaymentMethodRef } from './step-payment';
-import { type StripeCardHandle } from './stripe-card-form';
+import { runStripeNextAction, type StripeCardHandle } from './stripe-card-form';
 import { StepReviewPlace } from './step-review-place';
 import { CheckoutOrderSummary } from './checkout-order-summary';
 
@@ -90,6 +93,10 @@ export function CheckoutView({ locale }: { locale: string }) {
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const stripeCardRef = useRef<StripeCardHandle | null>(null);
   const [stripeReady, setStripeReady] = useState(false);
+  const [savedCards, setSavedCards] = useState<SavedCardView[]>([]);
+  const [savedCardLimit, setSavedCardLimit] = useState<number>(SAVED_CARD_LIMIT);
+  const [selectedSavedCardId, setSelectedSavedCardId] = useState<string | null>(null);
+  const [saveCard, setSaveCard] = useState(false);
   const [activeStep, setActiveStep] = useState<CheckoutStep>('shipping');
   const [completedSteps, setCompletedSteps] = useState<Record<CheckoutStep, boolean>>({
     shipping: false,
@@ -234,6 +241,26 @@ export function CheckoutView({ locale }: { locale: string }) {
         setSession(sess);
         if (sess.paymentProvider === 'stripe') {
           setPaymentMethod('stripe_card');
+          try {
+            const cardsRes = await fetch('/api/account/cards', {
+              headers: { accept: 'application/json' },
+            });
+            if (cardsRes.ok) {
+              const cardsRaw: unknown = await cardsRes.json().catch(() => null);
+              const cardsParsed = z
+                .object({ data: savedCardListResponseSchema })
+                .safeParse(cardsRaw);
+              if (cardsParsed.success && isMounted) {
+                const { cards, limit } = cardsParsed.data.data;
+                setSavedCards(cards);
+                setSavedCardLimit(limit);
+                const firstActive = cards.find((c) => !c.expired);
+                setSelectedSavedCardId(firstActive ? firstActive.id : null);
+              }
+            }
+          } catch {
+            // Non-blocking: buyer can still enter a new card.
+          }
         }
 
         // 2. GET /api/addresses
@@ -392,7 +419,11 @@ export function CheckoutView({ locale }: { locale: string }) {
   // Transition to review step triggers hold
   const handleEnterReviewStep = async () => {
     if (!session) return;
-    if (session.paymentProvider === 'stripe' && paymentMethod !== 'cod') {
+    if (
+      session.paymentProvider === 'stripe' &&
+      paymentMethod !== 'cod' &&
+      selectedSavedCardId === null
+    ) {
       const sub = await stripeCardRef.current?.submit();
       if (!sub?.ok) {
         if (sub?.message) setPaymentError(sub.message);
@@ -425,18 +456,26 @@ export function CheckoutView({ locale }: { locale: string }) {
       }
 
       let resolvedPmRef: string | undefined = paymentMethod === 'cod' ? undefined : paymentMethod;
+      let resolvedSavedCardId: string | undefined;
       if (session.paymentProvider === 'stripe' && paymentMethod !== 'cod') {
-        const created = await stripeCardRef.current?.createPaymentMethod();
-        if (!created || 'error' in created) {
-          setActiveStep('payment');
-          setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
-          setPaymentError(created?.error ?? tErrors('paymentDeclined'));
-          return;
+        if (selectedSavedCardId) {
+          resolvedSavedCardId = selectedSavedCardId;
+          resolvedPmRef = undefined;
+          // New place key on every Place click for saved cards too (S2).
+          resetIdempotencyKey();
+        } else {
+          const created = await stripeCardRef.current?.createPaymentMethod();
+          if (!created || 'error' in created) {
+            setActiveStep('payment');
+            setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+            setPaymentError(created?.error ?? tErrors('paymentDeclined'));
+            return;
+          }
+          resolvedPmRef = created.paymentMethodRef;
+          // H2: a new pm_ from a new Place click gets a fresh place idempotency key;
+          // this key is kept for this click's 3-D Secure loop and IDEMPOTENCY_IN_PROGRESS retries.
+          resetIdempotencyKey();
         }
-        resolvedPmRef = created.paymentMethodRef;
-        // H2: a new pm_ from a new Place click gets a fresh place idempotency key;
-        // this key is kept for this click's 3-D Secure loop and IDEMPOTENCY_IN_PROGRESS retries.
-        resetIdempotencyKey();
       }
 
       const idempotencyKey = idempotencyKeyRef.current;
@@ -453,7 +492,9 @@ export function CheckoutView({ locale }: { locale: string }) {
             body: JSON.stringify({
               ...(paymentMethod === 'cod'
                 ? { paymentMethodType: 'cod' }
-                : { paymentMethodType: 'card', paymentMethodRef: resolvedPmRef }),
+                : resolvedSavedCardId
+                  ? { paymentMethodType: 'card', savedCardId: resolvedSavedCardId }
+                  : { paymentMethodType: 'card', paymentMethodRef: resolvedPmRef, saveCard }),
               expectedGrandTotalMinor: session.grandTotalMinor,
             }),
           });
@@ -552,15 +593,33 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
+          if (code === 'IDEMPOTENCY_CONFLICT') {
+            resetIdempotencyKey();
+            const msg = tErrors('idempotencyConflict');
+            setPlaceErrorBanner({ type: 'generic', message: msg });
+            notify.error(msg);
+            return false;
+          }
+
+          if (code === 'SAVED_CARD_EXPIRED') {
+            resetIdempotencyKey();
+            setActiveStep('payment');
+            setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+            setPaymentError(tErrors('savedCardExpired'));
+            return false;
+          }
+
           if (code === 'PAYMENT_ACTION_REQUIRED') {
             const actions = err.actions ?? [];
             for (const action of actions) {
-              const res3ds = await stripeCardRef.current?.handleNextAction(action.clientSecret);
-              if (!res3ds?.ok) {
+              const res3ds = stripeCardRef.current
+                ? await stripeCardRef.current.handleNextAction(action.clientSecret)
+                : await runStripeNextAction(action.clientSecret, tErrors('threeDsFailed'));
+              if (!res3ds.ok) {
                 resetIdempotencyKey();
                 setActiveStep('payment');
                 setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
-                setPaymentError(res3ds?.message ?? tErrors('threeDsFailed'));
+                setPaymentError(res3ds.message ?? tErrors('threeDsFailed'));
                 return false;
               }
             }
@@ -1006,6 +1065,16 @@ export function CheckoutView({ locale }: { locale: string }) {
             stripeCardRef={stripeCardRef}
             stripeReady={stripeReady}
             onStripeReadyChange={setStripeReady}
+            savedCards={savedCards}
+            savedCardLimit={savedCardLimit}
+            selectedSavedCardId={selectedSavedCardId}
+            onSelectSavedCard={(cardId) => {
+              resetIdempotencyKey();
+              setSelectedSavedCardId(cardId);
+              setPaymentError(null);
+            }}
+            saveCard={saveCard}
+            onSaveCardChange={setSaveCard}
             isOpen={activeStep === 'payment'}
             isCompleted={completedSteps.payment}
             onOpen={() => setActiveStep('payment')}

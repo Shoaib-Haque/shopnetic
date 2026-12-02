@@ -23,6 +23,7 @@ export interface StripeClient {
       params: Stripe.CustomerCreateParams,
       options?: Stripe.RequestOptions,
     ): Promise<Stripe.Customer>;
+    del?(id: string): Promise<Stripe.DeletedCustomer>;
   };
   paymentMethods: {
     attach(id: string, params: Stripe.PaymentMethodAttachParams): Promise<Stripe.PaymentMethod>;
@@ -64,6 +65,7 @@ export function createStripeClient(secretKey: string): StripeClient {
   return {
     customers: {
       create: (params, options) => sdk.customers.create(params, options),
+      del: (id) => sdk.customers.del(id),
     },
     paymentMethods: {
       attach: (id, params) => sdk.paymentMethods.attach(id, params),

@@ -160,6 +160,17 @@ Each batch is built by agy, stopped, committed by the owner, refreshed on review
 - **Sweeper Starvation Fix (M3):** `checkout-hold-sweeper` selects stale holds via SQL join against `orders.checkout_session` (`expired`, `abandoned`, or `placed` orphans with `is_order_auth = false`), and marks `placed` winner holds (`is_order_auth = true`) as `used`.
 - **Element Mount & Theme (M5, L1):** `StepPayment` mounts `StripeCardForm` only after Step 3 opens (`everOpened`) and hides it with `h-0 overflow-hidden opacity-0 pointer-events-none` when collapsed later so Elements never mounts inside `display: none`; `initialAmountRef` keeps `Elements` options stable with post-ready `elements.update`; `<Elements>` `appearance` is derived from `packages/ui/src/tokens.css` (light + dark).
 
+### S2 as built (2026-12-02)
+
+- **Migration (`20261213100000_stripe_s2`):** `payment.saved_card` (`id`, `account_id`, `provider_pm_ref` unique, `fingerprint`, `brand`, `last4`, `exp_month`, `exp_year`, `created_at`) and `payment.stripe_customer_cleanup` (`id`, `customer_ref` unique, `created_at`, `done_at`).
+- **Contracts (`@shopnetic/contracts`):** `savedCardViewSchema`, `savedCardListResponseSchema`, `deleteSavedCardResponseSchema`, `SAVED_CARD_LIMIT = 5`, `SAVED_CARD_EXPIRED` & `PAYMENT_PROVIDER_ERROR` error codes, and `placeOrderSchema` accepting either `paymentMethodRef` or `savedCardId` for card orders.
+- **API & Checkout:**
+  - `GET /payments/v1/me/cards` & `DELETE /payments/v1/me/cards/:id` (`SavedCardsController` / `SavedCardsService`, buyer guard; blocked buyers may still remove cards; detaches at Stripe treating `resource_missing` / 404 as already gone, returning 502 on other Stripe errors while keeping the DB row).
+  - `placeOrder`: saves card inside the placement transaction only after the order commits using Stripe's attached PM metadata (brand/last4/exp/fingerprint), deduplicates by fingerprint, enforces limit 5 and `buyerStatus !== 'blocked'`, and detaches on any failure/decline/duplicate/limit path. Paying with `savedCardId` enforces `account_id` ownership (404 otherwise), rejects expired cards (422 `SAVED_CARD_EXPIRED`), skips attach/detach, and runs the 3-D Secure 402 loop.
+  - S1-fix follow-ups L1 & L2: `placeOrder` per-session lock wait extended to the 60 s lock TTL (`300 × 200 ms`) and both Redis locks (`lockKey` and `sessionLockKey`) use random owner tokens released via Lua compare-and-delete.
+- **Anonymize & Worker:** `clearBuyerData` deletes `saved_card` rows and moves `stripe_customer` to `stripe_customer_cleanup` inside the anonymize transaction; new repeatable BullMQ job `stripe-customer-cleanup` (`*/15 * * * *`, batch 50 oldest-first, 404 = done, no-op on fake provider).
+- **Storefront:** Checkout Step 3 shows saved-card radios (newest active selected by default, expired disabled with "Expired") above "Use a new card", mounts `StripeCardForm` only when "Use a new card" is chosen, shows the "Save this card" checkbox (or the 5-card limit note; hidden for fake provider), mints a fresh idempotency key per Place click (both saved and new cards), and handles `409 IDEMPOTENCY_CONFLICT` (`errors.idempotencyConflict`) and `422 SAVED_CARD_EXPIRED`. New `/[locale]/account/payment-methods` page + `/api/account/cards` BFF routes with `@shopnetic/ui` confirm `Dialog`, spinner, local state removal (no full-list reload), and error/offline states.
+
 ## 5. Owner setup on review (before S1 is verified)
 
 1. Stripe dashboard in **test mode**: Developers → API keys → copy the publishable key (`pk_test_…`) and the secret key (`sk_test_…`). For S4 also: Connect → Get started (platform profile, Express).
@@ -184,10 +195,10 @@ Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242
 
 ### Group B — Saved cards (S2)
 
-- B1 "Save this card" ticked → after placement the card appears at checkout and on the account page; unticked → not saved.
-- B2 Pay with a saved card (no card form needed); 3-D Secure still asked when the card needs it.
-- B3 Remove a saved card on the account page → gone at checkout too; the 6th save shows the limit text.
-- B4 Anonymize / self-serve delete clears saved cards and the Stripe Customer is deleted by the cleanup job.
+- B1 "Save this card" ticked → after placement the card appears as a radio option at checkout (newest non-expired selected by default) and on `/account/payment-methods`; unticked or declined → not saved and PM detached; same card fingerprint twice → one row only.
+- B2 Pay with a saved card (card form stays unmounted until "Use a new card" is chosen); 3-D Secure still runs `handleNextAction` via `runStripeNextAction` when the card needs it; expired saved card is shown disabled with "Expired" at checkout and returns 422 `SAVED_CARD_EXPIRED` if submitted.
+- B3 Remove a saved card on `/account/payment-methods` (confirm dialog, spinner, row removed from local state without full-list reload) → gone at checkout too; at 5 saved cards the save checkbox is replaced by "You can save up to 5 cards. Remove one on your account page." (and hidden for the fake provider).
+- B4 Anonymize / self-serve delete (`clearBuyerData`) clears `saved_card` rows and moves `stripe_customer` to `stripe_customer_cleanup` in the same transaction; the `stripe-customer-cleanup` worker job deletes the Stripe Customer (`customers.del`, treating 404 as done).
 
 ### Group C — Webhooks and chargebacks (S3)
 
@@ -211,11 +222,13 @@ Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242
 
 - F1 Payment step: Step 3 stays unmounted while collapsed (no hidden-iframe load error), mounts on first open with skeleton while Stripe.js loads, Place order disabled until ready; Stripe.js blocked → message "The payment form could not load. Check your connection or try again."; offline on Place order → offline copy, nothing placed.
 - F2 Double click on Place order → one set of holds (idempotency key), one order.
-- F3 API 500 during placement → error copy, retrying Place order mints a fresh idempotency key alongside the new PaymentMethod (never triggering 409 `IDEMPOTENCY_CONFLICT`), holds of any abandoned attempt cancelled by the next attempt or the sweeper.
+- F3 API 500 or 409 `IDEMPOTENCY_CONFLICT` during placement → error copy ("Something changed while placing your order. Please try again." for 409), retrying Place order mints a fresh idempotency key (both saved and new cards), holds of any abandoned attempt cancelled by the next attempt or the sweeper.
 - F4 Seller "Set up payouts" and admin reconciliation actions: spinner, no double submit, 500/offline copy.
+- F5 Account `/account/payment-methods`: loading skeleton, empty state, Remove confirm dialog with spinner + disabled button (no double submit), 502/offline error keeps the row.
 
 ## Changelog
 
 - 2026-12-02 — Created: owner decisions SP-D1–SP-D13, technical design SP-T1–SP-T36, batches S1–S5, UI Tests Specification.
 - 2026-12-02 — S1 built: Stripe client/provider, provider-per-authorization registry, S1 migration (`checkout_authorization`, `stripe_customer`, `capture.fee_minor` + `charge_ref`, `card_fee_expense`), checkout 3-D Secure + hold reuse, storefront Payment Element, `stripe:smoke`.
 - 2026-12-02 — S1-fix built: cards-only + `link: 'never'` Payment Element, `pmRef` in PI idempotency key + browser key reset, `tsx` for `stripe:smoke`, `attachPaymentMethod` decline code mapping, per-session place lock, sweeper SQL join, open-hold void on decline, Step 3 mount + `tokens.css` theme.
+- 2026-12-02 — S2 built: `saved_card` + `stripe_customer_cleanup` tables, `GET/DELETE /payments/v1/me/cards`, save-after-commit + fingerprint dedupe + limit 5 + blocked buyer guard, pay with saved card + 3DS + expired 422, checkout saved-card radios + `/account/payment-methods` UI, `clearBuyerData` + `stripe-customer-cleanup` worker, L1 60s lock wait & L2 Lua owner-checked lock release.

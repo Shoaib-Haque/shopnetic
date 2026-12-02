@@ -97,7 +97,30 @@
       "securityTitle": "Sign-in & security",
       "signOutHint": "Signs you out on this device.",
       "notificationsLink": "Notification preferences",
-      "pointsLink": "Your points"
+      "pointsLink": "Your points",
+      "paymentMethodsLink": "Payment methods"
+    },
+    "paymentMethods": {
+      "metaTitle": "Payment methods — Shopnetic",
+      "title": "Payment methods",
+      "subtitle": "Manage the cards you saved for faster checkout.",
+      "backToAccount": "Back to account",
+      "loading": "Loading saved cards",
+      "emptyTitle": "No saved cards yet",
+      "emptyBody": "Tick \"Save this card\" at checkout to save a card here.",
+      "expires": "Expires {month}/{year}",
+      "expired": "Expired",
+      "removeButton": "Remove",
+      "removeDialogTitle": "Remove saved card?",
+      "removeDialogBody": "Remove {brand} ending in {last4} from your saved payment methods?",
+      "removeDialogCancel": "Keep card",
+      "removeDialogConfirm": "Remove card",
+      "removing": "Removing...",
+      "removed": "Card removed.",
+      "loadError": "Could not load your saved cards. Please try again.",
+      "removeError": "Could not remove this card. Please try again.",
+      "offline": "You're offline. Check your connection and try again.",
+      "retry": "Try again"
     },
     "notificationPreferences": {
       "metaTitle": "Notification preferences — Shopnetic",

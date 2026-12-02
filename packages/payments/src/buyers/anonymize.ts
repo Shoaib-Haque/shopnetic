@@ -100,6 +100,19 @@ export async function clearBuyerData(tx: LedgerTx, accountId: string): Promise<C
                      ELSE "address_snapshot" END
                WHERE "account_id" = ${accountId}::uuid`,
   );
+  await tx.savedCard.deleteMany({ where: { accountId } });
+  const stripeCustomer = await tx.stripeCustomer.findUnique({
+    where: { accountId },
+    select: { customerRef: true },
+  });
+  if (stripeCustomer) {
+    await tx.stripeCustomerCleanup.upsert({
+      where: { customerRef: stripeCustomer.customerRef },
+      create: { customerRef: stripeCustomer.customerRef },
+      update: {},
+    });
+    await tx.stripeCustomer.delete({ where: { accountId } });
+  }
   const pointsExpired = await expireAllPoints(tx, accountId);
   return { addresses: addresses.count, orders, sessions: sessions.count, pointsExpired };
 }
