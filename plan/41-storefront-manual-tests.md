@@ -401,6 +401,15 @@ Use a throwaway buyer you registered for this; anonymize cannot be undone (`tmp/
 
 - [ ] **T307** After the admin anonymizes the throwaway buyer: its open storefront tab is signed out within a minute; signing in with the old email and password says the email or password is wrong; a review or question it wrote still shows on the PDP, by `Former customer`. [43 BM-D3]
 
+### R10. Delete my account (plan/43 BM3b)
+
+Use a throwaway buyer (register one); after T311 the account is gone for good. Mailpit shows the emails.
+
+- [ ] **T308** `/account` -> "Delete your account" -> Delete my account: the dialog says 7 days, what is deleted and kept; Delete with empty fields -> `Enter your password.` and `Type DELETE in capital letters.`; a wrong password -> `That password is not right.` and you stay signed in; right password + `DELETE` (double click sends once) -> page `Your account will be deleted` with the date 7 days ahead, header signed out; email `Your Shopnetic account will be deleted on <date>`. As seller@ the same steps say `This account owns a shop…` (do not finish on seller@). [43 BM-D4]
+- [ ] **T309** Sign in with that account -> `Keep your account?` with the date; Go back -> the sign-in form again, still signed out; a wrong password -> `That email and password don't match.`; right password -> Sign in and keep my account -> signed in, email `Your Shopnetic account will not be deleted`. [43 BM-D4]
+- [ ] **T310** Offline (DevTools) on Delete my account and on "Sign in and keep my account" -> the connection message, nothing happens; at 390px the dialog and the question fit with no sideways scroll. [43 E3]
+- [ ] **T311** Request deletion again, then ask Claude to move `deletion_due_at` into the past on review (needs your OK) and run the `buyer-deletion` job: the account is anonymized, email `Your Shopnetic account is deleted` arrives at the old address, and signing in fails. With a parcel not delivered yet it waits instead and emails `…when your orders are finished` once. [43 BM3b]
+
 Known open: speed (T with "KNOWN FAIL"), light plain 404 for /en/nope, dev-only script warning on in-app 404, screen reader 16.17 not run.
 
 Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Signed in as", 5b.4 Orders "soon", 5b.7 "coming soon", 6b.5 "max 6",
@@ -408,6 +417,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-02 — Section R10 (T308–T311): delete my account (plan/43 BM3b).
 - 2026-12-02 — Section R9 (T307): anonymized buyer (plan/43 BM3a).
 - 2026-12-01 — Section R8 (T294–T296): suspended, banned and blocked seller accounts (plan/43 BM1, BM2).
 - 2026-12-01 — Section R7 (T287–T290): latest order on the account page, phone checkout bar text, dark overlay, autofill search crash.

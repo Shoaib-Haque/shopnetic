@@ -148,6 +148,7 @@ loop inside a cron job's own code — that's reinventing the queue, worse.
   Purges inactive guest carts (`account_id IS NULL AND anon_token_hash IS NOT NULL AND status = 'active' AND updated_at < NOW() - INTERVAL '30 days'`)
   and orphan guest saved items (`account_id IS NULL AND anon_token_hash IS NOT NULL AND updated_at < NOW() - INTERVAL '30 days'`). Cascades to alerts.
   *(Worker sweep implemented in `apps/workers/src/cart/cart-purge-sweeper.ts` via `sweepAbandonedGuestCarts()`, registered as a daily `upsertJobScheduler` at `0 3 * * *` in `apps/workers/src/main.ts`).*
+- **`buyer-deletion` (plan/43 BM3b)**: daily at 00:45 UTC (`apps/workers/src/identity/buyer-deletion-sweeper.ts`). Anonymizes accounts whose 7-day self-serve deletion cool-off is over, one transaction each; waits (one email per request) while a parcel or dispute is open; sends the last "account deleted" email to the address read before clearing.
 - **`sale-window-sweeper` (Phase 9, `plan/11`)**: periodic sweep detecting expired and active sale windows, triggering buy-box recalculation and search index updates.
 
 ## 7. When to reach for this — checklist
@@ -189,6 +190,7 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-12-02 — `buyer-deletion` daily job (plan/43 BM3b).
 - 2026-11-25 — Order emails (`42` OL-5): the domain-event worker enqueues them with a job id made from the outbox id (kept 7 days), so an event processed twice sends once; now also the order confirmation.
 - 2026-11-25 — `payment-settle-sweep` built (OL-2b).
 - 2026-11-24 — Planned jobs (`42`): `payment-settle-sweeper` (1 min), `order-deadline-sweeper` (1 h), `escrow-release` (1 h).

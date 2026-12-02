@@ -111,6 +111,17 @@ Each batch is checked on review before the next starts.
 - Admin buyer page: "Anonymize" (Super Admin) opens a dialog listing what is cleared and kept and the points that expire; reason + type the email; when blocked it lists why and the button stays off; a block found on submit reloads the buyer and keeps the dialog open.
 - Manual tests: `tmp/Manual_UI_tests.txt` section 11 (T304–T306), plan/41 R9 (T307). The only seeded Super Admin is the owner's login, so T305/T306 are the owner's.
 
+### BM3b as built (2026-12-02)
+
+- Migration `20261210100000_buyer_deletion_wait`: `identity.account.deletion_wait_notified_at` (the "waiting" email went out for this request).
+- Request: storefront `/account` → "Delete my account" → password + type `DELETE` → BFF `POST /api/account/deletion` → API `POST identity/v1/me/deletion`. A wrong password answers 422 (not 401, so the buyer is not signed out). Allowed only from `active`; an account that owns a seller (not closed) is refused (`BUYER_ANONYMIZE_BLOCKED`, `owns_seller`). One transaction: `deletion_scheduled`, `deletion_due_at` = now + 7 days, every session ended, audit `buyer.deletion_requested`, identity outbox `identity.buyer_deletion_changed` (`requested`). The page then loads `/account/deletion-scheduled?on=<date>` in full, signed out. Open parcels do not stop the request; the job waits for them.
+- Sign-in during the cool-off: the right password answers 409 `ACCOUNT_DELETION_SCHEDULED` with `deletionDueAt`; the form shows "Keep your account?" with "Sign in and keep my account" (sends `keepAccount: true`: back to `active`, audit `buyer.deletion_cancelled`, outbox `cancelled`) and "Go back" (nothing sent). A wrong password still says the password is wrong. While scheduled the account has no actor and no session.
+- Nightly job `buyer-deletion` (00:45 UTC, `apps/workers/src/identity/buyer-deletion-sweeper.ts`): for each due account, one transaction with the row locked: still scheduled and due → blockers (`open_parcels`, `open_disputes`, `owns_seller`) → if blocked, one "waiting" email per request; else BM3a's `clearBuyerData` (now in `@shopnetic/payments`, shared with the admin anonymize) and audit `buyer.anonymized` with no staff actor and `selfServe: true`.
+- Emails (catalog `buyer.account_deletion`, email only, locked): `requested` (date, sign-in link), `cancelled`, `waiting`, `done`. `done` is sent after clearing to the address read before it, through `NotificationDispatchJob.emailTo` (the only job that sets it; the address lives in that queue job only). The dispatcher never mails an `@anonymized.invalid` address.
+- Admin buyer page: "Deleted on <date>" for a scheduled account; history lines "Deletion requested by the buyer", "Deletion cancelled by the buyer", "Anonymized automatically after the cool-off".
+- Templates: the four email texts are seeded by `db:seed` (`DEFAULT_NOTIFICATION_TEMPLATES`); without seeding the jobs carry a full fallback text.
+- Manual tests: plan/41 R10 (T308–T311), `tmp/Manual_UI_tests.txt` section 12 (T312).
+
 ## 7. UI Tests Specification
 
 ### Group A — Buyers list and page
@@ -130,8 +141,8 @@ Each batch is checked on review before the next starts.
 - C1 Anonymize as Super Admin after typing the email: list shows "Anonymized", order pages keep totals and city/state only, reviews show "Former customer", points 0 with a journal.
 - C2 Anonymize refused while a parcel is open or a dispute is open; refused for an account that owns a seller (not closed). The dialog lists why and the button stays off; Admin and Service Admin have no Anonymize button.
 - C2b Anonymize needs a reason and the buyer's email typed (any case); a wrong email is refused; double click sends one request.
-- C3 Self-serve delete: password + `DELETE`; account page shows the date; email.
-- C4 Sign in during cool-off: confirm screen; confirm → signed in, deletion cancelled, email; going back does not sign in.
+- C3 Self-serve delete: password + `DELETE`; signed out at once and a page shows the date; email. Wrong password, a shop owner and double submit are handled.
+- C4 Sign in during cool-off: confirm screen with the date; confirm → signed in, deletion cancelled, email; going back does not sign in; a wrong password still says so.
 - C5 After 7 days the worker anonymizes; with an open parcel it waits and emails once.
 
 ### Group D — Seller rating
@@ -145,6 +156,7 @@ Each batch is checked on review before the next starts.
 
 ## Changelog
 
+- 2026-12-02 — BM3b built (self-serve delete, sign-in confirm, nightly `buyer-deletion` job, four emails); "BM3b as built" in section 6.
 - 2026-12-02 — BM3 split into BM3a and BM3b; BM3a built (admin anonymize); "BM3a as built" in section 6.
 - 2026-12-01 — BM1 and BM2 checked live on review (aabf293): suspend/reinstate, emails, sign-in block, seller account, resiliency.
 - 2026-12-01 — BM2 built (admin buyers list, buyer page, action dialog); "BM2 as built" in section 6.
