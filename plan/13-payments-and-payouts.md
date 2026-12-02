@@ -3,6 +3,8 @@
 Status: DRAFT
 Related: `12-cart-checkout-orders.md`, `07-data-model.md`, `16-security.md`
 
+> **2026-12-02:** Stripe (test mode first) is planned in `44-stripe-payments.md`: one hold per parcel, saved cards, card fee per charge, webhooks, chargebacks, Connect Express onboarding, daily reconciliation. Where this file differs, `44` wins.
+
 ## 1. Model: platform-collected marketplace payments + escrow + double-entry ledger
 
 The platform is the payment collector. Buyer pays the platform; platform holds
@@ -205,6 +207,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-02 — Stripe payments planned in `44` (decisions SP-D1–SP-D13); pointer added at the top.
 - 2026-11-25 — OL-4b: a parcel that goes back starts its refund in the same transaction (`beginRefund`); a declined refund is asked again by an admin.
 - 2026-11-25 — OL-2b: capture, void and refund (`packages/payments`, `PaymentOperationsService` in the API) in three steps with idempotency keys; `payment-settle-sweep` in the workers; the fake provider is stateless and shared. Nothing calls them yet (OL-3, OL-4).
 - 2026-11-25 — OL-2a: ledger service in `packages/payments`: balanced append-only journals, idempotent per (type, ref), reversals for corrections, item tax of a refused parcel from the parcel total.

@@ -1,0 +1,200 @@
+# 44 — Stripe payments (test mode first)
+
+Status: PLANNED (decisions taken 2026-12-02, build by agy in batches S1–S5, Claude verifies each on review)
+Related: `13-payments-and-payouts.md` (background), `42-order-lifecycle.md` (section 4 ledger, section 5 safety rules — still the rules), `12-cart-checkout-orders.md` (checkout), `43-buyer-and-seller-management.md` (anonymize), `31-background-jobs-and-queues.md`, `15-realtime-and-notifications.md`
+
+Shorthand in this file: **SP-D** = owner decision, **SP-T** = technical decision taken by Claude, **S1…S5** = build batches, **PI** = Stripe PaymentIntent, **PM** = Stripe PaymentMethod, "hold" = an authorized, not yet captured PI, "parcel" = a sub-order.
+
+## 0. Owner decisions (2026-12-02)
+
+| # | Decision |
+| --- | --- |
+| SP-D1 | **One hold per parcel** (keeps the built design): the buyer enters the card once; the server places one Stripe hold (PI, manual capture) per parcel at placement; the parcel is charged at pickup; a cancelled parcel's hold is released. Fees are paid only on money actually taken. Worked example in section 2. |
+| SP-D2 | **Hold expiry stays as built**: Stripe card holds last 7 days; staff get the reminder 48 h before; a parcel not picked up in time is cancelled and the buyer told (`42`, order-deadline sweeper). No re-hold. |
+| SP-D3 | **Saved cards, opt-in**: a "Save this card" box at checkout; saved cards listed at checkout and on the account page with Remove. |
+| SP-D4 | **Cards only** in the payment form (Stripe Payment Element limited to cards; no wallets, no Link). |
+| SP-D5 | **Stripe Connect Express onboarding for sellers in this phase** (no transfers or payouts yet; those come with the payouts phase). |
+| SP-D6 | Seller onboarding is **needed before payouts only**: sellers keep selling; the seller portal shows the status and a "Set up payouts with Stripe" button; admin sees the status. |
+| SP-D7 | **Card fee recorded per charge**: the real Stripe fee is posted when the money is taken; the platform pays it. |
+| SP-D8 | **Chargebacks: record + alert + hold**: store the dispute, show it on the admin parcel page and in the bell, keep that parcel's money in escrow while open. Answering is done in the Stripe dashboard. |
+| SP-D9 | **Lost chargeback paid by the seller if not yet paid out**: while the parcel's money is in escrow it comes from that seller's escrow like a refund (commission reversed); if the seller was already released, the platform pays now and the amount is recorded as owed by the seller, recovered in the payouts phase. |
+| SP-D10 | **Dispute fee ($15) paid by the platform.** |
+| SP-D11 | **Webhooks on review through the Stripe CLI** (`stripe listen … --forward-to …`); no public URL. |
+| SP-D12 | **Daily reconciliation in this phase**: nightly job compares Stripe with our records; mismatches listed for admin. |
+| SP-D13 | **Test mode only** in this phase: live keys are refused. The owner puts the keys into the `.env` files; agents never type or print keys. |
+
+## 1. What exists (do not rebuild)
+
+- `packages/payments`: `PaymentProvider` interface (`provider/provider.ts`: authorize, capture, refund, void), `FakePaymentProvider`, operations `capture.ts`, `void.ts`, `refund.ts`, `settle.ts`, `pickup.ts`, `cash.ts` with idempotency keys, retries and the ledger (`ledger/*`, schema `ledger`, double-entry, DB-enforced balance). Tables `payment.authorization`, `payment.capture`, `payment.refund` (column `provider` already exists, enum `fake | stripe`).
+- Checkout (`apps/api/src/checkout/checkout.service.ts`, step 6): authorize per parcel before the placement transaction, void earlier holds on a decline, 402 `PAYMENT_DECLINED`.
+- Capture at pickup (`requestPickup` → `requestCapture`), void on cancel, refund on failed delivery / refusal, escrow release 7 days after delivery (`apps/workers/src/orders/escrow-release-sweeper.ts`), hold-expiry reminder and cancel (`order-deadline-sweeper.ts`).
+- `PAYMENT_PROVIDER` env (`fake | stripe`) in api and workers; production refuses `fake`. `createPaymentProvider('stripe')` throws today.
+- Storefront payment step (`apps/storefront/src/features/checkout/components/step-payment.tsx`) offers fake test cards (`pm_card_visa`, `pm_card_chargeDeclined`, `pm_card_insufficientFunds`) and COD.
+
+## 2. Worked example (SP-D1)
+
+Order: Seller A tee $19.99 + $4.99 shipping + $2.06 tax = **$27.04**; Seller B shoes $129.99, free shipping, $10.72 tax = **$140.71**; total $167.75. A is picked up on day 2, B is cancelled on day 3.
+
+| When | Stripe | Ledger |
+| --- | --- | --- |
+| Checkout | PI A $27.04 and PI B $140.71, both `requires_capture` (two pending holds on the card) | nothing |
+| Day 2, A picked up | capture PI A $27.04; Stripe fee $1.08 (2.9% + 30¢ shown as an example; the real fee is read from Stripe) | sale + commission journals as today; **card fee** Dr `card_fee_expense` 1.08 / Cr `gateway_clearing` 1.08 |
+| Day 3, B cancelled | cancel PI B (hold released, no fee) | nothing |
+
+## 3. Technical design (SP-T, taken by Claude)
+
+### 3.1 Packages, keys, env (SP-T1 – SP-T4)
+
+- SP-T1 Packages, exact versions: `stripe@23.1.0` (server: `packages/payments`, api, workers), `@stripe/stripe-js@10.3.0` and `@stripe/react-stripe-js@7.1.0` (storefront). Pin the API version in code (`apiVersion` = the version bundled with 23.1.0) so a dashboard change does not change behaviour.
+- SP-T2 Env (validated with Zod, documented in each `.env.example` with placeholders only):
+  - api + workers: `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY` (must start with `sk_test_` or `rk_test_`; `sk_live_`/`rk_live_` → boot error "live keys are not allowed in this phase").
+  - api: `STRIPE_WEBHOOK_SECRET` (`whsec_…`, printed by `stripe listen`), `STRIPE_CONNECT_WEBHOOK_SECRET` (same value when one `stripe listen` forwards both; see 3.7).
+  - storefront: `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (`pk_test_` only).
+  - Required only when `PAYMENT_PROVIDER=stripe`; `fake` stays the default for dev, tests and CI.
+- SP-T3 Never log keys, client secrets, full PM ids with card data, or webhook payload bodies; log PI/charge ids and event ids only (CODING-RULES O5).
+- SP-T4 One thin wrapper `packages/payments/src/provider/stripe-client.ts` exposes only the Stripe calls we use (typed with the SDK types), so unit tests replace it with a fake object. No `any`, no casts.
+
+### 3.2 Provider per authorization (SP-T5)
+
+- Each `payment.authorization` row already stores `provider`. Capture, void and refund use **the provider that made the hold** (`providerFor(row.provider)`), not the env value. Old fake orders on dev/review keep working after switching to Stripe; production still refuses fake.
+- `createPaymentProvider` returns a registry `{ fake?, stripe? }`; workers and api build the same registry.
+
+### 3.3 Interface changes (SP-T6)
+
+- `AuthorizeParams` gains `customerRef: string | null` (Stripe Customer, see 3.5) and keeps `paymentMethodRef` (a `pm_…` id from the browser or a saved card).
+- `AuthorizeResult` gains `{ status: 'requires_action'; providerRef; clientSecret }` (3-D Secure).
+- New `getAuthorization(providerRef): Promise<AuthorizeResult>` (re-reads a PI after the browser finished 3-D Secure).
+- Capture `OperationResult` succeeded gains `feeMinor: bigint | null` (null when Stripe has not settled the balance transaction yet) and `chargeRef` (the `ch_…` id; refunds use it).
+- Fake provider: `pm_card_authenticationRequired` → `requires_action` with a ref prefixed `fake_auth_3ds_`; `getAuthorization` of that ref → `authorized` (stateless, like today's prefixes). Fake fee = null.
+
+### 3.4 Checkout with Stripe holds and 3-D Secure (SP-T7 – SP-T12)
+
+- SP-T7 Browser: Stripe Payment Element in `paymentMethodCreation: 'manual'` mode, `paymentMethodTypes: ['card']`, `wallets: { applePay: 'never', googlePay: 'never' }`, Link off. On "Place order" the browser calls `stripe.createPaymentMethod({ elements })` (or uses a chosen saved card) and posts `paymentMethodRef = pm_…`, `saveCard: boolean` to the existing place route. Card data never reaches our servers (SAQ-A).
+- SP-T8 A PM not attached to a Customer can be used for one PI only, so every card checkout uses a Stripe Customer (3.5): the server attaches the PM to the buyer's Customer before creating the holds. When `saveCard` is false the PM is detached again after the order is placed (holds stay valid; capture does not need the PM attached).
+- SP-T9 New table `payment.checkout_authorization` (session_id, seller_id, provider, provider_ref, amount_minor, payment_method_ref, status `pending|requires_action|authorized|declined|cancelled|used`, created_at, updated_at; unique (session_id, seller_id)). Holds are created **before** the placement transaction (as today) and recorded here, so a retry after 3-D Secure finds them.
+- SP-T10 Place flow per parcel: existing row with the same amount and PM → `getAuthorization`; else (none, or amount/PM changed → cancel the old PI first) create the PI: `amount`, `currency: 'usd'`, `capture_method: 'manual'`, `customer`, `payment_method`, `confirm: true`, `payment_method_types: ['card']`, `metadata: { checkoutSessionId, sellerId, accountId }`, Stripe idempotency key `${placeIdempotencyKey}:${sellerId}:${amount}`.
+  - all `authorized` (`requires_capture`) → placement transaction as today; `payment.authorization` rows get `provider='stripe'`, `providerRef = pi_…`, `authExpiresAt` = the charge's `payment_method_details.card.capture_before` (fallback created + 7 days); checkout rows → `used`.
+  - any `declined` (`requires_payment_method` / card error) → cancel every other hold of this session, release stock holds, 402 `PAYMENT_DECLINED` with the decline code (as today).
+  - any `requires_action` (and none declined) → **402 `PAYMENT_ACTION_REQUIRED`** with `extra.actions: [{ sellerId, clientSecret }]`. Stock holds stay. The browser runs `stripe.handleNextAction({ clientSecret })` for each, one after the other, then posts place again with the **same** idempotency key. A failed or closed 3-D Secure → the browser shows the decline message and the buyer can try another card (the next place call cancels the old holds via SP-T10).
+- SP-T11 Abandoned holds: when a checkout session's stock hold expires or the session is abandoned, the checkout-hold sweeper cancels its `checkout_authorization` rows not `used` (void with retry, as the void operation does).
+- SP-T12 Storefront texts (next-intl): with more than one parcel, under the card form: "You'll see one pending hold per seller. Each is charged when that seller's parcel leaves." Errors: decline codes map to the existing decline messages; `PAYMENT_ACTION_REQUIRED` handled silently by the 3-D Secure loop; a 3-D Secure failure → "Your bank did not confirm the payment. Try again or use another card."; offline → existing offline copy. The fake test-card picker stays when the session says `paymentProvider: 'fake'` (new field on the checkout session view).
+
+### 3.5 Stripe Customer and saved cards (SP-T13 – SP-T16)
+
+- SP-T13 Table `payment.stripe_customer` (account_id PK, customer_ref unique, created_at). Created on the buyer's first card checkout (`customers.create` with `metadata.accountId` and the account email; idempotency key `customer:${accountId}`).
+- SP-T14 Table `payment.saved_card` (id, account_id, provider_pm_ref unique, brand, last4, exp_month, exp_year, created_at). At most 5 per buyer (a 6th save → oldest is not removed; the box is hidden with "You can save up to 5 cards. Remove one on your account page."). Saving happens only after the order is placed.
+- SP-T15 UI: checkout shows saved cards as radio options above "Use a new card"; an expired saved card is shown disabled with "Expired". Account page section "Payment methods": list with Remove (soft confirm in a dialog; `paymentMethods.detach` then delete the row; if Stripe says the PM is already gone, delete the row anyway). Endpoints under `payments/v1/me/cards` (list, delete) with the buyer guard (BUYER_BLOCKED rules from `43` apply to adding cards, not removing).
+- SP-T16 Anonymize (`clearBuyerData`, `43` BM3a/BM3b): delete the buyer's `saved_card` rows and move the `stripe_customer` row to `payment.stripe_customer_cleanup` (customer_ref, created_at, done_at). A worker job (S2, every 15 min) deletes those Customers at Stripe (`customers.del`, 404 = done) and sets `done_at`. No Stripe call inside the anonymize transaction.
+
+### 3.6 Capture, void, refund with Stripe (SP-T17 – SP-T19)
+
+- SP-T17 capture: `paymentIntents.capture(pi, { amount_to_capture }, { idempotencyKey })` with `expand: ['latest_charge.balance_transaction']`. Result `chargeRef = latest_charge.id`, `feeMinor = balance_transaction.fee` when present. void: `paymentIntents.cancel`. refund: `refunds.create({ charge: chargeRef, amount }, { idempotencyKey })`; a refund that later fails at Stripe arrives by webhook (3.7) and becomes a reconciliation issue.
+- SP-T18 Error mapping: `StripeCardError` and `StripeInvalidRequestError` with a final meaning (e.g. PI already canceled, amount too large) → `failed` with Stripe's `code`/`decline_code`; connection errors, `StripeAPIError` 5xx, rate limits, timeouts → **throw** (the operation retries with the same key, as the interface requires). A capture after Stripe already auto-cancelled the hold → `failed` `authorization_expired`.
+- SP-T19 Card fee journal (SP-D7): new expense account `card_fee_expense`; journal type `card_fee` (ref = capture id): Dr `card_fee_expense` / Cr `gateway_clearing`, posted in the same transaction as the sale journals when `feeMinor` is known; when null, the webhook (`charge.updated` / balance transaction available) or reconciliation posts it later (same journal identity, so never twice). Refunds do not return Stripe's fee: no fee journal on refund. Write the account and the journal row into `42` section 4.
+
+### 3.7 Webhooks (SP-T20 – SP-T22)
+
+- SP-T20 Endpoint `POST /payments/v1/stripe/webhook` (api, no auth guard, no rate limit, raw body for the signature): verify with `stripe.webhooks.constructEvent`; bad signature → 400 and a warn log; store the event in `payment.provider_event` (event_ref unique, type, account_ref (Connect), livemode, received_at, processed_at, error, attempts) — a duplicate id answers 200 and does nothing; enqueue BullMQ `stripe-events` (job id = event id); answer 200 at once. `livemode: true` events are refused (SP-D13).
+- SP-T21 Workers process `stripe-events` idempotently and out-of-order safe (re-read the object from Stripe when the state matters): `charge.updated` / `charge.captured` (fee backfill, SP-T19), `charge.refunded` and `refund.updated` / `refund.failed` (failed refund → reconciliation issue + admin bell), `payment_intent.canceled` (hold cancelled at Stripe: if our authorization is still `authorized` mark it `expired` and let the deadline sweeper cancel the parcel as for an expired hold), `charge.dispute.*` (3.8), `account.updated` (Connect, 3.9). Unknown types: stored and marked processed (no error).
+- SP-T22 Review stack: the owner runs `stripe listen --forward-to localhost:4010/payments/v1/stripe/webhook --forward-connect-to localhost:4010/payments/v1/stripe/webhook` and copies the printed `whsec_…` into `apps/api/.env` as both webhook secrets. Write this in `apps/api/README.md` and `.env.example`.
+
+### 3.8 Chargebacks (SP-D8 – SP-D10; SP-T23 – SP-T26)
+
+- SP-T23 Table `payment.chargeback` (id, dispute_ref unique, sub_order_id, capture_id, amount_minor, fee_minor, reason, status (Stripe's dispute status), evidence_due_by, opened_at, closed_at, outcome `won|lost|null`, created_at, updated_at). Name is "chargeback" everywhere so it is not confused with buyer–seller disputes (`35`).
+- SP-T24 Ledger (new accounts `chargeback_hold` (asset: money Stripe holds for the dispute), `dispute_fee_expense` (expense), `seller_receivable:{seller}` (asset: owed by the seller)):
+  - opened (Stripe withdraws amount + fee): Dr `chargeback_hold` amount, Dr `dispute_fee_expense` fee / Cr `gateway_clearing` amount + fee.
+  - won: Dr `gateway_clearing` (amount Stripe returned, from the dispute's balance transactions) / Cr `chargeback_hold` amount; if Stripe returned the fee too: Dr `gateway_clearing` / Cr `dispute_fee_expense`.
+  - lost, parcel money still in escrow (SP-D9): the same lines as a full refund of the parcel (`refundJournal` shape incl. commission reversal, coupons and points as for "failed delivery"), with `chargeback_hold` credited instead of `gateway_clearing`.
+  - lost, already released: Dr `seller_receivable:{seller}` (what the seller got for this parcel) and the platform's own parts as in the refund shape / Cr `chargeback_hold`. Recovery from the next payout is the payouts phase.
+  - A partial dispute amount (≠ captured amount) is not auto-posted: reconciliation issue for admin.
+- SP-T25 While a chargeback is open the escrow-release sweeper skips that parcel (money stays in escrow; SP-D8).
+- SP-T26 Admin: parcel/order page banner "Chargeback: <reason>, $X, respond in Stripe by <date>" with the outcome when closed; admin bell event `payment.chargeback_opened` (Admin + Super Admin); no buyer or seller notification in this phase.
+
+### 3.9 Connect Express onboarding (SP-D5, SP-D6; SP-T27 – SP-T30)
+
+- SP-T27 Columns on `seller.seller` (expand-only): `stripe_account_ref`, `stripe_details_submitted` bool, `stripe_payouts_enabled` bool, `stripe_requirements_due` text[] default `{}`, `stripe_disabled_reason` text null, `stripe_updated_at`. Written by raw SQL like the seller rating (BM4) so `updated_at` (the edit guard) does not move.
+- SP-T28 Seller API (seller guard, approved sellers only): `POST seller/v1/payouts/stripe/link` → creates the Express account if missing (`accounts.create({ type: 'express', country: seller.country, email: account email, business_type: individual|company from seller.type, capabilities: { transfers: { requested: true } }, metadata: { sellerId } })`, idempotency `connect:${sellerId}`) then an Account Link (`account_onboarding`, return `…/en/balance?stripe=return`, refresh `…/en/balance?stripe=refresh`) and returns its URL; when details are already submitted it returns an Express dashboard login link instead (`accounts.createLoginLink`). Stripe refusing the country → 422 `STRIPE_COUNTRY_UNSUPPORTED` "Stripe payouts are not available for <country> yet." `GET seller/v1/payouts/stripe` returns the status from our columns. On `?stripe=return` the page re-reads the account once (`accounts.retrieve`) so the status is fresh without waiting for the webhook.
+- SP-T29 Seller portal (`/balance`): card "Payouts" with status — Not set up / Setup not finished (with the due items in plain words) / Ready for payouts / Restricted (disabled reason) — and the button "Set up payouts with Stripe" / "Continue setup" / "Open Stripe dashboard". Dashboard banner until ready: "Set up payouts with Stripe to get paid when payouts start." Selling is not blocked (SP-D6).
+- SP-T30 Admin seller window (`seller-inspect-modal`): line "Stripe payouts: <status>" plus the Stripe account id (copyable). `account.updated` webhook keeps the columns fresh.
+
+### 3.10 Reconciliation (SP-D12; SP-T31 – SP-T33)
+
+- SP-T31 Nightly job `stripe-reconcile` (02:30 UTC): lists Stripe balance transactions of the previous UTC day (auto-paging) and matches by source id: charges ↔ `payment.capture` (amount, fee vs `card_fee` journal), refunds ↔ `payment.refund`, disputes ↔ `payment.chargeback` (amount, fee). Also checks the other way: every succeeded capture/refund of that day has a Stripe transaction. Fee journals still missing are posted here (SP-T19).
+- SP-T32 Table `payment.reconciliation_issue` (id, kind `missing_at_stripe|missing_here|amount_mismatch|fee_mismatch|refund_failed|partial_dispute|other`, provider_ref, our_ref, expected_minor, actual_minor, day, detected_at, resolved_at, resolved_by, note; unique (kind, provider_ref, our_ref)). Re-running a day never duplicates.
+- SP-T33 Admin page `Payments → Reconciliation` (Admin + Super Admin, new permission `payment:reconcile` in `packages/auth`): open issues first, filter by kind and day, "Mark resolved" with a required note (audit `payment.reconciliation_resolved`). Bell event when a run finds new issues.
+
+### 3.11 Testing rules (SP-T34 – SP-T36)
+
+- SP-T34 No test calls Stripe over the network in `pnpm test` or the integration suites: the Stripe client wrapper (SP-T4) is replaced by a fake in unit tests; integration tests use the fake provider (including `pm_card_authenticationRequired`). Webhook tests sign payloads with `stripe.webhooks.generateTestHeaderString`.
+- SP-T35 Live smoke script (opt-in, run by the owner or Claude on review with test keys): `pnpm --filter @shopnetic/payments stripe:smoke` → creates a Customer, a manual-capture PI with `pm_card_visa`, captures it, refunds part, creates and cancels a second PI, prints the ids and the fee; refuses to run without an `sk_test_` key.
+- SP-T36 Mutation proofs per batch for the money rules: hold amount = parcel total, capture uses the parcel's own provider, fee journal balances, lost chargeback uses escrow only while not released, reconciliation does not duplicate issues.
+
+## 4. Batches
+
+Each batch is built by agy, stopped, committed by the owner, refreshed on review and verified by Claude before the next one is sent.
+
+| Batch | Content |
+| --- | --- |
+| **S1** | Stripe provider + checkout holds: SP-T1–SP-T12, SP-T17–SP-T19 (provider, client wrapper, env, provider per authorization, Payment Element, Customer + attach/detach (no saved-card UI yet), checkout_authorization, 3-D Secure loop, capture/void/refund, card fee journal when known, abandoned-hold cancel, smoke script). Migration: `checkout_authorization`, `stripe_customer`, `capture.fee_minor` + `capture.charge_ref`, ledger account `card_fee_expense`. |
+| **S2** | Saved cards: SP-T13–SP-T16 (save box, saved cards at checkout, account page Payment methods, anonymize cleanup + worker). |
+| **S3** | Webhooks + chargebacks: SP-T20–SP-T26 (endpoint, event table, `stripe-events` worker, fee backfill, refund failure, PI canceled, chargeback table, ledger accounts and journals, escrow hold, admin banner + bell). |
+| **S4** | Connect Express onboarding: SP-T27–SP-T30. |
+| **S5** | Reconciliation: SP-T31–SP-T33. |
+
+## 5. Owner setup on review (before S1 is verified)
+
+1. Stripe dashboard in **test mode**: Developers → API keys → copy the publishable key (`pk_test_…`) and the secret key (`sk_test_…`). For S4 also: Connect → Get started (platform profile, Express).
+2. `apps/api/.env` and `apps/workers/.env` (review repo): `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=sk_test_…`. `apps/storefront/.env`: `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_…`.
+3. From S3: install the Stripe CLI, `stripe login`, run the `stripe listen` line in SP-T22 and put the printed `whsec_…` into `apps/api/.env` (`STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`).
+4. Restart api, workers, storefront (and seller for S4) after env changes.
+
+## 6. UI Tests Specification
+
+Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242 4242 4242 4242 (success), 4000 0025 0000 3155 (3-D Secure required), 4000 0000 0000 9995 (insufficient funds), 4000 0000 0000 0002 (declined), 4000 0000 0000 0259 (succeeds, then a dispute opens).
+
+### Group A — Checkout with Stripe (S1)
+
+- A1 Card form shows cards only; one-parcel order with 4242 → placed; Stripe dashboard shows one uncaptured payment of the parcel total.
+- A2 Two-seller order → two uncaptured payments with the two parcel totals; the note about one hold per seller is shown.
+- A3 4000 0025 0000 3155 → bank confirmation window (once per parcel); Complete → order placed; Fail → "Your bank did not confirm the payment…", nothing placed, holds cancelled, the buyer can retry with 4242.
+- A4 Declines (…9995, …0002) → the decline message, no order, stock holds released, earlier holds of that checkout cancelled.
+- A5 Pickup → payment captured in Stripe; the ledger shows sale, commission and card fee journals; the fee equals Stripe's.
+- A6 Cancel a parcel before pickup → its hold is cancelled in Stripe; the other parcel's hold stays.
+- A7 Failed delivery / refusal → refund in Stripe with the amount of the existing rule.
+- A8 An order placed with the fake provider before the switch still picks up and refunds (fake), new ones use Stripe.
+
+### Group B — Saved cards (S2)
+
+- B1 "Save this card" ticked → after placement the card appears at checkout and on the account page; unticked → not saved.
+- B2 Pay with a saved card (no card form needed); 3-D Secure still asked when the card needs it.
+- B3 Remove a saved card on the account page → gone at checkout too; the 6th save shows the limit text.
+- B4 Anonymize / self-serve delete clears saved cards and the Stripe Customer is deleted by the cleanup job.
+
+### Group C — Webhooks and chargebacks (S3)
+
+- C1 `stripe listen` running: events appear in `payment.provider_event` once each; a re-sent event does nothing.
+- C2 Card 4000 0000 0000 0259 → after pickup a dispute opens: admin bell, parcel banner with amount and due date; escrow is not released while open; ledger shows the opened journal with the $15 fee.
+- C3 Win / lose the dispute in the Stripe dashboard (test-mode evidence) → banner shows the outcome; lost: seller escrow reduced like a refund (or `seller_receivable` when already released).
+- C4 Bad signature → 400, nothing stored.
+
+### Group D — Seller payouts setup (S4)
+
+- D1 Seller `/balance` → "Set up payouts with Stripe" → Stripe Express test onboarding → back on `/balance` with "Ready for payouts" (or what is still due).
+- D2 Leave half-way → "Setup not finished" with the due items; "Continue setup" resumes.
+- D3 Admin seller window shows the Stripe status and account id; the dashboard banner disappears once ready.
+
+### Group E — Reconciliation (S5)
+
+- E1 Nightly run (or run once by hand) with everything matching → no issues.
+- E2 A refund made only in the Stripe dashboard → issue "missing here"; resolve with a note → gone from the open list, audit row written.
+
+### Group F — Loading, Error & Network Resiliency
+
+- F1 Payment step: slow Stripe.js load → skeleton, Place order disabled until the form is ready; Stripe.js blocked → message "The payment form could not load. Check your connection or try again."; offline on Place order → offline copy, nothing placed.
+- F2 Double click on Place order → one set of holds (idempotency key), one order.
+- F3 API 500 during placement → error copy, holds of that attempt cancelled by the next attempt or the sweeper.
+- F4 Seller "Set up payouts" and admin reconciliation actions: spinner, no double submit, 500/offline copy.
+
+## Changelog
+
+- 2026-12-02 — Created: owner decisions SP-D1–SP-D13, technical design SP-T1–SP-T36, batches S1–S5, UI Tests Specification.

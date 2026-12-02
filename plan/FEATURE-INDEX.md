@@ -1,6 +1,29 @@
 # Feature Index — flat, one row per capability
 
-Status: hand-maintained; last checked 2026-11-27 against the code and the review stack
+Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
+
+## Progress (counted 2026-12-02)
+
+Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
+not features and are left out of the totals.
+
+| | Rows |
+|---|---|
+| Shipped | 98 |
+| Shipped (partial) | 20 |
+| Built, review pending | 7 |
+| Building | 0 |
+| Planned, scheduled | 0 |
+| Planned, unscheduled | 53 |
+| Flagged gap | 35 |
+| Deferred | 15 |
+| **Features (total)** | **228** |
+| Decision rows (not counted) | 19 |
+
+- **Done: 98 of 228 features = 43.0 %.**
+- **Done of the launch scope (Deferred left out): 98 of 213 = 46.0 %.**
+
+Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
 ## What this is
 
@@ -36,6 +59,10 @@ same change as the code (CODING-RULES J5). Move a row to **Shipped** only
 after it passed on the review stack; until then it is **Built, review
 pending**. If a row looks wrong, check the code, fix the row, and say so in
 the commit message.
+
+Every change that builds, verifies or plans a feature updates its row here in the same change, and
+recounts the Progress table and the two percentages (owner's rule, 2026-12-02). A batch that passes on
+review moves its row to **Shipped** with the batch name in the note, not a custom status text.
 
 ---
 
@@ -119,7 +146,7 @@ the commit message.
 | Shop policies (shipping/returns/cancellation/warranty) | Planned, unscheduled | `05` section 2 | |
 | Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. |
 | Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped (partial) | `05` section 4 / `42` | `42` OL-3 (confirm, pack, cancel) passed on review 2026-11-26/27; delivery is by platform staff (OL-4). Partial ship and RMA not built (Phase 3). |
-| Seller-scoped promotions/coupons within platform rules | Built, verified on review (C1) | `05` section 5 / `34` | Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
+| Seller-scoped promotions/coupons within platform rules | Shipped | `05` section 5 / `34` | Verified on review (C1). Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
 | Seller finance (balance, ledger view, fees, payout schedule, statements) | Built, review pending | `05` section 6 / `42` | `42` OL-9: seller balance and admin ledger view built; admin ledger passed on review 2026-11-27, seller balance page and 7-day release not yet run there. Payout schedule and statements need Stripe Connect (`13`). |
 | Seller analytics & insights (sales, traffic, quality metrics) | Planned, unscheduled | `05` section 7 | |
 | Account standing & enforcement ladder (warning→suppression→suspension) | Planned, unscheduled | `05` section 8 | |
@@ -142,8 +169,8 @@ the commit message.
 | Four-eyes approval workflow for platform config | Planned, unscheduled | `06` | Deferred per doc header. |
 | Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Ticketing not built (Phase 3). The A-to-Z dispute and fraud report queues exist in admin `/disputes` (`35`). |
 | Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
-| Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | BM1, BM2 verified on review; BM3a, BM3b built, review pending | `06` / `43` | Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
-| Seller rating (from verified product reviews, 12 months) | BM4 verified on review | `43` section 5 | Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
+| Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Shipped | `06` / `43` | BM1–BM4 verified on review (2026-12-01/02); some manual steps left to the owner (`43` section 7). Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
+| Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
 | Platform-wide promotions/campaigns admin UI | Planned, unscheduled | `06` / `34` | |
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. |
@@ -220,7 +247,7 @@ batch by batch in `42`; see that section below.
 | Cancellations, returns/refunds (RMA) | Shipped (partial) | `12` sections 5-6 / `42` | Seller, buyer and admin cancel and send-back with refund passed on review (`42`). Returns after delivery (RMA) not built (Phase 3). |
 | Payment capture timing decision (authorize+capture-on-ship vs capture-now) | Decided | `12` section 7 / `22` Q3 / `42` | Authorize at placement, capture when delivery staff pick the parcel up (`42` OL-D5). |
 | Escrow + double-entry ledger + payouts | Shipped (partial) | `13` / `42` | Ledger (`42` OL-2) and escrow hold built; admin ledger passed on review 2026-11-27. Escrow release (OL-9) not yet seen on review. Payouts need Stripe Connect. |
-| Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 | Provider interface and a fake provider exist. Stripe, webhooks and reconciliation not built. |
+| Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 / `44` | Provider interface and a fake provider exist. Stripe (test mode), webhooks, chargebacks, Connect Express onboarding and reconciliation planned in `44` (batches S1–S5). |
 | Crowdsourced split-pay escrow ledger (multi-party settlement) | Flagged gap | `13` section 13.1 / `38` section 3.1 | **Tension with Q4**. |
 | Trade-in credit deduction + contingent pre-auth hold | Flagged gap | `13` section 13.2 / `38` section 3.4 | **Hold — Q39** (instant-swap mechanic). |
 | Automated price-drop-protection wallet credit ledger | Flagged gap | `13` section 13.3 / `38` section 3.6 | **Hold — Q40** (anti-gaming design missing). |
@@ -284,7 +311,7 @@ what's actually in each phase. One structural note:
 | Feature / Decision | Status | Plan doc | Note |
 |---|---|---|---|
 | Launch country/region | Decided | `22` Q1 | USA, USD (2026-11-18). |
-| Payment provider choice | Decided | `22` Q2 | Stripe Connect; not integrated yet. |
+| Payment provider choice | Decided | `22` Q2 | Stripe Connect; integration planned in `44`. |
 | Guest checkout policy | Decided | `22` Q4 | No true guest checkout: guests build a cart, sign-in or sign-up at checkout. |
 | Variant count cap per product | Open decision | `22` Q27 | Leaning: warn at 100, block at 500. |
 | Product activation completeness gate (image/price/stock required before `active`) | Open decision | `22` Q36 | No lean yet; today a product can go live with zero photos/price/stock. |
@@ -309,7 +336,7 @@ what's actually in each phase. One structural note:
 | Product base entity + options + variant matrix generation | Shipped | `26` section 10 Groups 1–3 | |
 | Media gallery (image/video, variant-option tagging, poster/alt text) | Shipped | `26` section 10 Group 4 | |
 | Offers, multi-warehouse stock, Buy-Box management (admin side) | Shipped | `26` section 10 Group 5 | |
-| Seller-proposed Option Values / Option Types (admin-gated) | Decided, shipped | `26` section 1.1 / `22` Q26,Q34 | Normalization mechanism (free-text+dictionary vs curated palette) still open under Q26. |
+| Seller-proposed Option Values / Option Types (admin-gated) | Shipped | `26` section 1.1 / `22` Q26,Q34 | Decided and built. Normalization mechanism (free-text+dictionary vs curated palette) still open under Q26. |
 
 ## 27 — Merchandising & ranking
 
@@ -367,14 +394,14 @@ C1 (percent/fixed codes) and C2 (free-shipping codes) are verified on review; C3
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Coupon/campaign data model + stackability waterfall + percent/fixed codes | Built, verified on review (C1) | `34` section 7 | C1a backend built: `promotion` schema, percent & fixed codes (`platform`/`seller`/`co_funded`), claims/redemption, ledger `promotion_expense`, cancel reversal. UI in C1b. |
-| Platform vs seller coupon management UI | Built, verified on review (C1) | `34` section 5 | C1b built: Admin `/coupons`, Seller `/coupons` + co-funded offers, Storefront checkout promo codes, public PDP/Shop badges, order/email/ledger discounts. |
-| Free-shipping codes (platform + seller, own slot, cap per parcel) | Built, verified on review (C2) | `34` section 8 | Threshold "free over $X" now on items after discounts (CP-D19); ledger shipping discount lines incl. buyer_refused seller rule. |
-| Automatic spend tiers (platform + seller, 1–5 fixed steps, nudges & stacking) | Built, verified on review (C3) | `34` section 9 | `promotion.spend_tier` / `step` / `use`, Step 0a/0b evaluation before codes, cart nudges + progressbar, PDP/Shop badges, Admin & Seller `/spend-tiers`, `409 PROMOTION_CHANGED` budget lock & cancel reversal. C3-fix applied (session sync, order/email discount split, local datetime-local, L1/L4/L5). |
-| Buy X, get Y deals (platform + seller, automatic, nudges & stacking) | Verified on review (C4) | `34` section 10 | `promotion.bogo_deal` / `bogo_deal_product` / `bogo_deal_use`, step −1 evaluation before tiers and codes, cart nudges and FREE lines, PDP/Shop badges, Admin & Seller `/bogo-deals`, `409 PROMOTION_CHANGED` lock, cancel reversal. |
-| Seller volume prices (% per quantity break, all variants together) | Verified on review (C5) | `34` section 11 | `promotion.volume_price` / `volume_price_step`, `volume_bps` on checkout and order lines, price before deals/tiers/codes (lower of sale and volume), cart nudge and line note, PDP table, search/shop badge, Seller `/volume-prices` (soft delete + undo), Admin `/volume-prices` (pause). |
-| Loyalty points (earn on delivery, use at checkout, give back, admin adjust) | Verified on review (C6a) | `34` section 12 | `promotion.points_account` / `points_entry` / `points_allocation`, `points_liability` ledger account, checkout "Use points", `/account/points`, Admin `/points`, `points:adjust`. |
-| Daily check-in streaks and points expiry | Verified on review (C6b) | `34` section 12 | `promotion.points_checkin`, nightly `points-expiry` job, 14-day email `buyer.points_expiring`, check-in card and expiring lines. |
+| Coupon/campaign data model + stackability waterfall + percent/fixed codes | Shipped | `34` section 7 | Verified on review (C1). C1a backend built: `promotion` schema, percent & fixed codes (`platform`/`seller`/`co_funded`), claims/redemption, ledger `promotion_expense`, cancel reversal. UI in C1b. |
+| Platform vs seller coupon management UI | Shipped | `34` section 5 | Verified on review (C1). C1b built: Admin `/coupons`, Seller `/coupons` + co-funded offers, Storefront checkout promo codes, public PDP/Shop badges, order/email/ledger discounts. |
+| Free-shipping codes (platform + seller, own slot, cap per parcel) | Shipped | `34` section 8 | Verified on review (C2). Threshold "free over $X" now on items after discounts (CP-D19); ledger shipping discount lines incl. buyer_refused seller rule. |
+| Automatic spend tiers (platform + seller, 1–5 fixed steps, nudges & stacking) | Shipped | `34` section 9 | Verified on review (C3). `promotion.spend_tier` / `step` / `use`, Step 0a/0b evaluation before codes, cart nudges + progressbar, PDP/Shop badges, Admin & Seller `/spend-tiers`, `409 PROMOTION_CHANGED` budget lock & cancel reversal. C3-fix applied (session sync, order/email discount split, local datetime-local, L1/L4/L5). |
+| Buy X, get Y deals (platform + seller, automatic, nudges & stacking) | Shipped | `34` section 10 | Verified on review (C4). `promotion.bogo_deal` / `bogo_deal_product` / `bogo_deal_use`, step −1 evaluation before tiers and codes, cart nudges and FREE lines, PDP/Shop badges, Admin & Seller `/bogo-deals`, `409 PROMOTION_CHANGED` lock, cancel reversal. |
+| Seller volume prices (% per quantity break, all variants together) | Shipped | `34` section 11 | Verified on review (C5). `promotion.volume_price` / `volume_price_step`, `volume_bps` on checkout and order lines, price before deals/tiers/codes (lower of sale and volume), cart nudge and line note, PDP table, search/shop badge, Seller `/volume-prices` (soft delete + undo), Admin `/volume-prices` (pause). |
+| Loyalty points (earn on delivery, use at checkout, give back, admin adjust) | Shipped | `34` section 12 | Verified on review (C6a). `promotion.points_account` / `points_entry` / `points_allocation`, `points_liability` ledger account, checkout "Use points", `/account/points`, Admin `/points`, `points:adjust`. |
+| Daily check-in streaks and points expiry | Shipped | `34` section 12 | Verified on review (C6b). `promotion.points_checkin`, nightly `points-expiry` job, 14-day email `buyer.points_expiring`, check-in card and expiring lines. |
 | Spin-the-wheel vouchers (gamification) | Planned, unscheduled | `34` section 3 | |
 | Automated price-drop-protection engine (promotion-side) | Flagged gap | `34` section 6.1 / `38` section 3.6 | Same **Hold — Q40** as the payments/checkout-side rows. |
 | Community group-buy tiered bulk discounts | Flagged gap | `34` section 6.2 / `38` section 3.3 | **Hold — Q37**. |
@@ -474,6 +501,8 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-02 — Progress section with counts and % done (Shipped only); custom statuses ("Verified on review (C4)", "BM4 verified on review", "Decided, shipped" …) normalized to Shipped with the batch in the note; buyer management and seller rating rows Shipped.
+- 2026-12-02 — `44`: Stripe payments planned (S1–S5); payment provider rows point to it.
 - 2026-12-02 — `43`: seller rating row updated (BM4 built and checked on review).
 - 2026-12-02 — `43`: buyer management row updated (BM3a anonymize, BM3b self-serve delete built).
 - 2026-12-01 — `34`: C3 verified on review; added C4 buy X get Y row (review pending).
