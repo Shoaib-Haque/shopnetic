@@ -1,0 +1,843 @@
+# Manual_UI_tests.txt — every manual UI test in one place (created 2026-11-20).
+# Moved here from tmp/claude.txt (storefront/admin T1–T79) and tmp/agy.txt (Seller Portal Phase 1/2 + status note).
+# Backups of both source files before the move: tmp/_backups/*_pre-manual-move.txt
+# Moved from tmp/ to plan/ on 2026-12-02 so it is kept in git.
+# Review stack: storefront http://127.0.0.1:3010, admin http://127.0.0.1:3012, seller http://127.0.0.1:3011.
+
+========== 1. Status (from agy.txt, written 2026-11-18) ==========
+Manual UI test status:
+- Product review (shadow-draft) tests: Test 12–18 PASSED 2026-11-17; C1/C2 PASSED. Test 1–11 still to run.
+- Seller Phase1 + Phase2 UI tests below: NOT run yet.
+- Storefront: the complete list is plan/41-storefront-manual-tests.md. Only T with "Passed by owner" are done; the rest NOT run by the owner yet.
+- 2026-11-27: section 5 added (seller, delivery, admin tests for orders, reviews, disputes, notifications). Not run by the owner yet.
+
+========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
+Only the admin / cross-app tests of the old list stay here.
+--------- P. Admin and cross-app tests kept from the old list (8) ---------
+Prep: Admin http://localhost:3012
+[ ] T6. Brands: search "brand 1" -> "FX Live Brand 1" first, then 10/11/12...
+[ ] T7. Audit log: search "1" -> only a few rows (not almost everything). Paste a full target id -> that event first.
+        Paste the first 8+ characters of an id -> matching events first. Paste an option-type id -> its
+        product_options_changed events ("productId:optionTypeId" targets) are found too.
+[ ] T8. Expand a product_options_changed event -> option value shows its name (e.g. "Black"), option type its name. An
+        event about a deleted product/category -> "<id> (deleted / not found)".
+[ ] T9. Target column: session / session_family / email rows show plain "session: <id>" (no "(deleted / not found)").
+[ ] T10. Expanded diff field labels read "Title", "Price", "Backorder allowed" etc., never raw keys like titleI18n.
+[ ] T13. Admin idle (3c4e792): sign in, leave the admin open >15 min, then open Audit log -> page loads, no re-login,
+        no new identity.token_reuse_detected row. (Needs the review stack up on 3c4e792 or later.)
+[ ] T28. Two tabs at once: open the admin in 2 tabs, wait > 15 min, reload both at the same moment -> both stay signed
+        in; Audit log shows NO identity.token_reuse_detected row.
+[ ] T30. Admin "Sessions" page: revoke another device -> that device is signed out on its next action; your own session
+        stays.
+
+
+========== 3. Seller Portal Phase 1 — written ~2026-11-13 (from agy.txt) ==========
+--------- Seller Portal Task Phase1 UI tests ----------
+
+Manual UI test spec for the finished, verified Phase1 build (Batches A-E, plus the three follow-up fix
+rounds — status bypass/all-offers filter/propose brand validation, offer search). Prereqs: seller@shopnetic.test
+/ 12345678 (approved seller "Apex Sellers") at the seller app, admin@shopnetic.test / 12345678 at the admin
+app, DEV_AUTH_RELAXED=true so staff MFA is skipped. Tests are grouped by user journey; resiliency tests are
+at the end per CODING-RULES J section.
+
+## A. Warehouses (Batch B)
+
+- A1. List: Warehouses page shows all of the seller's warehouses, Default badge on exactly one, server order
+  preserved (`isDefault desc, createdAt asc`) both on initial load and after creating a new one (no stale
+  client-side reorder).
+- A2. Create: Add Warehouse opens a modal with name, default toggle, searchable/keyboard-navigable country
+  combobox, street/apt/city/state/postal fields. Submitting a valid warehouse patches it into the list
+  locally (no full-list reload/flash) and shows a save toast.
+- A3. Set as default: Creating or editing a warehouse with "Set as default" checked clears the Default badge
+  from whichever warehouse held it before, in the same save — never two Default badges at once.
+- A4. Edit: Edit an existing warehouse's name/address; save reflects immediately in the list without a full
+  reload.
+- A5. Delete blocked by live stock (409 WAREHOUSE_HAS_STOCK): Attempt to delete a warehouse that has any
+  offer with onHand>0 or reserved>0 stocked in it — must be rejected with a clear error, warehouse stays in
+  the list.
+- A6. Delete allowed when empty: Create a throwaway warehouse with no stock in it, delete it — succeeds,
+  removed from the list, and if it held the Default badge, nothing else silently becomes default (no
+  orphaned/stale default).
+- A7. Confirm dialog honesty: the delete confirmation's "cannot be undone" copy matches reality from the
+  seller's side (no self-service restore affordance exists in this UI) — fine as-is, just confirm the copy
+  doesn't promise a recovery option that isn't there.
+
+Seller Portal Task Phase1 UI tests 2026-11-17 result
+A1 correct
+A2 correct. one single issue maybe - Postal Code should be verified under country right? i guess this already exists in somewhere else form.
+A3 tried to make a new warehouse to default by edit. shows succeeded toast.but actually didnot save into DB. looks like first need to uncheck the first default one, then can set the 2nd one as default. need to fix this ambiguity otherwise user may get confused
+also lets say i deleted the default one and there is only one left should not that the remaining one auto become default?
+A4 correct
+A5 correct
+A6 correct
+A7 correct
+
+## B. Catalog Search & Attach-Offer Flow (Batch A/C — Decision 1: match-existing vs. propose-new)
+
+- B1. Open search: "Add Offer" opens the catalog search dialog; it loads an initial unfiltered list of
+  recent active products on open.
+- B2. Debounced, race-safe search: Type a query, then immediately clear/retype a different one before the
+  first result lands — the dialog must always end up showing results for the *last* query typed, never a
+  stale response from an earlier one (regression test for the fixed `searchSeqRef` race). Verify with both a
+  fast real→nonsense and nonsense→real sequence.
+- B3. Zero-variant products excluded: Search for a product known to have zero active variants (e.g. a
+  "Demo"-style fixture) — it must not appear as a dead-end result card.
+- B4. Select a variant: Selecting a variant from search results closes the catalog dialog and opens Create
+  Offer pre-filled with that variant's context.
+- B5. No-match → Propose path: Search a clearly nonexistent query — "No matching products found" with a
+  "Propose Brand-New Product" CTA, no stale results flash.
+
+B1. correct
+B2. correct
+B3. correct
+B4. closes the Select Product to List modal - opens Create Offer - fine - but doesnot show which product/variant seller clicked Select from on Create Offer modal. seller may gets confused. is that okay?
+B5. correct
+one question - seller 'Add offer' - Select Product to List - should not it autoload more after first some fetch - on scroll down?
+
+## C. Create / Edit Offer (Batch A/C)
+
+- C1. Create with initial stock: Fill price, condition, handling days, initial stock + warehouse — offer is
+  created `active`, stock row created in the chosen warehouse.
+- C2. Create with zero initial stock (regression test for finding 1.3/A): Create an offer with no initial
+  stock (0, no warehouse) — the offer must start as `out_of_stock`, never `active`. Confirm via the Status
+  column, not just the create response.
+- C3. Duplicate offer blocked: Attempt to create a second offer for a variant this seller already has an
+  active offer on — rejected with a clear "Existing Offer Found" message, no duplicate row created.
+- C4. Sale pricing: Set a sale price with both Sale Starts/Ends dates — enforced `saleEndsAt > saleStartsAt`.
+  Set a sale price with no dates — accepted as an intentionally open-ended/indefinite sale (confirmed
+  intentional design, not a bug); the list shows the sale price active immediately.
+- C5. Edit: Change price/condition/handling time on an existing offer — OCC (`expectedUpdatedAt`) protects
+  against a stale-write 409 if the record changed elsewhere since load; saving patches the row locally, no
+  full list reload.
+- C6. Pause / Resume: Toggling Pause on an Active offer sets it to `paused`; toggling again (now labeled
+  Resume) restores `active`. Local list reflects the change immediately.
+- C7. Delete / Restore: Soft-delete an offer (confirm it leaves the list); if a restore path exists, confirm
+  it returns the offer to its prior status.
+- C8. Seller isolation / anti-spoofing: Confirm (via code or an intercepted request, not just the UI) that a
+  client-supplied `sellerId` in a create-offer/create-warehouse body is ignored — the server always binds to
+  the authenticated seller's own id, never a value from the request body.
+- C9. Offer-creation status bypass closed (regression test for finding A): Confirm (by code/schema
+  inspection — the UI itself exposes no such field) that the create-offer endpoint no longer accepts a
+  client-supplied `status`; the seller-facing schema omits it entirely, and the initial status is always
+  server-computed from `initialStock`/`warehouseId`.
+
+C1. created a offer for FX Volume Product 7 - but cannot see it in storefront with search - what am i missing or an issue?
+    also admin can edit the offer - how is this bug or admin can edit any seller offer?
+C2. shows 'Out of Stock'
+C3. correct - also we can make the select button disabled with a title says similar kind of message i guess? so seller donot need to waste time by editing form before even know that he already has the offer for the same product-variant.
+C4. correct
+C5. shows the OCC protects good - but should reload auto on modal reopen.
+C6. correct
+C7. confirms before delete - no restore path. what if this same offer is in a order? do we have plan for this?
+C8 and C9. how can i do these C8 and C9 from UI manually? - walk me through step by step and what to type where
+
+
+## D. Stock Adjustment & Status Auto-Sync (Batch D — Decision 4b)
+
+- D1. Adjust stock: Open Adjust Stock on an Active offer, change Units On Hand, Safety Stock, Backorder
+  toggle, optional Restock ETA — saves and patches the row locally (on-hand/available figures update without
+  a full reload).
+- D2. Auto-flip to out_of_stock: Drop an Active offer's total on-hand to 0 with Backorders off across all its
+  warehouses — status auto-flips to `out_of_stock`, and the UI's displayed status comes from the server's
+  authoritative response (`StockLevel.offerStatus`), not a client-side recomputation (regression test for
+  finding 2.1).
+- D3. Auto-flip back to active: Restock an `out_of_stock` offer above zero (or enable backorder) — status
+  auto-flips back to `active`, again driven by the server response.
+- D4. Paused offers are untouched by stock changes: Pause an offer, then drop its stock to 0 — status must
+  stay `paused`, must NOT flip to `out_of_stock` (confirms the client no longer reimplements this rule
+  independently and the server's own gating — only active/out_of_stock are stock-driven — holds).
+- D5. Negative-stock guard: Attempt a stock delta that would push onHand below zero — rejected
+  (STOCK_INSUFFICIENT), on-hand never goes negative.
+- D6. Warehouse-scoped: Adjusting stock in one warehouse doesn't affect the figures shown for the same offer
+  in a different warehouse; total on-hand/available sums correctly across all of an offer's warehouses.
+
+D1. correct
+D2. correct
+D3. correct
+D4. correct
+D5. correct
+D6. how to do this? step by step wakh through
+
+## E. Buy-Box Standing (Batch D — Decision 2: zero competitor leakage)
+
+- E1. Winning state: Open Buy-Box Standing on an offer currently winning its Buy Box — shows a clear
+  "winning" state, no reason/factor guidance needed.
+- E2. Not-winning, single reason shown: Open it on a losing offer — shows exactly one categorical reason
+  (price / stock / handling time), never more than one at a time, and an explicit confidentiality notice
+  that competitor prices/identities/counts are never shown.
+- E3. No leaked data of any kind: Across every state in E1/E2, confirm no competitor price, seller name, or
+  seller count ever appears anywhere in the dialog or its underlying response payload.
+- E4. No dead "rating" factor: Confirm the dialog never renders a "Seller standing"/rating-based reason (this
+  was removed — there is no seller-rating system yet, so this factor must not appear as a UI option).
+
+E1. cannot open which buy box is winning - i guess thats okay. but one issue caught my eyes - lets a i added or updated a offer it doesnot auto update the Buy box collumn of that product that actually this store is winning immediately - needs a reload the page
+E2. FX Volume Product 30 - shows "You are not currently winning the Buy Box
+Competitive factor needing improvement
+Algorithm Factors
+Review your overall pricing, fulfillment speed, and inventory availability."
+is this okay?
+E3. Correct
+E4. correct
+
+Claude 2026-11-30 — answers and fixes for the A–E results above (code in main shopnetic, not committed):
+- C1 search: REAL BUG, fixed. The outbox relay listened for event names the API never writes, so new/changed offers, stock and
+  products never reached search. Fixed in apps/workers/src/outbox/outbox-relay.ts (+ indexer resolves stock offerId). On review run
+  one full reindex after pulling: pnpm --filter @shopnetic/search-indexer reindex. Re-test C1: create an offer -> found in search.
+- C1 admin edits seller offers: by design (staff support / moderation).
+- E2: your Apex offer on FX Volume Product 30 is SUPPRESSED. Fixed: dialog now says "Offer not live" with the reason
+  (paused / under review / suppressed) instead of "Algorithm Factors". Re-test E2.
+- E1: fixed for Adjust Stock (Buy Box column updates in place). Re-test E1.
+- B4: fixed. Create Offer header now shows "Create offer: <product>" and "<variant> (SKU ...)". Re-test B4.
+- C5: fixed. After a 409 on edit, the dialog loads the latest saved offer and shows a note. Re-test C5.
+- A3: code looks correct now (your note was from 11-17). Re-test with two warehouses.
+- Open, need owner decision / later: A2 postal per country; A3 auto-default when the default warehouse is deleted;
+  C3 grey out Select for variants you already sell; B load more on scroll in Select Product.
+- C7: delete is soft; orders keep their own title/price/image copy. No extra plan needed.
+- C8, C9, D6: step-by-step below (given in chat 2026-11-30).
+
+  C8 (server ignores a sneaked-in sellerId):
+    1. Seller app -> press F12 -> Network tab.
+    2. Create a warehouse in the UI, named "C8 test".
+    3. In Network, right-click the warehouses POST request -> Copy -> Copy as fetch.
+    4. Console tab: paste. In the "body" text change "name":"C8 test" to "name":"C8 test 2", and add
+       ,"sellerId":"00000000-0000-4000-8000-000000000001" before the last }. Press Enter.
+    5. Reload Warehouses. PASS: "C8 test 2" is in your own list (fake sellerId dropped). A 400 error is also a pass.
+    6. Delete both test warehouses.
+
+  C9 (status can't be forced):
+    1. Create an offer with 0 initial stock on a variant you don't sell yet. It shows "Out of Stock".
+    2. In Network, copy that offers POST request as fetch, the same way.
+    3. Delete that offer in the UI.
+    4. Console tab: paste and add ,"status":"active" to the body. Press Enter.
+    5. Reload My Offers. PASS: the new offer still shows Out of Stock, not Active.
+    6. Delete it.
+
+  D6 (two warehouses):
+    1. Warehouses -> add "D6 test" (not default).
+    2. My Offers -> pick an offer with stock -> Adjust Stock -> pick D6 test in the warehouse picker -> On hand 5 -> Save.
+    3. Open Adjust Stock again -> pick your main warehouse -> its number is unchanged.
+    4. The row's On hand / Available = main + 5.
+    5. Clean up: set D6 test back to 0, then delete the warehouse.
+
+
+First need to change the seller portal UI look like similar of admin - menus on header bar/top bar doesnot look good - maybe can use similar template of admin.
+
+## F. Propose New Product (Batch E)
+
+- F1. Category breadcrumbs: The category picker shows full hierarchical paths ("Electronics > Audio >
+  Headphones"), alphabetically sorted, not a flat unordered list.
+- F2. Brand field — optional/none categories: Selecting a category with no brand requirement shows no Brand
+  field (or an explicitly optional one); submitting without a brand succeeds.
+- F3. Brand field — required categories: Selecting a category with `brandRequirement: required` (e.g.
+  Electronics and its children) shows a required Brand field. Submitting with the Brand left empty is
+  blocked client-side with an inline "Please select a brand for this category" message — no network request
+  fires. Selecting a brand and resubmitting succeeds (`201`), and the created product carries the correct
+  brandId/brandName (verify via the admin Review Queue or Audit Log diff).
+- F4. Zero-stock/zero-variant product proposal: Submit a minimal proposal (category + title only, no
+  price/SKU) — succeeds, lands as `pending` with a default variant created automatically.
+- F5. Permission gate: Confirm (via account role, not just the UI) that only an approved seller with the
+  `product:propose` permission can reach this flow — every seeded seller/admin role should have it granted
+  by default (regression test for finding 1.2/A's backfill migration).
+- F6. Error visibility on genuine failure: If a submission does fail server-side for a reason the client
+  can't pre-validate, confirm a visible error banner/toast actually appears in the modal (not a silent
+  no-op) — the modal must never just sit unresponsive with no feedback.
+
+F1. category selection could be similar like admin panel - add product ones - right? that has search and better look i guess
+F2. correct
+F3. correct
+F4. correct
+F5. could not check
+F6. could not check
+
+## G. Admin Moderation of Proposed Products (Batch E)
+
+- G1. Pending tab / badge: Admin Products list shows a `1P`/`3P` origin badge and a "Pending Review" status
+  for seller-proposed products; the row's "..." actions menu offers "Review proposal".
+- G2. Vendor name resolved: Opening "Review proposal" shows "Proposed by vendor: <Shop/Legal Name>" — never a
+  raw seller UUID.
+- G3. Approve: Approving a pending proposal moves it to `active` without allowing simultaneous field edits in
+  the same action (status transition and content edits are kept separate, per the existing pending-product
+  edit guard).
+- G4. Reject with note: Rejecting a pending proposal prompts for an optional rejection note, moves the
+  product to `draft` (not a dedicated "rejected" status — confirmed intentional reuse of the existing field/
+  status design), and the note persists as `lastReviewNote` for the seller to see.
+- G5. No self-service resubmission (known, accepted gap — confirm it's still true, not a new regression): a
+  rejected (now-`draft`) proposal has no seller-facing edit/resubmit path; the seller's only route back in is
+  proposing a new product. Not expected to change this phase — just confirm the behavior is unchanged.
+
+G1. correct
+G2. correct
+G3. correct
+G4. where seller can see his proposed product list, their current status, rejectorn note?
+G5. should not we add such re submission process/page also?
+
+## H. My Offers — Filtering & Search
+
+- H1. Status tabs show the real breakdown: Active / Paused / Out of Stock tabs each show only offers in that
+  exact status.
+- H2. "All Offers" shows everything (regression test for finding B): confirm it includes Paused, Out of
+  Stock, `under_review`, and "Product Archived" offers — not just Active ones. Cross-check the row count
+  against the sum of the individual status tabs.
+- H3. Search by product title: Searching an offer's exact product title surfaces it, ranked first; broader
+  partial-token matches may also appear lower in the list (consistent with the shared "any word matches,
+  best match first" ranking), but the exact title is never absent.
+- H4. Search by SKU: Searching an offer's exact variant SKU surfaces it ranked first.
+- H5. Search by GTIN: Searching an offer's exact variant GTIN surfaces it (regression test for the GTIN
+  integration-test addition — needs a variant with a GTIN set; none of the seeded Apex Sellers fixtures have
+  one as of this writing, so this requires a fixture with a GTIN populated to exercise live).
+- H6. Search no-match: A clearly nonexistent search term returns zero results — confirms the broadened search
+  fields didn't turn into an over-broad false-positive matcher (regression test for finding G).
+- H7. Context-aware empty state (regression test for the empty-state copy fix): a zero-result search or a
+  status tab with no matches shows "No matching offers found" / "No offers match your current filter and
+  search query. Try adjusting your search keywords or switching tabs." with a "Clear filters" button — never
+  the generic "No offers created yet" copy while a filter/search is active. Clicking "Clear filters" resets
+  both the search box and the status tab back to "All Offers" and the full list reappears. Separately,
+  confirm a genuinely empty account (no offers at all, no filter active) still shows the original "No offers
+  created yet" + "Add Offer" copy, not the new filtered-empty message.
+- H8. Search + status filter combine correctly: Combining an active status tab with a search query narrows
+  correctly (both filters apply together, neither silently overrides the other).
+
+H1. correct
+H2. correct
+H3. correct
+H4. correct
+H5. correct
+H6. correct
+H7. correct
+H8. correct
+also make sure does this list use default some load on first load then load more on scroll?
+
+## I. Dashboard
+
+- I1. Active Listings stat is live: The dashboard's "Active Listings" tile matches the seller's true active
+  offer count (not hardcoded to 0, and not capped by pagination for a seller with many offers — reads the
+  response's own total count, not just the first page's row count).
+- I2. "Catalog & Offers" shortcut tile: Copy reflects that the feature is live (no stale "(Phase 2)" label),
+  and the tile actually navigates to My Offers.
+
+I1. correct
+I2. correct
+
+## J. Audit Log (Admin)
+
+- J1. Warehouse actions resolved: `warehouse.create`/`update`/`delete` entries show the warehouse's name in
+  the Target column (never a raw UUID), with a working expand/diff chevron.
+- J2. Offer actions resolved: `offer.create`/`update` entries show "<Product Title> (<SKU>) [<Seller Name>]"
+  — single clean label, not doubled ("offer: Offer: …").
+- J3. Stock actions resolved: `stock.update` entries show "<Product Title> (<SKU>) @ <Warehouse Name>" —
+  single clean label, with an expandable before/after diff (e.g. "onHand: 35 → 36").
+- J4. Product-propose actions resolved: `catalog.product_created` for a seller proposal shows the product
+  title, and its expanded diff shows the resolved `brandName`/`categoryName`, not raw ids for those fields.
+- J5. Correlation/IP metadata present: Every entry's expanded view shows a correlation id and originating IP,
+  for traceability.
+
+J1 to J5 check images from tmp/catalog/J_Audit_Log_Admin
+
+Claude 2026-11-30 — answers for F–J above (nothing changed yet):
+- Seller look: agree. Seller has a top bar with ~10 links. Admin has sidebar + topbar (apps/admin/src/components/layout).
+  Plan: give seller the same shell (sidebar groups: Catalog, Orders, Promotions, Money, Settings).
+- F1: yes. Seller uses a plain Select. Admin product form has a search combobox (category-combobox.tsx). Reuse it.
+- F5: checked on review DB: product:propose is granted to SELLER, ADMIN, SUPER_ADMIN. API also blocks sellers that are
+  not approved (403 SELLER_NOT_APPROVED). PASS.
+- F6: code shows an error toast when submit fails (propose-product-modal.tsx). PASS by code. Small gap: if the
+  category or brand list fails to load, the dropdown is just empty with no message.
+- G4: nowhere. The API has GET /seller/products/proposed and the seller app has fetchProposedProducts(), but no page uses it.
+  Needs a "My proposals" page: title, status (pending / approved / rejected), rejection note, date.
+- G5: agree. Add "Edit and resubmit" on rejected proposals (draft -> pending again, note cleared).
+- H load more: NO. Offers list loads only the first 20 and never more. Apex has 16 so you didn't see it; Shopnetic
+  Retail has 62 and sees only 20. Real bug. Fix: load more on scroll, same as admin lists.
+- J1–J5: PASS (names in Target, diffs, brandName/categoryName, IP + correlation id). Two notes:
+  - offer/stock rows for FX Volume Product 7 show no SKU in Target, Tee rows do. Only because that variant has no SKU label? To check.
+  - NEW BUG: offer_create shows currency "JPY", price 12. The offer form lets a seller pick JPY/GBP, but the cart
+    accepts USD only (CURRENCY_MISMATCH). Review DB has 1 JPY + 6 GBP offers that buyers can never buy.
+    Fix: USD only in the seller form + API, until multi-currency.
+
+Claude 2026-11-30 — FIXED (main shopnetic, not committed). Re-test on review after pulling:
+- Seller look: new sidebar shell like admin (top bar: shop name, bell, account menu; sidebar groups Overview / Sales /
+  Catalog / Promotions / Settings; collapse button keeps its state; phone = menu drawer). Re-test: click every link.
+- F1: Propose now uses the admin-style searchable category picker (type "audio" -> Electronics > Audio > ...).
+- F6 gap: if categories/brands fail to load, Propose shows a message + Try again.
+- G4: new page Sidebar > Catalog > Proposals: title, category path, status (Pending review / Rejected / Approved),
+  reviewer note, last update.
+- G5: Rejected rows have "Edit and resubmit": shows the reviewer note, category locked, no SKU; sends it back to
+  Pending review and clears the note. Admin audit log: catalog.product_resubmitted.
+- H load more: My Offers now loads more on scroll (tested locally: admin@shopnetic.test seller, all 62 offers).
+- USD only: new offers (form, admin form, API, CSV import) accept USD only. The 7 old JPY/GBP offers on review are
+  left as they are; you can still edit them, or delete them.
+- Screenshots: tmp/seller-fixes/01..07.
+
+- (merged from Phase2 Group I — KYC / import-job targets)
+1. **`kyc_document` targets resolve to a human label** — Any `seller.kyc_document_submitted` /
+   `_verified` / `_rejected` audit row's Target column shows `"<Kind> [<Seller Name>]"` (e.g.
+   "Government ID [Apex Sellers]") — never a raw UUID.
+2. **`import_job` targets resolve to a human label** — Any `inventory.bulk_import_queued` row's Target
+   shows `"<Type> Import (<N> rows)"` (e.g. "Offers Import (1 rows)") — never a raw UUID.
+3. **Diff viewer on a reject event** — Opening the diff on a `seller.kyc_document_rejected` row shows
+   before/after `status` and the `rejectReason` text, not opaque field codes.
+
+1.
+2.
+3.
+
+## K. Cross-Cutting Security & Data-Integrity Spot Checks
+
+- K1. A buyer-only or unapproved-seller account cannot reach any `seller/v1/*` endpoint's data (404/403 as
+  appropriate), confirmed by trying to load My Offers/Warehouses while signed in as such an account.
+- K2. Every list/update endpoint exercised above enforces the authenticated seller's own id server-side,
+  never trusting a client-supplied `sellerId`/`status` override (C8/C9 above) — spot-check at least one more
+  mutation (e.g. stock update) the same way.
+- K3. OCC/409 conflicts: deliberately race two edits on the same offer/warehouse/stock row (open two tabs,
+  save in one, then save a stale form in the other) — the second save is rejected with a 409 and a clear
+  "reload and retry" message, never silently overwritten.
+
+K1.
+K2.
+K3.
+
+## L. Loading, Error & Network Resiliency
+
+- L1. Skeleton/loading states: My Offers, Warehouses, and the catalog search dialog each show a loading
+  indicator on first load, not a blank flash.
+- L2. Debounce on search inputs: both the My Offers search box and the catalog search dialog wait briefly
+  after the last keystroke before firing a request (no request-per-keystroke flood).
+- L3. Synthetic server faults (`DEV_FAULT_STATUS`/`x-debug-fault`): inject a 500 on offer/warehouse/stock
+  mutations — UI shows a localized, non-crashing error message, never a blank screen or raw stack trace.
+  Restore the fault flag to 0 afterward.
+- L4. Synthetic delay (`DEV_RESPONSE_DELAY_MS`/`x-debug-delay`): confirm buttons show a spinner and are
+  disabled during the request (no double-submit) across Create/Edit Offer, Add/Edit Warehouse, Adjust Stock,
+  and Propose Product. Restore the delay flag to 0 afterward.
+- L5. Offline handling: simulate a dropped connection (DevTools offline) during a save — UI shows
+  connection-guidance messaging distinct from a generic 500, and doesn't leave the form in a broken/stuck
+  state.
+- L6. Duplicate-submit guard: rapid double-click on Save/Submit across every form in this phase (offer,
+  warehouse, stock, propose-product) never creates two records or fires two mutations.
+
+L1.
+L2.
+L3.
+L4.
+L5.
+L6.
+
+- (merged from Phase2 Group L — bulk import / KYC / catalog health)
+1. **Bulk import modal: upload-in-progress state** — Inject `DEV_RESPONSE_DELAY_MS` on the upload/
+   dry-run endpoints. "Validate CSV (Dry Run)" button shows a spinner and is disabled for the duration,
+   no double-submit possible.
+2. **Bulk import modal: dry-run 500** — Inject `DEV_FAULT_STATUS=500` on the dry-run route. Modal shows
+   a localized error, not a raw stack trace or a blank screen; user can retry without reopening the
+   modal.
+3. **Bulk import job: worker crash mid-batch** — (If simulable) kill the workers process mid-job. The
+   `ImportJob` row should reflect a `failed`/stuck-but-recoverable state the UI can show meaningfully,
+   not an infinite spinner with no explanation.
+4. **KYC upload: network failure during PUT** — Throttle to offline mid-upload. Seller sees a clear
+   "failed to upload" error, not a silently-stuck "Uploading…" spinner forever.
+5. **KYC preview: upstream storage 403/502** — Inject an expired/invalid signature or kill the API
+   mid-request. The preview area shows an explicit error state, not a silent blank box or the
+   broken-image/`null`-text failure modes seen during development.
+6. **Catalog Health dashboard: slow/failed fetch** — Inject delay/fault on the `catalog-health`
+   endpoint. Dashboard's health section shows a loading skeleton then either the data or a retry-able
+   error — it must not block/break the rest of the dashboard (orders/listings/revenue cards) from
+   rendering.
+7. **Cleanup** — Restore all injected `DEV_RESPONSE_DELAY_MS`/`DEV_FAULT_STATUS`/`DEV_FAULT_ROUTES` to
+   empty/0 in `.env` after this sweep.
+
+1.
+2.
+3.
+4.
+5.
+6.
+7.
+
+--------- Seller Portal Task Phase1 End ----------
+
+========== 4. Seller Portal Phase 2 — written ~2026-11-13 (from agy.txt) ==========
+--------- Seller Portal Task Phase2 UI tests ----------
+
+Manual UI test spec for Seller Portal Phase 2 (Bulk CSV Import/Export, Catalog Health & Buy-Box
+Analytics, KYC Document Pipeline), written from the actual multi-round live-verification cycle this
+session — several of these tests exist specifically because they caught a real regression along the way
+(noted inline as "Regression guard:"). Same conventions as the Phase 1 spec: concrete seed data,
+loading/error/resiliency tests grouped at the end.
+
+Seed data used throughout: seller `seller@shopnetic.test` / `12345678` (shop "Apex Sellers", legal name
+"Apex Goods LLC", warehouses "Apex West Coast Hub (LA)" [default] and "QA Test Warehouse"); staff
+your own Super Admin login (DEV_AUTH_RELAXED bypasses MFA); admin test merchant "Apex Logistics 181" for
+staff-run imports scoped to a different seller than the one you're logged in as.
+
+### Group A — Bulk CSV Import (Seller)
+
+1. **Template download** — My Offers → "Import CSV" → "Download CSV Template". Downloads a CSV with
+   headers `variantSku,priceMinor,currency,condition,conditionNotes,handlingDays,minQty,maxQty,
+   warehouseName,initialStock` and one sample row, `warehouseName` pre-filled with the seller's default
+   warehouse name.
+2. **Dry-run: valid row** — Upload a 1-row CSV (existing SKU, price below 5MB/2000-row caps, a
+   warehouse name that belongs to this seller) → "Validate CSV (Dry Run)". Shows Total Rows / Valid
+   Rows / Errors tiles (1/1/0), "Commit Import (1 valid rows)" button enabled.
+3. **Dry-run: nonexistent SKU** — Upload a CSV referencing a SKU not in the catalog. Dry-run reports
+   1 error: `Variant with SKU "X" not found or archived in catalog`; Commit button stays disabled
+   (0 valid rows).
+4. **Dry-run: warehouse not owned by this seller** — Valid SKU, but `warehouseName` set to a warehouse
+   that belongs to a *different* seller. Error: `Warehouse "X" does not exist for this seller`.
+   Regression guard: proves warehouse lookup is scoped per-seller, not global.
+5. **Dry-run: stock without warehouse** — `initialStock > 0` but `warehouseName` blank. Error:
+   `warehouseName is required when initialStock > 0`.
+6. **Dry-run: inactive/archived product or variant** — SKU exists but its variant or parent product is
+   not `active`. Error names the SKU and the inactive status; row excluded from valid count.
+7. **Commit an update to an existing offer** — CSV row for a SKU this seller already has an offer for,
+   with a changed price and stock. Commit → job reaches `completed`, `succeededRows: 1`. Offer list
+   shows the new price (struck-through if a separate sale price is still active — CSV import only
+   touches base `priceMinor`, never `salePriceMinor`) and new stock, live, no full page reload.
+8. **Commit creates a brand-new offer** — CSV row for a SKU this seller has no existing offer for.
+   Commit succeeds; a new offer appears in My Offers with `status: active` if `initialStock > 0`,
+   `out_of_stock` if `initialStock: 0` (not hardcoded `active` regardless of stock — this was Finding
+   1.3 from an earlier round).
+9. **Mixed valid/invalid batch** — 3-row CSV: 2 valid, 1 invalid (bad SKU). Dry-run shows 2/3 valid;
+   commit processes the batch, final job shows `succeededRows: 2, failedRows: 1`, and the row-error
+   table names the specific failing row/SKU/reason.
+10. **Progress bar during commit** — While a multi-row job is processing, the modal shows a live
+    progress bar and "`X` / `Y` processed" text that advances (polled, not a one-shot render).
+11. **Idempotent re-import** — Commit the exact same CSV a second time. No duplicate offer is created;
+    the existing offer's fields are updated in place (upsert on seller+variant, not insert).
+12. **2,000-row / 5MB caps** — Attempt to upload a file over 5MB or a CSV with more than 2,000 data
+    rows. Rejected before dry-run even runs, with the specific limit named in the error.
+
+### Group B — Bulk CSV Import (Admin, staff-run on behalf of a seller)
+
+1. **Merchant selector required** — Admin → a product's "Offers & Stock" → "Import CSV". A target-seller
+   combobox is shown and must be set before Validate CSV is enabled.
+2. **Template is merchant-specific** — Download Template with "Apex Logistics 181" selected → the
+   sample row's `warehouseName` matches *that* seller's own default warehouse, not the admin's or
+   another seller's.
+3. **Dry-run scoped to the selected merchant** — Upload a CSV with a warehouse name belonging to a
+   *different* seller than the one selected in the dropdown. Same per-seller warehouse-ownership error
+   as Group A.4 — proves the admin path enforces the same seller-scoping as the self-service path, not
+   a looser check.
+4. **Commit writes dual actor attribution** — Commit a valid row as staff for a seller. Check Audit Log
+   → the `inventory.bulk_import_queued` entry's `after` payload records both the acting staff member's
+   id and the target seller's id (not just one).
+5. **Switching merchant mid-flow resets the form** — Select a merchant, upload a file, then change the
+   merchant dropdown. The previously-selected/validated file state clears rather than silently
+   committing against the newly-selected seller with stale dry-run results.
+
+### Group C — CSV Export (Seller & Admin)
+
+1. **Seller export, all offers** — My Offers → "Export CSV" with no filter. Downloads a CSV covering
+   every active+paused+out_of_stock+under_review+suppressed offer for this seller (not just the
+   currently-filtered tab), with columns including `offerId, variantSku, productTitle, priceMinor,
+   salePriceMinor, status, totalOnHand, totalAvailable, warehouseStocks`.
+2. **Seller export, status-filtered** — Filter My Offers to "Active" first, then Export. Exported CSV
+   contains only active offers.
+3. **Admin export, scoped to one seller** — From the admin Offers & Stock dialog, Export CSV. Contains
+   only that seller's offers, never another seller's.
+
+### Group D — Catalog Health & Buy-Box Analytics (Seller Dashboard)
+
+1. **Dashboard renders the 4-card grid** — Seller Dashboard shows Buy Box Win Rate, Listing
+   Completeness, Stock & Availability, Identity Verification (KYC) cards alongside the existing
+   Orders/Listings/Revenue/Standing row.
+2. **Win-rate math matches eligible-offer reality** — Note the "N of M eligible offers winning" subtext;
+   cross-check `M` equals the count of this seller's `active` offers with available stock > 0 (not
+   total offer count, which would wrongly include paused/OOS/under-review offers as "eligible").
+3. **Offer status mix reconciles** — If this seller has any `under_review` or `suppressed` offers
+   (check My Offers "All Offers" tab), the Admin Seller-Inspect "Offers Breakdown" total must equal
+   active+paused+outOfStock+underReview+suppressed, not just active+OOS. Regression guard: these two
+   statuses were previously hardcoded to 0 in the API response regardless of actual data (Finding 1.2).
+4. **Listing completeness drops with missing media** — A product with offers but no media assets
+   lowers the completeness % and increments "missing media" count shown in the card's subtext.
+5. **KYC card reflects live status** — Card shows "Unsubmitted"/"Pending Review"/"Verified"/"Changes
+   Needed" matching the seller's actual `kycStatus`, updating after an admin reviews a document (no
+   manual refresh required on next dashboard load).
+
+### Group E — Catalog Health & Buy-Box Analytics (Admin)
+
+1. **Seller-Inspect modal shows the Catalog Health & Buy Box card** — Admin → Sellers → "Inspect &
+   moderate" on any approved seller → a "Catalog Health & Buy Box" section renders between Storefront
+   Profile and Legal & Account, with Buy Box Win Rate / Completeness / Available Units / Offers
+   Breakdown tiles.
+2. **KYC Status row in Legal & Account** — The same modal's Legal & Account section shows a `KYC
+   Status` badge (unsubmitted/pending/verified/rejected_resubmit_needed), colored consistently with the
+   seller-side badge.
+3. **Platform-wide admin analytics, paginated** — (If/when a platform-wide breakdown view exists)
+   confirm it's cursor-paginated from the start (`cursor`/`limit`/`total`), not a single unpaginated
+   dump across all sellers — this scales safely as seller count grows.
+4. **Single-seller filter** — Filtering the platform view to one `sellerId` returns exactly that
+   seller's health object nested alongside the platform aggregate, not a list of one.
+
+### Group F — KYC Document Upload (Seller)
+
+1. **Three document cards, independent state** — Shop Settings → Identity & KYC Verification shows 3
+   cards (Government-Issued Photo ID, Business Registration Document, Tax Identification Document),
+   each with its own status badge, independent of the other two.
+2. **Upload sets status to Pending Review** — Upload a JPEG/PNG/WebP/PDF under 5MB to any card. Card
+   badge flips to "Pending Review", "Submitted: <date>" and "View File"/"Upload New Version" appear,
+   top banner changes to "Documents Under Review".
+3. **Oversized file rejected client-side** — Attempt to select a file over 5MB. Rejected before any
+   network call, with a clear size-limit message.
+4. **Wrong file type rejected** — Attempt a file type outside JPEG/PNG/WebP/PDF (e.g. a `.txt` or
+   `.exe` renamed to `.pdf`). Server-side magic-byte sniffing rejects it (not just extension/claimed
+   content-type) with a clear "must be a valid PDF or image" message. Regression guard: the upload
+   handler checks actual file bytes (`%PDF` magic number, or `detectMediaFileType` for images), not
+   the filename or client-claimed `Content-Type`.
+5. **Overall `kycStatus` reflects partial submission** — Upload only 1 of the 3 required documents.
+   Seller-level `kycStatus` becomes `pending` (not `verified`, not left `unsubmitted`).
+
+### Group G — KYC Review Queue (Admin)
+
+1. **Pending-count badge and default filter** — Admin → KYC Review Queue defaults to the "Pending
+   review" status filter with an accurate count badge.
+2. **Row shows seller identity, not a raw id** — Each queue row shows shop name + legal name + country
+   + document kind + submitted date — never a raw seller UUID.
+3. **Document preview renders for both PDF and image uploads** — Open "Review" on a PDF submission:
+   renders in a real embedded PDF viewer (page controls, zoom), not a broken-image icon or literal
+   text. Open "Review" on an image submission: renders as an actual image. Regression guard: an earlier
+   fix routed the preview through a JSON-oriented BFF proxy that silently corrupted binary content —
+   it returned HTTP 200 but rendered the literal text `null` instead of the document. The current
+   binary-safe proxy must return the real bytes with the correct `Content-Type` for both file kinds.
+4. **Verify** — Click "Approve & Verify" on a pending document. Status flips to Verified, toast
+   confirms, row leaves the "Pending review" filtered view, pending-count badge decrements — all
+   without a full list reload.
+5. **Reject requires a reason** — Click "Reject & Request Resubmission" with an empty/under-3-char
+   reason. "Confirm Rejection" stays disabled / blocked both client-side and (if bypassed) server-side
+   (zod `.refine()` on the backend requires ≥3 chars regardless of client state).
+6. **Reject with a valid reason** — Submit a ≥3-char reason. Document status → `rejected_resubmit_
+   needed`, row updates in place, seller-level `kycStatus` also flips to `rejected_resubmit_needed`
+   (not just the document row).
+7. **Status filter switching** — Switch the queue's status filter between Pending/Verified/Rejected/All.
+   List refetches correctly for each, no stale rows bleeding across filters.
+8. **Deep-link highlight** — Navigate to the queue with `?target=<kycDocumentId>` (e.g. from an audit
+   log entry). The targeted row is pinned to the top with a highlight tint, even if it's not on the
+   first page of results.
+
+### Group H — KYC Reject → Resubmit round trip
+
+1. **Seller sees the exact rejection reason** — After an admin rejects with reason text, the seller's
+   KYC page shows that *exact* reason string under "Reason from Compliance:" on the affected card, top
+   banner changes to "Action Required: Changes Requested".
+2. **Re-upload creates a new document row, not an overwrite** — Seller uploads a replacement for a
+   rejected document. A *new* `KycDocument` row is created (previous rejected row + its reason are
+   preserved for audit history, not deleted/overwritten) and the card returns to "Pending Review".
+3. **Resubmission appears fresh in the admin queue** — The re-uploaded document shows up again under
+   "Pending review" in the admin queue, distinct from the old rejected entry if filtering to "All".
+
+### Group I — Audit Log Entity Resolution
+(merged into Phase1 "## J. Audit Log (Admin)" above)
+
+### Group J — Buy-Box Recalculation Correctness
+
+1. **Recalc fires after a bulk import touches an existing offer's price** — Import a CSV that lowers
+   price on a SKU this seller already offers. Query/observe (or just re-check "View Buy Box Standing")
+   that the standing reflects the new price immediately after the job completes — not stale until some
+   unrelated future edit. Regression guard: an earlier version of the bulk-import worker never
+   triggered Buy-Box recalculation at all after writing offers/stock.
+2. **New offer via import gets a Buy-Box row at all** — Import a CSV creating a brand-new offer for a
+   variant this seller never offered before. "View Buy Box Standing" on that new offer returns a real
+   computed standing (winning/losing + reason), not an empty/never-computed state.
+3. **Effective price (sale price) still wins over base price in the comparison** — If the touched offer
+   has an active `salePriceMinor`, Buy-Box ranking uses the *effective* (sale) price, not the raw
+   `priceMinor` the CSV just updated — confirms the recalculation reuses the same sale-window-aware
+   price logic as manual edits, not a simplified copy.
+
+### Group K — Cross-Cutting Security
+
+1. **Seller cannot import/export another seller's offers** — Attempting to hit the seller bulk-import
+   endpoints always resolves the target seller from the authenticated session, never from a client-
+   supplied `sellerId` — confirm by checking the seller-side import flow has no way to target a
+   different seller's catalog.
+2. **Staff without the right permission cannot access KYC review or bulk-offer-import** — A staff
+   account lacking `SELLER_APPROVE` (KYC) / `OFFER_MANAGE` (bulk import) gets a clean 403, not a crash
+   or a silently-empty success state.
+3. **Non-owner seller cannot poll another seller's import job** — Attempting to poll an import job id
+   that belongs to a different seller returns 403/404, not that job's progress data.
+4. **KYC document view URLs are short-lived and signed** — The preview URL is not a stable/guessable
+   path; it's a signed, time-limited URL — confirm by noting it includes `token`/`expires` params, and
+   that private documents are never reachable via a bare public URL.
+
+### Group L — Loading, Error & Network Resiliency
+(merged into Phase1 "## L. Loading, Error & Network Resiliency" above)
+
+--------- Seller Portal Task Phase2 End ----------
+
+========== 5. Orders, reviews, notifications — seller, admin, delivery (written 2026-11-27 by Claude) ==========
+Review stack: storefront http://localhost:3010, seller http://localhost:3011, admin http://localhost:3012/en/x7f2k9t3m1qp, Mailpit http://localhost:8026.
+Accounts (password in packages/db/prisma/seed/demo/identity.ts): seller@shopnetic.test (Apex Sellers), admin@shopnetic.test, delivery@shopnetic.test,
+buyer@shopnetic.test. Buyer tests are in plan/41 sections O to Q (T196–T219). The full row list is plan/42 section 13, plan/35, plan/15 section 5.
+Mark: [ ] not run, [x] pass, [F] fail + note, [-] skipped. Use localhost in one session (not 127.0.0.1).
+
+--------- 5A. Seller app ---------
+[ ] T220. Orders: /en/orders lists new parcels; open one > "Mark as packed" -> parcel code window (e.g. P-E3ACR), "Print label" works; the
+        buyer's open order page shows "Packed" within ~2 s (plan/41 T211). Auto-accept off: a new order waits as Pending; on: arrives Confirmed.
+[ ] T221. Seller cancel: cancel a confirmed parcel with reason "Out of stock" -> buyer email "…cancelled", stock NOT back for out_of_stock/damaged,
+        back for other reasons (My Offers on-hand).
+[ ] T222. Seller bell: place an order as the buyer -> seller bell badge within a minute; open it -> item opens the order, count clears. >99 -> "99+".
+[ ] T200. Balance (/en/balance): Pending (escrow), Available, Total; tabs All / Pending / Available. 7 days after a card delivery -> money moves to
+        Available and the bell shows "Escrow funds released". A cash parcel not handed in stays Pending.
+[ ] T223. Stock live on the product page: with the product page open in another window, Adjust Stock 18 -> 17 > Update Stock -> the row changes
+        in place (no list reload) and the product page refreshes within ~2 s. Put the stock back.
+[ ] T224. Reviews & Q&A (/en/reviews): Reviews tab > reply with a link or phone number -> "Reply cannot contain external links…"; a normal reply
+        -> "Your public reply has been posted." and it shows as "Seller Response" on the product page. Questions tab > answer -> "Seller" badge on PDP.
+        A seller who did not sell that parcel cannot reply (no button / error).
+[ ] T225. Disputes tab: an open dispute (plan/41 T209) shows "Respond by <date>"; submit evidence -> "Your dispute response has been submitted.",
+        status moves to under review; admin sees the response.
+[ ] T226. Seller notification settings (/en/settings/notifications): only seller events; Email "Always on" locked; Push on New parcel order, Order
+        cancelled, A-to-Z dispute opened; "Enable push alerts" -> allow -> a new order gives a system notification that opens /en/orders/<id>.
+        Sign out -> no more pushes to that browser.
+[ ] T227. Seller errors: DevTools offline on Orders, Balance, Reviews -> offline message with retry, old rows kept; double-click Mark as packed ->
+        one request, one parcel code.
+
+--------- 5B. Delivery staff (delivery@shopnetic.test, admin app) ---------
+[ ] T235. Pickup: Deliveries > To pick up > take a packed card parcel > pickup (type the parcel code) -> card captured (ledger "Card sale"),
+        buyer email + push "on its way", buyer page live. Deliver with the buyer's code -> Delivered; wrong code 5 times locks.
+[ ] T236. Failed attempt and return: record "Nobody home" -> buyer email "…delivery attempt failed" (case text for the reason). After the last
+        attempt -> returning, card refunded in full, seller email "…is coming back".
+
+--------- 5C. Admin app ---------
+[ ] T228. Customer reviews (/reviews): Hide a published review with a note -> gone from the product page, rating and count recalculated; the
+        buyer's later edit keeps it hidden (plan/41 T204); Publish -> back. Audit log has both.
+[ ] T229. Disputes (/disputes, A-to-Z tab): "Grant Claim & Refund Buyer" with a note -> refund in ledger ("Refund"), case resolved, buyer and
+        seller emails, seller balance lowered. Another case: "Deny Claim" -> no refund, escrow can release later. A cash parcel can never reach this
+        list (plan/41 T209). Two admins act at once -> the second gets the newest state, no double refund.
+[ ] T230. Fraud reports (/disputes, Fraud Reports tab): the report from plan/41 T208 shows the buy-box seller already chosen. Note >= 5 chars >
+        "Suppress Seller Offers" -> only that seller's offer leaves the product page; the other seller becomes the buy box; the product stays live;
+        audit entry. Choose a seller with no offer on it -> error, nothing changes. "Dismiss" another -> gone from the list. Restore the offer after.
+[ ] T231. Notification templates (/notifications/templates): list grouped by event, case keys with labels (e.g. "By buyer (card)"); no old parent
+        keys. Edit buyer.order_cancelled.by_buyer_card email text > Save new version -> v2; the next buyer cancel email uses v2. Same template in two
+        tabs, save both -> the second shows the conflict and reloads the newest. "Send test" on an email template -> "[TEST] …" mail to your own address
+        only; on in_app/push "Send test" is disabled. With DEV_RATE_LIMIT_DISABLED=false: the 11th test send within an hour is refused.
+[ ] T232. Deliveries (?view=waiting_pickup&list=all): sorted by hold expiry, soonest first; a hold under 48 h shows red. Overdue tab: parcels 5+ days
+        after pickup; the 9:00 daily mail link opens All parcels (&list=all), also for an admin who is delivery staff too.
+[ ] T201. Ledger (/ledger): account names (Escrow: <shop>, Cash with staff: <email>), journal refs "Order #SN-… (P-…)", "Hand-in <date>"; no raw ids;
+        type filter; Load more.
+[ ] T233. Admin bell: as buyer submit a report or open a dispute -> admin bell badge at once; open -> "New fraud report" with "Product report" under it,
+        or "Dispute queue updated" with the case number. Clear empties it.
+[ ] T234. Admin errors: DevTools offline / x-debug-fault 500 on Disputes, Templates, Ledger -> plain message + retry, no blank page; double-click
+        Grant / Suppress / Save new version -> one request.
+
+--------- 6. Coupons (Batch C1b) ---------
+[ ] T241. Seller own coupons (/coupons as seller@shopnetic.test): Active tab shows "No active coupons" when empty and shop has paused/ended
+        coupons. Create a shop coupon (no owner/seller picker shown), edit it, and pause/resume with a note -> row updates in place. When an admin
+        pauses a seller coupon, seller sees "Paused by Shopnetic" with no Resume button.
+[ ] T242. Seller co-funded offers (/coupons -> Offers from Shopnetic): view split ("Shopnetic pays X%, you pay Y%"), click Accept offer ->
+        status becomes "Active — you accepted". Click "Stop my part" -> confirm warning dialog -> coupon stops immediately.
+[ ] T243. Seller order earnings (/orders/<id>): open an order where APEX5 or a co-funded/platform code applied -> shows "Your coupon discount -...",
+        "Commission -...", and "You earn ..." summing cleanly, plus "Shopnetic paid ... of the buyer's discount — not taken from you." without a minus.
+[ ] T244. Admin coupons (/coupons as admin@shopnetic.test): Active/Paused/Ended/All tabs, search by code/name, owner filter, cursor Load more.
+        Create percent, fixed, and co-funded (seller picked by name) coupons; switch percent/fixed keeping values; edit a seller coupon -> Owner type
+        shows "Seller" (read-only) with seller name; edit a used coupon -> readable warning banner and core fields disabled; pause/resume with note
+        updates row in place.
+[ ] T245. Admin order & ledger (/orders/<id>, /ledger): order page shows Discounts total and per-parcel discount; ledger shows "Promotion
+        expense" account lines balancing platform-funded discounts.
+[ ] T250. Seller free-shipping code (/coupons as seller@): Create coupon -> Discount kind "Free shipping" -> only "Cap per parcel" shows (no
+        percent/amount). Save -> row shows it. APEXSHIP (seed) is there as private. Switch kind to percent and back -> values kept.
+[ ] T251. Admin free-shipping code (/coupons as admin@): create a platform "Free shipping" code with a cap per parcel; owner "Co-funded" is
+        disabled while kind is Free shipping. SHIPFREE (seed) is public with min spend $25.
+[ ] T252. Seller order with free shipping (/orders/<id> after T247): seller-paid free shipping (APEXSHIP) shows as "Free shipping you pay -$..."
+        inside the You earn sum; Shopnetic-paid (SHIPFREE) shows only as a note. Seller "New order" email in Mailpit has "Discount applied" and
+        "You earn" lines.
+[ ] T253. Admin order + ledger after pickup: admin order page shows the shipping discount per parcel; after the delivery pickup of that parcel the
+        ledger sale journal shows promotion_expense (platform item + shipping part) and escrow lower by the seller-paid shipping.
+[ ] T258. Admin spend tiers (/spend-tiers as admin@shopnetic.test): Paused tab shows seeded "Spend more, save more" ($100->$15, $200->$40);
+        New Spend Tier modal validates falling thresholds/saves per row; after use, steps/owner/appliesToSaleItems lock with 422.
+[ ] T259. Seller spend tiers (/spend-tiers as seller@shopnetic.test): Paused tab shows seeded "Apex bundle" ($60->$6); Admin pause sets
+        paused_by='admin' and blocks seller resume (403 COUPON_PAUSED_BY_ADMIN).
+[ ] T260. Order & ledger with spend tiers: Buyer/Seller/Admin order pages show spend-tier savings; seller You earn and commission reflect seller-paid
+        tier savings while platform-paid tiers show as a note; full pre-pickup cancel reverses spend_tier_use and reopens ended tiers.
+
+========== 6. Buy X, get Y deals — admin, seller (written 2026-12-01 by Claude, Batch C4) ==========
+Storefront steps are in plan/41 section R4 (T261–T264). Seed deals are paused: "Apex 3 for 2" (seller) and "Tee + volume pack" (platform).
+
+[ ] T265. Admin deals (/bogo-deals as admin@shopnetic.test): Create deal with nothing filled -> row errors for name, seller and both lists;
+        type a name -> only the name error goes. Pick Apex Sellers, add the tee to the buy and get lists (the picker stays inside the modal,
+        no sideways scroll), switch reward Free -> % off -> $ off -> % off: the typed % is kept. Save -> row shows "Buy 2, get 1 at 50% off".
+[ ] T266. Admin pause/resume: pause the new deal with a note -> Paused tab shows "Paused by admin"; a seller cannot resume it.
+[ ] T267. Seller deals (/bogo-deals as seller@shopnetic.test): Paused tab shows "Apex 3 for 2" with Edit/Resume and both platform deals read-only
+        with "Paid by Shopnetic". Resume -> Active tab. After a use, Edit locks quantities, reward, lists and start date.
+[ ] T268. Seller and admin order pages after T264: seller page lists "Your deal "Apex 3 for 2" (Buy 2, get 1 free)" under Your discounts and
+        You earn = items − your discounts − commission; a platform deal is inside the Shopnetic note. Admin order Payment block shows the deal
+        row, tier rows, code-only Discounts and the right total. After pickup the ledger sale journal books a platform deal as promotion_expense.
+
+========== 7. Seller volume prices — seller, admin (written 2026-12-01 by Claude, Batch C5) ==========
+Storefront steps are in plan/41 section R5 (T269–T271). The seed volume price (Apex tee, 3+ 5 %, 5+ 10 %) is paused.
+
+[ ] T272. Seller volume prices (/volume-prices as seller@shopnetic.test): Add volume price with no product and breaks 3/5 % then 2/60 %
+        -> "Choose a product.", "Needs a higher quantity…", "Enter a percent from 0.01 to 50."; fix one field -> only its error goes.
+        The product picker lists only products without a volume price. Save -> row "3+ 5% off · 5+ 10% off", "Always on".
+[ ] T273. Dates: set a start tomorrow -> row shows "Scheduled" and the cart keeps the full price; clear it -> the price applies again.
+[ ] T274. Pause/Resume and Delete: pause -> Paused tab; Delete -> undo toast, Undo -> row back; delete again and wait -> gone.
+[ ] T275. Admin (/volume-prices as admin@shopnetic.test): filter by Apex Sellers, search "tee"; pause with a note -> "Paused by admin";
+        the seller sees "Paused by Shopnetic" and no Resume. Audit log shows created/updated/paused rows with the product title, never an id.
+
+========== 8. Loyalty points, check-in, expiry — admin, seller (written 2026-12-01 by Claude, Batches C6a, C6b) ==========
+Storefront steps are in plan/41 section R6 (T276–T282). Seed: buyer@ has 1,500 points (100 points = $1).
+
+[ ] T283. Admin Buyer points (/points as admin@shopnetic.test): "Points owed to all buyers" line at the top. Type buyer@shopnetic.test
+        -> Find buyer -> balance and history. Unknown email -> "No buyer with that email." Points -2000 with no reason -> "The buyer has
+        only … points." and "Enter a reason (at least 3 characters)."; nothing saved.
+[ ] T284. Admin adjust: +100 with a reason -> toast "Saved 100 points…", balance and history update, the buyer sees "Adjusted by
+        Shopnetic" with the reason on /account/points; then -100 to undo. Audit log shows two "points.adjusted" rows with the reason and
+        the balance before/after. Service Admin does not see Buyer points in the menu (no buyer:manage /
+        points:adjust).
+[ ] T285. Admin ledger (/ledger): accounts show "Points owed to buyers" equal to the total balances, Promotion expense as a positive
+        amount; journal filter has Points earned / Points taken back / Points adjusted / Points check-in / Points expired.
+[ ] T286. Admin and seller order pages for an order paid partly with points: the points are inside the Shopnetic-paid discount;
+        seller "You earn" and the commission do not go down because of points.
+
+========== 9. Open-list cleanup — admin, seller (written 2026-12-01 by Claude) ==========
+Storefront steps are in plan/41 section R7 (T287–T290).
+
+[ ] T291. Admin Shipping price (/settings/shipping): type ".5" as the flat rate -> preview "shipping $0.50"; type "1,000" as the
+        free-shipping threshold -> preview "$999.99 -> shipping $0.50; $1,000.00 -> free", no error, Save enabled. "1,00", "10,00.5",
+        "$5" and "abc" -> "must be a valid number"; "1000.01" flat -> "cannot exceed $1,000.00"; exactly "1,000" flat is fine.
+        Errors only show after you leave the field. Put the old values back (or save and save back).
+[ ] T292. Cash hand-in dialog (/cash, admin): the amount box takes "1,000" and ".5" the same way.
+[ ] T293. Dark overlay in admin and seller: dark mode, any dialog (e.g. a coupon form) and the phone menu -> the page behind is
+        dimmed dark, not a pale haze; light mode looks as before.
+
+========== 10. Buyer management — admin (written 2026-12-01 by Claude, plan/43 BM1, BM2) ==========
+Storefront steps are in plan/41 section R8 (T294–T296). Put every account you change back to Active afterwards.
+
+[ ] T297. (Partly checked by Claude on review 2026-12-01: exact email first. Still to run: name / order number search, status filter, Load more, empty text) Buyers list (/buyers as admin@shopnetic.test): "Buyers" in the menu under Operations. Search buyer@shopnetic.test -> that
+        buyer is first; search by an address name (Jane) and by an order number (SN-…) also finds them. Status select "Suspended"
+        filters; "Load more" adds rows without repeats; a search with no match says "No buyers match this search."
+[ ] T298. (Partly checked by Claude on review 2026-12-01: buyer@ page loads with all sections) Buyer page: open buyer@ -> profile (email verified, joined, last sign-in, devices, addresses, points with "Open in Buyer
+        points"), activity counts, "Parcels not finished" (first 10, then "Show all N parcels"), recent orders with links, status
+        history. seller@ shows "This account also owns the shop Apex Sellers…".
+[ ] T299. (Partly checked by Claude on review 2026-12-01: suspend with a note (box unticked), devices to 0, history; double click sent one request on local. Still to run: the empty-reason message) Suspend: Suspend -> empty reason -> "Enter a reason (at least 3 characters)."; type a reason and a note -> with open parcels
+        the dialog shows "N parcels not picked up yet ($…)" and the box "Also cancel…"; leave it unticked -> Suspend buyer (double
+        click sends one request) -> toast, status Suspended, devices 0, history row with reason and note. Reinstate -> Active.
+[ ] T300. Suspend with the box ticked on a buyer with a pending parcel -> that parcel is cancelled (admin order page: cancelled by
+        staff, reason Other), refund and points back; a parcel already picked up keeps going.
+[ ] T301. Roles: Service Admin (if you have one) sees Buyers with Suspend/Reinstate only, order numbers as plain text, no Buyer
+        points link; Admin sees no Ban; Super Admin sees Ban and, on a banned buyer, Lift ban.
+[ ] T302. Two tabs on the same buyer: suspend in tab 1, then suspend in tab 2 -> "This buyer was changed by someone else…" and the page
+        reloads with the new status.
+[ ] T303. (Partly checked by Claude on review 2026-12-01: 500, slow and offline on the list; 390px on local) States: slow API -> skeleton; 500 -> "Something went wrong. Please try again." + Try again; offline -> "You're offline…"
+        banner and Refresh disabled; at 390px no sideways scroll and every link/button is easy to tap.
+
+========== 11. Buyer anonymize — admin (written 2026-12-02 by Claude, plan/43 BM3a) ==========
+Anonymize cannot be undone. Never use buyer@ or seller@: register a throwaway buyer on the storefront first (any test email), add an
+address, check in once for points and, if you can, write a review on a delivered item. Storefront step: plan/41 R9 (T307).
+
+[x] T304. (Passed by Claude on review 2026-12-02) As admin@ (Admin, not Super Admin): the throwaway buyer's page has no "Anonymize" button.
+[ ] T305. As a Super Admin (your own login; Claude cannot use it): Anonymize -> the dialog says it cannot be undone, what is cleared, what is kept and "N points expire."
+        Anonymize buyer with empty fields -> "Enter a reason…" and "The email does not match."; a wrong email keeps it refused; type
+        the email (any case) + a reason -> toast "The buyer is anonymized.", header shows deleted-…@anonymized.invalid, status
+        Anonymized, no name, points 0, addresses 0, devices 0, history "Anonymized by …" with the reason; no action buttons left.
+        Buyer points (/points) for that account shows the expire line; its orders keep totals; the admin order page shows only
+        city, state and postal code.
+[ ] T306. Blocked: on a buyer with a parcel not finished (buyer@ if it has one) and on seller@ (owns a shop) the dialog lists why ("Some parcels are not finished…",
+        "This account owns a shop. Close the seller first.") with no fields and the button off. Do not go further on these accounts.
+
+========== 12. Self-serve deletion — admin (written 2026-12-02 by Claude, plan/43 BM3b) ==========
+Storefront steps are in plan/41 section R10 (T308–T311).
+
+[x] T312. (Passed by Claude on review 2026-12-02.) After the throwaway buyer requests deletion (T308): its buyer page shows status "Deletion scheduled", "Deleted on <date>" with
+        "Self-serve deletion. Signing in and keeping the account cancels it.", and history "Deletion requested by the buyer". After T309:
+        Active again and "Deletion cancelled by the buyer". After T311: Anonymized and "Anonymized automatically after the cool-off".
+
+========== 13. Seller rating — admin (written 2026-12-02 by Claude, plan/43 BM4) ==========
+Storefront steps are in plan/41 section R11 (T313–T315).
+
+[x] T316. (Passed by Claude on review 2026-12-02.) Sellers -> open a seller: "Seller rating" shows e.g. "4.33 ★ · 3 ratings", or "New seller · 2 ratings" / "New seller · no ratings yet"
+        under 3, with the hint "Verified reviews from the last 12 months. Under 3 ratings shoppers see "New seller"." After hiding one of
+        its reviews (T315) and reopening, the numbers follow. The seller's "Last updated" does not change because of a rating.

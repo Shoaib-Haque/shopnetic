@@ -2,7 +2,7 @@
 
 > Owner: product owner · Written 2026-11-24 · Run by hand against the review stack.
 > Source rows: `04` (Groups 1–15), `12` section 13, `40` Group 16. Those documents say what must be true; this one is the walk-through.
-> Seller and admin manual tests are kept outside git in `tmp/Manual_UI_tests.txt`.
+> Seller and admin manual tests are kept outside git in `plan/Manual_UI_tests.txt`.
 
 Notation: `T80` = manual test number (never reused). `[ ]` not run, `[x]` pass, `[F]` fail (add a note), `[-]` skipped.
 Numbers in brackets at the end of a test are plan rows: 1.1–15.13 and 5b/6b/8.6b/9.3b/10.1b-style rows = `04`, 16.x = `40`, "12-x.y" = `12`.
@@ -294,7 +294,7 @@ _Prep: buyer@shopnetic.test, items from 2 sellers. Test cards only; never type a
 - [ ] **T197** Buyer cancel: cancel an unpacked parcel (or packed with declined card) with reason + optional note -> status `cancelled`, card hold voided / stock returned, confirmation email sent. [42 section 13: 3.4, 5.1]
 - [ ] **T198** Cash on delivery checkout: available when verified & under limit; disabled with reason when unverified or over limit; hidden when buyer is COD-blocked. [42 section 13: 4.1, 4.6, 4.7]
 - [ ] **T199** Buyer notification bell: signed-in header shows unread badge (capped at `99+`), updates live or within a minute, click marks read and opens order, "Mark all as read" clears unread state. [42 section 13: 5.7]
-- T200 and T201 are seller and admin tests: moved to `tmp/Manual_UI_tests.txt` section 5 (same numbers).
+- T200 and T201 are seller and admin tests: moved to `plan/Manual_UI_tests.txt` section 5 (same numbers).
 
 ### P. Reviews, Q&A, reports, disputes (`35`) (9)
 
@@ -377,27 +377,15 @@ Seed (`db:seed:dev`): buyer@ has 1,500 points. 100 points = $1.
 
 ### R8. Suspended and banned buyers (plan/43 BM1, BM2)
 
-Set up in admin first (`/buyers`, see `tmp/Manual_UI_tests.txt` section 10). Put each account back to Active afterwards.
+Set up in admin first (`/buyers`, see `plan/Manual_UI_tests.txt` section 10). Put each account back to Active afterwards.
 
-- [ ] **T294** Suspended buyer: admin suspends buyer@ -> any open storefront tab is signed out within a minute; sign in again -> `Your account is suspended. Contact Shopnetic support if you think this is a mistake.`; email `Your Shopnetic account is suspended` arrives (Mailpit) with the note if one was typed, never the staff reason. Reinstate -> sign-in works, email `…active again`. [43 BM-D8, BM-D9]
+- [ ] **T294** Suspended buyer: admin suspends buyer@ -> any open storefront tab is signed out within a minute; sign in again -> `Your account is suspended. Contact Shopnetic support if you think this is a mistake.`; email `Your Shopnetic account is suspended` arrives (Mailpit) with the note if one was typed, never the staff reason. Reinstate -> sign-in works, email `…active again`. (Checked by Claude on review 2026-12-01: sign-in message, suspend email with the note and without the reason, reinstate email. Still to run: the open tab signed out within a minute) [43 BM-D8, BM-D9]
 - [ ] **T295** Banned buyer (Super Admin): same as T294 with `Your account is closed. …` and the closed / open-again emails. [43 BM-D1]
-- [ ] **T296** Seller account blocked as a buyer: suspend seller@ in `/buyers` -> seller@ stays signed in on the storefront and in the seller portal; `/checkout` says `You can't buy with this account right now. …`; Check in, write a review, ask a question and report a product all show `You can't do this with your account right now. …`; order pages and the cart still open. [43 BM-D7]
-
-## Coverage
-
-Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
-- 8.9: SQL paging: integration tests only.
-- 10.1: architecture rule (no route loading file); status codes covered by the 404 tests.
-
-Same test under another number: 12-1.1 = 11.1, 12-2.1 = 10.9, 12-2.6 = 10.14.
-
-Not built, so no test: wishlist and heart burst, card quick-add, trending searches on an empty field, forgot password /
-change password, returns after delivery, carrier tracking, buyer messaging, guest checkout, /en/account address book.
-Sections O to Q follow `42` section 13, `35` and `15` section 5, not `04`.
+- [ ] **T296** Seller account blocked as a buyer: suspend seller@ in `/buyers` -> seller@ stays signed in on the storefront and in the seller portal; `/checkout` says `You can't buy with this account right now. …`; Check in, write a review, ask a question and report a product all show `You can't do this with your account right now. …`; order pages and the cart still open. (Checked by Claude on review 2026-12-01: seller portal still works, check-in message, checkout refused. Still to run: review, question and report messages) [43 BM-D7]
 
 ### R9. Anonymized buyer (plan/43 BM3a)
 
-Use a throwaway buyer you registered for this; anonymize cannot be undone (`tmp/Manual_UI_tests.txt` section 11).
+Use a throwaway buyer you registered for this; anonymize cannot be undone (`plan/Manual_UI_tests.txt` section 11).
 
 - [ ] **T307** After the admin anonymizes the throwaway buyer: its open storefront tab is signed out within a minute; signing in with the old email and password says the email or password is wrong; a review or question it wrote still shows on the PDP, by `Former customer`. [43 BM-D3]
 
@@ -418,6 +406,18 @@ Needs a buyer with delivered parcels from one seller; Claude can set up the data
 - [x] **T314** A shop with 3 or more ratings: header shows e.g. `4.3 ★ (3 ratings)`; PDP "Sold by" shows `<seller> · 4.3 ★`, also under "other offers"; a screen reader reads `Seller rating 4.3 out of 5 from 3 ratings`. (Passed by Claude on review 2026-12-02: Apex Sellers `4.0 ★ (3 ratings)`, PDP `Apex Sellers · 4.0 ★`, other offer `· New seller`; the third rating was a DB row) [43 BM-D6]
 - [x] **T315** Write a new verified review for that seller -> the rating and count change right away in the database; the PDP shows it within 1 minute and the shop page within 5 (page cache, same as product ratings); hide the review in the admin -> they change back the same way. (Passed by Claude on review 2026-12-02: 2 real reviews by buyer@, hide -> 3.50 from 2, publish -> 4.00 from 3, right away in the database) [43 D2]
 
+## Coverage
+
+Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
+- 8.9: SQL paging: integration tests only.
+- 10.1: architecture rule (no route loading file); status codes covered by the 404 tests.
+
+Same test under another number: 12-1.1 = 11.1, 12-2.1 = 10.9, 12-2.6 = 10.14.
+
+Not built, so no test: wishlist and heart burst, card quick-add, trending searches on an empty field, forgot password /
+change password, returns after delivery, carrier tracking, buyer messaging, guest checkout, /en/account address book.
+Sections O to Q follow `42` section 13, `35` and `15` section 5, not `04`.
+
 Known open: speed (T with "KNOWN FAIL"), light plain 404 for /en/nope, dev-only script warning on in-app 404, screen reader 16.17 not run.
 
 Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Signed in as", 5b.4 Orders "soon", 5b.7 "coming soon", 6b.5 "max 6",
@@ -425,6 +425,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-02 — R9–R11 moved up next to R8 (they were after Coverage); notes on what Claude checked on review in R8.
 - 2026-12-02 — Section R11 (T313–T315): seller rating (plan/43 BM4). Checked on review the same day; T315 wording fixed for the page cache.
 - 2026-12-02 — Section R10 (T308–T311): delete my account (plan/43 BM3b).
 - 2026-12-02 — R10 checked on review: T311 passed; T308 and T309 partly checked (notes on each). Two fixes: the dialog text did not reach the browser, and an old error stayed after a new try.
@@ -436,8 +437,8 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 - 2026-12-01 — Section R5 (T269–T271): seller volume prices (C5).
 - 2026-11-30 — Section R3 (T254–T257): automatic spend tiers (C3).
 - 2026-11-27 — Section R2 (T246–T249): free-shipping codes (C2).
-- 2026-11-27 — Batch C1b: Added Section R (T237–T240: public coupon badges, checkout promo apply/stack/remove, error & placement guards, 390px & offline/500 resiliency). Seller & Admin coupon manual tests (T241–T245) added to `tmp/Manual_UI_tests.txt`.
-- 2026-11-27 — Added Section P (T202–T210: reviews, Q&A, reports, disputes) and Q (T211–T219: live pages, preferences, Web Push, quiet hours, bell, case emails, errors). T200–T201 moved to `tmp/Manual_UI_tests.txt` (seller/admin). Coverage note updated: reviews and order cancel are built.
+- 2026-11-27 — Batch C1b: Added Section R (T237–T240: public coupon badges, checkout promo apply/stack/remove, error & placement guards, 390px & offline/500 resiliency). Seller & Admin coupon manual tests (T241–T245) added to `plan/Manual_UI_tests.txt`.
+- 2026-11-27 — Added Section P (T202–T210: reviews, Q&A, reports, disputes) and Q (T211–T219: live pages, preferences, Web Push, quiet hours, bell, case emails, errors). T200–T201 moved to `plan/Manual_UI_tests.txt` (seller/admin). Coverage note updated: reviews and order cancel are built.
 - 2026-11-26 — Batch OL-10: Added Section O (T196–T201) covering order detail/cancel, COD checkout, buyer/seller notification bells, seller balance, and admin deliveries/ledger.
 - 2026-11-24 — Batch OL-1b: T59 shipping rate and free threshold ($4.99 flat, free over $50.00) align with the platform shipping price configured in orders.platform_shipping and managed by admins.
-- 2026-11-24 — Created from the manual test list in `tmp/Manual_UI_tests.txt`: 187 tests covering all storefront rows of `04`, `12` and `40`. Owner passed T136 and T145 on a phone.
+- 2026-11-24 — Created from the manual test list in `plan/Manual_UI_tests.txt`: 187 tests covering all storefront rows of `04`, `12` and `40`. Owner passed T136 and T145 on a phone.

@@ -109,7 +109,7 @@ Each batch is checked on review before the next starts.
 - Audit `buyer.anonymized` keeps the reason and counts only (addresses, orders, sessions, points), never the old email or name. No email is sent (the address is gone); BM3b's "done" email goes before clearing.
 - Reviews and Q&A: the author of an anonymized account shows as `Former customer` (`maskEmail`).
 - Admin buyer page: "Anonymize" (Super Admin) opens a dialog listing what is cleared and kept and the points that expire; reason + type the email; when blocked it lists why and the button stays off; a block found on submit reloads the buyer and keeps the dialog open.
-- Manual tests: `tmp/Manual_UI_tests.txt` section 11 (T304–T306), plan/41 R9 (T307). The only seeded Super Admin is the owner's login, so T305/T306 are the owner's.
+- Manual tests: `plan/Manual_UI_tests.txt` section 11 (T304–T306), plan/41 R9 (T307). The only seeded Super Admin is the owner's login, so T305/T306 are the owner's.
 
 ### BM3b as built (2026-12-02)
 
@@ -120,7 +120,7 @@ Each batch is checked on review before the next starts.
 - Emails (catalog `buyer.account_deletion`, email only, locked): `requested` (date, sign-in link), `cancelled`, `waiting`, `done`. `done` is sent after clearing to the address read before it, through `NotificationDispatchJob.emailTo` (the only job that sets it; the address lives in that queue job only). The dispatcher never mails an `@anonymized.invalid` address.
 - Admin buyer page: "Deleted on <date>" for a scheduled account; history lines "Deletion requested by the buyer", "Deletion cancelled by the buyer", "Anonymized automatically after the cool-off".
 - Templates: the four email texts are seeded by `db:seed` (`DEFAULT_NOTIFICATION_TEMPLATES`); without seeding the jobs carry a full fallback text.
-- Manual tests: plan/41 R10 (T308–T311), `tmp/Manual_UI_tests.txt` section 12 (T312).
+- Manual tests: plan/41 R10 (T308–T311), `plan/Manual_UI_tests.txt` section 12 (T312).
 
 ### BM4 as built (2026-12-02)
 
@@ -131,7 +131,7 @@ Each batch is checked on review before the next starts.
 - Shown (`SELLER_RATING_MIN_COUNT` = 3, `hasSellerRating`): shop header "4.6 ★ (128 ratings)", PDP "Sold by <seller> · 4.6 ★" (main and other offers), admin seller window "Seller rating 4.50 ★ · 128 ratings" with the rule as a hint. Under 3: "New seller" (admin adds the count). Screen readers get "Seller rating 4.6 out of 5 from 128 ratings".
 - Storefront pages are cached (PDP 60 s, shop page 300 s, as before), so a new rating shows within those times; nothing clears the cache on a review change, same as the product rating.
 - Search: `buyBoxSellerRatingAvg` on the document and in `sortableAttributes`; picked up when a document is reindexed (a rating change alone does not reindex).
-- Manual tests: plan/41 R11 (T313–T315), `tmp/Manual_UI_tests.txt` section 13 (T316).
+- Manual tests: plan/41 R11 (T313–T315), `plan/Manual_UI_tests.txt` section 13 (T316).
 
 ## 7. UI Tests Specification
 
@@ -159,14 +159,39 @@ Each batch is checked on review before the next starts.
 ### Group D — Seller rating
 - D1 Shop page and PDP show the seller rating and count; under 3 ratings "New seller".
 - D2 A new verified review changes the rating; hiding it changes it back.
+- D3 Admin seller window shows the rating and count with the rule as a hint; under 3 "New seller" with the count. A rating change does not move the seller's "Last updated".
+- D4 Reviews older than 12 months, unverified or hidden reviews and other sellers' parcels do not count; the nightly job drops reviews that leave the window (integration tests only, not manual).
 
 ### Group E — Loading, Error & Network Resiliency
 - E1 Buyers list: delay → skeleton; 500 → error with retry; offline → offline message; search debounced.
 - E2 Action dialogs: double click sends one request; 409 shows the conflict and fresh data; 500 keeps the dialog open with the error. Anonymize: a block found on submit reloads and shows why, the dialog stays.
 - E3 Storefront delete flow and sign-in confirm: offline and 500 messages, no double submit.
 
+
+### Manual tests
+
+Storefront steps live in plan/41 (R8–R11), admin steps in `plan/Manual_UI_tests.txt` (sections 10–13). Status on 2026-12-02: **Claude** = passed by Claude on review; **partly** = some steps passed, the rest is noted on the test; **owner** = not run yet (needs a Super Admin, a Service Admin, real parcels to cancel, DevTools offline, or a phone width).
+
+| Group | Tests | Status |
+| --- | --- | --- |
+| A1–A3 list, page, roles | admin T297, T298, T301 | T297, T298 partly; T301 owner |
+| B1, B3 suspend, reinstate, emails | admin T299; plan/41 T294 | partly |
+| B2 suspend with parcels cancelled | admin T300 | owner |
+| B4 ban, lift ban | plan/41 T295; admin T301 | owner |
+| B5 seller account blocked as a buyer | plan/41 T296 | partly |
+| B6 two admins at once | admin T302 | owner |
+| C1, C2, C2b anonymize | admin T304–T306; plan/41 T307 | T304 Claude; T305–T307 owner |
+| C3 self-serve delete | plan/41 T308 | partly |
+| C4 sign in during the cool-off | plan/41 T309 | partly |
+| C5 nightly anonymize | plan/41 T311; admin T312 | Claude |
+| D1–D3 seller rating | plan/41 T313–T315; admin T316 | Claude |
+| E1 list states | admin T303 | partly |
+| E2 action dialogs | admin T299, T302 | partly |
+| E3 delete flow offline, 390px | plan/41 T310 | owner |
+
 ## Changelog
 
+- 2026-12-02 — Section 7: D3, D4 added; "Manual tests" table maps every group to its plan/41 and `plan/Manual_UI_tests.txt` tests with status.
 - 2026-12-02 — BM4 checked on review (plan/41 T313–T315, T316); note on the storefront page cache added to "BM4 as built".
 - 2026-12-02 — BM4 built (seller rating, recalculation with reviews, nightly `seller-rating` job, shop/PDP/admin display, search field); "BM4 as built" in section 6. Search field renamed to `buyBoxSellerRatingAvg`.
 - 2026-12-02 — BM3b built (self-serve delete, sign-in confirm, nightly `buyer-deletion` job, four emails); "BM3b as built" in section 6.
