@@ -11,17 +11,17 @@ not features and are left out of the totals.
 |---|---|
 | Shipped | 99 |
 | Shipped (partial) | 20 |
-| Built, review pending | 8 |
+| Built, review pending | 9 |
 | Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 53 |
 | Flagged gap | 35 |
 | Deferred | 15 |
-| **Features (total)** | **230** |
+| **Features (total)** | **231** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 99 of 230 features = 43.0 %.**
-- **Done of the launch scope (Deferred left out): 99 of 215 = 46.0 %.**
+- **Done: 99 of 231 features = 42.9 %.**
+- **Done of the launch scope (Deferred left out): 99 of 216 = 45.8 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -250,6 +250,7 @@ batch by batch in `42`; see that section below.
 | Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 / `44` | Provider interface and a fake provider exist. Stripe (test mode), webhooks, chargebacks, Connect Express onboarding and reconciliation planned in `44` (batches S1–S5). |
 | Stripe test-mode card holds, 3-D Secure, capture/void/refund & card fee journal (S1) | Shipped | `44` section 3–4 | S1 + S1-fix passed on review 2026-12-02. Built: (`StripePaymentProvider`, provider-per-authorization registry, `checkout_authorization`, `stripe_customer`, `card_fee_expense`, Payment Element + 3DS loop, `stripe:smoke`). |
 | Stripe saved cards, account Payment methods & anonymize cleanup (S2) | Built, review pending | `44` section 3.5 | S2 built (`payment.saved_card`, `payment.stripe_customer_cleanup`, `GET/DELETE payments/v1/me/cards`, checkout saved-card radios + save-after-commit + limit 5 + fingerprint dedupe, `/account/payment-methods`, `clearBuyerData` + `stripe-customer-cleanup` worker). |
+| Stripe webhooks, event worker & chargeback lifecycle (S3) | Built, review pending | `44` section 3.6–4 | S3 built (`payment.provider_event`, `payment.chargeback`, `POST /payments/v1/stripe/webhook`, `stripe-events` worker, chargeback open/won/lost journals, escrow freeze, admin bell & order parcel banner, S2-L1/L2/L3 fixes). |
 | Crowdsourced split-pay escrow ledger (multi-party settlement) | Flagged gap | `13` section 13.1 / `38` section 3.1 | **Tension with Q4**. |
 | Trade-in credit deduction + contingent pre-auth hold | Flagged gap | `13` section 13.2 / `38` section 3.4 | **Hold — Q39** (instant-swap mechanic). |
 | Automated price-drop-protection wallet credit ledger | Flagged gap | `13` section 13.3 / `38` section 3.6 | **Hold — Q40** (anti-gaming design missing). |
@@ -503,6 +504,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-02 — `44`: S3 built (webhooks, `stripe-events` worker, chargebacks + escrow freeze + admin banner/bell, S2-L1/L2/L3 fixes); row added as "Built, review pending" and Progress recounted (99/231 = 42.9 %, 99/216 = 45.8 %).
 - 2026-12-02 — `44`: S2 built (saved cards at checkout & `/account/payment-methods`, `clearBuyerData` + `stripe-customer-cleanup` worker); row added as "Built, review pending" and Progress recounted (99/230 = 43.0 %, 99/215 = 46.0 %).
 - 2026-12-02 — `44`: S1 + S1-fix passed on review (cards-only form, 3-D Secure, holds, capture + card fee, void, refund, two-tab place, sweeper, smoke script); S1 row Shipped; Progress recounted (99/229 = 43.2 %, launch 99/214 = 46.3 %).
 - 2026-12-02 — `44`: S1-fix applied (cards-only Payment Element + `link: 'never'`, `pmRef` in PI idempotency key + browser key reset, `tsx` for `stripe:smoke`, `attachPaymentMethod` decline codes, per-session place lock, sweeper SQL join, open-hold void on decline, Step 3 mount/theme fixes).

@@ -14,13 +14,16 @@
       "alertLabels": {
         "disputeUpdated": "Dispute queue updated",
         "reportNew": "New fraud report",
+        "chargebackOpened": "Chargeback opened",
+        "reconciliationAlert": "Payment reconciliation alert",
         "systemAlert": "System alert",
         "notification": "Staff notification"
       },
       "alertTargets": {
         "product": "Product report",
         "seller": "Seller report",
-        "review": "Review report"
+        "review": "Review report",
+        "order": "Order payment"
       },
       "account": "Account menu",
       "changePassword": "Change password",

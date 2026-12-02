@@ -1,0 +1,468 @@
+import type { Prisma, PrismaClient } from '@shopnetic/db';
+import { REALTIME_GATEWAY_CHANNEL, realtimeGatewayEventSchema } from '@shopnetic/contracts';
+import { DomainEvent, type StripeEventJob } from '@shopnetic/events';
+import {
+  cardFeeJournal,
+  chargebackLostEscrowJournal,
+  chargebackLostReleasedJournal,
+  chargebackOpenedJournal,
+  chargebackWonJournal,
+  postJournal,
+  StripePaymentProvider,
+  type ParcelAmounts,
+  type PaymentProviderRegistry,
+} from '@shopnetic/payments';
+
+export interface StripeEventsLogger {
+  info(obj: Record<string, unknown> | string, msg?: string): void;
+  warn(obj: Record<string, unknown> | string, msg?: string): void;
+  error(obj: Record<string, unknown> | string, msg?: string): void;
+}
+
+export interface StripeEventsPublisher {
+  publish(channel: string, message: string): Promise<number>;
+}
+
+export interface ProcessStripeEventDeps {
+  prisma: PrismaClient;
+  paymentProviders?: PaymentProviderRegistry;
+  pubRedis?: StripeEventsPublisher;
+  logger?: StripeEventsLogger;
+  now?: Date;
+}
+
+function asRecord(v: unknown): Record<string, unknown> | null {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
+}
+
+function asString(v: unknown): string | null {
+  return typeof v === 'string' && v.length > 0 ? v : null;
+}
+
+export interface DisputeLike {
+  id: string;
+  charge: string | { id: string } | null;
+  amount: number;
+  reason: string;
+  status: string;
+  created: number;
+  evidence_details?: { due_by?: number | null } | null;
+  balance_transactions?: ReadonlyArray<{ amount: number; fee: number }> | null;
+}
+
+function parseFallbackDispute(obj: Record<string, unknown>, fallbackId: string): DisputeLike {
+  const chargeRaw = obj['charge'];
+  let charge: string | { id: string } | null = null;
+  if (typeof chargeRaw === 'string') {
+    charge = chargeRaw;
+  } else {
+    const rec = asRecord(chargeRaw);
+    const recId = rec ? asString(rec['id']) : null;
+    if (recId) charge = { id: recId };
+  }
+
+  const evidenceRaw = asRecord(obj['evidence_details']);
+  const dueByRaw = evidenceRaw ? evidenceRaw['due_by'] : null;
+
+  const btsRaw = obj['balance_transactions'];
+  const balanceTransactions: Array<{ amount: number; fee: number }> = [];
+  if (Array.isArray(btsRaw)) {
+    for (const item of btsRaw) {
+      const bt = asRecord(item);
+      if (bt && typeof bt['amount'] === 'number' && typeof bt['fee'] === 'number') {
+        balanceTransactions.push({ amount: bt['amount'], fee: bt['fee'] });
+      }
+    }
+  }
+
+  return {
+    id: asString(obj['id']) ?? fallbackId,
+    charge,
+    amount: typeof obj['amount'] === 'number' ? obj['amount'] : 0,
+    reason: asString(obj['reason']) ?? 'general',
+    status: asString(obj['status']) ?? 'needs_response',
+    created: typeof obj['created'] === 'number' ? obj['created'] : 0,
+    evidence_details: { due_by: typeof dueByRaw === 'number' ? dueByRaw : null },
+    balance_transactions: balanceTransactions,
+  };
+}
+
+function extractChargeIdFromDispute(dispute: DisputeLike): string | null {
+  if (typeof dispute.charge === 'string') return dispute.charge;
+  if (dispute.charge && typeof dispute.charge === 'object' && 'id' in dispute.charge) {
+    return typeof dispute.charge.id === 'string' ? dispute.charge.id : null;
+  }
+  return null;
+}
+
+function extractDisputeAmounts(dispute: DisputeLike): {
+  amountMinor: bigint;
+  withdrawalFeeMinor: bigint;
+  returnedAmountMinor: bigint;
+  returnedFeeMinor: bigint;
+} {
+  const amountMinor = BigInt(dispute.amount);
+  const bts = Array.isArray(dispute.balance_transactions) ? dispute.balance_transactions : [];
+  let withdrawalFeeMinor = 0n;
+  let returnedAmountMinor = 0n;
+  let returnedFeeMinor = 0n;
+
+  for (const bt of bts) {
+    if (!bt || typeof bt !== 'object') continue;
+    if (bt.amount < 0 && bt.fee > 0) {
+      withdrawalFeeMinor += BigInt(bt.fee);
+    }
+    if (bt.amount > 0) {
+      returnedAmountMinor += BigInt(bt.amount);
+      if (bt.fee < 0) {
+        returnedFeeMinor += BigInt(-bt.fee);
+      }
+    }
+  }
+
+  return { amountMinor, withdrawalFeeMinor, returnedAmountMinor, returnedFeeMinor };
+}
+
+async function emitAdminBell(
+  pubRedis: StripeEventsPublisher | undefined,
+  data: Record<string, unknown>,
+): Promise<void> {
+  if (!pubRedis) return;
+  const parsed = realtimeGatewayEventSchema.safeParse({
+    namespace: '/admin',
+    room: 'queue:disputes',
+    event: 'system.alert',
+    data,
+  });
+  if (!parsed.success) return;
+  await pubRedis.publish(REALTIME_GATEWAY_CHANNEL, JSON.stringify(parsed.data)).catch(() => {});
+}
+
+export function processStripeEventJob(deps: ProcessStripeEventDeps) {
+  return async (job: { data: StripeEventJob }): Promise<void> => {
+    await processStripeEvent({
+      ...deps,
+      providerEventId: job.data.providerEventId,
+      eventRef: job.data.eventRef,
+    });
+  };
+}
+
+export async function processStripeEvent(
+  params: ProcessStripeEventDeps & { providerEventId?: string; eventRef?: string },
+): Promise<void> {
+  const { prisma, paymentProviders, pubRedis, logger, now = new Date() } = params;
+  const row = params.providerEventId
+    ? await prisma.providerEvent.findUnique({ where: { id: params.providerEventId } })
+    : params.eventRef
+      ? await prisma.providerEvent.findUnique({ where: { eventRef: params.eventRef } })
+      : null;
+
+  if (!row || row.processedAt !== null) return;
+
+  const stripeProvider =
+    paymentProviders?.stripe instanceof StripePaymentProvider ? paymentProviders.stripe : null;
+
+  try {
+    const payload = asRecord(row.payload);
+    const dataObj = payload ? asRecord(payload['data']) : null;
+    const obj = dataObj ? asRecord(dataObj['object']) : null;
+    let reconNote: string | null = null;
+
+    if (row.type === 'charge.updated' || row.type === 'charge.captured') {
+      const chargeId = obj ? asString(obj['id']) : null;
+      if (chargeId && stripeProvider) {
+        const { feeMinor } = await stripeProvider.retrieveChargeWithFee(chargeId);
+        if (feeMinor !== null && feeMinor > 0n) {
+          const capture = await prisma.paymentCapture.findFirst({
+            where: { chargeRef: chargeId },
+            select: { id: true, feeMinor: true },
+          });
+          if (capture) {
+            await prisma.$transaction(async (tx) => {
+              if (capture.feeMinor === null) {
+                await tx.paymentCapture.updateMany({
+                  where: { id: capture.id, feeMinor: null },
+                  data: { feeMinor },
+                });
+              }
+              await postJournal(tx, cardFeeJournal(capture.id, feeMinor));
+            });
+          }
+        }
+      }
+    } else if (row.type === 'refund.failed') {
+      const refundId = obj ? asString(obj['id']) : null;
+      if (refundId && stripeProvider) {
+        await stripeProvider.retrieveRefund(refundId).catch(() => null);
+      }
+      reconNote = `RECON_REFUND_FAILED:${refundId ?? row.eventRef}`;
+      logger?.warn(
+        { code: 'RECON_REFUND_FAILED', eventRef: row.eventRef, refundRef: refundId },
+        'stripe refund failed; reconciliation issue',
+      );
+      await emitAdminBell(pubRedis, {
+        kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
+        title: `Refund failed (${refundId ?? row.eventRef})`,
+        targetType: 'order',
+      });
+    } else if (row.type === 'payment_intent.canceled') {
+      const piId = obj ? asString(obj['id']) : null;
+      if (piId) {
+        await prisma.paymentAuthorization.updateMany({
+          where: { providerRef: piId, status: 'authorized' },
+          data: { status: 'expired' },
+        });
+      }
+    } else if (row.type.startsWith('charge.dispute.')) {
+      const disputeId = obj ? asString(obj['id']) : null;
+      if (disputeId) {
+        const dispute: DisputeLike = stripeProvider
+          ? await stripeProvider.retrieveDispute(disputeId)
+          : parseFallbackDispute(obj ?? {}, disputeId);
+        const chargeId = extractChargeIdFromDispute(dispute);
+        const capture = chargeId
+          ? await prisma.paymentCapture.findFirst({
+              where: { chargeRef: chargeId },
+              select: { id: true, subOrderId: true, amountMinor: true },
+            })
+          : null;
+
+        if (!capture) {
+          reconNote = `RECON_DISPUTE_UNMATCHED:${disputeId}`;
+          logger?.warn(
+            {
+              code: 'RECON_DISPUTE_UNMATCHED',
+              eventRef: row.eventRef,
+              disputeRef: disputeId,
+              chargeRef: chargeId,
+            },
+            'stripe dispute could not be matched to a capture; reconciliation issue',
+          );
+          await emitAdminBell(pubRedis, {
+            kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
+            title: `Unmatched chargeback (${disputeId})`,
+            targetType: 'order',
+          });
+        } else {
+          const subOrder = await prisma.subOrder.findUnique({
+            where: { id: capture.subOrderId },
+            select: {
+              id: true,
+              orderId: true,
+              sellerId: true,
+              itemsSubtotalMinor: true,
+              platformDiscountMinor: true,
+              sellerDiscountMinor: true,
+              shippingMinor: true,
+              platformShippingDiscountMinor: true,
+              sellerShippingDiscountMinor: true,
+              taxMinor: true,
+              totalMinor: true,
+              commissionMinor: true,
+              pointsDiscountMinor: true,
+              order: { select: { orderNumber: true } },
+            },
+          });
+
+          if (!subOrder) {
+            reconNote = `RECON_DISPUTE_UNMATCHED:${disputeId}`;
+            logger?.warn(
+              { code: 'RECON_DISPUTE_UNMATCHED', eventRef: row.eventRef, disputeRef: disputeId },
+              'stripe dispute sub-order not found; reconciliation issue',
+            );
+          } else {
+            const { amountMinor, withdrawalFeeMinor, returnedAmountMinor, returnedFeeMinor } =
+              extractDisputeAmounts(dispute);
+            const outcome: 'won' | 'lost' | null =
+              dispute.status === 'won' ? 'won' : dispute.status === 'lost' ? 'lost' : null;
+            const evidenceDueBy = dispute.evidence_details?.due_by
+              ? new Date(dispute.evidence_details.due_by * 1000)
+              : null;
+            const openedAt = new Date((dispute.created || Math.floor(now.getTime() / 1000)) * 1000);
+
+            const existingCb = await prisma.chargeback.findUnique({
+              where: { disputeRef: dispute.id },
+              select: { id: true, feeMinor: true },
+            });
+            const effectiveFeeMinor =
+              withdrawalFeeMinor > 0n ? withdrawalFeeMinor : (existingCb?.feeMinor ?? 0n);
+
+            if (amountMinor !== capture.amountMinor) {
+              // Partial dispute amount: record row for visibility, do not auto-post ledger.
+              await prisma.chargeback.upsert({
+                where: { disputeRef: dispute.id },
+                create: {
+                  disputeRef: dispute.id,
+                  subOrderId: subOrder.id,
+                  captureId: capture.id,
+                  amountMinor,
+                  feeMinor: effectiveFeeMinor,
+                  reason: dispute.reason,
+                  status: dispute.status,
+                  evidenceDueBy,
+                  openedAt,
+                  closedAt: outcome ? now : null,
+                  outcome,
+                },
+                update: {
+                  feeMinor: effectiveFeeMinor,
+                  reason: dispute.reason,
+                  status: dispute.status,
+                  evidenceDueBy,
+                  closedAt: outcome ? now : null,
+                  outcome,
+                },
+              });
+              reconNote = `RECON_DISPUTE_PARTIAL:${dispute.id}`;
+              logger?.warn(
+                {
+                  code: 'RECON_DISPUTE_PARTIAL',
+                  eventRef: row.eventRef,
+                  disputeRef: dispute.id,
+                  disputeAmount: Number(amountMinor),
+                  captureAmount: Number(capture.amountMinor),
+                },
+                'partial stripe dispute amount; reconciliation issue',
+              );
+              await emitAdminBell(pubRedis, {
+                kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
+                title: `Partial chargeback (${subOrder.order.orderNumber})`,
+                targetType: 'order',
+                orderId: subOrder.orderId,
+                subOrderId: subOrder.id,
+              });
+            } else {
+              await prisma.$transaction(async (tx) => {
+                const cb = await tx.chargeback.upsert({
+                  where: { disputeRef: dispute.id },
+                  create: {
+                    disputeRef: dispute.id,
+                    subOrderId: subOrder.id,
+                    captureId: capture.id,
+                    amountMinor,
+                    feeMinor: effectiveFeeMinor,
+                    reason: dispute.reason,
+                    status: dispute.status,
+                    evidenceDueBy,
+                    openedAt,
+                    closedAt: outcome ? now : null,
+                    outcome,
+                  },
+                  update: {
+                    feeMinor: effectiveFeeMinor,
+                    reason: dispute.reason,
+                    status: dispute.status,
+                    evidenceDueBy,
+                    closedAt: outcome ? now : null,
+                    outcome,
+                  },
+                  select: { id: true },
+                });
+
+                // Always ensure opened journal exists (idempotent; handles out-of-order closed before created).
+                const existingOpened = await tx.ledgerJournal.findUnique({
+                  where: {
+                    type_refType_refId: {
+                      type: 'chargeback_opened',
+                      refType: 'chargeback',
+                      refId: cb.id,
+                    },
+                  },
+                  select: { id: true },
+                });
+                if (!existingOpened) {
+                  await postJournal(
+                    tx,
+                    chargebackOpenedJournal(cb.id, amountMinor, effectiveFeeMinor),
+                  );
+                }
+
+                if (outcome === 'won') {
+                  const existingWon = await tx.ledgerJournal.findUnique({
+                    where: {
+                      type_refType_refId: {
+                        type: 'chargeback_won',
+                        refType: 'chargeback',
+                        refId: cb.id,
+                      },
+                    },
+                    select: { id: true },
+                  });
+                  if (!existingWon) {
+                    const retAmount = returnedAmountMinor > 0n ? returnedAmountMinor : amountMinor;
+                    await postJournal(tx, chargebackWonJournal(cb.id, retAmount, returnedFeeMinor));
+                  }
+                } else if (outcome === 'lost') {
+                  const released = await tx.ledgerJournal.findFirst({
+                    where: { type: 'release', refType: 'sub_order', refId: subOrder.id },
+                    select: { id: true },
+                  });
+                  const amounts: ParcelAmounts = {
+                    itemsMinor: subOrder.itemsSubtotalMinor,
+                    platformDiscountMinor: subOrder.platformDiscountMinor,
+                    sellerDiscountMinor: subOrder.sellerDiscountMinor,
+                    pointsDiscountMinor: subOrder.pointsDiscountMinor,
+                    shippingMinor: subOrder.shippingMinor,
+                    platformShippingDiscountMinor: subOrder.platformShippingDiscountMinor,
+                    sellerShippingDiscountMinor: subOrder.sellerShippingDiscountMinor,
+                    taxMinor: subOrder.taxMinor,
+                    totalMinor: subOrder.totalMinor,
+                  };
+                  const parcel = { subOrderId: subOrder.id, sellerId: subOrder.sellerId };
+                  const lostDraft = released
+                    ? chargebackLostReleasedJournal(
+                        cb.id,
+                        parcel,
+                        amounts,
+                        subOrder.commissionMinor,
+                      )
+                    : chargebackLostEscrowJournal(cb.id, parcel, amounts, subOrder.commissionMinor);
+                  await postJournal(tx, lostDraft);
+                }
+              });
+
+              if (!existingCb && outcome === null) {
+                await emitAdminBell(pubRedis, {
+                  kind: DomainEvent.PAYMENT_CHARGEBACK_OPENED,
+                  title: `Chargeback: ${dispute.reason} (${subOrder.order.orderNumber})`,
+                  targetType: 'order',
+                  orderId: subOrder.orderId,
+                  subOrderId: subOrder.id,
+                  orderNumber: subOrder.order.orderNumber,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+    // `account.updated`, `charge.refunded`, `refund.updated`, and unknown types: mark processed.
+
+    await prisma.providerEvent.update({
+      where: { id: row.id },
+      data: {
+        processedAt: now,
+        error: reconNote,
+      } satisfies Prisma.ProviderEventUpdateInput,
+    });
+  } catch (err: unknown) {
+    const shortMsg = err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500);
+    await prisma.providerEvent
+      .update({
+        where: { id: row.id },
+        data: {
+          attempts: { increment: 1 },
+          error: shortMsg,
+        },
+      })
+      .catch(() => {});
+    logger?.warn(
+      { eventRef: row.eventRef, type: row.type, err: shortMsg },
+      'stripe webhook event processing failed; will retry',
+    );
+    throw err;
+  }
+}

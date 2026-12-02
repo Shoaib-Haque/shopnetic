@@ -5,6 +5,7 @@ export const STRIPE_CUSTOMER_CLEANUP_QUEUE_NAME = 'stripe-customer-cleanup';
 export const STRIPE_CUSTOMER_CLEANUP_SCHEDULER_ID = 'stripe-customer-cleanup-every-15m';
 
 const CLEANUP_BATCH_SIZE = 50;
+export const MAX_CLEANUP_ATTEMPTS = 10;
 
 export interface StripeCustomerCleanupLogger {
   info(obj: Record<string, unknown> | string, msg?: string): void;
@@ -30,8 +31,9 @@ export interface SweepStripeCustomerCleanupResult {
 }
 
 /**
- * plan/44 SP-T16: deletes Stripe Customers queued by buyer anonymize (`clearBuyerData`),
- * batch 50 oldest-first, treating 404 / resource_missing as already done.
+ * plan/44 SP-T16 & S2-L2: deletes Stripe Customers queued by buyer anonymize (`clearBuyerData`),
+ * batch 50 ordered by last_attempt_at ASC NULLS FIRST then created_at ASC, skipping rows past
+ * MAX_CLEANUP_ATTEMPTS so stuck rows never starve newer ones. Treating 404 / resource_missing as done.
  * No-op when Stripe is not configured (fake provider).
  */
 export async function sweepStripeCustomerCleanup(
@@ -44,8 +46,8 @@ export async function sweepStripeCustomerCleanup(
   }
 
   const rows = await prisma.stripeCustomerCleanup.findMany({
-    where: { doneAt: null },
-    orderBy: { createdAt: 'asc' },
+    where: { doneAt: null, attempts: { lt: MAX_CLEANUP_ATTEMPTS } },
+    orderBy: [{ lastAttemptAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }],
     take: CLEANUP_BATCH_SIZE,
   });
 
@@ -62,14 +64,29 @@ export async function sweepStripeCustomerCleanup(
       deleted++;
     } catch (err: unknown) {
       failed++;
-      logger?.warn(
-        {
-          cleanupId: row.id,
-          customerRef: row.customerRef,
-          err: err instanceof Error ? err.message : String(err),
-        },
-        'stripe customer cleanup failed; will retry',
-      );
+      const nextAttempts = (row.attempts ?? 0) + 1;
+      await prisma.stripeCustomerCleanup
+        .update({
+          where: { id: row.id },
+          data: { attempts: nextAttempts, lastAttemptAt: now },
+        })
+        .catch(() => {});
+      if (nextAttempts >= MAX_CLEANUP_ATTEMPTS) {
+        logger?.warn(
+          { cleanupId: row.id, customerRef: row.customerRef, attempts: nextAttempts },
+          'stripe customer cleanup max attempts reached; skipping future runs',
+        );
+      } else {
+        logger?.warn(
+          {
+            cleanupId: row.id,
+            customerRef: row.customerRef,
+            attempts: nextAttempts,
+            err: err instanceof Error ? err.message : String(err),
+          },
+          'stripe customer cleanup failed; will retry',
+        );
+      }
     }
   }
 

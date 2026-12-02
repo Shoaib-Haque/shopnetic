@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { assertParcelAmounts, refundAmounts, splitTax, type ParcelAmounts } from './amounts.js';
 import {
   cashHandinJournal,
+  chargebackLostEscrowJournal,
+  chargebackLostReleasedJournal,
+  chargebackOpenedJournal,
+  chargebackWonJournal,
   codSaleJournal,
   commissionJournal,
   commissionReversalJournal,
@@ -403,5 +407,80 @@ describe('journals with free-shipping discounts (plan/34 S8)', () => {
     expect(refusedSums['seller_available:s1']).toBe(-499n);
     expect(refusedSums['shipping_revenue']).toBe(499n);
     expect(refusedSums['gateway_clearing']).toBe(0n);
+  });
+});
+
+describe('chargeback journals (plan/44 S3)', () => {
+  it('chargebackOpenedJournal debits chargeback_hold + dispute_fee_expense and credits gateway_clearing', () => {
+    const draft = chargebackOpenedJournal('dp_1', 2704n, 1500n);
+    expect(draft.type).toBe('chargeback_opened');
+    expect(shown(draft)).toEqual([
+      'chargeback_hold 2704 0',
+      'dispute_fee_expense 1500 0',
+      'gateway_clearing 0 4204',
+    ]);
+  });
+
+  it('chargebackWonJournal debits gateway_clearing and credits chargeback_hold (+ dispute_fee_expense when returned)', () => {
+    const withFee = chargebackWonJournal('dp_1', 2704n, 1500n);
+    expect(withFee.type).toBe('chargeback_won');
+    expect(shown(withFee)).toEqual([
+      'gateway_clearing 4204 0',
+      'chargeback_hold 0 2704',
+      'dispute_fee_expense 0 1500',
+    ]);
+    const openedPlusWon = net(
+      chargebackOpenedJournal('dp_1', 2704n, 1500n),
+      chargebackWonJournal('dp_1', 2704n, 1500n),
+    );
+    expect(Object.values(openedPlusWon).every((v) => v === 0n)).toBe(true);
+
+    const noFeeReturn = chargebackWonJournal('dp_2', 2704n, 0n);
+    expect(shown(noFeeReturn)).toEqual(['gateway_clearing 2704 0', 'chargeback_hold 0 2704']);
+  });
+
+  it('chargebackLostEscrowJournal zeroes escrow + commission and credits chargeback_hold', () => {
+    const draft = chargebackLostEscrowJournal('dp_lost_1', parcel, example, 200n);
+    expect(draft.type).toBe('chargeback_lost');
+    expect(shown(draft)).toEqual([
+      'escrow:s1 1799 0',
+      'commission_revenue 200 0',
+      'shipping_revenue 499 0',
+      'tax_payable 206 0',
+      'chargeback_hold 0 2704',
+    ]);
+    const sums = net(
+      saleJournal(parcel, example),
+      commissionJournal(parcel, example, 200n),
+      chargebackOpenedJournal('dp_lost_1', 2704n, 1500n),
+      draft,
+    );
+    expect(sums['escrow:s1']).toBe(0n);
+    expect(sums['commission_revenue']).toBe(0n);
+    expect(sums['chargeback_hold']).toBe(0n);
+    expect(sums['dispute_fee_expense']).toBe(-1500n);
+  });
+
+  it('chargebackLostReleasedJournal debits seller_receivable:{seller} for net released + commission + shipping + tax', () => {
+    const draft = chargebackLostReleasedJournal('dp_lost_2', parcel, example, 200n);
+    expect(draft.type).toBe('chargeback_lost');
+    expect(shown(draft)).toEqual([
+      'seller_receivable:s1 1799 0',
+      'commission_revenue 200 0',
+      'shipping_revenue 499 0',
+      'tax_payable 206 0',
+      'chargeback_hold 0 2704',
+    ]);
+    const sums = net(
+      saleJournal(parcel, example),
+      commissionJournal(parcel, example, 200n),
+      releaseJournal(parcel, example, 200n),
+      chargebackOpenedJournal('dp_lost_2', 2704n, 1500n),
+      draft,
+    );
+    expect(sums['escrow:s1']).toBe(0n);
+    expect(sums['chargeback_hold']).toBe(0n);
+    expect(sums['seller_available:s1']).toBe(1799n);
+    expect(sums['seller_receivable:s1']).toBe(-1799n);
   });
 });

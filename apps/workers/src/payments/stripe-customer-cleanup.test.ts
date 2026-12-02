@@ -90,12 +90,12 @@ describe('sweepStripeCustomerCleanup', () => {
       });
     });
 
-    const updateSpy = vi.fn();
+    const updateSpy = vi.fn(async () => ({}));
     const warnSpy = vi.fn();
     const prisma = {
       stripeCustomerCleanup: {
         findMany: vi.fn(async () => [
-          { id: 'c3', customerRef: 'cus_err', createdAt: new Date(), doneAt: null },
+          { id: 'c3', customerRef: 'cus_err', createdAt: new Date(), doneAt: null, attempts: 0 },
         ]),
         update: updateSpy,
       },
@@ -108,8 +108,48 @@ describe('sweepStripeCustomerCleanup', () => {
     });
 
     expect(res).toEqual({ processed: 1, deleted: 0, failed: 1 });
-    expect(updateSpy).not.toHaveBeenCalled();
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'c3' },
+        data: expect.objectContaining({
+          attempts: 1,
+        }),
+      }),
+    );
     expect(warnSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('S2-L2: queries with attempts < 10 and lastAttemptAt asc, skipping exhausted rows', async () => {
+    const delFn = vi.fn(async (id: string) => ({
+      id,
+      object: 'customer' as const,
+      deleted: true as const,
+    }));
+    let capturedWhere: unknown = null;
+    let capturedOrderBy: unknown = null;
+    const prisma = {
+      stripeCustomerCleanup: {
+        findMany: vi.fn(async (args: { where: unknown; orderBy: unknown }) => {
+          capturedWhere = args.where;
+          capturedOrderBy = args.orderBy;
+          return [{ id: 'c4', customerRef: 'cus_fresh', createdAt: new Date(), doneAt: null }];
+        }),
+        update: vi.fn(async () => ({})),
+      },
+    };
+
+    const res = await sweepStripeCustomerCleanup({
+      prisma: prisma as never,
+      paymentProviders: makeRegistry(delFn),
+    });
+
+    expect(res).toEqual({ processed: 1, deleted: 1, failed: 0 });
+    expect(capturedWhere).toEqual({ doneAt: null, attempts: { lt: 10 } });
+    expect(capturedOrderBy).toEqual([
+      { lastAttemptAt: { sort: 'asc', nulls: 'first' } },
+      { createdAt: 'asc' },
+    ]);
   });
 
   it('is a no-op when Stripe provider is not configured (fake provider)', async () => {

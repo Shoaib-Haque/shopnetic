@@ -7,6 +7,7 @@ import { VideoModerationQueueService } from './video-moderation-queue.service.js
 import { VideoTranscodeQueueService } from './video-transcode-queue.service.js';
 import { BulkImportQueueService } from './bulk-import-queue.service.js';
 import { SearchIndexQueueService } from './search-index-queue.service.js';
+import { StripeEventsQueueService } from './stripe-events-queue.service.js';
 
 /** Global — every context that needs to enqueue a job depends on this
  * (mirrors `RedisModule`'s shape; plan/31 section 3). */
@@ -21,6 +22,7 @@ import { SearchIndexQueueService } from './search-index-queue.service.js';
     VideoTranscodeQueueService,
     BulkImportQueueService,
     SearchIndexQueueService,
+    StripeEventsQueueService,
   ],
   exports: [
     MailQueueService,
@@ -31,6 +33,7 @@ import { SearchIndexQueueService } from './search-index-queue.service.js';
     VideoTranscodeQueueService,
     BulkImportQueueService,
     SearchIndexQueueService,
+    StripeEventsQueueService,
   ],
 })
 export class QueueModule implements OnApplicationBootstrap {

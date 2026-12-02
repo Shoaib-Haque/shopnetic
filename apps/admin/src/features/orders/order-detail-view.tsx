@@ -352,6 +352,40 @@ function ParcelCard({
         ) : null}
         <span className="ms-auto font-semibold tabular-nums">{money(p.totalMinor)}</span>
       </div>
+      {p.chargeback ? (
+        <div
+          role="status"
+          className={
+            p.chargeback.closedAt
+              ? 'rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-foreground'
+              : 'rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive'
+          }
+        >
+          {p.chargeback.closedAt ? (
+            t('chargeback.closed', {
+              reason: p.chargeback.reason,
+              amount: money(p.chargeback.amountMinor),
+              outcome:
+                p.chargeback.outcome === 'won'
+                  ? t('chargeback.outcomeWon')
+                  : t('chargeback.outcomeLost'),
+            })
+          ) : p.chargeback.evidenceDueBy ? (
+            <span>
+              {t('chargeback.openWithDue', {
+                reason: p.chargeback.reason,
+                amount: money(p.chargeback.amountMinor),
+                date: new Date(p.chargeback.evidenceDueBy).toLocaleDateString(locale),
+              })}
+            </span>
+          ) : (
+            t('chargeback.openNoDue', {
+              reason: p.chargeback.reason,
+              amount: money(p.chargeback.amountMinor),
+            })
+          )}
+        </div>
+      ) : null}
       <ul className="space-y-1">
         {p.lines.map((l) => (
           <li key={l.id} className="flex justify-between gap-2">

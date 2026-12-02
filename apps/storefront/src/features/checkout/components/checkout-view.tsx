@@ -601,11 +601,37 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
-          if (code === 'SAVED_CARD_EXPIRED') {
+          if (code === 'SAVED_CARD_EXPIRED' || code === 'SAVED_CARD_UNAVAILABLE') {
             resetIdempotencyKey();
             setActiveStep('payment');
             setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
-            setPaymentError(tErrors('savedCardExpired'));
+            setPaymentError(
+              code === 'SAVED_CARD_UNAVAILABLE'
+                ? tErrors('savedCardUnavailable')
+                : tErrors('savedCardExpired'),
+            );
+            if (code === 'SAVED_CARD_UNAVAILABLE') {
+              try {
+                const cardsRes = await fetch('/api/account/cards', {
+                  headers: { accept: 'application/json' },
+                });
+                if (cardsRes.ok) {
+                  const cardsRaw: unknown = await cardsRes.json().catch(() => null);
+                  const cardsParsed = z
+                    .object({ data: savedCardListResponseSchema })
+                    .safeParse(cardsRaw);
+                  if (cardsParsed.success) {
+                    const { cards, limit } = cardsParsed.data.data;
+                    setSavedCards(cards);
+                    setSavedCardLimit(limit);
+                    const firstActive = cards.find((c) => !c.expired);
+                    setSelectedSavedCardId(firstActive ? firstActive.id : null);
+                  }
+                }
+              } catch {
+                // Non-blocking refresh
+              }
+            }
             return false;
           }
 

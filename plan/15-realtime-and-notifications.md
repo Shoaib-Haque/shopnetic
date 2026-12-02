@@ -57,6 +57,7 @@ domain outbox row (committed) ─► domain-event-processor ─► live-event-pu
 | `inventory.offer_price_changed`, `offer.updated` | `/catalog` | `product:{productId}` | `price.updated` (+ `buybox.updated` when price/status changed) | `{ productId }` | Coalesced 2 s per product+event via Redis `SET NX EX 2` |
 | `review.dispute_opened`, `review.dispute_responded`, `review.dispute_resolved`, `review.dispute_withdrawn` | `/admin` | `queue:disputes` | `dispute.updated` | `{ disputeId, caseNumber, status }` | Localized alert in `AdminNotificationBell` |
 | `review.report_submitted` | `/admin` | `queue:reports` | `report.new` | `{ reportId, targetType }` | Localized alert in `AdminNotificationBell` |
+| `payment.chargeback_opened`, `payment.reconciliation_alert` | `/admin` | `queue:disputes` | `system.alert` | `{ kind, title, targetType: 'order' }` | Published by `stripe-events` worker (`apps/workers/src/payments/stripe-events-processor.ts`); localized in `AdminNotificationBell` |
 | `suborder.confirmed`, `packed`, `picked_up`, `attempt_failed`, `delivered`, `returning`, `returned`, `cancelled` | `/buyer` | `user:{buyerAccountId}` | `order.updated` | `{ orderNumber, subOrderId, status }` | Buyer's own room (`order:{id}` removed); `OrderDetailView` refetches debounced 1 s |
 
 - Publish failures are logged (`warn`) and never fail or retry the outbox job so email and in-app delivery are never blocked.

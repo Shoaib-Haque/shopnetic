@@ -79,6 +79,8 @@ export const DomainEvent = {
   PAYMENT_REFUNDED: 'payment.refunded',
   PAYMENT_REFUND_FAILED: 'payment.refund_failed',
   PAYMENT_HOLD_EXPIRING: 'payment.hold_expiring',
+  PAYMENT_CHARGEBACK_OPENED: 'payment.chargeback_opened',
+  PAYMENT_RECONCILIATION_ALERT: 'payment.reconciliation_alert',
   // review, Q&A, reports & disputes (plan/35)
   REVIEW_PUBLISHED: 'review.published',
   REVIEW_MODERATED: 'review.moderated',
@@ -122,6 +124,7 @@ export const QueueName = {
   BULK_IMPORT: 'bulk-import',
   SEARCH_INDEX: 'search-index',
   NOTIFICATION_DISPATCH: 'notification-dispatch',
+  STRIPE_EVENTS: 'stripe-events',
 } as const;
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
@@ -219,4 +222,9 @@ export interface NotificationDispatchJob {
    * deleted" email, whose account no longer has a real address when the job runs.
    */
   emailTo?: string | undefined;
+}
+
+export interface StripeEventJob {
+  providerEventId: string;
+  eventRef: string;
 }

@@ -192,6 +192,8 @@ describe('StorageService', () => {
       STORAGE_REGION: 'us-east-1',
       PAYMENT_PROVIDER: 'stripe',
       STRIPE_SECRET_KEY: 'sk_test_dummy',
+      STRIPE_WEBHOOK_SECRET: 'whsec_test_dummy',
+      STRIPE_CONNECT_WEBHOOK_SECRET: 'whsec_test_dummy',
     });
 
     let service: StorageService | undefined;

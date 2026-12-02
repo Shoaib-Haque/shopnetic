@@ -202,6 +202,24 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   if (parsed.data.PAYMENT_PROVIDER === 'stripe' && !parsed.data.STRIPE_SECRET_KEY) {
     throw new Error('STRIPE_SECRET_KEY is required when PAYMENT_PROVIDER=stripe');
   }
+  if (parsed.data.STRIPE_WEBHOOK_SECRET) {
+    if (!parsed.data.STRIPE_WEBHOOK_SECRET.trim().startsWith('whsec_')) {
+      throw new Error('STRIPE_WEBHOOK_SECRET must start with whsec_');
+    }
+  }
+  if (parsed.data.STRIPE_CONNECT_WEBHOOK_SECRET) {
+    if (!parsed.data.STRIPE_CONNECT_WEBHOOK_SECRET.trim().startsWith('whsec_')) {
+      throw new Error('STRIPE_CONNECT_WEBHOOK_SECRET must start with whsec_');
+    }
+  }
+  if (parsed.data.PAYMENT_PROVIDER === 'stripe') {
+    if (!parsed.data.STRIPE_WEBHOOK_SECRET) {
+      throw new Error('STRIPE_WEBHOOK_SECRET is required when PAYMENT_PROVIDER=stripe');
+    }
+    if (!parsed.data.STRIPE_CONNECT_WEBHOOK_SECRET) {
+      throw new Error('STRIPE_CONNECT_WEBHOOK_SECRET is required when PAYMENT_PROVIDER=stripe');
+    }
+  }
   return parsed.data;
 }
 

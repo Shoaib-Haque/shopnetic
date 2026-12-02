@@ -44,7 +44,10 @@ async function bootstrap(): Promise<void> {
     );
   }
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    rawBody: true,
+  });
   app.set('trust proxy', 1);
   // Baseline security headers (X-Content-Type-Options, frame-ancestors,
   // HSTS, X-Powered-By removed, …). A JSON-only API never serves HTML, so

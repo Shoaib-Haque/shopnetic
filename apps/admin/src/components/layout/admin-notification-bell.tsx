@@ -11,6 +11,7 @@ import { Button, Popover, PopoverContent, PopoverTrigger } from '@shopnetic/ui';
 
 /** Fields an admin queue event may carry (plan/15 section 1); anything else is ignored. */
 const alertDataSchema = z.object({
+  kind: z.string().optional(),
   caseNumber: z.string().optional(),
   title: z.string().optional(),
   targetType: z.string().optional(),
@@ -53,7 +54,13 @@ export function AdminNotificationBell() {
           socket?.emit('queue:subscribe', 'reports');
         });
 
-        const labelForEvent = (event: string) => {
+        const labelForEvent = (event: string, kind?: string) => {
+          if (kind === 'payment.chargeback_opened') {
+            return t('shell.alertLabels.chargebackOpened');
+          }
+          if (kind === 'payment.reconciliation_alert') {
+            return t('shell.alertLabels.reconciliationAlert');
+          }
           switch (event) {
             case 'dispute.updated':
               return t('shell.alertLabels.disputeUpdated');
@@ -74,6 +81,8 @@ export function AdminNotificationBell() {
               return t('shell.alertTargets.seller');
             case 'review':
               return t('shell.alertTargets.review');
+            case 'order':
+              return t('shell.alertTargets.order');
             default:
               return '';
           }
@@ -90,7 +99,7 @@ export function AdminNotificationBell() {
             [
               {
                 id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                event: labelForEvent(event),
+                event: labelForEvent(event, record.kind),
                 summary,
                 createdAt: new Date().toISOString(),
               },

@@ -33,8 +33,19 @@ export const ledgerAccounts = {
   cardFeeExpense: platform('card_fee_expense', 'expense'),
   /** Points owed to buyers (plan/34 LP6). */
   pointsLiability: platform('points_liability', 'liability'),
+  /** Money Stripe holds while a card dispute is open (plan/44 SP-T24). */
+  chargebackHold: platform('chargeback_hold', 'asset'),
+  /** Card dispute fee paid by the platform (plan/44 SP-D10, SP-T24). */
+  disputeFeeExpense: platform('dispute_fee_expense', 'expense'),
   escrow: (sellerId: string): AccountRef => seller('escrow', sellerId),
   sellerAvailable: (sellerId: string): AccountRef => seller('seller_available', sellerId),
+  /** Owed by the seller when a lost chargeback hits an already-released parcel (plan/44 SP-T24). */
+  sellerReceivable: (sellerId: string): AccountRef => ({
+    code: `seller_receivable:${sellerId}`,
+    type: 'asset',
+    ownerType: 'seller',
+    ownerId: sellerId,
+  }),
   cashWithStaff: (accountId: string): AccountRef => ({
     code: `cash_with_staff:${accountId}`,
     type: 'asset',

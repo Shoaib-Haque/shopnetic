@@ -110,6 +110,21 @@ export const adminOrderParcelSchema = z.object({
       amountMinor: z.number().int().min(0),
     })
     .nullable(),
+  chargeback: z
+    .object({
+      id: z.string().uuid(),
+      disputeRef: z.string(),
+      amountMinor: z.number().int().min(0),
+      feeMinor: z.number().int().min(0),
+      reason: z.string(),
+      status: z.string(),
+      evidenceDueBy: z.string().datetime().nullable(),
+      openedAt: z.string().datetime(),
+      closedAt: z.string().datetime().nullable(),
+      outcome: z.enum(['won', 'lost']).nullable(),
+    })
+    .nullable()
+    .default(null),
   cancelledBy: actorTypeSchema.nullable(),
   cancelReason: cancelReasonSchema.nullable(),
   cancelNote: z.string().nullable(),

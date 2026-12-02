@@ -7,6 +7,7 @@ import {
   type MailSendJob,
   type NotificationDispatchJob,
   type SearchIndexJob,
+  type StripeEventJob,
   type VideoModerationJob,
   type VideoTranscodeJob,
 } from '@shopnetic/events';
@@ -81,6 +82,7 @@ import {
   STRIPE_CUSTOMER_CLEANUP_SCHEDULER_ID,
   sweepStripeCustomerCleanup,
 } from './payments/stripe-customer-cleanup.js';
+import { processStripeEventJob } from './payments/stripe-events-processor.js';
 import {
   ORDER_DEADLINE_QUEUE_NAME,
   ORDER_DEADLINE_SCHEDULER_ID,
@@ -604,6 +606,21 @@ function main(): void {
     },
   );
 
+  // plan/44 SP-T21: consume Stripe webhook events enqueued by apps/api.
+  const stripeEventsWorker = new Worker<StripeEventJob>(
+    QueueName.STRIPE_EVENTS,
+    processStripeEventJob({
+      prisma,
+      paymentProviders: paymentRegistry,
+      pubRedis,
+      logger: log,
+    }),
+    { connection, concurrency: 4 },
+  );
+  stripeEventsWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'stripe events worker failed'),
+  );
+
   // plan/43 BM3b: nightly self-serve deletion after the 7-day cool-off.
   const buyerDeletionQueue = new Queue(BUYER_DELETION_QUEUE_NAME, { connection });
   const buyerDeletionWorker = new Worker(
@@ -709,6 +726,7 @@ function main(): void {
       pointsExpiryQueue.close(),
       stripeCustomerCleanupWorker.close(),
       stripeCustomerCleanupQueue.close(),
+      stripeEventsWorker.close(),
       buyerDeletionWorker.close(),
       buyerDeletionQueue.close(),
       sellerRatingWorker.close(),

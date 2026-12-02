@@ -61,6 +61,7 @@ function parcel(o: Partial<AdminOrderParcel> = {}): AdminOrderParcel {
     flagCheckedAt: null,
     payment: 'ok',
     refund: null,
+    chargeback: null,
     cancelledBy: null,
     cancelReason: null,
     cancelNote: null,
@@ -328,5 +329,47 @@ describe('OrderDetailView', () => {
     expect(screen.getByText('-$9.39')).toBeTruthy();
     expect(screen.queryByText('-$30.39')).toBeNull();
     expect(screen.getByText('$109.90')).toBeTruthy();
+  });
+
+  it('shows open chargeback banner with reason, amount, and respond-by date, and closed outcome', async () => {
+    const openDetail = detail(
+      parcel({
+        chargeback: {
+          id: id(7),
+          disputeRef: 'dp_open_1',
+          amountMinor: 2704,
+          feeMinor: 1500,
+          reason: 'fraudulent',
+          status: 'needs_response',
+          evidenceDueBy: '2026-12-20T00:00:00.000Z',
+          openedAt: '2026-12-01T10:00:00.000Z',
+          closedAt: null,
+          outcome: null,
+        },
+      }),
+    );
+    show(json({ data: openDetail }));
+    const openBanner = await screen.findByText(/Chargeback: fraudulent, \$27\.04/);
+    expect(openBanner.textContent).toContain('respond in Stripe by');
+
+    cleanup();
+    const wonDetail = detail(
+      parcel({
+        chargeback: {
+          id: id(8),
+          disputeRef: 'dp_won_1',
+          amountMinor: 2704,
+          feeMinor: 1500,
+          reason: 'product_not_received',
+          status: 'won',
+          evidenceDueBy: null,
+          openedAt: '2026-12-01T10:00:00.000Z',
+          closedAt: '2026-12-10T10:00:00.000Z',
+          outcome: 'won',
+        },
+      }),
+    );
+    show(json({ data: wonDetail }));
+    expect(await screen.findByText('Chargeback (product_not_received, $27.04): won')).toBeTruthy();
   });
 });

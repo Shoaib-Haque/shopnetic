@@ -251,6 +251,121 @@ export function cardFeeJournal(captureId: string, feeMinor: bigint): JournalDraf
   };
 }
 
+/** Chargeback opened: Stripe withdraws dispute amount + dispute fee (plan/44 SP-T24). */
+export function chargebackOpenedJournal(
+  chargebackId: string,
+  amountMinor: bigint,
+  feeMinor: bigint,
+): JournalDraft {
+  if (amountMinor <= 0n)
+    throw new LedgerError('INVALID_AMOUNT', 'Chargeback amount must be positive');
+  if (feeMinor < 0n) throw new LedgerError('INVALID_AMOUNT', 'Dispute fee cannot be negative');
+  return {
+    type: 'chargeback_opened',
+    refType: 'chargeback',
+    refId: chargebackId,
+    lines: [
+      debit(ledgerAccounts.chargebackHold, amountMinor),
+      ...(feeMinor > 0n ? [debit(ledgerAccounts.disputeFeeExpense, feeMinor)] : []),
+      credit(ledgerAccounts.gatewayClearing, amountMinor + feeMinor),
+    ],
+  };
+}
+
+/** Chargeback won: Stripe returns the disputed amount (and fee if returned) (plan/44 SP-T24). */
+export function chargebackWonJournal(
+  chargebackId: string,
+  returnedAmountMinor: bigint,
+  returnedFeeMinor: bigint = 0n,
+): JournalDraft {
+  if (returnedAmountMinor <= 0n) {
+    throw new LedgerError('INVALID_AMOUNT', 'Returned chargeback amount must be positive');
+  }
+  if (returnedFeeMinor < 0n) {
+    throw new LedgerError('INVALID_AMOUNT', 'Returned dispute fee cannot be negative');
+  }
+  return {
+    type: 'chargeback_won',
+    refType: 'chargeback',
+    refId: chargebackId,
+    lines: [
+      debit(ledgerAccounts.gatewayClearing, returnedAmountMinor + returnedFeeMinor),
+      credit(ledgerAccounts.chargebackHold, returnedAmountMinor),
+      ...(returnedFeeMinor > 0n
+        ? [credit(ledgerAccounts.disputeFeeExpense, returnedFeeMinor)]
+        : []),
+    ],
+  };
+}
+
+function buildChargebackLostJournal(
+  chargebackId: string,
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  commissionMinor: bigint | null,
+  sellerAccount: AccountRef,
+): JournalDraft {
+  const {
+    platformDiscountMinor,
+    sellerDiscountMinor,
+    platformShippingDiscountMinor,
+    sellerShippingDiscountMinor,
+  } = discountsOf(amounts);
+  const commission = savedCommission(amounts, commissionMinor);
+  const sellerNet =
+    amounts.itemsMinor - sellerDiscountMinor - sellerShippingDiscountMinor - commission;
+  const points = amounts.pointsDiscountMinor ?? 0n;
+  const platformPromoCredit = platformDiscountMinor - points + platformShippingDiscountMinor;
+  return {
+    type: 'chargeback_lost',
+    refType: 'chargeback',
+    refId: chargebackId,
+    lines: [
+      sellerNet >= 0n ? debit(sellerAccount, sellerNet) : credit(sellerAccount, -sellerNet),
+      ...(commission > 0n ? [debit(ledgerAccounts.commissionRevenue, commission)] : []),
+      debit(ledgerAccounts.shippingRevenue, amounts.shippingMinor),
+      debit(ledgerAccounts.taxPayable, amounts.taxMinor),
+      credit(ledgerAccounts.chargebackHold, amounts.totalMinor),
+      ...(platformPromoCredit > 0n
+        ? [credit(ledgerAccounts.promotionExpense, platformPromoCredit)]
+        : []),
+      ...(points > 0n ? [credit(ledgerAccounts.pointsLiability, points)] : []),
+    ],
+  };
+}
+
+/** Chargeback lost while parcel money is still in escrow (plan/44 SP-D9, SP-T24). */
+export function chargebackLostEscrowJournal(
+  chargebackId: string,
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  commissionMinor: bigint | null,
+): JournalDraft {
+  return buildChargebackLostJournal(
+    chargebackId,
+    parcel,
+    amounts,
+    commissionMinor,
+    ledgerAccounts.escrow(parcel.sellerId),
+  );
+}
+
+/** Chargeback lost after parcel money was already released to seller_available (plan/44 SP-D9, SP-T24). */
+export function chargebackLostReleasedJournal(
+  chargebackId: string,
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  commissionMinor: bigint | null,
+): JournalDraft {
+  return buildChargebackLostJournal(
+    chargebackId,
+    parcel,
+    amounts,
+    commissionMinor,
+    ledgerAccounts.sellerReceivable(parcel.sellerId),
+  );
+}
+
 /** Cash counted at the office. Missing or extra money goes to the difference account. */
 export function cashHandinJournal(
   handinId: string,

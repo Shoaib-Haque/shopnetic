@@ -133,9 +133,13 @@ export class AdminOrdersService {
       ]),
       ...order.events.map((e) => e.actorAccountId),
     ].filter((p): p is string => p !== null);
-    const [payments, refunds, emails] = await Promise.all([
+    const [payments, refunds, chargebacks, emails] = await Promise.all([
       parcelPayments(this.prisma, ids),
       this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids } } }),
+      this.prisma.chargeback.findMany({
+        where: { subOrderId: { in: ids } },
+        orderBy: { openedAt: 'desc' },
+      }),
       this.emails(people),
     ]);
     const refundOf = new Map(
@@ -144,6 +148,22 @@ export class AdminOrdersService {
         { status: r.status, amountMinor: Number(r.amountMinor) },
       ]),
     );
+    const chargebackOf = new Map<string, AdminOrderParcel['chargeback']>();
+    for (const cb of chargebacks) {
+      if (chargebackOf.has(cb.subOrderId)) continue;
+      chargebackOf.set(cb.subOrderId, {
+        id: cb.id,
+        disputeRef: cb.disputeRef,
+        amountMinor: Number(cb.amountMinor),
+        feeMinor: Number(cb.feeMinor),
+        reason: cb.reason,
+        status: cb.status,
+        evidenceDueBy: cb.evidenceDueBy?.toISOString() ?? null,
+        openedAt: cb.openedAt.toISOString(),
+        closedAt: cb.closedAt?.toISOString() ?? null,
+        outcome: cb.outcome === 'won' ? 'won' : cb.outcome === 'lost' ? 'lost' : null,
+      });
+    }
     const address = adminShippingAddressSchema.safeParse(order.shippingAddress);
     const now = new Date();
     return {
@@ -161,7 +181,14 @@ export class AdminOrdersService {
       buyer: { accountId: order.accountId, email: emails.get(order.accountId) ?? null },
       shippingAddress: address.success ? address.data : null,
       parcels: order.subOrders.map((s) =>
-        toParcel(s, payments.get(s.id) ?? 'ok', refundOf.get(s.id) ?? null, emails, now),
+        toParcel(
+          s,
+          payments.get(s.id) ?? 'ok',
+          refundOf.get(s.id) ?? null,
+          chargebackOf.get(s.id) ?? null,
+          emails,
+          now,
+        ),
       ),
       events: order.events.map((e) => ({
         id: e.id,
@@ -267,6 +294,7 @@ function toParcel(
   s: SubOrderRow,
   payment: ParcelPayment,
   refund: Refund | null,
+  chargeback: AdminOrderParcel['chargeback'],
   emails: ReadonlyMap<string, string>,
   now: Date,
 ): AdminOrderParcel {
@@ -316,6 +344,7 @@ function toParcel(
     flagCheckedAt: s.parcel?.flagCheckedAt?.toISOString() ?? null,
     payment,
     refund,
+    chargeback,
     cancelledBy: s.cancelledBy,
     cancelReason: s.cancelReason,
     cancelNote: s.cancelNote,

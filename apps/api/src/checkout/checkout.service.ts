@@ -1790,6 +1790,19 @@ export class CheckoutService {
           if (this.paymentProvider instanceof StripePaymentProvider && !usingSavedCard && pmRef) {
             await this.paymentProvider.detachPaymentMethod(pmRef).catch(() => {});
           }
+          if (
+            usingSavedCard &&
+            input.savedCardId &&
+            (firstDeclineCode === 'resource_missing' ||
+              firstDeclineCode === 'payment_method_unavailable')
+          ) {
+            await this.prisma.savedCard
+              .deleteMany({ where: { id: input.savedCardId, accountId } })
+              .catch(() => {});
+            throw new AppError('SAVED_CARD_UNAVAILABLE', 422, {
+              detail: 'This saved card is no longer available. Please choose another card.',
+            });
+          }
           throw new AppError('PAYMENT_DECLINED', 402, {
             detail: 'Payment authorization declined',
             extra: { declineCode: firstDeclineCode },
@@ -2200,7 +2213,7 @@ export class CheckoutService {
               await tx.savedCard.create({
                 data: {
                   accountId,
-                  providerPmRef: pmRef,
+                  providerPmRef: attachedCardDetails.pmRef,
                   fingerprint: attachedCardDetails.fingerprint,
                   brand: attachedCardDetails.brand,
                   last4: attachedCardDetails.last4,

@@ -85,6 +85,8 @@ function makeMockStripeClient(
     requires3dsPm?: (pm: string) => boolean;
     onPiCreate?: () => Promise<void>;
     detachErrorForPm?: (pm: string) => Error | null;
+    attachIdForPm?: (pm: string) => string;
+    missingPm?: (pm: string) => boolean;
   } = {},
 ): { client: StripeClient; rec: MockStripeRecorder } {
   const rec: MockStripeRecorder = {
@@ -110,7 +112,7 @@ function makeMockStripeClient(
       attach: async (pm: string) => {
         rec.attached.push(pm);
         return {
-          id: pm,
+          id: opts.attachIdForPm?.(pm) ?? pm,
           card: {
             brand: 'visa',
             last4: opts.last4ForPm?.(pm) ?? '4242',
@@ -132,6 +134,13 @@ function makeMockStripeClient(
         if (opts.onPiCreate) await opts.onPiCreate();
         rec.piCounter++;
         const pm = typeof params.payment_method === 'string' ? params.payment_method : '';
+        if (opts.missingPm?.(pm)) {
+          throw new Stripe.errors.StripeInvalidRequestError({
+            message: `No such PaymentMethod: ${pm}`,
+            code: 'resource_missing',
+            type: 'invalid_request_error',
+          });
+        }
         const piId = `pi_test_${rec.piCounter}_${randomUUID().slice(0, 6)}`;
         rec.createdPis.push({ pm, key: reqOpts?.idempotencyKey ?? '' });
         if (opts.declinePm?.(pm)) {
@@ -637,4 +646,50 @@ describe.skipIf(!hasDb)('Checkout Stripe S2 saved cards + L1/L2 (integration)', 
     expect(await releaseOwnedRedisLock(redisService.client, testKey, 'owner-token')).toBe(true);
     expect(await redisService.client.get(testKey)).toBeNull();
   }, 15_000);
+
+  it('S2-L1 & S2-L3: saves pmRef returned by attach, and removes unavailable savedCard on resource_missing with 422 SAVED_CARD_UNAVAILABLE', async () => {
+    const { buyerId, addressId } = await createBuyer('s2-l1-l3');
+    const returnedPmId = pmId('attached_canonical');
+    const missingPmId = pmId('detached_in_stripe');
+    const { client } = makeMockStripeClient({
+      attachIdForPm: () => returnedPmId,
+      missingPm: (pm) => pm === missingPmId,
+    });
+    const { checkout } = makeServices(client);
+
+    // S2-L1: saveCard saves the canonical pmRef returned by attach
+    const s1 = await createHeldSession(checkout, buyerId, addressId);
+    await checkout.placeOrder(buyerId, s1.id, randomUUID(), {
+      paymentMethodType: 'card',
+      paymentMethodRef: pmId('initial_input'),
+      saveCard: true,
+      expectedGrandTotalMinor: s1.grandTotalMinor,
+    });
+    const saved = await prisma.savedCard.findFirstOrThrow({
+      where: { accountId: buyerId },
+    });
+    expect(saved.providerPmRef).toBe(returnedPmId);
+
+    // S2-L3: stale/missing PM in Stripe -> 422 SAVED_CARD_UNAVAILABLE + row deleted + holds released
+    const staleCard = await prisma.savedCard.create({
+      data: {
+        accountId: buyerId,
+        providerPmRef: missingPmId,
+        fingerprint: 'fp_stale_l3',
+        brand: 'mastercard',
+        last4: '9999',
+        expMonth: 12,
+        expYear: 2030,
+      },
+    });
+    const s2 = await createHeldSession(checkout, buyerId, addressId);
+    await expect(
+      checkout.placeOrder(buyerId, s2.id, randomUUID(), {
+        paymentMethodType: 'card',
+        savedCardId: staleCard.id,
+        expectedGrandTotalMinor: s2.grandTotalMinor,
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'SAVED_CARD_UNAVAILABLE' });
+    expect(await prisma.savedCard.findUnique({ where: { id: staleCard.id } })).toBeNull();
+  });
 });

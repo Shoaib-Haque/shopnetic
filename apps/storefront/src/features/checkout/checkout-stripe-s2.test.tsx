@@ -369,4 +369,74 @@ describe('Checkout Stripe S2 saved cards', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
     expect(screen.queryByText('Save this card for future checkouts')).toBeNull();
   });
+
+  it('S2-L3: shows unavailable card message and refreshes saved cards on SAVED_CARD_UNAVAILABLE', async () => {
+    const sess = makeSession('stripe');
+    let cardFetches = 0;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL) => {
+        const u = String(url);
+        if (u.endsWith('/api/checkout/sessions')) {
+          return new Response(JSON.stringify({ data: sess }), { status: 201 });
+        }
+        if (u.endsWith('/api/addresses')) {
+          return new Response(JSON.stringify({ data: [mockAddress] }), { status: 200 });
+        }
+        if (u.endsWith('/api/account/cards')) {
+          cardFetches++;
+          return new Response(
+            JSON.stringify({ data: { cards: cardFetches === 1 ? [activeCard] : [], limit: 5 } }),
+            { status: 200 },
+          );
+        }
+        if (u.includes('/hold')) {
+          return new Response(JSON.stringify({ data: { holdExpiresAt: sess.holdExpiresAt } }), {
+            status: 200,
+          });
+        }
+        if (u.includes('/place')) {
+          return new Response(
+            JSON.stringify({
+              error: {
+                type: 'about:blank',
+                title: 'Unprocessable Entity',
+                status: 422,
+                code: 'SAVED_CARD_UNAVAILABLE',
+                requestId: 'req_l3',
+              },
+            }),
+            { status: 422 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderCheckout();
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+    await waitFor(() => {
+      expect(screen.getByText('VISA •••• 4242')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to review' })[0]!);
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Place your order' }).length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Place your order' })[0]!);
+    await waitFor(() => {
+      expect(
+        screen.getByText('This saved card is no longer available. Please choose another card.'),
+      ).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(cardFetches).toBeGreaterThanOrEqual(2);
+    });
+  });
 });

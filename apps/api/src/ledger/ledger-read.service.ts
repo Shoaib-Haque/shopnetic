@@ -170,6 +170,8 @@ export class LedgerReadService {
       if (code.startsWith('escrow:')) sellerIds.add(code.slice('escrow:'.length));
       else if (code.startsWith('seller_available:')) {
         sellerIds.add(code.slice('seller_available:'.length));
+      } else if (code.startsWith('seller_receivable:')) {
+        sellerIds.add(code.slice('seller_receivable:'.length));
       } else if (code.startsWith('cash_with_staff:')) {
         staffAccountIds.add(code.slice('cash_with_staff:'.length));
       }
@@ -185,8 +187,14 @@ export class LedgerReadService {
     const handinIds = [
       ...new Set(slice.filter((j) => j.refType === 'cash_handin').map((j) => j.refId)),
     ];
+    const chargebackIds = [
+      ...new Set(slice.filter((j) => j.refType === 'chargeback').map((j) => j.refId)),
+    ];
+    const captureIds = [
+      ...new Set(slice.filter((j) => j.refType === 'capture').map((j) => j.refId)),
+    ];
 
-    const [sellers, staffAccounts, subOrders, handins] = await Promise.all([
+    const [sellers, staffAccounts, subOrders, handins, chargebacks, captures] = await Promise.all([
       sellerIds.size > 0 && this.prisma.seller
         ? this.prisma.seller.findMany({
             where: { id: { in: [...sellerIds] } },
@@ -218,6 +226,22 @@ export class LedgerReadService {
         ? this.prisma.cashHandin.findMany({
             where: { id: { in: handinIds } },
             select: { id: true, createdAt: true },
+          })
+        : Promise.resolve([]),
+      chargebackIds.length > 0 && this.prisma.chargeback
+        ? this.prisma.chargeback.findMany({
+            where: { id: { in: chargebackIds } },
+            select: {
+              id: true,
+              disputeRef: true,
+              subOrderId: true,
+            },
+          })
+        : Promise.resolve([]),
+      captureIds.length > 0 && this.prisma.paymentCapture
+        ? this.prisma.paymentCapture.findMany({
+            where: { id: { in: captureIds } },
+            select: { id: true, subOrderId: true },
           })
         : Promise.resolve([]),
     ]);
@@ -253,6 +277,10 @@ export class LedgerReadService {
         const name = sellerNameOf.get(code.slice('seller_available:'.length)) ?? '(deleted)';
         return `Available: ${name}`;
       }
+      if (code.startsWith('seller_receivable:')) {
+        const name = sellerNameOf.get(code.slice('seller_receivable:'.length)) ?? '(deleted)';
+        return `Receivable: ${name}`;
+      }
       if (code.startsWith('cash_with_staff:')) {
         const email = staffEmailOf.get(code.slice('cash_with_staff:'.length)) ?? '(deleted)';
         return `Cash with staff: ${email}`;
@@ -267,9 +295,41 @@ export class LedgerReadService {
         tax_payable: 'Tax payable',
         promotion_expense: 'Promotion expense',
         points_liability: 'Points owed to buyers',
+        card_fee_expense: 'Card processing fee',
+        chargeback_hold: 'Chargeback hold',
+        dispute_fee_expense: 'Dispute fee expense',
       };
       return platformLabels[code] ?? code;
     };
+
+    const chargebackLabelOf = new Map(chargebacks.map((c) => [c.id, `Chargeback ${c.disputeRef}`]));
+    const captureSubOrderIds = [
+      ...new Set(captures.map((c) => c.subOrderId).filter((id) => !subOrderLabelOf.has(id))),
+    ];
+    if (captureSubOrderIds.length > 0 && this.prisma.subOrder) {
+      const extraSubs = await this.prisma.subOrder.findMany({
+        where: { id: { in: captureSubOrderIds } },
+        select: {
+          id: true,
+          order: { select: { orderNumber: true } },
+          parcel: { select: { parcelCode: true } },
+        },
+      });
+      for (const s of extraSubs) {
+        const orderNo = s.order.orderNumber;
+        const parcelCode = s.parcel?.parcelCode;
+        subOrderLabelOf.set(
+          s.id,
+          parcelCode ? `Order #${orderNo} (${parcelCode})` : `Order #${orderNo}`,
+        );
+      }
+    }
+    const captureLabelOf = new Map(
+      captures.map((c) => [
+        c.id,
+        `Card fee (${subOrderLabelOf.get(c.subOrderId) ?? 'Order (deleted)'})`,
+      ]),
+    );
 
     const resolveRefLabel = (refType: string, refId: string): string => {
       if (refType === 'sub_order') {
@@ -277,6 +337,12 @@ export class LedgerReadService {
       }
       if (refType === 'cash_handin') {
         return handinLabelOf.get(refId) ?? 'Hand-in (deleted)';
+      }
+      if (refType === 'chargeback') {
+        return chargebackLabelOf.get(refId) ?? 'Chargeback (deleted)';
+      }
+      if (refType === 'capture') {
+        return captureLabelOf.get(refId) ?? 'Capture (deleted)';
       }
       if (refType === 'journal') {
         return 'Journal reversal';

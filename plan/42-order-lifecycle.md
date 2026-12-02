@@ -84,7 +84,7 @@ Parent order status is calculated from its sub-order statuses via `rollupOrderSt
 
 ## 4. Ledger
 
-Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`).
+Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, seller_receivable:{seller}, commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`), chargeback_hold, dispute_fee_expense (`expense`).
 Every journal balances (checked in code AND by a database constraint trigger); entries are never updated or deleted; corrections are reversal journals.
 
 Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
@@ -101,6 +101,10 @@ Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
 | Release, 7 days after delivered | escrow 17.99 (or items - S - commission) | seller_available 17.99 |
 | Refund, failed delivery | escrow 19.99 (or items - S), shipping_revenue 4.99, tax_payable 2.06; commission reversed | gateway_clearing 27.04 (or total), promotion_expense P |
 | Refund, buyer refused | escrow 19.99 (or items - S - SS), tax_payable 1.65 (tax of discounted items), seller_available SS (seller-paid free shipping stays with the seller); commission reversed | gateway_clearing 21.64 (platform keeps 4.99 + 0.41 tax), promotion_expense P (PS stays as expense: the parcel was carried) |
+| Chargeback opened (full) | chargeback_hold (disputed amount), dispute_fee_expense (fee) | gateway_clearing (amount + fee) |
+| Chargeback won | gateway_clearing (returned amount + returned fee) | chargeback_hold (amount), dispute_fee_expense (returned fee, if any) |
+| Chargeback lost (in escrow) | escrow (items - S - SS), shipping_revenue, tax_payable | chargeback_hold (disputed amount) |
+| Chargeback lost (already released) | seller_receivable:{seller} (items - S - SS - commission), shipping_revenue, tax_payable, commission_income | chargeback_hold (disputed amount) |
 
 Commission is rounded half-up to the cent per sub-order. Card fee: recorded with Stripe later (platform absorbs).
 

@@ -77,6 +77,7 @@ function isExpiredCaptureError(err: Stripe.errors.StripeInvalidRequestError): bo
 }
 
 export interface AttachedCardDetails {
+  pmRef: string;
   brand: string;
   last4: string;
   expMonth: number;
@@ -136,12 +137,46 @@ export class StripePaymentProvider implements PaymentProvider {
       return null;
     }
     return {
+      pmRef: pm.id || paymentMethodRef,
       brand: card.brand,
       last4: card.last4,
       expMonth: card.exp_month,
       expYear: card.exp_year,
       fingerprint: card.fingerprint ?? null,
     };
+  }
+
+  async retrieveChargeWithFee(
+    chargeId: string,
+  ): Promise<{ chargeRef: string; feeMinor: bigint | null }> {
+    if (!this.client.charges) {
+      throw new Error('StripeClient.charges.retrieve is not configured');
+    }
+    const ch = await this.client.charges.retrieve(chargeId, {
+      expand: ['balance_transaction'],
+    });
+    const bt =
+      typeof ch.balance_transaction === 'object' && ch.balance_transaction !== null
+        ? ch.balance_transaction
+        : null;
+    const feeMinor = typeof bt?.fee === 'number' ? BigInt(bt.fee) : null;
+    return { chargeRef: ch.id, feeMinor };
+  }
+
+  async retrieveDispute(disputeId: string): Promise<Stripe.Dispute> {
+    if (!this.client.disputes) {
+      throw new Error('StripeClient.disputes.retrieve is not configured');
+    }
+    return this.client.disputes.retrieve(disputeId, {
+      expand: ['balance_transactions'],
+    });
+  }
+
+  async retrieveRefund(refundId: string): Promise<Stripe.Refund> {
+    if (!this.client.refunds.retrieve) {
+      throw new Error('StripeClient.refunds.retrieve is not configured');
+    }
+    return this.client.refunds.retrieve(refundId);
   }
 
   async detachPaymentMethod(paymentMethodRef: string): Promise<'detached' | 'missing'> {
@@ -175,6 +210,9 @@ export class StripePaymentProvider implements PaymentProvider {
       return mapPaymentIntentAuth(pi);
     } catch (err: unknown) {
       rethrowIfIdempotency(err);
+      if (isStripeResourceMissing(err)) {
+        return { status: 'declined', declineCode: 'resource_missing' };
+      }
       const code = mapStripeDeclineError(err);
       if (code !== null) {
         return { status: 'declined', declineCode: code };
@@ -191,6 +229,9 @@ export class StripePaymentProvider implements PaymentProvider {
       return mapPaymentIntentAuth(pi);
     } catch (err: unknown) {
       rethrowIfIdempotency(err);
+      if (isStripeResourceMissing(err)) {
+        return { status: 'declined', declineCode: 'resource_missing' };
+      }
       const code = mapStripeDeclineError(err);
       if (code !== null) {
         return { status: 'declined', declineCode: code };

@@ -87,6 +87,13 @@
       "succeeded": "Refunded {amount}",
       "failed": "Refund of {amount} was declined"
     },
+    "chargeback": {
+      "openWithDue": "Chargeback: {reason}, {amount}, respond in Stripe by {date}",
+      "openNoDue": "Chargeback: {reason}, {amount}, respond in Stripe",
+      "closed": "Chargeback ({reason}, {amount}): {outcome}",
+      "outcomeWon": "won",
+      "outcomeLost": "lost"
+    },
     "history": "History",
     "eventNote": "Note: {note}",
     "events": {

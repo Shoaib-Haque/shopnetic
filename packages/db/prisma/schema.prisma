@@ -2104,15 +2104,59 @@ model SavedCard {
   @@schema("payment")
 }
 
-/// Queued Stripe Customer deletions after buyer anonymize (plan/44 SP-T16).
+/// Queued Stripe Customer deletions after buyer anonymize (plan/44 SP-T16, S2-L2).
 model StripeCustomerCleanup {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  customerRef String    @unique @map("customer_ref") @db.VarChar(128)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  doneAt      DateTime? @map("done_at") @db.Timestamptz(6)
+  id            String    @id @default(uuid(7)) @db.Uuid
+  customerRef   String    @unique @map("customer_ref") @db.VarChar(128)
+  attempts      Int       @default(0)
+  lastAttemptAt DateTime? @map("last_attempt_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  doneAt        DateTime? @map("done_at") @db.Timestamptz(6)
 
   @@index([doneAt, createdAt], map: "stripe_customer_cleanup_done_at_created_at_idx")
+  @@index([doneAt, attempts, lastAttemptAt, createdAt], map: "stripe_customer_cleanup_retry_idx")
   @@map("stripe_customer_cleanup")
+  @@schema("payment")
+}
+
+/// Verified Stripe webhook events stored for idempotent processing (plan/44 SP-T20).
+model ProviderEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  eventRef    String    @unique @map("event_ref") @db.VarChar(128)
+  type        String    @db.VarChar(128)
+  accountRef  String?   @map("account_ref") @db.VarChar(128)
+  livemode    Boolean   @default(false)
+  payload     Json
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+  error       String?   @db.Text
+  attempts    Int       @default(0)
+
+  @@index([processedAt], map: "provider_event_processed_at_idx")
+  @@map("provider_event")
+  @@schema("payment")
+}
+
+/// Stripe card disputes / chargebacks (plan/44 SP-T23). Distinct from review.dispute_case.
+model Chargeback {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  disputeRef    String    @unique @map("dispute_ref") @db.VarChar(128)
+  subOrderId    String    @map("sub_order_id") @db.Uuid
+  captureId     String    @map("capture_id") @db.Uuid
+  amountMinor   BigInt    @map("amount_minor")
+  feeMinor      BigInt    @default(0) @map("fee_minor")
+  reason        String    @db.VarChar(64)
+  status        String    @db.VarChar(64)
+  evidenceDueBy DateTime? @map("evidence_due_by") @db.Timestamptz(6)
+  openedAt      DateTime  @map("opened_at") @db.Timestamptz(6)
+  closedAt      DateTime? @map("closed_at") @db.Timestamptz(6)
+  outcome       String?   @db.VarChar(16)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([subOrderId], map: "chargeback_sub_order_id_idx")
+  @@index([subOrderId, closedAt], map: "chargeback_sub_order_closed_at_idx")
+  @@map("chargeback")
   @@schema("payment")
 }
 
@@ -2185,6 +2229,9 @@ enum LedgerJournalType {
   points_checkin
   points_expire
   card_fee
+  chargeback_opened
+  chargeback_won
+  chargeback_lost
 
   @@schema("ledger")
 }

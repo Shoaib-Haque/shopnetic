@@ -731,7 +731,11 @@
       "points_earn_reversal": "Points taken back",
       "points_adjust": "Points adjusted",
       "points_checkin": "Points check-in",
-      "points_expire": "Points expired"
+      "points_expire": "Points expired",
+      "card_fee": "Card processing fee",
+      "chargeback_opened": "Chargeback opened",
+      "chargeback_won": "Chargeback won",
+      "chargeback_lost": "Chargeback lost"
     },
     "order": "Order {number}",
     "empty": "No balance entries yet.",

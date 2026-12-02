@@ -11,10 +11,11 @@ import { PaymentOperationsService } from './payment-operations.service.js';
 import { PAYMENT_PROVIDER, PAYMENT_PROVIDER_REGISTRY } from './payment-provider.interface.js';
 import { SavedCardsController } from './saved-cards.controller.js';
 import { SavedCardsService } from './saved-cards.service.js';
+import { StripeWebhookController } from './stripe-webhook.controller.js';
 
 @Module({
   imports: [AuditModule, AuthModule],
-  controllers: [SavedCardsController],
+  controllers: [SavedCardsController, StripeWebhookController],
   providers: [
     {
       provide: PAYMENT_PROVIDER_REGISTRY,

@@ -66,6 +66,11 @@ export async function sweepEscrowRelease({
         WHERE dc."sub_order_id" = s."id"
           AND dc."status" IN ('opened', 'seller_response_pending', 'under_review')
       )
+      AND NOT EXISTS (
+        SELECT 1 FROM "payment"."chargeback" cb
+        WHERE cb."sub_order_id" = s."id"
+          AND cb."closed_at" IS NULL
+      )
     ORDER BY s."delivered_at" ASC, s."id" ASC
     LIMIT 200`);
 
@@ -124,6 +129,13 @@ export async function sweepEscrowRelease({
             })
           : null;
         if (openDispute) return null;
+        const openChargeback = tx.chargeback
+          ? await tx.chargeback.findFirst({
+              where: { subOrderId: sub.id, closedAt: null },
+              select: { id: true },
+            })
+          : null;
+        if (openChargeback) return null;
 
         const draft = releaseJournal(
           { subOrderId: sub.id, sellerId: sub.sellerId },

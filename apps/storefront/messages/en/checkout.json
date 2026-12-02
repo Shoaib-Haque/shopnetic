@@ -135,6 +135,7 @@
       "inProgress": "Order placement is in progress. Please wait a moment...",
       "idempotencyConflict": "Something changed while placing your order. Please try again.",
       "savedCardExpired": "This saved card has expired. Please choose another card or enter a new one.",
+      "savedCardUnavailable": "This saved card is no longer available. Please choose another card.",
       "updateCart": "Update cart",
       "backToCart": "Back to cart",
       "rateLimited": "Too many requests. Please wait a moment and try again.",

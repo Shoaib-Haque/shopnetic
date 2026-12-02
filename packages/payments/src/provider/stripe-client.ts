@@ -54,6 +54,13 @@ export interface StripeClient {
       params: Stripe.RefundCreateParams,
       options?: Stripe.RequestOptions,
     ): Promise<Stripe.Refund>;
+    retrieve?(id: string): Promise<Stripe.Refund>;
+  };
+  charges?: {
+    retrieve(id: string, params?: Stripe.ChargeRetrieveParams): Promise<Stripe.Charge>;
+  };
+  disputes?: {
+    retrieve(id: string, params?: Stripe.DisputeRetrieveParams): Promise<Stripe.Dispute>;
   };
 }
 
@@ -79,6 +86,13 @@ export function createStripeClient(secretKey: string): StripeClient {
     },
     refunds: {
       create: (params, options) => sdk.refunds.create(params, options),
+      retrieve: (id) => sdk.refunds.retrieve(id),
+    },
+    charges: {
+      retrieve: (id, params) => sdk.charges.retrieve(id, params),
+    },
+    disputes: {
+      retrieve: (id, params) => sdk.disputes.retrieve(id, params),
     },
   };
 }
