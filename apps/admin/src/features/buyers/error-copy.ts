@@ -6,6 +6,8 @@ const KEYS = {
   BUYER_STATUS_INVALID: 'changed',
   PAYMENT_PENDING: 'checking',
   BUYER_NOT_FOUND: 'notFound',
+  BUYER_ANONYMIZE_BLOCKED: 'anonymizeBlocked',
+  BUYER_CONFIRM_MISMATCH: 'confirmMismatch',
   RATE_LIMITED: 'rateLimited',
   FORBIDDEN: 'forbidden',
   VALIDATION_ERROR: 'validation',

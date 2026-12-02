@@ -58,8 +58,12 @@ export type AdminBuyerListResponse = z.infer<typeof adminBuyerListResponseSchema
 export const buyerActionSchema = z.enum(['suspend', 'reinstate', 'ban', 'unban']);
 export type BuyerAction = z.infer<typeof buyerActionSchema>;
 
+/** Everything the status history shows: the four actions and anonymize (BM3). */
+export const buyerHistoryActionSchema = z.enum([...buyerActionSchema.options, 'anonymize']);
+export type BuyerHistoryAction = z.infer<typeof buyerHistoryActionSchema>;
+
 export const buyerStatusEventSchema = z.object({
-  action: buyerActionSchema,
+  action: buyerHistoryActionSchema,
   from: buyerStatusSchema,
   to: buyerStatusSchema,
   reason: z.string().nullable(),
@@ -92,6 +96,10 @@ export const adminBuyerOrderSchema = z.object({
 });
 export type AdminBuyerOrder = z.infer<typeof adminBuyerOrderSchema>;
 
+/** Why anonymize cannot run now (BM-D3): finish or close these first. */
+export const anonymizeBlockerSchema = z.enum(['open_parcels', 'open_disputes', 'owns_seller']);
+export type AnonymizeBlocker = z.infer<typeof anonymizeBlockerSchema>;
+
 export const adminBuyerDetailSchema = adminBuyerSummarySchema.extend({
   emailVerified: z.boolean(),
   phone: z.string().nullable(),
@@ -113,6 +121,10 @@ export const adminBuyerDetailSchema = adminBuyerSummarySchema.extend({
   history: z.array(buyerStatusEventSchema),
   /** What this staff member may do now (by permission and status). */
   allowedActions: z.array(buyerActionSchema),
+  /** BM3: this staff member may anonymize (permission and status); see `anonymizeBlockers`. */
+  canAnonymize: z.boolean(),
+  /** BM-D3: why anonymize is refused right now; empty when it may run. */
+  anonymizeBlockers: z.array(anonymizeBlockerSchema),
 });
 export type AdminBuyerDetail = z.infer<typeof adminBuyerDetailSchema>;
 
@@ -153,3 +165,34 @@ export const buyerStatusChangedPayloadSchema = z.object({
   noteToBuyer: z.string().nullable(),
 });
 export type BuyerStatusChangedPayload = z.infer<typeof buyerStatusChangedPayloadSchema>;
+
+// --- GDPR anonymize (plan/43 BM3, BM-D3, BM-D10) ---------------------------------------------
+
+/** The made-up domain of an anonymized account's email (`.invalid` never resolves, RFC 2606). */
+export const ANONYMIZED_EMAIL_DOMAIN = 'anonymized.invalid';
+
+export function anonymizedEmail(accountId: string): string {
+  return `deleted-${accountId}@${ANONYMIZED_EMAIL_DOMAIN}`;
+}
+
+export function isAnonymizedEmail(email: string | null | undefined): boolean {
+  return email?.toLowerCase().endsWith(`@${ANONYMIZED_EMAIL_DOMAIN}`) ?? false;
+}
+
+/** Statuses anonymize may start from (everything but `anonymized`). */
+export const BUYER_ANONYMIZE_FROM: readonly BuyerStatus[] = [
+  'active',
+  'suspended',
+  'banned',
+  'deletion_scheduled',
+];
+
+export const BUYER_CONFIRM_EMAIL_MAX = 320;
+
+export const adminBuyerAnonymizeInputSchema = z.object({
+  reason: z.string().trim().min(BUYER_REASON_MIN).max(BUYER_REASON_MAX),
+  /** The buyer's email typed again; must match (case does not matter). */
+  confirmEmail: z.string().trim().min(1).max(BUYER_CONFIRM_EMAIL_MAX),
+  expectedUpdatedAt: z.string().datetime(),
+});
+export type AdminBuyerAnonymizeInput = z.infer<typeof adminBuyerAnonymizeInputSchema>;

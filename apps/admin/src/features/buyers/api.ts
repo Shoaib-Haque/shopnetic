@@ -3,6 +3,7 @@ import {
   adminBuyerDetailSchema,
   adminBuyerListResponseSchema,
   type AdminBuyerActionInput,
+  type AdminBuyerAnonymizeInput,
   type AdminBuyerDetail,
   type AdminBuyerPage,
   type BuyerStatus,
@@ -44,5 +45,16 @@ export async function actOnBuyer(
   return checked(
     adminBuyerDetailSchema,
     await adminApi<unknown>(`/buyers/${id}/status`, { method: 'POST', body }),
+  );
+}
+
+/** plan/43 BM3: GDPR anonymize (Super Admin). Cannot be undone. */
+export async function anonymizeBuyer(
+  id: string,
+  body: AdminBuyerAnonymizeInput,
+): Promise<AdminBuyerDetail> {
+  return checked(
+    adminBuyerDetailSchema,
+    await adminApi<unknown>(`/buyers/${id}/anonymize`, { method: 'POST', body }),
   );
 }

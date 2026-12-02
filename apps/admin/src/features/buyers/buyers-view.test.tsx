@@ -64,6 +64,8 @@ function detail(o: Partial<AdminBuyerDetail> = {}): AdminBuyerDetail {
     openParcels: [],
     history: [],
     allowedActions: ['suspend'],
+    canAnonymize: false,
+    anonymizeBlockers: [],
     ...o,
   };
 }
@@ -318,5 +320,118 @@ describe('BuyerDetailView (plan/43 BM2)', () => {
     show(fail('BUYER_NOT_FOUND', 404));
     expect(await screen.findByText('This buyer does not exist.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});
+
+describe('Anonymize (plan/43 BM3)', () => {
+  const show = (first: Response) => {
+    fetchMock.mockResolvedValueOnce(first);
+    renderAdmin(
+      <BuyerDetailView
+        locale="en"
+        buyerId={id(1)}
+        buyersPath="/en/x/buyers"
+        ordersPath="/en/x/orders"
+        pointsPath="/en/x/points"
+      />,
+    );
+  };
+  const anonymized = detail({
+    email: `deleted-${id(1)}@anonymized.invalid`,
+    status: 'anonymized',
+    name: null,
+    points: 0,
+    allowedActions: [],
+    history: [
+      {
+        action: 'anonymize',
+        from: 'active',
+        to: 'anonymized',
+        reason: 'GDPR request',
+        noteToBuyer: null,
+        cancelledParcels: 0,
+        staffEmail: 'super@shopnetic.test',
+        at: AT,
+      },
+    ],
+  });
+
+  it('only shown when allowed', async () => {
+    show(json({ data: detail() }));
+    await screen.findByRole('heading', { name: 'buyer1@shopnetic.test' });
+    expect(screen.queryByRole('button', { name: 'Anonymize' })).toBeNull();
+  });
+
+  it('needs a reason and the typed email; sends one request; shows the result', async () => {
+    show(json({ data: detail({ canAnonymize: true }) }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Anonymize' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/cannot be undone/)).toBeTruthy();
+    expect(dialog.getByText('1,500 points expire.')).toBeTruthy();
+    const submit = dialog.getByRole('button', { name: 'Anonymize buyer' });
+    fireEvent.click(submit);
+    expect(dialog.getByText('Enter a reason (at least 3 characters).')).toBeTruthy();
+    expect(dialog.getByText('The email does not match.')).toBeTruthy();
+    fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: ' GDPR request ' },
+    });
+    const email = dialog.getByRole('textbox', { name: 'Type buyer1@shopnetic.test to confirm' });
+    fireEvent.change(email, { target: { value: 'buyer1@shopnetic.tes' } });
+    fireEvent.click(submit);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.change(email, { target: { value: ' BUYER1@shopnetic.test ' } });
+    fetchMock.mockResolvedValueOnce(json({ data: anonymized }));
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    expect(await screen.findByText('Anonymized by super@shopnetic.test')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(url(1)).toContain(`/buyers/${id(1)}/anonymize`);
+    expect(lastBody()).toEqual({
+      reason: 'GDPR request',
+      confirmEmail: 'BUYER1@shopnetic.test',
+      expectedUpdatedAt: AT,
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Anonymize' })).toBeNull();
+  });
+
+  it('blocked: says why, no fields, the button is off', async () => {
+    show(
+      json({
+        data: detail({ canAnonymize: true, anonymizeBlockers: ['open_parcels', 'owns_seller'] }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Anonymize' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const box = within(dialog.getByTestId('anonymize-blockers'));
+    expect(box.getByText(/Some parcels are not finished/)).toBeTruthy();
+    expect(box.getByText(/Close the seller first/)).toBeTruthy();
+    expect(dialog.queryAllByRole('textbox')).toHaveLength(0);
+    expect(dialog.getByRole('button', { name: 'Anonymize buyer' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+  });
+
+  it('blocked meanwhile on the server: reloads and shows why, the dialog stays', async () => {
+    show(json({ data: detail({ canAnonymize: true }) }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Anonymize' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'GDPR request' },
+    });
+    fireEvent.change(dialog.getByRole('textbox', { name: /to confirm/ }), {
+      target: { value: 'buyer1@shopnetic.test' },
+    });
+    fetchMock
+      .mockResolvedValueOnce(fail('BUYER_ANONYMIZE_BLOCKED', 409))
+      .mockResolvedValueOnce(
+        json({ data: detail({ canAnonymize: true, anonymizeBlockers: ['open_disputes'] }) }),
+      );
+    await act(async () => {
+      fireEvent.click(dialog.getByRole('button', { name: 'Anonymize buyer' }));
+    });
+    expect(await dialog.findByText(/A dispute is still open/)).toBeTruthy();
+    expect(dialog.getByText(/Something now blocks anonymizing/)).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

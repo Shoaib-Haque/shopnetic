@@ -3,22 +3,28 @@ import { Prisma, type BuyerStatus } from '@shopnetic/db';
 import { can, Permission, type Actor } from '@shopnetic/auth';
 import {
   BUYER_ACTION_RULES,
+  BUYER_ANONYMIZE_FROM,
+  anonymizedEmail,
   buyerActionSchema,
   buyerStatusSchema,
   canTransition,
   type AdminBuyerActionParsed,
+  type AdminBuyerAnonymizeInput,
   type AdminBuyerDetail,
   type AdminBuyerListQuery,
   type AdminBuyerOpenParcel,
   type AdminBuyerPage,
   type AdminBuyerSummary,
+  type AnonymizeBlocker,
   type BuyerAction,
+  type BuyerHistoryAction,
   type BuyerStatusChangedPayload,
   type BuyerStatusEvent,
+  type DisputeStatus,
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import type { VoidCall } from '@shopnetic/payments';
+import { expireAllPoints, type VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { escapeLike } from '../common/escape-like.js';
 import { isRecord } from '../common/is-record.js';
@@ -34,6 +40,12 @@ import { PrismaService } from '../prisma/prisma.service.js';
 const FINAL: readonly SubOrderStatus[] = ['delivered', 'cancelled', 'returned'];
 /** Before pickup: the suspend/ban dialog may cancel these. */
 const BEFORE_PICKUP: readonly SubOrderStatus[] = ['pending', 'confirmed', 'packed'];
+/** Disputes still being worked on: anonymize waits for them (BM-D3). */
+const OPEN_DISPUTES: readonly DisputeStatus[] = [
+  'opened',
+  'seller_response_pending',
+  'under_review',
+];
 /** How many accounts one name or order-number search may match. */
 const SEARCH_MATCHES_MAX = 50;
 const RECENT_ORDERS = 5;
@@ -52,7 +64,11 @@ const AUDIT_ACTION: Record<BuyerAction, string> = {
   ban: 'buyer.banned',
   unban: 'buyer.unbanned',
 };
-const AUDIT_TO_ACTION = new Map(buyerActionSchema.options.map((a) => [AUDIT_ACTION[a], a]));
+const AUDIT_ANONYMIZED = 'buyer.anonymized';
+const AUDIT_TO_ACTION = new Map<string, BuyerHistoryAction>([
+  ...buyerActionSchema.options.map((a): [string, BuyerHistoryAction] => [AUDIT_ACTION[a], a]),
+  [AUDIT_ANONYMIZED, 'anonymize'],
+]);
 
 /** The note staff see on each parcel this action cancels (not shown to the seller or buyer). */
 const CANCEL_NOTE = 'Buyer account blocked';
@@ -124,6 +140,7 @@ export class AdminBuyersService {
       orders,
       open,
       audits,
+      blockers,
     ] = await Promise.all([
       this.summaryExtras([id]),
       this.prisma.session.findFirst({
@@ -150,11 +167,16 @@ export class AdminBuyersService {
       }),
       this.openParcels(id),
       this.prisma.auditEvent.findMany({
-        where: { targetType: 'buyer', targetId: id, action: { in: Object.values(AUDIT_ACTION) } },
+        where: {
+          targetType: 'buyer',
+          targetId: id,
+          action: { in: [...Object.values(AUDIT_ACTION), AUDIT_ANONYMIZED] },
+        },
         orderBy: { createdAt: 'desc' },
         take: HISTORY_MAX,
         include: { actor: { select: { email: true } } },
       }),
+      anonymizeBlockers(this.prisma, id),
     ]);
     return {
       ...this.toSummary(account, extras),
@@ -180,11 +202,12 @@ export class AdminBuyersService {
         if (!action) return [];
         const before = isRecord(e.before) ? e.before : {};
         const after = isRecord(e.after) ? e.after : {};
+        const rule = action === 'anonymize' ? null : BUYER_ACTION_RULES[action];
         return [
           {
             action,
-            from: statusOr(before['buyerStatus'], BUYER_ACTION_RULES[action].from[0] ?? 'active'),
-            to: statusOr(after['buyerStatus'], BUYER_ACTION_RULES[action].to),
+            from: statusOr(before['buyerStatus'], rule?.from[0] ?? 'active'),
+            to: statusOr(after['buyerStatus'], rule?.to ?? 'anonymized'),
             reason: e.reason,
             noteToBuyer: typeof after['noteToBuyer'] === 'string' ? after['noteToBuyer'] : null,
             cancelledParcels:
@@ -195,7 +218,72 @@ export class AdminBuyersService {
         ];
       }),
       allowedActions: allowedActions(actor, account.buyerStatus),
+      canAnonymize:
+        can(actor, Permission.BUYER_ANONYMIZE) &&
+        BUYER_ANONYMIZE_FROM.includes(account.buyerStatus),
+      anonymizeBlockers: blockers,
     };
+  }
+
+  /**
+   * BM-D3, BM-D10: clears the buyer's personal data in one transaction and keeps orders, parcels,
+   * payments, ledger, disputes and reports. Cannot be undone. Refused while a parcel or dispute
+   * is open, or when the account owns a seller (close the seller first).
+   */
+  async anonymize(
+    actor: Actor,
+    id: string,
+    input: AdminBuyerAnonymizeInput,
+    meta: RequestMeta,
+  ): Promise<AdminBuyerDetail> {
+    if (!can(actor, Permission.BUYER_ANONYMIZE)) {
+      throw new AppError('FORBIDDEN', 403, { detail: 'not allowed to anonymize a buyer' });
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "identity"."account" WHERE "id" = ${id}::uuid FOR UPDATE`,
+      );
+      const account = await tx.account.findFirst({
+        where: { id, plane: 'marketplace', deletedAt: null },
+      });
+      if (!account) throw new AppError('BUYER_NOT_FOUND', 404, { detail: 'buyer not found' });
+      if (account.updatedAt.toISOString() !== input.expectedUpdatedAt) {
+        throw AppError.conflict('CONFLICT', 'the buyer was changed; reload and try again');
+      }
+      if (!BUYER_ANONYMIZE_FROM.includes(account.buyerStatus)) {
+        throw new AppError('BUYER_STATUS_INVALID', 409, {
+          detail: `cannot anonymize a buyer who is ${account.buyerStatus}`,
+        });
+      }
+      if (input.confirmEmail.toLowerCase() !== account.email.toLowerCase()) {
+        throw new AppError('BUYER_CONFIRM_MISMATCH', 422, {
+          detail: 'the typed email does not match',
+        });
+      }
+      const blockers = await anonymizeBlockers(tx, id);
+      if (blockers.length > 0) {
+        throw new AppError('BUYER_ANONYMIZE_BLOCKED', 409, {
+          detail: `cannot anonymize yet: ${blockers.join(', ')}`,
+          extra: { blockers },
+        });
+      }
+      const cleared = await clearBuyerData(tx, id);
+      await tx.auditEvent.create({
+        data: {
+          actorAccountId: actor.accountId,
+          action: AUDIT_ANONYMIZED,
+          targetType: 'buyer',
+          targetId: id,
+          // Never the old email or name: the audit row must not keep what was cleared.
+          before: { buyerStatus: account.buyerStatus },
+          after: { buyerStatus: 'anonymized', ...cleared },
+          reason: input.reason,
+          ip: meta.ip ?? null,
+          correlationId: meta.correlationId ?? null,
+        },
+      });
+    });
+    return this.get(actor, id);
   }
 
   /** BM-D1, BM-D2, BM-D8. One transaction: status, audit, outbox, sign-out and parcel cancels. */
@@ -421,4 +509,82 @@ export function allowedActions(actor: Actor, status: BuyerStatus): BuyerAction[]
   return buyerActionSchema.options.filter(
     (a) => BUYER_ACTION_RULES[a].from.includes(status) && can(actor, ACTION_PERMISSION[a]),
   );
+}
+
+type Db = Pick<Prisma.TransactionClient, 'subOrder' | 'disputeCase' | 'seller'>;
+
+/** BM-D3: what stops anonymize now (open parcels, open disputes, a seller of their own). */
+export async function anonymizeBlockers(db: Db, accountId: string): Promise<AnonymizeBlocker[]> {
+  const [parcels, disputes, sellers] = await Promise.all([
+    db.subOrder.count({ where: { order: { accountId }, status: { notIn: [...FINAL] } } }),
+    db.disputeCase.count({
+      where: { buyerAccountId: accountId, status: { in: [...OPEN_DISPUTES] } },
+    }),
+    // A closed seller no longer counts: "close the seller first" (BM-D3).
+    db.seller.count({ where: { accountId, status: { not: 'closed' }, deletedAt: null } }),
+  ]);
+  const out: AnonymizeBlocker[] = [];
+  if (parcels > 0) out.push('open_parcels');
+  if (disputes > 0) out.push('open_disputes');
+  if (sellers > 0) out.push('owns_seller');
+  return out;
+}
+
+/** What one anonymize removed, for the audit row (counts only). */
+export interface ClearedCounts {
+  addresses: number;
+  orders: number;
+  sessions: number;
+  pointsExpired: number;
+}
+
+/**
+ * BM-D3: the clearing step, shared by admin anonymize and (BM3b) the nightly self-serve job. Runs
+ * inside the caller's transaction with the account row already locked.
+ */
+export async function clearBuyerData(
+  tx: Prisma.TransactionClient,
+  accountId: string,
+): Promise<ClearedCounts> {
+  const now = new Date();
+  await tx.account.update({
+    where: { id: accountId },
+    data: {
+      email: anonymizedEmail(accountId),
+      phone: null,
+      status: 'anonymized',
+      buyerStatus: 'anonymized',
+      buyerStatusChangedAt: now,
+      deletionDueAt: null,
+    },
+  });
+  await tx.credential.deleteMany({ where: { accountId } });
+  await tx.emailVerification.deleteMany({ where: { accountId } });
+  await tx.totpSecret.deleteMany({ where: { accountId } });
+  await tx.recoveryCode.deleteMany({ where: { accountId } });
+  const sessions = await tx.session.deleteMany({ where: { accountId } });
+  await tx.pushSubscription.deleteMany({ where: { accountId } });
+  await tx.notificationPreference.deleteMany({ where: { accountId } });
+  await tx.notification.deleteMany({ where: { accountId } });
+  const addresses = await tx.address.deleteMany({ where: { accountId } });
+  await tx.cart.deleteMany({ where: { accountId } });
+  await tx.savedItem.deleteMany({ where: { accountId } });
+  // Order snapshots keep city, state, postal code and country (tax and legal records).
+  const orders = await tx.$executeRaw(
+    Prisma.sql`UPDATE "orders"."order"
+               SET "shipping_address" = "shipping_address"
+                 || jsonb_build_object('fullName', '', 'line1', '', 'line2', null, 'phone', null)
+               WHERE "account_id" = ${accountId}::uuid AND jsonb_typeof("shipping_address") = 'object'`,
+  );
+  await tx.$executeRaw(
+    Prisma.sql`UPDATE "orders"."checkout_session"
+               SET "address_id" = NULL,
+                   "address_snapshot" = CASE WHEN jsonb_typeof("address_snapshot") = 'object'
+                     THEN "address_snapshot"
+                       || jsonb_build_object('fullName', '', 'line1', '', 'line2', null, 'phone', null)
+                     ELSE "address_snapshot" END
+               WHERE "account_id" = ${accountId}::uuid`,
+  );
+  const pointsExpired = await expireAllPoints(tx, accountId);
+  return { addresses: addresses.count, orders, sessions: sessions.count, pointsExpired };
 }

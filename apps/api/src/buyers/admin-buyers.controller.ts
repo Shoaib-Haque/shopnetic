@@ -14,6 +14,8 @@ import type { Request } from 'express';
 import { Permission, type Actor } from '@shopnetic/auth';
 import {
   adminBuyerActionInputSchema,
+  adminBuyerAnonymizeInputSchema,
+  type AdminBuyerAnonymizeInput,
   adminBuyerListQuerySchema,
   type AdminBuyerActionParsed,
   type AdminBuyerDetail,
@@ -34,6 +36,7 @@ import { AdminBuyersService } from './admin-buyers.service.js';
 
 const listQuery = new ZodBodyPipe(adminBuyerListQuerySchema);
 const actionBody = new ZodBodyPipe(adminBuyerActionInputSchema);
+const anonymizeBody = new ZodBodyPipe(adminBuyerAnonymizeInputSchema);
 const buyerId = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('BUYER_NOT_FOUND', 404, { detail: 'buyer not found' }),
 });
@@ -82,5 +85,19 @@ export class AdminBuyersController {
     @Body(actionBody) body: AdminBuyerActionParsed,
   ): Promise<Envelope<AdminBuyerDetail>> {
     return ok(req, await this.buyers.act(actor, id, body, meta(req)));
+  }
+
+  /** BM3: GDPR anonymize (`buyer:anonymize`, checked in the service). Cannot be undone. */
+  @Post(':id/anonymize')
+  @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'admin:buyer-anonymize', limit: 10, windowSeconds: 60 })
+  async anonymize(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', buyerId) id: string,
+    @Body(anonymizeBody) body: AdminBuyerAnonymizeInput,
+  ): Promise<Envelope<AdminBuyerDetail>> {
+    return ok(req, await this.buyers.anonymize(actor, id, body, meta(req)));
   }
 }

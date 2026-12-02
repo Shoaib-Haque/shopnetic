@@ -244,6 +244,7 @@ export const disputeStatusSchema = z.enum([
   'resolved_denied',
   'withdrawn',
 ]);
+export type DisputeStatus = z.infer<typeof disputeStatusSchema>;
 /**
  * Why a parcel cannot get a dispute (409 DISPUTE_NOT_ALLOWED, field `reason`). Allowed: delivered
  * card parcel whose money is still held (owner decision 2026-11-26).

@@ -3,9 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 import { ROLE_PERMISSIONS, Role, type Actor } from '@shopnetic/auth';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
-import { adminBuyerActionInputSchema, type AdminBuyerActionInput } from '@shopnetic/contracts';
+import {
+  adminBuyerActionInputSchema,
+  anonymizedEmail,
+  type AdminBuyerActionInput,
+} from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import { FakePaymentProvider } from '@shopnetic/payments';
+import { FakePaymentProvider, adjustPoints } from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
 import { BuyerActiveGuard } from '../auth/buyer-active.guard.js';
 import { ActorService } from '../identity/actor.service.js';
@@ -396,5 +400,198 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
     } finally {
       await redis.onModuleDestroy();
     }
+  });
+  describe('anonymize (BM3, BM-D3, BM-D10)', () => {
+    const address = {
+      fullName: 'Ana Private',
+      line1: '9 Secret Lane',
+      line2: 'Apt 4',
+      city: 'Austin',
+      state: 'TX',
+      postalCode: '78701',
+      country: 'US',
+      phone: '+15125550100',
+    };
+
+    it('clears personal data, keeps orders and the ledger, expires points', async () => {
+      const buyer = await newBuyer();
+      await prisma.account.update({ where: { id: buyer.id }, data: { phone: '+15125550100' } });
+      await prisma.credential.create({ data: { accountId: buyer.id, passwordHash: 'x' } });
+      await prisma.address.create({ data: { accountId: buyer.id, ...address, isDefault: true } });
+      const order = await orderOf(buyer.id);
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { shippingAddress: { id: randomUUID(), accountId: buyer.id, ...address } },
+      });
+      // Both parcels final, so nothing blocks.
+      await prisma.subOrder.updateMany({
+        where: { orderId: order.id },
+        data: { status: 'delivered' },
+      });
+      await prisma.cart.create({ data: { accountId: buyer.id, currency: 'USD' } });
+      await prisma.pushSubscription.create({
+        data: {
+          accountId: buyer.id,
+          endpoint: `https://push.test/${randomUUID()}`,
+          p256dh: 'k',
+          auth: 'a',
+        },
+      });
+      await prisma.$transaction((tx) =>
+        adjustPoints(tx, {
+          accountId: buyer.id,
+          points: 120,
+          staffAccountId: superAdmin.accountId,
+          reason: 'itest goodwill',
+        }),
+      );
+
+      const detail = await service.get(superAdmin, buyer.id);
+      expect(detail.canAnonymize).toBe(true);
+      expect(detail.anonymizeBlockers).toEqual([]);
+      expect((await service.get(admin, buyer.id)).canAnonymize).toBe(false);
+
+      const after = await service.anonymize(
+        superAdmin,
+        buyer.id,
+        {
+          reason: 'GDPR request',
+          confirmEmail: buyer.email.toUpperCase(),
+          expectedUpdatedAt: detail.updatedAt,
+        },
+        meta,
+      );
+      expect(after).toMatchObject({
+        email: anonymizedEmail(buyer.id),
+        status: 'anonymized',
+        phone: null,
+        points: 0,
+        name: null,
+        addressCount: 0,
+        activeSessions: 0,
+        orderCount: 1,
+        canAnonymize: false,
+        allowedActions: [],
+      });
+      expect(after.history[0]).toMatchObject({
+        action: 'anonymize',
+        from: 'active',
+        to: 'anonymized',
+        reason: 'GDPR request',
+      });
+
+      const account = await prisma.account.findUniqueOrThrow({ where: { id: buyer.id } });
+      expect(account.status).toBe('anonymized');
+      expect(await prisma.credential.count({ where: { accountId: buyer.id } })).toBe(0);
+      expect(await prisma.session.count({ where: { accountId: buyer.id } })).toBe(0);
+      expect(await prisma.cart.count({ where: { accountId: buyer.id } })).toBe(0);
+      expect(await prisma.pushSubscription.count({ where: { accountId: buyer.id } })).toBe(0);
+      const kept = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+      expect(kept.grandTotalMinor).toBe(4000n);
+      expect(kept.shippingAddress).toMatchObject({
+        fullName: '',
+        line1: '',
+        line2: null,
+        phone: null,
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US',
+      });
+      const expired = await prisma.pointsEntry.findMany({
+        where: { accountId: buyer.id, kind: 'expire' },
+      });
+      expect(expired.map((e) => e.points)).toEqual([-120]);
+      const journal = await prisma.ledgerJournal.findFirst({
+        where: { type: 'points_expire', refId: expired[0]?.id ?? '' },
+      });
+      expect(journal).not.toBeNull();
+      expect(await actors.forAccount(buyer.id)).toBeNull();
+
+      // The audit row keeps counts, never the old email or name.
+      const audit = await prisma.auditEvent.findFirstOrThrow({
+        where: { targetId: buyer.id, action: 'buyer.anonymized' },
+      });
+      expect(JSON.stringify(audit)).not.toContain(buyer.email);
+      expect(JSON.stringify(audit)).not.toContain('Ana Private');
+
+      // Final: a second anonymize is refused.
+      await expect(
+        service.anonymize(
+          superAdmin,
+          buyer.id,
+          { reason: 'again', confirmEmail: after.email, expectedUpdatedAt: after.updatedAt },
+          meta,
+        ),
+      ).rejects.toMatchObject({ code: 'BUYER_STATUS_INVALID', status: 409 });
+    });
+
+    it('refused while a parcel or dispute is open, for a seller owner, a wrong email or a non-Super Admin', async () => {
+      const buyer = await newBuyer();
+      const order = await orderOf(buyer.id);
+      let detail = await service.get(superAdmin, buyer.id);
+      expect(detail.anonymizeBlockers).toEqual(['open_parcels']);
+      const go = (over: { confirmEmail?: string; actor?: Actor } = {}) =>
+        service.anonymize(
+          over.actor ?? superAdmin,
+          buyer.id,
+          {
+            reason: 'GDPR request',
+            confirmEmail: over.confirmEmail ?? buyer.email,
+            expectedUpdatedAt: detail.updatedAt,
+          },
+          meta,
+        );
+      await expect(go()).rejects.toMatchObject({ code: 'BUYER_ANONYMIZE_BLOCKED', status: 409 });
+      await expect(go({ actor: admin })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+      await prisma.subOrder.updateMany({
+        where: { orderId: order.id },
+        data: { status: 'delivered' },
+      });
+      const sub = order.subOrders[0];
+      if (!sub) throw new Error('no parcel');
+      await prisma.disputeCase.create({
+        data: {
+          caseNumber: `IT-D-${randomUUID().slice(0, 12)}`,
+          orderId: order.id,
+          subOrderId: sub.id,
+          buyerAccountId: buyer.id,
+          sellerId: sub.sellerId,
+          claimReason: 'damaged',
+          disputedAmountMinor: 2000n,
+          sellerDeadlineAt: new Date(Date.now() + 86_400_000),
+        },
+      });
+      detail = await service.get(superAdmin, buyer.id);
+      expect(detail.anonymizeBlockers).toEqual(['open_disputes']);
+      await expect(go()).rejects.toMatchObject({ code: 'BUYER_ANONYMIZE_BLOCKED' });
+      await prisma.disputeCase.updateMany({
+        where: { buyerAccountId: buyer.id },
+        data: { status: 'withdrawn' },
+      });
+
+      await expect(go({ confirmEmail: 'someone@else.test' })).rejects.toMatchObject({
+        code: 'BUYER_CONFIRM_MISMATCH',
+        status: 422,
+      });
+      // Nothing was cleared by the refused tries.
+      expect((await prisma.account.findUniqueOrThrow({ where: { id: buyer.id } })).email).toBe(
+        buyer.email,
+      );
+
+      const owner = await newBuyer({ seller: true });
+      await prisma.seller.create({
+        data: {
+          accountId: owner.id,
+          legalName: 'Itest Shop LLC',
+          country: 'US',
+          status: 'approved',
+        },
+      });
+      expect((await service.get(superAdmin, owner.id)).anonymizeBlockers).toEqual(['owns_seller']);
+      await prisma.seller.update({ where: { accountId: owner.id }, data: { status: 'closed' } });
+      expect((await service.get(superAdmin, owner.id)).anonymizeBlockers).toEqual([]);
+    });
   });
 });

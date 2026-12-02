@@ -40,4 +40,9 @@ export {
   type CheckinResult,
   type CheckinState,
 } from './points/checkin.js';
-export { expireBatch, pointsExpiringSoon, type ExpiringPoints } from './points/expiry.js';
+export {
+  expireAllPoints,
+  expireBatch,
+  pointsExpiringSoon,
+  type ExpiringPoints,
+} from './points/expiry.js';

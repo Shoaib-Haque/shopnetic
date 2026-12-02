@@ -36,6 +36,7 @@ const buyers = {
   list: vi.fn(async () => ({ data: [], nextCursor: null })),
   get: vi.fn(async () => ({ id: 'x' })),
   act: vi.fn(async () => ({ id: 'x' })),
+  anonymize: vi.fn(async () => ({ id: 'x' })),
 };
 const checkout = { createSession: vi.fn(async () => ({ id: 's' })) };
 
@@ -126,5 +127,33 @@ describe('Admin buyers over HTTP (plan/43 BM1)', () => {
       audience: STOREFRONT_AUDIENCE,
     });
     expect(fine.status).toBe(201);
+  });
+
+  it('anonymize: a staff route; reason, typed email and date are checked (BM3)', async () => {
+    const path = `/admin/v1/buyers/${ID}/anonymize`;
+    const good = {
+      reason: 'GDPR request',
+      confirmEmail: '  ana@example.test ',
+      expectedUpdatedAt: '2026-12-01T10:00:00.000Z',
+    };
+    expect((await app.request('POST', path, { actor: buyer, body: good })).status).toBe(403);
+    const superAdmin = staff(Role.SUPER_ADMIN);
+    const post = (b: unknown) => app.request('POST', path, { actor: superAdmin, body: b });
+    expect((await post({ ...good, reason: 'no' })).status).toBe(422);
+    expect((await post({ ...good, confirmEmail: '   ' })).status).toBe(422);
+    expect((await post({ ...good, expectedUpdatedAt: 'now' })).status).toBe(422);
+    expect(buyers.anonymize).not.toHaveBeenCalled();
+
+    expect((await post(good)).status).toBe(200);
+    expect(buyers.anonymize).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: superAdmin.accountId }),
+      ID,
+      {
+        reason: 'GDPR request',
+        confirmEmail: 'ana@example.test',
+        expectedUpdatedAt: good.expectedUpdatedAt,
+      },
+      expect.anything(),
+    );
   });
 });

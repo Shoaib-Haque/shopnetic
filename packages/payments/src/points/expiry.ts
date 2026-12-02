@@ -28,19 +28,45 @@ export async function expireBatch(
   });
   const left = batch.remaining ?? 0;
   if (left <= 0 || !batch.expiresAt || batch.expiresAt > now) return 0;
+  await writeExpiry(tx, head.accountId, batchId, left, batch.orderId);
+  return left;
+}
+
+/**
+ * BM-D10: anonymize expires everything the buyer still has, due or not, one `expire` entry and
+ * one `points_expire` journal per batch, so the ledger stays balanced. Returns the points expired.
+ */
+export async function expireAllPoints(tx: LedgerTx, accountId: string): Promise<number> {
+  await lockPointsAccount(tx, accountId);
+  const batches = await tx.pointsEntry.findMany({
+    where: { accountId, remaining: { gt: 0 } },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, remaining: true, orderId: true },
+  });
+  let total = 0;
+  for (const b of batches) {
+    const left = b.remaining ?? 0;
+    if (left <= 0) continue;
+    await writeExpiry(tx, accountId, b.id, left, b.orderId);
+    total += left;
+  }
+  return total;
+}
+
+async function writeExpiry(
+  tx: LedgerTx,
+  accountId: string,
+  batchId: string,
+  left: number,
+  orderId: string | null,
+): Promise<void> {
   const entry = await tx.pointsEntry.create({
-    data: {
-      accountId: head.accountId,
-      kind: 'expire',
-      points: -left,
-      orderId: batch.orderId,
-    },
+    data: { accountId, kind: 'expire', points: -left, orderId },
   });
   await tx.pointsEntry.update({ where: { id: batchId }, data: { remaining: 0 } });
   await tx.pointsAllocation.create({ data: { entryId: entry.id, batchId, points: left } });
-  await changeBalance(tx, head.accountId, -left);
+  await changeBalance(tx, accountId, -left);
   await postJournal(tx, pointsJournal('points_expire', entry.id, BigInt(-left)));
-  return left;
 }
 
 export interface ExpiringPoints {

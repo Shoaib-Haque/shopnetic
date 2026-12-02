@@ -81,7 +81,8 @@
       "suspend": "Suspended",
       "reinstate": "Reinstated",
       "ban": "Banned",
-      "unban": "Ban lifted"
+      "unban": "Ban lifted",
+      "anonymize": "Anonymized"
     },
     "dialog": {
       "suspend": {
@@ -130,7 +131,27 @@
       "rateLimited": "Too many requests. Please wait a moment.",
       "forbidden": "You are not allowed to do this.",
       "validation": "Check the fields and try again.",
-      "generic": "Something went wrong. Please try again."
+      "generic": "Something went wrong. Please try again.",
+      "anonymizeBlocked": "Something now blocks anonymizing this buyer. The page has been reloaded.",
+      "confirmMismatch": "The typed email does not match the buyer's email."
+    },
+    "anonymize": {
+      "action": "Anonymize",
+      "title": "Anonymize {email}?",
+      "body": "This clears the buyer's personal data for good. It cannot be undone.",
+      "clears": "Cleared: email, password, phone, saved addresses, names and street lines on orders, devices, cart and settings. Reviews and questions show \"Former customer\".",
+      "keeps": "Kept: orders, parcels, payments, ledger, disputes and reports, with only city, state and postal code.",
+      "points": "{count, plural, =0 {No points to expire.} one {# point expires.} other {# points expire.}}",
+      "blockedTitle": "This buyer cannot be anonymized yet:",
+      "blocker": {
+        "open_parcels": "Some parcels are not finished. Wait until they are delivered, cancelled or returned.",
+        "open_disputes": "A dispute is still open. Wait until it is resolved or withdrawn.",
+        "owns_seller": "This account owns a shop. Close the seller first."
+      },
+      "confirmLabel": "Type {email} to confirm",
+      "confirmMismatch": "The email does not match.",
+      "submit": "Anonymize buyer",
+      "done": "The buyer is anonymized."
     }
   }
 }

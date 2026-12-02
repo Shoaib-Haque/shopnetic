@@ -223,6 +223,10 @@ export const ErrorCode = {
   /** BM1: the action does not fit the buyer's current status (e.g. reinstate an active buyer). */
   BUYER_STATUS_INVALID: 'BUYER_STATUS_INVALID',
   BUYER_NOT_FOUND: 'BUYER_NOT_FOUND',
+  /** BM-D3: anonymize refused while a parcel or dispute is open, or the account owns a seller. */
+  BUYER_ANONYMIZE_BLOCKED: 'BUYER_ANONYMIZE_BLOCKED',
+  /** BM3: the typed email does not match the buyer's email. */
+  BUYER_CONFIRM_MISMATCH: 'BUYER_CONFIRM_MISMATCH',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

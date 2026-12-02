@@ -9,7 +9,8 @@ import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { LocalTime } from '@/features/deliveries/local-time';
 import { toneOf } from '@/features/orders/orders-view';
 import { useOnline } from '@/hooks/use-online';
-import { actOnBuyer, fetchBuyer } from './api';
+import { actOnBuyer, anonymizeBuyer, fetchBuyer } from './api';
+import { AnonymizeDialog, type AnonymizeValues } from './anonymize-dialog';
 import { BuyerActionDialog, type BuyerActionValues } from './buyer-action-dialog';
 import { buyerTone } from './buyers-view';
 import { buyerErrorKey, isStale, type BuyerErrorKey } from './error-copy';
@@ -41,6 +42,7 @@ export function BuyerDetailView({
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<BuyerErrorKey | null>(null);
   const [allParcels, setAllParcels] = useState(false);
+  const [anonymizing, setAnonymizing] = useState(false);
   const requestNo = useRef(0);
   // State is too late for a second click in the same frame.
   const running = useRef(false);
@@ -91,6 +93,37 @@ export function BuyerDetailView({
         await load(true);
       } else {
         setDialogError(key);
+      }
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function anonymize(values: AnonymizeValues): Promise<void> {
+    if (!buyer || running.current) return;
+    running.current = true;
+    setBusy(true);
+    setDialogError(null);
+    try {
+      const after = await anonymizeBuyer(buyer.id, {
+        reason: values.reason,
+        confirmEmail: values.confirmEmail,
+        expectedUpdatedAt: buyer.updatedAt,
+      });
+      setBuyer(after);
+      setAnonymizing(false);
+      notify.saved(t('anonymize.done'));
+    } catch (err: unknown) {
+      const key = buyerErrorKey(err);
+      if (isStale(key)) {
+        setAnonymizing(false);
+        notify.error(t(`errors.${key}`), 5000);
+        await load(true);
+      } else {
+        setDialogError(key);
+        // The dialog then shows what blocks it now.
+        if (key === 'anonymizeBlocked') await load(true);
       }
     } finally {
       running.current = false;
@@ -159,7 +192,7 @@ export function BuyerDetailView({
                 {t('sellerNote', { shop: buyer.sellerName })}
               </p>
             ) : null}
-            {buyer.allowedActions.length > 0 ? (
+            {buyer.allowedActions.length > 0 || buyer.canAnonymize ? (
               <div className="flex flex-wrap gap-2 pt-1">
                 {buyer.allowedActions.map((a) => (
                   <Button
@@ -175,6 +208,19 @@ export function BuyerDetailView({
                     {t(`actions.${a}`)}
                   </Button>
                 ))}
+                {buyer.canAnonymize ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setDialogError(null);
+                      setAnonymizing(true);
+                    }}
+                    disabled={!online}
+                    className="min-h-11 border-destructive/50 text-destructive hover:bg-destructive/10 sm:ms-auto"
+                  >
+                    {t('anonymize.action')}
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </header>
@@ -330,6 +376,15 @@ export function BuyerDetailView({
             errorKey={dialogError}
             onSubmit={(v) => void act(v)}
             onClose={() => setAction(null)}
+          />
+          <AnonymizeDialog
+            open={anonymizing}
+            buyer={buyer}
+            busy={busy}
+            online={online}
+            errorKey={dialogError}
+            onSubmit={(v) => void anonymize(v)}
+            onClose={() => setAnonymizing(false)}
           />
         </>
       )}
