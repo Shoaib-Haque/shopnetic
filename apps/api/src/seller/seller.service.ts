@@ -62,6 +62,8 @@ function serializeSeller(
     lastReviewNote: seller.lastReviewNote ?? null,
     commissionOverrideBps: seller.commissionOverrideBps,
     reserveBps: seller.reserveBps,
+    ratingAvg: Number(seller.ratingAvg),
+    ratingCount: seller.ratingCount,
     createdAt: seller.createdAt.toISOString(),
     updatedAt: seller.updatedAt.toISOString(),
     deletedAt: seller.deletedAt ? seller.deletedAt.toISOString() : null,
@@ -212,7 +214,8 @@ export class SellerService {
         SELECT
           s.id, s.account_id AS "accountId", s.legal_name AS "legalName", s.type, s.country,
           s.status, s.kyc_status AS "kycStatus", s.last_review_note AS "lastReviewNote", s.commission_override_bps AS "commissionOverrideBps",
-          s.reserve_bps AS "reserveBps", s.created_at AS "createdAt", s.updated_at AS "updatedAt",
+          s.reserve_bps AS "reserveBps", s.rating_avg::float8 AS "ratingAvg",
+          s.rating_count AS "ratingCount", s.created_at AS "createdAt", s.updated_at AS "updatedAt",
           s.deleted_at AS "deletedAt",
           sh.id AS "sh_id", sh.seller_id AS "sh_sellerId", sh.slug AS "sh_slug",
           sh.display_name AS "sh_displayName", sh.description AS "sh_description",
@@ -239,6 +242,8 @@ export class SellerService {
         lastReviewNote: string | null;
         commissionOverrideBps: number | null;
         reserveBps: number | null;
+        ratingAvg: number;
+        ratingCount: number;
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
@@ -290,6 +295,8 @@ export class SellerService {
           lastReviewNote: r.lastReviewNote,
           commissionOverrideBps: r.commissionOverrideBps,
           reserveBps: r.reserveBps,
+          ratingAvg: r.ratingAvg,
+          ratingCount: r.ratingCount,
           createdAt: r.createdAt.toISOString(),
           updatedAt: r.updatedAt.toISOString(),
           deletedAt: r.deletedAt ? r.deletedAt.toISOString() : null,

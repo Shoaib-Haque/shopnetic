@@ -8,6 +8,9 @@ export const storefrontProductOfferSchema = z.object({
   sellerName: z.string(),
   sellerSlug: z.string().nullable().default(null),
   isSellerVerified: z.boolean().default(false),
+  /** plan/43 BM-D6; shown only from `SELLER_RATING_MIN_COUNT` ratings. */
+  sellerRatingAvg: z.number().min(0).max(5).default(0),
+  sellerRatingCount: z.number().int().nonnegative().default(0),
   variantId: z.string().uuid(),
   priceMinor: z.number().int().nonnegative(),
   salePriceMinor: z.number().int().nonnegative().nullable().default(null),
@@ -161,6 +164,9 @@ export const storefrontSellerProfileSchema = z.object({
   logoUrl: z.string().nullable().default(null),
   bannerUrl: z.string().nullable().default(null),
   isVerified: z.boolean().default(false),
+  /** plan/43 BM-D6; shown only from `SELLER_RATING_MIN_COUNT` ratings. */
+  ratingAvg: z.number().min(0).max(5).default(0),
+  ratingCount: z.number().int().nonnegative().default(0),
   country: z.string().default('US'),
   /** ISO timestamp the shop opened ("Selling since"). */
   createdAt: z.string(),

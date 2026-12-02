@@ -1066,6 +1066,10 @@ model Seller {
   reserveBps            Int?         @map("reserve_bps")
   lastReviewNote        String?      @map("last_review_note") @db.Text
   kycStatus             KycStatus    @default(unsubmitted) @map("kyc_status")
+  /// plan/43 BM-D6: average stars of verified reviews on this seller's items, last 12 months.
+  /// Written by raw SQL only (keeps `updated_at` for the edit guard).
+  ratingAvg             Decimal      @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  ratingCount           Int          @default(0) @map("rating_count")
   createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime?    @map("deleted_at") @db.Timestamptz(6)
@@ -2298,6 +2302,7 @@ model ProductReview {
   @@index([productId, status, helpfulCount], map: "product_review_prod_status_helpful_idx")
   @@index([status, createdAt], map: "product_review_status_created_idx")
   @@index([accountId], map: "product_review_account_idx")
+  @@index([orderLineId], map: "product_review_order_line_idx")
   @@map("product_review")
   @@schema("review")
 }

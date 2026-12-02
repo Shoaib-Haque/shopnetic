@@ -410,6 +410,14 @@ Use a throwaway buyer (register one); after T311 the account is gone for good. M
 - [ ] **T310** Offline (DevTools) on Delete my account and on "Sign in and keep my account" -> the connection message, nothing happens; at 390px the dialog and the question fit with no sideways scroll. [43 E3]
 - [x] **T311** Request deletion again, then ask Claude to move `deletion_due_at` into the past on review (needs your OK) and run the `buyer-deletion` job: the account is anonymized, email `Your Shopnetic account is deleted` arrives at the old address, and signing in fails. With a parcel not delivered yet it waits instead and emails `…when your orders are finished` once. (Passed by Claude on review 2026-12-02. The waiting-for-parcel case is covered by the worker integration test only) [43 BM3b]
 
+### R11. Seller rating (plan/43 BM4)
+
+Needs a buyer with delivered parcels from one seller; Claude can set up the data on review with your OK. Ratings count only verified-purchase reviews of the last 12 months.
+
+- [ ] **T313** A shop with under 3 ratings: shop header shows `New seller`; its PDP "Sold by" row shows `<seller> · New seller`. [43 BM-D6]
+- [ ] **T314** A shop with 3 or more ratings: header shows e.g. `4.3 ★ (3 ratings)`; PDP "Sold by" shows `<seller> · 4.3 ★`, also under "other offers"; a screen reader reads `Seller rating 4.3 out of 5 from 3 ratings`. [43 BM-D6]
+- [ ] **T315** Write a new verified review for that seller -> reload the shop page: the rating and count change at once; hide the review in the admin -> they change back. [43 D2]
+
 Known open: speed (T with "KNOWN FAIL"), light plain 404 for /en/nope, dev-only script warning on in-app 404, screen reader 16.17 not run.
 
 Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Signed in as", 5b.4 Orders "soon", 5b.7 "coming soon", 6b.5 "max 6",
@@ -417,6 +425,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-02 — Section R11 (T313–T315): seller rating (plan/43 BM4).
 - 2026-12-02 — Section R10 (T308–T311): delete my account (plan/43 BM3b).
 - 2026-12-02 — R10 checked on review: T311 passed; T308 and T309 partly checked (notes on each). Two fixes: the dialog text did not reach the browser, and an old error stayed after a new try.
 - 2026-12-02 — Section R9 (T307): anonymized buyer (plan/43 BM3a).

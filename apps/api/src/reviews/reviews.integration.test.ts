@@ -279,6 +279,8 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
     });
     expect(Number(prodAfterCreate?.ratingAvg)).toBe(5);
     expect(prodAfterCreate?.ratingCount).toBe(1);
+    // plan/43 BM-D6: the seller who sold the parcel is rated too.
+    expect(await sellerRating()).toEqual({ avg: 5, count: 1 });
 
     const vote1 = await reviews.voteReview(ids.otherBuyerId, created.id, { helpful: true });
     expect(vote1).toEqual({ helpfulCount: 1, unhelpfulCount: 0, viewerVote: 'helpful' });
@@ -325,6 +327,7 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
     });
     expect(Number(prodAfterHide?.ratingAvg)).toBe(0);
     expect(prodAfterHide?.ratingCount).toBe(0);
+    expect(await sellerRating()).toEqual({ avg: 0, count: 0 });
 
     // The author edits the hidden review: it stays hidden and does not count.
     const edited = await reviews.updateReview(ids.buyerId, created.id, {
@@ -393,7 +396,17 @@ describe.skipIf(!hasDb)('Reviews & Q&A DB integration (Batch 15b & 15c)', () => 
     });
     expect(product?.ratingCount).toBe(6);
     expect(Number(product?.ratingAvg)).toBe(2.67);
+    // The seller row is locked the same way, so all six count there too.
+    expect(await sellerRating()).toEqual({ avg: 2.67, count: 6 });
   });
+
+  async function sellerRating(): Promise<{ avg: number; count: number }> {
+    const s = await prisma.seller.findUniqueOrThrow({
+      where: { id: ids.sellerId },
+      select: { ratingAvg: true, ratingCount: true },
+    });
+    return { avg: Number(s.ratingAvg), count: s.ratingCount };
+  }
 
   async function firstReviewId(): Promise<string | undefined> {
     const r = await prisma.productReview.findFirst({

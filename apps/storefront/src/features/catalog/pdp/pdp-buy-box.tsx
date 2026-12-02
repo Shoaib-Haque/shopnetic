@@ -18,6 +18,7 @@ import { localized } from '@/lib/localized';
 import { cartStore } from '@/features/cart/cart-store';
 import { CartDrawer, type AddedItemDetails } from '@/features/cart/components/cart-drawer';
 import { flyToCart } from '@/features/cart/fly-to-cart';
+import { SellerRating, formatSellerRatingAvg } from '@/features/shop/components/seller-rating';
 import { usePdpSelection } from './pdp-selection';
 import { buyBoxOffer, effectivePriceMinor } from './variant-model';
 
@@ -100,6 +101,7 @@ export function SaleEndsLine({
 
 function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: string }) {
   const t = useTranslations('catalog.pdp');
+  const avg = formatSellerRatingAvg(offer.sellerRatingAvg, locale);
   return (
     <span className="inline-flex items-center gap-1">
       {offer.sellerSlug ? (
@@ -115,6 +117,15 @@ function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: 
       {offer.isSellerVerified && (
         <ShieldCheck className="size-4 text-success" role="img" aria-label={t('verifiedBadge')} />
       )}
+      <span aria-hidden="true" className="text-muted-foreground">
+        ·
+      </span>
+      <SellerRating
+        count={offer.sellerRatingCount}
+        avgText={avg}
+        label={t('sellerRatingLabel', { avg, count: offer.sellerRatingCount })}
+        newSellerText={t('newSeller')}
+      />
     </span>
   );
 }

@@ -56,6 +56,11 @@ export const searchDocumentSchema = z.object({
   buyBoxWinningSellerName: z.string().nullable().default(null),
   /** C5: largest live volume % of the buy-box seller on this product (search card badge, VP10). */
   buyBoxVolumeMaxBps: z.number().int().min(1).max(5000).nullable().default(null),
+  /**
+   * plan/43 BM-D6: the buy box seller's rating, null under `SELLER_RATING_MIN_COUNT` ratings.
+   * Kept for later sorting; refreshed when the document is reindexed.
+   */
+  buyBoxSellerRatingAvg: z.number().min(0).max(5).nullable().default(null),
   /** Shop slugs of approved sellers with an active offer (filter for the shop page). */
   sellerSlugs: z.array(z.string()).default([]),
   /** Subset of `sellerSlugs` that have stock (the shop page's "in stock" filter). */

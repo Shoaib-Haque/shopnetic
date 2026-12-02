@@ -53,3 +53,8 @@ export {
   clearBuyerData,
   type ClearedCounts,
 } from './buyers/anonymize.js';
+export {
+  recalculateSellerRatings,
+  sellerIdForOrderLine,
+  sellerRatingSince,
+} from './sellers/rating.js';

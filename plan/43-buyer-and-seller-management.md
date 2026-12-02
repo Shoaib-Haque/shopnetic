@@ -73,7 +73,7 @@ Self-serve: `/account` → "Delete my account" → password + type `DELETE` → 
 
 - `seller.rating_avg` (Decimal 3,2) and `seller.rating_count`, recalculated when a verified review on a parcel of that seller is created, edited, hidden or restored, and nightly (the 12-month window moves).
 - Shown: shop page header ("4.6 ★ (128 ratings)"), PDP "Sold by <seller> · 4.6 ★", admin seller page. Under 3 ratings: "New seller" instead of stars.
-- Search index gets `sellerRatingAvg` for later sorting (not used in UI yet).
+- Search index gets `buyBoxSellerRatingAvg` (the buy box seller's rating, null under 3 ratings) for later sorting (not used in UI yet).
 
 ## 6. Batches
 
@@ -122,6 +122,16 @@ Each batch is checked on review before the next starts.
 - Templates: the four email texts are seeded by `db:seed` (`DEFAULT_NOTIFICATION_TEMPLATES`); without seeding the jobs carry a full fallback text.
 - Manual tests: plan/41 R10 (T308–T311), `tmp/Manual_UI_tests.txt` section 12 (T312).
 
+### BM4 as built (2026-12-02)
+
+- Migration `20261211100000_seller_rating`: `seller.rating_avg` (Decimal 3,2) and `seller.rating_count` (BM1 did not add them after all), plus an index on `review.product_review.order_line_id`.
+- Rule (`recalculateSellerRatings` in `@shopnetic/payments`, shared by api and workers): published, verified-purchase reviews whose order line belongs to the seller's parcel, written in the last 365 days (`SELLER_RATING_WINDOW_DAYS`); average rounded to 2 decimals. Plain SQL so `seller.updated_at` (the seller edit guard) does not move, and a row is written only when its numbers change. One seller at a time locks the seller row, so reviews written at once all count.
+- Recalculated in the same transaction as the product rating when a review is written, edited, hidden or published by staff, or hidden from a report.
+- Nightly job `seller-rating` (01:15 UTC, `apps/workers/src/sellers/seller-rating-job.ts`): every seller in one statement, so reviews older than 12 months drop out. Right after deploy all sellers show "New seller" until the first run (or run the job once).
+- Shown (`SELLER_RATING_MIN_COUNT` = 3, `hasSellerRating`): shop header "4.6 ★ (128 ratings)", PDP "Sold by <seller> · 4.6 ★" (main and other offers), admin seller window "Seller rating 4.50 ★ · 128 ratings" with the rule as a hint. Under 3: "New seller" (admin adds the count). Screen readers get "Seller rating 4.6 out of 5 from 128 ratings".
+- Search: `buyBoxSellerRatingAvg` on the document and in `sortableAttributes`; picked up when a document is reindexed (a rating change alone does not reindex).
+- Manual tests: plan/41 R11 (T313–T315), `tmp/Manual_UI_tests.txt` section 13 (T316).
+
 ## 7. UI Tests Specification
 
 ### Group A — Buyers list and page
@@ -156,6 +166,7 @@ Each batch is checked on review before the next starts.
 
 ## Changelog
 
+- 2026-12-02 — BM4 built (seller rating, recalculation with reviews, nightly `seller-rating` job, shop/PDP/admin display, search field); "BM4 as built" in section 6. Search field renamed to `buyBoxSellerRatingAvg`.
 - 2026-12-02 — BM3b built (self-serve delete, sign-in confirm, nightly `buyer-deletion` job, four emails); "BM3b as built" in section 6.
 - 2026-12-02 — BM3 split into BM3a and BM3b; BM3a built (admin anonymize); "BM3a as built" in section 6.
 - 2026-12-01 — BM1 and BM2 checked live on review (aabf293): suspend/reinstate, emails, sign-in block, seller account, resiliency.

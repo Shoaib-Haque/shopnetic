@@ -49,6 +49,11 @@ import {
   BUYER_DELETION_SCHEDULER_ID,
   sweepBuyerDeletions,
 } from './identity/buyer-deletion-sweeper.js';
+import {
+  SELLER_RATING_QUEUE_NAME,
+  SELLER_RATING_SCHEDULER_ID,
+  refreshSellerRatings,
+} from './sellers/seller-rating-job.js';
 import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 import { createLiveEventPublisher } from './outbox/live-event-publisher.js';
@@ -588,6 +593,28 @@ function main(): void {
     },
   );
 
+  // plan/43 BM4: nightly seller rating refresh (the 12-month window moves).
+  const sellerRatingQueue = new Queue(SELLER_RATING_QUEUE_NAME, { connection });
+  const sellerRatingWorker = new Worker(
+    SELLER_RATING_QUEUE_NAME,
+    async () => {
+      const r = await refreshSellerRatings({ prisma });
+      log.info(r, 'seller rating refresh done');
+    },
+    { connection, concurrency: 1 },
+  );
+  sellerRatingWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'seller rating worker failed'),
+  );
+  void sellerRatingQueue.upsertJobScheduler(
+    SELLER_RATING_SCHEDULER_ID,
+    { pattern: '15 1 * * *', tz: 'UTC' },
+    {
+      name: 'daily',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const smsProvider = new SandboxSmsProvider(log);
   const notificationDispatchWorker = new Worker(
     QueueName.NOTIFICATION_DISPATCH,
@@ -640,6 +667,8 @@ function main(): void {
       pointsExpiryQueue.close(),
       buyerDeletionWorker.close(),
       buyerDeletionQueue.close(),
+      sellerRatingWorker.close(),
+      sellerRatingQueue.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),

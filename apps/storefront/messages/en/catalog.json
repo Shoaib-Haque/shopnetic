@@ -117,7 +117,9 @@
       "promoDealFree": "Buy {buy}, get {get} free",
       "promoDealPercent": "Buy {buy}, get {get} at {percent}% off",
       "promoDealFixed": "Buy {buy}, get {get} at {amount} off",
-      "promoDealGet": "{reward}: {name}"
+      "promoDealGet": "{reward}: {name}",
+      "sellerRatingLabel": "Seller rating {avg} out of 5 from {count, plural, one {# rating} other {# ratings}}",
+      "newSeller": "New seller"
     },
     "seller": {
       "metaTitle": "{name} | Shopnetic",
@@ -133,7 +135,10 @@
       "products": "Products",
       "noListings": "This store has no products for sale right now.",
       "fallbackNotice": "Search and filters for this store are temporarily unavailable — showing all of its products.",
-      "noListingsTitle": "Nothing for sale yet"
+      "noListingsTitle": "Nothing for sale yet",
+      "ratingCount": "({count, plural, one {# rating} other {# ratings}})",
+      "ratingLabel": "Seller rating {avg} out of 5 from {count, plural, one {# rating} other {# ratings}}",
+      "newSeller": "New seller"
     },
     "home": {
       "heroTitle": "Everything you need, from sellers you can trust",

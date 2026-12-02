@@ -87,8 +87,13 @@ describe('document-builder', () => {
       },
       seller: {
         findMany: vi.fn().mockResolvedValue([
-          { id: 'seller-a', shop: { slug: 'apex', deletedAt: null } },
-          { id: 'seller-b', shop: { slug: 'beta', deletedAt: null } },
+          {
+            id: 'seller-a',
+            ratingAvg: 4.25,
+            ratingCount: 12,
+            shop: { slug: 'apex', deletedAt: null },
+          },
+          { id: 'seller-b', ratingAvg: 5, ratingCount: 1, shop: { slug: 'beta', deletedAt: null } },
         ]),
       },
       // C5: seller-a has a live volume price (largest 10 %); seller-b none.
@@ -138,6 +143,8 @@ describe('document-builder', () => {
     expect(doc?.inStock).toBe(true);
     expect(doc?.buyBoxPriceMinor).toBe(1200);
     expect(doc?.buyBoxWinningSellerName).toBe('TechStore');
+    // plan/43 BM-D6: the buy box seller (seller-a) has enough ratings.
+    expect(doc?.buyBoxSellerRatingAvg).toBe(4.25);
     expect(doc?.primaryImageUrl).toBe('http://localhost:4000/uploads/products/case.png');
     expect(doc?.sellerSlugs).toEqual(['apex', 'beta']);
     expect(doc?.inStockSellerSlugs).toEqual(['apex']);

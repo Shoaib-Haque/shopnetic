@@ -67,6 +67,8 @@ export async function setupMeilisearchIndex(
       'createdAt',
       'ratingAvg',
       'sellerCount',
+      // plan/43 BM4: kept for a later "seller rating" sort; no UI uses it yet.
+      'buyBoxSellerRatingAvg',
     ],
     rankingRules: ['words', 'typo', 'proximity', 'attribute', 'sort', 'exactness'],
     pagination: {

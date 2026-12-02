@@ -5,6 +5,7 @@ import {
   productDescriptionValueSchema,
   type SearchDocument,
   type SearchSellerOffer,
+  hasSellerRating,
 } from '@shopnetic/contracts';
 
 interface BuildDocumentOptions {
@@ -241,6 +242,7 @@ export async function buildSearchDocumentForVariant(
     buyBoxVolumeMaxBps: buybox?.winningSellerId
       ? (volumeMaxBySeller.get(buybox.winningSellerId) ?? null)
       : null,
+    buyBoxSellerRatingAvg: buyBoxSellerRating(sellers, buybox?.winningSellerId ?? null),
     sellerSlugs: sellerOffers.map((o) => o.sellerSlug),
     inStockSellerSlugs: sellerOffers.filter((o) => o.inStock).map((o) => o.sellerSlug),
     sellerOffers,
@@ -277,4 +279,13 @@ export function descriptionText(value: unknown): string {
   if (typeof value === 'string') return value.replace(/<[^>]*>?/gm, '').trim();
   const parsed = productDescriptionValueSchema.safeParse(value);
   return parsed.success ? docToPlainText(parsed.data).replace(/\s+/g, ' ').trim() : '';
+}
+
+/** plan/43 BM-D6: the buy box seller's rating, null without one or under the minimum count. */
+function buyBoxSellerRating(
+  sellers: ReadonlyArray<{ id: string; ratingAvg: unknown; ratingCount: number }>,
+  winningSellerId: string | null,
+): number | null {
+  const seller = winningSellerId ? sellers.find((s) => s.id === winningSellerId) : undefined;
+  return seller && hasSellerRating(seller.ratingCount) ? Number(seller.ratingAvg) : null;
 }

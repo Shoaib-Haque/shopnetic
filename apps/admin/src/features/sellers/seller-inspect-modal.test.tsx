@@ -110,6 +110,29 @@ describe('SellerInspectModal', () => {
     );
   });
 
+  it('shows the seller rating, or "New seller" with the count under 3 (plan/43 BM-D6)', () => {
+    const { unmount } = renderAdmin(
+      <SellerInspectModal
+        open={true}
+        onOpenChange={vi.fn()}
+        seller={sampleSeller({ ratingAvg: 4.5, ratingCount: 128 })}
+        onUpdated={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('4.50 ★ · 128 ratings')).toBeInTheDocument();
+    unmount();
+
+    renderAdmin(
+      <SellerInspectModal
+        open={true}
+        onOpenChange={vi.fn()}
+        seller={sampleSeller({ ratingAvg: 5, ratingCount: 2 })}
+        onUpdated={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('New seller · 2 ratings')).toBeInTheDocument();
+  });
+
   it('handles seller without shop cleanly with fallback indicators', () => {
     const seller = sampleSeller({ shop: null });
     renderAdmin(

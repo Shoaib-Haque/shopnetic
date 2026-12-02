@@ -332,7 +332,7 @@ export class ReportsDisputesService {
         if (input.actionTaken === 'review_hidden' && existing.targetType === 'review') {
           const rev = await tx.productReview.findUnique({
             where: { id: existing.targetId },
-            select: { id: true, productId: true },
+            select: { id: true, productId: true, orderLineId: true },
           });
           if (rev) {
             await tx.productReview.update({
@@ -344,6 +344,7 @@ export class ReportsDisputesService {
               rev.productId,
               DomainEvent.REVIEW_MODERATED,
             );
+            await this.reviews.recalculateSellerRatingForLine(tx, rev.orderLineId);
           }
         } else if (
           input.actionTaken === 'listing_suppressed' &&

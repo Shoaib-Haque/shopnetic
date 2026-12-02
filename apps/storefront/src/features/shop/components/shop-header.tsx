@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { BadgeCheck, CalendarDays, MapPin, Search } from 'lucide-react';
 import type { StorefrontSellerProfile } from '@shopnetic/contracts';
 import { Monogram } from '@shopnetic/ui';
+import { SellerRating, formatSellerRatingAvg } from './seller-rating';
 
 interface ShopHeaderProps {
   shop: StorefrontSellerProfile;
@@ -29,6 +30,7 @@ export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps)
   const since = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
     new Date(shop.createdAt),
   );
+  const avg = formatSellerRatingAvg(shop.ratingAvg, locale);
 
   return (
     <header className="overflow-hidden rounded-card bg-surface shadow-1">
@@ -61,6 +63,15 @@ export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps)
               )}
             </h1>
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-muted-foreground">
+              <li>
+                <SellerRating
+                  count={shop.ratingCount}
+                  avgText={avg}
+                  countText={t('ratingCount', { count: shop.ratingCount })}
+                  label={t('ratingLabel', { avg, count: shop.ratingCount })}
+                  newSellerText={t('newSeller')}
+                />
+              </li>
               <li>{t('productCount', { count: shop.productCount })}</li>
               <li className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />

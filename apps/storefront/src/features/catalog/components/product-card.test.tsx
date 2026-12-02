@@ -38,6 +38,7 @@ describe('ProductCard', () => {
     buyBoxPriceMinor: 2500,
     buyBoxCurrency: 'USD',
     buyBoxWinningSellerName: 'Apex Sellers',
+    buyBoxSellerRatingAvg: null,
     buyBoxVolumeMaxBps: null,
     sellerSlugs: ['apex-sellers', 'beta-shop'],
     inStockSellerSlugs: ['apex-sellers'],

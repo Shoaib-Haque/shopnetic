@@ -37,6 +37,17 @@ export const REASON_REQUIRED_SELLER_STATUSES: readonly SellerStatus[] = [
   'closed',
 ] as const;
 
+/**
+ * Seller rating (plan/43 BM-D6): average stars of published verified-purchase reviews on items
+ * bought from the seller, counted over the last `SELLER_RATING_WINDOW_DAYS` days.
+ */
+export const SELLER_RATING_WINDOW_DAYS = 365;
+/** Under this many ratings the storefront shows "New seller" instead of stars. */
+export const SELLER_RATING_MIN_COUNT = 3;
+export function hasSellerRating(count: number): boolean {
+  return count >= SELLER_RATING_MIN_COUNT;
+}
+
 export const sellerSchema = z.object({
   id: z.string().uuid(),
   accountId: z.string().uuid(),
@@ -49,6 +60,9 @@ export const sellerSchema = z.object({
   lastReviewNote: z.string().nullable().optional(),
   commissionOverrideBps: z.number().int().min(0).max(10000).nullable(),
   reserveBps: z.number().int().min(0).max(10000).nullable(),
+  /** plan/43 BM-D6: average stars, 0 with no ratings. Read with `ratingCount`. */
+  ratingAvg: z.number().min(0).max(5).optional(),
+  ratingCount: z.number().int().nonnegative().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   deletedAt: z.string().datetime().nullable(),

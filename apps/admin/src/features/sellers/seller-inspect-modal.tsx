@@ -6,6 +6,7 @@ import { ExternalLink, RefreshCw } from 'lucide-react';
 import {
   REASON_REQUIRED_SELLER_STATUSES,
   VALID_SELLER_STATUS_TRANSITIONS,
+  hasSellerRating,
   type CatalogHealthSummary,
   type SellerStatus,
   type SellerWithShop,
@@ -158,6 +159,7 @@ export function SellerInspectModal({
     }
   };
 
+  const ratingCount = currentSeller.ratingCount ?? 0;
   const auditLogHref = `/${locale}/${basePath}/audit-log?targetId=${encodeURIComponent(currentSeller.id)}&targetType=seller`;
 
   return (
@@ -344,6 +346,20 @@ export function SellerInspectModal({
                   {t('inspect.accountEmail')}
                 </span>
                 <span className="text-sm text-foreground">{currentSeller.accountEmail || '—'}</span>
+              </div>
+              <div>
+                <span className="block text-xs text-muted-foreground">{t('inspect.rating')}</span>
+                <span className="text-sm text-foreground">
+                  {hasSellerRating(ratingCount)
+                    ? t('inspect.ratingValue', {
+                        avg: (currentSeller.ratingAvg ?? 0).toFixed(2),
+                        count: ratingCount,
+                      })
+                    : t('inspect.ratingNew', { count: ratingCount })}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {t('inspect.ratingHint')}
+                </span>
               </div>
               <div>
                 <span className="block text-xs text-muted-foreground">{t('inspect.sellerId')}</span>

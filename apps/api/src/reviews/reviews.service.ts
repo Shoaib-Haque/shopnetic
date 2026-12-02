@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
+import { recalculateSellerRatings, sellerIdForOrderLine } from '@shopnetic/payments';
 import {
   MAX_REVIEW_MEDIA,
   createReviewInputSchema,
@@ -189,6 +190,15 @@ export class ReviewsService {
     });
 
     return { ratingAvg, ratingCount };
+  }
+
+  /** plan/43 BM-D6: the seller rating follows its verified reviews (no-op without an order line). */
+  async recalculateSellerRatingForLine(
+    tx: Prisma.TransactionClient,
+    orderLineId: string | null,
+  ): Promise<void> {
+    const sellerId = await sellerIdForOrderLine(tx, orderLineId);
+    if (sellerId) await recalculateSellerRatings(tx, sellerId);
   }
 
   private enqueueSearchSync(productId: string, sourceEvent: string): void {
@@ -428,6 +438,7 @@ export class ReviewsService {
 
       if (status === 'published') {
         await this.recalculateProductRating(tx, input.productId, DomainEvent.REVIEW_PUBLISHED);
+        await this.recalculateSellerRatingForLine(tx, deliveredLine.id);
       }
       return review;
     });
@@ -456,7 +467,7 @@ export class ReviewsService {
 
     const existing = await this.prisma.productReview.findUnique({
       where: { id: reviewId },
-      select: { id: true, accountId: true, productId: true, status: true },
+      select: { id: true, accountId: true, productId: true, status: true, orderLineId: true },
     });
     if (!existing || existing.status === 'deleted') {
       throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
@@ -501,6 +512,7 @@ export class ReviewsService {
       });
 
       await this.recalculateProductRating(tx, existing.productId, DomainEvent.REVIEW_PUBLISHED);
+      await this.recalculateSellerRatingForLine(tx, existing.orderLineId);
       return review;
     });
 
@@ -670,7 +682,7 @@ export class ReviewsService {
 
     const existing = await this.prisma.productReview.findUnique({
       where: { id: reviewId },
-      select: { id: true, productId: true, status: true },
+      select: { id: true, productId: true, status: true, orderLineId: true },
     });
     if (!existing) {
       throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
@@ -687,6 +699,7 @@ export class ReviewsService {
         },
       });
       await this.recalculateProductRating(tx, existing.productId, DomainEvent.REVIEW_MODERATED);
+      await this.recalculateSellerRatingForLine(tx, existing.orderLineId);
     });
 
     this.enqueueSearchSync(existing.productId, DomainEvent.REVIEW_MODERATED);

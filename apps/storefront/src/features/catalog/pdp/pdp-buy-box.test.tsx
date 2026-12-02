@@ -89,6 +89,8 @@ describe('PdpBuyBox', () => {
         sellerName: 'Apex Sellers',
         sellerSlug: 'apex-sellers',
         isSellerVerified: true,
+        sellerRatingAvg: 0,
+        sellerRatingCount: 0,
         priceMinor: 2000,
         salePriceMinor: 1400,
         saleEndsAt: '2026-11-25T12:00:00.000Z',
@@ -119,6 +121,8 @@ describe('PdpBuyBox', () => {
         sellerName: 'Apex Sellers',
         sellerSlug: 'apex-sellers',
         isSellerVerified: false,
+        sellerRatingAvg: 0,
+        sellerRatingCount: 0,
         priceMinor: 2000,
         salePriceMinor: null,
         saleEndsAt: null,
@@ -137,6 +141,18 @@ describe('PdpBuyBox', () => {
     expect(html).toContain('Sale ends');
     expect(html).toContain('Nov 25, 2026');
     expect(html).toContain('Apex Sellers');
+  });
+
+  it('Sold by shows the seller rating, or "New seller" under 3 ratings (plan/43 BM-D6)', () => {
+    expect(render(regularPriceVariant)).toContain('New seller');
+    const offer = regularPriceVariant.offers[0]!;
+    const rated = render({
+      ...regularPriceVariant,
+      offers: [{ ...offer, sellerRatingAvg: 4.56, sellerRatingCount: 128 }],
+    });
+    expect(rated).not.toContain('New seller');
+    expect(rated).toContain('>4.6<');
+    expect(rated).toContain('Seller rating 4.6 out of 5 from 128 ratings');
   });
 
   it('does not render sale ends line when saleEndsAt is null', () => {
@@ -163,6 +179,8 @@ describe('PdpBuyBox', () => {
           sellerName: 'Apex Sellers',
           sellerSlug: 'apex-sellers',
           isSellerVerified: true,
+          sellerRatingAvg: 0,
+          sellerRatingCount: 0,
           priceMinor: 2000,
           salePriceMinor: 1400,
           saleEndsAt: '2026-11-25T12:00:00.000Z',
