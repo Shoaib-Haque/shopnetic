@@ -508,3 +508,47 @@ describe('notification-dispatch-processor (Batch 5)', () => {
     );
   });
 });
+
+describe('account deletion emails (plan/43 BM3b)', () => {
+  const run = async (account: { id: string; email: string }, emailTo?: string) => {
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-1' });
+    const handler = processNotificationDispatchJob({
+      prisma: makeBasePrisma({ account: { findUnique: vi.fn().mockResolvedValue(account) } }),
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+    });
+    await handler({
+      data: {
+        eventId: 'account-deleted:acc-1',
+        eventKey: 'buyer.account_deletion.done',
+        accountIds: [account.id],
+        payload: {
+          locale: 'en',
+          _skipInApp: true,
+          _fallbackSubject: 'Your Shopnetic account is deleted',
+          _fallbackText: 'Your Shopnetic account is deleted.',
+        },
+        ...(emailTo ? { emailTo } : {}),
+      },
+    } as object as Job<NotificationDispatchJob>);
+    return sendMail;
+  };
+  const gone = { id: 'acc-1', email: 'deleted-acc-1@anonymized.invalid' };
+
+  it('"done" goes to the address read before clearing', async () => {
+    const sendMail = await run(gone, 'ana@example.test');
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'ana@example.test',
+        subject: 'Your Shopnetic account is deleted',
+      }),
+    );
+  });
+
+  it('never mails an anonymized address', async () => {
+    expect(await run(gone)).not.toHaveBeenCalled();
+  });
+});

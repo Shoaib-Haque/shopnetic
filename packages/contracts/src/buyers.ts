@@ -59,7 +59,12 @@ export const buyerActionSchema = z.enum(['suspend', 'reinstate', 'ban', 'unban']
 export type BuyerAction = z.infer<typeof buyerActionSchema>;
 
 /** Everything the status history shows: the four actions and anonymize (BM3). */
-export const buyerHistoryActionSchema = z.enum([...buyerActionSchema.options, 'anonymize']);
+export const buyerHistoryActionSchema = z.enum([
+  ...buyerActionSchema.options,
+  'anonymize',
+  'deletion_requested',
+  'deletion_cancelled',
+]);
 export type BuyerHistoryAction = z.infer<typeof buyerHistoryActionSchema>;
 
 export const buyerStatusEventSchema = z.object({
@@ -106,6 +111,8 @@ export const adminBuyerDetailSchema = adminBuyerSummarySchema.extend({
   statusChangedAt: z.string().datetime().nullable(),
   /** For `expectedUpdatedAt` on actions. */
   updatedAt: z.string().datetime(),
+  /** BM-D4: when a self-serve deletion runs (`deletion_scheduled` only). */
+  deletionDueAt: z.string().datetime().nullable(),
   lastSignInAt: z.string().datetime().nullable(),
   activeSessions: z.number().int().min(0),
   timezone: z.string().nullable(),
@@ -196,3 +203,37 @@ export const adminBuyerAnonymizeInputSchema = z.object({
   expectedUpdatedAt: z.string().datetime(),
 });
 export type AdminBuyerAnonymizeInput = z.infer<typeof adminBuyerAnonymizeInputSchema>;
+
+// --- Self-serve delete (plan/43 BM3b, BM-D4) --------------------------------------------------
+
+/** The cool-off: the account is anonymized this many days after the request. */
+export const BUYER_DELETION_COOL_OFF_DAYS = 7;
+/** What the buyer types to confirm. */
+export const BUYER_DELETION_WORD = 'DELETE';
+
+export const buyerDeletionRequestSchema = z.object({
+  password: z.string().min(1).max(128),
+  confirm: z.literal(BUYER_DELETION_WORD),
+});
+export type BuyerDeletionRequest = z.infer<typeof buyerDeletionRequestSchema>;
+
+export const buyerDeletionResponseSchema = z.object({
+  data: z.object({ deletionDueAt: z.string().datetime() }),
+});
+export type BuyerDeletionResponse = z.infer<typeof buyerDeletionResponseSchema>;
+
+/** The 409 body on sign-in during the cool-off (BM-D4). */
+export const deletionScheduledErrorSchema = z.object({
+  error: z.object({
+    code: z.literal('ACCOUNT_DELETION_SCHEDULED'),
+    deletionDueAt: z.string().datetime(),
+  }),
+});
+
+/** Payload of the identity outbox event `identity.buyer_deletion_changed` (emails). */
+export const buyerDeletionChangedPayloadSchema = z.object({
+  accountId: z.string().uuid(),
+  kind: z.enum(['requested', 'cancelled']),
+  deletionDueAt: z.string().datetime().nullable(),
+});
+export type BuyerDeletionChangedPayload = z.infer<typeof buyerDeletionChangedPayloadSchema>;

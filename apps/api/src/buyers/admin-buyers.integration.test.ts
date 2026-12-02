@@ -18,6 +18,8 @@ import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AdminBuyersService } from './admin-buyers.service.js';
+import { BuyerDeletionController } from '../identity/buyer-deletion.controller.js';
+import { cancelDeletion, requestDeletion } from '../identity/buyer-deletion.js';
 import { loadApiEnv } from '../config/env.js';
 import { JwksService } from '../crypto/jwks.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
@@ -592,6 +594,156 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
       expect((await service.get(superAdmin, owner.id)).anonymizeBlockers).toEqual(['owns_seller']);
       await prisma.seller.update({ where: { accountId: owner.id }, data: { status: 'closed' } });
       expect((await service.get(superAdmin, owner.id)).anonymizeBlockers).toEqual([]);
+    });
+  });
+  describe('self-serve deletion (BM3b, BM-D4)', () => {
+    async function identityKit() {
+      const env = loadApiEnv({
+        NODE_ENV: 'test',
+        DATABASE_URL: url ?? '',
+        REDIS_URL: process.env['REDIS_URL'] ?? 'redis://localhost:6380',
+      });
+      const pr = prisma as PrismaService;
+      const redis = new RedisService(env);
+      await redis.onModuleInit();
+      const jwks = new JwksService(env);
+      await jwks.onModuleInit();
+      const accessTokens = new AccessTokenService(env, jwks);
+      const audit = new AuditService(pr);
+      const passwords = new PasswordService(env);
+      const identity = new IdentityService(
+        pr,
+        env,
+        passwords,
+        new VerificationService(pr, env),
+        new MailService(new MailQueueService(env)),
+        new SessionService(pr, env, audit, redis, new SecretBoxService(env), accessTokens),
+        accessTokens,
+        audit,
+      );
+      return { identity, passwords, redis };
+    }
+
+    it('request: scheduled in 7 days, signed out, audit and outbox; sign-in asks, keep cancels', async () => {
+      const kit = await identityKit();
+      try {
+        const buyer = await newBuyer();
+        const hash = await kit.passwords.hash('12345678');
+        await prisma.credential.create({ data: { accountId: buyer.id, passwordHash: hash } });
+        await prisma.account.update({
+          where: { id: buyer.id },
+          data: { emailVerifiedAt: new Date() },
+        });
+        const controller = new BuyerDeletionController(prisma as PrismaService, kit.passwords);
+        const req = { headers: {}, ip: '127.0.0.1' } as never;
+        const actor: Actor = { accountId: buyer.id, plane: 'marketplace', grants: [] };
+
+        await expect(
+          controller.request(req, actor, { password: 'wrong-one', confirm: 'DELETE' }),
+        ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', status: 422 });
+        expect(
+          (await prisma.account.findUniqueOrThrow({ where: { id: buyer.id } })).buyerStatus,
+        ).toBe('active');
+
+        const before = Date.now();
+        const res = await controller.request(req, actor, {
+          password: '12345678',
+          confirm: 'DELETE',
+        });
+        const due = new Date(res.data.deletionDueAt).getTime();
+        expect(due - before).toBeGreaterThanOrEqual(7 * 86_400_000 - 1000);
+        expect(due - before).toBeLessThan(7 * 86_400_000 + 60_000);
+        const account = await prisma.account.findUniqueOrThrow({ where: { id: buyer.id } });
+        expect(account.buyerStatus).toBe('deletion_scheduled');
+        expect(
+          await prisma.session.count({ where: { accountId: buyer.id, revokedAt: null } }),
+        ).toBe(0);
+        expect(await actors.forAccount(buyer.id)).toBeNull();
+        const detail = await service.get(admin, buyer.id);
+        expect(detail.deletionDueAt).toBe(res.data.deletionDueAt);
+        expect(detail.history[0]).toMatchObject({
+          action: 'deletion_requested',
+          from: 'active',
+          to: 'deletion_scheduled',
+        });
+        const requested = await prisma.outbox.findFirstOrThrow({
+          where: { aggregateId: buyer.id, eventType: DomainEvent.BUYER_DELETION_CHANGED },
+        });
+        expect(requested.payload).toEqual({
+          accountId: buyer.id,
+          kind: 'requested',
+          deletionDueAt: res.data.deletionDueAt,
+        });
+
+        // A second request while scheduled is refused.
+        await expect(
+          requestDeletion(prisma as PrismaService, buyer.id, meta),
+        ).rejects.toMatchObject({
+          code: 'BUYER_STATUS_INVALID',
+        });
+
+        // Sign-in: wrong password stays "wrong"; right password asks first.
+        await expect(
+          kit.identity.login({ email: buyer.email, password: 'nope-nope' }, {}),
+        ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+        await expect(
+          kit.identity.login({ email: buyer.email, password: '12345678' }, {}),
+        ).rejects.toMatchObject({
+          code: 'ACCOUNT_DELETION_SCHEDULED',
+          status: 409,
+          extra: { deletionDueAt: res.data.deletionDueAt },
+        });
+        expect(
+          (await prisma.account.findUniqueOrThrow({ where: { id: buyer.id } })).buyerStatus,
+        ).toBe('deletion_scheduled');
+
+        const signedIn = await kit.identity.login(
+          { email: buyer.email, password: '12345678', keepAccount: true },
+          {},
+        );
+        expect(signedIn.tokens.accessToken).toBeTruthy();
+        const kept = await prisma.account.findUniqueOrThrow({ where: { id: buyer.id } });
+        expect(kept).toMatchObject({ buyerStatus: 'active', deletionDueAt: null });
+        expect(await actors.forAccount(buyer.id)).not.toBeNull();
+        expect((await service.get(admin, buyer.id)).history[0]?.action).toBe('deletion_cancelled');
+        const events = await prisma.outbox.findMany({
+          where: { aggregateId: buyer.id, eventType: DomainEvent.BUYER_DELETION_CHANGED },
+          orderBy: { createdAt: 'asc' },
+        });
+        expect(events.map((e) => (e.payload as { kind: string }).kind)).toEqual([
+          'requested',
+          'cancelled',
+        ]);
+        // Nothing left to cancel: true for an active account (sign-in goes on), no new event.
+        expect(await cancelDeletion(prisma as PrismaService, buyer.id, meta)).toBe(true);
+        expect(
+          await prisma.outbox.count({
+            where: { aggregateId: buyer.id, eventType: DomainEvent.BUYER_DELETION_CHANGED },
+          }),
+        ).toBe(2);
+      } finally {
+        await kit.redis.onModuleDestroy();
+      }
+    });
+
+    it('a shop owner is refused; an anonymized account cannot be kept by signing in', async () => {
+      const owner = await newBuyer({ seller: true });
+      await prisma.seller.create({
+        data: {
+          accountId: owner.id,
+          legalName: 'Itest Del LLC',
+          country: 'US',
+          status: 'approved',
+        },
+      });
+      await expect(requestDeletion(prisma as PrismaService, owner.id, meta)).rejects.toMatchObject({
+        code: 'BUYER_ANONYMIZE_BLOCKED',
+        extra: { blockers: ['owns_seller'] },
+      });
+
+      const gone = await newBuyer();
+      await prisma.account.update({ where: { id: gone.id }, data: { buyerStatus: 'anonymized' } });
+      expect(await cancelDeletion(prisma as PrismaService, gone.id, meta)).toBe(false);
     });
   });
 });

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { BadgeCheck, Bell, MailWarning, Coins } from 'lucide-react';
 import { useSession } from '@/features/auth/session-store';
+import { DeleteAccount } from '@/features/account/delete-account';
 import { LatestOrderCard } from '@/features/orders/components/latest-order-card';
 import { SignOutButton } from './sign-out-button';
 
@@ -77,6 +78,8 @@ export function AccountDetails({ locale }: { locale: string }) {
           <SignOutButton locale={locale} className="min-h-11 w-full sm:w-auto" />
         </div>
       </section>
+
+      <DeleteAccount locale={locale} />
     </div>
   );
 }

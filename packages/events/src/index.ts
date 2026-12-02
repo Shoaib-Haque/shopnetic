@@ -12,6 +12,8 @@ export const DomainEvent = {
   ACCOUNT_ANONYMIZED: 'identity.account_anonymized',
   /** plan/43 BM1: suspend, reinstate, ban, unban. Payload `BuyerStatusChangedPayload`. */
   BUYER_STATUS_CHANGED: 'identity.buyer_status_changed',
+  /** plan/43 BM3b: self-serve deletion requested or cancelled (emails). */
+  BUYER_DELETION_CHANGED: 'identity.buyer_deletion_changed',
   // catalog
   CATEGORY_CREATED: 'catalog.category_created',
   CATEGORY_UPDATED: 'catalog.category_updated',
@@ -212,4 +214,9 @@ export interface NotificationDispatchJob {
   accountIds: string[];
   payload: Record<string, unknown>;
   correlationId?: string | undefined;
+  /**
+   * plan/43 BM3b: send the email here instead of the account's address. Only for the "account
+   * deleted" email, whose account no longer has a real address when the job runs.
+   */
+  emailTo?: string | undefined;
 }

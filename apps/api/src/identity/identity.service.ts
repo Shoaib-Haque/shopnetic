@@ -10,6 +10,7 @@ import type {
 import type { Account } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { API_ENV, authRelaxed, type ApiEnv } from '../config/env.js';
+import { cancelDeletion } from './buyer-deletion.js';
 import { hasSellerGrant, signInRefusal } from './buyer-gate.js';
 import { AppError } from '../common/app-error.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -151,6 +152,20 @@ export class IdentityService {
     }
     const refusal = signInRefusal(account.buyerStatus, await this.ownsSeller(account.id));
     if (refusal) throw refusal;
+    // plan/43 BM-D4: during the cool-off the buyer first chooses to keep the account.
+    if (account.buyerStatus === 'deletion_scheduled') {
+      if (!input.keepAccount) {
+        throw new AppError('ACCOUNT_DELETION_SCHEDULED', 409, {
+          detail: 'this account is set to be deleted',
+          extra: {
+            deletionDueAt: account.deletionDueAt?.toISOString() ?? new Date().toISOString(),
+          },
+        });
+      }
+      if (!(await cancelDeletion(this.prisma, account.id, ctx))) {
+        throw new AppError('INVALID_CREDENTIALS', 401, { detail: 'email or password is wrong' });
+      }
+    }
     if (account.emailVerifiedAt === null && !authRelaxed(this.env)) {
       throw new AppError('EMAIL_NOT_VERIFIED', 403, {
         detail: 'confirm your email before signing in',
@@ -197,6 +212,7 @@ export class IdentityService {
     if (
       !account ||
       account.status !== 'active' ||
+      account.buyerStatus === 'deletion_scheduled' ||
       signInRefusal(account.buyerStatus, await this.ownsSeller(account.id))
     ) {
       throw new AppError('UNAUTHENTICATED', 401, { detail: 'account unavailable' });

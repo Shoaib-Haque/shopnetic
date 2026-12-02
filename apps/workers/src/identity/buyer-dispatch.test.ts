@@ -74,3 +74,52 @@ describe('buyer account status email (plan/43 BM-D8)', () => {
     expect(buildBuyerDispatchJobs(job({ accountId: 'nope' }), links)).toEqual([]);
   });
 });
+
+describe('account deletion emails (plan/43 BM3b)', () => {
+  const del = (payload: Record<string, unknown>): DomainEventJob => ({
+    ...job(payload),
+    eventType: DomainEvent.BUYER_DELETION_CHANGED,
+  });
+
+  it('handles the deletion event', () => {
+    expect(isBuyerDispatchEvent(DomainEvent.BUYER_DELETION_CHANGED)).toBe(true);
+  });
+
+  it('requested: the day it is deleted and the sign-in link, email only', () => {
+    const [dispatch, ...rest] = buildBuyerDispatchJobs(
+      del({ accountId: ACCOUNT, kind: 'requested', deletionDueAt: '2026-12-09T08:00:00.000Z' }),
+      links,
+    );
+    expect(rest).toEqual([]);
+    expect(dispatch).toMatchObject({
+      eventId: 'evt-1',
+      eventKey: 'buyer.account_deletion.requested',
+      accountIds: [ACCOUNT],
+      correlationId: 'corr-1',
+      payload: {
+        dueOn: 'December 9, 2026',
+        signInLink: 'Sign in: https://shop.test/en/login',
+        _skipInApp: true,
+      },
+    });
+    expect(findNotificationEventDef('buyer.account_deletion.requested')?.lockedChannels).toEqual([
+      'email',
+    ]);
+  });
+
+  it('cancelled: its own case; a bad payload sends nothing', () => {
+    expect(
+      buildBuyerDispatchJobs(
+        del({ accountId: ACCOUNT, kind: 'cancelled', deletionDueAt: null }),
+        links,
+      )[0]?.eventKey,
+    ).toBe('buyer.account_deletion.cancelled');
+    expect(buildBuyerDispatchJobs(del({ accountId: ACCOUNT, kind: 'gone' }), links)).toEqual([]);
+    expect(
+      buildBuyerDispatchJobs(
+        del({ accountId: ACCOUNT, kind: 'requested', deletionDueAt: null }),
+        links,
+      ),
+    ).toEqual([]);
+  });
+});

@@ -140,7 +140,8 @@
         "buyerPaymentDeclined": "Payment declined",
         "campaignPromo": "Promotions & campaigns",
         "buyerPointsExpiring": "Points about to expire",
-        "buyerAccountStatus": "Account suspended or restored"
+        "buyerAccountStatus": "Account suspended or restored",
+        "buyerAccountDeletion": "Account deletion"
       },
       "save": "Save preferences",
       "saved": "Notification preferences saved.",
@@ -222,6 +223,42 @@
           "buyerBlocked": "You can't do this with your account right now. Contact Shopnetic support if you think this is a mistake."
         }
       }
+    },
+    "deleteAccount": {
+      "title": "Delete your account",
+      "intro": "Removes your personal details for good. You have {days} days to change your mind.",
+      "open": "Delete my account",
+      "close": "Close",
+      "dialogTitle": "Delete your account?",
+      "dialogBody": "Your account will be deleted in {days} days and you will be signed out on every device now. To keep it, just sign in again before then.",
+      "clears": "Deleted: your email, password, phone, saved addresses, cart, saved items and settings. Your points expire.",
+      "keeps": "Kept, as the law requires: your orders and payments, without your name or street address. Your reviews and questions stay, by \"Former customer\".",
+      "orders": "Orders still on their way or an open dispute finish first; we delete the account once they are done.",
+      "password": "Password",
+      "passwordRequired": "Enter your password.",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "word": "Type {word} to confirm",
+      "wordRequired": "Type {word} in capital letters.",
+      "keep": "Keep my account",
+      "submit": "Delete my account",
+      "errors": {
+        "wrongPassword": "That password is not right.",
+        "ownsShop": "This account owns a shop. Close the shop in the seller portal first.",
+        "notAllowed": "This account cannot be deleted right now. Contact Shopnetic support.",
+        "rateLimited": "Too many attempts. Please wait a bit and try again.",
+        "signedOut": "You were signed out. Sign in again and try once more.",
+        "network": "We couldn't reach the server. Check your connection and try again.",
+        "generic": "Something went wrong. Please try again."
+      }
+    },
+    "deletionScheduled": {
+      "metaTitle": "Account deletion scheduled — Shopnetic",
+      "title": "Your account will be deleted",
+      "body": "Your account will be deleted on {date}. You have been signed out on every device, and we sent you an email.",
+      "bodyNoDate": "Your account will be deleted in a few days. You have been signed out on every device, and we sent you an email.",
+      "keep": "Changed your mind? Sign in before then and choose to keep your account.",
+      "home": "Back to the shop"
     }
   }
 }

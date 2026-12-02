@@ -16,6 +16,7 @@ import { StaffInviteService } from './staff-invite.service.js';
 import { StaffAccountsService } from './staff-accounts.service.js';
 import { AddressService } from './address.service.js';
 import { AddressController } from './address.controller.js';
+import { BuyerDeletionController } from './buyer-deletion.controller.js';
 
 /**
  * Identity & Access context (plan/03). Depends on the global Prisma, Redis,
@@ -28,6 +29,7 @@ import { AddressController } from './address.controller.js';
     AuditController,
     StaffController,
     AddressController,
+    BuyerDeletionController,
   ],
   providers: [
     IdentityService,

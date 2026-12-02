@@ -131,6 +131,16 @@ export function BuyerDetailView({
     }
   }
 
+  /** Who did it: staff, the buyer (self-serve) or the nightly job (plan/43 BM3b). */
+  function historyLine(h: AdminBuyerDetail['history'][number]): string {
+    const action = t(`past.${h.action}`);
+    if (h.action === 'deletion_requested' || h.action === 'deletion_cancelled') {
+      return t('history.byBuyer', { action });
+    }
+    if (h.action === 'anonymize' && !h.staffEmail) return t('history.automatic', { action });
+    return t('history.line', { action, staff: h.staffEmail ?? t('history.unknownStaff') });
+  }
+
   return (
     <section className="mx-auto max-w-4xl space-y-4">
       <div className="flex items-center justify-between gap-2">
@@ -261,6 +271,14 @@ export function BuyerDetailView({
                     </>
                   ) : null}
                 </Row>
+                {buyer.deletionDueAt ? (
+                  <Row label={t('profile.deletionDue')}>
+                    <LocalTime iso={buyer.deletionDueAt} locale={locale} />
+                    <span className="block text-xs text-muted-foreground">
+                      {t('profile.deletionDueHint')}
+                    </span>
+                  </Row>
+                ) : null}
                 {buyer.statusChangedAt ? (
                   <Row label={t('profile.statusSince')}>
                     <LocalTime iso={buyer.statusChangedAt} locale={locale} />
@@ -335,12 +353,7 @@ export function BuyerDetailView({
                 {buyer.history.map((h) => (
                   <li key={`${h.at}-${h.action}`} className="space-y-0.5">
                     <p>
-                      <span className="font-medium">
-                        {t('history.line', {
-                          action: t(`past.${h.action}`),
-                          staff: h.staffEmail ?? t('history.unknownStaff'),
-                        })}
-                      </span>
+                      <span className="font-medium">{historyLine(h)}</span>
                       {' · '}
                       <span className="text-muted-foreground">
                         <LocalTime iso={h.at} locale={locale} />

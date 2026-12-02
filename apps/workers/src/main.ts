@@ -44,6 +44,11 @@ import {
 } from './orders/dispute-sla-sweeper.js';
 import { buildOrderDispatchJobs, isOrderDispatchEvent } from './orders/order-dispatch.js';
 import { buildBuyerDispatchJobs, isBuyerDispatchEvent } from './identity/buyer-dispatch.js';
+import {
+  BUYER_DELETION_QUEUE_NAME,
+  BUYER_DELETION_SCHEDULER_ID,
+  sweepBuyerDeletions,
+} from './identity/buyer-deletion-sweeper.js';
 import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-notices.js';
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 import { createLiveEventPublisher } from './outbox/live-event-publisher.js';
@@ -552,6 +557,37 @@ function main(): void {
     },
   );
 
+  // plan/43 BM3b: nightly self-serve deletion after the 7-day cool-off.
+  const buyerDeletionQueue = new Queue(BUYER_DELETION_QUEUE_NAME, { connection });
+  const buyerDeletionWorker = new Worker(
+    BUYER_DELETION_QUEUE_NAME,
+    async () => {
+      const r = await sweepBuyerDeletions({
+        prisma,
+        logger: log,
+        signInLink: `${env.APP_WEB_URL}/en/login`,
+        dispatch: (job) =>
+          notificationDispatchQueue.add('dispatch', job, {
+            jobId: job.eventId.replace(/:/g, '_'),
+            removeOnComplete: 500,
+          }),
+      });
+      log.info(r, 'buyer deletion sweep done');
+    },
+    { connection, concurrency: 1 },
+  );
+  buyerDeletionWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'buyer deletion worker failed'),
+  );
+  void buyerDeletionQueue.upsertJobScheduler(
+    BUYER_DELETION_SCHEDULER_ID,
+    { pattern: '45 0 * * *', tz: 'UTC' },
+    {
+      name: 'daily',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const smsProvider = new SandboxSmsProvider(log);
   const notificationDispatchWorker = new Worker(
     QueueName.NOTIFICATION_DISPATCH,
@@ -602,6 +638,8 @@ function main(): void {
       disputeSlaWorker.close(),
       pointsExpiryWorker.close(),
       pointsExpiryQueue.close(),
+      buyerDeletionWorker.close(),
+      buyerDeletionQueue.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),

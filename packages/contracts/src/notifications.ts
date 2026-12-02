@@ -318,6 +318,17 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     labelKey: 'events.buyerAccountStatus',
   },
   {
+    // plan/43 BM3b: self-serve deletion requested, cancelled, waiting, done. Always sent.
+    eventKey: 'buyer.account_deletion',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: ['email'],
+    defaultChannels: ['email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerAccountDeletion',
+  },
+  {
     eventKey: 'seller.order_new',
     audience: 'seller',
     category: 'transactional',
@@ -1098,6 +1109,42 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     subject: 'Your Shopnetic account is open again',
     bodyTemplate:
       'Your Shopnetic account has been opened again. You can sign in and shop as before.\n\n{{noteToBuyer}}{{signInLink}}\n',
+  },
+  {
+    eventKey: 'buyer.account_deletion.requested',
+    caseLabel: 'Requested',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic account will be deleted on {{dueOn}}',
+    bodyTemplate:
+      'You asked us to delete your Shopnetic account. It will be deleted on {{dueOn}}, and you have been signed out on every device.\n\nChanged your mind? Sign in before then and choose to keep your account.\n\n{{signInLink}}\n\nIf you did not ask for this, sign in and keep your account, then change your password.\n',
+  },
+  {
+    eventKey: 'buyer.account_deletion.cancelled',
+    caseLabel: 'Cancelled',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic account will not be deleted',
+    bodyTemplate:
+      'You signed in and kept your Shopnetic account, so it will not be deleted. Nothing else changed.\n',
+  },
+  {
+    eventKey: 'buyer.account_deletion.waiting',
+    caseLabel: 'Waiting',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic account will be deleted when your orders are finished',
+    bodyTemplate:
+      'Your Shopnetic account is due to be deleted, but some of your orders or a dispute are not finished yet. We will delete it as soon as they are, and send you one more email then.\n\nYou can still sign in and keep your account.\n\n{{signInLink}}\n',
+  },
+  {
+    eventKey: 'buyer.account_deletion.done',
+    caseLabel: 'Done',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic account is deleted',
+    bodyTemplate:
+      'Your Shopnetic account is deleted. Your personal details are removed; order records are kept as the law requires, without your name or street address.\n\nThis is the last email we send to this address. Thank you for shopping with us.\n',
   },
   {
     eventKey: 'seller.payment_declined.retry',

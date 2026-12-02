@@ -47,6 +47,7 @@ function detail(o: Partial<AdminBuyerDetail> = {}): AdminBuyerDetail {
     phone: null,
     statusChangedAt: null,
     updatedAt: AT,
+    deletionDueAt: null,
     lastSignInAt: AT,
     activeSessions: 1,
     timezone: 'America/Chicago',
@@ -433,5 +434,55 @@ describe('Anonymize (plan/43 BM3)', () => {
     expect(await dialog.findByText(/A dispute is still open/)).toBeTruthy();
     expect(dialog.getByText(/Something now blocks anonymizing/)).toBeTruthy();
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+});
+
+describe('Self-serve deletion on the buyer page (plan/43 BM3b)', () => {
+  it('shows the deletion date and who did what', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: detail({
+          status: 'deletion_scheduled',
+          deletionDueAt: '2026-12-09T08:00:00.000Z',
+          allowedActions: [],
+          history: [
+            {
+              action: 'anonymize',
+              from: 'deletion_scheduled',
+              to: 'anonymized',
+              reason: 'Self-serve deletion after the cool-off',
+              noteToBuyer: null,
+              cancelledParcels: 0,
+              staffEmail: null,
+              at: AT,
+            },
+            {
+              action: 'deletion_requested',
+              from: 'active',
+              to: 'deletion_scheduled',
+              reason: null,
+              noteToBuyer: null,
+              cancelledParcels: 0,
+              staffEmail: 'buyer1@shopnetic.test',
+              at: AT,
+            },
+          ],
+        }),
+      }),
+    );
+    renderAdmin(
+      <BuyerDetailView
+        locale="en"
+        buyerId={id(1)}
+        buyersPath="/en/x/buyers"
+        ordersPath="/en/x/orders"
+        pointsPath="/en/x/points"
+      />,
+    );
+    expect(await screen.findByText('Deletion scheduled')).toBeTruthy();
+    expect(screen.getByText('Deleted on')).toBeTruthy();
+    expect(screen.getByText(/Signing in and keeping the account cancels it/)).toBeTruthy();
+    expect(screen.getByText('Deletion requested by the buyer')).toBeTruthy();
+    expect(screen.getByText('Anonymized automatically after the cool-off')).toBeTruthy();
   });
 });

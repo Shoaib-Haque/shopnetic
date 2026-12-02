@@ -46,3 +46,10 @@ export {
   pointsExpiringSoon,
   type ExpiringPoints,
 } from './points/expiry.js';
+export {
+  FINAL_PARCEL_STATUSES,
+  OPEN_DISPUTE_STATUSES,
+  anonymizeBlockers,
+  clearBuyerData,
+  type ClearedCounts,
+} from './buyers/anonymize.js';

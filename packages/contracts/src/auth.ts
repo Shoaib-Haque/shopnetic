@@ -20,6 +20,11 @@ export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 export const loginRequestSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(128), // don't reveal policy on login
+  /**
+   * plan/43 BM-D4: the buyer saw "your account is set to be deleted" and chose to sign in and keep
+   * it. Without it, a scheduled account answers 409 `ACCOUNT_DELETION_SCHEDULED`.
+   */
+  keepAccount: z.boolean().optional(),
 });
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 

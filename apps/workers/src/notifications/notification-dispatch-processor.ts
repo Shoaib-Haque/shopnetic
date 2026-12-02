@@ -5,6 +5,7 @@ import { Prisma, type PrismaClient } from '@shopnetic/db';
 import {
   REALTIME_NOTIFICATION_CHANNEL,
   findNotificationEventDef,
+  isAnonymizedEmail,
   parentEventKey,
   type NotificationChannelType,
   type RealtimeNotificationPush,
@@ -136,7 +137,7 @@ export function processNotificationDispatchJob(
 
   return async (job) => {
     const now = deps.now ? deps.now() : new Date();
-    const { eventId, eventKey, accountIds, payload, correlationId } = job.data;
+    const { eventId, eventKey, accountIds, payload, correlationId, emailTo } = job.data;
     const def = findNotificationEventDef(eventKey);
     const prefEventKey = def?.eventKey ?? parentEventKey(eventKey);
     const channelsToEvaluate: readonly NotificationChannelType[] = def?.channels ?? [
@@ -180,6 +181,8 @@ export function processNotificationDispatchJob(
         if (channel === 'in_app' && safePayload['_skipInApp'] === true) {
           continue;
         }
+        // plan/43 BM-D3: an anonymized account has no real address (`.invalid` never delivers).
+        if (channel === 'email' && isAnonymizedEmail(emailTo ?? account.email)) continue;
 
         const isLocked = def?.lockedChannels.includes(channel) ?? false;
         const pref = prefMap.get(channel);
@@ -362,7 +365,7 @@ export function processNotificationDispatchJob(
           } else if (channel === 'email') {
             const info = await deps.transporter.sendMail({
               from: deps.mailFrom,
-              to: account.email,
+              to: emailTo ?? account.email,
               subject,
               text: bodyText,
             });

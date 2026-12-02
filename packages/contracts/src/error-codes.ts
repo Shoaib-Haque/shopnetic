@@ -227,6 +227,8 @@ export const ErrorCode = {
   BUYER_ANONYMIZE_BLOCKED: 'BUYER_ANONYMIZE_BLOCKED',
   /** BM3: the typed email does not match the buyer's email. */
   BUYER_CONFIRM_MISMATCH: 'BUYER_CONFIRM_MISMATCH',
+  /** BM-D4: sign-in to an account set to be deleted; the body has `deletionDueAt`. */
+  ACCOUNT_DELETION_SCHEDULED: 'ACCOUNT_DELETION_SCHEDULED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

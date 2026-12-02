@@ -44,7 +44,9 @@
       "addresses": "Saved addresses",
       "points": "Points",
       "pointsLink": "Open in Buyer points",
-      "statusSince": "Status since"
+      "statusSince": "Status since",
+      "deletionDue": "Deleted on",
+      "deletionDueHint": "Self-serve deletion. Signing in and keeping the account cancels it."
     },
     "activity": {
       "title": "Activity",
@@ -69,7 +71,9 @@
       "unknownStaff": "a staff member",
       "reason": "Reason: {reason}",
       "note": "Note to the buyer: {note}",
-      "cancelled": "{count, plural, one {# parcel cancelled} other {# parcels cancelled}}"
+      "cancelled": "{count, plural, one {# parcel cancelled} other {# parcels cancelled}}",
+      "byBuyer": "{action} by the buyer",
+      "automatic": "{action} automatically after the cool-off"
     },
     "actions": {
       "suspend": "Suspend",
@@ -82,7 +86,9 @@
       "reinstate": "Reinstated",
       "ban": "Banned",
       "unban": "Ban lifted",
-      "anonymize": "Anonymized"
+      "anonymize": "Anonymized",
+      "deletion_requested": "Deletion requested",
+      "deletion_cancelled": "Deletion cancelled"
     },
     "dialog": {
       "suspend": {

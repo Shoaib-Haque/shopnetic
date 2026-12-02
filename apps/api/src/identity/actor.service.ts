@@ -42,6 +42,8 @@ export class ActorService {
 
     // plan/43 BM-D9: a blocked buyer without a seller loses access at once, even with a live token.
     if (isBuyerBlocked(account.buyerStatus) && !hasSellerGrant(grants)) return null;
+    // BM-D4: an account set to be deleted is signed out; a token still alive stops working too.
+    if (account.buyerStatus === 'deletion_scheduled' && !hasSellerGrant(grants)) return null;
 
     return {
       accountId: account.id,

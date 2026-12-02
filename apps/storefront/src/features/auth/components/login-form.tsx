@@ -1,11 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useTranslations } from 'next-intl';
-import { loginRequestSchema, type LoginRequest } from '@shopnetic/contracts';
+import { useFormatter, useTranslations } from 'next-intl';
+import {
+  deletionScheduledErrorSchema,
+  loginRequestSchema,
+  type LoginRequest,
+} from '@shopnetic/contracts';
 import { Button, Field, Input, PasswordInput } from '@shopnetic/ui';
 import { postJson } from '../submit';
 import { authErrorKey, extractErrorCode } from '../error-copy';
@@ -20,6 +24,11 @@ export function LoginForm({ locale, next }: { locale: string; next?: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [needsVerification, setNeedsVerification] = useState(false);
+  /** plan/43 BM-D4: the account is set to be deleted on this date; ask before signing in. */
+  const [deletionDueAt, setDeletionDueAt] = useState<string | null>(null);
+  // The typed details, kept only while the keep-or-go-back question is open.
+  const pending = useRef<LoginRequest | null>(null);
+  const format = useFormatter();
 
   const {
     register,
@@ -28,30 +37,86 @@ export function LoginForm({ locale, next }: { locale: string; next?: string }) {
     formState: { errors },
   } = useForm<LoginRequest>({ resolver: zodResolver(loginRequestSchema), mode: 'onTouched' });
 
+  async function signIn(values: LoginRequest): Promise<void> {
+    if (submitting) return;
+    setSubmitting(true);
+    setFormError(null);
+    setNeedsVerification(false);
+    const res = await postJson('/api/auth/login', values);
+    setSubmitting(false);
+
+    if (res.ok) {
+      pending.current = null;
+      setDeletionDueAt(null);
+      // Header islands keep their session in memory across soft navigation — re-read it.
+      void loadSession(true);
+      void cartStore.refetchSummary();
+      router.replace(next ?? `/${locale}`);
+      router.refresh();
+      return;
+    }
+    const scheduled = deletionScheduledErrorSchema.safeParse(res.body);
+    if (scheduled.success) {
+      pending.current = { email: values.email, password: values.password };
+      setDeletionDueAt(scheduled.data.error.deletionDueAt);
+      return;
+    }
+    const code = extractErrorCode(res.body);
+    if (code === 'EMAIL_NOT_VERIFIED') setNeedsVerification(true);
+    setFormError(res.status === 0 ? t('errors.network') : t(authErrorKey(code)));
+  }
+
+  function goBack(): void {
+    pending.current = null;
+    setDeletionDueAt(null);
+    setFormError(null);
+  }
+
+  if (deletionDueAt) {
+    return (
+      <div
+        className="flex w-full flex-col gap-4"
+        role="region"
+        aria-labelledby="keep-account-title"
+      >
+        <h2 id="keep-account-title" className="text-lg font-semibold">
+          {t('keepAccount.title')}
+        </h2>
+        <p className="text-body-sm">
+          {t('keepAccount.body', {
+            date: format.dateTime(new Date(deletionDueAt), { dateStyle: 'long', timeZone: 'UTC' }),
+          })}
+        </p>
+        {formError ? (
+          <p className="text-body-sm text-destructive" role="alert">
+            {formError}
+          </p>
+        ) : null}
+        <Button
+          loading={submitting}
+          loadingText={t('login.submitting')}
+          disabled={submitting}
+          onClick={() => {
+            const values = pending.current;
+            if (values) void signIn({ ...values, keepAccount: true });
+          }}
+          className="min-h-11"
+        >
+          {t('keepAccount.confirm')}
+        </Button>
+        <Button variant="outline" onClick={goBack} disabled={submitting} className="min-h-11">
+          {t('keepAccount.back')}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex w-full flex-col gap-4">
       <form
         noValidate
         className="flex flex-col gap-4"
-        onSubmit={handleSubmit(async (values) => {
-          setSubmitting(true);
-          setFormError(null);
-          setNeedsVerification(false);
-          const res = await postJson('/api/auth/login', values);
-          setSubmitting(false);
-
-          if (res.ok) {
-            // Header islands keep their session in memory across soft navigation — re-read it.
-            void loadSession(true);
-            void cartStore.refetchSummary();
-            router.replace(next ?? `/${locale}`);
-            router.refresh();
-            return;
-          }
-          const code = extractErrorCode(res.body);
-          if (code === 'EMAIL_NOT_VERIFIED') setNeedsVerification(true);
-          setFormError(res.status === 0 ? t('errors.network') : t(authErrorKey(code)));
-        })}
+        onSubmit={handleSubmit((values) => signIn(values))}
       >
         <Field
           label={t('fields.email')}
