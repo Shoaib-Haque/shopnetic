@@ -405,10 +405,10 @@ Use a throwaway buyer you registered for this; anonymize cannot be undone (`tmp/
 
 Use a throwaway buyer (register one); after T311 the account is gone for good. Mailpit shows the emails.
 
-- [ ] **T308** `/account` -> "Delete your account" -> Delete my account: the dialog says 7 days, what is deleted and kept; Delete with empty fields -> `Enter your password.` and `Type DELETE in capital letters.`; a wrong password -> `That password is not right.` and you stay signed in; right password + `DELETE` (double click sends once) -> page `Your account will be deleted` with the date 7 days ahead, header signed out; email `Your Shopnetic account will be deleted on <date>`. As seller@ the same steps say `This account owns a shop…` (do not finish on seller@). [43 BM-D4]
-- [ ] **T309** Sign in with that account -> `Keep your account?` with the date; Go back -> the sign-in form again, still signed out; a wrong password -> `That email and password don't match.`; right password -> Sign in and keep my account -> signed in, email `Your Shopnetic account will not be deleted`. [43 BM-D4]
+- [ ] **T308** `/account` -> "Delete your account" -> Delete my account: the dialog says 7 days, what is deleted and kept; Delete with empty fields -> `Enter your password.` and `Type DELETE in capital letters.`; a wrong password -> `That password is not right.` and you stay signed in; right password + `DELETE` (double click sends once) -> page `Your account will be deleted` with the date 7 days ahead, header signed out; email `Your Shopnetic account will be deleted on <date>`. As seller@ the same steps say `This account owns a shop…` (do not finish on seller@). (Checked by Claude on review 2026-12-02: the dialog text, both empty-field messages, a wrong password, and the right password leading to the page, the date and the email all pass. Still to run: the seller@ refusal and the double click (unit test only)) [43 BM-D4]
+- [ ] **T309** Sign in with that account -> `Keep your account?` with the date; Go back -> the sign-in form again, still signed out; a wrong password -> `That email and password don't match.`; right password -> Sign in and keep my account -> signed in, email `Your Shopnetic account will not be deleted`. (Checked by Claude on review 2026-12-02: the question with the date, Go back, and keep with the email all pass. Still to run: a wrong password on that form) [43 BM-D4]
 - [ ] **T310** Offline (DevTools) on Delete my account and on "Sign in and keep my account" -> the connection message, nothing happens; at 390px the dialog and the question fit with no sideways scroll. [43 E3]
-- [ ] **T311** Request deletion again, then ask Claude to move `deletion_due_at` into the past on review (needs your OK) and run the `buyer-deletion` job: the account is anonymized, email `Your Shopnetic account is deleted` arrives at the old address, and signing in fails. With a parcel not delivered yet it waits instead and emails `…when your orders are finished` once. [43 BM3b]
+- [x] **T311** Request deletion again, then ask Claude to move `deletion_due_at` into the past on review (needs your OK) and run the `buyer-deletion` job: the account is anonymized, email `Your Shopnetic account is deleted` arrives at the old address, and signing in fails. With a parcel not delivered yet it waits instead and emails `…when your orders are finished` once. (Passed by Claude on review 2026-12-02. The waiting-for-parcel case is covered by the worker integration test only) [43 BM3b]
 
 Known open: speed (T with "KNOWN FAIL"), light plain 404 for /en/nope, dev-only script warning on in-app 404, screen reader 16.17 not run.
 
@@ -418,6 +418,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 ## Changelog
 
 - 2026-12-02 — Section R10 (T308–T311): delete my account (plan/43 BM3b).
+- 2026-12-02 — R10 checked on review: T311 passed; T308 and T309 partly checked (notes on each). Two fixes: the dialog text did not reach the browser, and an old error stayed after a new try.
 - 2026-12-02 — Section R9 (T307): anonymized buyer (plan/43 BM3a).
 - 2026-12-01 — Section R8 (T294–T296): suspended, banned and blocked seller accounts (plan/43 BM1, BM2).
 - 2026-12-01 — Section R7 (T287–T290): latest order on the account page, phone checkout bar text, dark overlay, autofill search crash.
