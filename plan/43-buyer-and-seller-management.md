@@ -81,7 +81,7 @@ Self-serve: `/account` → "Delete my account" → password + type `DELETE` → 
 |---|---|
 | **BM1** | Backend: migration (buyer_status enum + columns, seller rating columns), permissions (`buyer:suspend` for Service Admin+, `buyer:ban` and `buyer:anonymize` for Super Admin), sign-in/refresh gate and `BUYER_BLOCKED` guard, admin buyers API (list, detail, suspend/reinstate/ban/unban with open-parcel cancel), emails, audit. |
 | **BM2** | Admin buyers list, buyer page and dialogs; storefront sign-in messages for suspended/banned; manual tests. |
-| **BM3** | Anonymize (admin), self-serve delete with cool-off, nightly worker, sign-in confirm, emails. |
+| **BM3** | Split in two (2026-12-02): **BM3a** admin anonymize (the clearing step, Super Admin button, tests); **BM3b** self-serve delete with cool-off, sign-in confirm, nightly worker, emails, reusing BM3a's clearing step. |
 | **BM4** | Seller rating: columns, recalculation, nightly job, shop/PDP/admin display, search field. |
 
 Each batch is checked on review before the next starts.
@@ -102,6 +102,15 @@ Each batch is checked on review before the next starts.
 - Action dialog: reason (3–500, staff only), optional note to the buyer (only this goes in the email), and for suspend/ban with open parcels a one-line summary, the "also cancel the N parcels not picked up yet" box and a collapsible scrolling list. A seller account sees that only buying stops. Stale data (409) closes the dialog and reloads; other errors stay in the dialog.
 - API change: `GET admin/v1/buyers` pins an exact email match to the top of page 1 (never repeated on later pages).
 
+### BM3a as built (2026-12-02)
+
+- Contract: `POST admin/v1/buyers/:id/anonymize` with `reason` (3–500), `confirmEmail` (must match, case does not matter) and `expectedUpdatedAt`; detail adds `canAnonymize` (`buyer:anonymize` and not yet anonymized) and `anonymizeBlockers` (`open_parcels`, `open_disputes`, `owns_seller`; a `closed` seller does not block). Errors `BUYER_ANONYMIZE_BLOCKED` (409), `BUYER_CONFIRM_MISMATCH` (422); history shows `anonymize`. Anonymized email: `deleted-<id>@anonymized.invalid` (`anonymizedEmail`, `isAnonymizedEmail`).
+- API `clearBuyerData` (in `admin-buyers.service.ts`, for BM3b's nightly job too), one transaction with the account row locked: email, phone, `status` and `buyer_status` = anonymized; credential, email tokens, TOTP/recovery codes, sessions, push subscriptions, notification preferences, bell notifications, saved addresses, cart and saved-for-later deleted; order `shipping_address` and checkout `address_snapshot` keep only city, state, postal code and country (`fullName`/`line1` empty, `line2`/`phone` null); points left expired per batch with `points_expire` journals (`expireAllPoints` in `@shopnetic/payments`). Orders, parcels, payments, ledger, disputes, reports, reviews and Q&A stay.
+- Audit `buyer.anonymized` keeps the reason and counts only (addresses, orders, sessions, points), never the old email or name. No email is sent (the address is gone); BM3b's "done" email goes before clearing.
+- Reviews and Q&A: the author of an anonymized account shows as `Former customer` (`maskEmail`).
+- Admin buyer page: "Anonymize" (Super Admin) opens a dialog listing what is cleared and kept and the points that expire; reason + type the email; when blocked it lists why and the button stays off; a block found on submit reloads the buyer and keeps the dialog open.
+- Manual tests: `tmp/Manual_UI_tests.txt` section 11 (T304–T306), plan/41 R9 (T307). The only seeded Super Admin is the owner's login, so T305/T306 are the owner's.
+
 ## 7. UI Tests Specification
 
 ### Group A — Buyers list and page
@@ -119,7 +128,8 @@ Each batch is checked on review before the next starts.
 
 ### Group C — GDPR
 - C1 Anonymize as Super Admin after typing the email: list shows "Anonymized", order pages keep totals and city/state only, reviews show "Former customer", points 0 with a journal.
-- C2 Anonymize refused while a parcel is open or a dispute is open; refused for an account that owns a seller.
+- C2 Anonymize refused while a parcel is open or a dispute is open; refused for an account that owns a seller (not closed). The dialog lists why and the button stays off; Admin and Service Admin have no Anonymize button.
+- C2b Anonymize needs a reason and the buyer's email typed (any case); a wrong email is refused; double click sends one request.
 - C3 Self-serve delete: password + `DELETE`; account page shows the date; email.
 - C4 Sign in during cool-off: confirm screen; confirm → signed in, deletion cancelled, email; going back does not sign in.
 - C5 After 7 days the worker anonymizes; with an open parcel it waits and emails once.
@@ -130,11 +140,12 @@ Each batch is checked on review before the next starts.
 
 ### Group E — Loading, Error & Network Resiliency
 - E1 Buyers list: delay → skeleton; 500 → error with retry; offline → offline message; search debounced.
-- E2 Action dialogs: double click sends one request; 409 shows the conflict and fresh data; 500 keeps the dialog open with the error.
+- E2 Action dialogs: double click sends one request; 409 shows the conflict and fresh data; 500 keeps the dialog open with the error. Anonymize: a block found on submit reloads and shows why, the dialog stays.
 - E3 Storefront delete flow and sign-in confirm: offline and 500 messages, no double submit.
 
 ## Changelog
 
+- 2026-12-02 — BM3 split into BM3a and BM3b; BM3a built (admin anonymize); "BM3a as built" in section 6.
 - 2026-12-01 — BM1 and BM2 checked live on review (aabf293): suspend/reinstate, emails, sign-in block, seller account, resiliency.
 - 2026-12-01 — BM2 built (admin buyers list, buyer page, action dialog); "BM2 as built" in section 6.
 - 2026-12-01 — BM1 built (backend, gate, emails, storefront messages); "BM1 as built" in section 6.

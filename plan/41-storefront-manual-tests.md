@@ -395,6 +395,12 @@ Not built, so no test: wishlist and heart burst, card quick-add, trending search
 change password, returns after delivery, carrier tracking, buyer messaging, guest checkout, /en/account address book.
 Sections O to Q follow `42` section 13, `35` and `15` section 5, not `04`.
 
+### R9. Anonymized buyer (plan/43 BM3a)
+
+Use a throwaway buyer you registered for this; anonymize cannot be undone (`tmp/Manual_UI_tests.txt` section 11).
+
+- [ ] **T307** After the admin anonymizes the throwaway buyer: its open storefront tab is signed out within a minute; signing in with the old email and password says the email or password is wrong; a review or question it wrote still shows on the PDP, by `Former customer`. [43 BM-D3]
+
 Known open: speed (T with "KNOWN FAIL"), light plain 404 for /en/nope, dev-only script warning on in-app 404, screen reader 16.17 not run.
 
 Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Signed in as", 5b.4 Orders "soon", 5b.7 "coming soon", 6b.5 "max 6",
@@ -402,6 +408,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-02 — Section R9 (T307): anonymized buyer (plan/43 BM3a).
 - 2026-12-01 — Section R8 (T294–T296): suspended, banned and blocked seller accounts (plan/43 BM1, BM2).
 - 2026-12-01 — Section R7 (T287–T290): latest order on the account page, phone checkout bar text, dark overlay, autofill search crash.
 - 2026-12-01 — Section R6 (T276–T282): loyalty points, check-in and expiry (C6a, C6b).
