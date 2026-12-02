@@ -22,8 +22,10 @@ import {
   POINTS_STEP,
 } from '@shopnetic/contracts';
 import {
+  mapStripeDeclineError,
   PointsError,
   spendPointsAtPlacement,
+  StripeIdempotencyConflictError,
   StripePaymentProvider,
   type PaymentProviderName,
 } from '@shopnetic/payments';
@@ -1152,6 +1154,9 @@ export class CheckoutService {
       }
     }
 
+    let sessionLockKey: string | null = null;
+    let sessionLockAcquired: string | null = null;
+
     try {
       // 2) Replay check: if order exists with this idempotency key
       const existingOrder = await this.prisma.order.findUnique({
@@ -1171,6 +1176,37 @@ export class CheckoutService {
           });
         }
         return { order: toOrderDetailView(existingOrder), isReplay: true };
+      }
+
+      // M2: Serialize step 6 + 7 per session so two tabs with different keys cannot overwrite holds.
+      sessionLockKey = `checkout:place-session:${sessionId}`;
+      sessionLockAcquired = await this.redis.client.set(sessionLockKey, 'pending', 'EX', 60, 'NX');
+      if (!sessionLockAcquired) {
+        for (let i = 0; i < 20; i++) {
+          await new Promise((r) => setTimeout(r, 200));
+          const placed = await this.prisma.order.findFirst({
+            where: { checkoutSessionId: sessionId },
+            include: { subOrders: { include: { lines: true } }, events: true },
+          });
+          if (placed) {
+            if (placed.accountId !== accountId) {
+              throw new AppError('IDEMPOTENCY_CONFLICT', 409, {
+                detail: 'Checkout session belongs to another account',
+              });
+            }
+            return { order: toOrderDetailView(placed), isReplay: true };
+          }
+          const retrySess = await this.redis.client.set(sessionLockKey, 'pending', 'EX', 60, 'NX');
+          if (retrySess) {
+            sessionLockAcquired = retrySess;
+            break;
+          }
+        }
+        if (!sessionLockAcquired) {
+          throw new AppError('IDEMPOTENCY_IN_PROGRESS', 409, {
+            detail: 'Order placement is already in progress for this checkout session',
+          });
+        }
       }
 
       // Check if session is already placed (e.g. from another tab with different idempotency key) (D2)
@@ -1497,6 +1533,7 @@ export class CheckoutService {
         amountMinor: bigint;
         authExpiresAt: Date;
       }[] = [];
+      const createdRefsThisAttempt = new Set<string>();
       const requiresActionItems: { sellerId: string; clientSecret: string; providerRef: string }[] =
         [];
       let firstDeclineCode: string | null = null;
@@ -1509,13 +1546,18 @@ export class CheckoutService {
           try {
             await this.paymentProvider.attachPaymentMethod(pmRef, customerRef);
           } catch (err: unknown) {
+            const declineCode = mapStripeDeclineError(err);
+            if (declineCode === null) {
+              // Transient error (network, 5xx, rate limit): rethrow without releasing stock (M1).
+              throw err;
+            }
             this.logger.warn(
-              `Stripe attachPaymentMethod failed: ${err instanceof Error ? err.message : String(err)}`,
+              `Stripe attachPaymentMethod declined (${declineCode}): ${err instanceof Error ? err.message : String(err)}`,
             );
             await this.releaseHoldsInternal(sessionId);
             throw new AppError('PAYMENT_DECLINED', 402, {
               detail: 'Payment authorization declined',
-              extra: { declineCode: 'card_declined' },
+              extra: { declineCode },
             });
           }
         }
@@ -1555,21 +1597,36 @@ export class CheckoutService {
             existing.paymentMethodRef === pmRef &&
             (existing.status === 'authorized' || existing.status === 'requires_action');
 
-          const authRes = canReuse
-            ? await this.paymentProvider.getAuthorization(existing.providerRef)
-            : await this.paymentProvider.authorize({
-                subOrderId: tempSubOrderId,
-                amountMinor: subOrder.totalMinor,
-                currency: 'USD',
-                customerRef,
-                paymentMethodRef: pmRef,
-                idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}:${subOrder.totalMinor}`,
-                metadata: {
-                  checkoutSessionId: sessionId,
-                  sellerId: subOrder.sellerId,
-                  accountId,
-                },
+          let authRes;
+          try {
+            authRes = canReuse
+              ? await this.paymentProvider.getAuthorization(existing.providerRef)
+              : await this.paymentProvider.authorize({
+                  subOrderId: tempSubOrderId,
+                  amountMinor: subOrder.totalMinor,
+                  currency: 'USD',
+                  customerRef,
+                  paymentMethodRef: pmRef,
+                  idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}:${subOrder.totalMinor}:${pmRef}`,
+                  metadata: {
+                    checkoutSessionId: sessionId,
+                    sellerId: subOrder.sellerId,
+                    accountId,
+                  },
+                });
+          } catch (err: unknown) {
+            if (err instanceof StripeIdempotencyConflictError) {
+              this.logger.warn(err.message);
+              throw new AppError('IDEMPOTENCY_CONFLICT', 409, {
+                detail: 'Payment idempotency conflict. Please try again.',
               });
+            }
+            throw err;
+          }
+
+          if (!canReuse && authRes.status !== 'declined') {
+            createdRefsThisAttempt.add(authRes.providerRef);
+          }
 
           if (authRes.status === 'declined') {
             await this.prisma.checkoutAuthorization.upsert({
@@ -1651,20 +1708,17 @@ export class CheckoutService {
         }
 
         if (firstDeclineCode !== null) {
+          // M4: releaseHoldsInternal voids ALL open checkout_authorization rows (including prior 3DS passes).
+          await this.releaseHoldsInternal(sessionId);
           for (const auth of authorizations) {
             await this.voidHold(auth.providerRef).catch(() => {});
           }
           for (const act of requiresActionItems) {
             await this.voidHold(act.providerRef).catch(() => {});
           }
-          await this.prisma.checkoutAuthorization.updateMany({
-            where: { sessionId, status: { in: ['authorized', 'requires_action'] } },
-            data: { status: 'cancelled' },
-          });
           if (this.paymentProvider instanceof StripePaymentProvider && !input.saveCard && pmRef) {
             await this.paymentProvider.detachPaymentMethod(pmRef).catch(() => {});
           }
-          await this.releaseHoldsInternal(sessionId);
           throw new AppError('PAYMENT_DECLINED', 402, {
             detail: 'Payment authorization declined',
             extra: { declineCode: firstDeclineCode },
@@ -2098,10 +2152,52 @@ export class CheckoutService {
       } catch (err) {
         this.logger.error(`Failed to place order tx: ${err}`);
 
-        // Void payment authorizations on failure (C12)
+        // Handle concurrent session placement by another tab (D2) before voiding anything
+        if (err instanceof SessionAlreadyPlacedError) {
+          for (const ref of createdRefsThisAttempt) {
+            await this.voidHold(ref).catch(() => {});
+          }
+          const placedOrder = await this.prisma.order.findUnique({
+            where: { id: err.orderId },
+            include: {
+              subOrders: { include: { lines: true } },
+              events: true,
+            },
+          });
+          if (placedOrder && placedOrder.accountId === accountId) {
+            return { order: toOrderDetailView(placedOrder), isReplay: true };
+          }
+        }
+
+        // On P2002 conflict (concurrent place), check if order already exists (C3, D2)
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          for (const ref of createdRefsThisAttempt) {
+            await this.voidHold(ref).catch(() => {});
+          }
+          const existing = await this.prisma.order.findFirst({
+            where: {
+              OR: [{ idempotencyKey }, { checkoutSessionId: sessionId }],
+            },
+            include: {
+              subOrders: { include: { lines: true } },
+              events: true,
+            },
+          });
+          if (existing && existing.accountId === accountId) {
+            return { order: toOrderDetailView(existing), isReplay: true };
+          }
+        }
+
+        // Void payment authorizations created/held by this attempt on failure (C12, L2)
         for (const auth of authorizations) {
           await this.voidHold(auth.providerRef).catch(() => {});
         }
+        await this.prisma.checkoutAuthorization
+          .updateMany({
+            where: { sessionId, status: 'authorized' },
+            data: { status: 'cancelled' },
+          })
+          .catch(() => {});
 
         // Coupon invalid at placement (T11): drop the invalid code, return 409 with fresh session
         if (err instanceof CouponInvalidError) {
@@ -2126,43 +2222,16 @@ export class CheckoutService {
           });
         }
 
-        // Handle concurrent session placement by another tab (D2)
-        if (err instanceof SessionAlreadyPlacedError) {
-          const placedOrder = await this.prisma.order.findUnique({
-            where: { id: err.orderId },
-            include: {
-              subOrders: { include: { lines: true } },
-              events: true,
-            },
-          });
-          if (placedOrder && placedOrder.accountId === accountId) {
-            return { order: toOrderDetailView(placedOrder), isReplay: true };
-          }
-        }
-
-        // On P2002 conflict (concurrent place), check if order already exists (C3, D2)
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-          const existing = await this.prisma.order.findFirst({
-            where: {
-              OR: [{ idempotencyKey }, { checkoutSessionId: sessionId }],
-            },
-            include: {
-              subOrders: { include: { lines: true } },
-              events: true,
-            },
-          });
-          if (existing && existing.accountId === accountId) {
-            return { order: toOrderDetailView(existing), isReplay: true };
-          }
-        }
-
         // Release remaining holds
         await this.releaseHoldsInternal(sessionId).catch(() => {});
 
         throw err;
       }
     } finally {
-      // Clear Redis lock only if acquired
+      // Clear Redis locks only if acquired
+      if (sessionLockAcquired && sessionLockKey) {
+        await this.redis.client.del(sessionLockKey).catch(() => {});
+      }
       if (acquired) {
         await this.redis.client.del(lockKey).catch(() => {});
       }

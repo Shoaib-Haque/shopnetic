@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle, Banknote, Check, CreditCard, ShieldAlert } from 'lucide-react';
 import { formatMoney, type CodStatus, type SellerCheckoutGroup } from '@shopnetic/contracts';
@@ -56,6 +56,11 @@ export function StepPayment({
   const t = useTranslations('checkout.steps.payment');
   const errorRef = useRef<HTMLDivElement>(null);
   const noopReady = useRef(() => {}).current;
+  const [everOpened, setEverOpened] = useState(isOpen);
+
+  useEffect(() => {
+    if (isOpen) setEverOpened(true);
+  }, [isOpen]);
 
   useEffect(() => {
     if (errorMessage && isOpen) {
@@ -129,7 +134,12 @@ export function StepPayment({
 
       {/* Open step content */}
       {isStripe ? (
-        <div className={isOpen ? 'mt-4 pl-0 sm:pl-10' : 'hidden'}>
+        <div
+          aria-hidden={!isOpen}
+          className={
+            isOpen ? 'mt-4 pl-0 sm:pl-10' : 'h-0 overflow-hidden opacity-0 pointer-events-none'
+          }
+        >
           <div className="space-y-4">
             {errorMessage && (
               <div
@@ -165,12 +175,14 @@ export function StepPayment({
                 <span className="block text-body-sm font-semibold text-foreground">
                   {t('stripeCardLabel')}
                 </span>
-                <div className={selectedMethod !== 'cod' ? '' : 'hidden'}>
-                  <StripeCardForm
-                    ref={stripeCardRef}
-                    amountMinor={amountMinor}
-                    onReadyChange={onStripeReadyChange ?? noopReady}
-                  />
+                <div className={selectedMethod !== 'cod' ? '' : 'h-0 overflow-hidden opacity-0'}>
+                  {everOpened && (
+                    <StripeCardForm
+                      ref={stripeCardRef}
+                      amountMinor={amountMinor}
+                      onReadyChange={onStripeReadyChange ?? noopReady}
+                    />
+                  )}
                   {groups.length > 1 && (
                     <p className="mt-2.5 text-caption text-muted-foreground">
                       {t('multiSellerHoldNote')}

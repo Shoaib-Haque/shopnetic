@@ -68,6 +68,7 @@ and `start` (`node dist/`) are unaffected.
 ## Stripe test mode (`plan/44`)
 
 - Set `PAYMENT_PROVIDER=stripe` and `STRIPE_SECRET_KEY=sk_test_...` in `apps/api/.env` and `apps/workers/.env`, and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` in `apps/storefront/.env`. Live keys (`sk_live_` / `rk_live_`) are refused at boot.
+- Verify test-mode Stripe credentials with `pnpm --filter @shopnetic/payments stripe:smoke` (runs via `tsx`).
 - For webhooks (from S3) via Stripe CLI:
   ```bash
   stripe listen --forward-to localhost:4010/payments/v1/stripe/webhook --forward-connect-to localhost:4010/payments/v1/stripe/webhook

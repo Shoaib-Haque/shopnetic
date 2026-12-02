@@ -254,6 +254,9 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-12-02 — Stripe Checkout Idempotency & Concurrency (`plan/44` S1-fix):
+  - Stripe PI idempotency key includes `pmRef` (`${idempotencyKey}:${sellerId}:${totalMinor}:${pmRef}`); Stripe idempotency mismatches return `409 IDEMPOTENCY_CONFLICT`. Storefront resets `idempotencyKey` whenever `createPaymentMethod` mints a new `pm_` on a new Place click while preserving it across that click's 3-D Secure loop and `IDEMPOTENCY_IN_PROGRESS` retries.
+  - `placeOrder` serializes payment+order creation per session via Redis lock `checkout:place-session:${sessionId}`, voids all open `checkout_authorization` holds for the session on decline, and only voids PIs created by the current attempt on `SessionAlreadyPlacedError`/`P2002`.
 - 2026-12-01 — Promotions step order: deals → spend tiers → codes (`34` CP-D32, Batch C4).
 - 2026-12-01 — C5 volume prices set the line price before promotions (`34` section 11).
 - 2026-11-30 — Cart & Checkout: `appliedSpendTiers` + `spendTierNudges` on cart/checkout, Step 0a/0b automatic spend tiers before coupon codes, and `409 PROMOTION_CHANGED` handling (`34` section 9, C3).

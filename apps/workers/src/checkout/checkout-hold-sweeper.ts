@@ -1,5 +1,5 @@
 import type { Prisma } from '@shopnetic/db';
-import type { PaymentProviderRegistry } from '@shopnetic/payments';
+import type { PaymentProviderName, PaymentProviderRegistry } from '@shopnetic/payments';
 
 export const CHECKOUT_HOLD_QUEUE_NAME = 'checkout-hold-sweep';
 export const CHECKOUT_HOLD_SCHEDULER_ID = 'checkout-hold-every-minute';
@@ -104,43 +104,70 @@ export async function sweepCheckoutHolds({
     where: { expiresAt: { lt: now } },
   });
 
-  // 4) Cancel abandoned/expired checkout payment holds (plan/44 SP-T11)
+  // 4) Cancel abandoned/expired checkout payment holds and orphan holds on placed sessions (SP-T11, M3)
   let cancelledHolds = 0;
-  if (prisma.checkoutAuthorization && paymentProviders && prisma.checkoutSession.findMany) {
-    const openAuths = await prisma.checkoutAuthorization.findMany({
-      where: { status: { in: ['pending', 'requires_action', 'authorized'] } },
-      take: 50,
-      orderBy: { updatedAt: 'asc' },
-    });
-    if (openAuths.length > 0) {
-      const sessionIds = [...new Set(openAuths.map((a) => a.sessionId))];
-      const deadSessions = await prisma.checkoutSession.findMany({
-        where: { id: { in: sessionIds }, status: { in: ['expired', 'abandoned'] } },
-        select: { id: true },
-      });
-      const deadSet = new Set(deadSessions.map((s) => s.id));
-      for (const auth of openAuths) {
-        if (!deadSet.has(auth.sessionId)) continue;
-        try {
-          await paymentProviders.for(auth.provider).void({
-            providerRef: auth.providerRef,
-            idempotencyKey: `checkout_void:${auth.id}`,
-          });
-          await prisma.checkoutAuthorization.updateMany({
-            where: { id: auth.id, status: auth.status },
-            data: { status: 'cancelled' },
-          });
-          cancelledHolds++;
-        } catch (err: unknown) {
-          logger?.warn(
-            {
-              checkoutAuthId: auth.id,
-              sessionId: auth.sessionId,
-              err: err instanceof Error ? err.message : String(err),
-            },
-            'abandoned checkout hold void failed, will retry next sweep',
-          );
-        }
+  if (prisma.checkoutAuthorization && paymentProviders) {
+    const staleAuths = await prisma.$queryRaw<
+      {
+        id: string;
+        session_id: string;
+        provider: PaymentProviderName;
+        provider_ref: string;
+        status: 'pending' | 'requires_action' | 'authorized';
+        session_status: 'expired' | 'abandoned' | 'placed';
+        is_order_auth: boolean;
+      }[]
+    >`
+      SELECT
+        ca."id",
+        ca."session_id",
+        ca."provider",
+        ca."provider_ref",
+        ca."status",
+        cs."status" AS "session_status",
+        (
+          cs."order_id" IS NOT NULL AND EXISTS (
+            SELECT 1
+            FROM "orders"."sub_order" so
+            JOIN "payment"."authorization" pa ON pa."sub_order_id" = so."id"
+            WHERE so."order_id" = cs."order_id"
+              AND pa."provider_ref" = ca."provider_ref"
+          )
+        ) AS "is_order_auth"
+      FROM "payment"."checkout_authorization" ca
+      JOIN "orders"."checkout_session" cs ON cs."id" = ca."session_id"
+      WHERE ca."status" IN ('pending', 'requires_action', 'authorized')
+        AND cs."status" IN ('expired', 'abandoned', 'placed')
+      ORDER BY ca."updated_at" ASC
+      LIMIT 50;
+    `;
+    for (const auth of staleAuths) {
+      if (auth.session_status === 'placed' && auth.is_order_auth) {
+        await prisma.checkoutAuthorization.updateMany({
+          where: { id: auth.id, status: auth.status },
+          data: { status: 'used' },
+        });
+        continue;
+      }
+      try {
+        await paymentProviders.for(auth.provider).void({
+          providerRef: auth.provider_ref,
+          idempotencyKey: `checkout_void:${auth.id}`,
+        });
+        await prisma.checkoutAuthorization.updateMany({
+          where: { id: auth.id, status: auth.status },
+          data: { status: 'cancelled' },
+        });
+        cancelledHolds++;
+      } catch (err: unknown) {
+        logger?.warn(
+          {
+            checkoutAuthId: auth.id,
+            sessionId: auth.session_id,
+            err: err instanceof Error ? err.message : String(err),
+          },
+          'abandoned checkout hold void failed, will retry next sweep',
+        );
       }
     }
   }

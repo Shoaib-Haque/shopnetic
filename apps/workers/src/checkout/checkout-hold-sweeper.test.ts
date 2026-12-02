@@ -98,36 +98,58 @@ describe('sweepCheckoutHolds', () => {
     expect(res.expiredSessions).toBe(0);
   });
 
-  it('voids open checkout_authorization rows for expired/abandoned sessions (SP-T11)', async () => {
+  it('voids open checkout_authorization rows for expired/abandoned sessions and orphan holds on placed sessions without starving on live rows (SP-T11, M3)', async () => {
     const registry = createPaymentProvider('fake', { nodeEnv: 'test' });
     const fake = registry.for('fake') as FakePaymentProvider;
     const authUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const queryRaw = vi.fn().mockImplementation(async (strings: TemplateStringsArray) => {
+      const sql = strings.join(' ');
+      // Verify M3: SQL query filters by session status in the join, not in JS after LIMIT 50.
+      if (sql.includes('checkout_authorization')) {
+        expect(sql).toContain("cs.\"status\" IN ('expired', 'abandoned', 'placed')");
+        return [
+          {
+            id: 'ca_1',
+            session_id: 'sess_abandoned',
+            provider: 'fake',
+            provider_ref: 'fake_auth_abandoned',
+            status: 'authorized',
+            session_status: 'abandoned',
+            is_order_auth: false,
+          },
+          {
+            id: 'ca_orphan',
+            session_id: 'sess_placed',
+            provider: 'fake',
+            provider_ref: 'fake_auth_orphan',
+            status: 'authorized',
+            session_status: 'placed',
+            is_order_auth: false,
+          },
+          {
+            id: 'ca_winner',
+            session_id: 'sess_placed',
+            provider: 'fake',
+            provider_ref: 'fake_auth_winner',
+            status: 'authorized',
+            session_status: 'placed',
+            is_order_auth: true,
+          },
+        ];
+      }
+      return [];
+    });
+
     const mockPrisma: CheckoutHoldPrismaClient = {
       stockReservation: { findMany: vi.fn().mockResolvedValue([]) },
       checkoutSession: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-        findMany: vi.fn().mockResolvedValue([{ id: 'sess_expired' }]),
       },
       checkoutAuthorization: {
-        findMany: vi.fn().mockResolvedValue([
-          {
-            id: 'ca_1',
-            sessionId: 'sess_expired',
-            provider: 'fake',
-            providerRef: 'fake_auth_abandoned',
-            status: 'authorized',
-          },
-          {
-            id: 'ca_2',
-            sessionId: 'sess_still_open',
-            provider: 'fake',
-            providerRef: 'fake_auth_live',
-            status: 'authorized',
-          },
-        ]),
+        findMany: vi.fn(),
         updateMany: authUpdateMany,
       },
-      $queryRaw: vi.fn().mockResolvedValue([]),
+      $queryRaw: queryRaw,
       $executeRaw: vi.fn(),
     };
 
@@ -136,12 +158,21 @@ describe('sweepCheckoutHolds', () => {
       paymentProviders: registry,
     });
 
-    expect(res.cancelledHolds).toBe(1);
+    expect(res.cancelledHolds).toBe(2);
     expect(fake.voidedRefs.has('fake_auth_abandoned')).toBe(true);
-    expect(fake.voidedRefs.has('fake_auth_live')).toBe(false);
+    expect(fake.voidedRefs.has('fake_auth_orphan')).toBe(true);
+    expect(fake.voidedRefs.has('fake_auth_winner')).toBe(false);
     expect(authUpdateMany).toHaveBeenCalledWith({
       where: { id: 'ca_1', status: 'authorized' },
       data: { status: 'cancelled' },
+    });
+    expect(authUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'ca_orphan', status: 'authorized' },
+      data: { status: 'cancelled' },
+    });
+    expect(authUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'ca_winner', status: 'authorized' },
+      data: { status: 'used' },
     });
   });
 });

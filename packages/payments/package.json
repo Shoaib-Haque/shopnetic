@@ -17,7 +17,7 @@
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "test:integration": "vitest run --config vitest.integration.config.ts --passWithNoTests",
-    "stripe:smoke": "node --env-file-if-exists=.env --experimental-strip-types src/scripts/stripe-smoke.ts",
+    "stripe:smoke": "tsx --env-file-if-exists=.env src/scripts/stripe-smoke.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
@@ -30,6 +30,7 @@
     "@shopnetic/config": "workspace:*",
     "@types/node": "22.10.5",
     "eslint": "9.18.0",
+    "tsx": "4.19.2",
     "typescript": "5.7.3",
     "vitest": "2.1.8"
   }

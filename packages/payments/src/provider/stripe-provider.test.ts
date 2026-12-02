@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { cardFeeJournal } from '../ledger/journals.js';
 import { createPaymentProvider } from './fake-provider.js';
 import { assertTestStripeKey, type StripeClient } from './stripe-client.js';
-import { StripePaymentProvider } from './stripe-provider.js';
+import {
+  mapStripeDeclineError,
+  StripeIdempotencyConflictError,
+  StripePaymentProvider,
+} from './stripe-provider.js';
 
 function fakeStripeClient(overrides: Partial<StripeClient> = {}): StripeClient {
   return {
@@ -374,5 +378,34 @@ describe('StripePaymentProvider', () => {
     const credits = draft.lines.reduce((s, l) => s + l.creditMinor, 0n);
     expect(debits).toBe(108n);
     expect(credits).toBe(108n);
+  });
+
+  it('maps StripeIdempotencyError to StripeIdempotencyConflictError and distinguishes attach decline vs transient errors', async () => {
+    const idemErr = new Stripe.errors.StripeIdempotencyError({
+      message: 'Keys for idempotent requests can only be used with the same parameters',
+      type: 'idempotency_error',
+    });
+    const client = fakeStripeClient({
+      paymentIntents: {
+        ...fakeStripeClient().paymentIntents,
+        create: vi.fn().mockRejectedValueOnce(idemErr),
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+    await expect(
+      provider.authorize({
+        subOrderId: 'sub_1',
+        amountMinor: 1000n,
+        currency: 'USD',
+        paymentMethodRef: 'pm_1',
+        idempotencyKey: 'k_idem',
+      }),
+    ).rejects.toBeInstanceOf(StripeIdempotencyConflictError);
+
+    expect(mapStripeDeclineError(cardError('card_declined', 'insufficient_funds'))).toBe(
+      'insufficient_funds',
+    );
+    expect(mapStripeDeclineError(invalidRequestError('resource_missing'))).toBe('resource_missing');
+    expect(mapStripeDeclineError(apiError())).toBeNull();
   });
 });

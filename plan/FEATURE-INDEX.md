@@ -502,6 +502,8 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-02 — `44`: S1-fix applied (cards-only Payment Element + `link: 'never'`, `pmRef` in PI idempotency key + browser key reset, `tsx` for `stripe:smoke`, `attachPaymentMethod` decline codes, per-session place lock, sweeper SQL join, open-hold void on decline, Step 3 mount/theme fixes).
+- 2026-12-02 — `44`: S1 built (Stripe test-mode provider, `checkout_authorization`, `stripe_customer`, `card_fee_expense`, 3-D Secure checkout + Payment Element, `stripe:smoke`); row marked "Built, review pending".
 - 2026-12-02 — Progress section with counts and % done (Shipped only); custom statuses ("Verified on review (C4)", "BM4 verified on review", "Decided, shipped" …) normalized to Shipped with the batch in the note; buyer management and seller rating rows Shipped.
 - 2026-12-02 — `44`: Stripe payments planned (S1–S5); payment provider rows point to it.
 - 2026-12-02 — `43`: seller rating row updated (BM4 built and checked on review).

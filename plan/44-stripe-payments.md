@@ -151,6 +151,15 @@ Each batch is built by agy, stopped, committed by the owner, refreshed on review
 - **Storefront:** `StripeCardForm` (cards-only `PaymentElement`, `paymentMethodCreation: 'manual'`, Apple/Google Pay off, skeleton + load-error retry), multi-seller hold note, sequential 3-D Secure `handleNextAction` loop retrying with the same idempotency key.
 - **Smoke script:** `pnpm --filter @shopnetic/payments stripe:smoke` (`src/scripts/stripe-smoke.ts`, refuses non-`sk_test_` keys).
 
+### S1-fix as built (2026-12-02)
+
+- **Cards-only Payment Element (H1):** `wallets: { applePay: 'never', googlePay: 'never', link: 'never' }`, `allowedPaymentMethodTypes: ['card']`, and optional `NEXT_PUBLIC_STRIPE_PAYMENT_METHOD_CONFIGURATION` (`pmc_...`) in `apps/storefront/.env.example`.
+- **PI Idempotency & Replay Safety (H2):** Stripe PI idempotency key includes `pmRef` (`${idempotencyKey}:${sellerId}:${amount}:${pmRef}`); `StripeIdempotencyError` maps to `StripeIdempotencyConflictError` (409 `IDEMPOTENCY_CONFLICT`). Browser resets `idempotencyKey` whenever `createPaymentMethod` mints a new `pm_` on a new Place click (reusing the same key only across that click's 3-D Secure loop and `IDEMPOTENCY_IN_PROGRESS` retries).
+- **Smoke Script Runner (H3):** `tsx@4.19.2` added to `packages/payments` so `pnpm --filter @shopnetic/payments stripe:smoke` runs directly without pre-building and still refuses missing or live keys.
+- **Decline Code & Hold Cleanup (M1, M2, M4, L2):** `attachPaymentMethod` preserves Stripe decline codes via `mapStripeDeclineError` and rethrows transient errors without releasing stock; `placeOrder` serializes Step 6+7 per session under `checkout:place-session:${sessionId}` and only voids PIs created by the current attempt on `SessionAlreadyPlacedError` / `P2002`; any decline voids all open `checkout_authorization` rows for the session (`releaseHoldsInternal`); failed step 7 transactions mark voided `authorized` rows `cancelled`.
+- **Sweeper Starvation Fix (M3):** `checkout-hold-sweeper` selects stale holds via SQL join against `orders.checkout_session` (`expired`, `abandoned`, or `placed` orphans with `is_order_auth = false`), and marks `placed` winner holds (`is_order_auth = true`) as `used`.
+- **Element Mount & Theme (M5, L1):** `StepPayment` mounts `StripeCardForm` only after Step 3 opens (`everOpened`) and hides it with `h-0 overflow-hidden opacity-0 pointer-events-none` when collapsed later so Elements never mounts inside `display: none`; `initialAmountRef` keeps `Elements` options stable with post-ready `elements.update`; `<Elements>` `appearance` is derived from `packages/ui/src/tokens.css` (light + dark).
+
 ## 5. Owner setup on review (before S1 is verified)
 
 1. Stripe dashboard in **test mode**: Developers → API keys → copy the publishable key (`pk_test_…`) and the secret key (`sk_test_…`). For S4 also: Connect → Get started (platform profile, Express).
@@ -164,7 +173,7 @@ Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242
 
 ### Group A — Checkout with Stripe (S1)
 
-- A1 Card form shows cards only; one-parcel order with 4242 → placed; Stripe dashboard shows one uncaptured payment of the parcel total.
+- A1 Card form shows cards only (Apple Pay, Google Pay, and Link hidden; theme matches light/dark); one-parcel order with 4242 → placed; Stripe dashboard shows one uncaptured payment of the parcel total.
 - A2 Two-seller order → two uncaptured payments with the two parcel totals; the note about one hold per seller is shown.
 - A3 4000 0025 0000 3155 → bank confirmation window (once per parcel); Complete → order placed; Fail → "Your bank did not confirm the payment…", nothing placed, holds cancelled, the buyer can retry with 4242.
 - A4 Declines (…9995, …0002) → the decline message, no order, stock holds released, earlier holds of that checkout cancelled.
@@ -200,12 +209,13 @@ Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242
 
 ### Group F — Loading, Error & Network Resiliency
 
-- F1 Payment step: slow Stripe.js load → skeleton, Place order disabled until the form is ready; Stripe.js blocked → message "The payment form could not load. Check your connection or try again."; offline on Place order → offline copy, nothing placed.
+- F1 Payment step: Step 3 stays unmounted while collapsed (no hidden-iframe load error), mounts on first open with skeleton while Stripe.js loads, Place order disabled until ready; Stripe.js blocked → message "The payment form could not load. Check your connection or try again."; offline on Place order → offline copy, nothing placed.
 - F2 Double click on Place order → one set of holds (idempotency key), one order.
-- F3 API 500 during placement → error copy, holds of that attempt cancelled by the next attempt or the sweeper.
+- F3 API 500 during placement → error copy, retrying Place order mints a fresh idempotency key alongside the new PaymentMethod (never triggering 409 `IDEMPOTENCY_CONFLICT`), holds of any abandoned attempt cancelled by the next attempt or the sweeper.
 - F4 Seller "Set up payouts" and admin reconciliation actions: spinner, no double submit, 500/offline copy.
 
 ## Changelog
 
 - 2026-12-02 — Created: owner decisions SP-D1–SP-D13, technical design SP-T1–SP-T36, batches S1–S5, UI Tests Specification.
 - 2026-12-02 — S1 built: Stripe client/provider, provider-per-authorization registry, S1 migration (`checkout_authorization`, `stripe_customer`, `capture.fee_minor` + `charge_ref`, `card_fee_expense`), checkout 3-D Secure + hold reuse, storefront Payment Element, `stripe:smoke`.
+- 2026-12-02 — S1-fix built: cards-only + `link: 'never'` Payment Element, `pmRef` in PI idempotency key + browser key reset, `tsx` for `stripe:smoke`, `attachPaymentMethod` decline code mapping, per-session place lock, sweeper SQL join, open-hold void on decline, Step 3 mount + `tokens.css` theme.

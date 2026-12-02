@@ -434,6 +434,9 @@ export function CheckoutView({ locale }: { locale: string }) {
           return;
         }
         resolvedPmRef = created.paymentMethodRef;
+        // H2: a new pm_ from a new Place click gets a fresh place idempotency key;
+        // this key is kept for this click's 3-D Secure loop and IDEMPOTENCY_IN_PROGRESS retries.
+        resetIdempotencyKey();
       }
 
       const idempotencyKey = idempotencyKeyRef.current;

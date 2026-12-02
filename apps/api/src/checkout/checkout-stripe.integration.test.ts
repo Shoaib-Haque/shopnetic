@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import {
@@ -6,7 +7,10 @@ import {
   FakePaymentProvider,
   requestPickup,
   requestRefund,
+  StripePaymentProvider,
+  type StripeClient,
 } from '@shopnetic/payments';
+import { sweepCheckoutHolds } from '../../../workers/src/checkout/checkout-hold-sweeper.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
@@ -477,5 +481,284 @@ describe.skipIf(!hasDb)('Checkout Stripe S1 flows & provider routing (integratio
     expect(refundSpy).toHaveBeenCalledWith(
       expect.objectContaining({ providerRef: capRow.chargeRef }),
     );
+  });
+
+  it('H2: uses a distinct provider idempotency key when same placeKey retries with a new PM', async () => {
+    const sess = await setupTwoSellerSession();
+    const placeKey = randomUUID();
+    const recordedKeys: string[] = [];
+    const origAuth = paymentProvider.authorize.bind(paymentProvider);
+    const spy = vi.spyOn(paymentProvider, 'authorize').mockImplementation(async (params) => {
+      recordedKeys.push(params.idempotencyKey);
+      return origAuth(params);
+    });
+
+    await expect(
+      checkoutService.placeOrder(buyerId, sess.id, placeKey, {
+        paymentMethodType: 'card',
+        paymentMethodRef: 'pm_card_authenticationRequired',
+        expectedGrandTotalMinor: sess.grandTotalMinor,
+      }),
+    ).rejects.toMatchObject({ code: 'PAYMENT_ACTION_REQUIRED' });
+
+    const firstRefs = (
+      await prisma.checkoutAuthorization.findMany({ where: { sessionId: sess.id } })
+    ).map((a) => a.providerRef);
+
+    const placed = await checkoutService.placeOrder(buyerId, sess.id, placeKey, {
+      paymentMethodType: 'card',
+      paymentMethodRef: 'pm_card_visa',
+      expectedGrandTotalMinor: sess.grandTotalMinor,
+    });
+    spy.mockRestore();
+
+    expect(placed.order.orderNumber).toBeTruthy();
+    expect(recordedKeys.length).toBe(4);
+    expect(recordedKeys[0]).toContain(':pm_card_authenticationRequired');
+    expect(recordedKeys[2]).toContain(':pm_card_visa');
+    expect(new Set(recordedKeys).size).toBe(4);
+    expect(firstRefs.every((r) => paymentProvider.voidedRefs.has(r))).toBe(true);
+  });
+
+  it('M1: preserves attach-time decline codes and rethrows transient attach errors without releasing stock', async () => {
+    const sess = await setupTwoSellerSession();
+    const pr = prisma as PrismaService;
+    const audit = new AuditService(pr);
+    const mockClient: StripeClient = {
+      customers: {
+        create: vi.fn(async () => ({ id: `cus_${randomUUID()}` }) as Stripe.Customer),
+      },
+      paymentMethods: {
+        attach: vi
+          .fn()
+          .mockRejectedValueOnce(
+            new Stripe.errors.StripeAPIError({ message: 'Stripe 500', type: 'api_error' }),
+          )
+          .mockRejectedValueOnce(
+            new Stripe.errors.StripeCardError({
+              message: 'Insufficient funds',
+              type: 'card_error',
+              code: 'card_declined',
+              decline_code: 'insufficient_funds',
+            }),
+          ),
+        detach: vi.fn(async () => ({ id: 'pm_1' }) as Stripe.PaymentMethod),
+      },
+      paymentIntents: {
+        create: vi.fn(),
+        retrieve: vi.fn(),
+        capture: vi.fn(),
+        cancel: vi.fn(),
+      },
+      refunds: { create: vi.fn() },
+    };
+    const stripeProv = new StripePaymentProvider(mockClient);
+    const stripeCheckout = new CheckoutService(
+      pr,
+      new ShippingPriceService(pr, audit),
+      new TaxService(testEnv),
+      stripeProv,
+      audit,
+      testEnv,
+      redisService,
+      new CouponService(pr, audit),
+    );
+
+    // 1) Transient error -> rethrows, stock stays held
+    await expect(
+      stripeCheckout.placeOrder(buyerId, sess.id, randomUUID(), {
+        paymentMethodType: 'card',
+        paymentMethodRef: 'pm_transient',
+        expectedGrandTotalMinor: sess.grandTotalMinor,
+      }),
+    ).rejects.toThrow(/Stripe 500/);
+
+    const heldAfterTransient = await prisma.stockReservation.findMany({
+      where: { sessionId: sess.id },
+    });
+    expect(heldAfterTransient.every((r) => r.status === 'held')).toBe(true);
+
+    // 2) Card decline at attach -> 402 PAYMENT_DECLINED with insufficient_funds & stock released
+    let errCaught: AppError | null = null;
+    try {
+      await stripeCheckout.placeOrder(buyerId, sess.id, randomUUID(), {
+        paymentMethodType: 'card',
+        paymentMethodRef: 'pm_9995',
+        expectedGrandTotalMinor: sess.grandTotalMinor,
+      });
+    } catch (e) {
+      errCaught = e as AppError;
+    }
+    expect(errCaught?.code).toBe('PAYMENT_DECLINED');
+    expect(errCaught?.extra?.['declineCode']).toBe('insufficient_funds');
+    const releasedAfterDecline = await prisma.stockReservation.findMany({
+      where: { sessionId: sess.id },
+    });
+    expect(releasedAfterDecline.every((r) => r.status === 'released')).toBe(true);
+  });
+
+  it('M2: two concurrent placeOrder calls with different keys/PMs place once and keep winner holds unvoided', async () => {
+    const sess = await setupTwoSellerSession();
+    paymentProvider.voidedRefs.clear();
+
+    const [r1, r2] = await Promise.allSettled([
+      checkoutService.placeOrder(buyerId, sess.id, randomUUID(), {
+        paymentMethodType: 'card',
+        paymentMethodRef: 'pm_card_visa',
+        expectedGrandTotalMinor: sess.grandTotalMinor,
+      }),
+      checkoutService.placeOrder(buyerId, sess.id, randomUUID(), {
+        paymentMethodType: 'card',
+        paymentMethodRef: 'pm_card_mastercard',
+        expectedGrandTotalMinor: sess.grandTotalMinor,
+      }),
+    ]);
+
+    expect(r1.status).toBe('fulfilled');
+    expect(r2.status).toBe('fulfilled');
+    if (r1.status === 'fulfilled' && r2.status === 'fulfilled') {
+      expect(r1.value.order.id).toBe(r2.value.order.id);
+      expect([r1.value.isReplay, r2.value.isReplay].sort()).toEqual([false, true]);
+    }
+
+    const checkoutAuths = await prisma.checkoutAuthorization.findMany({
+      where: { sessionId: sess.id },
+    });
+    expect(checkoutAuths.length).toBe(2);
+    expect(checkoutAuths.every((a) => a.status === 'used')).toBe(true);
+
+    const subOrders = await prisma.subOrder.findMany({
+      where: { order: { checkoutSessionId: sess.id } },
+      select: { id: true },
+    });
+    const dbAuths = await prisma.paymentAuthorization.findMany({
+      where: { subOrderId: { in: subOrders.map((s) => s.id) } },
+    });
+    expect(dbAuths.length).toBe(2);
+    for (const a of dbAuths) {
+      expect(paymentProvider.voidedRefs.has(a.providerRef)).toBe(false);
+    }
+  });
+
+  it('M4: decline after a 3DS round voids earlier authorized holds for later sellers', async () => {
+    const sess = await setupTwoSellerSession();
+    paymentProvider.voidedRefs.clear();
+
+    const origAuth = paymentProvider.authorize.bind(paymentProvider);
+    let callIdx = 0;
+    const authSpy = vi.spyOn(paymentProvider, 'authorize').mockImplementation(async (params) => {
+      callIdx++;
+      if (callIdx === 1) {
+        return {
+          status: 'requires_action',
+          providerRef: `fake_auth_3ds_first_${randomUUID().slice(0, 8)}`,
+          clientSecret: 'sec_first',
+        };
+      }
+      if (callIdx === 2) {
+        return origAuth(params); // authorized for seller 2!
+      }
+      return { status: 'declined', declineCode: 'card_declined' };
+    });
+
+    await expect(
+      checkoutService.placeOrder(buyerId, sess.id, randomUUID(), {
+        paymentMethodType: 'card',
+        paymentMethodRef: 'pm_card_3ds_mixed',
+        expectedGrandTotalMinor: sess.grandTotalMinor,
+      }),
+    ).rejects.toMatchObject({ code: 'PAYMENT_ACTION_REQUIRED' });
+
+    const beforeAuths = await prisma.checkoutAuthorization.findMany({
+      where: { sessionId: sess.id },
+    });
+    const seller2Ref = beforeAuths.find((a) => a.status === 'authorized')?.providerRef;
+    expect(seller2Ref).toBeTruthy();
+
+    // Attempt 2: seller 1 declines with a new PM -> seller 2's earlier authorized hold MUST be voided!
+    await expect(
+      checkoutService.placeOrder(buyerId, sess.id, randomUUID(), {
+        paymentMethodType: 'card',
+        paymentMethodRef: 'pm_card_new_declined',
+        expectedGrandTotalMinor: sess.grandTotalMinor,
+      }),
+    ).rejects.toMatchObject({ code: 'PAYMENT_DECLINED' });
+    authSpy.mockRestore();
+
+    expect(paymentProvider.voidedRefs.has(seller2Ref!)).toBe(true);
+    const afterAuths = await prisma.checkoutAuthorization.findMany({
+      where: { sessionId: sess.id },
+    });
+    expect(afterAuths.every((a) => a.status === 'cancelled' || a.status === 'declined')).toBe(true);
+  });
+
+  it('M3 (integration): sweeper voids abandoned hold in one sweep even behind 60 live/open session holds', async () => {
+    const registry = createPaymentProvider('fake', { nodeEnv: 'test' });
+    const fake = registry.for('fake') as FakePaymentProvider;
+
+    const liveSess = await prisma.checkoutSession.create({
+      data: {
+        accountId: buyerId,
+        status: 'open',
+        currency: 'USD',
+        itemsSubtotalMinor: 1000n,
+        shippingTotalMinor: 0n,
+        taxTotalMinor: 0n,
+        grandTotalMinor: 1000n,
+        expiresAt: new Date(Date.now() + 3600_000),
+      },
+    });
+    for (let i = 0; i < 60; i++) {
+      await prisma.checkoutAuthorization.create({
+        data: {
+          sessionId: liveSess.id,
+          sellerId: randomUUID(),
+          provider: 'fake',
+          providerRef: `fake_auth_live_${i}`,
+          amountMinor: 1000n,
+          paymentMethodRef: 'pm_card_visa',
+          status: 'authorized',
+        },
+      });
+    }
+
+    const abandonedSess = await prisma.checkoutSession.create({
+      data: {
+        accountId: buyerId,
+        status: 'abandoned',
+        currency: 'USD',
+        itemsSubtotalMinor: 1000n,
+        shippingTotalMinor: 0n,
+        taxTotalMinor: 0n,
+        grandTotalMinor: 1000n,
+        expiresAt: new Date(Date.now() + 3600_000),
+      },
+    });
+    await prisma.checkoutAuthorization.create({
+      data: {
+        sessionId: abandonedSess.id,
+        sellerId: seller1Id,
+        provider: 'fake',
+        providerRef: 'fake_auth_abandoned_behind_60',
+        amountMinor: 1000n,
+        paymentMethodRef: 'pm_card_visa',
+        status: 'authorized',
+      },
+    });
+
+    const res = await sweepCheckoutHolds({
+      prisma,
+      paymentProviders: registry,
+    });
+    expect(res.cancelledHolds).toBeGreaterThanOrEqual(1);
+    expect(fake.voidedRefs.has('fake_auth_abandoned_behind_60')).toBe(true);
+
+    // Clean up synthetic test sessions
+    await prisma.checkoutAuthorization.deleteMany({
+      where: { sessionId: { in: [liveSess.id, abandonedSess.id] } },
+    });
+    await prisma.checkoutSession.deleteMany({
+      where: { id: { in: [liveSess.id, abandonedSess.id] } },
+    });
   });
 });

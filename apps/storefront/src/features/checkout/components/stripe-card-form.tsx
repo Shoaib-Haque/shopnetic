@@ -1,9 +1,9 @@
 'use client';
 
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { AlertCircle } from 'lucide-react';
-import { loadStripe, type Stripe } from '@stripe/stripe-js';
+import { loadStripe, type Appearance, type Stripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { Button } from '@shopnetic/ui';
 
@@ -16,6 +16,51 @@ export interface StripeCardHandle {
 export interface StripeCardFormProps {
   amountMinor: number;
   onReadyChange: (ready: boolean) => void;
+}
+
+/** Built from packages/ui/src/tokens.css so labels & inputs meet contrast on light and dark cards (L1). */
+export function buildStripeAppearance(isDark: boolean): Appearance {
+  if (isDark) {
+    return {
+      theme: 'night',
+      variables: {
+        colorPrimary: 'hsl(210, 40%, 98%)',
+        colorBackground: 'hsl(222, 47%, 11%)',
+        colorText: 'hsl(210, 40%, 98%)',
+        colorTextSecondary: 'hsl(215, 20%, 65%)',
+        colorDanger: 'hsl(0, 63%, 45%)',
+        borderRadius: '10px',
+      },
+      rules: {
+        '.Input': {
+          borderColor: 'hsl(217, 33%, 22%)',
+          backgroundColor: 'hsl(222, 40%, 11%)',
+        },
+        '.Label': {
+          color: 'hsl(210, 40%, 98%)',
+        },
+      },
+    };
+  }
+  return {
+    theme: 'stripe',
+    variables: {
+      colorPrimary: 'hsl(199, 62%, 34%)',
+      colorBackground: 'hsl(0, 0%, 100%)',
+      colorText: 'hsl(222, 47%, 11%)',
+      colorTextSecondary: 'hsl(215, 16%, 47%)',
+      colorDanger: 'hsl(0, 72%, 51%)',
+      borderRadius: '10px',
+    },
+    rules: {
+      '.Input': {
+        borderColor: 'hsl(214, 32%, 91%)',
+      },
+      '.Label': {
+        color: 'hsl(222, 47%, 11%)',
+      },
+    },
+  };
 }
 
 let cachedPublishableKey: string | null = null;
@@ -42,12 +87,13 @@ function getStripePromise(publishableKey: string | undefined): Promise<Stripe | 
 }
 
 interface InnerStripeCardProps {
+  amountMinor: number;
   onReadyChange: (ready: boolean) => void;
   onLoadFailed: () => void;
 }
 
 const InnerStripeCard = forwardRef<StripeCardHandle, InnerStripeCardProps>(function InnerStripeCard(
-  { onReadyChange, onLoadFailed },
+  { amountMinor, onReadyChange, onLoadFailed },
   ref,
 ) {
   const tErrors = useTranslations('checkout.errors');
@@ -58,6 +104,13 @@ const InnerStripeCard = forwardRef<StripeCardHandle, InnerStripeCardProps>(funct
   useEffect(() => {
     onReadyChange(ready && stripe !== null && elements !== null);
   }, [ready, stripe, elements, onReadyChange]);
+
+  // Update Elements amount only after PaymentElement is ready (M5).
+  useEffect(() => {
+    if (ready && elements) {
+      elements.update({ amount: Math.max(amountMinor, 50) });
+    }
+  }, [ready, elements, amountMinor]);
 
   useImperativeHandle(
     ref,
@@ -100,6 +153,18 @@ const InnerStripeCard = forwardRef<StripeCardHandle, InnerStripeCardProps>(funct
     [elements, stripe, tErrors],
   );
 
+  const paymentElementOptions = useMemo(
+    () => ({
+      layout: 'tabs' as const,
+      wallets: {
+        applePay: 'never' as const,
+        googlePay: 'never' as const,
+        link: 'never' as const,
+      },
+    }),
+    [],
+  );
+
   return (
     <div className="space-y-3">
       {!ready && (
@@ -117,10 +182,7 @@ const InnerStripeCard = forwardRef<StripeCardHandle, InnerStripeCardProps>(funct
       )}
       <div className={ready ? '' : 'sr-only'}>
         <PaymentElement
-          options={{
-            layout: 'tabs',
-            wallets: { applePay: 'never', googlePay: 'never' },
-          }}
+          options={paymentElementOptions}
           onReady={() => setReady(true)}
           onLoadError={() => {
             setReady(false);
@@ -137,11 +199,41 @@ export const StripeCardForm = forwardRef<StripeCardHandle, StripeCardFormProps>(
     const t = useTranslations('checkout.steps.payment');
     const [retryCount, setRetryCount] = useState(0);
     const [loadFailed, setLoadFailed] = useState(false);
+    const [isDark, setIsDark] = useState(() =>
+      typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : false,
+    );
+    // Keep initial amount stable across mount so Elements is never re-created mid-mount (M5).
+    const initialAmountRef = useRef(Math.max(amountMinor, 50));
+
+    useEffect(() => {
+      if (typeof document === 'undefined') return;
+      const root = document.documentElement;
+      const sync = () => setIsDark(root.classList.contains('dark'));
+      sync();
+      const observer = new MutationObserver(sync);
+      observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+      return () => observer.disconnect();
+    }, []);
 
     const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+    const pmcId = process.env.NEXT_PUBLIC_STRIPE_PAYMENT_METHOD_CONFIGURATION;
     const stripePromise = useMemo(
       () => getStripePromise(publishableKey),
       [publishableKey, retryCount],
+    );
+
+    const elementsOptions = useMemo(
+      () => ({
+        mode: 'payment' as const,
+        amount: initialAmountRef.current,
+        currency: 'usd',
+        captureMethod: 'manual' as const,
+        paymentMethodCreation: 'manual' as const,
+        allowedPaymentMethodTypes: ['card'],
+        ...(pmcId ? { paymentMethodConfiguration: pmcId } : {}),
+        appearance: buildStripeAppearance(isDark),
+      }),
+      [isDark, pmcId],
     );
 
     useEffect(() => {
@@ -179,6 +271,7 @@ export const StripeCardForm = forwardRef<StripeCardHandle, StripeCardFormProps>(
             size="sm"
             className="min-h-[44px]"
             onClick={() => {
+              initialAmountRef.current = Math.max(amountMinor, 50);
               cachedStripePromise = null;
               setLoadFailed(false);
               onReadyChange(false);
@@ -192,20 +285,10 @@ export const StripeCardForm = forwardRef<StripeCardHandle, StripeCardFormProps>(
     }
 
     return (
-      <Elements
-        key={retryCount}
-        stripe={stripePromise}
-        options={{
-          mode: 'payment',
-          amount: Math.max(amountMinor, 50),
-          currency: 'usd',
-          captureMethod: 'manual',
-          paymentMethodCreation: 'manual',
-          allowedPaymentMethodTypes: ['card'],
-        }}
-      >
+      <Elements key={retryCount} stripe={stripePromise} options={elementsOptions}>
         <InnerStripeCard
           ref={ref}
+          amountMinor={amountMinor}
           onReadyChange={onReadyChange}
           onLoadFailed={() => {
             setLoadFailed(true);

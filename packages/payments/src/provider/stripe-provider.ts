@@ -41,7 +41,15 @@ function mapPaymentIntentAuth(pi: Stripe.PaymentIntent): AuthorizeResult {
   };
 }
 
-function finalErrorCode(err: unknown): string | null {
+export class StripeIdempotencyConflictError extends Error {
+  readonly code = 'STRIPE_IDEMPOTENCY_CONFLICT' as const;
+  constructor(message: string) {
+    super(`Stripe idempotency conflict: ${message}`);
+    this.name = 'StripeIdempotencyConflictError';
+  }
+}
+
+export function mapStripeDeclineError(err: unknown): string | null {
   if (err instanceof Stripe.errors.StripeCardError) {
     return err.decline_code ?? err.code ?? 'card_declined';
   }
@@ -49,6 +57,12 @@ function finalErrorCode(err: unknown): string | null {
     return err.code ?? 'invalid_request';
   }
   return null;
+}
+
+function rethrowIfIdempotency(err: unknown): void {
+  if (err instanceof Stripe.errors.StripeIdempotencyError) {
+    throw new StripeIdempotencyConflictError(err.message);
+  }
 }
 
 function isExpiredCaptureError(err: Stripe.errors.StripeInvalidRequestError): boolean {
@@ -101,7 +115,8 @@ export class StripePaymentProvider implements PaymentProvider {
       );
       return mapPaymentIntentAuth(pi);
     } catch (err: unknown) {
-      const code = finalErrorCode(err);
+      rethrowIfIdempotency(err);
+      const code = mapStripeDeclineError(err);
       if (code !== null) {
         return { status: 'declined', declineCode: code };
       }
@@ -116,7 +131,8 @@ export class StripePaymentProvider implements PaymentProvider {
       });
       return mapPaymentIntentAuth(pi);
     } catch (err: unknown) {
-      const code = finalErrorCode(err);
+      rethrowIfIdempotency(err);
+      const code = mapStripeDeclineError(err);
       if (code !== null) {
         return { status: 'declined', declineCode: code };
       }
@@ -153,10 +169,11 @@ export class StripePaymentProvider implements PaymentProvider {
         feeMinor,
       };
     } catch (err: unknown) {
+      rethrowIfIdempotency(err);
       if (err instanceof Stripe.errors.StripeInvalidRequestError && isExpiredCaptureError(err)) {
         return { status: 'failed', code: 'authorization_expired' };
       }
-      const code = finalErrorCode(err);
+      const code = mapStripeDeclineError(err);
       if (code !== null) {
         return { status: 'failed', code };
       }
@@ -171,6 +188,7 @@ export class StripePaymentProvider implements PaymentProvider {
       });
       return { status: 'succeeded', providerRef: pi.id };
     } catch (err: unknown) {
+      rethrowIfIdempotency(err);
       if (
         err instanceof Stripe.errors.StripeInvalidRequestError &&
         err.code === 'payment_intent_unexpected_state' &&
@@ -178,7 +196,7 @@ export class StripePaymentProvider implements PaymentProvider {
       ) {
         return { status: 'succeeded', providerRef: params.providerRef };
       }
-      const code = finalErrorCode(err);
+      const code = mapStripeDeclineError(err);
       if (code !== null) {
         return { status: 'failed', code };
       }
@@ -197,7 +215,8 @@ export class StripePaymentProvider implements PaymentProvider {
       );
       return { status: 'succeeded', providerRef: refund.id };
     } catch (err: unknown) {
-      const code = finalErrorCode(err);
+      rethrowIfIdempotency(err);
+      const code = mapStripeDeclineError(err);
       if (code !== null) {
         return { status: 'failed', code };
       }

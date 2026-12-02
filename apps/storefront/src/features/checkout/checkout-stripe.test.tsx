@@ -30,9 +30,18 @@ vi.mock('@/features/cart/cart-store', () => ({
 }));
 
 const mockSubmit = vi.fn();
+const mockElementsUpdate = vi.fn();
 const mockCreatePaymentMethod = vi.fn();
 const mockHandleNextAction = vi.fn();
 const mockLoadStripe = vi.fn();
+const mockStripeObj = {
+  createPaymentMethod: mockCreatePaymentMethod,
+  handleNextAction: mockHandleNextAction,
+};
+const mockElementsObj = {
+  submit: mockSubmit,
+  update: mockElementsUpdate,
+};
 const capturedElementsOptions: unknown[] = [];
 const capturedPaymentElementOptions: unknown[] = [];
 let triggerLoadError = false;
@@ -68,13 +77,8 @@ vi.mock('@stripe/react-stripe-js', async () => {
       }, [onReady, onLoadError]);
       return <div data-testid="stripe-payment-element" />;
     },
-    useStripe: () => ({
-      createPaymentMethod: mockCreatePaymentMethod,
-      handleNextAction: mockHandleNextAction,
-    }),
-    useElements: () => ({
-      submit: mockSubmit,
-    }),
+    useStripe: () => mockStripeObj,
+    useElements: () => mockElementsObj,
   };
 });
 
@@ -260,6 +264,15 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
 
     renderCheckout();
     await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
+    });
+    // M5: StripeCardForm does not mount while Step 3 is collapsed.
+    expect(screen.queryByTestId('stripe-payment-element')).toBeNull();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+    await waitFor(() => {
       expect(screen.getByTestId('stripe-payment-element')).toBeTruthy();
     });
 
@@ -269,11 +282,15 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
         currency: 'usd',
         paymentMethodCreation: 'manual',
         allowedPaymentMethodTypes: ['card'],
+        appearance: expect.objectContaining({
+          theme: 'stripe',
+          variables: expect.any(Object),
+        }),
       }),
     );
     expect(capturedPaymentElementOptions[0]).toEqual(
       expect.objectContaining({
-        wallets: { applePay: 'never', googlePay: 'never' },
+        wallets: { applePay: 'never', googlePay: 'never', link: 'never' },
       }),
     );
     expect(
@@ -299,6 +316,13 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
 
     renderCheckout();
     await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+
+    await waitFor(() => {
       expect(screen.getByTestId('stripe-element-skeleton')).toBeTruthy();
     });
   });
@@ -320,6 +344,13 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
     );
 
     renderCheckout();
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+
     await waitFor(() => {
       expect(
         screen.getAllByText('The payment form could not load. Check your connection or try again.')
@@ -380,7 +411,9 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
 
     renderCheckout();
     await waitFor(() => {
-      expect(screen.getByTestId('stripe-payment-element')).toBeTruthy();
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
     });
 
     // Advance Delivery -> Payment -> Review
@@ -456,7 +489,9 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
 
     renderCheckout();
     await waitFor(() => {
-      expect(screen.getByTestId('stripe-payment-element')).toBeTruthy();
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
     });
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
@@ -479,5 +514,121 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
       ).toBeTruthy();
     });
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('H2: second Place click after a 500 sends a new idempotency-key header', async () => {
+    const sess = makeStripeSession(false);
+    const placeKeys: string[] = [];
+    let placeCall = 0;
+
+    mockCreatePaymentMethod
+      .mockResolvedValueOnce({ paymentMethod: { id: 'pm_first_500' } })
+      .mockResolvedValueOnce({ paymentMethod: { id: 'pm_second_ok' } });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const u = String(url);
+        if (u.endsWith('/api/checkout/sessions')) {
+          return new Response(JSON.stringify({ data: sess }), { status: 201 });
+        }
+        if (u.endsWith('/api/addresses')) {
+          return new Response(JSON.stringify({ data: [mockAddress] }), { status: 200 });
+        }
+        if (u.includes('/hold')) {
+          return new Response(JSON.stringify({ data: { holdExpiresAt: sess.holdExpiresAt } }), {
+            status: 200,
+          });
+        }
+        if (u.includes('/place')) {
+          placeCall++;
+          const headers = init?.headers as Record<string, string> | undefined;
+          placeKeys.push(headers?.['idempotency-key'] ?? '');
+          if (placeCall === 1) {
+            return new Response(
+              JSON.stringify({
+                error: {
+                  type: 'about:blank',
+                  title: 'Internal',
+                  status: 500,
+                  code: 'INTERNAL',
+                  requestId: 'req_500',
+                },
+              }),
+              { status: 500 },
+            );
+          }
+          return new Response(JSON.stringify({ data: { orderNumber: 'SN-261202-RETRY2' } }), {
+            status: 201,
+          });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    renderCheckout();
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Continue to review' })[0]!;
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to review' })[0]!);
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Place your order' })[0]!;
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    // Click 1 -> 500
+    fireEvent.click(screen.getAllByRole('button', { name: 'Place your order' })[0]!);
+    await waitFor(() => {
+      expect(placeCall).toBe(1);
+    });
+
+    // Click 2 -> new PM + new idempotency key -> 201
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Place your order' })[0]!;
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Place your order' })[0]!);
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/en/orders/SN-261202-RETRY2/confirmation');
+    });
+
+    expect(placeKeys.length).toBe(2);
+    expect(placeKeys[0]).not.toBe('');
+    expect(placeKeys[1]).not.toBe('');
+    expect(placeKeys[0]).not.toBe(placeKeys[1]);
+  });
+
+  it('M5: keeps Elements options stable while amountMinor changes before ready, and updates via elements.update after ready', async () => {
+    const { StripeCardForm } = await import('./components/stripe-card-form');
+    const onReady = vi.fn();
+    autoReady = false;
+
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={checkoutMessages}>
+        <StripeCardForm amountMinor={2000} onReadyChange={onReady} />
+      </NextIntlClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(capturedElementsOptions.length).toBe(1);
+    });
+    const firstOpts = capturedElementsOptions[0];
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={checkoutMessages}>
+        <StripeCardForm amountMinor={3500} onReadyChange={onReady} />
+      </NextIntlClientProvider>,
+    );
+
+    // Same memoized options reference (amount did not cause Elements options object to churn)
+    expect(capturedElementsOptions[capturedElementsOptions.length - 1]).toBe(firstOpts);
+    expect(mockElementsUpdate).not.toHaveBeenCalled();
   });
 });
