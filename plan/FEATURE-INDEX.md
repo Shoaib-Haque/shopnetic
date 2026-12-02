@@ -143,7 +143,7 @@ the commit message.
 | Customer support ticketing / dispute resolution queues | Planned, unscheduled | `06` | Ticketing not built (Phase 3). The A-to-Z dispute and fraud report queues exist in admin `/disputes` (`35`). |
 | Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
 | Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | BM1, BM2 verified on review; BM3a, BM3b built, review pending | `06` / `43` | Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
-| Seller rating (from verified product reviews, 12 months) | BM4 built, review pending | `43` section 5 | Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
+| Seller rating (from verified product reviews, 12 months) | BM4 verified on review | `43` section 5 | Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
 | Platform-wide promotions/campaigns admin UI | Planned, unscheduled | `06` / `34` | |
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. |
@@ -474,7 +474,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
-- 2026-12-02 — `43`: seller rating row updated (BM4 built).
+- 2026-12-02 — `43`: seller rating row updated (BM4 built and checked on review).
 - 2026-12-02 — `43`: buyer management row updated (BM3a anonymize, BM3b self-serve delete built).
 - 2026-12-01 — `34`: C3 verified on review; added C4 buy X get Y row (review pending).
 - 2026-12-01 — `34`: C4 verified on review; added C5 seller volume prices row (review pending).

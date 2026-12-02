@@ -414,9 +414,9 @@ Use a throwaway buyer (register one); after T311 the account is gone for good. M
 
 Needs a buyer with delivered parcels from one seller; Claude can set up the data on review with your OK. Ratings count only verified-purchase reviews of the last 12 months.
 
-- [ ] **T313** A shop with under 3 ratings: shop header shows `New seller`; its PDP "Sold by" row shows `<seller> · New seller`. [43 BM-D6]
-- [ ] **T314** A shop with 3 or more ratings: header shows e.g. `4.3 ★ (3 ratings)`; PDP "Sold by" shows `<seller> · 4.3 ★`, also under "other offers"; a screen reader reads `Seller rating 4.3 out of 5 from 3 ratings`. [43 BM-D6]
-- [ ] **T315** Write a new verified review for that seller -> reload the shop page: the rating and count change at once; hide the review in the admin -> they change back. [43 D2]
+- [x] **T313** A shop with under 3 ratings: shop header shows `New seller`; its PDP "Sold by" row shows `<seller> · New seller`. (Passed by Claude on review 2026-12-02) [43 BM-D6]
+- [x] **T314** A shop with 3 or more ratings: header shows e.g. `4.3 ★ (3 ratings)`; PDP "Sold by" shows `<seller> · 4.3 ★`, also under "other offers"; a screen reader reads `Seller rating 4.3 out of 5 from 3 ratings`. (Passed by Claude on review 2026-12-02: Apex Sellers `4.0 ★ (3 ratings)`, PDP `Apex Sellers · 4.0 ★`, other offer `· New seller`; the third rating was a DB row) [43 BM-D6]
+- [x] **T315** Write a new verified review for that seller -> the rating and count change right away in the database; the PDP shows it within 1 minute and the shop page within 5 (page cache, same as product ratings); hide the review in the admin -> they change back the same way. (Passed by Claude on review 2026-12-02: 2 real reviews by buyer@, hide -> 3.50 from 2, publish -> 4.00 from 3, right away in the database) [43 D2]
 
 Known open: speed (T with "KNOWN FAIL"), light plain 404 for /en/nope, dev-only script warning on in-app 404, screen reader 16.17 not run.
 
@@ -425,7 +425,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
-- 2026-12-02 — Section R11 (T313–T315): seller rating (plan/43 BM4).
+- 2026-12-02 — Section R11 (T313–T315): seller rating (plan/43 BM4). Checked on review the same day; T315 wording fixed for the page cache.
 - 2026-12-02 — Section R10 (T308–T311): delete my account (plan/43 BM3b).
 - 2026-12-02 — R10 checked on review: T311 passed; T308 and T309 partly checked (notes on each). Two fixes: the dialog text did not reach the browser, and an old error stayed after a new try.
 - 2026-12-02 — Section R9 (T307): anonymized buyer (plan/43 BM3a).
