@@ -9,9 +9,9 @@ not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 101 |
+| Shipped | 102 |
 | Shipped (partial) | 20 |
-| Built, review pending | 8 |
+| Built, review pending | 7 |
 | Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 53 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **232** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 101 of 232 features = 43.5 %.**
-- **Done of the launch scope (Deferred left out): 101 of 217 = 46.5 %.**
+- **Done: 102 of 232 features = 44.0 %.**
+- **Done of the launch scope (Deferred left out): 102 of 217 = 47.0 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -251,7 +251,7 @@ batch by batch in `42`; see that section below.
 | Stripe test-mode card holds, 3-D Secure, capture/void/refund & card fee journal (S1) | Shipped | `44` section 3–4 | S1 + S1-fix passed on review 2026-12-02. Built: (`StripePaymentProvider`, provider-per-authorization registry, `checkout_authorization`, `stripe_customer`, `card_fee_expense`, Payment Element + 3DS loop, `stripe:smoke`). |
 | Stripe saved cards, account Payment methods & anonymize cleanup (S2) | Shipped | `44` section 3.5 | S2 passed on review 2026-12-02 (detached-card message moved to S3-fix M2). Built: (`payment.saved_card`, `payment.stripe_customer_cleanup`, `GET/DELETE payments/v1/me/cards`, checkout saved-card radios + save-after-commit + limit 5 + fingerprint dedupe, `/account/payment-methods`, `clearBuyerData` + `stripe-customer-cleanup` worker). |
 | Stripe webhooks, event worker & chargeback lifecycle (S3) | Shipped | `44` section 3.6–4 | S3 + S3-fix passed on review 2026-12-03. Built: (`payment.provider_event`, `payment.chargeback`, `POST /payments/v1/stripe/webhook`, `stripe-events` worker, chargeback open/won/lost journals, escrow freeze, admin bell & order parcel banner, S2-L1/L2/L3 fixes). |
-| Stripe Connect Express seller onboarding (S4) | Built, review pending | `44` section 3.9 | Batch S4: `seller.seller` `stripe_*` expand-only columns (raw SQL writes preserve `updated_at`), `GET/POST seller/v1/payouts/stripe(/link)`, `account.updated` webhook, Seller `/balance` Payouts card & `/dashboard` banner, Admin `seller-inspect-modal` status + copyable account id, plus S3-fix leftovers (redrive `attempts < max` filter, bounded 4a sweeper query, `removeFailed` on duplicate webhook, `hold_expired` admin cancel label, isolated escrow-release test). |
+| Stripe Connect Express seller onboarding (S4) | Shipped | `44` section 3.9 | S4 + S4-fix + S4-fix2 passed on review 2026-12-03 (GB seller onboarded end to end to Ready; IN seller gets the country message). Every Express account requests `card_payments` + `transfers`; Ready = payouts enabled and both active. Batch S4: `seller.seller` `stripe_*` expand-only columns (raw SQL writes preserve `updated_at`), `GET/POST seller/v1/payouts/stripe(/link)`, `account.updated` webhook, Seller `/balance` Payouts card & `/dashboard` banner, Admin `seller-inspect-modal` status + copyable account id, plus S3-fix leftovers (redrive `attempts < max` filter, bounded 4a sweeper query, `removeFailed` on duplicate webhook, `hold_expired` admin cancel label, isolated escrow-release test). |
 | Crowdsourced split-pay escrow ledger (multi-party settlement) | Flagged gap | `13` section 13.1 / `38` section 3.1 | **Tension with Q4**. |
 | Trade-in credit deduction + contingent pre-auth hold | Flagged gap | `13` section 13.2 / `38` section 3.4 | **Hold — Q39** (instant-swap mechanic). |
 | Automated price-drop-protection wallet credit ledger | Flagged gap | `13` section 13.3 / `38` section 3.6 | **Hold — Q40** (anti-gaming design missing). |
@@ -505,6 +505,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-03 — `44`: S4 + S4-fix + S4-fix2 passed on review (GB seller onboarded to Ready with card_payments + transfers active, webhook sync keeps `updated_at`, IN pre-check 422 + hidden banner, parallel clicks give 1 account); S4 row Shipped; Progress recounted (102/232 = 44.0 %, launch 102/217 = 47.0 %).
 - 2026-12-03 — `44`: S4-fix2 applied (N1 option (a) `card_payments` + `transfers` capabilities, shared `extractStripeAccountColumns` requiring both active, replayed-400 / 4xx retry excluding country refusals, `STRIPE_CONNECT_UNSUPPORTED_COUNTRIES` pre-check + hidden dashboard banner); S4 row stays "Built, review pending".
 - 2026-12-03 — `44`: S4-fix applied (M1 param-hashed Connect idempotency key + `idempotency_error` retry, M2 real platform-country 400 match + `Intl.DisplayNames` message, M3 `!detailsSubmitted -> setup_not_finished` & hide `disabledReason` before submit, L1 docs + M4 open decision, L2 locale in return/refresh URLs, L3 20s tx / 15s Stripe timeouts, L4 hide dashboard banner on fake, L5 `useRef` guard, L6 Zod envelope parsing); S4 row stays "Built, review pending".
 - 2026-12-03 — `44`: S4 built (Connect Express onboarding: `seller.seller` columns, `GET/POST seller/v1/payouts/stripe(/link)`, `account.updated` webhook, Seller `/balance` card + `/dashboard` banner, Admin `seller-inspect-modal` status, plus S3-fix leftovers M1/L1/L2/L3 & test isolation); row added as "Built, review pending" and Progress recounted (101/232 = 43.5 %, launch 101/217 = 46.5 %).
