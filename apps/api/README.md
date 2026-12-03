@@ -69,11 +69,14 @@ and `start` (`node dist/`) are unaffected.
 
 - Set `PAYMENT_PROVIDER=stripe` and `STRIPE_SECRET_KEY=sk_test_...` in `apps/api/.env` and `apps/workers/.env`, and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` in `apps/storefront/.env`. Live keys (`sk_live_` / `rk_live_`) are refused at boot.
 - Verify test-mode Stripe credentials with `pnpm --filter @shopnetic/payments stripe:smoke` (runs via `tsx`).
-- For webhooks (from S3) via Stripe CLI:
+- For webhooks (from S3) via Stripe CLI (must use the same Stripe account as `STRIPE_SECRET_KEY` in `apps/api/.env`):
   ```bash
-  stripe listen --forward-to localhost:4010/payments/v1/stripe/webhook --forward-connect-to localhost:4010/payments/v1/stripe/webhook
+  STRIPE_API_KEY=<the sk_test_ from apps/api/.env> stripe listen --all-snapshot --forward-to localhost:4010/payments/v1/stripe/webhook --forward-connect-to localhost:4010/payments/v1/stripe/webhook
   ```
-  Copy the printed `whsec_...` into `apps/api/.env` as `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`.
+  Get the matching secret with the same key and copy the printed `whsec_...` into `apps/api/.env` as `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`:
+  ```bash
+  STRIPE_API_KEY=<the sk_test_ from apps/api/.env> stripe listen --print-secret
+  ```
 
 Responses use the envelope from `@shopnetic/contracts` (`{ data, meta }` /
 `{ error }`, RFC-9457). Auth routes are per-IP rate limited (`X-RateLimit-*`,

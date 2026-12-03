@@ -87,6 +87,7 @@ function makeMockStripeClient(
     detachErrorForPm?: (pm: string) => Error | null;
     attachIdForPm?: (pm: string) => string;
     missingPm?: (pm: string) => boolean;
+    detachedPm?: (pm: string) => boolean;
   } = {},
 ): { client: StripeClient; rec: MockStripeRecorder } {
   const rec: MockStripeRecorder = {
@@ -138,6 +139,14 @@ function makeMockStripeClient(
           throw new Stripe.errors.StripeInvalidRequestError({
             message: `No such PaymentMethod: ${pm}`,
             code: 'resource_missing',
+            type: 'invalid_request_error',
+          });
+        }
+        if (opts.detachedPm?.(pm)) {
+          throw new Stripe.errors.StripeInvalidRequestError({
+            message:
+              'The provided PaymentMethod was previously used with a PaymentIntent without Customer attachment, shared with a connected account without Customer attachment, or was detached from a Customer. It may not be used again.',
+            statusCode: 400,
             type: 'invalid_request_error',
           });
         }
@@ -647,13 +656,15 @@ describe.skipIf(!hasDb)('Checkout Stripe S2 saved cards + L1/L2 (integration)', 
     expect(await redisService.client.get(testKey)).toBeNull();
   }, 15_000);
 
-  it('S2-L1 & S2-L3: saves pmRef returned by attach, and removes unavailable savedCard on resource_missing with 422 SAVED_CARD_UNAVAILABLE', async () => {
+  it('S2-L1 & S2-L3 / M2: saves pmRef returned by attach, and removes unavailable savedCard on resource_missing AND Stripe 400 detached message with 422 SAVED_CARD_UNAVAILABLE', async () => {
     const { buyerId, addressId } = await createBuyer('s2-l1-l3');
     const returnedPmId = pmId('attached_canonical');
-    const missingPmId = pmId('detached_in_stripe');
+    const missingPmId = pmId('missing_in_stripe');
+    const detachedPmId = pmId('detached_in_stripe_400');
     const { client } = makeMockStripeClient({
       attachIdForPm: () => returnedPmId,
       missingPm: (pm) => pm === missingPmId,
+      detachedPm: (pm) => pm === detachedPmId,
     });
     const { checkout } = makeServices(client);
 
@@ -691,5 +702,27 @@ describe.skipIf(!hasDb)('Checkout Stripe S2 saved cards + L1/L2 (integration)', 
       }),
     ).rejects.toMatchObject({ status: 422, code: 'SAVED_CARD_UNAVAILABLE' });
     expect(await prisma.savedCard.findUnique({ where: { id: staleCard.id } })).toBeNull();
+
+    // M2: Stripe's real 400 detached-PM message (no code, statusCode 400) -> 422 SAVED_CARD_UNAVAILABLE
+    const detachedCard = await prisma.savedCard.create({
+      data: {
+        accountId: buyerId,
+        providerPmRef: detachedPmId,
+        fingerprint: 'fp_detached_m2',
+        brand: 'discover',
+        last4: '9424',
+        expMonth: 12,
+        expYear: 2030,
+      },
+    });
+    const s3 = await createHeldSession(checkout, buyerId, addressId);
+    await expect(
+      checkout.placeOrder(buyerId, s3.id, randomUUID(), {
+        paymentMethodType: 'card',
+        savedCardId: detachedCard.id,
+        expectedGrandTotalMinor: s3.grandTotalMinor,
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'SAVED_CARD_UNAVAILABLE' });
+    expect(await prisma.savedCard.findUnique({ where: { id: detachedCard.id } })).toBeNull();
   });
 });

@@ -103,7 +103,7 @@ Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
 | Refund, buyer refused | escrow 19.99 (or items - S - SS), tax_payable 1.65 (tax of discounted items), seller_available SS (seller-paid free shipping stays with the seller); commission reversed | gateway_clearing 21.64 (platform keeps 4.99 + 0.41 tax), promotion_expense P (PS stays as expense: the parcel was carried) |
 | Chargeback opened (full) | chargeback_hold (disputed amount), dispute_fee_expense (fee) | gateway_clearing (amount + fee) |
 | Chargeback won | gateway_clearing (returned amount + returned fee) | chargeback_hold (amount), dispute_fee_expense (returned fee, if any) |
-| Chargeback lost (in escrow) | escrow (items - S - SS), shipping_revenue, tax_payable | chargeback_hold (disputed amount) |
+| Chargeback lost (in escrow) | escrow (items - S - SS - commission), commission_revenue (commission), shipping_revenue, tax_payable | chargeback_hold (disputed amount), promotion_expense (platform promo, when present), points_liability (points, when present) |
 | Chargeback lost (already released) | seller_receivable:{seller} (items - S - SS - commission), shipping_revenue, tax_payable, commission_income | chargeback_hold (disputed amount) |
 
 Commission is rounded half-up to the cent per sub-order. Card fee: recorded with Stripe later (platform absorbs).

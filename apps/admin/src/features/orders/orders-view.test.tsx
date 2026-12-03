@@ -331,7 +331,7 @@ describe('OrderDetailView', () => {
     expect(screen.getByText('$109.90')).toBeTruthy();
   });
 
-  it('shows open chargeback banner with reason, amount, and respond-by date, and closed outcome', async () => {
+  it('shows open, won, and lost chargeback banners with translated reason labels and respond-by date', async () => {
     const openDetail = detail(
       parcel({
         chargeback: {
@@ -349,7 +349,7 @@ describe('OrderDetailView', () => {
       }),
     );
     show(json({ data: openDetail }));
-    const openBanner = await screen.findByText(/Chargeback: fraudulent, \$27\.04/);
+    const openBanner = await screen.findByText(/Chargeback: Fraudulent, \$27\.04/);
     expect(openBanner.textContent).toContain('respond in Stripe by');
 
     cleanup();
@@ -370,6 +370,27 @@ describe('OrderDetailView', () => {
       }),
     );
     show(json({ data: wonDetail }));
-    expect(await screen.findByText('Chargeback (product_not_received, $27.04): won')).toBeTruthy();
+    expect(await screen.findByText('Chargeback (Product not received, $27.04): won')).toBeTruthy();
+
+    cleanup();
+    const lostDetail = detail(
+      parcel({
+        chargeback: {
+          id: id(9),
+          disputeRef: 'dp_lost_1',
+          amountMinor: 2704,
+          feeMinor: 1500,
+          reason: 'some_unmapped_stripe_code',
+          status: 'lost',
+          evidenceDueBy: null,
+          openedAt: '2026-12-01T10:00:00.000Z',
+          closedAt: '2026-12-10T10:00:00.000Z',
+          outcome: 'lost',
+        },
+      }),
+    );
+    show(json({ data: lostDetail }));
+    expect(await screen.findByText('Chargeback (Other dispute, $27.04): lost')).toBeTruthy();
+    expect(screen.queryByText(/some_unmapped_stripe_code/)).toBeNull();
   });
 });

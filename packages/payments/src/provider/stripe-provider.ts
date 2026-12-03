@@ -92,6 +92,8 @@ export function isStripeResourceMissing(err: unknown): boolean {
     return (
       msg.includes('not attached') ||
       msg.includes('already detached') ||
+      msg.includes('detached from a customer') ||
+      msg.includes('may not be used again') ||
       msg.includes('no such paymentmethod') ||
       msg.includes('no such customer')
     );

@@ -388,4 +388,56 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
     expect(second.escalated).toBe(0);
     expect(await prisma.paymentRefund.count({ where: { subOrderId: subId } })).toBe(0);
   });
+
+  it('M1: sweepOrderDeadlines cancels parcels whose authorization status became expired without calling provider.void, leaving voided unchanged', async () => {
+    const now = new Date('2026-12-02T12:00:00.000Z');
+    const expiredParcel = await seedParcel({
+      status: 'packed',
+      placedAt: new Date('2026-12-02T10:00:00.000Z'),
+      shipBy: new Date('2026-12-04T10:00:00.000Z'),
+      authExpiresAt: new Date('2026-12-09T10:00:00.000Z'), // future authExpiresAt, cancelled by Stripe webhook -> expired
+    });
+    await prisma.paymentAuthorization.update({
+      where: { subOrderId: expiredParcel.subId },
+      data: { status: 'expired' },
+    });
+
+    const voidedParcel = await seedParcel({
+      status: 'packed',
+      placedAt: new Date('2026-12-02T10:00:00.000Z'),
+      shipBy: new Date('2026-12-04T10:00:00.000Z'),
+      authExpiresAt: new Date('2026-12-09T10:00:00.000Z'),
+    });
+    await prisma.subOrder.update({
+      where: { id: voidedParcel.subId },
+      data: { status: 'cancelled' },
+    });
+    await prisma.paymentAuthorization.update({
+      where: { subOrderId: voidedParcel.subId },
+      data: { status: 'voided' },
+    });
+
+    const voidSpy = vi.spyOn(provider, 'void');
+
+    const res = await sweepOrderDeadlines({
+      prisma,
+      provider,
+      logger,
+      now,
+    });
+    expect(res.cancelledCard).toBeGreaterThanOrEqual(1);
+    expect(voidSpy).not.toHaveBeenCalled();
+    voidSpy.mockRestore();
+
+    const subAfter = await prisma.subOrder.findUniqueOrThrow({
+      where: { id: expiredParcel.subId },
+    });
+    expect(subAfter.status).toBe('cancelled');
+    expect(subAfter.cancelReason).toBe('hold_expired');
+
+    const voidedAuthAfter = await prisma.paymentAuthorization.findUniqueOrThrow({
+      where: { subOrderId: voidedParcel.subId },
+    });
+    expect(voidedAuthAfter.status).toBe('voided');
+  });
 });

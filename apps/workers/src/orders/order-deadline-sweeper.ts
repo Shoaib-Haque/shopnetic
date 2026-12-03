@@ -231,11 +231,10 @@ export async function sweepOrderDeadlines({
     }
   }
 
-  // 4a) Auto-cancel card parcels 12h before hold expiry.
+  // 4a) Auto-cancel card parcels 12h before hold expiry or when Stripe already cancelled (`expired`).
   const expiredAuths = await prisma.paymentAuthorization.findMany({
     where: {
-      status: 'authorized',
-      authExpiresAt: { lte: cancelCutoff },
+      OR: [{ status: 'authorized', authExpiresAt: { lte: cancelCutoff } }, { status: 'expired' }],
     },
     select: { subOrderId: true },
   });

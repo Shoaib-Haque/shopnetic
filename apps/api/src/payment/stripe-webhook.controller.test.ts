@@ -17,7 +17,13 @@ const CONNECT_SECRET = 'whsec_test_connect_secret_67890';
 describe('StripeWebhookController (HTTP + rawBody)', () => {
   const storedEvents = new Map<
     string,
-    { id: string; eventRef: string; type: string; accountRef: string | null }
+    {
+      id: string;
+      eventRef: string;
+      type: string;
+      accountRef: string | null;
+      processedAt: Date | null;
+    }
   >();
   const enqueuedJobs: Array<{ providerEventId: string; eventRef: string }> = [];
 
@@ -37,10 +43,15 @@ describe('StripeWebhookController (HTTP + rawBody)', () => {
             eventRef: args.data.eventRef,
             type: args.data.type,
             accountRef: args.data.accountRef,
+            processedAt: null,
           });
           return { id };
         },
       ),
+      findUnique: vi.fn(async (args: { where: { eventRef: string } }) => {
+        const row = storedEvents.get(args.where.eventRef);
+        return row ? { id: row.id, processedAt: row.processedAt } : null;
+      }),
     },
   };
 
@@ -154,6 +165,8 @@ describe('StripeWebhookController (HTTP + rawBody)', () => {
       headers: { 'content-type': 'application/json', 'stripe-signature': sig },
       body: payload,
     });
+    const stored = storedEvents.get('evt_dup_1');
+    if (stored) stored.processedAt = new Date();
     const second = await fetch(`${baseUrl}/payments/v1/stripe/webhook`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'stripe-signature': sig },
@@ -230,5 +243,48 @@ describe('StripeWebhookController (HTTP + rawBody)', () => {
     expect(res.status).toBe(400);
     expect(storedEvents.size).toBe(0);
     expect(enqueuedJobs).toHaveLength(0);
+  });
+
+  it('H2: enqueue throws on first call -> 500 + row stored; second delivery re-enqueues once when unprocessed and returns 200', async () => {
+    const payload = JSON.stringify({
+      id: 'evt_h2_1',
+      object: 'event',
+      type: 'charge.dispute.created',
+      livemode: false,
+      created: 1700000000,
+      data: { object: { id: 'dp_h2' } },
+    });
+    const sig = signPayload(payload);
+
+    mockQueue.enqueue.mockRejectedValueOnce(new Error('Redis connection lost'));
+    const first = await fetch(`${baseUrl}/payments/v1/stripe/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'stripe-signature': sig },
+      body: payload,
+    });
+    expect(first.status).toBe(500);
+    expect(storedEvents.size).toBe(1);
+    expect(enqueuedJobs).toHaveLength(0);
+
+    // Retry arrives: P2002 hits, processedAt is still null -> re-enqueues and returns 200
+    const second = await fetch(`${baseUrl}/payments/v1/stripe/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'stripe-signature': sig },
+      body: payload,
+    });
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual({ received: true, duplicate: true });
+    expect(enqueuedJobs).toEqual([{ providerEventId: 'pe_1', eventRef: 'evt_h2_1' }]);
+
+    // Once processedAt is set, a third duplicate does NOT re-enqueue
+    const stored = storedEvents.get('evt_h2_1');
+    if (stored) stored.processedAt = new Date();
+    const third = await fetch(`${baseUrl}/payments/v1/stripe/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'stripe-signature': sig },
+      body: payload,
+    });
+    expect(third.status).toBe(200);
+    expect(enqueuedJobs).toHaveLength(1);
   });
 });

@@ -334,6 +334,20 @@ function ParcelCard({
   const t = useTranslations('orders');
   const reasonText = (r: string): string =>
     t.has(`cancel.reasons.${r}`) ? t(`cancel.reasons.${r}`) : t('otherReason');
+  const CHARGEBACK_REASONS = new Set([
+    'fraudulent',
+    'product_not_received',
+    'duplicate',
+    'subscription_canceled',
+    'product_unacceptable',
+    'credit_not_processed',
+    'unrecognized',
+    'general',
+  ]);
+
+  const chargebackReasonText = (reason: string) =>
+    t(`chargeback.reasons.${CHARGEBACK_REASONS.has(reason) ? reason : 'other'}`);
+
   return (
     <li className="space-y-3 rounded-xl border bg-card p-4 text-sm shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -363,7 +377,7 @@ function ParcelCard({
         >
           {p.chargeback.closedAt ? (
             t('chargeback.closed', {
-              reason: p.chargeback.reason,
+              reason: chargebackReasonText(p.chargeback.reason),
               amount: money(p.chargeback.amountMinor),
               outcome:
                 p.chargeback.outcome === 'won'
@@ -373,14 +387,14 @@ function ParcelCard({
           ) : p.chargeback.evidenceDueBy ? (
             <span>
               {t('chargeback.openWithDue', {
-                reason: p.chargeback.reason,
+                reason: chargebackReasonText(p.chargeback.reason),
                 amount: money(p.chargeback.amountMinor),
                 date: new Date(p.chargeback.evidenceDueBy).toLocaleDateString(locale),
               })}
             </span>
           ) : (
             t('chargeback.openNoDue', {
-              reason: p.chargeback.reason,
+              reason: chargebackReasonText(p.chargeback.reason),
               amount: money(p.chargeback.amountMinor),
             })
           )}
@@ -496,6 +510,7 @@ function EventRow({
   const t = useTranslations('orders');
   const shop = order.parcels.find((p) => p.id === e.subOrderId)?.sellerName;
   const note = typeof e.payload['note'] === 'string' ? e.payload['note'] : null;
+
   return (
     <li className="break-words">
       <LocalTime iso={e.createdAt} locale={locale} /> ·{' '}

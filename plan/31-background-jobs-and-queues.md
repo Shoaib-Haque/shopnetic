@@ -151,7 +151,8 @@ loop inside a cron job's own code — that's reinventing the queue, worse.
 - **`buyer-deletion` (plan/43 BM3b)**: daily at 00:45 UTC (`apps/workers/src/identity/buyer-deletion-sweeper.ts`). Anonymizes accounts whose 7-day self-serve deletion cool-off is over, one transaction each; waits (one email per request) while a parcel or dispute is open; sends the last "account deleted" email to the address read before clearing.
 - **`seller-rating` (plan/43 BM4)**: daily at 01:15 UTC (`apps/workers/src/sellers/seller-rating-job.ts`). Recalculates every seller's rating (verified reviews of the last 12 months) in one statement, writing only sellers whose numbers changed; the API also recalculates a seller whenever one of its reviews changes.
 - **`stripe-customer-cleanup` (plan/44 SP-T16, S2)**: every 15 min (`apps/workers/src/payments/stripe-customer-cleanup.ts`). Processes up to 50 rows (`attempts < 10`, ordered `last_attempt_at ASC NULLS FIRST, created_at ASC`) in `payment.stripe_customer_cleanup` (`done_at IS NULL`) queued by buyer anonymize (`clearBuyerData`), deletes each Customer at Stripe (`customers.del`, treating 404/`resource_missing` as done), sets `done_at`, and increments `attempts`/`last_attempt_at` on errors; no-op when Stripe is not configured.
-- **`stripe-events` queue (plan/44 SP-T20/SP-T21, S3)**: BullMQ queue `stripe-events` (`QueueName.STRIPE_EVENTS`, jobId = Stripe `event.id`) enqueued by `POST /payments/v1/stripe/webhook` and consumed by `apps/workers/src/payments/stripe-events-processor.ts` (`processStripeEventJob`, concurrency 4) for fee backfill, canceled holds, refund failure alerts, and chargeback lifecycle.
+- **`stripe-events` queue (plan/44 SP-T20/SP-T21, S3)**: BullMQ queue `stripe-events` (`QueueName.STRIPE_EVENTS`, jobId = Stripe `event.id`) enqueued by `POST /payments/v1/stripe/webhook` and consumed by `apps/workers/src/payments/stripe-events-processor.ts` (`processStripeEventJob`, concurrency 1 to serialize simultaneous dispute events) for fee backfill, canceled holds, refund failure alerts, and chargeback lifecycle.
+- **`stripe-events-redrive` (plan/44 H2, S3-fix)**: every 5 min (`apps/workers/src/payments/stripe-events-redrive.ts`). Enqueues up to 50 oldest-first rows in `payment.provider_event` where `processed_at IS NULL` and `received_at <= now - 5 min`, removing failed BullMQ jobs before re-adding with `jobId = eventRef` and skipping rows at `attempts >= 10` with a warn log.
 - **`sale-window-sweeper` (Phase 9, `plan/11`)**: periodic sweep detecting expired and active sale windows, triggering buy-box recalculation and search index updates.
 
 ## 7. When to reach for this — checklist
@@ -193,6 +194,7 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-12-02 — `stripe-events-redrive` repeatable job every 5 min (plan/44 S3-fix H2).
 - 2026-12-02 — `stripe-events` queue + worker (plan/44 SP-T20/SP-T21, S3) and `stripe-customer-cleanup` retry cap/ordering (S2-L2).
 - 2026-12-02 — `stripe-customer-cleanup` repeatable job every 15 min (plan/44 SP-T16, S2).
 - 2026-12-02 — `seller-rating` daily job (plan/43 BM4).

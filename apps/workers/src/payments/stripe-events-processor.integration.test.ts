@@ -387,6 +387,7 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
       (await prisma.paymentAuthorization.findFirstOrThrow({ where: { providerRef: piAuth } }))
         .status,
     ).toBe('expired');
+    await prisma.subOrder.update({ where: { id: subA }, data: { status: 'cancelled' } });
     expect(
       (await prisma.paymentAuthorization.findFirstOrThrow({ where: { providerRef: piVoided } }))
         .status,
@@ -563,10 +564,11 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     // 1) In escrow + out-of-order (closed event arrives first!)
     const ch1 = `ch_l1_${randomUUID().slice(0, 6)}`;
     const dp1 = `dp_l1_${randomUUID().slice(0, 6)}`;
-    await seedCapturedParcel({
+    const p1Lost = await seedCapturedParcel({
       chargeRef: ch1,
       piRef: `pi_l1_${randomUUID().slice(0, 6)}`,
       released: false,
+      deliveredDaysAgo: 10,
     });
     const p1Providers = makeProviders({
       disputeRetrieve: vi.fn(
@@ -631,6 +633,40 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     expect(
       lostLines1.some((l) => l.account.code === `escrow:${sellerId}` && l.debitMinor === 1799n),
     ).toBe(true);
+
+    // H1: lost in escrow + delivered 10 days ago -> sweepEscrowRelease MUST NOT release it
+    await sweepEscrowRelease({
+      prisma,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    });
+    expect(
+      await prisma.ledgerJournal.findFirst({
+        where: { type: 'release', refType: 'sub_order', refId: p1Lost.subOrderId },
+      }),
+    ).toBeNull();
+
+    // H1 & L5: later charge.dispute.updated on already-lost dispute -> processed, closedAt preserved, still 1 lost journal
+    const evUpdatedAfterLoss = await prisma.providerEvent.create({
+      data: {
+        eventRef: `evt_after_loss_${randomUUID().slice(0, 6)}`,
+        type: 'charge.dispute.updated',
+        livemode: false,
+        payload: { id: 'evt_after_loss', data: { object: { id: dp1 } } },
+      },
+    });
+    await processStripeEvent({
+      prisma,
+      paymentProviders: p1Providers,
+      providerEventId: evUpdatedAfterLoss.id,
+      now: new Date(Date.now() + 60_000),
+    });
+    expect(
+      await prisma.ledgerJournal.count({
+        where: { type: 'chargeback_lost', refType: 'chargeback', refId: cb1.id },
+      }),
+    ).toBe(1);
+    const cb1After = await prisma.chargeback.findUniqueOrThrow({ where: { id: cb1.id } });
+    expect(cb1After.closedAt?.getTime()).toBe(cb1.closedAt?.getTime());
 
     // 2) Already released -> seller_receivable:{seller}
     const ch2 = `ch_l2_${randomUUID().slice(0, 6)}`;
@@ -731,5 +767,93 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     expect(warnSpy).toHaveBeenCalled();
     const evAfter = await prisma.providerEvent.findUniqueOrThrow({ where: { id: evPart.id } });
     expect(evAfter.error).toContain('RECON_DISPUTE_PARTIAL');
+  });
+
+  it('M3 & M4: unmatched dispute + refund.failed set RECON_ codes on rows and emit admin bell once per (code, objectId)', async () => {
+    const dpUnmatched = `dp_unmatched_${randomUUID().slice(0, 6)}`;
+    const rfFailed = `re_failed_${randomUUID().slice(0, 6)}`;
+    const providers = makeProviders({
+      disputeRetrieve: vi.fn(
+        async () =>
+          ({
+            id: dpUnmatched,
+            object: 'dispute',
+            currency: 'usd',
+            charge: `ch_missing_${randomUUID().slice(0, 6)}`,
+            amount: 1500,
+            reason: 'fraudulent',
+            status: 'needs_response',
+            created: Math.floor(Date.now() / 1000),
+            balance_transactions: [] as Stripe.BalanceTransaction[],
+          }) as Stripe.Dispute,
+      ),
+    });
+    const published: Array<{ channel: string; message: string }> = [];
+    const pubRedis = {
+      publish: vi.fn(async (channel: string, message: string) => {
+        published.push({ channel, message });
+        return 1;
+      }),
+    };
+
+    const evUn1 = await prisma.providerEvent.create({
+      data: {
+        eventRef: `evt_un1_${randomUUID().slice(0, 6)}`,
+        type: 'charge.dispute.created',
+        livemode: false,
+        payload: { id: 'evt_un1', data: { object: { id: dpUnmatched } } },
+      },
+    });
+    const evUn2 = await prisma.providerEvent.create({
+      data: {
+        eventRef: `evt_un2_${randomUUID().slice(0, 6)}`,
+        type: 'charge.dispute.funds_withdrawn',
+        livemode: false,
+        payload: { id: 'evt_un2', data: { object: { id: dpUnmatched } } },
+      },
+    });
+    await processStripeEvent({
+      prisma,
+      paymentProviders: providers,
+      pubRedis,
+      providerEventId: evUn1.id,
+    });
+    await processStripeEvent({
+      prisma,
+      paymentProviders: providers,
+      pubRedis,
+      providerEventId: evUn2.id,
+    });
+
+    expect(await prisma.chargeback.findUnique({ where: { disputeRef: dpUnmatched } })).toBeNull();
+    expect((await prisma.providerEvent.findUniqueOrThrow({ where: { id: evUn1.id } })).error).toBe(
+      `RECON_DISPUTE_UNMATCHED:${dpUnmatched}`,
+    );
+    expect((await prisma.providerEvent.findUniqueOrThrow({ where: { id: evUn2.id } })).error).toBe(
+      `RECON_DISPUTE_UNMATCHED:${dpUnmatched}`,
+    );
+    const unmatchedAlerts = published.filter((p) => p.message.includes(dpUnmatched));
+    expect(unmatchedAlerts).toHaveLength(1);
+
+    // refund.failed
+    const evRf = await prisma.providerEvent.create({
+      data: {
+        eventRef: `evt_rf_${randomUUID().slice(0, 6)}`,
+        type: 'refund.failed',
+        livemode: false,
+        payload: { id: 'evt_rf', data: { object: { id: rfFailed } } },
+      },
+    });
+    await processStripeEvent({
+      prisma,
+      paymentProviders: providers,
+      pubRedis,
+      providerEventId: evRf.id,
+    });
+    expect((await prisma.providerEvent.findUniqueOrThrow({ where: { id: evRf.id } })).error).toBe(
+      `RECON_REFUND_FAILED:${rfFailed}`,
+    );
+    const rfAlerts = published.filter((p) => p.message.includes(rfFailed));
+    expect(rfAlerts).toHaveLength(1);
   });
 });

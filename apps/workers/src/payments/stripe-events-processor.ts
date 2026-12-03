@@ -203,11 +203,17 @@ export async function processStripeEvent(
         { code: 'RECON_REFUND_FAILED', eventRef: row.eventRef, refundRef: refundId },
         'stripe refund failed; reconciliation issue',
       );
-      await emitAdminBell(pubRedis, {
-        kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
-        title: `Refund failed (${refundId ?? row.eventRef})`,
-        targetType: 'order',
+      const alreadyAlerted = await prisma.providerEvent.findFirst({
+        where: { id: { not: row.id }, error: reconNote },
+        select: { id: true },
       });
+      if (!alreadyAlerted) {
+        await emitAdminBell(pubRedis, {
+          kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
+          title: `Refund failed (${refundId ?? row.eventRef})`,
+          targetType: 'order',
+        });
+      }
     } else if (row.type === 'payment_intent.canceled') {
       const piId = obj ? asString(obj['id']) : null;
       if (piId) {
@@ -241,11 +247,17 @@ export async function processStripeEvent(
             },
             'stripe dispute could not be matched to a capture; reconciliation issue',
           );
-          await emitAdminBell(pubRedis, {
-            kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
-            title: `Unmatched chargeback (${disputeId})`,
-            targetType: 'order',
+          const alreadyAlerted = await prisma.providerEvent.findFirst({
+            where: { id: { not: row.id }, error: reconNote },
+            select: { id: true },
           });
+          if (!alreadyAlerted) {
+            await emitAdminBell(pubRedis, {
+              kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
+              title: `Unmatched chargeback (${disputeId})`,
+              targetType: 'order',
+            });
+          }
         } else {
           const subOrder = await prisma.subOrder.findUnique({
             where: { id: capture.subOrderId },
@@ -285,7 +297,7 @@ export async function processStripeEvent(
 
             const existingCb = await prisma.chargeback.findUnique({
               where: { disputeRef: dispute.id },
-              select: { id: true, feeMinor: true },
+              select: { id: true, feeMinor: true, closedAt: true },
             });
             const effectiveFeeMinor =
               withdrawalFeeMinor > 0n ? withdrawalFeeMinor : (existingCb?.feeMinor ?? 0n);
@@ -312,7 +324,7 @@ export async function processStripeEvent(
                   reason: dispute.reason,
                   status: dispute.status,
                   evidenceDueBy,
-                  closedAt: outcome ? now : null,
+                  ...(outcome && !existingCb?.closedAt ? { closedAt: now } : {}),
                   outcome,
                 },
               });
@@ -327,13 +339,19 @@ export async function processStripeEvent(
                 },
                 'partial stripe dispute amount; reconciliation issue',
               );
-              await emitAdminBell(pubRedis, {
-                kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
-                title: `Partial chargeback (${subOrder.order.orderNumber})`,
-                targetType: 'order',
-                orderId: subOrder.orderId,
-                subOrderId: subOrder.id,
+              const alreadyAlerted = await prisma.providerEvent.findFirst({
+                where: { id: { not: row.id }, error: reconNote },
+                select: { id: true },
               });
+              if (!alreadyAlerted) {
+                await emitAdminBell(pubRedis, {
+                  kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
+                  title: `Partial chargeback (${subOrder.order.orderNumber})`,
+                  targetType: 'order',
+                  orderId: subOrder.orderId,
+                  subOrderId: subOrder.id,
+                });
+              }
             } else {
               await prisma.$transaction(async (tx) => {
                 const cb = await tx.chargeback.upsert({
@@ -356,7 +374,7 @@ export async function processStripeEvent(
                     reason: dispute.reason,
                     status: dispute.status,
                     evidenceDueBy,
-                    closedAt: outcome ? now : null,
+                    ...(outcome && !existingCb?.closedAt ? { closedAt: now } : {}),
                     outcome,
                   },
                   select: { id: true },
@@ -396,31 +414,48 @@ export async function processStripeEvent(
                     await postJournal(tx, chargebackWonJournal(cb.id, retAmount, returnedFeeMinor));
                   }
                 } else if (outcome === 'lost') {
-                  const released = await tx.ledgerJournal.findFirst({
-                    where: { type: 'release', refType: 'sub_order', refId: subOrder.id },
+                  const existingLost = await tx.ledgerJournal.findUnique({
+                    where: {
+                      type_refType_refId: {
+                        type: 'chargeback_lost',
+                        refType: 'chargeback',
+                        refId: cb.id,
+                      },
+                    },
                     select: { id: true },
                   });
-                  const amounts: ParcelAmounts = {
-                    itemsMinor: subOrder.itemsSubtotalMinor,
-                    platformDiscountMinor: subOrder.platformDiscountMinor,
-                    sellerDiscountMinor: subOrder.sellerDiscountMinor,
-                    pointsDiscountMinor: subOrder.pointsDiscountMinor,
-                    shippingMinor: subOrder.shippingMinor,
-                    platformShippingDiscountMinor: subOrder.platformShippingDiscountMinor,
-                    sellerShippingDiscountMinor: subOrder.sellerShippingDiscountMinor,
-                    taxMinor: subOrder.taxMinor,
-                    totalMinor: subOrder.totalMinor,
-                  };
-                  const parcel = { subOrderId: subOrder.id, sellerId: subOrder.sellerId };
-                  const lostDraft = released
-                    ? chargebackLostReleasedJournal(
-                        cb.id,
-                        parcel,
-                        amounts,
-                        subOrder.commissionMinor,
-                      )
-                    : chargebackLostEscrowJournal(cb.id, parcel, amounts, subOrder.commissionMinor);
-                  await postJournal(tx, lostDraft);
+                  if (!existingLost) {
+                    const released = await tx.ledgerJournal.findFirst({
+                      where: { type: 'release', refType: 'sub_order', refId: subOrder.id },
+                      select: { id: true },
+                    });
+                    const amounts: ParcelAmounts = {
+                      itemsMinor: subOrder.itemsSubtotalMinor,
+                      platformDiscountMinor: subOrder.platformDiscountMinor,
+                      sellerDiscountMinor: subOrder.sellerDiscountMinor,
+                      pointsDiscountMinor: subOrder.pointsDiscountMinor,
+                      shippingMinor: subOrder.shippingMinor,
+                      platformShippingDiscountMinor: subOrder.platformShippingDiscountMinor,
+                      sellerShippingDiscountMinor: subOrder.sellerShippingDiscountMinor,
+                      taxMinor: subOrder.taxMinor,
+                      totalMinor: subOrder.totalMinor,
+                    };
+                    const parcel = { subOrderId: subOrder.id, sellerId: subOrder.sellerId };
+                    const lostDraft = released
+                      ? chargebackLostReleasedJournal(
+                          cb.id,
+                          parcel,
+                          amounts,
+                          subOrder.commissionMinor,
+                        )
+                      : chargebackLostEscrowJournal(
+                          cb.id,
+                          parcel,
+                          amounts,
+                          subOrder.commissionMinor,
+                        );
+                    await postJournal(tx, lostDraft);
+                  }
                 }
               });
 

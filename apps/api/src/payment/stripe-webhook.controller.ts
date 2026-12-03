@@ -89,6 +89,16 @@ export class StripeWebhookController {
       rowId = created.id;
     } catch (err: unknown) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const existing = await this.prisma.providerEvent.findUnique({
+          where: { eventRef: event.id },
+          select: { id: true, processedAt: true },
+        });
+        if (existing && existing.processedAt === null) {
+          await this.stripeEventsQueue?.enqueue({
+            providerEventId: existing.id,
+            eventRef: event.id,
+          });
+        }
         return { received: true, duplicate: true };
       }
       throw err;

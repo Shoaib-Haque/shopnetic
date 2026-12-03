@@ -63,7 +63,9 @@ async function prepare(
   const authorization = cardAuthorization(locked);
   const capture = await tx.paymentCapture.findUnique({ where: { subOrderId } });
 
-  if (authorization.status === 'voided') return { outcome: { status: 'succeeded' } };
+  if (authorization.status === 'voided' || authorization.status === 'expired') {
+    return { outcome: { status: 'succeeded' } };
+  }
   if (capture?.status === 'pending' || authorization.status === 'void_pending') {
     throw new PaymentError('PAYMENT_PENDING', 'Another payment operation is running');
   }

@@ -505,6 +505,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 ## Changelog
 
 - 2026-12-02 — `44`: S2 passed on review (saved cards, 3-D Secure with a saved card, duplicate, limit, remove); S2 row Shipped; Progress recounted (100/231 = 43.3 %, launch 100/216 = 46.3 %). S3 checked on review: not shipped, S3-fix next.
+- 2026-12-02 — `44`: S3-fix applied (H1 lost-in-escrow sweeper freeze + journal guard, H2 duplicate re-enqueue + `stripe-events-redrive` job, M1 deadline sweeper cancels `expired` holds, M2 detached PM 400 match, M3 recon alert dedupe, M5 README `stripe listen --all-snapshot`, L1 translated banner reasons, L3 `plan/42` row, L5 preserve `closed_at`); S3 row stays "Built, review pending".
 - 2026-12-02 — `44`: S3 built (webhooks, `stripe-events` worker, chargebacks + escrow freeze + admin banner/bell, S2-L1/L2/L3 fixes); row added as "Built, review pending" and Progress recounted (99/231 = 42.9 %, 99/216 = 45.8 %).
 - 2026-12-02 — `44`: S2 built (saved cards at checkout & `/account/payment-methods`, `clearBuyerData` + `stripe-customer-cleanup` worker); row added as "Built, review pending" and Progress recounted (99/230 = 43.0 %, 99/215 = 46.0 %).
 - 2026-12-02 — `44`: S1 + S1-fix passed on review (cards-only form, 3-D Secure, holds, capture + card fee, void, refund, two-tab place, sweeper, smoke script); S1 row Shipped; Progress recounted (99/229 = 43.2 %, launch 99/214 = 46.3 %).

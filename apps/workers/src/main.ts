@@ -84,6 +84,11 @@ import {
 } from './payments/stripe-customer-cleanup.js';
 import { processStripeEventJob } from './payments/stripe-events-processor.js';
 import {
+  STRIPE_EVENTS_REDRIVE_QUEUE_NAME,
+  STRIPE_EVENTS_REDRIVE_SCHEDULER_ID,
+  sweepStripeEventsRedrive,
+} from './payments/stripe-events-redrive.js';
+import {
   ORDER_DEADLINE_QUEUE_NAME,
   ORDER_DEADLINE_SCHEDULER_ID,
   ORDER_OVERDUE_QUEUE_NAME,
@@ -607,6 +612,7 @@ function main(): void {
   );
 
   // plan/44 SP-T21: consume Stripe webhook events enqueued by apps/api.
+  const stripeEventsQueue = new Queue<StripeEventJob>(QueueName.STRIPE_EVENTS, { connection });
   const stripeEventsWorker = new Worker<StripeEventJob>(
     QueueName.STRIPE_EVENTS,
     processStripeEventJob({
@@ -615,10 +621,35 @@ function main(): void {
       pubRedis,
       logger: log,
     }),
-    { connection, concurrency: 4 },
+    { connection, concurrency: 1 },
   );
   stripeEventsWorker.on('failed', (job, err) =>
     log.warn({ jobId: job?.id, err: err.message }, 'stripe events worker failed'),
+  );
+
+  // plan/44 S3-fix H2: redrive unprocessed provider_event rows older than 5 min.
+  const stripeEventsRedriveQueue = new Queue(STRIPE_EVENTS_REDRIVE_QUEUE_NAME, { connection });
+  const stripeEventsRedriveWorker = new Worker(
+    STRIPE_EVENTS_REDRIVE_QUEUE_NAME,
+    async () => {
+      await sweepStripeEventsRedrive({
+        prisma,
+        stripeEventsQueue,
+        logger: log,
+      });
+    },
+    { connection, concurrency: 1 },
+  );
+  stripeEventsRedriveWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'stripe events redrive worker failed'),
+  );
+  void stripeEventsRedriveQueue.upsertJobScheduler(
+    STRIPE_EVENTS_REDRIVE_SCHEDULER_ID,
+    { pattern: '*/5 * * * *' },
+    {
+      name: 'redrive',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
   );
 
   // plan/43 BM3b: nightly self-serve deletion after the 7-day cool-off.
@@ -727,6 +758,9 @@ function main(): void {
       stripeCustomerCleanupWorker.close(),
       stripeCustomerCleanupQueue.close(),
       stripeEventsWorker.close(),
+      stripeEventsQueue.close(),
+      stripeEventsRedriveWorker.close(),
+      stripeEventsRedriveQueue.close(),
       buyerDeletionWorker.close(),
       buyerDeletionQueue.close(),
       sellerRatingWorker.close(),

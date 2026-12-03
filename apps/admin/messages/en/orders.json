@@ -92,7 +92,18 @@
       "openNoDue": "Chargeback: {reason}, {amount}, respond in Stripe",
       "closed": "Chargeback ({reason}, {amount}): {outcome}",
       "outcomeWon": "won",
-      "outcomeLost": "lost"
+      "outcomeLost": "lost",
+      "reasons": {
+        "fraudulent": "Fraudulent",
+        "product_not_received": "Product not received",
+        "duplicate": "Duplicate charge",
+        "subscription_canceled": "Subscription cancelled",
+        "product_unacceptable": "Product unacceptable",
+        "credit_not_processed": "Credit not processed",
+        "unrecognized": "Unrecognized charge",
+        "general": "General dispute",
+        "other": "Other dispute"
+      }
     },
     "history": "History",
     "eventNote": "Note: {note}",
