@@ -68,6 +68,7 @@ export function SellerInspectModal({
   const [submitting, setSubmitting] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedStripeAccount, setCopiedStripeAccount] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [catalogHealth, setCatalogHealth] = useState<CatalogHealthSummary | null>(null);
 
@@ -360,6 +361,51 @@ export function SellerInspectModal({
                 <span className="block text-xs text-muted-foreground">
                   {t('inspect.ratingHint')}
                 </span>
+              </div>
+              <div>
+                <span className="block text-xs text-muted-foreground">
+                  {t('inspect.stripePayouts')}
+                </span>
+                {(() => {
+                  const payoutsStatus = currentSeller.stripePayouts?.status ?? 'not_set_up';
+                  const tone =
+                    payoutsStatus === 'ready'
+                      ? 'success'
+                      : payoutsStatus === 'setup_not_finished'
+                        ? 'warning'
+                        : payoutsStatus === 'restricted'
+                          ? 'danger'
+                          : 'neutral';
+                  return (
+                    <StatusBadge tone={tone} className="mt-0.5">
+                      {t(`inspect.stripePayoutStatus.${payoutsStatus}`)}
+                    </StatusBadge>
+                  );
+                })()}
+                {currentSeller.stripePayouts?.accountRef ? (
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="text-xs font-mono text-muted-foreground select-all">
+                      {currentSeller.stripePayouts.accountRef}
+                    </span>
+                    <button
+                      type="button"
+                      className="rounded border border-border px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      onClick={() => {
+                        const ref = currentSeller.stripePayouts?.accountRef;
+                        if (ref && typeof navigator !== 'undefined' && navigator.clipboard) {
+                          void navigator.clipboard.writeText(ref).then(() => {
+                            setCopiedStripeAccount(true);
+                            setTimeout(() => setCopiedStripeAccount(false), 2000);
+                          });
+                        }
+                      }}
+                    >
+                      {copiedStripeAccount
+                        ? t('inspect.copiedStripeAccount')
+                        : t('inspect.copyStripeAccount')}
+                    </button>
+                  </div>
+                ) : null}
               </div>
               <div>
                 <span className="block text-xs text-muted-foreground">{t('inspect.sellerId')}</span>

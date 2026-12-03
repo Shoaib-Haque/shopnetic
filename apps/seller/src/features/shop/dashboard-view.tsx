@@ -95,6 +95,23 @@ export function DashboardView({
         </div>
       )}
 
+      {/* Stripe payouts setup banner until ready */}
+      {seller.stripePayouts?.status !== 'ready' && (
+        <div
+          role="status"
+          data-testid="stripe-payouts-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-200"
+        >
+          <p className="text-sm font-medium">{t('payoutsBannerBody')}</p>
+          <Link
+            href={`/${locale}/balance`}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            {t('payoutsBannerCta')}
+          </Link>
+        </div>
+      )}
+
       {/* Stats Overview */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border bg-card p-5 shadow-sm space-y-2">

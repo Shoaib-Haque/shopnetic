@@ -15,5 +15,5 @@ export default async function SellerBalancePage({
   if (!actor) redirect(`/${locale}/login`);
   if (!seller || seller.status !== 'approved') redirect(`/${locale}`);
 
-  return <BalanceView locale={locale} />;
+  return <BalanceView locale={locale} initialPayouts={seller.stripePayouts ?? null} />;
 }

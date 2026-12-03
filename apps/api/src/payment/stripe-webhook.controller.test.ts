@@ -56,6 +56,7 @@ describe('StripeWebhookController (HTTP + rawBody)', () => {
   };
 
   const mockQueue = {
+    removeFailed: vi.fn(async () => {}),
     enqueue: vi.fn(async (job: { providerEventId: string; eventRef: string }) => {
       enqueuedJobs.push(job);
     }),
@@ -286,5 +287,35 @@ describe('StripeWebhookController (HTTP + rawBody)', () => {
     });
     expect(third.status).toBe(200);
     expect(enqueuedJobs).toHaveLength(1);
+  });
+
+  it('L2: duplicate unprocessed delivery calls removeFailed before enqueue', async () => {
+    const payload = JSON.stringify({
+      id: 'evt_l2_failed',
+      object: 'event',
+      type: 'account.updated',
+      livemode: false,
+      created: 1700000000,
+      data: { object: { id: 'acct_l2' } },
+    });
+    const sig = signPayload(payload);
+
+    mockQueue.removeFailed.mockClear();
+
+    const first = await fetch(`${baseUrl}/payments/v1/stripe/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'stripe-signature': sig },
+      body: payload,
+    });
+    expect(first.status).toBe(200);
+    expect(mockQueue.removeFailed).not.toHaveBeenCalled();
+
+    const second = await fetch(`${baseUrl}/payments/v1/stripe/webhook`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'stripe-signature': sig },
+      body: payload,
+    });
+    expect(second.status).toBe(200);
+    expect(mockQueue.removeFailed).toHaveBeenCalledWith('evt_l2_failed');
   });
 });

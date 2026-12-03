@@ -62,6 +62,20 @@ export interface StripeClient {
   disputes?: {
     retrieve(id: string, params?: Stripe.DisputeRetrieveParams): Promise<Stripe.Dispute>;
   };
+  accounts?: {
+    create(
+      params: Stripe.AccountCreateParams,
+      options?: Stripe.RequestOptions,
+    ): Promise<Stripe.Account>;
+    retrieve(id: string): Promise<Stripe.Account>;
+    createLoginLink(
+      id: string,
+      params?: Stripe.AccountCreateLoginLinkParams,
+    ): Promise<Stripe.LoginLink>;
+  };
+  accountLinks?: {
+    create(params: Stripe.AccountLinkCreateParams): Promise<Stripe.AccountLink>;
+  };
 }
 
 export function createStripeClient(secretKey: string): StripeClient {
@@ -93,6 +107,14 @@ export function createStripeClient(secretKey: string): StripeClient {
     },
     disputes: {
       retrieve: (id, params) => sdk.disputes.retrieve(id, params),
+    },
+    accounts: {
+      create: (params, options) => sdk.accounts.create(params, options),
+      retrieve: (id) => sdk.accounts.retrieve(id),
+      createLoginLink: (id, params) => sdk.accounts.createLoginLink(id, params),
+    },
+    accountLinks: {
+      create: (params) => sdk.accountLinks.create(params),
     },
   };
 }

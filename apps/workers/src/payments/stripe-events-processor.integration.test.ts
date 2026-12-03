@@ -856,4 +856,110 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     const rfAlerts = published.filter((p) => p.message.includes(rfFailed));
     expect(rfAlerts).toHaveLength(1);
   });
+
+  it('S4 account.updated re-reads account, dedupes requirements, preserves seller.updated_at, and ignores unknown account refs cleanly', async () => {
+    const accountId = randomUUID();
+    const sellerId = randomUUID();
+    const acctRef = `acct_evt_${randomUUID().slice(0, 8)}`;
+
+    await prisma.account.create({
+      data: {
+        id: accountId,
+        email: `s4-evt-${accountId.slice(0, 8)}@shopnetic.test`,
+        plane: 'marketplace',
+        status: 'active',
+      },
+    });
+    const seller = await prisma.seller.create({
+      data: {
+        id: sellerId,
+        accountId,
+        legalName: 'S4 Webhook Co',
+        type: 'business',
+        country: 'US',
+        status: 'approved',
+        stripeAccountRef: acctRef,
+      },
+    });
+
+    const retrieveAccount = vi.fn(async () => ({
+      id: acctRef,
+      details_submitted: true,
+      payouts_enabled: false,
+      requirements: {
+        currently_due: ['external_account', 'individual.id_number'],
+        past_due: ['external_account'],
+        disabled_reason: 'requirements.past_due',
+      },
+    }));
+
+    const stripeClient: StripeClient = {
+      customers: { create: vi.fn(), del: vi.fn() },
+      paymentMethods: { attach: vi.fn(), detach: vi.fn() },
+      paymentIntents: { create: vi.fn(), retrieve: vi.fn(), capture: vi.fn(), cancel: vi.fn() },
+      refunds: { create: vi.fn(), retrieve: vi.fn() },
+      accounts: {
+        create: vi.fn() as never,
+        retrieve: retrieveAccount as never,
+        createLoginLink: vi.fn() as never,
+      },
+      accountLinks: { create: vi.fn() as never },
+    };
+    const stripe = new StripePaymentProvider(stripeClient);
+    const providers: PaymentProviderRegistry = {
+      primary: 'stripe',
+      stripe,
+      defaultProvider: () => stripe,
+      for: () => stripe,
+    };
+
+    const evKnown = await prisma.providerEvent.create({
+      data: {
+        eventRef: `evt_acct_${randomUUID().slice(0, 6)}`,
+        type: 'account.updated',
+        accountRef: acctRef,
+        livemode: false,
+        payload: { id: 'evt_acct', data: { object: { id: acctRef } } },
+      },
+    });
+    await processStripeEvent({
+      prisma,
+      paymentProviders: providers,
+      providerEventId: evKnown.id,
+    });
+
+    expect(retrieveAccount).toHaveBeenCalledWith(acctRef);
+    const updatedSeller = await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } });
+    expect(updatedSeller.stripeDetailsSubmitted).toBe(true);
+    expect(updatedSeller.stripePayoutsEnabled).toBe(false);
+    expect(updatedSeller.stripeRequirementsDue).toEqual([
+      'external_account',
+      'individual.id_number',
+    ]);
+    expect(updatedSeller.stripeDisabledReason).toBe('requirements.past_due');
+    expect(updatedSeller.stripeUpdatedAt).not.toBeNull();
+    expect(updatedSeller.updatedAt.getTime()).toBe(seller.updatedAt.getTime());
+
+    // Unknown accountRef -> processed cleanly
+    const unknownAcct = `acct_unknown_${randomUUID().slice(0, 8)}`;
+    const evUnknown = await prisma.providerEvent.create({
+      data: {
+        eventRef: `evt_acct_unk_${randomUUID().slice(0, 6)}`,
+        type: 'account.updated',
+        accountRef: unknownAcct,
+        livemode: false,
+        payload: { id: 'evt_acct_unk', data: { object: { id: unknownAcct } } },
+      },
+    });
+    await processStripeEvent({
+      prisma,
+      paymentProviders: providers,
+      providerEventId: evUnknown.id,
+    });
+    const processedUnknown = await prisma.providerEvent.findUniqueOrThrow({
+      where: { id: evUnknown.id },
+    });
+    expect(processedUnknown.processedAt).not.toBeNull();
+    expect(processedUnknown.error).toBeNull();
+  });
 });

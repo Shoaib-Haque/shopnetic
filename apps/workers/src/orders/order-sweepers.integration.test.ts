@@ -291,8 +291,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
     });
 
     const publish = vi.fn().mockResolvedValue(1);
-    const first = await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
-    expect(first.released).toBeGreaterThanOrEqual(1);
+    await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
 
     const cardJournal1 = await prisma.ledgerJournal.findFirst({
       where: { type: 'release', refType: 'sub_order', refId: cardSub.subId },
@@ -307,8 +306,17 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
     expect(avail1.creditMinor - avail1.debitMinor).toBe(1799n);
 
     // Re-running does not release card again or release un-handed-in COD.
-    const second = await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
-    expect(second.released).toBe(0);
+    await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
+    const cardJournalCount = await prisma.ledgerJournal.count({
+      where: { type: 'release', refType: 'sub_order', refId: cardSub.subId },
+    });
+    expect(cardJournalCount).toBe(1);
+    const codJournalAfterSecond = await prisma.ledgerJournal.findFirst({
+      where: { type: 'release', refType: 'sub_order', refId: codSub.subId },
+    });
+    expect(codJournalAfterSecond).toBeNull();
+    const availAfterSecond = await accountBalance(prisma, `seller_available:${sellerId}`);
+    expect(availAfterSecond.creditMinor - availAfterSecond.debitMinor).toBe(1799n);
 
     // Hand in the COD cash -> next sweep releases codSub too.
     const receiver = await prisma.account.create({
@@ -333,8 +341,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
       data: { handinId: handin.id },
     });
 
-    const third = await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
-    expect(third.released).toBeGreaterThanOrEqual(1);
+    await sweepEscrowRelease({ prisma, redisPub: { publish }, logger, now });
     const codJournal2 = await prisma.ledgerJournal.findFirst({
       where: { type: 'release', refType: 'sub_order', refId: codSub.subId },
     });

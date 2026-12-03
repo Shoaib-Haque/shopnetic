@@ -16,6 +16,13 @@ export class StripeEventsQueueService implements OnModuleDestroy {
     });
   }
 
+  async removeFailed(eventRef: string): Promise<void> {
+    const existing = await this.queue.getJob(eventRef).catch(() => undefined);
+    if (existing && (await existing.isFailed().catch(() => false))) {
+      await existing.remove().catch(() => {});
+    }
+  }
+
   async enqueue(payload: StripeEventJob): Promise<void> {
     await this.queue.add('process', payload, {
       jobId: payload.eventRef,

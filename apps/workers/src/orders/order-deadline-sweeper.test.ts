@@ -59,6 +59,7 @@ function makePrisma() {
   const subOrderUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
   const subOrderFindMany = vi.fn().mockResolvedValue([]);
   const authFindMany = vi.fn().mockResolvedValue([]);
+  const queryRaw = vi.fn().mockResolvedValue([]);
   const txSubOrderUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
   const txSubOrderFindUnique = vi.fn().mockResolvedValue(null);
   const txSubOrderUpdate = vi.fn().mockResolvedValue({});
@@ -102,6 +103,7 @@ function makePrisma() {
     } as Partial<PrismaClient['paymentAuthorization']> as PrismaClient['paymentAuthorization'],
   };
   Object.assign(prisma, {
+    $queryRaw: queryRaw,
     $transaction: async <T>(fn: (client: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
       fn(tx as Prisma.TransactionClient),
   });
@@ -111,6 +113,7 @@ function makePrisma() {
     subOrderUpdateMany,
     subOrderFindMany,
     authFindMany,
+    queryRaw,
     txSubOrderFindUnique,
     txSubOrderUpdate,
     txAuthUpdateMany,
@@ -218,17 +221,21 @@ describe('sweepOrderDeadlines', () => {
   });
 
   it('auto-cancels card parcels 12h before hold expiry and COD parcels after 7 days', async () => {
-    const { prisma, subOrderFindMany, authFindMany, txSubOrderFindUnique, txSubOrderUpdate } =
-      makePrisma();
+    const {
+      prisma,
+      subOrderFindMany,
+      authFindMany,
+      queryRaw,
+      txSubOrderFindUnique,
+      txSubOrderUpdate,
+    } = makePrisma();
     subOrderFindMany
       .mockResolvedValueOnce([]) // dayBefore
       .mockResolvedValueOnce([]) // dayOf
-      .mockResolvedValueOnce([{ id: SUB_1 }, { id: SUB_3 }]) // expired card subs
       .mockResolvedValueOnce([{ id: SUB_2 }]); // cod subs
 
-    authFindMany
-      .mockResolvedValueOnce([]) // expiringAuths
-      .mockResolvedValueOnce([{ subOrderId: SUB_1 }, { subOrderId: SUB_3 }]); // expiredAuths
+    authFindMany.mockResolvedValueOnce([]); // expiringAuths
+    queryRaw.mockResolvedValueOnce([{ id: SUB_1 }, { id: SUB_3 }]); // L1 bounded card subs
 
     const voidCall = {
       paymentAuthorizationId: 'auth-1',

@@ -11,12 +11,20 @@ import {
   type SellerBalanceBucket,
   type SellerBalanceEntry,
   type SellerBalanceSummary,
+  type SellerStripePayouts,
 } from '@shopnetic/contracts';
 import { Button, Skeleton, StatusBadge } from '@shopnetic/ui';
+import { StripePayoutsCard } from './stripe-payouts-card';
 
 const BUCKETS: readonly SellerBalanceBucket[] = ['all', 'escrow', 'available'];
 
-export function BalanceView({ locale }: { locale: string }) {
+export function BalanceView({
+  locale,
+  initialPayouts = null,
+}: {
+  locale: string;
+  initialPayouts?: SellerStripePayouts | null;
+}) {
   const t = useTranslations('balance');
   const [bucket, setBucket] = useState<SellerBalanceBucket>('all');
   const [summary, setSummary] = useState<SellerBalanceSummary | null>(null);
@@ -106,6 +114,8 @@ export function BalanceView({ locale }: { locale: string }) {
         <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
+
+      <StripePayoutsCard initialPayouts={initialPayouts} />
 
       {summary ? (
         <div className="grid gap-4 sm:grid-cols-3">

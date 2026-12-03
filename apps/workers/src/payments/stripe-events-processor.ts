@@ -473,8 +473,53 @@ export async function processStripeEvent(
           }
         }
       }
+    } else if (row.type === 'account.updated') {
+      const accountRef = row.accountRef ?? (obj ? asString(obj['id']) : null);
+      if (accountRef) {
+        let detailsSubmitted = false;
+        let payoutsEnabled = false;
+        let requirementsDue: string[] = [];
+        let disabledReason: string | null = null;
+
+        if (stripeProvider) {
+          const account = await stripeProvider.retrieveAccount(accountRef);
+          detailsSubmitted = Boolean(account.details_submitted);
+          payoutsEnabled = Boolean(account.payouts_enabled);
+          const currentlyDue = account.requirements?.currently_due ?? [];
+          const pastDue = account.requirements?.past_due ?? [];
+          requirementsDue = Array.from(new Set([...currentlyDue, ...pastDue]));
+          disabledReason = account.requirements?.disabled_reason ?? null;
+        } else if (obj) {
+          detailsSubmitted = Boolean(obj['details_submitted']);
+          payoutsEnabled = Boolean(obj['payouts_enabled']);
+          const reqObj = asRecord(obj['requirements']);
+          const currentlyDueRaw = reqObj?.['currently_due'];
+          const pastDueRaw = reqObj?.['past_due'];
+          const currentlyDue = Array.isArray(currentlyDueRaw)
+            ? currentlyDueRaw.filter((v): v is string => typeof v === 'string')
+            : [];
+          const pastDue = Array.isArray(pastDueRaw)
+            ? pastDueRaw.filter((v): v is string => typeof v === 'string')
+            : [];
+          requirementsDue = Array.from(new Set([...currentlyDue, ...pastDue]));
+          disabledReason = reqObj ? asString(reqObj['disabled_reason']) : null;
+        }
+
+        // Raw SQL updates only Stripe columns so seller.updated_at (edit guard) never moves.
+        await prisma.$executeRaw`
+          UPDATE seller.seller
+          SET
+            stripe_details_submitted = ${detailsSubmitted},
+            stripe_payouts_enabled = ${payoutsEnabled},
+            stripe_requirements_due = ${requirementsDue}::text[],
+            stripe_disabled_reason = ${disabledReason},
+            stripe_updated_at = ${now}
+          WHERE stripe_account_ref = ${accountRef}
+            AND deleted_at IS NULL
+        `;
+      }
     }
-    // `account.updated`, `charge.refunded`, `refund.updated`, and unknown types: mark processed.
+    // `charge.refunded`, `refund.updated`, and unknown types: mark processed.
 
     await prisma.providerEvent.update({
       where: { id: row.id },

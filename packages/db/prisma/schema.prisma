@@ -1070,6 +1070,12 @@ model Seller {
   /// Written by raw SQL only (keeps `updated_at` for the edit guard).
   ratingAvg             Decimal      @default(0) @map("rating_avg") @db.Decimal(3, 2)
   ratingCount           Int          @default(0) @map("rating_count")
+  stripeAccountRef      String?      @unique @map("stripe_account_ref")
+  stripeDetailsSubmitted Boolean     @default(false) @map("stripe_details_submitted")
+  stripePayoutsEnabled  Boolean      @default(false) @map("stripe_payouts_enabled")
+  stripeRequirementsDue String[]     @default([]) @map("stripe_requirements_due")
+  stripeDisabledReason  String?      @map("stripe_disabled_reason")
+  stripeUpdatedAt       DateTime?    @map("stripe_updated_at") @db.Timestamptz(6)
   createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime?    @map("deleted_at") @db.Timestamptz(6)

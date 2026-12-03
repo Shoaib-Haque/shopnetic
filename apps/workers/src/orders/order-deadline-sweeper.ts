@@ -232,33 +232,30 @@ export async function sweepOrderDeadlines({
   }
 
   // 4a) Auto-cancel card parcels 12h before hold expiry or when Stripe already cancelled (`expired`).
-  const expiredAuths = await prisma.paymentAuthorization.findMany({
-    where: {
-      OR: [{ status: 'authorized', authExpiresAt: { lte: cancelCutoff } }, { status: 'expired' }],
-    },
-    select: { subOrderId: true },
-  });
-  if (expiredAuths.length > 0) {
-    const cardSubs = await prisma.subOrder.findMany({
-      where: {
-        id: { in: expiredAuths.map((a) => a.subOrderId) },
-        commissionMinor: { not: null },
-        status: { in: [...OPEN_PRE_PICKUP] },
-        order: { paymentMethodType: 'card', ...orderFilter },
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-    });
-    for (const s of cardSubs) {
-      if (
-        await autoCancelSubOrder(
-          { prisma, provider, ...(providers ? { providers } : {}), logger, now },
-          s.id,
-          'hold_expired',
-        )
-      ) {
-        result.cancelledCard++;
-      }
+  const cardSubs = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT s.id
+    FROM orders.sub_order s
+    JOIN orders."order" o ON o.id = s.order_id
+    JOIN payment."authorization" pa ON pa.sub_order_id = s.id
+    WHERE s.commission_minor IS NOT NULL
+      AND s.status::text = ANY(${[...OPEN_PRE_PICKUP]}::text[])
+      AND o.payment_method_type::text = 'card'
+      AND (${startAt ?? null}::timestamptz IS NULL OR o.placed_at >= ${startAt ?? null}::timestamptz)
+      AND (
+        pa.status::text = 'expired'
+        OR (pa.status::text = 'authorized' AND pa.auth_expires_at <= ${cancelCutoff})
+      )
+    ORDER BY s.id ASC
+  `;
+  for (const s of cardSubs) {
+    if (
+      await autoCancelSubOrder(
+        { prisma, provider, ...(providers ? { providers } : {}), logger, now },
+        s.id,
+        'hold_expired',
+      )
+    ) {
+      result.cancelledCard++;
     }
   }
 

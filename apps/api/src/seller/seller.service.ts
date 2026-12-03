@@ -1,11 +1,13 @@
 import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
 import { Permission, Role, assertCan, type Actor } from '@shopnetic/auth';
 import {
+  deriveStripePayoutStatus,
   REASON_REQUIRED_SELLER_STATUSES,
   VALID_SELLER_STATUS_TRANSITIONS,
   type CreateSellerRequest,
   type KycStatus,
   type SellerStatus,
+  type SellerStripePayouts,
   type SellerWithShop,
   type Shop,
   type UpdateMyShopRequest,
@@ -46,6 +48,30 @@ function serializeShop(shop: ShopRow): Shop {
   };
 }
 
+function serializeStripePayouts(row: {
+  stripeAccountRef: string | null;
+  stripeDetailsSubmitted: boolean;
+  stripePayoutsEnabled: boolean;
+  stripeRequirementsDue: string[];
+  stripeDisabledReason: string | null;
+  stripeUpdatedAt: Date | null;
+}): SellerStripePayouts {
+  return {
+    status: deriveStripePayoutStatus({
+      accountRef: row.stripeAccountRef,
+      detailsSubmitted: row.stripeDetailsSubmitted,
+      payoutsEnabled: row.stripePayoutsEnabled,
+      disabledReason: row.stripeDisabledReason,
+    }),
+    accountRef: row.stripeAccountRef,
+    detailsSubmitted: row.stripeDetailsSubmitted,
+    payoutsEnabled: row.stripePayoutsEnabled,
+    requirementsDue: row.stripeRequirementsDue,
+    disabledReason: row.stripeDisabledReason,
+    updatedAt: row.stripeUpdatedAt ? row.stripeUpdatedAt.toISOString() : null,
+  };
+}
+
 function serializeSeller(
   seller: SellerRow & { shop: ShopRow | null },
   accountEmail?: string | null,
@@ -64,6 +90,7 @@ function serializeSeller(
     reserveBps: seller.reserveBps,
     ratingAvg: Number(seller.ratingAvg),
     ratingCount: seller.ratingCount,
+    stripePayouts: serializeStripePayouts(seller),
     createdAt: seller.createdAt.toISOString(),
     updatedAt: seller.updatedAt.toISOString(),
     deletedAt: seller.deletedAt ? seller.deletedAt.toISOString() : null,
@@ -215,7 +242,14 @@ export class SellerService {
           s.id, s.account_id AS "accountId", s.legal_name AS "legalName", s.type, s.country,
           s.status, s.kyc_status AS "kycStatus", s.last_review_note AS "lastReviewNote", s.commission_override_bps AS "commissionOverrideBps",
           s.reserve_bps AS "reserveBps", s.rating_avg::float8 AS "ratingAvg",
-          s.rating_count AS "ratingCount", s.created_at AS "createdAt", s.updated_at AS "updatedAt",
+          s.rating_count AS "ratingCount",
+          s.stripe_account_ref AS "stripeAccountRef",
+          s.stripe_details_submitted AS "stripeDetailsSubmitted",
+          s.stripe_payouts_enabled AS "stripePayoutsEnabled",
+          s.stripe_requirements_due AS "stripeRequirementsDue",
+          s.stripe_disabled_reason AS "stripeDisabledReason",
+          s.stripe_updated_at AS "stripeUpdatedAt",
+          s.created_at AS "createdAt", s.updated_at AS "updatedAt",
           s.deleted_at AS "deletedAt",
           sh.id AS "sh_id", sh.seller_id AS "sh_sellerId", sh.slug AS "sh_slug",
           sh.display_name AS "sh_displayName", sh.description AS "sh_description",
@@ -244,6 +278,12 @@ export class SellerService {
         reserveBps: number | null;
         ratingAvg: number;
         ratingCount: number;
+        stripeAccountRef: string | null;
+        stripeDetailsSubmitted: boolean;
+        stripePayoutsEnabled: boolean;
+        stripeRequirementsDue: string[];
+        stripeDisabledReason: string | null;
+        stripeUpdatedAt: Date | null;
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
@@ -297,6 +337,7 @@ export class SellerService {
           reserveBps: r.reserveBps,
           ratingAvg: r.ratingAvg,
           ratingCount: r.ratingCount,
+          stripePayouts: serializeStripePayouts(r),
           createdAt: r.createdAt.toISOString(),
           updatedAt: r.updatedAt.toISOString(),
           deletedAt: r.deletedAt ? r.deletedAt.toISOString() : null,

@@ -5,12 +5,15 @@ import { AuthModule } from '../auth/auth.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { PaymentModule } from '../payment/payment.module.js';
 import { SellerService } from './seller.service.js';
+import { SellerPayoutsService } from './seller-payouts.service.js';
 import { KycService } from './kyc.service.js';
 import { AdminSellerController, PublicShopController } from './seller.controller.js';
 import { SellerPortalController } from './seller-portal.controller.js';
 import { SellerCatalogController } from './seller-catalog.controller.js';
 import { SellerKycController } from './seller-kyc.controller.js';
+import { SellerPayoutsController } from './seller-payouts.controller.js';
 import { AdminKycController } from './admin-kyc.controller.js';
 
 @Module({
@@ -19,6 +22,7 @@ import { AdminKycController } from './admin-kyc.controller.js';
     AuditModule,
     AuthModule,
     StorageModule,
+    PaymentModule,
     forwardRef(() => InventoryModule),
     forwardRef(() => CatalogModule),
   ],
@@ -28,9 +32,10 @@ import { AdminKycController } from './admin-kyc.controller.js';
     SellerPortalController,
     SellerCatalogController,
     SellerKycController,
+    SellerPayoutsController,
     AdminKycController,
   ],
-  providers: [SellerService, KycService],
-  exports: [SellerService, KycService],
+  providers: [SellerService, SellerPayoutsService, KycService],
+  exports: [SellerService, SellerPayoutsService, KycService],
 })
 export class SellerModule {}

@@ -49,6 +49,20 @@ export class StripeIdempotencyConflictError extends Error {
   }
 }
 
+export function isStripeUnsupportedCountryError(err: unknown): boolean {
+  if (!(err instanceof Stripe.errors.StripeInvalidRequestError)) {
+    return false;
+  }
+  if (err.code === 'country_unsupported') {
+    return true;
+  }
+  if (err.param === 'country') {
+    return true;
+  }
+  const msg = err.message.toLowerCase();
+  return msg.includes('country') && (msg.includes('not supported') || msg.includes('unsupported'));
+}
+
 export function mapStripeDeclineError(err: unknown): string | null {
   if (err instanceof Stripe.errors.StripeCardError) {
     return err.decline_code ?? err.code ?? 'card_declined';
@@ -324,5 +338,61 @@ export class StripePaymentProvider implements PaymentProvider {
       }
       throw err;
     }
+  }
+
+  async createExpressAccount(params: {
+    sellerId: string;
+    country: string;
+    email: string | null;
+    businessType: 'company' | 'individual';
+  }): Promise<Stripe.Account> {
+    if (!this.client.accounts) {
+      throw new Error('Stripe accounts client is not configured');
+    }
+    return this.client.accounts.create(
+      {
+        type: 'express',
+        country: params.country,
+        ...(params.email ? { email: params.email } : {}),
+        business_type: params.businessType,
+        capabilities: {
+          transfers: { requested: true },
+        },
+        metadata: {
+          sellerId: params.sellerId,
+        },
+      },
+      { idempotencyKey: `connect:${params.sellerId}` },
+    );
+  }
+
+  async retrieveAccount(accountRef: string): Promise<Stripe.Account> {
+    if (!this.client.accounts) {
+      throw new Error('Stripe accounts client is not configured');
+    }
+    return this.client.accounts.retrieve(accountRef);
+  }
+
+  async createAccountLink(params: {
+    accountRef: string;
+    returnUrl: string;
+    refreshUrl: string;
+  }): Promise<Stripe.AccountLink> {
+    if (!this.client.accountLinks) {
+      throw new Error('Stripe accountLinks client is not configured');
+    }
+    return this.client.accountLinks.create({
+      account: params.accountRef,
+      type: 'account_onboarding',
+      return_url: params.returnUrl,
+      refresh_url: params.refreshUrl,
+    });
+  }
+
+  async createLoginLink(accountRef: string): Promise<Stripe.LoginLink> {
+    if (!this.client.accounts) {
+      throw new Error('Stripe accounts client is not configured');
+    }
+    return this.client.accounts.createLoginLink(accountRef);
   }
 }

@@ -1,0 +1,35 @@
+import { Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
+import type { SellerPayoutLinkResponse, SellerStripePayouts } from '@shopnetic/contracts';
+import type { Request } from 'express';
+import type { Actor } from '@shopnetic/auth';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { CurrentActor } from '../auth/current-actor.decorator.js';
+import { ok } from '../common/envelope.js';
+import { SellerPayoutsService } from './seller-payouts.service.js';
+
+@Controller('seller/v1/payouts/stripe')
+@UseGuards(AuthGuard)
+export class SellerPayoutsController {
+  constructor(private readonly payouts: SellerPayoutsService) {}
+
+  @Get()
+  async getStatus(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Query('refresh') refresh?: string,
+  ): Promise<{ data: SellerStripePayouts; meta: { requestId: string } }> {
+    const shouldRefresh = refresh === '1' || refresh === 'true';
+    const data = await this.payouts.getStatus(actor.accountId, shouldRefresh);
+    return ok(req, data);
+  }
+
+  @Post('link')
+  @HttpCode(200)
+  async createLink(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+  ): Promise<{ data: SellerPayoutLinkResponse; meta: { requestId: string } }> {
+    const data = await this.payouts.createLink(actor.accountId);
+    return ok(req, data);
+  }
+}

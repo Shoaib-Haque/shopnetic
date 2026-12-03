@@ -77,6 +77,7 @@ and `start` (`node dist/`) are unaffected.
   ```bash
   STRIPE_API_KEY=<the sk_test_ from apps/api/.env> stripe listen --print-secret
   ```
+- For Seller Connect Express onboarding (S4), set `SELLER_APP_URL` in `apps/api/.env` (default `http://localhost:3001`, review `http://localhost:3011`) so `AccountLink` return/refresh URLs land on `/en/balance?stripe=return` and `/en/balance?stripe=refresh`.
 
 Responses use the envelope from `@shopnetic/contracts` (`{ data, meta }` /
 `{ error }`, RFC-9457). Auth routes are per-IP rate limited (`X-RateLimit-*`,

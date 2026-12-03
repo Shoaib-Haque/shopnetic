@@ -57,6 +57,16 @@
       "ratingValue": "{avg} ★ · {count, plural, one {# rating} other {# ratings}}",
       "ratingNew": "New seller · {count, plural, =0 {no ratings yet} one {# rating} other {# ratings}}",
       "ratingHint": "Verified reviews from the last 12 months. Under 3 ratings shoppers see \"New seller\".",
+      "stripePayouts": "Stripe payouts",
+      "stripeAccount": "Stripe account",
+      "copyStripeAccount": "Copy",
+      "copiedStripeAccount": "Copied",
+      "stripePayoutStatus": {
+        "not_set_up": "Not set up",
+        "setup_not_finished": "Setup not finished",
+        "ready": "Ready",
+        "restricted": "Restricted"
+      },
       "sellerId": "Seller ID",
       "createdAt": "Registered",
       "updatedAt": "Last updated",

@@ -94,6 +94,7 @@ export class StripeWebhookController {
           select: { id: true, processedAt: true },
         });
         if (existing && existing.processedAt === null) {
+          await this.stripeEventsQueue?.removeFailed?.(event.id);
           await this.stripeEventsQueue?.enqueue({
             providerEventId: existing.id,
             eventRef: event.id,

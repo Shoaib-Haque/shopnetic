@@ -1,0 +1,297 @@
+import { describe, expect, it, vi } from 'vitest';
+import Stripe from 'stripe';
+import { deriveStripePayoutStatus } from '@shopnetic/contracts';
+import {
+  FakePaymentProvider,
+  StripePaymentProvider,
+  type PaymentProviderRegistry,
+  type StripeClient,
+} from '@shopnetic/payments';
+import { SellerPayoutsService } from './seller-payouts.service.js';
+
+function makeStripeRegistry(clientOverrides: Partial<StripeClient> = {}): {
+  registry: PaymentProviderRegistry;
+  createAccount: ReturnType<typeof vi.fn>;
+  retrieveAccount: ReturnType<typeof vi.fn>;
+  createAccountLink: ReturnType<typeof vi.fn>;
+  createLoginLink: ReturnType<typeof vi.fn>;
+} {
+  const createAccount = vi.fn(async () => ({
+    id: 'acct_test_1',
+    details_submitted: false,
+    payouts_enabled: false,
+    requirements: { currently_due: ['external_account'], past_due: [], disabled_reason: null },
+  }));
+  const retrieveAccount = vi.fn(async () => ({
+    id: 'acct_test_1',
+    details_submitted: true,
+    payouts_enabled: true,
+    requirements: { currently_due: [], past_due: [], disabled_reason: null },
+  }));
+  const createAccountLink = vi.fn(async () => ({
+    url: 'https://connect.stripe.com/setup/e/test_1',
+  }));
+  const createLoginLink = vi.fn(async () => ({
+    url: 'https://connect.stripe.com/express/test_1',
+  }));
+
+  const client: StripeClient = {
+    customers: { create: vi.fn(), del: vi.fn() },
+    paymentMethods: { attach: vi.fn(), detach: vi.fn() },
+    paymentIntents: { create: vi.fn(), retrieve: vi.fn(), capture: vi.fn(), cancel: vi.fn() },
+    refunds: { create: vi.fn(), retrieve: vi.fn() },
+    accounts: {
+      create: createAccount as never,
+      retrieve: retrieveAccount as never,
+      createLoginLink: createLoginLink as never,
+    },
+    accountLinks: {
+      create: createAccountLink as never,
+    },
+    ...clientOverrides,
+  };
+
+  const stripe = new StripePaymentProvider(client);
+  const registry: PaymentProviderRegistry = {
+    primary: 'stripe',
+    stripe,
+    defaultProvider: () => stripe,
+    for: () => stripe,
+  };
+  return { registry, createAccount, retrieveAccount, createAccountLink, createLoginLink };
+}
+
+function makeFakePrisma(sellerOverrides: Record<string, unknown> = {}) {
+  const seller = {
+    id: '00000000-0000-4000-8000-000000000010',
+    accountId: '00000000-0000-4000-8000-000000000001',
+    country: 'US',
+    type: 'business' as const,
+    status: 'approved',
+    stripeAccountRef: null as string | null,
+    stripeDetailsSubmitted: false,
+    stripePayoutsEnabled: false,
+    stripeRequirementsDue: [] as string[],
+    stripeDisabledReason: null as string | null,
+    stripeUpdatedAt: null as Date | null,
+    ...sellerOverrides,
+  };
+
+  const executeRaw = vi.fn(async () => 1);
+  const prisma = {
+    seller: {
+      findFirst: vi.fn(async () => seller),
+    },
+    $executeRaw: executeRaw,
+    $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        $queryRaw: vi.fn(async () => [
+          {
+            stripeAccountRef: seller.stripeAccountRef,
+            stripeDetailsSubmitted: seller.stripeDetailsSubmitted,
+          },
+        ]),
+        account: {
+          findUnique: vi.fn(async () => ({ email: 'seller@shopnetic.test' })),
+        },
+        $executeRaw: executeRaw,
+      }),
+    ),
+  };
+  return { prisma, seller, executeRaw };
+}
+
+describe('deriveStripePayoutStatus', () => {
+  it('derives all four states accurately and never treats detailsSubmitted alone as ready', () => {
+    expect(
+      deriveStripePayoutStatus({
+        accountRef: null,
+        detailsSubmitted: false,
+        payoutsEnabled: false,
+        disabledReason: null,
+      }),
+    ).toBe('not_set_up');
+
+    expect(
+      deriveStripePayoutStatus({
+        accountRef: 'acct_1',
+        detailsSubmitted: false,
+        payoutsEnabled: false,
+        disabledReason: null,
+      }),
+    ).toBe('setup_not_finished');
+
+    expect(
+      deriveStripePayoutStatus({
+        accountRef: 'acct_1',
+        detailsSubmitted: true,
+        payoutsEnabled: false,
+        disabledReason: null,
+      }),
+    ).toBe('restricted');
+
+    expect(
+      deriveStripePayoutStatus({
+        accountRef: 'acct_1',
+        detailsSubmitted: false,
+        payoutsEnabled: false,
+        disabledReason: 'requirements.past_due',
+      }),
+    ).toBe('restricted');
+
+    expect(
+      deriveStripePayoutStatus({
+        accountRef: 'acct_1',
+        detailsSubmitted: true,
+        payoutsEnabled: true,
+        disabledReason: null,
+      }),
+    ).toBe('ready');
+  });
+});
+
+describe('SellerPayoutsService (S4)', () => {
+  it('returns 409 STRIPE_NOT_ENABLED on both endpoints when PAYMENT_PROVIDER=fake', async () => {
+    const fake = new FakePaymentProvider();
+    const fakeRegistry: PaymentProviderRegistry = {
+      primary: 'fake',
+      fake,
+      defaultProvider: () => fake,
+      for: () => fake,
+    };
+    const { prisma } = makeFakePrisma();
+    const svc = new SellerPayoutsService(prisma as never, undefined, fakeRegistry);
+
+    await expect(
+      svc.getStatus('00000000-0000-4000-8000-000000000001', false),
+    ).rejects.toMatchObject({ code: 'STRIPE_NOT_ENABLED', status: 409 });
+    await expect(svc.createLink('00000000-0000-4000-8000-000000000001')).rejects.toMatchObject({
+      code: 'STRIPE_NOT_ENABLED',
+      status: 409,
+    });
+  });
+
+  it('rejects non-approved sellers with 403 SELLER_NOT_APPROVED', async () => {
+    const { registry } = makeStripeRegistry();
+    const { prisma } = makeFakePrisma({ status: 'in_review' });
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    await expect(
+      svc.getStatus('00000000-0000-4000-8000-000000000001', false),
+    ).rejects.toMatchObject({ code: 'SELLER_NOT_APPROVED', status: 403 });
+    await expect(svc.createLink('00000000-0000-4000-8000-000000000001')).rejects.toMatchObject({
+      code: 'SELLER_NOT_APPROVED',
+      status: 403,
+    });
+  });
+
+  it('creates an Express account once and returns onboarding link pointing to SELLER_APP_URL', async () => {
+    const { registry, createAccount, createAccountLink } = makeStripeRegistry();
+    const { prisma, executeRaw } = makeFakePrisma();
+    const env = { SELLER_APP_URL: 'http://localhost:3011/' } as never;
+    const svc = new SellerPayoutsService(prisma as never, env, registry);
+
+    const res = await svc.createLink('00000000-0000-4000-8000-000000000001');
+    expect(res).toEqual({
+      url: 'https://connect.stripe.com/setup/e/test_1',
+      kind: 'onboarding',
+    });
+    expect(createAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'express',
+        country: 'US',
+        email: 'seller@shopnetic.test',
+        business_type: 'company',
+        capabilities: { transfers: { requested: true } },
+        metadata: { sellerId: '00000000-0000-4000-8000-000000000010' },
+      }),
+      { idempotencyKey: 'connect:00000000-0000-4000-8000-000000000010' },
+    );
+    expect(createAccountLink).toHaveBeenCalledWith({
+      account: 'acct_test_1',
+      type: 'account_onboarding',
+      return_url: 'http://localhost:3011/en/balance?stripe=return',
+      refresh_url: 'http://localhost:3011/en/balance?stripe=refresh',
+    });
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns Express dashboard login link when details_submitted is already true', async () => {
+    const { registry, createAccount, createLoginLink } = makeStripeRegistry();
+    const { prisma } = makeFakePrisma({
+      stripeAccountRef: 'acct_existing',
+      stripeDetailsSubmitted: true,
+      stripePayoutsEnabled: true,
+    });
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    const res = await svc.createLink('00000000-0000-4000-8000-000000000001');
+    expect(res).toEqual({
+      url: 'https://connect.stripe.com/express/test_1',
+      kind: 'dashboard',
+    });
+    expect(createAccount).not.toHaveBeenCalled();
+    expect(createLoginLink).toHaveBeenCalledWith('acct_existing');
+  });
+
+  it('maps Stripe unsupported country error to 422 STRIPE_COUNTRY_UNSUPPORTED', async () => {
+    const countryErr = new Stripe.errors.StripeInvalidRequestError({
+      message: 'Country BD is not supported for Express accounts.',
+      param: 'country',
+      code: 'country_unsupported',
+      type: 'invalid_request_error',
+    });
+    const { registry } = makeStripeRegistry({
+      accounts: {
+        create: vi.fn(async () => {
+          throw countryErr;
+        }) as never,
+        retrieve: vi.fn() as never,
+        createLoginLink: vi.fn() as never,
+      },
+    });
+    const { prisma } = makeFakePrisma({ country: 'BD' });
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    await expect(svc.createLink('00000000-0000-4000-8000-000000000001')).rejects.toMatchObject({
+      code: 'STRIPE_COUNTRY_UNSUPPORTED',
+      status: 422,
+    });
+  });
+
+  it('maps generic Stripe API errors to 502 PAYMENT_PROVIDER_ERROR', async () => {
+    const { registry } = makeStripeRegistry({
+      accounts: {
+        create: vi.fn(async () => {
+          throw new Error('Stripe network timeout');
+        }) as never,
+        retrieve: vi.fn() as never,
+        createLoginLink: vi.fn() as never,
+      },
+    });
+    const { prisma } = makeFakePrisma();
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    await expect(svc.createLink('00000000-0000-4000-8000-000000000001')).rejects.toMatchObject({
+      code: 'PAYMENT_PROVIDER_ERROR',
+      status: 502,
+    });
+  });
+
+  it('refresh=1 calls Stripe accounts.retrieve and updates columns via raw SQL', async () => {
+    const { registry, retrieveAccount } = makeStripeRegistry();
+    const { prisma, executeRaw } = makeFakePrisma({
+      stripeAccountRef: 'acct_test_1',
+      stripeDetailsSubmitted: false,
+      stripePayoutsEnabled: false,
+    });
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    const status = await svc.getStatus('00000000-0000-4000-8000-000000000001', true);
+    expect(retrieveAccount).toHaveBeenCalledWith('acct_test_1');
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect(status.status).toBe('ready');
+    expect(status.payoutsEnabled).toBe(true);
+    expect(status.detailsSubmitted).toBe(true);
+  });
+});

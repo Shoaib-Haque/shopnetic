@@ -1,7 +1,20 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SellerStripePayouts, SellerWithShop } from '@shopnetic/contracts';
 import { renderSeller } from '@/test/render';
+import { DashboardView } from '../shop/dashboard-view';
 import { BalanceView } from './balance-view';
+import { StripePayoutsCard } from './stripe-payouts-card';
+
+const defaultPayouts: SellerStripePayouts = {
+  status: 'not_set_up',
+  accountRef: null,
+  detailsSubmitted: false,
+  payoutsEnabled: false,
+  requirementsDue: [],
+  disabledReason: null,
+  updatedAt: null,
+};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -55,7 +68,7 @@ describe('BalanceView', () => {
       });
     });
 
-    renderSeller(<BalanceView locale="en" />);
+    renderSeller(<BalanceView locale="en" initialPayouts={defaultPayouts} />);
     expect(await screen.findByText('$18.00')).toBeTruthy();
     expect(screen.getByText('$9.00')).toBeTruthy();
     expect(screen.getByText('$27.00')).toBeTruthy();
@@ -69,13 +82,229 @@ describe('BalanceView', () => {
     fetchMock
       .mockResolvedValueOnce(json({ error: { code: 'INTERNAL' } }, 500))
       .mockResolvedValueOnce(json({ error: { code: 'INTERNAL' } }, 500))
+      .mockResolvedValueOnce(json({ data: defaultPayouts }))
       .mockResolvedValueOnce(
         json({ data: { currency: 'USD', pendingMinor: 0, availableMinor: 0, totalMinor: 0 } }),
       )
       .mockResolvedValueOnce(json({ data: [], meta: { nextCursor: null } }));
 
-    renderSeller(<BalanceView locale="en" />);
+    renderSeller(<BalanceView locale="en" initialPayouts={defaultPayouts} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('No balance entries yet.')).toBeTruthy();
+  });
+});
+
+describe('StripePayoutsCard', () => {
+  it('renders all 4 payout states with plain-word due requirements', () => {
+    const first = renderSeller(<StripePayoutsCard initialPayouts={defaultPayouts} />);
+    expect(screen.getByText('Not set up')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Set up with Stripe' })).toBeTruthy();
+    first.unmount();
+
+    const second = renderSeller(
+      <StripePayoutsCard
+        initialPayouts={{
+          ...defaultPayouts,
+          status: 'setup_not_finished',
+          accountRef: 'acct_1',
+          requirementsDue: ['external_account'],
+        }}
+      />,
+    );
+    expect(screen.getByText('Setup not finished')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Finish setup' })).toBeTruthy();
+    expect(screen.getByText('Bank account details')).toBeTruthy();
+    second.unmount();
+
+    const third = renderSeller(
+      <StripePayoutsCard
+        initialPayouts={{
+          ...defaultPayouts,
+          status: 'ready',
+          accountRef: 'acct_1',
+          detailsSubmitted: true,
+          payoutsEnabled: true,
+          requirementsDue: [],
+        }}
+      />,
+    );
+    expect(screen.getByText('Ready')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Stripe dashboard' })).toBeTruthy();
+    third.unmount();
+
+    renderSeller(
+      <StripePayoutsCard
+        initialPayouts={{
+          ...defaultPayouts,
+          status: 'restricted',
+          accountRef: 'acct_1',
+          detailsSubmitted: true,
+          payoutsEnabled: false,
+          requirementsDue: ['individual.verification.document'],
+          disabledReason: 'requirements.past_due',
+        }}
+      />,
+    );
+    expect(screen.getByText('Restricted')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Update details on Stripe' })).toBeTruthy();
+    expect(screen.getByText('Photo ID document')).toBeTruthy();
+    expect(screen.getByText('Required verification details are past due.')).toBeTruthy();
+  });
+
+  it('starts onboarding on click, prevents double submit, and navigates to Stripe URL', async () => {
+    let resolveFetch!: (res: Response) => void;
+    fetchMock.mockResolvedValueOnce(json({ data: defaultPayouts })).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    const onNavigate = vi.fn();
+
+    renderSeller(<StripePayoutsCard initialPayouts={defaultPayouts} onNavigate={onNavigate} />);
+    const btn = screen.getByRole('button', { name: 'Set up with Stripe' });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(
+      fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/payouts/stripe/link')),
+    ).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /Opening Stripe/i })).toBeDisabled();
+
+    resolveFetch(
+      json({ data: { url: 'https://connect.stripe.com/setup/e/1', kind: 'onboarding' } }),
+    );
+    await waitFor(() =>
+      expect(onNavigate).toHaveBeenCalledWith('https://connect.stripe.com/setup/e/1'),
+    );
+  });
+
+  it('handles ?stripe=return by refreshing status from API and ?stripe=refresh by fetching a new link', async () => {
+    window.history.replaceState({}, '', '/en/balance?stripe=return');
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: {
+          ...defaultPayouts,
+          status: 'ready',
+          accountRef: 'acct_ret',
+          detailsSubmitted: true,
+          payoutsEnabled: true,
+        },
+      }),
+    );
+
+    const { unmount } = renderSeller(<StripePayoutsCard initialPayouts={defaultPayouts} />);
+    expect(await screen.findByText('Ready')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith('/api/seller/payouts/stripe?refresh=1', {
+      cache: 'no-store',
+    });
+    unmount();
+
+    fetchMock.mockReset();
+    window.history.replaceState({}, '', '/en/balance?stripe=refresh');
+    const onNavigate = vi.fn();
+    fetchMock.mockResolvedValueOnce(
+      json({ data: { url: 'https://connect.stripe.com/setup/e/refreshed', kind: 'onboarding' } }),
+    );
+    renderSeller(<StripePayoutsCard initialPayouts={defaultPayouts} onNavigate={onNavigate} />);
+    await waitFor(() =>
+      expect(onNavigate).toHaveBeenCalledWith('https://connect.stripe.com/setup/e/refreshed'),
+    );
+    window.history.replaceState({}, '', '/en/balance');
+  });
+
+  it('shows fake-provider message on 409 STRIPE_NOT_ENABLED and 422/502 error messages', async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: defaultPayouts })).mockResolvedValueOnce(
+      json(
+        {
+          error: {
+            code: 'STRIPE_COUNTRY_UNSUPPORTED',
+            detail: 'Stripe Express payouts are not available for country BD',
+            status: 422,
+          },
+        },
+        422,
+      ),
+    );
+    const { rerender } = renderSeller(<StripePayoutsCard initialPayouts={defaultPayouts} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Set up with Stripe' }));
+    expect(
+      await screen.findByText('Stripe Express payouts are not available for country BD'),
+    ).toBeTruthy();
+
+    fetchMock.mockResolvedValueOnce(json({ error: { code: 'PAYMENT_PROVIDER_ERROR' } }, 502));
+    fireEvent.click(screen.getByRole('button', { name: 'Set up with Stripe' }));
+    expect(
+      await screen.findByText('Could not reach Stripe right now. Please try again.'),
+    ).toBeTruthy();
+
+    fetchMock.mockResolvedValueOnce(
+      json({ error: { code: 'STRIPE_NOT_ENABLED', status: 409 } }, 409),
+    );
+    rerender(<StripePayoutsCard initialPayouts={defaultPayouts} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Set up with Stripe' }));
+    expect(
+      await screen.findByText('Stripe payouts are turned off in this environment.'),
+    ).toBeTruthy();
+  });
+
+  it('shows DashboardView payouts setup banner until ready', () => {
+    const baseSeller: SellerWithShop = {
+      id: '00000000-0000-4000-8000-000000000010',
+      accountId: '00000000-0000-4000-8000-000000000001',
+      legalName: 'Test Shop',
+      type: 'business',
+      country: 'US',
+      status: 'approved',
+      kycStatus: 'verified',
+      lastReviewNote: null,
+      commissionOverrideBps: null,
+      reserveBps: null,
+      stripePayouts: defaultPayouts,
+      createdAt: '2026-12-03T10:00:00.000Z',
+      updatedAt: '2026-12-03T10:00:00.000Z',
+      deletedAt: null,
+      shop: {
+        id: '00000000-0000-4000-8000-000000000020',
+        sellerId: '00000000-0000-4000-8000-000000000010',
+        slug: 'test-shop',
+        displayName: 'Test Shop',
+        description: null,
+        logoUrl: null,
+        bannerUrl: null,
+        vacationUntil: null,
+        createdAt: '2026-12-03T10:00:00.000Z',
+        updatedAt: '2026-12-03T10:00:00.000Z',
+        deletedAt: null,
+      },
+    };
+
+    const first = renderSeller(<DashboardView seller={baseSeller} locale="en" />);
+    expect(
+      screen.getByText('Set up payouts with Stripe to get paid when payouts start.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Set up payouts' })).toHaveAttribute(
+      'href',
+      '/en/balance',
+    );
+    first.unmount();
+
+    renderSeller(
+      <DashboardView
+        seller={{
+          ...baseSeller,
+          stripePayouts: {
+            ...defaultPayouts,
+            status: 'ready',
+            accountRef: 'acct_ready',
+            detailsSubmitted: true,
+            payoutsEnabled: true,
+          },
+        }}
+        locale="en"
+      />,
+    );
+    expect(
+      screen.queryByText('Set up payouts with Stripe to get paid when payouts start.'),
+    ).toBeNull();
   });
 });

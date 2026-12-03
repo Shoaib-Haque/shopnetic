@@ -49,25 +49,34 @@ export async function sweepStripeEventsRedrive(
     where: {
       processedAt: null,
       receivedAt: { lte: cutoff },
+      attempts: { lt: MAX_STRIPE_EVENT_REDRIVE_ATTEMPTS },
     },
     orderBy: { receivedAt: 'asc' },
     take: STRIPE_EVENTS_REDRIVE_BATCH_SIZE,
     select: { id: true, eventRef: true, type: true, attempts: true },
   });
 
+  const skippedMaxAttempts =
+    typeof prisma.providerEvent.count === 'function'
+      ? await prisma.providerEvent.count({
+          where: {
+            processedAt: null,
+            receivedAt: { lte: cutoff },
+            attempts: { gte: MAX_STRIPE_EVENT_REDRIVE_ATTEMPTS },
+          },
+        })
+      : 0;
+
+  if (skippedMaxAttempts > 0) {
+    logger?.warn(
+      { skippedMaxAttempts, maxAttempts: MAX_STRIPE_EVENT_REDRIVE_ATTEMPTS },
+      'stripe events exceeded max redrive attempts; skipping',
+    );
+  }
+
   let enqueued = 0;
-  let skippedMaxAttempts = 0;
 
   for (const row of rows) {
-    if (row.attempts >= MAX_STRIPE_EVENT_REDRIVE_ATTEMPTS) {
-      skippedMaxAttempts++;
-      logger?.warn(
-        { eventRef: row.eventRef, type: row.type, attempts: row.attempts },
-        'stripe event exceeded max redrive attempts; skipping',
-      );
-      continue;
-    }
-
     if (stripeEventsQueue.getJob) {
       const existing = await stripeEventsQueue.getJob(row.eventRef).catch(() => undefined);
       if (existing && (await existing.isFailed().catch(() => false))) {

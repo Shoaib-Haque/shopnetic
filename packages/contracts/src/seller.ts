@@ -63,6 +63,7 @@ export const sellerSchema = z.object({
   /** plan/43 BM-D6: average stars, 0 with no ratings. Read with `ratingCount`. */
   ratingAvg: z.number().min(0).max(5).optional(),
   ratingCount: z.number().int().nonnegative().optional(),
+  stripePayouts: z.lazy(() => sellerStripePayoutsSchema).optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   deletedAt: z.string().datetime().nullable(),
@@ -195,3 +196,48 @@ export const sellerUpdateStockRequestSchema = updateStockRequestSchema.and(
   }),
 );
 export type SellerUpdateStockRequest = z.input<typeof sellerUpdateStockRequestSchema>;
+
+export const stripePayoutStatusEnumSchema = z.enum([
+  'not_set_up',
+  'setup_not_finished',
+  'ready',
+  'restricted',
+]);
+export type StripePayoutStatus = z.infer<typeof stripePayoutStatusEnumSchema>;
+
+export const sellerStripePayoutsSchema = z.object({
+  status: stripePayoutStatusEnumSchema,
+  accountRef: z.string().nullable(),
+  detailsSubmitted: z.boolean(),
+  payoutsEnabled: z.boolean(),
+  requirementsDue: z.array(z.string()),
+  disabledReason: z.string().nullable(),
+  updatedAt: z.string().datetime().nullable(),
+});
+export type SellerStripePayouts = z.infer<typeof sellerStripePayoutsSchema>;
+
+export const sellerPayoutLinkResponseSchema = z.object({
+  url: z.string().url(),
+  kind: z.enum(['onboarding', 'dashboard']),
+});
+export type SellerPayoutLinkResponse = z.infer<typeof sellerPayoutLinkResponseSchema>;
+
+export interface DeriveStripePayoutStatusInput {
+  accountRef: string | null;
+  detailsSubmitted: boolean;
+  payoutsEnabled: boolean;
+  disabledReason: string | null;
+}
+
+export function deriveStripePayoutStatus(input: DeriveStripePayoutStatusInput): StripePayoutStatus {
+  if (!input.accountRef) {
+    return 'not_set_up';
+  }
+  if (input.disabledReason !== null) {
+    return 'restricted';
+  }
+  if (input.detailsSubmitted) {
+    return input.payoutsEnabled ? 'ready' : 'restricted';
+  }
+  return 'setup_not_finished';
+}

@@ -133,6 +133,51 @@ describe('SellerInspectModal', () => {
     expect(screen.getByText('New seller · 2 ratings')).toBeInTheDocument();
   });
 
+  it('shows Stripe payouts status and copyable Stripe account id when set (S4)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const { unmount } = renderAdmin(
+      <SellerInspectModal
+        open={true}
+        onOpenChange={vi.fn()}
+        seller={sampleSeller({
+          stripePayouts: {
+            status: 'ready',
+            accountRef: 'acct_admin_123',
+            detailsSubmitted: true,
+            payoutsEnabled: true,
+            requirementsDue: [],
+            disabledReason: null,
+            updatedAt: '2026-12-03T10:00:00.000Z',
+          },
+        })}
+        onUpdated={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Stripe payouts')).toBeInTheDocument();
+    expect(screen.getByText('Ready')).toBeInTheDocument();
+    expect(screen.getByText('acct_admin_123')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith('acct_admin_123');
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    unmount();
+
+    renderAdmin(
+      <SellerInspectModal
+        open={true}
+        onOpenChange={vi.fn()}
+        seller={sampleSeller()}
+        onUpdated={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Not set up')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
+  });
+
   it('handles seller without shop cleanly with fallback indicators', () => {
     const seller = sampleSeller({ shop: null });
     renderAdmin(
