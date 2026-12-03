@@ -2,16 +2,16 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-02)
+## Progress (counted 2026-12-03)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 100 |
+| Shipped | 101 |
 | Shipped (partial) | 20 |
-| Built, review pending | 8 |
+| Built, review pending | 7 |
 | Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 53 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **231** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 100 of 231 features = 43.3 %.**
-- **Done of the launch scope (Deferred left out): 100 of 216 = 46.3 %.**
+- **Done: 101 of 231 features = 43.7 %.**
+- **Done of the launch scope (Deferred left out): 101 of 216 = 46.8 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -250,7 +250,7 @@ batch by batch in `42`; see that section below.
 | Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 / `44` | Provider interface and a fake provider exist. Stripe (test mode), webhooks, chargebacks, Connect Express onboarding and reconciliation planned in `44` (batches S1–S5). |
 | Stripe test-mode card holds, 3-D Secure, capture/void/refund & card fee journal (S1) | Shipped | `44` section 3–4 | S1 + S1-fix passed on review 2026-12-02. Built: (`StripePaymentProvider`, provider-per-authorization registry, `checkout_authorization`, `stripe_customer`, `card_fee_expense`, Payment Element + 3DS loop, `stripe:smoke`). |
 | Stripe saved cards, account Payment methods & anonymize cleanup (S2) | Shipped | `44` section 3.5 | S2 passed on review 2026-12-02 (detached-card message moved to S3-fix M2). Built: (`payment.saved_card`, `payment.stripe_customer_cleanup`, `GET/DELETE payments/v1/me/cards`, checkout saved-card radios + save-after-commit + limit 5 + fingerprint dedupe, `/account/payment-methods`, `clearBuyerData` + `stripe-customer-cleanup` worker). |
-| Stripe webhooks, event worker & chargeback lifecycle (S3) | Built, review pending | `44` section 3.6–4 | S3 built (`payment.provider_event`, `payment.chargeback`, `POST /payments/v1/stripe/webhook`, `stripe-events` worker, chargeback open/won/lost journals, escrow freeze, admin bell & order parcel banner, S2-L1/L2/L3 fixes). |
+| Stripe webhooks, event worker & chargeback lifecycle (S3) | Shipped | `44` section 3.6–4 | S3 + S3-fix passed on review 2026-12-03 (redrive starvation, unbounded expired-hold query, admin `hold_expired` label moved to S4). Built: (`payment.provider_event`, `payment.chargeback`, `POST /payments/v1/stripe/webhook`, `stripe-events` worker, chargeback open/won/lost journals, escrow freeze, admin bell & order parcel banner, S2-L1/L2/L3 fixes). |
 | Crowdsourced split-pay escrow ledger (multi-party settlement) | Flagged gap | `13` section 13.1 / `38` section 3.1 | **Tension with Q4**. |
 | Trade-in credit deduction + contingent pre-auth hold | Flagged gap | `13` section 13.2 / `38` section 3.4 | **Hold — Q39** (instant-swap mechanic). |
 | Automated price-drop-protection wallet credit ledger | Flagged gap | `13` section 13.3 / `38` section 3.6 | **Hold — Q40** (anti-gaming design missing). |
@@ -504,6 +504,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-03 — `44`: S3 + S3-fix passed on review (webhooks, redelivery, lost chargeback kept from release, Stripe-cancelled hold cancels the parcel, detached saved card message, one alert per dispute, translated banner reason); S3 row Shipped; Progress recounted (101/231 = 43.7 %, launch 101/216 = 46.8 %).
 - 2026-12-02 — `44`: S2 passed on review (saved cards, 3-D Secure with a saved card, duplicate, limit, remove); S2 row Shipped; Progress recounted (100/231 = 43.3 %, launch 100/216 = 46.3 %). S3 checked on review: not shipped, S3-fix next.
 - 2026-12-02 — `44`: S3-fix applied (H1 lost-in-escrow sweeper freeze + journal guard, H2 duplicate re-enqueue + `stripe-events-redrive` job, M1 deadline sweeper cancels `expired` holds, M2 detached PM 400 match, M3 recon alert dedupe, M5 README `stripe listen --all-snapshot`, L1 translated banner reasons, L3 `plan/42` row, L5 preserve `closed_at`); S3 row stays "Built, review pending".
 - 2026-12-02 — `44`: S3 built (webhooks, `stripe-events` worker, chargebacks + escrow freeze + admin banner/bell, S2-L1/L2/L3 fixes); row added as "Built, review pending" and Progress recounted (99/231 = 42.9 %, 99/216 = 45.8 %).
