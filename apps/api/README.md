@@ -77,7 +77,11 @@ and `start` (`node dist/`) are unaffected.
   ```bash
   STRIPE_API_KEY=<the sk_test_ from apps/api/.env> stripe listen --print-secret
   ```
-- For Seller Connect Express onboarding (S4), set `SELLER_APP_URL` in `apps/api/.env` (default `http://localhost:3001`, review `http://localhost:3011`) so `AccountLink` return/refresh URLs land on `/en/balance?stripe=return` and `/en/balance?stripe=refresh`.
+- For Seller Connect Express onboarding (S4):
+  1. In the Stripe dashboard (test mode), pick the sandbox that owns `STRIPE_SECRET_KEY`, then go to **Connect -> Select business model -> Marketplace -> Express**.
+  2. Go to **Settings -> Developers -> API policies** and enable **Accounts v1 support** (new Stripe platforms block v1 `accounts.create` without it).
+  3. Restart `stripe listen` after enabling Connect (a listener started before Connect is enabled does not forward Connect events).
+  4. Set `SELLER_APP_URL` in `apps/api/.env` (default `http://localhost:3001`, review `http://localhost:3011`) so `AccountLink` return/refresh URLs land on `/{locale}/balance?stripe=return` and `/{locale}/balance?stripe=refresh`.
 
 Responses use the envelope from `@shopnetic/contracts` (`{ data, meta }` /
 `{ error }`, RFC-9457). Auth routes are per-IP rate limited (`X-RateLimit-*`,

@@ -13,8 +13,10 @@ import {
   type UpdateMyShopRequest,
   type UpdateSellerStatusRequest,
 } from '@shopnetic/contracts';
+import type { PaymentProviderRegistry } from '@shopnetic/payments';
 import type { Prisma, Seller as SellerRow, Shop as ShopRow } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PAYMENT_PROVIDER_REGISTRY } from '../payment/payment-provider.interface.js';
 import { AppError } from '../common/app-error.js';
 import { AuditService } from '../audit/audit.service.js';
 import { auditRecordFor } from '../audit/audit-record-for.js';
@@ -75,6 +77,7 @@ function serializeStripePayouts(row: {
 function serializeSeller(
   seller: SellerRow & { shop: ShopRow | null },
   accountEmail?: string | null,
+  includeStripePayouts = false,
 ): SellerWithShop {
   return {
     id: seller.id,
@@ -90,7 +93,7 @@ function serializeSeller(
     reserveBps: seller.reserveBps,
     ratingAvg: Number(seller.ratingAvg),
     ratingCount: seller.ratingCount,
-    stripePayouts: serializeStripePayouts(seller),
+    ...(includeStripePayouts ? { stripePayouts: serializeStripePayouts(seller) } : {}),
     createdAt: seller.createdAt.toISOString(),
     updatedAt: seller.updatedAt.toISOString(),
     deletedAt: seller.deletedAt ? seller.deletedAt.toISOString() : null,
@@ -149,8 +152,15 @@ export class SellerService {
     @Optional()
     @Inject(forwardRef(() => BuyboxService))
     private readonly buybox?: BuyboxService,
+    @Optional()
+    @Inject(PAYMENT_PROVIDER_REGISTRY)
+    private readonly paymentRegistry?: PaymentProviderRegistry,
   ) {
     this.record = auditRecordFor(this.audit, 'seller');
+  }
+
+  private isStripeEnabled(): boolean {
+    return this.paymentRegistry?.primary === 'stripe';
   }
 
   async get(id: string): Promise<SellerWithShop> {
@@ -165,7 +175,7 @@ export class SellerService {
       where: { id: seller.accountId },
       select: { email: true },
     });
-    return serializeSeller(seller, account?.email ?? null);
+    return serializeSeller(seller, account?.email ?? null, this.isStripeEnabled());
   }
 
   async getByAccountId(accountId: string): Promise<SellerWithShop | null> {
@@ -178,7 +188,7 @@ export class SellerService {
       where: { id: seller.accountId },
       select: { email: true },
     });
-    return serializeSeller(seller, account?.email ?? null);
+    return serializeSeller(seller, account?.email ?? null, this.isStripeEnabled());
   }
 
   async getByShopSlug(slug: string): Promise<SellerWithShop | null> {
@@ -193,7 +203,7 @@ export class SellerService {
       where: { id: shop.seller.accountId },
       select: { email: true },
     });
-    return serializeSeller(shop.seller, account?.email ?? null);
+    return serializeSeller(shop.seller, account?.email ?? null, this.isStripeEnabled());
   }
 
   async isSlugAvailable(slug: string): Promise<boolean> {
@@ -337,7 +347,7 @@ export class SellerService {
           reserveBps: r.reserveBps,
           ratingAvg: r.ratingAvg,
           ratingCount: r.ratingCount,
-          stripePayouts: serializeStripePayouts(r),
+          ...(this.isStripeEnabled() ? { stripePayouts: serializeStripePayouts(r) } : {}),
           createdAt: r.createdAt.toISOString(),
           updatedAt: r.updatedAt.toISOString(),
           deletedAt: r.deletedAt ? r.deletedAt.toISOString() : null,
@@ -372,7 +382,9 @@ export class SellerService {
         : [];
     const emailByAccountId = new Map(accounts.map((a) => [a.id, a.email]));
 
-    const items = page.map((s) => serializeSeller(s, emailByAccountId.get(s.accountId) ?? null));
+    const items = page.map((s) =>
+      serializeSeller(s, emailByAccountId.get(s.accountId) ?? null, this.isStripeEnabled()),
+    );
     return { items, ...(nextCursor ? { nextCursor } : {}) };
   }
 
@@ -431,7 +443,7 @@ export class SellerService {
       where: { id: created.accountId },
       select: { email: true },
     });
-    return serializeSeller(created, account?.email ?? null);
+    return serializeSeller(created, account?.email ?? null, this.isStripeEnabled());
   }
 
   async registerSelf(
@@ -521,7 +533,7 @@ export class SellerService {
       where: { id: actor.accountId },
       select: { email: true },
     });
-    return serializeSeller(updated, account?.email ?? null);
+    return serializeSeller(updated, account?.email ?? null, this.isStripeEnabled());
   }
 
   async resubmitSelf(
@@ -605,7 +617,7 @@ export class SellerService {
       where: { id: actor.accountId },
       select: { email: true },
     });
-    return serializeSeller(updated, account?.email ?? null);
+    return serializeSeller(updated, account?.email ?? null, this.isStripeEnabled());
   }
 
   async updateMyShop(
@@ -662,7 +674,7 @@ export class SellerService {
       where: { id: actor.accountId },
       select: { email: true },
     });
-    return serializeSeller(refreshed, account?.email ?? null);
+    return serializeSeller(refreshed, account?.email ?? null, this.isStripeEnabled());
   }
 
   async updateStatus(
@@ -754,6 +766,6 @@ export class SellerService {
       where: { id: updated.accountId },
       select: { email: true },
     });
-    return serializeSeller(updated, account?.email ?? null);
+    return serializeSeller(updated, account?.email ?? null, this.isStripeEnabled());
   }
 }

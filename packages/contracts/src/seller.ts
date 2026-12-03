@@ -216,6 +216,13 @@ export const sellerStripePayoutsSchema = z.object({
 });
 export type SellerStripePayouts = z.infer<typeof sellerStripePayoutsSchema>;
 
+export const SUPPORTED_SELLER_LOCALES = ['en'] as const;
+
+export const sellerPayoutLinkRequestSchema = z.object({
+  locale: z.enum(SUPPORTED_SELLER_LOCALES).default('en'),
+});
+export type SellerPayoutLinkRequest = z.infer<typeof sellerPayoutLinkRequestSchema>;
+
 export const sellerPayoutLinkResponseSchema = z.object({
   url: z.string().url(),
   kind: z.enum(['onboarding', 'dashboard']),
@@ -233,11 +240,14 @@ export function deriveStripePayoutStatus(input: DeriveStripePayoutStatusInput): 
   if (!input.accountRef) {
     return 'not_set_up';
   }
-  if (input.disabledReason !== null) {
+  if (input.disabledReason?.startsWith('rejected.')) {
     return 'restricted';
   }
-  if (input.detailsSubmitted) {
-    return input.payoutsEnabled ? 'ready' : 'restricted';
+  if (!input.detailsSubmitted) {
+    return 'setup_not_finished';
   }
-  return 'setup_not_finished';
+  if (input.payoutsEnabled) {
+    return 'ready';
+  }
+  return 'restricted';
 }

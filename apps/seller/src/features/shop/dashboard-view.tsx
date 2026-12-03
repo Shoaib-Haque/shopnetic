@@ -95,8 +95,8 @@ export function DashboardView({
         </div>
       )}
 
-      {/* Stripe payouts setup banner until ready */}
-      {seller.stripePayouts?.status !== 'ready' && (
+      {/* Stripe payouts setup banner until ready (hidden when Stripe is disabled / fake) */}
+      {seller.stripePayouts && seller.stripePayouts.status !== 'ready' && (
         <div
           role="status"
           data-testid="stripe-payouts-banner"

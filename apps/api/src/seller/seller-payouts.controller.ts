@@ -1,5 +1,9 @@
-import { Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
-import type { SellerPayoutLinkResponse, SellerStripePayouts } from '@shopnetic/contracts';
+import { Body, Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  sellerPayoutLinkRequestSchema,
+  type SellerPayoutLinkResponse,
+  type SellerStripePayouts,
+} from '@shopnetic/contracts';
 import type { Request } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import { AuthGuard } from '../auth/auth.guard.js';
@@ -28,8 +32,10 @@ export class SellerPayoutsController {
   async createLink(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
+    @Body() rawBody?: unknown,
   ): Promise<{ data: SellerPayoutLinkResponse; meta: { requestId: string } }> {
-    const data = await this.payouts.createLink(actor.accountId);
+    const body = sellerPayoutLinkRequestSchema.parse(rawBody ?? {});
+    const data = await this.payouts.createLink(actor.accountId, body.locale);
     return ok(req, data);
   }
 }

@@ -108,12 +108,14 @@ describe('StripePayoutsCard', () => {
           status: 'setup_not_finished',
           accountRef: 'acct_1',
           requirementsDue: ['external_account'],
+          disabledReason: 'requirements.past_due',
         }}
       />,
     );
     expect(screen.getByText('Setup not finished')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Finish setup' })).toBeTruthy();
     expect(screen.getByText('Bank account details')).toBeTruthy();
+    expect(screen.queryByText('Required verification details are past due.')).toBeNull();
     second.unmount();
 
     const third = renderSeller(
@@ -161,14 +163,21 @@ describe('StripePayoutsCard', () => {
     );
     const onNavigate = vi.fn();
 
-    renderSeller(<StripePayoutsCard initialPayouts={defaultPayouts} onNavigate={onNavigate} />);
+    renderSeller(
+      <StripePayoutsCard locale="en" initialPayouts={defaultPayouts} onNavigate={onNavigate} />,
+    );
     const btn = screen.getByRole('button', { name: 'Set up with Stripe' });
-    fireEvent.click(btn);
-    fireEvent.click(btn);
-    expect(
-      fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/payouts/stripe/link')),
-    ).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /Opening Stripe/i })).toBeDisabled();
+    btn.click();
+    btn.click();
+    const linkCalls = fetchMock.mock.calls.filter(([u]) =>
+      String(u).endsWith('/payouts/stripe/link'),
+    );
+    expect(linkCalls).toHaveLength(1);
+    expect(linkCalls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify({ locale: 'en' }),
+    });
+    expect(await screen.findByRole('button', { name: /Opening Stripe/i })).toBeDisabled();
 
     resolveFetch(
       json({ data: { url: 'https://connect.stripe.com/setup/e/1', kind: 'onboarding' } }),
@@ -212,23 +221,45 @@ describe('StripePayoutsCard', () => {
     window.history.replaceState({}, '', '/en/balance');
   });
 
-  it('shows fake-provider message on 409 STRIPE_NOT_ENABLED and 422/502 error messages', async () => {
-    fetchMock.mockResolvedValueOnce(json({ data: defaultPayouts })).mockResolvedValueOnce(
-      json(
-        {
-          error: {
-            code: 'STRIPE_COUNTRY_UNSUPPORTED',
-            detail: 'Stripe Express payouts are not available for country BD',
-            status: 422,
+  it('shows fake-provider message on 409 STRIPE_NOT_ENABLED and localized 422/502 error messages', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ data: defaultPayouts }))
+      .mockResolvedValueOnce(
+        json(
+          {
+            error: {
+              code: 'STRIPE_COUNTRY_UNSUPPORTED',
+              country: 'IN',
+              detail: 'Raw API English detail that should not be shown',
+              status: 422,
+            },
           },
-        },
-        422,
-      ),
+          422,
+        ),
+      )
+      .mockResolvedValueOnce(
+        json(
+          {
+            error: {
+              code: 'STRIPE_COUNTRY_UNSUPPORTED',
+              status: 422,
+            },
+          },
+          422,
+        ),
+      );
+    const { rerender } = renderSeller(
+      <StripePayoutsCard locale="en" initialPayouts={defaultPayouts} />,
     );
-    const { rerender } = renderSeller(<StripePayoutsCard initialPayouts={defaultPayouts} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Set up with Stripe' }));
+    expect(await screen.findByText('Stripe payouts are not available for India yet.')).toBeTruthy();
+    expect(screen.queryByText('Raw API English detail that should not be shown')).toBeNull();
+
     fireEvent.click(screen.getByRole('button', { name: 'Set up with Stripe' }));
     expect(
-      await screen.findByText('Stripe Express payouts are not available for country BD'),
+      await screen.findByText(
+        'Stripe Express payouts are not available in your registered country.',
+      ),
     ).toBeTruthy();
 
     fetchMock.mockResolvedValueOnce(json({ error: { code: 'PAYMENT_PROVIDER_ERROR' } }, 502));
@@ -288,7 +319,7 @@ describe('StripePayoutsCard', () => {
     );
     first.unmount();
 
-    renderSeller(
+    const ready = renderSeller(
       <DashboardView
         seller={{
           ...baseSeller,
@@ -303,6 +334,13 @@ describe('StripePayoutsCard', () => {
         locale="en"
       />,
     );
+    expect(
+      screen.queryByText('Set up payouts with Stripe to get paid when payouts start.'),
+    ).toBeNull();
+    ready.unmount();
+
+    const { stripePayouts: _omitted, ...sellerWithoutStripe } = baseSeller;
+    renderSeller(<DashboardView seller={sellerWithoutStripe} locale="en" />);
     expect(
       screen.queryByText('Set up payouts with Stripe to get paid when payouts start.'),
     ).toBeNull();

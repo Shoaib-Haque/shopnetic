@@ -115,7 +115,7 @@ export function BalanceView({
         <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
 
-      <StripePayoutsCard initialPayouts={initialPayouts} />
+      <StripePayoutsCard locale={locale} initialPayouts={initialPayouts} />
 
       {summary ? (
         <div className="grid gap-4 sm:grid-cols-3">

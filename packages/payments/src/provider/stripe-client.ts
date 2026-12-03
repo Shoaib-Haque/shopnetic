@@ -82,6 +82,7 @@ export function createStripeClient(secretKey: string): StripeClient {
   assertTestStripeKey(secretKey);
   const sdk = new Stripe(secretKey.trim(), {
     apiVersion: STRIPE_API_VERSION,
+    timeout: 15_000,
   });
   return {
     customers: {

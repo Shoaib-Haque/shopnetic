@@ -137,6 +137,15 @@ describe('deriveStripePayoutStatus', () => {
         payoutsEnabled: false,
         disabledReason: 'requirements.past_due',
       }),
+    ).toBe('setup_not_finished');
+
+    expect(
+      deriveStripePayoutStatus({
+        accountRef: 'acct_1',
+        detailsSubmitted: false,
+        payoutsEnabled: false,
+        disabledReason: 'rejected.fraud',
+      }),
     ).toBe('restricted');
 
     expect(
@@ -191,7 +200,7 @@ describe('SellerPayoutsService (S4)', () => {
     const env = { SELLER_APP_URL: 'http://localhost:3011/' } as never;
     const svc = new SellerPayoutsService(prisma as never, env, registry);
 
-    const res = await svc.createLink('00000000-0000-4000-8000-000000000001');
+    const res = await svc.createLink('00000000-0000-4000-8000-000000000001', 'en');
     expect(res).toEqual({
       url: 'https://connect.stripe.com/setup/e/test_1',
       kind: 'onboarding',
@@ -205,7 +214,11 @@ describe('SellerPayoutsService (S4)', () => {
         capabilities: { transfers: { requested: true } },
         metadata: { sellerId: '00000000-0000-4000-8000-000000000010' },
       }),
-      { idempotencyKey: 'connect:00000000-0000-4000-8000-000000000010' },
+      {
+        idempotencyKey: expect.stringMatching(
+          /^connect:00000000-0000-4000-8000-000000000010:[0-9a-f]{16}$/,
+        ),
+      },
     );
     expect(createAccountLink).toHaveBeenCalledWith({
       account: 'acct_test_1',
@@ -213,6 +226,71 @@ describe('SellerPayoutsService (S4)', () => {
       return_url: 'http://localhost:3011/en/balance?stripe=return',
       refresh_url: 'http://localhost:3011/en/balance?stripe=refresh',
     });
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the requested locale in return_url and refresh_url (S4-fix L2)', async () => {
+    const { registry, createAccountLink } = makeStripeRegistry({
+      accounts: {
+        create: vi.fn() as never,
+        retrieve: vi.fn() as never,
+        createLoginLink: vi.fn() as never,
+      },
+    });
+    const { prisma } = makeFakePrisma({
+      stripeAccountRef: 'acct_existing',
+      stripeDetailsSubmitted: false,
+    });
+    const env = { SELLER_APP_URL: 'http://localhost:3011' } as never;
+    const svc = new SellerPayoutsService(prisma as never, env, registry);
+
+    await svc.createLink('00000000-0000-4000-8000-000000000001', 'bn');
+    expect(createAccountLink).toHaveBeenCalledWith({
+      account: 'acct_existing',
+      type: 'account_onboarding',
+      return_url: 'http://localhost:3011/bn/balance?stripe=return',
+      refresh_url: 'http://localhost:3011/bn/balance?stripe=refresh',
+    });
+  });
+
+  it('recovers when accounts.create fails once with 400 and next attempt hits idempotency_error (S4-fix M1)', async () => {
+    const connectOffErr = new Stripe.errors.StripeInvalidRequestError({
+      message: 'Connect is not enabled on this account.',
+      type: 'invalid_request_error',
+      statusCode: 400,
+    });
+    const idemErr = new Stripe.errors.StripeIdempotencyError({
+      message: 'Keys for idempotent requests can only be used with the same parameters',
+      type: 'idempotency_error',
+    });
+    const createAccount = vi
+      .fn()
+      .mockRejectedValueOnce(connectOffErr)
+      .mockRejectedValueOnce(idemErr)
+      .mockResolvedValueOnce({
+        id: 'acct_recovered',
+        details_submitted: false,
+        payouts_enabled: false,
+        requirements: { currently_due: [], past_due: [], disabled_reason: null },
+      });
+    const { registry } = makeStripeRegistry({
+      accounts: {
+        create: createAccount as never,
+        retrieve: vi.fn() as never,
+        createLoginLink: vi.fn() as never,
+      },
+    });
+    const { prisma, executeRaw } = makeFakePrisma();
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    await expect(svc.createLink('00000000-0000-4000-8000-000000000001')).rejects.toMatchObject({
+      code: 'PAYMENT_PROVIDER_ERROR',
+      status: 502,
+    });
+    expect(executeRaw).not.toHaveBeenCalled();
+
+    const recovered = await svc.createLink('00000000-0000-4000-8000-000000000001');
+    expect(recovered.kind).toBe('onboarding');
     expect(executeRaw).toHaveBeenCalledTimes(1);
   });
 
@@ -234,12 +312,12 @@ describe('SellerPayoutsService (S4)', () => {
     expect(createLoginLink).toHaveBeenCalledWith('acct_existing');
   });
 
-  it('maps Stripe unsupported country error to 422 STRIPE_COUNTRY_UNSUPPORTED', async () => {
+  it('maps Stripe unsupported country error (real shape without code/param) to 422 with extra.country (S4-fix M2)', async () => {
     const countryErr = new Stripe.errors.StripeInvalidRequestError({
-      message: 'Country BD is not supported for Express accounts.',
-      param: 'country',
-      code: 'country_unsupported',
+      message:
+        'Connected accounts in IN cannot be created by platforms in US. Please contact us via https://support.stripe.com/contact if you need further assistance.',
       type: 'invalid_request_error',
+      statusCode: 400,
     });
     const { registry } = makeStripeRegistry({
       accounts: {
@@ -250,12 +328,13 @@ describe('SellerPayoutsService (S4)', () => {
         createLoginLink: vi.fn() as never,
       },
     });
-    const { prisma } = makeFakePrisma({ country: 'BD' });
+    const { prisma } = makeFakePrisma({ country: 'IN' });
     const svc = new SellerPayoutsService(prisma as never, undefined, registry);
 
     await expect(svc.createLink('00000000-0000-4000-8000-000000000001')).rejects.toMatchObject({
       code: 'STRIPE_COUNTRY_UNSUPPORTED',
       status: 422,
+      extra: { country: 'IN' },
     });
   });
 

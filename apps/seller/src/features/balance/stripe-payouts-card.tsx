@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { z } from 'zod';
 import {
   sellerPayoutLinkResponseSchema,
   sellerStripePayoutsSchema,
@@ -79,36 +80,48 @@ function actionKeyFor(
   }
 }
 
-interface ParsedApiError {
-  code?: string;
-  detail?: string;
-  message?: string;
+const payoutsEnvelopeSchema = z.union([
+  z.object({ data: sellerStripePayoutsSchema }),
+  sellerStripePayoutsSchema,
+]);
+
+const linkEnvelopeSchema = z.union([
+  z.object({ data: sellerPayoutLinkResponseSchema }),
+  sellerPayoutLinkResponseSchema,
+]);
+
+const cardErrorEnvelopeSchema = z.object({
+  error: z.object({
+    code: z.string().optional(),
+    country: z.string().optional(),
+  }),
+});
+
+function extractErrorInfo(body: unknown): { code?: string; country?: string } {
+  const parsed = cardErrorEnvelopeSchema.safeParse(body);
+  if (!parsed.success) return {};
+  return {
+    ...(parsed.data.error.code !== undefined ? { code: parsed.data.error.code } : {}),
+    ...(parsed.data.error.country !== undefined ? { country: parsed.data.error.country } : {}),
+  };
 }
 
-function extractErrorInfo(body: unknown): { code?: string; detail?: string } {
-  if (typeof body !== 'object' || body === null) return {};
-  const rec = body as Record<string, unknown>;
-  const errObj = rec['error'];
-  if (typeof errObj === 'object' && errObj !== null) {
-    const parsed = errObj as ParsedApiError;
-    return {
-      ...(typeof parsed.code === 'string' ? { code: parsed.code } : {}),
-      ...(typeof parsed.detail === 'string'
-        ? { detail: parsed.detail }
-        : typeof parsed.message === 'string'
-          ? { detail: parsed.message }
-          : {}),
-    };
+function formatCountryName(countryCode: string, locale: string): string | undefined {
+  try {
+    return new Intl.DisplayNames([locale], { type: 'region' }).of(countryCode);
+  } catch {
+    return undefined;
   }
-  return {};
 }
 
 export function StripePayoutsCard({
+  locale = 'en',
   initialPayouts = null,
   onNavigate = (url: string) => {
     window.location.assign(url);
   },
 }: {
+  locale?: string;
   initialPayouts?: SellerStripePayouts | null;
   onNavigate?: (url: string) => void;
 }) {
@@ -119,6 +132,7 @@ export function StripePayoutsCard({
   const [fakeMode, setFakeMode] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const handledQueryRef = useRef(false);
+  const submittingRef = useRef(false);
 
   const fetchStatus = useCallback(
     async (refresh: boolean, quiet = false) => {
@@ -147,13 +161,9 @@ export function StripePayoutsCard({
           }
           return;
         }
-        const parsed = sellerStripePayoutsSchema.safeParse(
-          typeof body === 'object' && body !== null && 'data' in body
-            ? (body as { data: unknown }).data
-            : body,
-        );
+        const parsed = payoutsEnvelopeSchema.safeParse(body);
         if (parsed.success) {
-          setPayouts(parsed.data);
+          setPayouts('data' in parsed.data ? parsed.data.data : parsed.data);
         } else if (!quiet) {
           setErrorMsg(t('payouts.errors.provider'));
         }
@@ -173,27 +183,34 @@ export function StripePayoutsCard({
   );
 
   const handleAction = useCallback(async () => {
-    if (submitting) return;
+    if (submittingRef.current) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setErrorMsg(t('payouts.errors.offline'));
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     setErrorMsg(null);
     try {
       const res = await fetch('/api/seller/payouts/stripe/link', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locale }),
       });
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) {
-        const { code, detail } = extractErrorInfo(body);
+        const { code, country } = extractErrorInfo(body);
         if (res.status === 409 && code === 'STRIPE_NOT_ENABLED') {
           setFakeMode(true);
           return;
         }
         if (res.status === 422 && code === 'STRIPE_COUNTRY_UNSUPPORTED') {
-          setErrorMsg(detail ?? t('payouts.errors.countryUnsupported'));
+          const countryName = country ? formatCountryName(country, locale) : undefined;
+          setErrorMsg(
+            countryName
+              ? t('payouts.errors.countryUnsupportedNamed', { country: countryName })
+              : t('payouts.errors.countryUnsupported'),
+          );
           return;
         }
         if (res.status === 403) {
@@ -203,16 +220,13 @@ export function StripePayoutsCard({
         setErrorMsg(t('payouts.errors.provider'));
         return;
       }
-      const parsed = sellerPayoutLinkResponseSchema.safeParse(
-        typeof body === 'object' && body !== null && 'data' in body
-          ? (body as { data: unknown }).data
-          : body,
-      );
+      const parsed = linkEnvelopeSchema.safeParse(body);
       if (!parsed.success) {
         setErrorMsg(t('payouts.errors.provider'));
         return;
       }
-      onNavigate(parsed.data.url);
+      const link = 'data' in parsed.data ? parsed.data.data : parsed.data;
+      onNavigate(link.url);
     } catch {
       setErrorMsg(
         typeof navigator !== 'undefined' && !navigator.onLine
@@ -220,9 +234,10 @@ export function StripePayoutsCard({
           : t('payouts.errors.provider'),
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [onNavigate, submitting, t]);
+  }, [locale, onNavigate, t]);
 
   useEffect(() => {
     if (handledQueryRef.current) return;
@@ -306,7 +321,7 @@ export function StripePayoutsCard({
         </p>
       ) : null}
 
-      {!fakeMode && disabledReasonText ? (
+      {!fakeMode && status !== 'setup_not_finished' && disabledReasonText ? (
         <p className="text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{t('payouts.disabledReasonHeading')}</span>{' '}
           {disabledReasonText}

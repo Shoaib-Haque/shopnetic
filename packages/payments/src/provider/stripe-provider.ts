@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import type {
   AuthorizeParams,
@@ -57,6 +58,9 @@ export function isStripeUnsupportedCountryError(err: unknown): boolean {
     return true;
   }
   if (err.param === 'country') {
+    return true;
+  }
+  if (/cannot be created by platforms in/i.test(err.message)) {
     return true;
   }
   const msg = err.message.toLowerCase();
@@ -349,21 +353,43 @@ export class StripePaymentProvider implements PaymentProvider {
     if (!this.client.accounts) {
       throw new Error('Stripe accounts client is not configured');
     }
-    return this.client.accounts.create(
-      {
-        type: 'express',
-        country: params.country,
-        ...(params.email ? { email: params.email } : {}),
-        business_type: params.businessType,
-        capabilities: {
-          transfers: { requested: true },
-        },
-        metadata: {
-          sellerId: params.sellerId,
-        },
+    const capabilities = {
+      transfers: { requested: true },
+    };
+    const accountParams: Stripe.AccountCreateParams = {
+      type: 'express',
+      country: params.country,
+      ...(params.email ? { email: params.email } : {}),
+      business_type: params.businessType,
+      capabilities,
+      metadata: {
+        sellerId: params.sellerId,
       },
-      { idempotencyKey: `connect:${params.sellerId}` },
-    );
+    };
+    const hash = createHash('sha256')
+      .update(
+        JSON.stringify({
+          country: params.country,
+          email: params.email ?? null,
+          business_type: params.businessType,
+          capabilities,
+        }),
+      )
+      .digest('hex')
+      .slice(0, 16);
+    const idempotencyKey = `connect:${params.sellerId}:${hash}`;
+
+    try {
+      return await this.client.accounts.create(accountParams, { idempotencyKey });
+    } catch (err: unknown) {
+      if (err instanceof Stripe.errors.StripeIdempotencyError) {
+        const epochMinute = Math.floor(Date.now() / 60_000);
+        return this.client.accounts.create(accountParams, {
+          idempotencyKey: `${idempotencyKey}:r${epochMinute}`,
+        });
+      }
+      throw err;
+    }
   }
 
   async retrieveAccount(accountRef: string): Promise<Stripe.Account> {

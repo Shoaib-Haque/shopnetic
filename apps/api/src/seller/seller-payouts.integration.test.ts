@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaClient } from '@shopnetic/db';
 import {
@@ -103,5 +104,91 @@ describe.skipIf(!hasDb)('SellerPayoutsService (S4 integration)', () => {
     expect(refreshed.status).toBe('ready');
     const afterRefresh = await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } });
     expect(afterRefresh.updatedAt.getTime()).toBe(createdSeller.updatedAt.getTime());
+  });
+
+  it('recovers from a 400 failure on retry and stores one ref without bumping updated_at (S4-fix M1)', async () => {
+    const accountId = randomUUID();
+    const sellerId = randomUUID();
+    await prisma.account.create({
+      data: {
+        id: accountId,
+        email: `s4-m1-${accountId.slice(0, 8)}@shopnetic.test`,
+        plane: 'marketplace',
+        status: 'active',
+      },
+    });
+    const createdSeller = await prisma.seller.create({
+      data: {
+        id: sellerId,
+        accountId,
+        legalName: 'S4 M1 Retry Co',
+        type: 'business',
+        country: 'US',
+        status: 'approved',
+      },
+    });
+
+    const connectOffErr = new Stripe.errors.StripeInvalidRequestError({
+      message: 'Connect is not enabled on this account.',
+      type: 'invalid_request_error',
+      statusCode: 400,
+    });
+    const idemErr = new Stripe.errors.StripeIdempotencyError({
+      message: 'Keys for idempotent requests can only be used with the same parameters',
+      type: 'idempotency_error',
+    });
+    const createAccount = vi
+      .fn()
+      .mockRejectedValueOnce(connectOffErr)
+      .mockRejectedValueOnce(idemErr)
+      .mockResolvedValueOnce({
+        id: `acct_m1_${sellerId.slice(0, 8)}`,
+        details_submitted: false,
+        payouts_enabled: false,
+        requirements: { currently_due: ['external_account'], past_due: [], disabled_reason: null },
+      });
+    const createAccountLink = vi.fn(async () => ({
+      url: 'https://connect.stripe.com/setup/e/m1_retry',
+    }));
+
+    const client: StripeClient = {
+      customers: { create: vi.fn(), del: vi.fn() },
+      paymentMethods: { attach: vi.fn(), detach: vi.fn() },
+      paymentIntents: { create: vi.fn(), retrieve: vi.fn(), capture: vi.fn(), cancel: vi.fn() },
+      refunds: { create: vi.fn(), retrieve: vi.fn() },
+      accounts: {
+        create: createAccount as never,
+        retrieve: vi.fn() as never,
+        createLoginLink: vi.fn() as never,
+      },
+      accountLinks: {
+        create: createAccountLink as never,
+      },
+    };
+    const stripe = new StripePaymentProvider(client);
+    const registry: PaymentProviderRegistry = {
+      primary: 'stripe',
+      stripe,
+      defaultProvider: () => stripe,
+      for: () => stripe,
+    };
+
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    await expect(svc.createLink(accountId)).rejects.toMatchObject({
+      code: 'PAYMENT_PROVIDER_ERROR',
+      status: 502,
+    });
+    const afterFail = await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } });
+    expect(afterFail.stripeAccountRef).toBeNull();
+
+    const okRes = await svc.createLink(accountId);
+    expect(okRes).toEqual({
+      url: 'https://connect.stripe.com/setup/e/m1_retry',
+      kind: 'onboarding',
+    });
+    const afterRetry = await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } });
+    expect(afterRetry.stripeAccountRef).toBe(`acct_m1_${sellerId.slice(0, 8)}`);
+    expect(afterRetry.updatedAt.getTime()).toBe(createdSeller.updatedAt.getTime());
   });
 });

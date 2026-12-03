@@ -152,7 +152,8 @@ stateDiagram-v2
 
 | Feature | Notes |
 |---------|-------|
-| **Balance overview** | Available, pending (in escrow), on-hold (disputes), lifetime. |
+| **Balance overview** | Available, pending (in escrow), on-hold (disputes), lifetime (`/[locale]/balance`). |
+| **Payout setup (Stripe Connect)** | `StripePayoutsCard` on `/[locale]/balance` (Express onboarding, status, due items, Express dashboard link) + `/[locale]/dashboard` setup banner until ready (hidden when `PAYMENT_PROVIDER` is not `stripe`). See `plan/44`. |
 | **Transaction ledger** | Every sale, fee, commission, refund, adjustment, payout — from the double-entry ledger, read-only. |
 | **Fees breakdown** | Commission (category-based + overrides), payment processing, optional listing/shipping-label fees. |
 | **Payout schedule** | Weekly, T+N after delivery. Next payout date + projected amount. |
@@ -425,6 +426,7 @@ Group 9: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-03 — `44` S4/S4-fix: added Stripe Connect Express payout setup card on `/[locale]/balance` and setup banner on `/[locale]/dashboard` (hidden when `PAYMENT_PROVIDER` is not `stripe`).
 - 2026-11-30 — Owner manual test F–J follow-ups: seller sidebar shell like admin (section 12 item 7), searchable category picker in Propose, My proposals page with edit and resubmit (`PUT /seller/products/proposed/:id`, `catalog.product_resubmitted`), My Offers load more on scroll, USD-only offers (contracts `offerCurrencySchema`), list-load error in Propose. UI tests 8.6–8.11.
 - 2026-11-30 — Fixes from the owner's Seller Portal Phase 1 manual tests (Claude): Buy Box standing names a not-live offer (`offerNotActive` + `offerStatus`) instead of the generic text; Buy Box column updates after Adjust Stock (`StockLevel.isBuyboxWinner`); Create Offer header shows the product, variant and SKU; after a 409 on Edit Offer the dialog loads the latest saved offer and says so. Search freshness bug fixed in `11` (new offers now reach search).
 - 2026-11-25 — `42` OL-4b: "Received back" (fine or damaged) for parcels that could not be delivered.

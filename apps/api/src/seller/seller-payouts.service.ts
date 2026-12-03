@@ -10,13 +10,30 @@ import {
   StripePaymentProvider,
   type PaymentProviderRegistry,
 } from '@shopnetic/payments';
-import type Stripe from 'stripe';
+import Stripe from 'stripe';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { PAYMENT_PROVIDER_REGISTRY } from '../payment/payment-provider.interface.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const log = createLogger({ service: 'api-seller-payouts' });
+
+function stripeErrorMeta(err: unknown): {
+  stripeErrorType?: string;
+  stripeErrorCode?: string;
+  statusCode?: number;
+} {
+  if (err instanceof Stripe.errors.StripeError) {
+    return {
+      stripeErrorType: err.type,
+      ...(err.code ? { stripeErrorCode: err.code } : {}),
+      ...(err.statusCode !== undefined ? { statusCode: err.statusCode } : {}),
+    };
+  }
+  return {
+    stripeErrorType: err instanceof Error ? err.name : 'unknown',
+  };
+}
 
 interface SellerPayoutRow {
   id: string;
@@ -171,17 +188,18 @@ export class SellerPayoutsService {
     });
   }
 
-  async createLink(accountId: string): Promise<SellerPayoutLinkResponse> {
+  async createLink(accountId: string, locale = 'en'): Promise<SellerPayoutLinkResponse> {
     const seller = await this.getApprovedSeller(accountId);
     const stripe = this.ensureStripeProvider();
 
-    const accountRow = await this.prisma.$transaction(async (tx) => {
-      const lockedRows = await tx.$queryRaw<
-        Array<{
-          stripeAccountRef: string | null;
-          stripeDetailsSubmitted: boolean;
-        }>
-      >`
+    const accountRow = await this.prisma.$transaction(
+      async (tx) => {
+        const lockedRows = await tx.$queryRaw<
+          Array<{
+            stripeAccountRef: string | null;
+            stripeDetailsSubmitted: boolean;
+          }>
+        >`
         SELECT
           stripe_account_ref AS "stripeAccountRef",
           stripe_details_submitted AS "stripeDetailsSubmitted"
@@ -189,45 +207,49 @@ export class SellerPayoutsService {
         WHERE id = ${seller.id}::uuid
         FOR UPDATE
       `;
-      const current = lockedRows[0];
-      if (!current) {
-        throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'seller not found' });
-      }
-      if (current.stripeAccountRef) {
-        return {
-          accountRef: current.stripeAccountRef,
-          detailsSubmitted: current.stripeDetailsSubmitted,
-        };
-      }
+        const current = lockedRows[0];
+        if (!current) {
+          throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'seller not found' });
+        }
+        if (current.stripeAccountRef) {
+          return {
+            accountRef: current.stripeAccountRef,
+            detailsSubmitted: current.stripeDetailsSubmitted,
+          };
+        }
 
-      const accountRowWithEmail = await tx.account.findUnique({
-        where: { id: seller.accountId },
-        select: { email: true },
-      });
-
-      let created: Stripe.Account;
-      try {
-        created = await stripe.createExpressAccount({
-          sellerId: seller.id,
-          country: seller.country,
-          email: accountRowWithEmail?.email ?? null,
-          businessType: seller.type === 'business' ? 'company' : 'individual',
+        const accountRowWithEmail = await tx.account.findUnique({
+          where: { id: seller.accountId },
+          select: { email: true },
         });
-      } catch (err: unknown) {
-        if (isStripeUnsupportedCountryError(err)) {
-          throw new AppError('STRIPE_COUNTRY_UNSUPPORTED', 422, {
-            detail: `Stripe Express payouts are not available for country ${seller.country}`,
+
+        let created: Stripe.Account;
+        try {
+          created = await stripe.createExpressAccount({
+            sellerId: seller.id,
+            country: seller.country,
+            email: accountRowWithEmail?.email ?? null,
+            businessType: seller.type === 'business' ? 'company' : 'individual',
+          });
+        } catch (err: unknown) {
+          if (isStripeUnsupportedCountryError(err)) {
+            throw new AppError('STRIPE_COUNTRY_UNSUPPORTED', 422, {
+              detail: `Stripe Express payouts are not available for country ${seller.country}`,
+              extra: { country: seller.country },
+            });
+          }
+          log.warn(
+            { sellerId: seller.id, ...stripeErrorMeta(err) },
+            'stripe.accounts.create failed',
+          );
+          throw new AppError('PAYMENT_PROVIDER_ERROR', 502, {
+            detail: 'Could not start Stripe payout setup right now',
           });
         }
-        log.warn({ sellerId: seller.id, err: String(err) }, 'stripe.accounts.create failed');
-        throw new AppError('PAYMENT_PROVIDER_ERROR', 502, {
-          detail: 'Could not start Stripe payout setup right now',
-        });
-      }
 
-      const cols = extractStripeAccountColumns(created);
-      const now = new Date();
-      await tx.$executeRaw`
+        const cols = extractStripeAccountColumns(created);
+        const now = new Date();
+        await tx.$executeRaw`
         UPDATE seller.seller
         SET
           stripe_account_ref = ${created.id},
@@ -240,11 +262,13 @@ export class SellerPayoutsService {
           AND stripe_account_ref IS NULL
       `;
 
-      return {
-        accountRef: created.id,
-        detailsSubmitted: cols.detailsSubmitted,
-      };
-    });
+        return {
+          accountRef: created.id,
+          detailsSubmitted: cols.detailsSubmitted,
+        };
+      },
+      { maxWait: 5_000, timeout: 20_000 },
+    );
 
     if (accountRow.detailsSubmitted) {
       try {
@@ -252,7 +276,7 @@ export class SellerPayoutsService {
         return { url: loginLink.url, kind: 'dashboard' };
       } catch (err: unknown) {
         log.warn(
-          { sellerId: seller.id, accountRef: accountRow.accountRef, err: String(err) },
+          { sellerId: seller.id, accountRef: accountRow.accountRef, ...stripeErrorMeta(err) },
           'stripe.accounts.createLoginLink failed',
         );
         throw new AppError('PAYMENT_PROVIDER_ERROR', 502, {
@@ -265,13 +289,13 @@ export class SellerPayoutsService {
     try {
       const link = await stripe.createAccountLink({
         accountRef: accountRow.accountRef,
-        returnUrl: `${base}/en/balance?stripe=return`,
-        refreshUrl: `${base}/en/balance?stripe=refresh`,
+        returnUrl: `${base}/${locale}/balance?stripe=return`,
+        refreshUrl: `${base}/${locale}/balance?stripe=refresh`,
       });
       return { url: link.url, kind: 'onboarding' };
     } catch (err: unknown) {
       log.warn(
-        { sellerId: seller.id, accountRef: accountRow.accountRef, err: String(err) },
+        { sellerId: seller.id, accountRef: accountRow.accountRef, ...stripeErrorMeta(err) },
         'stripe.accountLinks.create failed',
       );
       throw new AppError('PAYMENT_PROVIDER_ERROR', 502, {

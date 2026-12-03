@@ -784,6 +784,7 @@
       },
       "errors": {
         "countryUnsupported": "Stripe Express payouts are not available in your registered country.",
+        "countryUnsupportedNamed": "Stripe payouts are not available for {country} yet.",
         "provider": "Could not reach Stripe right now. Please try again.",
         "offline": "You are offline. Reconnect to continue with Stripe.",
         "notApproved": "Your seller account must be approved before setting up payouts."

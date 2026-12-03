@@ -4,6 +4,7 @@ import { cardFeeJournal } from '../ledger/journals.js';
 import { createPaymentProvider } from './fake-provider.js';
 import { assertTestStripeKey, type StripeClient } from './stripe-client.js';
 import {
+  isStripeUnsupportedCountryError,
   mapStripeDeclineError,
   StripeIdempotencyConflictError,
   StripePaymentProvider,
@@ -407,5 +408,69 @@ describe('StripePaymentProvider', () => {
     );
     expect(mapStripeDeclineError(invalidRequestError('resource_missing'))).toBe('resource_missing');
     expect(mapStripeDeclineError(apiError())).toBeNull();
+  });
+
+  it('detects Stripe real platform-country refusal without code or param (S4-fix M2)', () => {
+    const realErr = new Stripe.errors.StripeInvalidRequestError({
+      type: 'invalid_request_error',
+      statusCode: 400,
+      message:
+        'Connected accounts in IN cannot be created by platforms in US. Please contact us via https://support.stripe.com/contact if you need further assistance.',
+    });
+    expect(realErr.code).toBeUndefined();
+    expect(realErr.param).toBeUndefined();
+    expect(isStripeUnsupportedCountryError(realErr)).toBe(true);
+    expect(
+      isStripeUnsupportedCountryError(
+        new Stripe.errors.StripeInvalidRequestError({
+          type: 'invalid_request_error',
+          statusCode: 400,
+          message: 'Invalid email address',
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it('hashes params into Connect idempotency key and retries once on idempotency_error (S4-fix M1)', async () => {
+    const idemErr = new Stripe.errors.StripeIdempotencyError({
+      message: 'Keys for idempotent requests can only be used with the same parameters',
+      type: 'idempotency_error',
+    });
+    const createAccount = vi
+      .fn()
+      .mockRejectedValueOnce(idemErr)
+      .mockResolvedValueOnce({ id: 'acct_retried' } as Stripe.Account)
+      .mockResolvedValueOnce({ id: 'acct_email2' } as Stripe.Account);
+    const client = fakeStripeClient({
+      accounts: {
+        create: createAccount as never,
+        retrieve: vi.fn() as never,
+        createLoginLink: vi.fn() as never,
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+
+    const acc1 = await provider.createExpressAccount({
+      sellerId: 'sel_1',
+      country: 'US',
+      email: 'a@example.com',
+      businessType: 'company',
+    });
+    expect(acc1.id).toBe('acct_retried');
+    const key1 = (createAccount.mock.calls[0]?.[1] as { idempotencyKey: string }).idempotencyKey;
+    const key1Retry = (createAccount.mock.calls[1]?.[1] as { idempotencyKey: string })
+      .idempotencyKey;
+    expect(key1).toMatch(/^connect:sel_1:[0-9a-f]{16}$/);
+    expect(key1Retry).toMatch(new RegExp(`^${key1}:r\\d+$`));
+
+    await provider.createExpressAccount({
+      sellerId: 'sel_1',
+      country: 'US',
+      email: 'b@example.com',
+      businessType: 'company',
+    });
+    const key2 = (createAccount.mock.calls[2]?.[1] as { idempotencyKey: string }).idempotencyKey;
+    expect(key2).toMatch(/^connect:sel_1:[0-9a-f]{16}$/);
+    expect(key2).not.toBe(key1);
   });
 });
