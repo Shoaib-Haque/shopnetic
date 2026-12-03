@@ -340,7 +340,13 @@ describe('StripePayoutsCard', () => {
     ready.unmount();
 
     const { stripePayouts: _omitted, ...sellerWithoutStripe } = baseSeller;
-    renderSeller(<DashboardView seller={sellerWithoutStripe} locale="en" />);
+    const fakeRender = renderSeller(<DashboardView seller={sellerWithoutStripe} locale="en" />);
+    expect(
+      screen.queryByText('Set up payouts with Stripe to get paid when payouts start.'),
+    ).toBeNull();
+    fakeRender.unmount();
+
+    renderSeller(<DashboardView seller={{ ...baseSeller, country: 'IN' }} locale="en" />);
     expect(
       screen.queryByText('Set up payouts with Stripe to get paid when payouts start.'),
     ).toBeNull();

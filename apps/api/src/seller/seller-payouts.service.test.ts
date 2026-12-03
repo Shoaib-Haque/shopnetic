@@ -26,6 +26,7 @@ function makeStripeRegistry(clientOverrides: Partial<StripeClient> = {}): {
     id: 'acct_test_1',
     details_submitted: true,
     payouts_enabled: true,
+    capabilities: { card_payments: 'active', transfers: 'active' },
     requirements: { currently_due: [], past_due: [], disabled_reason: null },
   }));
   const createAccountLink = vi.fn(async () => ({
@@ -211,7 +212,10 @@ describe('SellerPayoutsService (S4)', () => {
         country: 'US',
         email: 'seller@shopnetic.test',
         business_type: 'company',
-        capabilities: { transfers: { requested: true } },
+        capabilities: {
+          card_payments: { requested: true },
+          transfers: { requested: true },
+        },
         metadata: { sellerId: '00000000-0000-4000-8000-000000000010' },
       }),
       {
@@ -315,19 +319,33 @@ describe('SellerPayoutsService (S4)', () => {
   it('maps Stripe unsupported country error (real shape without code/param) to 422 with extra.country (S4-fix M2)', async () => {
     const countryErr = new Stripe.errors.StripeInvalidRequestError({
       message:
-        'Connected accounts in IN cannot be created by platforms in US. Please contact us via https://support.stripe.com/contact if you need further assistance.',
+        'Connected accounts in PK cannot be created by platforms in US. Please contact us via https://support.stripe.com/contact if you need further assistance.',
       type: 'invalid_request_error',
       statusCode: 400,
     });
+    const createAccount = vi.fn(async () => {
+      throw countryErr;
+    });
     const { registry } = makeStripeRegistry({
       accounts: {
-        create: vi.fn(async () => {
-          throw countryErr;
-        }) as never,
+        create: createAccount as never,
         retrieve: vi.fn() as never,
         createLoginLink: vi.fn() as never,
       },
     });
+    const { prisma } = makeFakePrisma({ country: 'PK' });
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    await expect(svc.createLink('00000000-0000-4000-8000-000000000001')).rejects.toMatchObject({
+      code: 'STRIPE_COUNTRY_UNSUPPORTED',
+      status: 422,
+      extra: { country: 'PK' },
+    });
+    expect(createAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects IN seller with 422 STRIPE_COUNTRY_UNSUPPORTED before calling Stripe (S4-fix2 L1)', async () => {
+    const { registry, createAccount } = makeStripeRegistry();
     const { prisma } = makeFakePrisma({ country: 'IN' });
     const svc = new SellerPayoutsService(prisma as never, undefined, registry);
 
@@ -336,6 +354,33 @@ describe('SellerPayoutsService (S4)', () => {
       status: 422,
       extra: { country: 'IN' },
     });
+    expect(createAccount).not.toHaveBeenCalled();
+  });
+
+  it('marks submitted account as restricted when payouts_enabled=true but card_payments is inactive (N1)', async () => {
+    const { registry } = makeStripeRegistry({
+      accounts: {
+        create: vi.fn() as never,
+        retrieve: vi.fn(async () => ({
+          id: 'acct_test_1',
+          details_submitted: true,
+          payouts_enabled: true,
+          capabilities: { card_payments: 'inactive', transfers: 'active' },
+          requirements: { currently_due: [], past_due: [], disabled_reason: null },
+        })) as never,
+        createLoginLink: vi.fn() as never,
+      },
+    });
+    const { prisma } = makeFakePrisma({
+      stripeAccountRef: 'acct_test_1',
+      stripeDetailsSubmitted: true,
+      stripePayoutsEnabled: false,
+    });
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    const status = await svc.getStatus('00000000-0000-4000-8000-000000000001', true);
+    expect(status.payoutsEnabled).toBe(false);
+    expect(status.status).toBe('restricted');
   });
 
   it('maps generic Stripe API errors to 502 PAYMENT_PROVIDER_ERROR', async () => {

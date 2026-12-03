@@ -882,16 +882,33 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
       },
     });
 
-    const retrieveAccount = vi.fn(async () => ({
-      id: acctRef,
-      details_submitted: true,
-      payouts_enabled: false,
-      requirements: {
-        currently_due: ['external_account', 'individual.id_number'],
-        past_due: ['external_account'],
-        disabled_reason: 'requirements.past_due',
-      },
-    }));
+    const retrieveAccount = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: acctRef,
+        details_submitted: true,
+        payouts_enabled: false,
+        capabilities: { card_payments: 'inactive', transfers: 'active' },
+        requirements: {
+          currently_due: ['external_account', 'individual.id_number'],
+          past_due: ['external_account'],
+          disabled_reason: 'requirements.past_due',
+        },
+      })
+      .mockResolvedValueOnce({
+        id: acctRef,
+        details_submitted: true,
+        payouts_enabled: true,
+        capabilities: { card_payments: 'inactive', transfers: 'active' },
+        requirements: { currently_due: [], past_due: [], disabled_reason: null },
+      })
+      .mockResolvedValue({
+        id: acctRef,
+        details_submitted: true,
+        payouts_enabled: true,
+        capabilities: { card_payments: 'active', transfers: 'active' },
+        requirements: { currently_due: [], past_due: [], disabled_reason: null },
+      });
 
     const stripeClient: StripeClient = {
       customers: { create: vi.fn(), del: vi.fn() },
@@ -939,6 +956,44 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     expect(updatedSeller.stripeDisabledReason).toBe('requirements.past_due');
     expect(updatedSeller.stripeUpdatedAt).not.toBeNull();
     expect(updatedSeller.updatedAt.getTime()).toBe(seller.updatedAt.getTime());
+
+    // card_payments inactive with payouts_enabled=true -> still not ready (N1)
+    const evCardInactive = await prisma.providerEvent.create({
+      data: {
+        eventRef: `evt_acct_cap_${randomUUID().slice(0, 6)}`,
+        type: 'account.updated',
+        accountRef: acctRef,
+        livemode: false,
+        payload: { id: 'evt_acct_cap', data: { object: { id: acctRef } } },
+      },
+    });
+    await processStripeEvent({
+      prisma,
+      paymentProviders: providers,
+      providerEventId: evCardInactive.id,
+    });
+    const afterInactive = await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } });
+    expect(afterInactive.stripePayoutsEnabled).toBe(false);
+    expect(afterInactive.updatedAt.getTime()).toBe(seller.updatedAt.getTime());
+
+    // both card_payments and transfers active + payouts_enabled=true -> ready (N1)
+    const evAllActive = await prisma.providerEvent.create({
+      data: {
+        eventRef: `evt_acct_ok_${randomUUID().slice(0, 6)}`,
+        type: 'account.updated',
+        accountRef: acctRef,
+        livemode: false,
+        payload: { id: 'evt_acct_ok', data: { object: { id: acctRef } } },
+      },
+    });
+    await processStripeEvent({
+      prisma,
+      paymentProviders: providers,
+      providerEventId: evAllActive.id,
+    });
+    const afterReady = await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } });
+    expect(afterReady.stripePayoutsEnabled).toBe(true);
+    expect(afterReady.updatedAt.getTime()).toBe(seller.updatedAt.getTime());
 
     // Unknown accountRef -> processed cleanly
     const unknownAcct = `acct_unknown_${randomUUID().slice(0, 8)}`;

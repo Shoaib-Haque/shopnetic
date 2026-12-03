@@ -153,7 +153,7 @@ stateDiagram-v2
 | Feature | Notes |
 |---------|-------|
 | **Balance overview** | Available, pending (in escrow), on-hold (disputes), lifetime (`/[locale]/balance`). |
-| **Payout setup (Stripe Connect)** | `StripePayoutsCard` on `/[locale]/balance` (Express onboarding, status, due items, Express dashboard link) + `/[locale]/dashboard` setup banner until ready (hidden when `PAYMENT_PROVIDER` is not `stripe`). See `plan/44`. |
+| **Payout setup (Stripe Connect)** | `StripePayoutsCard` on `/[locale]/balance` (Express onboarding requesting `card_payments` + `transfers`, so Stripe asks for merchant details alongside payout bank details; status, due items, Express dashboard link) + `/[locale]/dashboard` setup banner until ready (hidden when `PAYMENT_PROVIDER` is not `stripe` or country is unsupported). See `plan/44`. |
 | **Transaction ledger** | Every sale, fee, commission, refund, adjustment, payout — from the double-entry ledger, read-only. |
 | **Fees breakdown** | Commission (category-based + overrides), payment processing, optional listing/shipping-label fees. |
 | **Payout schedule** | Weekly, T+N after delivery. Next payout date + projected amount. |

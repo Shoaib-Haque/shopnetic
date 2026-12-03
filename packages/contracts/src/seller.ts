@@ -216,6 +216,15 @@ export const sellerStripePayoutsSchema = z.object({
 });
 export type SellerStripePayouts = z.infer<typeof sellerStripePayoutsSchema>;
 
+/** Countries where our US Stripe platform cannot open Connect Express accounts (plan/44 SP-T28). */
+export const STRIPE_CONNECT_UNSUPPORTED_COUNTRIES = ['IN'] as const;
+
+export function isStripeConnectUnsupportedCountry(country: string): boolean {
+  return (STRIPE_CONNECT_UNSUPPORTED_COUNTRIES as readonly string[]).includes(
+    country.toUpperCase(),
+  );
+}
+
 export const SUPPORTED_SELLER_LOCALES = ['en'] as const;
 
 export const sellerPayoutLinkRequestSchema = z.object({

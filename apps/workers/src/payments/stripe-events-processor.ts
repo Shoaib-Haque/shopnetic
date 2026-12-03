@@ -7,6 +7,7 @@ import {
   chargebackLostReleasedJournal,
   chargebackOpenedJournal,
   chargebackWonJournal,
+  extractStripeAccountColumns,
   postJournal,
   StripePaymentProvider,
   type ParcelAmounts,
@@ -476,43 +477,51 @@ export async function processStripeEvent(
     } else if (row.type === 'account.updated') {
       const accountRef = row.accountRef ?? (obj ? asString(obj['id']) : null);
       if (accountRef) {
-        let detailsSubmitted = false;
-        let payoutsEnabled = false;
-        let requirementsDue: string[] = [];
-        let disabledReason: string | null = null;
+        let cols = {
+          detailsSubmitted: false,
+          payoutsEnabled: false,
+          requirementsDue: [] as string[],
+          disabledReason: null as string | null,
+        };
 
         if (stripeProvider) {
           const account = await stripeProvider.retrieveAccount(accountRef);
-          detailsSubmitted = Boolean(account.details_submitted);
-          payoutsEnabled = Boolean(account.payouts_enabled);
-          const currentlyDue = account.requirements?.currently_due ?? [];
-          const pastDue = account.requirements?.past_due ?? [];
-          requirementsDue = Array.from(new Set([...currentlyDue, ...pastDue]));
-          disabledReason = account.requirements?.disabled_reason ?? null;
+          cols = extractStripeAccountColumns(account);
         } else if (obj) {
-          detailsSubmitted = Boolean(obj['details_submitted']);
-          payoutsEnabled = Boolean(obj['payouts_enabled']);
           const reqObj = asRecord(obj['requirements']);
+          const capObj = asRecord(obj['capabilities']);
           const currentlyDueRaw = reqObj?.['currently_due'];
           const pastDueRaw = reqObj?.['past_due'];
-          const currentlyDue = Array.isArray(currentlyDueRaw)
-            ? currentlyDueRaw.filter((v): v is string => typeof v === 'string')
-            : [];
-          const pastDue = Array.isArray(pastDueRaw)
-            ? pastDueRaw.filter((v): v is string => typeof v === 'string')
-            : [];
-          requirementsDue = Array.from(new Set([...currentlyDue, ...pastDue]));
-          disabledReason = reqObj ? asString(reqObj['disabled_reason']) : null;
+          const cardCap = capObj ? asString(capObj['card_payments']) : null;
+          const transfersCap = capObj ? asString(capObj['transfers']) : null;
+          cols = extractStripeAccountColumns({
+            details_submitted: Boolean(obj['details_submitted']),
+            payouts_enabled: Boolean(obj['payouts_enabled']),
+            capabilities: {
+              ...(cardCap ? { card_payments: cardCap } : {}),
+              ...(transfersCap ? { transfers: transfersCap } : {}),
+            },
+            requirements: {
+              currently_due: Array.isArray(currentlyDueRaw)
+                ? currentlyDueRaw.filter((v): v is string => typeof v === 'string')
+                : [],
+              past_due: Array.isArray(pastDueRaw)
+                ? pastDueRaw.filter((v): v is string => typeof v === 'string')
+                : [],
+              disabled_reason: reqObj ? asString(reqObj['disabled_reason']) : null,
+            },
+          });
         }
 
         // Raw SQL updates only Stripe columns so seller.updated_at (edit guard) never moves.
+        // stripe_payouts_enabled requires payouts_enabled AND card_payments + transfers active (N1).
         await prisma.$executeRaw`
           UPDATE seller.seller
           SET
-            stripe_details_submitted = ${detailsSubmitted},
-            stripe_payouts_enabled = ${payoutsEnabled},
-            stripe_requirements_due = ${requirementsDue}::text[],
-            stripe_disabled_reason = ${disabledReason},
+            stripe_details_submitted = ${cols.detailsSubmitted},
+            stripe_payouts_enabled = ${cols.payoutsEnabled},
+            stripe_requirements_due = ${cols.requirementsDue}::text[],
+            stripe_disabled_reason = ${cols.disabledReason},
             stripe_updated_at = ${now}
           WHERE stripe_account_ref = ${accountRef}
             AND deleted_at IS NULL

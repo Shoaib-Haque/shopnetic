@@ -63,8 +63,82 @@ export function isStripeUnsupportedCountryError(err: unknown): boolean {
   if (/cannot be created by platforms in/i.test(err.message)) {
     return true;
   }
+  if (/when requesting the\s+`?transfers`?\s+capability for accounts in/i.test(err.message)) {
+    return true;
+  }
+  if (/recipient tos agreement is not supported for platforms in/i.test(err.message)) {
+    return true;
+  }
   const msg = err.message.toLowerCase();
   return msg.includes('country') && (msg.includes('not supported') || msg.includes('unsupported'));
+}
+
+export interface ExtractedStripeAccountColumns {
+  detailsSubmitted: boolean;
+  /**
+   * Stored in `seller.seller.stripe_payouts_enabled` (plan/44 SP-T27, N1):
+   * true only when Stripe reports `payouts_enabled === true` AND both
+   * `capabilities.card_payments === 'active'` and `capabilities.transfers === 'active'`.
+   */
+  payoutsEnabled: boolean;
+  requirementsDue: string[];
+  disabledReason: string | null;
+}
+
+export interface StripeAccountColumnsInput {
+  details_submitted?: boolean | null | undefined;
+  payouts_enabled?: boolean | null | undefined;
+  capabilities?:
+    | {
+        card_payments?: string | undefined;
+        transfers?: string | undefined;
+      }
+    | null
+    | undefined;
+  requirements?:
+    | {
+        currently_due?: readonly string[] | null | undefined;
+        past_due?: readonly string[] | null | undefined;
+        disabled_reason?: string | null | undefined;
+      }
+    | null
+    | undefined;
+}
+
+export function extractStripeAccountColumns(
+  account: StripeAccountColumnsInput,
+): ExtractedStripeAccountColumns {
+  const currentlyDue = account.requirements?.currently_due ?? [];
+  const pastDue = account.requirements?.past_due ?? [];
+  const cardPaymentsActive = account.capabilities?.card_payments === 'active';
+  const transfersActive = account.capabilities?.transfers === 'active';
+  return {
+    detailsSubmitted: Boolean(account.details_submitted),
+    payoutsEnabled: Boolean(account.payouts_enabled) && cardPaymentsActive && transfersActive,
+    requirementsDue: Array.from(new Set([...currentlyDue, ...pastDue])),
+    disabledReason: account.requirements?.disabled_reason ?? null,
+  };
+}
+
+function shouldRetryCreateExpressAccount(err: unknown): boolean {
+  if (err instanceof Stripe.errors.StripeIdempotencyError) {
+    return true;
+  }
+  if (isStripeUnsupportedCountryError(err)) {
+    return false;
+  }
+  if (err instanceof Stripe.errors.StripeError && err.headers?.['idempotent-replayed'] === 'true') {
+    return true;
+  }
+  if (
+    err instanceof Stripe.errors.StripeInvalidRequestError &&
+    err.statusCode !== undefined &&
+    err.statusCode >= 400 &&
+    err.statusCode < 500
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function mapStripeDeclineError(err: unknown): string | null {
@@ -354,6 +428,7 @@ export class StripePaymentProvider implements PaymentProvider {
       throw new Error('Stripe accounts client is not configured');
     }
     const capabilities = {
+      card_payments: { requested: true },
       transfers: { requested: true },
     };
     const accountParams: Stripe.AccountCreateParams = {
@@ -382,7 +457,7 @@ export class StripePaymentProvider implements PaymentProvider {
     try {
       return await this.client.accounts.create(accountParams, { idempotencyKey });
     } catch (err: unknown) {
-      if (err instanceof Stripe.errors.StripeIdempotencyError) {
+      if (shouldRetryCreateExpressAccount(err)) {
         const epochMinute = Math.floor(Date.now() / 60_000);
         return this.client.accounts.create(accountParams, {
           idempotencyKey: `${idempotencyKey}:r${epochMinute}`,

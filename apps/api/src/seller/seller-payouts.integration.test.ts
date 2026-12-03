@@ -58,6 +58,7 @@ describe.skipIf(!hasDb)('SellerPayoutsService (S4 integration)', () => {
       id: `acct_par_${sellerId.slice(0, 8)}`,
       details_submitted: true,
       payouts_enabled: true,
+      capabilities: { card_payments: 'active', transfers: 'active' },
       requirements: { currently_due: [], past_due: [], disabled_reason: null },
     }));
     const createAccountLink = vi.fn(async () => ({
@@ -106,7 +107,7 @@ describe.skipIf(!hasDb)('SellerPayoutsService (S4 integration)', () => {
     expect(afterRefresh.updatedAt.getTime()).toBe(createdSeller.updatedAt.getTime());
   });
 
-  it('recovers from a 400 failure on retry and stores one ref without bumping updated_at (S4-fix M1)', async () => {
+  it('recovers from a replayed 400 failure on retry and stores one ref without bumping updated_at (S4-fix2 M1)', async () => {
     const accountId = randomUUID();
     const sellerId = randomUUID();
     await prisma.account.create({
@@ -123,7 +124,7 @@ describe.skipIf(!hasDb)('SellerPayoutsService (S4 integration)', () => {
         accountId,
         legalName: 'S4 M1 Retry Co',
         type: 'business',
-        country: 'US',
+        country: 'GB',
         status: 'approved',
       },
     });
@@ -133,14 +134,17 @@ describe.skipIf(!hasDb)('SellerPayoutsService (S4 integration)', () => {
       type: 'invalid_request_error',
       statusCode: 400,
     });
-    const idemErr = new Stripe.errors.StripeIdempotencyError({
-      message: 'Keys for idempotent requests can only be used with the same parameters',
-      type: 'idempotency_error',
+    const replayed400Err = new Stripe.errors.StripeInvalidRequestError({
+      message: 'Connect is not enabled on this account.',
+      type: 'invalid_request_error',
+      statusCode: 400,
+      headers: { 'idempotent-replayed': 'true' },
     });
     const createAccount = vi
       .fn()
       .mockRejectedValueOnce(connectOffErr)
-      .mockRejectedValueOnce(idemErr)
+      .mockRejectedValueOnce(connectOffErr)
+      .mockRejectedValueOnce(replayed400Err)
       .mockResolvedValueOnce({
         id: `acct_m1_${sellerId.slice(0, 8)}`,
         details_submitted: false,

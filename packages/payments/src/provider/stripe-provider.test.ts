@@ -4,6 +4,7 @@ import { cardFeeJournal } from '../ledger/journals.js';
 import { createPaymentProvider } from './fake-provider.js';
 import { assertTestStripeKey, type StripeClient } from './stripe-client.js';
 import {
+  extractStripeAccountColumns,
   isStripeUnsupportedCountryError,
   mapStripeDeclineError,
   StripeIdempotencyConflictError,
@@ -410,16 +411,22 @@ describe('StripePaymentProvider', () => {
     expect(mapStripeDeclineError(apiError())).toBeNull();
   });
 
-  it('detects Stripe real platform-country refusal without code or param (S4-fix M2)', () => {
-    const realErr = new Stripe.errors.StripeInvalidRequestError({
-      type: 'invalid_request_error',
-      statusCode: 400,
-      message:
-        'Connected accounts in IN cannot be created by platforms in US. Please contact us via https://support.stripe.com/contact if you need further assistance.',
-    });
-    expect(realErr.code).toBeUndefined();
-    expect(realErr.param).toBeUndefined();
-    expect(isStripeUnsupportedCountryError(realErr)).toBe(true);
+  it('detects all real Stripe platform-country refusals without code or param (S4-fix M2 & S4-fix2 N1)', () => {
+    const messages = [
+      'Connected accounts in IN cannot be created by platforms in US. Please contact us via https://support.stripe.com/contact if you need further assistance.',
+      'When requesting the `transfers` capability for accounts in GB, you must either specify the `recipient` service agreement, or request the `card_payments` capability along with `transfers`.',
+      'The recipient ToS agreement is not supported for platforms in US creating accounts in GB.',
+    ];
+    for (const message of messages) {
+      const realErr = new Stripe.errors.StripeInvalidRequestError({
+        type: 'invalid_request_error',
+        statusCode: 400,
+        message,
+      });
+      expect(realErr.code).toBeUndefined();
+      expect(realErr.param).toBeUndefined();
+      expect(isStripeUnsupportedCountryError(realErr)).toBe(true);
+    }
     expect(
       isStripeUnsupportedCountryError(
         new Stripe.errors.StripeInvalidRequestError({
@@ -429,6 +436,87 @@ describe('StripePaymentProvider', () => {
         }),
       ),
     ).toBe(false);
+  });
+
+  it('requires payouts_enabled AND card_payments + transfers active in extractStripeAccountColumns (N1)', () => {
+    expect(
+      extractStripeAccountColumns({
+        details_submitted: true,
+        payouts_enabled: true,
+        capabilities: { card_payments: 'inactive', transfers: 'active' },
+        requirements: { currently_due: [], past_due: [], disabled_reason: null } as never,
+      }),
+    ).toMatchObject({ detailsSubmitted: true, payoutsEnabled: false });
+
+    expect(
+      extractStripeAccountColumns({
+        details_submitted: true,
+        payouts_enabled: true,
+        capabilities: { card_payments: 'active', transfers: 'active' },
+        requirements: { currently_due: [], past_due: [], disabled_reason: null } as never,
+      }),
+    ).toMatchObject({ detailsSubmitted: true, payoutsEnabled: true });
+  });
+
+  it('requests card_payments + transfers, retries replayed-400 once, and never retries country refusals (N1, M1)', async () => {
+    const replayed400 = new Stripe.errors.StripeInvalidRequestError({
+      message: 'Connect is not enabled on this account.',
+      type: 'invalid_request_error',
+      statusCode: 400,
+      headers: { 'idempotent-replayed': 'true' },
+    });
+    const countryErr = new Stripe.errors.StripeInvalidRequestError({
+      message:
+        'Connected accounts in IN cannot be created by platforms in US. Please contact us via https://support.stripe.com/contact if you need further assistance.',
+      type: 'invalid_request_error',
+      statusCode: 400,
+    });
+    const createAccount = vi
+      .fn()
+      .mockRejectedValueOnce(replayed400)
+      .mockResolvedValueOnce({ id: 'acct_retried' } as Stripe.Account)
+      .mockRejectedValueOnce(countryErr);
+    const client = fakeStripeClient({
+      accounts: {
+        create: createAccount as never,
+        retrieve: vi.fn() as never,
+        createLoginLink: vi.fn() as never,
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+
+    const acc1 = await provider.createExpressAccount({
+      sellerId: 'sel_1',
+      country: 'GB',
+      email: 'a@example.com',
+      businessType: 'company',
+    });
+    expect(acc1.id).toBe('acct_retried');
+    expect(createAccount).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        capabilities: {
+          card_payments: { requested: true },
+          transfers: { requested: true },
+        },
+      }),
+      expect.any(Object),
+    );
+    const key1 = (createAccount.mock.calls[0]?.[1] as { idempotencyKey: string }).idempotencyKey;
+    const key1Retry = (createAccount.mock.calls[1]?.[1] as { idempotencyKey: string })
+      .idempotencyKey;
+    expect(key1).toMatch(/^connect:sel_1:[0-9a-f]{16}$/);
+    expect(key1Retry).toMatch(new RegExp(`^${key1}:r\\d+$`));
+
+    await expect(
+      provider.createExpressAccount({
+        sellerId: 'sel_in',
+        country: 'IN',
+        email: 'in@example.com',
+        businessType: 'individual',
+      }),
+    ).rejects.toBe(countryErr);
+    expect(createAccount).toHaveBeenCalledTimes(3);
   });
 
   it('hashes params into Connect idempotency key and retries once on idempotency_error (S4-fix M1)', async () => {

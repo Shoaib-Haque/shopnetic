@@ -1,11 +1,13 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   deriveStripePayoutStatus,
+  isStripeConnectUnsupportedCountry,
   type SellerPayoutLinkResponse,
   type SellerStripePayouts,
 } from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
 import {
+  extractStripeAccountColumns,
   isStripeUnsupportedCountryError,
   StripePaymentProvider,
   type PaymentProviderRegistry,
@@ -49,21 +51,7 @@ interface SellerPayoutRow {
   stripeUpdatedAt: Date | null;
 }
 
-export function extractStripeAccountColumns(account: Stripe.Account): {
-  detailsSubmitted: boolean;
-  payoutsEnabled: boolean;
-  requirementsDue: string[];
-  disabledReason: string | null;
-} {
-  const currentlyDue = account.requirements?.currently_due ?? [];
-  const pastDue = account.requirements?.past_due ?? [];
-  return {
-    detailsSubmitted: Boolean(account.details_submitted),
-    payoutsEnabled: Boolean(account.payouts_enabled),
-    requirementsDue: Array.from(new Set([...currentlyDue, ...pastDue])),
-    disabledReason: account.requirements?.disabled_reason ?? null,
-  };
-}
+export { extractStripeAccountColumns };
 
 function toSellerStripePayouts(row: {
   stripeAccountRef: string | null;
@@ -216,6 +204,13 @@ export class SellerPayoutsService {
             accountRef: current.stripeAccountRef,
             detailsSubmitted: current.stripeDetailsSubmitted,
           };
+        }
+
+        if (isStripeConnectUnsupportedCountry(seller.country)) {
+          throw new AppError('STRIPE_COUNTRY_UNSUPPORTED', 422, {
+            detail: `Stripe Express payouts are not available for country ${seller.country}`,
+            extra: { country: seller.country },
+          });
         }
 
         const accountRowWithEmail = await tx.account.findUnique({
