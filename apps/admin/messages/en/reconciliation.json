@@ -1,0 +1,76 @@
+{
+  "reconciliation": {
+    "title": "Payment reconciliation",
+    "subtitle": "Daily comparison between Stripe balance transactions and Shopnetic captures, refunds, and chargebacks.",
+    "tabs": {
+      "open": "Open",
+      "resolved": "Resolved",
+      "all": "All"
+    },
+    "filters": {
+      "kindLabel": "Issue kind",
+      "allKinds": "All kinds",
+      "dayLabel": "UTC day",
+      "clearDay": "Clear date"
+    },
+    "kinds": {
+      "missing_at_stripe": "Not found at Stripe",
+      "missing_here": "Only at Stripe",
+      "amount_mismatch": "Amount differs",
+      "fee_mismatch": "Fee differs",
+      "refund_failed": "Refund failed",
+      "partial_dispute": "Partial chargeback",
+      "other": "Other"
+    },
+    "fields": {
+      "day": "Day",
+      "expected": "Expected",
+      "actual": "Actual",
+      "providerRef": "Stripe ref",
+      "ourRef": "Our ref",
+      "order": "Order",
+      "detectedAt": "Detected",
+      "resolvedAt": "Resolved",
+      "resolvedBy": "Resolved by",
+      "note": "Note"
+    },
+    "actions": {
+      "markResolved": "Mark resolved",
+      "openStripe": "View in Stripe",
+      "openOrder": "Order {number}",
+      "copy": "Copy",
+      "copied": "Copied",
+      "loadMore": "Load more",
+      "retry": "Try again"
+    },
+    "dialog": {
+      "title": "Resolve reconciliation issue",
+      "description": "Record what you checked or adjusted in Stripe or Shopnetic before closing this issue.",
+      "noteLabel": "Resolution note",
+      "notePlaceholder": "e.g. Refund issued manually in Stripe dashboard and verified with buyer",
+      "noteTooShort": "Enter at least 3 characters.",
+      "noteTooLong": "Keep the note under 500 characters.",
+      "cancel": "Cancel",
+      "confirm": "Mark resolved",
+      "saving": "Saving…"
+    },
+    "empty": {
+      "open": "No open issues.",
+      "filtered": "No issue matches."
+    },
+    "errors": {
+      "offline": "You are offline. Reconnect and try again.",
+      "forbidden": "You may not manage reconciliation.",
+      "loadFailed": "Could not load reconciliation issues.",
+      "resolveFailed": "Could not mark this issue resolved. Please try again.",
+      "conflict": "This issue was changed meanwhile. The newest state is shown."
+    },
+    "status": {
+      "open": "Open",
+      "resolved": "Resolved"
+    },
+    "toast": {
+      "resolved": "Reconciliation issue marked resolved."
+    }
+  }
+}

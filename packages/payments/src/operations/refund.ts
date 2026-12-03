@@ -186,7 +186,7 @@ async function saveRefund(
 
   await tx.paymentRefund.update({
     where: { id: refund.id },
-    data: { status: 'succeeded', providerRef: result.providerRef },
+    data: { status: 'succeeded', succeededAt: new Date(), providerRef: result.providerRef },
   });
   await postAll(tx, [
     refundJournal(locked.parcel, locked.amounts, refundKind(refund.reason)),

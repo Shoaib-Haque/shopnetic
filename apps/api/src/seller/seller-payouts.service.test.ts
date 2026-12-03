@@ -29,6 +29,13 @@ function makeStripeRegistry(clientOverrides: Partial<StripeClient> = {}): {
     capabilities: { card_payments: 'active', transfers: 'active' },
     requirements: { currently_due: [], past_due: [], disabled_reason: null },
   }));
+  const updateAccount = vi.fn(async () => ({
+    id: 'acct_test_1',
+    details_submitted: true,
+    payouts_enabled: false,
+    capabilities: { card_payments: 'pending', transfers: 'active' },
+    requirements: { currently_due: ['individual.id_number'], past_due: [], disabled_reason: null },
+  }));
   const createAccountLink = vi.fn(async () => ({
     url: 'https://connect.stripe.com/setup/e/test_1',
   }));
@@ -44,6 +51,7 @@ function makeStripeRegistry(clientOverrides: Partial<StripeClient> = {}): {
     accounts: {
       create: createAccount as never,
       retrieve: retrieveAccount as never,
+      update: updateAccount as never,
       createLoginLink: createLoginLink as never,
     },
     accountLinks: {
@@ -90,6 +98,7 @@ function makeFakePrisma(sellerOverrides: Record<string, unknown> = {}) {
           {
             stripeAccountRef: seller.stripeAccountRef,
             stripeDetailsSubmitted: seller.stripeDetailsSubmitted,
+            stripePayoutsEnabled: seller.stripePayoutsEnabled,
           },
         ]),
         account: {
@@ -237,7 +246,14 @@ describe('SellerPayoutsService (S4)', () => {
     const { registry, createAccountLink } = makeStripeRegistry({
       accounts: {
         create: vi.fn() as never,
-        retrieve: vi.fn() as never,
+        retrieve: vi.fn(async () => ({
+          id: 'acct_existing',
+          details_submitted: false,
+          payouts_enabled: false,
+          capabilities: { card_payments: 'pending', transfers: 'pending' },
+          requirements: { currently_due: [], past_due: [], disabled_reason: null },
+        })) as never,
+        update: vi.fn() as never,
         createLoginLink: vi.fn() as never,
       },
     });
@@ -314,6 +330,50 @@ describe('SellerPayoutsService (S4)', () => {
     });
     expect(createAccount).not.toHaveBeenCalled();
     expect(createLoginLink).toHaveBeenCalledWith('acct_existing');
+  });
+
+  it('upgrades legacy transfers-only Express account to request card_payments on link click (S5 L-1)', async () => {
+    const updateAccount = vi.fn(async () => ({
+      id: 'acct_legacy',
+      details_submitted: true,
+      payouts_enabled: false,
+      capabilities: { card_payments: 'pending', transfers: 'active' },
+      requirements: {
+        currently_due: ['individual.id_number'],
+        past_due: [],
+        disabled_reason: null,
+      },
+    }));
+    const { registry, createAccountLink, createLoginLink } = makeStripeRegistry({
+      accounts: {
+        create: vi.fn() as never,
+        retrieve: vi.fn(async () => ({
+          id: 'acct_legacy',
+          details_submitted: true,
+          payouts_enabled: true,
+          capabilities: { transfers: 'active' }, // missing card_payments
+          requirements: { currently_due: [], past_due: [], disabled_reason: null },
+        })) as never,
+        update: updateAccount as never,
+        createLoginLink: vi.fn() as never,
+      },
+    });
+    const { prisma } = makeFakePrisma({
+      stripeAccountRef: 'acct_legacy',
+      stripeDetailsSubmitted: true,
+      stripePayoutsEnabled: false,
+    });
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+
+    const res = await svc.createLink('00000000-0000-4000-8000-000000000001', 'en');
+    expect(updateAccount).toHaveBeenCalledWith(
+      'acct_legacy',
+      { capabilities: { card_payments: { requested: true } } },
+      { idempotencyKey: 'connect-cap:acct_legacy:card_payments' },
+    );
+    expect(res.kind).toBe('onboarding');
+    expect(createAccountLink).toHaveBeenCalledTimes(1);
+    expect(createLoginLink).not.toHaveBeenCalled();
   });
 
   it('maps Stripe unsupported country error (real shape without code/param) to 422 with extra.country (S4-fix M2)', async () => {

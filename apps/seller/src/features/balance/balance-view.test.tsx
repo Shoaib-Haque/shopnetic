@@ -351,4 +351,10 @@ describe('StripePayoutsCard', () => {
       screen.queryByText('Set up payouts with Stripe to get paid when payouts start.'),
     ).toBeNull();
   });
+
+  it('shows unsupported country message on first paint and hides setup button for IN seller (S5 L-2)', () => {
+    renderSeller(<StripePayoutsCard locale="en" country="IN" initialPayouts={defaultPayouts} />);
+    expect(screen.getByText('Stripe payouts are not available for India yet.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Set up with Stripe' })).toBeNull();
+  });
 });

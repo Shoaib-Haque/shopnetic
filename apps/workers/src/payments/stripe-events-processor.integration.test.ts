@@ -767,6 +767,11 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     expect(warnSpy).toHaveBeenCalled();
     const evAfter = await prisma.providerEvent.findUniqueOrThrow({ where: { id: evPart.id } });
     expect(evAfter.error).toContain('RECON_DISPUTE_PARTIAL');
+    expect(
+      await prisma.reconciliationIssue.findMany({
+        where: { kind: 'partial_dispute', providerRef: dpPart },
+      }),
+    ).toHaveLength(1);
   });
 
   it('M3 & M4: unmatched dispute + refund.failed set RECON_ codes on rows and emit admin bell once per (code, objectId)', async () => {
@@ -834,6 +839,11 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     );
     const unmatchedAlerts = published.filter((p) => p.message.includes(dpUnmatched));
     expect(unmatchedAlerts).toHaveLength(1);
+    expect(
+      await prisma.reconciliationIssue.findMany({
+        where: { kind: 'missing_here', providerRef: dpUnmatched },
+      }),
+    ).toHaveLength(1);
 
     // refund.failed
     const evRf = await prisma.providerEvent.create({
@@ -855,6 +865,11 @@ describe.skipIf(!runDb)('Stripe Events Processor & Chargebacks (integration)', (
     );
     const rfAlerts = published.filter((p) => p.message.includes(rfFailed));
     expect(rfAlerts).toHaveLength(1);
+    expect(
+      await prisma.reconciliationIssue.findMany({
+        where: { kind: 'refund_failed', providerRef: rfFailed },
+      }),
+    ).toHaveLength(1);
   });
 
   it('S4 account.updated re-reads account, dedupes requirements, preserves seller.updated_at, and ignores unknown account refs cleanly', async () => {

@@ -70,7 +70,7 @@ Everything Service Admin can do, plus:
 | Listing enforcement | Suppress/reinstate listings; force price/label fixes; category-wide policy sweeps. |
 | Promotions (platform) | Create/manage platform coupons & campaigns (budget, funding split, eligibility, schedule); homepage/merch slots; featured placement; approve seller promos needing review. |
 | Orders | View any order; force-cancel; refund above Service Admin cap; resolve escalated disputes; manual order note/adjustment (audited). |
-| Payments/finance (ops) | View ledger & payout runs; retry failed payouts; place/lift payout holds; issue goodwill credits; **cannot** change financial config. |
+| Payments/finance (ops) | View ledger (`/[locale]/.../ledger`), **Payments → Reconciliation** (`/[locale]/.../payments/reconciliation`, `payment:reconcile` — filter open/resolved/all, kind, UTC day, deep link `?target=`, copy refs, order & Stripe test-mode links, mark resolved with note & OCC guard); payout runs & holds deferred to payouts phase; **cannot** change financial config. |
 | CMS | Homepage, landing pages, banners, help center, email/notification templates, legal pages (versioned). |
 | Reports & analytics | GMV, orders, refunds, disputes, seller/buyer cohorts, tax reports, exports, scheduled reports. |
 | Shipping config | Carriers, zones, default rate tables, serviceability rules. |

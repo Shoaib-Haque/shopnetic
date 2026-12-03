@@ -21,9 +21,11 @@ const BUCKETS: readonly SellerBalanceBucket[] = ['all', 'escrow', 'available'];
 export function BalanceView({
   locale,
   initialPayouts = null,
+  sellerCountry,
 }: {
   locale: string;
   initialPayouts?: SellerStripePayouts | null;
+  sellerCountry?: string;
 }) {
   const t = useTranslations('balance');
   const [bucket, setBucket] = useState<SellerBalanceBucket>('all');
@@ -115,7 +117,11 @@ export function BalanceView({
         <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
 
-      <StripePayoutsCard locale={locale} initialPayouts={initialPayouts} />
+      <StripePayoutsCard
+        locale={locale}
+        initialPayouts={initialPayouts}
+        {...(sellerCountry ? { country: sellerCountry } : {})}
+      />
 
       {summary ? (
         <div className="grid gap-4 sm:grid-cols-3">

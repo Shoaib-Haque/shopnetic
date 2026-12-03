@@ -28,6 +28,7 @@ export default getRequestConfig(async ({ requestLocale }) => {
     reviews,
     coupons,
     buyers,
+    reconciliation,
   ] = (await Promise.all([
     import(`../../messages/${locale}/common.json`),
     import(`../../messages/${locale}/staff.json`),
@@ -42,7 +43,9 @@ export default getRequestConfig(async ({ requestLocale }) => {
     import(`../../messages/${locale}/reviews.json`),
     import(`../../messages/${locale}/coupons.json`),
     import(`../../messages/${locale}/buyers.json`),
+    import(`../../messages/${locale}/reconciliation.json`),
   ])) as [
+    MessageModule,
     MessageModule,
     MessageModule,
     MessageModule,
@@ -74,6 +77,7 @@ export default getRequestConfig(async ({ requestLocale }) => {
       ...reviews.default,
       ...coupons.default,
       ...buyers.default,
+      ...reconciliation.default,
     },
   };
 });

@@ -15,6 +15,7 @@ import {
   ListChecks,
   MessageSquareWarning,
   PackageCheck,
+  Scale,
   ShieldCheck,
   SlidersHorizontal,
   Store,
@@ -123,6 +124,17 @@ export const NAV_SECTIONS: NavSection[] = [
         key: 'buyerPoints',
         path: '/points',
         icon: Coins,
+        allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
+    ],
+  },
+  {
+    key: 'payments',
+    items: [
+      {
+        key: 'reconciliation',
+        path: '/payments/reconciliation',
+        icon: Scale,
         allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
       },
     ],

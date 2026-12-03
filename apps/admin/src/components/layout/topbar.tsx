@@ -71,7 +71,7 @@ export function Topbar({
         </div>
       </div>
 
-      <AdminNotificationBell />
+      <AdminNotificationBell root={root} />
 
       <DropdownMenu>
         <DropdownMenuTrigger

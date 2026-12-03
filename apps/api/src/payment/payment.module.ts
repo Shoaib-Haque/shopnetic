@@ -12,10 +12,12 @@ import { PAYMENT_PROVIDER, PAYMENT_PROVIDER_REGISTRY } from './payment-provider.
 import { SavedCardsController } from './saved-cards.controller.js';
 import { SavedCardsService } from './saved-cards.service.js';
 import { StripeWebhookController } from './stripe-webhook.controller.js';
+import { ReconciliationController } from './reconciliation.controller.js';
+import { ReconciliationService } from './reconciliation.service.js';
 
 @Module({
   imports: [AuditModule, AuthModule],
-  controllers: [SavedCardsController, StripeWebhookController],
+  controllers: [SavedCardsController, StripeWebhookController, ReconciliationController],
   providers: [
     {
       provide: PAYMENT_PROVIDER_REGISTRY,
@@ -34,12 +36,14 @@ import { StripeWebhookController } from './stripe-webhook.controller.js';
     },
     PaymentOperationsService,
     SavedCardsService,
+    ReconciliationService,
   ],
   exports: [
     PAYMENT_PROVIDER,
     PAYMENT_PROVIDER_REGISTRY,
     PaymentOperationsService,
     SavedCardsService,
+    ReconciliationService,
   ],
 })
 export class PaymentModule {}

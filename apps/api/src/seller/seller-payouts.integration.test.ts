@@ -195,4 +195,79 @@ describe.skipIf(!hasDb)('SellerPayoutsService (S4 integration)', () => {
     expect(afterRetry.stripeAccountRef).toBe(`acct_m1_${sellerId.slice(0, 8)}`);
     expect(afterRetry.updatedAt.getTime()).toBe(createdSeller.updatedAt.getTime());
   });
+
+  it('upgrades a legacy transfers-only account on link click without moving seller.updated_at (S5 L-1)', async () => {
+    const accountId = randomUUID();
+    const sellerId = randomUUID();
+    const acctRef = `acct_legacy_${sellerId.slice(0, 8)}`;
+    await prisma.account.create({
+      data: {
+        id: accountId,
+        email: `s5-l1-${accountId.slice(0, 8)}@shopnetic.test`,
+        plane: 'marketplace',
+        status: 'active',
+      },
+    });
+    const createdSeller = await prisma.seller.create({
+      data: {
+        id: sellerId,
+        accountId,
+        legalName: 'S5 Legacy Co',
+        type: 'business',
+        country: 'US',
+        status: 'approved',
+        stripeAccountRef: acctRef,
+        stripeDetailsSubmitted: true,
+        stripePayoutsEnabled: false,
+      },
+    });
+
+    const updateAccount = vi.fn(async () => ({
+      id: acctRef,
+      details_submitted: true,
+      payouts_enabled: false,
+      capabilities: { card_payments: 'pending', transfers: 'active' },
+      requirements: {
+        currently_due: ['individual.id_number'],
+        past_due: [],
+        disabled_reason: null,
+      },
+    }));
+    const client: StripeClient = {
+      customers: { create: vi.fn(), del: vi.fn() },
+      paymentMethods: { attach: vi.fn(), detach: vi.fn() },
+      paymentIntents: { create: vi.fn(), retrieve: vi.fn(), capture: vi.fn(), cancel: vi.fn() },
+      refunds: { create: vi.fn(), retrieve: vi.fn() },
+      accounts: {
+        create: vi.fn() as never,
+        retrieve: vi.fn(async () => ({
+          id: acctRef,
+          details_submitted: true,
+          payouts_enabled: true,
+          capabilities: { transfers: 'active' },
+          requirements: { currently_due: [], past_due: [], disabled_reason: null },
+        })) as never,
+        update: updateAccount as never,
+        createLoginLink: vi.fn() as never,
+      },
+      accountLinks: {
+        create: vi.fn(async () => ({ url: 'https://connect.stripe.com/setup/e/legacy' })) as never,
+      },
+    };
+    const stripe = new StripePaymentProvider(client);
+    const registry: PaymentProviderRegistry = {
+      primary: 'stripe',
+      stripe,
+      defaultProvider: () => stripe,
+      for: () => stripe,
+    };
+
+    const svc = new SellerPayoutsService(prisma as never, undefined, registry);
+    const res = await svc.createLink(accountId, 'en');
+    expect(res.kind).toBe('onboarding');
+    expect(updateAccount).toHaveBeenCalledTimes(1);
+
+    const after = await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } });
+    expect(after.updatedAt.getTime()).toBe(createdSeller.updatedAt.getTime());
+  });
 });

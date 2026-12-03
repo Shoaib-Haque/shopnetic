@@ -15,6 +15,7 @@
     "media:backfill-exif": "tsx --env-file-if-exists=.env scripts/backfill-strip-image-exif.ts",
     "media:backfill-blurhash": "tsx --env-file-if-exists=.env scripts/backfill-media-blurhash.ts",
     "catalog:recalc-promotions": "tsx --env-file-if-exists=.env scripts/recalculate-promotional-buyboxes.ts",
+    "stripe:reconcile": "tsx --env-file-if-exists=.env src/scripts/stripe-reconcile.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {

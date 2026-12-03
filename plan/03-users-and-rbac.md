@@ -195,6 +195,7 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 | `coupon:platform:manage`                            | —     | —      | —             | yes     | yes         |
 | `shipping:manage`                                   | —     | —      | —             | yes     | yes         |
 | `cash:receive`                                      | —     | —      | —             | yes     | yes         |
+| `payment:reconcile`                                 | —     | —      | —             | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `coupon:seller:manage` (own)                        | —     | yes    | —             | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
@@ -355,6 +356,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-03 — `44` S5: permission `payment:reconcile` for `ADMIN` and `SUPER_ADMIN` (`GET/POST admin/v1/payments/reconciliation-issues` and `Payments -> Reconciliation`).
 - 2026-11-26 — `42` OL-7a: `order:manage` also opens the admin Orders page with the buyer's contact details, cancels before pickup, sends back after pickup and marks deliveries without code as checked. Nav item "Orders" for Admin and Super Admin.
 - 2026-11-25 — `42` OL-4b: `order:manage` sees all parcels and reassigns them; it still cannot deliver.
 - 2026-11-25 — `42` OL-6: permission `cash:receive` for Admin and Super Admin; nobody confirms their own cash.

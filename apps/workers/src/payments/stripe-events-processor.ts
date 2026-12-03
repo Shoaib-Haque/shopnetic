@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from '@shopnetic/db';
 import { REALTIME_GATEWAY_CHANNEL, realtimeGatewayEventSchema } from '@shopnetic/contracts';
 import { DomainEvent, type StripeEventJob } from '@shopnetic/events';
 import {
-  cardFeeJournal,
+  applyCaptureFeeBackfill,
   chargebackLostEscrowJournal,
   chargebackLostReleasedJournal,
   chargebackOpenedJournal,
@@ -13,6 +13,7 @@ import {
   type ParcelAmounts,
   type PaymentProviderRegistry,
 } from '@shopnetic/payments';
+import { upsertReconciliationIssue } from './stripe-reconcile.js';
 
 export interface StripeEventsLogger {
   info(obj: Record<string, unknown> | string, msg?: string): void;
@@ -183,13 +184,7 @@ export async function processStripeEvent(
           });
           if (capture) {
             await prisma.$transaction(async (tx) => {
-              if (capture.feeMinor === null) {
-                await tx.paymentCapture.updateMany({
-                  where: { id: capture.id, feeMinor: null },
-                  data: { feeMinor },
-                });
-              }
-              await postJournal(tx, cardFeeJournal(capture.id, feeMinor));
+              await applyCaptureFeeBackfill(tx, capture.id, feeMinor);
             });
           }
         }
@@ -203,6 +198,24 @@ export async function processStripeEvent(
       logger?.warn(
         { code: 'RECON_REFUND_FAILED', eventRef: row.eventRef, refundRef: refundId },
         'stripe refund failed; reconciliation issue',
+      );
+      const refundRow = refundId
+        ? await prisma.paymentRefund.findFirst({
+            where: { providerRef: refundId },
+            select: { id: true, amountMinor: true, currency: true },
+          })
+        : null;
+      await upsertReconciliationIssue(
+        prisma,
+        {
+          kind: 'refund_failed',
+          providerRef: refundId ?? row.eventRef,
+          ourRef: refundRow?.id ?? null,
+          expectedMinor: refundRow?.amountMinor ?? null,
+          actualMinor: null,
+          currency: (refundRow?.currency ?? 'USD').toUpperCase(),
+        },
+        new Date(now.toISOString().slice(0, 10) + 'T00:00:00.000Z'),
       );
       const alreadyAlerted = await prisma.providerEvent.findFirst({
         where: { id: { not: row.id }, error: reconNote },
@@ -247,6 +260,18 @@ export async function processStripeEvent(
               chargeRef: chargeId,
             },
             'stripe dispute could not be matched to a capture; reconciliation issue',
+          );
+          await upsertReconciliationIssue(
+            prisma,
+            {
+              kind: 'missing_here',
+              providerRef: disputeId,
+              ourRef: null,
+              expectedMinor: null,
+              actualMinor: BigInt(dispute.amount ?? 0),
+              currency: 'USD',
+            },
+            new Date(now.toISOString().slice(0, 10) + 'T00:00:00.000Z'),
           );
           const alreadyAlerted = await prisma.providerEvent.findFirst({
             where: { id: { not: row.id }, error: reconNote },
@@ -339,6 +364,18 @@ export async function processStripeEvent(
                   captureAmount: Number(capture.amountMinor),
                 },
                 'partial stripe dispute amount; reconciliation issue',
+              );
+              await upsertReconciliationIssue(
+                prisma,
+                {
+                  kind: 'partial_dispute',
+                  providerRef: dispute.id,
+                  ourRef: capture.id,
+                  expectedMinor: capture.amountMinor,
+                  actualMinor: amountMinor,
+                  currency: 'USD',
+                },
+                new Date(now.toISOString().slice(0, 10) + 'T00:00:00.000Z'),
               );
               const alreadyAlerted = await prisma.providerEvent.findFirst({
                 where: { id: { not: row.id }, error: reconNote },

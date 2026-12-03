@@ -66,6 +66,7 @@ model Account {
   notificationPrefs      NotificationPreference[]
   notificationDeliveries NotificationDelivery[]
   pushSubscriptions      PushSubscription[]
+  resolvedReconIssues    ReconciliationIssue[]    @relation("ReconciliationResolvedBy")
 
   @@index([deletedAt])
   @@index([buyerStatus])
@@ -2005,6 +2006,7 @@ model PaymentCapture {
   attempts        Int                    @default(0)
   /// The settle sweeper may call the provider again from this moment.
   nextAttemptAt   DateTime               @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  succeededAt     DateTime?              @map("succeeded_at") @db.Timestamptz(6)
   createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2033,6 +2035,7 @@ model PaymentRefund {
   attempts        Int                    @default(0)
   /// The settle sweeper may call the provider again from this moment.
   nextAttemptAt   DateTime               @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  succeededAt     DateTime?              @map("succeeded_at") @db.Timestamptz(6)
   createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2163,6 +2166,42 @@ model Chargeback {
   @@index([subOrderId], map: "chargeback_sub_order_id_idx")
   @@index([subOrderId, closedAt], map: "chargeback_sub_order_closed_at_idx")
   @@map("chargeback")
+  @@schema("payment")
+}
+
+enum ReconciliationIssueKind {
+  missing_at_stripe
+  missing_here
+  amount_mismatch
+  fee_mismatch
+  refund_failed
+  partial_dispute
+  other
+
+  @@schema("payment")
+}
+
+/// Nightly Stripe reconciliation mismatch / exception (plan/44 SP-T32).
+model ReconciliationIssue {
+  id            String                  @id @default(uuid(7)) @db.Uuid
+  kind          ReconciliationIssueKind
+  providerRef   String?                 @map("provider_ref") @db.VarChar(128)
+  ourRef        String?                 @map("our_ref") @db.Uuid
+  expectedMinor BigInt?                 @map("expected_minor")
+  actualMinor   BigInt?                 @map("actual_minor")
+  currency      String                  @default("USD") @db.Char(3)
+  day           DateTime                @db.Date
+  detectedAt    DateTime                @default(now()) @map("detected_at") @db.Timestamptz(6)
+  resolvedAt    DateTime?               @map("resolved_at") @db.Timestamptz(6)
+  resolvedBy    String?                 @map("resolved_by") @db.Uuid
+  note          String?
+  updatedAt     DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  resolvedByAccount Account? @relation("ReconciliationResolvedBy", fields: [resolvedBy], references: [id], onDelete: SetNull)
+
+  @@index([resolvedAt, detectedAt(sort: Desc)], map: "reconciliation_issue_resolved_detected_idx")
+  @@index([day], map: "reconciliation_issue_day_idx")
+  @@map("reconciliation_issue")
   @@schema("payment")
 }
 

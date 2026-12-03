@@ -1,0 +1,249 @@
+import { Injectable } from '@nestjs/common';
+import type { Actor } from '@shopnetic/auth';
+import {
+  type ListReconciliationIssuesQuery,
+  type ReconciliationIssueKind,
+  type ReconciliationIssueView,
+  type ResolveReconciliationIssueRequest,
+} from '@shopnetic/contracts';
+import type { Prisma, ReconciliationIssue } from '@shopnetic/db';
+import { AuditService } from '../audit/audit.service.js';
+import { auditRecordFor } from '../audit/audit-record-for.js';
+import { AppError } from '../common/app-error.js';
+import type { RequestMeta } from '../identity/identity.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+const DEFAULT_LIMIT = 25;
+const MAX_LIMIT = 100;
+
+const STRIPE_TEST_DASHBOARD_PREFIXES: ReadonlyArray<[string, string]> = [
+  ['ch_', 'https://dashboard.stripe.com/test/payments/'],
+  ['py_', 'https://dashboard.stripe.com/test/payments/'],
+  ['pi_', 'https://dashboard.stripe.com/test/payments/'],
+  ['re_', 'https://dashboard.stripe.com/test/refunds/'],
+  ['du_', 'https://dashboard.stripe.com/test/disputes/'],
+  ['dp_', 'https://dashboard.stripe.com/test/disputes/'],
+];
+
+export function buildStripeTestDashboardUrl(providerRef: string | null): string | null {
+  if (!providerRef) return null;
+  for (const [prefix, baseUrl] of STRIPE_TEST_DASHBOARD_PREFIXES) {
+    if (providerRef.startsWith(prefix)) {
+      return `${baseUrl}${encodeURIComponent(providerRef)}`;
+    }
+  }
+  return null;
+}
+
+interface OrderLinkInfo {
+  orderId: string;
+  orderNumber: string;
+  subOrderId: string;
+}
+
+@Injectable()
+export class ReconciliationService {
+  private readonly record: ReturnType<typeof auditRecordFor>;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {
+    this.record = auditRecordFor(this.audit, 'reconciliation_issue');
+  }
+
+  private async resolveOrderLinks(ourRefs: string[]): Promise<Map<string, OrderLinkInfo>> {
+    const out = new Map<string, OrderLinkInfo>();
+    if (ourRefs.length === 0) return out;
+
+    const [captures, refunds, chargebacks] = await Promise.all([
+      this.prisma.paymentCapture.findMany({
+        where: { id: { in: ourRefs } },
+        select: { id: true, subOrderId: true },
+      }),
+      this.prisma.paymentRefund.findMany({
+        where: { id: { in: ourRefs } },
+        select: { id: true, subOrderId: true },
+      }),
+      this.prisma.chargeback.findMany({
+        where: { id: { in: ourRefs } },
+        select: { id: true, subOrderId: true },
+      }),
+    ]);
+
+    const subOrderByOurRef = new Map<string, string>();
+    for (const c of captures) subOrderByOurRef.set(c.id, c.subOrderId);
+    for (const r of refunds) subOrderByOurRef.set(r.id, r.subOrderId);
+    for (const cb of chargebacks) subOrderByOurRef.set(cb.id, cb.subOrderId);
+
+    const subOrderIds = Array.from(new Set(subOrderByOurRef.values()));
+    if (subOrderIds.length === 0) return out;
+
+    const subOrders = await this.prisma.subOrder.findMany({
+      where: { id: { in: subOrderIds } },
+      select: {
+        id: true,
+        orderId: true,
+        order: { select: { orderNumber: true } },
+      },
+    });
+    const subOrderInfo = new Map(
+      subOrders.map((s) => [
+        s.id,
+        { orderId: s.orderId, orderNumber: s.order.orderNumber, subOrderId: s.id },
+      ]),
+    );
+
+    for (const [ourRef, subOrderId] of subOrderByOurRef) {
+      const info = subOrderInfo.get(subOrderId);
+      if (info) out.set(ourRef, info);
+    }
+    return out;
+  }
+
+  private serialize(
+    row: ReconciliationIssue & { resolvedByAccount?: { email: string } | null },
+    orderLinks: Map<string, OrderLinkInfo>,
+  ): ReconciliationIssueView {
+    const link = row.ourRef ? orderLinks.get(row.ourRef) : undefined;
+    return {
+      id: row.id,
+      kind: row.kind as ReconciliationIssueKind,
+      providerRef: row.providerRef,
+      ourRef: row.ourRef,
+      expectedMinor: row.expectedMinor !== null ? Number(row.expectedMinor) : null,
+      actualMinor: row.actualMinor !== null ? Number(row.actualMinor) : null,
+      currency: row.currency.trim(),
+      day: row.day.toISOString().slice(0, 10),
+      detectedAt: row.detectedAt.toISOString(),
+      resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+      resolvedByAccountId: row.resolvedBy,
+      resolvedByName: row.resolvedByAccount?.email ?? null,
+      note: row.note,
+      updatedAt: row.updatedAt.toISOString(),
+      orderId: link?.orderId ?? null,
+      orderNumber: link?.orderNumber ?? null,
+      subOrderId: link?.subOrderId ?? null,
+      stripeDashboardUrl: buildStripeTestDashboardUrl(row.providerRef),
+    };
+  }
+
+  async list(query: ListReconciliationIssuesQuery): Promise<{
+    items: ReconciliationIssueView[];
+    nextCursor: string | null;
+  }> {
+    const limit = Math.min(Math.max(query.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
+    const where: Prisma.ReconciliationIssueWhereInput = {
+      ...(query.status === 'open'
+        ? { resolvedAt: null }
+        : query.status === 'resolved'
+          ? { resolvedAt: { not: null } }
+          : {}),
+      ...(query.kind ? { kind: query.kind } : {}),
+      ...(query.day ? { day: new Date(`${query.day}T00:00:00.000Z`) } : {}),
+    };
+
+    const rows = await this.prisma.reconciliationIssue.findMany({
+      where,
+      take: limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      orderBy: [
+        { resolvedAt: { sort: 'asc', nulls: 'first' } },
+        { detectedAt: 'desc' },
+        { id: 'desc' },
+      ],
+      include: {
+        resolvedByAccount: { select: { email: true } },
+      },
+    });
+
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const nextCursor = hasMore ? (page[page.length - 1]?.id ?? null) : null;
+
+    const ourRefs = page.map((r) => r.ourRef).filter((v): v is string => v !== null);
+    const orderLinks = await this.resolveOrderLinks(ourRefs);
+
+    return {
+      items: page.map((r) => this.serialize(r, orderLinks)),
+      nextCursor,
+    };
+  }
+
+  async getById(id: string): Promise<ReconciliationIssueView> {
+    const row = await this.prisma.reconciliationIssue.findUnique({
+      where: { id },
+      include: {
+        resolvedByAccount: { select: { email: true } },
+      },
+    });
+    if (!row) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'reconciliation issue not found' });
+    }
+    const orderLinks = row.ourRef ? await this.resolveOrderLinks([row.ourRef]) : new Map();
+    return this.serialize(row, orderLinks);
+  }
+
+  async resolve(
+    id: string,
+    body: ResolveReconciliationIssueRequest,
+    actor: Actor,
+    meta: RequestMeta,
+  ): Promise<ReconciliationIssueView> {
+    const now = new Date();
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.reconciliationIssue.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'reconciliation issue not found' });
+      }
+      if (existing.resolvedAt !== null) {
+        throw AppError.conflict('CONFLICT', 'reconciliation issue is already resolved');
+      }
+      if (existing.updatedAt.toISOString() !== body.expectedUpdatedAt) {
+        throw AppError.conflict('CONFLICT', 'reconciliation issue was modified concurrently');
+      }
+
+      const res = await tx.reconciliationIssue.updateMany({
+        where: {
+          id,
+          resolvedAt: null,
+          updatedAt: existing.updatedAt,
+        },
+        data: {
+          resolvedAt: now,
+          resolvedBy: actor.accountId,
+          note: body.note,
+        },
+      });
+      if (res.count === 0) {
+        throw AppError.conflict('CONFLICT', 'reconciliation issue was modified concurrently');
+      }
+
+      return tx.reconciliationIssue.findUniqueOrThrow({
+        where: { id },
+        include: {
+          resolvedByAccount: { select: { email: true } },
+        },
+      });
+    });
+
+    await this.record(actor, 'payment.reconciliation_resolved', id, meta, {
+      before: { resolvedAt: null },
+      after: {
+        kind: updated.kind,
+        providerRef: updated.providerRef,
+        ourRef: updated.ourRef,
+        expectedMinor: updated.expectedMinor !== null ? Number(updated.expectedMinor) : null,
+        actualMinor: updated.actualMinor !== null ? Number(updated.actualMinor) : null,
+        note: updated.note,
+        resolvedAt: updated.resolvedAt?.toISOString() ?? null,
+      },
+      reason: body.note,
+    });
+
+    const orderLinks = updated.ourRef
+      ? await this.resolveOrderLinks([updated.ourRef])
+      : new Map<string, OrderLinkInfo>();
+    return this.serialize(updated, orderLinks);
+  }
+}

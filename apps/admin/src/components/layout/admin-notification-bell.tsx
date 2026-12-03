@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Bell } from 'lucide-react';
 import { z } from 'zod';
@@ -15,16 +16,18 @@ const alertDataSchema = z.object({
   caseNumber: z.string().optional(),
   title: z.string().optional(),
   targetType: z.string().optional(),
+  link: z.string().optional(),
 });
 
 interface StaffAlertItem {
   id: string;
   event: string;
   summary: string;
+  link?: string;
   createdAt: string;
 }
 
-export function AdminNotificationBell() {
+export function AdminNotificationBell({ root = '' }: { root?: string }) {
   const t = useTranslations('admin');
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -101,6 +104,7 @@ export function AdminNotificationBell() {
                 id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                 event: labelForEvent(event, record.kind),
                 summary,
+                ...(record.link ? { link: record.link } : {}),
                 createdAt: new Date().toISOString(),
               },
               ...prev,
@@ -166,8 +170,21 @@ export function AdminNotificationBell() {
           <ul className="max-h-64 space-y-2 overflow-y-auto text-caption">
             {alerts.map((a) => (
               <li key={a.id} className="rounded-control border border-border p-2">
-                <p className="font-medium text-foreground">{a.event}</p>
-                {a.summary ? <p className="text-muted-foreground">{a.summary}</p> : null}
+                {a.link ? (
+                  <Link
+                    href={`${root}${a.link}`}
+                    onClick={() => setOpen(false)}
+                    className="block hover:underline"
+                  >
+                    <p className="font-medium text-foreground">{a.event}</p>
+                    {a.summary ? <p className="text-muted-foreground">{a.summary}</p> : null}
+                  </Link>
+                ) : (
+                  <>
+                    <p className="font-medium text-foreground">{a.event}</p>
+                    {a.summary ? <p className="text-muted-foreground">{a.summary}</p> : null}
+                  </>
+                )}
               </li>
             ))}
           </ul>

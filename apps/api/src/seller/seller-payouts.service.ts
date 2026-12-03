@@ -186,11 +186,13 @@ export class SellerPayoutsService {
           Array<{
             stripeAccountRef: string | null;
             stripeDetailsSubmitted: boolean;
+            stripePayoutsEnabled: boolean;
           }>
         >`
         SELECT
           stripe_account_ref AS "stripeAccountRef",
-          stripe_details_submitted AS "stripeDetailsSubmitted"
+          stripe_details_submitted AS "stripeDetailsSubmitted",
+          stripe_payouts_enabled AS "stripePayoutsEnabled"
         FROM seller.seller
         WHERE id = ${seller.id}::uuid
         FOR UPDATE
@@ -203,6 +205,8 @@ export class SellerPayoutsService {
           return {
             accountRef: current.stripeAccountRef,
             detailsSubmitted: current.stripeDetailsSubmitted,
+            payoutsEnabled: current.stripePayoutsEnabled,
+            existing: true,
           };
         }
 
@@ -260,12 +264,38 @@ export class SellerPayoutsService {
         return {
           accountRef: created.id,
           detailsSubmitted: cols.detailsSubmitted,
+          payoutsEnabled: cols.payoutsEnabled,
+          existing: false,
         };
       },
       { maxWait: 5_000, timeout: 20_000 },
     );
 
-    if (accountRow.detailsSubmitted) {
+    let needsOnboarding = !accountRow.detailsSubmitted;
+
+    // S5 L-1: upgrade legacy transfers-only Express accounts to also request card_payments.
+    if (accountRow.existing && !accountRow.payoutsEnabled) {
+      try {
+        const live = await stripe.retrieveAccount(accountRow.accountRef);
+        if (!live.capabilities?.card_payments) {
+          const updated = await stripe.updateAccountCardPayments(accountRow.accountRef);
+          const cols = extractStripeAccountColumns(updated);
+          if (!cols.detailsSubmitted || cols.requirementsDue.length > 0) {
+            needsOnboarding = true;
+          }
+        }
+      } catch (err: unknown) {
+        log.warn(
+          { sellerId: seller.id, accountRef: accountRow.accountRef, ...stripeErrorMeta(err) },
+          'stripe.accounts.update card_payments check failed',
+        );
+        throw new AppError('PAYMENT_PROVIDER_ERROR', 502, {
+          detail: 'Could not update your Stripe payout capabilities right now',
+        });
+      }
+    }
+
+    if (!needsOnboarding) {
       try {
         const loginLink = await stripe.createLoginLink(accountRow.accountRef);
         return { url: loginLink.url, kind: 'dashboard' };

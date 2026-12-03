@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { z } from 'zod';
 import {
+  isStripeConnectUnsupportedCountry,
   sellerPayoutLinkResponseSchema,
   sellerStripePayoutsSchema,
   type SellerStripePayouts,
@@ -116,12 +117,14 @@ function formatCountryName(countryCode: string, locale: string): string | undefi
 
 export function StripePayoutsCard({
   locale = 'en',
+  country,
   initialPayouts = null,
   onNavigate = (url: string) => {
     window.location.assign(url);
   },
 }: {
   locale?: string;
+  country?: string;
   initialPayouts?: SellerStripePayouts | null;
   onNavigate?: (url: string) => void;
 }) {
@@ -259,6 +262,17 @@ export function StripePayoutsCard({
     void fetchStatus(false, Boolean(initialPayouts));
   }, [fetchStatus, handleAction, initialPayouts]);
 
+  const isUnsupportedCountry = Boolean(country && isStripeConnectUnsupportedCountry(country));
+  const unsupportedCountryText =
+    isUnsupportedCountry && country
+      ? (() => {
+          const name = formatCountryName(country, locale);
+          return name
+            ? t('payouts.errors.countryUnsupportedNamed', { country: name })
+            : t('payouts.errors.countryUnsupported');
+        })()
+      : null;
+
   const status: StripePayoutStatus = payouts?.status ?? 'not_set_up';
   const normalizedReason = payouts?.disabledReason
     ? payouts.disabledReason.replaceAll('.', '_')
@@ -289,18 +303,20 @@ export function StripePayoutsCard({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold">{t('payouts.title')}</h2>
-            {!fakeMode ? (
+            {!fakeMode && !isUnsupportedCountry ? (
               <StatusBadge tone={badgeToneFor(status)}>{t(`payouts.states.${status}`)}</StatusBadge>
             ) : null}
           </div>
           {fakeMode ? (
             <p className="text-sm text-muted-foreground">{t('payouts.fakeMode')}</p>
+          ) : unsupportedCountryText ? (
+            <p className="text-sm text-muted-foreground">{unsupportedCountryText}</p>
           ) : (
             <p className="text-sm text-muted-foreground">{t(`payouts.descriptions.${status}`)}</p>
           )}
         </div>
 
-        {!fakeMode ? (
+        {!fakeMode && !isUnsupportedCountry ? (
           <Button
             type="button"
             variant={status === 'ready' ? 'outline' : 'primary'}

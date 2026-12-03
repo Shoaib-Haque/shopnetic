@@ -166,6 +166,7 @@ async function saveCapture(
     where: { id: capture.id },
     data: {
       status: 'succeeded',
+      succeededAt: new Date(),
       providerRef: result.providerRef,
       chargeRef: result.chargeRef ?? null,
       feeMinor: result.feeMinor ?? null,

@@ -496,4 +496,39 @@ export class StripePaymentProvider implements PaymentProvider {
     }
     return this.client.accounts.createLoginLink(accountRef);
   }
+
+  async updateAccountCardPayments(accountRef: string): Promise<Stripe.Account> {
+    if (!this.client.accounts?.update) {
+      throw new Error('Stripe accounts.update client is not configured');
+    }
+    return this.client.accounts.update(
+      accountRef,
+      {
+        capabilities: {
+          card_payments: { requested: true },
+        },
+      },
+      { idempotencyKey: `connect-cap:${accountRef}:card_payments` },
+    );
+  }
+
+  async listBalanceTransactions(
+    createdGte: number,
+    createdLt: number,
+  ): Promise<Stripe.BalanceTransaction[]> {
+    if (!this.client.balanceTransactions) {
+      throw new Error('Stripe balanceTransactions client is not configured');
+    }
+    return this.client.balanceTransactions.list({
+      created: { gte: createdGte, lt: createdLt },
+      limit: 100,
+    });
+  }
+
+  async retrieveCharge(chargeRef: string): Promise<Stripe.Charge> {
+    if (!this.client.charges) {
+      throw new Error('Stripe charges client is not configured');
+    }
+    return this.client.charges.retrieve(chargeRef, { expand: ['balance_transaction'] });
+  }
 }

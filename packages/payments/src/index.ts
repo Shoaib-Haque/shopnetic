@@ -60,3 +60,5 @@ export {
   sellerIdForOrderLine,
   sellerRatingSince,
 } from './sellers/rating.js';
+export * from './reconciliation/matcher.js';
+export { applyCaptureFeeBackfill } from './reconciliation/fee-backfill.js';

@@ -12,7 +12,7 @@ import {
   type VideoTranscodeJob,
 } from '@shopnetic/events';
 import { getPrismaClient } from '@shopnetic/db';
-import { createPaymentProvider, settlePending } from '@shopnetic/payments';
+import { createPaymentProvider, settlePending, StripePaymentProvider } from '@shopnetic/payments';
 import { loadWorkersEnv } from './config/env.js';
 import { createMailTransport, processMailJob } from './mail/mail-processor.js';
 import { createStorageCleaner, processMediaCleanupJob } from './media/media-cleanup-processor.js';
@@ -88,6 +88,11 @@ import {
   STRIPE_EVENTS_REDRIVE_SCHEDULER_ID,
   sweepStripeEventsRedrive,
 } from './payments/stripe-events-redrive.js';
+import {
+  runStripeReconcile,
+  STRIPE_RECONCILE_QUEUE_NAME,
+  STRIPE_RECONCILE_SCHEDULER_ID,
+} from './payments/stripe-reconcile.js';
 import {
   ORDER_DEADLINE_QUEUE_NAME,
   ORDER_DEADLINE_SCHEDULER_ID,
@@ -651,6 +656,47 @@ function main(): void {
       opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
     },
   );
+
+  // plan/44 SP-T31, S5: nightly Stripe reconciliation (02:30 UTC), stripe provider only.
+  const stripeReconcileQueue =
+    env.PAYMENT_PROVIDER === 'stripe'
+      ? new Queue(STRIPE_RECONCILE_QUEUE_NAME, { connection })
+      : null;
+  const stripeReconcileWorker =
+    stripeReconcileQueue && paymentRegistry.stripe
+      ? new Worker(
+          STRIPE_RECONCILE_QUEUE_NAME,
+          async () => {
+            const stripeProvider = paymentRegistry.stripe;
+            if (!(stripeProvider instanceof StripePaymentProvider)) return;
+            await runStripeReconcile({
+              prisma,
+              stripeProvider,
+              pubRedis,
+              logger: log,
+            });
+          },
+          { connection, concurrency: 1 },
+        )
+      : null;
+  if (stripeReconcileWorker && stripeReconcileQueue) {
+    stripeReconcileWorker.on('failed', (job, err) =>
+      log.warn({ jobId: job?.id, err: err.message }, 'stripe reconcile worker failed'),
+    );
+    void stripeReconcileQueue.upsertJobScheduler(
+      STRIPE_RECONCILE_SCHEDULER_ID,
+      { pattern: '30 2 * * *', tz: 'UTC' },
+      {
+        name: 'reconcile',
+        opts: {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 30_000 },
+          removeOnComplete: { count: 30 },
+          removeOnFail: { count: 100 },
+        },
+      },
+    );
+  }
 
   // plan/43 BM3b: nightly self-serve deletion after the 7-day cool-off.
   const buyerDeletionQueue = new Queue(BUYER_DELETION_QUEUE_NAME, { connection });

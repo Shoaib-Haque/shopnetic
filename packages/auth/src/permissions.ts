@@ -73,6 +73,9 @@ export const Permission = {
   /** Read the platform and seller double-entry ledger (plan/42 section 7, OL-9). */
   LEDGER_READ: 'ledger:read',
 
+  /** View and resolve nightly Stripe reconciliation issues (plan/44 SP-T33, S5). */
+  PAYMENT_RECONCILE: 'payment:reconcile',
+
   // Platform owner (super admin)
   COMMISSION_CONFIGURE: 'commission:configure',
   STAFF_MANAGE: 'staff:manage',
@@ -176,6 +179,7 @@ const ADMIN_PERMS: Permission[] = [
   P.ORDER_MANAGE,
   P.CASH_RECEIVE,
   P.LEDGER_READ,
+  P.PAYMENT_RECONCILE,
   P.COUPON_MANAGE,
   P.COUPON_PLATFORM_MANAGE,
   P.COUPON_SELLER_MANAGE,

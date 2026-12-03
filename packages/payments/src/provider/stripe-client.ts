@@ -62,12 +62,20 @@ export interface StripeClient {
   disputes?: {
     retrieve(id: string, params?: Stripe.DisputeRetrieveParams): Promise<Stripe.Dispute>;
   };
+  balanceTransactions?: {
+    list(params: Stripe.BalanceTransactionListParams): Promise<Stripe.BalanceTransaction[]>;
+  };
   accounts?: {
     create(
       params: Stripe.AccountCreateParams,
       options?: Stripe.RequestOptions,
     ): Promise<Stripe.Account>;
     retrieve(id: string): Promise<Stripe.Account>;
+    update?(
+      id: string,
+      params: Stripe.AccountUpdateParams,
+      options?: Stripe.RequestOptions,
+    ): Promise<Stripe.Account>;
     createLoginLink(
       id: string,
       params?: Stripe.AccountCreateLoginLinkParams,
@@ -109,9 +117,19 @@ export function createStripeClient(secretKey: string): StripeClient {
     disputes: {
       retrieve: (id, params) => sdk.disputes.retrieve(id, params),
     },
+    balanceTransactions: {
+      list: async (params) => {
+        const items: Stripe.BalanceTransaction[] = [];
+        for await (const bt of sdk.balanceTransactions.list({ ...params, limit: 100 })) {
+          items.push(bt);
+        }
+        return items;
+      },
+    },
     accounts: {
       create: (params, options) => sdk.accounts.create(params, options),
       retrieve: (id) => sdk.accounts.retrieve(id),
+      update: (id, params, options) => sdk.accounts.update(id, params, options),
       createLoginLink: (id, params) => sdk.accounts.createLoginLink(id, params),
     },
     accountLinks: {
