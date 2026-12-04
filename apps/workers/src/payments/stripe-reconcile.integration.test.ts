@@ -453,6 +453,7 @@ describe.skipIf(!hasDb)('runStripeReconcile (S5 integration)', () => {
     });
     {
       let failNov08 = true;
+      const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
       const { provider, daysSeen } = makeProvider(async (params) => {
         const day = new Date(params.created.gte * 1000).toISOString().slice(0, 10);
         if (day === '2026-11-08' && failNov08) {
@@ -463,8 +464,14 @@ describe.skipIf(!hasDb)('runStripeReconcile (S5 integration)', () => {
           });
         }
       });
-      await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now });
+      await expect(
+        runStripeReconcileCatchup({ prisma, stripeProvider: provider, now, logger }),
+      ).rejects.toThrow('stripe reconciliation failed for 1 day(s): 2026-11-08');
       expect(daysSeen).toEqual(['2026-11-08', '2026-11-09']);
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ day: '2026-11-08', stripeErrorCode: 'rate_limit' }),
+        'stripe reconciliation failed for day',
+      );
       const nov08Failed = await prisma.reconciliationRun.findUniqueOrThrow({
         where: { day: new Date('2026-11-08T00:00:00.000Z') },
       });
@@ -478,7 +485,7 @@ describe.skipIf(!hasDb)('runStripeReconcile (S5 integration)', () => {
       // Retry next run -> 2026-11-08 is retried and becomes ok
       failNov08 = false;
       daysSeen.length = 0;
-      await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now });
+      await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now, logger });
       expect(daysSeen).toEqual(['2026-11-08']);
       const nov08Ok = await prisma.reconciliationRun.findUniqueOrThrow({
         where: { day: new Date('2026-11-08T00:00:00.000Z') },
@@ -540,6 +547,63 @@ describe.skipIf(!hasDb)('runStripeReconcile (S5 integration)', () => {
       expect(logger.warn).toHaveBeenCalledTimes(1);
       expect(logger.warn).toHaveBeenCalledWith({ missingDays: 10, cap: 7 }, expect.any(String));
     }
+
+    await clearRuns();
+  });
+
+  it('refuses today and tomorrow without writing a run row, and catches up missed gaps within the 14-day window bounded by first ok (S5-fix3 M1/L1)', async () => {
+    const now = new Date('2026-11-10T10:00:00.000Z'); // today = 2026-11-10, yesterday = 2026-11-09
+    const clearRuns = () => prisma.reconciliationRun.deleteMany({});
+    await clearRuns();
+
+    const daysSeen: string[] = [];
+    const listTxs = vi.fn(async (params: { created: { gte: number; lt: number } }) => {
+      daysSeen.push(new Date(params.created.gte * 1000).toISOString().slice(0, 10));
+      return [];
+    });
+    const client: StripeClient = {
+      customers: { create: vi.fn(), del: vi.fn() },
+      paymentMethods: { attach: vi.fn(), detach: vi.fn() },
+      paymentIntents: { create: vi.fn(), retrieve: vi.fn(), capture: vi.fn(), cancel: vi.fn() },
+      refunds: { create: vi.fn(), retrieve: vi.fn() },
+      charges: { retrieve: vi.fn() as never },
+      balanceTransactions: { list: listTxs as never },
+    };
+    const provider = new StripePaymentProvider(client);
+
+    // M1: today and tomorrow refused before claiming any row
+    await expect(
+      runStripeReconcile({ prisma, stripeProvider: provider, day: '2026-11-10', now }),
+    ).rejects.toThrow('Day 2026-11-10 is not over yet (UTC); pick a past day.');
+    await expect(
+      runStripeReconcile({ prisma, stripeProvider: provider, day: '2026-11-11', now }),
+    ).rejects.toThrow('Day 2026-11-11 is not over yet (UTC); pick a past day.');
+    expect(await prisma.reconciliationRun.count()).toBe(0);
+    expect(listTxs).not.toHaveBeenCalled();
+
+    // L1: first ok at D-10 (2026-10-31), D-9..D-4 ok, D-3 (2026-11-07) & D-2 (2026-11-08) missing,
+    // and D-1 (2026-11-09) already ok (simulating manual --day=D-1).
+    // Also days before D-10 and >14 days old (e.g. 2026-10-25, 2026-10-30) must NOT run.
+    const okDays = [
+      '2026-10-31',
+      '2026-11-01',
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+      '2026-11-05',
+      '2026-11-06',
+      '2026-11-09',
+    ];
+    await prisma.reconciliationRun.createMany({
+      data: okDays.map((d) => ({
+        day: new Date(`${d}T00:00:00.000Z`),
+        status: 'ok' as const,
+        finishedAt: now,
+      })),
+    });
+
+    await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now });
+    expect(daysSeen).toEqual(['2026-11-07', '2026-11-08']);
 
     await clearRuns();
   });

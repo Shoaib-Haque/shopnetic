@@ -506,6 +506,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-04 — `44`: S5-fix3 applied (M1 refuse `day >= today (UTC)` in `runStripeReconcile` & CLI, L1 14-day look-back window bounded by `firstOk`, L2 log failed day & throw after catch-up loop for BullMQ retry); S5 row stays "Built, review pending".
 - 2026-12-04 — `44`: S5-fix2 applied (M1 shared `emitAdminBell` onto `REALTIME_GATEWAY_CHANNEL`, M2 `payment.reconciliation_run` + `runStripeReconcileCatchup` on schedule & startup capped at 7 days/run + atomic day claim, L1 `upsertReconciliationIssue` shared via `@shopnetic/payments`); S5 row stays "Built, review pending".
 - 2026-12-04 — `44`: S5-fix applied (H1 `updated_at` ms-truncation + `SELECT ... FOR UPDATE` & `resolvedAt: null` write guard, M1 won-dispute reversal `matchDisputeAdjustment`, L1 `ourRefKind` label, L2 `updateAccountCardPayments` idempotency retry, L3 in-tx `audit_event` write, L4 `30_000` ms reconcile tx timeout); S5 row stays "Built, review pending".
 - 2026-12-03 — `44`: S5 built (nightly `stripe-reconcile` job + `stripe:reconcile` CLI, `payment.reconciliation_issue` + `succeeded_at`, pure matcher + midnight fallbacks + shared `applyCaptureFeeBackfill`, `payment:reconcile` permission, Admin `Payments -> Reconciliation` page + bell link, and S4-fix2 leftovers L-1 + L-2); row added as "Built, review pending" and Progress recounted (102/233 = 43.8 %, launch 102/218 = 46.8 %).

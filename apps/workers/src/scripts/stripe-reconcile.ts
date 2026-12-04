@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import { getPrismaClient } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
 import {
@@ -6,7 +7,7 @@ import {
   StripePaymentProvider,
 } from '@shopnetic/payments';
 import { Redis } from 'ioredis';
-import { previousUtcDay, runStripeReconcile } from '../payments/stripe-reconcile.js';
+import { previousUtcDay, runStripeReconcile, todayUtcDay } from '../payments/stripe-reconcile.js';
 
 const log = createLogger({ service: 'stripe-reconcile-cli' });
 
@@ -19,11 +20,22 @@ function parseDayArg(argv: string[]): string | undefined {
   return undefined;
 }
 
+export function resolveCliReconcileDay(argv: string[], now: Date = new Date()): string {
+  const day = parseDayArg(argv) ?? previousUtcDay(now);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    throw new Error(`Invalid reconciliation day "${day}" (expected YYYY-MM-DD)`);
+  }
+  if (day >= todayUtcDay(now)) {
+    throw new Error(`Day ${day} is not over yet (UTC); pick a past day.`);
+  }
+  return day;
+}
+
 async function main(): Promise<void> {
+  const day = resolveCliReconcileDay(process.argv.slice(2));
   const secretKey = process.env['STRIPE_SECRET_KEY'] ?? '';
   assertTestStripeKey(secretKey);
 
-  const day = parseDayArg(process.argv.slice(2)) ?? previousUtcDay();
   const prisma = getPrismaClient();
   const redisUrl = process.env['REDIS_URL'];
   const pubRedis = redisUrl ? new Redis(redisUrl) : undefined;
@@ -48,7 +60,11 @@ async function main(): Promise<void> {
   }
 }
 
-void main().catch((err: unknown) => {
-  log.error({ err: err instanceof Error ? err.message : String(err) }, 'stripe:reconcile failed');
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  void main().catch((err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`${msg}\n`);
+    log.error({ err: msg }, 'stripe:reconcile failed');
+    process.exit(1);
+  });
+}

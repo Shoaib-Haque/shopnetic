@@ -232,6 +232,12 @@ Each batch is built by agy, stopped, committed by the owner, refreshed on review
 - **M2 (Missed-run catch-up & `payment.reconciliation_run`):** Added expand-only migration `20261218100000_stripe_s5_fix2_recon_run` (`payment.ReconciliationRunStatus` + `payment.reconciliation_run`), `runStripeReconcileCatchup` (runs on schedule and once at worker start when `PAYMENT_PROVIDER=stripe`, reconciling every missed day from `lastOk + 1` to yesterday UTC plus `failed`/stale-`running` > 1 h days oldest-first, capped at 7 days per run with a warn log, or yesterday only when no `ok` row exists), atomic `INSERT ... ON CONFLICT` day claim (`running` > 1 h reclaimed), and `allowRerunOk` for manual `stripe:reconcile --day=`.
 - **L1 (Shared `upsertReconciliationIssue` writer):** Moved `upsertReconciliationIssue` + `ReconIssueDraft` to `@shopnetic/payments` (`packages/payments/src/reconciliation/issue-writer.ts`); `reconciliation.integration.test.ts` calls the real writer (keeping the `.507896Z` sub-ms case as a separate raw row).
 
+### S5-fix3 as built (2026-12-04)
+
+- **M1 (Refuse today/future UTC day):** `runStripeReconcile` and `stripe:reconcile` CLI (`resolveCliReconcileDay`) refuse any `day >= todayUtcDay(now)` before claiming a `reconciliation_run` row (CLI prints `"Day YYYY-MM-DD is not over yet (UTC); pick a past day."` and exits 1).
+- **L1 (14-day look-back window bounded by first `ok`):** `runStripeReconcileCatchup` scans `RECONCILE_LOOKBACK_DAYS = 14` days ending yesterday (clamped to `firstOk`), so a later manual `--day=D-1` run never hides earlier missed days (`D-3`, `D-2`), while days before `firstOk` or older than 14 days are not touched.
+- **L2 (Log failed days & throw after catch-up loop):** `runStripeReconcileCatchup` logs each failed day (`day` + error type/code only), continues through remaining days, and throws after the loop if any day failed so BullMQ retries (`attempts: 3`, exponential backoff); startup catch-up keeps its own catch + warn.
+
 ## 5. Owner setup on review (before S1 is verified)
 
 1. Stripe dashboard in **test mode**: Developers → API keys → copy the publishable key (`pk_test_…`) and the secret key (`sk_test_…`). For S4 also: Connect → Get started (platform profile, Express).
@@ -291,6 +297,7 @@ Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242
 
 ## Changelog
 
+- 2026-12-04 — S5-fix3 built: M1 (refuse `day >= today (UTC)` in `runStripeReconcile` & CLI before claiming row), L1 (14-day look-back window `RECONCILE_LOOKBACK_DAYS = 14` bounded by `firstOk`), L2 (log failed day & throw after catch-up loop so BullMQ retries).
 - 2026-12-04 — S5-fix2 built: M1 (shared `emitAdminBell` publishing `realtimeGatewayEventSchema` to `REALTIME_GATEWAY_CHANNEL`), M2 (`payment.reconciliation_run` table `20261218100000_stripe_s5_fix2_recon_run`, `runStripeReconcileCatchup` on schedule + worker start capped at 7 days/run, atomic day claim & `failed` retry), L1 (`upsertReconciliationIssue` moved to `@shopnetic/payments` and used in API integration test).
 - 2026-12-04 — S5-fix built: H1 (`20261217100000_stripe_s5_fix_updated_at` truncate + `date_trunc('milliseconds', now())` in raw insert + `SELECT ... FOR UPDATE` and `resolvedAt: null` write guard in `resolve`), M1 (shared `matchDisputeAdjustment` for won-dispute reversals), L1 (`ourRefKind` `"Capture id"`/`"Refund id"`/`"Chargeback id"` label), L2 (`updateAccountCardPayments` `:r<epochMinute>` retry), L3 (atomic `audit_event` inside `resolve` `$transaction`), L4 (`30_000` ms `stripe-reconcile` tx timeout).
 - 2026-12-03 — S5 built: `payment.reconciliation_issue` + `succeeded_at` (`20261216100000_stripe_s5`), `balanceTransactions.list` + `accounts.update` wrapper, pure `reconcileStripeDay` + shared `applyCaptureFeeBackfill`, `stripe-reconcile` nightly job (02:30 UTC) + `stripe:reconcile` CLI, processor issue upserts, `payment:reconcile` permission, `GET/POST admin/v1/payments/reconciliation-issues`, Admin `Payments -> Reconciliation` page + bell link, and S4-fix2 leftovers L-1 (`accounts.update` legacy `card_payments` upgrade) + L-2 (IN card first-paint copy).

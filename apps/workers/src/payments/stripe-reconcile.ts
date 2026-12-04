@@ -18,6 +18,7 @@ export { upsertReconciliationIssue, type ReconIssueDraft };
 export const STRIPE_RECONCILE_QUEUE_NAME = 'stripe-reconcile';
 export const STRIPE_RECONCILE_SCHEDULER_ID = 'stripe-reconcile-daily-0230-utc';
 export const MAX_RECONCILE_DAYS_PER_RUN = 7;
+export const RECONCILE_LOOKBACK_DAYS = 14;
 const STALE_RUNNING_MS = 3_600_000;
 
 export interface StripeReconcileLogger {
@@ -34,6 +35,10 @@ export interface StripeReconcileResult {
   issuesExisting: number;
   feesPosted: number;
   skipped?: boolean;
+}
+
+export function todayUtcDay(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
 }
 
 export function previousUtcDay(now: Date = new Date()): string {
@@ -139,6 +144,9 @@ export async function runStripeReconcile(opts: {
   const dayStr = opts.day ?? previousUtcDay(now);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayStr)) {
     throw new Error(`Invalid reconciliation day "${dayStr}" (expected YYYY-MM-DD)`);
+  }
+  if (dayStr >= todayUtcDay(now)) {
+    throw new Error(`Day ${dayStr} is not over yet (UTC); pick a past day.`);
   }
 
   const dayStart = new Date(`${dayStr}T00:00:00.000Z`);
@@ -546,11 +554,12 @@ export async function runStripeReconcile(opts: {
 }
 
 /**
- * Missed-run catch-up (plan/44 S5-fix2 M2):
- * Reconciles every day from the day after the last `ok` row up to yesterday (UTC),
- * plus any `failed` or stale (> 1 h) `running` days, oldest first, capped at 7 days per run.
- * If no `ok` row exists yet, reconciles only yesterday (plus any failed/stale rows).
- * A failure on one day records `status = 'failed'` and continues to subsequent days.
+ * Missed-run catch-up (plan/44 S5-fix2 M2, S5-fix3 L1/L2):
+ * Looks back over a fixed 14-day window ending yesterday (UTC). Reconciles every day
+ * without an `ok` row (never before the first `ok` row ever written), plus any `failed`
+ * or stale (> 1 h) `running` rows in that window, oldest first, capped at 7 days per run.
+ * If no `ok` row exists yet, reconciles only yesterday.
+ * Logs each failed day and throws after the loop if any day failed so BullMQ retries.
  */
 export async function runStripeReconcileCatchup(opts: {
   prisma: PrismaClient;
@@ -562,17 +571,26 @@ export async function runStripeReconcileCatchup(opts: {
   const now = opts.now ?? new Date();
   const yesterdayStr = previousUtcDay(now);
   const yesterdayDate = new Date(`${yesterdayStr}T00:00:00.000Z`);
+  const windowStartStr = addUtcDays(yesterdayStr, -(RECONCILE_LOOKBACK_DAYS - 1));
+  const windowStartDate = new Date(`${windowStartStr}T00:00:00.000Z`);
   const staleCutoff = new Date(now.getTime() - STALE_RUNNING_MS);
 
-  const [lastOk, retryRows] = await Promise.all([
+  const [firstOk, okInWindow, retryRows] = await Promise.all([
     opts.prisma.reconciliationRun.findFirst({
-      where: { status: 'ok', day: { lte: yesterdayDate } },
-      orderBy: { day: 'desc' },
+      where: { status: 'ok' },
+      orderBy: { day: 'asc' },
       select: { day: true },
     }),
     opts.prisma.reconciliationRun.findMany({
       where: {
-        day: { lte: yesterdayDate },
+        status: 'ok',
+        day: { gte: windowStartDate, lte: yesterdayDate },
+      },
+      select: { day: true },
+    }),
+    opts.prisma.reconciliationRun.findMany({
+      where: {
+        day: { gte: windowStartDate, lte: yesterdayDate },
         OR: [{ status: 'failed' }, { status: 'running', startedAt: { lt: staleCutoff } }],
       },
       orderBy: { day: 'asc' },
@@ -581,10 +599,15 @@ export async function runStripeReconcileCatchup(opts: {
   ]);
 
   const daySet = new Set<string>(retryRows.map((r) => r.day.toISOString().slice(0, 10)));
-  if (lastOk) {
-    let cursor = addUtcDays(lastOk.day.toISOString().slice(0, 10), 1);
+  if (firstOk) {
+    const firstOkStr = firstOk.day.toISOString().slice(0, 10);
+    const okSet = new Set<string>(okInWindow.map((r) => r.day.toISOString().slice(0, 10)));
+    const effectiveStartStr = firstOkStr > windowStartStr ? firstOkStr : windowStartStr;
+    let cursor = effectiveStartStr;
     while (cursor <= yesterdayStr) {
-      daySet.add(cursor);
+      if (!okSet.has(cursor)) {
+        daySet.add(cursor);
+      }
       cursor = addUtcDays(cursor, 1);
     }
   } else {
@@ -601,6 +624,7 @@ export async function runStripeReconcileCatchup(opts: {
 
   const daysToRun = allDays.slice(0, MAX_RECONCILE_DAYS_PER_RUN);
   const results: StripeReconcileResult[] = [];
+  const failedDays: string[] = [];
   for (const day of daysToRun) {
     try {
       const res = await runStripeReconcile({
@@ -613,9 +637,18 @@ export async function runStripeReconcileCatchup(opts: {
         ...(opts.logger ? { logger: opts.logger } : {}),
       });
       results.push(res);
-    } catch {
-      // Failed day is recorded as status='failed' in reconciliation_run; continue to next day.
+    } catch (err: unknown) {
+      failedDays.push(day);
+      opts.logger?.error(
+        { day, ...stripeErrorLogMeta(err) },
+        'stripe reconciliation failed for day',
+      );
     }
+  }
+  if (failedDays.length > 0) {
+    throw new Error(
+      `stripe reconciliation failed for ${failedDays.length} day(s): ${failedDays.join(', ')}`,
+    );
   }
   return results;
 }
