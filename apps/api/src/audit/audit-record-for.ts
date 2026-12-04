@@ -1,4 +1,5 @@
 import type { Actor } from '@shopnetic/auth';
+import type { Prisma } from '@shopnetic/db';
 import type { AuditService } from './audit.service.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 
@@ -25,8 +26,9 @@ export function auditRecordFor(audit: AuditService, targetType: string) {
     targetId: string,
     meta: RequestMeta,
     extra: AuditRecordExtra = {},
+    tx?: Prisma.TransactionClient,
   ): Promise<void> => {
-    await audit.record({
+    const entry = {
       actorAccountId: actor.accountId,
       action,
       targetType,
@@ -36,6 +38,7 @@ export function auditRecordFor(audit: AuditService, targetType: string) {
       ...(extra.reason !== undefined ? { reason: extra.reason } : {}),
       ...(meta.ip !== undefined ? { ip: meta.ip } : {}),
       ...(meta.correlationId !== undefined ? { correlationId: meta.correlationId } : {}),
-    });
+    };
+    await (tx ? audit.record(entry, tx) : audit.record(entry));
   };
 }

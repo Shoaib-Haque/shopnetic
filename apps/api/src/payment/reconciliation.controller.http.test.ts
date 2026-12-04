@@ -18,6 +18,7 @@ const sampleIssue = {
   kind: 'missing_here',
   providerRef: 're_123',
   ourRef: null,
+  ourRefKind: null,
   expectedMinor: null,
   actualMinor: 500,
   currency: 'USD',

@@ -561,4 +561,34 @@ describe('StripePaymentProvider', () => {
     expect(key2).toMatch(/^connect:sel_1:[0-9a-f]{16}$/);
     expect(key2).not.toBe(key1);
   });
+
+  it('retries updateAccountCardPayments once with bucketed key on replayed 400 (S5-fix L2)', async () => {
+    const replayed400 = new Stripe.errors.StripeInvalidRequestError({
+      message: 'Previous error',
+      type: 'invalid_request_error',
+      statusCode: 400,
+      headers: { 'idempotent-replayed': 'true' },
+    });
+    const updateAccount = vi
+      .fn()
+      .mockRejectedValueOnce(replayed400)
+      .mockResolvedValueOnce({ id: 'acct_legacy' } as Stripe.Account);
+    const client = fakeStripeClient({
+      accounts: {
+        create: vi.fn() as never,
+        retrieve: vi.fn() as never,
+        createLoginLink: vi.fn() as never,
+        update: updateAccount as never,
+      },
+    });
+    const provider = new StripePaymentProvider(client);
+
+    const updated = await provider.updateAccountCardPayments('acct_legacy');
+    expect(updated.id).toBe('acct_legacy');
+    expect(updateAccount).toHaveBeenCalledTimes(2);
+    const k1 = (updateAccount.mock.calls[0]?.[2] as { idempotencyKey: string }).idempotencyKey;
+    const k2 = (updateAccount.mock.calls[1]?.[2] as { idempotencyKey: string }).idempotencyKey;
+    expect(k1).toBe('connect-cap:acct_legacy:card_payments');
+    expect(k2).toMatch(/^connect-cap:acct_legacy:card_payments:r\d+$/);
+  });
 });

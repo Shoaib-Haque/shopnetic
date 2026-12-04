@@ -501,15 +501,23 @@ export class StripePaymentProvider implements PaymentProvider {
     if (!this.client.accounts?.update) {
       throw new Error('Stripe accounts.update client is not configured');
     }
-    return this.client.accounts.update(
-      accountRef,
-      {
-        capabilities: {
-          card_payments: { requested: true },
-        },
+    const updateParams: Stripe.AccountUpdateParams = {
+      capabilities: {
+        card_payments: { requested: true },
       },
-      { idempotencyKey: `connect-cap:${accountRef}:card_payments` },
-    );
+    };
+    const idempotencyKey = `connect-cap:${accountRef}:card_payments`;
+    try {
+      return await this.client.accounts.update(accountRef, updateParams, { idempotencyKey });
+    } catch (err: unknown) {
+      if (shouldRetryCreateExpressAccount(err)) {
+        const epochMinute = Math.floor(Date.now() / 60_000);
+        return this.client.accounts.update(accountRef, updateParams, {
+          idempotencyKey: `${idempotencyKey}:r${epochMinute}`,
+        });
+      }
+      throw err;
+    }
   }
 
   async listBalanceTransactions(

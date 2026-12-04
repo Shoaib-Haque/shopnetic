@@ -114,6 +114,8 @@ describe('ReconciliationView (S5)', () => {
       id: '00000000-0000-4000-8000-000000000099',
       kind: 'amount_mismatch',
       providerRef: 'ch_target',
+      ourRef: '00000000-0000-4000-8000-000000000077',
+      ourRefKind: 'capture' as const,
       expectedMinor: 2000,
       actualMinor: 1900,
       stripeDashboardUrl: 'https://dashboard.stripe.com/test/payments/ch_target',
@@ -135,6 +137,8 @@ describe('ReconciliationView (S5)', () => {
     );
 
     expect(await screen.findByText('Amount differs')).toBeTruthy();
+    expect(screen.getByText('Capture id:')).toBeTruthy();
+    expect(screen.getByText('00000000-0000-4000-8000-000000000077')).toBeTruthy();
     expect(screen.getByText('Only at Stripe')).toBeTruthy();
     unmount();
 

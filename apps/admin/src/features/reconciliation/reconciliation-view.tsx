@@ -460,7 +460,16 @@ export function ReconciliationView({ locale, root }: { locale: string; root: str
 
                   {issue.ourRef ? (
                     <span className="flex items-center gap-1.5">
-                      <span>{t('fields.ourRef')}:</span>
+                      <span>
+                        {issue.ourRefKind === 'capture'
+                          ? t('fields.ourRefCapture')
+                          : issue.ourRefKind === 'refund'
+                            ? t('fields.ourRefRefund')
+                            : issue.ourRefKind === 'chargeback'
+                              ? t('fields.ourRefChargeback')
+                              : t('fields.ourRef')}
+                        :
+                      </span>
                       <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">
                         {issue.ourRef}
                       </code>

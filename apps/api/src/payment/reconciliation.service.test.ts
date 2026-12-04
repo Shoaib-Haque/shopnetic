@@ -88,6 +88,7 @@ describe('ReconciliationService & Controller (S5)', () => {
     );
     expect(res.items[0]).toMatchObject({
       id: issueId,
+      ourRefKind: 'capture',
       orderId,
       orderNumber: 'SN-1001',
       subOrderId,
@@ -102,7 +103,6 @@ describe('ReconciliationService & Controller (S5)', () => {
     const t0 = new Date('2026-12-03T02:30:00.000Z');
     const t1 = new Date('2026-12-03T03:00:00.000Z');
     let resolvedAt: Date | null = null;
-    let note: string | null = null;
 
     const prisma = {
       paymentCapture: { findMany: vi.fn(async () => []) },
@@ -111,25 +111,16 @@ describe('ReconciliationService & Controller (S5)', () => {
       subOrder: { findMany: vi.fn(async () => []) },
       $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
         fn({
-          reconciliationIssue: {
-            findUnique: vi.fn(async () => ({
+          $queryRaw: vi.fn(async () => [
+            {
               id: issueId,
-              kind: 'missing_here',
-              providerRef: 're_123',
-              ourRef: null,
-              expectedMinor: null,
-              actualMinor: 500n,
-              currency: 'USD',
-              day: new Date('2026-12-02T00:00:00.000Z'),
-              detectedAt: t0,
               resolvedAt,
-              resolvedBy: resolvedAt ? '00000000-0000-4000-8000-000000000099' : null,
-              note,
               updatedAt: t0,
-            })),
+            },
+          ]),
+          reconciliationIssue: {
             updateMany: vi.fn(async () => {
               resolvedAt = t1;
-              note = 'Checked in Stripe dashboard';
               return { count: 1 };
             }),
             findUniqueOrThrow: vi.fn(async () => ({
@@ -171,6 +162,7 @@ describe('ReconciliationService & Controller (S5)', () => {
         targetId: issueId,
         reason: 'Checked in Stripe dashboard',
       }),
+      expect.any(Object),
     );
 
     // Second resolve -> 409 CONFLICT

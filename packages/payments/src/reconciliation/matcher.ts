@@ -61,6 +61,7 @@ export interface ReconChargeback {
   amountMinor: bigint;
   feeMinor: bigint;
   currency: string;
+  status: string;
 }
 
 export interface ReconFeeToPost {
@@ -70,7 +71,7 @@ export interface ReconFeeToPost {
 }
 
 export interface ReconMismatchIssue {
-  kind: 'amount_mismatch' | 'fee_mismatch';
+  kind: 'amount_mismatch' | 'fee_mismatch' | 'other';
   providerRef: string;
   ourRef: string;
   expectedMinor: bigint;
@@ -82,6 +83,7 @@ export interface ReconMissingHereCandidate {
   sourceId: string;
   txType: string;
   amountMinor: bigint;
+  signedAmountMinor: bigint;
   feeMinor: bigint;
   currency: string;
 }
@@ -111,6 +113,71 @@ export interface ReconcileDayOutput {
 
 function absBigInt(n: bigint): bigint {
   return n < 0n ? -n : n;
+}
+
+/**
+ * Shared dispute adjustment matching rule (S5-fix M1):
+ * - withdrawal (`txAmountMinor <= 0`): compare `|amount|` vs `chargeback.amountMinor` and fee vs `chargeback.feeMinor`;
+ * - reversal (`txAmountMinor > 0`): must belong to a `won` chargeback (else `other` with both refs);
+ *   compare `|amount|` vs `chargeback.amountMinor` only, never a fee check.
+ */
+export function matchDisputeAdjustment(params: {
+  sourceId: string;
+  txAmountMinor: bigint;
+  txFeeMinor: bigint;
+  chargeback: ReconChargeback;
+}): ReconMismatchIssue[] {
+  const { sourceId, txAmountMinor, txFeeMinor, chargeback } = params;
+  const issues: ReconMismatchIssue[] = [];
+  const absAmount = absBigInt(txAmountMinor);
+  const currency = chargeback.currency.toUpperCase();
+
+  if (txAmountMinor > 0n) {
+    if (chargeback.status !== 'won') {
+      issues.push({
+        kind: 'other',
+        providerRef: sourceId,
+        ourRef: chargeback.id,
+        expectedMinor: chargeback.amountMinor,
+        actualMinor: absAmount,
+        currency,
+      });
+      return issues;
+    }
+    if (absAmount !== chargeback.amountMinor) {
+      issues.push({
+        kind: 'amount_mismatch',
+        providerRef: sourceId,
+        ourRef: chargeback.id,
+        expectedMinor: chargeback.amountMinor,
+        actualMinor: absAmount,
+        currency,
+      });
+    }
+    return issues;
+  }
+
+  if (absAmount !== chargeback.amountMinor) {
+    issues.push({
+      kind: 'amount_mismatch',
+      providerRef: sourceId,
+      ourRef: chargeback.id,
+      expectedMinor: chargeback.amountMinor,
+      actualMinor: absAmount,
+      currency,
+    });
+  }
+  if (txFeeMinor !== chargeback.feeMinor) {
+    issues.push({
+      kind: 'fee_mismatch',
+      providerRef: sourceId,
+      ourRef: chargeback.id,
+      expectedMinor: chargeback.feeMinor,
+      actualMinor: txFeeMinor,
+      currency,
+    });
+  }
+  return issues;
 }
 
 export function reconcileStripeDay(input: ReconcileDayInput): ReconcileDayOutput {
@@ -154,6 +221,7 @@ export function reconcileStripeDay(input: ReconcileDayInput): ReconcileDayOutput
           sourceId,
           txType: bt.type,
           amountMinor: bt.amountMinor,
+          signedAmountMinor: bt.amountMinor,
           feeMinor: bt.feeMinor,
           currency: bt.currency.toUpperCase(),
         });
@@ -198,6 +266,7 @@ export function reconcileStripeDay(input: ReconcileDayInput): ReconcileDayOutput
           sourceId,
           txType: bt.type,
           amountMinor: absBigInt(bt.amountMinor),
+          signedAmountMinor: bt.amountMinor,
           feeMinor: bt.feeMinor,
           currency: bt.currency.toUpperCase(),
         });
@@ -227,6 +296,7 @@ export function reconcileStripeDay(input: ReconcileDayInput): ReconcileDayOutput
           sourceId,
           txType: bt.type,
           amountMinor: absBigInt(bt.amountMinor),
+          signedAmountMinor: bt.amountMinor,
           feeMinor: bt.feeMinor,
           currency: bt.currency.toUpperCase(),
         });
@@ -235,27 +305,14 @@ export function reconcileStripeDay(input: ReconcileDayInput): ReconcileDayOutput
       matchedChargebackIds.add(cb.id);
       matchedCount += 1;
 
-      const actualDispute = absBigInt(bt.amountMinor);
-      if (actualDispute !== cb.amountMinor) {
-        issues.push({
-          kind: 'amount_mismatch',
-          providerRef: sourceId,
-          ourRef: cb.id,
-          expectedMinor: cb.amountMinor,
-          actualMinor: actualDispute,
-          currency: cb.currency.toUpperCase(),
-        });
-      }
-      if (bt.feeMinor !== cb.feeMinor) {
-        issues.push({
-          kind: 'fee_mismatch',
-          providerRef: sourceId,
-          ourRef: cb.id,
-          expectedMinor: cb.feeMinor,
-          actualMinor: bt.feeMinor,
-          currency: cb.currency.toUpperCase(),
-        });
-      }
+      issues.push(
+        ...matchDisputeAdjustment({
+          sourceId,
+          txAmountMinor: bt.amountMinor,
+          txFeeMinor: bt.feeMinor,
+          chargeback: cb,
+        }),
+      );
       continue;
     }
 
@@ -264,6 +321,7 @@ export function reconcileStripeDay(input: ReconcileDayInput): ReconcileDayOutput
       sourceId,
       txType: bt.type,
       amountMinor: absBigInt(bt.amountMinor),
+      signedAmountMinor: bt.amountMinor,
       feeMinor: bt.feeMinor,
       currency: bt.currency.toUpperCase(),
     });

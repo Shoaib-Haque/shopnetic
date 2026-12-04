@@ -2,6 +2,7 @@ import type { PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import {
   applyCaptureFeeBackfill,
+  matchDisputeAdjustment,
   reconcileStripeDay,
   StripePaymentProvider,
   type ReconBalanceTx,
@@ -80,7 +81,8 @@ export async function upsertReconciliationIssue(
       "expected_minor",
       "actual_minor",
       "currency",
-      "day"
+      "day",
+      "updated_at"
     )
     VALUES (
       ${issue.kind}::"payment"."ReconciliationIssueKind",
@@ -89,7 +91,8 @@ export async function upsertReconciliationIssue(
       ${issue.expectedMinor},
       ${issue.actualMinor},
       ${issue.currency},
-      ${dayDate}::date
+      ${dayDate}::date,
+      date_trunc('milliseconds', now())
     )
     ON CONFLICT ("kind", "provider_ref", "our_ref") DO NOTHING
     RETURNING "id"
@@ -174,6 +177,7 @@ export async function runStripeReconcile(opts: {
         disputeRef: true,
         amountMinor: true,
         feeMinor: true,
+        status: true,
       },
     }),
   ]);
@@ -262,29 +266,17 @@ export async function runStripeReconcile(opts: {
     } else if (cand.txType === 'adjustment') {
       const cb = await opts.prisma.chargeback.findFirst({
         where: { disputeRef: cand.sourceId },
-        select: { id: true, amountMinor: true, feeMinor: true },
+        select: { id: true, disputeRef: true, amountMinor: true, feeMinor: true, status: true },
       });
       if (cb) {
         matchedCount += 1;
-        if (cand.amountMinor !== cb.amountMinor) {
-          finalIssues.push({
-            kind: 'amount_mismatch',
-            providerRef: cand.sourceId,
-            ourRef: cb.id,
-            expectedMinor: cb.amountMinor,
-            actualMinor: cand.amountMinor,
-            currency: 'USD',
-          });
-        }
-        if (cand.feeMinor !== cb.feeMinor) {
-          finalIssues.push({
-            kind: 'fee_mismatch',
-            providerRef: cand.sourceId,
-            ourRef: cb.id,
-            expectedMinor: cb.feeMinor,
-            actualMinor: cand.feeMinor,
-            currency: 'USD',
-          });
+        for (const issue of matchDisputeAdjustment({
+          sourceId: cand.sourceId,
+          txAmountMinor: cand.signedAmountMinor,
+          txFeeMinor: cand.feeMinor,
+          chargeback: { ...cb, currency: 'USD' },
+        })) {
+          finalIssues.push(issue);
         }
         continue;
       }
@@ -432,22 +424,25 @@ export async function runStripeReconcile(opts: {
   let issuesExisting = 0;
   let feesPosted = 0;
 
-  await opts.prisma.$transaction(async (tx) => {
-    for (const fee of feesToPost) {
-      if (await applyCaptureFeeBackfill(tx, fee.captureId, fee.feeMinor)) {
-        feesPosted += 1;
+  await opts.prisma.$transaction(
+    async (tx) => {
+      for (const fee of feesToPost) {
+        if (await applyCaptureFeeBackfill(tx, fee.captureId, fee.feeMinor)) {
+          feesPosted += 1;
+        }
       }
-    }
 
-    for (const issue of finalIssues) {
-      const inserted = await upsertReconciliationIssue(tx, issue, dayStart);
-      if (inserted) {
-        issuesNew += 1;
-      } else {
-        issuesExisting += 1;
+      for (const issue of finalIssues) {
+        const inserted = await upsertReconciliationIssue(tx, issue, dayStart);
+        if (inserted) {
+          issuesNew += 1;
+        } else {
+          issuesExisting += 1;
+        }
       }
-    }
-  });
+    },
+    { timeout: 30_000, maxWait: 5_000 },
+  );
 
   opts.logger?.info(
     {

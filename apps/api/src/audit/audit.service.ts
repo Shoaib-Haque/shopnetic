@@ -27,9 +27,10 @@ export class AuditService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async record(entry: AuditEntry): Promise<void> {
+  async record(entry: AuditEntry, tx?: Prisma.TransactionClient): Promise<void> {
+    const db = tx ?? this.prisma;
     try {
-      await this.prisma.auditEvent.create({
+      await db.auditEvent.create({
         data: {
           actorAccountId: entry.actorAccountId ?? null,
           action: entry.action,
@@ -48,6 +49,7 @@ export class AuditService {
           err instanceof Error ? err.message : 'unknown'
         }`,
       );
+      if (tx) throw err;
     }
   }
 }

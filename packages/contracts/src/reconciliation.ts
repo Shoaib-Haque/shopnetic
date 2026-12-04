@@ -30,11 +30,15 @@ export const listReconciliationIssuesQuerySchema = z.object({
 });
 export type ListReconciliationIssuesQuery = z.infer<typeof listReconciliationIssuesQuerySchema>;
 
+export const reconciliationOurRefKindSchema = z.enum(['capture', 'refund', 'chargeback']);
+export type ReconciliationOurRefKind = z.infer<typeof reconciliationOurRefKindSchema>;
+
 export const reconciliationIssueViewSchema = z.object({
   id: z.string().uuid(),
   kind: reconciliationIssueKindEnumSchema,
   providerRef: z.string().nullable(),
   ourRef: z.string().uuid().nullable(),
+  ourRefKind: reconciliationOurRefKindSchema.nullable().default(null),
   expectedMinor: z.number().int().nullable(),
   actualMinor: z.number().int().nullable(),
   currency: z.string().length(3),

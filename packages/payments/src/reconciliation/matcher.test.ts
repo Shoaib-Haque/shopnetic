@@ -58,6 +58,7 @@ describe('reconcileStripeDay (S5)', () => {
           amountMinor: 2704n,
           feeMinor: 1500n,
           currency: 'USD',
+          status: 'warning_needs_response',
         },
       ],
     });
@@ -172,6 +173,7 @@ describe('reconcileStripeDay (S5)', () => {
         sourceId: 're_stripe_only',
         txType: 'refund',
         amountMinor: 500n,
+        signedAmountMinor: -500n,
         feeMinor: 0n,
         currency: 'USD',
       },
@@ -245,5 +247,81 @@ describe('reconcileStripeDay (S5)', () => {
     expect(out.issues).toEqual([]);
     expect(out.candidateMissingHere).toEqual([]);
     expect(out.candidateMissingAtStripe).toEqual([]);
+  });
+
+  it('handles won dispute withdrawal (-2059/1500) + reversal (+2059/0) without fee_mismatch, and flags non-won reversal as other (S5-fix M1)', () => {
+    const wonOut = reconcileStripeDay({
+      txs: [
+        {
+          id: 'txn_cb_withdraw',
+          type: 'adjustment',
+          sourceId: 'du_1UiBY2',
+          amountMinor: -2059n,
+          feeMinor: 1500n,
+          currency: 'usd',
+          created: 1700000200,
+        },
+        {
+          id: 'txn_cb_reversal',
+          type: 'adjustment',
+          sourceId: 'du_1UiBY2',
+          amountMinor: 2059n,
+          feeMinor: 0n,
+          currency: 'usd',
+          created: 1700000300,
+        },
+      ],
+      captures: [],
+      refunds: [],
+      chargebacks: [
+        {
+          id: 'cb_won',
+          disputeRef: 'du_1UiBY2',
+          amountMinor: 2059n,
+          feeMinor: 1500n,
+          currency: 'USD',
+          status: 'won',
+        },
+      ],
+    });
+    expect(wonOut.matchedCount).toBe(2);
+    expect(wonOut.issues).toEqual([]);
+
+    const lostOut = reconcileStripeDay({
+      txs: [
+        {
+          id: 'txn_cb_reversal',
+          type: 'adjustment',
+          sourceId: 'du_1UiBY2',
+          amountMinor: 2059n,
+          feeMinor: 0n,
+          currency: 'usd',
+          created: 1700000300,
+        },
+      ],
+      captures: [],
+      refunds: [],
+      chargebacks: [
+        {
+          id: 'cb_lost',
+          disputeRef: 'du_1UiBY2',
+          amountMinor: 2059n,
+          feeMinor: 1500n,
+          currency: 'USD',
+          status: 'lost',
+        },
+      ],
+    });
+    expect(lostOut.matchedCount).toBe(1);
+    expect(lostOut.issues).toEqual([
+      {
+        kind: 'other',
+        providerRef: 'du_1UiBY2',
+        ourRef: 'cb_lost',
+        expectedMinor: 2059n,
+        actualMinor: 2059n,
+        currency: 'USD',
+      },
+    ]);
   });
 });

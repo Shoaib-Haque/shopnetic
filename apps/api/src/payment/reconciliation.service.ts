@@ -4,6 +4,7 @@ import {
   type ListReconciliationIssuesQuery,
   type ReconciliationIssueKind,
   type ReconciliationIssueView,
+  type ReconciliationOurRefKind,
   type ResolveReconciliationIssueRequest,
 } from '@shopnetic/contracts';
 import type { Prisma, ReconciliationIssue } from '@shopnetic/db';
@@ -39,6 +40,7 @@ interface OrderLinkInfo {
   orderId: string;
   orderNumber: string;
   subOrderId: string;
+  ourRefKind: ReconciliationOurRefKind;
 }
 
 @Injectable()
@@ -71,12 +73,23 @@ export class ReconciliationService {
       }),
     ]);
 
-    const subOrderByOurRef = new Map<string, string>();
-    for (const c of captures) subOrderByOurRef.set(c.id, c.subOrderId);
-    for (const r of refunds) subOrderByOurRef.set(r.id, r.subOrderId);
-    for (const cb of chargebacks) subOrderByOurRef.set(cb.id, cb.subOrderId);
+    const subOrderByOurRef = new Map<
+      string,
+      { subOrderId: string; ourRefKind: ReconciliationOurRefKind }
+    >();
+    for (const c of captures) {
+      subOrderByOurRef.set(c.id, { subOrderId: c.subOrderId, ourRefKind: 'capture' });
+    }
+    for (const r of refunds) {
+      subOrderByOurRef.set(r.id, { subOrderId: r.subOrderId, ourRefKind: 'refund' });
+    }
+    for (const cb of chargebacks) {
+      subOrderByOurRef.set(cb.id, { subOrderId: cb.subOrderId, ourRefKind: 'chargeback' });
+    }
 
-    const subOrderIds = Array.from(new Set(subOrderByOurRef.values()));
+    const subOrderIds = Array.from(
+      new Set(Array.from(subOrderByOurRef.values(), (v) => v.subOrderId)),
+    );
     if (subOrderIds.length === 0) return out;
 
     const subOrders = await this.prisma.subOrder.findMany({
@@ -94,9 +107,11 @@ export class ReconciliationService {
       ]),
     );
 
-    for (const [ourRef, subOrderId] of subOrderByOurRef) {
-      const info = subOrderInfo.get(subOrderId);
-      if (info) out.set(ourRef, info);
+    for (const [ourRef, refMeta] of subOrderByOurRef) {
+      const info = subOrderInfo.get(refMeta.subOrderId);
+      if (info) {
+        out.set(ourRef, { ...info, ourRefKind: refMeta.ourRefKind });
+      }
     }
     return out;
   }
@@ -111,6 +126,7 @@ export class ReconciliationService {
       kind: row.kind as ReconciliationIssueKind,
       providerRef: row.providerRef,
       ourRef: row.ourRef,
+      ourRefKind: link?.ourRefKind ?? null,
       expectedMinor: row.expectedMinor !== null ? Number(row.expectedMinor) : null,
       actualMinor: row.actualMinor !== null ? Number(row.actualMinor) : null,
       currency: row.currency.trim(),
@@ -192,7 +208,18 @@ export class ReconciliationService {
   ): Promise<ReconciliationIssueView> {
     const now = new Date();
     const updated = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.reconciliationIssue.findUnique({ where: { id } });
+      const locked = await tx.$queryRaw<
+        Array<{ id: string; resolvedAt: Date | null; updatedAt: Date }>
+      >`
+        SELECT
+          "id",
+          "resolved_at" AS "resolvedAt",
+          "updated_at" AS "updatedAt"
+        FROM "payment"."reconciliation_issue"
+        WHERE "id" = ${id}::uuid
+        FOR UPDATE
+      `;
+      const existing = locked[0];
       if (!existing) {
         throw new AppError('NOT_FOUND', 404, { detail: 'reconciliation issue not found' });
       }
@@ -207,38 +234,47 @@ export class ReconciliationService {
         where: {
           id,
           resolvedAt: null,
-          updatedAt: existing.updatedAt,
         },
         data: {
           resolvedAt: now,
           resolvedBy: actor.accountId,
           note: body.note,
+          updatedAt: now,
         },
       });
       if (res.count === 0) {
         throw AppError.conflict('CONFLICT', 'reconciliation issue was modified concurrently');
       }
 
-      return tx.reconciliationIssue.findUniqueOrThrow({
+      const row = await tx.reconciliationIssue.findUniqueOrThrow({
         where: { id },
         include: {
           resolvedByAccount: { select: { email: true } },
         },
       });
-    });
 
-    await this.record(actor, 'payment.reconciliation_resolved', id, meta, {
-      before: { resolvedAt: null },
-      after: {
-        kind: updated.kind,
-        providerRef: updated.providerRef,
-        ourRef: updated.ourRef,
-        expectedMinor: updated.expectedMinor !== null ? Number(updated.expectedMinor) : null,
-        actualMinor: updated.actualMinor !== null ? Number(updated.actualMinor) : null,
-        note: updated.note,
-        resolvedAt: updated.resolvedAt?.toISOString() ?? null,
-      },
-      reason: body.note,
+      await this.record(
+        actor,
+        'payment.reconciliation_resolved',
+        id,
+        meta,
+        {
+          before: { resolvedAt: null },
+          after: {
+            kind: row.kind,
+            providerRef: row.providerRef,
+            ourRef: row.ourRef,
+            expectedMinor: row.expectedMinor !== null ? Number(row.expectedMinor) : null,
+            actualMinor: row.actualMinor !== null ? Number(row.actualMinor) : null,
+            note: row.note,
+            resolvedAt: row.resolvedAt?.toISOString() ?? null,
+          },
+          reason: body.note,
+        },
+        tx,
+      );
+
+      return row;
     });
 
     const orderLinks = updated.ourRef
