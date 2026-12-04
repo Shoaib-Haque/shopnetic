@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROLE_PERMISSIONS, Role, type Actor } from '@shopnetic/auth';
 import { PrismaClient } from '@shopnetic/db';
+import { upsertReconciliationIssue } from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import { ReconciliationService } from './reconciliation.service.js';
@@ -54,32 +55,24 @@ describe.skipIf(!hasDb)('ReconciliationService (S5-fix H1 integration)', () => {
   });
 
   async function insertRawIssue(providerRef: string): Promise<string> {
-    const rows = await prisma.$queryRaw<Array<{ id: string }>>`
-      INSERT INTO "payment"."reconciliation_issue" (
-        "kind",
-        "provider_ref",
-        "our_ref",
-        "expected_minor",
-        "actual_minor",
-        "currency",
-        "day",
-        "updated_at"
-      )
-      VALUES (
-        'missing_here'::"payment"."ReconciliationIssueKind",
-        ${providerRef},
-        NULL,
-        NULL,
-        ${1250n},
-        'USD',
-        ${new Date('2026-12-02T00:00:00.000Z')}::date,
-        date_trunc('milliseconds', now())
-      )
-      RETURNING "id"
-    `;
-    const id = rows[0]?.id;
-    if (!id) throw new Error('expected raw insert id');
-    return id;
+    const dayDate = new Date('2026-12-02T00:00:00.000Z');
+    await upsertReconciliationIssue(
+      prisma,
+      {
+        kind: 'missing_here',
+        providerRef,
+        ourRef: null,
+        expectedMinor: null,
+        actualMinor: 1250n,
+        currency: 'USD',
+      },
+      dayDate,
+    );
+    const row = await prisma.reconciliationIssue.findFirstOrThrow({
+      where: { kind: 'missing_here', providerRef, ourRef: null },
+      select: { id: true },
+    });
+    return row.id;
   }
 
   it('resolves a raw-inserted issue (including sub-ms updated_at), writes one audit row, rejects second resolve with 409, and serializes parallel resolves', async () => {

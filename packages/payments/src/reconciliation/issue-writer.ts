@@ -1,0 +1,56 @@
+import type { PrismaClient } from '@shopnetic/db';
+
+export interface ReconIssueDraft {
+  kind:
+    | 'missing_at_stripe'
+    | 'missing_here'
+    | 'amount_mismatch'
+    | 'fee_mismatch'
+    | 'refund_failed'
+    | 'partial_dispute'
+    | 'other';
+  providerRef: string | null;
+  ourRef: string | null;
+  expectedMinor: bigint | null;
+  actualMinor: bigint | null;
+  currency: string;
+}
+
+/**
+ * Idempotent upsert for `payment.reconciliation_issue` (plan/44 SP-T32, S5).
+ * Uses `ON CONFLICT ("kind", "provider_ref", "our_ref") DO NOTHING` (with
+ * `NULLS NOT DISTINCT`) so re-runs never duplicate or reopen resolved issues.
+ * Writes `updated_at = date_trunc('milliseconds', now())` to match Prisma's
+ * ms-precision `Date` reads (S5-fix H1).
+ */
+export async function upsertReconciliationIssue(
+  tx: Pick<PrismaClient, '$queryRaw'>,
+  issue: ReconIssueDraft,
+  dayDate: Date,
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`
+    INSERT INTO "payment"."reconciliation_issue" (
+      "kind",
+      "provider_ref",
+      "our_ref",
+      "expected_minor",
+      "actual_minor",
+      "currency",
+      "day",
+      "updated_at"
+    )
+    VALUES (
+      ${issue.kind}::"payment"."ReconciliationIssueKind",
+      ${issue.providerRef},
+      ${issue.ourRef}::uuid,
+      ${issue.expectedMinor},
+      ${issue.actualMinor},
+      ${issue.currency},
+      ${dayDate}::date,
+      date_trunc('milliseconds', now())
+    )
+    ON CONFLICT ("kind", "provider_ref", "our_ref") DO NOTHING
+    RETURNING "id"
+  `;
+  return rows.length > 0;
+}

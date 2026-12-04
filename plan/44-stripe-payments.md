@@ -226,6 +226,12 @@ Each batch is built by agy, stopped, committed by the owner, refreshed on review
 - **L3 (Atomic audit row):** `AuditService.record` and `auditRecordFor` accept an optional `Prisma.TransactionClient`, and `ReconciliationService.resolve` writes `payment.reconciliation_resolved` inside the same `$transaction`.
 - **L4 (`stripe-reconcile` transaction timeout):** Set explicit `{ timeout: 30_000, maxWait: 5_000 }` on `runStripeReconcile`'s `$transaction`.
 
+### S5-fix2 as built (2026-12-04)
+
+- **M1 (Shared admin bell delivery):** Extracted `emitAdminBell` into `apps/workers/src/payments/admin-bell.ts` (publishes `{ namespace: '/admin', room: 'queue:disputes', event: 'system.alert', data }` parsed with `realtimeGatewayEventSchema` to `REALTIME_GATEWAY_CHANNEL`) and reused it in both `stripe-events-processor.ts` and `stripe-reconcile.ts` (deleted the unused `realtime:admin` constant).
+- **M2 (Missed-run catch-up & `payment.reconciliation_run`):** Added expand-only migration `20261218100000_stripe_s5_fix2_recon_run` (`payment.ReconciliationRunStatus` + `payment.reconciliation_run`), `runStripeReconcileCatchup` (runs on schedule and once at worker start when `PAYMENT_PROVIDER=stripe`, reconciling every missed day from `lastOk + 1` to yesterday UTC plus `failed`/stale-`running` > 1 h days oldest-first, capped at 7 days per run with a warn log, or yesterday only when no `ok` row exists), atomic `INSERT ... ON CONFLICT` day claim (`running` > 1 h reclaimed), and `allowRerunOk` for manual `stripe:reconcile --day=`.
+- **L1 (Shared `upsertReconciliationIssue` writer):** Moved `upsertReconciliationIssue` + `ReconIssueDraft` to `@shopnetic/payments` (`packages/payments/src/reconciliation/issue-writer.ts`); `reconciliation.integration.test.ts` calls the real writer (keeping the `.507896Z` sub-ms case as a separate raw row).
+
 ## 5. Owner setup on review (before S1 is verified)
 
 1. Stripe dashboard in **test mode**: Developers → API keys → copy the publishable key (`pk_test_…`) and the secret key (`sk_test_…`). For S4 also: Connect → Get started (platform profile, Express).
@@ -285,6 +291,7 @@ Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242
 
 ## Changelog
 
+- 2026-12-04 — S5-fix2 built: M1 (shared `emitAdminBell` publishing `realtimeGatewayEventSchema` to `REALTIME_GATEWAY_CHANNEL`), M2 (`payment.reconciliation_run` table `20261218100000_stripe_s5_fix2_recon_run`, `runStripeReconcileCatchup` on schedule + worker start capped at 7 days/run, atomic day claim & `failed` retry), L1 (`upsertReconciliationIssue` moved to `@shopnetic/payments` and used in API integration test).
 - 2026-12-04 — S5-fix built: H1 (`20261217100000_stripe_s5_fix_updated_at` truncate + `date_trunc('milliseconds', now())` in raw insert + `SELECT ... FOR UPDATE` and `resolvedAt: null` write guard in `resolve`), M1 (shared `matchDisputeAdjustment` for won-dispute reversals), L1 (`ourRefKind` `"Capture id"`/`"Refund id"`/`"Chargeback id"` label), L2 (`updateAccountCardPayments` `:r<epochMinute>` retry), L3 (atomic `audit_event` inside `resolve` `$transaction`), L4 (`30_000` ms `stripe-reconcile` tx timeout).
 - 2026-12-03 — S5 built: `payment.reconciliation_issue` + `succeeded_at` (`20261216100000_stripe_s5`), `balanceTransactions.list` + `accounts.update` wrapper, pure `reconcileStripeDay` + shared `applyCaptureFeeBackfill`, `stripe-reconcile` nightly job (02:30 UTC) + `stripe:reconcile` CLI, processor issue upserts, `payment:reconcile` permission, `GET/POST admin/v1/payments/reconciliation-issues`, Admin `Payments -> Reconciliation` page + bell link, and S4-fix2 leftovers L-1 (`accounts.update` legacy `card_payments` upgrade) + L-2 (IN card first-paint copy).
 - 2026-12-03 — S4, S4-fix and S4-fix2 passed on review (GB seller onboarded end to end to Ready; IN seller gets the country message; legacy transfers-only test accounts show Restricted, a known LOW leftover). SP-D5 wording fixed: the `on_behalf_of` work belongs to the payouts phase, not S5.

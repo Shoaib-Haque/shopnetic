@@ -89,7 +89,7 @@ import {
   sweepStripeEventsRedrive,
 } from './payments/stripe-events-redrive.js';
 import {
-  runStripeReconcile,
+  runStripeReconcileCatchup,
   STRIPE_RECONCILE_QUEUE_NAME,
   STRIPE_RECONCILE_SCHEDULER_ID,
 } from './payments/stripe-reconcile.js';
@@ -669,7 +669,7 @@ function main(): void {
           async () => {
             const stripeProvider = paymentRegistry.stripe;
             if (!(stripeProvider instanceof StripePaymentProvider)) return;
-            await runStripeReconcile({
+            await runStripeReconcileCatchup({
               prisma,
               stripeProvider,
               pubRedis,
@@ -696,6 +696,21 @@ function main(): void {
         },
       },
     );
+    // S5-fix2 M2: catch up missed days once on worker start (when PAYMENT_PROVIDER=stripe).
+    if (paymentRegistry.stripe instanceof StripePaymentProvider) {
+      const startupProvider = paymentRegistry.stripe;
+      void runStripeReconcileCatchup({
+        prisma,
+        stripeProvider: startupProvider,
+        pubRedis,
+        logger: log,
+      }).catch((err: unknown) => {
+        log.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'stripe reconcile startup catch-up failed',
+        );
+      });
+    }
   }
 
   // plan/43 BM3b: nightly self-serve deletion after the 7-day cool-off.

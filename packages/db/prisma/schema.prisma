@@ -2205,6 +2205,30 @@ model ReconciliationIssue {
   @@schema("payment")
 }
 
+enum ReconciliationRunStatus {
+  ok
+  running
+  failed
+
+  @@schema("payment")
+}
+
+/// Record of daily Stripe reconciliation runs (plan/44 S5-fix2 M2).
+model ReconciliationRun {
+  day              DateTime                @id @db.Date
+  startedAt        DateTime                @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt       DateTime?               @map("finished_at") @db.Timestamptz(6)
+  transactionsRead Int                     @default(0) @map("transactions_read")
+  matched          Int                     @default(0)
+  issuesNew        Int                     @default(0) @map("issues_new")
+  feesPosted       Int                     @default(0) @map("fees_posted")
+  status           ReconciliationRunStatus
+  errorCode        String?                 @map("error_code") @db.VarChar(64)
+
+  @@map("reconciliation_run")
+  @@schema("payment")
+}
+
 enum CheckoutAuthorizationStatus {
   pending
   requires_action

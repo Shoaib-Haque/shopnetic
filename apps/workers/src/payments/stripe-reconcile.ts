@@ -5,15 +5,20 @@ import {
   matchDisputeAdjustment,
   reconcileStripeDay,
   StripePaymentProvider,
+  upsertReconciliationIssue,
   type ReconBalanceTx,
   type ReconFeeToPost,
+  type ReconIssueDraft,
 } from '@shopnetic/payments';
-import type { Redis } from 'ioredis';
 import Stripe from 'stripe';
+import { emitAdminBell, type AdminBellPublisher } from './admin-bell.js';
+
+export { upsertReconciliationIssue, type ReconIssueDraft };
 
 export const STRIPE_RECONCILE_QUEUE_NAME = 'stripe-reconcile';
 export const STRIPE_RECONCILE_SCHEDULER_ID = 'stripe-reconcile-daily-0230-utc';
-export const ADMIN_NOTIFICATIONS_CHANNEL = 'realtime:admin';
+export const MAX_RECONCILE_DAYS_PER_RUN = 7;
+const STALE_RUNNING_MS = 3_600_000;
 
 export interface StripeReconcileLogger {
   info(obj: Record<string, unknown> | string, msg?: string): void;
@@ -28,26 +33,16 @@ export interface StripeReconcileResult {
   issuesNew: number;
   issuesExisting: number;
   feesPosted: number;
-}
-
-export interface ReconIssueDraft {
-  kind:
-    | 'missing_at_stripe'
-    | 'missing_here'
-    | 'amount_mismatch'
-    | 'fee_mismatch'
-    | 'refund_failed'
-    | 'partial_dispute'
-    | 'other';
-  providerRef: string | null;
-  ourRef: string | null;
-  expectedMinor: bigint | null;
-  actualMinor: bigint | null;
-  currency: string;
+  skipped?: boolean;
 }
 
 export function previousUtcDay(now: Date = new Date()): string {
   return new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
+}
+
+export function addUtcDays(dayStr: string, deltaDays: number): string {
+  const base = new Date(`${dayStr}T00:00:00.000Z`);
+  return new Date(base.getTime() + deltaDays * 86_400_000).toISOString().slice(0, 10);
 }
 
 function isStripeNotFound(err: unknown): boolean {
@@ -55,6 +50,16 @@ function isStripeNotFound(err: unknown): boolean {
     err instanceof Stripe.errors.StripeInvalidRequestError &&
     (err.code === 'resource_missing' || err.statusCode === 404)
   );
+}
+
+function extractStripeErrorCode(err: unknown): string {
+  if (err instanceof Stripe.errors.StripeError) {
+    return (err.code ?? err.type ?? 'stripe_error').slice(0, 64);
+  }
+  if (err instanceof Error) {
+    return (err.name || 'error').slice(0, 64);
+  }
+  return 'unknown';
 }
 
 function stripeErrorLogMeta(err: unknown): Record<string, unknown> {
@@ -68,34 +73,55 @@ function stripeErrorLogMeta(err: unknown): Record<string, unknown> {
   return { errorName: err instanceof Error ? err.name : 'unknown' };
 }
 
-export async function upsertReconciliationIssue(
-  tx: Pick<PrismaClient, '$queryRaw'>,
-  issue: ReconIssueDraft,
-  dayDate: Date,
+async function claimReconciliationDay(
+  prisma: PrismaClient,
+  dayStart: Date,
+  opts: { allowRerunOk: boolean; now: Date },
 ): Promise<boolean> {
-  const rows = await tx.$queryRaw<Array<{ id: string }>>`
-    INSERT INTO "payment"."reconciliation_issue" (
-      "kind",
-      "provider_ref",
-      "our_ref",
-      "expected_minor",
-      "actual_minor",
-      "currency",
+  const staleCutoff = new Date(opts.now.getTime() - STALE_RUNNING_MS);
+  const rows = await prisma.$queryRaw<Array<{ day: Date }>>`
+    INSERT INTO "payment"."reconciliation_run" (
       "day",
-      "updated_at"
+      "started_at",
+      "finished_at",
+      "transactions_read",
+      "matched",
+      "issues_new",
+      "fees_posted",
+      "status",
+      "error_code"
     )
     VALUES (
-      ${issue.kind}::"payment"."ReconciliationIssueKind",
-      ${issue.providerRef},
-      ${issue.ourRef}::uuid,
-      ${issue.expectedMinor},
-      ${issue.actualMinor},
-      ${issue.currency},
-      ${dayDate}::date,
-      date_trunc('milliseconds', now())
+      ${dayStart}::date,
+      ${opts.now},
+      NULL,
+      0,
+      0,
+      0,
+      0,
+      'running'::"payment"."ReconciliationRunStatus",
+      NULL
     )
-    ON CONFLICT ("kind", "provider_ref", "our_ref") DO NOTHING
-    RETURNING "id"
+    ON CONFLICT ("day") DO UPDATE SET
+      "started_at" = EXCLUDED."started_at",
+      "finished_at" = NULL,
+      "transactions_read" = 0,
+      "matched" = 0,
+      "issues_new" = 0,
+      "fees_posted" = 0,
+      "status" = 'running'::"payment"."ReconciliationRunStatus",
+      "error_code" = NULL
+    WHERE
+      "payment"."reconciliation_run"."status" = 'failed'::"payment"."ReconciliationRunStatus"
+      OR (
+        "payment"."reconciliation_run"."status" = 'running'::"payment"."ReconciliationRunStatus"
+        AND "payment"."reconciliation_run"."started_at" < ${staleCutoff}
+      )
+      OR (
+        ${opts.allowRerunOk} = true
+        AND "payment"."reconciliation_run"."status" = 'ok'::"payment"."ReconciliationRunStatus"
+      )
+    RETURNING "day"
   `;
   return rows.length > 0;
 }
@@ -105,10 +131,12 @@ export async function runStripeReconcile(opts: {
   stripeProvider: StripePaymentProvider;
   day?: string;
   now?: Date;
-  pubRedis?: Pick<Redis, 'publish'>;
+  allowRerunOk?: boolean;
+  pubRedis?: AdminBellPublisher;
   logger?: StripeReconcileLogger;
 }): Promise<StripeReconcileResult> {
-  const dayStr = opts.day ?? previousUtcDay(opts.now);
+  const now = opts.now ?? new Date();
+  const dayStr = opts.day ?? previousUtcDay(now);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayStr)) {
     throw new Error(`Invalid reconciliation day "${dayStr}" (expected YYYY-MM-DD)`);
   }
@@ -118,239 +146,292 @@ export async function runStripeReconcile(opts: {
   const createdGte = Math.floor(dayStart.getTime() / 1000);
   const createdLt = Math.floor(dayEnd.getTime() / 1000);
 
-  let rawTxs: Stripe.BalanceTransaction[];
-  try {
-    rawTxs = await opts.stripeProvider.listBalanceTransactions(createdGte, createdLt);
-  } catch (err: unknown) {
-    opts.logger?.error(
-      { day: dayStr, ...stripeErrorLogMeta(err) },
-      'stripe reconciliation failed listing balance transactions',
-    );
-    throw err;
+  const allowRerunOk = opts.allowRerunOk ?? Boolean(opts.day);
+  const claimed = await claimReconciliationDay(opts.prisma, dayStart, { allowRerunOk, now });
+  if (!claimed) {
+    opts.logger?.info({ day: dayStr }, 'stripe reconciliation day already claimed or completed');
+    return {
+      day: dayStr,
+      transactionsRead: 0,
+      matched: 0,
+      issuesNew: 0,
+      issuesExisting: 0,
+      feesPosted: 0,
+      skipped: true,
+    };
   }
 
-  const txs: ReconBalanceTx[] = rawTxs.map((bt) => ({
-    id: bt.id,
-    type: bt.type,
-    sourceId: typeof bt.source === 'string' ? bt.source : (bt.source?.id ?? null),
-    amountMinor: BigInt(bt.amount),
-    feeMinor: BigInt(bt.fee),
-    currency: bt.currency.toUpperCase(),
-    created: bt.created,
-  }));
-
-  const [captures, refunds, chargebacks] = await Promise.all([
-    opts.prisma.paymentCapture.findMany({
-      where: {
-        status: 'succeeded',
-        succeededAt: { gte: dayStart, lt: dayEnd },
-        authorization: { provider: 'stripe' },
-      },
-      select: {
-        id: true,
-        chargeRef: true,
-        providerRef: true,
-        amountMinor: true,
-        feeMinor: true,
-        currency: true,
-      },
-    }),
-    opts.prisma.paymentRefund.findMany({
-      where: {
-        status: 'succeeded',
-        succeededAt: { gte: dayStart, lt: dayEnd },
-        authorization: { provider: 'stripe' },
-      },
-      select: {
-        id: true,
-        providerRef: true,
-        amountMinor: true,
-        currency: true,
-      },
-    }),
-    opts.prisma.chargeback.findMany({
-      where: {
-        openedAt: { gte: dayStart, lt: dayEnd },
-      },
-      select: {
-        id: true,
-        disputeRef: true,
-        amountMinor: true,
-        feeMinor: true,
-        status: true,
-      },
-    }),
-  ]);
-
-  const matched = reconcileStripeDay({
-    txs,
-    captures,
-    refunds,
-    chargebacks: chargebacks.map((cb) => ({ ...cb, currency: 'USD' })),
-  });
-  let matchedCount = matched.matchedCount;
-  const feesToPost: ReconFeeToPost[] = [...matched.feesToPost];
-  const finalIssues: ReconIssueDraft[] = matched.issues.map((i) => ({
-    kind: i.kind,
-    providerRef: i.providerRef,
-    ourRef: i.ourRef,
-    expectedMinor: i.expectedMinor,
-    actualMinor: i.actualMinor,
-    currency: i.currency,
-  }));
-
-  // Midnight fallback (1): Stripe balance tx has no local row on day D -> check DB without day filter.
-  for (const cand of matched.candidateMissingHere) {
-    if (cand.txType === 'charge' || cand.txType === 'payment') {
-      const cap = await opts.prisma.paymentCapture.findFirst({
-        where: {
-          chargeRef: cand.sourceId,
-          status: 'succeeded',
-          authorization: { provider: 'stripe' },
-        },
-        select: { id: true, amountMinor: true, feeMinor: true, currency: true },
-      });
-      if (cap) {
-        matchedCount += 1;
-        if (cand.amountMinor !== cap.amountMinor) {
-          finalIssues.push({
-            kind: 'amount_mismatch',
-            providerRef: cand.sourceId,
-            ourRef: cap.id,
-            expectedMinor: cap.amountMinor,
-            actualMinor: cand.amountMinor,
-            currency: cap.currency.toUpperCase(),
-          });
-        }
-        if (cap.feeMinor === null) {
-          feesToPost.push({
-            captureId: cap.id,
-            chargeRef: cand.sourceId,
-            feeMinor: cand.feeMinor,
-          });
-        } else if (cand.feeMinor !== cap.feeMinor) {
-          finalIssues.push({
-            kind: 'fee_mismatch',
-            providerRef: cand.sourceId,
-            ourRef: cap.id,
-            expectedMinor: cap.feeMinor,
-            actualMinor: cand.feeMinor,
-            currency: cap.currency.toUpperCase(),
-          });
-        }
-        continue;
-      }
-    } else if (cand.txType === 'refund' || cand.txType === 'payment_refund') {
-      const ref = await opts.prisma.paymentRefund.findFirst({
-        where: {
-          providerRef: cand.sourceId,
-          status: 'succeeded',
-          authorization: { provider: 'stripe' },
-        },
-        select: { id: true, amountMinor: true, currency: true },
-      });
-      if (ref) {
-        matchedCount += 1;
-        if (cand.amountMinor !== ref.amountMinor) {
-          finalIssues.push({
-            kind: 'amount_mismatch',
-            providerRef: cand.sourceId,
-            ourRef: ref.id,
-            expectedMinor: ref.amountMinor,
-            actualMinor: cand.amountMinor,
-            currency: ref.currency.toUpperCase(),
-          });
-        }
-        continue;
-      }
-    } else if (cand.txType === 'adjustment') {
-      const cb = await opts.prisma.chargeback.findFirst({
-        where: { disputeRef: cand.sourceId },
-        select: { id: true, disputeRef: true, amountMinor: true, feeMinor: true, status: true },
-      });
-      if (cb) {
-        matchedCount += 1;
-        for (const issue of matchDisputeAdjustment({
-          sourceId: cand.sourceId,
-          txAmountMinor: cand.signedAmountMinor,
-          txFeeMinor: cand.feeMinor,
-          chargeback: { ...cb, currency: 'USD' },
-        })) {
-          finalIssues.push(issue);
-        }
-        continue;
-      }
+  try {
+    let rawTxs: Stripe.BalanceTransaction[];
+    try {
+      rawTxs = await opts.stripeProvider.listBalanceTransactions(createdGte, createdLt);
+    } catch (err: unknown) {
+      opts.logger?.error(
+        { day: dayStr, ...stripeErrorLogMeta(err) },
+        'stripe reconciliation failed listing balance transactions',
+      );
+      throw err;
     }
 
-    finalIssues.push({
-      kind: 'missing_here',
-      providerRef: cand.sourceId,
-      ourRef: null,
-      expectedMinor: null,
-      actualMinor: cand.amountMinor,
-      currency: cand.currency,
-    });
-  }
+    const txs: ReconBalanceTx[] = rawTxs.map((bt) => ({
+      id: bt.id,
+      type: bt.type,
+      sourceId: typeof bt.source === 'string' ? bt.source : (bt.source?.id ?? null),
+      amountMinor: BigInt(bt.amount),
+      feeMinor: BigInt(bt.fee),
+      currency: bt.currency.toUpperCase(),
+      created: bt.created,
+    }));
 
-  // Midnight fallback (2): our succeeded row has no balance tx on day D -> retrieve single object from Stripe.
-  for (const cand of matched.candidateMissingAtStripe) {
-    if (cand.entityKind === 'capture' && cand.providerRef.startsWith('ch_')) {
-      try {
-        const ch = await opts.stripeProvider.retrieveCharge(cand.providerRef);
-        if (ch.paid) {
+    const [captures, refunds, chargebacks] = await Promise.all([
+      opts.prisma.paymentCapture.findMany({
+        where: {
+          status: 'succeeded',
+          succeededAt: { gte: dayStart, lt: dayEnd },
+          authorization: { provider: 'stripe' },
+        },
+        select: {
+          id: true,
+          chargeRef: true,
+          providerRef: true,
+          amountMinor: true,
+          feeMinor: true,
+          currency: true,
+        },
+      }),
+      opts.prisma.paymentRefund.findMany({
+        where: {
+          status: 'succeeded',
+          succeededAt: { gte: dayStart, lt: dayEnd },
+          authorization: { provider: 'stripe' },
+        },
+        select: {
+          id: true,
+          providerRef: true,
+          amountMinor: true,
+          currency: true,
+        },
+      }),
+      opts.prisma.chargeback.findMany({
+        where: {
+          openedAt: { gte: dayStart, lt: dayEnd },
+        },
+        select: {
+          id: true,
+          disputeRef: true,
+          amountMinor: true,
+          feeMinor: true,
+          status: true,
+        },
+      }),
+    ]);
+
+    const matched = reconcileStripeDay({
+      txs,
+      captures,
+      refunds,
+      chargebacks: chargebacks.map((cb) => ({ ...cb, currency: 'USD' })),
+    });
+    let matchedCount = matched.matchedCount;
+    const feesToPost: ReconFeeToPost[] = [...matched.feesToPost];
+    const finalIssues: ReconIssueDraft[] = matched.issues.map((i) => ({
+      kind: i.kind,
+      providerRef: i.providerRef,
+      ourRef: i.ourRef,
+      expectedMinor: i.expectedMinor,
+      actualMinor: i.actualMinor,
+      currency: i.currency,
+    }));
+
+    // Midnight fallback (1): Stripe balance tx has no local row on day D -> check DB without day filter.
+    for (const cand of matched.candidateMissingHere) {
+      if (cand.txType === 'charge' || cand.txType === 'payment') {
+        const cap = await opts.prisma.paymentCapture.findFirst({
+          where: {
+            chargeRef: cand.sourceId,
+            status: 'succeeded',
+            authorization: { provider: 'stripe' },
+          },
+          select: { id: true, amountMinor: true, feeMinor: true, currency: true },
+        });
+        if (cap) {
           matchedCount += 1;
-          const actualAmount = BigInt(ch.amount);
-          if (actualAmount !== cand.expectedMinor) {
+          if (cand.amountMinor !== cap.amountMinor) {
             finalIssues.push({
               kind: 'amount_mismatch',
-              providerRef: cand.providerRef,
-              ourRef: cand.ourRef,
-              expectedMinor: cand.expectedMinor,
-              actualMinor: actualAmount,
-              currency: cand.currency,
+              providerRef: cand.sourceId,
+              ourRef: cap.id,
+              expectedMinor: cap.amountMinor,
+              actualMinor: cand.amountMinor,
+              currency: cap.currency.toUpperCase(),
             });
           }
-          const bt =
-            typeof ch.balance_transaction === 'object' && ch.balance_transaction !== null
-              ? ch.balance_transaction
-              : null;
-          if (bt && typeof bt.fee === 'number') {
-            const cap = captures.find((c) => c.id === cand.ourRef);
-            const feeMinor = BigInt(bt.fee);
-            if (cap?.feeMinor === null) {
-              feesToPost.push({
-                captureId: cand.ourRef,
-                chargeRef: cand.providerRef,
-                feeMinor,
-              });
-            } else if (cap && cap.feeMinor !== feeMinor) {
+          if (cap.feeMinor === null) {
+            feesToPost.push({
+              captureId: cap.id,
+              chargeRef: cand.sourceId,
+              feeMinor: cand.feeMinor,
+            });
+          } else if (cand.feeMinor !== cap.feeMinor) {
+            finalIssues.push({
+              kind: 'fee_mismatch',
+              providerRef: cand.sourceId,
+              ourRef: cap.id,
+              expectedMinor: cap.feeMinor,
+              actualMinor: cand.feeMinor,
+              currency: cap.currency.toUpperCase(),
+            });
+          }
+          continue;
+        }
+      } else if (cand.txType === 'refund' || cand.txType === 'payment_refund') {
+        const ref = await opts.prisma.paymentRefund.findFirst({
+          where: {
+            providerRef: cand.sourceId,
+            status: 'succeeded',
+            authorization: { provider: 'stripe' },
+          },
+          select: { id: true, amountMinor: true, currency: true },
+        });
+        if (ref) {
+          matchedCount += 1;
+          if (cand.amountMinor !== ref.amountMinor) {
+            finalIssues.push({
+              kind: 'amount_mismatch',
+              providerRef: cand.sourceId,
+              ourRef: ref.id,
+              expectedMinor: ref.amountMinor,
+              actualMinor: cand.amountMinor,
+              currency: ref.currency.toUpperCase(),
+            });
+          }
+          continue;
+        }
+      } else if (cand.txType === 'adjustment') {
+        const cb = await opts.prisma.chargeback.findFirst({
+          where: { disputeRef: cand.sourceId },
+          select: { id: true, disputeRef: true, amountMinor: true, feeMinor: true, status: true },
+        });
+        if (cb) {
+          matchedCount += 1;
+          for (const issue of matchDisputeAdjustment({
+            sourceId: cand.sourceId,
+            txAmountMinor: cand.signedAmountMinor,
+            txFeeMinor: cand.feeMinor,
+            chargeback: { ...cb, currency: 'USD' },
+          })) {
+            finalIssues.push(issue);
+          }
+          continue;
+        }
+      }
+
+      finalIssues.push({
+        kind: 'missing_here',
+        providerRef: cand.sourceId,
+        ourRef: null,
+        expectedMinor: null,
+        actualMinor: cand.amountMinor,
+        currency: cand.currency,
+      });
+    }
+
+    // Midnight fallback (2): our succeeded row has no balance tx on day D -> retrieve single object from Stripe.
+    for (const cand of matched.candidateMissingAtStripe) {
+      if (cand.entityKind === 'capture' && cand.providerRef.startsWith('ch_')) {
+        try {
+          const ch = await opts.stripeProvider.retrieveCharge(cand.providerRef);
+          if (ch.paid) {
+            matchedCount += 1;
+            const actualAmount = BigInt(ch.amount);
+            if (actualAmount !== cand.expectedMinor) {
               finalIssues.push({
-                kind: 'fee_mismatch',
+                kind: 'amount_mismatch',
                 providerRef: cand.providerRef,
                 ourRef: cand.ourRef,
-                expectedMinor: cap.feeMinor,
-                actualMinor: feeMinor,
+                expectedMinor: cand.expectedMinor,
+                actualMinor: actualAmount,
                 currency: cand.currency,
               });
             }
+            const bt =
+              typeof ch.balance_transaction === 'object' && ch.balance_transaction !== null
+                ? ch.balance_transaction
+                : null;
+            if (bt && typeof bt.fee === 'number') {
+              const cap = captures.find((c) => c.id === cand.ourRef);
+              const feeMinor = BigInt(bt.fee);
+              if (cap?.feeMinor === null) {
+                feesToPost.push({
+                  captureId: cand.ourRef,
+                  chargeRef: cand.providerRef,
+                  feeMinor,
+                });
+              } else if (cap && cap.feeMinor !== feeMinor) {
+                finalIssues.push({
+                  kind: 'fee_mismatch',
+                  providerRef: cand.providerRef,
+                  ourRef: cand.ourRef,
+                  expectedMinor: cap.feeMinor,
+                  actualMinor: feeMinor,
+                  currency: cand.currency,
+                });
+              }
+            }
+            continue;
           }
-          continue;
+        } catch (err: unknown) {
+          if (!isStripeNotFound(err)) {
+            opts.logger?.error(
+              { day: dayStr, ref: cand.providerRef, ...stripeErrorLogMeta(err) },
+              'stripe reconciliation failed retrieving capture fallback',
+            );
+            throw err;
+          }
         }
-      } catch (err: unknown) {
-        if (!isStripeNotFound(err)) {
-          opts.logger?.error(
-            { day: dayStr, ref: cand.providerRef, ...stripeErrorLogMeta(err) },
-            'stripe reconciliation failed retrieving capture fallback',
-          );
-          throw err;
+      } else if (cand.entityKind === 'refund' && cand.providerRef.startsWith('re_')) {
+        try {
+          const ref = await opts.stripeProvider.retrieveRefund(cand.providerRef);
+          if (ref.status === 'succeeded') {
+            matchedCount += 1;
+            const actualAmount = BigInt(ref.amount);
+            if (actualAmount !== cand.expectedMinor) {
+              finalIssues.push({
+                kind: 'amount_mismatch',
+                providerRef: cand.providerRef,
+                ourRef: cand.ourRef,
+                expectedMinor: cand.expectedMinor,
+                actualMinor: actualAmount,
+                currency: cand.currency,
+              });
+            }
+            continue;
+          }
+          if (ref.status === 'failed') {
+            finalIssues.push({
+              kind: 'refund_failed',
+              providerRef: cand.providerRef,
+              ourRef: cand.ourRef,
+              expectedMinor: cand.expectedMinor,
+              actualMinor: null,
+              currency: cand.currency,
+            });
+            continue;
+          }
+        } catch (err: unknown) {
+          if (!isStripeNotFound(err)) {
+            opts.logger?.error(
+              { day: dayStr, ref: cand.providerRef, ...stripeErrorLogMeta(err) },
+              'stripe reconciliation failed retrieving refund fallback',
+            );
+            throw err;
+          }
         }
-      }
-    } else if (cand.entityKind === 'refund' && cand.providerRef.startsWith('re_')) {
-      try {
-        const ref = await opts.stripeProvider.retrieveRefund(cand.providerRef);
-        if (ref.status === 'succeeded') {
+      } else if (cand.entityKind === 'chargeback' && cand.providerRef.startsWith('du_')) {
+        try {
+          const dispute = await opts.stripeProvider.retrieveDispute(cand.providerRef);
           matchedCount += 1;
-          const actualAmount = BigInt(ref.amount);
+          const actualAmount = BigInt(dispute.amount);
           if (actualAmount !== cand.expectedMinor) {
             finalIssues.push({
               kind: 'amount_mismatch',
@@ -362,120 +443,179 @@ export async function runStripeReconcile(opts: {
             });
           }
           continue;
-        }
-        if (ref.status === 'failed') {
-          finalIssues.push({
-            kind: 'refund_failed',
-            providerRef: cand.providerRef,
-            ourRef: cand.ourRef,
-            expectedMinor: cand.expectedMinor,
-            actualMinor: null,
-            currency: cand.currency,
-          });
-          continue;
-        }
-      } catch (err: unknown) {
-        if (!isStripeNotFound(err)) {
-          opts.logger?.error(
-            { day: dayStr, ref: cand.providerRef, ...stripeErrorLogMeta(err) },
-            'stripe reconciliation failed retrieving refund fallback',
-          );
-          throw err;
+        } catch (err: unknown) {
+          if (!isStripeNotFound(err)) {
+            opts.logger?.error(
+              { day: dayStr, ref: cand.providerRef, ...stripeErrorLogMeta(err) },
+              'stripe reconciliation failed retrieving dispute fallback',
+            );
+            throw err;
+          }
         }
       }
-    } else if (cand.entityKind === 'chargeback' && cand.providerRef.startsWith('du_')) {
-      try {
-        const dispute = await opts.stripeProvider.retrieveDispute(cand.providerRef);
-        matchedCount += 1;
-        const actualAmount = BigInt(dispute.amount);
-        if (actualAmount !== cand.expectedMinor) {
-          finalIssues.push({
-            kind: 'amount_mismatch',
-            providerRef: cand.providerRef,
-            ourRef: cand.ourRef,
-            expectedMinor: cand.expectedMinor,
-            actualMinor: actualAmount,
-            currency: cand.currency,
-          });
-        }
-        continue;
-      } catch (err: unknown) {
-        if (!isStripeNotFound(err)) {
-          opts.logger?.error(
-            { day: dayStr, ref: cand.providerRef, ...stripeErrorLogMeta(err) },
-            'stripe reconciliation failed retrieving dispute fallback',
-          );
-          throw err;
-        }
-      }
+
+      finalIssues.push({
+        kind: 'missing_at_stripe',
+        providerRef: cand.providerRef || null,
+        ourRef: cand.ourRef,
+        expectedMinor: cand.expectedMinor,
+        actualMinor: null,
+        currency: cand.currency,
+      });
     }
 
-    finalIssues.push({
-      kind: 'missing_at_stripe',
-      providerRef: cand.providerRef || null,
-      ourRef: cand.ourRef,
-      expectedMinor: cand.expectedMinor,
-      actualMinor: null,
-      currency: cand.currency,
+    let issuesNew = 0;
+    let issuesExisting = 0;
+    let feesPosted = 0;
+
+    await opts.prisma.$transaction(
+      async (tx) => {
+        for (const fee of feesToPost) {
+          if (await applyCaptureFeeBackfill(tx, fee.captureId, fee.feeMinor)) {
+            feesPosted += 1;
+          }
+        }
+
+        for (const issue of finalIssues) {
+          const inserted = await upsertReconciliationIssue(tx, issue, dayStart);
+          if (inserted) {
+            issuesNew += 1;
+          } else {
+            issuesExisting += 1;
+          }
+        }
+      },
+      { timeout: 30_000, maxWait: 5_000 },
+    );
+
+    await opts.prisma.reconciliationRun.update({
+      where: { day: dayStart },
+      data: {
+        finishedAt: new Date(),
+        transactionsRead: txs.length,
+        matched: matchedCount,
+        issuesNew,
+        feesPosted,
+        status: 'ok',
+        errorCode: null,
+      },
     });
-  }
 
-  let issuesNew = 0;
-  let issuesExisting = 0;
-  let feesPosted = 0;
+    opts.logger?.info(
+      {
+        day: dayStr,
+        transactionsRead: txs.length,
+        matched: matchedCount,
+        issuesNew,
+        issuesExisting,
+        feesPosted,
+      },
+      'stripe reconciliation completed',
+    );
 
-  await opts.prisma.$transaction(
-    async (tx) => {
-      for (const fee of feesToPost) {
-        if (await applyCaptureFeeBackfill(tx, fee.captureId, fee.feeMinor)) {
-          feesPosted += 1;
-        }
-      }
+    if (issuesNew > 0) {
+      await emitAdminBell(opts.pubRedis, {
+        kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
+        title: `Reconciliation: ${issuesNew} new ${issuesNew === 1 ? 'issue' : 'issues'} for ${dayStr}`,
+        targetType: 'order',
+        link: '/payments/reconciliation',
+      });
+    }
 
-      for (const issue of finalIssues) {
-        const inserted = await upsertReconciliationIssue(tx, issue, dayStart);
-        if (inserted) {
-          issuesNew += 1;
-        } else {
-          issuesExisting += 1;
-        }
-      }
-    },
-    { timeout: 30_000, maxWait: 5_000 },
-  );
-
-  opts.logger?.info(
-    {
+    return {
       day: dayStr,
       transactionsRead: txs.length,
       matched: matchedCount,
       issuesNew,
       issuesExisting,
       feesPosted,
-    },
-    'stripe reconciliation completed',
-  );
+    };
+  } catch (err: unknown) {
+    await opts.prisma.reconciliationRun
+      .update({
+        where: { day: dayStart },
+        data: {
+          finishedAt: new Date(),
+          status: 'failed',
+          errorCode: extractStripeErrorCode(err),
+        },
+      })
+      .catch(() => {});
+    throw err;
+  }
+}
 
-  if (issuesNew > 0 && opts.pubRedis) {
-    const payload = JSON.stringify({
-      event: 'system.alert',
-      queue: 'disputes',
-      data: {
-        kind: DomainEvent.PAYMENT_RECONCILIATION_ALERT,
-        title: `Reconciliation: ${issuesNew} new ${issuesNew === 1 ? 'issue' : 'issues'} for ${dayStr}`,
-        targetType: 'order',
-        link: '/payments/reconciliation',
+/**
+ * Missed-run catch-up (plan/44 S5-fix2 M2):
+ * Reconciles every day from the day after the last `ok` row up to yesterday (UTC),
+ * plus any `failed` or stale (> 1 h) `running` days, oldest first, capped at 7 days per run.
+ * If no `ok` row exists yet, reconciles only yesterday (plus any failed/stale rows).
+ * A failure on one day records `status = 'failed'` and continues to subsequent days.
+ */
+export async function runStripeReconcileCatchup(opts: {
+  prisma: PrismaClient;
+  stripeProvider: StripePaymentProvider;
+  now?: Date;
+  pubRedis?: AdminBellPublisher;
+  logger?: StripeReconcileLogger;
+}): Promise<StripeReconcileResult[]> {
+  const now = opts.now ?? new Date();
+  const yesterdayStr = previousUtcDay(now);
+  const yesterdayDate = new Date(`${yesterdayStr}T00:00:00.000Z`);
+  const staleCutoff = new Date(now.getTime() - STALE_RUNNING_MS);
+
+  const [lastOk, retryRows] = await Promise.all([
+    opts.prisma.reconciliationRun.findFirst({
+      where: { status: 'ok', day: { lte: yesterdayDate } },
+      orderBy: { day: 'desc' },
+      select: { day: true },
+    }),
+    opts.prisma.reconciliationRun.findMany({
+      where: {
+        day: { lte: yesterdayDate },
+        OR: [{ status: 'failed' }, { status: 'running', startedAt: { lt: staleCutoff } }],
       },
-    });
-    await opts.pubRedis.publish(ADMIN_NOTIFICATIONS_CHANNEL, payload);
+      orderBy: { day: 'asc' },
+      select: { day: true },
+    }),
+  ]);
+
+  const daySet = new Set<string>(retryRows.map((r) => r.day.toISOString().slice(0, 10)));
+  if (lastOk) {
+    let cursor = addUtcDays(lastOk.day.toISOString().slice(0, 10), 1);
+    while (cursor <= yesterdayStr) {
+      daySet.add(cursor);
+      cursor = addUtcDays(cursor, 1);
+    }
+  } else {
+    daySet.add(yesterdayStr);
   }
 
-  return {
-    day: dayStr,
-    transactionsRead: txs.length,
-    matched: matchedCount,
-    issuesNew,
-    issuesExisting,
-    feesPosted,
-  };
+  const allDays = Array.from(daySet).sort();
+  if (allDays.length > MAX_RECONCILE_DAYS_PER_RUN) {
+    opts.logger?.warn(
+      { missingDays: allDays.length, cap: MAX_RECONCILE_DAYS_PER_RUN },
+      'stripe reconciliation backlog exceeds per-run cap; running oldest 7 days',
+    );
+  }
+
+  const daysToRun = allDays.slice(0, MAX_RECONCILE_DAYS_PER_RUN);
+  const results: StripeReconcileResult[] = [];
+  for (const day of daysToRun) {
+    try {
+      const res = await runStripeReconcile({
+        prisma: opts.prisma,
+        stripeProvider: opts.stripeProvider,
+        day,
+        now,
+        allowRerunOk: false,
+        ...(opts.pubRedis ? { pubRedis: opts.pubRedis } : {}),
+        ...(opts.logger ? { logger: opts.logger } : {}),
+      });
+      results.push(res);
+    } catch {
+      // Failed day is recorded as status='failed' in reconciliation_run; continue to next day.
+    }
+  }
+  return results;
 }

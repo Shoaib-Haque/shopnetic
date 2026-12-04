@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { REALTIME_GATEWAY_CHANNEL, realtimeGatewayEventSchema } from '@shopnetic/contracts';
 import { PrismaClient } from '@shopnetic/db';
 import { StripePaymentProvider, type StripeClient } from '@shopnetic/payments';
-import { runStripeReconcile } from './stripe-reconcile.js';
+import Stripe from 'stripe';
+import { runStripeReconcile, runStripeReconcileCatchup } from './stripe-reconcile.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 
@@ -311,7 +313,7 @@ describe.skipIf(!hasDb)('runStripeReconcile (S5 integration)', () => {
       balanceTransactions: { list: listTxs as never },
     };
     const stripeProvider = new StripePaymentProvider(client);
-    const publish = vi.fn(async () => 1);
+    const publish = vi.fn(async (_channel: string, _message: string) => 1);
     const pubRedis = { publish };
 
     const run1 = await runStripeReconcile({
@@ -326,6 +328,20 @@ describe.skipIf(!hasDb)('runStripeReconcile (S5 integration)', () => {
     expect(run1.issuesNew).toBe(2); // amount_mismatch(cap2) + missing_here(reOnlyStripe)
     expect(run1.issuesExisting).toBe(0);
     expect(publish).toHaveBeenCalledTimes(1);
+    const firstCall = publish.mock.calls[0];
+    expect(firstCall?.[0]).toBe(REALTIME_GATEWAY_CHANNEL);
+    const bellParsed = realtimeGatewayEventSchema.safeParse(JSON.parse(firstCall?.[1] ?? ''));
+    expect(bellParsed.success).toBe(true);
+    if (bellParsed.success) {
+      expect(bellParsed.data).toMatchObject({
+        namespace: '/admin',
+        room: 'queue:disputes',
+        event: 'system.alert',
+        data: {
+          link: '/payments/reconciliation',
+        },
+      });
+    }
 
     const updatedCap1 = await prisma.paymentCapture.findUniqueOrThrow({ where: { id: cap1.id } });
     expect(updatedCap1.feeMinor).toBe(88n);
@@ -368,5 +384,163 @@ describe.skipIf(!hasDb)('runStripeReconcile (S5 integration)', () => {
       where: { id: mismatchIssue.id },
     });
     expect(mismatchAfter2.resolvedAt?.getTime()).toBe(resolvedAt.getTime());
+  });
+
+  it('catches up missed days (D-3 -> D-2, D-1), retries failed days, serializes parallel runs, handles empty table, and caps at 7 days (S5-fix2 M2)', async () => {
+    const now = new Date('2026-11-10T04:00:00.000Z'); // yesterday = 2026-11-09
+    const clearRuns = () => prisma.reconciliationRun.deleteMany({});
+    await clearRuns();
+
+    const makeProvider = (
+      impl?: (params: { created: { gte: number; lt: number } }) => Promise<unknown>,
+    ) => {
+      const daysSeen: string[] = [];
+      const listTxs = vi.fn(async (params: { created: { gte: number; lt: number } }) => {
+        const day = new Date(params.created.gte * 1000).toISOString().slice(0, 10);
+        daysSeen.push(day);
+        if (impl) {
+          await impl(params);
+        }
+        return [];
+      });
+      const client: StripeClient = {
+        customers: { create: vi.fn(), del: vi.fn() },
+        paymentMethods: { attach: vi.fn(), detach: vi.fn() },
+        paymentIntents: { create: vi.fn(), retrieve: vi.fn(), capture: vi.fn(), cancel: vi.fn() },
+        refunds: { create: vi.fn(), retrieve: vi.fn() },
+        charges: { retrieve: vi.fn() as never },
+        balanceTransactions: { list: listTxs as never },
+      };
+      return { provider: new StripePaymentProvider(client), listTxs, daysSeen };
+    };
+
+    // 1. No rows at all -> reconciles only yesterday (2026-11-09)
+    {
+      const { provider, daysSeen } = makeProvider();
+      const res = await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now });
+      expect(daysSeen).toEqual(['2026-11-09']);
+      expect(res).toHaveLength(1);
+      const row = await prisma.reconciliationRun.findUniqueOrThrow({
+        where: { day: new Date('2026-11-09T00:00:00.000Z') },
+      });
+      expect(row.status).toBe('ok');
+    }
+
+    // 2. Last ok = D-3 (2026-11-07) -> reconciles D-2 (2026-11-08) then D-1 (2026-11-09) in order
+    await clearRuns();
+    await prisma.reconciliationRun.create({
+      data: { day: new Date('2026-11-07T00:00:00.000Z'), status: 'ok', finishedAt: now },
+    });
+    {
+      const { provider, daysSeen } = makeProvider();
+      const res = await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now });
+      expect(daysSeen).toEqual(['2026-11-08', '2026-11-09']);
+      expect(res.map((r) => r.day)).toEqual(['2026-11-08', '2026-11-09']);
+      const rows = await prisma.reconciliationRun.findMany({ orderBy: { day: 'asc' } });
+      expect(
+        rows.map((r) => ({ day: r.day.toISOString().slice(0, 10), status: r.status })),
+      ).toEqual([
+        { day: '2026-11-07', status: 'ok' },
+        { day: '2026-11-08', status: 'ok' },
+        { day: '2026-11-09', status: 'ok' },
+      ]);
+    }
+
+    // 3. Failed day stays 'failed' and D-1 still runs; next run retries failed day
+    await clearRuns();
+    await prisma.reconciliationRun.create({
+      data: { day: new Date('2026-11-07T00:00:00.000Z'), status: 'ok', finishedAt: now },
+    });
+    {
+      let failNov08 = true;
+      const { provider, daysSeen } = makeProvider(async (params) => {
+        const day = new Date(params.created.gte * 1000).toISOString().slice(0, 10);
+        if (day === '2026-11-08' && failNov08) {
+          throw new Stripe.errors.StripeAPIError({
+            message: 'Temporary Stripe error',
+            type: 'api_error',
+            code: 'rate_limit',
+          });
+        }
+      });
+      await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now });
+      expect(daysSeen).toEqual(['2026-11-08', '2026-11-09']);
+      const nov08Failed = await prisma.reconciliationRun.findUniqueOrThrow({
+        where: { day: new Date('2026-11-08T00:00:00.000Z') },
+      });
+      expect(nov08Failed.status).toBe('failed');
+      expect(nov08Failed.errorCode).toBe('rate_limit');
+      const nov09Ok = await prisma.reconciliationRun.findUniqueOrThrow({
+        where: { day: new Date('2026-11-09T00:00:00.000Z') },
+      });
+      expect(nov09Ok.status).toBe('ok');
+
+      // Retry next run -> 2026-11-08 is retried and becomes ok
+      failNov08 = false;
+      daysSeen.length = 0;
+      await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now });
+      expect(daysSeen).toEqual(['2026-11-08']);
+      const nov08Ok = await prisma.reconciliationRun.findUniqueOrThrow({
+        where: { day: new Date('2026-11-08T00:00:00.000Z') },
+      });
+      expect(nov08Ok.status).toBe('ok');
+      expect(nov08Ok.errorCode).toBeNull();
+    }
+
+    // 4. Two parallel runs -> each day reconciled once; stale 'running' > 1h is reclaimed
+    await clearRuns();
+    await prisma.reconciliationRun.create({
+      data: { day: new Date('2026-11-08T00:00:00.000Z'), status: 'ok', finishedAt: now },
+    });
+    {
+      const { provider, listTxs } = makeProvider(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+      await Promise.all([
+        runStripeReconcileCatchup({ prisma, stripeProvider: provider, now }),
+        runStripeReconcileCatchup({ prisma, stripeProvider: provider, now }),
+      ]);
+      expect(listTxs).toHaveBeenCalledTimes(1);
+
+      // Stale 'running' (> 1 h old) is reclaimed
+      await prisma.reconciliationRun.update({
+        where: { day: new Date('2026-11-09T00:00:00.000Z') },
+        data: {
+          status: 'running',
+          startedAt: new Date(now.getTime() - 2 * 3_600_000),
+          finishedAt: null,
+        },
+      });
+      await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now });
+      expect(listTxs).toHaveBeenCalledTimes(2);
+      const reclaimed = await prisma.reconciliationRun.findUniqueOrThrow({
+        where: { day: new Date('2026-11-09T00:00:00.000Z') },
+      });
+      expect(reclaimed.status).toBe('ok');
+    }
+
+    // 5. More than 7 missing -> 7 done (oldest first) + warn
+    await clearRuns();
+    await prisma.reconciliationRun.create({
+      data: { day: new Date('2026-10-30T00:00:00.000Z'), status: 'ok', finishedAt: now },
+    });
+    {
+      const { provider, daysSeen } = makeProvider();
+      const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      await runStripeReconcileCatchup({ prisma, stripeProvider: provider, now, logger });
+      expect(daysSeen).toEqual([
+        '2026-10-31',
+        '2026-11-01',
+        '2026-11-02',
+        '2026-11-03',
+        '2026-11-04',
+        '2026-11-05',
+        '2026-11-06',
+      ]);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith({ missingDays: 10, cap: 7 }, expect.any(String));
+    }
+
+    await clearRuns();
   });
 });

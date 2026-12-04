@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@shopnetic/db';
-import { REALTIME_GATEWAY_CHANNEL, realtimeGatewayEventSchema } from '@shopnetic/contracts';
 import { DomainEvent, type StripeEventJob } from '@shopnetic/events';
+import { emitAdminBell, type AdminBellPublisher } from './admin-bell.js';
 import {
   applyCaptureFeeBackfill,
   chargebackLostEscrowJournal,
@@ -21,9 +21,7 @@ export interface StripeEventsLogger {
   error(obj: Record<string, unknown> | string, msg?: string): void;
 }
 
-export interface StripeEventsPublisher {
-  publish(channel: string, message: string): Promise<number>;
-}
+export type StripeEventsPublisher = AdminBellPublisher;
 
 export interface ProcessStripeEventDeps {
   prisma: PrismaClient;
@@ -125,21 +123,6 @@ function extractDisputeAmounts(dispute: DisputeLike): {
   }
 
   return { amountMinor, withdrawalFeeMinor, returnedAmountMinor, returnedFeeMinor };
-}
-
-async function emitAdminBell(
-  pubRedis: StripeEventsPublisher | undefined,
-  data: Record<string, unknown>,
-): Promise<void> {
-  if (!pubRedis) return;
-  const parsed = realtimeGatewayEventSchema.safeParse({
-    namespace: '/admin',
-    room: 'queue:disputes',
-    event: 'system.alert',
-    data,
-  });
-  if (!parsed.success) return;
-  await pubRedis.publish(REALTIME_GATEWAY_CHANNEL, JSON.stringify(parsed.data)).catch(() => {});
 }
 
 export function processStripeEventJob(deps: ProcessStripeEventDeps) {

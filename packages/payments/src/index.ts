@@ -62,3 +62,4 @@ export {
 } from './sellers/rating.js';
 export * from './reconciliation/matcher.js';
 export { applyCaptureFeeBackfill } from './reconciliation/fee-backfill.js';
+export { upsertReconciliationIssue, type ReconIssueDraft } from './reconciliation/issue-writer.js';
