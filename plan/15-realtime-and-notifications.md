@@ -39,7 +39,7 @@ HttpOnly session for a **ticket** from the API and returns `{ ticket, expiresIn,
 | Admin | `POST /api/staff-auth/socket-token` | `POST /admin/v1/realtime/ticket` |
 
 - Ticket: RS256 from the API's JWKS, audience `realtime`, 60 s, claims `sub`, `sid`, `ns`, `queues`. Its audience makes it useless against the API, and the gateway refuses access tokens.
-- A ticket opens exactly one namespace (`ns`). Admin `queues` follow permissions: `disputes` = `dispute:work`, `reports` = `report:resolve`. `queue:subscribe` for any other queue is ignored.
+- A ticket opens exactly one namespace (`ns`). Admin `queues` follow permissions: `disputes` = `dispute:work`, `reports` = `report:resolve`, `payouts` = `payout:read`. `queue:subscribe` for any other queue is ignored.
 - Renew: a socket must send `auth:renew` with a new ticket for the same account and namespace within `REALTIME_RENEW_SECONDS` (300). Otherwise the gateway emits `auth:expired` and closes it. Logout, a revoked session or a deactivated account can't get a new ticket, so the socket is closed within 5 minutes. A renew also drops queue rooms the new ticket no longer allows.
 - Every reconnect asks for a fresh ticket (socket.io `auth` callback). Client helper: `fetchRealtimeTicket`, `ticketAuth`, `keepTicketFresh` in `@shopnetic/http-client`.
 - Gateway env: `JWT_ISSUER` must equal the API's. Admin env: `REALTIME_URL` (server-only).
@@ -58,6 +58,7 @@ domain outbox row (committed) ─► domain-event-processor ─► live-event-pu
 | `review.dispute_opened`, `review.dispute_responded`, `review.dispute_resolved`, `review.dispute_withdrawn` | `/admin` | `queue:disputes` | `dispute.updated` | `{ disputeId, caseNumber, status }` | Localized alert in `AdminNotificationBell` |
 | `review.report_submitted` | `/admin` | `queue:reports` | `report.new` | `{ reportId, targetType }` | Localized alert in `AdminNotificationBell` |
 | `payment.chargeback_opened`, `payment.reconciliation_alert` | `/admin` | `queue:disputes` | `system.alert` | `{ kind, title, targetType: 'order' }` | Published by `stripe-events` worker (`apps/workers/src/payments/stripe-events-processor.ts`); localized in `AdminNotificationBell` |
+| `payment.payout_alert` | `/admin` | `queue:payouts` | `system.alert` | `{ kind, title, link: '/payments/payouts' }` | Published by the `payout-run` worker (`45`); localized in `AdminNotificationBell` |
 | `suborder.confirmed`, `packed`, `picked_up`, `attempt_failed`, `delivered`, `returning`, `returned`, `cancelled` | `/buyer` | `user:{buyerAccountId}` | `order.updated` | `{ orderNumber, subOrderId, status }` | Buyer's own room (`order:{id}` removed); `OrderDetailView` refetches debounced 1 s |
 
 - Publish failures are logged (`warn`) and never fail or retry the outbox job so email and in-app delivery are never blocked.
@@ -132,7 +133,7 @@ committed outbox row
   - `seller.order_cancelled.{by_buyer,by_support}[_{changed_mind,buyer_request,wrong_price,cannot_fulfil,out_of_stock,damaged,late,hold_expired,capture_failed}]`
   - `buyer.payment_declined.{retry,final}` & `seller.payment_declined.{retry,final}`
   - `seller.ship_by_reminder.{due,overdue,due_no_date,overdue_no_date}`
-  - Single-case keys: `buyer.parcel_delivered`, `buyer.payment_refunded`, `buyer.payment_refund_failed`, `seller.hold_expiring`, `seller.escrow_released`, `seller.dispute_opened`, `seller.payout_sent`, `seller.bank_payout_failed` (`45` P2; payload carries `payoutId` / amount instead of the order fields, which are optional since then).
+  - Single-case keys: `buyer.parcel_delivered`, `buyer.payment_refunded`, `buyer.payment_refund_failed`, `seller.hold_expiring`, `seller.escrow_released`, `seller.dispute_opened`, `seller.payout_sent`, `seller.bank_payout_failed` (`45` P2), `seller.payout_held`, `seller.payout_hold_released`, `seller.payout_reserve_changed`, `seller.payout_outside_recorded` (`45` P3, from the seller outbox event `seller.payout_changed`; payload carries `payoutId` / amount instead of the order fields, which are optional since then).
 - **Quiet hours / timezone**: defer non-urgent notifications; batch into digests.
 - **Localization**: render in recipient's locale; `Intl` formatting; RTL-safe.
 
@@ -194,6 +195,7 @@ realtime reconnect reconciliation.
 
 ## Changelog
 
+- 2026-12-07 — Seller events `seller.payout_held` and `seller.payout_reserve_changed` (bell + locked email), `seller.payout_hold_released` and `seller.payout_outside_recorded` (bell + email); admin room `queue:payouts` (`payout:read`) for payout bells, which moved there from `queue:disputes` (`45` P3).
 - 2026-12-07 — Seller events `seller.payout_sent` (bell + email) and `seller.bank_payout_failed` (bell + locked email) for payouts (`45` P2). `notificationPayloadSchema.orderId` / `orderNumber` are optional; payout items open `/balance`. Admin bell kind `payment.payout_alert`.
 - 2026-11-27 — Status header updated after the review-stack run: what passed and what is still review pending.
 - 2026-11-27 — Verification leftovers (Claude): every checkout hold release (re-hold, replaced session, decline/abandon release) writes `stock.updated`, and the decline/abandon release now runs in one transaction; the seed retires every active template whose event key the code does not send (old Phase-16 keys, split parent keys, `price_drop`), admin versions of sent keys stay; the admin bell shows a report's target type ("Product report") as the second line instead of repeating the title; storefront preferences subtitle no longer mentions a marketing opt-out. Status: Built, review pending.

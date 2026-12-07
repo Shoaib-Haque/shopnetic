@@ -107,6 +107,12 @@ export const ErrorCode = {
   SELLER_NOT_FOUND: 'SELLER_NOT_FOUND',
   SELLER_NOT_APPROVED: 'SELLER_NOT_APPROVED',
   SELLER_STATUS_TRANSITION_INVALID: 'SELLER_STATUS_TRANSITION_INVALID',
+
+  // Seller payouts (plan/45 P3)
+  /** "Record payment outside Stripe" above what the seller can be paid; `extra.payableMinor`. */
+  PAYOUT_AMOUNT_TOO_HIGH: 'PAYOUT_AMOUNT_TOO_HIGH',
+  /** "Retry failed" on a run with no failed or pending payouts. */
+  PAYOUT_NOTHING_TO_RETRY: 'PAYOUT_NOTHING_TO_RETRY',
   SELLER_STATUS_REASON_REQUIRED: 'SELLER_STATUS_REASON_REQUIRED',
   SELLER_ALREADY_EXISTS: 'SELLER_ALREADY_EXISTS',
   SHOP_SLUG_TAKEN: 'SHOP_SLUG_TAKEN',

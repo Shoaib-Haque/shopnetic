@@ -14,10 +14,17 @@ import { SavedCardsService } from './saved-cards.service.js';
 import { StripeWebhookController } from './stripe-webhook.controller.js';
 import { ReconciliationController } from './reconciliation.controller.js';
 import { ReconciliationService } from './reconciliation.service.js';
+import { PayoutsAdminController } from './payouts-admin.controller.js';
+import { PayoutsAdminService } from './payouts-admin.service.js';
 
 @Module({
   imports: [AuditModule, AuthModule],
-  controllers: [SavedCardsController, StripeWebhookController, ReconciliationController],
+  controllers: [
+    SavedCardsController,
+    StripeWebhookController,
+    ReconciliationController,
+    PayoutsAdminController,
+  ],
   providers: [
     {
       provide: PAYMENT_PROVIDER_REGISTRY,
@@ -37,6 +44,7 @@ import { ReconciliationService } from './reconciliation.service.js';
     PaymentOperationsService,
     SavedCardsService,
     ReconciliationService,
+    PayoutsAdminService,
   ],
   exports: [
     PAYMENT_PROVIDER,

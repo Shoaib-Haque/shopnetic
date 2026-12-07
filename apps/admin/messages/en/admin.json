@@ -43,6 +43,7 @@
         "administration": "Administration"
       },
       "reconciliation": "Reconciliation",
+      "payouts": "Payouts",
       "dashboard": "Dashboard",
       "sellers": "Sellers",
       "kycQueue": "KYC Review Queue",

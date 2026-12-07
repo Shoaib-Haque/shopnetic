@@ -27,6 +27,7 @@ import {
   notify,
 } from '@shopnetic/ui';
 import { AdminApiError } from '@/features/admin-api/client';
+import { SellerPayoutsSection } from '@/features/payouts/seller-payouts-section';
 import { getSeller, getSellerCatalogHealth, updateSellerStatus } from './api';
 
 export const SELLER_STATUS_TONE: Record<SellerStatus, StatusTone> = {
@@ -439,6 +440,16 @@ export function SellerInspectModal({
               </div>
             </div>
           </div>
+
+          {/* Section 2.5: Payouts (plan/45 PO-T26) */}
+          {open ? (
+            <SellerPayoutsSection
+              sellerId={currentSeller.id}
+              sellerName={currentSeller.shop?.displayName || currentSeller.legalName}
+              locale={locale}
+              payoutsHref={`/${locale}/${basePath}/payments/payouts?seller=${encodeURIComponent(currentSeller.id)}`}
+            />
+          ) : null}
 
           {/* Section 3: Status Moderation */}
           <div className="rounded-lg border border-border p-4">

@@ -218,6 +218,21 @@ describe.skipIf(!hasDb)('payout run P2 (integration)', () => {
       'stripe_not_ready',
     ]);
     for (const s of [small, noTerms, notReady]) expect(await rowsOf(s.sellerId)).toHaveLength(0);
+
+    // P3: the run stores why, for the admin run page; below-$10 sellers are not listed.
+    const run = await prisma.payoutRun.findUniqueOrThrow({ where: { week } });
+    const detail = run.skippedDetail as Array<{
+      sellerId: string;
+      payableMinor: number;
+      reasons: string[];
+    }>;
+    expect(detail.find((d) => d.sellerId === noTerms.sellerId)).toEqual({
+      sellerId: noTerms.sellerId,
+      payableMinor: 5000,
+      reasons: ['terms_not_accepted'],
+    });
+    expect(detail.find((d) => d.sellerId === small.sellerId)).toBeUndefined();
+    expect(run.skipped).toBe(detail.length);
   });
 
   it('the pause switch stops the run; after resume the same week pays (PO-D9)', async () => {

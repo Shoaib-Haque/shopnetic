@@ -23,6 +23,10 @@ const POLL_INTERVAL_MS = 30_000;
 const PAYOUT_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
   'seller.payout_sent',
   'seller.bank_payout_failed',
+  'seller.payout_held',
+  'seller.payout_hold_released',
+  'seller.payout_reserve_changed',
+  'seller.payout_outside_recorded',
 ]);
 
 function messageFor(
@@ -57,6 +61,21 @@ function messageFor(
       });
     case 'seller.bank_payout_failed':
       return t('items.seller_bank_payout_failed');
+    case 'seller.payout_held':
+      return t('items.seller_payout_held', { reason: item.payload.reason ?? '' });
+    case 'seller.payout_hold_released':
+      return t('items.seller_payout_hold_released');
+    case 'seller.payout_reserve_changed':
+      return (item.payload.reservePercent ?? 0) > 0
+        ? t('items.seller_payout_reserve_set', {
+            percent: item.payload.reservePercent ?? 0,
+            days: item.payload.reserveDays ?? 0,
+          })
+        : t('items.seller_payout_reserve_off');
+    case 'seller.payout_outside_recorded':
+      return t('items.seller_payout_outside_recorded', {
+        amount: formatMoney(item.payload.amountMinor ?? 0, item.payload.currency ?? 'USD', locale),
+      });
     default:
       return number;
   }

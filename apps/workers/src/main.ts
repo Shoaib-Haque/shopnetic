@@ -1,11 +1,12 @@
 import { Redis } from 'ioredis';
-import { Queue, Worker } from 'bullmq';
+import { Queue, Worker, type Job } from 'bullmq';
 import { createLogger } from '@shopnetic/observability';
 import {
   QueueName,
   type DomainEventJob,
   type MailSendJob,
   type NotificationDispatchJob,
+  type PayoutRunJob,
   type SearchIndexJob,
   type StripeEventJob,
   type VideoModerationJob,
@@ -57,6 +58,10 @@ import {
 } from './orders/dispute-sla-sweeper.js';
 import { buildOrderDispatchJobs, isOrderDispatchEvent } from './orders/order-dispatch.js';
 import { buildBuyerDispatchJobs, isBuyerDispatchEvent } from './identity/buyer-dispatch.js';
+import {
+  buildSellerPayoutDispatchJobs,
+  isSellerPayoutDispatchEvent,
+} from './payouts/seller-payout-dispatch.js';
 import {
   BUYER_DELETION_QUEUE_NAME,
   BUYER_DELETION_SCHEDULER_ID,
@@ -285,11 +290,16 @@ function main(): void {
           (await orderNotices(job, noticeReader, links)).filter((n) => n.key.includes('_admin_')),
       },
       {
-        handles: (eventType) => isOrderDispatchEvent(eventType) || isBuyerDispatchEvent(eventType),
+        handles: (eventType) =>
+          isOrderDispatchEvent(eventType) ||
+          isBuyerDispatchEvent(eventType) ||
+          isSellerPayoutDispatchEvent(eventType),
         build: async (job) =>
-          isBuyerDispatchEvent(job.eventType)
-            ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
-            : buildOrderDispatchJobs(job, noticeReader, links),
+          isSellerPayoutDispatchEvent(job.eventType)
+            ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+            : isBuyerDispatchEvent(job.eventType)
+              ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
+              : buildOrderDispatchJobs(job, noticeReader, links),
       },
       liveEventPublisher,
       notificationDispatchQueue,
@@ -767,7 +777,9 @@ function main(): void {
     payoutRunQueue && payoutGateway
       ? new Worker(
           PAYOUT_RUN_QUEUE_NAME,
-          async () => {
+          async (job: Job<PayoutRunJob>) => {
+            // Scheduler: no data (this week). Admin "Retry failed": the week + retryOnly (P3).
+            const week = job.data?.week;
             await runWeeklyPayouts({
               prisma,
               gateway: payoutGateway,
@@ -775,6 +787,10 @@ function main(): void {
               pubRedis,
               dispatch: payoutDispatch,
               sellerWebUrl: env.SELLER_WEB_URL,
+              ...(week && /^\d{4}-\d{2}-\d{2}$/.test(week)
+                ? { week: new Date(`${week}T00:00:00Z`) }
+                : {}),
+              ...(job.data?.retryOnly ? { retryOnly: true } : {}),
             });
           },
           { connection, concurrency: 1 },

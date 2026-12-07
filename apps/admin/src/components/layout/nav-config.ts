@@ -24,6 +24,7 @@ import {
   Truck,
   UserPlus,
   Users,
+  Send,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -135,6 +136,12 @@ export const NAV_SECTIONS: NavSection[] = [
         key: 'reconciliation',
         path: '/payments/reconciliation',
         icon: Scale,
+        allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
+      {
+        key: 'payouts',
+        path: '/payments/payouts',
+        icon: Send,
         allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
       },
     ],

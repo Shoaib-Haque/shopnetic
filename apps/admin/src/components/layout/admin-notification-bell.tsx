@@ -55,6 +55,7 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           // The gateway ignores queues the ticket does not allow.
           socket?.emit('queue:subscribe', 'disputes');
           socket?.emit('queue:subscribe', 'reports');
+          socket?.emit('queue:subscribe', 'payouts');
         });
 
         const labelForEvent = (event: string, kind?: string) => {

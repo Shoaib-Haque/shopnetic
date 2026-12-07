@@ -79,3 +79,198 @@ export const payoutTermsSchema = z.object({
   body: z.string(),
 });
 export type PayoutTermsDto = z.infer<typeof payoutTermsSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Admin payouts (plan/45 P3, PO-T25 – PO-T26)
+// ---------------------------------------------------------------------------------------------
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** Failure code a run writes when the platform's Stripe balance was too low (PO-T13). */
+export const PAYOUT_FAILURE_PLATFORM_BALANCE_LOW = 'platform_balance_low';
+
+/** What the signed-in staff member may do on the payout screens (the API decides). */
+export const payoutCapabilitiesSchema = z.object({
+  manage: z.boolean(),
+  pause: z.boolean(),
+});
+export type PayoutCapabilities = z.infer<typeof payoutCapabilitiesSchema>;
+
+export const payoutControlViewSchema = z.object({
+  paused: z.boolean(),
+  pausedReason: z.string().nullable(),
+  pausedByName: z.string().nullable(),
+  pausedAt: z.string().datetime().nullable(),
+  /** Edit guard for pause / resume; `null` before the first change. */
+  updatedAt: z.string().datetime().nullable(),
+});
+export type PayoutControlView = z.infer<typeof payoutControlViewSchema>;
+
+export const payoutsOverviewSchema = z.object({
+  control: payoutControlViewSchema,
+  can: payoutCapabilitiesSchema,
+  /** Next Monday 03:00 UTC run. */
+  nextRunAt: z.string().datetime(),
+});
+export type PayoutsOverview = z.infer<typeof payoutsOverviewSchema>;
+
+export const payoutRunViewSchema = z.object({
+  week: isoDay,
+  status: payoutRunStatusSchema,
+  startedAt: z.string().datetime(),
+  finishedAt: z.string().datetime().nullable(),
+  sellersPaid: z.number().int(),
+  totalMinor: z.number().int(),
+  skipped: z.number().int(),
+  failed: z.number().int(),
+  errorCode: z.string().nullable(),
+});
+export type PayoutRunView = z.infer<typeof payoutRunViewSchema>;
+
+export const sellerPayoutViewSchema = z.object({
+  id: z.string().uuid(),
+  runWeek: isoDay.nullable(),
+  sellerId: z.string().uuid(),
+  sellerName: z.string(),
+  method: payoutMethodSchema,
+  amountMinor: z.number().int(),
+  currency: z.string().length(3),
+  status: sellerPayoutStatusSchema,
+  stripeTransferRef: z.string().nullable(),
+  stripeDashboardUrl: z.string().url().nullable(),
+  failureCode: z.string().nullable(),
+  reference: z.string().nullable(),
+  note: z.string().nullable(),
+  createdByName: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type SellerPayoutView = z.infer<typeof sellerPayoutViewSchema>;
+
+export const payoutRunSkippedSellerSchema = z.object({
+  sellerId: z.string().uuid(),
+  sellerName: z.string(),
+  payableMinor: z.number().int(),
+  reasons: z.array(payoutIneligibleReasonSchema),
+});
+export type PayoutRunSkippedSeller = z.infer<typeof payoutRunSkippedSellerSchema>;
+
+export const payoutRunDetailSchema = z.object({
+  run: payoutRunViewSchema,
+  payouts: z.array(sellerPayoutViewSchema),
+  /** `null` for runs finished before skip reasons were stored. */
+  skippedSellers: z.array(payoutRunSkippedSellerSchema).nullable(),
+});
+export type PayoutRunDetail = z.infer<typeof payoutRunDetailSchema>;
+
+export const listPayoutRunsQuerySchema = z.object({
+  /** The last week of the previous page. */
+  cursor: isoDay.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type ListPayoutRunsQuery = z.infer<typeof listPayoutRunsQuerySchema>;
+
+export const listSellerPayoutsQuerySchema = z.object({
+  sellerId: z.string().uuid().optional(),
+  status: sellerPayoutStatusSchema.optional(),
+  method: payoutMethodSchema.optional(),
+  /** Created on or after this UTC day. */
+  from: isoDay.optional(),
+  /** Created on or before this UTC day. */
+  to: isoDay.optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type ListSellerPayoutsQuery = z.infer<typeof listSellerPayoutsQuerySchema>;
+
+export const payoutRunListResponseSchema = z.object({
+  data: z.array(payoutRunViewSchema),
+  meta: z.object({ requestId: z.string(), nextCursor: isoDay.nullable() }),
+});
+export const sellerPayoutListResponseSchema = z.object({
+  data: z.array(sellerPayoutViewSchema),
+  meta: z.object({ requestId: z.string(), nextCursor: z.string().uuid().nullable() }),
+});
+
+/** Pause or resume all payouts (Super Admin, PO-D9). */
+export const payoutPauseInputSchema = z.object({
+  reason: reasonText,
+  expectedUpdatedAt: z.string().datetime().nullable(),
+});
+export type PayoutPauseInput = z.infer<typeof payoutPauseInputSchema>;
+
+/** Hold or release one seller's payouts (PO-D8). */
+export const payoutHoldInputSchema = z.object({
+  reason: reasonText,
+  expectedUpdatedAt: z.string().datetime().nullable(),
+});
+export type PayoutHoldInput = z.infer<typeof payoutHoldInputSchema>;
+
+export const PAYOUT_REFERENCE_MIN = 3;
+export const PAYOUT_REFERENCE_MAX = 100;
+export const PAYOUT_NOTE_MAX = 500;
+
+/** "Record payment outside Stripe" (PO-D7, PO-T7): amount ≤ payable, checked by the API. */
+export const payoutOutsideInputSchema = z.object({
+  amountMinor: z.number().int().min(1, 'Enter an amount above $0.00.'),
+  reference: z
+    .string()
+    .trim()
+    .min(PAYOUT_REFERENCE_MIN, 'Enter the bank reference (at least 3 characters).')
+    .max(PAYOUT_REFERENCE_MAX, 'Use at most 100 characters.'),
+  note: z.string().trim().max(PAYOUT_NOTE_MAX, 'Use at most 500 characters.').nullable(),
+  expectedUpdatedAt: z.string().datetime().nullable(),
+});
+export type PayoutOutsideInput = z.infer<typeof payoutOutsideInputSchema>;
+
+export const sellerPayoutSettingViewSchema = z.object({
+  hold: z.boolean(),
+  holdReason: z.string().nullable(),
+  heldAt: z.string().datetime().nullable(),
+  heldByName: z.string().nullable(),
+  reservePercent: z.number().int(),
+  reserveDays: z.number().int().nullable(),
+  reserveReason: z.string().nullable(),
+  owedSince: z.string().datetime().nullable(),
+  bankChangedAt: z.string().datetime().nullable(),
+  /** Edit guard; `null` while the seller has no settings row. */
+  updatedAt: z.string().datetime().nullable(),
+});
+export type SellerPayoutSettingView = z.infer<typeof sellerPayoutSettingViewSchema>;
+
+/** The seller window "Payouts" section (PO-T26). */
+export const sellerPayoutSummarySchema = z.object({
+  sellerId: z.string().uuid(),
+  balances: sellerPayoutBalancesSchema,
+  /** Money in payout rows not yet sent (pending or failed). */
+  openMinor: z.number().int(),
+  eligible: z.boolean(),
+  reasons: z.array(payoutIneligibleReasonSchema),
+  setting: sellerPayoutSettingViewSchema,
+  termsVersion: z.number().int().nullable(),
+  termsAccepted: z.boolean(),
+  nextReserveReleaseAt: z.string().datetime().nullable(),
+  lastPayouts: z.array(sellerPayoutViewSchema),
+  can: payoutCapabilitiesSchema,
+});
+export type SellerPayoutSummary = z.infer<typeof sellerPayoutSummarySchema>;
+
+/** Seller outbox event when an admin changes a seller's payouts (seller bell + email, PO-T24). */
+export const SELLER_PAYOUT_CHANGE_KINDS = [
+  'held',
+  'hold_released',
+  'reserve_changed',
+  'outside_recorded',
+] as const;
+export const sellerPayoutChangedPayloadSchema = z.object({
+  sellerId: z.string().uuid(),
+  accountId: z.string().uuid(),
+  kind: z.enum(SELLER_PAYOUT_CHANGE_KINDS),
+  reason: z.string().nullable(),
+  reservePercent: z.number().int().nullable(),
+  reserveDays: z.number().int().nullable(),
+  amountMinor: z.number().int().nullable(),
+  reference: z.string().nullable(),
+  payoutId: z.string().uuid().nullable(),
+});
+export type SellerPayoutChangedPayload = z.infer<typeof sellerPayoutChangedPayloadSchema>;

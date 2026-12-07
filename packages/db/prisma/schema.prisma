@@ -3108,15 +3108,17 @@ enum SellerPayoutStatus {
 
 /// One weekly payout run, keyed by its Monday (plan/45 PO-T12).
 model PayoutRun {
-  week        DateTime        @id @db.Date
-  status      PayoutRunStatus
-  startedAt   DateTime        @default(now()) @map("started_at") @db.Timestamptz(6)
-  finishedAt  DateTime?       @map("finished_at") @db.Timestamptz(6)
-  sellersPaid Int             @default(0) @map("sellers_paid")
-  totalMinor  BigInt          @default(0) @map("total_minor")
-  skipped     Int             @default(0)
-  failed      Int             @default(0)
-  errorCode   String?         @map("error_code") @db.VarChar(64)
+  week          DateTime        @id @db.Date
+  status        PayoutRunStatus
+  startedAt     DateTime        @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt    DateTime?       @map("finished_at") @db.Timestamptz(6)
+  sellersPaid   Int             @default(0) @map("sellers_paid")
+  totalMinor    BigInt          @default(0) @map("total_minor")
+  skipped       Int             @default(0)
+  failed        Int             @default(0)
+  errorCode     String?         @map("error_code") @db.VarChar(64)
+  /// Sellers skipped for a reason other than the amount (plan/45 P3): [{ sellerId, payableMinor, reasons }].
+  skippedDetail Json?           @map("skipped_detail")
 
   payouts SellerPayout[]
 

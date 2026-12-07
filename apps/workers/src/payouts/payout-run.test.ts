@@ -23,8 +23,14 @@ function result(patch: Partial<PayoutRunResult>): PayoutRunResult {
 function bellTitles(publish: ReturnType<typeof vi.fn>): string[] {
   return publish.mock.calls.map((c) => {
     expect(c[0]).toBe(REALTIME_GATEWAY_CHANNEL);
-    const msg = JSON.parse(String(c[1])) as { data: { kind: string; title: string } };
+    const msg = JSON.parse(String(c[1])) as {
+      room: string;
+      data: { kind: string; title: string; link?: string };
+    };
     expect(msg.data.kind).toBe('payment.payout_alert');
+    // P3: payout bells go to staff with payout:read and open the Payouts page.
+    expect(msg.room).toBe('queue:payouts');
+    expect(msg.data.link).toBe('/payments/payouts');
     return msg.data.title;
   });
 }

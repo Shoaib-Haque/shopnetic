@@ -128,8 +128,14 @@ describe('realtime tickets', () => {
     expect(await claimsOf(adminRes.body)).toEqual({
       sub: admin.accountId,
       ns: 'admin',
-      queues: ['disputes', 'reports'],
+      queues: ['disputes', 'reports', 'payouts'],
     });
+
+    // plan/45 P3: the payouts room needs payout:read, which a Service Admin does not have.
+    const service = await app.request('POST', '/admin/v1/realtime/ticket', {
+      actor: staff(Role.SERVICE_ADMIN),
+    });
+    expect((await claimsOf(service.body)).queues).not.toContain('payouts');
 
     const courierRes = await app.request('POST', '/admin/v1/realtime/ticket', { actor: courier });
     expect(courierRes.status).toBe(200);

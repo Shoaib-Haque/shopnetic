@@ -707,7 +707,12 @@
       "seller_hold_expiring": "Card hold expires in 2 days for order {number}",
       "seller_escrow_released": "Escrow released for order {number}",
       "seller_payout_sent": "Payout of {amount} sent to your Stripe account",
-      "seller_bank_payout_failed": "Stripe could not send money to your bank. Update your bank details in Stripe."
+      "seller_bank_payout_failed": "Stripe could not send money to your bank. Update your bank details in Stripe.",
+      "seller_payout_held": "Your payouts are on hold: {reason}",
+      "seller_payout_hold_released": "Your payouts are back on.",
+      "seller_payout_reserve_set": "Payout reserve set: {percent}% for {days, plural, one {# day} other {# days}}",
+      "seller_payout_reserve_off": "Payout reserve turned off.",
+      "seller_payout_outside_recorded": "Payment of {amount} recorded outside Stripe"
     }
   },
   "balance": {
@@ -897,7 +902,11 @@
       "sellerHoldExpiring": "Card hold expiring reminder",
       "sellerEscrowReleased": "Escrow funds released",
       "sellerPayoutSent": "Payout sent",
-      "sellerBankPayoutFailed": "Stripe could not pay your bank"
+      "sellerBankPayoutFailed": "Stripe could not pay your bank",
+      "sellerPayoutHeld": "Payouts put on hold",
+      "sellerPayoutHoldReleased": "Payout hold ended",
+      "sellerPayoutReserveChanged": "Payout reserve changed",
+      "sellerPayoutOutsideRecorded": "Payment recorded outside Stripe"
     },
     "save": "Save preferences",
     "saved": "Notification preferences saved.",

@@ -11,11 +11,13 @@ export interface AdminBellPublisher {
 export async function emitAdminBell(
   pubRedis: AdminBellPublisher | undefined,
   data: Record<string, unknown>,
+  /** `queue:payouts` for payout alerts (plan/45 P3); payment alerts stay in `queue:disputes`. */
+  room: 'queue:disputes' | 'queue:payouts' = 'queue:disputes',
 ): Promise<void> {
   if (!pubRedis) return;
   const parsed = realtimeGatewayEventSchema.safeParse({
     namespace: '/admin',
-    room: 'queue:disputes',
+    room,
     event: 'system.alert',
     data,
   });

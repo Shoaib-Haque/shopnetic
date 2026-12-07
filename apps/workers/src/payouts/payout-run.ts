@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@shopnetic/db';
 import { formatMoney } from '@shopnetic/contracts';
-import { DomainEvent, type NotificationDispatchJob } from '@shopnetic/events';
+import { DomainEvent, QueueName, type NotificationDispatchJob } from '@shopnetic/events';
 import {
   payoutRunDue,
   payoutWeekOf,
@@ -13,7 +13,7 @@ import {
 } from '@shopnetic/payments';
 import { emitAdminBell, type AdminBellPublisher } from '../payments/admin-bell.js';
 
-export const PAYOUT_RUN_QUEUE_NAME = 'payout-run';
+export const PAYOUT_RUN_QUEUE_NAME = QueueName.PAYOUT_RUN;
 export const PAYOUT_RUN_SCHEDULER_ID = 'payout-run-monday-0300-utc';
 /** Monday 03:00 UTC, after the 02:30 reconciliation (plan/45 PO-T12). */
 export const PAYOUT_RUN_PATTERN = '0 3 * * 1';
@@ -70,25 +70,40 @@ export async function announcePayoutRun(
   const lowBalance = result.failed.filter((f) => f.failureCode === PLATFORM_BALANCE_LOW).length;
   const otherFailed = result.failed.length - lowBalance;
   if (lowBalance > 0) {
-    await emitAdminBell(deps.pubRedis, {
-      kind: DomainEvent.PAYMENT_PAYOUT_ALERT,
-      title: `Payouts ${result.week}: platform Stripe balance too low for ${lowBalance} ${lowBalance === 1 ? 'seller' : 'sellers'}`,
-      targetType: 'seller',
-    });
+    await emitAdminBell(
+      deps.pubRedis,
+      {
+        kind: DomainEvent.PAYMENT_PAYOUT_ALERT,
+        title: `Payouts ${result.week}: platform Stripe balance too low for ${lowBalance} ${lowBalance === 1 ? 'seller' : 'sellers'}`,
+        targetType: 'seller',
+        link: '/payments/payouts',
+      },
+      'queue:payouts',
+    );
   }
   if (otherFailed > 0 || result.skipped.length > 0) {
-    await emitAdminBell(deps.pubRedis, {
-      kind: DomainEvent.PAYMENT_PAYOUT_ALERT,
-      title: `Payouts ${result.week}: ${result.sent.length} sent, ${otherFailed} failed, ${result.skipped.length} skipped`,
-      targetType: 'seller',
-    });
+    await emitAdminBell(
+      deps.pubRedis,
+      {
+        kind: DomainEvent.PAYMENT_PAYOUT_ALERT,
+        title: `Payouts ${result.week}: ${result.sent.length} sent, ${otherFailed} failed, ${result.skipped.length} skipped`,
+        targetType: 'seller',
+        link: '/payments/payouts',
+      },
+      'queue:payouts',
+    );
   }
   if (result.owedOverdue.length > 0) {
-    await emitAdminBell(deps.pubRedis, {
-      kind: DomainEvent.PAYMENT_PAYOUT_ALERT,
-      title: `${result.owedOverdue.length} ${result.owedOverdue.length === 1 ? 'seller owes' : 'sellers owe'} money for more than 30 days; payouts on hold`,
-      targetType: 'seller',
-    });
+    await emitAdminBell(
+      deps.pubRedis,
+      {
+        kind: DomainEvent.PAYMENT_PAYOUT_ALERT,
+        title: `${result.owedOverdue.length} ${result.owedOverdue.length === 1 ? 'seller owes' : 'sellers owe'} money for more than 30 days; payouts on hold`,
+        targetType: 'seller',
+        link: '/payments/payouts',
+      },
+      'queue:payouts',
+    );
   }
 }
 

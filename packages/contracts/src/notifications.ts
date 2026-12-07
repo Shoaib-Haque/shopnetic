@@ -12,6 +12,11 @@ export const NOTIFICATION_TYPES = [
   // Seller payouts (plan/45 PO-T24).
   'seller.payout_sent',
   'seller.bank_payout_failed',
+  // Admin changes to a seller's payouts (plan/45 P3).
+  'seller.payout_held',
+  'seller.payout_hold_released',
+  'seller.payout_reserve_changed',
+  'seller.payout_outside_recorded',
   'buyer.order_confirmed',
   'buyer.parcel_picked_up',
   'buyer.parcel_delivered',
@@ -32,6 +37,9 @@ export const notificationPayloadSchema = z.object({
   subOrderId: z.string().uuid().optional(),
   orderNumber: z.string().min(1).optional(),
   payoutId: z.string().uuid().optional(),
+  /** Reserve set by admin (plan/45 P3); percent 0 means turned off. */
+  reservePercent: z.number().int().optional(),
+  reserveDays: z.number().int().optional(),
   sellerName: z.string().optional(),
   reason: z.string().optional(),
   kind: z.enum(['tomorrow', 'today']).optional(),
@@ -106,7 +114,7 @@ export const REALTIME_RENEW_SECONDS = 300;
 export const realtimeNamespaceSchema = z.enum(['buyer', 'seller', 'admin']);
 export type RealtimeNamespace = z.infer<typeof realtimeNamespaceSchema>;
 /** Admin queue rooms and the permission that opens each. */
-export const REALTIME_ADMIN_QUEUES = ['disputes', 'reports'] as const;
+export const REALTIME_ADMIN_QUEUES = ['disputes', 'reports', 'payouts'] as const;
 export const realtimeAdminQueueSchema = z.enum(REALTIME_ADMIN_QUEUES);
 export type RealtimeAdminQueue = z.infer<typeof realtimeAdminQueueSchema>;
 
@@ -372,6 +380,46 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.sellerBankPayoutFailed',
+  },
+  {
+    eventKey: 'seller.payout_held',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerPayoutHeld',
+  },
+  {
+    eventKey: 'seller.payout_hold_released',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerPayoutHoldReleased',
+  },
+  {
+    eventKey: 'seller.payout_reserve_changed',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerPayoutReserveChanged',
+  },
+  {
+    eventKey: 'seller.payout_outside_recorded',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerPayoutOutsideRecorded',
   },
   {
     eventKey: 'seller.dispute_opened',
@@ -1324,6 +1372,65 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'Stripe could not send money to your bank. Update your bank details in Stripe.',
+  },
+  {
+    eventKey: 'seller.payout_held',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic payouts are on hold',
+    bodyTemplate:
+      'Shopnetic put your payouts on hold. Reason: {{reason}}\n\nYour balance stays in your account and is paid when the hold ends.\n\n{{balanceLink}}\n',
+  },
+  {
+    eventKey: 'seller.payout_held',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Your payouts are on hold: {{reason}}',
+  },
+  {
+    eventKey: 'seller.payout_hold_released',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your Shopnetic payouts are back on',
+    bodyTemplate:
+      'Shopnetic ended the hold on your payouts. Your balance is paid in the next weekly payout.\n\n{{balanceLink}}\n',
+  },
+  {
+    eventKey: 'seller.payout_hold_released',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Your payouts are back on.',
+  },
+  {
+    eventKey: 'seller.payout_reserve_changed',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your payout reserve changed',
+    bodyTemplate: '{{reserveText}} Reason: {{reason}}\n\n{{balanceLink}}\n',
+  },
+  {
+    eventKey: 'seller.payout_reserve_changed',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Your payout reserve changed. {{reserveText}}',
+  },
+  {
+    eventKey: 'seller.payout_outside_recorded',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Payment recorded: {{amountText}}',
+    bodyTemplate:
+      'Shopnetic paid you {{amountText}} outside Stripe (reference {{reference}}). It is taken off your available balance.\n\n{{balanceLink}}\n',
+  },
+  {
+    eventKey: 'seller.payout_outside_recorded',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Payment of {{amountText}} recorded outside Stripe (reference {{reference}}).',
   },
   {
     eventKey: 'seller.dispute_opened',

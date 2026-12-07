@@ -55,6 +55,8 @@ export const DomainEvent = {
   // seller
   SELLER_CREATED: 'seller.created',
   SELLER_STATUS_CHANGED: 'seller.status_changed',
+  /** Admin held / released payouts, set a reserve or recorded a payment outside Stripe (plan/45 P3). */
+  SELLER_PAYOUT_CHANGED: 'seller.payout_changed',
   // cart
   CART_ITEM_ADDED: 'cart.item_added',
   CART_MERGED: 'cart.merged',
@@ -127,6 +129,8 @@ export const QueueName = {
   SEARCH_INDEX: 'search-index',
   NOTIFICATION_DISPATCH: 'notification-dispatch',
   STRIPE_EVENTS: 'stripe-events',
+  /** Weekly seller payouts and admin "Retry failed" (plan/45 PO-T12, PO-T16). */
+  PAYOUT_RUN: 'payout-run',
 } as const;
 
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
@@ -224,6 +228,16 @@ export interface NotificationDispatchJob {
    * deleted" email, whose account no longer has a real address when the job runs.
    */
   emailTo?: string | undefined;
+}
+
+/**
+ * `payout-run` job. The Monday scheduler sends no data (this week's run); admin "Retry failed"
+ * sends the week and `retryOnly` (plan/45 P3).
+ */
+export interface PayoutRunJob {
+  /** Monday of the run, `YYYY-MM-DD`. */
+  week?: string;
+  retryOnly?: boolean;
 }
 
 export interface StripeEventJob {

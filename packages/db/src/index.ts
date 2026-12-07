@@ -67,6 +67,8 @@ export type {
   PaymentCapture,
   PaymentRefund,
   ReconciliationIssue,
+  PayoutRun,
+  SellerPayout,
   ReconciliationRun,
   LedgerAccount,
   LedgerJournal,

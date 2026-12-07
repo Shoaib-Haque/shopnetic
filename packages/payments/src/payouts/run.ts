@@ -119,7 +119,7 @@ async function finishRun(
   prisma: PrismaClient,
   week: Date,
   status: 'done' | 'paused' | 'failed',
-  skipped: number,
+  skipped: SkippedSeller[],
   errorCode: string | null,
   now: Date,
 ): Promise<void> {
@@ -138,7 +138,13 @@ async function finishRun(
       finishedAt: now,
       sellersPaid: sent._count._all,
       totalMinor: sent._sum.amountMinor ?? 0n,
-      skipped,
+      skipped: skipped.length,
+      // Why each seller was skipped, for the admin run page (P3).
+      skippedDetail: skipped.map((s) => ({
+        sellerId: s.sellerId,
+        payableMinor: Number(s.payableMinor),
+        reasons: s.reasons,
+      })),
       failed,
       errorCode,
     },
@@ -437,7 +443,7 @@ export async function runPayoutWeek(
   try {
     const control = await deps.prisma.payoutControl.findUnique({ where: { id: 1 } });
     if (control?.paused) {
-      await finishRun(deps.prisma, week, 'paused', 0, null, now);
+      await finishRun(deps.prisma, week, 'paused', [], null, now);
       result.status = 'paused';
       deps.logger?.info({ week: result.week }, 'payout run paused');
       return result;
@@ -448,7 +454,7 @@ export async function runPayoutWeek(
     for (const sellerId of await candidateSellers(deps.prisma)) {
       await paySeller(deps, sellerId, week, budget, result, now);
     }
-    await finishRun(deps.prisma, week, 'done', result.skipped.length, null, now);
+    await finishRun(deps.prisma, week, 'done', result.skipped, null, now);
     result.status = 'done';
     deps.logger?.info(
       {
@@ -462,7 +468,7 @@ export async function runPayoutWeek(
     return result;
   } catch (err: unknown) {
     const code = failureCodeOf(err);
-    await finishRun(deps.prisma, week, 'failed', result.skipped.length, code, now).catch(() => {});
+    await finishRun(deps.prisma, week, 'failed', result.skipped, code, now).catch(() => {});
     result.status = 'failed';
     deps.logger?.warn({ week: result.week, errorCode: code }, 'payout run failed');
     throw err;

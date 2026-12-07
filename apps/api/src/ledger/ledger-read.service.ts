@@ -195,6 +195,27 @@ export class LedgerReadService {
     const captureIds = [
       ...new Set(slice.filter((j) => j.refType === 'capture').map((j) => j.refId)),
     ];
+    const payoutIds = [
+      ...new Set(slice.filter((j) => j.refType === 'seller_payout').map((j) => j.refId)),
+    ];
+    // plan/45 PO-T27: a payout journal names its Stripe transfer or bank reference.
+    const payoutRows =
+      payoutIds.length > 0 && this.prisma.sellerPayout
+        ? await this.prisma.sellerPayout.findMany({
+            where: { id: { in: payoutIds } },
+            select: { id: true, method: true, stripeTransferRef: true, reference: true },
+          })
+        : [];
+    const payoutLabelOf = new Map(
+      payoutRows.map((p) => [
+        p.id,
+        p.method === 'outside_stripe'
+          ? `Paid outside Stripe (${p.reference ?? 'no reference'})`
+          : p.stripeTransferRef
+            ? `Payout ${p.stripeTransferRef}`
+            : 'Payout (not sent yet)',
+      ]),
+    );
 
     const [sellers, staffAccounts, subOrders, handins, chargebacks, captures] = await Promise.all([
       sellerIds.size > 0 && this.prisma.seller
@@ -355,6 +376,9 @@ export class LedgerReadService {
       }
       if (refType === 'points_entry') {
         return 'Buyer points';
+      }
+      if (refType === 'seller_payout' && payoutLabelOf.has(refId)) {
+        return payoutLabelOf.get(refId) ?? 'Seller payout';
       }
       // Seller payouts (plan/45 PO-T2).
       const payoutRefLabels: Record<string, string> = {

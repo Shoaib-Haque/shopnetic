@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 const QUEUE_PERMISSION: Record<RealtimeAdminQueue, PermissionKey> = {
   disputes: Permission.DISPUTE_WORK,
   reports: Permission.REPORT_RESOLVE,
+  payouts: Permission.PAYOUT_READ,
 };
 
 /**
