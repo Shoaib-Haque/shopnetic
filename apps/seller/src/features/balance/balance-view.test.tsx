@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SellerStripePayouts, SellerWithShop } from '@shopnetic/contracts';
 import { renderSeller } from '@/test/render';
+import { payoutOverview } from './payout-fixtures';
 import { DashboardView } from '../shop/dashboard-view';
 import { BalanceView } from './balance-view';
 import { StripePayoutsCard } from './stripe-payouts-card';
@@ -35,12 +36,20 @@ afterEach(() => {
 });
 
 describe('BalanceView', () => {
-  it('shows pending/available/total cards, entries with order link, and filters by bucket', async () => {
+  it('shows pending/available cards from the payout overview, entries with order link, and filters by bucket', async () => {
     fetchMock.mockImplementation(async (url) => {
       const s = String(url);
-      if (s.endsWith('/api/seller/balance')) {
+      if (s.endsWith('/api/seller/payouts/overview')) {
         return json({
-          data: { currency: 'USD', pendingMinor: 1800, availableMinor: 900, totalMinor: 2700 },
+          data: payoutOverview({
+            balances: {
+              escrowMinor: 1800,
+              availableMinor: 900,
+              reserveMinor: 0,
+              owedMinor: 0,
+              payableMinor: 900,
+            },
+          }),
         });
       }
       if (s.includes('bucket=available')) {
@@ -71,7 +80,9 @@ describe('BalanceView', () => {
     renderSeller(<BalanceView locale="en" initialPayouts={defaultPayouts} />);
     expect(await screen.findByText('$18.00')).toBeTruthy();
     expect(screen.getByText('$9.00')).toBeTruthy();
-    expect(screen.getByText('$27.00')).toBeTruthy();
+    // Reserve and Owed only show when they matter.
+    expect(screen.queryByTestId('balance-reserve-card')).toBeNull();
+    expect(screen.queryByTestId('balance-owed-card')).toBeNull();
     expect(screen.getByRole('link', { name: 'Order SN-101' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Available' }));
@@ -79,18 +90,23 @@ describe('BalanceView', () => {
   });
 
   it('shows error state and retries', async () => {
-    fetchMock
-      .mockResolvedValueOnce(json({ error: { code: 'INTERNAL' } }, 500))
-      .mockResolvedValueOnce(json({ error: { code: 'INTERNAL' } }, 500))
-      .mockResolvedValueOnce(json({ data: defaultPayouts }))
-      .mockResolvedValueOnce(
-        json({ data: { currency: 'USD', pendingMinor: 0, availableMinor: 0, totalMinor: 0 } }),
-      )
-      .mockResolvedValueOnce(json({ data: [], meta: { nextCursor: null } }));
+    let fail = true;
+    fetchMock.mockImplementation(async (url) => {
+      const s = String(url);
+      if (fail) return json({ error: { code: 'INTERNAL' } }, 500);
+      if (s.endsWith('/api/seller/payouts/overview')) return json({ data: payoutOverview() });
+      if (s.includes('/api/seller/payouts/stripe')) return json({ data: defaultPayouts });
+      return json({ data: [], meta: { nextCursor: null } });
+    });
 
     renderSeller(<BalanceView locale="en" initialPayouts={defaultPayouts} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2),
+    );
+    fail = false;
+    for (const b of screen.getAllByRole('button', { name: 'Try again' })) fireEvent.click(b);
     expect(await screen.findByText('No balance entries yet.')).toBeTruthy();
+    expect(await screen.findByText('Next payout')).toBeTruthy();
   });
 });
 

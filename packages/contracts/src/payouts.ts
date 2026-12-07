@@ -274,3 +274,66 @@ export const sellerPayoutChangedPayloadSchema = z.object({
   payoutId: z.string().uuid().nullable(),
 });
 export type SellerPayoutChangedPayload = z.infer<typeof sellerPayoutChangedPayloadSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Seller payouts (plan/45 P4, PO-T28 – PO-T29)
+// ---------------------------------------------------------------------------------------------
+
+/** What the seller sees about their next payout. No staff names. */
+export const sellerPayoutOverviewSchema = z.object({
+  currency: z.literal('USD'),
+  balances: sellerPayoutBalancesSchema,
+  /** Money in a payout not sent yet (pending, or failed and retried in the next run). */
+  openMinor: z.number().int(),
+  eligible: z.boolean(),
+  reasons: z.array(payoutIneligibleReasonSchema),
+  nextRunAt: z.string().datetime(),
+  holdReason: z.string().nullable(),
+  reserve: z.object({ percent: z.number().int(), days: z.number().int() }).nullable(),
+  nextReserveReleaseAt: z.string().datetime().nullable(),
+  owedSince: z.string().datetime().nullable(),
+  /** End of the 72 h wait after a bank change, when it is still running. */
+  bankHoldUntil: z.string().datetime().nullable(),
+  terms: z.object({ version: z.number().int().positive(), accepted: z.boolean() }).nullable(),
+  /** Failure code of the newest payout still open (not sent yet), if it failed. */
+  lastFailureCode: z.string().nullable(),
+});
+export type SellerPayoutOverview = z.infer<typeof sellerPayoutOverviewSchema>;
+
+/** One payout as the seller sees it. */
+export const sellerOwnPayoutSchema = z.object({
+  id: z.string().uuid(),
+  runWeek: isoDay.nullable(),
+  method: payoutMethodSchema,
+  amountMinor: z.number().int(),
+  currency: z.string(),
+  status: sellerPayoutStatusSchema,
+  stripeTransferRef: z.string().nullable(),
+  failureCode: z.string().nullable(),
+  reference: z.string().nullable(),
+  createdAt: z.string().datetime(),
+});
+export type SellerOwnPayout = z.infer<typeof sellerOwnPayoutSchema>;
+
+export const listOwnPayoutsQuerySchema = z.object({
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type ListOwnPayoutsQuery = z.infer<typeof listOwnPayoutsQuerySchema>;
+
+export const sellerOwnPayoutListResponseSchema = z.object({
+  data: z.array(sellerOwnPayoutSchema),
+  meta: z.object({ requestId: z.string().optional(), nextCursor: z.string().nullable() }),
+});
+
+/** Current payout terms and whether this seller accepted them. */
+export const sellerPayoutTermsViewSchema = payoutTermsSchema.extend({
+  accepted: z.boolean(),
+  acceptedAt: z.string().datetime().nullable(),
+});
+export type SellerPayoutTermsView = z.infer<typeof sellerPayoutTermsViewSchema>;
+
+export const payoutTermsAcceptInputSchema = z.object({
+  version: z.number().int().positive(),
+});
+export type PayoutTermsAcceptInput = z.infer<typeof payoutTermsAcceptInputSchema>;

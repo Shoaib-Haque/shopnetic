@@ -21,7 +21,6 @@ import { Prisma, type PayoutRun, type SellerPayout } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import {
   PAYOUT_RUN_HOUR_UTC,
-  currentTermsVersion,
   loadSellerPayoutState,
   lockSellerPayouts,
   payoutEligibility,
@@ -37,11 +36,11 @@ import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PayoutRunQueueService } from '../queue/payout-run-queue.service.js';
 import { writeSellerOutbox } from '../seller/seller-outbox.js';
+import { readSellerPayout } from './seller-payout-read.js';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const TX = { timeout: 30_000, maxWait: 5_000 } as const;
-const LAST_PAYOUTS = 5;
 
 const skippedDetailSchema = z.array(
   z.object({
@@ -310,25 +309,7 @@ export class PayoutsAdminService {
     actor: Actor,
     now = new Date(),
   ): Promise<SellerPayoutSummary> {
-    const read = await this.prisma.$transaction(async (tx) => {
-      const state = await loadSellerPayoutState(tx, sellerId, now);
-      if (!state) return null;
-      const [setting, termsVersion, nextHold, last] = await Promise.all([
-        tx.sellerPayoutSetting.findUnique({ where: { sellerId } }),
-        currentTermsVersion(tx, now),
-        tx.reserveHold.findFirst({
-          where: { sellerId, releasedAt: null },
-          orderBy: { releaseAt: 'asc' },
-          select: { releaseAt: true },
-        }),
-        tx.sellerPayout.findMany({
-          where: { sellerId },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: LAST_PAYOUTS,
-        }),
-      ]);
-      return { state, setting, termsVersion, nextHold, last };
-    });
+    const read = await readSellerPayout(this.prisma, sellerId, now);
     if (!read) throw new AppError('NOT_FOUND', 404, { detail: 'seller not found' });
     const { state, setting, termsVersion, nextHold, last } = read;
     const e = payoutEligibility(state.eligibility);

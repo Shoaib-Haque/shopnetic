@@ -5,10 +5,13 @@ import { BalanceView } from '@/features/balance/balance-view';
 
 export default async function SellerBalancePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ terms?: string | string[] }>;
 }) {
   const { locale } = await params;
+  const { terms } = await searchParams;
   setRequestLocale(locale);
 
   const { actor, seller } = await getSellerSession();
@@ -20,6 +23,7 @@ export default async function SellerBalancePage({
       locale={locale}
       initialPayouts={seller.stripePayouts ?? null}
       sellerCountry={seller.country}
+      openTerms={terms === 'open'}
     />
   );
 }

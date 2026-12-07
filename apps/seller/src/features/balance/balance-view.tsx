@@ -5,31 +5,40 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
   formatLedgerSigned,
-  formatMoney,
   sellerBalanceEntriesResponseSchema,
-  sellerBalanceSummarySchema,
   type SellerBalanceBucket,
   type SellerBalanceEntry,
-  type SellerBalanceSummary,
+  type SellerPayoutOverview,
   type SellerStripePayouts,
 } from '@shopnetic/contracts';
 import { Button, Skeleton, StatusBadge } from '@shopnetic/ui';
+import { getPayoutOverview, payoutErrorOf, type PayoutLoadError } from './payout-api';
+import { PayoutList } from './payout-list';
+import { PayoutOverview } from './payout-overview';
+import { PayoutTermsDialog } from './payout-terms-dialog';
 import { StripePayoutsCard } from './stripe-payouts-card';
 
-const BUCKETS: readonly SellerBalanceBucket[] = ['all', 'escrow', 'available'];
+type BalanceTab = SellerBalanceBucket | 'payouts';
+const TABS: readonly BalanceTab[] = ['all', 'escrow', 'available', 'payouts'];
 
 export function BalanceView({
   locale,
   initialPayouts = null,
   sellerCountry,
+  openTerms = false,
 }: {
   locale: string;
   initialPayouts?: SellerStripePayouts | null;
   sellerCountry?: string;
+  /** Opens the terms dialog on arrival (dashboard banner link). */
+  openTerms?: boolean;
 }) {
   const t = useTranslations('balance');
-  const [bucket, setBucket] = useState<SellerBalanceBucket>('all');
-  const [summary, setSummary] = useState<SellerBalanceSummary | null>(null);
+  const [tab, setTab] = useState<BalanceTab>('all');
+  const bucket: SellerBalanceBucket = tab === 'payouts' ? 'all' : tab;
+  const [overview, setOverview] = useState<SellerPayoutOverview | null>(null);
+  const [overviewError, setOverviewError] = useState<PayoutLoadError | null>(null);
+  const [termsOpen, setTermsOpen] = useState(openTerms);
   const [entries, setEntries] = useState<SellerBalanceEntry[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,26 +72,15 @@ export function BalanceView({
       const qs = new URLSearchParams({ bucket: nextBucket });
       if (cursor) qs.set('cursor', cursor);
 
-      const [sumRes, entRes] = await Promise.all([
-        isMore ? Promise.resolve(null) : fetch('/api/seller/balance', { cache: 'no-store' }),
-        fetch(`/api/seller/balance/entries?${qs.toString()}`, { cache: 'no-store' }),
-      ]);
+      const entRes = await fetch(`/api/seller/balance/entries?${qs.toString()}`, {
+        cache: 'no-store',
+      });
       if (no !== requestNo.current) return;
 
-      if ((sumRes && !sumRes.ok) || !entRes.ok) {
+      if (!entRes.ok) {
         if (isMore) setLoadMoreError('failed');
         else setError('failed');
         return;
-      }
-
-      if (sumRes) {
-        const sumBody = (await sumRes.json()) as { data?: unknown };
-        const parsedSum = sellerBalanceSummarySchema.safeParse(sumBody.data);
-        if (!parsedSum.success) {
-          setError('failed');
-          return;
-        }
-        setSummary(parsedSum.data);
       }
 
       const parsedEnt = sellerBalanceEntriesResponseSchema.safeParse(await entRes.json());
@@ -106,9 +104,24 @@ export function BalanceView({
     }
   }, []);
 
+  const loadOverview = useCallback(async () => {
+    setOverviewError(null);
+    try {
+      setOverview(await getPayoutOverview());
+    } catch (err: unknown) {
+      setOverviewError(payoutErrorOf(err));
+    }
+  }, []);
+
   useEffect(() => {
-    void load(bucket);
-  }, [bucket, load]);
+    void loadOverview();
+  }, [loadOverview]);
+
+  useEffect(() => {
+    if (tab !== 'payouts') void load(bucket);
+  }, [tab, bucket, load]);
+
+  const termsPending = overview?.terms ? !overview.terms.accepted : false;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
@@ -123,46 +136,51 @@ export function BalanceView({
         {...(sellerCountry ? { country: sellerCountry } : {})}
       />
 
-      {summary ? (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-sm font-medium text-muted-foreground">{t('pending')}</p>
-            <p className="mt-2 text-2xl font-bold tabular-nums">
-              {formatMoney(summary.pendingMinor, summary.currency, locale)}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">{t('pendingHint')}</p>
-          </div>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-sm font-medium text-muted-foreground">{t('available')}</p>
-            <p className="mt-2 text-2xl font-bold tabular-nums">
-              {formatMoney(summary.availableMinor, summary.currency, locale)}
-            </p>
-          </div>
-          <div className="rounded-lg border bg-card p-4">
-            <p className="text-sm font-medium text-muted-foreground">{t('total')}</p>
-            <p className="mt-2 text-2xl font-bold tabular-nums">
-              {formatMoney(summary.totalMinor, summary.currency, locale)}
-            </p>
-          </div>
-        </div>
-      ) : loading ? (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-28 w-full" />
+      {termsPending ? (
+        <div
+          role="status"
+          data-testid="payout-terms-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-200"
+        >
+          <p className="text-sm font-medium">{t('terms.bannerBody')}</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => setTermsOpen(true)}>
+            {t('terms.bannerCta')}
+          </Button>
         </div>
       ) : null}
 
+      {overview ? (
+        <PayoutOverview
+          overview={overview}
+          locale={locale}
+          onOpenTerms={() => setTermsOpen(true)}
+        />
+      ) : overviewError ? (
+        <div className="space-y-3 rounded-lg border p-6 text-center text-sm text-muted-foreground">
+          <p>{t(overviewError === 'offline' ? 'offline' : 'loadError')}</p>
+          <Button type="button" variant="outline" onClick={() => void loadOverview()}>
+            {t('retry')}
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-28 w-full" />
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2" role="tablist" aria-label={t('title')}>
-        {BUCKETS.map((b) => (
+        {TABS.map((b) => (
           <button
             key={b}
             type="button"
             role="tab"
-            aria-selected={bucket === b}
-            onClick={() => setBucket(b)}
+            aria-selected={tab === b}
+            onClick={() => setTab(b)}
             className={`min-h-11 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
-              bucket === b
+              tab === b
                 ? 'bg-primary text-primary-foreground'
                 : 'bg-muted text-muted-foreground hover:text-foreground'
             }`}
@@ -172,7 +190,9 @@ export function BalanceView({
         ))}
       </div>
 
-      {loading ? (
+      {tab === 'payouts' ? (
+        <PayoutList locale={locale} />
+      ) : loading ? (
         <div className="space-y-2">
           <Skeleton className="h-14 w-full" />
           <Skeleton className="h-14 w-full" />
@@ -249,6 +269,13 @@ export function BalanceView({
           ) : null}
         </div>
       )}
+
+      <PayoutTermsDialog
+        open={termsOpen}
+        locale={locale}
+        onClose={() => setTermsOpen(false)}
+        onAccepted={() => void loadOverview()}
+      />
     </div>
   );
 }

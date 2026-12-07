@@ -193,7 +193,9 @@
     "saveChanges": "Save Changes",
     "saving": "Saving...",
     "toastShopUpdated": "Shop profile updated successfully",
-    "updateErrorGeneric": "Failed to save shop settings"
+    "updateErrorGeneric": "Failed to save shop settings",
+    "payoutTermsBannerBody": "Accept the payout terms to get paid.",
+    "payoutTermsBannerCta": "Read the terms"
   },
   "warehouses": {
     "title": "Warehouses & Fulfillment Locations",
@@ -720,12 +722,12 @@
     "subtitle": "Pending escrow and available proceeds from delivered orders.",
     "pending": "Pending (Escrow)",
     "available": "Available",
-    "total": "Total balance",
     "pendingHint": "Moves to available 7 days after delivery (and after cash hand-in for COD).",
     "buckets": {
       "all": "All entries",
       "escrow": "Pending",
-      "available": "Available"
+      "available": "Available",
+      "payouts": "Payouts"
     },
     "types": {
       "sale": "Order sale",
@@ -832,6 +834,68 @@
         "tos_acceptance_date": "Stripe terms acceptance",
         "tos_acceptance_ip": "Stripe terms acceptance"
       }
+    },
+    "reserve": "Reserve",
+    "reserveHint": "{percent}% of each released sale is held for {days, plural, one {# day} other {# days}}.",
+    "reserveNextRelease": "Next release: {date}",
+    "owed": "You owe",
+    "owedHint": "Taken from your next sales first. Owed since {date}.",
+    "next": {
+      "title": "Next payout",
+      "eligible": "Monday {date}: about {amount} goes to your Stripe account.",
+      "notEligible": "No payout on Monday {date}:",
+      "openAmount": "{amount} from an earlier payout is not sent yet. It is sent with the next payout.",
+      "failurePlatform": "Your last payout is delayed on our side. It is sent with the next payout.",
+      "failureOther": "Stripe did not accept your last payout (code {code}). We try again with the next payout."
+    },
+    "reasons": {
+      "payouts_paused": "Shopnetic has paused payouts for all sellers for now. Your money is safe and is paid when payouts restart.",
+      "seller_held": "Shopnetic put your payouts on hold: {reason}. Contact support if you have questions.",
+      "seller_held_no_reason": "Shopnetic put your payouts on hold. Contact support if you have questions.",
+      "seller_suspended": "Your shop is suspended, so payouts are stopped.",
+      "owed_overdue": "You have owed money for more than 30 days. Payouts restart when it is paid back from your sales.",
+      "stripe_not_ready": "Finish your Stripe setup to get paid.",
+      "terms_not_accepted": "Accept the payout terms to get paid.",
+      "bank_changed_recently": "You changed your bank details. For your safety we wait until {date} before paying.",
+      "below_minimum": "Less than {amount} to pay. It waits for the next payout.",
+      "nothing_to_pay": "Nothing to pay yet."
+    },
+    "terms": {
+      "bannerBody": "Accept the payout terms to get paid.",
+      "bannerCta": "Read and accept",
+      "title": "Payout terms (version {version})",
+      "description": "Read the terms. You accept each version once.",
+      "checkbox": "I have read and accept the payout terms (version {version})",
+      "accept": "Accept",
+      "accepting": "Accepting…",
+      "cancel": "Cancel",
+      "acceptedToast": "Payout terms accepted.",
+      "outdated": "The terms changed while you were reading. Read the new version.",
+      "acceptFailed": "Could not accept the terms. Try again.",
+      "loadFailed": "Could not load the terms. Try again.",
+      "acceptedOn": "You accepted version {version} on {date}."
+    },
+    "payoutList": {
+      "empty": "No payouts yet.",
+      "week": "Payout of {week}",
+      "manual": "Paid outside Stripe",
+      "reference": "Bank reference: {reference}",
+      "transfer": "Stripe transfer",
+      "copy": "Copy",
+      "copied": "Copied",
+      "failedPlatform": "Delayed on our side; sent with the next payout.",
+      "failedOther": "Stripe did not accept it (code {code}); we try again with the next payout.",
+      "reversedNote": "Stripe took this payout back; the money is in your available balance again."
+    },
+    "payoutStatus": {
+      "pending": "Sending",
+      "sent": "Sent",
+      "failed": "Not sent yet",
+      "reversed": "Reversed"
+    },
+    "payoutMethod": {
+      "stripe_transfer": "Stripe transfer",
+      "outside_stripe": "Outside Stripe"
     }
   },
   "sellerReviews": {

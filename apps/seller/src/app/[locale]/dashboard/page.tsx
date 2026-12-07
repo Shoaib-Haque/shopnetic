@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
-import type { CatalogHealthSummary } from '@shopnetic/contracts';
+import { sellerPayoutOverviewSchema, type CatalogHealthSummary } from '@shopnetic/contracts';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
@@ -33,10 +33,11 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   let activeListingsCount = 0;
   let openOrdersCount: number | null = null;
   let catalogHealth: CatalogHealthSummary | null = null;
+  let payoutTermsPending = false;
   const jar = await cookies();
   const token = jar.get(ACCESS_COOKIE)?.value ?? '';
   if (token) {
-    const [offersRes, healthRes, ordersRes] = await Promise.all([
+    const [offersRes, healthRes, ordersRes, payoutRes] = await Promise.all([
       callSellerApi('/offers?status=active', {
         method: 'GET',
         accessToken: token,
@@ -46,7 +47,16 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         accessToken: token,
       }),
       callSellerApi('/orders?limit=1', { method: 'GET', accessToken: token }),
+      callSellerApi('/payouts/overview', { method: 'GET', accessToken: token }),
     ]);
+
+    // plan/45 PO-T29: banner until the current payout terms are accepted.
+    if (payoutRes.status === 200 && payoutRes.body && typeof payoutRes.body === 'object') {
+      const parsed = sellerPayoutOverviewSchema.safeParse(
+        (payoutRes.body as { data?: unknown }).data,
+      );
+      if (parsed.success && parsed.data.terms) payoutTermsPending = !parsed.data.terms.accepted;
+    }
 
     const orders = ordersRes.status === 200 ? parseOrdersPage(ordersRes.body) : null;
     if (orders) openOrdersCount = orders.counts.to_confirm + orders.counts.to_pack;
@@ -76,6 +86,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         activeListingsCount={activeListingsCount}
         openOrdersCount={openOrdersCount}
         catalogHealth={catalogHealth}
+        payoutTermsPending={payoutTermsPending}
       />
     </div>
   );

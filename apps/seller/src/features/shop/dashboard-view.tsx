@@ -30,6 +30,8 @@ interface DashboardViewProps {
   /** Orders to confirm or to pack; null when it could not be read. */
   openOrdersCount?: number | null;
   catalogHealth?: CatalogHealthSummary | null;
+  /** The current payout terms are not accepted yet (plan/45 PO-T29). */
+  payoutTermsPending?: boolean;
 }
 
 export function DashboardView({
@@ -38,6 +40,7 @@ export function DashboardView({
   activeListingsCount,
   openOrdersCount,
   catalogHealth,
+  payoutTermsPending = false,
 }: DashboardViewProps) {
   const t = useTranslations('shop');
   const shop = seller.shop;
@@ -117,6 +120,22 @@ export function DashboardView({
             </Link>
           </div>
         )}
+
+      {payoutTermsPending ? (
+        <div
+          role="status"
+          data-testid="payout-terms-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-200"
+        >
+          <p className="text-sm font-medium">{t('payoutTermsBannerBody')}</p>
+          <Link
+            href={`/${locale}/balance?terms=open`}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            {t('payoutTermsBannerCta')}
+          </Link>
+        </div>
+      ) : null}
 
       {/* Stats Overview */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

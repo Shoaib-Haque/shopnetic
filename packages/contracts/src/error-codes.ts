@@ -113,6 +113,8 @@ export const ErrorCode = {
   PAYOUT_AMOUNT_TOO_HIGH: 'PAYOUT_AMOUNT_TOO_HIGH',
   /** "Retry failed" on a run with no failed or pending payouts. */
   PAYOUT_NOTHING_TO_RETRY: 'PAYOUT_NOTHING_TO_RETRY',
+  /** Seller accepted a payout terms version that is no longer the current one (plan/45 P4). */
+  PAYOUT_TERMS_OUTDATED: 'PAYOUT_TERMS_OUTDATED',
   SELLER_STATUS_REASON_REQUIRED: 'SELLER_STATUS_REASON_REQUIRED',
   SELLER_ALREADY_EXISTS: 'SELLER_ALREADY_EXISTS',
   SHOP_SLUG_TAKEN: 'SHOP_SLUG_TAKEN',
