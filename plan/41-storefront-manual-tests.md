@@ -406,6 +406,17 @@ Needs a buyer with delivered parcels from one seller; Claude can set up the data
 - [x] **T314** A shop with 3 or more ratings: header shows e.g. `4.3 ★ (3 ratings)`; PDP "Sold by" shows `<seller> · 4.3 ★`, also under "other offers"; a screen reader reads `Seller rating 4.3 out of 5 from 3 ratings`. (Passed by Claude on review 2026-12-02: Apex Sellers `4.0 ★ (3 ratings)`, PDP `Apex Sellers · 4.0 ★`, other offer `· New seller`; the third rating was a DB row) [43 BM-D6]
 - [x] **T315** Write a new verified review for that seller -> the rating and count change right away in the database; the PDP shows it within 1 minute and the shop page within 5 (page cache, same as product ratings); hide the review in the admin -> they change back the same way. (Passed by Claude on review 2026-12-02: 2 real reviews by buyer@, hide -> 3.50 from 2, publish -> 4.00 from 3, right away in the database) [43 D2]
 
+### R12. Card payments with Stripe (plan/44 S1, S2)
+
+Review must run with `PAYMENT_PROVIDER=stripe` and test keys (it does since S1). Use the Stripe test cards listed at the end of this file (never a real card). Steps for the seller, admin and delivery side are in `plan/Manual_UI_tests.txt` section 14 (T323–T329). Most of these were checked by Claude on review 2026-12-01..04 (reports in `tmp/_backups/claude-20261207-081834-pre-clean.txt`); run them yourself to confirm.
+
+- [ ] **T317** As buyer@, one item -> checkout step 3: the card form shows cards only (no Apple Pay, Google Pay or Link) and matches light/dark mode; 4242 -> order placed and confirmation page; the Stripe dashboard (review's sandbox) shows one uncaptured payment of the parcel total. [44 A1]
+- [ ] **T318** Items from two sellers -> the note about one hold per seller shows; place with 4242 -> two parcels, and two uncaptured payments in Stripe with the two parcel totals. [44 A2]
+- [ ] **T319** Card 4000 0025 0000 3155 -> the bank confirmation window (once per parcel); Complete -> placed. Again with Fail -> "Your bank did not confirm the payment…", no order, the cart still has the items; retry with 4242 works. [44 A3]
+- [ ] **T320** Cards …9995 (insufficient funds) and …0002 (declined) -> the decline message, no order, the items are still buyable (stock not held). [44 A4]
+- [ ] **T321** Tick "Save this card" and place with 4242 -> `/account/payment-methods` lists it; the next checkout picks it by default and hides the card form until "Use a new card"; pay with it -> placed. Remove it on `/account/payment-methods` (confirm, spinner) -> gone there and at checkout. [44 B1–B3]
+- [ ] **T322** Double click Place order -> one order. DevTools offline on Place order -> the offline message, nothing placed. At 390px the payment step has no sideways scroll. [44 F1, F2]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -425,6 +436,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-07 — R12 added: card payments with Stripe (T317–T322, plan/44 S1, S2).
 - 2026-12-02 — R9–R11 moved up next to R8 (they were after Coverage); notes on what Claude checked on review in R8.
 - 2026-12-02 — Section R11 (T313–T315): seller rating (plan/43 BM4). Checked on review the same day; T315 wording fixed for the page cache.
 - 2026-12-02 — Section R10 (T308–T311): delete my account (plan/43 BM3b).

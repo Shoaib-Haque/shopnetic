@@ -1,6 +1,6 @@
 # 43 — Admin Buyer and Seller Management
 
-Status: DRAFT 2026-12-01 (owner decisions in section 0). Where section 0 and an older doc disagree, section 0 wins.  
+Status: SHIPPED 2026-12-02 (owner decisions in section 0; BM1–BM4 verified on review, some manual steps open in section 7). Where section 0 and an older doc disagree, section 0 wins.  
 Related: `03-users-and-rbac.md`, `06-features-admin.md`, `12-cart-checkout-orders.md`, `15-realtime-and-notifications.md`, `34-discount-and-promotion-engine.md`, `35-reviews-ratings-and-disputes.md`, `42-order-lifecycle.md`
 
 Shorthand used in this file: **BM-D** = owner decision, **BM1…BM4** = build batches, "final parcel" = a parcel in `delivered`, `cancelled` or `returned`.

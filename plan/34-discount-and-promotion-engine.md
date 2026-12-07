@@ -1,6 +1,6 @@
 # 34 — Discount & Promotion Engine: Multi-Channel Rules, Stackability & Gamification
 
-Status: APPROVED SCOPE 2026-11-27 (owner decisions in section 0; C1–C5 built and verified on review). Where section 0 and an older section disagree, section 0 wins.  
+Status: APPROVED SCOPE 2026-11-27 (owner decisions in section 0; C1–C6 built and verified on review). Where section 0 and an older section disagree, section 0 wins.  
 Related: `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payouts.md`, `26-catalog-options-variants-brands.md`, `29-cart-and-listing-change-alerts.md`
 
 ---

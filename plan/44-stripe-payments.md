@@ -1,6 +1,6 @@
 # 44 — Stripe payments (test mode first)
 
-Status: PLANNED (decisions taken 2026-12-02, build by agy in batches S1–S5, Claude verifies each on review)
+Status: SHIPPED 2026-12-04 (decisions taken 2026-12-02; S1–S5 built by agy and verified by Claude on review). Payouts are a separate phase.
 Related: `13-payments-and-payouts.md` (background), `42-order-lifecycle.md` (section 4 ledger, section 5 safety rules — still the rules), `12-cart-checkout-orders.md` (checkout), `43-buyer-and-seller-management.md` (anonymize), `31-background-jobs-and-queues.md`, `15-realtime-and-notifications.md`
 
 Shorthand in this file: **SP-D** = owner decision, **SP-T** = technical decision taken by Claude, **S1…S5** = build batches, **PI** = Stripe PaymentIntent, **PM** = Stripe PaymentMethod, "hold" = an authorized, not yet captured PI, "parcel" = a sub-order.
@@ -297,6 +297,7 @@ Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242
 
 ## Changelog
 
+- 2026-12-07 — Manual tests written: storefront `plan/41` R12 (T317–T322); seller, admin and delivery `plan/Manual_UI_tests.txt` section 14 (T323–T329, T328 = the open reconciliation bell check). Status line set to shipped.
 - 2026-12-04 — S5, S5-fix, S5-fix2 and S5-fix3 passed on review (nightly reconciliation and manual runs, resolve with one winner and 409 on repeat, won-dispute reversal not flagged, missed-day catch-up with a 14-day look-back, today refused). Open: the reconciliation admin bell was not seen end-to-end live (the Stripe CLI was on another sandbox); its channel and shape are test-covered. All plan/44 batches (S1–S5) are now shipped; payouts are a separate phase.
 - 2026-12-04 — S5-fix3 built: M1 (refuse `day >= today (UTC)` in `runStripeReconcile` & CLI before claiming row), L1 (14-day look-back window `RECONCILE_LOOKBACK_DAYS = 14` bounded by `firstOk`), L2 (log failed day & throw after catch-up loop so BullMQ retries).
 - 2026-12-04 — S5-fix2 built: M1 (shared `emitAdminBell` publishing `realtimeGatewayEventSchema` to `REALTIME_GATEWAY_CHANNEL`), M2 (`payment.reconciliation_run` table `20261218100000_stripe_s5_fix2_recon_run`, `runStripeReconcileCatchup` on schedule + worker start capped at 7 days/run, atomic day claim & `failed` retry), L1 (`upsertReconciliationIssue` moved to `@shopnetic/payments` and used in API integration test).

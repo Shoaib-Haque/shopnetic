@@ -841,3 +841,34 @@ Storefront steps are in plan/41 section R11 (T313–T315).
 [x] T316. (Passed by Claude on review 2026-12-02.) Sellers -> open a seller: "Seller rating" shows e.g. "4.33 ★ · 3 ratings", or "New seller · 2 ratings" / "New seller · no ratings yet"
         under 3, with the hint "Verified reviews from the last 12 months. Under 3 ratings shoppers see "New seller"." After hiding one of
         its reviews (T315) and reopening, the numbers follow. The seller's "Last updated" does not change because of a rating.
+
+========== 14. Stripe payments — seller, admin, delivery (written 2026-12-07 by Claude, plan/44 S1–S5) ==========
+Storefront steps are in plan/41 section R12 (T317–T322). Most of these were checked by Claude on review 2026-12-01..04 (reports in
+tmp/_backups/claude-20261207-081834-pre-clean.txt); run them yourself to confirm. Use only Stripe test data and review's Stripe sandbox
+(the one whose test keys are in shopnetic-review/apps/api/.env). Before T326 and T328: in this chat type `! stripe login` and approve it
+for review's sandbox (the CLI is on another sandbox now), and start `stripe listen` forwarding to review's api (ask Claude for the command).
+
+[ ] T323. Seller Stripe setup (/balance as seller@shopnetic.test, which is not set up yet): "Set up with Stripe" -> Stripe's test
+        onboarding (use Stripe's test values) -> back on /balance with "Ready" and "Open Stripe dashboard". Leave half-way on another
+        seller -> "Setup not finished" + "Finish setup" continues where it stopped. A seller in India sees "Stripe payouts are not
+        available for India yet." on first paint. [44 D1, D2]
+[ ] T324. Admin Sellers -> open that seller: Stripe status and the account id with a copy button ("Copied"); the seller's dashboard
+        banner about Stripe is gone once Ready. [44 D3]
+[ ] T325. Pickup as delivery@ of a parcel paid with 4242 -> admin order page shows it captured; /ledger has the sale, commission and card
+        fee journals and the fee equals Stripe's; Stripe shows the payment captured. Cancel another parcel before pickup -> its payment
+        is cancelled in Stripe, the other parcel's stays. [44 A5, A6]
+[ ] T326. Chargeback (needs stripe listen): order with card 4000 0000 0000 0259, pick it up -> a dispute opens: admin bell, red banner on
+        the admin order page with reason, amount and respond-by date; escrow is not released while open. In the Stripe dashboard win
+        or lose it with test evidence -> the banner shows the outcome. [44 C2, C3]
+[ ] T327. Admin Payments -> Reconciliation: tabs and filters; refs labelled "Capture id" / "Refund id" / "Chargeback id" with copy;
+        "Mark resolved" needs a note of 3–500 characters, double click sends once, the row updates in place; resolve the same issue in a
+        second tab -> "This issue was changed meanwhile. The newest state is shown." Service Admin without the permission gets
+        "You may not manage reconciliation." [44 E2]
+[ ] T328. Reconciliation bell live (the one S5 check not yet seen; needs stripe login on review's sandbox). Day 1: ask Claude to create a
+        test card payment in review's sandbox that has no order. Day 2 (after 00:00 UTC), with admin, api, realtime and workers running
+        and the admin open: ask Claude to run `pnpm --filter @shopnetic/workers stripe:reconcile --day=<day 1>` on review -> the bell
+        shows "Reconciliation: 1 new issue(s) for <day 1>", its link opens Payments -> Reconciliation with the "Only at Stripe" issue;
+        mark it resolved. Running the same day again -> no new issue and no bell. A manual run for today -> "Day … is not over yet
+        (UTC); pick a past day." [44 E1, E2]
+[ ] T329. States: slow API -> skeleton on Reconciliation; 500 -> "Could not load reconciliation issues."; offline -> "You are offline.
+        Reconnect and try again."; the chargeback banner and the bell fit at 390px with no sideways scroll. [44 F4, F7]
