@@ -3,6 +3,8 @@
 Status: DRAFT
 Related: `12-cart-checkout-orders.md`, `07-data-model.md`, `16-security.md`
 
+> **2026-12-07:** Seller payouts are planned in `45-payouts.md` (weekly transfers, reserves, owed money, terms, statements). Where this file differs, `45` wins.
+
 > **2026-12-02:** Stripe (test mode first) is planned in `44-stripe-payments.md`: one hold per parcel, saved cards, card fee per charge, webhooks, chargebacks, Connect Express onboarding, daily reconciliation. Where this file differs, `44` wins.
 
 ## 1. Model: platform-collected marketplace payments + escrow + double-entry ledger

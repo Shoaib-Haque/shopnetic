@@ -1,0 +1,176 @@
+# 45 — Seller payouts (Stripe Connect, test mode first)
+
+Status: PLANNED (owner decisions 2026-12-07; built by agy in batches P0–P5, Claude verifies each on review)
+Related: `44-stripe-payments.md` (Stripe provider, Connect Express onboarding, reconciliation; SP-D5, SP-D9, SP-D13), `42-order-lifecycle.md` (section 4 ledger, section 5 safety rules, escrow release), `13-payments-and-payouts.md` (background; where it differs, this file wins), `05-features-seller.md` (section 6 seller finance), `31-background-jobs-and-queues.md` (jobs), `43-buyer-and-seller-management.md` (seller status).
+
+Shorthand in this file: **PO-D** = owner decision, **PO-T** = technical decision taken by Claude, **P0…P5** = build batches, **run** = the weekly payout run, **transfer** = a Stripe Transfer from the platform's Stripe balance to a seller's connected account, **payable** = what a seller can be paid now (section 3.3), **owed** = money the seller owes the platform (`seller_receivable`).
+
+## 0. Owner decisions (2026-12-07)
+
+| # | Decision |
+| --- | --- |
+| PO-D1 | **Transfer on release** (Stripe "separate charges and transfers"). Checkout stays as built in `44` S1: the platform takes each parcel's card payment. The seller's share moves from the platform's Stripe balance to the seller's Stripe Express account in the weekly run. Card and COD money are handled the same way. The phase starts with a test-mode probe (P0), as `44` SP-D5 asks. |
+| PO-D2 | **Non-US sellers keep selling, their payouts wait.** Launch is USA / USD (`22` Q1). Only sellers with country `US` get transfers. Others build up a balance; `/balance` says payouts for their country come later. Cross-border payouts (charges on the seller's behalf) are a later phase. |
+| PO-D3 | **Weekly run.** Once a week the run moves every seller's payable amount. Stripe then pays the seller's bank on the connected account's own schedule. |
+| PO-D4 | **Minimum $10.00.** A payable amount below $10.00 waits for the next run. |
+| PO-D5 | **Rolling reserve set by admin per seller.** Default 0 %. An admin can set a percent and a number of days with a reason; that share of each later escrow release is held, then released after the days pass. Shown on the seller's `/balance` and in the ledger. |
+| PO-D6 | **Owed money comes out of the next payouts.** A refund or lost chargeback after release (`44` SP-D9) is subtracted from the next runs. If anything is still owed after 30 days, the seller's payouts stop and admin gets a bell alert. |
+| PO-D7 | **COD money: Stripe transfer in the weekly run, plus admin "paid outside Stripe".** COD shares go in the same run (the platform keeps its Stripe balance topped up). If the platform's Stripe balance is too low the run pays what it can, the rest waits, and admin gets an alert. An admin can also record a payment made outside Stripe (bank transfer) with a reference. |
+| PO-D8 | **Holds: Admin + Super Admin by hand, plus automatic.** Admin and Super Admin can hold or release a seller's payouts with a reason (audited). Payouts hold automatically while the seller is suspended, owes money for more than 30 days, or the seller's Stripe account is not Ready. |
+| PO-D9 | **Automatic run with a pause switch.** The run sends money by itself. Admin sees every run. Super Admin has one "Pause all payouts" switch. |
+| PO-D10 | **Monthly statements as PDF and CSV in this phase.** |
+| PO-D11 | **Versioned payout terms, accepted before payouts.** The seller accepts the current version once on `/balance` before the first payout; a new version must be accepted before the next payout. Acceptance is stored with version and time. |
+| PO-D12 | **Test mode only** (same as `44` SP-D13): live keys are refused; agents never type or print keys. |
+
+## 1. Where we start (built before this phase)
+
+- Ledger (`42` section 4): `escrow:{seller}` → `seller_available:{seller}` 7 days after delivery (`apps/workers/src/orders/escrow-release-sweeper.ts`, COD only after hand-in). `seller_receivable:{seller}` holds what a seller owes after a lost chargeback on released money (`44` SP-T24). `seller_available` can already go below 0 (seller-paid free shipping on a refused parcel, `42` changelog 2026-11-27).
+- Seller `/balance` shows pending (escrow) and available plus the entries list (`GET seller/v1/balance`, `/balance/entries`); the Stripe payouts card shows the Connect status (`44` S4).
+- `seller.seller.stripe_account_ref` and `stripe_payouts_enabled` (true only when `payouts_enabled` and both `card_payments` and `transfers` are active).
+- Nightly `stripe-reconcile` (02:30 UTC) matches charges, refunds and disputes; it does not know transfers or top-ups yet.
+
+## 2. Worked example
+
+Seller A (US, Stripe Ready, terms accepted). Admin set a reserve of 10 % for 30 days. A parcel's escrow of $17.99 (items − commission, `42` section 4) is released on Tuesday. A owes $5.00 from a lost chargeback on an older parcel. A also has $20.00 available from earlier.
+
+| When | Stripe | Ledger |
+| --- | --- | --- |
+| Tue, escrow release | nothing | Dr `escrow:A` 17.99 / Cr `seller_available:A` 16.20, Cr `seller_reserve:A` 1.79 (reserve rounded down, section 3.2) |
+| Mon 03:00 UTC, run | Transfer $31.20 to A's account | Dr `seller_available:A` 5.00 / Cr `seller_receivable:A` 5.00 (owed settled); Dr `seller_available:A` 31.20 / Cr `gateway_clearing` 31.20 (payable 20.00 + 16.20 − 5.00) |
+| 30 days later | nothing | Dr `seller_reserve:A` 1.79 / Cr `seller_available:A` 1.79 (paid in the next run if the total payable is ≥ $10.00) |
+| A day or two after the run | Stripe pays A's bank from A's Stripe balance | nothing (Stripe's payout on A's account; a failure is shown to A, section 3.6) |
+
+## 3. Technical design (PO-T, taken by Claude)
+
+### 3.1 Probe first (PO-T1, batch P0)
+
+- PO-T1 Opt-in script `pnpm --filter @shopnetic/payments stripe:payout-probe` (same rules as `44` SP-T35: refuses without an `sk_test_`/`rk_test_` key, never prints keys). It prints the platform account's country and default currency; makes a test charge with Stripe's "available immediately" test card (4000 0000 0000 0077) so the platform has available balance; creates a transfer of part of it to one Ready US Express test account (account id given as an argument); reads the transfer's balance transaction; reverses part of the transfer; tries a transfer to a non-US Express account (expected refusal, error code recorded); reads `balance.retrieve()`. P0 writes the results into section 3.1 "Probe results". If the US transfer fails, STOP: the owner decides again on PO-D1 before P1.
+
+### 3.2 Ledger (PO-T2 – PO-T8)
+
+- PO-T2 New per-seller account `seller_reserve:{seller}` (liability, owner seller). New journal types: `reserve_hold`, `reserve_release`, `owed_offset`, `payout_transfer`, `payout_transfer_reversal`, `payout_outside`, `stripe_topup`. Journals balance, never change; corrections are reversals (`42` section 4 rules and DB triggers apply).
+- PO-T3 Reserve at escrow release: when the seller has a reserve setting at release time, the release journal credits `seller_available` with the amount minus the reserve and `seller_reserve` with `floor(amount × percent / 100)` in minor units (rounded down, in the seller's favour). One `payment.reserve_hold` row per held slice: `release_at` = release time + days. Changing the setting does not touch slices already held.
+- PO-T4 Reserve release: an hourly job (`reserve-release`) posts Dr `seller_reserve` / Cr `seller_available` for every slice past `release_at`, once (row marked `released_at` in the same transaction).
+- PO-T5 Owed offset at the run: owed = balance of `seller_receivable`; settled = min(owed, available) when available > 0 → Dr `seller_available` / Cr `seller_receivable`. Negative `seller_available` is not a journal: it just lowers payable.
+- PO-T6 Transfer: Dr `seller_available` / Cr `gateway_clearing`, posted only after Stripe returns the transfer (section 3.4). A `transfer.reversed` webhook (reversal made in the Stripe dashboard) posts Dr `gateway_clearing` / Cr `seller_available` for the reversed amount, once per reversal id.
+- PO-T7 Paid outside Stripe (PO-D7): Dr `seller_available` / Cr `cash_office`, amount ≤ payable at that moment.
+- PO-T8 Stripe top-up: when reconciliation (section 3.7) finds a `topup` balance transaction it posts Dr `gateway_clearing` / Cr `cash_office` once (the platform moved bank money into Stripe, e.g. to cover COD shares).
+
+### 3.3 Payable amount and eligibility (PO-T9 – PO-T11)
+
+- PO-T9 `payable = balance(seller_available) − balance(seller_receivable)` after the owed offset; `seller_reserve` and `escrow` are never payable.
+- PO-T10 One pure function `payoutEligibility(seller, balances, controls, now)` returns `{ payableMinor, eligible, reasons[] }`. Reasons, checked in this order and all returned: `payouts_paused` (global switch), `seller_held` (manual hold), `seller_suspended` (seller status `suspended`), `owed_overdue` (owed > 0 for more than 30 days), `stripe_not_ready` (`stripe_payouts_enabled` false), `country_not_supported` (seller country not `US`), `terms_not_accepted` (current terms version not accepted), `bank_changed_recently` (PO-T21), `below_minimum` (payable < 1000 minor), `nothing_to_pay` (payable ≤ 0). Sellers in `offboarding` or `closed` are still paid what they are owed (final payout after escrow; `05` section 8).
+- PO-T11 `owed_since`: set when `seller_receivable` goes above 0, cleared when it is back to 0 (stored on the seller's payout settings row, written in the same transaction as the journal).
+
+### 3.4 Weekly run (PO-T12 – PO-T17)
+
+- PO-T12 Job `payout-run`, Monday 03:00 UTC (after the 02:30 reconciliation), only when `PAYMENT_PROVIDER=stripe`. One `payment.payout_run` row per week (key = the Monday's date, claimed with `INSERT … ON CONFLICT` like `payment.reconciliation_run`; a `running` row older than 1 hour counts as failed). At worker start, if this week's run is missing and it is past Monday 03:00 UTC, it runs (catch-up). The global pause skips the run and stores status `paused`.
+- PO-T13 Order: sellers with payable ≥ $10 sorted by the oldest unpaid release first. Before transfers the run reads the platform's available USD balance (`balance.retrieve`); a seller whose amount does not fit the remaining balance is skipped with `platform_balance_low` (the rest waits, PO-D7). One admin bell per run when anything was skipped or failed.
+- PO-T14 Per seller: in one transaction, owed offset (PO-T5) and a `payment.seller_payout` row `pending` (amount, idempotency key `payout:{payoutId}`). Then `transfers.create({ amount, currency: 'usd', destination: stripe_account_ref, transfer_group: payoutId, metadata: { sellerPayoutId } }, { idempotencyKey })`. On success: row `sent` with the transfer id and the PO-T6 journal in one transaction. On a Stripe error: row `failed` with the Stripe error type/code only; the owed offset stays (it is real). A crash between Stripe and the journal is repaired by the next run: `pending` rows are retried with the same idempotency key, so Stripe returns the same transfer.
+- PO-T15 No `source_transaction`: card funds are available at Stripe well before the 7-day escrow ends; COD money needs the platform's balance anyway.
+- PO-T16 Failed rows are retried in the next run, or at once with admin "Retry failed" on the run page (same code path, same idempotency key).
+- PO-T17 `transaction timeout 30 s, maxWait 5 s` per seller transaction (as `44` S5-fix L4). Logs: run id, seller id, amount, transfer id, error code; never keys or bank data.
+
+### 3.5 Data (PO-T18 – PO-T20)
+
+- PO-T18 Expand-only migration, schema `payment`:
+  - `payout_control` (single row, `id = 1`): `paused` bool, `paused_reason`, `paused_by`, `paused_at`, `updated_at`.
+  - `seller_payout_setting` (seller_id PK): `hold` bool, `hold_reason`, `held_by`, `held_at`, `reserve_percent` smallint 0–50, `reserve_days` smallint 1–180 null, `reserve_reason`, `owed_since` timestamptz null, `bank_changed_at` timestamptz null, `updated_at` (edit guard, ms precision).
+  - `reserve_hold`: id, seller_id, journal_id, amount_minor, release_at, released_at null.
+  - `payout_run`: week date PK, status `running|done|failed|paused`, started_at, finished_at, sellers_paid, total_minor, skipped, failed, error_code.
+  - `seller_payout`: id, run_week null, seller_id, method `stripe_transfer|outside_stripe`, amount_minor, currency, status `pending|sent|failed|reversed`, stripe_transfer_ref unique null, idempotency_key unique, failure_code, reference (outside only), created_by (staff, outside only), journal_id, created_at, updated_at.
+  - `payout_terms`: version int PK, effective_at, body (Markdown, English), created_at. Seed version 1 with draft text marked "Draft — replace with the real terms before live mode".
+  - `payout_terms_acceptance`: (seller_id, version) PK, accepted_by (account id), accepted_at.
+- PO-T19 New terms versions are added by a seed file change for now (no admin editor in this phase).
+- PO-T20 Permissions (`packages/auth`): `payout:read` (Admin, Super Admin), `payout:manage` (hold/release, reserve, paid outside Stripe, retry; Admin, Super Admin), `payout:pause_all` (Super Admin). Seed upsert.
+
+### 3.6 Webhooks and Stripe events (PO-T21 – PO-T22)
+
+- PO-T21 `account.external_account.created` / `.updated` on a connected account sets `bank_changed_at`; payouts hold for 72 h after a bank change (`13` section 6). The seller sees why.
+- PO-T22 Platform: `transfer.reversed` → PO-T6 reversal journal, row `reversed` when fully reversed. Connected account `payout.failed` (Stripe could not pay the seller's bank) → seller bell + email "Stripe could not send money to your bank. Update your bank details in Stripe." with the Express dashboard link; `payout.paid` → nothing stored (the seller sees it in Stripe). Same `stripe-events` worker and dedupe as `44` S3.
+
+### 3.7 Reconciliation (PO-T23)
+
+- PO-T23 Extend `stripe-reconcile`: balance transactions of type `transfer` ↔ `seller_payout` (amount, sent that day; kinds `missing_at_stripe`, `missing_here`, `amount_mismatch` reused), `transfer_reversal` ↔ reversal journals, `topup` → PO-T8 journal (once). Old days stay as they are.
+
+### 3.8 Notifications (PO-T24)
+
+- PO-T24 Seller (bell + email, preference-aware, `15`): payout sent (amount, date), payout failed, payouts held / released (with the reason in plain words), new terms to accept, reserve set or changed. Admin bell (`queue:payouts`): run finished with skips or failures, platform balance low, a seller owes money for more than 30 days.
+
+### 3.9 Admin UI (PO-T25 – PO-T27)
+
+- PO-T25 `Payments → Payouts` (`payout:read`): Runs tab (week, status, sellers paid, total, skipped, failed; open a run → its rows with seller name, amount, status, Stripe transfer id copyable, reason for skips/failures; "Retry failed" with `payout:manage`). Payouts tab (all `seller_payout` rows, filter by seller, status, method, date). Banner and switch "Pause all payouts" / "Resume payouts" with a required reason (`payout:pause_all`, audited).
+- PO-T26 Seller window (`seller-inspect-modal`) "Payouts" section: payable, available, reserve, owed (with since date), eligibility reasons in plain words, terms version accepted, last payouts; actions: Hold / Release (reason 3–500), Reserve (percent 0–50, days 1–180, reason; 0 % turns it off), "Record payment outside Stripe" (amount ≤ payable, reference 3–100, note). Every action uses `expectedUpdatedAt` (409 shows the newest state) and is audited (`payout.hold_set`, `payout.hold_released`, `payout.reserve_set`, `payout.outside_recorded`, `payout.paused`, `payout.resumed`).
+- PO-T27 Admin `/ledger` labels for the new accounts and journal types (no raw ids).
+
+### 3.10 Seller UI (PO-T28 – PO-T29)
+
+- PO-T28 `/balance`: cards Pending (escrow), Available, Reserve (with next release date), Owed (if any); "Next payout: Monday <date>, about $X" or the reasons it will not happen (plain words, each with what to do: finish Stripe setup, accept terms, below $10, held by Shopnetic, country not supported yet). Tab "Payouts" (date, amount, method, status, Stripe transfer id). Entries list shows the new journal types in words.
+- PO-T29 Terms: when the current version is not accepted, a banner on `/balance` and the dashboard: "Accept the payout terms to get paid." → dialog with the terms text, a checkbox "I have read and accept the payout terms (version N)" and Accept (spinner, double-click guard). Stored per PO-T18.
+
+### 3.11 Statements (PO-T30 – PO-T32)
+
+- PO-T30 Job `seller-statements`, 1st of each month 04:00 UTC: one statement per seller with any ledger activity in the previous month (UTC). Content: shop name and legal name, period, opening and closing balances of pending, available, reserve and owed; every entry (date, order and parcel number, type in words, amount); payouts in the month; totals. Money in USD, dates in UTC (stated on the statement).
+- PO-T31 Files: PDF (library `pdfkit`, exact version pinned at build) and CSV, stored in the private storage bucket at `statements/{sellerId}/{YYYY-MM}.pdf|.csv`; a row `payment.seller_statement` (seller_id, month, pdf_key, csv_key, created_at; unique seller+month). Re-running a month replaces the files and keeps one row. Downloads only through the API (short signed URL), seller sees own only, admin with `payout:read`.
+- PO-T32 Seller `/balance` tab "Statements" (month list, PDF and CSV buttons); admin seller window lists the same. Text from messages (no hard-coded strings); the PDF uses the same message keys.
+
+### 3.12 Testing rules (PO-T33 – PO-T34)
+
+- PO-T33 Same as `44` SP-T34: no test calls Stripe over the network; the Stripe client wrapper gets `transfers.create`, `transfers.createReversal`, `balance.retrieve` and a fake for tests. Only the P0 probe script calls Stripe.
+- PO-T34 Mutation proofs per batch for the money rules: reserve rounding, payable never includes reserve or escrow, owed offset before transfer, minimum $10, a second run in the same week sends nothing new, a `pending` row retried uses the same idempotency key, global pause stops transfers, outside payment cannot exceed payable.
+
+## 4. Batches
+
+Each batch is built by agy, stopped, committed by the owner, refreshed on review and verified by Claude before the next one is sent. Briefs in `tmp/agy-payouts/`.
+
+| Batch | Scope | Depends on |
+| --- | --- | --- |
+| P0 | Probe script (PO-T1) and probe results in section 3.1. No app code. | — |
+| P1 | Data and ledger: migration (PO-T18), accounts and journals (PO-T2 – PO-T8), reserve at escrow release + `reserve-release` job, `payoutEligibility`, owed_since, permissions + seed, contracts, terms seed v1. No Stripe calls, no UI. | P0 passed |
+| P2 | Weekly run + catch-up + transfers (PO-T12 – PO-T17), webhooks (PO-T21, PO-T22), reconciliation (PO-T23), notifications (PO-T24). | P1 |
+| P3 | Admin UI (PO-T25 – PO-T27), pause switch, audit. | P2 |
+| P4 | Seller UI (PO-T28, PO-T29): balance cards, next payout, reasons, payouts tab, terms accept. | P2 |
+| P5 | Statements (PO-T30 – PO-T32): monthly job, PDF + CSV, storage, seller and admin downloads. | P4 |
+
+## 5. UI Tests Specification
+
+Use review's Stripe sandbox and Stripe test data only. Sellers: one US seller Stripe Ready (Express test onboarding), one GB seller Ready, one US seller not set up.
+
+### Group A — Seller balance and terms (P1, P4)
+
+- A1 Seller `/balance` shows Pending, Available, Reserve (only when set) and Owed (only when > 0); numbers match admin `/ledger` for that seller.
+- A2 Terms not accepted → banner on `/balance` and dashboard; dialog with the text and version; Accept with the box unticked is disabled; Accept → banner gone, the reason `terms_not_accepted` gone; double click sends one request.
+- A3 "Next payout" line: US Ready seller with ≥ $10 → date and amount; below $10 → "Less than $10.00 — it waits for the next payout"; not set up → "Finish Stripe setup to get paid"; GB seller → "Payouts for United Kingdom are not available yet"; held → "Payouts are on hold: <reason>".
+
+### Group B — Weekly run (P2)
+
+- B1 Manual run on review (`pnpm --filter @shopnetic/workers payout:run --week=<monday>` or the job): the US Ready seller gets one transfer in Stripe (amount = payable), the row is `sent`, `/ledger` shows the transfer journal, seller bell + email "payout sent".
+- B2 Running the same week again → nothing new in Stripe or the ledger.
+- B3 Owed $5 → transfer is payable − 5 and an owed offset journal; owed > 30 days → no transfer, reason `owed_overdue`, admin bell.
+- B4 Platform Stripe balance too low → sellers that do not fit are skipped with "Platform balance low", admin bell; after a top-up "Retry failed" pays them and reconciliation posts the top-up journal once.
+- B5 Reserve 10 % / 30 days → the next escrow release puts 10 % (rounded down) into Reserve with a release date; after the date the reserve-release job moves it to Available.
+- B6 Bank changed in the seller's Express dashboard → reason "Bank details changed recently" for 72 h.
+- B7 Transfer reversed in the Stripe dashboard → reversal journal, row `reversed`, Available back up.
+
+### Group C — Admin (P3)
+
+- C1 `Payments → Payouts` Runs and Payouts tabs, run detail with copyable transfer ids and reasons in words, filters, Load more.
+- C2 Seller window: Hold with a reason → reason shown to the seller and in the audit log; Release; reserve set and turned off with 0 %; "Record payment outside Stripe" with amount above payable → "Amount is more than the seller can be paid ($X)"; valid → row method "Outside Stripe" with the reference, ledger journal, seller bell.
+- C3 Super Admin "Pause all payouts" with a reason → banner on the page, the run stores `paused` and sends nothing; Resume. Admin (not Super Admin) does not see the switch. Service Admin does not see Payouts.
+- C4 Two tabs: change the reserve in tab 1, then in tab 2 → "This seller was changed by someone else…" and the newest values.
+
+### Group D — Statements (P5)
+
+- D1 After the monthly job (or `seller:statements --month=YYYY-MM` on review), `/balance` → Statements lists the month; PDF and CSV download; opening + entries = closing for each balance; dates say UTC.
+- D2 A seller cannot open another seller's statement (403); admin can from the seller window.
+
+### Group E — Loading, Error & Network Resiliency
+
+- E1 Slow API → skeletons on `/balance`, Payouts tabs and the seller window; actions show a spinner and send once.
+- E2 500 → localized error with Try again; 409 on hold/reserve/outside payment → newest state shown; 403 → "You may not manage payouts."
+- E3 Offline → "You are offline. Reconnect and try again." on every new screen and action; statement download offline shows the same.
+- E4 390 px: balance cards, reasons, payout rows and the terms dialog fit with no sideways scroll.
+
+## Changelog
+
+- 2026-12-07 — Created: owner decisions PO-D1–PO-D12, technical design PO-T1–PO-T34, batches P0–P5, UI Tests Specification.
