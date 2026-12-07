@@ -1,8 +1,10 @@
 import type { Prisma, PrismaClient } from '@shopnetic/db';
-import { DomainEvent, type StripeEventJob } from '@shopnetic/events';
+import { DomainEvent, type NotificationDispatchJob, type StripeEventJob } from '@shopnetic/events';
 import { emitAdminBell, type AdminBellPublisher } from './admin-bell.js';
 import {
   applyCaptureFeeBackfill,
+  applyTransferReversals,
+  markBankChanged,
   chargebackLostEscrowJournal,
   chargebackLostReleasedJournal,
   chargebackOpenedJournal,
@@ -30,6 +32,38 @@ export interface ProcessStripeEventDeps {
   pubRedis?: StripeEventsPublisher;
   logger?: StripeEventsLogger;
   now?: Date;
+  /** Seller notifications (plan/45 PO-T22: Stripe could not pay the seller's bank). */
+  dispatch?: (job: NotificationDispatchJob) => Promise<unknown>;
+  sellerWebUrl?: string;
+}
+
+interface TransferLike {
+  id: string;
+  amount: number;
+  amount_reversed: number;
+  reversals?: { data?: Array<{ id: string; amount: number }> };
+}
+
+function asTransfer(v: Record<string, unknown> | null): TransferLike | null {
+  if (!v) return null;
+  const id = asString(v['id']);
+  const amount = v['amount'];
+  const reversed = v['amount_reversed'];
+  if (!id || typeof amount !== 'number' || typeof reversed !== 'number') return null;
+  const list = asRecord(v['reversals']);
+  const data = Array.isArray(list?.['data']) ? (list['data'] as unknown[]) : [];
+  return {
+    id,
+    amount,
+    amount_reversed: reversed,
+    reversals: {
+      data: data
+        .map((r) => asRecord(r))
+        .filter((r): r is Record<string, unknown> => r !== null)
+        .map((r) => ({ id: asString(r['id']) ?? '', amount: Number(r['amount'] ?? 0) }))
+        .filter((r) => r.id.length > 0),
+    },
+  };
 }
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -495,6 +529,71 @@ export async function processStripeEvent(
               }
             }
           }
+        }
+      }
+    } else if (row.type === 'transfer.reversed') {
+      // plan/45 PO-T22: a payout transfer reversed (e.g. in the Stripe dashboard).
+      let transfer = asTransfer(obj);
+      if (transfer && stripeProvider) {
+        const fresh = await stripeProvider.retrieveTransfer(transfer.id);
+        transfer = {
+          id: fresh.id,
+          amount: fresh.amount,
+          amount_reversed: fresh.amount_reversed,
+          reversals: { data: fresh.reversals.data.map((r) => ({ id: r.id, amount: r.amount })) },
+        };
+      }
+      if (transfer) {
+        const t = transfer;
+        const res = await prisma.$transaction(
+          (tx) =>
+            applyTransferReversals(
+              tx,
+              {
+                transferRef: t.id,
+                transferAmountMinor: BigInt(t.amount),
+                amountReversedMinor: BigInt(t.amount_reversed),
+                reversals: (t.reversals?.data ?? []).map((r) => ({
+                  id: r.id,
+                  amountMinor: BigInt(r.amount),
+                })),
+              },
+              now,
+            ),
+          { timeout: 30_000, maxWait: 5_000 },
+        );
+        if (!res.payoutId) reconNote = 'transfer is not a seller payout';
+      }
+    } else if (
+      row.type === 'account.external_account.created' ||
+      row.type === 'account.external_account.updated'
+    ) {
+      // plan/45 PO-T21: bank details changed on a connected account; payouts wait 72 h.
+      if (row.accountRef) {
+        const accountRef = row.accountRef;
+        const sellerId = await prisma.$transaction((tx) => markBankChanged(tx, accountRef, now));
+        if (!sellerId) reconNote = 'no seller for this Stripe account';
+      }
+    } else if (row.type === 'payout.failed') {
+      // plan/45 PO-T22: Stripe could not pay the seller's bank (connected account payout).
+      if (row.accountRef && params.dispatch) {
+        const seller = await prisma.seller.findUnique({
+          where: { stripeAccountRef: row.accountRef },
+          select: { accountId: true },
+        });
+        if (seller) {
+          const balanceLink = `${params.sellerWebUrl ?? ''}/en/balance`;
+          await params.dispatch({
+            eventId: `bank_payout_failed:${row.eventRef}`,
+            eventKey: 'seller.bank_payout_failed',
+            accountIds: [seller.accountId],
+            payload: {
+              balanceLink,
+              _fallbackSubject: 'Stripe could not send money to your bank',
+              _fallbackText: `Stripe could not send money to your bank. Update your bank details in Stripe.\n\n${balanceLink}`,
+              _inAppPayload: {},
+            },
+          });
         }
       }
     } else if (row.type === 'account.updated') {

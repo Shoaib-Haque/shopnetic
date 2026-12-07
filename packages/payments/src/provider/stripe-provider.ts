@@ -533,6 +533,52 @@ export class StripePaymentProvider implements PaymentProvider {
     });
   }
 
+  // ─── Seller payouts (plan/45 PO-T13, PO-T14) ─────────────────────────────
+
+  /** Platform's available USD balance in minor units (may be below 0 in test mode). */
+  async platformAvailableMinor(): Promise<bigint> {
+    if (!this.client.balance) throw new Error('Stripe balance client is not configured');
+    const balance = await this.client.balance.retrieve();
+    return balance.available
+      .filter((b) => b.currency === 'usd')
+      .reduce((sum, b) => sum + BigInt(b.amount), 0n);
+  }
+
+  async createTransfer(args: {
+    amountMinor: bigint;
+    destination: string;
+    transferGroup: string;
+    sellerPayoutId: string;
+    idempotencyKey: string;
+  }): Promise<{ id: string }> {
+    if (!this.client.transfers) throw new Error('Stripe transfers client is not configured');
+    const transfer = await this.client.transfers.create(
+      {
+        amount: Number(args.amountMinor),
+        currency: 'usd',
+        destination: args.destination,
+        transfer_group: args.transferGroup,
+        metadata: { sellerPayoutId: args.sellerPayoutId },
+      },
+      { idempotencyKey: args.idempotencyKey },
+    );
+    return { id: transfer.id };
+  }
+
+  async findTransferByGroup(
+    transferGroup: string,
+  ): Promise<{ id: string; amountMinor: bigint } | null> {
+    if (!this.client.transfers?.list) throw new Error('Stripe transfers.list is not configured');
+    const found = await this.client.transfers.list({ transfer_group: transferGroup });
+    const t = found[0];
+    return t ? { id: t.id, amountMinor: BigInt(t.amount) } : null;
+  }
+
+  async retrieveTransfer(transferRef: string): Promise<Stripe.Transfer> {
+    if (!this.client.transfers) throw new Error('Stripe transfers client is not configured');
+    return this.client.transfers.retrieve(transferRef);
+  }
+
   async retrieveCharge(chargeRef: string): Promise<Stripe.Charge> {
     if (!this.client.charges) {
       throw new Error('Stripe charges client is not configured');

@@ -44,6 +44,13 @@ import {
   sweepReserveRelease,
 } from './payouts/reserve-release-sweeper.js';
 import {
+  PAYOUT_RUN_PATTERN,
+  PAYOUT_RUN_QUEUE_NAME,
+  PAYOUT_RUN_SCHEDULER_ID,
+  payoutRunCatchup,
+  runWeeklyPayouts,
+} from './payouts/payout-run.js';
+import {
   DISPUTE_SLA_QUEUE_NAME,
   DISPUTE_SLA_SCHEDULER_ID,
   sweepDisputeSla,
@@ -650,6 +657,12 @@ function main(): void {
       paymentProviders: paymentRegistry,
       pubRedis,
       logger: log,
+      dispatch: (job) =>
+        notificationDispatchQueue.add('dispatch', job, {
+          jobId: job.eventId.replace(/:/g, '_'),
+          removeOnComplete: 500,
+        }),
+      sellerWebUrl: env.SELLER_WEB_URL,
     }),
     { connection, concurrency: 1 },
   );
@@ -736,6 +749,67 @@ function main(): void {
         );
       });
     }
+  }
+
+  // plan/45 PO-T12: weekly seller payouts (Monday 03:00 UTC), stripe provider only.
+  const payoutDispatch = (job: NotificationDispatchJob) =>
+    notificationDispatchQueue.add('dispatch', job, {
+      jobId: job.eventId.replace(/:/g, '_'),
+      removeOnComplete: 500,
+    });
+  const payoutGateway =
+    paymentRegistry.stripe instanceof StripePaymentProvider ? paymentRegistry.stripe : null;
+  const payoutRunQueue =
+    env.PAYMENT_PROVIDER === 'stripe' && payoutGateway
+      ? new Queue(PAYOUT_RUN_QUEUE_NAME, { connection })
+      : null;
+  const payoutRunWorker =
+    payoutRunQueue && payoutGateway
+      ? new Worker(
+          PAYOUT_RUN_QUEUE_NAME,
+          async () => {
+            await runWeeklyPayouts({
+              prisma,
+              gateway: payoutGateway,
+              logger: log,
+              pubRedis,
+              dispatch: payoutDispatch,
+              sellerWebUrl: env.SELLER_WEB_URL,
+            });
+          },
+          { connection, concurrency: 1 },
+        )
+      : null;
+  if (payoutRunQueue && payoutRunWorker && payoutGateway) {
+    payoutRunWorker.on('failed', (job, err) =>
+      log.warn({ jobId: job?.id, err: err.message }, 'payout run worker failed'),
+    );
+    void payoutRunQueue.upsertJobScheduler(
+      PAYOUT_RUN_SCHEDULER_ID,
+      { pattern: PAYOUT_RUN_PATTERN, tz: 'UTC' },
+      {
+        name: 'run',
+        opts: {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 60_000 },
+          removeOnComplete: { count: 30 },
+          removeOnFail: { count: 100 },
+        },
+      },
+    );
+    void payoutRunCatchup({
+      prisma,
+      gateway: payoutGateway,
+      logger: log,
+      pubRedis,
+      dispatch: payoutDispatch,
+      sellerWebUrl: env.SELLER_WEB_URL,
+    }).catch((err: unknown) => {
+      log.warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        'payout run startup catch-up failed',
+      );
+    });
   }
 
   // plan/43 BM3b: nightly self-serve deletion after the 7-day cool-off.
@@ -839,6 +913,7 @@ function main(): void {
       orderOverdueWorker.close(),
       escrowReleaseWorker.close(),
       reserveReleaseWorker.close(),
+      payoutRunWorker?.close(),
       disputeSlaWorker.close(),
       pointsExpiryWorker.close(),
       pointsExpiryQueue.close(),
@@ -864,6 +939,7 @@ function main(): void {
       orderOverdueQueue.close(),
       escrowReleaseQueue.close(),
       reserveReleaseQueue.close(),
+      payoutRunQueue?.close(),
       disputeSlaQueue.close(),
       mailQueue.close(),
     ]);

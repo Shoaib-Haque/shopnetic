@@ -4,6 +4,7 @@ const sdk = {
   transfers: {
     create: vi.fn(async () => ({ id: 'tr_1' })),
     retrieve: vi.fn(async () => ({ id: 'tr_1' })),
+    list: vi.fn(async () => ({ data: [{ id: 'tr_9' }], has_more: false })),
     createReversal: vi.fn(async () => ({ id: 'trr_1' })),
   },
   balance: { retrieve: vi.fn(async () => ({ available: [] })) },
@@ -38,6 +39,12 @@ describe('createStripeClient payout members (plan/45 PO-T33)', () => {
       { amount: 25 },
       { idempotencyKey: 'k2' },
     );
+  });
+
+  it('lists transfers of one transfer group (first page)', async () => {
+    const found = await client.transfers?.list?.({ transfer_group: 'g1' });
+    expect(sdk.transfers.list).toHaveBeenCalledWith({ limit: 100, transfer_group: 'g1' });
+    expect(found?.map((t) => t.id)).toEqual(['tr_9']);
   });
 
   it('reads the platform or a connected account balance', async () => {

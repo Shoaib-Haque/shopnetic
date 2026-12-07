@@ -592,3 +592,57 @@ describe('StripePaymentProvider', () => {
     expect(k2).toMatch(/^connect-cap:acct_legacy:card_payments:r\d+$/);
   });
 });
+
+describe('StripePaymentProvider payout calls (plan/45 PO-T13, PO-T14)', () => {
+  it('reads the platform USD available balance (other currencies ignored, may be negative)', async () => {
+    const provider = new StripePaymentProvider(
+      fakeStripeClient({
+        balance: {
+          retrieve: vi.fn(
+            async () =>
+              ({
+                available: [
+                  { amount: -1500, currency: 'usd' },
+                  { amount: 900, currency: 'eur' },
+                ],
+              }) as Stripe.Balance,
+          ),
+        },
+      }),
+    );
+    expect(await provider.platformAvailableMinor()).toBe(-1500n);
+  });
+
+  it('creates a USD transfer with the payout as transfer group and the idempotency key', async () => {
+    const create = vi.fn(async () => ({ id: 'tr_1' }) as Stripe.Transfer);
+    const provider = new StripePaymentProvider(
+      fakeStripeClient({
+        transfers: {
+          create,
+          retrieve: vi.fn(),
+          createReversal: vi.fn(),
+          list: vi.fn(async () => [{ id: 'tr_9', amount: 3120 } as Stripe.Transfer]),
+        },
+      }),
+    );
+    const t = await provider.createTransfer({
+      amountMinor: 3120n,
+      destination: 'acct_1',
+      transferGroup: 'p-1',
+      sellerPayoutId: 'p-1',
+      idempotencyKey: 'payout:p-1',
+    });
+    expect(t).toEqual({ id: 'tr_1' });
+    expect(create).toHaveBeenCalledWith(
+      {
+        amount: 3120,
+        currency: 'usd',
+        destination: 'acct_1',
+        transfer_group: 'p-1',
+        metadata: { sellerPayoutId: 'p-1' },
+      },
+      { idempotencyKey: 'payout:p-1' },
+    );
+    expect(await provider.findTransferByGroup('p-1')).toEqual({ id: 'tr_9', amountMinor: 3120n });
+  });
+});

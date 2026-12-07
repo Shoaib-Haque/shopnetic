@@ -3,7 +3,11 @@ import { DomainEvent } from '@shopnetic/events';
 import {
   applyCaptureFeeBackfill,
   matchDisputeAdjustment,
+  PAYOUT_BALANCE_TX_TYPES,
+  postStripeTopup,
+  reconcilePayoutDay,
   reconcileStripeDay,
+  stripeRefUuid,
   StripePaymentProvider,
   upsertReconciliationIssue,
   type ReconBalanceTx,
@@ -472,12 +476,88 @@ export async function runStripeReconcile(opts: {
       });
     }
 
+    // plan/45 PO-T23: payout transfers, their reversals, and top-ups.
+    const payoutTxs = txs.filter((t) => PAYOUT_BALANCE_TX_TYPES.has(t.type) && t.sourceId);
+    const transferRefs = payoutTxs
+      .filter((t) => t.type === 'transfer')
+      .map((t) => t.sourceId)
+      .filter((r): r is string => r !== null);
+    const reversalRefIds = payoutTxs
+      .filter((t) => t.type === 'transfer_refund')
+      .map((t) => stripeRefUuid(t.sourceId ?? ''));
+    const [payoutRows, sentJournals, reversalJournals] = await Promise.all([
+      transferRefs.length > 0
+        ? opts.prisma.sellerPayout.findMany({
+            where: { stripeTransferRef: { in: transferRefs } },
+            select: { id: true, stripeTransferRef: true, amountMinor: true },
+          })
+        : Promise.resolve([]),
+      opts.prisma.ledgerJournal.findMany({
+        where: { type: 'payout_transfer', createdAt: { gte: dayStart, lt: dayEnd } },
+        select: { refId: true },
+      }),
+      reversalRefIds.length > 0
+        ? opts.prisma.ledgerJournal.findMany({
+            where: { type: 'payout_transfer_reversal', refId: { in: reversalRefIds } },
+            select: { refId: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const sentRows =
+      sentJournals.length > 0
+        ? await opts.prisma.sellerPayout.findMany({
+            where: {
+              id: { in: sentJournals.map((j) => j.refId) },
+              stripeTransferRef: { not: null },
+            },
+            select: { id: true, stripeTransferRef: true, amountMinor: true },
+          })
+        : [];
+    const toRecon = (r: { id: string; stripeTransferRef: string | null; amountMinor: bigint }) => ({
+      id: r.id,
+      transferRef: r.stripeTransferRef ?? '',
+      amountMinor: r.amountMinor,
+    });
+    const payoutMatch = reconcilePayoutDay({
+      txs: payoutTxs,
+      payoutsByTransferRef: new Map(payoutRows.map((r) => [r.stripeTransferRef ?? '', toRecon(r)])),
+      sentThatDay: sentRows.map(toRecon),
+      postedReversalRefIds: new Set(reversalJournals.map((j) => j.refId)),
+    });
+    matchedCount += payoutMatch.matchedCount;
+    for (const issue of payoutMatch.issues) {
+      // Midnight edge: a transfer we sent late on day D may sit on Stripe's day D+1.
+      if (issue.kind === 'missing_at_stripe' && issue.providerRef.startsWith('tr_')) {
+        try {
+          const tr = await opts.stripeProvider.retrieveTransfer(issue.providerRef);
+          matchedCount += 1;
+          if (issue.expectedMinor !== null && BigInt(tr.amount) !== issue.expectedMinor) {
+            finalIssues.push({ ...issue, kind: 'amount_mismatch', actualMinor: BigInt(tr.amount) });
+          }
+          continue;
+        } catch (err: unknown) {
+          if (!isStripeNotFound(err)) {
+            opts.logger?.error(
+              { day: dayStr, ref: issue.providerRef, ...stripeErrorLogMeta(err) },
+              'stripe reconciliation failed retrieving transfer fallback',
+            );
+            throw err;
+          }
+        }
+      }
+      finalIssues.push(issue);
+    }
+
     let issuesNew = 0;
     let issuesExisting = 0;
     let feesPosted = 0;
+    let topupsPosted = 0;
 
     await opts.prisma.$transaction(
       async (tx) => {
+        for (const topup of payoutMatch.topups) {
+          if (await postStripeTopup(tx, topup.ref, topup.amountMinor)) topupsPosted += 1;
+        }
         for (const fee of feesToPost) {
           if (await applyCaptureFeeBackfill(tx, fee.captureId, fee.feeMinor)) {
             feesPosted += 1;
@@ -517,6 +597,7 @@ export async function runStripeReconcile(opts: {
         issuesNew,
         issuesExisting,
         feesPosted,
+        topupsPosted,
       },
       'stripe reconciliation completed',
     );

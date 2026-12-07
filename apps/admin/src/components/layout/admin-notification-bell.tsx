@@ -64,6 +64,9 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           if (kind === 'payment.reconciliation_alert') {
             return t('shell.alertLabels.reconciliationAlert');
           }
+          if (kind === 'payment.payout_alert') {
+            return t('shell.alertLabels.payoutAlert');
+          }
           switch (event) {
             case 'dispute.updated':
               return t('shell.alertLabels.disputeUpdated');

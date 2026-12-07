@@ -132,7 +132,7 @@ committed outbox row
   - `seller.order_cancelled.{by_buyer,by_support}[_{changed_mind,buyer_request,wrong_price,cannot_fulfil,out_of_stock,damaged,late,hold_expired,capture_failed}]`
   - `buyer.payment_declined.{retry,final}` & `seller.payment_declined.{retry,final}`
   - `seller.ship_by_reminder.{due,overdue,due_no_date,overdue_no_date}`
-  - Single-case keys: `buyer.parcel_delivered`, `buyer.payment_refunded`, `buyer.payment_refund_failed`, `seller.hold_expiring`, `seller.escrow_released`, `seller.dispute_opened`.
+  - Single-case keys: `buyer.parcel_delivered`, `buyer.payment_refunded`, `buyer.payment_refund_failed`, `seller.hold_expiring`, `seller.escrow_released`, `seller.dispute_opened`, `seller.payout_sent`, `seller.bank_payout_failed` (`45` P2; payload carries `payoutId` / amount instead of the order fields, which are optional since then).
 - **Quiet hours / timezone**: defer non-urgent notifications; batch into digests.
 - **Localization**: render in recipient's locale; `Intl` formatting; RTL-safe.
 
@@ -194,6 +194,7 @@ realtime reconnect reconciliation.
 
 ## Changelog
 
+- 2026-12-07 — Seller events `seller.payout_sent` (bell + email) and `seller.bank_payout_failed` (bell + locked email) for payouts (`45` P2). `notificationPayloadSchema.orderId` / `orderNumber` are optional; payout items open `/balance`. Admin bell kind `payment.payout_alert`.
 - 2026-11-27 — Status header updated after the review-stack run: what passed and what is still review pending.
 - 2026-11-27 — Verification leftovers (Claude): every checkout hold release (re-hold, replaced session, decline/abandon release) writes `stock.updated`, and the decline/abandon release now runs in one transaction; the seed retires every active template whose event key the code does not send (old Phase-16 keys, split parent keys, `price_drop`), admin versions of sent keys stay; the admin bell shows a report's target type ("Product report") as the second line instead of repeating the title; storefront preferences subtitle no longer mentions a marketing opt-out. Status: Built, review pending.
 - 2026-11-27 — MED-6 (split notification templates per case): replaced sentence-carrying template variables (`attemptSubject`, `whyReason`, `nextStepText`, `cancelIntro`, `moneyText`, `reminderSubject`, `reminderIntro`, `returningReasonText`, `declinedIntro`, etc.) with case-specific `eventKey`s holding real editable sentences; `buildOrderDispatchJobs` selects the case key, `notification-dispatch-processor` resolves preferences/in-app type via `parentEventKey()`, `seedDemoNotifications` seeds v1 from `@shopnetic/contracts` `DEFAULT_NOTIFICATION_TEMPLATES`, and Admin CMS groups case keys under their parent event with short case labels. Status: Built, review pending.

@@ -14,6 +14,8 @@ export const IGNORED_STRIPE_BALANCE_TX_TYPES = new Set<string>([
   'transfer',
   'transfer_cancel',
   'transfer_failure',
+  // Reversed payout transfers: matched by `reconcilePayoutDay` (plan/45 PO-T23).
+  'transfer_refund',
   'application_fee',
   'application_fee_refund',
   'topup',

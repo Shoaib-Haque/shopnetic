@@ -9,6 +9,9 @@ export const NOTIFICATION_TYPES = [
   'seller.hold_expiring',
   'seller.escrow_released',
   'seller.dispute_opened',
+  // Seller payouts (plan/45 PO-T24).
+  'seller.payout_sent',
+  'seller.bank_payout_failed',
   'buyer.order_confirmed',
   'buyer.parcel_picked_up',
   'buyer.parcel_delivered',
@@ -23,10 +26,12 @@ export const NOTIFICATION_TYPES = [
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 
+/** Order events carry the order fields; payout events (plan/45) carry `payoutId` / amount instead. */
 export const notificationPayloadSchema = z.object({
-  orderId: z.string().uuid(),
+  orderId: z.string().uuid().optional(),
   subOrderId: z.string().uuid().optional(),
-  orderNumber: z.string().min(1),
+  orderNumber: z.string().min(1).optional(),
+  payoutId: z.string().uuid().optional(),
   sellerName: z.string().optional(),
   reason: z.string().optional(),
   kind: z.enum(['tomorrow', 'today']).optional(),
@@ -347,6 +352,26 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.sellerOrderCancelled',
+  },
+  {
+    eventKey: 'seller.payout_sent',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerPayoutSent',
+  },
+  {
+    eventKey: 'seller.bank_payout_failed',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerBankPayoutFailed',
   },
   {
     eventKey: 'seller.dispute_opened',
@@ -1269,6 +1294,36 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'Escrow funds released for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'seller.payout_sent',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Payout sent: {{amountText}}',
+    bodyTemplate:
+      'Shopnetic sent {{amountText}} to your Stripe account on {{dateText}}. Stripe pays it to your bank on its own schedule.\n\n{{balanceLink}}\n',
+  },
+  {
+    eventKey: 'seller.payout_sent',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Payout of {{amountText}} sent to your Stripe account.',
+  },
+  {
+    eventKey: 'seller.bank_payout_failed',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Stripe could not send money to your bank',
+    bodyTemplate:
+      'Stripe could not send money to your bank. Update your bank details in Stripe: open Balance in your seller account and choose "Open Stripe".\n\n{{balanceLink}}\n',
+  },
+  {
+    eventKey: 'seller.bank_payout_failed',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Stripe could not send money to your bank. Update your bank details in Stripe.',
   },
   {
     eventKey: 'seller.dispute_opened',

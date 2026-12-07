@@ -16,6 +16,7 @@
     "media:backfill-blurhash": "tsx --env-file-if-exists=.env scripts/backfill-media-blurhash.ts",
     "catalog:recalc-promotions": "tsx --env-file-if-exists=.env scripts/recalculate-promotional-buyboxes.ts",
     "stripe:reconcile": "tsx --env-file-if-exists=.env src/scripts/stripe-reconcile.ts",
+    "payout:run": "tsx --env-file-if-exists=.env src/scripts/payout-run.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {

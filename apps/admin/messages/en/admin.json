@@ -16,6 +16,7 @@
         "reportNew": "New fraud report",
         "chargebackOpened": "Chargeback opened",
         "reconciliationAlert": "Payment reconciliation alert",
+        "payoutAlert": "Seller payout alert",
         "systemAlert": "System alert",
         "notification": "Staff notification"
       },

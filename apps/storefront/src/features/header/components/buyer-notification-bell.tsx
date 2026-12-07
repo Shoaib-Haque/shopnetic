@@ -23,7 +23,7 @@ function messageFor(
   item: NotificationItem,
   t: ReturnType<typeof useTranslations<'common.notifications'>>,
 ): string {
-  const number = item.payload.orderNumber;
+  const number = item.payload.orderNumber ?? '';
   const seller = item.payload.sellerName ?? '';
   switch (item.type) {
     case 'buyer.order_confirmed':
@@ -215,7 +215,11 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
       });
     }
     setOpen(false);
-    router.push(`/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`);
+    router.push(
+      item.payload.orderNumber
+        ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
+        : `/${locale}/account/orders`,
+    );
   };
 
   const badge = formatBadgeCount(unreadCount);

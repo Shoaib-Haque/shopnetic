@@ -8,6 +8,7 @@ import { io, type Socket } from 'socket.io-client';
 import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import {
   formatBadgeCount,
+  formatMoney,
   notificationListResponseSchema,
   notificationReadResponseSchema,
   notificationUnreadCountSchema,
@@ -18,11 +19,18 @@ import { Button, Popover, PopoverContent, PopoverTrigger, Skeleton, notify } fro
 
 const POLL_INTERVAL_MS = 30_000;
 
+/** Payout notifications open `/balance`, order ones the order (plan/45 PO-T24). */
+const PAYOUT_TYPES: ReadonlySet<NotificationItem['type']> = new Set([
+  'seller.payout_sent',
+  'seller.bank_payout_failed',
+]);
+
 function messageFor(
   item: NotificationItem,
   t: ReturnType<typeof useTranslations<'notifications'>>,
+  locale: string,
 ): string {
-  const number = item.payload.orderNumber;
+  const number = item.payload.orderNumber ?? '';
   switch (item.type) {
     case 'seller.order_new':
       return t('items.seller_order_new', { number });
@@ -43,6 +51,12 @@ function messageFor(
       return t('items.seller_hold_expiring', { number });
     case 'seller.escrow_released':
       return t('items.seller_escrow_released', { number });
+    case 'seller.payout_sent':
+      return t('items.seller_payout_sent', {
+        amount: formatMoney(item.payload.amountMinor ?? 0, item.payload.currency ?? 'USD', locale),
+      });
+    case 'seller.bank_payout_failed':
+      return t('items.seller_bank_payout_failed');
     default:
       return number;
   }
@@ -202,9 +216,11 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
       });
     }
     setOpen(false);
-    const target = item.payload.subOrderId
-      ? `/${locale}/orders/${item.payload.subOrderId}`
-      : `/${locale}/orders`;
+    const target = PAYOUT_TYPES.has(item.type)
+      ? `/${locale}/balance`
+      : item.payload.subOrderId
+        ? `/${locale}/orders/${item.payload.subOrderId}`
+        : `/${locale}/orders`;
     router.push(target);
   };
 
@@ -277,7 +293,9 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
                         }`}
                         aria-hidden="true"
                       />
-                      <span className="min-w-0 flex-1 break-words">{messageFor(item, t)}</span>
+                      <span className="min-w-0 flex-1 break-words">
+                        {messageFor(item, t, locale)}
+                      </span>
                       {unread ? (
                         <span className="shrink-0 text-xs font-medium text-primary">
                           {t('unreadTag')}

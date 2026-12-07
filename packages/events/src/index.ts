@@ -81,6 +81,8 @@ export const DomainEvent = {
   PAYMENT_HOLD_EXPIRING: 'payment.hold_expiring',
   PAYMENT_CHARGEBACK_OPENED: 'payment.chargeback_opened',
   PAYMENT_RECONCILIATION_ALERT: 'payment.reconciliation_alert',
+  /** Seller payouts (plan/45 PO-T24): run skips/failures, platform balance low, owed > 30 days. */
+  PAYMENT_PAYOUT_ALERT: 'payment.payout_alert',
   // review, Q&A, reports & disputes (plan/35)
   REVIEW_PUBLISHED: 'review.published',
   REVIEW_MODERATED: 'review.moderated',

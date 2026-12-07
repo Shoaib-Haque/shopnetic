@@ -1,6 +1,6 @@
 # 45 — Seller payouts (Stripe Connect, test mode first)
 
-Status: IN PROGRESS — P0 and P1 built (2026-12-07); P2 next (owner decisions 2026-12-07; batches P0–P5)
+Status: IN PROGRESS — P0, P1 and P2 built (2026-12-07); P3 next (owner decisions 2026-12-07; batches P0–P5)
 Related: `44-stripe-payments.md` (Stripe provider, Connect Express onboarding, reconciliation; SP-D5, SP-D9, SP-D13), `42-order-lifecycle.md` (section 4 ledger, section 5 safety rules, escrow release), `13-payments-and-payouts.md` (background; where it differs, this file wins), `05-features-seller.md` (section 6 seller finance), `31-background-jobs-and-queues.md` (jobs), `43-buyer-and-seller-management.md` (seller status).
 
 Shorthand in this file: **PO-D** = owner decision, **PO-T** = technical decision taken by Claude, **P0…P5** = build batches, **run** = the weekly payout run, **transfer** = a Stripe Transfer from the platform's Stripe balance to a seller's connected account, **payable** = what a seller can be paid now (section 3.3), **owed** = money the seller owes the platform (`seller_receivable`).
@@ -84,7 +84,7 @@ Filled by Claude after the review run (`tmp/payouts/p0/`).
 ### 3.4 Weekly run (PO-T12 – PO-T17)
 
 - PO-T12 Job `payout-run`, Monday 03:00 UTC (after the 02:30 reconciliation), only when `PAYMENT_PROVIDER=stripe`. One `payment.payout_run` row per week (key = the Monday's date, claimed with `INSERT … ON CONFLICT` like `payment.reconciliation_run`; a `running` row older than 1 hour counts as failed). At worker start, if this week's run is missing and it is past Monday 03:00 UTC, it runs (catch-up). The global pause skips the run and stores status `paused`.
-- PO-T13 Order: sellers with payable ≥ $10 sorted by the oldest unpaid release first. Before transfers the run reads the platform's available USD balance (`balance.retrieve`); a seller whose amount does not fit the remaining balance is skipped with `platform_balance_low` (the rest waits, PO-D7). One admin bell per run when anything was skipped or failed.
+- PO-T13 Order: sellers with payable ≥ $10, the one paid longest ago (or never) first (as built: by the time of the last sent payout, a simpler stand-in for "oldest unpaid release"). Before transfers the run reads the platform's available USD balance (`balance.retrieve`); a seller whose amount does not fit the remaining balance gets a `failed` row with `platform_balance_low` (no Stripe call), so "Retry failed" can pay it after a top-up (PO-D7). Admin bells: one when the balance was too low, one when anything else failed or was skipped.
 - PO-T14 Per seller: in one transaction, owed offset (PO-T5) and a `payment.seller_payout` row `pending` (amount, idempotency key `payout:{payoutId}`). Then `transfers.create({ amount, currency: 'usd', destination: stripe_account_ref, transfer_group: payoutId, metadata: { sellerPayoutId } }, { idempotencyKey })`. On success: row `sent` with the transfer id and the PO-T6 journal in one transaction. On a Stripe error: row `failed` with the Stripe error type/code only; the owed offset stays (it is real). A crash between Stripe and the journal is repaired by the next run: `pending` rows are retried with the same idempotency key, so Stripe returns the same transfer.
 - PO-T15 No `source_transaction`: card funds are available at Stripe well before the 7-day escrow ends; COD money needs the platform's balance anyway.
 - PO-T16 Failed rows are retried in the next run, or at once with admin "Retry failed" on the run page (same code path, same idempotency key).
@@ -114,7 +114,7 @@ Filled by Claude after the review run (`tmp/payouts/p0/`).
 
 ### 3.8 Notifications (PO-T24)
 
-- PO-T24 Seller (bell + email, preference-aware, `15`): payout sent (amount, date), payout failed, payouts held / released (with the reason in plain words), new terms to accept, reserve set or changed. Admin bell (`queue:payouts`): run finished with skips or failures, platform balance low, a seller owes money for more than 30 days.
+- PO-T24 Seller (bell + email, preference-aware, `15`): payout sent (amount, date), Stripe could not pay the bank (`payout.failed`), payouts held / released (with the reason in plain words), new terms to accept, reserve set or changed. Admin bell: run finished with skips or failures, platform balance low, a seller owes money for more than 30 days. As built in P2: `seller.payout_sent` and `seller.bank_payout_failed`; held / released / reserve / terms come with the screens that change them (P3, P4). Admin bells use kind `payment.payout_alert` in the existing `queue:disputes` room (a `queue:payouts` room needs the P3 admin page).
 
 ### 3.9 Admin UI (PO-T25 – PO-T27)
 
@@ -150,6 +150,17 @@ Each batch is built by agy, stopped, committed by the owner, refreshed on review
 | P3 | Admin UI (PO-T25 – PO-T27), pause switch, audit. | P2 |
 | P4 | Seller UI (PO-T28, PO-T29): balance cards, next payout, reasons, payouts tab, terms accept. | P2 |
 | P5 | Statements (PO-T30 – PO-T32): monthly job, PDF + CSV, storage, seller and admin downloads. | P4 |
+
+### P2 as built (2026-12-07, built by Claude)
+
+- `packages/payments/src/payouts/run.ts`: `runPayoutWeek` (claim the week, pause check, read the platform USD balance once, retry open rows, then every seller with a `seller_available` account) and `retryFailedPayouts` (one week's open rows only). Per seller, one transaction under `pg_advisory_xact_lock(hashtext('payout:' || seller))`: re-check eligibility, write the `pending` row (key `payout:{id}`), post the owed offset and refresh `owed_since`; then `transfers.create` with `transfer_group` = row id and metadata `sellerPayoutId`; then the transfer journal + `sent` in one transaction. Stripe error → `failed` with the error code only. A `pending` or `failed` row is first looked up at Stripe by `transfer_group`, so a crash after Stripe never pays twice even after Stripe's 24 h idempotency window. Money in open rows is taken off available in `loadSellerPayoutState`, so it is never promised twice. Transactions 30 s / 5 s.
+- `PayoutGateway` (balance, create transfer, find by group) is implemented by `StripePaymentProvider` (`platformAvailableMinor`, `createTransfer`, `findTransferByGroup`, `retrieveTransfer`); `StripeClient.transfers.list` added. Tests use a fake gateway (PO-T33).
+- Webhooks (`stripe-events` worker): `transfer.reversed` → one `payout_transfer_reversal` journal per Stripe reversal id (ref = `stripeRefUuid(trr_…)`, the Stripe id in the description), row `reversed` when all of it is; a transfer that is not a payout is marked processed with a note. `account.external_account.created|updated` → `bank_changed_at`. `payout.failed` → `seller.bank_payout_failed`.
+- Reconciliation: pure `reconcilePayoutDay` (`transfer` ↔ rows, `transfer_refund` ↔ reversal journals, `topup` → `stripe_topup` journal once) inside `stripe-reconcile`; our transfers missing at Stripe are looked up once (midnight edge) before becoming an issue.
+- Job `payout-run` (Monday 03:00 UTC + start-up catch-up) and CLI `payout:run [--week=YYYY-MM-DD] [--retry-failed]` (refuses non-test keys, non-Mondays, future weeks).
+- Notifications: `seller.payout_sent`, `seller.bank_payout_failed` (contracts catalog + templates; bell items open `/balance`); `notificationPayloadSchema` order fields optional. Admin bell kind `payment.payout_alert` with its label.
+- Tests: payments unit 149 (week math, `stripeRefUuid`, payout matcher, provider calls); payments integration `run.integration.test.ts` (10, fake gateway: pays once per week, owed offset first, owed > 30 days, below minimum / terms / not ready, pause and resume, low balance then retry with the same key, Stripe error then retry next week, crash repair by transfer group, reversals, bank change and top-up); workers `payout-run.test.ts` (notifications, bells, CLI arguments), `payout-events.integration.test.ts` (4), `payout-reconcile.integration.test.ts` (1); seller bell test for payout items. Mutation proofs in `tmp/payouts/p2/mutations.txt`: done week claimed again, new idempotency key on retry, pause ignored, no owed offset, open rows not taken off, no transfer-group lookup, balance not checked, unstable reversal ref: each caught.
+- Not in P2: a "payout failed" notice to the seller for our own transfer failures (shown on `/balance` in P4); admin screens (P3).
 
 ### P1 as built (2026-12-07, built by Claude)
 
@@ -209,6 +220,7 @@ Use review's Stripe sandbox and Stripe test data only. Sellers: one US seller St
 
 ## Changelog
 
+- 2026-12-07 — P2 built by Claude ("P2 as built" in section 4). PO-T13: balance-low sellers get a `failed` row (retryable), ordering by last payout. PO-T24: P2 sends payout sent + bank payout failed; admin bells in the existing room.
 - 2026-12-07 — P1 built by Claude ("P1 as built" in section 4). PO-T3: the reserve is a separate `reserve_hold` journal after the release journal. PO-T18: `reserve_hold` keys on sub_order_id; no journal_id columns (journals found by ref). PO-T20: `payout:pause` instead of `payout:pause_all`.
 - 2026-12-07 — P0 probe run on review: PO-D1 holds; transfer to a GB account worked in test mode, so the owner changed PO-D2 to pay every Ready seller (live-mode cross-border check moved to launch work); PO-T10 drops `country_not_supported`; PO-T23 uses `transfer_refund`.
 - 2026-12-07 — P0 built by Claude (payout probe script, StripeClient transfer/balance members, tests); "Probe results" table added to section 3.1, to be filled after the review run.

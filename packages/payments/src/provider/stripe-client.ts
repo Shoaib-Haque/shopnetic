@@ -73,6 +73,8 @@ export interface StripeClient {
       options?: Stripe.RequestOptions,
     ): Promise<Stripe.Transfer>;
     retrieve(id: string): Promise<Stripe.Transfer>;
+    /** First page only (≤ 100); used to find the transfer of one payout by `transfer_group`. */
+    list?(params: Stripe.TransferListParams): Promise<Stripe.Transfer[]>;
     createReversal(
       id: string,
       params?: Stripe.TransferCreateReversalParams,
@@ -150,6 +152,7 @@ export function createStripeClient(secretKey: string): StripeClient {
     transfers: {
       create: (params, options) => sdk.transfers.create(params, options),
       retrieve: (id) => sdk.transfers.retrieve(id),
+      list: async (params) => (await sdk.transfers.list({ limit: 100, ...params })).data,
       createReversal: (id, params, options) => sdk.transfers.createReversal(id, params, options),
     },
     balance: {
