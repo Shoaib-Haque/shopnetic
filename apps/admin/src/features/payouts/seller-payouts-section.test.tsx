@@ -46,6 +46,8 @@ describe('SellerPayoutsSection (plan/45 P3, C2)', () => {
     expect(await screen.findByText('Enter a reason (at least 3 characters).')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Many returns' } });
+    // Editing the field clears the old message (seen on review 2026-12-07).
+    expect(screen.queryByText('Enter a reason (at least 3 characters).')).toBeNull();
     fireEvent.click(dialogConfirm);
     fireEvent.click(dialogConfirm);
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));

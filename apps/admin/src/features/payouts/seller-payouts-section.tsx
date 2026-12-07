@@ -389,7 +389,10 @@ export function SellerPayoutsSection({
                     inputMode="numeric"
                     value={percent}
                     disabled={saving}
-                    onChange={(e) => setPercent(e.target.value)}
+                    onChange={(e) => {
+                      setPercent(e.target.value);
+                      setFieldError(null);
+                    }}
                   />
                 </div>
                 <div className="space-y-1">
@@ -401,7 +404,10 @@ export function SellerPayoutsSection({
                     inputMode="numeric"
                     value={days}
                     disabled={saving || percent.trim() === '0'}
-                    onChange={(e) => setDays(e.target.value)}
+                    onChange={(e) => {
+                      setDays(e.target.value);
+                      setFieldError(null);
+                    }}
                   />
                 </div>
               </div>
@@ -417,7 +423,10 @@ export function SellerPayoutsSection({
                     inputMode="decimal"
                     value={amount}
                     disabled={saving}
-                    onChange={(e) => setAmount(e.target.value)}
+                    onChange={(e) => {
+                      setAmount(e.target.value);
+                      setFieldError(null);
+                    }}
                   />
                 </div>
                 <div className="space-y-1">
@@ -429,7 +438,10 @@ export function SellerPayoutsSection({
                     value={reference}
                     maxLength={PAYOUT_REFERENCE_MAX}
                     disabled={saving}
-                    onChange={(e) => setReference(e.target.value)}
+                    onChange={(e) => {
+                      setReference(e.target.value);
+                      setFieldError(null);
+                    }}
                   />
                 </div>
                 <div className="space-y-1">
@@ -441,7 +453,10 @@ export function SellerPayoutsSection({
                     rows={2}
                     value={note}
                     disabled={saving}
-                    onChange={(e) => setNote(e.target.value)}
+                    onChange={(e) => {
+                      setNote(e.target.value);
+                      setFieldError(null);
+                    }}
                     className={textareaCls}
                   />
                 </div>
@@ -457,7 +472,10 @@ export function SellerPayoutsSection({
                   value={reason}
                   disabled={saving}
                   placeholder={t('dialogs.reasonPlaceholder')}
-                  onChange={(e) => setReason(e.target.value)}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    setFieldError(null);
+                  }}
                   className={textareaCls}
                 />
               </div>
