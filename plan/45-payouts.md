@@ -220,6 +220,7 @@ Use review's Stripe sandbox and Stripe test data only. Sellers: one US seller St
 
 ## Changelog
 
+- 2026-12-07 — P2 on review: B4 (balance too low → failed row, retry after funding pays it with the same key), B1 (one $188.94 transfer to seller@, journal, bell + email, bell opens `/balance`) and B2 (re-runs send nothing) pass; the start-up catch-up ran this week's run on restart (nobody eligible). Fix: `payout:run` CLI now exits (it left the queue's Redis connection open). B3, B5–B7 not run yet.
 - 2026-12-07 — P2 built by Claude ("P2 as built" in section 4). PO-T13: balance-low sellers get a `failed` row (retryable), ordering by last payout. PO-T24: P2 sends payout sent + bank payout failed; admin bells in the existing room.
 - 2026-12-07 — P1 built by Claude ("P1 as built" in section 4). PO-T3: the reserve is a separate `reserve_hold` journal after the release journal. PO-T18: `reserve_hold` keys on sub_order_id; no journal_id columns (journals found by ref). PO-T20: `payout:pause` instead of `payout:pause_all`.
 - 2026-12-07 — P0 probe run on review: PO-D1 holds; transfer to a GB account worked in test mode, so the owner changed PO-D2 to pay every Ready seller (live-mode cross-border check moved to launch work); PO-T10 drops `country_not_supported`; PO-T23 uses `transfer_refund`.

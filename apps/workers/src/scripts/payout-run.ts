@@ -54,9 +54,11 @@ async function main(): Promise<void> {
   const prisma = getPrismaClient();
   const redisUrl = process.env['REDIS_URL'];
   const pubRedis = redisUrl ? new Redis(redisUrl) : undefined;
-  const dispatchQueue = redisUrl
+  // Queue.close() leaves a connection it was given open; it is quit below so the CLI exits.
+  const queueRedis = redisUrl ? new Redis(redisUrl, { maxRetriesPerRequest: null }) : undefined;
+  const dispatchQueue = queueRedis
     ? new Queue<NotificationDispatchJob>(QueueName.NOTIFICATION_DISPATCH, {
-        connection: new Redis(redisUrl, { maxRetriesPerRequest: null }),
+        connection: queueRedis,
       })
     : undefined;
   const gateway = new StripePaymentProvider(createStripeClient(secretKey));
@@ -104,6 +106,7 @@ async function main(): Promise<void> {
   } finally {
     await prisma.$disconnect();
     await dispatchQueue?.close().catch(() => {});
+    await queueRedis?.quit().catch(() => {});
     await pubRedis?.quit().catch(() => {});
   }
 }
