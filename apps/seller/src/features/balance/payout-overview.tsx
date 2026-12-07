@@ -11,8 +11,8 @@ import {
 import { Button } from '@shopnetic/ui';
 
 function dateOf(iso: string, locale: string): string {
+  // The message says "Monday" itself; the run is always on a Monday (PO-T12).
   return new Date(iso).toLocaleDateString(locale, {
-    weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',

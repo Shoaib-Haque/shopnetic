@@ -63,7 +63,7 @@ describe('PayoutOverview (plan/45 PO-T28, A1 and A3)', () => {
       />,
     );
     expect(
-      screen.getByText(/Monday, December 14, 2026: about \$23\.00 goes to your Stripe account/),
+      screen.getByText('Monday December 14, 2026: about $23.00 goes to your Stripe account.'),
     ).toBeTruthy();
     expect(within(screen.getByTestId('balance-reserve-card')).getByText('$3.00')).toBeTruthy();
     expect(screen.getByText('10% of each released sale is held for 30 days.')).toBeTruthy();
@@ -94,7 +94,7 @@ describe('PayoutOverview (plan/45 PO-T28, A1 and A3)', () => {
         })}
       />,
     );
-    expect(screen.getByText(/No payout on Monday/)).toBeTruthy();
+    expect(screen.getByText('No payout on Monday December 14, 2026:')).toBeTruthy();
     expect(screen.getByText(/on hold: Many returns/)).toBeTruthy();
     expect(screen.getByText('Finish your Stripe setup to get paid.')).toBeTruthy();
     expect(screen.getByText(/we wait until/)).toBeTruthy();
