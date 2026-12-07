@@ -28,11 +28,15 @@ interface FakeOptions {
   usTransfers?: 'active' | 'inactive';
   nonUsRefuses?: boolean;
   overBalanceRefuses?: boolean;
+  /** Charge has no balance transaction for this many retrieves. */
+  chargeTxnLate?: number;
+  startAvailable?: number;
 }
 
 function fakeClient(opts: FakeOptions = {}) {
   const calls: string[] = [];
-  let availableUsd = 10_000;
+  let availableUsd = opts.startAvailable ?? 10_000;
+  let chargeRetrieves = 0;
   const transferByKey = new Map<string, Stripe.Transfer>();
   let transferSeq = 0;
 
@@ -108,7 +112,9 @@ function fakeClient(opts: FakeOptions = {}) {
     charges: {
       retrieve: vi.fn(async (id: string) => {
         calls.push(`charges.retrieve:${id}`);
-        return { id, balance_transaction: 'txn_ch_1' } as Stripe.Charge;
+        chargeRetrieves += 1;
+        const late = chargeRetrieves <= (opts.chargeTxnLate ?? 0);
+        return { id, balance_transaction: late ? null : 'txn_ch_1' } as Stripe.Charge;
       }),
     },
     balanceTransactions: {
@@ -300,5 +306,35 @@ describe('runPayoutProbe unexpected Stripe error', () => {
     expect(code).toBe(1);
     expect(lines.at(-1)).toBe('Step 3 failed: type=invalid_request_error code=parameter_unknown');
     expect(lines.join('\n')).not.toContain(FAKE_KEY);
+  });
+});
+
+describe('runPayoutProbe charge settling and low balance', () => {
+  it('polls the charge until its balance transaction appears', async () => {
+    const fake = fakeClient({ chargeTxnLate: 2 });
+    const lines: string[] = [];
+    const sleep = vi.fn(async () => undefined);
+    const code = await runPayoutProbe([`--us-account=${US}`], {
+      env: { STRIPE_SECRET_KEY: FAKE_KEY },
+      createClient: () => fake.client,
+      write: (l) => lines.push(l),
+      runId: 'run1',
+      sleep,
+    });
+    expect(code).toBe(0);
+    expect(sleep).toHaveBeenCalledTimes(2);
+    expect(fake.calls.filter((c) => c === 'charges.retrieve:ch_1')).toHaveLength(3);
+    expect(lines.join('\n')).toContain('balance_txn=txn_ch_1 type=charge');
+  });
+
+  it('explains a platform balance below the transfer and exits 1', async () => {
+    const r = await run([`--us-account=${US}`], { startAvailable: -12_000 });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      "The platform's available USD balance (-7000) is below the transfer (2000). Rerun with a larger --amount.",
+    );
+    expect(r.lines.at(-1)).toBe(
+      'Step 6 failed: type=invalid_request_error code=balance_insufficient',
+    );
   });
 });

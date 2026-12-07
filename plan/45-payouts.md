@@ -10,7 +10,7 @@ Shorthand in this file: **PO-D** = owner decision, **PO-T** = technical decision
 | # | Decision |
 | --- | --- |
 | PO-D1 | **Transfer on release** (Stripe "separate charges and transfers"). Checkout stays as built in `44` S1: the platform takes each parcel's card payment. The seller's share moves from the platform's Stripe balance to the seller's Stripe Express account in the weekly run. Card and COD money are handled the same way. The phase starts with a test-mode probe (P0), as `44` SP-D5 asks. |
-| PO-D2 | **Non-US sellers keep selling, their payouts wait.** Launch is USA / USD (`22` Q1). Only sellers with country `US` get transfers. Others build up a balance; `/balance` says payouts for their country come later. Cross-border payouts (charges on the seller's behalf) are a later phase. |
+| PO-D2 | **Every seller whose Stripe account is Ready gets transfers, whatever the country** (changed 2026-12-07 after the P0 probe; first decision was "non-US sellers wait"). Transfers are in USD; Stripe converts when it pays a non-USD bank. Risk kept open: live mode may refuse cross-border transfers until Stripe approves the platform; check before switching on live keys (launch work). A Stripe refusal for one seller fails only that seller's payout (PO-T14) and is shown with the reason. |
 | PO-D3 | **Weekly run.** Once a week the run moves every seller's payable amount. Stripe then pays the seller's bank on the connected account's own schedule. |
 | PO-D4 | **Minimum $10.00.** A payable amount below $10.00 waits for the next run. |
 | PO-D5 | **Rolling reserve set by admin per seller.** Default 0 %. An admin can set a percent and a number of days with a reason; that share of each later escrow release is held, then released after the days pass. Shown on the seller's `/balance` and in the ledger. |
@@ -52,18 +52,18 @@ Filled by Claude after the review run (`tmp/payouts/p0/`).
 
 | # | Item | Result |
 | --- | --- | --- |
-| 1 | Platform account country / default currency | |
-| 2 | Platform balance before (available / pending, USD) | |
-| 3 | Test charge: balance transaction type and fee | |
-| 4 | Platform balance after | |
-| 5 | US account: country, payouts_enabled, transfers, card_payments | |
-| 6 | Transfer to the US account: balance transaction type, amount, fee | |
-| 7 | Same request again returns the same transfer | |
-| 8 | Reversal: balance transaction type (PO-T23 assumed `transfer_reversal`; correct it if different) | |
-| 9 | US account balance after (available / pending) | |
-| 10 | Transfer to a non-US account | |
-| 11 | Transfer larger than the platform balance: error code | |
-| 12 | Decision: PO-D1 holds (yes / no) | |
+| 1 | Platform account country / default currency | US / usd (review sandbox platform `acct_1Uh5i9…`; the Stripe CLI is logged into a different account, `acct_1UhLzo…`) |
+| 2 | Platform balance before (available / pending, USD) | −18.63 / 37.52 (negative from earlier test refunds and dispute fees; the first run with $50 failed at step 6 with `balance_insufficient`) |
+| 3 | Test charge: balance transaction type and fee | `charge`, fee $6.10 on $200.00 (`pm_card_bypassPending`; the balance transaction appears a moment after the payment, so the probe polls) |
+| 4 | Platform balance after | 175.27 / 37.52 |
+| 5 | US account: country, payouts_enabled, transfers, card_payments | seller@ `acct_1UiSQU…`: US, true, active, active |
+| 6 | Transfer to the US account: balance transaction type, amount, fee | `transfer`, −80.00, fee 0 |
+| 7 | Same request again returns the same transfer | yes (same `tr_` id) |
+| 8 | Reversal: balance transaction type | `transfer_refund` (PO-T23 corrected) |
+| 9 | US account balance after (available / pending) | 60.00 / 0.00 |
+| 10 | Transfer to a non-US account | fx-seller-113 `acct_1UiTlE…` (GB, transfers active): **transfer ok** in test mode → PO-D2 changed |
+| 11 | Transfer larger than the platform balance: error code | `balance_insufficient` (invalid_request_error) |
+| 12 | Decision: PO-D1 holds (yes / no) | **yes** (run 2026-12-07, output `tmp/payouts/p0/probe-run-2026-12-07-b.txt`) |
 
 ### 3.2 Ledger (PO-T2 – PO-T8)
 
@@ -78,7 +78,7 @@ Filled by Claude after the review run (`tmp/payouts/p0/`).
 ### 3.3 Payable amount and eligibility (PO-T9 – PO-T11)
 
 - PO-T9 `payable = balance(seller_available) − balance(seller_receivable)` after the owed offset; `seller_reserve` and `escrow` are never payable.
-- PO-T10 One pure function `payoutEligibility(seller, balances, controls, now)` returns `{ payableMinor, eligible, reasons[] }`. Reasons, checked in this order and all returned: `payouts_paused` (global switch), `seller_held` (manual hold), `seller_suspended` (seller status `suspended`), `owed_overdue` (owed > 0 for more than 30 days), `stripe_not_ready` (`stripe_payouts_enabled` false), `country_not_supported` (seller country not `US`), `terms_not_accepted` (current terms version not accepted), `bank_changed_recently` (PO-T21), `below_minimum` (payable < 1000 minor), `nothing_to_pay` (payable ≤ 0). Sellers in `offboarding` or `closed` are still paid what they are owed (final payout after escrow; `05` section 8).
+- PO-T10 One pure function `payoutEligibility(seller, balances, controls, now)` returns `{ payableMinor, eligible, reasons[] }`. Reasons, checked in this order and all returned: `payouts_paused` (global switch), `seller_held` (manual hold), `seller_suspended` (seller status `suspended`), `owed_overdue` (owed > 0 for more than 30 days), `stripe_not_ready` (`stripe_payouts_enabled` false), `terms_not_accepted` (current terms version not accepted), `bank_changed_recently` (PO-T21), `below_minimum` (payable < 1000 minor), `nothing_to_pay` (payable ≤ 0). Sellers in `offboarding` or `closed` are still paid what they are owed (final payout after escrow; `05` section 8).
 - PO-T11 `owed_since`: set when `seller_receivable` goes above 0, cleared when it is back to 0 (stored on the seller's payout settings row, written in the same transaction as the journal).
 
 ### 3.4 Weekly run (PO-T12 – PO-T17)
@@ -110,7 +110,7 @@ Filled by Claude after the review run (`tmp/payouts/p0/`).
 
 ### 3.7 Reconciliation (PO-T23)
 
-- PO-T23 Extend `stripe-reconcile`: balance transactions of type `transfer` ↔ `seller_payout` (amount, sent that day; kinds `missing_at_stripe`, `missing_here`, `amount_mismatch` reused), `transfer_reversal` ↔ reversal journals, `topup` → PO-T8 journal (once). Old days stay as they are.
+- PO-T23 Extend `stripe-reconcile`: balance transactions of type `transfer` ↔ `seller_payout` (amount, sent that day; kinds `missing_at_stripe`, `missing_here`, `amount_mismatch` reused), `transfer_refund` (Stripe's type for a transfer reversal, seen in the P0 probe) ↔ reversal journals, `topup` → PO-T8 journal (once). Old days stay as they are.
 
 ### 3.8 Notifications (PO-T24)
 
@@ -124,7 +124,7 @@ Filled by Claude after the review run (`tmp/payouts/p0/`).
 
 ### 3.10 Seller UI (PO-T28 – PO-T29)
 
-- PO-T28 `/balance`: cards Pending (escrow), Available, Reserve (with next release date), Owed (if any); "Next payout: Monday <date>, about $X" or the reasons it will not happen (plain words, each with what to do: finish Stripe setup, accept terms, below $10, held by Shopnetic, country not supported yet). Tab "Payouts" (date, amount, method, status, Stripe transfer id). Entries list shows the new journal types in words.
+- PO-T28 `/balance`: cards Pending (escrow), Available, Reserve (with next release date), Owed (if any); "Next payout: Monday <date>, about $X" or the reasons it will not happen (plain words, each with what to do: finish Stripe setup, accept terms, below $10, held by Shopnetic, Stripe refused the last transfer). Tab "Payouts" (date, amount, method, status, Stripe transfer id). Entries list shows the new journal types in words.
 - PO-T29 Terms: when the current version is not accepted, a banner on `/balance` and the dashboard: "Accept the payout terms to get paid." → dialog with the terms text, a checkbox "I have read and accept the payout terms (version N)" and Accept (spinner, double-click guard). Stored per PO-T18.
 
 ### 3.11 Statements (PO-T30 – PO-T32)
@@ -156,7 +156,7 @@ Each batch is built by agy, stopped, committed by the owner, refreshed on review
 - `StripeClient` (`packages/payments/src/provider/stripe-client.ts`) gained optional `transfers.create / retrieve / createReversal`, `balance.retrieve(options?)` (platform, or a connected account with `{ stripeAccount }`), `balanceTransactions.retrieve`, `accounts.retrievePlatform`. Unit test `stripe-client.test.ts` checks each call reaches the SDK with the same params and options.
 - Probe logic `src/scripts/payout-probe.ts` (`runPayoutProbe`, arguments parsed with Zod; `zod@3.24.1` added to `@shopnetic/payments`), entry `src/scripts/stripe-payout-probe.ts`, script `stripe:payout-probe` (README section "Opt-in Stripe scripts"). The charge uses `allowed_payment_method_types: ['card']` like the S1 provider. Stripe errors are printed as the API error type (`rawType`) and code only.
 - Tests `payout-probe.test.ts` (16, fake client, no network): input and key refusals before any call, step order with amounts and idempotency keys, US-account guard (exit 2, no transfer), non-US and over-balance refusals reported, unexpected over-balance success fully reversed, key never printed. Mutation proofs: no US guard → the two guard tests fail (`expected +0 to be 2`); a new idempotency key on the replay → the step-order test fails and the output says `same_transfer=no`. Payments unit tests 109 / 109.
-- Not run: the probe against Stripe (needs a Ready US Express account on review; Claude runs it and fills "Probe results" above).
+- Probe run on review 2026-12-07 (results in section 3.1). After the first run, the probe waits up to 15 s for the charge's balance transaction and explains a platform balance below the transfer (two more tests, 18 in the file). seller@ was set up to Ready for it (company details, test values).
 
 ## 5. UI Tests Specification
 
@@ -166,7 +166,7 @@ Use review's Stripe sandbox and Stripe test data only. Sellers: one US seller St
 
 - A1 Seller `/balance` shows Pending, Available, Reserve (only when set) and Owed (only when > 0); numbers match admin `/ledger` for that seller.
 - A2 Terms not accepted → banner on `/balance` and dashboard; dialog with the text and version; Accept with the box unticked is disabled; Accept → banner gone, the reason `terms_not_accepted` gone; double click sends one request.
-- A3 "Next payout" line: US Ready seller with ≥ $10 → date and amount; below $10 → "Less than $10.00 — it waits for the next payout"; not set up → "Finish Stripe setup to get paid"; GB seller → "Payouts for United Kingdom are not available yet"; held → "Payouts are on hold: <reason>".
+- A3 "Next payout" line: US Ready seller with ≥ $10 → date and amount; below $10 → "Less than $10.00 — it waits for the next payout"; not set up → "Finish Stripe setup to get paid"; GB Ready seller → date and amount like a US seller; held → "Payouts are on hold: <reason>".
 
 ### Group B — Weekly run (P2)
 
@@ -199,5 +199,6 @@ Use review's Stripe sandbox and Stripe test data only. Sellers: one US seller St
 
 ## Changelog
 
+- 2026-12-07 — P0 probe run on review: PO-D1 holds; transfer to a GB account worked in test mode, so the owner changed PO-D2 to pay every Ready seller (live-mode cross-border check moved to launch work); PO-T10 drops `country_not_supported`; PO-T23 uses `transfer_refund`.
 - 2026-12-07 — P0 built by Claude (payout probe script, StripeClient transfer/balance members, tests); "Probe results" table added to section 3.1, to be filled after the review run.
 - 2026-12-07 — Created: owner decisions PO-D1–PO-D12, technical design PO-T1–PO-T34, batches P0–P5, UI Tests Specification.

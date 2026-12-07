@@ -506,6 +506,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-07 — `45` P0 probe run on review: transfers work (US and GB in test mode); PO-D2 changed to pay every Stripe-Ready seller. No row change, no recount.
 - 2026-12-07 — `45` P0 built (payout probe script only, no feature row change, no recount).
 - 2026-12-07 — `45` created (payouts plan, PO-D1–PO-D12); "Automated payout & rolling reserves" Flagged gap → Planned. No Shipped change, no recount.
 - 2026-12-07 — Notes on the two payment rows updated after `44` S1–S5 shipped; Stripe manual tests added (`41` R12, `Manual_UI_tests.txt` section 14). No status change, no recount.

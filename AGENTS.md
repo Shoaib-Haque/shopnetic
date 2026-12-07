@@ -345,7 +345,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 
 Order from `plan/21` (MVP cut line):
 
-- [ ] **Payouts (`plan/45`):** Stripe Connect transfers to US sellers in a weekly run, admin-set reserves, owed-money recovery, payout terms, monthly PDF + CSV statements. Next (batches P0–P5, starting with the test-mode probe).
+- [ ] **Payouts (`plan/45`):** Stripe Connect transfers to every Stripe-Ready seller in a weekly run, admin-set reserves, owed-money recovery, payout terms, monthly PDF + CSV statements. Next (batches P0–P5, starting with the test-mode probe).
 - [ ] **Tax (`plan/33`):** Stripe Tax behind the existing tax interface.
 - [ ] **Invoices:** PDF invoices per parcel (after tax).
 - [ ] **Launch work:** Separate database role for the app (no rights to change ledger tables), CSP and headers, hosting, monitoring, backups, load test, security test, storefront speed (LCP target 2.5 s), screen reader pass.

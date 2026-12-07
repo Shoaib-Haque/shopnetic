@@ -39,7 +39,13 @@ export interface PayoutProbeDeps {
   createClient(secretKey: string): StripeClient;
   write(line: string): void;
   runId: string;
+  /** Waits between polls for the charge's balance transaction (tests pass a no-op). */
+  sleep?(ms: number): Promise<void>;
 }
+
+/** Stripe can attach the charge's balance transaction a moment after the payment succeeds. */
+export const PROBE_CHARGE_POLL_ATTEMPTS = 10;
+export const PROBE_CHARGE_POLL_MS = 1500;
 
 export function parsePayoutProbeArgs(
   argv: readonly string[],
@@ -170,7 +176,16 @@ export async function runPayoutProbe(
     if (pi.status !== 'succeeded' || chargeId === null) {
       throw new ProbeStepError(3, `payment status=${pi.status}`);
     }
-    const charge = await charges.retrieve(chargeId);
+    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    let charge = await charges.retrieve(chargeId);
+    for (
+      let i = 1;
+      i < PROBE_CHARGE_POLL_ATTEMPTS && idOf(charge.balance_transaction) === null;
+      i++
+    ) {
+      await sleep(PROBE_CHARGE_POLL_MS);
+      charge = await charges.retrieve(chargeId);
+    }
     const chargeTxnId = idOf(charge.balance_transaction);
     const chargeTxn = chargeTxnId === null ? null : await retrieveTxn(chargeTxnId);
     write(
@@ -207,7 +222,17 @@ export async function runPayoutProbe(
       metadata: { probe: runId },
     };
     const transferKey = `probe:tr:${runId}`;
-    const transfer = await transfers.create(transferParams, { idempotencyKey: transferKey });
+    let transfer: Stripe.Transfer;
+    try {
+      transfer = await transfers.create(transferParams, { idempotencyKey: transferKey });
+    } catch (err) {
+      if (err instanceof Stripe.errors.StripeError && err.code === 'balance_insufficient') {
+        write(
+          `   The platform's available USD balance (${usd(after.available)}) is below the transfer (${transferAmount}). Rerun with a larger --amount.`,
+        );
+      }
+      throw err;
+    }
     const transferTxnId = idOf(transfer.balance_transaction);
     const transferTxn = transferTxnId === null ? null : await retrieveTxn(transferTxnId);
     write(
