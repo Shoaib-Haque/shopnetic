@@ -21,6 +21,14 @@ export const LEDGER_JOURNAL_TYPES = [
   'chargeback_opened',
   'chargeback_won',
   'chargeback_lost',
+  // Seller payouts (plan/45 PO-T2).
+  'reserve_hold',
+  'reserve_release',
+  'owed_offset',
+  'payout_transfer',
+  'payout_transfer_reversal',
+  'payout_outside',
+  'stripe_topup',
 ] as const;
 
 export const ledgerJournalTypeSchema = z.enum(LEDGER_JOURNAL_TYPES);

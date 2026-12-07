@@ -84,7 +84,7 @@ Parent order status is calculated from its sub-order statuses via `rollupOrderSt
 
 ## 4. Ledger
 
-Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, seller_receivable:{seller}, commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`), chargeback_hold, dispute_fee_expense (`expense`).
+Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, seller_receivable:{seller}, seller_reserve:{seller} (payout reserve, `45` PO-T2), commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`), chargeback_hold, dispute_fee_expense (`expense`).
 Every journal balances (checked in code AND by a database constraint trigger); entries are never updated or deleted; corrections are reversal journals.
 
 Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
@@ -105,6 +105,8 @@ Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
 | Chargeback won | gateway_clearing (returned amount + returned fee) | chargeback_hold (amount), dispute_fee_expense (returned fee, if any) |
 | Chargeback lost (in escrow) | escrow (items - S - SS - commission), commission_revenue (commission), shipping_revenue, tax_payable | chargeback_hold (disputed amount), promotion_expense (platform promo, when present), points_liability (points, when present) |
 | Chargeback lost (already released) | seller_receivable:{seller} (items - S - SS - commission), shipping_revenue, tax_payable, commission_income | chargeback_hold (disputed amount) |
+
+Payout journals (reserve hold and release, owed offset, transfer, transfer reversal, paid outside Stripe, Stripe top-up) are in `45` section 3.2. A release may be followed by a `reserve_hold` journal in the same transaction when the seller has a reserve.
 
 Commission is rounded half-up to the cent per sub-order. Card fee: recorded with Stripe later (platform absorbs).
 
@@ -410,6 +412,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-12-07 — Section 4: account `seller_reserve:{seller}` and a pointer to the payout journals in `45` section 3.2 (P1). Escrow release also holds the seller's reserve share.
 - 2026-12-01 — No ledger rule changed for `34` Batch C4 (buy X get Y): a deal saving is booked as `platform_discount_minor` (platform deal) or `seller_discount_minor` (seller deal), so the existing coupon rows of the pickup, refund and `buyer_refused` journals cover it.
 - 2026-11-27 — Section 4: free-shipping code lines (C2, `34` section 8 S8). Failed-delivery refund also credits promotion_expense PS and debits escrow items - S - SS; on buyer refused a seller-paid shipping discount is debited from seller_available, which may go below 0 until payouts exist.
 - 2026-11-27 — Header set to built (OL-1 to OL-10). Rows 5.1, 5.3, 5.7 and 5.15 updated with the review-stack run after fix batches 1–7.

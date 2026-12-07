@@ -9,6 +9,7 @@ import {
   chargebackWonJournal,
   extractStripeAccountColumns,
   postJournal,
+  refreshOwedSince,
   StripePaymentProvider,
   type ParcelAmounts,
   type PaymentProviderRegistry,
@@ -476,6 +477,8 @@ export async function processStripeEvent(
                           subOrder.commissionMinor,
                         );
                     await postJournal(tx, lostDraft);
+                    // Released money lost: the seller now owes it (plan/45 PO-T11).
+                    if (released) await refreshOwedSince(tx, subOrder.sellerId, now);
                   }
                 }
               });

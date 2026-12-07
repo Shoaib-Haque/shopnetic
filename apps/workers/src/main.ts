@@ -39,6 +39,11 @@ import {
   sweepEscrowRelease,
 } from './orders/escrow-release-sweeper.js';
 import {
+  RESERVE_RELEASE_QUEUE_NAME,
+  RESERVE_RELEASE_SCHEDULER_ID,
+  sweepReserveRelease,
+} from './payouts/reserve-release-sweeper.js';
+import {
   DISPUTE_SLA_QUEUE_NAME,
   DISPUTE_SLA_SCHEDULER_ID,
   sweepDisputeSla,
@@ -537,6 +542,26 @@ function main(): void {
     },
   );
 
+  const reserveReleaseQueue = new Queue(RESERVE_RELEASE_QUEUE_NAME, { connection });
+  const reserveReleaseWorker = new Worker(
+    RESERVE_RELEASE_QUEUE_NAME,
+    async () => {
+      await sweepReserveRelease({ prisma, logger: log });
+    },
+    { connection, concurrency: 1 },
+  );
+  reserveReleaseWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'reserve release worker failed'),
+  );
+  void reserveReleaseQueue.upsertJobScheduler(
+    RESERVE_RELEASE_SCHEDULER_ID,
+    { pattern: '15 * * * *' },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const disputeSlaQueue = new Queue(DISPUTE_SLA_QUEUE_NAME, { connection });
   const disputeSlaWorker = new Worker(
     DISPUTE_SLA_QUEUE_NAME,
@@ -813,6 +838,7 @@ function main(): void {
       orderDeadlineWorker.close(),
       orderOverdueWorker.close(),
       escrowReleaseWorker.close(),
+      reserveReleaseWorker.close(),
       disputeSlaWorker.close(),
       pointsExpiryWorker.close(),
       pointsExpiryQueue.close(),
@@ -837,6 +863,7 @@ function main(): void {
       orderDeadlineQueue.close(),
       orderOverdueQueue.close(),
       escrowReleaseQueue.close(),
+      reserveReleaseQueue.close(),
       disputeSlaQueue.close(),
       mailQueue.close(),
     ]);

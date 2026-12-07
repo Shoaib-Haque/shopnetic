@@ -5,6 +5,7 @@ import { REALTIME_NOTIFICATION_CHANNEL } from '@shopnetic/contracts';
 const ledgerMocks = vi.hoisted(() => ({
   postJournal: vi.fn(),
   releaseJournal: vi.fn(),
+  holdReserveOnRelease: vi.fn(),
 }));
 
 vi.mock('@shopnetic/payments', async (importOriginal) => {
@@ -13,6 +14,7 @@ vi.mock('@shopnetic/payments', async (importOriginal) => {
     ...actual,
     postJournal: ledgerMocks.postJournal,
     releaseJournal: ledgerMocks.releaseJournal,
+    holdReserveOnRelease: ledgerMocks.holdReserveOnRelease,
   };
 });
 
@@ -107,9 +109,13 @@ describe('sweepEscrowRelease', () => {
       type: 'release',
       refType: 'sub_order',
       refId: SUB_1,
-      lines: [],
+      lines: [
+        { account: { code: `escrow:${SELLER_1}` }, debitMinor: 1799n, creditMinor: 0n },
+        { account: { code: `seller_available:${SELLER_1}` }, debitMinor: 0n, creditMinor: 1799n },
+      ],
     });
     ledgerMocks.postJournal.mockResolvedValue({ journalId: 'j1', created: true });
+    ledgerMocks.holdReserveOnRelease.mockResolvedValue(null);
 
     const publish = vi.fn().mockResolvedValue(1);
     const res = await sweepEscrowRelease({
@@ -120,6 +126,14 @@ describe('sweepEscrowRelease', () => {
     });
 
     expect(res).toEqual({ released: 1, skipped: 1 });
+    // plan/45 PO-T3: the reserve hook gets what reached seller_available, in the same tx.
+    expect(ledgerMocks.holdReserveOnRelease).toHaveBeenCalledTimes(1);
+    expect(ledgerMocks.holdReserveOnRelease).toHaveBeenCalledWith(tx, {
+      sellerId: SELLER_1,
+      subOrderId: SUB_1,
+      releasedMinor: 1799n,
+      now: NOW,
+    });
     expect(txNotifCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         accountId: ACC_1,
@@ -184,6 +198,7 @@ describe('sweepEscrowRelease', () => {
       lines: [],
     });
     ledgerMocks.postJournal.mockResolvedValue({ journalId: 'j1', created: true });
+    ledgerMocks.holdReserveOnRelease.mockResolvedValue(null);
 
     const res = await sweepEscrowRelease({
       prisma: prisma as PrismaClient,

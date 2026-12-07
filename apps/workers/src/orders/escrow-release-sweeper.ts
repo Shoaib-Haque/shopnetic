@@ -5,7 +5,13 @@ import {
   type NotificationPayload,
   type RealtimeNotificationPush,
 } from '@shopnetic/contracts';
-import { postJournal, releaseJournal, type PaymentLogger } from '@shopnetic/payments';
+import {
+  holdReserveOnRelease,
+  ledgerAccounts,
+  postJournal,
+  releaseJournal,
+  type PaymentLogger,
+} from '@shopnetic/payments';
 import type { RedisPublisherLike } from './order-notifications.js';
 
 export const ESCROW_RELEASE_QUEUE_NAME = 'escrow-release';
@@ -28,6 +34,8 @@ export interface EscrowReleaseDeps {
  * Hourly escrow-release job (plan/42 section 8, OL-9):
  * Moves delivered sub-orders' net seller proceeds from `escrow:{sellerId}` to
  * `seller_available:{sellerId}` 7 days after delivery (for COD, only once handed in).
+ * When the seller has a payout reserve (plan/45 PO-T3), the reserve share of the release is held
+ * in `seller_reserve:{sellerId}` in the same transaction.
  * Also creates a seller bell notification + publishes to Redis.
  */
 export async function sweepEscrowRelease({
@@ -158,6 +166,17 @@ export async function sweepEscrowRelease({
 
         const posted = await postJournal(tx, draft);
         if (!posted.created) return null;
+
+        const availableCode = ledgerAccounts.sellerAvailable(sub.sellerId).code;
+        const releasedMinor = draft.lines
+          .filter((l) => l.account.code === availableCode)
+          .reduce((sum, l) => sum + l.creditMinor - l.debitMinor, 0n);
+        await holdReserveOnRelease(tx, {
+          sellerId: sub.sellerId,
+          subOrderId: sub.id,
+          releasedMinor,
+          now,
+        });
 
         const seller = await tx.seller.findUnique({
           where: { id: sub.sellerId },

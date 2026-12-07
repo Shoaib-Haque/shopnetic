@@ -76,6 +76,13 @@ export const Permission = {
   /** View and resolve nightly Stripe reconciliation issues (plan/44 SP-T33, S5). */
   PAYMENT_RECONCILE: 'payment:reconcile',
 
+  /** See payout runs, seller payouts, holds and reserves (plan/45 PO-T20). */
+  PAYOUT_READ: 'payout:read',
+  /** Hold/release a seller's payouts, set reserves, record "paid outside Stripe", retry (plan/45 PO-T20). */
+  PAYOUT_MANAGE: 'payout:manage',
+  /** The "Pause all payouts" switch (plan/45 PO-D9, PO-T20). Super Admin only. */
+  PAYOUT_PAUSE_ALL: 'payout:pause',
+
   // Platform owner (super admin)
   COMMISSION_CONFIGURE: 'commission:configure',
   STAFF_MANAGE: 'staff:manage',
@@ -180,6 +187,8 @@ const ADMIN_PERMS: Permission[] = [
   P.CASH_RECEIVE,
   P.LEDGER_READ,
   P.PAYMENT_RECONCILE,
+  P.PAYOUT_READ,
+  P.PAYOUT_MANAGE,
   P.COUPON_MANAGE,
   P.COUPON_PLATFORM_MANAGE,
   P.COUPON_SELLER_MANAGE,
@@ -199,6 +208,7 @@ const SUPER_ADMIN_PERMS: Permission[] = [
   P.AUDITLOG_READ_FULL,
   P.BUYER_BAN,
   P.BUYER_ANONYMIZE,
+  P.PAYOUT_PAUSE_ALL,
 ];
 
 /** Role → permission keys. De-duplicated; used by the DB seed. */

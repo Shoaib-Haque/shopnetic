@@ -172,6 +172,8 @@ export class LedgerReadService {
         sellerIds.add(code.slice('seller_available:'.length));
       } else if (code.startsWith('seller_receivable:')) {
         sellerIds.add(code.slice('seller_receivable:'.length));
+      } else if (code.startsWith('seller_reserve:')) {
+        sellerIds.add(code.slice('seller_reserve:'.length));
       } else if (code.startsWith('cash_with_staff:')) {
         staffAccountIds.add(code.slice('cash_with_staff:'.length));
       }
@@ -281,6 +283,10 @@ export class LedgerReadService {
         const name = sellerNameOf.get(code.slice('seller_receivable:'.length)) ?? '(deleted)';
         return `Receivable: ${name}`;
       }
+      if (code.startsWith('seller_reserve:')) {
+        const name = sellerNameOf.get(code.slice('seller_reserve:'.length)) ?? '(deleted)';
+        return `Reserve: ${name}`;
+      }
       if (code.startsWith('cash_with_staff:')) {
         const email = staffEmailOf.get(code.slice('cash_with_staff:'.length)) ?? '(deleted)';
         return `Cash with staff: ${email}`;
@@ -350,7 +356,14 @@ export class LedgerReadService {
       if (refType === 'points_entry') {
         return 'Buyer points';
       }
-      return refType;
+      // Seller payouts (plan/45 PO-T2).
+      const payoutRefLabels: Record<string, string> = {
+        reserve_hold: 'Payout reserve',
+        seller_payout: 'Seller payout',
+        payout_reversal: 'Payout reversal',
+        stripe_topup: 'Stripe top-up',
+      };
+      return payoutRefLabels[refType] ?? refType;
     };
 
     const accounts: AdminLedgerAccountSummary[] = rawAccounts.map((a) => {

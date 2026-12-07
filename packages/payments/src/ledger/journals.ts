@@ -422,3 +422,124 @@ export function pointsJournal(
           ],
   };
 }
+
+// ─── Seller payouts (plan/45 PO-T2 – PO-T8) ─────────────────────────────────
+
+function positive(minor: bigint, what: string): bigint {
+  if (minor <= 0n) throw new LedgerError('INVALID_AMOUNT', `${what} must be positive`);
+  return minor;
+}
+
+/** Reserve slice taken from a release: Dr seller_available / Cr seller_reserve (PO-T3). */
+export function reserveHoldJournal(holdId: string, sellerId: string, minor: bigint): JournalDraft {
+  const amount = positive(minor, 'Reserve');
+  return {
+    type: 'reserve_hold',
+    refType: 'reserve_hold',
+    refId: holdId,
+    lines: [
+      debit(ledgerAccounts.sellerAvailable(sellerId), amount),
+      credit(ledgerAccounts.sellerReserve(sellerId), amount),
+    ],
+  };
+}
+
+/** Reserve slice back to available after its days (PO-T4). */
+export function reserveReleaseJournal(
+  holdId: string,
+  sellerId: string,
+  minor: bigint,
+): JournalDraft {
+  const amount = positive(minor, 'Reserve release');
+  return {
+    type: 'reserve_release',
+    refType: 'reserve_hold',
+    refId: holdId,
+    lines: [
+      debit(ledgerAccounts.sellerReserve(sellerId), amount),
+      credit(ledgerAccounts.sellerAvailable(sellerId), amount),
+    ],
+  };
+}
+
+/** Owed money settled from available before a payout (PO-T5). */
+export function owedOffsetJournal(payoutId: string, sellerId: string, minor: bigint): JournalDraft {
+  const amount = positive(minor, 'Owed offset');
+  return {
+    type: 'owed_offset',
+    refType: 'seller_payout',
+    refId: payoutId,
+    lines: [
+      debit(ledgerAccounts.sellerAvailable(sellerId), amount),
+      credit(ledgerAccounts.sellerReceivable(sellerId), amount),
+    ],
+  };
+}
+
+/** Stripe transfer to the seller's account: money leaves the platform's Stripe balance (PO-T6). */
+export function payoutTransferJournal(
+  payoutId: string,
+  sellerId: string,
+  minor: bigint,
+): JournalDraft {
+  const amount = positive(minor, 'Payout');
+  return {
+    type: 'payout_transfer',
+    refType: 'seller_payout',
+    refId: payoutId,
+    lines: [
+      debit(ledgerAccounts.sellerAvailable(sellerId), amount),
+      credit(ledgerAccounts.gatewayClearing, amount),
+    ],
+  };
+}
+
+/** A transfer reversed at Stripe gives the money back to available; one per reversal row (PO-T6). */
+export function payoutTransferReversalJournal(
+  reversalId: string,
+  sellerId: string,
+  minor: bigint,
+): JournalDraft {
+  const amount = positive(minor, 'Transfer reversal');
+  return {
+    type: 'payout_transfer_reversal',
+    refType: 'payout_reversal',
+    refId: reversalId,
+    lines: [
+      debit(ledgerAccounts.gatewayClearing, amount),
+      credit(ledgerAccounts.sellerAvailable(sellerId), amount),
+    ],
+  };
+}
+
+/** Admin paid the seller outside Stripe, e.g. by bank transfer (PO-T7). */
+export function payoutOutsideJournal(
+  payoutId: string,
+  sellerId: string,
+  minor: bigint,
+): JournalDraft {
+  const amount = positive(minor, 'Payout');
+  return {
+    type: 'payout_outside',
+    refType: 'seller_payout',
+    refId: payoutId,
+    lines: [
+      debit(ledgerAccounts.sellerAvailable(sellerId), amount),
+      credit(ledgerAccounts.cashOffice, amount),
+    ],
+  };
+}
+
+/** Bank money moved into the platform's Stripe balance (PO-T8); one per top-up row. */
+export function stripeTopupJournal(topupId: string, minor: bigint): JournalDraft {
+  const amount = positive(minor, 'Top-up');
+  return {
+    type: 'stripe_topup',
+    refType: 'stripe_topup',
+    refId: topupId,
+    lines: [
+      debit(ledgerAccounts.gatewayClearing, amount),
+      credit(ledgerAccounts.cashOffice, amount),
+    ],
+  };
+}

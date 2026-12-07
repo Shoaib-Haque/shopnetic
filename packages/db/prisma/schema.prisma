@@ -1057,29 +1057,29 @@ model ProductShadowDraft {
 // ─────────────────────────────────────────────────────────────────────────────
 
 model Seller {
-  id                    String       @id @default(uuid(7)) @db.Uuid
-  accountId             String       @unique @map("account_id") @db.Uuid
-  legalName             String       @map("legal_name")
-  type                  SellerType   @default(business)
-  country               String       @db.Char(2)
-  status                SellerStatus @default(draft)
-  commissionOverrideBps Int?         @map("commission_override_bps")
-  reserveBps            Int?         @map("reserve_bps")
-  lastReviewNote        String?      @map("last_review_note") @db.Text
-  kycStatus             KycStatus    @default(unsubmitted) @map("kyc_status")
+  id                     String       @id @default(uuid(7)) @db.Uuid
+  accountId              String       @unique @map("account_id") @db.Uuid
+  legalName              String       @map("legal_name")
+  type                   SellerType   @default(business)
+  country                String       @db.Char(2)
+  status                 SellerStatus @default(draft)
+  commissionOverrideBps  Int?         @map("commission_override_bps")
+  reserveBps             Int?         @map("reserve_bps")
+  lastReviewNote         String?      @map("last_review_note") @db.Text
+  kycStatus              KycStatus    @default(unsubmitted) @map("kyc_status")
   /// plan/43 BM-D6: average stars of verified reviews on this seller's items, last 12 months.
   /// Written by raw SQL only (keeps `updated_at` for the edit guard).
-  ratingAvg             Decimal      @default(0) @map("rating_avg") @db.Decimal(3, 2)
-  ratingCount           Int          @default(0) @map("rating_count")
-  stripeAccountRef      String?      @unique @map("stripe_account_ref")
-  stripeDetailsSubmitted Boolean     @default(false) @map("stripe_details_submitted")
-  stripePayoutsEnabled  Boolean      @default(false) @map("stripe_payouts_enabled")
-  stripeRequirementsDue String[]     @default([]) @map("stripe_requirements_due")
-  stripeDisabledReason  String?      @map("stripe_disabled_reason")
-  stripeUpdatedAt       DateTime?    @map("stripe_updated_at") @db.Timestamptz(6)
-  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt             DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  ratingAvg              Decimal      @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  ratingCount            Int          @default(0) @map("rating_count")
+  stripeAccountRef       String?      @unique @map("stripe_account_ref")
+  stripeDetailsSubmitted Boolean      @default(false) @map("stripe_details_submitted")
+  stripePayoutsEnabled   Boolean      @default(false) @map("stripe_payouts_enabled")
+  stripeRequirementsDue  String[]     @default([]) @map("stripe_requirements_due")
+  stripeDisabledReason   String?      @map("stripe_disabled_reason")
+  stripeUpdatedAt        DateTime?    @map("stripe_updated_at") @db.Timestamptz(6)
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt              DateTime?    @map("deleted_at") @db.Timestamptz(6)
 
   shop           Shop?
   kycDocuments   KycDocument[]
@@ -2301,6 +2301,13 @@ enum LedgerJournalType {
   chargeback_opened
   chargeback_won
   chargeback_lost
+  reserve_hold
+  reserve_release
+  owed_offset
+  payout_transfer
+  payout_transfer_reversal
+  payout_outside
+  stripe_topup
 
   @@schema("ledger")
 }
@@ -3022,4 +3029,149 @@ model PointsCheckin {
   @@unique([accountId, day], map: "points_checkin_account_day_key")
   @@map("points_checkin")
   @@schema("promotion")
+}
+
+// ─── Seller payouts (plan/45) ────────────────────────────────────────────────
+
+/// Single row (id = 1): the Super Admin "Pause all payouts" switch (plan/45 PO-D9, PO-T18).
+model PayoutControl {
+  id           Int       @id @default(1) @db.SmallInt
+  paused       Boolean   @default(false)
+  pausedReason String?   @map("paused_reason") @db.VarChar(500)
+  pausedBy     String?   @map("paused_by") @db.Uuid
+  pausedAt     DateTime? @map("paused_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("payout_control")
+  @@schema("payment")
+}
+
+/// Payout hold, reserve and owed tracking per seller (plan/45 PO-T11, PO-T18). No row = defaults.
+model SellerPayoutSetting {
+  sellerId       String    @id @map("seller_id") @db.Uuid
+  hold           Boolean   @default(false)
+  holdReason     String?   @map("hold_reason") @db.VarChar(500)
+  heldBy         String?   @map("held_by") @db.Uuid
+  heldAt         DateTime? @map("held_at") @db.Timestamptz(6)
+  reservePercent Int       @default(0) @map("reserve_percent") @db.SmallInt
+  reserveDays    Int?      @map("reserve_days") @db.SmallInt
+  reserveReason  String?   @map("reserve_reason") @db.VarChar(500)
+  owedSince      DateTime? @map("owed_since") @db.Timestamptz(6)
+  bankChangedAt  DateTime? @map("bank_changed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("seller_payout_setting")
+  @@schema("payment")
+}
+
+/// One reserve slice held at an escrow release, moved back to available after `releaseAt` (plan/45 PO-T3, PO-T4).
+model ReserveHold {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  sellerId    String    @map("seller_id") @db.Uuid
+  subOrderId  String    @unique @map("sub_order_id") @db.Uuid
+  amountMinor BigInt    @map("amount_minor")
+  releaseAt   DateTime  @map("release_at") @db.Timestamptz(6)
+  releasedAt  DateTime? @map("released_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([releasedAt, releaseAt], map: "reserve_hold_due_idx")
+  @@index([sellerId], map: "reserve_hold_seller_id_idx")
+  @@map("reserve_hold")
+  @@schema("payment")
+}
+
+enum PayoutRunStatus {
+  running
+  done
+  failed
+  paused
+
+  @@schema("payment")
+}
+
+enum PayoutMethod {
+  stripe_transfer
+  outside_stripe
+
+  @@schema("payment")
+}
+
+enum SellerPayoutStatus {
+  pending
+  sent
+  failed
+  reversed
+
+  @@schema("payment")
+}
+
+/// One weekly payout run, keyed by its Monday (plan/45 PO-T12).
+model PayoutRun {
+  week        DateTime        @id @db.Date
+  status      PayoutRunStatus
+  startedAt   DateTime        @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt  DateTime?       @map("finished_at") @db.Timestamptz(6)
+  sellersPaid Int             @default(0) @map("sellers_paid")
+  totalMinor  BigInt          @default(0) @map("total_minor")
+  skipped     Int             @default(0)
+  failed      Int             @default(0)
+  errorCode   String?         @map("error_code") @db.VarChar(64)
+
+  payouts SellerPayout[]
+
+  @@map("payout_run")
+  @@schema("payment")
+}
+
+/// A payout to one seller: a Stripe transfer in a run, or a payment recorded outside Stripe (plan/45 PO-T14, PO-T7).
+model SellerPayout {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  runWeek           DateTime?          @map("run_week") @db.Date
+  sellerId          String             @map("seller_id") @db.Uuid
+  method            PayoutMethod
+  amountMinor       BigInt             @map("amount_minor")
+  currency          String             @default("USD") @db.Char(3)
+  status            SellerPayoutStatus
+  stripeTransferRef String?            @unique @map("stripe_transfer_ref") @db.VarChar(128)
+  idempotencyKey    String             @unique @map("idempotency_key") @db.VarChar(128)
+  failureCode       String?            @map("failure_code") @db.VarChar(64)
+  reference         String?            @db.VarChar(100)
+  note              String?            @db.VarChar(500)
+  createdBy         String?            @map("created_by") @db.Uuid
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  run PayoutRun? @relation(fields: [runWeek], references: [week], onDelete: Restrict)
+
+  @@index([sellerId, createdAt(sort: Desc)], map: "seller_payout_seller_created_idx")
+  @@index([status], map: "seller_payout_status_idx")
+  @@map("seller_payout")
+  @@schema("payment")
+}
+
+/// Versioned payout terms a seller accepts before payouts (plan/45 PO-D11, PO-T18).
+model PayoutTerms {
+  version     Int      @id
+  effectiveAt DateTime @map("effective_at") @db.Timestamptz(6)
+  body        String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  acceptances PayoutTermsAcceptance[]
+
+  @@map("payout_terms")
+  @@schema("payment")
+}
+
+model PayoutTermsAcceptance {
+  sellerId   String   @map("seller_id") @db.Uuid
+  version    Int
+  acceptedBy String   @map("accepted_by") @db.Uuid
+  acceptedAt DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+
+  terms PayoutTerms @relation(fields: [version], references: [version], onDelete: Restrict)
+
+  @@id([sellerId, version])
+  @@map("payout_terms_acceptance")
+  @@schema("payment")
 }

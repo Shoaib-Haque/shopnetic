@@ -63,3 +63,16 @@ export {
 export * from './reconciliation/matcher.js';
 export { applyCaptureFeeBackfill } from './reconciliation/fee-backfill.js';
 export { upsertReconciliationIssue, type ReconIssueDraft } from './reconciliation/issue-writer.js';
+export {
+  payoutEligibility,
+  type PayoutEligibility,
+  type PayoutEligibilityInput,
+} from './payouts/eligibility.js';
+export { sellerPayoutBalances, type SellerPayoutBalanceSet } from './payouts/balances.js';
+export {
+  holdReserveOnRelease,
+  releaseReserveHold,
+  reserveAmount,
+  type HeldReserve,
+} from './payouts/reserve.js';
+export { refreshOwedSince } from './payouts/owed.js';

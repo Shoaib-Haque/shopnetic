@@ -138,7 +138,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | KYC document upload pipeline (gov ID, business reg, tax ID; signed URLs; review loop) | Shipped | `05` section 1 / Phase2c | Live-verified full round trip (upload→pending→reject w/ reason→reupload) 2026-11-13; preview renders both PDF and image documents correctly. |
 | Seller Health/Performance metrics engine (ODR, LSR, CR) | Flagged gap | `05` section 11.1 | Orders exist now; needs shipped and delivered orders (`42`). |
 | Multi-dimensional sales reporting suite for sellers | Flagged gap | `05` section 11.2 | Only a placeholder dashboard today. |
-| Automated payout & rolling reserves | Planned | `05` section 11.4 / `45` | Planned in `45` (2026-12-07): weekly Stripe transfers, $10 minimum, admin-set reserve per seller, owed money from next payouts, COD by transfer or paid outside Stripe, payout terms, monthly PDF + CSV statements; batches P0–P5. |
+| Automated payout & rolling reserves | Planned | `05` section 11.4 / `45` | Planned in `45` (2026-12-07): weekly Stripe transfers, $10 minimum, admin-set reserve per seller, owed money from next payouts, COD by transfer or paid outside Stripe, payout terms, monthly PDF + CSV statements; batches P0–P5. P1 built 2026-12-07 (tables, ledger journals, reserve at release + hourly reserve release, eligibility rules, permissions); no UI yet. |
 | Seller staff sub-accounts (scoped RBAC: packer/clerk/accountant) | Flagged gap | `05` section 11.5 | One Account : one Seller today. |
 | Tiered commission & platform fee engine | Flagged gap | `05` section 11.6 | Flat default rate plus a per-seller override is built (rate saved on each sub-order, `42` OL-D15). Tiers and a fee engine are not. |
 | Factory-to-doorline provenance & certifications module | Flagged gap | `05` section 11.7 / `38` section 3.7 | |
@@ -506,6 +506,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-07 — `45` P1 built (data, ledger, reserve job, permissions; no UI). Row note only, no status change, no recount.
 - 2026-12-07 — `45` P0 probe run on review: transfers work (US and GB in test mode); PO-D2 changed to pay every Stripe-Ready seller. No row change, no recount.
 - 2026-12-07 — `45` P0 built (payout probe script only, no feature row change, no recount).
 - 2026-12-07 — `45` created (payouts plan, PO-D1–PO-D12); "Automated payout & rolling reserves" Flagged gap → Planned. No Shipped change, no recount.

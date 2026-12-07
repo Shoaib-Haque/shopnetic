@@ -39,6 +39,8 @@ export const ledgerAccounts = {
   disputeFeeExpense: platform('dispute_fee_expense', 'expense'),
   escrow: (sellerId: string): AccountRef => seller('escrow', sellerId),
   sellerAvailable: (sellerId: string): AccountRef => seller('seller_available', sellerId),
+  /** Rolling reserve held back from releases (plan/45 PO-T2, PO-T3). */
+  sellerReserve: (sellerId: string): AccountRef => seller('seller_reserve', sellerId),
   /** Owed by the seller when a lost chargeback hits an already-released parcel (plan/44 SP-T24). */
   sellerReceivable: (sellerId: string): AccountRef => ({
     code: `seller_receivable:${sellerId}`,

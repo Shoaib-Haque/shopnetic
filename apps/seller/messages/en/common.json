@@ -737,7 +737,14 @@
       "card_fee": "Card processing fee",
       "chargeback_opened": "Chargeback opened",
       "chargeback_won": "Chargeback won",
-      "chargeback_lost": "Chargeback lost"
+      "chargeback_lost": "Chargeback lost",
+      "reserve_hold": "Reserve held",
+      "reserve_release": "Reserve released",
+      "owed_offset": "Owed money settled",
+      "payout_transfer": "Payout sent",
+      "payout_transfer_reversal": "Payout reversed",
+      "payout_outside": "Paid outside Stripe",
+      "stripe_topup": "Stripe top-up"
     },
     "order": "Order {number}",
     "empty": "No balance entries yet.",

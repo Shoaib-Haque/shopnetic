@@ -1,6 +1,6 @@
 # 45 — Seller payouts (Stripe Connect, test mode first)
 
-Status: PLANNED (owner decisions 2026-12-07; built by agy in batches P0–P5, Claude verifies each on review)
+Status: IN PROGRESS — P0 and P1 built (2026-12-07); P2 next (owner decisions 2026-12-07; batches P0–P5)
 Related: `44-stripe-payments.md` (Stripe provider, Connect Express onboarding, reconciliation; SP-D5, SP-D9, SP-D13), `42-order-lifecycle.md` (section 4 ledger, section 5 safety rules, escrow release), `13-payments-and-payouts.md` (background; where it differs, this file wins), `05-features-seller.md` (section 6 seller finance), `31-background-jobs-and-queues.md` (jobs), `43-buyer-and-seller-management.md` (seller status).
 
 Shorthand in this file: **PO-D** = owner decision, **PO-T** = technical decision taken by Claude, **P0…P5** = build batches, **run** = the weekly payout run, **transfer** = a Stripe Transfer from the platform's Stripe balance to a seller's connected account, **payable** = what a seller can be paid now (section 3.3), **owed** = money the seller owes the platform (`seller_receivable`).
@@ -68,7 +68,7 @@ Filled by Claude after the review run (`tmp/payouts/p0/`).
 ### 3.2 Ledger (PO-T2 – PO-T8)
 
 - PO-T2 New per-seller account `seller_reserve:{seller}` (liability, owner seller). New journal types: `reserve_hold`, `reserve_release`, `owed_offset`, `payout_transfer`, `payout_transfer_reversal`, `payout_outside`, `stripe_topup`. Journals balance, never change; corrections are reversals (`42` section 4 rules and DB triggers apply).
-- PO-T3 Reserve at escrow release: when the seller has a reserve setting at release time, the release journal credits `seller_available` with the amount minus the reserve and `seller_reserve` with `floor(amount × percent / 100)` in minor units (rounded down, in the seller's favour). One `payment.reserve_hold` row per held slice: `release_at` = release time + days. Changing the setting does not touch slices already held.
+- PO-T3 Reserve at escrow release: the release journal stays as it is (escrow → `seller_available`). When the seller has a reserve setting at release time, a separate `reserve_hold` journal in the same transaction moves `floor(released × percent / 100)` in minor units (rounded down, in the seller's favour) from `seller_available` to `seller_reserve`; nothing when that is 0. One `payment.reserve_hold` row per parcel (unique sub-order), journal ref `reserve_hold:{row id}`: `release_at` = release time + days. Changing the setting does not touch slices already held.
 - PO-T4 Reserve release: an hourly job (`reserve-release`) posts Dr `seller_reserve` / Cr `seller_available` for every slice past `release_at`, once (row marked `released_at` in the same transaction).
 - PO-T5 Owed offset at the run: owed = balance of `seller_receivable`; settled = min(owed, available) when available > 0 → Dr `seller_available` / Cr `seller_receivable`. Negative `seller_available` is not a journal: it just lowers payable.
 - PO-T6 Transfer: Dr `seller_available` / Cr `gateway_clearing`, posted only after Stripe returns the transfer (section 3.4). A `transfer.reversed` webhook (reversal made in the Stripe dashboard) posts Dr `gateway_clearing` / Cr `seller_available` for the reversed amount, once per reversal id.
@@ -95,13 +95,13 @@ Filled by Claude after the review run (`tmp/payouts/p0/`).
 - PO-T18 Expand-only migration, schema `payment`:
   - `payout_control` (single row, `id = 1`): `paused` bool, `paused_reason`, `paused_by`, `paused_at`, `updated_at`.
   - `seller_payout_setting` (seller_id PK): `hold` bool, `hold_reason`, `held_by`, `held_at`, `reserve_percent` smallint 0–50, `reserve_days` smallint 1–180 null, `reserve_reason`, `owed_since` timestamptz null, `bank_changed_at` timestamptz null, `updated_at` (edit guard, ms precision).
-  - `reserve_hold`: id, seller_id, journal_id, amount_minor, release_at, released_at null.
+  - `reserve_hold`: id, seller_id, sub_order_id (unique: one slice per parcel), amount_minor > 0, release_at, released_at null, created_at. Its journals are found by ref (`reserve_hold`, id), so no journal_id column.
   - `payout_run`: week date PK, status `running|done|failed|paused`, started_at, finished_at, sellers_paid, total_minor, skipped, failed, error_code.
-  - `seller_payout`: id, run_week null, seller_id, method `stripe_transfer|outside_stripe`, amount_minor, currency, status `pending|sent|failed|reversed`, stripe_transfer_ref unique null, idempotency_key unique, failure_code, reference (outside only), created_by (staff, outside only), journal_id, created_at, updated_at.
+  - `seller_payout`: id, run_week null, seller_id, method `stripe_transfer|outside_stripe`, amount_minor, currency, status `pending|sent|failed|reversed`, stripe_transfer_ref unique null, idempotency_key unique, failure_code, reference (outside only), created_by (staff, outside only), created_at, updated_at. No journal_id: journals are found by ref (`seller_payout`, id). Checks: amount > 0; outside Stripe needs reference and created_by. Partial unique index: one `stripe_transfer` row per (run_week, seller) (PO-T34).
   - `payout_terms`: version int PK, effective_at, body (Markdown, English), created_at. Seed version 1 with draft text marked "Draft — replace with the real terms before live mode".
   - `payout_terms_acceptance`: (seller_id, version) PK, accepted_by (account id), accepted_at.
 - PO-T19 New terms versions are added by a seed file change for now (no admin editor in this phase).
-- PO-T20 Permissions (`packages/auth`): `payout:read` (Admin, Super Admin), `payout:manage` (hold/release, reserve, paid outside Stripe, retry; Admin, Super Admin), `payout:pause_all` (Super Admin). Seed upsert.
+- PO-T20 Permissions (`packages/auth`): `payout:read` (Admin, Super Admin), `payout:manage` (hold/release, reserve, paid outside Stripe, retry; Admin, Super Admin), `payout:pause` (Super Admin; the key format allows no `_`, so not `pause_all`). Seed upsert.
 
 ### 3.6 Webhooks and Stripe events (PO-T21 – PO-T22)
 
@@ -151,6 +151,16 @@ Each batch is built by agy, stopped, committed by the owner, refreshed on review
 | P4 | Seller UI (PO-T28, PO-T29): balance cards, next payout, reasons, payouts tab, terms accept. | P2 |
 | P5 | Statements (PO-T30 – PO-T32): monthly job, PDF + CSV, storage, seller and admin downloads. | P4 |
 
+### P1 as built (2026-12-07, built by Claude)
+
+- Migration `20261219100000_payouts_p1` (expand-only): 7 `LedgerJournalType` values; tables `payout_control` (row 1 inserted, check `id = 1`), `seller_payout_setting` (checks: percent 0–50, days 1–180, days needed when percent > 0), `reserve_hold`, `payout_run`, `seller_payout`, `payout_terms` (version 1 draft inserted by the migration, so every database has it; PO-T19 later versions by new migration) and `payout_terms_acceptance`. Prisma models of the same names.
+- `packages/payments`: account `ledgerAccounts.sellerReserve`; builders `reserveHoldJournal`, `reserveReleaseJournal`, `owedOffsetJournal`, `payoutTransferJournal`, `payoutTransferReversalJournal` (ref `payout_reversal`, the Stripe reversal), `payoutOutsideJournal`, `stripeTopupJournal` (all refuse amounts ≤ 0); `payouts/eligibility.ts` (`payoutEligibility`, pure), `payouts/balances.ts` (`sellerPayoutBalances`: escrow, available, reserve, owed, payable), `payouts/reserve.ts` (`reserveAmount`, `holdReserveOnRelease`, `releaseReserveHold` with a row lock), `payouts/owed.ts` (`refreshOwedSince`: raw SQL so the admin edit guard `updated_at` does not move; oldest date kept).
+- `packages/contracts/src/payouts.ts`: limits (`PAYOUT_MINIMUM_MINOR` 1000, `PAYOUT_OWED_OVERDUE_DAYS` 30, `PAYOUT_BANK_CHANGE_HOLD_HOURS` 72, reserve 0–50 % / 1–180 days), `PAYOUT_INELIGIBLE_REASONS`, method/status enums, `payoutReserveInputSchema` (for P3), `sellerPayoutBalancesSchema`, `payoutTermsSchema`. `LEDGER_JOURNAL_TYPES` has the 7 new types.
+- Workers: escrow release calls `holdReserveOnRelease` in the release transaction, only when the release journal was created now; lost chargeback on released money calls `refreshOwedSince`; new hourly job `payout-reserve-release` (minute 15, `sweepReserveRelease`, one transaction per slice).
+- Permissions `payout:read`, `payout:manage` (Admin, Super Admin), `payout:pause` (Super Admin). Labels: 7 journal types in admin `ledger.json` and seller `common.json`; admin ledger shows `Reserve: <seller>` and ref labels for `reserve_hold`, `seller_payout`, `payout_reversal`, `stripe_topup`.
+- Not in P1: the seller balance API and page still show pending and available only (reserve and owed come with P4).
+- Tests: `payouts.test.ts` (28 unit: each journal's accounts and balance, rounding, every eligibility reason alone, boundaries, order), `payouts.integration.test.ts` (8, scratch DB: hold and release, parallel release posts once, no hold without a setting / at 0 % / rounding to 0, DB checks, owed_since kept and cleared, idempotent payout journal, one transfer per seller per week, terms and control rows), escrow release unit test checks the reserve hook. Mutation proofs (evidence `tmp/payouts/p1/mutations.txt`): rounding up, no row lock, owed_since overwritten, owed not subtracted, `<=` minimum: each caught by a test.
+
 ### P0 as built (2026-12-07, built by Claude)
 
 - `StripeClient` (`packages/payments/src/provider/stripe-client.ts`) gained optional `transfers.create / retrieve / createReversal`, `balance.retrieve(options?)` (platform, or a connected account with `{ stripeAccount }`), `balanceTransactions.retrieve`, `accounts.retrievePlatform`. Unit test `stripe-client.test.ts` checks each call reaches the SDK with the same params and options.
@@ -199,6 +209,7 @@ Use review's Stripe sandbox and Stripe test data only. Sellers: one US seller St
 
 ## Changelog
 
+- 2026-12-07 — P1 built by Claude ("P1 as built" in section 4). PO-T3: the reserve is a separate `reserve_hold` journal after the release journal. PO-T18: `reserve_hold` keys on sub_order_id; no journal_id columns (journals found by ref). PO-T20: `payout:pause` instead of `payout:pause_all`.
 - 2026-12-07 — P0 probe run on review: PO-D1 holds; transfer to a GB account worked in test mode, so the owner changed PO-D2 to pay every Ready seller (live-mode cross-border check moved to launch work); PO-T10 drops `country_not_supported`; PO-T23 uses `transfer_refund`.
 - 2026-12-07 — P0 built by Claude (payout probe script, StripeClient transfer/balance members, tests); "Probe results" table added to section 3.1, to be filled after the review run.
 - 2026-12-07 — Created: owner decisions PO-D1–PO-D12, technical design PO-T1–PO-T34, batches P0–P5, UI Tests Specification.
