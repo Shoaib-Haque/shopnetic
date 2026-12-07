@@ -46,6 +46,25 @@ Seller A (US, Stripe Ready, terms accepted). Admin set a reserve of 10 % for 30 
 
 - PO-T1 Opt-in script `pnpm --filter @shopnetic/payments stripe:payout-probe` (same rules as `44` SP-T35: refuses without an `sk_test_`/`rk_test_` key, never prints keys). It prints the platform account's country and default currency; makes a test charge with Stripe's "available immediately" test card (4000 0000 0000 0077) so the platform has available balance; creates a transfer of part of it to one Ready US Express test account (account id given as an argument); reads the transfer's balance transaction; reverses part of the transfer; tries a transfer to a non-US Express account (expected refusal, error code recorded); reads `balance.retrieve()`. P0 writes the results into section 3.1 "Probe results". If the US transfer fails, STOP: the owner decides again on PO-D1 before P1.
 
+#### Probe results
+
+Filled by Claude after the review run (`tmp/payouts/p0/`).
+
+| # | Item | Result |
+| --- | --- | --- |
+| 1 | Platform account country / default currency | |
+| 2 | Platform balance before (available / pending, USD) | |
+| 3 | Test charge: balance transaction type and fee | |
+| 4 | Platform balance after | |
+| 5 | US account: country, payouts_enabled, transfers, card_payments | |
+| 6 | Transfer to the US account: balance transaction type, amount, fee | |
+| 7 | Same request again returns the same transfer | |
+| 8 | Reversal: balance transaction type (PO-T23 assumed `transfer_reversal`; correct it if different) | |
+| 9 | US account balance after (available / pending) | |
+| 10 | Transfer to a non-US account | |
+| 11 | Transfer larger than the platform balance: error code | |
+| 12 | Decision: PO-D1 holds (yes / no) | |
+
 ### 3.2 Ledger (PO-T2 – PO-T8)
 
 - PO-T2 New per-seller account `seller_reserve:{seller}` (liability, owner seller). New journal types: `reserve_hold`, `reserve_release`, `owed_offset`, `payout_transfer`, `payout_transfer_reversal`, `payout_outside`, `stripe_topup`. Journals balance, never change; corrections are reversals (`42` section 4 rules and DB triggers apply).
@@ -132,6 +151,13 @@ Each batch is built by agy, stopped, committed by the owner, refreshed on review
 | P4 | Seller UI (PO-T28, PO-T29): balance cards, next payout, reasons, payouts tab, terms accept. | P2 |
 | P5 | Statements (PO-T30 – PO-T32): monthly job, PDF + CSV, storage, seller and admin downloads. | P4 |
 
+### P0 as built (2026-12-07, built by Claude)
+
+- `StripeClient` (`packages/payments/src/provider/stripe-client.ts`) gained optional `transfers.create / retrieve / createReversal`, `balance.retrieve(options?)` (platform, or a connected account with `{ stripeAccount }`), `balanceTransactions.retrieve`, `accounts.retrievePlatform`. Unit test `stripe-client.test.ts` checks each call reaches the SDK with the same params and options.
+- Probe logic `src/scripts/payout-probe.ts` (`runPayoutProbe`, arguments parsed with Zod; `zod@3.24.1` added to `@shopnetic/payments`), entry `src/scripts/stripe-payout-probe.ts`, script `stripe:payout-probe` (README section "Opt-in Stripe scripts"). The charge uses `allowed_payment_method_types: ['card']` like the S1 provider. Stripe errors are printed as the API error type (`rawType`) and code only.
+- Tests `payout-probe.test.ts` (16, fake client, no network): input and key refusals before any call, step order with amounts and idempotency keys, US-account guard (exit 2, no transfer), non-US and over-balance refusals reported, unexpected over-balance success fully reversed, key never printed. Mutation proofs: no US guard → the two guard tests fail (`expected +0 to be 2`); a new idempotency key on the replay → the step-order test fails and the output says `same_transfer=no`. Payments unit tests 109 / 109.
+- Not run: the probe against Stripe (needs a Ready US Express account on review; Claude runs it and fills "Probe results" above).
+
 ## 5. UI Tests Specification
 
 Use review's Stripe sandbox and Stripe test data only. Sellers: one US seller Stripe Ready (Express test onboarding), one GB seller Ready, one US seller not set up.
@@ -173,4 +199,5 @@ Use review's Stripe sandbox and Stripe test data only. Sellers: one US seller St
 
 ## Changelog
 
+- 2026-12-07 — P0 built by Claude (payout probe script, StripeClient transfer/balance members, tests); "Probe results" table added to section 3.1, to be filled after the review run.
 - 2026-12-07 — Created: owner decisions PO-D1–PO-D12, technical design PO-T1–PO-T34, batches P0–P5, UI Tests Specification.

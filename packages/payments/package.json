@@ -18,13 +18,15 @@
     "test": "vitest run --passWithNoTests",
     "test:integration": "vitest run --config vitest.integration.config.ts --passWithNoTests",
     "stripe:smoke": "tsx --env-file-if-exists=.env src/scripts/stripe-smoke.ts",
+    "stripe:payout-probe": "tsx --env-file-if-exists=.env src/scripts/stripe-payout-probe.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {
     "@shopnetic/contracts": "workspace:*",
     "@shopnetic/db": "workspace:*",
     "@shopnetic/events": "workspace:*",
-    "stripe": "23.1.0"
+    "stripe": "23.1.0",
+    "zod": "3.24.1"
   },
   "devDependencies": {
     "@shopnetic/config": "workspace:*",

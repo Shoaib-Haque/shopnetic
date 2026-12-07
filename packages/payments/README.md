@@ -18,3 +18,19 @@ whose name contains `scratch`: its ledger rows cannot be deleted and it settles 
     CREATE DATABASE shopnetic_scratch;
     DATABASE_URL=postgresql://.../shopnetic_scratch pnpm --filter @shopnetic/db db:migrate:deploy
     DATABASE_URL=postgresql://.../shopnetic_scratch pnpm --filter @shopnetic/payments test:integration
+
+## Opt-in Stripe scripts (test mode only)
+
+These call Stripe over the network, so no test or CI job runs them. Only the owner or Claude runs them,
+on review, with review's test key in `STRIPE_SECRET_KEY` (from the environment or `packages/payments/.env`).
+Both refuse a missing key and any live key (`sk_live_` / `rk_live_`), and never print the key.
+
+- `pnpm --filter @shopnetic/payments stripe:smoke`: customer, hold, capture, partial refund, void
+  (`plan/44` SP-T35).
+- `pnpm --filter @shopnetic/payments stripe:payout-probe --us-account=acct_… [--non-us-account=acct_…] [--amount=5000]`:
+  the payouts probe (`plan/45` PO-T1). It moves TEST money: a charge with funds available at once
+  (`pm_card_bypassPending`), a transfer of 40 % to the US account, the same request again (must return the
+  same transfer), a 25 % reversal, a 100-cent transfer to the non-US account, and a transfer larger than the
+  platform balance (expected refusal). Needs a US Express account with `transfers` active (a seller who
+  finished Stripe setup on `/balance`). Amount in cents, 100 to 100000. Exit 0 done, 1 bad input / key /
+  error, 2 the US account cannot take transfers (nothing moved).

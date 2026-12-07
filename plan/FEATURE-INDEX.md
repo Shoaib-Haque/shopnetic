@@ -506,6 +506,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-07 — `45` P0 built (payout probe script only, no feature row change, no recount).
 - 2026-12-07 — `45` created (payouts plan, PO-D1–PO-D12); "Automated payout & rolling reserves" Flagged gap → Planned. No Shipped change, no recount.
 - 2026-12-07 — Notes on the two payment rows updated after `44` S1–S5 shipped; Stripe manual tests added (`41` R12, `Manual_UI_tests.txt` section 14). No status change, no recount.
 - 2026-12-04 — `44`: S5 + S5-fix + S5-fix2 + S5-fix3 passed on review (reconciliation runs, resolve, won-dispute rule, missed-day catch-up, today refused); S5 row Shipped; Progress recounted (103/233 = 44.2 %, launch 103/218 = 47.2 %). The live admin bell for reconciliation is still to be seen end-to-end (Stripe CLI was on another sandbox).

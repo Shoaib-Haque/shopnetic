@@ -64,6 +64,24 @@ export interface StripeClient {
   };
   balanceTransactions?: {
     list(params: Stripe.BalanceTransactionListParams): Promise<Stripe.BalanceTransaction[]>;
+    retrieve?(id: string): Promise<Stripe.BalanceTransaction>;
+  };
+  /** Platform → connected account transfers (plan/45 PO-T14, PO-T33). */
+  transfers?: {
+    create(
+      params: Stripe.TransferCreateParams,
+      options?: Stripe.RequestOptions,
+    ): Promise<Stripe.Transfer>;
+    retrieve(id: string): Promise<Stripe.Transfer>;
+    createReversal(
+      id: string,
+      params?: Stripe.TransferCreateReversalParams,
+      options?: Stripe.RequestOptions,
+    ): Promise<Stripe.TransferReversal>;
+  };
+  /** Platform balance, or a connected account's with `{ stripeAccount }` (plan/45 PO-T13). */
+  balance?: {
+    retrieve(options?: Stripe.RequestOptions): Promise<Stripe.Balance>;
   };
   accounts?: {
     create(
@@ -71,6 +89,8 @@ export interface StripeClient {
       options?: Stripe.RequestOptions,
     ): Promise<Stripe.Account>;
     retrieve(id: string): Promise<Stripe.Account>;
+    /** The platform's own account (plan/45 PO-T1). */
+    retrievePlatform?(): Promise<Stripe.Account>;
     update?(
       id: string,
       params: Stripe.AccountUpdateParams,
@@ -125,10 +145,20 @@ export function createStripeClient(secretKey: string): StripeClient {
         }
         return items;
       },
+      retrieve: (id) => sdk.balanceTransactions.retrieve(id),
+    },
+    transfers: {
+      create: (params, options) => sdk.transfers.create(params, options),
+      retrieve: (id) => sdk.transfers.retrieve(id),
+      createReversal: (id, params, options) => sdk.transfers.createReversal(id, params, options),
+    },
+    balance: {
+      retrieve: (options) => sdk.balance.retrieve(undefined, options),
     },
     accounts: {
       create: (params, options) => sdk.accounts.create(params, options),
       retrieve: (id) => sdk.accounts.retrieve(id),
+      retrievePlatform: () => sdk.accounts.retrieve(null),
       update: (id, params, options) => sdk.accounts.update(id, params, options),
       createLoginLink: (id, params) => sdk.accounts.createLoginLink(id, params),
     },

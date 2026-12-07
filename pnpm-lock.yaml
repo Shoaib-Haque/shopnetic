@@ -785,6 +785,9 @@ importers:
       stripe:
         specifier: 23.1.0
         version: 23.1.0(@types/node@22.10.5)
+      zod:
+        specifier: 3.24.1
+        version: 3.24.1
     devDependencies:
       '@shopnetic/config':
         specifier: workspace:*
