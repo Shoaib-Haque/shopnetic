@@ -22,6 +22,7 @@ import {
   payoutErrorOf,
   type PayoutLoadError,
 } from './payout-api';
+import { TermsText } from './terms-text';
 
 /** Read and accept the current payout terms (plan/45 PO-T29). */
 export function PayoutTermsDialog({
@@ -109,9 +110,9 @@ export function PayoutTermsDialog({
             <>
               <div
                 data-testid="payout-terms-body"
-                className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-3 text-sm"
+                className="max-h-[45vh] overflow-y-auto break-words rounded-md border bg-muted/30 p-3 text-sm"
               >
-                {terms.body}
+                <TermsText body={terms.body} />
               </div>
               {terms.accepted && terms.acceptedAt ? (
                 <p className="text-sm text-muted-foreground">
