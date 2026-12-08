@@ -392,6 +392,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — TX3 review: the cancelled-parcel fix passed on review (SN-261208-M4J85E: cancelled parcel says "Nothing to record", the pending one still says "Not recorded in Stripe yet").
 - 2026-12-08 — TX3 review low fixed: a cancelled parcel's tax block says "Nothing to record in Stripe: the parcel was cancelled before payment." instead of "Not recorded in Stripe yet".
 - 2026-12-08 — TX3 review check (Claude, review stack): C1 pass (SN-261208-ZFV1A4: pickup → sale `tax_…9wES` $1.21 in Stripe 40 s after capture, reference = parcel id; admin Sales tax block with ids, Copy, Open in Stripe link). C2 pass (cancel before pickup → nothing recorded after 2 sweeps). C3 refused at the door pass (lines-only reversal −$1.21, no shipping part, reference = refund id; shown on the admin page). Not run: COD, full refund, lost chargeback, C4 (needs a broken key in workers). Low: a cancelled parcel still says "Not recorded in Stripe yet … recorded after payment"; the Copy → "Copied" label could not be seen in the automated browser (clipboard calls hang there; the right id is written).
 - 2026-12-08 — TX3 built by Claude ("TX3 as built" in section 4): recorder, minute sweep and `tax-record` job, reversals, tax issues, admin order tax block, migration `20261223100000_tax_tx3`. Group C refined. Review pending.
