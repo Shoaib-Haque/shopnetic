@@ -12,6 +12,7 @@ import {
   type AdminOrderPage,
   type AdminOrderParcel,
   type AdminOrderSummary,
+  type AdminTaxTransaction,
   type ParcelPayment,
   type SendBackRequest,
   type SubOrderStatus,
@@ -27,6 +28,7 @@ import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
+import { buildStripeTestDashboardUrl } from '../payment/reconciliation.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lineTitle } from './line-title.js';
 import { parcelPayments } from './parcel-payment.js';
@@ -133,7 +135,7 @@ export class AdminOrdersService {
       ]),
       ...order.events.map((e) => e.actorAccountId),
     ].filter((p): p is string => p !== null);
-    const [payments, refunds, chargebacks, emails] = await Promise.all([
+    const [payments, refunds, chargebacks, emails, taxTransactions] = await Promise.all([
       parcelPayments(this.prisma, ids),
       this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids } } }),
       this.prisma.chargeback.findMany({
@@ -141,7 +143,23 @@ export class AdminOrdersService {
         orderBy: { openedAt: 'desc' },
       }),
       this.emails(people),
+      this.prisma.taxTransaction.findMany({
+        where: { subOrderId: { in: ids } },
+        orderBy: { createdAt: 'asc' },
+      }),
     ]);
+    const taxTransactionsOf = new Map<string, AdminTaxTransaction[]>();
+    for (const t of taxTransactions) {
+      const list = taxTransactionsOf.get(t.subOrderId) ?? [];
+      list.push({
+        kind: t.kind === 'reversal' ? 'reversal' : 'sale',
+        stripeRef: t.stripeRef,
+        amountTaxMinor: Number(t.amountTaxMinor),
+        createdAt: t.createdAt.toISOString(),
+        dashboardUrl: buildStripeTestDashboardUrl(t.stripeRef),
+      });
+      taxTransactionsOf.set(t.subOrderId, list);
+    }
     const refundOf = new Map(
       refunds.map((r): [string, Refund] => [
         r.subOrderId,
@@ -188,6 +206,7 @@ export class AdminOrdersService {
           chargebackOf.get(s.id) ?? null,
           emails,
           now,
+          taxTransactionsOf.get(s.id) ?? [],
         ),
       ),
       events: order.events.map((e) => ({
@@ -297,6 +316,7 @@ function toParcel(
   chargeback: AdminOrderParcel['chargeback'],
   emails: ReadonlyMap<string, string>,
   now: Date,
+  taxTransactions: AdminTaxTransaction[] = [],
 ): AdminOrderParcel {
   const assigned = s.parcel?.assignedTo ?? null;
   return {
@@ -322,7 +342,19 @@ function toParcel(
       lineTotalMinor: Number(l.lineTotalMinor),
       dealDiscountMinor: Number(l.dealDiscountMinor),
       volumeBps: l.volumeBps,
+      taxCode: l.taxCode,
+      taxMinor: Number(l.taxMinor),
     })),
+    // plan/33 TX-T19: only parcels taxed by Stripe Tax (or exempt) have a tax block.
+    tax:
+      s.taxCalculationRef !== null || s.taxExempt
+        ? {
+            shippingTaxMinor: Number(s.shippingTaxMinor),
+            exempt: s.taxExempt,
+            calculationRef: s.taxCalculationRef,
+            transactions: taxTransactions,
+          }
+        : null,
     parcelCode: s.parcel?.parcelCode ?? null,
     assignedTo: assigned === null ? null : { id: assigned, email: emails.get(assigned) ?? '' },
     attempts: (s.parcel?.attempts ?? []).flatMap((a) =>

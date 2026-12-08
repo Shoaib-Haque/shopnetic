@@ -20,6 +20,7 @@ import { isStale, orderErrorKey, type OrderErrorKey } from './error-copy';
 import { toneOf } from './orders-view';
 import { useDealRewardText } from '@/features/bogo-deals/bogo-deals-view';
 import { ParcelActionDialog, type ParcelAction } from './parcel-action-dialog';
+import { ParcelTaxBlock } from './parcel-tax-block';
 
 const PARCEL_TONE: Record<
   AdminOrderParcel['status'],
@@ -415,6 +416,7 @@ function ParcelCard({
           </li>
         ))}
       </ul>
+      <ParcelTaxBlock parcel={p} money={money} />
       <div className="space-y-1 text-muted-foreground">
         {p.shipBy ? (
           <p>

@@ -1621,7 +1621,7 @@ export class CheckoutService {
 
       // plan/33 TX-T8: same inputs reuse the session's calculation unless it ends within a day.
       // Outside any database transaction (TX-T6); a failure stops here with 503 / 422, no hold.
-      const { input: taxQuoteInput } = await this.taxInput(
+      const { input: taxQuoteInput, exempt: placedExempt } = await this.taxInput(
         accountId,
         addressView,
         repricedLines,
@@ -2102,6 +2102,7 @@ export class CheckoutService {
                 taxMinor: b.taxMinor,
                 shippingTaxMinor: b.shippingTaxMinor,
                 taxCalculationRef: b.taxCalculationRef,
+                taxExempt: placedExempt !== null,
                 totalMinor: b.totalMinor,
                 handlingDays: b.handlingDays,
                 shipBy: shipByDate,

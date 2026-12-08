@@ -61,6 +61,27 @@ export interface AdminOrderPage {
   nextCursor: string | null;
 }
 
+/** One tax transaction in Stripe: the sale, or a reversal (negative). */
+export const adminTaxTransactionSchema = z.object({
+  kind: z.enum(['sale', 'reversal']),
+  stripeRef: z.string(),
+  amountTaxMinor: z.number().int(),
+  createdAt: z.string().datetime(),
+  /** Stripe test dashboard page of the transaction. */
+  dashboardUrl: z.string().url().nullable(),
+});
+export type AdminTaxTransaction = z.infer<typeof adminTaxTransactionSchema>;
+
+export const adminParcelTaxSchema = z.object({
+  shippingTaxMinor: z.number().int().min(0),
+  /** The buyer was tax exempt when the parcel was placed. */
+  exempt: z.boolean(),
+  /** Stripe Tax calculation id (`taxcalc_…`). */
+  calculationRef: z.string().nullable(),
+  transactions: z.array(adminTaxTransactionSchema),
+});
+export type AdminParcelTax = z.infer<typeof adminParcelTaxSchema>;
+
 export const adminOrderParcelSchema = z.object({
   id: z.string().uuid(),
   sellerName: z.string(),
@@ -86,8 +107,14 @@ export const adminOrderParcelSchema = z.object({
       dealDiscountMinor: z.number().int().min(0).default(0),
       /** C5 volume % that set the unit price; 0 when none (VP6). */
       volumeBps: z.number().int().min(0).max(5000).default(0),
+      /** Stripe tax code used (plan/33 TX-T19); null on orders before Stripe Tax. */
+      taxCode: z.string().nullable().default(null),
+      /** Tax of this line including its share of shipping tax. */
+      taxMinor: z.number().int().min(0).default(0),
     }),
   ),
+  /** Stripe Tax facts (plan/33 TX-T19); null when the parcel was taxed at the fake rate. */
+  tax: adminParcelTaxSchema.nullable().default(null),
   parcelCode: z.string().nullable(),
   assignedTo: deliveryStaffSchema.nullable(),
   attempts: z.array(

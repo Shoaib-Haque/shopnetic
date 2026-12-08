@@ -178,6 +178,22 @@
       "rateLimited": "Too many requests. Wait a moment and try again.",
       "forbidden": "You may not manage orders.",
       "generic": "Something went wrong. Try again."
+    },
+    "parcelTax": {
+      "title": "Sales tax",
+      "exempt": "Tax exempt buyer",
+      "split": "Items {items} · shipping {shipping}",
+      "noCode": "no code",
+      "calculation": "Stripe calculation",
+      "notRecorded": "Not recorded in Stripe yet. It is recorded after payment (card pickup or cash delivery).",
+      "sale": "Recorded in Stripe: {amount}",
+      "reversal": "Reversed in Stripe: {amount}",
+      "saleId": "tax transaction id",
+      "reversalId": "reversal id",
+      "openStripe": "Open in Stripe",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyNamed": "Copy {what}"
     }
   }
 }

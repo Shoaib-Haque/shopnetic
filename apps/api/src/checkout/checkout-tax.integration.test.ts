@@ -304,6 +304,7 @@ describe.skipIf(!hasDb)('Checkout with Stripe Tax (plan/33 TX2, integration)', (
       include: { lines: true },
     });
     expect(sub.taxCalculationRef).toMatch(/^taxcalc_test_/);
+    expect(sub.taxExempt).toBe(false);
     expect(sub.taxMinor).toBe(BigInt(view.taxTotalMinor));
     expect(sub.shippingTaxMinor).toBe(sub.taxMinor - 400n);
     expect(sub.lines).toHaveLength(1);
@@ -318,6 +319,16 @@ describe.skipIf(!hasDb)('Checkout with Stripe Tax (plan/33 TX2, integration)', (
     expect(params.customer_details?.taxability_override).toBe('customer_exempt');
     expect(view.taxTotalMinor).toBe(0);
     expect(view.taxExempt).toEqual({ until: null });
+
+    // plan/33 TX-T19: the parcel remembers the buyer was exempt.
+    await checkoutService.holdStock(buyerId, sessionId);
+    const res = await checkoutService.placeOrder(buyerId, sessionId, `idem_exempt_${stamp}`, {
+      paymentMethodRef: 'pm_card_visa',
+      expectedGrandTotalMinor: view.grandTotalMinor,
+    });
+    const sub = await prisma.subOrder.findFirstOrThrow({ where: { orderId: res.order.id } });
+    expect(sub.taxExempt).toBe(true);
+    expect(sub.taxMinor).toBe(0n);
   });
 
   it('Stripe down: the view says unavailable and placing gives 503 with no order', async () => {

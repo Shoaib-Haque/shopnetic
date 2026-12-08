@@ -15,6 +15,7 @@ import {
 import { getPrismaClient } from '@shopnetic/db';
 import {
   createPaymentProvider,
+  createStripeClient,
   previousMonthStart,
   settlePending,
   StripePaymentProvider,
@@ -111,6 +112,15 @@ import {
   sweepStripeCustomerCleanup,
 } from './payments/stripe-customer-cleanup.js';
 import { processStripeEventJob } from './payments/stripe-events-processor.js';
+import {
+  processTaxRecordJob,
+  sweepTaxRecords,
+  TAX_RECORD_QUEUE_NAME,
+  TAX_RECORD_SWEEP_MS,
+  TAX_RECORD_SWEEP_QUEUE_NAME,
+  TAX_RECORD_SWEEP_SCHEDULER_ID,
+  type TaxRecordJob,
+} from './payments/tax-record-sweeper.js';
 import {
   STRIPE_EVENTS_REDRIVE_QUEUE_NAME,
   STRIPE_EVENTS_REDRIVE_SCHEDULER_ID,
@@ -669,6 +679,52 @@ function main(): void {
     },
   );
 
+  // plan/33 TX-T13 – TX-T15: record each parcel's tax in Stripe after payment, reverse it on
+  // refunds and lost chargebacks. Only with a Stripe key; parcels without a calculation are skipped.
+  const taxTransactions = env.STRIPE_SECRET_KEY
+    ? createStripeClient(env.STRIPE_SECRET_KEY).tax?.transactions
+    : undefined;
+  const taxRecordQueue = taxTransactions
+    ? new Queue<TaxRecordJob>(TAX_RECORD_QUEUE_NAME, { connection })
+    : null;
+  const taxRecordWorker = taxTransactions
+    ? new Worker<TaxRecordJob>(
+        TAX_RECORD_QUEUE_NAME,
+        processTaxRecordJob({ prisma, transactions: taxTransactions, logger: log }),
+        { connection, concurrency: 2 },
+      )
+    : null;
+  taxRecordWorker?.on('failed', (job, err) =>
+    log.warn(
+      { jobId: job?.id, attempts: job?.attemptsMade, err: err.message },
+      'tax record failed',
+    ),
+  );
+  const taxRecordSweepQueue = taxRecordQueue
+    ? new Queue(TAX_RECORD_SWEEP_QUEUE_NAME, { connection })
+    : null;
+  const taxRecordSweepWorker =
+    taxRecordQueue && taxRecordSweepQueue
+      ? new Worker(
+          TAX_RECORD_SWEEP_QUEUE_NAME,
+          async () => {
+            await sweepTaxRecords({ prisma, queue: taxRecordQueue, logger: log });
+          },
+          { connection, concurrency: 1 },
+        )
+      : null;
+  taxRecordSweepWorker?.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'tax record sweep failed'),
+  );
+  void taxRecordSweepQueue?.upsertJobScheduler(
+    TAX_RECORD_SWEEP_SCHEDULER_ID,
+    { every: TAX_RECORD_SWEEP_MS },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   // plan/44 SP-T21: consume Stripe webhook events enqueued by apps/api.
   const stripeEventsQueue = new Queue<StripeEventJob>(QueueName.STRIPE_EVENTS, { connection });
   const stripeEventsWorker = new Worker<StripeEventJob>(
@@ -979,6 +1035,10 @@ function main(): void {
       pointsExpiryQueue.close(),
       stripeCustomerCleanupWorker.close(),
       stripeCustomerCleanupQueue.close(),
+      taxRecordWorker?.close(),
+      taxRecordQueue?.close(),
+      taxRecordSweepWorker?.close(),
+      taxRecordSweepQueue?.close(),
       stripeEventsWorker.close(),
       stripeEventsQueue.close(),
       stripeEventsRedriveWorker.close(),

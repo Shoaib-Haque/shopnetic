@@ -25,6 +25,11 @@ describe('ReconciliationService & Controller (S5)', () => {
     expect(buildStripeTestDashboardUrl('du_789')).toBe(
       'https://dashboard.stripe.com/test/disputes/du_789',
     );
+    expect(buildStripeTestDashboardUrl('tax_1Ab')).toBe(
+      'https://dashboard.stripe.com/test/tax/transactions/tax_1Ab',
+    );
+    // A calculation has no dashboard page.
+    expect(buildStripeTestDashboardUrl('taxcalc_1Ab')).toBeNull();
     expect(buildStripeTestDashboardUrl('unknown_1')).toBeNull();
     expect(buildStripeTestDashboardUrl(null)).toBeNull();
   });
@@ -95,6 +100,52 @@ describe('ReconciliationService & Controller (S5)', () => {
       expectedMinor: 2704,
       actualMinor: 2600,
       stripeDashboardUrl: 'https://dashboard.stripe.com/test/payments/ch_123',
+    });
+  });
+
+  it('a tax issue (plan/33 TX-T15) links to its parcel and order', async () => {
+    const subOrderId = '00000000-0000-4000-8000-000000000031';
+    const orderId = '00000000-0000-4000-8000-000000000041';
+    const now = new Date('2026-12-08T09:00:00.000Z');
+    const prisma = {
+      reconciliationIssue: {
+        findMany: vi.fn(async () => [
+          {
+            id: '00000000-0000-4000-8000-000000000011',
+            kind: 'tax_not_recorded',
+            providerRef: 'taxcalc_1',
+            ourRef: subOrderId,
+            expectedMinor: 200n,
+            actualMinor: null,
+            currency: 'USD',
+            day: new Date('2026-12-08T00:00:00.000Z'),
+            detectedAt: now,
+            resolvedAt: null,
+            resolvedBy: null,
+            resolvedByAccount: null,
+            note: 'TAX_NOT_RECORDED: due since …',
+            updatedAt: now,
+          },
+        ]),
+      },
+      paymentCapture: { findMany: vi.fn(async () => []) },
+      paymentRefund: { findMany: vi.fn(async () => []) },
+      chargeback: { findMany: vi.fn(async () => []) },
+      subOrder: {
+        findMany: vi.fn(async () => [
+          { id: subOrderId, orderId, order: { orderNumber: 'SN-1002' } },
+        ]),
+      },
+    };
+    const svc = new ReconciliationService(prisma as never, { record: vi.fn() } as never);
+    const res = await svc.list({ status: 'open', kind: 'tax_not_recorded', limit: 25 });
+    expect(res.items[0]).toMatchObject({
+      kind: 'tax_not_recorded',
+      ourRefKind: 'sub_order',
+      subOrderId,
+      orderId,
+      orderNumber: 'SN-1002',
+      stripeDashboardUrl: null,
     });
   });
 

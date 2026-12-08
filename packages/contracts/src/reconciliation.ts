@@ -12,6 +12,9 @@ export const reconciliationIssueKindEnumSchema = z.enum([
   'refund_failed',
   'partial_dispute',
   'other',
+  // plan/33 TX-T15: our_ref is the parcel (sub-order) id.
+  'tax_not_recorded',
+  'tax_calculation_expired',
 ]);
 export type ReconciliationIssueKind = z.infer<typeof reconciliationIssueKindEnumSchema>;
 
@@ -30,7 +33,12 @@ export const listReconciliationIssuesQuerySchema = z.object({
 });
 export type ListReconciliationIssuesQuery = z.infer<typeof listReconciliationIssuesQuerySchema>;
 
-export const reconciliationOurRefKindSchema = z.enum(['capture', 'refund', 'chargeback']);
+export const reconciliationOurRefKindSchema = z.enum([
+  'capture',
+  'refund',
+  'chargeback',
+  'sub_order',
+]);
 export type ReconciliationOurRefKind = z.infer<typeof reconciliationOurRefKindSchema>;
 
 export const reconciliationIssueViewSchema = z.object({

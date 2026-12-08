@@ -1757,6 +1757,8 @@ model SubOrder {
   taxCalculationRef             String?        @map("tax_calculation_ref") @db.VarChar(100)
   /// plan/33 TX-T9: tax on shipping (part of `taxMinor`); 0 for old orders (pro-rata split).
   shippingTaxMinor              BigInt         @default(0) @map("shipping_tax_minor")
+  /// The buyer was tax exempt at placement (plan/33 TX-D6).
+  taxExempt                     Boolean        @default(false) @map("tax_exempt")
   totalMinor                    BigInt         @map("total_minor")
   handlingDays                  Int            @default(1) @map("handling_days")
   shipBy                        DateTime?      @map("ship_by") @db.Timestamptz(6)
@@ -2194,6 +2196,10 @@ enum ReconciliationIssueKind {
   refund_failed
   partial_dispute
   other
+  /// plan/33 TX-T15: tax not recorded in Stripe 1 h after payment, or Stripe refused it.
+  tax_not_recorded
+  /// plan/33 TX-T15: the calculation ended before it was recorded.
+  tax_calculation_expired
 
   @@schema("payment")
 }

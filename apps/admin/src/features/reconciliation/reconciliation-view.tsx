@@ -382,6 +382,12 @@ export function ReconciliationView({ locale, root }: { locale: string; root: str
                         {t('fields.day')}: {issue.day}
                       </span>
                     </div>
+                    {issue.kind === 'tax_not_recorded' ||
+                    issue.kind === 'tax_calculation_expired' ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t(`kindHints.${issue.kind}`)}
+                      </p>
+                    ) : null}
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                       {issue.expectedMinor !== null ? (
@@ -467,7 +473,9 @@ export function ReconciliationView({ locale, root }: { locale: string; root: str
                             ? t('fields.ourRefRefund')
                             : issue.ourRefKind === 'chargeback'
                               ? t('fields.ourRefChargeback')
-                              : t('fields.ourRef')}
+                              : issue.ourRefKind === 'sub_order'
+                                ? t('fields.ourRefParcel')
+                                : t('fields.ourRef')}
                         :
                       </span>
                       <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">

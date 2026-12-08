@@ -24,6 +24,8 @@ const STRIPE_TEST_DASHBOARD_PREFIXES: ReadonlyArray<[string, string]> = [
   ['re_', 'https://dashboard.stripe.com/test/refunds/'],
   ['du_', 'https://dashboard.stripe.com/test/disputes/'],
   ['dp_', 'https://dashboard.stripe.com/test/disputes/'],
+  // plan/33 TX-T19: Stripe Tax transactions (sale and reversal).
+  ['tax_', 'https://dashboard.stripe.com/test/tax/transactions/'],
 ];
 
 export function buildStripeTestDashboardUrl(providerRef: string | null): string | null {
@@ -58,7 +60,7 @@ export class ReconciliationService {
     const out = new Map<string, OrderLinkInfo>();
     if (ourRefs.length === 0) return out;
 
-    const [captures, refunds, chargebacks] = await Promise.all([
+    const [captures, refunds, chargebacks, parcels] = await Promise.all([
       this.prisma.paymentCapture.findMany({
         where: { id: { in: ourRefs } },
         select: { id: true, subOrderId: true },
@@ -70,6 +72,11 @@ export class ReconciliationService {
       this.prisma.chargeback.findMany({
         where: { id: { in: ourRefs } },
         select: { id: true, subOrderId: true },
+      }),
+      // plan/33 TX-T15: tax issues point at the parcel itself.
+      this.prisma.subOrder.findMany({
+        where: { id: { in: ourRefs } },
+        select: { id: true },
       }),
     ]);
 
@@ -85,6 +92,9 @@ export class ReconciliationService {
     }
     for (const cb of chargebacks) {
       subOrderByOurRef.set(cb.id, { subOrderId: cb.subOrderId, ourRefKind: 'chargeback' });
+    }
+    for (const p of parcels) {
+      subOrderByOurRef.set(p.id, { subOrderId: p.id, ourRefKind: 'sub_order' });
     }
 
     const subOrderIds = Array.from(

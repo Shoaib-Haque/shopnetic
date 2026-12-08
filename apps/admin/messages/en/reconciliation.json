@@ -20,7 +20,9 @@
       "fee_mismatch": "Fee differs",
       "refund_failed": "Refund failed",
       "partial_dispute": "Partial chargeback",
-      "other": "Other"
+      "other": "Other",
+      "tax_not_recorded": "Tax not recorded",
+      "tax_calculation_expired": "Tax calculation expired"
     },
     "fields": {
       "day": "Day",
@@ -35,7 +37,8 @@
       "detectedAt": "Detected",
       "resolvedAt": "Resolved",
       "resolvedBy": "Resolved by",
-      "note": "Note"
+      "note": "Note",
+      "ourRefParcel": "Parcel id"
     },
     "actions": {
       "markResolved": "Mark resolved",
@@ -74,6 +77,10 @@
     },
     "toast": {
       "resolved": "Reconciliation issue marked resolved."
+    },
+    "kindHints": {
+      "tax_not_recorded": "Stripe has no tax transaction for this parcel yet. It is retried every hour; if Stripe refused it, record it in Stripe by hand, then mark this resolved.",
+      "tax_calculation_expired": "The Stripe tax calculation ended before the tax was recorded. Record the tax in Stripe by hand, then mark this resolved."
     }
   }
 }
