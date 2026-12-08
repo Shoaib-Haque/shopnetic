@@ -184,7 +184,7 @@ export class AdminBuyersService {
         where: { accountId: id },
         select: { timezone: true },
       }),
-      this.prisma.address.count({ where: { accountId: id } }),
+      this.prisma.address.count({ where: { accountId: id, deletedAt: null } }),
       this.prisma.productReview.count({ where: { accountId: id } }),
       this.prisma.productQuestion.count({ where: { accountId: id } }),
       this.prisma.misinformationReport.count({ where: { reporterAccountId: id } }),

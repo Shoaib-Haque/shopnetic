@@ -307,6 +307,22 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
     expect(open.status).toBe('active');
   });
 
+  it('Saved addresses counts only addresses the buyer has not deleted', async () => {
+    const buyer = await newBuyer();
+    const base = {
+      accountId: buyer.id,
+      fullName: 'Count Itest',
+      line1: '1 Main',
+      city: 'Austin',
+      state: 'TX',
+      postalCode: '78701',
+      country: 'US',
+    };
+    await prisma.address.create({ data: { ...base, isDefault: true } });
+    await prisma.address.create({ data: { ...base, deletedAt: new Date() } });
+    expect((await service.get(admin, buyer.id)).addressCount).toBe(1);
+  });
+
   it('two staff at once: exactly one wins', async () => {
     const buyer = await newBuyer();
     const detail = await service.get(admin, buyer.id);

@@ -392,6 +392,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — TX2 review lows fixed (Claude, review pending): after Place order fails on tax, the summary drops the old tax from the order total and parcel totals (as the server does); checkout step 1 is not shown done when the session's address was deleted (falls back to the default, or stays open); admin buyer page "Saved addresses" counts only live addresses.
 - 2026-12-08 — TX3 review check 2 (Claude): COD pass (SN-261208-3CVZYT: sale $1.21 in Stripe 40 s after cash delivery; pickup and delivery ran in the same second, so "not before delivery" rests on the integration test). Full refund pass (SN-261208-QRTPP1: admin Stop and send back → refund $20.23 → `mode: full` reversal −$1.21 incl. the shipping line, reference = refund id; shown on the admin page). Still not run: lost chargeback, C4 (Stripe down).
 - 2026-12-08 — TX3 review: the cancelled-parcel fix passed on review (SN-261208-M4J85E: cancelled parcel says "Nothing to record", the pending one still says "Not recorded in Stripe yet").
 - 2026-12-08 — TX3 review low fixed: a cancelled parcel's tax block says "Nothing to record in Stripe: the parcel was cancelled before payment." instead of "Not recorded in Stripe yet".

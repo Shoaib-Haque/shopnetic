@@ -57,6 +57,27 @@ const couponErrorExtraSchema = z
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
+/**
+ * Placing found the tax could not be worked out: show the session as the server would (plan/33
+ * TX-T10), tax 0 and totals without it, so the order total never keeps a tax that no longer holds.
+ */
+export function withTaxFailed(
+  session: CheckoutSessionView,
+  taxStatus: 'unavailable' | 'address_invalid',
+): CheckoutSessionView {
+  return {
+    ...session,
+    taxStatus,
+    taxTotalMinor: 0,
+    grandTotalMinor: session.grandTotalMinor - session.taxTotalMinor,
+    groups: session.groups.map((g) => ({
+      ...g,
+      taxMinor: 0,
+      totalMinor: g.totalMinor - g.taxMinor,
+    })),
+  };
+}
+
 const stockUnavailablePayloadSchema = z.object({
   error: z
     .object({
@@ -277,11 +298,15 @@ export function CheckoutView({ locale }: { locale: string }) {
 
         // Determine selected address
         const defaultAddr = addrList.find((a) => a.isDefault) ?? addrList[0] ?? null;
-        const initialAddressId = sess.addressId ?? defaultAddr?.id ?? null;
+        // The session's address counts only while the buyer still has it (it may have been
+        // deleted since); otherwise fall back to the default, or leave step 1 open.
+        const sessionAddressId =
+          sess.addressId && addrList.some((a) => a.id === sess.addressId) ? sess.addressId : null;
+        const initialAddressId = sessionAddressId ?? defaultAddr?.id ?? null;
         setSelectedAddressId(initialAddressId);
 
         // Advance steps based on session state
-        if (sess.addressId) {
+        if (sessionAddressId) {
           setCompletedSteps((prev) => ({ ...prev, shipping: true }));
           setActiveStep('delivery');
         } else if (initialAddressId) {
@@ -743,10 +768,12 @@ export function CheckoutView({ locale }: { locale: string }) {
               tErrors(code === 'TAX_UNAVAILABLE' ? 'taxUnavailable' : 'taxAddressInvalid'),
             );
             // The view shows the tax state (and Try again); Place order stays off until it is ok.
-            setSession({
-              ...session,
-              taxStatus: code === 'TAX_UNAVAILABLE' ? 'unavailable' : 'address_invalid',
-            });
+            setSession(
+              withTaxFailed(
+                session,
+                code === 'TAX_UNAVAILABLE' ? 'unavailable' : 'address_invalid',
+              ),
+            );
             return false;
           }
 

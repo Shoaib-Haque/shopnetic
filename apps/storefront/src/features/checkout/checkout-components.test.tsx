@@ -90,7 +90,7 @@ import { StepDelivery } from './components/step-delivery';
 import { StepPayment } from './components/step-payment';
 import { StepReviewPlace } from './components/step-review-place';
 import { CheckoutOrderSummary } from './components/checkout-order-summary';
-import { CheckoutView } from './components/checkout-view';
+import { CheckoutView, withTaxFailed } from './components/checkout-view';
 import type { AddressView, CheckoutSessionView } from '@shopnetic/contracts';
 
 const messages = { ...commonMessages, ...checkoutMessages };
@@ -212,6 +212,20 @@ const mockSession: CheckoutSessionView = {
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 };
+
+describe('withTaxFailed (TX2 review low)', () => {
+  it('drops the old tax from the total and each seller group', () => {
+    const before = {
+      ...mockSession,
+      groups: mockSession.groups.map((g) => ({ ...g, taxMinor: 462, totalMinor: 6061 })),
+    };
+    const after = withTaxFailed(before, 'unavailable');
+    expect(after.taxStatus).toBe('unavailable');
+    expect(after.taxTotalMinor).toBe(0);
+    expect(after.grandTotalMinor).toBe(5599);
+    expect(after.groups.every((g) => g.taxMinor === 0 && g.totalMinor === 5599)).toBe(true);
+  });
+});
 
 describe('Checkout Component Tests & Step State Machine', () => {
   describe('Step 1: Shipping Address', () => {
@@ -692,6 +706,36 @@ describe('Checkout Component Tests & Step State Machine', () => {
         />,
       );
       expect(htmlSummary).toContain('disabled=""');
+    });
+
+    it('TX2 review low: a deleted session address leaves step 1 open when none is left', async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === '/api/checkout/sessions' && (!init || init.method === 'POST')) {
+          return new Response(
+            JSON.stringify({ data: { ...mockSession, addressId: 'addr-1', address: null } }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        if (url === '/api/addresses') {
+          return new Response(JSON.stringify({ data: [] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response('{}', { status: 200 });
+      });
+      try {
+        renderWithIntl(<CheckoutView locale="en" />);
+        await waitFor(() => {
+          expect(screen.getAllByText('1. Shipping Address').length).toBeGreaterThan(0);
+        });
+        // Still on step 1: no way forward to payment, and Delivery is not open.
+        expect(screen.queryAllByText('Continue to payment')).toHaveLength(0);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
     });
 
     it('Case 4 & M1: placingRef double-submit guard prevents multiple concurrent place requests', async () => {
