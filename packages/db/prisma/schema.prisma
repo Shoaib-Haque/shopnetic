@@ -46,6 +46,11 @@ model Account {
   deletionDueAt          DateTime?     @map("deletion_due_at") @db.Timestamptz(6)
   /// plan/43 BM3b: the nightly job emailed "your deletion waits" for the current request.
   deletionWaitNotifiedAt DateTime?     @map("deletion_wait_notified_at") @db.Timestamptz(6)
+  /// plan/33 TX-T17: tax exempt while a reason is set and `taxExemptUntil` (UTC date) is not past.
+  taxExemptReason        String?       @map("tax_exempt_reason") @db.VarChar(200)
+  taxExemptUntil         DateTime?     @map("tax_exempt_until") @db.Date
+  taxExemptSetBy         String?       @map("tax_exempt_set_by") @db.Uuid
+  taxExemptSetAt         DateTime?     @map("tax_exempt_set_at") @db.Timestamptz(6)
   emailVerifiedAt        DateTime?     @map("email_verified_at") @db.Timestamptz(6)
   phone                  String?
   createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -520,6 +525,8 @@ model Category {
   isActive         Boolean                  @default(true) @map("is_active")
   brandRequirement CategoryBrandRequirement @default(optional) @map("brand_requirement")
   mediaRules       Json?                    @map("media_rules")
+  /// plan/33 TX-T3: Stripe tax code; children inherit when null. Check `^txcd_[0-9]{8}$` in SQL.
+  taxCode          String?                  @map("tax_code") @db.VarChar(20)
   options          CategoryOption[]
   products         Product[]
   createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -803,6 +810,8 @@ model Product {
   spec               Json                 @default("{}")
   proposedBySellerId String?              @map("proposed_by_seller_id") @db.Uuid
   lastReviewNote     String?              @map("last_review_note") @db.Text
+  /// plan/33 TX-T3: overrides the category's tax code. Check `^txcd_[0-9]{8}$` in SQL.
+  taxCode            String?              @map("tax_code") @db.VarChar(20)
   ratingAvg          Decimal              @default(0) @map("rating_avg") @db.Decimal(3, 2)
   ratingCount        Int                  @default(0) @map("rating_count")
   options            ProductOption[]
@@ -1650,6 +1659,8 @@ model CheckoutSession {
   status                     CheckoutSessionStatus @default(open)
   addressId                  String?               @map("address_id") @db.Uuid
   addressSnapshot            Json?                 @map("address_snapshot") @db.JsonB
+  /// plan/33 TX-T8: per-parcel tax quote cache (hash, calculation id, expiry, per-line tax).
+  taxQuote                   Json?                 @map("tax_quote") @db.JsonB
   currency                   String                @default("USD") @db.Char(3)
   itemsSubtotalMinor         BigInt                @default(0) @map("items_subtotal_minor")
   shippingTotalMinor         BigInt                @default(0) @map("shipping_total_minor")
@@ -1742,6 +1753,10 @@ model SubOrder {
   itemsSubtotalMinor            BigInt         @map("items_subtotal_minor")
   shippingMinor                 BigInt         @map("shipping_minor")
   taxMinor                      BigInt         @map("tax_minor")
+  /// plan/33 TX-T9: Stripe tax calculation used at placement; null for fake tax and old orders.
+  taxCalculationRef             String?        @map("tax_calculation_ref") @db.VarChar(100)
+  /// plan/33 TX-T9: tax on shipping (part of `taxMinor`); 0 for old orders (pro-rata split).
+  shippingTaxMinor              BigInt         @default(0) @map("shipping_tax_minor")
   totalMinor                    BigInt         @map("total_minor")
   handlingDays                  Int            @default(1) @map("handling_days")
   shipBy                        DateTime?      @map("ship_by") @db.Timestamptz(6)
@@ -1799,6 +1814,8 @@ model OrderLine {
   onSale                Boolean  @default(false) @map("on_sale")
   lineTotalMinor        BigInt   @map("line_total_minor")
   taxMinor              BigInt   @map("tax_minor")
+  /// plan/33 TX-T3: effective tax code used for this line (snapshot); null for old orders.
+  taxCode               String?  @map("tax_code") @db.VarChar(20)
   platformDiscountMinor BigInt   @default(0) @map("platform_discount_minor")
   sellerDiscountMinor   BigInt   @default(0) @map("seller_discount_minor")
   /// Part of the two discount columns above that came from a C4 deal (plan/34 BG11). Informational.
@@ -3178,6 +3195,23 @@ model SellerStatement {
 
   @@unique([sellerId, month], map: "seller_statement_seller_month_key")
   @@map("seller_statement")
+  @@schema("payment")
+}
+
+/// plan/33 TX-T12: Stripe tax transactions per parcel. Append-only (trigger).
+model TaxTransaction {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  subOrderId     String   @map("sub_order_id") @db.Uuid
+  /// `sale` (reference = parcel id) or `reversal` (reference = refund / chargeback id).
+  kind           String   @db.VarChar(10)
+  stripeRef      String   @unique(map: "tax_transaction_stripe_ref_key") @map("stripe_ref") @db.VarChar(100)
+  reference      String   @unique(map: "tax_transaction_reference_key") @db.VarChar(100)
+  /// >= 0 for a sale, <= 0 for a reversal.
+  amountTaxMinor BigInt   @map("amount_tax_minor")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([subOrderId], map: "tax_transaction_sub_order_idx")
+  @@map("tax_transaction")
   @@schema("payment")
 }
 

@@ -681,4 +681,21 @@ describe.skipIf(!hasDb)('SellerCatalogController & Inventory Safety Guards (inte
     });
     expect(audit).toBeTruthy();
   });
+
+  it('shows the effective tax code of a variant, read only (plan/33 TX-T5)', async () => {
+    const res = await controller.variantTaxCode(mockReq, approvedSellerActor, variantId);
+    expect(res.data).toEqual(
+      expect.objectContaining({
+        code: 'txcd_99999999',
+        source: 'default',
+        name: 'General - Tangible Goods',
+      }),
+    );
+    await expect(
+      controller.variantTaxCode(mockReq, approvedSellerActor, crypto.randomUUID()),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      controller.variantTaxCode(mockReq, draftSellerActor, variantId),
+    ).rejects.toMatchObject({ status: 403 });
+  });
 });

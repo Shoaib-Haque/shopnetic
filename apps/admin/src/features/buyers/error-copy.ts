@@ -11,6 +11,7 @@ const KEYS = {
   RATE_LIMITED: 'rateLimited',
   FORBIDDEN: 'forbidden',
   VALIDATION_ERROR: 'validation',
+  TAX_EXEMPT_UNTIL_PAST: 'untilPast',
 } as const;
 
 export type BuyerErrorKey = (typeof KEYS)[keyof typeof KEYS] | 'generic';

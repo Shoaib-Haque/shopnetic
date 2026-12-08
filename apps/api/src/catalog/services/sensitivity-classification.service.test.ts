@@ -19,6 +19,7 @@ describe('SensitivityClassificationService (plan/32 §6)', () => {
     spec: { material: 'Cotton' },
     proposedBySellerId: null,
     lastReviewNote: null,
+    taxCode: null,
     ratingAvg: new Prisma.Decimal(0),
     ratingCount: 0,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),

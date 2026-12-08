@@ -55,6 +55,12 @@ export const ErrorCode = {
   CATEGORY_HAS_CHILDREN: 'CATEGORY_HAS_CHILDREN',
   CATEGORY_HAS_PRODUCTS: 'CATEGORY_HAS_PRODUCTS',
   CATEGORY_CYCLE: 'CATEGORY_CYCLE',
+  /** plan/33 TX-T4: the code is not in Stripe's tax code list. */
+  TAX_CODE_UNKNOWN: 'TAX_CODE_UNKNOWN',
+  /** plan/33 TX-T4: Stripe's tax code list could not be read (no cached copy). */
+  TAX_CODES_UNAVAILABLE: 'TAX_CODES_UNAVAILABLE',
+  /** plan/33 TX-T17: a tax-exempt end date before today (UTC). */
+  TAX_EXEMPT_UNTIL_PAST: 'TAX_EXEMPT_UNTIL_PAST',
   BRAND_SLUG_TAKEN: 'BRAND_SLUG_TAKEN',
   BRAND_NAME_TAKEN: 'BRAND_NAME_TAKEN',
   BRAND_ALIAS_TAKEN: 'BRAND_ALIAS_TAKEN',

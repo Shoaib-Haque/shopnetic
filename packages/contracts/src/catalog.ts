@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { effectiveTaxCodeSchema, taxCodeSchema } from './tax.js';
 import { ALLOWED_MEDIA_MIME_TYPES } from './media-type.js';
 
 /**
@@ -109,6 +110,8 @@ export const createCategoryRequestSchema = z.object({
   isActive: z.boolean().optional(),
   brandRequirement: categoryBrandRequirementSchema.optional(),
   mediaRules: categoryMediaRulesSchema.nullable().optional(),
+  /** plan/33 TX-T3: null = inherit from the parent (or general goods at a root). */
+  taxCode: taxCodeSchema.nullable().optional(),
 });
 export type CreateCategoryRequest = z.infer<typeof createCategoryRequestSchema>;
 
@@ -126,6 +129,7 @@ export const updateCategoryRequestSchema = z
     isActive: z.boolean(),
     brandRequirement: categoryBrandRequirementSchema,
     mediaRules: categoryMediaRulesSchema.nullable().optional(),
+    taxCode: taxCodeSchema.nullable(),
   })
   .partial()
   .extend({
@@ -172,6 +176,8 @@ export const categorySchema = z.object({
   isActive: z.boolean(),
   brandRequirement: categoryBrandRequirementSchema,
   mediaRules: categoryMediaRulesSchema.nullable().optional(),
+  /** plan/33 TX-T3: own Stripe tax code; null = inherited (see `resolveTaxCode`). */
+  taxCode: z.string().nullable(),
   /** Soft-delete marker. `null` = live; an ISO timestamp = archived. */
   archivedAt: z.string().nullable(),
   createdAt: z.string(),
@@ -548,6 +554,10 @@ export const productSchema = z.object({
   spec: productSpecSchema.default({}),
   proposedBySellerId: z.string().nullable(),
   lastReviewNote: z.string().nullable().optional(),
+  /** plan/33 TX-T3: own Stripe tax code (overrides the category); null = from the category. */
+  taxCode: z.string().nullable(),
+  /** The code used for tax and where it comes from; set on single-product reads. */
+  effectiveTaxCode: effectiveTaxCodeSchema.optional(),
   shadowDraft: productShadowDraftDtoSchema.nullable().optional(),
   archivedAt: z.string().nullable().optional(),
   createdAt: z.string(),
@@ -567,6 +577,7 @@ export const createProductRequestSchema = z.object({
   spec: productSpecSchema.optional(),
   proposedBySellerId: z.string().uuid().nullish(),
   lastReviewNote: z.string().nullish(),
+  taxCode: taxCodeSchema.nullish(),
 });
 export type CreateProductRequest = z.infer<typeof createProductRequestSchema>;
 
@@ -582,6 +593,7 @@ export const updateProductRequestSchema = z
     currency: currencySchema.nullable(),
     spec: productSpecSchema,
     lastReviewNote: z.string().nullable().optional(),
+    taxCode: taxCodeSchema.nullable(),
     expectedUpdatedAt: z.string().optional(),
   })
   .partial();

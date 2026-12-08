@@ -37,6 +37,8 @@ const buyers = {
   get: vi.fn(async () => ({ id: 'x' })),
   act: vi.fn(async () => ({ id: 'x' })),
   anonymize: vi.fn(async () => ({ id: 'x' })),
+  setTaxExempt: vi.fn(async () => ({ id: 'x' })),
+  removeTaxExempt: vi.fn(async () => ({ id: 'x' })),
 };
 const checkout = { createSession: vi.fn(async () => ({ id: 's' })) };
 
@@ -155,5 +157,42 @@ describe('Admin buyers over HTTP (plan/43 BM1)', () => {
       },
       expect.anything(),
     );
+  });
+
+  it('tax exempt: staff only; reason 3–200, a YYYY-MM-DD end date, an edit guard (plan/33 TX-T18)', async () => {
+    const path = `/admin/v1/buyers/${ID}/tax-exempt`;
+    const good = { reason: ' Resale certificate ', expectedUpdatedAt: '2026-12-01T10:00:00.000Z' };
+    expect((await app.request('POST', path, { actor: buyer, body: good })).status).toBe(403);
+    const admin = staff(Role.ADMIN);
+    const post = (b: unknown) => app.request('POST', path, { actor: admin, body: b });
+    expect((await post({ ...good, reason: 'no' })).status).toBe(422);
+    expect((await post({ ...good, reason: 'x'.repeat(201) })).status).toBe(422);
+    expect((await post({ ...good, until: '31/12/2027' })).status).toBe(422);
+    expect((await post({ reason: 'Nonprofit' })).status).toBe(422);
+    expect(buyers.setTaxExempt).not.toHaveBeenCalled();
+
+    expect((await post({ ...good, until: '2027-12-31' })).status).toBe(200);
+    expect(buyers.setTaxExempt).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: admin.accountId }),
+      ID,
+      {
+        reason: 'Resale certificate',
+        until: '2027-12-31',
+        expectedUpdatedAt: good.expectedUpdatedAt,
+      },
+      expect.anything(),
+    );
+
+    const remove = `${path}/remove`;
+    expect((await app.request('POST', remove, { actor: admin, body: {} })).status).toBe(422);
+    expect(
+      (
+        await app.request('POST', remove, {
+          actor: admin,
+          body: { expectedUpdatedAt: good.expectedUpdatedAt },
+        })
+      ).status,
+    ).toBe(200);
+    expect(buyers.removeTaxExempt).toHaveBeenCalledTimes(1);
   });
 });

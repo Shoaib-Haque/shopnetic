@@ -3,7 +3,9 @@ import { can, Permission, type Actor } from '@shopnetic/auth';
 import {
   docToPlainText,
   plainTextToDoc,
+  resolveTaxCode,
   type CreateProductRequest,
+  type EffectiveTaxCode,
   type Product,
   type ProductDescription,
   type ProductDescriptionDoc,
@@ -30,6 +32,7 @@ import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { CategoryService } from './category.service.js';
+import { TaxCodesService } from '../tax/tax-codes.service.js';
 import { ShadowDraftService } from './services/shadow-draft.service.js';
 import { SensitivityClassificationService } from './services/sensitivity-classification.service.js';
 
@@ -46,6 +49,7 @@ export class ProductService {
   private readonly record: ReturnType<typeof auditRecordFor>;
   private readonly buyboxService: BuyboxService;
   private readonly categoryService: CategoryService;
+  private readonly taxCodes: TaxCodesService;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -55,10 +59,13 @@ export class ProductService {
     @Optional() categoryService?: CategoryService,
     @Optional() private readonly shadowDraftService?: ShadowDraftService,
     @Optional() private readonly classificationService?: SensitivityClassificationService,
+    @Optional() taxCodes?: TaxCodesService,
   ) {
     this.record = auditRecordFor(this.audit, 'product');
+    // Without the tax module (unit / integration tests) the fallback code list is used.
+    this.taxCodes = taxCodes ?? new TaxCodesService(null);
     this.buyboxService = buybox ?? new BuyboxService(prisma);
-    this.categoryService = categoryService ?? new CategoryService(prisma, audit);
+    this.categoryService = categoryService ?? new CategoryService(prisma, audit, taxCodes);
   }
 
   async list(opts: {
@@ -151,6 +158,7 @@ export class ProductService {
   async get(id: string): Promise<Product> {
     const row = await this.anyRowOrThrow(id);
     const view = toView(row);
+    view.effectiveTaxCode = await this.effectiveTaxCode(row.taxCode, row.categoryId);
     if (this.shadowDraftService) {
       const pendingDraft = await this.prisma.productShadowDraft.findFirst({
         where: { ownerType: 'product', ownerId: id, status: 'pending_review' },
@@ -170,6 +178,7 @@ export class ProductService {
     await this.assertBrandRule(category.brandRequirement, brandId);
     assertPriceCoherent(input.basePriceMinor ?? null, input.currency ?? null);
     await this.assertSlugFree(input.slug, null);
+    await this.taxCodes.assertKnown(input.taxCode);
 
     if (input.status === 'active') {
       const requiredCategoryOptions = await this.prisma.categoryOption.findMany({
@@ -198,6 +207,7 @@ export class ProductService {
           ...(input.spec ? { spec: input.spec as Prisma.InputJsonValue } : {}),
           ...(input.proposedBySellerId ? { proposedBySellerId: input.proposedBySellerId } : {}),
           ...(input.lastReviewNote ? { lastReviewNote: input.lastReviewNote } : {}),
+          ...(input.taxCode ? { taxCode: input.taxCode } : {}),
         },
       });
       await writeCatalogOutbox(tx, 'product', 'product.created', row.id, {
@@ -321,6 +331,11 @@ export class ProductService {
         if (classification.tier2Fields.includes('spec') && input.spec !== undefined) {
           liveData.spec = input.spec as Prisma.InputJsonValue;
         }
+        // plan/33 TX-T3: the tax code is staff-only and never waits for review.
+        if (input.taxCode !== undefined && input.taxCode !== current.taxCode) {
+          await this.taxCodes.assertKnown(input.taxCode);
+          liveData.taxCode = input.taxCode;
+        }
         if (
           classification.tier1Fields.includes('basePriceMinor') &&
           input.basePriceMinor !== undefined
@@ -379,6 +394,10 @@ export class ProductService {
     if (input.currency !== undefined) data.currency = input.currency;
     if (input.spec !== undefined) data.spec = input.spec as Prisma.InputJsonValue;
     if (input.lastReviewNote !== undefined) data.lastReviewNote = input.lastReviewNote;
+    if (input.taxCode !== undefined && input.taxCode !== current.taxCode) {
+      await this.taxCodes.assertKnown(input.taxCode);
+      data.taxCode = input.taxCode;
+    }
 
     if (Object.keys(data).length === 0) {
       return toView(current);
@@ -644,12 +663,37 @@ export class ProductService {
     brandName: string | null,
   ): Record<string, unknown> {
     const descriptionText = view.description?.en ? docToPlainText(view.description.en) : null;
+    const { effectiveTaxCode: _effective, ...rest } = view;
     return {
-      ...view,
+      ...rest,
       description: descriptionText,
       categoryName,
       brandName,
     };
+  }
+
+  /**
+   * plan/33 TX-T3: the product's own code, else the nearest category up the tree with a code
+   * (archived ancestors count; their code still applies), else general goods; with Stripe's name.
+   */
+  async effectiveTaxCode(
+    productCode: string | null,
+    categoryId: string,
+  ): Promise<EffectiveTaxCode> {
+    const chain = productCode
+      ? []
+      : await this.prisma.$queryRaw<{ id: string; tax_code: string | null }[]>(Prisma.sql`
+          SELECT a.id, a.tax_code
+            FROM catalog.category a
+            JOIN catalog.category c ON c.id = ${categoryId}::uuid
+           WHERE a.path @> c.path
+           ORDER BY nlevel(a.path) DESC`);
+    return this.taxCodes.withName(
+      resolveTaxCode(
+        productCode,
+        chain.map((r) => ({ id: r.id, taxCode: r.tax_code })),
+      ),
+    );
   }
 
   private async rowOrThrow(id: string): Promise<ProductRow> {
@@ -851,6 +895,7 @@ function toView(row: ProductRow): Product {
     spec,
     proposedBySellerId: row.proposedBySellerId,
     lastReviewNote: row.lastReviewNote,
+    taxCode: row.taxCode,
     archivedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

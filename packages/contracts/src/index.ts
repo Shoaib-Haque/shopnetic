@@ -40,3 +40,4 @@ export * from './buyers.js';
 export * from './saved-cards.js';
 export * from './reconciliation.js';
 export * from './payouts.js';
+export * from './tax.js';

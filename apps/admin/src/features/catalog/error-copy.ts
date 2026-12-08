@@ -66,6 +66,8 @@ const CODE_TO_KEY: Record<string, string> = {
   SHADOW_DRAFT_NOT_PENDING: 'errors.shadowDraftNotPending',
   SHADOW_DRAFT_CONFLICT: 'errors.shadowDraftConflict',
   SHADOW_DRAFT_ACTION_INVALID: 'errors.validation',
+  TAX_CODE_UNKNOWN: 'errors.taxCodeUnknown',
+  TAX_CODES_UNAVAILABLE: 'errors.taxCodesUnavailable',
   NOT_FOUND: 'errors.notFound',
   CONFLICT: 'errors.conflict',
   VALIDATION_ERROR: 'errors.validation',

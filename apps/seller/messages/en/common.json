@@ -264,6 +264,12 @@
     }
   },
   "offers": {
+    "taxCode": {
+      "label": "Sales tax category:",
+      "value": "{name} (set by Shopnetic)",
+      "loading": "Loading…",
+      "error": "Could not load it right now."
+    },
     "title": "My Offers",
     "subtitle": "Manage catalog listings, competitive pricing, and inventory availability.",
     "searchPlaceholder": "Search by product, variant, or SKU…",
@@ -1094,6 +1100,7 @@
     }
   },
   "proposals": {
+    "taxCode": "Sales tax category: {name}",
     "title": "My product proposals",
     "subtitle": "Products you asked to add to the catalog, and what the review team decided.",
     "propose": "Propose new product",

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { TaxCodeLine } from './tax-code-line';
 import { Controller, useForm, type Path } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -378,6 +379,7 @@ export function OfferFormModal({
                   sku: selectedVariant?.skuCode || '—',
                 })}
           </ModalDescription>
+          <TaxCodeLine variantId={offer?.variantId ?? selectedVariant?.id ?? null} />
         </ModalHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col flex-1 min-h-0">

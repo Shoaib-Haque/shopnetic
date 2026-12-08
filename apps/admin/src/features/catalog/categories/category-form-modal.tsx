@@ -5,7 +5,7 @@ import { Controller, useForm, type Path, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useTranslations } from 'next-intl';
-import { isReservedSlug, type Category } from '@shopnetic/contracts';
+import { categoryChain, isReservedSlug, resolveTaxCode, type Category } from '@shopnetic/contracts';
 import {
   cn,
   Field,
@@ -21,6 +21,7 @@ import { FormModal } from '@/components/crud/form-modal';
 import { slugify, slugifyLive } from '@/lib/slugify';
 import { AdminApiError } from '@/features/admin-api/client';
 import { catalogErrorKey } from '@/features/catalog/error-copy';
+import { TaxCodePicker, type InheritedTaxCode } from '@/features/catalog/tax/tax-code-picker';
 import { createCategory, updateCategory } from './api';
 
 /** zod messages are translation keys under the `catalog` namespace, resolved at render. */
@@ -49,6 +50,8 @@ const formSchema = z.object({
   maxImages: z.coerce.number().int().min(1).max(100).optional(),
   allowVideo: z.boolean(),
   requireSizeChart: z.boolean(),
+  /** null = inherit from the parent (plan/33 TX-T3). */
+  taxCode: z.string().nullable(),
 });
 type FormValues = z.infer<typeof formSchema>;
 
@@ -63,6 +66,7 @@ const EMPTY: FormValues = {
   maxImages: 100,
   allowVideo: true,
   requireSizeChart: false,
+  taxCode: null,
 };
 
 /** API error code → the form field it belongs under. */
@@ -72,6 +76,7 @@ const FIELD_FOR_CODE: Record<string, Path<FormValues>> = {
   CATEGORY_PARENT_INVALID: 'parentId',
   CATEGORY_PARENT_ARCHIVED: 'parentId',
   CATEGORY_CYCLE: 'parentId',
+  TAX_CODE_UNKNOWN: 'taxCode',
 };
 
 const norm = (s: string): string => s.trim().toLowerCase();
@@ -184,6 +189,7 @@ export function CategoryFormModal({
         maxImages: category.mediaRules?.maxImages ?? 100,
         allowVideo: category.mediaRules?.allowVideo ?? true,
         requireSizeChart: category.mediaRules?.requireSizeChart ?? false,
+        taxCode: category.taxCode,
       });
     } else {
       reset({ ...EMPTY, parentId: initialParentId ?? '' });
@@ -203,6 +209,19 @@ export function CategoryFormModal({
     const selfPrefix = `${category.path}.`;
     return allCategories.filter((c) => c.id !== category.id && !c.path.startsWith(selfPrefix));
   }, [allCategories, mode, category]);
+
+  // What applies when this category has no code of its own: the parent chain's (TX-T3).
+  const parentIdValue = watch('parentId');
+  const inheritedTax = useMemo<InheritedTaxCode>(() => {
+    const byId = new Map(allCategories.map((c) => [c.id, c]));
+    const r = resolveTaxCode(null, categoryChain(parentIdValue || null, byId));
+    const from = r.categoryId ? byId.get(r.categoryId) : undefined;
+    return {
+      code: r.code,
+      source: r.source === 'category' ? 'category' : 'default',
+      categoryName: from ? (from.name['en'] ?? from.slug) : null,
+    };
+  }, [allCategories, parentIdValue]);
 
   async function onSubmit(v: FormValues): Promise<void> {
     setFormError(null);
@@ -224,6 +243,7 @@ export function CategoryFormModal({
           isActive: v.isActive,
           brandRequirement: v.brandRequirement,
           mediaRules,
+          ...(v.taxCode ? { taxCode: v.taxCode } : {}),
         });
         onSaved('created', c);
       } else if (category) {
@@ -244,6 +264,7 @@ export function CategoryFormModal({
           ...(d.brandRequirement ? { brandRequirement: v.brandRequirement } : {}),
           ...(d.parentId ? { parentId: v.parentId || null } : {}),
           ...(hasMediaRuleChanges ? { mediaRules } : {}),
+          ...(d.taxCode ? { taxCode: v.taxCode } : {}),
           // guard against clobbering another admin's edit made since this form opened
           expectedUpdatedAt: category.updatedAt,
         });
@@ -486,6 +507,27 @@ export function CategoryFormModal({
                 <SelectItem value="none">{t('categories.form.brandNone')}</SelectItem>
               </SelectContent>
             </Select>
+          )}
+        />
+      </Field>
+
+      <Field
+        label={t('categories.form.taxCode')}
+        htmlFor="cat-tax-code"
+        error={fieldError('taxCode')}
+      >
+        <Controller
+          control={control}
+          name="taxCode"
+          render={({ field }) => (
+            <TaxCodePicker
+              id="cat-tax-code"
+              value={field.value}
+              onChange={(code) => field.onChange(code)}
+              inherited={inheritedTax}
+              disabled={readOnly}
+              invalid={Boolean(errors.taxCode)}
+            />
           )}
         />
       </Field>

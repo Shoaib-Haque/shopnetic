@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Controller, useForm, type Path } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useTranslations } from 'next-intl';
 import {
+  categoryChain,
   isReservedSlug,
+  resolveTaxCode,
   type Brand,
   type Category,
   type Product,
@@ -42,6 +44,7 @@ import { FormModal } from '@/components/crud/form-modal';
 import { slugify, slugifyLive } from '@/lib/slugify';
 import { AdminApiError } from '@/features/admin-api/client';
 import { catalogErrorKey } from '@/features/catalog/error-copy';
+import { TaxCodePicker, type InheritedTaxCode } from '@/features/catalog/tax/tax-code-picker';
 import {
   SUPPORTED_CURRENCIES,
   decimalKeyDownHandler,
@@ -78,6 +81,8 @@ const formSchema = z
     status: z.enum(['draft', 'pending', 'active', 'archived']),
     basePrice: z.string().trim(),
     currency: currencySchema.optional().or(z.literal('')),
+    /** null = use the category's code (plan/33 TX-T3). */
+    taxCode: z.string().nullable(),
   })
   .superRefine((data, ctx) => {
     if (data.basePrice !== '') {
@@ -112,6 +117,7 @@ const EMPTY: FormValues = {
   status: 'draft',
   basePrice: '',
   currency: 'USD',
+  taxCode: null,
 };
 
 const FIELD_FOR_CODE: Record<string, Path<FormValues>> = {
@@ -122,6 +128,7 @@ const FIELD_FOR_CODE: Record<string, Path<FormValues>> = {
   PRODUCT_BRAND_INVALID: 'brandId',
   PRODUCT_BRAND_REQUIRED: 'brandId',
   PRODUCT_BRAND_NOT_ALLOWED: 'brandId',
+  TAX_CODE_UNKNOWN: 'taxCode',
 };
 
 const collapseWs = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -208,6 +215,7 @@ export function ProductFormModal({
           ? minorToDecimal(product.basePriceMinor, product.currency)
           : '',
         currency: normalizeCurrency(product.currency, 'USD'),
+        taxCode: product.taxCode,
       });
     } else {
       reset({
@@ -270,6 +278,7 @@ export function ProductFormModal({
           basePriceMinor,
           currency: values.currency || (values.basePrice ? 'USD' : null),
           proposedBySellerId: null,
+          ...(values.taxCode ? { taxCode: values.taxCode } : {}),
         });
         try {
           sessionStorage.removeItem('shopnetic:draft:product-desc:create');
@@ -326,6 +335,7 @@ export function ProductFormModal({
           status: targetStatus,
           basePriceMinor,
           currency: values.currency || (values.basePrice ? 'USD' : null),
+          ...(values.taxCode !== product.taxCode ? { taxCode: values.taxCode } : {}),
           expectedUpdatedAt: product.updatedAt,
           ...(spec ? { spec } : {}),
         });
@@ -391,6 +401,19 @@ export function ProductFormModal({
   const watchCurrency = watch('currency') || 'USD';
   const watchTitle = watch('titleEn') || '';
   const watchSlug = watch('slug') || '';
+  const watchCategoryId = watch('categoryId');
+
+  // What applies when the product has no code of its own: the category chain's (TX-T3).
+  const inheritedTax = useMemo<InheritedTaxCode>(() => {
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const r = resolveTaxCode(null, categoryChain(watchCategoryId || null, byId));
+    const from = r.categoryId ? byId.get(r.categoryId) : undefined;
+    return {
+      code: r.code,
+      source: r.source === 'category' ? 'category' : 'default',
+      categoryName: from ? from.name['en'] || from.slug : null,
+    };
+  }, [categories, watchCategoryId]);
   const currencyExponent = getCurrencyExponent(watchCurrency);
 
   // Auto-sanitize basePrice when currency changes
@@ -595,6 +618,28 @@ export function ProductFormModal({
                 searchPlaceholder={t('products.form.searchBrands')}
                 noBrandLabel={t('products.form.noBrand')}
                 emptyText={t('products.form.noBrands')}
+              />
+            )}
+          />
+        </Field>
+
+        {/* Tax code (plan/33 TX-T3): staff only; empty = the category's */}
+        <Field
+          label={t('products.form.taxCode')}
+          htmlFor="product-tax-code"
+          error={fieldError('taxCode')}
+        >
+          <Controller
+            control={control}
+            name="taxCode"
+            render={({ field }) => (
+              <TaxCodePicker
+                id="product-tax-code"
+                value={field.value}
+                onChange={(code) => field.onChange(code)}
+                inherited={inheritedTax}
+                disabled={isFieldsDisabled}
+                invalid={Boolean(errors.taxCode)}
               />
             )}
           />

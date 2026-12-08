@@ -4,6 +4,10 @@ import type { Offer, Warehouse } from '@shopnetic/contracts';
 import { renderSeller } from '@/test/render';
 import { OfferList } from './offer-list';
 
+// The read-only tax line has its own tests (tax-code-line.test.tsx); keep its fetch out of the
+// ordered fetch mocks here.
+vi.mock('./tax-code-line', () => ({ TaxCodeLine: () => null }));
+
 describe('OfferList', () => {
   const baseWarehouses: Warehouse[] = [
     {

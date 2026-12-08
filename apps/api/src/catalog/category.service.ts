@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type { Actor } from '@shopnetic/auth';
 import type {
   Category,
@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { auditRecordFor } from '../audit/audit-record-for.js';
 import { clampLimit } from '../common/pagination.js';
 import { tokenizeForSql, buildTokenSearch } from '../common/text-search.js';
+import { TaxCodesService } from '../tax/tax-codes.service.js';
 import { writeCatalogOutbox } from './catalog-outbox.js';
 import { isLocalizedEqual } from './catalog-utils.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -31,18 +32,20 @@ interface RawCategory {
   is_active: boolean;
   brand_requirement: Category['brandRequirement'];
   media_rules?: Category['mediaRules'];
+  tax_code: string | null;
   created_at: Date;
   updated_at: Date;
   deleted_at: Date | null;
 }
 
 const COLUMNS = `id, parent_id, slug, name_i18n, path::text AS path, position, is_active,
-        brand_requirement, media_rules, created_at, updated_at, deleted_at`;
+        brand_requirement, media_rules, tax_code, created_at, updated_at, deleted_at`;
 /** Same columns as `COLUMNS`, `c.`-prefixed — for a query that joins `catalog.category c`
  * against something else (the ranked-flat-view CTE below), where bare column names would
  * be ambiguous against the other side of the join. */
 const COLUMNS_C = `c.id, c.parent_id, c.slug, c.name_i18n, c.path::text AS path, c.position,
-        c.is_active, c.brand_requirement, c.media_rules, c.created_at, c.updated_at, c.deleted_at`;
+        c.is_active, c.brand_requirement, c.media_rules, c.tax_code, c.created_at, c.updated_at,
+        c.deleted_at`;
 
 /** ltree label = the uuid with dashes stripped (32 hex chars — a valid label). */
 const label = (id: string): string => id.replace(/-/g, '');
@@ -53,11 +56,16 @@ const LIST_MAX_LIMIT = 100;
 export class CategoryService {
   private readonly record: ReturnType<typeof auditRecordFor>;
 
+  private readonly taxCodes: TaxCodesService;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() taxCodes?: TaxCodesService,
   ) {
     this.record = auditRecordFor(this.audit, 'category');
+    // Without the tax module (unit / integration tests) the fallback code list is used.
+    this.taxCodes = taxCodes ?? new TaxCodesService(null);
   }
 
   /**
@@ -251,6 +259,7 @@ export class CategoryService {
     const parent = input.parentId ? await this.parentOrThrow(input.parentId) : null;
     await this.assertSlugFree(input.slug, []);
     await this.assertNameFree(input.name['en'] ?? '', []);
+    await this.taxCodes.assertKnown(input.taxCode);
 
     const view = await this.prisma
       .$transaction(async (tx) => {
@@ -263,6 +272,7 @@ export class CategoryService {
             isActive: input.isActive ?? true,
             brandRequirement: input.brandRequirement ?? 'optional',
             ...(input.mediaRules ? { mediaRules: input.mediaRules as Prisma.InputJsonValue } : {}),
+            ...(input.taxCode ? { taxCode: input.taxCode } : {}),
           },
         });
         const path = parent ? `${parent.path}.${label(row.id)}` : label(row.id);
@@ -342,6 +352,10 @@ export class CategoryService {
     if (input.mediaRules !== undefined) {
       data.mediaRules =
         input.mediaRules === null ? Prisma.DbNull : (input.mediaRules as Prisma.InputJsonValue);
+    }
+    if (input.taxCode !== undefined && input.taxCode !== current.tax_code) {
+      await this.taxCodes.assertKnown(input.taxCode);
+      data.taxCode = input.taxCode;
     }
 
     // No-op check: if nothing changed and no reparent requested, skip DB write, outbox, and audit
@@ -801,6 +815,7 @@ function raw(row: {
   isActive: boolean;
   brandRequirement: string;
   mediaRules?: unknown;
+  taxCode: string | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -815,6 +830,7 @@ function raw(row: {
     is_active: row.isActive,
     brand_requirement: row.brandRequirement as RawCategory['brand_requirement'],
     media_rules: (row.mediaRules as Category['mediaRules']) ?? null,
+    tax_code: row.taxCode,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
     deleted_at: row.deletedAt,
@@ -833,6 +849,7 @@ function toView(r: RawCategory): Category {
     isActive: r.is_active,
     brandRequirement: r.brand_requirement,
     mediaRules: r.media_rules ?? null,
+    taxCode: r.tax_code,
     archivedAt: r.deleted_at ? r.deleted_at.toISOString() : null,
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(),

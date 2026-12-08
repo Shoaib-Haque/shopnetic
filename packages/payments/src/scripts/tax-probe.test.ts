@@ -156,6 +156,7 @@ function fakeClient(opts: { ready?: boolean; failCalc?: boolean } = {}) {
       },
       codes: {
         retrieve: vi.fn(async (id: string) => ({ id, name: `Name of ${id}` }) as Stripe.TaxCode),
+        list: vi.fn(),
       },
     },
   };

@@ -49,7 +49,7 @@ function fakeClient(opts: { office?: boolean; existing?: Stripe.Tax.Registration
         retrieve: vi.fn(),
         listLineItems: vi.fn(),
       },
-      codes: { retrieve: vi.fn() },
+      codes: { retrieve: vi.fn(), list: vi.fn() },
     },
   };
   return { client, create, update };

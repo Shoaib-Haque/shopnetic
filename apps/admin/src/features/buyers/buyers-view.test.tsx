@@ -43,6 +43,8 @@ function openParcel(o: Partial<AdminBuyerOpenParcel> = {}): AdminBuyerOpenParcel
 function detail(o: Partial<AdminBuyerDetail> = {}): AdminBuyerDetail {
   return {
     ...summary(1),
+    taxExempt: null,
+    canManageTaxExempt: false,
     emailVerified: true,
     phone: null,
     statusChangedAt: null,
@@ -484,5 +486,117 @@ describe('Self-serve deletion on the buyer page (plan/43 BM3b)', () => {
     expect(screen.getByText(/Signing in and keeping the account cancels it/)).toBeTruthy();
     expect(screen.getByText('Deletion requested by the buyer')).toBeTruthy();
     expect(screen.getByText('Anonymized automatically after the cool-off')).toBeTruthy();
+  });
+});
+
+describe('Tax exempt on the buyer page (plan/33 TX-T18)', () => {
+  const show = (first: Response) => {
+    fetchMock.mockResolvedValueOnce(first);
+    renderAdmin(
+      <BuyerDetailView
+        locale="en"
+        buyerId={id(1)}
+        buyersPath="/en/x/buyers"
+        ordersPath="/en/x/orders"
+        pointsPath="/en/x/points"
+      />,
+    );
+  };
+  const exempt = {
+    reason: 'Resale certificate R-1',
+    until: null,
+    setAt: AT,
+    setByEmail: 'admin@shopnetic.test',
+    active: true,
+  };
+
+  it('without buyer:tax: shows the state but no buttons', async () => {
+    show(json({ data: detail({ taxExempt: exempt }) }));
+    const card = within(await screen.findByTestId('tax-exempt-card'));
+    expect(card.getByText('Tax exempt')).toBeTruthy();
+    expect(card.getByText('Resale certificate R-1')).toBeTruthy();
+    expect(card.getByText('No end date')).toBeTruthy();
+    expect(card.queryByRole('button')).toBeNull();
+  });
+
+  it('mark: reason needed, a past end date refused, one request, result shown', async () => {
+    show(json({ data: detail({ canManageTaxExempt: true }) }));
+    const card = within(await screen.findByTestId('tax-exempt-card'));
+    expect(card.getByText(/Not tax exempt/)).toBeTruthy();
+    fireEvent.click(card.getByRole('button', { name: 'Mark tax exempt' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(dialog.getByText('Write at least 3 characters.')).toBeTruthy();
+    fireEvent.change(dialog.getByRole('textbox'), {
+      target: { value: ' Resale certificate R-1 ' },
+    });
+    fireEvent.change(dialog.getByLabelText('Exempt until'), { target: { value: '2000-01-01' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(dialog.getByText('The end date cannot be before today.')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(dialog.getByLabelText('Exempt until'), { target: { value: '2099-12-31' } });
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: detail({
+          canManageTaxExempt: true,
+          taxExempt: { ...exempt, until: '2099-12-31' },
+        }),
+      }),
+    );
+    const save = dialog.getByRole('button', { name: 'Save' });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(url(1)).toContain(`/buyers/${id(1)}/tax-exempt`);
+    expect(lastBody()).toEqual({
+      reason: 'Resale certificate R-1',
+      until: '2099-12-31',
+      expectedUpdatedAt: AT,
+    });
+    expect(card.getByText('2099-12-31')).toBeTruthy();
+    expect(card.getByRole('button', { name: 'Remove exemption' })).toBeTruthy();
+  });
+
+  it('remove: one request; an ended exemption is labelled', async () => {
+    show(
+      json({
+        data: detail({
+          canManageTaxExempt: true,
+          taxExempt: { ...exempt, until: '2020-01-31', active: false },
+        }),
+      }),
+    );
+    const card = within(await screen.findByTestId('tax-exempt-card'));
+    expect(card.getByText('Exemption ended')).toBeTruthy();
+    fetchMock.mockResolvedValueOnce(json({ data: detail({ canManageTaxExempt: true }) }));
+    fireEvent.click(card.getByRole('button', { name: 'Remove exemption' }));
+    expect(await card.findByText(/Not tax exempt/)).toBeTruthy();
+    expect(url(1)).toContain(`/buyers/${id(1)}/tax-exempt/remove`);
+    expect(lastBody()).toEqual({ expectedUpdatedAt: AT });
+  });
+
+  it('changed meanwhile: the dialog closes and the page reloads; other failures stay in it', async () => {
+    show(json({ data: detail({ canManageTaxExempt: true }) }));
+    const card = within(await screen.findByTestId('tax-exempt-card'));
+    fireEvent.click(card.getByRole('button', { name: 'Mark tax exempt' }));
+    let dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Nonprofit' } });
+    fetchMock.mockResolvedValueOnce(fail('INTERNAL', 500));
+    await act(async () => {
+      fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    });
+    expect(await dialog.findByText('Something went wrong. Please try again.')).toBeTruthy();
+
+    fetchMock
+      .mockResolvedValueOnce(fail('CONFLICT', 409))
+      .mockResolvedValueOnce(
+        json({ data: detail({ canManageTaxExempt: true, taxExempt: exempt }) }),
+      );
+    dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await card.findByText('Resale certificate R-1')).toBeTruthy();
   });
 });

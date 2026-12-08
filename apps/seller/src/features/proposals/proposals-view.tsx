@@ -107,6 +107,13 @@ export function ProposalsView({ initialProposals }: ProposalsViewProps) {
                       </td>
                       <td className="px-4 py-3.5 text-muted-foreground">
                         {categoryLabel(p.categoryId)}
+                        {p.effectiveTaxCode ? (
+                          <span className="mt-0.5 block text-xs" data-testid="proposal-tax-code">
+                            {t('taxCode', {
+                              name: p.effectiveTaxCode.name ?? p.effectiveTaxCode.code,
+                            })}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3.5">
                         <StatusBadge tone={TONE[state]}>{t(`status.${state}`)}</StatusBadge>

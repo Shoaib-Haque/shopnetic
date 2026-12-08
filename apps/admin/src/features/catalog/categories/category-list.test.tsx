@@ -6,6 +6,12 @@ import { renderAdmin } from '@/test/render';
 import { triggerIntersection } from '@/test/intersection-observer';
 import { CategoryList } from './category-list';
 
+vi.mock('@/features/catalog/tax/api', () => ({
+  listTaxCodes: vi.fn(async () => [
+    { id: 'txcd_30011000', name: 'Clothing & Footwear', description: 'Clothing' },
+    { id: 'txcd_99999999', name: 'General - Tangible Goods', description: 'Goods' },
+  ]),
+}));
 vi.mock('@/features/admin-api/client', async () => {
   const actual = await vi.importActual<typeof import('@/features/admin-api/client')>(
     '@/features/admin-api/client',
@@ -38,6 +44,7 @@ function cat(id: string, name: string): Category {
     position: 0,
     isActive: true,
     brandRequirement: 'optional',
+    taxCode: null,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',

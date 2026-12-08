@@ -3,6 +3,7 @@ import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { Actor } from '@shopnetic/auth';
 import { AuditService } from '../audit/audit.service.js';
 import { CategoryService } from './category.service.js';
+import { ProductService } from './product.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
@@ -673,5 +674,72 @@ describe.skipIf(!hasDb)('CategoryService (integration)', () => {
         requireSizeChart: true,
       });
     });
+  });
+
+  it('tax codes: checked against the list, inherited down the tree, product override wins (plan/33 TX-T3)', async () => {
+    const root = await svc.create(
+      { slug: s('tax-apparel'), name: name('Tax Apparel'), taxCode: 'txcd_30011000' },
+      actor,
+      {},
+    );
+    expect(root.taxCode).toBe('txcd_30011000');
+    const child = await svc.create(
+      { slug: s('tax-shirts'), name: name('Tax Shirts'), parentId: root.id },
+      actor,
+      {},
+    );
+    expect(child.taxCode).toBeNull();
+    await expect(
+      svc.create(
+        { slug: s('tax-bad'), name: name('Tax Bad'), taxCode: 'txcd_12345678' },
+        actor,
+        {},
+      ),
+    ).rejects.toMatchObject({ code: 'TAX_CODE_UNKNOWN' });
+
+    const products = new ProductService(
+      prisma as PrismaService,
+      new AuditService(prisma as PrismaService),
+    );
+    const p = await products.create(
+      { categoryId: child.id, title: name('Tax Tee'), slug: s('tax-tee') },
+      actor,
+      {},
+    );
+    expect((await products.get(p.id)).effectiveTaxCode).toEqual({
+      code: 'txcd_30011000',
+      source: 'category',
+      categoryId: root.id,
+      name: 'Clothing & Footwear',
+    });
+
+    const own = await products.update(p.id, { taxCode: 'txcd_99999999' }, actor, {});
+    expect(own.taxCode).toBe('txcd_99999999');
+    expect(own.effectiveTaxCode).toEqual(
+      expect.objectContaining({ code: 'txcd_99999999', source: 'product', categoryId: null }),
+    );
+    await expect(
+      products.update(p.id, { taxCode: 'txcd_00000001' }, actor, {}),
+    ).rejects.toMatchObject({
+      code: 'TAX_CODE_UNKNOWN',
+    });
+
+    const cleared = await svc.update(
+      root.id,
+      { taxCode: null, expectedUpdatedAt: root.updatedAt },
+      actor,
+      {},
+    );
+    expect(cleared.taxCode).toBeNull();
+    await products.update(p.id, { taxCode: null }, actor, {});
+    expect((await products.get(p.id)).effectiveTaxCode).toEqual(
+      expect.objectContaining({ code: 'txcd_99999999', source: 'default' }),
+    );
+    await expect(
+      prisma.$executeRawUnsafe(
+        `UPDATE catalog.category SET tax_code = 'TXCD_1' WHERE id = $1::uuid`,
+        root.id,
+      ),
+    ).rejects.toThrow();
   });
 });

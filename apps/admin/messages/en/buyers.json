@@ -129,6 +129,32 @@
       "openSummary": "{before, plural, =0 {No parcels} one {# parcel} other {# parcels}} not picked up yet ({beforeTotal}){onTheWay, plural, =0 {} one {, # on the way} other {, # on the way}}.",
       "showParcels": "Show {count, plural, one {the parcel} other {all # parcels}}"
     },
+    "taxExempt": {
+      "title": "Sales tax",
+      "none": "Not tax exempt. Checkout charges sales tax as usual.",
+      "active": "Tax exempt",
+      "ended": "Exemption ended",
+      "reason": "Reason",
+      "reasonHint": "For example the certificate type and number. Staff only; the buyer does not see it.",
+      "reasonRequired": "Write at least {min} characters.",
+      "until": "Exempt until",
+      "untilHint": "Last exempt day (UTC). Leave empty for no end date.",
+      "untilPast": "The end date cannot be before today.",
+      "noEnd": "No end date",
+      "setBy": "Set by",
+      "unknownStaff": "Unknown staff",
+      "note": "Applies to checkouts from now on. Placed orders keep the tax they were charged.",
+      "mark": "Mark tax exempt",
+      "edit": "Edit",
+      "remove": "Remove exemption",
+      "dialogTitle": "Tax exemption for {email}",
+      "dialogBody": "Check the buyer's exemption certificate first. Checkout then charges this buyer no sales tax.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "close": "Close",
+      "saved": "{email} is now tax exempt.",
+      "removed": "Tax exemption removed for {email}."
+    },
     "errors": {
       "offline": "You're offline. Check your connection and try again.",
       "changed": "This buyer was changed by someone else. The page has been reloaded.",
@@ -139,7 +165,8 @@
       "validation": "Check the fields and try again.",
       "generic": "Something went wrong. Please try again.",
       "anonymizeBlocked": "Something now blocks anonymizing this buyer. The page has been reloaded.",
-      "confirmMismatch": "The typed email does not match the buyer's email."
+      "confirmMismatch": "The typed email does not match the buyer's email.",
+      "untilPast": "The end date is before today (UTC). Pick today or a later day."
     },
     "anonymize": {
       "action": "Anonymize",

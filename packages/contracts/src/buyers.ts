@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { buyerTaxExemptSchema } from './tax.js';
 import { orderStatusSchema, subOrderStatusSchema } from './orders.js';
 
 /**
@@ -132,6 +133,10 @@ export const adminBuyerDetailSchema = adminBuyerSummarySchema.extend({
   canAnonymize: z.boolean(),
   /** BM-D3: why anonymize is refused right now; empty when it may run. */
   anonymizeBlockers: z.array(anonymizeBlockerSchema),
+  /** plan/33 TX-D6: set when staff marked the buyer tax exempt (also after the end date). */
+  taxExempt: buyerTaxExemptSchema.nullable(),
+  /** This staff member has `buyer:tax`. */
+  canManageTaxExempt: z.boolean(),
 });
 export type AdminBuyerDetail = z.infer<typeof adminBuyerDetailSchema>;
 

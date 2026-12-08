@@ -6,6 +6,12 @@ import { AdminApiError } from '@/features/admin-api/client';
 import { createCategory, updateCategory } from './api';
 import { CategoryFormModal } from './category-form-modal';
 
+vi.mock('@/features/catalog/tax/api', () => ({
+  listTaxCodes: vi.fn(async () => [
+    { id: 'txcd_30011000', name: 'Clothing & Footwear', description: 'Clothing' },
+    { id: 'txcd_99999999', name: 'General - Tangible Goods', description: 'Goods' },
+  ]),
+}));
 vi.mock('./api', async () => {
   const actual = await vi.importActual<typeof import('./api')>('./api');
   return { ...actual, createCategory: vi.fn(), updateCategory: vi.fn() };
@@ -25,6 +31,7 @@ function cat(id: string, name: string, overrides: Partial<Category> = {}): Categ
     position: 0,
     isActive: true,
     brandRequirement: 'optional',
+    taxCode: null,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -259,5 +266,91 @@ describe('CategoryFormModal — edit', () => {
 
     await screen.findByDisplayValue('Gone');
     expect(screen.getByRole('button', { name: 'Restore' })).toBeDisabled();
+  });
+});
+
+describe('CategoryFormModal — tax code (plan/33 TX-T3)', () => {
+  const parent = cat('p1', 'Apparel', { taxCode: 'txcd_30011000' });
+
+  it('shows what a child inherits, and sends only the picked code', async () => {
+    const child = cat('c1', 'Shirts', { parentId: 'p1', path: 'p1.c1', depth: 2 });
+    mockedUpdateCategory.mockResolvedValueOnce({ ...child, taxCode: 'txcd_99999999' });
+    renderAdmin(
+      <CategoryFormModal
+        open
+        onOpenChange={vi.fn()}
+        mode="edit"
+        category={child}
+        allCategories={[parent, child]}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    const picker = await screen.findByRole('combobox', { name: 'Tax code' });
+    await waitFor(() =>
+      expect(picker).toHaveTextContent('Inherited from Apparel: Clothing & Footwear'),
+    );
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByRole('option', { name: /General - Tangible Goods/ }));
+    expect(picker).toHaveTextContent('General - Tangible Goods · txcd_99999999');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockedUpdateCategory).toHaveBeenCalledTimes(1));
+    expect(mockedUpdateCategory).toHaveBeenCalledWith('c1', {
+      taxCode: 'txcd_99999999',
+      expectedUpdatedAt: child.updatedAt,
+    });
+  });
+
+  it('choosing inherit clears the own code (null); a root falls back to general goods', async () => {
+    mockedUpdateCategory.mockResolvedValueOnce({ ...parent, taxCode: null });
+    renderAdmin(
+      <CategoryFormModal
+        open
+        onOpenChange={vi.fn()}
+        mode="edit"
+        category={parent}
+        allCategories={[parent]}
+        onSaved={vi.fn()}
+      />,
+    );
+    const picker = await screen.findByRole('combobox', { name: 'Tax code' });
+    await waitFor(() => expect(picker).toHaveTextContent('Clothing & Footwear · txcd_30011000'));
+    fireEvent.click(picker);
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Default: General - Tangible Goods' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(mockedUpdateCategory).toHaveBeenCalledWith('p1', {
+        taxCode: null,
+        expectedUpdatedAt: parent.updatedAt,
+      }),
+    );
+  });
+
+  it('a code Stripe does not know shows under the tax code field', async () => {
+    mockedCreateCategory.mockRejectedValueOnce(new AdminApiError('TAX_CODE_UNKNOWN', 422));
+    renderAdmin(
+      <CategoryFormModal
+        open
+        onOpenChange={vi.fn()}
+        mode="create"
+        allCategories={[]}
+        onSaved={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Name (English)'), { target: { value: 'Hats' } });
+    const picker = await screen.findByRole('combobox', { name: 'Tax code' });
+    await waitFor(() => expect(picker).not.toBeDisabled());
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByRole('option', { name: /Clothing & Footwear/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create|Save/ }));
+    expect(
+      await screen.findByText("This tax code is not in Stripe's list. Pick another one."),
+    ).toBeInTheDocument();
+    expect(mockedCreateCategory).toHaveBeenCalledWith(
+      expect.objectContaining({ taxCode: 'txcd_30011000' }),
+    );
   });
 });

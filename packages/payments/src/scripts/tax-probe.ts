@@ -1,7 +1,11 @@
 import Stripe from 'stripe';
 import { z } from 'zod';
 import { assertTestStripeKey, type StripeClient } from '../provider/stripe-client.js';
-import { GENERAL_GOODS_TAX_CODE, US_SALES_TAX_STATES } from '../tax/us-sales-tax-states.js';
+import {
+  GENERAL_GOODS_TAX_CODE,
+  SHIPPING_TAX_CODE,
+  US_SALES_TAX_STATES,
+} from '../tax/us-sales-tax-states.js';
 import { registeredStates } from './tax-setup.js';
 
 /**
@@ -23,8 +27,7 @@ export type TaxProbeArgs = z.infer<typeof taxProbeArgsSchema>;
 
 export const TAX_PROBE_USAGE = 'Usage: stripe:tax-probe [--clothing-code=txcd_30011000]';
 
-/** Stripe's code for shipping charges (plan/33 TX-T5). */
-export const SHIPPING_TAX_CODE = 'txcd_92010001';
+export { SHIPPING_TAX_CODE };
 
 type Address = Stripe.Tax.CalculationCreateParams.CustomerDetails.Address;
 

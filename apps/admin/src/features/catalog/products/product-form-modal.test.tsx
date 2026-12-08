@@ -7,6 +7,12 @@ import { AdminApiError } from '@/features/admin-api/client';
 import { createProduct, getSeller, updateProduct } from './api';
 import { ProductFormModal } from './product-form-modal';
 
+vi.mock('@/features/catalog/tax/api', () => ({
+  listTaxCodes: vi.fn(async () => [
+    { id: 'txcd_30011000', name: 'Clothing & Footwear', description: 'Clothing' },
+    { id: 'txcd_99999999', name: 'General - Tangible Goods', description: 'Goods' },
+  ]),
+}));
 vi.mock('./api', async () => {
   const actual = await vi.importActual<typeof import('./api')>('./api');
   return {
@@ -32,6 +38,7 @@ const mockCategories: Category[] = [
     position: 0,
     isActive: true,
     brandRequirement: 'none',
+    taxCode: null,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -46,6 +53,7 @@ const mockCategories: Category[] = [
     position: 0,
     isActive: true,
     brandRequirement: 'none',
+    taxCode: null,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -82,6 +90,7 @@ function sampleProduct(overrides: Partial<Product> = {}): Product {
     currency: 'USD',
     spec: {},
     proposedBySellerId: null,
+    taxCode: null,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -159,6 +168,39 @@ describe('ProductFormModal', () => {
       expect(onSaved).toHaveBeenCalledWith('created', createdProduct);
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
+  });
+
+  it('tax code: shows the category chain it inherits; a pick is sent, an unchanged code is not (plan/33 TX-T3)', async () => {
+    const categories = [{ ...mockCategories[0]!, taxCode: 'txcd_30011000' }, mockCategories[1]!];
+    const product = sampleProduct({ categoryId: categories[1]!.id });
+    mockedUpdateProduct.mockResolvedValue(product);
+    renderAdmin(
+      <ProductFormModal
+        open
+        onOpenChange={vi.fn()}
+        mode="edit"
+        product={product}
+        categories={categories}
+        brands={mockBrands}
+        onSaved={vi.fn()}
+      />,
+    );
+    const picker = await screen.findByRole('combobox', { name: 'Tax code (overrides category)' });
+    await waitFor(() =>
+      expect(picker).toHaveTextContent('Inherited from Apparel: Clothing & Footwear'),
+    );
+    fireEvent.change(screen.getByLabelText(/Title/i), { target: { value: 'Renamed Tee' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockedUpdateProduct).toHaveBeenCalledTimes(1));
+    expect(mockedUpdateProduct.mock.calls[0]![1]).not.toHaveProperty('taxCode');
+
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByRole('option', { name: /^General - Tangible Goods/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockedUpdateProduct).toHaveBeenCalledTimes(2));
+    expect(mockedUpdateProduct.mock.calls[1]![1]).toEqual(
+      expect.objectContaining({ taxCode: 'txcd_99999999' }),
+    );
   });
 
   it('renders edit mode with locked category and sends expectedUpdatedAt', async () => {
@@ -264,6 +306,7 @@ describe('ProductFormModal', () => {
     const sellerId = '55555555-5555-5555-5555-555555555555';
     const product = sampleProduct({
       proposedBySellerId: sellerId,
+      taxCode: null,
       status: 'pending',
     });
     const approvedProduct = { ...product, status: 'active' as const };
@@ -313,6 +356,7 @@ describe('ProductFormModal', () => {
     const sellerId = '55555555-5555-5555-5555-555555555555';
     const product = sampleProduct({
       proposedBySellerId: sellerId,
+      taxCode: null,
       status: 'pending',
     });
     mockedGetSeller.mockResolvedValueOnce({
@@ -366,6 +410,7 @@ describe('ProductFormModal', () => {
     const sellerId = '77777777-7777-7777-7777-777777777777';
     const product = sampleProduct({
       proposedBySellerId: sellerId,
+      taxCode: null,
       status: 'pending',
     });
     mockedGetSeller.mockRejectedValueOnce(new Error('Seller not found'));
@@ -393,6 +438,7 @@ describe('ProductFormModal', () => {
     const onSaved = vi.fn();
     const product = sampleProduct({
       proposedBySellerId: '55555555-5555-5555-5555-555555555555',
+      taxCode: null,
       status: 'pending',
     });
     const rejectedProduct = { ...product, status: 'draft' as const };
@@ -432,6 +478,7 @@ describe('ProductFormModal', () => {
     const onSaved = vi.fn();
     const product = sampleProduct({
       proposedBySellerId: '55555555-5555-5555-5555-555555555555',
+      taxCode: null,
       status: 'pending',
     });
     const rejectedProduct = { ...product, status: 'draft' as const };
@@ -484,6 +531,7 @@ describe('ProductFormModal', () => {
     const onOpenChange = vi.fn();
     const product = sampleProduct({
       proposedBySellerId: '55555555-5555-5555-5555-555555555555',
+      taxCode: null,
       status: 'pending',
     });
 

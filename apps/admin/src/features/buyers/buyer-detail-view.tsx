@@ -14,6 +14,7 @@ import { AnonymizeDialog, type AnonymizeValues } from './anonymize-dialog';
 import { BuyerActionDialog, type BuyerActionValues } from './buyer-action-dialog';
 import { buyerTone } from './buyers-view';
 import { buyerErrorKey, isStale, type BuyerErrorKey } from './error-copy';
+import { TaxExemptCard } from './tax-exempt-card';
 
 /** Open parcels shown before "Show all". */
 const PARCELS_SHOWN = 10;
@@ -297,6 +298,14 @@ export function BuyerDetailView({
               </dl>
             </Card>
           </div>
+
+          <TaxExemptCard
+            buyer={buyer}
+            locale={locale}
+            online={online}
+            onUpdated={setBuyer}
+            onStale={() => void load(true)}
+          />
 
           <Card title={t('orders.open')}>
             {buyer.openParcels.length === 0 ? (

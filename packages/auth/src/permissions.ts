@@ -53,6 +53,8 @@ export const Permission = {
   BUYER_BAN: 'buyer:ban',
   /** Clear a buyer's personal data, GDPR (plan/43 BM-D3). Super Admin only. */
   BUYER_ANONYMIZE: 'buyer:anonymize',
+  /** Mark a buyer tax exempt and remove it (plan/33 TX-D6). Admin, Super Admin. */
+  BUYER_TAX: 'buyer:tax',
   SELLER_APPROVE: 'seller:approve',
   ORDER_MANAGE: 'order:manage',
   COUPON_MANAGE: 'coupon:manage',
@@ -182,6 +184,7 @@ const ADMIN_PERMS: Permission[] = [
   P.OFFER_MANAGE,
   P.INVENTORY_MANAGE,
   P.BUYER_MANAGE,
+  P.BUYER_TAX,
   P.SELLER_APPROVE,
   P.ORDER_MANAGE,
   P.CASH_RECEIVE,

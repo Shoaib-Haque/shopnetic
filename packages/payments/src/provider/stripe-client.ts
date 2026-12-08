@@ -140,6 +140,8 @@ export interface StripeClient {
     };
     codes: {
       retrieve(id: string): Promise<Stripe.TaxCode>;
+      /** Every tax code (all pages; Stripe has a few hundred). */
+      list(): Promise<Stripe.TaxCode[]>;
     };
   };
 }
@@ -243,6 +245,11 @@ export function createStripeClient(secretKey: string): StripeClient {
       },
       codes: {
         retrieve: (id) => sdk.taxCodes.retrieve(id),
+        list: async () => {
+          const items: Stripe.TaxCode[] = [];
+          for await (const tc of sdk.taxCodes.list({ limit: 100 })) items.push(tc);
+          return items;
+        },
       },
     },
   };

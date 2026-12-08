@@ -153,6 +153,7 @@
         "requireSizeChart": "Require Size Chart Image",
         "requireSizeChartHint": "Products must have at least one image designated as Size Chart before activation.",
         "maxVideoDuration": "Maximum Video Duration (seconds)",
+        "taxCode": "Tax code",
         "save": "Save",
         "err": {
           "required": "This field is required.",
@@ -589,6 +590,7 @@
         "rejectionNoteLabel": "Rejection Note (Optional)",
         "rejectionNotePlaceholder": "Provide feedback or instructions for the seller...",
         "confirmReject": "Confirm Rejection",
+        "taxCode": "Tax code (overrides category)",
         "save": "Save",
         "create": "Create",
         "close": "Close",
@@ -1272,6 +1274,19 @@
         "conflict": "Draft was modified concurrently. Diff has been reloaded."
       }
     },
+    "tax": {
+      "label": "Tax code",
+      "hint": "Stripe tax code used to work out sales tax. Leave it on inherit unless this differs.",
+      "inheritFrom": "Inherited from {category}: {name}",
+      "inheritDefault": "Default: {name}",
+      "unknownName": "Unknown code",
+      "search": "Search tax codes…",
+      "empty": "No tax codes match.",
+      "loading": "Loading tax codes…",
+      "loadError": "Could not load the tax codes.",
+      "loadOffline": "You're offline. Check your connection to load the tax codes.",
+      "retry": "Try again"
+    },
     "errors": {
       "partialApprovalRequiresDecision": "Please select at least one field to approve or reject before applying decisions.",
       "liveEntityDrifted": "The live listing was modified concurrently since this draft was submitted. Please refresh and review the updated listing.",
@@ -1342,6 +1357,8 @@
       "unauthenticated": "Your session expired. Please sign in again.",
       "forbidden": "You do not have permission to do that.",
       "offline": "You appear to be offline. Check your connection and try again.",
+      "taxCodeUnknown": "This tax code is not in Stripe's list. Pick another one.",
+      "taxCodesUnavailable": "The tax code list could not be loaded. Try again in a moment.",
       "generic": "Something went wrong. Please try again."
     }
   }

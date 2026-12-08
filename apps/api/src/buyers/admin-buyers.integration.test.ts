@@ -746,4 +746,81 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
       expect(await cancelDeletion(prisma as PrismaService, gone.id, meta)).toBe(false);
     });
   });
+
+  describe('tax exempt (plan/33 TX-T17, TX-T18)', () => {
+    it('Admin sets and removes it with audit; Service Admin cannot; stale writes are refused', async () => {
+      const b = await newBuyer();
+      const before = await service.get(admin, b.id);
+      expect(before.taxExempt).toBeNull();
+      expect(before.canManageTaxExempt).toBe(true);
+      expect((await service.get(serviceAdmin, b.id)).canManageTaxExempt).toBe(false);
+
+      const input = {
+        reason: 'Resale certificate R-1',
+        until: null,
+        expectedUpdatedAt: before.updatedAt,
+      };
+      await expect(service.setTaxExempt(serviceAdmin, b.id, input, meta)).rejects.toMatchObject({
+        status: 403,
+      });
+      await expect(
+        service.setTaxExempt(admin, b.id, { ...input, until: '2000-01-01' }, meta),
+      ).rejects.toMatchObject({ code: 'TAX_EXEMPT_UNTIL_PAST' });
+
+      const set = await service.setTaxExempt(admin, b.id, input, meta);
+      expect(set.taxExempt).toEqual(
+        expect.objectContaining({ reason: 'Resale certificate R-1', until: null, active: true }),
+      );
+      expect(set.taxExempt?.setByEmail).toContain('itest-buyers-');
+      await expect(service.setTaxExempt(admin, b.id, input, meta)).rejects.toMatchObject({
+        status: 409,
+      });
+
+      const audits = await prisma.auditEvent.findMany({
+        where: { targetId: b.id, action: { startsWith: 'buyer.tax_exempt' } },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(audits.map((a) => a.action)).toEqual(['buyer.tax_exempt_set']);
+
+      const removed = await service.removeTaxExempt(
+        admin,
+        b.id,
+        { expectedUpdatedAt: set.updatedAt },
+        meta,
+      );
+      expect(removed.taxExempt).toBeNull();
+      const row = await prisma.account.findUniqueOrThrow({ where: { id: b.id } });
+      expect([
+        row.taxExemptReason,
+        row.taxExemptUntil,
+        row.taxExemptSetBy,
+        row.taxExemptSetAt,
+      ]).toEqual([null, null, null, null]);
+      expect(
+        await prisma.auditEvent.count({
+          where: { targetId: b.id, action: 'buyer.tax_exempt_removed' },
+        }),
+      ).toBe(1);
+    });
+
+    it('shows a past end date as not active; the database refuses a half-set row', async () => {
+      const b = await newBuyer();
+      await prisma.account.update({
+        where: { id: b.id },
+        data: {
+          taxExemptReason: 'Old certificate',
+          taxExemptUntil: new Date('2020-01-31T00:00:00.000Z'),
+          taxExemptSetBy: admin.accountId,
+          taxExemptSetAt: new Date(),
+        },
+      });
+      const view = await service.get(admin, b.id);
+      expect(view.taxExempt).toEqual(
+        expect.objectContaining({ until: '2020-01-31', active: false }),
+      );
+      await expect(
+        prisma.account.update({ where: { id: b.id }, data: { taxExemptSetBy: null } }),
+      ).rejects.toThrow();
+    });
+  });
 });

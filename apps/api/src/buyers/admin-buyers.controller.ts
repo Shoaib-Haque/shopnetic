@@ -17,6 +17,10 @@ import {
   adminBuyerAnonymizeInputSchema,
   type AdminBuyerAnonymizeInput,
   adminBuyerListQuerySchema,
+  adminBuyerTaxExemptInputSchema,
+  adminBuyerTaxExemptRemoveSchema,
+  type AdminBuyerTaxExemptParsed,
+  type AdminBuyerTaxExemptRemove,
   type AdminBuyerActionParsed,
   type AdminBuyerDetail,
   type AdminBuyerListQuery,
@@ -37,6 +41,8 @@ import { AdminBuyersService } from './admin-buyers.service.js';
 const listQuery = new ZodBodyPipe(adminBuyerListQuerySchema);
 const actionBody = new ZodBodyPipe(adminBuyerActionInputSchema);
 const anonymizeBody = new ZodBodyPipe(adminBuyerAnonymizeInputSchema);
+const taxExemptBody = new ZodBodyPipe(adminBuyerTaxExemptInputSchema);
+const taxExemptRemoveBody = new ZodBodyPipe(adminBuyerTaxExemptRemoveSchema);
 const buyerId = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('BUYER_NOT_FOUND', 404, { detail: 'buyer not found' }),
 });
@@ -99,5 +105,33 @@ export class AdminBuyersController {
     @Body(anonymizeBody) body: AdminBuyerAnonymizeInput,
   ): Promise<Envelope<AdminBuyerDetail>> {
     return ok(req, await this.buyers.anonymize(actor, id, body, meta(req)));
+  }
+
+  /** plan/33 TX-T18: mark tax exempt (`buyer:tax`, checked in the service). */
+  @Post(':id/tax-exempt')
+  @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'admin:buyer-tax', limit: 30, windowSeconds: 60 })
+  async setTaxExempt(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', buyerId) id: string,
+    @Body(taxExemptBody) body: AdminBuyerTaxExemptParsed,
+  ): Promise<Envelope<AdminBuyerDetail>> {
+    return ok(req, await this.buyers.setTaxExempt(actor, id, body, meta(req)));
+  }
+
+  /** plan/33 TX-T18: remove the tax exemption (`buyer:tax`). */
+  @Post(':id/tax-exempt/remove')
+  @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'admin:buyer-tax', limit: 30, windowSeconds: 60 })
+  async removeTaxExempt(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', buyerId) id: string,
+    @Body(taxExemptRemoveBody) body: AdminBuyerTaxExemptRemove,
+  ): Promise<Envelope<AdminBuyerDetail>> {
+    return ok(req, await this.buyers.removeTaxExempt(actor, id, body, meta(req)));
   }
 }

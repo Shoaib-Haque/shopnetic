@@ -6,6 +6,8 @@ import {
   type AdminBuyerAnonymizeInput,
   type AdminBuyerDetail,
   type AdminBuyerPage,
+  type AdminBuyerTaxExemptInput,
+  type AdminBuyerTaxExemptRemove,
   type BuyerStatus,
 } from '@shopnetic/contracts';
 import { AdminApiError, adminApi } from '@/features/admin-api/client';
@@ -56,5 +58,27 @@ export async function anonymizeBuyer(
   return checked(
     adminBuyerDetailSchema,
     await adminApi<unknown>(`/buyers/${id}/anonymize`, { method: 'POST', body }),
+  );
+}
+
+/** plan/33 TX-T18: mark the buyer tax exempt, or change the reason or end date (`buyer:tax`). */
+export async function setTaxExempt(
+  id: string,
+  body: AdminBuyerTaxExemptInput,
+): Promise<AdminBuyerDetail> {
+  return checked(
+    adminBuyerDetailSchema,
+    await adminApi<unknown>(`/buyers/${id}/tax-exempt`, { method: 'POST', body }),
+  );
+}
+
+/** plan/33 TX-T18: end the tax exemption now. */
+export async function removeTaxExempt(
+  id: string,
+  body: AdminBuyerTaxExemptRemove,
+): Promise<AdminBuyerDetail> {
+  return checked(
+    adminBuyerDetailSchema,
+    await adminApi<unknown>(`/buyers/${id}/tax-exempt/remove`, { method: 'POST', body }),
   );
 }

@@ -74,6 +74,7 @@ const mockCategories: Category[] = [
     position: 0,
     isActive: true,
     brandRequirement: 'none',
+    taxCode: null,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -110,6 +111,7 @@ function sampleProduct(id: string, titleEn: string, overrides: Partial<Product> 
     currency: 'USD',
     spec: {},
     proposedBySellerId: null,
+    taxCode: null,
     archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -156,6 +158,7 @@ describe('ProductList', () => {
         sampleProduct('p-1', 'Platform Hoodie', { proposedBySellerId: null, status: 'active' }),
         sampleProduct('p-2', 'Vendor Sneakers', {
           proposedBySellerId: 'seller-123',
+          taxCode: null,
           status: 'pending',
         }),
       ],
@@ -278,6 +281,7 @@ describe('ProductList', () => {
     const pendingItem = sampleProduct('p-pending', 'Vendor Proposal', {
       status: 'pending',
       proposedBySellerId: 'seller-abc',
+      taxCode: null,
     });
 
     mockedListProductsPage.mockResolvedValue({ products: [pendingItem], nextCursor: undefined });
@@ -467,6 +471,7 @@ describe('ProductList', () => {
       brandId: null,
       status: 'pending',
       proposedBySellerId: 'seller-abc',
+      taxCode: null,
     });
     mockSearchParams = new URLSearchParams('tab=pending');
     mockedListProductsPage.mockResolvedValue({ products: [pendingItem], nextCursor: undefined });

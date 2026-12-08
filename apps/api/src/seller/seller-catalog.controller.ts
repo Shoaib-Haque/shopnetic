@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Put,
@@ -39,6 +40,7 @@ import {
   type UpdateStockRequest,
   type UpdateWarehouseRequest,
   type Warehouse,
+  type EffectiveTaxCode,
 } from '@shopnetic/contracts';
 import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
@@ -507,6 +509,29 @@ export class SellerCatalogController {
     return ok(req, product);
   }
 
+  /**
+   * plan/33 TX-T5: the tax code a variant's product is taxed with, read only (staff set it).
+   * Any approved seller may read it; it is the same for every seller of the product.
+   */
+  @Get('variants/:variantId/tax-code')
+  async variantTaxCode(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('variantId', new ParseUUIDPipe({ exceptionFactory: () => variantNotFound() }))
+    variantId: string,
+  ): Promise<Envelope<EffectiveTaxCode>> {
+    await this.getApprovedSeller(actor);
+    const variant = await this.prisma.variant.findFirst({
+      where: { id: variantId, deletedAt: null },
+      select: { product: { select: { taxCode: true, categoryId: true, deletedAt: true } } },
+    });
+    if (!variant || variant.product.deletedAt) throw variantNotFound();
+    return ok(
+      req,
+      await this.products.effectiveTaxCode(variant.product.taxCode, variant.product.categoryId),
+    );
+  }
+
   @Get('products/proposed')
   async listProposedProducts(
     @Req() req: Request,
@@ -570,4 +595,8 @@ export class SellerCatalogController {
     );
     return ok(req, product);
   }
+}
+
+function variantNotFound(): AppError {
+  return new AppError('NOT_FOUND', 404, { detail: 'variant not found' });
 }

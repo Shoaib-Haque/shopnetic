@@ -1,4 +1,5 @@
 import { forwardRef, Module } from '@nestjs/common';
+import { TaxModule } from '../tax/tax.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { QueueModule } from '../queue/queue.module.js';
@@ -34,7 +35,7 @@ import { StorefrontService } from './storefront.service.js';
  * `offer` (price + stock) lands with the inventory context.
  */
 @Module({
-  imports: [forwardRef(() => InventoryModule), StorageModule, QueueModule, SearchModule],
+  imports: [forwardRef(() => InventoryModule), StorageModule, QueueModule, SearchModule, TaxModule],
   controllers: [
     CategoryController,
     BrandController,

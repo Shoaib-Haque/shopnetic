@@ -56,5 +56,5 @@ export type UsSalesTaxState = (typeof US_SALES_TAX_STATES)[number];
 /** States without a state sales tax: buyers there pay $0 (plan/33 TX-D2). */
 export const US_NO_SALES_TAX_STATES = ['AK', 'DE', 'MT', 'NH', 'OR'] as const;
 
-/** Stripe's tax code for general tangible goods: the default when nothing is set (plan/33 TX-T3). */
-export const GENERAL_GOODS_TAX_CODE = 'txcd_99999999';
+/** Re-exported for scripts; the source is `@shopnetic/contracts` (plan/33 TX-T3). */
+export { GENERAL_GOODS_TAX_CODE, SHIPPING_TAX_CODE } from '@shopnetic/contracts';

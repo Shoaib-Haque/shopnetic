@@ -7,7 +7,11 @@ import {
   buyerActionSchema,
   buyerStatusSchema,
   canTransition,
+  isTaxExemptOn,
   type AdminBuyerActionParsed,
+  type AdminBuyerTaxExemptParsed,
+  type AdminBuyerTaxExemptRemove,
+  type BuyerTaxExempt,
   type AdminBuyerAnonymizeInput,
   type AdminBuyerDetail,
   type AdminBuyerListQuery,
@@ -54,6 +58,22 @@ const ACTION_PERMISSION: Record<BuyerAction, Permission> = {
   ban: Permission.BUYER_BAN,
   unban: Permission.BUYER_BAN,
 };
+
+/** plan/33 TX-T18 audit actions. */
+export const AUDIT_TAX_EXEMPT_SET = 'buyer.tax_exempt_set';
+export const AUDIT_TAX_EXEMPT_REMOVED = 'buyer.tax_exempt_removed';
+
+/** YYYY-MM-DD of a moment in UTC. */
+function utcDay(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function exemptSnapshot(a: { taxExemptReason: string | null; taxExemptUntil: Date | null }) {
+  return {
+    taxExemptReason: a.taxExemptReason,
+    taxExemptUntil: a.taxExemptUntil ? utcDay(a.taxExemptUntil) : null,
+  };
+}
 
 const AUDIT_ACTION: Record<BuyerAction, string> = {
   suspend: 'buyer.suspended',
@@ -135,6 +155,7 @@ export class AdminBuyersService {
   async get(actor: Actor, id: string): Promise<AdminBuyerDetail> {
     const account = await this.findBuyer(id);
     const now = new Date();
+    const taxExempt = await this.taxExemptOf(account, now);
     const [
       extras,
       lastSession,
@@ -239,6 +260,143 @@ export class AdminBuyersService {
         can(actor, Permission.BUYER_ANONYMIZE) &&
         BUYER_ANONYMIZE_FROM.includes(account.buyerStatus),
       anonymizeBlockers: blockers,
+      taxExempt,
+      canManageTaxExempt: can(actor, Permission.BUYER_TAX),
+    };
+  }
+
+  /**
+   * plan/33 TX-D6, TX-T18: staff mark a buyer tax exempt after checking a certificate outside
+   * Shopnetic. Placed orders keep their tax; the next checkout uses it. Audited.
+   */
+  async setTaxExempt(
+    actor: Actor,
+    id: string,
+    input: AdminBuyerTaxExemptParsed,
+    meta: RequestMeta,
+  ): Promise<AdminBuyerDetail> {
+    this.assertTaxPermission(actor);
+    const now = new Date();
+    if (input.until !== null && input.until < utcDay(now)) {
+      throw new AppError('TAX_EXEMPT_UNTIL_PAST', 422, {
+        detail: 'the end date is before today (UTC)',
+      });
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const account = await this.lockBuyerForEdit(tx, id, input.expectedUpdatedAt);
+      if (account.buyerStatus === 'anonymized') {
+        throw new AppError('BUYER_STATUS_INVALID', 409, { detail: 'the buyer is anonymized' });
+      }
+      await tx.account.update({
+        where: { id },
+        data: {
+          taxExemptReason: input.reason,
+          taxExemptUntil: input.until === null ? null : new Date(`${input.until}T00:00:00.000Z`),
+          taxExemptSetBy: actor.accountId,
+          taxExemptSetAt: now,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorAccountId: actor.accountId,
+          action: AUDIT_TAX_EXEMPT_SET,
+          targetType: 'buyer',
+          targetId: id,
+          before: exemptSnapshot(account),
+          after: { taxExemptReason: input.reason, taxExemptUntil: input.until },
+          reason: input.reason,
+          ip: meta.ip ?? null,
+          correlationId: meta.correlationId ?? null,
+        },
+      });
+    });
+    return this.get(actor, id);
+  }
+
+  /** plan/33 TX-T18: ends the exemption now; nothing to do when none is set. */
+  async removeTaxExempt(
+    actor: Actor,
+    id: string,
+    input: AdminBuyerTaxExemptRemove,
+    meta: RequestMeta,
+  ): Promise<AdminBuyerDetail> {
+    this.assertTaxPermission(actor);
+    await this.prisma.$transaction(async (tx) => {
+      const account = await this.lockBuyerForEdit(tx, id, input.expectedUpdatedAt);
+      if (account.taxExemptReason === null) return;
+      await tx.account.update({
+        where: { id },
+        data: {
+          taxExemptReason: null,
+          taxExemptUntil: null,
+          taxExemptSetBy: null,
+          taxExemptSetAt: null,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorAccountId: actor.accountId,
+          action: AUDIT_TAX_EXEMPT_REMOVED,
+          targetType: 'buyer',
+          targetId: id,
+          before: exemptSnapshot(account),
+          after: { taxExemptReason: null, taxExemptUntil: null },
+          ip: meta.ip ?? null,
+          correlationId: meta.correlationId ?? null,
+        },
+      });
+    });
+    return this.get(actor, id);
+  }
+
+  private assertTaxPermission(actor: Actor): void {
+    if (!can(actor, Permission.BUYER_TAX)) {
+      throw new AppError('FORBIDDEN', 403, { detail: 'not allowed to change tax exemption' });
+    }
+  }
+
+  /** Row lock + edit guard (same rule as the status actions). */
+  private async lockBuyerForEdit(
+    tx: Prisma.TransactionClient,
+    id: string,
+    expectedUpdatedAt: string,
+  ) {
+    await tx.$queryRaw(
+      Prisma.sql`SELECT "id" FROM "identity"."account" WHERE "id" = ${id}::uuid FOR UPDATE`,
+    );
+    const account = await tx.account.findFirst({
+      where: { id, plane: 'marketplace', deletedAt: null },
+    });
+    if (!account) throw new AppError('BUYER_NOT_FOUND', 404, { detail: 'buyer not found' });
+    if (account.updatedAt.toISOString() !== expectedUpdatedAt) {
+      throw AppError.conflict('CONFLICT', 'the buyer was changed; reload and try again');
+    }
+    return account;
+  }
+
+  private async taxExemptOf(
+    account: {
+      taxExemptReason: string | null;
+      taxExemptUntil: Date | null;
+      taxExemptSetBy: string | null;
+      taxExemptSetAt: Date | null;
+    },
+    now: Date,
+  ): Promise<BuyerTaxExempt | null> {
+    if (account.taxExemptReason === null || account.taxExemptSetAt === null) return null;
+    const setBy = account.taxExemptSetBy
+      ? await this.prisma.account.findUnique({
+          where: { id: account.taxExemptSetBy },
+          select: { email: true },
+        })
+      : null;
+    const until = account.taxExemptUntil ? utcDay(account.taxExemptUntil) : null;
+    return {
+      reason: account.taxExemptReason,
+      until,
+      setAt: account.taxExemptSetAt.toISOString(),
+      setByEmail: setBy?.email ?? null,
+      active: isTaxExemptOn({ reason: account.taxExemptReason, until }, utcDay(now)),
     };
   }
 

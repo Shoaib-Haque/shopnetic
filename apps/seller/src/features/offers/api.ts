@@ -1,5 +1,7 @@
+import { effectiveTaxCodeSchema } from '@shopnetic/contracts';
 import type {
   BulkImportJob,
+  EffectiveTaxCode,
   CatalogSearchResultItem,
   CommitImportResponse,
   CreateOfferRequest,
@@ -105,6 +107,14 @@ export async function createOffer(data: CreateOfferRequest): Promise<Offer> {
     body: JSON.stringify(data),
   });
   return handleResponse<Offer>(res);
+}
+
+/** plan/33 TX-T5: the tax code the variant's product is taxed with (set by Shopnetic staff). */
+export async function fetchVariantTaxCode(variantId: string): Promise<EffectiveTaxCode> {
+  const res = await fetch(`/api/seller/variants/${encodeURIComponent(variantId)}/tax-code`);
+  const parsed = effectiveTaxCodeSchema.safeParse(await handleResponse<unknown>(res));
+  if (!parsed.success) throw new SellerApiError('INTERNAL', res.status);
+  return parsed.data;
 }
 
 export async function getOffer(id: string): Promise<Offer> {

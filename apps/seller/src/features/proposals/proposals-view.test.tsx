@@ -19,6 +19,7 @@ function product(over: Partial<Product>): Product {
     currency: null,
     spec: {},
     proposedBySellerId: 'sel-1',
+    taxCode: null,
     lastReviewNote: null,
     createdAt: '2026-11-30T09:00:00.000Z',
     updatedAt: '2026-11-30T09:00:00.000Z',
@@ -39,6 +40,30 @@ describe('ProposalsView', () => {
       'rejected',
     );
     expect(proposalState(product({ status: 'draft' }))).toBe('draft');
+  });
+
+  it('shows the sales tax category staff set, read only (plan/33 TX-T5)', () => {
+    vi.mocked(global.fetch).mockImplementation(
+      async () => new Response(JSON.stringify({ data: [] }), { status: 200 }),
+    );
+    renderSeller(
+      <ProposalsView
+        initialProposals={[
+          product({
+            effectiveTaxCode: {
+              code: 'txcd_30011000',
+              source: 'category',
+              categoryId: CAT,
+              name: 'Clothing & Footwear',
+            },
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('proposal-tax-code')).toHaveTextContent(
+      'Sales tax category: Clothing & Footwear',
+    );
+    expect(screen.queryByRole('combobox', { name: /tax/i })).toBeNull();
   });
 
   it('shows status and reviewer note, and resubmits a rejected proposal', async () => {
