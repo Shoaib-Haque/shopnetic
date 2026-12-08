@@ -1,6 +1,6 @@
 # 33 — Tax: US sales tax with Stripe Tax (test mode first)
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 built and passed on review 2026-12-08; TX2 next.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 built and passed on review 2026-12-08; TX2 built 2026-12-08, review pending; TX3 next.
 Related: `22` Q1 (USA, USD) and Q11 (Stripe Tax, platform is marketplace facilitator), `12-cart-checkout-orders.md` (checkout), `34` section 7 T8 (tax on discounted amounts), `42-order-lifecycle.md` (ledger, capture, refunds), `44-stripe-payments.md` (Stripe, reconciliation), `43-buyer-and-seller-management.md` (admin buyer page), `45-payouts.md`.
 
 Shorthand in this file: **TX-D** = owner decision, **TX-T** = technical decision taken by Claude, **TX0…TX3** = build batches, "parcel" = a sub-order, "calculation" = a Stripe Tax calculation (a quote, keeps 90 days), "tax transaction" = a calculation recorded in Stripe as collected, "reversal" = a tax transaction that gives tax back (refund).
@@ -134,6 +134,17 @@ Invoices (PDF per parcel) are a separate plan after TX3.
 - Seed (demo profile): the Fashion category has `txcd_30011000` (clothing and shoes inherit it), for the Group A / B tests.
 - Seller: read-only "Sales tax category: <name> (set by Shopnetic)" line in the offer form (create and edit) and on proposal rows.
 - Tests: contracts `tax.test.ts`; API `tax-codes.service.test.ts`, buyer HTTP test, integration tests (category/product codes and inheritance, exempt set/remove/audit/409/403, seller tax-code read) on a scratch DB; admin picker, category, product and buyer card tests; seller tax line and proposals tests.
+
+### TX2 as built (2026-12-08, built by Claude)
+
+- `TaxService.quote` is async with two providers (`apps/api/src/tax/tax-providers.ts`): `FakeTaxProvider` (the fixed rate as before; an exempt buyer pays 0) and `StripeTaxProvider`. `TAX_PROVIDER=stripe_tax` needs `STRIPE_SECRET_KEY` at boot, and `fake` is refused in production (`apps/api/src/config/env.ts`).
+- One Stripe calculation per parcel, in parallel (TX-T7): lines at their amount after codes, deals, tiers and points, quantity, effective tax code, `tax_behavior: exclusive`, reference = checkout line id; shipping after shipping discounts with the shipping code; buyer address with `address_source: shipping`; `customer_exempt` for an exempt buyer. Ship-from = the seller's default live warehouse (else the oldest live one): the quote runs before stock is held, so the exact warehouse is not known yet. Tax codes per product come from one query (`TaxInputsService`, same rule as `resolveTaxCode`).
+- Cache (TX-T8): `checkout_session.tax_quote` holds per parcel the input hash (provider, address, exemption, ship-from, shipping, lines), calculation id, expiry, tax, shipping tax and line tax. Same hash → no new call. Placement asks again only if the hash changed or the calculation ends within 1 day. Only Stripe results are cached.
+- Errors (TX-T10): 5 s timeout, SDK retries off, one own retry on network / 5xx / rate limit with a new idempotency key (Stripe keeps a 5xx result for the old key); then 503 `TAX_UNAVAILABLE`. `customer_tax_location_invalid` → 422 `TAX_ADDRESS_INVALID`. Session views do not fail: they carry `taxStatus` (`no_address | ok | unavailable | address_invalid`) and keep the last stored totals while tax is unknown; placement throws (no order, no hold).
+- Stored at placement (TX-T9): `sub_order.tax_calculation_ref`, `sub_order.shipping_tax_minor`, `order_line.tax_code`; `order_line.tax_minor` = Stripe's line tax + a share of shipping tax by gross line amount (last line takes the remainder); fake provider keeps the old split. `ParcelAmounts.shippingTaxMinor` is passed only when the parcel has a calculation id, so `splitTax` uses the real shipping tax for Stripe parcels and the pro-rata split for older ones (`providerShippingTax`).
+- Storefront (TX-T11): cart "Tax: Calculated at checkout"; checkout "Tax:" with "Added after you choose an address", "We could not calculate tax." + Try again, the address message, and "Tax exempt (until <date>)"; Place order stays off unless `taxStatus` is `ok`; order pages "Tax".
+- Tests: provider and cache unit tests, `parcelLineTaxes`, env rules, `splitTax` with a given shipping tax, Stripe error classes, storefront tax line states; integration `checkout-tax.integration.test.ts` (mocked Stripe client: params, cache reuse, placement storage, exempt, 503, 422). Full API integration suite (582) passes on a scratch DB with the fake provider.
+- Not in TX2: the Stripe Tax fee, the admin order tax block and recording (TX3).
 
 ## 5. Open risks (for launch, not this phase)
 
@@ -372,6 +383,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — TX2 built by Claude ("TX2 as built" in section 4). Not run on review yet; review needs `TAX_PROVIDER=stripe_tax` in its `apps/api/.env`.
 - 2026-12-08 — TX1 passed on review: A1–A3 plus delay, 500, 409 and offline checks (evidence `tmp/tax/tx1/`). One small fix noted: when the code list fails to load, a saved code shows as "Unknown code".
 - 2026-12-08 — TX1 built by Claude ("TX1 as built" in section 4). Not run on review yet.
 
