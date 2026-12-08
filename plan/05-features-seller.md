@@ -157,7 +157,7 @@ stateDiagram-v2
 | **Transaction ledger** | Every sale, fee, commission, refund, adjustment, payout — from the double-entry ledger, read-only. |
 | **Fees breakdown** | Commission (category-based + overrides), payment processing, optional listing/shipping-label fees. |
 | **Payout schedule** | Weekly, T+N after delivery. Next payout date + projected amount. |
-| **Statements / invoices** | Monthly PDF; tax summary; downloadable CSV. |
+| **Statements / invoices** | Monthly PDF; tax summary; downloadable CSV. Built 2026-12-07 in `45` P5 as monthly PDF + CSV statements (balances and entries); tax summary comes with `33`, invoices later. |
 | **Reserves** | Platform may hold a rolling reserve for new/high-risk sellers. |
 
 ---

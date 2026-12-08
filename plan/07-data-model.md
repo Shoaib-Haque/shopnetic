@@ -235,13 +235,17 @@ Price resolution for (seller, variant):
 
 ## Context: Payouts (`payouts`)
 
+As built in `45` (schema `payment`; full columns and checks in `45` section 3.5). Seller balances are not stored: they are sums of ledger entries (`escrow`, `seller_available`, `seller_reserve`, `seller_receivable` accounts).
+
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
-| `seller_balance` | seller_id, currency, available, pending, on_hold | Derived from ledger; cached. |
-| `payout_run` | scheduled_for, status, total, seller_count | Batch. |
-| `payout` | payout_run_id, seller_id, amount, currency, provider_ref, status, statement_key | |
-| `payout_hold` | seller_id, amount/all, reason, created_by, released_at | Disputes / risk. |
-| `reserve` | seller_id, rate_bps, rolling_days, current_amount | New/high-risk sellers. |
+| `payout_control` | paused, paused_reason, paused_by, paused_at | Single row; Super Admin pause switch. |
+| `seller_payout_setting` | seller_id, hold, hold_reason, reserve_percent, reserve_days, owed_since, bank_changed_at, updated_at | Per seller; `updated_at` is the edit guard. |
+| `reserve_hold` | seller_id, sub_order_id (unique), amount_minor, release_at, released_at | Reserve slice per parcel. |
+| `payout_run` | week (PK), status, sellers_paid, total_minor, skipped, failed, skipped_detail | One per Monday. |
+| `seller_payout` | run_week, seller_id, method (`stripe_transfer/outside_stripe`), amount_minor, status, stripe_transfer_ref, idempotency_key, reference | One transfer row per (week, seller). |
+| `payout_terms` / `payout_terms_acceptance` | version, body / seller_id, version, accepted_at | Terms are added by migration or seed. |
+| `seller_statement` | seller_id, month, pdf_key, csv_key | Unique (seller, month); files in private storage. |
 
 ## Context: Shipping (`shipping`)
 

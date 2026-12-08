@@ -872,3 +872,41 @@ for review's sandbox (the CLI is on another sandbox now), and start `stripe list
         (UTC); pick a past day." [44 E1, E2]
 [ ] T329. States: slow API -> skeleton on Reconciliation; 500 -> "Could not load reconciliation issues."; offline -> "You are offline.
         Reconnect and try again."; the chargeback banner and the bell fit at 390px with no sideways scroll. [44 F4, F7]
+
+========== 15. Payouts — seller, admin (written 2026-12-08 by Claude, plan/45 P0–P5) ==========
+Full spec: plan/45 section 5 (A1–E4); results per batch in the plan/45 changelog. Use review's Stripe sandbox and Stripe test data only.
+seller@shopnetic.test is Stripe Ready on review; fx-seller-001 / fx-seller-002 are seed test sellers. Runs and statements are made by
+commands on review (ask Claude): `pnpm --filter @shopnetic/workers payout:run --week=<monday>` and `seller:statements --month=YYYY-MM`.
+
+[x] T330. (Passed by Claude on review 2026-12-07.) Seller /balance cards: Pending, Available, Reserve (only when set, with percent, days
+        and next release) and You owe (only when above 0, with the date); the numbers match admin /ledger for that seller. [45 A1]
+[x] T331. (Passed by Claude on review 2026-12-07.) Terms not accepted -> banner on /balance and the dashboard; the dashboard banner opens
+        /balance with the dialog open; Accept is off until the box is ticked; Accept -> banners gone; double click sends one request.
+        Terms changed while the dialog is open -> "The terms changed while you were reading", new text, box unticked. [45 A2, A5]
+[x] T332. (Passed by Claude on review 2026-12-07.) "Next payout": Monday date and about how much, or every reason in words (bank changed
+        recently with the date, less than $10.00, Stripe not set up, on hold with the reason). [45 A3]
+[x] T333. (Passed by Claude on review 2026-12-07, except Load more: too few rows on review.) /balance tab "Payouts": own payouts only,
+        newest first, status, method, week or "Paid outside Stripe", bank reference, copyable transfer id. [45 A4]
+[x] T334. (Passed by Claude on review 2026-12-07.) Weekly run: the Ready seller gets one transfer in Stripe, row "Sent", /ledger shows the
+        transfer journal, seller bell + email "payout sent"; running the same week again sends nothing. [45 B1, B2]
+[x] T335. (Passed by Claude on review 2026-12-07.) Owed money is taken first and the rest is sent; owed for more than 30 days -> no
+        transfer and an admin bell; platform balance too low -> failed row, "Retry failed" after a top-up pays it once. [45 B3, B4]
+[x] T336. (Passed by Claude on review 2026-12-07.) Reserve 10 % -> the next escrow release puts 10 % into Reserve with a date, then it
+        moves to Available; bank changed -> skipped for 72 h; transfer reversed in Stripe -> money back in Available once. [45 B5–B7]
+[x] T337. (Passed by Claude on review 2026-12-07, except Load more: too few rows.) Admin Payments -> Payouts: Runs and Payouts tabs,
+        run detail with copyable transfer ids and reasons in words, seller and method filters. [45 C1]
+[x] T338. (Passed by Claude on review 2026-12-07.) Admin seller window: Hold with a reason / Release; reserve set and turned off with
+        0 %; "Record payment outside Stripe" above the payable amount is refused with the limit, a valid one adds an "Outside Stripe"
+        row with the reference, a ledger journal and a seller bell; double clicks send once. [45 C2]
+[ ] T339. As a Super Admin (your own login; Claude used a temporary grant on admin@): "Pause all payouts" with a reason -> banner
+        with who, when and why; Resume clears it. Admin does not see the switch; Service Admin does not see Payouts. [45 C3]
+[x] T340. (Passed by Claude on review 2026-12-07.) Two tabs: change the reserve in tab 1, then in tab 2 -> "changed by someone else"
+        and the newest values. [45 C4]
+[x] T341. (Passed by Claude on review 2026-12-08.) After `seller:statements --month=2026-11`: seller@ /balance -> Statements lists
+        November 2026; PDF and CSV download as shopnetic-statement-2026-11.*; in each file opening + change = closing for every
+        balance and dates say UTC. Open the PDF yourself to check it reads well. [45 D1]
+[x] T342. (Passed by Claude on review 2026-12-08.) Another seller cannot open seller@'s statement (403); admin Sellers -> Apex Sellers
+        -> "Monthly statements" lists the month and both buttons download. [45 D2]
+[x] T343. (Passed by Claude on review 2026-12-07..08.) States on /balance, Payouts pages, seller window and statements: slow API ->
+        skeletons; 500 -> message with Try again; offline -> "You are offline…"; failed download -> "Could not open the file. Try
+        again."; 390 px with no sideways scroll. [45 E1–E4]
