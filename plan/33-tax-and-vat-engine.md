@@ -1,6 +1,6 @@
 # 33 — Tax: US sales tax with Stripe Tax (test mode first)
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 built and passed on review 2026-12-08; TX2 built and passed on review 2026-12-08; TX3 next.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 built and passed on review 2026-12-08; TX2 built and passed on review 2026-12-08; TX3 built 2026-12-08, review pending.
 Related: `22` Q1 (USA, USD) and Q11 (Stripe Tax, platform is marketplace facilitator), `12-cart-checkout-orders.md` (checkout), `34` section 7 T8 (tax on discounted amounts), `42-order-lifecycle.md` (ledger, capture, refunds), `44-stripe-payments.md` (Stripe, reconciliation), `43-buyer-and-seller-management.md` (admin buyer page), `45-payouts.md`.
 
 Shorthand in this file: **TX-D** = owner decision, **TX-T** = technical decision taken by Claude, **TX0…TX3** = build batches, "parcel" = a sub-order, "calculation" = a Stripe Tax calculation (a quote, keeps 90 days), "tax transaction" = a calculation recorded in Stripe as collected, "reversal" = a tax transaction that gives tax back (refund).
@@ -146,6 +146,15 @@ Invoices (PDF per parcel) are a separate plan after TX3.
 - Tests: provider and cache unit tests, `parcelLineTaxes`, env rules, `splitTax` with a given shipping tax, Stripe error classes, storefront tax line states; integration `checkout-tax.integration.test.ts` (mocked Stripe client: params, cache reuse, placement storage, exempt, 503, 422). Full API integration suite (582) passes on a scratch DB with the fake provider.
 - Not in TX2: the Stripe Tax fee, the admin order tax block and recording (TX3).
 
+### TX3 as built (2026-12-08, built by Claude)
+
+- Migration `20261223100000_tax_tx3` (expand only): `ReconciliationIssueKind` gets `tax_not_recorded` and `tax_calculation_expired`; `orders.sub_order.tax_exempt` (boolean, default false), set at placement when the buyer was exempt.
+- Recorder `recordParcelTax` (`packages/payments/src/tax/tax-record.ts`), outside any money transaction (TX-T15). Due when the parcel has a calculation and the card was captured or the cash collected (TX-T13); a parcel cancelled before pickup never is. Sale: `create_from_calculation`, reference = parcel id, key `tax-sale:<parcel>`; the row stores Stripe's line tax + shipping tax. Reversals (TX-T14), reference = refund or chargeback id, key `tax-reversal:<id>`: full refund or lost chargeback → `mode: full`; refused at the door (`buyer_refused`) → partial with every line at its full amount and no shipping (the ledger keeps shipping tax the same way); a lost chargeback after that → partial with the shipping only. This phase has one refund per parcel, so no per-line partial refunds.
+- Worker (`apps/workers/src/payments/tax-record-sweeper.ts`, only with `STRIPE_SECRET_KEY`): a sweep every minute lists parcels with a sale or reversal due and not in `payment.tax_transaction`, and queues one `tax-record` job per parcel (job id per parcel, 5 tries, backoff from 30 s; a failed job keeps its id 1 h, so a broken parcel is tried again hourly). Chosen over hooking the outbox events because a lost chargeback has no outbox event and a sweep also catches anything missed.
+- Issues (TX-T15): due longer than 1 h → `tax_not_recorded` (no provider ref; retries go on). Stripe refuses for good ("already created …" after the idempotency window) → `tax_not_recorded` with the calculation id as provider ref; an expired calculation → `tax_calculation_expired`; such parcels are not retried again (also after resolve; the marker is the provider ref, since resolving overwrites the note). Every other error (network, 5xx, a bad key) is retried. One row per (kind, provider ref, parcel); a resolved issue is not reopened. Admin reconciliation page: kind labels, a hint per tax kind, "Parcel id" and the order link.
+- Admin order page (TX-T19): per parcel "Sales tax" block — total, items and shipping tax, tax code and tax per line, "Tax exempt buyer", the calculation id with Copy, each sale / reversal with Copy and Open in Stripe (`https://dashboard.stripe.com/test/tax/transactions/<id>`), or "Not recorded in Stripe yet". Parcels taxed at the fake rate show no block.
+- Tests: recorder integration (not due, sale once with its key, COD, full refund → full reversal then nothing left, refused at the door → lines then shipping, refusal and expiry issues, retry on 5xx and bad key), sweep integration (job options, 1 h issue once, also after resolve), admin order detail integration, reconciliation link, admin tax block component.
+
 ## 5. Open risks (for launch, not this phase)
 
 - Live registrations per state, filing and remitting (Stripe Tax filing partner or an accountant); legal review of the marketplace facilitator setup (`22` Q24).
@@ -172,10 +181,10 @@ Use review's Stripe sandbox (TX0 setup run) and test data only. Buyers: buyer@ w
 
 ### Group C — After the order (TX3)
 
-- C1 Pickup → tax transaction in Stripe with the parcel's tax; admin order page shows the id with copy and Open in Stripe.
-- C2 Cancel before pickup → no tax transaction. COD parcel → tax transaction after delivery.
-- C3 Refund (failed delivery / refused) → reversal for the refunded part; refused at the door keeps shipping tax. Lost chargeback → full reversal.
-- C4 Recording fails (Stripe down at capture) → retried; still missing after 1 h → reconciliation issue "Tax not recorded"; next run records it and the issue can be resolved.
+- C1 Pickup → within about a minute a tax transaction in Stripe with the parcel's tax; admin order page "Sales tax" block shows items / shipping tax, the line codes, the calculation and transaction ids with Copy and Open in Stripe. Before that it says "Not recorded in Stripe yet".
+- C2 Cancel before pickup → no tax transaction. COD parcel → tax transaction after delivery (cash collected).
+- C3 Refund: full (failed delivery) → full reversal; refused at the door → reversal of the lines only, shipping tax kept. Lost chargeback → full reversal (only the shipping if the lines were reversed before).
+- C4 Recording fails (Stripe down or a bad key at capture) → retried (5 tries, then hourly); still missing after 1 h → reconciliation issue "Tax not recorded" with a link to the order; when Stripe is back the next run records it and the issue can be resolved. Exempt buyer: the block says "Tax exempt buyer".
 
 ### Group D — Loading, Error & Network Resiliency
 
@@ -383,6 +392,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — TX3 built by Claude ("TX3 as built" in section 4): recorder, minute sweep and `tax-record` job, reversals, tax issues, admin order tax block, migration `20261223100000_tax_tx3`. Group C refined. Review pending.
 - 2026-12-08 — TX2 D2 run on review with a broken Stripe key: "We could not calculate tax." + Try again (spinner), place → 503 `TAX_UNAVAILABLE` with no order and no card hold, offline Try again → offline toast; after the real key was back the session got a new calculation. TX2 passed on review, Shipped.
 - 2026-12-08 — TX2 checked on review by Claude (`TAX_PROVIDER=stripe_tax`): B1–B5, D3, D4 and the D1 double-submit pass; order SN-261208-M4J85E stored both calculation ids, shipping tax and line codes, card holds include tax. Not run: D2 (Stripe down; needs a broken key and restart). D1 tax-line spinner not built. Stays review pending.
 - 2026-12-08 — TX2 built by Claude ("TX2 as built" in section 4). Not run on review yet; review needs `TAX_PROVIDER=stripe_tax` in its `apps/api/.env`.

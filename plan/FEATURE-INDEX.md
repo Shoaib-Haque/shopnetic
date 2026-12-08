@@ -2,7 +2,7 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-08, after TX2 passed on review)
+## Progress (counted 2026-12-08, after TX3 was built)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
@@ -11,9 +11,9 @@ not features and are left out of the totals.
 |---|---|
 | Shipped | 107 |
 | Shipped (partial) | 20 |
-| Built, review pending | 7 |
+| Built, review pending | 8 |
 | Building | 0 |
-| Planned, scheduled | 1 |
+| Planned, scheduled | 0 |
 | Planned, unscheduled | 50 |
 | Flagged gap | 34 |
 | Deferred | 17 |
@@ -390,7 +390,7 @@ what's actually in each phase. One structural note:
 |---|---|---|---|
 | Stripe Tax at checkout (one calculation per parcel, cached; block and retry when Stripe Tax fails) | Shipped | `33` section 3.3 / TX2 | Replaces the fake rate; US, every sales-tax state + DC registered in test mode. TX2 built 2026-12-08 and passed on review 2026-12-08 (B1–B5, D1–D4; D1 has no tax-line spinner, by design). |
 | Tax codes per category with product override (admin), seller read-only | Shipped | `33` section 3.2 / TX1 | Stripe tax codes; default general goods. TX1 built 2026-12-08: admin picker in category and product edit, seller read-only line on offers and proposals. Passed on review 2026-12-08; Shipped. |
-| Tax recorded in Stripe at capture / COD delivery, reversals on refund and lost chargeback, reconciliation | Planned, scheduled | `33` section 3.4 / TX3 | Reports stay in Stripe's dashboard (TX-D5). |
+| Tax recorded in Stripe at capture / COD delivery, reversals on refund and lost chargeback, reconciliation | Built, review pending | `33` section 3.4 / TX3 | Reports stay in Stripe's dashboard (TX-D5). TX3 built 2026-12-08: minute sweep + `tax-record` job, full / lines-only / shipping reversals, `tax_not_recorded` issues, admin order tax block. |
 | Tax-exempt buyers marked by admin | Shipped | `33` section 3.5 / TX1 | Reason + optional end date, `buyer:tax`, audited. TX1 built 2026-12-08: card on the admin buyer page; checkout use comes in TX2. Passed on review 2026-12-08; Shipped. |
 | Tax nexus/jurisdiction rules, statutory-rate fallback matrix | Deferred | `33` section 8.3 | Not needed with Stripe Tax and block-on-failure (TX-D3). |
 | Tax-inclusive vs exclusive display by storefront market | Deferred | `33` section 8.2 | US only at launch; for a later cross-border phase. |
@@ -509,6 +509,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-08 — `33` TX3 built (tax recorded in Stripe): 1 row Planned, scheduled → Built, review pending. Shipped unchanged, so Done stays 107/236 = 45.3 % (launch 107/219 = 48.9 %).
 - 2026-12-08 — `33` TX2 passed on review: 1 row Built, review pending → Shipped. Progress recounted (107/236 = 45.3 %, launch 107/219 = 48.9 %).
 - 2026-12-08 — `33` TX2 built (Stripe Tax at checkout): 1 row Planned, scheduled → Built, review pending. Shipped unchanged, so Done stays 106/236 = 44.9 % (launch 106/219 = 48.4 %).
 - 2026-12-08 — `33` TX1 passed on review (UI Tests A1–A3, delay / fault / offline): 2 rows Built, review pending → Shipped. Recount: Done 106/236 = 44.9 % (launch 106/219 = 48.4 %).

@@ -207,7 +207,7 @@ Price resolution for (seller, variant):
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
 | `order` | buyer_account_id, currency, status, placed_at, totals (items/discount/shipping/tax/grand), billing_address (jsonb snapshot), idempotency_key (unique), payment_method_type (`card/cod`) | Parent; rollup of sub-orders (plan/42 section 2). |
-| `sub_order` | order_id, seller_id, status (`pending/confirmed/packed/picked_up/delivered/returning/returned/cancelled`), shipping_address (jsonb snapshot), ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, cancelled_by, cancel_reason, cancel_note, commission_bps (0..10000), commission_minor (>= 0), tax_calculation_ref, shipping_tax_minor (>= 0, default 0; `33` TX-T9), totals | **Unit of fulfilment & settlement.** |
+| `sub_order` | order_id, seller_id, status (`pending/confirmed/packed/picked_up/delivered/returning/returned/cancelled`), shipping_address (jsonb snapshot), ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, cancelled_by, cancel_reason, cancel_note, commission_bps (0..10000), commission_minor (>= 0), tax_calculation_ref, shipping_tax_minor (>= 0, default 0; `33` TX-T9), tax_exempt (default false; `33` TX3), totals | **Unit of fulfilment & settlement.** |
 | `parcel` | id, sub_order_id (unique), parcel_code (unique), assigned_to, assigned_at, code_hash, code_encrypted, code_tries, received_by, without_code_reason, flagged_at, flag_checked_at, flag_checked_by, proof_type (`code/override/cod_cash`) | Delivery parcel tracking (plan/42 section 3.3). |
 | `delivery_attempt` | id, parcel_id, attempt_no, staff_account_id, outcome (`delivered/failed/refused`), reason, note | Delivery attempt log per parcel (plan/42 section 3.4). |
 | `cod_unpaid` | sub_order_id (PK), account_id, reason, cleared_at, cleared_by, clear_note | Cash parcel the buyer did not take; 2 that are not cleared hide cash on delivery (plan/42 OL-D24). |
@@ -340,6 +340,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Changelog
 
+- 2026-12-08 — `33` TX3: `sub_order.tax_exempt`; `ReconciliationIssueKind` + `tax_not_recorded`, `tax_calculation_expired` (migration `20261223100000_tax_tx3`).
 - 2026-12-08 — `33` TX1: tax codes on `category` / `product`, exempt columns on `account`, `checkout_session.tax_quote`, `sub_order.tax_calculation_ref` + `shipping_tax_minor`, `order_line.tax_code`, `payment.tax_transaction` (migration `20261222100000_tax_tx1`).
 - 2026-11-26 — OL-7a: `orders.parcel.flag_checked_at`, `flag_checked_by` (an admin looked at a delivery without code; both set or both empty).
 - 2026-11-25 — OL-6: `payment.cash_collection`, `payment.cash_handin`, `orders.cod_unpaid` (`42` section 6).
