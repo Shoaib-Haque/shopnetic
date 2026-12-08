@@ -47,7 +47,7 @@ raw-SQL migration.
 
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
-| `seller` | account_id, legal_name, type, country, status (`draft/in_review/approved/suspended/offboarding/closed`), commission_override_bps, reserve_bps | Built. One per seller account. |
+| `seller` | account_id, legal_name, type, country, business_address (jsonb, warehouse address shape, nullable; `46` INV-D11), status (`draft/in_review/approved/suspended/offboarding/closed`), commission_override_bps, reserve_bps | Built. One per seller account. |
 | `shop` | seller_id, slug (unique), display_name, logo_url, banner_url, description, vacation_until, auto_accept_orders (bool default false) | Built. Public storefront and order acceptance preferences. |
 | `shop_policy` | shop_id, kind (`shipping/returns/cancellation/warranty`), body, version, effective_at | Versioned; feeds checkout & disputes. |
 | `kyc_document` | seller_id, kind, file_key, status, reviewed_by, reject_reason | |
@@ -217,6 +217,8 @@ Price resolution for (seller, variant):
 | `shipment` | sub_order_id, carrier, tracking_no, status, shipped_at, delivered_at, line_qtys (jsonb) | Supports partial shipments. |
 | `return_request` | sub_order_id, lines (jsonb), reason, status, rma_no, resolution (`refund/replace/deny`), photos[] | |
 | `cancellation` | sub_order_id or line, initiated_by, reason, refund_amount | |
+| `document` | kind (`invoice/credit_note`), number (unique, `SN-INV-YYYY-NNNNNN` / `SN-CN-…`), year, sub_order_id, refund_id + invoice_id (credit notes only, CHECK), snapshot (jsonb, `46` INV-T3), pdf_key (set once), issued_at | `46` INV-T1. One invoice per parcel and one credit note per refund (partial unique indexes). Append-only (trigger: only `pdf_key` may be set once). |
+| `document_sequence` | (kind, year) PK, last_no | `46` INV-T2. Bumped in the transaction that inserts the document, so numbers have no gaps. |
 | `checkout_session` | cart snapshot, quotes (shipping/tax), tax_quote (jsonb, `33` TX-T8), reservations[], state, expires_at | Drives the checkout saga. |
 
 ## Context: Payments & Ledger (`payments`)
@@ -341,6 +343,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 ## Changelog
 
 - 2026-12-08 — `33` TX3: `sub_order.tax_exempt`; `ReconciliationIssueKind` + `tax_not_recorded`, `tax_calculation_expired` (migration `20261223100000_tax_tx3`).
+- 2026-12-08 — `46` INV1: `seller.business_address`, `orders.document` (append-only trigger, one invoice per parcel / credit note per refund), `orders.document_sequence` (migration `20261224100000_invoices_inv1`).
 - 2026-12-08 — `33` TX1: tax codes on `category` / `product`, exempt columns on `account`, `checkout_session.tax_quote`, `sub_order.tax_calculation_ref` + `shipping_tax_minor`, `order_line.tax_code`, `payment.tax_transaction` (migration `20261222100000_tax_tx1`).
 - 2026-11-26 — OL-7a: `orders.parcel.flag_checked_at`, `flag_checked_by` (an admin looked at a delivery without code; both set or both empty).
 - 2026-11-25 — OL-6: `payment.cash_collection`, `payment.cash_handin`, `orders.cod_unpaid` (`42` section 6).

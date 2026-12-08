@@ -1,0 +1,150 @@
+# 46 — Invoices, credit notes and packing slips
+
+Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08, review pending; INV2–INV3 not built.
+Related: `12-cart-checkout-orders.md` (section 10, documents), `33-tax-and-vat-engine.md` (tax recorded at the same moment, TX-D5), `42-order-lifecycle.md` (pickup, COD delivery, refunds), `44-stripe-payments.md` (card capture, refunds), `45-payouts.md` (P5 statements: `pdfkit`, private bucket, signed downloads), `15-realtime-and-notifications.md` (transactional emails).
+
+Shorthand in this file: **INV-D** = owner decision, **INV-T** = technical decision taken by Claude, **INV1…INV3** = build batches, **document** = an invoice or a credit note (stored), **slip** = a packing slip (never stored), **paid moment** = card captured at pickup, or cash handed over at COD delivery.
+
+## 0. Owner decisions (2026-12-08)
+
+| # | Decision |
+| --- | --- |
+| INV-D1 | **Three documents:** a PDF **invoice per parcel**, a **credit note** for each refund we make, and a **packing slip** for the seller. No whole-order receipt (the order page and confirmation email cover it). |
+| INV-D2 | **Invoice at the paid moment:** card at pickup (capture), cash on delivery at handover — the same moment tax is recorded in Stripe (`33` TX3). A parcel cancelled before that never gets an invoice. |
+| INV-D3 | **One gap-free sequence per year for the whole platform:** `SN-INV-2026-000001`; credit notes have their own: `SN-CN-2026-000001`. A number is taken in the same database transaction that stores the document. |
+| INV-D4 | **The seller is the seller of record:** legal name and **business address** (new field, INV-D11). The tax line says sales tax was **collected and remitted by Shopnetic as marketplace facilitator**. Shopnetic's legal name and address in the footer. |
+| INV-D5 | **Full detail:** document number and dates, order and parcel numbers, buyer name and shipping address, each line with quantity, unit price, discount, tax code and tax; shipping and its tax; totals; payment method (card brand + last 4, or cash); "Tax exempt" note when the buyer was exempt. |
+| INV-D6 | **Never changed.** Made once from a snapshot, PDF stored in the private bucket. Corrections only by credit note; an invoice is never edited or regenerated. English only for now. |
+| INV-D7 | **Downloads on the order pages and email attachments.** Buyer, seller and admin download from their order pages (short signed links through the BFFs). The PDF is also **attached to the existing emails**: invoice on "picked up" (card) or "delivered" (cash); credit note on "refunded". |
+| INV-D8 | **Retry, then flag.** A worker job with retries; the page shows "Invoice being prepared"; still missing after 1 hour → an issue for admin (like `tax_not_recorded`). |
+| INV-D9 | **Credit notes for our refunds only:** full refund (send-back, admin refund) and refused at the door (items, shipping kept). A lost chargeback gets no credit note — the bank decided it; the admin order page shows it as today. |
+| INV-D10 | **Backfill script** for parcels already paid before release: one-off, numbered in payment-date order. |
+| INV-D11 | **New seller business address field** (owner, 2026-12-08). The seller fills it in onboarding and shop settings; admin sees it on the seller page. Sellers have only a legal name and country today. |
+| INV-D12 | **Packing slip on demand, no prices.** The seller (and admin) prints it from a confirmed parcel; made on click, not stored. Shows parcel code, ship-to name and address, items and quantities. |
+
+## 1. Where we start (built before this phase)
+
+- Paid moments exist: card capture at pickup (`44` S1), COD handover at delivery (`42` OL-6); refunds via send-back, admin refund and refused at the door (`42`, `44`). Each already triggers a `tax-record` job (`33` TX3) and a buyer email (`buyer.parcel_picked_up`, `buyer.parcel_delivered`, `buyer.payment_refunded`, locked email channel).
+- Line tax, tax codes, shipping tax and exempt flag are stored per parcel (`33` TX1–TX2); the admin order page shows them.
+- `45` P5 makes PDFs with `pdfkit` in `apps/workers/src/statements/`, stores them in the private bucket and serves signed downloads.
+- The mail job (`apps/workers/src/mail/mail-processor.ts`) sends text only, no attachments.
+- `seller.seller` has `legal_name` and `country`; no address. Warehouses have addresses (ship-from).
+
+## 2. Worked example
+
+Buyer pays $20.23 by card for one parcel: Classic Cotton Tee $14.03, shipping $4.99, CA tax $1.21.
+
+| When | What happens |
+| --- | --- |
+| Pickup (capture) | `invoice-issue` job: snapshot → number `SN-INV-2026-000042` → PDF `documents/invoices/2026/SN-INV-2026-000042.pdf` → row in `orders.document`. The "picked up" email waits for it and goes out with the PDF attached. |
+| Refused at the door | Refund $15.24 (items + items tax). `credit-note-issue` job: `SN-CN-2026-000007` for −$14.03 items and −$1.21 tax, shipping kept, linked to invoice 42. The "refunded" email carries it. |
+| Any time | Buyer, seller and admin order pages show "Invoice SN-INV-2026-000042" and "Credit note SN-CN-2026-000007" with Download buttons. |
+
+## 3. Technical design (INV-T, taken by Claude)
+
+### 3.1 Data (INV-T1 – INV-T4)
+
+- INV-T1 Migration (expand only): `orders.document` (id, kind `invoice|credit_note`, number unique, year, sub_order_id, refund_id null (credit notes), invoice_id null (credit note → its invoice), snapshot Json, pdf_key null, issued_at, created_at, updated_at). Unique (sub_order_id) where kind = invoice; unique (refund_id) where kind = credit_note. Append-only: no update except `pdf_key` once (set when the PDF is stored).
+- INV-T2 `orders.document_sequence` (kind, year, last_no). The number is taken with `UPDATE … SET last_no = last_no + 1 RETURNING` inside the transaction that inserts the document, so a rollback leaves no gap. Format `SN-INV-YYYY-NNNNNN` / `SN-CN-YYYY-NNNNNN` (year in UTC).
+- INV-T3 Snapshot (zod schema in `@shopnetic/contracts`, versioned `v: 1`): seller legal name + business address, buyer name + shipping address, lines (title, variant, qty, unit, discount, tax code, tax), shipping + shipping tax, totals, payment method, exempt flag, order/parcel numbers, paid-at, platform legal block from env. The PDF is rendered from the snapshot only, so it can be re-rendered byte-identical if the file is lost.
+- INV-T4 `seller.seller.business_address` Json null (same zod address shape as warehouses). If empty at the paid moment, the snapshot uses the default warehouse address and marks `addressSource: 'warehouse'`; a banner asks the seller to fill it in. The invoice is never blocked by a missing address.
+
+### 3.2 Rendering (INV-T5 – INV-T6)
+
+- INV-T5 New package `@shopnetic/documents` with `pdfkit` renderers (invoice, credit note, slip) and message strings from `@shopnetic/i18n` (`en`). Used by workers (stored documents) and the API (slips on demand). The `45` statement renderer stays where it is (A3).
+- INV-T6 Platform legal block from env (`PLATFORM_LEGAL_NAME`, `PLATFORM_LEGAL_ADDRESS`), documented in `.env.example` and `apps/workers/README.md`.
+
+### 3.3 Jobs (INV-T7 – INV-T10)
+
+- INV-T7 `document-issue` queue. The paid moment and each successful refund already publish outbox events; a minute sweep (same shape as `tax-record-sweep`) finds paid parcels without an invoice and succeeded refunds without a credit note and queues `document-issue` (jobId `doc-<kind>-<id>`, 5 attempts, exponential backoff 30 s), with the TX3 rule that a job failed over 1 h ago is removed and re-added.
+- INV-T8 Two steps, each idempotent: (1) transaction: take number, insert row with snapshot; (2) render + upload, then set `pdf_key`. A retry after step 1 only re-renders.
+- INV-T9 Issue `document_not_issued` (reconciliation issues list, `44`) when a paid parcel or a refund has no stored PDF 1 h after it was due; resolved automatically when it appears.
+- INV-T10 Credit note amounts come from the refund's own split (items, items tax, shipping, shipping tax), the same split the tax reversal uses (`33` TX3).
+
+### 3.4 Emails (INV-T11 – INV-T12)
+
+- INV-T11 The mail job gains `attachments: [{ filename, storageKey }]`; the worker reads the file from the bucket when sending (no PDF bytes in Redis).
+- INV-T12 The dispatcher, for `buyer.parcel_picked_up` (card), `buyer.parcel_delivered` (cash) and `buyer.payment_refunded`, looks up the document. Not stored yet → the dispatch job is delayed 1 minute and tried again, up to 15 minutes; after that the email goes without the attachment (the order page still has the download). Seller emails are unchanged.
+
+### 3.5 Downloads and slip (INV-T13 – INV-T16)
+
+- INV-T13 API: buyer `GET orders/v1/orders/:orderNumber/documents/:id/download`, seller `GET seller/v1/orders/:subOrderId/documents/:id/download`, admin `GET admin/v1/orders/:id/documents/:id/download` (`order:manage`). Each returns a 5-minute signed URL; the BFFs redirect to it. Owner checks: buyer owns the order, seller owns the parcel.
+- INV-T14 Order views gain `documents: [{ id, kind, number, issuedAt, ready }]` per parcel (contracts first).
+- INV-T15 Slip: seller `GET seller/v1/orders/:subOrderId/packing-slip` (parcel confirmed or later, not cancelled) and admin the same under `admin/v1`; rendered on request as `application/pdf`, not stored, no prices.
+- INV-T16 Seller business address: seller onboarding step and shop settings form (`VALIDATION-RULES` parity FE/BE), admin seller page read-only, audited change.
+
+### 3.6 Backfill (INV-T17)
+
+- INV-T17 `pnpm --filter @shopnetic/workers documents:backfill [--dry-run]`: every paid parcel without an invoice and every succeeded refund without a credit note, sorted by paid/refund time, issued through the same two steps. Numbers continue the current sequence; `issuedAt` = run time, the paid date shows separately. No emails are sent by the backfill.
+
+### 3.7 Testing rules (INV-T18)
+
+- INV-T18 Numbering race test (parallel issues, no gaps, no duplicates); snapshot → PDF text check (pdf text extracted in tests); workers integration tests on a scratch DB only (export scratch `DATABASE_URL`, seeded `SEED_PROFILE=dev`).
+
+## 4. Batches
+
+Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one.
+
+| Batch | Contents | Needs |
+| --- | --- | --- |
+| INV1 | Data and rendering: migration (INV-T1, T2, T4), contracts (snapshot, document view, seller business address), `@shopnetic/documents` renderers, seller business address in onboarding + shop settings + admin seller page. | — |
+| INV2 | Issuing: `document-issue` sweep + job, credit notes from refunds, `document_not_issued` issue, mail attachments and the dispatcher wait (INV-T11, T12), platform legal env. | INV1 |
+| INV3 | Reading: download endpoints + BFF routes, documents on buyer / seller / admin order pages, packing slip, backfill script. | INV2 |
+
+### INV1 as built (2026-12-08, built by Claude)
+
+- Migration `20261224100000_invoices_inv1` (expand only): `seller.seller.business_address` (jsonb, nullable); enum `orders."DocumentKind"`; `orders.document` with CHECK (credit notes carry `refund_id` + `invoice_id`, invoices neither), unique `number`, partial unique indexes `document_invoice_per_parcel_key` (sub_order_id where invoice) and `document_credit_note_per_refund_key` (refund_id where credit note), and trigger `document_guard` (no delete; only `pdf_key` may be set, once); `orders.document_sequence` (kind, year, last_no).
+- `@shopnetic/contracts` `documents.ts`: `formatDocumentNumber`, `DOCUMENT_NUMBER_REGEX`, `documentSnapshotSchema` (v 1: seller with `addressSource`, buyer, platform, lines with signed amounts, shipping, totals, payment card/cod, exempt flag, credit note link and reason), `documentViewSchema`, `packingSlipSchema`. `seller.ts`: `sellerBusinessAddressSchema` (warehouse address shape + postal code check per country), `businessAddress` on the seller view, `registerSellerRequestSchema` (address required for self-registration and resubmission; admin create unchanged), `updateMyBusinessAddressRequestSchema`.
+- `@shopnetic/i18n` `documentMessages` (invoice, credit note, slip wording).
+- New package `@shopnetic/documents`: `documentPdf(snapshot, messages)` and `packingSlipPdf(slip, messages, printedAt)` with `pdfkit` 0.21.0; Letter, Helvetica, header row repeated on new pages, footer with the platform legal block and "Page n of m"; same snapshot → same bytes. Sample: `tmp/invoices/inv1/sample-invoice.pdf`.
+- API: `POST seller/v1/register` and `resubmit` take `businessAddress` (required); new `PUT seller/v1/me/business-address` (`shop:manage`, conditional write on the seller's `updatedAt` → 409 `CONFLICT`, audit `seller.business_address_update`). The seller view parses the stored address (null when empty or invalid).
+- Seller app: shared `BusinessAddressFields` + `validateBusinessAddress` (same schema as the API, one message per field); onboarding step 1 asks for it (address country follows the registration country until changed) and the review step shows it; shop settings has a "Business address" card (spinner, 409 banner with Reload, offline message); dashboard banner while it is empty, linking to `settings/shop#business-address`.
+- Admin: the seller inspect window shows the address, or "Not provided — invoices use the default warehouse address".
+- Not in INV1 (on purpose): issuing, numbering code, storage, emails (INV2); downloads, order page lists, slip endpoints, backfill (INV3). Seed sellers have no business address, so the dashboard banner shows for them.
+
+## 5. UI Tests Specification
+
+### Group A — Seller business address (INV1)
+
+- A0 Onboarding: the address country follows "Country of registration" until the seller picks another; the review step shows the full address.
+
+- A1 New seller onboarding asks for the business address; required fields and limits match the API (empty, too long, bad ZIP).
+- A2 Existing seller without an address sees the dashboard banner; "Add address" opens shop settings at the card; saving clears the banner; admin seller window shows the address.
+- A3 Shop settings card: empty save shows one message per field; editing a field clears only its message; a bad postal code for the country is refused.
+- A4 Two tabs: saving in the second after the first gives the conflict banner; Reload loads the fresh address.
+
+### Group B — Invoice (INV2, INV3)
+
+- B1 Card parcel picked up → buyer order page shows "Invoice being prepared", then the invoice number and Download; the PDF shows seller of record, facilitator tax line, lines with tax codes, totals, card brand + last 4.
+- B2 "Picked up" email in Mailpit carries the invoice PDF.
+- B3 COD parcel delivered → invoice issued then, "delivered" email carries it; payment method shows cash.
+- B4 Parcel cancelled before pickup → no invoice anywhere.
+- B5 Exempt buyer → "Tax exempt" note, zero tax.
+- B6 Seller and admin order pages download the same file; another buyer's link is refused.
+- B7 Two invoices in a row get consecutive numbers.
+
+### Group C — Credit note (INV2, INV3)
+
+- C1 Refused at the door → credit note for items + items tax, shipping kept; linked to the invoice; "refunded" email carries it.
+- C2 Full refund (send-back) → credit note for everything incl. shipping.
+- C3 Lost chargeback → no credit note; admin page shows the chargeback as before.
+
+### Group D — Packing slip and backfill (INV3)
+
+- D1 Seller prints the slip from a confirmed parcel: parcel code, ship-to, items and quantities, no prices; not offered before confirm or on a cancelled parcel.
+- D2 Admin prints the same slip.
+- D3 Backfill dry run lists parcels and refunds without documents; the real run issues them in paid-date order and sends no email.
+
+### Group E — Loading, Error & Network Resiliency
+
+- E0 Delay on `me/business-address` → Save spinner, button disabled (no double save); injected 500 → "Could not save the address"; offline → offline message.
+- E1 Delay on the download route → Download button spinner, no double click.
+- E2 Injected 500 on download → localized error, page stays.
+- E3 Storage down while issuing → job retries; after 1 h the `document_not_issued` issue appears; it resolves when the PDF is stored.
+- E4 Email dispatch while the PDF is not ready → email waits, then goes with the attachment (or without it after 15 minutes).
+- E5 Offline → `errors.offline` message on download.
+
+## Changelog
+
+- 2026-12-08 — INV1 built (data, contracts, renderers, seller business address in onboarding / settings / admin). Review pending.
+- 2026-12-08 — Plan written: owner decisions INV-D1–INV-D12, technical design INV-T1–INV-T18, batches INV1–INV3. Nothing built.

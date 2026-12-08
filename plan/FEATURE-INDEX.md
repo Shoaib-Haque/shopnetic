@@ -2,7 +2,7 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-08, after TX3 passed on review)
+## Progress (counted 2026-12-08, after `46` INV1 was built)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
@@ -11,17 +11,17 @@ not features and are left out of the totals.
 |---|---|
 | Shipped | 108 |
 | Shipped (partial) | 20 |
-| Built, review pending | 7 |
-| Building | 0 |
-| Planned, scheduled | 0 |
+| Built, review pending | 8 |
+| Building | 1 |
+| Planned, scheduled | 3 |
 | Planned, unscheduled | 50 |
 | Flagged gap | 34 |
 | Deferred | 17 |
-| **Features (total)** | **236** |
+| **Features (total)** | **241** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 108 of 236 features = 45.8 %.**
-- **Done of the launch scope (Deferred left out): 108 of 219 = 49.3 %.**
+- **Done: 108 of 241 features = 44.8 %.**
+- **Done of the launch scope (Deferred left out): 108 of 224 = 48.2 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -507,8 +507,24 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ---
 
+## 46 — Invoices, credit notes and packing slips
+
+Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3).
+
+| Feature | Status | Plan doc | Note |
+|---|---|---|---|
+| Seller business address (onboarding, shop settings, admin seller page) | Built, review pending | `46` INV-D11 / INV1 | Seller of record address on invoices; default warehouse used while empty. INV1 built 2026-12-08. |
+| Invoice PDF per parcel at the paid moment, gap-free yearly numbering | Building | `46` INV-D1–D6 / INV1–INV2 | Seller of record, facilitator tax line, stored in the private bucket, never changed. INV1 (2026-12-08): tables, snapshot schema and PDF renderer built; issuing comes in INV2. |
+| Credit note per refund (full, refused at the door) | Planned, scheduled | `46` INV-D9 / INV2 | No credit note for a lost chargeback. |
+| Invoice and credit note downloads (buyer, seller, admin) and email attachments | Planned, scheduled | `46` INV-D7 / INV2–INV3 | Attached to the picked up / delivered / refunded emails; backfill script for older parcels (INV-D10). |
+| Packing slip on demand (seller, admin), no prices | Planned, scheduled | `46` INV-D12 / INV3 | Made on click, not stored. |
+
+---
+
 ## Changelog
 
+- 2026-12-08 — `46` INV1 built: business address row Planned, scheduled → Built, review pending; invoice row → Building. Shipped unchanged, so Done stays 108/241 = 44.8 % (launch 108/224 = 48.2 %).
+- 2026-12-08 — `46` invoices planned: 5 rows added as Planned, scheduled. Total 241; Done 108/241 = 44.8 % (launch 108/224 = 48.2 %).
 - 2026-12-08 — `33` TX3 passed on review: 1 row Built, review pending → Shipped. Progress recounted (108/236 = 45.8 %, launch 108/219 = 49.3 %). The Stripe Tax phase (TX0–TX3) is complete.
 - 2026-12-08 — `33` TX3 built (tax recorded in Stripe): 1 row Planned, scheduled → Built, review pending. Shipped unchanged, so Done stays 107/236 = 45.3 % (launch 107/219 = 48.9 %).
 - 2026-12-08 — `33` TX2 passed on review: 1 row Built, review pending → Shipped. Progress recounted (107/236 = 45.3 %, launch 107/219 = 48.9 %).
