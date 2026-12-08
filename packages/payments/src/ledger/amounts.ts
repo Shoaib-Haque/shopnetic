@@ -11,7 +11,23 @@ export interface ParcelAmounts {
   platformShippingDiscountMinor?: bigint;
   sellerShippingDiscountMinor?: bigint;
   taxMinor: bigint;
+  /**
+   * Shipping part of `taxMinor` from the tax provider (plan/33 TX-T9). Set only for parcels taxed
+   * by Stripe Tax; older parcels leave it out and keep the pro-rata split.
+   */
+  shippingTaxMinor?: bigint | null;
   totalMinor: bigint;
+}
+
+/**
+ * The shipping tax to pass as `ParcelAmounts.shippingTaxMinor`: only parcels with a Stripe Tax
+ * calculation have a real one; others (fake provider, orders before plan/33 TX2) use the split.
+ */
+export function providerShippingTax(sub: {
+  taxCalculationRef: string | null;
+  shippingTaxMinor: bigint;
+}): bigint | null {
+  return sub.taxCalculationRef === null ? null : sub.shippingTaxMinor;
 }
 
 export function discountsOf(amounts: ParcelAmounts): {
@@ -56,6 +72,10 @@ export function assertParcelAmounts(amounts: ParcelAmounts): void {
   ) {
     throw new LedgerError('INVALID_AMOUNT', 'Parcel amounts must not be negative, items above 0');
   }
+  const shippingTaxMinor = amounts.shippingTaxMinor ?? null;
+  if (shippingTaxMinor !== null && (shippingTaxMinor < 0n || shippingTaxMinor > taxMinor)) {
+    throw new LedgerError('INVALID_AMOUNT', 'Shipping tax must be between 0 and the parcel tax');
+  }
   const pointsDiscountMinor = amounts.pointsDiscountMinor ?? 0n;
   if (pointsDiscountMinor < 0n || pointsDiscountMinor > platformDiscountMinor) {
     throw new LedgerError(
@@ -90,8 +110,10 @@ export function assertParcelAmounts(amounts: ParcelAmounts): void {
 }
 
 /**
- * Splits a parcel's tax into items and shipping: items tax = tax x discountedItems / (discountedItems + discountedShipping),
- * rounded half-up; shipping gets the rest (plan/42 section 4, OL-D25, plan/34 S7).
+ * Splits a parcel's tax into items and shipping. When the provider gave the shipping tax
+ * (`shippingTaxMinor`, plan/33 TX-T9) that number is used. Otherwise items tax =
+ * tax x discountedItems / (discountedItems + discountedShipping), rounded half-up; shipping gets
+ * the rest (plan/42 section 4, OL-D25, plan/34 S7).
  * `order_line.tax_minor` cannot be used: it also contains the shipping tax.
  */
 export function splitTax(amounts: ParcelAmounts): {
@@ -99,6 +121,13 @@ export function splitTax(amounts: ParcelAmounts): {
   shippingTaxMinor: bigint;
 } {
   assertParcelAmounts(amounts);
+  const knownShippingTax = amounts.shippingTaxMinor ?? null;
+  if (knownShippingTax !== null) {
+    return {
+      itemsTaxMinor: amounts.taxMinor - knownShippingTax,
+      shippingTaxMinor: knownShippingTax,
+    };
+  }
   const {
     platformDiscountMinor,
     sellerDiscountMinor,

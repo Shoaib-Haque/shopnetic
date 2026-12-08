@@ -62,6 +62,21 @@ describe('splitTax', () => {
     expect(split.itemsTaxMinor + split.shippingTaxMinor).toBe(BigInt(tax));
   });
 
+  it('uses the shipping tax from the provider when given (plan/33 TX-T9)', () => {
+    // PA-style: shipping taxed only in the share of taxable items, so pro-rata would be wrong.
+    const split = splitTax({ ...amounts(5000, 599, 424), shippingTaxMinor: 24n });
+    expect(split).toEqual({ itemsTaxMinor: 400n, shippingTaxMinor: 24n });
+    expect(splitTax({ ...amounts(5000, 599, 0), shippingTaxMinor: 0n })).toEqual({
+      itemsTaxMinor: 0n,
+      shippingTaxMinor: 0n,
+    });
+  });
+
+  it('refuses a shipping tax above the parcel tax', () => {
+    expect(() => splitTax({ ...amounts(5000, 599, 10), shippingTaxMinor: 11n })).toThrow();
+    expect(() => splitTax({ ...amounts(5000, 599, 10), shippingTaxMinor: -1n })).toThrow();
+  });
+
   it.each([
     ['items 0', amounts(0, 499, 41)],
     ['negative shipping', amounts(100, -1, 0)],

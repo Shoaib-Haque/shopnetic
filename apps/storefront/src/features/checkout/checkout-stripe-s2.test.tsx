@@ -104,6 +104,8 @@ function makeSession(paymentProvider: 'stripe' | 'fake' = 'stripe'): CheckoutSes
     itemsSubtotalMinor: 2000,
     shippingTotalMinor: 499,
     taxTotalMinor: 206,
+    taxStatus: 'ok',
+    taxExempt: null,
     discountTotalMinor: 0,
     shippingDiscountTotalMinor: 0,
     grandTotalMinor: 2705,

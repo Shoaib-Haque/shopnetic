@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   addressViewSchema,
   activeSalePriceMinor,
+  GENERAL_GOODS_TAX_CODE,
   SAVED_CARD_LIMIT,
   type AddressView,
   type AppliedCouponView,
@@ -12,6 +13,8 @@ import {
   type CheckoutLineView,
   type CheckoutPointsView,
   type CheckoutSessionView,
+  type CheckoutTaxExempt,
+  type CheckoutTaxStatus,
   type CodStatus,
   type DealNudgeView,
   type HoldResponse,
@@ -43,7 +46,14 @@ import {
   ShippingPriceService,
   type ShippingPrice,
 } from '../shipping/shipping-price.service.js';
-import { TaxService } from '../tax/tax.service.js';
+import { PLACEMENT_MIN_REMAINING_MS, TaxService, type TaxQuoteResult } from '../tax/tax.service.js';
+import { TaxInputsService } from '../tax/tax-inputs.service.js';
+import {
+  parseStoredTaxQuote,
+  type StoredTaxQuote,
+  type TaxParcelInput,
+  type TaxQuoteInput,
+} from '../tax/tax.types.js';
 import { codStatus } from '../orders/cod.js';
 import {
   PAYMENT_PROVIDER,
@@ -59,6 +69,7 @@ import { API_ENV, type ApiEnv } from '../config/env.js';
 import {
   CouponInvalidError,
   CouponService,
+  type SessionEvaluation,
   type SessionPoints,
 } from '../coupons/coupon.service.js';
 import { computeSpendTierNudges } from '../coupons/coupon-eval.js';
@@ -123,6 +134,10 @@ export function toCheckoutSessionView(
   points: CheckoutPointsView | null = null,
   perSellerPoints: ReadonlyMap<string, bigint> = new Map(),
   paymentProvider: PaymentProviderName = 'fake',
+  tax: { status: CheckoutTaxStatus; exempt: CheckoutTaxExempt | null } = {
+    status: address ? 'ok' : 'no_address',
+    exempt: null,
+  },
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -209,6 +224,8 @@ export function toCheckoutSessionView(
     itemsSubtotalMinor: Number(session.itemsSubtotalMinor),
     shippingTotalMinor: Number(session.shippingTotalMinor),
     taxTotalMinor: Number(session.taxTotalMinor),
+    taxStatus: tax.status,
+    taxExempt: tax.exempt,
     discountTotalMinor: Number(session.discountTotalMinor),
     shippingDiscountTotalMinor: Number(session.shippingDiscountTotalMinor),
     pointsDiscountMinor: Number(session.pointsDiscountMinor),
@@ -242,6 +259,40 @@ function toCheckoutPointsView(points: SessionPoints | null): CheckoutPointsView 
     step: POINTS_STEP,
     expiring: points.expiring,
   };
+}
+
+/**
+ * `order_line.tax_minor` per line of a parcel; they add up to the parcel tax (plan/33 TX-T9).
+ * With a Stripe calculation: the line's own tax plus a share of the shipping tax by the line's
+ * gross amount. Without (fake provider, C10): the parcel tax split by gross line amount.
+ * The last line takes the rounding remainder.
+ */
+export function parcelLineTaxes(parcel: {
+  taxMinor: bigint;
+  shippingTaxMinor: bigint;
+  taxCalculationRef: string | null;
+  lineTaxMinor: ReadonlyMap<string, bigint>;
+  itemsMinor: bigint;
+  lines: readonly { id: string; unitPriceMinor: bigint; qty: number }[];
+}): bigint[] {
+  const stripe = parcel.taxCalculationRef !== null;
+  const spread = stripe ? parcel.shippingTaxMinor : parcel.taxMinor;
+  const out: bigint[] = [];
+  let used = 0n;
+  parcel.lines.forEach((line, i) => {
+    const own = stripe ? (parcel.lineTaxMinor.get(line.id) ?? 0n) : 0n;
+    let tax: bigint;
+    if (i === parcel.lines.length - 1) {
+      tax = parcel.taxMinor - used;
+    } else {
+      const lineTotal = line.unitPriceMinor * BigInt(line.qty);
+      const share = parcel.itemsMinor > 0n ? (lineTotal * spread) / parcel.itemsMinor : 0n;
+      tax = own + share;
+    }
+    used += tax;
+    out.push(tax);
+  });
+  return out;
 }
 
 class SessionAlreadyPlacedError extends Error {
@@ -283,7 +334,103 @@ export class CheckoutService {
     @Optional()
     @Inject(PAYMENT_PROVIDER_REGISTRY)
     private readonly paymentRegistry?: PaymentProviderRegistry,
-  ) {}
+    @Optional() taxInputs?: TaxInputsService,
+  ) {
+    this.taxInputs = taxInputs ?? new TaxInputsService(prisma);
+  }
+
+  private readonly taxInputs: TaxInputsService;
+
+  /**
+   * plan/33 TX-T7: one tax parcel per seller (in `sellerOrder`), lines at their amount after
+   * codes, deals, tiers and points (plan/34 T8), shipping after shipping discounts.
+   */
+  private async taxInput(
+    accountId: string,
+    address: AddressView,
+    lines: readonly Pick<
+      CheckoutLine,
+      'id' | 'sellerId' | 'productId' | 'qty' | 'unitPriceMinor'
+    >[],
+    sellerOrder: readonly string[],
+    couponEval: Pick<SessionEvaluation, 'perLine' | 'perSellerShipping'>,
+    shippingBySeller: ReadonlyMap<string, bigint>,
+  ): Promise<{ input: TaxQuoteInput; exempt: CheckoutTaxExempt | null }> {
+    const [codes, shipFrom, exempt] = await Promise.all([
+      this.taxInputs.taxCodesFor(lines.map((l) => l.productId)),
+      this.taxInputs.shipFromFor(sellerOrder),
+      this.taxInputs.exemptionFor(accountId),
+    ]);
+    const parcels: TaxParcelInput[] = sellerOrder.map((sellerId) => {
+      const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
+      const shipDisc = couponEval.perSellerShipping.get(sellerId);
+      const shipDiscTotal =
+        (shipDisc?.platformShippingDiscountMinor ?? 0n) +
+        (shipDisc?.sellerShippingDiscountMinor ?? 0n);
+      return {
+        key: sellerId,
+        lines: lines
+          .filter((l) => l.sellerId === sellerId)
+          .map((l) => {
+            const gross = l.unitPriceMinor * BigInt(l.qty);
+            const d = couponEval.perLine.get(l.id);
+            const off = (d?.platformDiscountMinor ?? 0n) + (d?.sellerDiscountMinor ?? 0n);
+            return {
+              ref: l.id,
+              amountMinor: gross > off ? gross - off : 0n,
+              qty: l.qty,
+              taxCode: codes.get(l.productId) ?? GENERAL_GOODS_TAX_CODE,
+            };
+          }),
+        shippingMinor: shippingMinor > shipDiscTotal ? shippingMinor - shipDiscTotal : 0n,
+        shipFrom: shipFrom.get(sellerId) ?? null,
+      };
+    });
+    return { input: { address, exempt: exempt !== null, parcels }, exempt };
+  }
+
+  /**
+   * Tax for a session view (plan/33 TX-T10): a failure becomes `taxStatus` (Place order stays off,
+   * the buyer sees Try again) instead of an error, so the checkout page still loads.
+   */
+  private async quoteForView(
+    session: Pick<CheckoutSession, 'accountId' | 'taxQuote'>,
+    address: AddressView,
+    lines: readonly Pick<
+      CheckoutLine,
+      'id' | 'sellerId' | 'productId' | 'qty' | 'unitPriceMinor'
+    >[],
+    sellerOrder: readonly string[],
+    couponEval: Pick<SessionEvaluation, 'perLine' | 'perSellerShipping'>,
+    shippingBySeller: ReadonlyMap<string, bigint>,
+  ): Promise<{
+    result: TaxQuoteResult | null;
+    status: CheckoutTaxStatus;
+    exempt: CheckoutTaxExempt | null;
+  }> {
+    const { input, exempt } = await this.taxInput(
+      session.accountId,
+      address,
+      lines,
+      sellerOrder,
+      couponEval,
+      shippingBySeller,
+    );
+    try {
+      const result = await this.taxService.quote(input, {
+        cached: parseStoredTaxQuote(session.taxQuote),
+      });
+      return { result, status: 'ok', exempt };
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'TAX_UNAVAILABLE') {
+        return { result: null, status: 'unavailable', exempt };
+      }
+      if (err instanceof AppError && err.code === 'TAX_ADDRESS_INVALID') {
+        return { result: null, status: 'address_invalid', exempt };
+      }
+      throw err;
+    }
+  }
 
   private async enrichSessionView(
     session: CheckoutSession & { lines: CheckoutLine[] },
@@ -351,32 +498,23 @@ export class CheckoutService {
       }
     >();
 
+    let taxStatus: CheckoutTaxStatus = 'no_address';
+    let taxExempt: CheckoutTaxExempt | null = null;
+    let storedTax: StoredTaxQuote | null = null;
     if (address) {
       const sellerList = Array.from(sellerSubtotals.keys());
-      const subOrderTaxInputs: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
-
-      for (const sellerId of sellerList) {
-        const itemsMinor = sellerSubtotals.get(sellerId) ?? 0n;
-        const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
-        const disc = couponEval.perSeller.get(sellerId);
-        const discTotal = (disc?.platformDiscountMinor ?? 0n) + (disc?.sellerDiscountMinor ?? 0n);
-        const discountedItemsMinor = itemsMinor > discTotal ? itemsMinor - discTotal : 0n;
-        const shipDisc = couponEval.perSellerShipping.get(sellerId);
-        const shipDiscTotal =
-          (shipDisc?.platformShippingDiscountMinor ?? 0n) +
-          (shipDisc?.sellerShippingDiscountMinor ?? 0n);
-        const discountedShippingMinor =
-          shippingMinor > shipDiscTotal ? shippingMinor - shipDiscTotal : 0n;
-        subOrderTaxInputs.push({
-          itemsMinor: discountedItemsMinor,
-          shippingMinor: discountedShippingMinor,
-        });
-      }
-
-      const taxQuotes = this.taxService.quote({
+      const taxed = await this.quoteForView(
+        session,
         address,
-        subOrders: subOrderTaxInputs,
-      });
+        session.lines,
+        sellerList,
+        couponEval,
+        shippingBySeller,
+      );
+      taxStatus = taxed.status;
+      taxExempt = taxed.exempt;
+      storedTax = taxed.result?.stored ?? null;
+      const taxQuotes = taxed.result?.parcels.map((p) => p.taxMinor) ?? [];
 
       for (let i = 0; i < sellerList.length; i++) {
         const sellerId = sellerList[i]!;
@@ -437,9 +575,14 @@ export class CheckoutService {
       nextTaxTotalMinor;
 
     // BG14a: only an open session follows live prices; a placed or expired one keeps its totals.
+    // plan/33 TX-T10: while tax cannot be worked out the stored totals are left as they were.
+    const taxQuoteChanged =
+      storedTax !== null && JSON.stringify(storedTax) !== JSON.stringify(session.taxQuote);
     if (
       session.status === 'open' &&
-      (session.itemsSubtotalMinor !== nextItemsSubtotalMinor ||
+      (taxStatus === 'ok' || taxStatus === 'no_address') &&
+      (taxQuoteChanged ||
+        session.itemsSubtotalMinor !== nextItemsSubtotalMinor ||
         session.discountTotalMinor !== nextDiscountTotalMinor ||
         session.shippingTotalMinor !== nextShippingTotalMinor ||
         session.shippingDiscountTotalMinor !== nextShippingDiscountTotalMinor ||
@@ -457,6 +600,7 @@ export class CheckoutService {
           shippingDiscountTotalMinor: nextShippingDiscountTotalMinor,
           taxTotalMinor: nextTaxTotalMinor,
           grandTotalMinor: nextGrandTotalMinor,
+          ...(storedTax ? { taxQuote: storedTax } : {}),
         },
         include: { lines: true },
       });
@@ -523,6 +667,7 @@ export class CheckoutService {
       toCheckoutPointsView(couponEval.points),
       couponEval.points?.perSeller,
       this.paymentProvider.name,
+      { status: taxStatus, exempt: taxExempt },
     );
   }
 
@@ -909,30 +1054,22 @@ export class CheckoutService {
     let shippingTotalMinor = 0n;
     let taxTotalMinor = 0n;
 
+    let storedTax: StoredTaxQuote | null = null;
     if (addressView) {
-      const subOrderQuotes: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
-      for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
-        const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
-        shippingTotalMinor += shippingMinor;
-        const disc = couponEval.perSeller.get(sellerId);
-        const discTotal = (disc?.platformDiscountMinor ?? 0n) + (disc?.sellerDiscountMinor ?? 0n);
-        const discountedItemsMinor = itemsMinor > discTotal ? itemsMinor - discTotal : 0n;
-        const shipDisc = couponEval.perSellerShipping.get(sellerId);
-        const shipDiscTotal =
-          (shipDisc?.platformShippingDiscountMinor ?? 0n) +
-          (shipDisc?.sellerShippingDiscountMinor ?? 0n);
-        const discountedShippingMinor =
-          shippingMinor > shipDiscTotal ? shippingMinor - shipDiscTotal : 0n;
-        subOrderQuotes.push({
-          itemsMinor: discountedItemsMinor,
-          shippingMinor: discountedShippingMinor,
-        });
+      for (const sellerId of sellerSubtotals.keys()) {
+        shippingTotalMinor += shippingBySeller.get(sellerId) ?? 0n;
       }
-      const taxQuotes = this.taxService.quote({
-        address: addressView,
-        subOrders: subOrderQuotes,
-      });
-      taxTotalMinor = taxQuotes.reduce((acc, t) => acc + t, 0n);
+      const taxed = await this.quoteForView(
+        session,
+        addressView,
+        session.lines,
+        Array.from(sellerSubtotals.keys()),
+        couponEval,
+        shippingBySeller,
+      );
+      // A failed quote keeps the last tax; the view below reports the status (TX-T10).
+      taxTotalMinor = taxed.result?.totalMinor ?? session.taxTotalMinor;
+      storedTax = taxed.result?.stored ?? null;
     }
 
     const grandTotalMinor =
@@ -952,6 +1089,7 @@ export class CheckoutService {
         shippingTotalMinor,
         taxTotalMinor,
         grandTotalMinor,
+        ...(storedTax ? { taxQuote: storedTax } : {}),
       },
       include: { lines: true },
     });
@@ -1435,12 +1573,14 @@ export class CheckoutService {
         sellerShippingDiscountMinor: bigint;
         shippingMinor: bigint;
         taxMinor: bigint;
+        /** plan/33 TX-T9: provider's shipping tax, Stripe calculation id, items tax per line. */
+        shippingTaxMinor: bigint;
+        taxCalculationRef: string | null;
+        lineTaxMinor: ReadonlyMap<string, bigint>;
         totalMinor: bigint;
         handlingDays: number;
         lines: (typeof session.lines)[number][];
       }[] = [];
-
-      const subOrderTaxInputs: { itemsMinor: bigint; shippingMinor: bigint }[] = [];
 
       for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
         const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
@@ -1448,20 +1588,9 @@ export class CheckoutService {
         const disc = couponEval.perSeller.get(sellerId);
         const platformDiscountMinor = disc?.platformDiscountMinor ?? 0n;
         const sellerDiscountMinor = disc?.sellerDiscountMinor ?? 0n;
-        const discountedItemsMinor =
-          itemsMinor > platformDiscountMinor + sellerDiscountMinor
-            ? itemsMinor - platformDiscountMinor - sellerDiscountMinor
-            : 0n;
         const shipDisc = couponEval.perSellerShipping.get(sellerId);
         const platformShippingDiscountMinor = shipDisc?.platformShippingDiscountMinor ?? 0n;
         const sellerShippingDiscountMinor = shipDisc?.sellerShippingDiscountMinor ?? 0n;
-        const shipDiscTotal = platformShippingDiscountMinor + sellerShippingDiscountMinor;
-        const discountedShippingMinor =
-          shippingMinor > shipDiscTotal ? shippingMinor - shipDiscTotal : 0n;
-        subOrderTaxInputs.push({
-          itemsMinor: discountedItemsMinor,
-          shippingMinor: discountedShippingMinor,
-        });
 
         const lines = sellerLines.get(sellerId) ?? [];
         const sellerName = lines[0]?.sellerNameSnapshot ?? 'Seller';
@@ -1481,22 +1610,42 @@ export class CheckoutService {
           sellerShippingDiscountMinor,
           shippingMinor,
           taxMinor: 0n, // set next
+          shippingTaxMinor: 0n,
+          taxCalculationRef: null,
+          lineTaxMinor: new Map(),
           totalMinor: 0n,
           handlingDays,
           lines,
         });
       }
 
-      const taxQuotes = this.taxService.quote({
-        address: addressView,
-        subOrders: subOrderTaxInputs,
+      // plan/33 TX-T8: same inputs reuse the session's calculation unless it ends within a day.
+      // Outside any database transaction (TX-T6); a failure stops here with 503 / 422, no hold.
+      const { input: taxQuoteInput } = await this.taxInput(
+        accountId,
+        addressView,
+        repricedLines,
+        subOrderBreakdowns.map((b) => b.sellerId),
+        couponEval,
+        shippingBySeller,
+      );
+      const taxed = await this.taxService.quote(taxQuoteInput, {
+        cached: parseStoredTaxQuote(session.taxQuote),
+        minRemainingMs: PLACEMENT_MIN_REMAINING_MS,
       });
+      const lineTaxCodes = new Map(
+        taxQuoteInput.parcels.flatMap((p) => p.lines.map((l) => [l.ref, l.taxCode] as const)),
+      );
 
       let freshTaxTotal = 0n;
       for (let i = 0; i < subOrderBreakdowns.length; i++) {
-        const tax = taxQuotes[i] ?? 0n;
+        const parcelTax = taxed.parcels[i];
+        const tax = parcelTax?.taxMinor ?? 0n;
         const b = subOrderBreakdowns[i]!;
         b.taxMinor = tax;
+        b.shippingTaxMinor = parcelTax?.shippingTaxMinor ?? 0n;
+        b.taxCalculationRef = parcelTax?.calculationRef ?? null;
+        b.lineTaxMinor = parcelTax?.lineTaxMinor ?? new Map();
         const discountedItems =
           b.itemsMinor > b.platformDiscountMinor + b.sellerDiscountMinor
             ? b.itemsMinor - b.platformDiscountMinor - b.sellerDiscountMinor
@@ -1540,6 +1689,7 @@ export class CheckoutService {
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
               grandTotalMinor: freshGrandTotal,
+              ...(taxed.stored ? { taxQuote: taxed.stored } : {}),
             },
             include: { lines: true },
           });
@@ -1950,6 +2100,8 @@ export class CheckoutService {
                 sellerShippingDiscountMinor: b.sellerShippingDiscountMinor,
                 shippingMinor: b.shippingMinor,
                 taxMinor: b.taxMinor,
+                shippingTaxMinor: b.shippingTaxMinor,
+                taxCalculationRef: b.taxCalculationRef,
                 totalMinor: b.totalMinor,
                 handlingDays: b.handlingDays,
                 shipBy: shipByDate,
@@ -1974,18 +2126,14 @@ export class CheckoutService {
               });
             }
 
-            // Proportional line tax with remainder allocated to last line (C10)
-            let accumulatedLineTax = 0n;
+            // Line tax includes its share of the shipping tax. Stripe Tax: its own line tax plus a
+            // share of shipping tax by line amount (plan/33 TX-T9); fake provider: proportional
+            // split as before (C10). Remainder to the last line either way.
+            const lineTaxes = parcelLineTaxes(b);
             for (let i = 0; i < b.lines.length; i++) {
               const line = b.lines[i]!;
               const lineTotal = line.unitPriceMinor * BigInt(line.qty);
-              let lineTax: bigint;
-              if (i === b.lines.length - 1) {
-                lineTax = b.taxMinor - accumulatedLineTax;
-              } else {
-                lineTax = b.itemsMinor > 0n ? (lineTotal * b.taxMinor) / b.itemsMinor : 0n;
-                accumulatedLineTax += lineTax;
-              }
+              const lineTax = lineTaxes[i] ?? 0n;
 
               // Update checkout_line unitPriceMinor if re-priced (C1)
               await tx.checkoutLine.update({
@@ -2013,6 +2161,7 @@ export class CheckoutService {
                   onSale: line.onSale,
                   lineTotalMinor: lineTotal,
                   taxMinor: lineTax,
+                  taxCode: lineTaxCodes.get(line.id) ?? GENERAL_GOODS_TAX_CODE,
                   platformDiscountMinor: lineDisc?.platformDiscountMinor ?? 0n,
                   sellerDiscountMinor: lineDisc?.sellerDiscountMinor ?? 0n,
                   dealDiscountMinor: couponEval.perLineDeal.get(line.id) ?? 0n,
@@ -2095,6 +2244,7 @@ export class CheckoutService {
               shippingTotalMinor: freshShippingTotal,
               taxTotalMinor: freshTaxTotal,
               grandTotalMinor: freshGrandTotal,
+              ...(taxed.stored ? { taxQuote: taxed.stored } : {}),
             },
           });
 

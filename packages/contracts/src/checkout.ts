@@ -53,6 +53,28 @@ export type SellerCheckoutGroup = z.infer<typeof sellerCheckoutGroupSchema>;
 export const codStatusSchema = z.enum(['available', 'email_unverified', 'blocked', 'over_limit']);
 export type CodStatus = z.infer<typeof codStatusSchema>;
 
+/**
+ * Where the checkout tax stands (plan/33 TX-T10/T11): `no_address` until one is chosen; `ok` when
+ * `taxTotalMinor` is exact; `unavailable` / `address_invalid` when it could not be worked out
+ * (Place order stays off).
+ */
+export const checkoutTaxStatusSchema = z.enum([
+  'no_address',
+  'ok',
+  'unavailable',
+  'address_invalid',
+]);
+export type CheckoutTaxStatus = z.infer<typeof checkoutTaxStatusSchema>;
+
+/** The buyer's tax exemption in force for this checkout (plan/33 TX-T18); `until` is YYYY-MM-DD. */
+export const checkoutTaxExemptSchema = z.object({
+  until: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
+});
+export type CheckoutTaxExempt = z.infer<typeof checkoutTaxExemptSchema>;
+
 export const checkoutSessionViewSchema = z.object({
   id: z.string().uuid(),
   status: checkoutSessionStatusSchema,
@@ -62,6 +84,8 @@ export const checkoutSessionViewSchema = z.object({
   itemsSubtotalMinor: z.number().int().min(0),
   shippingTotalMinor: z.number().int().min(0),
   taxTotalMinor: z.number().int().min(0),
+  taxStatus: checkoutTaxStatusSchema.default('ok'),
+  taxExempt: checkoutTaxExemptSchema.nullable().default(null),
   discountTotalMinor: z.number().int().min(0).default(0),
   shippingDiscountTotalMinor: z.number().int().min(0).default(0),
   grandTotalMinor: z.number().int().min(0),

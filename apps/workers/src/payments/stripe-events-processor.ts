@@ -13,6 +13,7 @@ import {
   postJournal,
   refreshOwedSince,
   StripePaymentProvider,
+  providerShippingTax,
   type ParcelAmounts,
   type PaymentProviderRegistry,
 } from '@shopnetic/payments';
@@ -316,6 +317,8 @@ export async function processStripeEvent(
               platformShippingDiscountMinor: true,
               sellerShippingDiscountMinor: true,
               taxMinor: true,
+              shippingTaxMinor: true,
+              taxCalculationRef: true,
               totalMinor: true,
               commissionMinor: true,
               pointsDiscountMinor: true,
@@ -494,6 +497,7 @@ export async function processStripeEvent(
                       platformShippingDiscountMinor: subOrder.platformShippingDiscountMinor,
                       sellerShippingDiscountMinor: subOrder.sellerShippingDiscountMinor,
                       taxMinor: subOrder.taxMinor,
+                      shippingTaxMinor: providerShippingTax(subOrder),
                       totalMinor: subOrder.totalMinor,
                     };
                     const parcel = { subOrderId: subOrder.id, sellerId: subOrder.sellerId };

@@ -36,6 +36,9 @@ export interface CheckoutOrderSummaryProps {
   onSetPoints?: (points: number) => Promise<boolean>;
   pointsBusy?: boolean;
   pointsError?: string | null;
+  /** plan/33 TX-T10: asks for the session again after a failed tax calculation. */
+  onRetryTax?: () => void;
+  isRetryingTax?: boolean;
 }
 
 export function CheckoutOrderSummary({
@@ -62,6 +65,8 @@ export function CheckoutOrderSummary({
   onSetPoints,
   pointsBusy = false,
   pointsError = null,
+  onRetryTax,
+  isRetryingTax = false,
 }: CheckoutOrderSummaryProps) {
   const t = useTranslations('checkout.summary');
   const dealRewardText = useDealRewardText(locale);
@@ -304,11 +309,53 @@ export function CheckoutOrderSummary({
           </div>
         )}
 
-        <div className="flex items-center justify-between text-caption sm:text-body-sm">
-          <span className="text-muted-foreground">{t('tax')}</span>
-          <span className="font-medium text-foreground">
-            {formatMoney(session.taxTotalMinor, session.currency, locale)}
-          </span>
+        <div
+          className="flex items-start justify-between gap-3 text-caption sm:text-body-sm"
+          data-testid="checkout-tax-line"
+        >
+          <span className="shrink-0 text-muted-foreground">{t('tax')}</span>
+          {session.taxStatus === 'ok' ? (
+            <span className="text-right">
+              <span className="font-medium text-foreground">
+                {formatMoney(session.taxTotalMinor, session.currency, locale)}
+              </span>
+              {session.taxExempt && (
+                <span className="block text-caption text-muted-foreground" data-testid="tax-exempt">
+                  {session.taxExempt.until
+                    ? t('taxExemptUntil', {
+                        date: new Intl.DateTimeFormat(locale, {
+                          dateStyle: 'medium',
+                          timeZone: 'UTC',
+                        }).format(new Date(`${session.taxExempt.until}T00:00:00Z`)),
+                      })
+                    : t('taxExempt')}
+                </span>
+              )}
+            </span>
+          ) : session.taxStatus === 'no_address' ? (
+            <span className="text-right text-muted-foreground">{t('taxAfterAddress')}</span>
+          ) : (
+            <span className="text-right" role="alert">
+              <span className="block text-destructive">
+                {session.taxStatus === 'address_invalid'
+                  ? t('taxAddressInvalid')
+                  : t('taxUnavailable')}
+              </span>
+              {session.taxStatus === 'unavailable' && onRetryTax && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-1"
+                  onClick={onRetryTax}
+                  disabled={isRetryingTax}
+                  loading={isRetryingTax}
+                >
+                  {isRetryingTax ? t('taxRetrying') : t('taxRetry')}
+                </Button>
+              )}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center justify-between border-t border-border pt-3">

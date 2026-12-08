@@ -341,6 +341,33 @@ export function CheckoutView({ locale }: { locale: string }) {
     }
   };
 
+  // plan/33 TX-T10: after "We could not calculate tax", ask for the session again.
+  const [isRetryingTax, setIsRetryingTax] = useState(false);
+  const handleRetryTax = useCallback(async () => {
+    if (!session) return;
+    setIsRetryingTax(true);
+    try {
+      const res = await fetch(`/api/checkout/sessions/${session.id}`, {
+        headers: { accept: 'application/json' },
+      });
+      const raw: unknown = await res.json().catch(() => null);
+      const parsed = z.object({ data: checkoutSessionViewSchema }).safeParse(raw);
+      if (!res.ok || !parsed.success) {
+        notify.error(tErrors('taxUnavailable'));
+        return;
+      }
+      setSession(parsed.data.data);
+    } catch {
+      notify.error(
+        typeof navigator !== 'undefined' && !navigator.onLine
+          ? tErrors('taxRetryOffline')
+          : tErrors('taxUnavailable'),
+      );
+    } finally {
+      setIsRetryingTax(false);
+    }
+  }, [session, tErrors]);
+
   // Hold Stock handler
   const handleHoldStock = useCallback(
     async (sId: string) => {
@@ -711,6 +738,18 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
+          if (code === 'TAX_UNAVAILABLE' || code === 'TAX_ADDRESS_INVALID') {
+            notify.error(
+              tErrors(code === 'TAX_UNAVAILABLE' ? 'taxUnavailable' : 'taxAddressInvalid'),
+            );
+            // The view shows the tax state (and Try again); Place order stays off until it is ok.
+            setSession({
+              ...session,
+              taxStatus: code === 'TAX_UNAVAILABLE' ? 'unavailable' : 'address_invalid',
+            });
+            return false;
+          }
+
           if (res.status >= 500) {
             notify.error(tErrors('place'));
             return false;
@@ -968,6 +1007,7 @@ export function CheckoutView({ locale }: { locale: string }) {
     Boolean(completedSteps.delivery) &&
     Boolean(completedSteps.payment) &&
     Boolean(session.addressId) &&
+    session.taxStatus === 'ok' &&
     Boolean(paymentMethod) &&
     Boolean(holdExpiresAt && !holdExpired && !holdFailed) &&
     !isStockUnavailable &&
@@ -1173,6 +1213,8 @@ export function CheckoutView({ locale }: { locale: string }) {
             onSetPoints={handleSetPoints}
             pointsBusy={pointsBusy}
             pointsError={pointsError}
+            onRetryTax={() => void handleRetryTax()}
+            isRetryingTax={isRetryingTax}
           />
         </div>
       </div>

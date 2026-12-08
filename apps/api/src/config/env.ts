@@ -203,6 +203,13 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   if (parsed.data.PAYMENT_PROVIDER === 'stripe' && !parsed.data.STRIPE_SECRET_KEY) {
     throw new Error('STRIPE_SECRET_KEY is required when PAYMENT_PROVIDER=stripe');
   }
+  // plan/33 TX-D3: never a guessed tax; Stripe Tax needs the key from the start.
+  if (parsed.data.TAX_PROVIDER === 'stripe_tax' && !parsed.data.STRIPE_SECRET_KEY) {
+    throw new Error('STRIPE_SECRET_KEY is required when TAX_PROVIDER=stripe_tax');
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.TAX_PROVIDER === 'fake') {
+    throw new Error('TAX_PROVIDER=fake must not be used in production');
+  }
   if (parsed.data.STRIPE_WEBHOOK_SECRET) {
     if (!parsed.data.STRIPE_WEBHOOK_SECRET.trim().startsWith('whsec_')) {
       throw new Error('STRIPE_WEBHOOK_SECRET must start with whsec_');

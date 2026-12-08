@@ -71,6 +71,8 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
     shippingDiscountTotalMinor: 0,
     shippingTotalMinor: 500,
     taxTotalMinor: 400,
+    taxStatus: 'ok',
+    taxExempt: null,
     grandTotalMinor: 5900,
     paymentProvider: 'fake',
     cod: 'available',

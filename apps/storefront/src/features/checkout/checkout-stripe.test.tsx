@@ -195,6 +195,8 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
     itemsSubtotalMinor: twoSellers ? 5000 : 2000,
     shippingTotalMinor: twoSellers ? 998 : 499,
     taxTotalMinor: twoSellers ? 495 : 206,
+    taxStatus: 'ok',
+    taxExempt: null,
     discountTotalMinor: 0,
     shippingDiscountTotalMinor: 0,
     pointsDiscountMinor: 0,

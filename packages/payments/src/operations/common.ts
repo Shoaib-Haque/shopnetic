@@ -5,7 +5,7 @@ import type {
   PaymentProvider,
   PaymentProviderName,
 } from '../provider/provider.js';
-import type { ParcelAmounts } from '../ledger/amounts.js';
+import { providerShippingTax, type ParcelAmounts } from '../ledger/amounts.js';
 import type { JournalDraft, ParcelRef } from '../ledger/journals.js';
 import { postJournal, type LedgerTx } from '../ledger/ledger.js';
 import {
@@ -75,6 +75,7 @@ export async function lockParcel(tx: LedgerTx, subOrderId: string): Promise<Lock
       platformShippingDiscountMinor: sub.platformShippingDiscountMinor,
       sellerShippingDiscountMinor: sub.sellerShippingDiscountMinor,
       taxMinor: sub.taxMinor,
+      shippingTaxMinor: providerShippingTax(sub),
       totalMinor: sub.totalMinor,
     },
     commissionMinor: sub.commissionMinor,

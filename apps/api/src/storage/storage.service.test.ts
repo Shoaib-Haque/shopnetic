@@ -194,6 +194,7 @@ describe('StorageService', () => {
       STRIPE_SECRET_KEY: 'sk_test_dummy',
       STRIPE_WEBHOOK_SECRET: 'whsec_test_dummy',
       STRIPE_CONNECT_WEBHOOK_SECRET: 'whsec_test_dummy',
+      TAX_PROVIDER: 'stripe_tax',
     });
 
     let service: StorageService | undefined;

@@ -10,6 +10,7 @@ import {
   TaxCodesService,
   type TaxCodesCache,
 } from './tax-codes.service.js';
+import { TaxInputsService } from './tax-inputs.service.js';
 import { TaxService } from './tax.service.js';
 
 @Module({
@@ -34,7 +35,8 @@ import { TaxService } from './tax.service.js';
       inject: [RedisService],
     },
     TaxCodesService,
+    TaxInputsService,
   ],
-  exports: [TaxService, TaxCodesService],
+  exports: [TaxService, TaxCodesService, TaxInputsService],
 })
 export class TaxModule {}

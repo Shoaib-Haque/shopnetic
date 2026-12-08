@@ -12,7 +12,7 @@
       "subtotal": "Subtotal ({count, plural, one {# item} other {# items}})",
       "shipping": "Shipping",
       "shippingNotice": "Calculated at checkout",
-      "tax": "Estimated Tax",
+      "tax": "Tax",
       "taxNotice": "Calculated at checkout",
       "savings": "Automatic savings",
       "total": "Estimated Total",

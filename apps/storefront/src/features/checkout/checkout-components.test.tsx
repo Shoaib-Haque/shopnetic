@@ -138,6 +138,8 @@ const mockSession: CheckoutSessionView = {
   itemsSubtotalMinor: 5000,
   shippingTotalMinor: 599,
   taxTotalMinor: 462,
+  taxStatus: 'ok',
+  taxExempt: null,
   discountTotalMinor: 0,
   shippingDiscountTotalMinor: 0,
   grandTotalMinor: 6061,
@@ -470,10 +472,59 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(html).toContain('$50.00');
       expect(html).toContain('Shipping &amp; handling:');
       expect(html).toContain('$5.99');
-      expect(html).toContain('Estimated tax:');
+      expect(html).toContain('Tax:');
+      expect(html).not.toContain('Estimated tax');
       expect(html).toContain('$4.62');
       expect(html).toContain('Order total:');
       expect(html).toContain('$60.61');
+    });
+
+    describe('tax line (plan/33 TX-T10, TX-T11)', () => {
+      const summary = (session: CheckoutSessionView, onRetryTax?: () => void) =>
+        wrap(
+          <CheckoutOrderSummary
+            session={session}
+            locale="en"
+            canPlace={false}
+            isPlacing={false}
+            holdRemainingSeconds={null}
+            holdExpired={false}
+            isHoldLive={false}
+            isOffline={false}
+            onPlaceOrder={vi.fn()}
+            onRehold={vi.fn()}
+            isHolding={false}
+            {...(onRetryTax ? { onRetryTax } : {})}
+          />,
+        );
+
+      it('says tax comes after the address when none is chosen', () => {
+        const html = summary({ ...mockSession, taxStatus: 'no_address' });
+        expect(html).toContain('Added after you choose an address');
+        expect(html).not.toContain('$4.62');
+      });
+
+      it('shows the failure with Try again, and no amount', () => {
+        const html = summary({ ...mockSession, taxStatus: 'unavailable' }, vi.fn());
+        expect(html).toContain('We could not calculate tax.');
+        expect(html).toContain('Try again');
+        expect(html).not.toContain('$4.62');
+      });
+
+      it('asks to check the address when Stripe cannot place it', () => {
+        const html = summary({ ...mockSession, taxStatus: 'address_invalid' }, vi.fn());
+        expect(html).toContain('Check the shipping address: we could not work out tax for it.');
+        expect(html).not.toContain('Try again');
+      });
+
+      it('shows the exemption with its end date, or without one', () => {
+        expect(
+          summary({ ...mockSession, taxTotalMinor: 0, taxExempt: { until: '2027-12-31' } }),
+        ).toContain('Tax exempt until Dec 31, 2027');
+        expect(summary({ ...mockSession, taxTotalMinor: 0, taxExempt: { until: null } })).toContain(
+          'Tax exempt',
+        );
+      });
     });
 
     it('counts total units across lines in the summary header (e.g. 1 line with quantity 4 shows Items (4))', () => {

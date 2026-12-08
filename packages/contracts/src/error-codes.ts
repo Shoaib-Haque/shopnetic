@@ -61,6 +61,10 @@ export const ErrorCode = {
   TAX_CODES_UNAVAILABLE: 'TAX_CODES_UNAVAILABLE',
   /** plan/33 TX-T17: a tax-exempt end date before today (UTC). */
   TAX_EXEMPT_UNTIL_PAST: 'TAX_EXEMPT_UNTIL_PAST',
+  /** plan/33 TX-T10 (TX-D3): tax could not be calculated (Stripe Tax down or timed out); no order. */
+  TAX_UNAVAILABLE: 'TAX_UNAVAILABLE',
+  /** plan/33 TX-T10: Stripe Tax cannot place the shipping address. */
+  TAX_ADDRESS_INVALID: 'TAX_ADDRESS_INVALID',
   BRAND_SLUG_TAKEN: 'BRAND_SLUG_TAKEN',
   BRAND_NAME_TAKEN: 'BRAND_NAME_TAKEN',
   BRAND_ALIAS_TAKEN: 'BRAND_ALIAS_TAKEN',
