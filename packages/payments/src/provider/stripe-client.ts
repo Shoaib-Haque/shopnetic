@@ -106,6 +106,42 @@ export interface StripeClient {
   accountLinks?: {
     create(params: Stripe.AccountLinkCreateParams): Promise<Stripe.AccountLink>;
   };
+  /** Stripe Tax (plan/33 TX-T1, TX-T2). Lists return every page. */
+  tax?: {
+    settings: {
+      retrieve(): Promise<Stripe.Tax.Settings>;
+      update(params: Stripe.Tax.SettingsUpdateParams): Promise<Stripe.Tax.Settings>;
+    };
+    registrations: {
+      list(params: Stripe.Tax.RegistrationListParams): Promise<Stripe.Tax.Registration[]>;
+      create(
+        params: Stripe.Tax.RegistrationCreateParams,
+        options?: Stripe.RequestOptions,
+      ): Promise<Stripe.Tax.Registration>;
+    };
+    calculations: {
+      create(
+        params: Stripe.Tax.CalculationCreateParams,
+        options?: Stripe.RequestOptions,
+      ): Promise<Stripe.Tax.Calculation>;
+      listLineItems(id: string): Promise<Stripe.Tax.CalculationLineItem[]>;
+    };
+    transactions: {
+      createFromCalculation(
+        params: Stripe.Tax.TransactionCreateFromCalculationParams,
+        options?: Stripe.RequestOptions,
+      ): Promise<Stripe.Tax.Transaction>;
+      createReversal(
+        params: Stripe.Tax.TransactionCreateReversalParams,
+        options?: Stripe.RequestOptions,
+      ): Promise<Stripe.Tax.Transaction>;
+      retrieve(id: string): Promise<Stripe.Tax.Transaction>;
+      listLineItems(id: string): Promise<Stripe.Tax.TransactionLineItem[]>;
+    };
+    codes: {
+      retrieve(id: string): Promise<Stripe.TaxCode>;
+    };
+  };
 }
 
 export function createStripeClient(secretKey: string): StripeClient {
@@ -167,6 +203,47 @@ export function createStripeClient(secretKey: string): StripeClient {
     },
     accountLinks: {
       create: (params) => sdk.accountLinks.create(params),
+    },
+    tax: {
+      settings: {
+        retrieve: () => sdk.tax.settings.retrieve(),
+        update: (params) => sdk.tax.settings.update(params),
+      },
+      registrations: {
+        list: async (params) => {
+          const items: Stripe.Tax.Registration[] = [];
+          for await (const r of sdk.tax.registrations.list({ ...params, limit: 100 }))
+            items.push(r);
+          return items;
+        },
+        create: (params, options) => sdk.tax.registrations.create(params, options),
+      },
+      calculations: {
+        create: (params, options) => sdk.tax.calculations.create(params, options),
+        listLineItems: async (id) => {
+          const items: Stripe.Tax.CalculationLineItem[] = [];
+          for await (const li of sdk.tax.calculations.listLineItems(id, { limit: 100 })) {
+            items.push(li);
+          }
+          return items;
+        },
+      },
+      transactions: {
+        createFromCalculation: (params, options) =>
+          sdk.tax.transactions.createFromCalculation(params, options),
+        createReversal: (params, options) => sdk.tax.transactions.createReversal(params, options),
+        retrieve: (id) => sdk.tax.transactions.retrieve(id),
+        listLineItems: async (id) => {
+          const items: Stripe.Tax.TransactionLineItem[] = [];
+          for await (const li of sdk.tax.transactions.listLineItems(id, { limit: 100 })) {
+            items.push(li);
+          }
+          return items;
+        },
+      },
+      codes: {
+        retrieve: (id) => sdk.taxCodes.retrieve(id),
+      },
     },
   };
 }

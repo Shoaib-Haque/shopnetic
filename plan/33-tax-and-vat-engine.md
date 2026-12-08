@@ -1,6 +1,6 @@
 # 33 — Tax: US sales tax with Stripe Tax (test mode first)
 
-Status: PLANNED — owner decisions taken 2026-12-08; batches TX0–TX3 not started.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built 2026-12-08 (scripts), run on review next.
 Related: `22` Q1 (USA, USD) and Q11 (Stripe Tax, platform is marketplace facilitator), `12-cart-checkout-orders.md` (checkout), `34` section 7 T8 (tax on discounted amounts), `42-order-lifecycle.md` (ledger, capture, refunds), `44-stripe-payments.md` (Stripe, reconciliation), `43-buyer-and-seller-management.md` (admin buyer page), `45-payouts.md`.
 
 Shorthand in this file: **TX-D** = owner decision, **TX-T** = technical decision taken by Claude, **TX0…TX3** = build batches, "parcel" = a sub-order, "calculation" = a Stripe Tax calculation (a quote, keeps 90 days), "tax transaction" = a calculation recorded in Stripe as collected, "reversal" = a tax transaction that gives tax back (refund).
@@ -99,6 +99,13 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | TX3 | Record and reverse: `tax-record` job after capture and COD delivery, reversals on refund and lost chargeback, reconciliation issues, admin order page tax block with Stripe links. | TX2 |
 
 Invoices (PDF per parcel) are a separate plan after TX3.
+
+### TX0 as built (2026-12-08, built by Claude)
+
+- `packages/payments`: `StripeClient.tax` (settings, registrations, calculations with line items, transactions with line items, reversals, tax codes); `src/tax/us-sales-tax-states.ts` (`US_SALES_TAX_STATES`: 45 states + DC; `US_NO_SALES_TAX_STATES`; `GENERAL_GOODS_TAX_CODE`), exported from the package.
+- `stripe:tax-setup` (`src/scripts/tax-setup.ts`): head office from `--line1 --city --state --postal-code` (all or none; needed when none is set), then one `state_sales_tax` registration per missing state, `active_from: now`, idempotency key `tax-setup:reg:US:<state>:state_sales_tax`; `--dry-run`. Active and scheduled registrations count as present.
+- `stripe:tax-probe` (`src/scripts/tax-probe.ts`): steps 1–14 as in TX-T1, with public test addresses (city halls), line amounts as line totals (Stripe takes the whole line amount), shipping with Stripe's shipping code `txcd_92010001`, reversal amounts negative (Stripe's rule). Stops with exit 2 when Stripe Tax is not active or has no registrations.
+- Tests: `tax-setup.test.ts` (8), `tax-probe.test.ts` (4), `us-sales-tax-states.test.ts` (1); fake client, no network. Payments unit tests 162 / 162.
 
 ## 5. Open risks (for launch, not this phase)
 
@@ -337,5 +344,6 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — TX0 built by Claude ("TX0 as built" in section 4): Stripe Tax calls in the client, US sales tax states list, `stripe:tax-setup` and `stripe:tax-probe` with tests. Not run on review yet.
 - 2026-12-08 — Rewritten for the Stripe Tax phase: owner decisions TX-D1–TX-D8, technical design TX-T1–TX-T21, batches TX0–TX3, UI Tests Specification; the earlier worldwide draft moved to section 8 unchanged. Backup: `tmp/_backups/33-tax-and-vat-engine.*.pre-rewrite.md`.
 - 2026-11-19 — Phase 14a: Implemented `TaxService` with swappable `TAX_PROVIDER` (fake default in dev/test, configurable `TAX_FAKE_RATE_BPS=825` for 8.25% half-up tax calculation on items and shipping; Stripe Tax deferred to Phase 14d). Tax is quoted per sub-order and stored as an explicit line item.

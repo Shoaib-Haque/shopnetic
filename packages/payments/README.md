@@ -34,3 +34,12 @@ Both refuse a missing key and any live key (`sk_live_` / `rk_live_`), and never 
   platform balance (expected refusal). Needs a US Express account with `transfers` active (a seller who
   finished Stripe setup on `/balance`). Amount in cents, 100 to 100000. Exit 0 done, 1 bad input / key /
   error, 2 the US account cannot take transfers (nothing moved).
+- `pnpm --filter @shopnetic/payments stripe:tax-setup [--dry-run] [--line1=… --city=… --state=TX --postal-code=78701]`:
+  Stripe Tax setup (`plan/33` TX-T2). Sets the head office address (needed once; a test address) and adds a
+  `state_sales_tax` registration for every US state with sales tax plus DC (`src/tax/us-sales-tax-states.ts`).
+  Existing registrations are skipped, so it is safe to run again. Exit 0 done, 1 bad input / key / error.
+- `pnpm --filter @shopnetic/payments stripe:tax-probe [--clothing-code=txcd_30011000]`: the tax probe
+  (`plan/33` TX-T1). Makes calculations (TX full address and ZIP only, OR, an exempt buyer, clothing vs general
+  goods in NY and PA, another ship-from state), records one as a tax transaction, tries the same reference
+  again, makes a partial and a full reversal, and prints call times. Creates TEST tax records only. Exit 0
+  done, 1 bad input / key / error, 2 Stripe Tax not set up (run `stripe:tax-setup`).
