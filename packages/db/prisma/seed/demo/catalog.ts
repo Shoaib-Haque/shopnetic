@@ -34,7 +34,15 @@ export async function seedDemoCatalog(
   await cat('audio', 'headphones', 'Headphones', 'required');
   await cat('audio', 'speakers', 'Speakers', 'required');
 
-  await cat(null, 'fashion', 'Fashion', 'optional');
+  // plan/33 TX-T3: clothing and shoes are taxed with Stripe's "Clothing & Footwear" code; the
+  // children inherit it. Every other category uses general goods (no code).
+  await upsertCategory(prisma, ctx, {
+    parent: null,
+    slug: 'fashion',
+    name: 'Fashion',
+    brandRequirement: 'optional',
+    taxCode: 'txcd_30011000',
+  });
   await cat('fashion', 'mens-clothing', "Men's Clothing", 'optional');
   await cat('mens-clothing', 't-shirts', 'T-Shirts', 'optional');
   await cat('mens-clothing', 'jeans', 'Jeans', 'optional');

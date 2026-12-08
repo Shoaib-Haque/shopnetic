@@ -431,6 +431,16 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
         data: { status: 'delivered' },
       });
       await prisma.cart.create({ data: { accountId: buyer.id, currency: 'USD' } });
+      // plan/33 TX-T17: the exempt reason can hold a certificate number; anonymize clears it.
+      await prisma.account.update({
+        where: { id: buyer.id },
+        data: {
+          taxExemptReason: 'Resale certificate R-123',
+          taxExemptUntil: null,
+          taxExemptSetBy: admin.accountId,
+          taxExemptSetAt: new Date(),
+        },
+      });
       await prisma.pushSubscription.create({
         data: {
           accountId: buyer.id,
@@ -484,6 +494,9 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
 
       const account = await prisma.account.findUniqueOrThrow({ where: { id: buyer.id } });
       expect(account.status).toBe('anonymized');
+      expect(account.taxExemptReason).toBeNull();
+      expect(account.taxExemptSetBy).toBeNull();
+      expect(after.taxExempt).toBeNull();
       expect(await prisma.credential.count({ where: { accountId: buyer.id } })).toBe(0);
       expect(await prisma.session.count({ where: { accountId: buyer.id } })).toBe(0);
       expect(await prisma.cart.count({ where: { accountId: buyer.id } })).toBe(0);

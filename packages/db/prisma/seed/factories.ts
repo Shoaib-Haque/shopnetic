@@ -88,6 +88,8 @@ export async function upsertCategory(
     isActive?: boolean;
     archived?: boolean;
     position?: number;
+    /** plan/33 TX-T3: Stripe tax code; children inherit. Omitted = left as it is. */
+    taxCode?: string | null;
   },
 ): Promise<{ id: string; path: string }> {
   const parent = spec.parent ? ctx.category.get(spec.parent) : null;
@@ -103,6 +105,7 @@ export async function upsertCategory(
     isActive: spec.isActive ?? true,
     position: spec.position ?? 0,
     deletedAt: spec.archived ? new Date() : null,
+    ...(spec.taxCode !== undefined ? { taxCode: spec.taxCode } : {}),
   };
   const existing = await prisma.category.findFirst({
     where: { slug: spec.slug },

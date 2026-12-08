@@ -71,6 +71,11 @@ export async function clearBuyerData(tx: LedgerTx, accountId: string): Promise<C
       buyerStatusChangedAt: now,
       deletionDueAt: null,
       deletionWaitNotifiedAt: null,
+      // plan/33 TX-T17: the reason can hold a certificate number. The audit rows stay.
+      taxExemptReason: null,
+      taxExemptUntil: null,
+      taxExemptSetBy: null,
+      taxExemptSetAt: null,
     },
   });
   await tx.credential.deleteMany({ where: { accountId } });
