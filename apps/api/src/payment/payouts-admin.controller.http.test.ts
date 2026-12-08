@@ -4,6 +4,7 @@ import { ROLE_PERMISSIONS, Role, type Actor } from '@shopnetic/auth';
 import { startHttpApp, type HttpApp } from '../test/http-app.js';
 import { PayoutsAdminController } from './payouts-admin.controller.js';
 import { PayoutsAdminService } from './payouts-admin.service.js';
+import { SellerStatementsService } from './seller-statements.service.js';
 
 function staff(role: Role): Actor {
   return {
@@ -40,11 +41,22 @@ const service = {
   recordOutside: vi.fn(async () => ({ sellerId })),
 };
 
+const statements = {
+  list: vi.fn(async () => []),
+  download: vi.fn(async () => ({ url: 'http://x/file', expiresAt: '2026-12-01T00:01:00.000Z' })),
+};
+
 let app: HttpApp;
 
 beforeAll(async () => {
   app = await startHttpApp([
-    { controller: PayoutsAdminController, deps: [{ token: PayoutsAdminService, value: service }] },
+    {
+      controller: PayoutsAdminController,
+      deps: [
+        { token: PayoutsAdminService, value: service },
+        { token: SellerStatementsService, value: statements },
+      ],
+    },
   ]);
 });
 afterAll(async () => {
@@ -52,6 +64,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   for (const fn of Object.values(service)) fn.mockClear();
+  for (const fn of Object.values(statements)) fn.mockClear();
 });
 
 describe('PayoutsAdminController over HTTP (plan/45 P3)', () => {
@@ -186,5 +199,23 @@ describe('PayoutsAdminController over HTTP (plan/45 P3)', () => {
       body: { reason: 'Checking returns', expectedUpdatedAt: null },
     });
     expect(svc.status).toBe(403);
+  });
+
+  it('statements (P5): payout:read; format pdf or csv; bad ids are 404', async () => {
+    const id = randomUUID();
+    const url = `${BASE}/sellers/${sellerId}/statements`;
+    expect((await app.request('GET', url, { actor: staff(Role.SERVICE_ADMIN) })).status).toBe(403);
+    expect((await app.request('GET', url, { actor: staff(Role.ADMIN) })).status).toBe(200);
+    const dl = `${url}/${id}/download`;
+    expect(
+      (await app.request('GET', `${dl}?format=doc`, { actor: staff(Role.ADMIN) })).status,
+    ).toBe(422);
+    expect(
+      (await app.request('GET', `${url}/nope/download?format=pdf`, { actor: staff(Role.ADMIN) }))
+        .status,
+    ).toBe(404);
+    const ok = await app.request('GET', `${dl}?format=csv`, { actor: staff(Role.ADMIN) });
+    expect(ok.status).toBe(200);
+    expect(statements.download).toHaveBeenCalledWith(id, 'csv', { sellerId, owner: 'admin' });
   });
 });

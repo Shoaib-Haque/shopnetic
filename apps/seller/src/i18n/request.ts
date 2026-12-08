@@ -1,6 +1,7 @@
 import { getRequestConfig } from 'next-intl/server';
 import { hasLocale } from 'next-intl';
 import { routing } from './routing';
+import { withSharedMessages } from './shared-messages';
 
 /**
  * Per-request i18n config. Loads only the namespaces a route needs; the skeleton
@@ -16,6 +17,6 @@ export default getRequestConfig(async ({ requestLocale }) => {
 
   return {
     locale,
-    messages: common.default,
+    messages: withSharedMessages(common.default, locale),
   };
 });

@@ -16,10 +16,11 @@ import { getPayoutOverview, payoutErrorOf, type PayoutLoadError } from './payout
 import { PayoutList } from './payout-list';
 import { PayoutOverview } from './payout-overview';
 import { PayoutTermsDialog } from './payout-terms-dialog';
+import { StatementList } from './statement-list';
 import { StripePayoutsCard } from './stripe-payouts-card';
 
-type BalanceTab = SellerBalanceBucket | 'payouts';
-const TABS: readonly BalanceTab[] = ['all', 'escrow', 'available', 'payouts'];
+type BalanceTab = SellerBalanceBucket | 'payouts' | 'statements';
+const TABS: readonly BalanceTab[] = ['all', 'escrow', 'available', 'payouts', 'statements'];
 
 export function BalanceView({
   locale,
@@ -35,7 +36,7 @@ export function BalanceView({
 }) {
   const t = useTranslations('balance');
   const [tab, setTab] = useState<BalanceTab>('all');
-  const bucket: SellerBalanceBucket = tab === 'payouts' ? 'all' : tab;
+  const bucket: SellerBalanceBucket = tab === 'payouts' || tab === 'statements' ? 'all' : tab;
   const [overview, setOverview] = useState<SellerPayoutOverview | null>(null);
   const [overviewError, setOverviewError] = useState<PayoutLoadError | null>(null);
   const [termsOpen, setTermsOpen] = useState(openTerms);
@@ -118,7 +119,7 @@ export function BalanceView({
   }, [loadOverview]);
 
   useEffect(() => {
-    if (tab !== 'payouts') void load(bucket);
+    if (tab !== 'payouts' && tab !== 'statements') void load(bucket);
   }, [tab, bucket, load]);
 
   const termsPending = overview?.terms ? !overview.terms.accepted : false;
@@ -192,6 +193,8 @@ export function BalanceView({
 
       {tab === 'payouts' ? (
         <PayoutList locale={locale} />
+      ) : tab === 'statements' ? (
+        <StatementList locale={locale} />
       ) : loading ? (
         <div className="space-y-2">
           <Skeleton className="h-14 w-full" />

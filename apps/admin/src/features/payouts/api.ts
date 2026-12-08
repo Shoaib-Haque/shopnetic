@@ -4,6 +4,8 @@ import {
   payoutsOverviewSchema,
   sellerPayoutListResponseSchema,
   sellerPayoutSummarySchema,
+  sellerStatementSchema,
+  statementDownloadSchema,
   type PayoutHoldInput,
   type PayoutOutsideInput,
   type PayoutPauseInput,
@@ -11,7 +13,10 @@ import {
   type PayoutRunDetail,
   type PayoutsOverview,
   type SellerPayoutSummary,
+  type SellerStatement,
+  type StatementFormat,
 } from '@shopnetic/contracts';
+import { z } from 'zod';
 import { AdminApiError, adminApi } from '@/features/admin-api/client';
 
 const BASE = '/payments/payouts';
@@ -144,4 +149,27 @@ export function parseAmountMinor(text: string): number | null {
   const [whole = '0', frac = ''] = t.split('.');
   const minor = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
   return minor > 0 ? minor : null;
+}
+
+/** The seller's monthly statements, newest first (plan/45 PO-T32). */
+export async function listSellerStatements(sellerId: string): Promise<SellerStatement[]> {
+  return parsed(
+    z.array(sellerStatementSchema),
+    await adminApi<unknown>(`${sellerPath(sellerId)}/statements`),
+  );
+}
+
+/** Short-lived link to the statement file; open it right away. */
+export async function sellerStatementLink(
+  sellerId: string,
+  id: string,
+  format: StatementFormat,
+): Promise<string> {
+  const res = parsed(
+    statementDownloadSchema,
+    await adminApi<unknown>(
+      `${sellerPath(sellerId)}/statements/${encodeURIComponent(id)}/download?format=${format}`,
+    ),
+  );
+  return res.url;
 }

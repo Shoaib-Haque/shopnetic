@@ -181,6 +181,16 @@
       "nothingToRetry": "This run has no failed payouts.",
       "retry": "Try again",
       "loadMore": "Load more"
+    },
+    "statements": {
+      "title": "Monthly statements",
+      "empty": "No statements yet. They are made on the 1st of each month.",
+      "loadFailed": "Could not load the statements.",
+      "downloadFailed": "Could not open the file. Try again.",
+      "pdf": "PDF",
+      "csv": "CSV",
+      "pdfLabel": "Download the PDF statement for {month}",
+      "csvLabel": "Download the CSV statement for {month}"
     }
   }
 }

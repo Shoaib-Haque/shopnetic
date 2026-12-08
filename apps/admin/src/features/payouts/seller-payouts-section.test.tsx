@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { NextIntlClientProvider } from 'next-intl';
 import payoutsMessages from '../../../messages/en/payouts.json';
 import { SellerPayoutsSection } from './seller-payouts-section';
-import { SELLER_ID, apiError, json, summary } from './test-fixtures';
+import { SELLER_ID, apiError, json, mockFetchQueue, summary } from './test-fixtures';
 
 function renderSection() {
   return render(
@@ -27,10 +27,10 @@ describe('SellerPayoutsSection (plan/45 P3, C2)', () => {
 
   it('shows balances, reasons in words and the last payout; hold needs a reason and sends once', async () => {
     let resolveHold!: (r: Response) => void;
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(json({ data: summary() }))
-      .mockImplementationOnce(() => new Promise((r) => (resolveHold = r)));
+    const { apiCalls } = mockFetchQueue(
+      json({ data: summary() }),
+      () => new Promise<Response>((r) => (resolveHold = r)),
+    );
     renderSection();
 
     expect(await screen.findByText('Payout terms not accepted')).toBeTruthy();
@@ -50,8 +50,8 @@ describe('SellerPayoutsSection (plan/45 P3, C2)', () => {
     expect(screen.queryByText('Enter a reason (at least 3 characters).')).toBeNull();
     fireEvent.click(dialogConfirm);
     fireEvent.click(dialogConfirm);
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
-    const [url, init] = fetchSpy.mock.calls[1] ?? [];
+    await waitFor(() => expect(apiCalls()).toHaveLength(2));
+    const [url, init] = apiCalls()[1] ?? [];
     expect(String(url)).toContain(`/payments/payouts/sellers/${SELLER_ID}/hold`);
     expect(JSON.parse(String(init?.body))).toEqual({
       reason: 'Many returns',
@@ -74,26 +74,25 @@ describe('SellerPayoutsSection (plan/45 P3, C2)', () => {
     );
     expect(await screen.findByRole('button', { name: 'Release hold' })).toBeTruthy();
     expect(screen.getByText(/Reason: Many returns/)).toBeTruthy();
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(apiCalls()).toHaveLength(2);
   });
 
   it('409: closes the dialog, reloads and says someone else changed the seller (C4)', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(json({ data: summary() }))
-      .mockResolvedValueOnce(apiError(409, 'CONFLICT'))
-      .mockResolvedValueOnce(
-        json({
-          data: summary({
-            setting: {
-              ...summary().setting,
-              reservePercent: 20,
-              reserveDays: 14,
-              reserveReason: 'Other admin',
-            },
-          }),
+    const { apiCalls } = mockFetchQueue(
+      json({ data: summary() }),
+      apiError(409, 'CONFLICT'),
+
+      json({
+        data: summary({
+          setting: {
+            ...summary().setting,
+            reservePercent: 20,
+            reserveDays: 14,
+            reserveReason: 'Other admin',
+          },
         }),
-      );
+      }),
+    );
     renderSection();
     fireEvent.click(await screen.findByRole('button', { name: 'Set reserve' }));
     fireEvent.change(screen.getByLabelText('Percent (0–50)'), { target: { value: '10' } });
@@ -106,17 +105,16 @@ describe('SellerPayoutsSection (plan/45 P3, C2)', () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText(/Reserve: 20% for 14 days/)).toBeTruthy();
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(apiCalls()).toHaveLength(3);
   });
 
   it('outside Stripe: checks the limit in the browser, then shows the newest limit on a 422', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(json({ data: summary() }))
-      .mockResolvedValueOnce(apiError(422, 'PAYOUT_AMOUNT_TOO_HIGH'))
-      .mockResolvedValueOnce(
-        json({ data: summary({ balances: { ...summary().balances, payableMinor: 1000 } }) }),
-      );
+    const { apiCalls } = mockFetchQueue(
+      json({ data: summary() }),
+      apiError(422, 'PAYOUT_AMOUNT_TOO_HIGH'),
+
+      json({ data: summary({ balances: { ...summary().balances, payableMinor: 1000 } }) }),
+    );
     renderSection();
     fireEvent.click(await screen.findByRole('button', { name: 'Record payment outside Stripe' }));
     fireEvent.change(screen.getByLabelText('Amount (USD)'), { target: { value: '30' } });
@@ -125,14 +123,14 @@ describe('SellerPayoutsSection (plan/45 P3, C2)', () => {
     expect(
       await screen.findByText('Amount is more than the seller can be paid ($25.00).'),
     ).toBeTruthy();
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(apiCalls()).toHaveLength(1);
 
     fireEvent.change(screen.getByLabelText('Amount (USD)'), { target: { value: '20' } });
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     expect(
       await screen.findByText('Amount is more than the seller can be paid ($10.00).'),
     ).toBeTruthy();
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(apiCalls()).toHaveLength(3);
   });
 
   it('hidden for staff without payout:read; no actions without payout:manage', async () => {

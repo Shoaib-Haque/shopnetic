@@ -18,9 +18,11 @@ import { PayoutsAdminController } from './payouts-admin.controller.js';
 import { PayoutsAdminService } from './payouts-admin.service.js';
 import { SellerOwnPayoutsController } from './seller-own-payouts.controller.js';
 import { SellerOwnPayoutsService } from './seller-own-payouts.service.js';
+import { SellerStatementsService } from './seller-statements.service.js';
+import { StorageModule } from '../storage/storage.module.js';
 
 @Module({
-  imports: [AuditModule, AuthModule],
+  imports: [AuditModule, AuthModule, StorageModule],
   controllers: [
     SavedCardsController,
     StripeWebhookController,
@@ -49,6 +51,7 @@ import { SellerOwnPayoutsService } from './seller-own-payouts.service.js';
     ReconciliationService,
     PayoutsAdminService,
     SellerOwnPayoutsService,
+    SellerStatementsService,
   ],
   exports: [
     PAYMENT_PROVIDER,

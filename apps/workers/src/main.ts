@@ -13,7 +13,12 @@ import {
   type VideoTranscodeJob,
 } from '@shopnetic/events';
 import { getPrismaClient } from '@shopnetic/db';
-import { createPaymentProvider, settlePending, StripePaymentProvider } from '@shopnetic/payments';
+import {
+  createPaymentProvider,
+  previousMonthStart,
+  settlePending,
+  StripePaymentProvider,
+} from '@shopnetic/payments';
 import { loadWorkersEnv } from './config/env.js';
 import { createMailTransport, processMailJob } from './mail/mail-processor.js';
 import { createStorageCleaner, processMediaCleanupJob } from './media/media-cleanup-processor.js';
@@ -31,6 +36,12 @@ import {
   processVideoTranscodeJob,
 } from './media/video-transcode-processor.js';
 import { createBulkImportStorage } from './catalog-import/bulk-import-storage.js';
+import {
+  SELLER_STATEMENTS_PATTERN,
+  SELLER_STATEMENTS_QUEUE_NAME,
+  SELLER_STATEMENTS_SCHEDULER_ID,
+  runSellerStatements,
+} from './statements/seller-statements.js';
 import { processBulkImportJob } from './catalog-import/bulk-import-processor.js';
 import { OutboxRelay } from './outbox/outbox-relay.js';
 import { createNoticeReader } from './orders/notice-reader.js';
@@ -828,6 +839,37 @@ function main(): void {
     });
   }
 
+  // plan/45 P5 (PO-T30): monthly seller statements for last month, 1st of the month 04:00 UTC.
+  const statementsQueue = new Queue(SELLER_STATEMENTS_QUEUE_NAME, { connection });
+  const statementsWorker = new Worker(
+    SELLER_STATEMENTS_QUEUE_NAME,
+    async () => {
+      await runSellerStatements({
+        prisma,
+        store: bulkImportStorage,
+        logger: log,
+        monthStart: previousMonthStart(new Date()),
+      });
+    },
+    { connection, concurrency: 1 },
+  );
+  statementsWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'seller statements worker failed'),
+  );
+  void statementsQueue.upsertJobScheduler(
+    SELLER_STATEMENTS_SCHEDULER_ID,
+    { pattern: SELLER_STATEMENTS_PATTERN, tz: 'UTC' },
+    {
+      name: 'monthly',
+      opts: {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: { count: 24 },
+        removeOnFail: { count: 50 },
+      },
+    },
+  );
+
   // plan/43 BM3b: nightly self-serve deletion after the 7-day cool-off.
   const buyerDeletionQueue = new Queue(BUYER_DELETION_QUEUE_NAME, { connection });
   const buyerDeletionWorker = new Worker(
@@ -930,6 +972,8 @@ function main(): void {
       escrowReleaseWorker.close(),
       reserveReleaseWorker.close(),
       payoutRunWorker?.close(),
+      statementsWorker.close(),
+      statementsQueue.close(),
       disputeSlaWorker.close(),
       pointsExpiryWorker.close(),
       pointsExpiryQueue.close(),

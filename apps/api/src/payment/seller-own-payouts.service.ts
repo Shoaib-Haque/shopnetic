@@ -37,7 +37,8 @@ function ownView(p: SellerPayout): SellerOwnPayout {
 export class SellerOwnPayoutsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async sellerIdOf(actor: Actor): Promise<string> {
+  /** The caller's seller id; 403 without a seller profile. */
+  async sellerIdOf(actor: Actor): Promise<string> {
     const seller = await this.prisma.seller.findUnique({
       where: { accountId: actor.accountId },
       select: { id: true },

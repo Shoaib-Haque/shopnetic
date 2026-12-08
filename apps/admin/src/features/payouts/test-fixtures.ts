@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import type { SellerPayoutSummary, SellerPayoutView } from '@shopnetic/contracts';
 
 export const SELLER_ID = '00000000-0000-4000-8000-000000000001';
@@ -59,4 +60,21 @@ export function summary(over: Partial<SellerPayoutSummary> = {}): SellerPayoutSu
     can: { manage: true, pause: false },
     ...over,
   };
+}
+
+/**
+ * Answers the seller window's requests in order; the statements list (P5) gets an empty list on
+ * the side. `apiCalls()` are the other calls, in order.
+ */
+export function mockFetchQueue(...steps: Array<Response | (() => Promise<Response>)>) {
+  const queue = [...steps];
+  const isStatements = (input: unknown) => String(input).includes('/statements');
+  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    if (isStatements(input)) return json({ data: [] });
+    const next = queue.shift();
+    if (!next) throw new Error(`unexpected fetch ${String(input)}`);
+    return typeof next === 'function' ? next() : next;
+  });
+  const apiCalls = () => spy.mock.calls.filter(([input]) => !isStatements(input));
+  return { spy, apiCalls };
 }

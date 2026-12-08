@@ -3165,6 +3165,22 @@ model PayoutTerms {
   @@schema("payment")
 }
 
+/// plan/45 P5 (PO-T31): monthly seller statement; files in storage, downloads via signed URL.
+model SellerStatement {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  sellerId  String   @map("seller_id") @db.Uuid
+  /// First day of the month (UTC).
+  month     DateTime @db.Date
+  pdfKey    String   @map("pdf_key") @db.VarChar(200)
+  csvKey    String   @map("csv_key") @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([sellerId, month], map: "seller_statement_seller_month_key")
+  @@map("seller_statement")
+  @@schema("payment")
+}
+
 model PayoutTermsAcceptance {
   sellerId   String   @map("seller_id") @db.Uuid
   version    Int

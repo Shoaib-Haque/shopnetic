@@ -40,7 +40,7 @@ import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { ok } from '../common/envelope.js';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
-import { StorageService } from './storage.service.js';
+import { StorageService, isSafeDownloadName } from './storage.service.js';
 import { probeVideoStructure } from './video-probe.js';
 import { checkImageContentModeration } from './rekognition-moderation.js';
 import { createLogger } from '@shopnetic/observability';
@@ -283,6 +283,7 @@ export class StorageController {
     @Query('key') key?: string,
     @Query('token') token?: string,
     @Query('expires') expiresStr?: string,
+    @Query('download') download?: string,
   ): Promise<void> {
     if (!key || !token || !expiresStr) {
       throw new ForbiddenException('Missing view credentials');
@@ -304,6 +305,9 @@ export class StorageController {
       '.csv': 'text/csv',
     };
     res.setHeader('Content-Type', mimeMap[ext] ?? 'application/octet-stream');
+    if (download && isSafeDownloadName(download)) {
+      res.setHeader('Content-Disposition', `attachment; filename="${download}"`);
+    }
     res.send(data);
   }
 }

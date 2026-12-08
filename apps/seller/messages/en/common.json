@@ -727,33 +727,8 @@
       "all": "All entries",
       "escrow": "Pending",
       "available": "Available",
-      "payouts": "Payouts"
-    },
-    "types": {
-      "sale": "Order sale",
-      "cod_sale": "COD order sale",
-      "commission": "Platform commission",
-      "release": "Escrow release",
-      "refund": "Order refund",
-      "commission_reversal": "Commission reversal",
-      "cash_handin": "Cash hand-in",
-      "reversal": "Reversal",
-      "points_earn": "Points earned",
-      "points_earn_reversal": "Points taken back",
-      "points_adjust": "Points adjusted",
-      "points_checkin": "Points check-in",
-      "points_expire": "Points expired",
-      "card_fee": "Card processing fee",
-      "chargeback_opened": "Chargeback opened",
-      "chargeback_won": "Chargeback won",
-      "chargeback_lost": "Chargeback lost",
-      "reserve_hold": "Reserve held",
-      "reserve_release": "Reserve released",
-      "owed_offset": "Owed money settled",
-      "payout_transfer": "Payout sent",
-      "payout_transfer_reversal": "Payout reversed",
-      "payout_outside": "Paid outside Stripe",
-      "stripe_topup": "Stripe top-up"
+      "payouts": "Payouts",
+      "statements": "Statements"
     },
     "order": "Order {number}",
     "empty": "No balance entries yet.",
@@ -896,6 +871,16 @@
     "payoutMethod": {
       "stripe_transfer": "Stripe transfer",
       "outside_stripe": "Outside Stripe"
+    },
+    "statementList": {
+      "hint": "A statement for each month is made on the 1st of the next month. Dates are in UTC.",
+      "empty": "No statements yet. Your first one comes on the 1st of next month.",
+      "pdf": "PDF",
+      "csv": "CSV",
+      "pdfLabel": "Download the PDF statement for {month}",
+      "csvLabel": "Download the CSV statement for {month}",
+      "rebuilt": "Made again on {date}",
+      "downloadFailed": "Could not open the file. Try again."
     }
   },
   "sellerReviews": {

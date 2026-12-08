@@ -337,3 +337,31 @@ export const payoutTermsAcceptInputSchema = z.object({
   version: z.number().int().positive(),
 });
 export type PayoutTermsAcceptInput = z.infer<typeof payoutTermsAcceptInputSchema>;
+
+// ---------------------------------------------------------------------------
+// plan/45 P5: monthly statements (PO-T30 – PO-T32)
+// ---------------------------------------------------------------------------
+
+/** `YYYY-MM` (UTC month). */
+export const statementMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+
+export const sellerStatementSchema = z.object({
+  id: z.string().uuid(),
+  month: statementMonthSchema,
+  createdAt: z.string().datetime(),
+  /** Later than createdAt when the month was built again. */
+  updatedAt: z.string().datetime(),
+});
+export type SellerStatement = z.infer<typeof sellerStatementSchema>;
+
+export const statementFormatSchema = z.enum(['pdf', 'csv']);
+export type StatementFormat = z.infer<typeof statementFormatSchema>;
+
+export const statementDownloadQuerySchema = z.object({ format: statementFormatSchema });
+
+/** Short-lived signed link to the file (PO-T31); open it right away. */
+export const statementDownloadSchema = z.object({
+  url: z.string().url(),
+  expiresAt: z.string().datetime(),
+});
+export type StatementDownload = z.infer<typeof statementDownloadSchema>;

@@ -5,6 +5,7 @@ import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
 import { startHttpApp, type HttpApp } from '../test/http-app.js';
 import { SellerOwnPayoutsController } from './seller-own-payouts.controller.js';
 import { SellerOwnPayoutsService } from './seller-own-payouts.service.js';
+import { SellerStatementsService } from './seller-statements.service.js';
 
 const seller: Actor = { accountId: randomUUID(), plane: 'marketplace', grants: [] };
 const admin: Actor = {
@@ -26,6 +27,12 @@ const service = {
   list: vi.fn(async () => ({ items: [], nextCursor: null })),
   terms: vi.fn(async () => ({ version: 1 })),
   acceptTerms: vi.fn(async () => ({ version: 1, accepted: true })),
+  sellerIdOf: vi.fn(async () => SELLER_ID),
+};
+const SELLER_ID = randomUUID();
+const statements = {
+  list: vi.fn(async () => []),
+  download: vi.fn(async () => ({ url: 'http://x/file', expiresAt: '2026-12-01T00:01:00.000Z' })),
 };
 
 let app: HttpApp;
@@ -33,7 +40,10 @@ beforeAll(async () => {
   app = await startHttpApp([
     {
       controller: SellerOwnPayoutsController,
-      deps: [{ token: SellerOwnPayoutsService, value: service }],
+      deps: [
+        { token: SellerOwnPayoutsService, value: service },
+        { token: SellerStatementsService, value: statements },
+      ],
     },
   ]);
 });
@@ -42,6 +52,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   for (const fn of Object.values(service)) fn.mockClear();
+  for (const fn of Object.values(statements)) fn.mockClear();
 });
 
 describe('SellerOwnPayoutsController over HTTP (plan/45 P4)', () => {
@@ -73,5 +84,22 @@ describe('SellerOwnPayoutsController over HTTP (plan/45 P4)', () => {
       expect.objectContaining({ accountId: seller.accountId }),
       { version: 1 },
     );
+  });
+
+  it('statements (P5): seller session; own seller id passed on; format checked', async () => {
+    expect((await app.request('GET', '/seller/v1/payouts/statements')).status).toBe(401);
+    expect((await app.request('GET', '/seller/v1/payouts/statements', as)).status).toBe(200);
+    expect(statements.list).toHaveBeenCalledWith(SELLER_ID);
+    const id = randomUUID();
+    const base = `/seller/v1/payouts/statements/${id}/download`;
+    expect((await app.request('GET', `${base}?format=xls`, as)).status).toBe(422);
+    expect(
+      (await app.request('GET', `/seller/v1/payouts/statements/x/download?format=pdf`, as)).status,
+    ).toBe(404);
+    expect((await app.request('GET', `${base}?format=pdf`, as)).status).toBe(200);
+    expect(statements.download).toHaveBeenCalledWith(id, 'pdf', {
+      sellerId: SELLER_ID,
+      owner: 'seller',
+    });
   });
 });

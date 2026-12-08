@@ -39,6 +39,11 @@ export interface GenericUploadUrlRequest {
   customPrefix?: string;
 }
 
+/** A file name safe to put in a Content-Disposition header as is. */
+export function isSafeDownloadName(name: string): boolean {
+  return /^[A-Za-z0-9._-]{1,80}$/.test(name) && !name.startsWith('.');
+}
+
 @Injectable()
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
@@ -113,11 +118,17 @@ export class StorageService {
     return { uploadUrl, fileKey, publicUrl };
   }
 
-  async createViewUrl(fileKey: string, expiresIn = 300): Promise<string> {
+  /**
+   * Short signed link to read a file. `downloadName` (letters, digits, `.`, `_`, `-`; at most 80)
+   * makes the browser save it under that name instead of showing it (plan/45 PO-T31).
+   */
+  async createViewUrl(fileKey: string, expiresIn = 300, downloadName?: string): Promise<string> {
+    const name = downloadName && isSafeDownloadName(downloadName) ? downloadName : undefined;
     if (this.env.STORAGE_PROVIDER === 's3' && this.s3Client) {
       const command = new GetObjectCommand({
         Bucket: this.env.STORAGE_BUCKET,
         Key: fileKey,
+        ...(name ? { ResponseContentDisposition: `attachment; filename="${name}"` } : {}),
       });
       return getSignedUrl(this.s3Client, command, { expiresIn });
     }
@@ -125,7 +136,8 @@ export class StorageService {
     const expires = Date.now() + expiresIn * 1000;
     const token = this.signToken(fileKey, expires);
     const uploadBaseUrl = this.env.STORAGE_UPLOAD_BASE_URL.replace(/\/$/, '');
-    return `${uploadBaseUrl}/admin/v1/storage/view?key=${encodeURIComponent(fileKey)}&token=${token}&expires=${expires}`;
+    const download = name ? `&download=${encodeURIComponent(name)}` : '';
+    return `${uploadBaseUrl}/admin/v1/storage/view?key=${encodeURIComponent(fileKey)}&token=${token}&expires=${expires}${download}`;
   }
 
   async readFileBuffer(key: string): Promise<Buffer> {

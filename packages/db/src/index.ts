@@ -142,6 +142,8 @@ export {
   CouponKind,
   CouponStatus,
   PointsEntryKind,
+  PayoutMethod,
+  SellerPayoutStatus,
 } from '@prisma/client';
 
 /**

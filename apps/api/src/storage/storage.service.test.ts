@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
-import { StorageService } from './storage.service.js';
+import { StorageService, isSafeDownloadName } from './storage.service.js';
 import { loadApiEnv, type ApiEnv } from '../config/env.js';
 
 const mockEnv: ApiEnv = {
@@ -278,5 +278,23 @@ describe('StorageService', () => {
         BadRequestException,
       );
     });
+  });
+
+  it('view links can carry a safe download name (plan/45 PO-T31)', async () => {
+    const service = new StorageService(mockEnv);
+    const url = new URL(
+      await service.createViewUrl(
+        'statements/s/2026-11.pdf',
+        60,
+        'shopnetic-statement-2026-11.pdf',
+      ),
+    );
+    expect(url.searchParams.get('download')).toBe('shopnetic-statement-2026-11.pdf');
+    const unsafe = new URL(await service.createViewUrl('k.pdf', 60, 'a"; x=y.pdf'));
+    expect(unsafe.searchParams.has('download')).toBe(false);
+    expect(isSafeDownloadName('report-1.csv')).toBe(true);
+    for (const bad of ['.env', 'a/b.pdf', 'a b.pdf', 'x'.repeat(81), '']) {
+      expect(isSafeDownloadName(bad), bad).toBe(false);
+    }
   });
 });

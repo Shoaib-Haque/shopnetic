@@ -34,6 +34,7 @@ import {
   setSellerReserve,
 } from './api';
 import { PayoutRow } from './payout-row';
+import { SellerStatements } from './seller-statements';
 
 type DialogMode = 'hold' | 'release' | 'reserve' | 'outside';
 
@@ -354,6 +355,8 @@ export function SellerPayoutsSection({
           ))
         )}
       </div>
+
+      <SellerStatements sellerId={sellerId} locale={locale} />
 
       <Modal open={mode !== null} onOpenChange={(o) => (!o && !saving ? setMode(null) : null)}>
         <ModalContent>

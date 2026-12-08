@@ -20,11 +20,14 @@ import {
   payoutOutsideInputSchema,
   payoutPauseInputSchema,
   payoutReserveInputSchema,
+  statementDownloadQuerySchema,
   type PayoutRunDetail,
   type PayoutRunView,
   type PayoutsOverview,
   type SellerPayoutSummary,
   type SellerPayoutView,
+  type SellerStatement,
+  type StatementDownload,
 } from '@shopnetic/contracts';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
@@ -34,9 +37,13 @@ import { AppError } from '../common/app-error.js';
 import { ok } from '../common/envelope.js';
 import { requestMeta } from '../common/request-meta.js';
 import { PayoutsAdminService } from './payouts-admin.service.js';
+import { SellerStatementsService } from './seller-statements.service.js';
 
 const sellerIdPipe = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('NOT_FOUND', 404, { detail: 'seller not found' }),
+});
+const statementIdPipe = new ParseUUIDPipe({
+  exceptionFactory: () => new AppError('NOT_FOUND', 404, { detail: 'statement not found' }),
 });
 
 /** `YYYY-MM-DD`, a real day; anything else is a 404 like an unknown run. */
@@ -55,7 +62,10 @@ type Page<T, C> = { data: T[]; meta: { requestId: string; nextCursor: C | null }
 @UseGuards(StaffAuthGuard, PermissionGuard)
 @RequirePermission(Permission.PAYOUT_READ)
 export class PayoutsAdminController {
-  constructor(private readonly payouts: PayoutsAdminService) {}
+  constructor(
+    private readonly payouts: PayoutsAdminService,
+    private readonly statements: SellerStatementsService,
+  ) {}
 
   @Get('overview')
   async overview(@Req() req: Request, @CurrentActor() actor: Actor): Promise<One<PayoutsOverview>> {
@@ -178,5 +188,25 @@ export class PayoutsAdminController {
   ): Promise<One<SellerPayoutSummary>> {
     const body = payoutOutsideInputSchema.parse(raw);
     return ok(req, await this.payouts.recordOutside(sellerId, body, actor, requestMeta(req)));
+  }
+
+  /** The seller's monthly statements (plan/45 PO-T32); `payout:read`. */
+  @Get('sellers/:sellerId/statements')
+  async sellerStatements(
+    @Req() req: Request,
+    @Param('sellerId', sellerIdPipe) sellerId: string,
+  ): Promise<One<SellerStatement[]>> {
+    return ok(req, await this.statements.list(sellerId));
+  }
+
+  @Get('sellers/:sellerId/statements/:id/download')
+  async downloadSellerStatement(
+    @Req() req: Request,
+    @Param('sellerId', sellerIdPipe) sellerId: string,
+    @Param('id', statementIdPipe) id: string,
+    @Query() raw: unknown,
+  ): Promise<One<StatementDownload>> {
+    const { format } = statementDownloadQuerySchema.parse(raw);
+    return ok(req, await this.statements.download(id, format, { sellerId, owner: 'admin' }));
   }
 }

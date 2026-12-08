@@ -2,7 +2,11 @@ import {
   sellerOwnPayoutListResponseSchema,
   sellerPayoutOverviewSchema,
   sellerPayoutTermsViewSchema,
+  sellerStatementSchema,
+  statementDownloadSchema,
   type SellerOwnPayout,
+  type SellerStatement,
+  type StatementFormat,
   type SellerPayoutOverview,
   type SellerPayoutTermsView,
 } from '@shopnetic/contracts';
@@ -73,4 +77,21 @@ export async function acceptPayoutTerms(version: number): Promise<SellerPayoutTe
     body: JSON.stringify({ version }),
   });
   return res.data;
+}
+
+const statementsEnvelope = z.object({ data: z.array(sellerStatementSchema) });
+const downloadEnvelope = z.object({ data: statementDownloadSchema });
+
+/** Monthly statements, newest first (plan/45 PO-T32). */
+export async function listStatements(): Promise<SellerStatement[]> {
+  return (await call('statements', statementsEnvelope)).data;
+}
+
+/** A short-lived link to the file; open it right away. */
+export async function statementLink(id: string, format: StatementFormat): Promise<string> {
+  const res = await call(
+    `statements/${encodeURIComponent(id)}/download?format=${format}`,
+    downloadEnvelope,
+  );
+  return res.data.url;
 }
