@@ -1,6 +1,6 @@
 # 45 — Seller payouts (Stripe Connect, test mode first)
 
-Status: IN PROGRESS — P0–P5 built and verified on review (P5 checked 2026-12-08) (owner decisions 2026-12-07; batches P0–P5)
+Status: SHIPPED 2026-12-08 — P0–P5 built and verified on review (test mode; live mode is launch work) (owner decisions 2026-12-07; batches P0–P5)
 Related: `44-stripe-payments.md` (Stripe provider, Connect Express onboarding, reconciliation; SP-D5, SP-D9, SP-D13), `42-order-lifecycle.md` (section 4 ledger, section 5 safety rules, escrow release), `13-payments-and-payouts.md` (background; where it differs, this file wins), `05-features-seller.md` (section 6 seller finance), `31-background-jobs-and-queues.md` (jobs), `43-buyer-and-seller-management.md` (seller status).
 
 Shorthand in this file: **PO-D** = owner decision, **PO-T** = technical decision taken by Claude, **P0…P5** = build batches, **run** = the weekly payout run, **transfer** = a Stripe Transfer from the platform's Stripe balance to a seller's connected account, **payable** = what a seller can be paid now (section 3.3), **owed** = money the seller owes the platform (`seller_receivable`).

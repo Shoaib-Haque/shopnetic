@@ -2,26 +2,26 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-04)
+## Progress (counted 2026-12-08)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 103 |
+| Shipped | 104 |
 | Shipped (partial) | 20 |
 | Built, review pending | 7 |
 | Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 53 |
-| Flagged gap | 35 |
+| Flagged gap | 34 |
 | Deferred | 15 |
 | **Features (total)** | **233** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 103 of 233 features = 44.2 %.**
-- **Done of the launch scope (Deferred left out): 103 of 218 = 47.2 %.**
+- **Done: 104 of 233 features = 44.6 %.**
+- **Done of the launch scope (Deferred left out): 104 of 218 = 47.7 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -138,7 +138,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | KYC document upload pipeline (gov ID, business reg, tax ID; signed URLs; review loop) | Shipped | `05` section 1 / Phase2c | Live-verified full round trip (upload→pending→reject w/ reason→reupload) 2026-11-13; preview renders both PDF and image documents correctly. |
 | Seller Health/Performance metrics engine (ODR, LSR, CR) | Flagged gap | `05` section 11.1 | Orders exist now; needs shipped and delivered orders (`42`). |
 | Multi-dimensional sales reporting suite for sellers | Flagged gap | `05` section 11.2 | Only a placeholder dashboard today. |
-| Automated payout & rolling reserves | Planned | `05` section 11.4 / `45` | Planned in `45` (2026-12-07): weekly Stripe transfers, $10 minimum, admin-set reserve per seller, owed money from next payouts, COD by transfer or paid outside Stripe, payout terms, monthly PDF + CSV statements; batches P0–P5. P1 built 2026-12-07 (tables, ledger journals, reserve at release + hourly reserve release, eligibility rules, permissions). P2 built 2026-12-07 (weekly run + catch-up + `payout:run` CLI, transfer reversal / bank change / bank payout failed webhooks, payout reconciliation, payout sent notifications). P3 built 2026-12-07 (admin `Payments → Payouts` runs and payouts tabs, Retry failed, Super Admin pause switch, seller window Payouts section with hold / reserve / payment outside Stripe, seller notices), checked on review. P4 built 2026-12-07 (seller `/balance`: reserve and owed cards, next payout or reasons, Payouts tab, payout terms banner and accept), checked on review. P5 built 2026-12-07 (monthly PDF + CSV statements: job on the 1st, `seller:statements` CLI, seller Statements tab, admin seller window list), checked on review 2026-12-08. All batches P0–P5 built and checked on review. |
+| Automated payout & rolling reserves | Shipped | `05` section 11.4 / `45` | Planned in `45` (2026-12-07): weekly Stripe transfers, $10 minimum, admin-set reserve per seller, owed money from next payouts, COD by transfer or paid outside Stripe, payout terms, monthly PDF + CSV statements; batches P0–P5. P1 built 2026-12-07 (tables, ledger journals, reserve at release + hourly reserve release, eligibility rules, permissions). P2 built 2026-12-07 (weekly run + catch-up + `payout:run` CLI, transfer reversal / bank change / bank payout failed webhooks, payout reconciliation, payout sent notifications). P3 built 2026-12-07 (admin `Payments → Payouts` runs and payouts tabs, Retry failed, Super Admin pause switch, seller window Payouts section with hold / reserve / payment outside Stripe, seller notices), checked on review. P4 built 2026-12-07 (seller `/balance`: reserve and owed cards, next payout or reasons, Payouts tab, payout terms banner and accept), checked on review. P5 built 2026-12-07 (monthly PDF + CSV statements: job on the 1st, `seller:statements` CLI, seller Statements tab, admin seller window list), checked on review 2026-12-08. All batches P0–P5 built and checked on review; Shipped 2026-12-08 (P0–P5). Live mode not switched on; cross-border live-mode check is launch work. |
 | Seller staff sub-accounts (scoped RBAC: packer/clerk/accountant) | Flagged gap | `05` section 11.5 | One Account : one Seller today. |
 | Tiered commission & platform fee engine | Flagged gap | `05` section 11.6 | Flat default rate plus a per-seller override is built (rate saved on each sub-order, `42` OL-D15). Tiers and a fee engine are not. |
 | Factory-to-doorline provenance & certifications module | Flagged gap | `05` section 11.7 / `38` section 3.7 | |
@@ -506,6 +506,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-08 — `45`: P0–P5 all passed on review; "Automated payout & rolling reserves" row Shipped (was Planned; it had moved from Flagged gap on 2026-12-07 without a recount, so Flagged gap 35 → 34 now). Progress recounted (104/233 = 44.6 %, launch 104/218 = 47.7 %).
 - 2026-12-08 — `45` P5 checked on review (D1, D2, E-tests pass). Row note only, no status change, no recount.
 - 2026-12-07 — `45` P2 built (weekly run, webhooks, reconciliation, notifications). Row note only, no status change, no recount.
 - 2026-12-07 — `45` P1 built (data, ledger, reserve job, permissions; no UI). Row note only, no status change, no recount.
