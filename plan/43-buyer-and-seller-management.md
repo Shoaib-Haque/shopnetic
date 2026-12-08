@@ -53,7 +53,7 @@ A new `buyer_status` on the account, separate from `account.status` (which also 
 ## 3. Admin screens
 
 - **Buyers list** `/buyers` (`buyer:manage`; Service Admin read-only + suspend): search by email, name or order number (debounced); status tabs All / Active / Suspended / Banned / Deletion scheduled / Anonymized; columns email, name, joined, status, orders, last order, points; scroll-load.
-- **Buyer page** `/buyers/:id`: profile (email, verified, joined, last sign-in, time zone), status with history, orders (links to admin order page), points (links to `/points`), saved addresses, reviews/Q&A/reports/disputes counts with links, active sessions count. Actions by permission: Suspend, Reinstate, Ban, Lift ban, Anonymize.
+- **Buyer page** `/buyers/:id`: profile (email, verified, joined, last sign-in, time zone), status with history, orders (links to admin order page), points (links to `/points`), saved addresses, reviews/Q&A/reports/disputes counts with links, active sessions count. Actions by permission: Suspend, Reinstate, Ban, Lift ban, Anonymize. "Sales tax" card (`33` TX-T18): tax-exempt state, reason, end date, who and when; Mark / Edit / Remove with `buyer:tax` (Admin, Super Admin), audited as `buyer.tax_exempt_set` / `buyer.tax_exempt_removed` (not in the status history). Anonymize clears the exempt fields.
 - **Action dialog**: reason (required, 3–500), "Note to the buyer" (optional, 0–500, goes in the email, BM-D8), open-parcel checkbox only when there are non-final parcels (BM-D2), Anonymize needs typing the buyer's email.
 - Admin seller page: seller rating line (BM-D6).
 
@@ -191,6 +191,7 @@ Storefront steps live in plan/41 (R8–R11), admin steps in `plan/Manual_UI_test
 
 ## Changelog
 
+- 2026-12-08 — Section 3: buyer page "Sales tax" card (`33` TX1); anonymize clears the tax-exempt fields.
 - 2026-12-02 — Section 7: D3, D4 added; "Manual tests" table maps every group to its plan/41 and `plan/Manual_UI_tests.txt` tests with status.
 - 2026-12-02 — BM4 checked on review (plan/41 T313–T315, T316); note on the storefront page cache added to "BM4 as built".
 - 2026-12-02 — BM4 built (seller rating, recalculation with reviews, nightly `seller-rating` job, shop/PDP/admin display, search field); "BM4 as built" in section 6. Search field renamed to `buyBoxSellerRatingAvg`.

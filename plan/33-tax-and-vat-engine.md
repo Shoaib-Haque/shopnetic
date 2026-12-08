@@ -1,6 +1,6 @@
 # 33 — Tax: US sales tax with Stripe Tax (test mode first)
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 next.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 built 2026-12-08, review pending; TX2 next.
 Related: `22` Q1 (USA, USD) and Q11 (Stripe Tax, platform is marketplace facilitator), `12-cart-checkout-orders.md` (checkout), `34` section 7 T8 (tax on discounted amounts), `42-order-lifecycle.md` (ledger, capture, refunds), `44-stripe-payments.md` (Stripe, reconciliation), `43-buyer-and-seller-management.md` (admin buyer page), `45-payouts.md`.
 
 Shorthand in this file: **TX-D** = owner decision, **TX-T** = technical decision taken by Claude, **TX0…TX3** = build batches, "parcel" = a sub-order, "calculation" = a Stripe Tax calculation (a quote, keeps 90 days), "tax transaction" = a calculation recorded in Stripe as collected, "reversal" = a tax transaction that gives tax back (refund).
@@ -124,6 +124,16 @@ Invoices (PDF per parcel) are a separate plan after TX3.
 - `stripe:tax-setup` (`src/scripts/tax-setup.ts`): head office from `--line1 --city --state --postal-code` (all or none; needed when none is set), then one `state_sales_tax` registration per missing state, `active_from: now`, idempotency key `tax-setup:reg:US:<state>:state_sales_tax`; `--dry-run`. Active and scheduled registrations count as present.
 - `stripe:tax-probe` (`src/scripts/tax-probe.ts`): steps 1–14 as in TX-T1, with public test addresses (city halls), line amounts as line totals (Stripe takes the whole line amount), shipping with Stripe's shipping code `txcd_92010001`, reversal amounts negative (Stripe's rule). Stops with exit 2 when Stripe Tax is not active or has no registrations.
 - Tests: `tax-setup.test.ts` (8), `tax-probe.test.ts` (4), `us-sales-tax-states.test.ts` (1); fake client, no network. Payments unit tests 162 / 162.
+
+### TX1 as built (2026-12-08, built by Claude)
+
+- Migration `20261222100000_tax_tx1` (expand only): `catalog.category.tax_code` and `catalog.product.tax_code` (check `^txcd_[0-9]{8}$`); `identity.account` exempt columns with a check that reason, set by and set at are all set or all null; `orders.order_line.tax_code`, `orders.sub_order.tax_calculation_ref` + `shipping_tax_minor` (default 0, ≥ 0), `orders.checkout_session.tax_quote` (jsonb); `payment.tax_transaction` (kind `sale | reversal`, sign check per kind, unique `stripe_ref` and `reference`, append-only and no-truncate triggers); permission `buyer:tax` for Admin and Super Admin. The order-side columns and the table stay empty until TX2 / TX3.
+- `@shopnetic/contracts` `tax.ts`: `taxCodeSchema`, `GENERAL_GOODS_TAX_CODE`, `SHIPPING_TAX_CODE`, `resolveTaxCode` + `categoryChain` (TX-T3 rule, shared by API and admin), `effectiveTaxCodeSchema`, exempt input schemas and `isTaxExemptOn`. Category and product views carry `taxCode`; a single product read also carries `effectiveTaxCode` (code, source `product | category | default`, category id, Stripe's name). Error codes `TAX_CODE_UNKNOWN` (422), `TAX_CODES_UNAVAILABLE` (503), `TAX_EXEMPT_UNTIL_PAST` (422).
+- API: `GET /admin/v1/tax-codes` (`product:manage`) — Stripe's list via `StripeClient.tax.codes.list`, cached 24 h in Redis (`tax:codes:v1`); without `STRIPE_SECRET_KEY` a two-code fallback list (general goods, clothing) is used. Category and product create/update check the code against the list; null clears it. A product's tax code change is saved at once even when other fields of a live product go to the review draft. `POST /admin/v1/buyers/:id/tax-exempt` and `/tax-exempt/remove` (`buyer:tax`, row lock, `expectedUpdatedAt` guard, end date not before today UTC, audit `buyer.tax_exempt_set` / `buyer.tax_exempt_removed`); the buyer detail carries `taxExempt` and `canManageTaxExempt`. Seller `GET /seller/v1/variants/:variantId/tax-code` (approved sellers, read only). GDPR anonymize (`43` BM3, also the self-serve sweeper) clears the exempt fields; audit rows stay.
+- Admin: `TaxCodePicker` (search by name, code or description; first option shows what applies when empty: "Inherited from <category>: <name>" or "Default: <name>"; load error with Try again, distinct offline text) in the category modal and the product modal ("Tax code (overrides category)"). Buyer page "Sales tax" card: state (Tax exempt / Exemption ended), reason, end date, who and when; Mark / Edit dialog and Remove, only with `buyer:tax`.
+- Seed (demo profile): the Fashion category has `txcd_30011000` (clothing and shoes inherit it), for the Group A / B tests.
+- Seller: read-only "Sales tax category: <name> (set by Shopnetic)" line in the offer form (create and edit) and on proposal rows.
+- Tests: contracts `tax.test.ts`; API `tax-codes.service.test.ts`, buyer HTTP test, integration tests (category/product codes and inheritance, exempt set/remove/audit/409/403, seller tax-code read) on a scratch DB; admin picker, category, product and buyer card tests; seller tax line and proposals tests.
 
 ## 5. Open risks (for launch, not this phase)
 
@@ -361,6 +371,8 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 ---
 
 ## Changelog
+
+- 2026-12-08 — TX1 built by Claude ("TX1 as built" in section 4). Not run on review yet.
 
 - 2026-12-08 — TX0 run on review's Stripe sandbox: head office + 46 registrations; probe passed (results in section 3.1.1); TX-T15 gets the per-parcel idempotency key and the "one transaction per calculation" rule.
 - 2026-12-08 — TX0 built by Claude ("TX0 as built" in section 4): Stripe Tax calls in the client, US sales tax states list, `stripe:tax-setup` and `stripe:tax-probe` with tests. Not run on review yet.

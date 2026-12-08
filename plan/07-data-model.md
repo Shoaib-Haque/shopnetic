@@ -28,7 +28,7 @@ raw-SQL migration.
 
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
-| `account` | email (citext, unique), plane (`marketplace/staff`), status (`active/locked/disabled/anonymized`), email_verified_at, phone, deleted_at | One per human login. Marketplace and staff planes never share a row (`03` section 1). |
+| `account` | email (citext, unique), plane (`marketplace/staff`), status (`active/locked/disabled/anonymized`), email_verified_at, phone, deleted_at, tax_exempt_reason / tax_exempt_until / tax_exempt_set_by / tax_exempt_set_at (`33` TX-T17: all set or all null) | One per human login. Marketplace and staff planes never share a row (`03` section 1). |
 | `credential` | account_id (unique), password_hash (argon2id), hash_algo, params (jsonb) | Split from `account` so cost params can be raised + the hash re-written without touching the account row (`16` section 1). One password credential per account for now. |
 | `email_verification` | account_id, purpose (`verify_email/password_reset`), token_hash (unique), expires_at, consumed_at | Single-use; only the hash is stored. |
 | `oauth_identity` | account_id, provider, provider_uid | **Planned, not built** — social login. |
@@ -70,7 +70,7 @@ raw-SQL migration.
 
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
-| `category` | parent_id, name_i18n, slug, path (ltree), position, is_active, brand_requirement (`required/optional/none`), deleted_at | Tree. `path` is a materialized ltree of **dash-stripped uuid** segments (root→self) — ltree labels can't hold `-`/slugs; a GiST index on `path` powers subtree ops. Maintained by the catalog service in a tx (raw SQL). `slug` and `lower(name.en)` are **globally** unique among live rows (partial unique indexes). Admin CRUD: `/admin/v1/categories` + `…/:id/move` + `…/:id/restore` (cascade) + `…/reorder` (drag: `{parentId, orderedIds}` → `position = index`, cross-parent moves rewrite the subtree paths in the same tx), gated by `category:manage`. Sibling display order is `position`, not the ltree path. |
+| `category` | parent_id, name_i18n, slug, path (ltree), position, is_active, brand_requirement (`required/optional/none`), tax_code (nullable, `txcd_` + 8 digits; `33` TX-T3, children inherit), deleted_at | Tree. `path` is a materialized ltree of **dash-stripped uuid** segments (root→self) — ltree labels can't hold `-`/slugs; a GiST index on `path` powers subtree ops. Maintained by the catalog service in a tx (raw SQL). `slug` and `lower(name.en)` are **globally** unique among live rows (partial unique indexes). Admin CRUD: `/admin/v1/categories` + `…/:id/move` + `…/:id/restore` (cascade) + `…/reorder` (drag: `{parentId, orderedIds}` → `position = index`, cross-parent moves rewrite the subtree paths in the same tx), gated by `category:manage`. Sibling display order is `position`, not the ltree path. |
 | `option_type` | code (unique), name_i18n, data_type (`select/text/number/bool/swatch`), has_swatch, status (`active/deprecated`), deleted_at | Built. Global, reusable axis of choice (Color, Size, Storage, Carrier…). Admin CRUD: `/admin/v1/option-types` (+ `…/:id/values[/:valueId]`), gated by `attribute:manage`. Soft-deleted; deprecate once products reference it. (`data_type` uses `select` where `26` says `enum` — `enum` is not a safe Prisma enum member.) |
 | `option_value` | option_type_id, code (unique per type), label_i18n, swatch_hex (`#rrggbb`), swatch_image_key, position, status (`active/deprecated`) | Built. Nested under its type in the API. Hard-deletable only while unreferenced; deprecate once a product uses it. |
 | `value_set` / `value_set_item` | option_type_id, name, deleted_at / (value_set_id, option_value_id, position) — PK (value_set_id, option_value_id) | Built. Managed value lists (e.g. "Apparel sizes") scoped to a single `option_type`. Partial unique index on `lower(name) WHERE deleted_at IS NULL`. Admin CRUD: `/admin/v1/value-sets` (+ `…/:id/items[/:optionValueId]`, `…/:id/items/reorder`, `…/:id/restore`), `attribute:manage`. Soft-deleted with undo; blocked from archiving while referenced by a live `category_option`. |
@@ -79,7 +79,7 @@ raw-SQL migration.
 | `brand` | name, slug (unique), display_name_i18n, logo_key, status (`pending/active/rejected`), merged_into_brand_id, deleted_at | Built. Optional per product. Admin CRUD: `/admin/v1/brands` (`brand:manage`). Merge: `POST …/:id/merge` moves the source's aliases to the target, adds the source name/slug as aliases, sets `merged_into_brand_id` + soft-deletes the source. |
 | `brand_alias` | brand_id, alias (`citext`, globally unique) | Built. Dedupe / merge ("JBL" = "jbl" = "JBL Audio"). Add/remove: `…/:id/aliases`. |
 | `brand_request` | seller_id, proposed_name, proposed_logo_key, evidence (jsonb), status, reviewed_by, reject_reason, resulting_brand_id | **Deferred** — needs the seller context. Seller-proposed unlisted brand → admin moderation. |
-| `product` | category_id (FK Restrict), brand_id (nullable, FK SetNull), title_i18n, description_i18n (nullable), slug (unique), status (`draft/pending/active/archived`), base_price_minor (bigint, nullable), currency (char3, nullable), spec (jsonb), proposed_by_seller_id (id-only, no FK), deleted_at | Built. Shared catalog concept across sellers. Admin CRUD: `/admin/v1/products` (`product:manage`). Category is fixed after creation; brand is validated against `category.brand_requirement`; `currency` required when `base_price_minor` is set. |
+| `product` | category_id (FK Restrict), brand_id (nullable, FK SetNull), title_i18n, description_i18n (nullable), slug (unique), status (`draft/pending/active/archived`), base_price_minor (bigint, nullable), currency (char3, nullable), spec (jsonb), proposed_by_seller_id (id-only, no FK), tax_code (nullable; overrides the category's, `33` TX-T3), deleted_at | Built. Shared catalog concept across sellers. Admin CRUD: `/admin/v1/products` (`product:manage`). Category is fixed after creation; brand is validated against `category.brand_requirement`; `currency` required when `base_price_minor` is set. |
 | `product_option` | product_id (FK Cascade), option_type_id (FK Restrict), position, required_value_id (nullable) — PK (product_id, option_type_id) | Built. Upsert: `PUT /admin/v1/products/:productId/options/:optionTypeId`. Only addable when the category has a `category_option` for it that is not `not_applicable`. |
 | `product_option_value` | product_id, option_type_id, option_value_id, position — PK (all three); composite FK → `product_option` (Cascade) | Built. Replace-all: `PUT …/options/:optionTypeId/values`. Values must be active and of the type; for a `predefined` `category_option` they must be in its value set. |
 | `variant` (SKU) | product_id (FK Cascade), sku_code, gtin, weight_g, dims (jsonb), combo_signature, status (`active/inactive`), position, deleted_at — unique (product_id, combo_signature) and (product_id, sku_code) | Built. `/admin/v1/products/:productId/variants` (`product:manage`). One value per **variant-axis** (`category_option.is_variant_axis`) product option; selections are immutable (delete + recreate). `combo_signature` = sorted `optionTypeId:optionValueId` join; `''` for the no-axis product (exactly one variant). |
@@ -207,17 +207,17 @@ Price resolution for (seller, variant):
 | Entity | Key fields | Notes |
 |--------|-----------|-------|
 | `order` | buyer_account_id, currency, status, placed_at, totals (items/discount/shipping/tax/grand), billing_address (jsonb snapshot), idempotency_key (unique), payment_method_type (`card/cod`) | Parent; rollup of sub-orders (plan/42 section 2). |
-| `sub_order` | order_id, seller_id, status (`pending/confirmed/packed/picked_up/delivered/returning/returned/cancelled`), shipping_address (jsonb snapshot), ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, cancelled_by, cancel_reason, cancel_note, commission_bps (0..10000), commission_minor (>= 0), totals | **Unit of fulfilment & settlement.** |
+| `sub_order` | order_id, seller_id, status (`pending/confirmed/packed/picked_up/delivered/returning/returned/cancelled`), shipping_address (jsonb snapshot), ship_by, confirmed_at, packed_at, picked_up_at, delivered_at, cancelled_at, returned_at, late_at, cancelled_by, cancel_reason, cancel_note, commission_bps (0..10000), commission_minor (>= 0), tax_calculation_ref, shipping_tax_minor (>= 0, default 0; `33` TX-T9), totals | **Unit of fulfilment & settlement.** |
 | `parcel` | id, sub_order_id (unique), parcel_code (unique), assigned_to, assigned_at, code_hash, code_encrypted, code_tries, received_by, without_code_reason, flagged_at, flag_checked_at, flag_checked_by, proof_type (`code/override/cod_cash`) | Delivery parcel tracking (plan/42 section 3.3). |
 | `delivery_attempt` | id, parcel_id, attempt_no, staff_account_id, outcome (`delivered/failed/refused`), reason, note | Delivery attempt log per parcel (plan/42 section 3.4). |
 | `cod_unpaid` | sub_order_id (PK), account_id, reason, cleared_at, cleared_by, clear_note | Cash parcel the buyer did not take; 2 that are not cleared hide cash on delivery (plan/42 OL-D24). |
 | `platform_shipping` | id (always 1), flat_rate_minor (0..100000), free_over_minor (nullable, 1..100000000), currency (`USD`), updated_by, updated_at | Platform shipping price, exactly one row; starts at 499 / 5000 (plan/42 OL-D18, OL-D27). Read by checkout; changed by staff with `shipping:manage`. |
-| `order_line` | sub_order_id, offer_id, variant_id, product_snapshot (jsonb: title/attrs/image), unit_price, qty, discount_alloc, tax_alloc, seller_id | Immutable snapshot. |
+| `order_line` | sub_order_id, offer_id, variant_id, product_snapshot (jsonb: title/attrs/image), unit_price, qty, discount_alloc, tax_alloc, tax_code (`33` TX-T3 snapshot), seller_id | Immutable snapshot. |
 | `order_event` | order_id/sub_order_id, type, payload, actor_type (`buyer/seller/staff/system`), actor_account_id, created_at | Status timeline. |
 | `shipment` | sub_order_id, carrier, tracking_no, status, shipped_at, delivered_at, line_qtys (jsonb) | Supports partial shipments. |
 | `return_request` | sub_order_id, lines (jsonb), reason, status, rma_no, resolution (`refund/replace/deny`), photos[] | |
 | `cancellation` | sub_order_id or line, initiated_by, reason, refund_amount | |
-| `checkout_session` | cart snapshot, quotes (shipping/tax), reservations[], state, expires_at | Drives the checkout saga. |
+| `checkout_session` | cart snapshot, quotes (shipping/tax), tax_quote (jsonb, `33` TX-T8), reservations[], state, expires_at | Drives the checkout saga. |
 
 ## Context: Payments & Ledger (`payments`)
 
@@ -246,6 +246,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 | `seller_payout` | run_week, seller_id, method (`stripe_transfer/outside_stripe`), amount_minor, status, stripe_transfer_ref, idempotency_key, reference | One transfer row per (week, seller). |
 | `payout_terms` / `payout_terms_acceptance` | version, body / seller_id, version, accepted_at | Terms are added by migration or seed. |
 | `seller_statement` | seller_id, month, pdf_key, csv_key | Unique (seller, month); files in private storage. |
+| `tax_transaction` | sub_order_id, kind (`sale/reversal`), stripe_ref (unique), reference (unique), amount_tax_minor (sale >= 0, reversal <= 0) | `33` TX-T12. Append-only (trigger). |
 
 ## Context: Shipping (`shipping`)
 
@@ -339,6 +340,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Changelog
 
+- 2026-12-08 — `33` TX1: tax codes on `category` / `product`, exempt columns on `account`, `checkout_session.tax_quote`, `sub_order.tax_calculation_ref` + `shipping_tax_minor`, `order_line.tax_code`, `payment.tax_transaction` (migration `20261222100000_tax_tx1`).
 - 2026-11-26 — OL-7a: `orders.parcel.flag_checked_at`, `flag_checked_by` (an admin looked at a delivery without code; both set or both empty).
 - 2026-11-25 — OL-6: `payment.cash_collection`, `payment.cash_handin`, `orders.cod_unpaid` (`42` section 6).
 - 2026-11-25 — OL-2b: retry columns on `payment.capture`, `payment.refund` and `payment.authorization`.
