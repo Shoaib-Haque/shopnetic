@@ -509,6 +509,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-08 — `33` TX0 run on review: Stripe Tax active, 46 registrations, probe passed. No row change, no recount.
 - 2026-12-08 — `33` TX0 built (Stripe Tax setup and probe scripts only); no feature row change, no recount.
 - 2026-12-08 — `33` rewritten for Stripe Tax (TX-D1–TX-D8, batches TX0–TX3): 4 new Planned, scheduled rows (checkout quote, tax codes, record/reverse, exempt buyers; the Avalara/TaxJar row became the Stripe Tax checkout row); nexus/fallback matrix and inclusive display rows → Deferred. Progress recounted (104/236 = 44.1 %, launch 104/219 = 47.5 %).
 - 2026-12-08 — `45`: P0–P5 all passed on review; "Automated payout & rolling reserves" row Shipped (was Planned; it had moved from Flagged gap on 2026-12-07 without a recount, so Flagged gap 35 → 34 now). Progress recounted (104/233 = 44.6 %, launch 104/218 = 47.7 %).

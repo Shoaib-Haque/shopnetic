@@ -1,6 +1,6 @@
 # 33 — Tax: US sales tax with Stripe Tax (test mode first)
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built 2026-12-08 (scripts), run on review next.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 next.
 Related: `22` Q1 (USA, USD) and Q11 (Stripe Tax, platform is marketplace facilitator), `12-cart-checkout-orders.md` (checkout), `34` section 7 T8 (tax on discounted amounts), `42-order-lifecycle.md` (ledger, capture, refunds), `44-stripe-payments.md` (Stripe, reconciliation), `43-buyer-and-seller-management.md` (admin buyer page), `45-payouts.md`.
 
 Shorthand in this file: **TX-D** = owner decision, **TX-T** = technical decision taken by Claude, **TX0…TX3** = build batches, "parcel" = a sub-order, "calculation" = a Stripe Tax calculation (a quote, keeps 90 days), "tax transaction" = a calculation recorded in Stripe as collected, "reversal" = a tax transaction that gives tax back (refund).
@@ -48,7 +48,25 @@ Buyer in Austin, TX buys a $40.00 shirt (category Clothing, tax code clothing) f
 
 #### 3.1.1 Probe results
 
-(filled by TX0)
+Run on review's Stripe sandbox 2026-12-08 (output `tmp/tax/tx0/setup-run.txt`, `tmp/tax/tx0/probe-run.txt`). Head office set to a test address in Austin, TX; Stripe Tax status `active`; 46 registrations (`state_sales_tax`, active now). Setup run again: 46 existing, 0 added.
+
+| # | Check | Result |
+| --- | --- | --- |
+| 1 | Tax codes | `txcd_99999999` General - Tangible Goods, `txcd_30011000` Clothing & Footwear, `txcd_92010001` Shipping |
+| 2 | TX, $40 + $40 (2 units) + $5.99 shipping | $7.09 tax at 8.25 %: lines $3.29 + $3.30, shipping $0.50. Stripe rounds per line so the lines add up to the total. Calculation keeps 90 days. |
+| 3 | TX with ZIP only (no street) | Same $7.09. We still send the full address. |
+| 4 | OR | $0, reason `not_subject_to_tax` |
+| 5 | Exempt buyer (`customer_exempt`) in TX | $0, reason `customer_exempt` |
+| 6 | NY clothing $50 + general $50 | clothing $0 (`product_exempt`), general $4.44 (8.875 %), shipping $0.53 |
+| 7 | PA (Philadelphia) same lines | clothing $0, general $4.00 (8 %), shipping $0.24: shipping is taxed only in the share of taxable items. So shipping must stay in the same calculation as its parcel's lines (TX-T7 holds). |
+| 8 | TX buyer, ship-from OR instead of TX | Same tax. Not conclusive for origin rules (Dallas and Austin share 8.25 %); we keep sending ship-from. |
+| 9 | Record (`create_from_calculation`) | Transaction with one line item id per line and shipping tax. |
+| 10 | Same calculation again with a new idempotency key | Refused: "You already created tax transaction tax_… from tax calculation taxcalc_…" (error code `none`). One calculation gives at most one transaction. |
+| 11 | Partial reversal of one line (negative amounts) | ok, type `reversal`, linked to the original |
+| 12 | Full reversal | ok |
+| 13 | Speed | 8 calculations, median 393 ms, slowest 406 ms (from this PC) |
+
+Outcome: TX-D1–TX-D8 hold; no STOP. Design notes taken from it: TX-T10 timeout 5 s is ample; TX-T15 updated (a repeat after the idempotency window is refused, see there).
 
 ### 3.2 Tax codes (TX-T3 – TX-T5)
 
@@ -70,7 +88,7 @@ Buyer in Austin, TX buys a $40.00 shirt (category Clothing, tax code clothing) f
 - TX-T12 New table `payment.tax_transaction`: id, sub_order_id, kind `sale | reversal`, stripe_ref (unique), reference (unique; parcel id for a sale, refund id / chargeback id for a reversal), amount_tax_minor, created_at. Append-only.
 - TX-T13 Card parcel: after a successful capture, a tax transaction from the parcel's calculation (`create_from_calculation`, reference = parcel id, idempotent). COD parcel: at delivery when the cash is collected. Cancel before capture: nothing.
 - TX-T14 Refund after capture (any reason) and lost chargeback: a reversal — full when the whole parcel goes back, partial per line (and shipping when shipping is refunded) otherwise; amounts from the same split the ledger uses. Reference = refund or chargeback id.
-- TX-T15 Recording runs outside the money transaction and is retried (BullMQ job `tax-record`, 5 tries, backoff). A parcel with tax > 0 and no tax transaction 1 h after capture/delivery shows as a reconciliation issue `tax_not_recorded` in the existing `44` reconciliation list; the nightly job retries it first. A calculation expired before recording (90 days, should not happen) → issue `tax_calculation_expired` for admin.
+- TX-T15 Recording runs outside the money transaction and is retried (BullMQ job `tax-record`, 5 tries, backoff) with a stable idempotency key per parcel (`tax-sale:<sub_order_id>`), so a retry within Stripe's 24 h idempotency window returns the same transaction. After that window Stripe refuses a second transaction from the same calculation (probe check 10); the job then marks the parcel for admin as a reconciliation issue instead of guessing. A parcel with tax > 0 and no tax transaction 1 h after capture/delivery shows as a reconciliation issue `tax_not_recorded` in the existing `44` reconciliation list; the nightly job retries it first. A calculation expired before recording (90 days, should not happen) → issue `tax_calculation_expired` for admin.
 - TX-T16 Ledger unchanged: `tax_payable` is credited at sale and debited on refund as today. Remitting tax to states is outside Shopnetic (Stripe filing or an accountant).
 
 ### 3.5 Exempt buyers (TX-T17 – TX-T18)
@@ -344,6 +362,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — TX0 run on review's Stripe sandbox: head office + 46 registrations; probe passed (results in section 3.1.1); TX-T15 gets the per-parcel idempotency key and the "one transaction per calculation" rule.
 - 2026-12-08 — TX0 built by Claude ("TX0 as built" in section 4): Stripe Tax calls in the client, US sales tax states list, `stripe:tax-setup` and `stripe:tax-probe` with tests. Not run on review yet.
 - 2026-12-08 — Rewritten for the Stripe Tax phase: owner decisions TX-D1–TX-D8, technical design TX-T1–TX-T21, batches TX0–TX3, UI Tests Specification; the earlier worldwide draft moved to section 8 unchanged. Backup: `tmp/_backups/33-tax-and-vat-engine.*.pre-rewrite.md`.
 - 2026-11-19 — Phase 14a: Implemented `TaxService` with swappable `TAX_PROVIDER` (fake default in dev/test, configurable `TAX_FAKE_RATE_BPS=825` for 8.25% half-up tax calculation on items and shipping; Stripe Tax deferred to Phase 14d). Tax is quoted per sub-order and stored as an explicit line item.
