@@ -17,14 +17,26 @@ export const TAX_RECORD_SWEEP_MS = 60_000;
 export const TAX_RECORD_ATTEMPTS = 5;
 /** First retry after 30 s, then 1, 2, 4 min. */
 export const TAX_RECORD_BACKOFF_MS = 30_000;
-/** A failed job keeps its id this long, so the sweep does not queue the parcel again sooner. */
+/**
+ * A parcel whose job failed all tries is queued again this long after. BullMQ only clears aged
+ * failed jobs when another job in the queue finishes, so the sweep removes the old one itself
+ * (a job id that still exists makes `add` a no-op).
+ */
 export const TAX_RECORD_FAILED_KEEP_S = 60 * 60;
 
 export interface TaxRecordJob {
   subOrderId: string;
 }
 
+/** The part of a BullMQ job the sweep needs. */
+export interface TaxRecordQueuedJob {
+  finishedOn?: number | undefined;
+  isFailed(): Promise<boolean>;
+  remove(): Promise<void>;
+}
+
 export interface TaxRecordQueue {
+  getJob(jobId: string): Promise<TaxRecordQueuedJob | undefined>;
   add(
     name: string,
     data: TaxRecordJob,
@@ -51,7 +63,7 @@ export function taxRecordJobId(subOrderId: string): string {
 /**
  * Every minute: queue a `tax-record` job for each parcel with a sale or reversal due, and raise
  * `tax_not_recorded` for those due longer than 1 h (TX-T15). A parcel whose job failed 5 times is
- * queued again an hour later, when its failed job is gone.
+ * queued again an hour later: the sweep removes the old failed job, then adds a fresh one.
  */
 export async function sweepTaxRecords(params: {
   prisma: PrismaClient;
@@ -64,11 +76,20 @@ export async function sweepTaxRecords(params: {
   const candidates = await findTaxRecordCandidates(prisma, 200);
   let flagged = 0;
   for (const c of candidates) {
+    const jobId = taxRecordJobId(c.subOrderId);
+    const previous = await queue.getJob(jobId);
+    if (
+      previous &&
+      (await previous.isFailed()) &&
+      now.getTime() - (previous.finishedOn ?? 0) >= TAX_RECORD_FAILED_KEEP_S * 1000
+    ) {
+      await previous.remove();
+    }
     await queue.add(
       'record',
       { subOrderId: c.subOrderId },
       {
-        jobId: taxRecordJobId(c.subOrderId),
+        jobId,
         attempts: TAX_RECORD_ATTEMPTS,
         backoff: { type: 'exponential', delay: TAX_RECORD_BACKOFF_MS },
         removeOnComplete: true,

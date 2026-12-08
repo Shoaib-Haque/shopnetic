@@ -69,17 +69,45 @@ describe.skipIf(!runDb)('Tax record sweep (plan/33 TX-T15, integration)', () => 
     return sub;
   }
 
-  function fakeQueue() {
+  function fakeQueue(
+    existing: Map<string, { failed: boolean; finishedOn: number; removed?: boolean }> = new Map(),
+  ) {
     const added: { data: { subOrderId: string }; opts: Parameters<TaxRecordQueue['add']>[2] }[] =
       [];
     const queue: TaxRecordQueue = {
+      getJob: async (id) => {
+        const j = existing.get(id);
+        if (!j || j.removed) return undefined;
+        return {
+          finishedOn: j.finishedOn,
+          isFailed: async () => j.failed,
+          remove: async () => {
+            j.removed = true;
+          },
+        };
+      },
       add: async (_name, data, opts) => {
         added.push({ data, opts });
         return undefined;
       },
     };
-    return { queue, added };
+    return { queue, added, existing };
   }
+
+  it('a job that failed all tries over 1 h ago is removed, so the parcel is queued fresh', async () => {
+    const now = new Date();
+    const stuck = await capturedParcel(new Date(now.getTime() - 3 * 60 * 60_000));
+    const recent = await capturedParcel(new Date(now.getTime() - 3 * 60 * 60_000));
+    const existing = new Map<string, { failed: boolean; finishedOn: number; removed?: boolean }>([
+      [taxRecordJobId(stuck), { failed: true, finishedOn: now.getTime() - 61 * 60_000 }],
+      [taxRecordJobId(recent), { failed: true, finishedOn: now.getTime() - 10 * 60_000 }],
+    ]);
+    const { queue, added } = fakeQueue(existing);
+    await sweepTaxRecords({ prisma, queue, logger, now });
+    expect(existing.get(taxRecordJobId(stuck))?.removed).toBe(true);
+    expect(existing.get(taxRecordJobId(recent))?.removed).toBeUndefined();
+    expect(added.some((a) => a.data.subOrderId === stuck)).toBe(true);
+  });
 
   it('queues each due parcel once per id; after 1 h it raises one issue', async () => {
     const now = new Date();
