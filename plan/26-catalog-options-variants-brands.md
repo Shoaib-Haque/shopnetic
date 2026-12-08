@@ -1281,6 +1281,7 @@ Group 6: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-08 — Restock ETA fix passed on review: admin stock modal saved on-hand with a passed ETA (2026-12-03) kept; a new past date (2026-12-01) shows the inline error and the API returns 422 `RESTOCK_ETA_PAST`.
 - 2026-12-08 — Restock ETA past-date floor applies only to a new or changed date: a saved ETA that has since passed no longer blocks stock saves (admin and seller). `restockEtaSchema` keeps format + year range; `StockService` refuses a new past date (`RESTOCK_ETA_PAST`). Scenario 5.30 wording updated.
 - 2026-11-25 — UI test 5.32 (handling days 0–5, admin offer form) written (not run).
 - 2026-11-19 — Storefront Phase 13 Review Findings Polish (N1–N7): resolved second review findings. Constrained brand link in `ProductTile` with `self-start w-fit max-w-full` and dropped vertical height padding (N1/N6); repointed `fx-merged-brand` seed fixture to `fx-no-aliases` with live products for canonical 308 redirect testing (N2); re-captured distinct verified screenshots for pdp-brand-link, brand-redirect-308, and resiliency-error-500 (N3); quoted filter value in `getBrandProductCount` (N4); wrapped brand `generateMetadata` in `try/catch` to ensure route error boundary renders styled `PublicError` on 500 (N5); added dedicated `catalog.brands.noProductsTitle` translation for brand empty states (N7).
