@@ -725,6 +725,37 @@ importers:
         specifier: 2.1.8
         version: 2.1.8(@types/node@22.10.5)(jsdom@30.0.1(@noble/hashes@2.4.0))
 
+  packages/documents:
+    dependencies:
+      '@shopnetic/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@shopnetic/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      pdfkit:
+        specifier: 0.21.0
+        version: 0.21.0
+    devDependencies:
+      '@shopnetic/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 22.10.5
+        version: 22.10.5
+      '@types/pdfkit':
+        specifier: 0.17.7
+        version: 0.17.7
+      eslint:
+        specifier: 9.18.0
+        version: 9.18.0(jiti@2.6.1)
+      typescript:
+        specifier: 5.7.3
+        version: 5.7.3
+      vitest:
+        specifier: 2.1.8
+        version: 2.1.8(@types/node@22.10.5)(jsdom@30.0.1(@noble/hashes@2.4.0))
+
   packages/events:
     devDependencies:
       '@shopnetic/config':

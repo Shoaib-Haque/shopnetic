@@ -1071,6 +1071,9 @@ model Seller {
   legalName              String       @map("legal_name")
   type                   SellerType   @default(business)
   country                String       @db.Char(2)
+  /// plan/46 INV-D11: seller-of-record address on invoices (warehouse address shape). Null until
+  /// the seller fills it in; invoices then use the default warehouse (INV-T4).
+  businessAddress        Json?        @map("business_address")
   status                 SellerStatus @default(draft)
   commissionOverrideBps  Int?         @map("commission_override_bps")
   reserveBps             Int?         @map("reserve_bps")
@@ -2064,6 +2067,51 @@ model PaymentRefund {
   @@index([subOrderId], map: "payment_refund_sub_order_idx")
   @@map("refund")
   @@schema("payment")
+}
+
+/// plan/46 INV-T1: an invoice (one per paid parcel) or a credit note (one per succeeded refund).
+/// Append-only: only `pdf_key` (and `updated_at`) is set once, when the PDF is stored.
+model Document {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  kind       DocumentKind
+  /// `SN-INV-2026-000001` / `SN-CN-2026-000001`, gap-free per kind and year (INV-D3).
+  number     String       @unique @db.VarChar(32)
+  year       Int          @db.SmallInt
+  subOrderId String       @map("sub_order_id") @db.Uuid
+  /// Credit notes only: the refund it records.
+  refundId   String?      @map("refund_id") @db.Uuid
+  /// Credit notes only: the invoice it corrects.
+  invoiceId  String?      @map("invoice_id") @db.Uuid
+  /// Everything the PDF prints (`documentSnapshotSchema`, versioned).
+  snapshot   Json
+  pdfKey     String?      @map("pdf_key") @db.VarChar(200)
+  issuedAt   DateTime     @map("issued_at") @db.Timestamptz(6)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime     @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([subOrderId], map: "document_sub_order_idx")
+  @@index([pdfKey], map: "document_pdf_key_idx")
+  @@map("document")
+  @@schema("orders")
+}
+
+enum DocumentKind {
+  invoice
+  credit_note
+
+  @@schema("orders")
+}
+
+/// plan/46 INV-T2: the last number taken per kind and year; bumped in the transaction that
+/// inserts the document, so a rollback leaves no gap.
+model DocumentSequence {
+  kind   DocumentKind
+  year   Int          @db.SmallInt
+  lastNo Int          @default(0) @map("last_no")
+
+  @@id([kind, year])
+  @@map("document_sequence")
+  @@schema("orders")
 }
 
 /// One hand-in of one staff member at the cash office (plan/42 section 3, OL-6). The id comes from

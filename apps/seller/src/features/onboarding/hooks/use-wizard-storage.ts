@@ -1,11 +1,17 @@
 'use client';
 
 import { useCallback } from 'react';
+import {
+  EMPTY_BUSINESS_ADDRESS,
+  type BusinessAddressDraft,
+} from '../../business-address/business-address';
 
 export interface WizardFormData {
   legalName: string;
   type: 'individual' | 'business';
   country: string;
+  /** plan/46 INV-D11 */
+  businessAddress: BusinessAddressDraft;
   displayName: string;
   slug: string;
   description: string;
@@ -17,6 +23,7 @@ export const INITIAL_WIZARD_DATA: WizardFormData = {
   legalName: '',
   type: 'business',
   country: '',
+  businessAddress: EMPTY_BUSINESS_ADDRESS,
   displayName: '',
   slug: '',
   description: '',
@@ -32,7 +39,12 @@ export function useWizardStorage(accountId: string) {
     try {
       const saved = sessionStorage.getItem(storageKey);
       if (saved) {
-        return { ...INITIAL_WIZARD_DATA, ...JSON.parse(saved) };
+        const draft: Partial<WizardFormData> = JSON.parse(saved);
+        return {
+          ...INITIAL_WIZARD_DATA,
+          ...draft,
+          businessAddress: { ...EMPTY_BUSINESS_ADDRESS, ...draft.businessAddress },
+        };
       }
     } catch {
       // sessionStorage failure fallback

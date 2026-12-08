@@ -237,6 +237,7 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
         legalName: 'Atelier Artisan SAS',
         type: 'business',
         country: 'FR',
+        businessAddress: FR_ADDRESS,
         shop: {
           slug: s('new-artisan'),
           displayName: 'Atelier Artisan',
@@ -250,6 +251,7 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
 
     expect(reg.status).toBe('in_review');
     expect(reg.lastReviewNote).toBeNull();
+    expect(reg.businessAddress).toEqual(FR_ADDRESS);
 
     // Outbox should contain both 'seller.created' and 'seller.status_changed'
     const outboxEvents = await prisma.sellerOutbox.findMany({
@@ -266,6 +268,7 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
           legalName: 'Atelier Duplicate',
           type: 'business',
           country: 'FR',
+          businessAddress: FR_ADDRESS,
           shop: { slug: s('new-artisan-2'), displayName: 'Atelier 2' },
         },
         buyerActor,
@@ -294,6 +297,7 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
         legalName: 'Atelier Artisan Société par Actions Simplifiée',
         type: 'business',
         country: 'FR',
+        businessAddress: { ...FR_ADDRESS, line1: '12 rue de la Paix' },
         shop: {
           slug: s('new-artisan'),
           displayName: 'Atelier Artisan Official',
@@ -305,6 +309,7 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
     expect(resubmitted.status).toBe('in_review');
     expect(resubmitted.lastReviewNote).toBeNull();
     expect(resubmitted.legalName).toBe('Atelier Artisan Société par Actions Simplifiée');
+    expect(resubmitted.businessAddress?.line1).toBe('12 rue de la Paix');
 
     // 5. Staff approves application: in_review -> approved mints SELLER grant
     const sellerRole = await prisma.role.findUniqueOrThrow({ where: { key: Role.SELLER } });
@@ -355,6 +360,27 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
     expect(updatedShop.shop?.displayName).toBe('Atelier Artisan France');
     expect(updatedShop.shop?.vacationUntil).toBe(vacationDate);
 
+    // 6b. plan/46 INV-D11: the seller changes the business address (edit guard, audited)
+    const beforeAddr = await prisma.seller.findUniqueOrThrow({ where: { id: reg.id } });
+    const newAddr = { ...FR_ADDRESS, line1: '1 avenue des Champs', postalCode: '75008' };
+    const withAddr = await sellerService.updateMyBusinessAddress(
+      approvedActor,
+      { businessAddress: newAddr, expectedUpdatedAt: beforeAddr.updatedAt.toISOString() },
+      {},
+    );
+    expect(withAddr.businessAddress).toEqual(newAddr);
+    await expect(
+      sellerService.updateMyBusinessAddress(
+        approvedActor,
+        { businessAddress: FR_ADDRESS, expectedUpdatedAt: beforeAddr.updatedAt.toISOString() },
+        {},
+      ),
+    ).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+    const addrAudit = await prisma.auditEvent.findFirst({
+      where: { action: 'seller.business_address_update', targetId: reg.id },
+    });
+    expect(addrAudit).not.toBeNull();
+
     // 7. Suspension revokes the SELLER grant and records moderation reason in lastReviewNote
     const suspended = await sellerService.updateStatus(
       reg.id,
@@ -402,3 +428,9 @@ describe.skipIf(!hasDb)('SellerService (integration)', () => {
     expect(grantAfterReactivation).not.toBeNull();
   });
 });
+const FR_ADDRESS = {
+  line1: '8 rue de Rivoli',
+  city: 'Paris',
+  postalCode: '75004',
+  country: 'FR',
+};

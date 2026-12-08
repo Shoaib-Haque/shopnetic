@@ -110,6 +110,41 @@ describe('SellerInspectModal', () => {
     );
   });
 
+  it('shows the business address, or that invoices use the warehouse (plan/46 INV-D11)', () => {
+    const { unmount } = renderAdmin(
+      <SellerInspectModal
+        open={true}
+        onOpenChange={vi.fn()}
+        seller={sampleSeller({
+          businessAddress: {
+            line1: '100 Main St',
+            city: 'Austin',
+            state: 'TX',
+            postalCode: '78701',
+            country: 'US',
+          },
+        })}
+        onUpdated={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('seller-business-address')).toHaveTextContent(
+      '100 Main St, Austin, TX 78701, US',
+    );
+    unmount();
+
+    renderAdmin(
+      <SellerInspectModal
+        open={true}
+        onOpenChange={vi.fn()}
+        seller={sampleSeller({ businessAddress: null })}
+        onUpdated={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('seller-business-address')).toHaveTextContent(
+      'invoices use the default warehouse address',
+    );
+  });
+
   it('shows the seller rating, or "New seller" with the count under 3 (plan/43 BM-D6)', () => {
     const { unmount } = renderAdmin(
       <SellerInspectModal

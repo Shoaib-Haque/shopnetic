@@ -4,7 +4,9 @@ import {
   createOfferRequestSchema,
   createWarehouseRequestSchema,
   updateStockRequestSchema,
+  warehouseAddressSchema,
 } from './inventory.js';
+import { isValidPostalCode } from './country.js';
 
 export const sellerTypeSchema = z.enum(['individual', 'business']);
 export type SellerType = z.infer<typeof sellerTypeSchema>;
@@ -48,6 +50,21 @@ export function hasSellerRating(count: number): boolean {
   return count >= SELLER_RATING_MIN_COUNT;
 }
 
+/**
+ * plan/46 INV-D11: the seller-of-record address printed on invoices. Same shape and limits as a
+ * warehouse address, plus the postal code check for countries with a known format.
+ */
+export const sellerBusinessAddressSchema = warehouseAddressSchema.superRefine((v, ctx) => {
+  if (!isValidPostalCode(v.postalCode, v.country)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['postalCode'],
+      message: 'Invalid postal code for this country',
+    });
+  }
+});
+export type SellerBusinessAddress = z.infer<typeof sellerBusinessAddressSchema>;
+
 export const sellerSchema = z.object({
   id: z.string().uuid(),
   accountId: z.string().uuid(),
@@ -55,6 +72,8 @@ export const sellerSchema = z.object({
   legalName: z.string().min(1).max(255),
   type: sellerTypeSchema,
   country: z.string().length(2).toUpperCase(),
+  /** plan/46 INV-D11; null until the seller fills it in. */
+  businessAddress: warehouseAddressSchema.nullable().optional(),
   status: sellerStatusSchema,
   kycStatus: kycStatusSchema.optional(),
   lastReviewNote: z.string().nullable().optional(),
@@ -103,6 +122,19 @@ export const createSellerRequestSchema = z.object({
   }),
 });
 export type CreateSellerRequest = z.infer<typeof createSellerRequestSchema>;
+
+/** Self-registration and resubmission (plan/46 INV-D11): the business address is required. */
+export const registerSellerRequestSchema = createSellerRequestSchema.extend({
+  businessAddress: sellerBusinessAddressSchema,
+});
+export type RegisterSellerRequest = z.infer<typeof registerSellerRequestSchema>;
+
+/** `PUT seller/v1/me/business-address`; `expectedUpdatedAt` is the seller's `updatedAt`. */
+export const updateMyBusinessAddressRequestSchema = z.object({
+  businessAddress: sellerBusinessAddressSchema,
+  expectedUpdatedAt: z.string().datetime(),
+});
+export type UpdateMyBusinessAddressRequest = z.infer<typeof updateMyBusinessAddressRequestSchema>;
 
 export const updateSellerStatusRequestSchema = z
   .object({

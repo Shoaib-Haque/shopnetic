@@ -5,6 +5,7 @@ import {
   HttpCode,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -12,10 +13,12 @@ import {
 import type { Request } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import {
-  createSellerRequestSchema,
+  registerSellerRequestSchema,
+  updateMyBusinessAddressRequestSchema,
   updateMyShopRequestSchema,
   type CheckShopSlugResponse,
-  type CreateSellerRequest,
+  type RegisterSellerRequest,
+  type UpdateMyBusinessAddressRequest,
   type SellerWithShop,
   type UpdateMyShopRequest,
 } from '@shopnetic/contracts';
@@ -26,7 +29,8 @@ import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { requestMeta as meta } from '../common/request-meta.js';
 import { SellerService } from './seller.service.js';
 
-const createBody = new ZodBodyPipe(createSellerRequestSchema);
+const registerBody = new ZodBodyPipe(registerSellerRequestSchema);
+const businessAddressBody = new ZodBodyPipe(updateMyBusinessAddressRequestSchema);
 const updateMyShopBody = new ZodBodyPipe(updateMyShopRequestSchema);
 
 type Envelope<T> = { data: T; meta: { requestId: string } };
@@ -63,7 +67,7 @@ export class SellerPortalController {
   async register(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Body(createBody) body: CreateSellerRequest,
+    @Body(registerBody) body: RegisterSellerRequest,
   ): Promise<Envelope<SellerWithShop>> {
     const seller = await this.sellers.registerSelf(body, actor, meta(req));
     return ok(req, seller);
@@ -74,7 +78,7 @@ export class SellerPortalController {
   async resubmit(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Body(createBody) body: CreateSellerRequest,
+    @Body(registerBody) body: RegisterSellerRequest,
   ): Promise<Envelope<SellerWithShop>> {
     const seller = await this.sellers.resubmitSelf(body, actor, meta(req));
     return ok(req, seller);
@@ -87,6 +91,16 @@ export class SellerPortalController {
     @Body(updateMyShopBody) body: UpdateMyShopRequest,
   ): Promise<Envelope<SellerWithShop>> {
     const seller = await this.sellers.updateMyShop(actor, body, meta(req));
+    return ok(req, seller);
+  }
+
+  @Put('me/business-address')
+  async updateMyBusinessAddress(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Body(businessAddressBody) body: UpdateMyBusinessAddressRequest,
+  ): Promise<Envelope<SellerWithShop>> {
+    const seller = await this.sellers.updateMyBusinessAddress(actor, body, meta(req));
     return ok(req, seller);
   }
 }

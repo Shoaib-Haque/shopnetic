@@ -26,6 +26,7 @@ export function StepReview({
   onBack,
 }: StepReviewProps) {
   const t = useTranslations('onboarding');
+  const tAddr = useTranslations('businessAddress');
   const [agreed, setAgreed] = useState(false);
 
   return (
@@ -93,6 +94,23 @@ export function StepReview({
             </dd>
             <dt className="text-muted-foreground">{t('countryLabel')}:</dt>
             <dd className="font-medium text-right text-foreground uppercase">{data.country}</dd>
+            <dt className="text-muted-foreground">{tAddr('summary')}:</dt>
+            <dd
+              className="font-medium text-right text-foreground break-words"
+              data-testid="review-business-address"
+            >
+              {[
+                data.businessAddress.line1,
+                data.businessAddress.line2,
+                data.businessAddress.city,
+                [data.businessAddress.state, data.businessAddress.postalCode]
+                  .filter((x) => x.trim())
+                  .join(' '),
+                data.businessAddress.country.toUpperCase(),
+              ]
+                .filter((x) => x.trim())
+                .join(', ') || tAddr('missing')}
+            </dd>
           </dl>
         </div>
 

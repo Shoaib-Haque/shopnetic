@@ -10,6 +10,7 @@ import { ChangesRequestedAlert } from './changes-requested-alert';
 import { StepLegal } from './step-legal';
 import { StepShop } from './step-shop';
 import { StepReview } from './step-review';
+import { draftFromAddress, validateBusinessAddress } from '../business-address/business-address';
 
 interface OnboardingWizardProps {
   accountId: string;
@@ -33,6 +34,7 @@ export function OnboardingWizard({ accountId, initialSeller, locale }: Onboardin
         legalName: initialSeller.legalName,
         type: initialSeller.type === 'individual' ? 'individual' : 'business',
         country: initialSeller.country,
+        businessAddress: draftFromAddress(initialSeller.businessAddress),
         displayName: initialSeller.shop?.displayName ?? '',
         slug: initialSeller.shop?.slug ?? '',
         description: initialSeller.shop?.description ?? '',
@@ -60,10 +62,19 @@ export function OnboardingWizard({ accountId, initialSeller, locale }: Onboardin
     setIsSubmitting(true);
     setSubmitError(null);
 
+    const address = validateBusinessAddress(formData.businessAddress);
+    if (!address.ok) {
+      // Step 1 checks it first; this only happens with an edited session draft.
+      setIsSubmitting(false);
+      setStep(1);
+      return;
+    }
+
     const payload = {
       legalName: formData.legalName.trim(),
       type: formData.type,
       country: formData.country.trim().toUpperCase(),
+      businessAddress: address.value,
       shop: {
         displayName: formData.displayName.trim(),
         slug: formData.slug.trim(),

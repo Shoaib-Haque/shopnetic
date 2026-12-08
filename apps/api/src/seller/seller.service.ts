@@ -5,6 +5,9 @@ import {
   REASON_REQUIRED_SELLER_STATUSES,
   VALID_SELLER_STATUS_TRANSITIONS,
   type CreateSellerRequest,
+  type RegisterSellerRequest,
+  type UpdateMyBusinessAddressRequest,
+  warehouseAddressSchema,
   type KycStatus,
   type SellerStatus,
   type SellerStripePayouts,
@@ -74,6 +77,13 @@ function serializeStripePayouts(row: {
   };
 }
 
+/** Stored JSON → address, or null when empty or not a valid address (never throws on reads). */
+function parseBusinessAddress(raw: Prisma.JsonValue | null): SellerWithShop['businessAddress'] {
+  if (raw === null) return null;
+  const parsed = warehouseAddressSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 function serializeSeller(
   seller: SellerRow & { shop: ShopRow | null },
   accountEmail?: string | null,
@@ -86,6 +96,7 @@ function serializeSeller(
     legalName: seller.legalName,
     type: seller.type,
     country: seller.country,
+    businessAddress: parseBusinessAddress(seller.businessAddress),
     status: seller.status,
     kycStatus: seller.kycStatus,
     lastReviewNote: seller.lastReviewNote ?? null,
@@ -447,7 +458,7 @@ export class SellerService {
   }
 
   async registerSelf(
-    data: CreateSellerRequest,
+    data: RegisterSellerRequest,
     actor: Actor,
     meta: RequestMeta,
   ): Promise<SellerWithShop> {
@@ -477,6 +488,7 @@ export class SellerService {
           legalName: data.legalName,
           type: data.type,
           country: data.country,
+          businessAddress: data.businessAddress,
           status: 'draft',
           lastReviewNote: null,
           shop: {
@@ -537,7 +549,7 @@ export class SellerService {
   }
 
   async resubmitSelf(
-    data: CreateSellerRequest,
+    data: RegisterSellerRequest,
     actor: Actor,
     meta: RequestMeta,
   ): Promise<SellerWithShop> {
@@ -572,6 +584,7 @@ export class SellerService {
           legalName: data.legalName,
           type: data.type,
           country: data.country,
+          businessAddress: data.businessAddress,
           status: 'in_review',
           lastReviewNote: null,
           shop: existing.shop
@@ -668,6 +681,48 @@ export class SellerService {
     const refreshed = await this.prisma.seller.findUniqueOrThrow({
       where: { id: seller.id },
       include: { shop: true },
+    });
+
+    const account = await this.prisma.account.findUnique({
+      where: { id: actor.accountId },
+      select: { email: true },
+    });
+    return serializeSeller(refreshed, account?.email ?? null, this.isStripeEnabled());
+  }
+
+  /** plan/46 INV-D11: the seller sets their own business address (audited, edit guard). */
+  async updateMyBusinessAddress(
+    actor: Actor,
+    data: UpdateMyBusinessAddressRequest,
+    meta: RequestMeta,
+  ): Promise<SellerWithShop> {
+    const seller = await this.prisma.seller.findUnique({
+      where: { accountId: actor.accountId },
+      include: { shop: true },
+    });
+    if (!seller || seller.deletedAt) {
+      throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'seller not found' });
+    }
+    assertCan(actor, Permission.SHOP_MANAGE, { sellerId: seller.id });
+
+    // Conditional write: a concurrent change makes the count 0 (H7).
+    const res = await this.prisma.seller.updateMany({
+      where: { id: seller.id, updatedAt: new Date(data.expectedUpdatedAt) },
+      data: { businessAddress: data.businessAddress },
+    });
+    if (res.count === 0) {
+      throw new AppError('CONFLICT', 409, {
+        detail: 'seller was modified concurrently; reload and try again',
+      });
+    }
+
+    const refreshed = await this.prisma.seller.findUniqueOrThrow({
+      where: { id: seller.id },
+      include: { shop: true },
+    });
+    await this.record(actor, 'seller.business_address_update', seller.id, meta, {
+      before: { businessAddress: seller.businessAddress },
+      after: { businessAddress: refreshed.businessAddress },
     });
 
     const account = await this.prisma.account.findUnique({

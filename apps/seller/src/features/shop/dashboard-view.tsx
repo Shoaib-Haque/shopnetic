@@ -43,6 +43,7 @@ export function DashboardView({
   payoutTermsPending = false,
 }: DashboardViewProps) {
   const t = useTranslations('shop');
+  const tAddr = useTranslations('businessAddress');
   const shop = seller.shop;
 
   const isVacationActive =
@@ -133,6 +134,23 @@ export function DashboardView({
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
             {t('payoutTermsBannerCta')}
+          </Link>
+        </div>
+      ) : null}
+
+      {/* plan/46 INV-T4: invoices use the default warehouse until the business address is set */}
+      {!seller.businessAddress ? (
+        <div
+          role="status"
+          data-testid="business-address-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-200"
+        >
+          <p className="text-sm font-medium">{tAddr('bannerBody')}</p>
+          <Link
+            href={`/${locale}/settings/shop#business-address`}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            {tAddr('bannerCta')}
           </Link>
         </div>
       ) : null}

@@ -4,6 +4,11 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input, Field } from '@shopnetic/ui';
 import type { WizardFormData } from './hooks/use-wizard-storage';
+import { BusinessAddressFields } from '../business-address/business-address-fields';
+import {
+  validateBusinessAddress,
+  type BusinessAddressDraft,
+} from '../business-address/business-address';
 
 interface StepLegalProps {
   data: WizardFormData;
@@ -13,6 +18,7 @@ interface StepLegalProps {
 
 export function StepLegal({ data, onChange, onNext }: StepLegalProps) {
   const t = useTranslations('onboarding');
+  const tAddr = useTranslations('businessAddress');
   const [touched, setTouched] = useState(false);
 
   const legalNameError =
@@ -22,8 +28,17 @@ export function StepLegal({ data, onChange, onNext }: StepLegalProps) {
       ? t('countryCodeError')
       : undefined;
 
+  const address = validateBusinessAddress(data.businessAddress);
+  const addressErrors = touched && !address.ok ? address.errors : {};
+
   const isValid =
-    data.legalName.trim().length >= 2 && /^[A-Z]{2}$/.test(data.country.trim().toUpperCase());
+    data.legalName.trim().length >= 2 &&
+    /^[A-Z]{2}$/.test(data.country.trim().toUpperCase()) &&
+    address.ok;
+
+  function changeAddress(patch: Partial<BusinessAddressDraft>) {
+    onChange({ businessAddress: { ...data.businessAddress, ...patch } });
+  }
 
   function handleContinue() {
     setTouched(true);
@@ -95,7 +110,11 @@ export function StepLegal({ data, onChange, onNext }: StepLegalProps) {
             data-testid="input-country"
             value={data.country}
             onChange={(e) => {
-              onChange({ country: e.target.value.toUpperCase().slice(0, 2) });
+              const country = e.target.value.toUpperCase().slice(0, 2);
+              // The address country follows the registration country until changed by hand.
+              const addr = data.businessAddress;
+              const follows = addr.country === '' || addr.country === data.country;
+              onChange(follows ? { country, businessAddress: { ...addr, country } } : { country });
             }}
             placeholder={t('countryPlaceholder')}
             maxLength={2}
@@ -104,6 +123,17 @@ export function StepLegal({ data, onChange, onNext }: StepLegalProps) {
           />
           <p className="mt-1 text-xs text-muted-foreground">{t('countryHint')}</p>
         </Field>
+
+        <fieldset className="space-y-3 border-t pt-4" data-testid="onboarding-business-address">
+          <legend className="text-sm font-medium">{tAddr('title')}</legend>
+          <p className="text-xs text-muted-foreground">{tAddr('subtitle')}</p>
+          <BusinessAddressFields
+            idPrefix="onb-addr"
+            value={data.businessAddress}
+            onChange={changeAddress}
+            errors={addressErrors}
+          />
+        </fieldset>
       </div>
 
       <div className="flex justify-end pt-4">

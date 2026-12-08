@@ -10,6 +10,19 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+/** Fills the business address (country follows the registration country). */
+function fillAddress(over: { line1?: string; city?: string; postal?: string } = {}) {
+  fireEvent.change(screen.getByTestId('onb-addr-line1'), {
+    target: { value: over.line1 ?? '8 rue de Rivoli' },
+  });
+  fireEvent.change(screen.getByTestId('onb-addr-city'), {
+    target: { value: over.city ?? 'Paris' },
+  });
+  fireEvent.change(screen.getByTestId('onb-addr-postalCode'), {
+    target: { value: over.postal ?? '75004' },
+  });
+}
+
 describe('OnboardingWizard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -33,6 +46,65 @@ describe('OnboardingWizard', () => {
     expect(screen.getByText('Please enter a valid 2-letter ISO country code.')).toBeInTheDocument();
   });
 
+  it('requires the business address and checks the postal code for the country (INV-D11)', () => {
+    renderSeller(<OnboardingWizard accountId="acc-1" locale="en" />);
+    fireEvent.change(screen.getByTestId('input-legal-name'), {
+      target: { value: 'Acme Europe SRL' },
+    });
+    fireEvent.change(screen.getByTestId('input-country'), { target: { value: 'FR' } });
+    fireEvent.click(screen.getByTestId('btn-step1-continue'));
+
+    expect(screen.getByTestId('btn-step1-continue')).toBeDisabled();
+    expect(screen.getByText('Enter the street address.')).toBeInTheDocument();
+    expect(screen.getByText('Enter the city.')).toBeInTheDocument();
+    expect(screen.getByText('Enter the postal code.')).toBeInTheDocument();
+
+    fillAddress({ postal: '123' });
+    expect(
+      screen.getByText("This postal code does not match the country's format."),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('btn-step1-continue')).toBeDisabled();
+
+    fireEvent.change(screen.getByTestId('onb-addr-postalCode'), { target: { value: '75004' } });
+    expect(screen.getByTestId('btn-step1-continue')).not.toBeDisabled();
+  });
+
+  it('sends the business address on submit and shows it on the review step', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { available: true } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: {} }) });
+    renderSeller(<OnboardingWizard accountId="acc-1" locale="en" />);
+
+    fireEvent.change(screen.getByTestId('input-legal-name'), {
+      target: { value: 'Nouveau Artisan' },
+    });
+    fireEvent.change(screen.getByTestId('input-country'), { target: { value: 'FR' } });
+    fillAddress();
+    fireEvent.click(screen.getByTestId('btn-step1-continue'));
+    fireEvent.change(screen.getByTestId('input-shop-name'), {
+      target: { value: 'Nouveau Artisan' },
+    });
+    await waitFor(() => expect(screen.getByTestId('btn-step2-continue')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('btn-step2-continue'));
+
+    expect(screen.getByTestId('review-business-address')).toHaveTextContent(
+      '8 rue de Rivoli, Paris, 75004, FR',
+    );
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: /submit application/i }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalled());
+    const call = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.find(
+      ([url]) => url === '/api/seller/register',
+    );
+    expect(JSON.parse(String(call?.[1]?.body)).businessAddress).toEqual({
+      country: 'FR',
+      line1: '8 rue de Rivoli',
+      city: 'Paris',
+      postalCode: '75004',
+    });
+  });
+
   it('navigates from Step 1 to Step 2 when valid data is entered', async () => {
     renderSeller(<OnboardingWizard accountId="acc-1" locale="en" />);
 
@@ -40,6 +112,7 @@ describe('OnboardingWizard', () => {
       target: { value: 'Acme Europe SRL' },
     });
     fireEvent.change(screen.getByTestId('input-country'), { target: { value: 'FR' } });
+    fillAddress();
 
     const continueBtn = screen.getByTestId('btn-step1-continue');
     expect(continueBtn).not.toBeDisabled();
@@ -63,6 +136,7 @@ describe('OnboardingWizard', () => {
       target: { value: 'Apex Corporation' },
     });
     fireEvent.change(screen.getByTestId('input-country'), { target: { value: 'US' } });
+    fillAddress({ line1: '100 Main St', city: 'Austin', postal: '78701' });
     fireEvent.click(screen.getByTestId('btn-step1-continue'));
 
     // Step 2
@@ -88,6 +162,7 @@ describe('OnboardingWizard', () => {
       target: { value: 'Nouveau Artisan' },
     });
     fireEvent.change(screen.getByTestId('input-country'), { target: { value: 'FR' } });
+    fillAddress();
     fireEvent.click(screen.getByTestId('btn-step1-continue'));
 
     // Step 2

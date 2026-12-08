@@ -62,6 +62,7 @@ shopnetic/
 │   ├── events/            # Domain event names, payload contracts, queue job types
 │   ├── http-client/       # Typed fetch wrapper with RFC-9457 error translation
 │   ├── i18n/              # Locale routing config, translations, Intl helpers
+│   ├── documents/         # PDF renderers: invoices, credit notes, packing slips (plan/46)
 │   ├── payments/          # Ledger, payment provider and operations shared by api and workers (plan/42)
 │   ├── observability/     # Structured JSON logger (Pino), OpenTelemetry bootstrap
 │   └── ui/                # Shared UI design system: Radix/Shadcn wrappers (Button, Input, Modal, etc.)
@@ -347,7 +348,7 @@ Order from `plan/21` (MVP cut line):
 
 - [ ] **Payouts (`plan/45`):** Stripe Connect transfers to every Stripe-Ready seller in a weekly run, admin-set reserves, owed-money recovery, payout terms, monthly PDF + CSV statements. All batches P0–P5 built and checked on review; Shipped 2026-12-08 (live mode not switched on).
 - [x] **Tax (`plan/33`):** Stripe Tax behind the existing tax interface, US only, platform as marketplace facilitator. TX0–TX3 built and passed on review; Shipped 2026-12-08 (test mode; live mode not switched on).
-- [ ] **Invoices:** PDF invoices per parcel (after tax).
+- [ ] **Invoices (`plan/46`):** PDF invoice per parcel at the paid moment, credit notes on refunds, packing slips, seller business address. Planned 2026-12-08 (INV-D1–INV-D12, batches INV1–INV3); INV1 built 2026-12-08, review pending.
 - [ ] **Launch work:** Separate database role for the app (no rights to change ledger tables), CSP and headers, hosting, monitoring, backups, load test, security test, storefront speed (LCP target 2.5 s), screen reader pass.
 
 #### Phase 3 & 4: Marketplace Depth & Scale

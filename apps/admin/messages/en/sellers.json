@@ -93,7 +93,9 @@
       "conflictTitle": "Seller updated concurrently",
       "conflictMessage": "This seller was updated by another administrator. Please reload to review the latest changes.",
       "conflictReload": "Reload seller",
-      "close": "Close"
+      "close": "Close",
+      "businessAddress": "Business address (on invoices)",
+      "businessAddressMissing": "Not provided — invoices use the default warehouse address"
     },
     "actions": {
       "inspect": "Inspect & moderate",

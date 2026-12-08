@@ -326,6 +326,33 @@ export function SellerInspectModal({
                   {currentSeller.country}
                 </span>
               </div>
+              <div className="sm:col-span-2" data-testid="seller-business-address">
+                <span className="block text-xs text-muted-foreground">
+                  {t('inspect.businessAddress')}
+                </span>
+                {currentSeller.businessAddress ? (
+                  <span className="text-sm font-medium text-foreground break-words">
+                    {[
+                      currentSeller.businessAddress.line1,
+                      currentSeller.businessAddress.line2,
+                      currentSeller.businessAddress.city,
+                      [
+                        currentSeller.businessAddress.state,
+                        currentSeller.businessAddress.postalCode,
+                      ]
+                        .filter(Boolean)
+                        .join(' '),
+                      currentSeller.businessAddress.country,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </span>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {t('inspect.businessAddressMissing')}
+                  </span>
+                )}
+              </div>
               <div>
                 <span className="block text-xs text-muted-foreground">KYC Status</span>
                 <StatusBadge
