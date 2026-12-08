@@ -1,6 +1,6 @@
 # 33 — Tax: US sales tax with Stripe Tax (test mode first)
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 built and passed on review 2026-12-08; TX2 built and passed on review 2026-12-08; TX3 built 2026-12-08, review pending.
+Status: SHIPPED — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 built and passed on review 2026-12-08; TX2 built and passed on review 2026-12-08; TX3 built and passed on review 2026-12-08. Stripe Tax phase (TX0–TX3) SHIPPED 2026-12-08 (test mode; live mode not switched on).
 Related: `22` Q1 (USA, USD) and Q11 (Stripe Tax, platform is marketplace facilitator), `12-cart-checkout-orders.md` (checkout), `34` section 7 T8 (tax on discounted amounts), `42-order-lifecycle.md` (ledger, capture, refunds), `44-stripe-payments.md` (Stripe, reconciliation), `43-buyer-and-seller-management.md` (admin buyer page), `45-payouts.md`.
 
 Shorthand in this file: **TX-D** = owner decision, **TX-T** = technical decision taken by Claude, **TX0…TX3** = build batches, "parcel" = a sub-order, "calculation" = a Stripe Tax calculation (a quote, keeps 90 days), "tax transaction" = a calculation recorded in Stripe as collected, "reversal" = a tax transaction that gives tax back (refund).
@@ -392,6 +392,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — TX3 Shipped (all of Group C passed on review); phase TX0–TX3 complete. FEATURE-INDEX recounted 108/236.
 - 2026-12-08 — TX3 lost chargeback passed on review (Stripe CLI forwarding to review): SN-261208-3EQZ63 with the dispute test card → sale $1.21 at pickup, dispute opened, lost with Stripe's test losing evidence → `mode: full` reversal −$1.21 incl. the shipping line, reference = chargeback id; admin page shows "Chargeback (Fraudulent, $20.23): lost" and the reversal. All of Group C now passed on review.
 - 2026-12-08 — TX3 C4 recovery passed on review: with the requeue fix and the real key, the sale `tax_…h2rG` ($1.21, reference = parcel) was recorded at 10:41 UTC; still one issue, resolved from the admin page with a note. TX3 Group C now all pass on review except the lost chargeback.
 - 2026-12-08 — TX3 C4 on review (Claude): broken key in workers → 5 tries failed ("Invalid API Key"), one "Tax not recorded" issue at 1 h (SN-261208-QJ18E0, expected $1.21, hint, parcel id, order link) — pass. Recovery failed: with the real key back the sale was not recorded, because the failed job never left Redis (`removeOnFail.age` is only applied when another job in the queue finishes), so re-adding the same job id did nothing. Fixed: the sweep removes a failed job older than 1 h and queues the parcel fresh (worker integration test added). Recovery to be checked again on review.
