@@ -383,6 +383,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — TX2 checked on review by Claude (`TAX_PROVIDER=stripe_tax`): B1–B5, D3, D4 and the D1 double-submit pass; order SN-261208-M4J85E stored both calculation ids, shipping tax and line codes, card holds include tax. Not run: D2 (Stripe down; needs a broken key and restart). D1 tax-line spinner not built. Stays review pending.
 - 2026-12-08 — TX2 built by Claude ("TX2 as built" in section 4). Not run on review yet; review needs `TAX_PROVIDER=stripe_tax` in its `apps/api/.env`.
 - 2026-12-08 — TX1 passed on review: A1–A3 plus delay, 500, 409 and offline checks (evidence `tmp/tax/tx1/`). One small fix noted: when the code list fails to load, a saved code shows as "Unknown code".
 - 2026-12-08 — TX1 built by Claude ("TX1 as built" in section 4). Not run on review yet.
