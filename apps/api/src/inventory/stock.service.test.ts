@@ -220,4 +220,65 @@ describe('StockService (Sensitivity & Shadow Draft)', () => {
     expect(result.shadowDraft).not.toBeNull();
     expect(result.shadowDraft?.id).toBe('draft-stock-1');
   });
+  describe('restock ETA in the past', () => {
+    function serviceWith(restockEta: Date | null) {
+      const stock = { ...mockExistingStock, restockEta };
+      const txMock = {
+        stock: {
+          findUnique: vi.fn().mockResolvedValue(stock),
+          findMany: vi.fn().mockResolvedValue([{ ...stock, onHand: 25 }]),
+          upsert: vi.fn().mockResolvedValue({ ...stock, onHand: 25 }),
+        },
+        offer: {
+          findUniqueOrThrow: vi.fn().mockResolvedValue({
+            id: 'offer-1',
+            status: 'active',
+            variantId: 'variant-1',
+            sellerId: 'seller-1',
+          }),
+          update: vi.fn().mockResolvedValue({}),
+        },
+        inventoryOutbox: { create: vi.fn().mockResolvedValue({}) },
+      };
+      const prismaMock = {
+        offer: { findUnique: vi.fn().mockResolvedValue(mockOffer) },
+        variant: { findUnique: vi.fn().mockResolvedValue(mockVariant) },
+        warehouse: { findUnique: vi.fn().mockResolvedValue(mockWarehouse) },
+        stock: { findUnique: vi.fn().mockResolvedValue(stock) },
+        $transaction: vi.fn().mockImplementation((cb) => cb(txMock)),
+      };
+      return new StockService(
+        prismaMock as object as PrismaService,
+        { record: vi.fn().mockResolvedValue(undefined) } as object as AuditService,
+        {
+          recalculate: vi.fn().mockResolvedValue({ winningOfferId: null }),
+        } as object as BuyboxService,
+      );
+    }
+
+    it('a saved date that has since passed can be sent back unchanged', async () => {
+      const service = serviceWith(new Date('2020-01-15T00:00:00.000Z'));
+      const result = await service.update(
+        'offer-1',
+        'wh-1',
+        { onHand: 25, restockEta: '2020-01-15T00:00:00.000Z' },
+        sellerActor,
+        meta,
+      );
+      expect(result.onHand).toBe(25);
+    });
+
+    it('a new date in the past is refused', async () => {
+      const service = serviceWith(new Date('2020-01-15T00:00:00.000Z'));
+      await expect(
+        service.update(
+          'offer-1',
+          'wh-1',
+          { onHand: 25, restockEta: '2020-01-16T00:00:00.000Z' },
+          sellerActor,
+          meta,
+        ),
+      ).rejects.toMatchObject({ code: 'RESTOCK_ETA_PAST' });
+    });
+  });
 });

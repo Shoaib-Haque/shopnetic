@@ -166,12 +166,14 @@ export const isoDateTimeSchema = z
   .datetime()
   .refine((val) => isValidDateYearRange(val), { message: 'year must be between 1970 and 2100' });
 
+/**
+ * Format and year range only. "Not in the past" needs the saved date (a saved date that has since
+ * passed may be sent back unchanged), so StockService checks it (RESTOCK_ETA_PAST).
+ */
 export const restockEtaSchema = z
   .string()
   .datetime()
-  .refine((val) => isValidDateYearRange(val) && !isDateInPastUtc(val), {
-    message: 'restock ETA date cannot be in the past',
-  });
+  .refine((val) => isValidDateYearRange(val), { message: 'year must be between 1970 and 2100' });
 
 export const createOfferRequestSchema = z.object({
   sellerId: z.string().uuid().optional(),

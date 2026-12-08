@@ -241,11 +241,15 @@ export function StockAdjustModal({
     }
 
     const cleanEta = String(row.restockEta ?? '').trim();
+    const savedEta = offer.stocks
+      .find((s) => s.warehouseId === warehouse.id)
+      ?.restockEta?.slice(0, 10);
     let restockEtaError: string | undefined;
     if (cleanEta !== '') {
       if (!isValidDateYearRange(cleanEta)) {
         restockEtaError = t('products.offers.stockModal.err.restockEtaInvalid');
-      } else if (isDateInPastUtc(cleanEta)) {
+      } else if (cleanEta !== savedEta && isDateInPastUtc(cleanEta)) {
+        // A saved date that has since passed may stay; only a new past date is refused.
         restockEtaError = t('products.offers.stockModal.err.restockEtaPast');
       }
     }

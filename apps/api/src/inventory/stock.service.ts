@@ -81,20 +81,24 @@ export class StockService {
       });
     }
 
+    const existingStock = await this.prisma.stock.findUnique({
+      where: { offerId_warehouseId: { offerId, warehouseId } },
+    });
+
     if (data.restockEta) {
       if (!isValidDateYearRange(data.restockEta)) {
         throw new AppError('VALIDATION_ERROR', 422, { detail: 'invalid restock ETA date format' });
       }
-      if (isDateInPastUtc(data.restockEta)) {
+      // A date already saved may since have passed; sending it back unchanged (the forms always
+      // send it) must not block a stock update. Only a new past date is refused.
+      const unchanged =
+        existingStock?.restockEta?.toISOString().slice(0, 10) === data.restockEta.slice(0, 10);
+      if (!unchanged && isDateInPastUtc(data.restockEta)) {
         throw new AppError('RESTOCK_ETA_PAST', 422, {
           detail: 'restock ETA date cannot be in the past',
         });
       }
     }
-
-    const existingStock = await this.prisma.stock.findUnique({
-      where: { offerId_warehouseId: { offerId, warehouseId } },
-    });
 
     // Check classification against sensitivity tiers (future-proofed for stock)
     const currentStock = {
