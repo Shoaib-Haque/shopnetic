@@ -85,7 +85,10 @@ export function ParcelTaxBlock({
         </p>
       ) : null}
       {tax.transactions.length === 0 ? (
-        <p className="text-muted-foreground">{t('notRecorded')}</p>
+        <p className="text-muted-foreground">
+          {/* Cancelling is only possible before pickup, so a cancelled parcel is never paid. */}
+          {t(p.status === 'cancelled' ? 'nothingToRecord' : 'notRecorded')}
+        </p>
       ) : (
         <ul className="space-y-1">
           {tax.transactions.map((tr) => (

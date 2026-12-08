@@ -83,6 +83,26 @@ describe('ParcelTaxBlock (plan/33 TX-T19)', () => {
     expect(screen.queryByText('Tax exempt buyer')).toBeNull();
   });
 
+  it('a cancelled parcel says there is nothing to record', () => {
+    renderAdmin(
+      <ParcelTaxBlock
+        parcel={{
+          ...parcel({
+            shippingTaxMinor: 0,
+            exempt: false,
+            calculationRef: 'taxcalc_1',
+            transactions: [],
+          }),
+          status: 'cancelled',
+        }}
+        money={money}
+      />,
+    );
+    const block = screen.getByTestId('parcel-tax');
+    expect(block.textContent).toContain('Nothing to record in Stripe');
+    expect(block.textContent).not.toContain('Not recorded in Stripe yet');
+  });
+
   it('lists the sale and reversal with copy and Open in Stripe; exempt badge', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });

@@ -193,7 +193,8 @@
       "openStripe": "Open in Stripe",
       "copy": "Copy",
       "copied": "Copied",
-      "copyNamed": "Copy {what}"
+      "copyNamed": "Copy {what}",
+      "nothingToRecord": "Nothing to record in Stripe: the parcel was cancelled before payment."
     }
   }
 }
