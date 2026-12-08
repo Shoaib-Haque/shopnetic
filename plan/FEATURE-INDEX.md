@@ -2,16 +2,16 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-08, after TX1 was built)
+## Progress (counted 2026-12-08, after TX1 passed on review)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 104 |
+| Shipped | 106 |
 | Shipped (partial) | 20 |
-| Built, review pending | 9 |
+| Built, review pending | 7 |
 | Building | 0 |
 | Planned, scheduled | 2 |
 | Planned, unscheduled | 50 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **236** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 104 of 236 features = 44.1 %.**
-- **Done of the launch scope (Deferred left out): 104 of 219 = 47.5 %.**
+- **Done: 106 of 236 features = 44.9 %.**
+- **Done of the launch scope (Deferred left out): 106 of 219 = 48.4 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -389,9 +389,9 @@ Only a fake fixed-rate `TaxService` exists (default 8.25%). Stripe Tax phase pla
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Stripe Tax at checkout (one calculation per parcel, cached; block and retry when Stripe Tax fails) | Planned, scheduled | `33` section 3.3 / TX2 | Replaces the fake rate; US, every sales-tax state + DC registered in test mode. |
-| Tax codes per category with product override (admin), seller read-only | Built, review pending | `33` section 3.2 / TX1 | Stripe tax codes; default general goods. TX1 built 2026-12-08: admin picker in category and product edit, seller read-only line on offers and proposals. |
+| Tax codes per category with product override (admin), seller read-only | Shipped | `33` section 3.2 / TX1 | Stripe tax codes; default general goods. TX1 built 2026-12-08: admin picker in category and product edit, seller read-only line on offers and proposals. Passed on review 2026-12-08; Shipped. |
 | Tax recorded in Stripe at capture / COD delivery, reversals on refund and lost chargeback, reconciliation | Planned, scheduled | `33` section 3.4 / TX3 | Reports stay in Stripe's dashboard (TX-D5). |
-| Tax-exempt buyers marked by admin | Built, review pending | `33` section 3.5 / TX1 | Reason + optional end date, `buyer:tax`, audited. TX1 built 2026-12-08: card on the admin buyer page; checkout use comes in TX2. |
+| Tax-exempt buyers marked by admin | Shipped | `33` section 3.5 / TX1 | Reason + optional end date, `buyer:tax`, audited. TX1 built 2026-12-08: card on the admin buyer page; checkout use comes in TX2. Passed on review 2026-12-08; Shipped. |
 | Tax nexus/jurisdiction rules, statutory-rate fallback matrix | Deferred | `33` section 8.3 | Not needed with Stripe Tax and block-on-failure (TX-D3). |
 | Tax-inclusive vs exclusive display by storefront market | Deferred | `33` section 8.2 | US only at launch; for a later cross-border phase. |
 | DDP landed-cost calculator + HS codes + customs clearance guarantee | Flagged gap | `33` section 6 / `38` section 3.2 | Clearance-guarantee sub-part is **Hold — Q38**. |
@@ -509,6 +509,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-08 — `33` TX1 passed on review (UI Tests A1–A3, delay / fault / offline): 2 rows Built, review pending → Shipped. Recount: Done 106/236 = 44.9 % (launch 106/219 = 48.4 %).
 - 2026-12-08 — `33` TX1 built (tax codes, exempt buyers, TX1 migration): 2 rows Planned, scheduled → Built, review pending. Shipped unchanged, so Done stays 104/236 = 44.1 % (launch 104/219 = 47.5 %).
 - 2026-12-08 — `33` TX0 run on review: Stripe Tax active, 46 registrations, probe passed. No row change, no recount.
 - 2026-12-08 — `33` TX0 built (Stripe Tax setup and probe scripts only); no feature row change, no recount.

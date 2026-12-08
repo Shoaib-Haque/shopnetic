@@ -1,6 +1,6 @@
 # 33 — Tax: US sales tax with Stripe Tax (test mode first)
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 built 2026-12-08, review pending; TX2 next.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; TX0 built and run on review 2026-12-08 (probe passed); TX1 built and passed on review 2026-12-08; TX2 next.
 Related: `22` Q1 (USA, USD) and Q11 (Stripe Tax, platform is marketplace facilitator), `12-cart-checkout-orders.md` (checkout), `34` section 7 T8 (tax on discounted amounts), `42-order-lifecycle.md` (ledger, capture, refunds), `44-stripe-payments.md` (Stripe, reconciliation), `43-buyer-and-seller-management.md` (admin buyer page), `45-payouts.md`.
 
 Shorthand in this file: **TX-D** = owner decision, **TX-T** = technical decision taken by Claude, **TX0…TX3** = build batches, "parcel" = a sub-order, "calculation" = a Stripe Tax calculation (a quote, keeps 90 days), "tax transaction" = a calculation recorded in Stripe as collected, "reversal" = a tax transaction that gives tax back (refund).
@@ -372,6 +372,7 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — TX1 passed on review: A1–A3 plus delay, 500, 409 and offline checks (evidence `tmp/tax/tx1/`). One small fix noted: when the code list fails to load, a saved code shows as "Unknown code".
 - 2026-12-08 — TX1 built by Claude ("TX1 as built" in section 4). Not run on review yet.
 
 - 2026-12-08 — TX0 run on review's Stripe sandbox: head office + 46 registrations; probe passed (results in section 3.1.1); TX-T15 gets the per-parcel idempotency key and the "one transaction per calculation" rule.
