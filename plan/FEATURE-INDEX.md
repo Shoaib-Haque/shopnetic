@@ -2,7 +2,7 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-08)
+## Progress (counted 2026-12-08, after the tax plan)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
@@ -13,15 +13,15 @@ not features and are left out of the totals.
 | Shipped (partial) | 20 |
 | Built, review pending | 7 |
 | Building | 0 |
-| Planned, scheduled | 0 |
-| Planned, unscheduled | 53 |
+| Planned, scheduled | 4 |
+| Planned, unscheduled | 50 |
 | Flagged gap | 34 |
-| Deferred | 15 |
-| **Features (total)** | **233** |
+| Deferred | 17 |
+| **Features (total)** | **236** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 104 of 233 features = 44.6 %.**
-- **Done of the launch scope (Deferred left out): 104 of 218 = 47.7 %.**
+- **Done: 104 of 236 features = 44.1 %.**
+- **Done of the launch scope (Deferred left out): 104 of 219 = 47.5 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -384,13 +384,16 @@ what's actually in each phase. One structural note:
 
 ## 33 — Tax & VAT engine
 
-Only a fake fixed-rate `TaxService` exists (default 8.25%); the rest of the domain is **Planned, unscheduled**.
+Only a fake fixed-rate `TaxService` exists (default 8.25%). Stripe Tax phase planned 2026-12-08 (`33` TX-D1–TX-D8, batches TX0–TX3); the earlier worldwide draft is Deferred (`33` section 8).
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Tax nexus/jurisdiction rules, statutory-rate fallback matrix | Planned, unscheduled | `33` section 3 |  |
-| Avalara/TaxJar live integration + 1500ms-timeout fallback | Planned, unscheduled | `33` section 4 | Decision is Stripe Tax (`22` Q11). A fake fixed-rate `TaxService` is in use. |
-| Tax-inclusive vs exclusive display by storefront market | Planned, unscheduled | `33` section 2 | |
+| Stripe Tax at checkout (one calculation per parcel, cached; block and retry when Stripe Tax fails) | Planned, scheduled | `33` section 3.3 / TX2 | Replaces the fake rate; US, every sales-tax state + DC registered in test mode. |
+| Tax codes per category with product override (admin), seller read-only | Planned, scheduled | `33` section 3.2 / TX1 | Stripe tax codes; default general goods. |
+| Tax recorded in Stripe at capture / COD delivery, reversals on refund and lost chargeback, reconciliation | Planned, scheduled | `33` section 3.4 / TX3 | Reports stay in Stripe's dashboard (TX-D5). |
+| Tax-exempt buyers marked by admin | Planned, scheduled | `33` section 3.5 / TX1 | Reason + optional end date, `buyer:tax`, audited. |
+| Tax nexus/jurisdiction rules, statutory-rate fallback matrix | Deferred | `33` section 8.3 | Not needed with Stripe Tax and block-on-failure (TX-D3). |
+| Tax-inclusive vs exclusive display by storefront market | Deferred | `33` section 8.2 | US only at launch; for a later cross-border phase. |
 | DDP landed-cost calculator + HS codes + customs clearance guarantee | Flagged gap | `33` section 6 / `38` section 3.2 | Clearance-guarantee sub-part is **Hold — Q38**. |
 
 ## 34 — Discount & promotion engine
@@ -506,6 +509,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## Changelog
 
+- 2026-12-08 — `33` rewritten for Stripe Tax (TX-D1–TX-D8, batches TX0–TX3): 4 new Planned, scheduled rows (checkout quote, tax codes, record/reverse, exempt buyers; the Avalara/TaxJar row became the Stripe Tax checkout row); nexus/fallback matrix and inclusive display rows → Deferred. Progress recounted (104/236 = 44.1 %, launch 104/219 = 47.5 %).
 - 2026-12-08 — `45`: P0–P5 all passed on review; "Automated payout & rolling reserves" row Shipped (was Planned; it had moved from Flagged gap on 2026-12-07 without a recount, so Flagged gap 35 → 34 now). Progress recounted (104/233 = 44.6 %, launch 104/218 = 47.7 %).
 - 2026-12-08 — `45` P5 checked on review (D1, D2, E-tests pass). Row note only, no status change, no recount.
 - 2026-12-07 — `45` P2 built (weekly run, webhooks, reconciliation, notifications). Row note only, no status change, no recount.

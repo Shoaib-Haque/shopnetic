@@ -1,11 +1,152 @@
-# 33 — Tax & VAT Engine: Cross-Border Rules, Nexus & Calculation
+# 33 — Tax: US sales tax with Stripe Tax (test mode first)
 
-Status: DRAFT  
-Related: `07-data-model.md`, `12-cart-checkout-orders.md`, `13-payments-and-payouts.md`, `24-i18n-localization.md`, `25-database-conventions.md`
+Status: PLANNED — owner decisions taken 2026-12-08; batches TX0–TX3 not started.
+Related: `22` Q1 (USA, USD) and Q11 (Stripe Tax, platform is marketplace facilitator), `12-cart-checkout-orders.md` (checkout), `34` section 7 T8 (tax on discounted amounts), `42-order-lifecycle.md` (ledger, capture, refunds), `44-stripe-payments.md` (Stripe, reconciliation), `43-buyer-and-seller-management.md` (admin buyer page), `45-payouts.md`.
 
----
+Shorthand in this file: **TX-D** = owner decision, **TX-T** = technical decision taken by Claude, **TX0…TX3** = build batches, "parcel" = a sub-order, "calculation" = a Stripe Tax calculation (a quote, keeps 90 days), "tax transaction" = a calculation recorded in Stripe as collected, "reversal" = a tax transaction that gives tax back (refund).
 
-## 1. Problem & Scope
+The earlier worldwide draft (VAT, inclusive prices, Avalara/TaxJar, own rate tables) is kept in section 8 for later phases.
+
+## 0. Owner decisions (2026-12-08)
+
+| # | Decision |
+| --- | --- |
+| TX-D1 | **Stripe Tax, platform is marketplace facilitator** (from `22` Q11, 2026-11-18): the platform calculates, collects and owes the tax for every seller; tax is based on the shipping address; US only, USD (`22` Q1). Tax is added on top of prices (US style). |
+| TX-D2 | **Charge tax in every US state that has sales tax, plus DC.** In test mode the platform registers all of them in Stripe (free). Buyers in states without sales tax (AK, DE, MT, NH, OR) pay $0. Real registrations for live mode are launch work. |
+| TX-D3 | **Stripe Tax down → block and retry.** Checkout shows "We could not calculate tax. Try again." and places no order. Never a guessed amount. |
+| TX-D4 | **Tax codes per category, with a product override.** Admin sets a Stripe tax code on a category (children inherit); admin may override it on one product; nothing set = general goods. Sellers see the code, cannot change it. |
+| TX-D5 | **Reports stay in Stripe.** Shopnetic shows tax per parcel on order pages and the Stripe tax transaction id with a link; reports by state and filing use Stripe's dashboard. |
+| TX-D6 | **Tax-exempt buyers, admin-marked.** Admin marks a buyer exempt after checking a certificate outside Shopnetic (reason, optional end date); Stripe Tax returns $0 for that buyer while it is on. Audited. |
+| TX-D7 | **Cart shows "Tax: calculated at checkout"**, no number; checkout shows the exact tax once the address is chosen. |
+| TX-D8 | **Platform pays the Stripe Tax fee** (Stripe bills it monthly); sellers are not charged; not posted per order in the ledger. |
+
+## 1. What exists (do not rebuild)
+
+- `apps/api/src/tax/tax.service.ts`: `TaxService.quote({ address, subOrders })` returns one tax amount per parcel; fake fixed rate (`TAX_FAKE_RATE_BPS`, default 825) on items + shipping, half-up. `TAX_PROVIDER` env is `fake | stripe_tax` (only `fake` built).
+- Checkout calls `quote` in three places (`checkout.service.ts`: session summary, address/delivery step, placement). Tax is quoted on discounted amounts (`34` T8), per parcel, and stored: `checkout_session.tax_total_minor`, `sub_order.tax_total_minor`, `order_line.tax_minor` (line share incl. its part of shipping tax).
+- Ledger (`packages/payments`): the sale journal credits `tax_payable` with the parcel's tax; `splitTax` splits a parcel's tax into items and shipping; refunds give tax back (refused at the door: the platform keeps shipping and its tax). Payment holds already include tax.
+- Stripe (`44`): one hold per parcel, capture at pickup, refunds, chargebacks, nightly reconciliation job with an admin issue list; cash on delivery with hand-in (`42`).
+- Storefront labels say "Estimated tax" (cart, checkout, order pages).
+- Warehouses have a US address (state, postal code) in `warehouse.address`.
+
+## 2. Worked example
+
+Buyer in Austin, TX buys a $40.00 shirt (category Clothing, tax code clothing) from seller A shipping from Dallas, and a $20.00 lamp (no code set = general goods) from seller B shipping from Portland, OR; a 10 % platform coupon; shipping $5.99 per parcel.
+
+- Checkout, address chosen: two calculations, one per parcel (each with its own ship-from). Parcel A: lines $36.00 (after coupon) + shipping $5.99 → Texas rate on both, e.g. $3.46. Parcel B: $18.00 + $5.99 → $1.98. Checkout shows "Tax $5.44".
+- Placement: same inputs → the stored calculations are used (no new call). Holds are $45.45 and $25.97.
+- Pickup of parcel A: capture, then a tax transaction from A's calculation (reference = parcel id). Ledger as today (`tax_payable` credited $3.46).
+- Parcel B cancelled before pickup: hold released, no tax transaction (nothing was collected).
+- Parcel A refused at the door: refund of items + item tax; a partial reversal for the item line only (shipping and its tax are kept, as `42` says).
+
+## 3. Technical design (TX-T, taken by Claude)
+
+### 3.1 Probe and setup (TX-T1 – TX-T2, batch TX0)
+
+- TX-T1 Opt-in script `pnpm --filter @shopnetic/payments stripe:tax-probe` (refuses without `sk_test_`/`rk_test_`, never prints keys, like `44` SP-T35). It reads tax settings, makes one calculation for a TX address with a general goods line + shipping + `ship_from_details`, one for OR (expect $0), one with `taxability_override: customer_exempt` (expect $0), one with the clothing code for NY and PA (check the code is used); records one as a tax transaction (`create_from_calculation`), makes a partial and a full reversal, reads them back. Writes results into section 3.1.1 "Probe results". If calculations need something we cannot give (e.g. full street for ZIP+4), STOP and ask.
+- TX-T2 Script `stripe:tax-setup` (test mode only): sets the head office address in Stripe Tax settings (from env, a test address) and adds `state_sales_tax` registrations for every state with sales tax plus DC (TX-D2); safe to run again (skips existing). List of states kept in code with a test.
+
+#### 3.1.1 Probe results
+
+(filled by TX0)
+
+### 3.2 Tax codes (TX-T3 – TX-T5)
+
+- TX-T3 `catalog.category.tax_code` and `catalog.product.tax_code` (varchar 20, null, check `^txcd_[0-9]{8}$`). Effective code = product code, else the nearest category up the tree with a code, else `txcd_99999999` (general goods). Resolved at quote time; the code used is stored on `order_line.tax_code` (snapshot).
+- TX-T4 Admin picks codes from Stripe's list (`GET /v1/tax_codes`), cached 24 h in Redis, searchable by name; only codes in that list are accepted. Category edit modal: "Tax code" with "Inherited from <parent>: <name>" when empty. Product edit: "Tax code (overrides category)". Permissions: existing `category:manage` and `product:manage`. Audit as part of the existing edit events.
+- TX-T5 Seller product and offer views show the effective tax code name (read only). Shipping uses Stripe's shipping code.
+
+### 3.3 Quote at checkout (TX-T6 – TX-T11)
+
+- TX-T6 `TaxService.quote` becomes async and provider based: `FakeTaxProvider` (today's math, stays for dev and tests) and `StripeTaxProvider`. It is never called inside a database transaction (placement moves the call before its transaction, like the payment hold).
+- TX-T7 One Stripe calculation per parcel: line items with the discounted amount (`34` T8), quantity, effective tax code, `tax_behavior: exclusive`, reference = cart line id; `shipping_cost` = discounted shipping; `customer_details.address` = shipping address with `address_source: shipping`; `ship_from_details` = the parcel's warehouse address; exempt buyer → `taxability_override: customer_exempt` (TX-D6). Parcels are quoted in parallel.
+- TX-T8 Calculations are cached per parcel by a hash of all inputs (lines, amounts, codes, address, ship-from, exempt) in the checkout session (`checkout_session.tax_quote` JSON: hash, calculation id, expires at, per-line tax, shipping tax). Same hash → no new call. Placement re-quotes only if the hash changed or the calculation expires within 1 day.
+- TX-T9 Stored per parcel at placement: `sub_order.tax_calculation_ref`; per line `order_line.tax_minor` (now Stripe's line tax plus its share of shipping tax, as today) and `order_line.tax_code`. Shipping tax kept on `sub_order.shipping_tax_minor` so `splitTax` uses real numbers instead of the pro-rata split for new orders (old orders keep the split).
+- TX-T10 Errors: timeout 5 s, one retry on network error or 5xx, then 503 `TAX_UNAVAILABLE` → storefront "We could not calculate tax. Try again." with Try again (TX-D3). An address Stripe cannot place → 422 `TAX_ADDRESS_INVALID` → "Check the shipping address: we could not work out tax for it." No order, no hold.
+- TX-T11 Storefront labels: cart "Tax: calculated at checkout" (TX-D7, no number, cart no longer quotes); checkout "Tax" (exact, no "Estimated" once an address is set); order pages "Tax". Existing orders keep their fake-rate tax.
+
+### 3.4 Record and reverse (TX-T12 – TX-T16)
+
+- TX-T12 New table `payment.tax_transaction`: id, sub_order_id, kind `sale | reversal`, stripe_ref (unique), reference (unique; parcel id for a sale, refund id / chargeback id for a reversal), amount_tax_minor, created_at. Append-only.
+- TX-T13 Card parcel: after a successful capture, a tax transaction from the parcel's calculation (`create_from_calculation`, reference = parcel id, idempotent). COD parcel: at delivery when the cash is collected. Cancel before capture: nothing.
+- TX-T14 Refund after capture (any reason) and lost chargeback: a reversal — full when the whole parcel goes back, partial per line (and shipping when shipping is refunded) otherwise; amounts from the same split the ledger uses. Reference = refund or chargeback id.
+- TX-T15 Recording runs outside the money transaction and is retried (BullMQ job `tax-record`, 5 tries, backoff). A parcel with tax > 0 and no tax transaction 1 h after capture/delivery shows as a reconciliation issue `tax_not_recorded` in the existing `44` reconciliation list; the nightly job retries it first. A calculation expired before recording (90 days, should not happen) → issue `tax_calculation_expired` for admin.
+- TX-T16 Ledger unchanged: `tax_payable` is credited at sale and debited on refund as today. Remitting tax to states is outside Shopnetic (Stripe filing or an accountant).
+
+### 3.5 Exempt buyers (TX-T17 – TX-T18)
+
+- TX-T17 `identity.account` columns: `tax_exempt_reason` (varchar 200, null), `tax_exempt_until` (date, null), `tax_exempt_set_by`, `tax_exempt_set_at`. Exempt = reason set and (no end date or end date ≥ today, UTC).
+- TX-T18 Admin buyer page (`43`): "Tax exempt" card with Mark exempt (reason 3–200 chars, optional end date) and Remove; new permission `buyer:tax` (Admin, Super Admin); audit `buyer.tax_exempt_set` / `buyer.tax_exempt_removed` with before and after; edit guard on `updated_at`. Buyer sees "Tax exempt until <date>" on the checkout tax line. A change after placement does not touch placed orders.
+
+### 3.6 Admin views (TX-T19)
+
+- TX-T19 Admin order page, per parcel: tax amount, items tax and shipping tax, tax codes per line, "Tax exempt" when used, the Stripe calculation id and tax transaction / reversal ids with copy and "Open in Stripe". No own tax report (TX-D5).
+
+### 3.7 Testing rules (TX-T20 – TX-T21)
+
+- TX-T20 Unit tests use `FakeTaxProvider` and a mocked Stripe client; integration tests on scratch DBs only; the probe and setup scripts are the only code that call Stripe in tests, opt-in.
+- TX-T21 Every money test that already checks totals keeps passing with the fake provider (amounts identity in `ledger/amounts.ts` unchanged).
+
+## 4. Batches
+
+Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one.
+
+| Batch | Contents | Needs |
+| --- | --- | --- |
+| TX0 | Probe + setup scripts (TX-T1, TX-T2); run on review's sandbox; probe results written. STOP if a calculation cannot be made from our data. | Stripe test keys on review |
+| TX1 | Data and codes: migration (category/product `tax_code`, `order_line.tax_code`, `sub_order.tax_calculation_ref` + `shipping_tax_minor`, `checkout_session.tax_quote`, `payment.tax_transaction`, account exempt columns), `buyer:tax` permission, tax code picker in admin category and product edit, seller read-only view, admin exempt card on the buyer page. | TX0 |
+| TX2 | Quote: async `TaxService` with providers, Stripe calculations per parcel with cache, placement re-quote rules, errors 503/422, storefront labels (cart / checkout / orders), `TAX_PROVIDER=stripe_tax` on review. | TX1 |
+| TX3 | Record and reverse: `tax-record` job after capture and COD delivery, reversals on refund and lost chargeback, reconciliation issues, admin order page tax block with Stripe links. | TX2 |
+
+Invoices (PDF per parcel) are a separate plan after TX3.
+
+## 5. Open risks (for launch, not this phase)
+
+- Live registrations per state, filing and remitting (Stripe Tax filing partner or an accountant); legal review of the marketplace facilitator setup (`22` Q24).
+- Platform-funded coupons and points lower the taxed amount (`34` T8). Some states tax the price before a third-party-funded discount; check with the tax adviser before live mode.
+- Stripe Tax pricing in live mode (per transaction) is a platform cost (TX-D8).
+
+## 6. UI Tests Specification
+
+Use review's Stripe sandbox (TX0 setup run) and test data only. Buyers: buyer@ with a TX address, one OR address, one NY address. A clothing category with the clothing code.
+
+### Group A — Admin tax codes and exempt buyers (TX1)
+
+- A1 Category edit: pick a tax code by name; a child category shows "Inherited from <parent>"; clearing it falls back to the parent or general goods. A code not in Stripe's list cannot be saved.
+- A2 Product edit: override the code; remove the override → the category's code is shown again. Seller product view shows the effective code read only.
+- A3 Buyer page: Mark exempt with a reason (and an end date) → card shows it, audit row; Remove → gone. Without `buyer:tax` the buttons are hidden and the API says 403. Stale edit in a second tab → 409 with the newest state.
+
+### Group B — Checkout (TX2)
+
+- B1 Cart shows "Tax: calculated at checkout". Checkout with a TX address shows the tax from Stripe; switching to the OR address shows $0.00; back to TX shows the first amount without a new Stripe calculation (cache).
+- B2 Clothing in NY and PA vs a general goods item: tax differs as Stripe says (clothing code used).
+- B3 Two sellers shipping from different states: one tax per parcel; totals and holds include it; order pages show "Tax".
+- B4 Exempt buyer: $0.00 tax with "Tax exempt until <date>"; after Remove the next checkout is taxed.
+- B5 Coupon and points: tax is on the discounted amounts.
+
+### Group C — After the order (TX3)
+
+- C1 Pickup → tax transaction in Stripe with the parcel's tax; admin order page shows the id with copy and Open in Stripe.
+- C2 Cancel before pickup → no tax transaction. COD parcel → tax transaction after delivery.
+- C3 Refund (failed delivery / refused) → reversal for the refunded part; refused at the door keeps shipping tax. Lost chargeback → full reversal.
+- C4 Recording fails (Stripe down at capture) → retried; still missing after 1 h → reconciliation issue "Tax not recorded"; next run records it and the issue can be resolved.
+
+### Group D — Loading, Error & Network Resiliency
+
+- D1 Slow tax call → checkout shows a spinner on the tax line and Place order stays off until tax is known; double click on Place order sends once.
+- D2 Stripe Tax 500 / timeout → "We could not calculate tax. Try again." and no order, no hold; Try again works when Stripe is back.
+- D3 Address Stripe cannot place → "Check the shipping address…"; offline → "You are offline. Reconnect and try again."
+- D4 390 px: checkout tax line, exempt note and admin tax block fit with no sideways scroll.
+
+## 7. Feature index rows
+
+`FEATURE-INDEX` section 33: the old rows (nexus rules / fallback matrix, Avalara/TaxJar, inclusive display) are replaced by this phase's rows; the old ones move to Deferred with this file's section 8.
+
+## 8. Earlier draft (kept for later phases, not this phase)
+
+Written before Stripe Tax was chosen. Worldwide VAT/GST, tax-inclusive prices by market, own rate tables and fallback matrix, seller VAT checks and landed cost are **not** in this phase (TX-D1, TX-D3). Kept as written for a later cross-border phase.
+
+### 8.1 Problem & Scope
 
 Operating a global multi-vendor marketplace requires handling jurisdictional tax compliance across diverse legal frameworks:
 1. **Value-Added Tax (VAT / GST)**: Predominant in Europe, UK, Australia, and many Asian countries. Requires VAT-inclusive pricing on consumer storefronts (`tax_inclusive = true`), seller VAT registration validation, reverse-charge mechanisms for cross-border B2B transactions, and marketplace facilitator liabilities (e.g. EU OSS / IOSS).
@@ -16,7 +157,7 @@ This document defines the data model, integration architecture with third-party 
 
 ---
 
-## 2. Core Architectural Invariants
+### 8.2 Core Architectural Invariants
 
 1. **Marketplace Facilitator Remittance**:
    - Unless a third-party seller has verified enterprise tax autonomy (`seller.tax_remittance = 'seller'`), Shopnetic acts as the facilitator (`seller.tax_remittance = 'marketplace'`).
@@ -33,7 +174,7 @@ This document defines the data model, integration architecture with third-party 
 
 ---
 
-## 3. Data Model (`tax` Schema)
+### 8.3 Data Model (`tax` Schema)
 
 ```sql
 CREATE SCHEMA IF NOT EXISTS tax;
@@ -105,7 +246,7 @@ CREATE TABLE tax.liability (
 
 ---
 
-## 4. Tax Calculation Flow (Checkout Integration)
+### 8.4 Tax Calculation Flow (Checkout Integration)
 
 > **C1a note (2026-11-27):** Per `34` section 7 (T8), tax is quoted on `(items - platform_discount - seller_discount) + shipping` per parcel. When Stripe Tax is wired in later, it must receive the discounted line amounts.
 
@@ -141,9 +282,9 @@ sequenceDiagram
 
 ---
 
-## 5. UI Tests Specification (Tax & VAT Configuration)
+### 8.5 Earlier UI test ideas (Tax & VAT Configuration)
 
-### Comprehensive Tax & VAT Test Suite (Sorted & Grouped)
+#### Comprehensive Tax & VAT Test Suite (Sorted & Grouped)
 
 All Back Office Tax Management tests are organized into functional feature groups in logical administrative order.
 
@@ -154,7 +295,7 @@ Group 3: Checkout Tax Calculation & Inclusive/Exclusive Display
 Group 4: Fallback Engine & Resiliency Tests
 ```
 
-#### Group 1: Tax Nexus & Jurisdiction Rules Management
+##### Group 1: Tax Nexus & Jurisdiction Rules Management
 
 | # | Test Scenario | Target Feature / Modal | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|
@@ -162,21 +303,21 @@ Group 4: Fallback Engine & Resiliency Tests
 | **1.2** | Add Economic Nexus Rule | `NexusRuleModal` | Click "+ Add Nexus Rule"; select Country "United States", State "California", threshold $500,000; save. | Validates state code uniqueness; persists rule; updates active nexus list. | `tmp/tax/02-nexus-rule-created.png` |
 | **1.3** | Toggle Tax-Inclusive Market | `NexusRuleModal` | Edit United Kingdom nexus; set `tax_inclusive = true`. | Saves rule; subsequent UK storefront PDP requests render tax-inclusive retail pricing. | `tmp/tax/03-tax-inclusive-toggle.png` |
 
-#### Group 2: Product Tax Category Mapping
+##### Group 2: Product Tax Category Mapping
 
 | # | Test Scenario | Target Feature / Modal | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|
 | **2.1** | Assign Tax Category to Category Node | `CategoryTaxModal` | Open Category edit; assign Tax Category "Apparel (PC040100)". | Category inherits tax category; child products automatically default to this tax code during checkout tax computation. | `tmp/tax/04-category-tax-mapping.png` |
 | **2.2** | Product-Level Tax Code Override | `ProductFormModal` | In Advanced Settings, override category default with "Digital Download (D0000000)". | Overrides tax code on checkout quote; Avalara/TaxJar quotes exempt from physical shipping sales tax. | `tmp/tax/05-product-tax-override.png` |
 
-#### Group 3: Checkout Tax Calculation & Inclusive/Exclusive Display
+##### Group 3: Checkout Tax Calculation & Inclusive/Exclusive Display
 
 | # | Test Scenario | Target Feature / Modal | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|
 | **3.1** | US Destination Checkout (Exclusive) | Storefront Checkout | Enter shipping address in Los Angeles, CA (90001). | Displays separate "Estimated Tax" line item calculated at California state + LA county composite rate; subtotal excludes tax. | `tmp/tax/06-checkout-exclusive-tax.png` |
 | **3.2** | UK Destination Checkout (Inclusive) | Storefront Checkout | Enter shipping address in London, UK. | Cart displays 20% VAT included in prices; checkout breakdown renders: "Includes £X.XX (20%) VAT". | `tmp/tax/07-checkout-inclusive-vat.png` |
 
-#### Group 4: Fallback Engine & Resiliency Tests
+##### Group 4: Fallback Engine & Resiliency Tests
 
 | # | Test Scenario | Target Feature / Modal | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|
@@ -184,7 +325,7 @@ Group 4: Fallback Engine & Resiliency Tests
 
 ---
 
-## 6. Master Architectural Blueprint & Future Commerce Differentiators Gap Analysis & Flagged Implementations
+### 8.6 Master Architectural Blueprint & Future Commerce Differentiators Gap Analysis & Flagged Implementations
 
 The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTIATORS_2026_10_28.md` and `plan/38-future-commerce-differentiators.md` represent gaps in the current implementation of the Tax and Cross-Border Customs Engine:
 
@@ -196,6 +337,5 @@ The following specifications from `plan/gemini/GEMINI_FUTURE_COMMERCE_DIFFERENTI
 
 ## Changelog
 
+- 2026-12-08 — Rewritten for the Stripe Tax phase: owner decisions TX-D1–TX-D8, technical design TX-T1–TX-T21, batches TX0–TX3, UI Tests Specification; the earlier worldwide draft moved to section 8 unchanged. Backup: `tmp/_backups/33-tax-and-vat-engine.*.pre-rewrite.md`.
 - 2026-11-19 — Phase 14a: Implemented `TaxService` with swappable `TAX_PROVIDER` (fake default in dev/test, configurable `TAX_FAKE_RATE_BPS=825` for 8.25% half-up tax calculation on items and shipping; Stripe Tax deferred to Phase 14d). Tax is quoted per sub-order and stored as an explicit line item.
-
-
