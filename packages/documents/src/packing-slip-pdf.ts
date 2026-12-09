@@ -17,11 +17,9 @@ export async function packingSlipPdf(
 
   doc.font('Helvetica-Bold').fontSize(20).text(m.slip.title, left, doc.y);
   doc.moveDown(0.4).fontSize(9);
-  const facts: [string, string][] = [
-    [m.order, slip.orderNumber],
-    [m.slip.parcelCode, slip.parcelCode],
-    [m.slip.placed, utcDate(slip.placedAt)],
-  ];
+  const facts: [string, string][] = [[m.order, slip.orderNumber]];
+  if (slip.parcelCode) facts.push([m.slip.parcelCode, slip.parcelCode]);
+  facts.push([m.slip.placed, utcDate(slip.placedAt)]);
   for (const [k, v] of facts) {
     doc.font('Helvetica-Bold').text(`${k}: `, left, doc.y, { continued: true });
     doc.font('Helvetica').text(v);

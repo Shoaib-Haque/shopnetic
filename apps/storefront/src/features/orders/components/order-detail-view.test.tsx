@@ -602,6 +602,12 @@ describe('confirmation page', () => {
     });
     vi.stubGlobal('fetch', fetchSpy);
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const clickedHrefs: string[] = [];
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clickedHrefs.push(this.getAttribute('href') ?? '');
+    });
 
     render(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
@@ -627,12 +633,10 @@ describe('confirmation page', () => {
     );
 
     await waitFor(() => {
-      expect(openSpy).toHaveBeenCalledWith(
-        'https://cdn.test/INV-2026-000001.pdf',
-        '_blank',
-        'noopener,noreferrer',
-      );
+      expect(clickedHrefs).toContain('https://cdn.test/INV-2026-000001.pdf');
     });
+    expect(openSpy).not.toHaveBeenCalled();
+    clickSpy.mockRestore();
 
     fetchSpy.mockResolvedValueOnce(
       new Response(JSON.stringify({ error: { code: 'DOCUMENT_NOT_READY', status: 409 } }), {

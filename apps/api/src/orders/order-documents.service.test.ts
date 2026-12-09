@@ -222,13 +222,24 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
     };
 
     let status = 'confirmed';
+    let parcel: { parcelCode: string | null } | null = null;
     const { service } = makeService({
       seller: { findUnique: vi.fn().mockResolvedValue({ id: sellerId }) },
       subOrder: {
-        findFirst: vi.fn().mockImplementation(async () => ({ ...baseSub, status })),
+        findFirst: vi.fn().mockImplementation(async () => ({ ...baseSub, status, parcel })),
       },
     });
 
+    const unpacked = await service.packingSlipForSeller(sellerAccountId, SUB_ISSUED);
+    expect(unpacked.filename).toBe('packing-slip-SN-261209-SLIP.pdf');
+    expect(unpacked.pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    const unpackedText = extractPdfText(unpacked.pdf);
+    expect(unpackedText).toContain('SN-261209-SLIP');
+    expect(unpackedText).not.toContain('Parcel code');
+    expect(unpackedText).not.toContain(SUB_ISSUED.slice(0, 8).toUpperCase());
+
+    status = 'packed';
+    parcel = { parcelCode: 'PK-987654' };
     const { pdf, filename } = await service.packingSlipForSeller(sellerAccountId, SUB_ISSUED);
     expect(filename).toBe('packing-slip-PK-987654.pdf');
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');

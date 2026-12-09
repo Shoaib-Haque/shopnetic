@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
+  documentKindSchema,
   packingSlipSchema,
   type DocumentBuyer,
   type DocumentDownload,
-  type DocumentKind,
   type DocumentParcelStatus,
   type DocumentView,
   type PackingSlip,
@@ -108,7 +108,7 @@ export class OrderDocumentsService {
       });
       const documents: DocumentView[] = sorted.map((d) => ({
         id: d.id,
-        kind: d.kind as DocumentKind,
+        kind: documentKindSchema.parse(d.kind),
         number: d.number,
         issuedAt: d.issuedAt.toISOString(),
         ready: d.pdfKey !== null,
@@ -258,7 +258,7 @@ export class OrderDocumentsService {
         detail: 'packing slip is only available for confirmed parcels that are not cancelled',
       });
     }
-    const parcelCode = sub.parcel?.parcelCode ?? sub.id.slice(0, 8).toUpperCase();
+    const parcelCode = sub.parcel?.parcelCode ?? null;
     const slip: PackingSlip = packingSlipSchema.parse({
       orderNumber: sub.order.orderNumber,
       parcelCode,
@@ -271,6 +271,7 @@ export class OrderDocumentsService {
       })),
     });
     const pdf = await packingSlipPdf(slip, documentMessages.en, new Date());
-    return { pdf, filename: `packing-slip-${parcelCode}.pdf` };
+    const fileTag = parcelCode ?? sub.order.orderNumber;
+    return { pdf, filename: `packing-slip-${fileTag}.pdf` };
   }
 }

@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Download, FileText, Loader2, Printer } from 'lucide-react';
 import type { SellerOrderDetail } from '@shopnetic/contracts';
-import { Button } from '@shopnetic/ui';
+import { Button, triggerFileDownload } from '@shopnetic/ui';
 import { OrdersApiError, downloadOrderDocument, downloadPackingSlip } from './api';
 import { LocalTime } from './local-time';
 
@@ -37,7 +37,7 @@ export function ParcelDocuments({ order, locale }: { order: SellerOrderDetail; l
     setError(null);
     try {
       const url = await downloadOrderDocument(order.id, documentId);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      triggerFileDownload(url);
     } catch (err) {
       setError(formatError(err));
     } finally {
@@ -54,12 +54,7 @@ export function ParcelDocuments({ order, locale }: { order: SellerOrderDetail; l
     try {
       const { blob, filename } = await downloadPackingSlip(order.id);
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      triggerFileDownload(url, filename);
       URL.revokeObjectURL(url);
     } catch (err) {
       setError(formatError(err));

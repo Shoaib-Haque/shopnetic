@@ -145,7 +145,7 @@ export type DocumentDownload = z.infer<typeof documentDownloadSchema>;
 /** Packing slip data (INV-D12): never stored, no prices. */
 export const packingSlipSchema = z.object({
   orderNumber: z.string().min(1),
-  parcelCode: z.string().min(1),
+  parcelCode: z.string().min(1).nullable().optional(),
   shopName: z.string().min(1),
   placedAt: z.string().datetime(),
   shipTo: documentBuyerSchema,

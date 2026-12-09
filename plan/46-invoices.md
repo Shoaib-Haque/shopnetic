@@ -195,6 +195,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ## Changelog
 
+- 2026-12-09 — INV3-fix built (omit `Parcel code` on packing slip before packing + fallback filename `packing-slip-<orderNumber>.pdf`, shared `triggerFileDownload` anchor helper in `@shopnetic/ui` replacing `window.open` so slow downloads aren't popup-blocked, `documentKindSchema.parse` replacing `as DocumentKind`). Review pending.
 - 2026-12-09 — INV3 built (download endpoints + signed URLs, buyer/seller/admin `documents` & `documentStatus` on order views, Storefront/Seller/Admin BFF proxies and `ParcelDocuments` UI, Seller & Admin `packing-slip` PDF endpoints + buttons; B1/B6/C1–C3/D1/D2/E1/E2/E5 verified in unit/HTTP/UI tests). Review pending.
 - 2026-12-09 — INV2b built (`_attachDocument` on `picked_up.card` / COD `delivered` / `payment_refunded`, email PDF attachments via `storage.readBuffer`, 60 s deferral up to 15 min wait, `taxRecordWorker` restored to concurrency 2). Review pending.
 - 2026-12-09 — INV2a verified on review: pass, 28 documents issued for the existing paid parcels and refunds. Owner decision: the sweep is the backfill (INV-D10, INV-T17 changed, no script in INV3); `document_not_issued` raises only after a job has run (INV-T9); fix-up INV2a-fix (worker concurrency 1 for paid-date order). The 28 false issues raised and auto-resolved on review by the first sweep stay in the Resolved list.

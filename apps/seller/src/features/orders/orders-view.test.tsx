@@ -785,6 +785,36 @@ describe('received back', () => {
       expect(revokeSpy).toHaveBeenCalledWith('blob:slip');
     });
 
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const clickedHrefs: string[] = [];
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clickedHrefs.push(this.getAttribute('href') ?? '');
+    });
+
+    let resolveDoc!: (res: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((r) => {
+          resolveDoc = r;
+        }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(screen.getByText('Downloading...')).toBeInTheDocument();
+    resolveDoc(
+      new Response(JSON.stringify({ data: { url: 'https://cdn.test/seller-inv.pdf' } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    await waitFor(() => {
+      expect(clickedHrefs).toContain('https://cdn.test/seller-inv.pdf');
+    });
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+    clickSpy.mockRestore();
+
     fetchMock.mockRejectedValueOnce(new TypeError('offline'));
     fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
     expect(

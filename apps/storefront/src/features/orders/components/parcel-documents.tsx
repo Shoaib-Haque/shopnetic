@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Download, FileText, Loader2 } from 'lucide-react';
 import type { DocumentParcelStatus, DocumentView } from '@shopnetic/contracts';
-import { Button } from '@shopnetic/ui';
+import { Button, triggerFileDownload } from '@shopnetic/ui';
 import { downloadOrderDocument } from '../order-api';
 import { dateTime } from '../order-status';
 
@@ -31,7 +31,7 @@ export function ParcelDocuments({ orderNumber, documents, documentStatus, locale
     setError(null);
     const result = await downloadOrderDocument(orderNumber, documentId);
     if ('url' in result) {
-      window.open(result.url, '_blank', 'noopener,noreferrer');
+      triggerFileDownload(result.url);
     } else if (result.error === 'offline') {
       setError(t('offline'));
     } else if (result.error === 'signedOut' || result.error === 'rateLimited') {

@@ -227,4 +227,28 @@ describe('packingSlipPdf (INV-D12)', () => {
     }
     expect(t.includes('$')).toBe(false);
   });
+
+  it('omits the parcel code line when parcelCode is null (INV3-fix)', async () => {
+    const slip: PackingSlip = packingSlipSchema.parse({
+      orderNumber: 'SN-261208-UNPACKED',
+      parcelCode: null,
+      shopName: 'Sol Enterprises 113',
+      placedAt: '2026-12-08T10:50:00.000Z',
+      shipTo: {
+        name: 'Jane Buyer',
+        line1: '123 Market St',
+        line2: null,
+        city: 'San Francisco',
+        state: 'CA',
+        postalCode: '94105',
+        country: 'US',
+      },
+      lines: [{ title: 'Classic Cotton Tee', qty: 1 }],
+    });
+    const t = textOf(
+      await packingSlipPdf(slip, m, new Date('2026-12-08T11:00:00Z'), { compress: false }),
+    );
+    expect(has(t, 'SN-261208-UNPACKED')).toBe(true);
+    expect(has(t, m.slip.parcelCode)).toBe(false);
+  });
 });
