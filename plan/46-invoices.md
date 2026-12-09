@@ -1,6 +1,6 @@
 # 46 — Invoices, credit notes and packing slips
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08, review pending; INV2–INV3 not built.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08, passed on review 2026-12-09; INV2–INV3 not built.
 Related: `12-cart-checkout-orders.md` (section 10, documents), `33-tax-and-vat-engine.md` (tax recorded at the same moment, TX-D5), `42-order-lifecycle.md` (pickup, COD delivery, refunds), `44-stripe-payments.md` (card capture, refunds), `45-payouts.md` (P5 statements: `pdfkit`, private bucket, signed downloads), `15-realtime-and-notifications.md` (transactional emails).
 
 Shorthand in this file: **INV-D** = owner decision, **INV-T** = technical decision taken by Claude, **INV1…INV3** = build batches, **document** = an invoice or a credit note (stored), **slip** = a packing slip (never stored), **paid moment** = card captured at pickup, or cash handed over at COD delivery.
@@ -102,6 +102,18 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 - Admin: the seller inspect window shows the address, or "Not provided — invoices use the default warehouse address".
 - Not in INV1 (on purpose): issuing, numbering code, storage, emails (INV2); downloads, order page lists, slip endpoints, backfill (INV3). Seed sellers have no business address, so the dashboard banner shows for them.
 
+### INV1 on review (2026-12-09)
+
+Run on the review stack (seller 3011, admin 3012) with seed test accounts only. Evidence: `tmp/invoices/inv1/review/`.
+
+- A1 onboarding (draft fixture seller, resubmission, not submitted): empty address gives one message per field; the address country follows the registration country (CN → US); the review step shows the address.
+- A2 dashboard banner shows while the address is empty, links to the settings card, and is gone after saving; save shows the "saved" toast; DB row and audit `seller.business_address_update` written.
+- A3 empty save gives one message per field; ZIP `ABC` for US is refused.
+- A4 a save from a stale form (address changed in between) gives the 409 banner; Reload shows the newer address.
+- A5 admin seller window shows the saved address, and "Not provided" for a seller without one.
+- E0 network failure while online shows "Could not save"; offline (simulated in the page: `navigator.onLine` false + failed fetch) shows the offline message. Delay and 500 were covered on the local stack (review's `.env` and processes are not ours to change).
+- Result: pass. Review data left behind: Apex Sellers now has a business address (100 Industrial Pkwy, Tacoma).
+
 ## 5. UI Tests Specification
 
 ### Group A — Seller business address (INV1)
@@ -145,6 +157,8 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 - E5 Offline → `errors.offline` message on download.
 
 ## Changelog
+
+- 2026-12-09 — INV1 passed on review (A1–A5, E0 network/offline; delay and 500 covered locally).
 
 - 2026-12-08 — INV1 built (data, contracts, renderers, seller business address in onboarding / settings / admin). Review pending.
 - 2026-12-08 — Plan written: owner decisions INV-D1–INV-D12, technical design INV-T1–INV-T18, batches INV1–INV3. Nothing built.

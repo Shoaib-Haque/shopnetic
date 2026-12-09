@@ -348,7 +348,7 @@ Order from `plan/21` (MVP cut line):
 
 - [ ] **Payouts (`plan/45`):** Stripe Connect transfers to every Stripe-Ready seller in a weekly run, admin-set reserves, owed-money recovery, payout terms, monthly PDF + CSV statements. All batches P0–P5 built and checked on review; Shipped 2026-12-08 (live mode not switched on).
 - [x] **Tax (`plan/33`):** Stripe Tax behind the existing tax interface, US only, platform as marketplace facilitator. TX0–TX3 built and passed on review; Shipped 2026-12-08 (test mode; live mode not switched on).
-- [ ] **Invoices (`plan/46`):** PDF invoice per parcel at the paid moment, credit notes on refunds, packing slips, seller business address. Planned 2026-12-08 (INV-D1–INV-D12, batches INV1–INV3); INV1 built 2026-12-08, review pending.
+- [ ] **Invoices (`plan/46`):** PDF invoice per parcel at the paid moment, credit notes on refunds, packing slips, seller business address. Planned 2026-12-08 (INV-D1–INV-D12, batches INV1–INV3); INV1 built 2026-12-08, passed on review 2026-12-09.
 - [ ] **Launch work:** Separate database role for the app (no rights to change ledger tables), CSP and headers, hosting, monitoring, backups, load test, security test, storefront speed (LCP target 2.5 s), screen reader pass.
 
 #### Phase 3 & 4: Marketplace Depth & Scale

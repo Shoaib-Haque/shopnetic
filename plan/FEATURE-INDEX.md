@@ -513,7 +513,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3).
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Seller business address (onboarding, shop settings, admin seller page) | Built, review pending | `46` INV-D11 / INV1 | Seller of record address on invoices; default warehouse used while empty. INV1 built 2026-12-08. |
+| Seller business address (onboarding, shop settings, admin seller page) | Built, review pending | `46` INV-D11 / INV1 | Seller of record address on invoices; default warehouse used while empty. INV1 built 2026-12-08; passed on review 2026-12-09. |
 | Invoice PDF per parcel at the paid moment, gap-free yearly numbering | Building | `46` INV-D1–D6 / INV1–INV2 | Seller of record, facilitator tax line, stored in the private bucket, never changed. INV1 (2026-12-08): tables, snapshot schema and PDF renderer built; issuing comes in INV2. |
 | Credit note per refund (full, refused at the door) | Planned, scheduled | `46` INV-D9 / INV2 | No credit note for a lost chargeback. |
 | Invoice and credit note downloads (buyer, seller, admin) and email attachments | Planned, scheduled | `46` INV-D7 / INV2–INV3 | Attached to the picked up / delivered / refunded emails; backfill script for older parcels (INV-D10). |
@@ -523,6 +523,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3).
 
 ## Changelog
 
+- 2026-12-09 — `46` INV1 passed on review (business address row note only; status unchanged until marked Shipped).
 - 2026-12-08 — `46` INV1 built: business address row Planned, scheduled → Built, review pending; invoice row → Building. Shipped unchanged, so Done stays 108/241 = 44.8 % (launch 108/224 = 48.2 %).
 - 2026-12-08 — `46` invoices planned: 5 rows added as Planned, scheduled. Total 241; Done 108/241 = 44.8 % (launch 108/224 = 48.2 %).
 - 2026-12-08 — `33` TX3 passed on review: 1 row Built, review pending → Shipped. Progress recounted (108/236 = 45.8 %, launch 108/219 = 49.3 %). The Stripe Tax phase (TX0–TX3) is complete.
