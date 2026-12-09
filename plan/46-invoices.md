@@ -1,6 +1,6 @@
 # 46 — Invoices, credit notes and packing slips
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08, passed on review 2026-12-09; INV2–INV3 not built.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08, passed on review and Shipped 2026-12-09; INV2–INV3 not built.
 Related: `12-cart-checkout-orders.md` (section 10, documents), `33-tax-and-vat-engine.md` (tax recorded at the same moment, TX-D5), `42-order-lifecycle.md` (pickup, COD delivery, refunds), `44-stripe-payments.md` (card capture, refunds), `45-payouts.md` (P5 statements: `pdfkit`, private bucket, signed downloads), `15-realtime-and-notifications.md` (transactional emails).
 
 Shorthand in this file: **INV-D** = owner decision, **INV-T** = technical decision taken by Claude, **INV1…INV3** = build batches, **document** = an invoice or a credit note (stored), **slip** = a packing slip (never stored), **paid moment** = card captured at pickup, or cash handed over at COD delivery.
@@ -158,7 +158,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ## Changelog
 
-- 2026-12-09 — INV1 passed on review (A1–A5, E0 network/offline; delay and 500 covered locally).
+- 2026-12-09 — INV1 passed on review and marked Shipped (A1–A5, E0 network/offline; delay and 500 covered locally).
 
 - 2026-12-08 — INV1 built (data, contracts, renderers, seller business address in onboarding / settings / admin). Review pending.
 - 2026-12-08 — Plan written: owner decisions INV-D1–INV-D12, technical design INV-T1–INV-T18, batches INV1–INV3. Nothing built.
