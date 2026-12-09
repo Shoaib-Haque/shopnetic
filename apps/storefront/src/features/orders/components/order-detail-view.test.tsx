@@ -94,6 +94,8 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
         sellerDiscountMinor: 0,
       },
     ],
+    documents: [],
+    documentStatus: 'none',
     ...over,
   };
 }
@@ -553,5 +555,105 @@ describe('confirmation page', () => {
     }).format(new Date(AT));
     expect(screen.getByText(`Placed on ${local}`)).toBeTruthy();
     expect(screen.queryByText(/UTC/)).toBeNull();
+  });
+
+  it('shows parcel documents (preparing, issued, credit note), download spinner, 409 and offline errors', async () => {
+    const invId = uuid(71);
+    const cnId = uuid(72);
+    const preparingOrder = order(
+      [
+        parcel(11, { documentStatus: 'preparing', documents: [] }),
+        parcel(12, {
+          sellerName: 'Beta Shop',
+          documentStatus: 'issued',
+          documents: [
+            {
+              id: invId,
+              kind: 'invoice',
+              number: 'INV-2026-000001',
+              issuedAt: AT,
+              ready: true,
+            },
+            {
+              id: cnId,
+              kind: 'credit_note',
+              number: 'CN-2026-000001',
+              issuedAt: AT,
+              ready: false,
+            },
+          ],
+        }),
+      ],
+      { orderNumber: 'SN-INV-1', status: 'shipped' },
+    );
+
+    let resolveDownload!: (res: Response) => void;
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith(`/documents/${invId}/download`)) {
+        return new Promise<Response>((r) => {
+          resolveDownload = r;
+        });
+      }
+      return new Response(JSON.stringify({ data: preparingOrder }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <View locale="en" orderNumber="SN-INV-1" />
+      </NextIntlClientProvider>,
+    );
+
+    expect(await screen.findByText('Invoice being prepared')).toBeTruthy();
+    expect(screen.getByText('Invoice INV-2026-000001')).toBeTruthy();
+    expect(screen.getByText('Credit note CN-2026-000001')).toBeTruthy();
+    expect(screen.getByText('Preparing PDF')).toBeTruthy();
+
+    const downloadBtn = screen.getByRole('button', { name: 'Download PDF' });
+    fireEvent.click(downloadBtn);
+    expect(downloadBtn.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Downloading...')).toBeTruthy();
+
+    resolveDownload(
+      new Response(JSON.stringify({ data: { url: 'https://cdn.test/INV-2026-000001.pdf' } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://cdn.test/INV-2026-000001.pdf',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 'DOCUMENT_NOT_READY', status: 409 } }), {
+        status: 409,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(
+      await screen.findByText('This document is still being prepared. Please try again shortly.'),
+    ).toBeTruthy();
+
+    fetchSpy.mockRejectedValueOnce(new TypeError('network down'));
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain(
+        'You appear to be offline. Check your connection and try again.',
+      );
+    });
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    openSpy.mockRestore();
   });
 });

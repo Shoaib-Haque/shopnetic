@@ -177,7 +177,21 @@
       "notFound": "This order does not exist.",
       "rateLimited": "Too many requests. Wait a moment and try again.",
       "forbidden": "You may not manage orders.",
-      "generic": "Something went wrong. Try again."
+      "generic": "Something went wrong. Try again.",
+      "documentNotReady": "This document is still being prepared. Try again shortly.",
+      "documentNotFound": "Document not found.",
+      "slipNotAvailable": "Packing slip is not available for this parcel status."
+    },
+    "documents": {
+      "title": "Documents",
+      "preparing": "Invoice being prepared",
+      "preparingDoc": "Preparing PDF",
+      "invoice": "Invoice {number}",
+      "creditNote": "Credit note {number}",
+      "download": "Download PDF",
+      "downloading": "Downloading...",
+      "printPackingSlip": "Print packing slip",
+      "printingSlip": "Preparing slip..."
     },
     "parcelTax": {
       "title": "Sales tax",

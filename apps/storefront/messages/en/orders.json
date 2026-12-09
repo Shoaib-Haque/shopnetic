@@ -210,7 +210,22 @@
       "dealSaving": "Deal saving {amount}",
       "points": "Points",
       "pointsEarned": "You earned {points, number} points with this parcel.",
-      "parcelPoints": "Points"
+      "parcelPoints": "Points",
+      "documents": {
+        "title": "Documents",
+        "preparing": "Invoice being prepared",
+        "preparingDoc": "Preparing PDF",
+        "invoice": "Invoice {number}",
+        "creditNote": "Credit note {number}",
+        "issuedOn": "Issued {date}",
+        "download": "Download PDF",
+        "downloading": "Downloading...",
+        "errors": {
+          "notReady": "This document is still being prepared. Please try again shortly.",
+          "notFound": "Document not found.",
+          "generic": "Could not download the document. Please try again."
+        }
+      }
     },
     "status": {
       "placed": "Placed",

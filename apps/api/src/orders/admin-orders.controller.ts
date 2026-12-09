@@ -8,9 +8,10 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Permission, type Actor } from '@shopnetic/auth';
 import {
   adminCancelRequestSchema,
@@ -20,6 +21,7 @@ import {
   type AdminOrderDetail,
   type AdminOrderListQuery,
   type AdminOrderSummary,
+  type DocumentDownload,
   type SendBackRequest,
 } from '@shopnetic/contracts';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
@@ -33,6 +35,7 @@ import { RateLimitGuard } from '../common/rate-limit.guard.js';
 import { requestMeta as meta } from '../common/request-meta.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { AdminOrdersService } from './admin-orders.service.js';
+import { OrderDocumentsService } from './order-documents.service.js';
 
 const listQuery = new ZodBodyPipe(adminOrderListQuerySchema);
 const cancelBody = new ZodBodyPipe(adminCancelRequestSchema);
@@ -41,6 +44,9 @@ const notFound = (): AppError =>
   new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
 const orderId = new ParseUUIDPipe({ exceptionFactory: notFound });
 const parcelId = new ParseUUIDPipe({ exceptionFactory: notFound });
+const documentIdPipe = new ParseUUIDPipe({
+  exceptionFactory: () => new AppError('DOCUMENT_NOT_FOUND', 404, { detail: 'document not found' }),
+});
 
 type Envelope<T> = { data: T; meta: { requestId: string } };
 
@@ -49,7 +55,10 @@ type Envelope<T> = { data: T; meta: { requestId: string } };
 @UseGuards(StaffAuthGuard, PermissionGuard)
 @RequirePermission(Permission.ORDER_MANAGE)
 export class AdminOrdersController {
-  constructor(private readonly orders: AdminOrdersService) {}
+  constructor(
+    private readonly orders: AdminOrdersService,
+    private readonly documents: OrderDocumentsService,
+  ) {}
 
   @Get()
   async list(
@@ -69,6 +78,32 @@ export class AdminOrdersController {
     @Param('id', orderId) id: string,
   ): Promise<Envelope<AdminOrderDetail>> {
     return ok(req, await this.orders.get(id));
+  }
+
+  @Get(':id/documents/:documentId/download')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'admin:document-download', limit: 30, windowSeconds: 60 })
+  async downloadDocument(
+    @Req() req: Request,
+    @Param('id', orderId) id: string,
+    @Param('documentId', documentIdPipe) documentId: string,
+  ): Promise<Envelope<DocumentDownload>> {
+    return ok(req, await this.documents.downloadForAdmin(id, documentId));
+  }
+
+  @Get(':id/parcels/:subOrderId/packing-slip')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'admin:packing-slip', limit: 30, windowSeconds: 60 })
+  async packingSlip(
+    @Param('id', orderId) id: string,
+    @Param('subOrderId', parcelId) subOrderId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { pdf, filename } = await this.documents.packingSlipForAdmin(id, subOrderId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pdf);
   }
 
   @Post('parcels/:id/cancel')

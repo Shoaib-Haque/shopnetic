@@ -9,9 +9,10 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import {
   sellerOrderActionRequestSchema,
@@ -19,6 +20,7 @@ import {
   sellerOrderReceivedBackRequestSchema,
   sellerOrderSettingsSchema,
   sellerOrdersListQuerySchema,
+  type DocumentDownload,
   type SellerOrderActionRequest,
   type SellerOrderCancelRequest,
   type SellerOrderCounts,
@@ -32,8 +34,11 @@ import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { AppError } from '../common/app-error.js';
 import { ok } from '../common/envelope.js';
+import { RateLimit } from '../common/rate-limit.decorator.js';
+import { RateLimitGuard } from '../common/rate-limit.guard.js';
 import { requestMeta as meta } from '../common/request-meta.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
+import { OrderDocumentsService } from './order-documents.service.js';
 import { SellerOrdersService } from './seller-orders.service.js';
 
 const listQuery = new ZodBodyPipe(sellerOrdersListQuerySchema);
@@ -45,6 +50,9 @@ const settingsBody = new ZodBodyPipe(sellerOrderSettingsSchema);
 const orderId = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' }),
 });
+const documentIdPipe = new ParseUUIDPipe({
+  exceptionFactory: () => new AppError('DOCUMENT_NOT_FOUND', 404, { detail: 'document not found' }),
+});
 
 type Envelope<T> = { data: T; meta: { requestId: string } };
 
@@ -52,7 +60,10 @@ type Envelope<T> = { data: T; meta: { requestId: string } };
 @Controller('seller/v1')
 @UseGuards(AuthGuard)
 export class SellerOrdersController {
-  constructor(private readonly orders: SellerOrdersService) {}
+  constructor(
+    private readonly orders: SellerOrdersService,
+    private readonly documents: OrderDocumentsService,
+  ) {}
 
   @Get('orders')
   async list(
@@ -91,6 +102,33 @@ export class SellerOrdersController {
     @Param('id', orderId) id: string,
   ): Promise<Envelope<SellerOrderDetail>> {
     return ok(req, await this.orders.get(actor, id));
+  }
+
+  @Get('orders/:id/documents/:documentId/download')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'seller:document-download', limit: 30, windowSeconds: 60 })
+  async downloadDocument(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', orderId) id: string,
+    @Param('documentId', documentIdPipe) documentId: string,
+  ): Promise<Envelope<DocumentDownload>> {
+    return ok(req, await this.documents.downloadForSeller(actor.accountId, id, documentId));
+  }
+
+  @Get('orders/:id/packing-slip')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'seller:packing-slip', limit: 30, windowSeconds: 60 })
+  async packingSlip(
+    @CurrentActor() actor: Actor,
+    @Param('id', orderId) id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { pdf, filename } = await this.documents.packingSlipForSeller(actor.accountId, id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pdf);
   }
 
   @Post('orders/:id/confirm')

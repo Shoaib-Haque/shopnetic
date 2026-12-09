@@ -128,7 +128,15 @@ export async function startHttpApp(units: ControllerUnderTest[]): Promise<HttpAp
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       });
       const text = await res.text();
-      return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
+      let body: unknown = null;
+      if (text) {
+        try {
+          body = JSON.parse(text);
+        } catch {
+          body = text;
+        }
+      }
+      return { status: res.status, body, headers: res.headers };
     },
     blockBuyer: (accountId) => blockedBuyers.add(accountId),
     close: () => app.close(),

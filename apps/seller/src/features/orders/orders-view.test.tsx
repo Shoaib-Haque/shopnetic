@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { SellerOrderDetail, SellerOrderSummary, SellerOrdersPage } from '@shopnetic/contracts';
 import { renderSeller } from '@/test/render';
 import { OrderDetailView } from './order-detail-view';
@@ -67,6 +67,8 @@ function detail(n: number, over: Partial<SellerOrderDetail> = {}): SellerOrderDe
     ],
     spendTiers: [],
     deals: [],
+    documents: [],
+    documentStatus: 'none',
     ...over,
   };
 }
@@ -723,6 +725,70 @@ describe('received back', () => {
     expect(screen.getByText('$40.01')).toBeInTheDocument(); // 5000 - 499 - 500
     expect(
       screen.getByText("Shopnetic paid $3.00 of the buyer's shipping — not taken from you."),
+    ).toBeInTheDocument();
+  });
+
+  it('shows invoice preparing, document download, and packing slip button only for confirmed+ parcels', async () => {
+    const pendingOrder = detail(1, { status: 'pending', documentStatus: 'none', documents: [] });
+    renderSeller(<OrderDetailView initialOrder={pendingOrder} locale="en" />);
+    expect(screen.queryByRole('button', { name: 'Print packing slip' })).toBeNull();
+    cleanup();
+
+    const docId = id(9);
+    const issuedOrder = detail(2, {
+      status: 'confirmed',
+      parcelCode: 'PK-1',
+      documentStatus: 'issued',
+      documents: [
+        {
+          id: docId,
+          kind: 'invoice',
+          number: 'INV-2026-000002',
+          issuedAt: '2026-11-25T10:00:00.000Z',
+          ready: true,
+        },
+      ],
+    });
+    renderSeller(<OrderDetailView initialOrder={issuedOrder} locale="en" />);
+
+    expect(screen.getByText('Invoice INV-2026-000002')).toBeInTheDocument();
+    const slipBtn = screen.getByRole('button', { name: 'Print packing slip' });
+
+    let resolveSlip!: (res: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((r) => {
+          resolveSlip = r;
+        }),
+    );
+    const createUrlSpy = vi.fn(() => 'blob:slip');
+    const revokeSpy = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createUrlSpy });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeSpy });
+
+    fireEvent.click(slipBtn);
+    expect(slipBtn).toBeDisabled();
+    expect(screen.getByText('Preparing slip...')).toBeInTheDocument();
+
+    resolveSlip(
+      new Response(new Uint8Array([37, 80, 68, 70]), {
+        status: 200,
+        headers: {
+          'content-type': 'application/pdf',
+          'content-disposition': 'attachment; filename="packing-slip-PK-1.pdf"',
+        },
+      }),
+    );
+
+    await waitFor(() => {
+      expect(createUrlSpy).toHaveBeenCalledTimes(1);
+      expect(revokeSpy).toHaveBeenCalledWith('blob:slip');
+    });
+
+    fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(
+      await screen.findByText('You appear to be offline. Check your connection and try again.'),
     ).toBeInTheDocument();
   });
 });

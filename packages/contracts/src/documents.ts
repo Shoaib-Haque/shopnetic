@@ -132,6 +132,16 @@ export const documentViewSchema = z.object({
 });
 export type DocumentView = z.infer<typeof documentViewSchema>;
 
+/** Invoice status for one parcel (plan/46 INV-T14). */
+export const documentParcelStatusSchema = z.enum(['none', 'preparing', 'issued']);
+export type DocumentParcelStatus = z.infer<typeof documentParcelStatusSchema>;
+
+/** Signed download link returned by document download endpoints (INV-T13). */
+export const documentDownloadSchema = z.object({
+  url: z.string().url(),
+});
+export type DocumentDownload = z.infer<typeof documentDownloadSchema>;
+
 /** Packing slip data (INV-D12): never stored, no prices. */
 export const packingSlipSchema = z.object({
   orderNumber: z.string().min(1),

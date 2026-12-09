@@ -180,7 +180,7 @@ Real-time push to open order/tracking pages via Realtime Gateway.
 - Credit note on refund.
 - Packing slip for seller.
 
-Planned in detail in `46-invoices.md` (2026-12-08): invoice per parcel at the paid moment, credit note per refund, packing slip on demand; no whole-order receipt.
+Planned in detail in `46-invoices.md` (2026-12-08): invoice per parcel at the paid moment, credit note per refund, packing slip on demand; no whole-order receipt. Built in `46` INV1–INV3 (order views return `documents` + `documentStatus`; download & packing slip endpoints live).
 
 ## 11. Testing focus (see `19`)
 

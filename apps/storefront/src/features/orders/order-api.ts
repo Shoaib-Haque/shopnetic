@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import {
+  documentDownloadSchema,
   orderDetailViewSchema,
   type BuyerCancelRequest,
   type OrderDetailView,
 } from '@shopnetic/contracts';
 
 const orderEnvelope = z.object({ data: orderDetailViewSchema });
+const downloadEnvelope = z.object({ data: documentDownloadSchema });
 const errorEnvelope = z.object({ error: z.object({ code: z.string() }) });
 
 /** Keys of `orders.detail.errors`, and `offline`. */
@@ -60,6 +62,43 @@ function cancelError(status: number, code: string): CancelError {
   // Also when "late" is no longer true.
   if (code === 'INVALID_TRANSITION' || code === 'VALIDATION_ERROR') return 'notAllowed';
   if (code === 'PAYMENT_PENDING') return 'paymentPending';
+  if (status === 429) return 'rateLimited';
+  if (status === 401) return 'signedOut';
+  return 'generic';
+}
+
+export type DocumentDownloadError =
+  | 'offline'
+  | 'notReady'
+  | 'notFound'
+  | 'rateLimited'
+  | 'signedOut'
+  | 'generic';
+
+export async function downloadOrderDocument(
+  orderNumber: string,
+  documentId: string,
+): Promise<{ url: string } | { error: DocumentDownloadError }> {
+  try {
+    const res = await fetch(
+      `/api/orders/${encodeURIComponent(orderNumber)}/documents/${encodeURIComponent(documentId)}/download`,
+      { headers: { accept: 'application/json' }, cache: 'no-store' },
+    );
+    const json: unknown = await res.json().catch(() => null);
+    if (res.ok) {
+      const parsed = downloadEnvelope.safeParse(json);
+      return parsed.success ? { url: parsed.data.data.url } : { error: 'generic' };
+    }
+    const failed = errorEnvelope.safeParse(json);
+    return { error: documentError(res.status, failed.success ? failed.data.error.code : '') };
+  } catch {
+    return { error: navigator.onLine ? 'generic' : 'offline' };
+  }
+}
+
+function documentError(status: number, code: string): DocumentDownloadError {
+  if (status === 409 || code === 'DOCUMENT_NOT_READY') return 'notReady';
+  if (status === 404 || code === 'DOCUMENT_NOT_FOUND') return 'notFound';
   if (status === 429) return 'rateLimited';
   if (status === 401) return 'signedOut';
   return 'generic';

@@ -7,6 +7,7 @@ import { AdminDeliveriesController } from './admin-deliveries.controller.js';
 import { AdminDeliveriesService } from './admin-deliveries.service.js';
 import { AdminOrdersController } from './admin-orders.controller.js';
 import { AdminOrdersService } from './admin-orders.service.js';
+import { OrderDocumentsService } from './order-documents.service.js';
 import { AdminCashController, CodBlocksController, MyCashController } from './cash.controller.js';
 import { CashService } from './cash.service.js';
 import { CodBlocksService } from './cod-blocks.service.js';
@@ -68,7 +69,13 @@ const delivery = {
 let app: HttpApp;
 beforeAll(async () => {
   app = await startHttpApp([
-    { controller: AdminOrdersController, deps: [{ token: AdminOrdersService, value: orders }] },
+    {
+      controller: AdminOrdersController,
+      deps: [
+        { token: AdminOrdersService, value: orders },
+        { token: OrderDocumentsService, value: {} },
+      ],
+    },
     {
       controller: AdminDeliveriesController,
       deps: [{ token: AdminDeliveriesService, value: deliveries }],

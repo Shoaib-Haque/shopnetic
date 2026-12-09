@@ -16,6 +16,7 @@ import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
 import { useDealRewardText } from '@/features/bogo-deals/seller-bogo-deals-view';
 import { CancelOrderDialog, ParcelCodeDialog, ReceivedBackDialog } from './order-dialogs';
+import { ParcelDocuments } from './parcel-documents';
 import { OrderBadges, ParcelCode, PaymentFailed, ReturnReason, isToBePacked } from './status';
 import { useOrderActions } from './use-order-actions';
 
@@ -195,6 +196,8 @@ export function OrderDetailView({
               })}
             </p>
           ) : null}
+
+          <ParcelDocuments order={order} locale={locale} />
         </section>
 
         <section className="space-y-3" aria-label={t('timelineTitle')}>

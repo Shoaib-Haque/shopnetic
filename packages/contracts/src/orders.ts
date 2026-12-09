@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { addressViewSchema } from './address.js';
+import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
 import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 import { orderDealUseViewSchema } from './bogo-deals.js';
 
@@ -147,6 +148,9 @@ export const subOrderViewSchema = z.object({
   /** Only for the buyer, from pickup until delivered; not for cash on delivery. */
   deliveryCode: z.string().nullable(),
   lines: z.array(orderLineViewSchema),
+  /** Invoice and credit notes for this parcel (plan/46 INV-T14). */
+  documents: z.array(documentViewSchema).default([]),
+  documentStatus: documentParcelStatusSchema.default('none'),
 });
 export type SubOrderView = z.infer<typeof subOrderViewSchema>;
 

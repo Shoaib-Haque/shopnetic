@@ -51,6 +51,8 @@ function parcel(tax: AdminOrderParcel['tax']): AdminOrderParcel {
     cancelNote: null,
     canCancel: false,
     canSendBack: false,
+    documents: [],
+    documentStatus: 'none',
     updatedAt: '2026-12-08T08:00:00.000Z',
   };
 }

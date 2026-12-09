@@ -1,6 +1,6 @@
 # 46 — Invoices, credit notes and packing slips
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08, passed on review and Shipped 2026-12-09; INV2a, INV2b and INV3 planned for Gemini (agy) 2026-12-09, not built.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08 and Shipped 2026-12-09; INV2a/INV2a-fix built & verified on review 2026-12-09; INV2b & INV3 built 2026-12-09 (review pending).
 Related: `12-cart-checkout-orders.md` (section 10, documents), `33-tax-and-vat-engine.md` (tax recorded at the same moment, TX-D5), `42-order-lifecycle.md` (pickup, COD delivery, refunds), `44-stripe-payments.md` (card capture, refunds), `45-payouts.md` (P5 statements: `pdfkit`, private bucket, signed downloads), `15-realtime-and-notifications.md` (transactional emails).
 
 Shorthand in this file: **INV-D** = owner decision, **INV-T** = technical decision taken by Claude, **INV1…INV3** = build batches, **document** = an invoice or a credit note (stored), **slip** = a packing slip (never stored), **paid moment** = card captured at pickup, or cash handed over at COD delivery.
@@ -97,6 +97,15 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 
 Shared rules for Gemini: `tmp/agy-invoices/RULES.md`.
 
+### INV3 as built (2026-12-09, built by Gemini)
+
+- Contracts (`packages/contracts/src/documents.ts`, `orders.ts`, `seller-orders.ts`, `admin-orders.ts`, `error-codes.ts`): added `documentParcelStatusSchema` (`'none' | 'preparing' | 'issued'`), `documentDownloadSchema`, `documents` + `documentStatus` on `subOrderViewSchema`, `sellerOrderDetailSchema`, and `adminOrderParcelSchema`, plus `DOCUMENT_NOT_FOUND`, `DOCUMENT_NOT_READY`, and `PACKING_SLIP_NOT_AVAILABLE`.
+- API (`apps/api/src/orders/order-documents.service.ts`, `orders.controller.ts`, `seller-orders.controller.ts`, `admin-orders.controller.ts`, `orders.module.ts`, and order mappers/services):
+  - `loadForParcels` loads documents in one batched query across parcels (`invoice` first, then `credit_note` by `issuedAt`), returning `documentStatus` (`'none' | 'preparing' | 'issued'`).
+  - Download endpoints (`GET /orders/v1/me/orders/:orderNumber/documents/:documentId/download`, `GET /seller/v1/orders/:id/documents/:documentId/download`, `GET /admin/v1/orders/:id/documents/:documentId/download`) enforce buyer/seller ownership or `Permission.ORDER_MANAGE`, return 404 on bad UUID / unowned / missing document, return 409 `DOCUMENT_NOT_READY` when `pdfKey` is null, and return a 5-minute signed URL with `filename="<number>.pdf"`.
+  - Packing slip endpoints (`GET /seller/v1/orders/:id/packing-slip`, `GET /admin/v1/orders/:id/parcels/:subOrderId/packing-slip`) refuse `pending` / `cancelled` with 409 `PACKING_SLIP_NOT_AVAILABLE` and stream a fresh PDF (`packingSlipPdf`, no prices) on confirmed+ parcels.
+- Storefront / Seller / Admin BFF & UI: added Storefront document download BFF proxy, Seller & Admin binary PDF packing-slip BFF pass-through proxies (`proxyBinaryWithBearer`), parcel `ParcelDocuments` components with preparing state, issued document list, Download PDF & Print packing slip buttons (spinners, double-click locks, 409/offline/error handling), verified via Vitest UI component tests (B1, B6, C1–C3, D1, D2, E1, E2, E5).
+
 ### INV2b as built (2026-12-09, built by Gemini)
 
 - Carry-over from INV2a-fix review: `taxRecordWorker` in `apps/workers/src/main.ts` restored to `concurrency: 2` (only `documentIssueWorker` stays at `concurrency: 1`).
@@ -152,7 +161,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ### Group B — Invoice (INV2a, INV2b, INV3)
 
-> Note (INV2a / INV2b): Until INV3 adds the buyer/seller/admin order-page UI and download endpoints, B1, B3, B4, B5, B7 and C1–C3 are verified via DB rows, `orders.document` snapshots, and stored PDF text extraction; B2, B3, and C1 email attachments are checked in Mailpit (INV2b).
+> Note (INV3): Storefront, Seller, and Admin parcel document lists, `"Invoice being prepared"`, Download PDF / Print packing slip buttons, spinners, 409 and offline errors are covered by automated UI component tests (`order-detail-view.test.tsx`, `seller/orders-view.test.tsx`, `admin/orders-view.test.tsx`) and API unit/HTTP tests (`order-documents.service.test.ts`, `order-documents.http.test.ts`). Full live E2E browser + MinIO + Mailpit verification runs on the review stack.
 
 - B1 Card parcel picked up → buyer order page shows "Invoice being prepared", then the invoice number and Download; the PDF shows seller of record, facilitator tax line, lines with tax codes, totals, card brand + last 4.
 - B2 "Picked up" email in Mailpit carries the invoice PDF.
@@ -186,6 +195,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ## Changelog
 
+- 2026-12-09 — INV3 built (download endpoints + signed URLs, buyer/seller/admin `documents` & `documentStatus` on order views, Storefront/Seller/Admin BFF proxies and `ParcelDocuments` UI, Seller & Admin `packing-slip` PDF endpoints + buttons; B1/B6/C1–C3/D1/D2/E1/E2/E5 verified in unit/HTTP/UI tests). Review pending.
 - 2026-12-09 — INV2b built (`_attachDocument` on `picked_up.card` / COD `delivered` / `payment_refunded`, email PDF attachments via `storage.readBuffer`, 60 s deferral up to 15 min wait, `taxRecordWorker` restored to concurrency 2). Review pending.
 - 2026-12-09 — INV2a verified on review: pass, 28 documents issued for the existing paid parcels and refunds. Owner decision: the sweep is the backfill (INV-D10, INV-T17 changed, no script in INV3); `document_not_issued` raises only after a job has run (INV-T9); fix-up INV2a-fix (worker concurrency 1 for paid-date order). The 28 false issues raised and auto-resolved on review by the first sweep stay in the Resolved list.
 - 2026-12-09 — INV2a built (snapshot builder, `issueDocument`, `document-issue` + 1m sweep, `document_not_issued` issue, `PAYMENT_REFUNDED.refundId`, `PLATFORM_LEGAL_*` env). Review pending.

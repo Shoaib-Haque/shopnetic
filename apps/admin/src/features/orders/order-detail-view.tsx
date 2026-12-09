@@ -20,6 +20,7 @@ import { isStale, orderErrorKey, type OrderErrorKey } from './error-copy';
 import { toneOf } from './orders-view';
 import { useDealRewardText } from '@/features/bogo-deals/bogo-deals-view';
 import { ParcelActionDialog, type ParcelAction } from './parcel-action-dialog';
+import { ParcelDocuments } from './parcel-documents';
 import { ParcelTaxBlock } from './parcel-tax-block';
 
 const PARCEL_TONE: Record<
@@ -278,6 +279,7 @@ export function OrderDetailView({
             {order.parcels.map((p) => (
               <ParcelCard
                 key={p.id}
+                orderId={order.id}
                 parcel={p}
                 locale={locale}
                 money={money}
@@ -320,12 +322,14 @@ function Amount({ label, value, strong }: { label: string; value: string; strong
 }
 
 function ParcelCard({
+  orderId,
   parcel: p,
   locale,
   money,
   disabled,
   onAction,
 }: {
+  orderId: string;
   parcel: AdminOrderParcel;
   locale: string;
   money: (minor: number) => string;
@@ -470,6 +474,7 @@ function ParcelCard({
           <p>{t(`refund.${p.refund.status}`, { amount: money(p.refund.amountMinor) })}</p>
         ) : null}
       </div>
+      <ParcelDocuments orderId={orderId} parcel={p} locale={locale} />
       {p.canCancel || p.canSendBack ? (
         <div className="flex flex-wrap gap-2">
           {p.canCancel ? (

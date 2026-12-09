@@ -30,6 +30,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lineTitle } from './line-title.js';
+import { OrderDocumentsService } from './order-documents.service.js';
 import { parcelPayments } from './parcel-payment.js';
 import { generateParcelCode } from './parcel-code.js';
 import {
@@ -76,6 +77,7 @@ export class SellerOrdersService {
     private readonly stock: StockService,
     @Optional() private readonly spendTiers?: SpendTierService,
     @Optional() private readonly bogoDeals?: BogoDealService,
+    @Optional() private readonly documents?: OrderDocumentsService,
   ) {}
 
   /**
@@ -200,6 +202,14 @@ export class SellerOrdersService {
       }),
       spendTiers: this.spendTiers ? await this.spendTiers.getSubOrderSpendTiers(sub.id) : [],
       deals: this.bogoDeals ? await this.bogoDeals.getSubOrderDeals(sub.id) : [],
+      ...(await (async () => {
+        const docs = this.documents ? await this.documents.loadForParcels([sub.id]) : new Map();
+        const entry = docs.get(sub.id);
+        return {
+          documents: entry?.documents ?? [],
+          documentStatus: entry?.documentStatus ?? 'none',
+        };
+      })()),
     };
   }
 

@@ -60,6 +60,61 @@ export async function proxyWithBearer(
   return res;
 }
 
+/** Binary pass-through (e.g. PDF packing slips) with the same bearer + refresh cookie flow. */
+export async function proxyBinaryWithBearer(pathAndQuery: string): Promise<NextResponse> {
+  const jar = await cookies();
+  const access = jar.get(ACCESS_COOKIE)?.value;
+  const refresh = jar.get(SESSION_COOKIE)?.value;
+  if (!access && !refresh) return unauthorized();
+
+  const fetchUpstream = (token: string) =>
+    fetch(`${serverEnv.API_BASE_URL}${pathAndQuery}`, {
+      method: 'GET',
+      headers: { authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+
+  let upstream: Response | null = null;
+  try {
+    if (access) upstream = await fetchUpstream(access);
+  } catch {
+    return NextResponse.json({ error: { code: 'INTERNAL' } }, { status: 502 });
+  }
+
+  let refreshedAccess: { token: string; expiresIn: number } | undefined;
+  let rotatedRefresh: string | undefined;
+  if ((!upstream || upstream.status === 401) && refresh) {
+    const refreshed = await refreshSellerTokens(refresh);
+    if (!refreshed) return unauthorized(true);
+    refreshedAccess = { token: refreshed.accessToken, expiresIn: refreshed.expiresIn };
+    rotatedRefresh = refreshed.refreshToken;
+    try {
+      upstream = await fetchUpstream(refreshed.accessToken);
+    } catch {
+      return NextResponse.json({ error: { code: 'INTERNAL' } }, { status: 502 });
+    }
+  }
+  if (!upstream) return unauthorized();
+
+  let res: NextResponse;
+  if (upstream.ok) {
+    const headers = new Headers();
+    headers.set('content-type', upstream.headers.get('content-type') ?? 'application/pdf');
+    const disposition = upstream.headers.get('content-disposition');
+    if (disposition) headers.set('content-disposition', disposition);
+    headers.set('cache-control', 'no-store');
+    res = new NextResponse(await upstream.arrayBuffer(), { status: upstream.status, headers });
+  } else {
+    const body: unknown = await upstream.json().catch(() => null);
+    res = NextResponse.json(body, { status: upstream.status });
+  }
+
+  if (refreshedAccess) setAccessCookie(res, refreshedAccess.token, refreshedAccess.expiresIn);
+  if (rotatedRefresh) setSessionCookie(res, rotatedRefresh);
+  if (upstream.status === 401) clearAccessCookie(res);
+  return res;
+}
+
 /**
  * Socket ticket for the seller bell (plan/15 section 3). The browser gets a 60 s `realtime` ticket,
  * never the access token.

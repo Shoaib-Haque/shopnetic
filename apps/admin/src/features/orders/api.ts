@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   adminOrderDetailSchema,
   adminOrderListResponseSchema,
+  documentDownloadSchema,
   type AdminCancelRequest,
   type AdminOrderDetail,
   type AdminOrderPage,
@@ -52,4 +53,40 @@ export async function sendBackParcel(id: string, body: SendBackRequest): Promise
     adminOrderDetailSchema,
     await adminApi<unknown>(`/orders/parcels/${id}/send-back`, { method: 'POST', body }),
   );
+}
+
+export async function downloadOrderDocument(orderId: string, documentId: string): Promise<string> {
+  return checked(
+    documentDownloadSchema,
+    await adminApi<unknown>(
+      `/orders/${encodeURIComponent(orderId)}/documents/${encodeURIComponent(documentId)}/download`,
+    ),
+  ).url;
+}
+
+const errorBodySchema = z.object({ error: z.object({ code: z.string() }) });
+
+export async function downloadPackingSlip(
+  orderId: string,
+  subOrderId: string,
+): Promise<{ blob: Blob; filename: string }> {
+  let res: Response;
+  try {
+    res = await fetch(
+      `/api/admin/orders/${encodeURIComponent(orderId)}/parcels/${encodeURIComponent(subOrderId)}/packing-slip`,
+    );
+  } catch {
+    throw new AdminApiError('OFFLINE', 0);
+  }
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => null);
+    const err = errorBodySchema.safeParse(body);
+    throw new AdminApiError(err.success ? err.data.error.code : 'INTERNAL', res.status);
+  }
+  const disposition = res.headers.get('content-disposition') ?? '';
+  const match = /filename="([^"]+)"/.exec(disposition);
+  return {
+    blob: await res.blob(),
+    filename: match?.[1] ?? `packing-slip-${subOrderId}.pdf`,
+  };
 }

@@ -70,6 +70,8 @@ function parcel(o: Partial<AdminOrderParcel> = {}): AdminOrderParcel {
     cancelNote: null,
     canCancel: true,
     canSendBack: false,
+    documents: [],
+    documentStatus: 'none',
     updatedAt: '2026-11-26T08:00:00.000Z',
     ...o,
   };
@@ -395,5 +397,74 @@ describe('OrderDetailView', () => {
     show(json({ data: lostDetail }));
     expect(await screen.findByText('Chargeback (Other dispute, $27.04): lost')).toBeTruthy();
     expect(screen.queryByText(/some_unmapped_stripe_code/)).toBeNull();
+  });
+
+  it('shows parcel documents (even for anonymized buyer) and packing slip button on confirmed+ parcels', async () => {
+    const docId = id(8);
+    const orderDetail: AdminOrderDetail = {
+      ...detail(
+        parcel({
+          status: 'confirmed',
+          parcelCode: 'PK-99',
+          documentStatus: 'issued',
+          documents: [
+            {
+              id: docId,
+              kind: 'invoice',
+              number: 'INV-2026-000009',
+              issuedAt: '2026-11-26T09:00:00.000Z',
+              ready: true,
+            },
+          ],
+        }),
+      ),
+      buyer: { accountId: id(9), email: null },
+    };
+
+    show(json({ data: orderDetail }));
+    expect(await screen.findByText('Invoice INV-2026-000009')).toBeTruthy();
+
+    let resolveSlip!: (res: Response) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((r) => {
+          resolveSlip = r;
+        }),
+    );
+    const createUrlSpy = vi.fn(() => 'blob:admin-slip');
+    const revokeSpy = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createUrlSpy });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeSpy });
+
+    const slipBtn = screen.getByRole('button', { name: 'Print packing slip' });
+    fireEvent.click(slipBtn);
+    expect(slipBtn).toBeDisabled();
+    expect(screen.getByText('Preparing slip...')).toBeTruthy();
+
+    resolveSlip(
+      new Response(new Uint8Array([37, 80, 68, 70]), {
+        status: 200,
+        headers: {
+          'content-type': 'application/pdf',
+          'content-disposition': 'attachment; filename="packing-slip-PK-99.pdf"',
+        },
+      }),
+    );
+
+    await waitFor(() => {
+      expect(createUrlSpy).toHaveBeenCalledTimes(1);
+      expect(revokeSpy).toHaveBeenCalledWith('blob:admin-slip');
+    });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 'DOCUMENT_NOT_READY', status: 409 } }), {
+        status: 409,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(
+      await screen.findByText('This document is still being prepared. Try again shortly.'),
+    ).toBeTruthy();
   });
 });

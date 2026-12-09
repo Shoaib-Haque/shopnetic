@@ -31,6 +31,7 @@ import { PaymentOperationsService } from '../payment/payment-operations.service.
 import { buildStripeTestDashboardUrl } from '../payment/reconciliation.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lineTitle } from './line-title.js';
+import { OrderDocumentsService, type ParcelDocumentsSummary } from './order-documents.service.js';
 import { parcelPayments } from './parcel-payment.js';
 import { cancelLocked, lockSubOrder, recordSubOrderChange } from './sub-order-change.js';
 
@@ -69,6 +70,7 @@ export class AdminOrdersService {
     private readonly stock: StockService,
     @Optional() private readonly spendTiers?: SpendTierService,
     @Optional() private readonly bogoDeals?: BogoDealService,
+    @Optional() private readonly documents?: OrderDocumentsService,
   ) {}
 
   async list(query: AdminOrderListQuery): Promise<AdminOrderPage> {
@@ -135,7 +137,7 @@ export class AdminOrdersService {
       ]),
       ...order.events.map((e) => e.actorAccountId),
     ].filter((p): p is string => p !== null);
-    const [payments, refunds, chargebacks, emails, taxTransactions] = await Promise.all([
+    const [payments, refunds, chargebacks, emails, taxTransactions, docs] = await Promise.all([
       parcelPayments(this.prisma, ids),
       this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids } } }),
       this.prisma.chargeback.findMany({
@@ -147,6 +149,7 @@ export class AdminOrdersService {
         where: { subOrderId: { in: ids } },
         orderBy: { createdAt: 'asc' },
       }),
+      this.documents ? this.documents.loadForParcels(ids) : Promise.resolve(new Map()),
     ]);
     const taxTransactionsOf = new Map<string, AdminTaxTransaction[]>();
     for (const t of taxTransactions) {
@@ -207,6 +210,7 @@ export class AdminOrdersService {
           emails,
           now,
           taxTransactionsOf.get(s.id) ?? [],
+          docs.get(s.id),
         ),
       ),
       events: order.events.map((e) => ({
@@ -317,6 +321,7 @@ function toParcel(
   emails: ReadonlyMap<string, string>,
   now: Date,
   taxTransactions: AdminTaxTransaction[] = [],
+  docSummary?: ParcelDocumentsSummary,
 ): AdminOrderParcel {
   const assigned = s.parcel?.assignedTo ?? null;
   return {
@@ -384,5 +389,7 @@ function toParcel(
     canCancel: BEFORE_PICKUP.includes(s.status) && payment !== 'checking',
     canSendBack: s.status === 'picked_up',
     updatedAt: s.updatedAt.toISOString(),
+    documents: docSummary?.documents ?? [],
+    documentStatus: docSummary?.documentStatus ?? 'none',
   };
 }

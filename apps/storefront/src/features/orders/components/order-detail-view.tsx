@@ -22,6 +22,7 @@ import { ORDER_TONE, PARCEL_TONE, dateTime } from '../order-status';
 import { useOnline } from '../use-online';
 import { CancelParcelDialog } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
+import { ParcelDocuments } from './parcel-documents';
 import { CashNotice, ParcelNotice } from './parcel-notice';
 import { ReviewFormModal } from '@/features/reviews/review-modal';
 import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
@@ -396,6 +397,14 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                   ) : null}
 
                   <ParcelHistory events={order.events} parcelId={sub.id} locale={locale} />
+
+                  <ParcelDocuments
+                    orderNumber={order.orderNumber}
+                    documents={sub.documents ?? []}
+                    documentStatus={sub.documentStatus ?? 'none'}
+                    locale={locale}
+                    online={online}
+                  />
 
                   {sub.canCancel || sub.canDispute ? (
                     <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">

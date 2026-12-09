@@ -1,4 +1,5 @@
 import {
+  documentDownloadSchema,
   sellerOrderDetailSchema,
   sellerOrderSettingsSchema,
   sellerOrdersListResponseSchema,
@@ -131,4 +132,35 @@ export async function receiveOrderBack(
 export async function saveOrderSettings(autoAcceptOrders: boolean): Promise<SellerOrderSettings> {
   const body = await request('/order-settings', sendJson('PUT', { autoAcceptOrders }));
   return parsed(settingsEnvelopeSchema, body).data;
+}
+
+const downloadEnvelopeSchema = z.object({ data: documentDownloadSchema });
+
+export async function downloadOrderDocument(orderId: string, documentId: string): Promise<string> {
+  const body = await request(
+    `/orders/${encodeURIComponent(orderId)}/documents/${encodeURIComponent(documentId)}/download`,
+  );
+  return parsed(downloadEnvelopeSchema, body).data.url;
+}
+
+export async function downloadPackingSlip(
+  orderId: string,
+): Promise<{ blob: Blob; filename: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/seller/orders/${encodeURIComponent(orderId)}/packing-slip`);
+  } catch {
+    throw new OrdersApiError('OFFLINE', 0);
+  }
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => null);
+    const err = errorBodySchema.safeParse(body);
+    throw new OrdersApiError(err.success ? err.data.error.code : 'INTERNAL', res.status);
+  }
+  const disposition = res.headers.get('content-disposition') ?? '';
+  const match = /filename="([^"]+)"/.exec(disposition);
+  return {
+    blob: await res.blob(),
+    filename: match?.[1] ?? `packing-slip-${orderId}.pdf`,
+  };
 }

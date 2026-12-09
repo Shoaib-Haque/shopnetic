@@ -16,6 +16,7 @@ import {
   buyerCancelRequestSchema,
   ordersListQuerySchema,
   type BuyerCancelRequest,
+  type DocumentDownload,
   type OrderDetailView,
   type OrdersListResponse,
 } from '@shopnetic/contracts';
@@ -23,8 +24,11 @@ import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { AppError } from '../common/app-error.js';
 import { ok } from '../common/envelope.js';
+import { RateLimit } from '../common/rate-limit.decorator.js';
+import { RateLimitGuard } from '../common/rate-limit.guard.js';
 import { requestMeta as meta } from '../common/request-meta.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
+import { OrderDocumentsService } from './order-documents.service.js';
 import { OrdersService } from './orders.service.js';
 
 const cancelBody = new ZodBodyPipe(buyerCancelRequestSchema);
@@ -32,11 +36,17 @@ const cancelBody = new ZodBodyPipe(buyerCancelRequestSchema);
 const subOrderId = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' }),
 });
+const documentIdPipe = new ParseUUIDPipe({
+  exceptionFactory: () => new AppError('DOCUMENT_NOT_FOUND', 404, { detail: 'document not found' }),
+});
 
 @Controller('orders/v1/me/orders')
 @UseGuards(AuthGuard)
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly documents: OrderDocumentsService,
+  ) {}
 
   @Get()
   async list(
@@ -78,5 +88,17 @@ export class OrdersController {
       req,
       await this.ordersService.cancelMySubOrder(actor, orderNumber, id, body, meta(req)),
     );
+  }
+
+  @Get(':orderNumber/documents/:documentId/download')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'orders:document-download', limit: 30, windowSeconds: 60 })
+  async downloadDocument(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('orderNumber') orderNumber: string,
+    @Param('documentId', documentIdPipe) documentId: string,
+  ): Promise<{ data: DocumentDownload; meta: { requestId: string } }> {
+    return ok(req, await this.documents.downloadForBuyer(actor.accountId, orderNumber, documentId));
   }
 }

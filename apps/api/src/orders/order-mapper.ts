@@ -7,6 +7,8 @@ import {
   type OrderStatus,
   type SubOrderStatus,
   type ActorType,
+  type DocumentParcelStatus,
+  type DocumentView,
   type PaymentMethodType,
 } from '@shopnetic/contracts';
 import { isRecord } from '../common/is-record.js';
@@ -93,6 +95,11 @@ export interface BuyerExtras {
   deals?: OrderDetailView['deals'];
   /** Points each delivered parcel earned (plan/34 LP7). */
   pointsEarned?: ReadonlyMap<string, number>;
+  /** Documents and status per parcel (plan/46 INV-T14). */
+  documents?: ReadonlyMap<
+    string,
+    { documents: DocumentView[]; documentStatus: DocumentParcelStatus }
+  >;
 }
 const NO_EXTRAS: BuyerExtras = {
   codes: new Map(),
@@ -165,6 +172,8 @@ export function toOrderDetailView(
         refund: extras.refunds.get(s.id) ?? null,
         updatedAt: s.updatedAt.toISOString(),
         deliveryCode: extras.codes.get(s.id) ?? null,
+        documents: extras.documents?.get(s.id)?.documents ?? [],
+        documentStatus: extras.documents?.get(s.id)?.documentStatus ?? 'none',
         lines: s.lines.map((l) => {
           return {
             id: l.id,
