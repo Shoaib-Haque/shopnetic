@@ -135,7 +135,10 @@ describe.skipIf(!runDb)(
     }
 
     function fakeQueue(
-      existing: Map<string, { failed: boolean; finishedOn: number; removed?: boolean }> = new Map(),
+      existing: Map<
+        string,
+        { attemptsMade: number; failed: boolean; finishedOn: number; removed?: boolean }
+      > = new Map(),
     ) {
       const added: {
         data: Parameters<DocumentIssueQueue['add']>[1];
@@ -146,6 +149,7 @@ describe.skipIf(!runDb)(
           const j = existing.get(id);
           if (!j || j.removed) return undefined;
           return {
+            attemptsMade: j.attemptsMade,
             finishedOn: j.finishedOn,
             isFailed: async () => j.failed,
             remove: async () => {
@@ -166,14 +170,17 @@ describe.skipIf(!runDb)(
       const oldSub = await capturedParcel(new Date(now.getTime() - 2 * 60 * 60_000));
       const freshSub = await capturedParcel(new Date(now.getTime() - 10 * 60_000));
 
-      const existing = new Map<string, { failed: boolean; finishedOn: number; removed?: boolean }>([
+      const existing = new Map<
+        string,
+        { attemptsMade: number; failed: boolean; finishedOn: number; removed?: boolean }
+      >([
         [
           documentIssueJobId({ kind: 'invoice', subOrderId: oldSub }),
-          { failed: true, finishedOn: now.getTime() - 61 * 60_000 },
+          { attemptsMade: 5, failed: true, finishedOn: now.getTime() - 61 * 60_000 },
         ],
         [
           documentIssueJobId({ kind: 'invoice', subOrderId: freshSub }),
-          { failed: true, finishedOn: now.getTime() - 5 * 60_000 },
+          { attemptsMade: 5, failed: true, finishedOn: now.getTime() - 5 * 60_000 },
         ],
       ]);
       const { queue, added } = fakeQueue(existing);
@@ -251,6 +258,53 @@ describe.skipIf(!runDb)(
       });
       expect(resolvedIssue.resolvedAt).not.toBeNull();
       expect(resolvedIssue.note).toContain(`issued ${res.number}`);
+    });
+
+    it('backlog candidate due 3 days ago with no previous job raises 0 issues; raises once after attemptsMade=1', async () => {
+      const now = new Date('1999-01-05T12:00:00.000Z');
+      const backlogSub = await capturedParcel(new Date(now.getTime() - 3 * 24 * 60 * 60_000));
+      const jobId = documentIssueJobId({ kind: 'invoice', subOrderId: backlogSub });
+
+      // First sweep: no previous job -> queued, 0 issues raised
+      const first = fakeQueue();
+      await sweepDocumentIssues({ prisma, queue: first.queue, logger, now });
+      expect(first.added.some((a) => a.opts.jobId === jobId)).toBe(true);
+      expect(
+        await prisma.reconciliationIssue.count({
+          where: { ourRef: backlogSub, kind: 'document_not_issued' },
+        }),
+      ).toBe(0);
+
+      // Second sweep: job has run once (attemptsMade: 1, not failed) -> 1 issue raised
+      const existing = new Map([[jobId, { attemptsMade: 1, failed: false, finishedOn: 0 }]]);
+      await sweepDocumentIssues({ prisma, queue: fakeQueue(existing).queue, logger, now });
+      expect(
+        await prisma.reconciliationIssue.count({
+          where: { ourRef: backlogSub, kind: 'document_not_issued' },
+        }),
+      ).toBe(1);
+
+      // Third sweep -> still 1 issue (no duplicate)
+      await sweepDocumentIssues({ prisma, queue: fakeQueue(existing).queue, logger, now });
+      expect(
+        await prisma.reconciliationIssue.count({
+          where: { ourRef: backlogSub, kind: 'document_not_issued' },
+        }),
+      ).toBe(1);
+    });
+
+    it('candidate due 2 h ago with waiting job (attemptsMade 0) raises 0 issues', async () => {
+      const now = new Date('1999-01-05T12:00:00.000Z');
+      const waitingSub = await capturedParcel(new Date(now.getTime() - 2 * 60 * 60_000));
+      const jobId = documentIssueJobId({ kind: 'invoice', subOrderId: waitingSub });
+      const existing = new Map([[jobId, { attemptsMade: 0, failed: false, finishedOn: 0 }]]);
+
+      await sweepDocumentIssues({ prisma, queue: fakeQueue(existing).queue, logger, now });
+      expect(
+        await prisma.reconciliationIssue.count({
+          where: { ourRef: waitingSub, kind: 'document_not_issued' },
+        }),
+      ).toBe(0);
     });
 
     it('processDocumentIssueJob wraps DocumentAmountMismatchError in UnrecoverableError', async () => {

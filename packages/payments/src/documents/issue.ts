@@ -15,7 +15,10 @@ import {
 } from './snapshot.js';
 
 export const DOCUMENT_NOT_ISSUED = 'DOCUMENT_NOT_ISSUED';
-/** Document due for longer than this raises `document_not_issued` (INV-D8 / INV-T9). */
+/**
+ * Document due for longer than this raises `document_not_issued` once its `document-issue` job
+ * has already run at least once (INV-D8 / INV-T9).
+ */
 export const DOCUMENT_ISSUE_GRACE_MS = 60 * 60 * 1000;
 
 export type DocumentTarget =

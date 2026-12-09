@@ -702,7 +702,8 @@ function main(): void {
     ? new Worker<TaxRecordJob>(
         TAX_RECORD_QUEUE_NAME,
         processTaxRecordJob({ prisma, transactions: taxTransactions, logger: log }),
-        { connection, concurrency: 2 },
+        // plan/46 INV-T17: numbers follow paid / refund time for the backlog.
+        { connection, concurrency: 1 },
       )
     : null;
   taxRecordWorker?.on('failed', (job, err) =>
@@ -750,7 +751,8 @@ function main(): void {
       },
       logger: log,
     }),
-    { connection, concurrency: 2 },
+    // plan/46 INV-T17: numbers follow paid / refund time for the backlog.
+    { connection, concurrency: 1 },
   );
   documentIssueWorker.on('failed', (job, err) =>
     log.warn(

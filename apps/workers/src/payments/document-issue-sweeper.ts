@@ -30,6 +30,7 @@ export const DOCUMENT_ISSUE_FAILED_KEEP_S = 60 * 60;
 export type DocumentIssueJob = DocumentTarget;
 
 export interface DocumentIssueQueuedJob {
+  attemptsMade: number;
   finishedOn?: number | undefined;
   isFailed(): Promise<boolean>;
   remove(): Promise<void>;
@@ -64,8 +65,10 @@ export function documentIssueJobId(target: DocumentTarget): string {
 
 /**
  * Every minute: queue a `document-issue` job for each paid parcel without an invoice PDF and each
- * succeeded refund without a credit note PDF, and raise `document_not_issued` for those due
- * longer than 1 h (INV-T7, INV-T9). A job that failed 5 times is queued again an hour later:
+ * succeeded refund without a credit note PDF (oldest due first, INV-T17). Raises
+ * `document_not_issued` only when due longer than 1 h AND the job has already run at least once
+ * (`attemptsMade >= 1`, INV-T9) — a candidate queued for the first time (e.g. pre-release backlog)
+ * or waiting with 0 attempts never raises. A job that failed 5 times is queued again an hour later:
  * the sweep removes the old failed job, then adds a fresh one.
  */
 export async function sweepDocumentIssues(params: {
@@ -86,6 +89,7 @@ export async function sweepDocumentIssues(params: {
         : { kind: 'credit_note', refundId: c.refundId };
     const jobId = documentIssueJobId(target);
     const previous = await queue.getJob(jobId);
+    const hasRun = previous !== undefined && previous.attemptsMade >= 1;
     if (
       previous &&
       (await previous.isFailed()) &&
@@ -101,7 +105,7 @@ export async function sweepDocumentIssues(params: {
       removeOnFail: { age: DOCUMENT_ISSUE_FAILED_KEEP_S },
     });
 
-    if (now.getTime() - c.dueSince.getTime() < DOCUMENT_ISSUE_GRACE_MS) continue;
+    if (now.getTime() - c.dueSince.getTime() < DOCUMENT_ISSUE_GRACE_MS || !hasRun) continue;
 
     let ourRef: string;
     let expectedMinor: bigint | null = null;

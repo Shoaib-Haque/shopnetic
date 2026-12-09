@@ -523,6 +523,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3).
 
 ## Changelog
 
+- 2026-12-09 — `46` INV2a-fix built: `document_not_issued` raises only after a job has run (`attemptsMade >= 1`); `document-issue` worker concurrency 1 for backlog ordering. Row statuses unchanged (`Building`); Done stays 109/241 = 45.2 % (launch 109/224 = 48.7 %).
 - 2026-12-09 — `46` INV2a verified on review (pass); owner: the sweep is the backfill (INV-D10), downloads row note updated. No status change, Done stays 109/241.
 - 2026-12-09 — `46` INV2a built (issuing invoices and credit notes): credit note row Planned, scheduled → Building; invoice row updated (stays Building). Shipped unchanged, so Done stays 109/241 = 45.2 % (launch 109/224 = 48.7 %).
 - 2026-12-09 — `46` INV1 passed on review: business address row Built, review pending → Shipped. Done 109/241 = 45.2 % (launch 109/224 = 48.7 %).
