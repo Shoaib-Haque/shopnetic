@@ -18,7 +18,7 @@ Shorthand in this file: **INV-D** = owner decision, **INV-T** = technical decisi
 | INV-D7 | **Downloads on the order pages and email attachments.** Buyer, seller and admin download from their order pages (short signed links through the BFFs). The PDF is also **attached to the existing emails**: invoice on "picked up" (card) or "delivered" (cash); credit note on "refunded". |
 | INV-D8 | **Retry, then flag.** A worker job with retries; the page shows "Invoice being prepared"; still missing after 1 hour → an issue for admin (like `tax_not_recorded`). |
 | INV-D9 | **Credit notes for our refunds only:** full refund (send-back, admin refund) and refused at the door (items, shipping kept). A lost chargeback gets no credit note — the bank decided it; the admin order page shows it as today. |
-| INV-D10 | **Backfill script** for parcels already paid before release: one-off, numbered in payment-date order. |
+| INV-D10 | **The minute sweep is the backfill** (owner, 2026-12-09; was a separate one-off script). Parcels paid and refunds made before release get their documents on the sweep's first runs after deploy, numbered in payment-date order (`document-issue` worker concurrency 1); no emails. No backfill script. |
 | INV-D11 | **New seller business address field** (owner, 2026-12-08). The seller fills it in onboarding and shop settings; admin sees it on the seller page. Sellers have only a legal name and country today. |
 | INV-D12 | **Packing slip on demand, no prices.** The seller (and admin) prints it from a confirmed parcel; made on click, not stored. Shows parcel code, ship-to name and address, items and quantities. |
 | INV-D13 | **Anonymized buyers: invoices stay as issued** (owner, 2026-12-09). Tax law requires keeping invoices, which is a legal-obligation exception to erasure. Anonymize (`43` BM-D3) does not touch `orders.document` or the stored PDFs. The buyer can no longer sign in, so only seller and admin can download them. A parcel paid after anonymizing cannot happen (anonymize is refused while a parcel is open). The backfill prints whatever the order still holds (empty name and street show as "—"). |
@@ -60,7 +60,7 @@ Buyer pays $20.23 by card for one parcel: Classic Cotton Tee $14.03, shipping $4
 
 - INV-T7 `document-issue` queue. The paid moment and each successful refund already publish outbox events; a minute sweep (same shape as `tax-record-sweep`) finds paid parcels without an invoice and succeeded refunds without a credit note and queues `document-issue` (jobId `doc-<kind>-<id>`, 5 attempts, exponential backoff 30 s), with the TX3 rule that a job failed over 1 h ago is removed and re-added.
 - INV-T8 Two steps, each idempotent: (1) transaction: take number, insert row with snapshot; (2) render + upload, then set `pdf_key`. A retry after step 1 only re-renders.
-- INV-T9 Issue `document_not_issued` (reconciliation issues list, `44`) when a paid parcel or a refund has no stored PDF 1 h after it was due; resolved automatically when it appears.
+- INV-T9 Issue `document_not_issued` (reconciliation issues list, `44`) when a paid parcel or a refund has no stored PDF 1 h after it was due **and its `document-issue` job has already run at least once** (a candidate queued for the first time, such as the pre-release backlog, never raises); resolved automatically when it appears. A credit note amount mismatch still raises at once.
 - INV-T10 Credit note amounts follow the refund kind, the same split the tax reversal uses (`33` TX3): `payment.refund.reason = 'full'` → every invoice line, shipping and their tax, negated (reason `full_refund`); `'buyer_refused'` → the item lines and their tax only, shipping kept (reason `refused_at_door`). A refund on a parcel with no invoice yet waits until the invoice exists (the credit note always links to it). Its total must equal `payment.refund.amount_minor` (negated); a mismatch fails the job and raises `document_not_issued` with a note.
 - INV-T10a `DomainEvent.PAYMENT_REFUNDED` payload gains `refundId` (expand only: older events without it still parse; the dispatcher then uses the parcel's latest succeeded refund).
 
@@ -78,7 +78,7 @@ Buyer pays $20.23 by card for one parcel: Classic Cotton Tee $14.03, shipping $4
 
 ### 3.6 Backfill (INV-T17)
 
-- INV-T17 `pnpm --filter @shopnetic/workers documents:backfill [--dry-run]`: every paid parcel without an invoice and every succeeded refund without a credit note, sorted by paid/refund time, issued through the same two steps. Numbers continue the current sequence; `issuedAt` = run time, the paid date shows separately. No emails are sent by the backfill.
+- INV-T17 (changed 2026-12-09, INV-D10) No script. The INV-T7 sweep has no start date, so every paid parcel without an invoice and every succeeded refund without a credit note is queued oldest first and issued through the same two steps; the `document-issue` worker runs with concurrency 1 so numbers follow the paid / refund time. `issuedAt` = issue time, the paid date shows separately. No emails (emails come only from the order events, INV2b). On review this ran on 2026-12-09 03:05 UTC: 21 invoices and 7 credit notes.
 
 ### 3.7 Testing rules (INV-T18)
 
@@ -91,9 +91,9 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | Batch | Contents | Needs |
 | --- | --- | --- |
 | INV1 | Data and rendering: migration (INV-T1, T2, T4), contracts (snapshot, document view, seller business address), `@shopnetic/documents` renderers, seller business address in onboarding + shop settings + admin seller page. | — |
-| INV2a | Issuing: snapshot builder, `document-issue` sweep + job (INV-T7, T8), numbering, credit notes (INV-T10, T10a), `document_not_issued` issue (INV-T9), platform legal env (INV-T6). Brief: `tmp/agy-invoices/INV2a.md`. | INV1 |
+| INV2a | Issuing: snapshot builder, `document-issue` sweep + job (INV-T7, T8), numbering, credit notes (INV-T10, T10a), `document_not_issued` issue (INV-T9), platform legal env (INV-T6), backlog via the sweep (INV-T17). Brief: `tmp/agy-invoices/INV2a.md`; fix-up `tmp/agy-invoices/INV2a-fix.md`. | INV1 |
 | INV2b | Email attachments and the 15-minute wait in the notification dispatcher (INV-T11, T12). Brief: `tmp/agy-invoices/INV2b.md`. | INV2a |
-| INV3 | Reading: download endpoints (INV-T13), `documents` on buyer / seller / admin order views and pages (INV-T14), packing slip (INV-T15), backfill script (INV-T17). Brief: `tmp/agy-invoices/INV3.md`. | INV2b |
+| INV3 | Reading: download endpoints (INV-T13), `documents` on buyer / seller / admin order views and pages (INV-T14), packing slip (INV-T15). Brief: `tmp/agy-invoices/INV3.md`. | INV2b |
 
 Shared rules for Gemini: `tmp/agy-invoices/RULES.md`.
 
@@ -162,11 +162,11 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 - C2 Full refund (send-back) → credit note for everything incl. shipping.
 - C3 Lost chargeback → no credit note; admin page shows the chargeback as before.
 
-### Group D — Packing slip and backfill (INV3)
+### Group D — Packing slip (INV3) and backlog (INV2a)
 
 - D1 Seller prints the slip from a confirmed parcel: parcel code, ship-to, items and quantities, no prices; not offered before confirm or on a cancelled parcel.
 - D2 Admin prints the same slip.
-- D3 Backfill dry run lists parcels and refunds without documents; the real run issues them in paid-date order and sends no email.
+- D3 Backlog: after deploy, parcels paid and refunds made before release get documents within minutes, numbered in paid-date order, no email sent, and no `document_not_issued` issue raised for them.
 
 ### Group E — Loading, Error & Network Resiliency
 
@@ -179,6 +179,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ## Changelog
 
+- 2026-12-09 — INV2a verified on review: pass, 28 documents issued for the existing paid parcels and refunds. Owner decision: the sweep is the backfill (INV-D10, INV-T17 changed, no script in INV3); `document_not_issued` raises only after a job has run (INV-T9); fix-up INV2a-fix (worker concurrency 1 for paid-date order). The 28 false issues raised and auto-resolved on review by the first sweep stay in the Resolved list.
 - 2026-12-09 — INV2a built (snapshot builder, `issueDocument`, `document-issue` + 1m sweep, `document_not_issued` issue, `PAYMENT_REFUNDED.refundId`, `PLATFORM_LEGAL_*` env). Review pending.
 - 2026-12-09 — INV2 split into INV2a (issuing) and INV2b (email attachments); Gemini (agy) builds INV2a, INV2b, INV3 (INV-D14). INV-D13: anonymize leaves invoices as issued. INV-T10, T11, T12, T13 corrected to the code (dispatcher sends the buyer emails; downloads follow the P5 statement pattern); INV-T10a added.
 

@@ -516,13 +516,14 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3).
 | Seller business address (onboarding, shop settings, admin seller page) | Shipped | `46` INV-D11 / INV1 | Seller of record address on invoices; default warehouse used while empty. INV1 built 2026-12-08; passed on review and Shipped 2026-12-09. |
 | Invoice PDF per parcel at the paid moment, gap-free yearly numbering | Building | `46` INV-D1–D6 / INV1–INV2 | Seller of record, facilitator tax line, stored in the private bucket, never changed. INV1 (2026-12-08): tables, snapshot schema and PDF renderer built. INV2a (2026-12-09): snapshot builder, `issueDocument`, `document-issue` + 1m sweep, `document_not_issued` issue built; email attachments (INV2b) and downloads (INV3) next. |
 | Credit note per refund (full, refused at the door) | Building | `46` INV-D9 / INV2 | No credit note for a lost chargeback. INV2a (2026-12-09): credit note snapshot builder (`full_refund` / `refused_at_door`), amount-match check, and `document-issue` job built; email attachments (INV2b) and downloads (INV3) next. |
-| Invoice and credit note downloads (buyer, seller, admin) and email attachments | Planned, scheduled | `46` INV-D7 / INV2–INV3 | Attached to the picked up / delivered / refunded emails; backfill script for older parcels (INV-D10). |
+| Invoice and credit note downloads (buyer, seller, admin) and email attachments | Planned, scheduled | `46` INV-D7 / INV2–INV3 | Attached to the picked up / delivered / refunded emails. Older parcels get documents from the INV2a sweep, no script (INV-D10 changed 2026-12-09). |
 | Packing slip on demand (seller, admin), no prices | Planned, scheduled | `46` INV-D12 / INV3 | Made on click, not stored. |
 
 ---
 
 ## Changelog
 
+- 2026-12-09 — `46` INV2a verified on review (pass); owner: the sweep is the backfill (INV-D10), downloads row note updated. No status change, Done stays 109/241.
 - 2026-12-09 — `46` INV2a built (issuing invoices and credit notes): credit note row Planned, scheduled → Building; invoice row updated (stays Building). Shipped unchanged, so Done stays 109/241 = 45.2 % (launch 109/224 = 48.7 %).
 - 2026-12-09 — `46` INV1 passed on review: business address row Built, review pending → Shipped. Done 109/241 = 45.2 % (launch 109/224 = 48.7 %).
 - 2026-12-08 — `46` INV1 built: business address row Planned, scheduled → Built, review pending; invoice row → Building. Shipped unchanged, so Done stays 108/241 = 44.8 % (launch 108/224 = 48.2 %).
