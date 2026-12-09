@@ -383,7 +383,8 @@ export function ReconciliationView({ locale, root }: { locale: string; root: str
                       </span>
                     </div>
                     {issue.kind === 'tax_not_recorded' ||
-                    issue.kind === 'tax_calculation_expired' ? (
+                    issue.kind === 'tax_calculation_expired' ||
+                    issue.kind === 'document_not_issued' ? (
                       <p className="text-xs text-muted-foreground">
                         {t(`kindHints.${issue.kind}`)}
                       </p>

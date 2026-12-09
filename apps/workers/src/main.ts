@@ -13,6 +13,8 @@ import {
   type VideoTranscodeJob,
 } from '@shopnetic/events';
 import { getPrismaClient } from '@shopnetic/db';
+import { documentPdf } from '@shopnetic/documents';
+import { documentMessages } from '@shopnetic/i18n';
 import {
   createPaymentProvider,
   createStripeClient,
@@ -112,6 +114,15 @@ import {
   sweepStripeCustomerCleanup,
 } from './payments/stripe-customer-cleanup.js';
 import { processStripeEventJob } from './payments/stripe-events-processor.js';
+import {
+  DOCUMENT_ISSUE_QUEUE_NAME,
+  DOCUMENT_ISSUE_SWEEP_MS,
+  DOCUMENT_ISSUE_SWEEP_QUEUE_NAME,
+  DOCUMENT_ISSUE_SWEEP_SCHEDULER_ID,
+  processDocumentIssueJob,
+  sweepDocumentIssues,
+  type DocumentIssueJob,
+} from './payments/document-issue-sweeper.js';
 import {
   processTaxRecordJob,
   sweepTaxRecords,
@@ -725,6 +736,59 @@ function main(): void {
     },
   );
 
+  // plan/46 INV-T7, INV-T8, INV-T9: issue invoices at paid moment and credit notes on succeeded refunds.
+  const documentIssueQueue = new Queue<DocumentIssueJob>(DOCUMENT_ISSUE_QUEUE_NAME, { connection });
+  const documentIssueWorker = new Worker<DocumentIssueJob>(
+    DOCUMENT_ISSUE_QUEUE_NAME,
+    processDocumentIssueJob({
+      prisma,
+      store: bulkImportStorage,
+      renderPdf: (snapshot) => documentPdf(snapshot, documentMessages.en),
+      platform: {
+        legalName: env.PLATFORM_LEGAL_NAME,
+        address: env.PLATFORM_LEGAL_ADDRESS,
+      },
+      logger: log,
+    }),
+    { connection, concurrency: 2 },
+  );
+  documentIssueWorker.on('failed', (job, err) =>
+    log.warn(
+      { jobId: job?.id, attempts: job?.attemptsMade, err: err.message },
+      'document issue failed',
+    ),
+  );
+  const documentIssueSweepQueue = new Queue(DOCUMENT_ISSUE_SWEEP_QUEUE_NAME, { connection });
+  const documentIssueSweepWorker = new Worker(
+    DOCUMENT_ISSUE_SWEEP_QUEUE_NAME,
+    async () => {
+      await sweepDocumentIssues({ prisma, queue: documentIssueQueue, logger: log });
+    },
+    { connection, concurrency: 1 },
+  );
+  documentIssueSweepWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'document issue sweep failed'),
+  );
+  void documentIssueSweepQueue
+    .upsertJobScheduler(
+      DOCUMENT_ISSUE_SWEEP_SCHEDULER_ID,
+      { every: DOCUMENT_ISSUE_SWEEP_MS },
+      {
+        name: 'sweep',
+        opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+      },
+    )
+    .then(() => {
+      log.info(
+        {
+          queue: DOCUMENT_ISSUE_QUEUE_NAME,
+          sweepQueue: DOCUMENT_ISSUE_SWEEP_QUEUE_NAME,
+          schedulerId: DOCUMENT_ISSUE_SWEEP_SCHEDULER_ID,
+        },
+        'document issue scheduler registered',
+      );
+    });
+
   // plan/44 SP-T21: consume Stripe webhook events enqueued by apps/api.
   const stripeEventsQueue = new Queue<StripeEventJob>(QueueName.STRIPE_EVENTS, { connection });
   const stripeEventsWorker = new Worker<StripeEventJob>(
@@ -1039,6 +1103,10 @@ function main(): void {
       taxRecordQueue?.close(),
       taxRecordSweepWorker?.close(),
       taxRecordSweepQueue?.close(),
+      documentIssueWorker.close(),
+      documentIssueQueue.close(),
+      documentIssueSweepWorker.close(),
+      documentIssueSweepQueue.close(),
       stripeEventsWorker.close(),
       stripeEventsQueue.close(),
       stripeEventsRedriveWorker.close(),

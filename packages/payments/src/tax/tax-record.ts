@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import Stripe from 'stripe';
 import type { StripeClient } from '../provider/stripe-client.js';
+import { upsertReconciliationIssue } from '../reconciliation/issue-writer.js';
 
 /** The Stripe Tax transaction calls the recorder needs (plan/33 TX-T13, TX-T14). */
 export type TaxTransactionsClient = NonNullable<StripeClient['tax']>['transactions'];
@@ -71,27 +72,19 @@ export async function raiseTaxIssue(
     now: Date;
   },
 ): Promise<boolean> {
-  const existing = await prisma.reconciliationIssue.findFirst({
-    where: { kind: input.kind, ourRef: input.subOrderId, providerRef: input.providerRef },
-    select: { id: true },
-  });
-  if (existing) return false;
-  try {
-    await prisma.reconciliationIssue.create({
-      data: {
-        kind: input.kind,
-        ourRef: input.subOrderId,
-        providerRef: input.providerRef,
-        expectedMinor: input.expectedMinor,
-        day: utcDay(input.now),
-        note: input.note.slice(0, 500),
-      },
-    });
-    return true;
-  } catch (err) {
-    if (isUniqueViolation(err)) return false;
-    throw err;
-  }
+  return upsertReconciliationIssue(
+    prisma,
+    {
+      kind: input.kind,
+      ourRef: input.subOrderId,
+      providerRef: input.providerRef,
+      expectedMinor: input.expectedMinor,
+      actualMinor: null,
+      currency: 'USD',
+      note: input.note,
+    },
+    utcDay(input.now),
+  );
 }
 
 function isUniqueViolation(err: unknown): boolean {

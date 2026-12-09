@@ -26,6 +26,7 @@
     "@shopnetic/auth": "workspace:*",
     "@shopnetic/contracts": "workspace:*",
     "@shopnetic/db": "workspace:*",
+    "@shopnetic/documents": "workspace:*",
     "@shopnetic/events": "workspace:*",
     "@shopnetic/i18n": "workspace:*",
     "@shopnetic/observability": "workspace:*",

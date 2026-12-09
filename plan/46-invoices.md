@@ -97,6 +97,18 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 
 Shared rules for Gemini: `tmp/agy-invoices/RULES.md`.
 
+### INV2a as built (2026-12-09, built by Gemini)
+
+- Migration `20261225100000_invoices_inv2a_issue_kind` (expand only): `ALTER TYPE "payment"."ReconciliationIssueKind" ADD VALUE IF NOT EXISTS 'document_not_issued'`; Prisma `ReconciliationIssueKind`; `@shopnetic/contracts` `reconciliationIssueKindEnumSchema`; Admin reconciliation kind label (`Document not issued`), filter option, and hint (`apps/admin/messages/en/reconciliation.json`, `reconciliation-view.tsx`).
+- Snapshot builder (`packages/payments/src/documents/snapshot.ts`): `buildInvoiceSnapshot` and `buildCreditNoteSnapshot` returning `documentSnapshotSchema.parse(...)`-validated snapshots:
+  - Seller legal name + shop name; business address (`addressSource: 'business'`), else default warehouse (`'warehouse'`), else `null` (`'none'`).
+  - Buyer shipping address with empty/anonymized fields replaced by `"—"` (INV-D13).
+  - Item lines, discounts, net amounts, tax codes, and item/shipping tax split from `splitTax` (no tax recalculation); payment method (`card` brand/last4 from `SavedCard` matched by `paymentMethodRef`, else `null`; `cod`); `taxExempt` flag; platform legal block (`PLATFORM_LEGAL_NAME`, `PLATFORM_LEGAL_ADDRESS`, required in production with dev defaults in `apps/workers/src/config/env.ts`).
+  - Credit notes: `full` negates all lines + shipping + tax (`reason: 'full_refund'`); `buyer_refused` negates item lines + item tax only, keeping shipping (`reason: 'refused_at_door'`); links `invoiceNumber`; throws `DocumentAmountMismatchError` if total differs from `-refund.amountMinor` (no row written).
+- Issuing (`packages/payments/src/documents/issue.ts`): `issueDocument(ctx, target)` in two idempotent steps: (1) transaction allocates gap-free `orders.document_sequence` (`last_no + 1`), builds + parses snapshot, inserts `orders.document` (parallel unique violations roll back with no gap and reuse winner); (2) outside tx renders `documentPdf(snapshot, documentMessages.en)`, stores at `documents/invoices/<year>/<number>.pdf` or `documents/credit-notes/<year>/<number>.pdf`, sets `pdf_key`, and resolves any open `document_not_issued` issue (`resolved_at = now`, note appended `issued <number>`). Credit note on a parcel without an invoice issues the invoice first.
+- Queues and sweep (`apps/workers/src/payments/document-issue-sweeper.ts`, wired in `apps/workers/src/main.ts`): `document-issue` (5 attempts, exponential backoff 30 s, `removeOnFail: { age: 3600 }`, `DocumentAmountMismatchError` wrapped in `UnrecoverableError`), `document-issue-sweep` every 1 min (`document-issue-sweep-every-1m`), jobId `doc-invoice-<subOrderId>` / `doc-credit_note-<refundId>`, removes failed jobs >= 1 h old and re-adds, raises `document_not_issued` via shared `upsertReconciliationIssue` after 1 h due.
+- Event payload (`INV-T10a`): `DomainEvent.PAYMENT_REFUNDED` carries `refundId` (`packages/payments/src/operations/refund.ts`, `common.ts`); `apps/workers/src/orders/order-dispatch.ts` `refundedPayload` parses `refundId` optionally.
+
 ### INV1 as built (2026-12-08, built by Claude)
 
 - Migration `20261224100000_invoices_inv1` (expand only): `seller.seller.business_address` (jsonb, nullable); enum `orders."DocumentKind"`; `orders.document` with CHECK (credit notes carry `refund_id` + `invoice_id`, invoices neither), unique `number`, partial unique indexes `document_invoice_per_parcel_key` (sub_order_id where invoice) and `document_credit_note_per_refund_key` (refund_id where credit note), and trigger `document_guard` (no delete; only `pdf_key` may be set, once); `orders.document_sequence` (kind, year, last_no).
@@ -133,6 +145,8 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ### Group B — Invoice (INV2a, INV2b, INV3)
 
+> Note (INV2a): Until INV3 adds the buyer/seller/admin order-page UI and download endpoints, B1, B3, B4, B5, B7 and C1–C3 are verified via DB rows, `orders.document` snapshots, and stored PDF text extraction.
+
 - B1 Card parcel picked up → buyer order page shows "Invoice being prepared", then the invoice number and Download; the PDF shows seller of record, facilitator tax line, lines with tax codes, totals, card brand + last 4.
 - B2 "Picked up" email in Mailpit carries the invoice PDF.
 - B3 COD parcel delivered → invoice issued then, "delivered" email carries it; payment method shows cash.
@@ -165,6 +179,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ## Changelog
 
+- 2026-12-09 — INV2a built (snapshot builder, `issueDocument`, `document-issue` + 1m sweep, `document_not_issued` issue, `PAYMENT_REFUNDED.refundId`, `PLATFORM_LEGAL_*` env). Review pending.
 - 2026-12-09 — INV2 split into INV2a (issuing) and INV2b (email attachments); Gemini (agy) builds INV2a, INV2b, INV3 (INV-D14). INV-D13: anonymize leaves invoices as issued. INV-T10, T11, T12, T13 corrected to the code (dispatcher sends the buyer emails; downloads follow the P5 statement pattern); INV-T10a added.
 
 - 2026-12-09 — INV1 passed on review and marked Shipped (A1–A5, E0 network/offline; delay and 500 covered locally).

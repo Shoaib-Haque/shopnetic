@@ -2248,6 +2248,8 @@ enum ReconciliationIssueKind {
   tax_not_recorded
   /// plan/33 TX-T15: the calculation ended before it was recorded.
   tax_calculation_expired
+  /// plan/46 INV-T9: invoice or credit note PDF not issued 1 h after it was due, or amount mismatch.
+  document_not_issued
 
   @@schema("payment")
 }

@@ -207,12 +207,14 @@ export async function recordResult(
     amountMinor?: bigint;
     code?: string;
     tryNo?: number;
+    refundId?: string;
   },
 ): Promise<void> {
   const payload = {
     ...(event.amountMinor !== undefined ? { amountMinor: Number(event.amountMinor) } : {}),
     ...(event.code !== undefined ? { code: event.code } : {}),
     ...(event.tryNo !== undefined ? { tryNo: event.tryNo } : {}),
+    ...(event.refundId !== undefined ? { refundId: event.refundId } : {}),
   };
   const { subOrderId } = locked.parcel;
   await tx.orderEvent.create({

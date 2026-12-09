@@ -549,6 +549,9 @@ importers:
       '@shopnetic/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@shopnetic/documents':
+        specifier: workspace:*
+        version: link:../../packages/documents
       '@shopnetic/events':
         specifier: workspace:*
         version: link:../../packages/events

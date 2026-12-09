@@ -21,7 +21,10 @@ const attemptPayload = subOrderPayload.extend({
   reason: deliveryAttemptReasonSchema,
 });
 const captureFailedPayload = subOrderPayload.extend({ tryNo: z.number().int() });
-const refundedPayload = subOrderPayload.extend({ amountMinor: z.number().int() });
+const refundedPayload = subOrderPayload.extend({
+  amountMinor: z.number().int(),
+  refundId: z.string().uuid().optional(),
+});
 const returningPayload = subOrderPayload.extend({ sentBackReason: z.string().optional() });
 const shipByReminderPayload = subOrderPayload.extend({
   kind: z.enum(['tomorrow', 'today']),

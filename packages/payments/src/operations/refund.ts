@@ -199,6 +199,7 @@ async function saveRefund(
     name: DomainEvent.PAYMENT_REFUNDED,
     type: 'payment_refunded',
     amountMinor: refund.amountMinor,
+    refundId: refund.id,
   });
   return { status: 'succeeded' };
 }

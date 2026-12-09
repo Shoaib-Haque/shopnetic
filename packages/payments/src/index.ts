@@ -111,6 +111,29 @@ export {
   type TransferReversalResult,
 } from './payouts/stripe-events.js';
 export {
+  DEFAULT_PLATFORM_LEGAL,
+  DocumentAmountMismatchError,
+  DocumentNotDueError,
+  buildCreditNoteSnapshot,
+  buildInvoiceSnapshot,
+  type PlatformLegalInfo,
+} from './documents/snapshot.js';
+export {
+  DOCUMENT_ISSUE_GRACE_MS,
+  DOCUMENT_NOT_ISSUED,
+  documentPdfKey,
+  findDocumentCandidates,
+  issueDocument,
+  raiseDocumentIssue,
+  resolveDocumentIssue,
+  type DocumentCandidate,
+  type DocumentFileStore,
+  type DocumentIssueContext,
+  type DocumentIssueLogger,
+  type DocumentTarget,
+  type IssueDocumentResult,
+} from './documents/issue.js';
+export {
   STATEMENT_BUCKETS,
   buildSellerStatement,
   nextMonthStart,

@@ -70,6 +70,15 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:no-reply@shopnetic.local'),
+
+  // Platform legal block printed on invoices and credit notes (plan/46 INV-T6).
+  // Required in production; dev defaults are allowed locally.
+  PLATFORM_LEGAL_NAME: z.string().trim().min(1).default('Shopnetic Marketplace Inc.'),
+  PLATFORM_LEGAL_ADDRESS: z
+    .string()
+    .trim()
+    .min(1)
+    .default('1200 Market St, Suite 400, Wilmington, DE 19801, US'),
 });
 
 export type WorkersEnv = z.infer<typeof envSchema>;
@@ -93,6 +102,11 @@ export function loadWorkersEnv(source: NodeJS.ProcessEnv = process.env): Workers
   }
   if (parsed.data.PAYMENT_PROVIDER === 'stripe' && !parsed.data.STRIPE_SECRET_KEY) {
     throw new Error('STRIPE_SECRET_KEY is required when PAYMENT_PROVIDER=stripe');
+  }
+  if (parsed.data.NODE_ENV === 'production') {
+    if (!source['PLATFORM_LEGAL_NAME']?.trim() || !source['PLATFORM_LEGAL_ADDRESS']?.trim()) {
+      throw new Error('PLATFORM_LEGAL_NAME and PLATFORM_LEGAL_ADDRESS are required in production');
+    }
   }
   return parsed.data;
 }

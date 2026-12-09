@@ -120,7 +120,7 @@ Order: Seller A tee $19.99 + $4.99 shipping + $2.06 tax = **$27.04**; Seller B s
 ### 3.10 Reconciliation (SP-D12; SP-T31 – SP-T33)
 
 - SP-T31 Nightly job `stripe-reconcile` (02:30 UTC): lists Stripe balance transactions of the previous UTC day (auto-paging) and matches by source id: charges ↔ `payment.capture` (amount, fee vs `card_fee` journal), refunds ↔ `payment.refund`, disputes ↔ `payment.chargeback` (amount, fee). Also checks the other way: every succeeded capture/refund of that day has a Stripe transaction. Fee journals still missing are posted here (SP-T19).
-- SP-T32 Table `payment.reconciliation_issue` (id, kind `missing_at_stripe|missing_here|amount_mismatch|fee_mismatch|refund_failed|partial_dispute|other` (+ `tax_not_recorded|tax_calculation_expired` since `33` TX3, our_ref = parcel id), provider_ref, our_ref, expected_minor, actual_minor, day, detected_at, resolved_at, resolved_by, note; unique (kind, provider_ref, our_ref)). Re-running a day never duplicates.
+- SP-T32 Table `payment.reconciliation_issue` (id, kind `missing_at_stripe|missing_here|amount_mismatch|fee_mismatch|refund_failed|partial_dispute|other` (+ `tax_not_recorded|tax_calculation_expired` since `33` TX3, our_ref = parcel id; `document_not_issued` since `46` INV2a, our_ref = parcel id or refund id), provider_ref, our_ref, expected_minor, actual_minor, day, detected_at, resolved_at, resolved_by, note; unique (kind, provider_ref, our_ref)). Re-running a day never duplicates.
 - SP-T33 Admin page `Payments → Reconciliation` (Admin + Super Admin, new permission `payment:reconcile` in `packages/auth`): open issues first, filter by kind and day, "Mark resolved" with a required note (audit `payment.reconciliation_resolved`). Bell event when a run finds new issues.
 
 ### 3.11 Testing rules (SP-T34 – SP-T36)
@@ -297,6 +297,7 @@ Stripe test cards (published by Stripe, any future date, any CVC, any ZIP): 4242
 
 ## Changelog
 
+- 2026-12-09 — `46` INV2a added the reconciliation kind `document_not_issued` (`our_ref` = parcel id for invoices, refund id for credit notes).
 - 2026-12-08 — `33` TX3 added the reconciliation kinds `tax_not_recorded` and `tax_calculation_expired` (our_ref = parcel id, shown as "Parcel id" with the order link).
 - 2026-12-07 — Reconciliation (section 3.10) extended by `45` P2 for payout transfers, reversals and top-ups; `transfer_refund` moved to the payout matcher.
 - 2026-12-07 — Manual tests written: storefront `plan/41` R12 (T317–T322); seller, admin and delivery `plan/Manual_UI_tests.txt` section 14 (T323–T329, T328 = the open reconciliation bell check). Status line set to shipped.
