@@ -246,6 +246,7 @@ export async function buildOrderDispatchJobs(
             itemsText,
             buyerLink,
             url: `/en/account/orders/${encodeURIComponent(order)}`,
+            ...(p.isCard ? { _attachDocument: { kind: 'invoice', subOrderId: p.subOrderId } } : {}),
             _inAppPayload: baseInApp,
             _fallbackSubject: `Order ${order} is on its way`,
             _fallbackText: body(
@@ -372,6 +373,9 @@ export async function buildOrderDispatchJobs(
             itemsText,
             buyerLink,
             url: `/en/account/orders/${encodeURIComponent(order)}`,
+            ...(!p.isCard
+              ? { _attachDocument: { kind: 'invoice', subOrderId: p.subOrderId } }
+              : {}),
             _inAppPayload: baseInApp,
             _fallbackSubject: `Order ${order} was delivered`,
             _fallbackText: body(
@@ -462,7 +466,8 @@ export async function buildOrderDispatchJobs(
 
     case DomainEvent.PAYMENT_REFUNDED: {
       if (!p.buyerAccountId) break;
-      const { amountMinor } = refundedPayload.parse(job.payload);
+      const { amountMinor, refundId: eventRefundId } = refundedPayload.parse(job.payload);
+      const refundId = eventRefundId ?? p.latestRefundId ?? undefined;
       const amountFormatted = formatMoney(amountMinor, p.currency, 'en');
       const inApp: NotificationPayload = { ...baseInApp, amountMinor, currency: p.currency };
       out.push(
@@ -475,6 +480,15 @@ export async function buildOrderDispatchJobs(
             amountFormatted,
             buyerLink,
             url: `/en/account/orders/${encodeURIComponent(order)}`,
+            ...(refundId
+              ? {
+                  _attachDocument: {
+                    kind: 'credit_note',
+                    subOrderId: p.subOrderId,
+                    refundId,
+                  },
+                }
+              : {}),
             _inAppPayload: inApp,
             _fallbackSubject: `Refund for order ${order}`,
             _fallbackText: body(

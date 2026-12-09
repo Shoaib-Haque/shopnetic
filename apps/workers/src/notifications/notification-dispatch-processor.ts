@@ -1,6 +1,7 @@
 import type { Job } from 'bullmq';
 import type { Transporter } from 'nodemailer';
 import { sendNotification, setVapidDetails } from 'web-push';
+import { z } from 'zod';
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import {
   REALTIME_NOTIFICATION_CHANNEL,
@@ -26,6 +27,30 @@ export interface NotificationRedisPublisherLike {
   publish(channel: string, message: string): Promise<number>;
 }
 
+export const DOC_WAIT_DELAY_MS = 60_000;
+export const DOC_WAIT_LIMIT_MS = 15 * 60 * 1000;
+
+export const attachDocumentSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('invoice'), subOrderId: z.string().uuid() }),
+  z.object({
+    kind: z.literal('credit_note'),
+    subOrderId: z.string().uuid(),
+    refundId: z.string().uuid(),
+  }),
+]);
+export type AttachDocumentRef = z.infer<typeof attachDocumentSchema>;
+
+export interface StoredDocumentInfo {
+  number: string;
+  pdfKey: string | null;
+}
+
+export type DocumentLookup = (ref: AttachDocumentRef) => Promise<StoredDocumentInfo | null>;
+
+export interface DocumentBufferStore {
+  readBuffer(key: string): Promise<Buffer | null>;
+}
+
 export interface NotificationDispatchDeps {
   prisma: PrismaClient;
   transporter: Transporter;
@@ -34,6 +59,8 @@ export interface NotificationDispatchDeps {
   logger: Logger;
   redisPub?: NotificationRedisPublisherLike;
   dispatchQueue?: NotificationDispatchQueueLike;
+  storage?: DocumentBufferStore;
+  findDocument?: DocumentLookup;
   vapid?: {
     publicKey: string;
     privateKey: string;
@@ -118,7 +145,16 @@ export function computeQuietHoursEndDelayMs(
 function stripSensitiveFields(payload: Record<string, unknown>): Record<string, unknown> {
   const clean: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(payload)) {
-    if (k === 'deliveryCode' || k === 'staffNote' || k === 'sentBackReason') continue;
+    if (
+      k === 'deliveryCode' ||
+      k === 'staffNote' ||
+      k === 'sentBackReason' ||
+      k === '_attachDocument' ||
+      k === '_docWaitSince' ||
+      k === '_onlyChannel'
+    ) {
+      continue;
+    }
     clean[k] = v;
   }
   return clean;
@@ -145,6 +181,22 @@ export function processNotificationDispatchJob(
       'email',
     ];
     const safePayload = stripSensitiveFields(payload ?? {});
+    const onlyChannel = payload?.['_onlyChannel'] === 'email' ? 'email' : null;
+    const lookupDocument: DocumentLookup =
+      deps.findDocument ??
+      (async (ref) => {
+        const docModel = (deps.prisma as Partial<PrismaClient>).document;
+        if (!docModel) return null;
+        return ref.kind === 'invoice'
+          ? docModel.findFirst({
+              where: { kind: 'invoice', subOrderId: ref.subOrderId },
+              select: { number: true, pdfKey: true },
+            })
+          : docModel.findFirst({
+              where: { kind: 'credit_note', refundId: ref.refundId },
+              select: { number: true, pdfKey: true },
+            });
+      });
 
     for (const accountId of accountIds) {
       const account = await deps.prisma.account.findUnique({
@@ -178,6 +230,9 @@ export function processNotificationDispatchJob(
         allAccountPrefs.find((p) => p.quietHoursStart && p.quietHoursEnd);
 
       for (const channel of channelsToEvaluate) {
+        if (onlyChannel && channel !== onlyChannel) {
+          continue;
+        }
         if (channel === 'in_app' && safePayload['_skipInApp'] === true) {
           continue;
         }
@@ -298,6 +353,111 @@ export function processNotificationDispatchJob(
           if (pushSubs.length === 0) continue;
         }
 
+        let emailAttachments:
+          | Array<{ filename: string; content: Buffer; contentType: string }>
+          | undefined;
+        if (channel === 'email' && payload?.['_attachDocument'] !== undefined) {
+          const parsedAttach = attachDocumentSchema.safeParse(payload['_attachDocument']);
+          if (!parsedAttach.success) {
+            deps.logger.warn(
+              { eventId, accountId },
+              'invalid _attachDocument payload; email sent without attachment',
+            );
+          } else {
+            const attachRef = parsedAttach.data;
+            const doc = await lookupDocument(attachRef);
+            if (!doc || !doc.pdfKey) {
+              const rawWaitSince = payload['_docWaitSince'];
+              const parsedWaitSince =
+                typeof rawWaitSince === 'string' ? Date.parse(rawWaitSince) : Number.NaN;
+              const waitSinceMs = Number.isFinite(parsedWaitSince)
+                ? parsedWaitSince
+                : now.getTime();
+              const waitedMs = Math.max(0, now.getTime() - waitSinceMs);
+              if (waitedMs < DOC_WAIT_LIMIT_MS) {
+                const scheduledFor = new Date(now.getTime() + DOC_WAIT_DELAY_MS);
+                await deps.prisma.notificationDelivery.upsert({
+                  where: { eventId_accountId_channel: { eventId, accountId, channel } },
+                  update: { status: 'deferred', scheduledFor },
+                  create: {
+                    eventId,
+                    accountId,
+                    eventKey,
+                    channel,
+                    status: 'deferred',
+                    scheduledFor,
+                  },
+                });
+                if (deps.dispatchQueue) {
+                  const n = Math.floor(waitedMs / DOC_WAIT_DELAY_MS);
+                  const waitSinceIso = new Date(waitSinceMs).toISOString();
+                  await deps.dispatchQueue.add(
+                    'dispatch-deferred',
+                    {
+                      eventId,
+                      eventKey,
+                      accountIds: [accountId],
+                      payload: {
+                        ...payload,
+                        _docWaitSince: waitSinceIso,
+                        _onlyChannel: 'email',
+                      },
+                      correlationId,
+                      ...(emailTo !== undefined ? { emailTo } : {}),
+                    },
+                    {
+                      delay: DOC_WAIT_DELAY_MS,
+                      jobId: `${eventId}_${accountId}_doc_${n}`,
+                      removeOnComplete: 500,
+                    },
+                  );
+                }
+                continue;
+              }
+              deps.logger.warn(
+                { eventId, accountId, kind: attachRef.kind, subOrderId: attachRef.subOrderId },
+                'document not ready; email sent without it',
+              );
+            } else if (deps.storage) {
+              try {
+                const buf = await deps.storage.readBuffer(doc.pdfKey);
+                if (buf) {
+                  emailAttachments = [
+                    {
+                      filename: `${doc.number}.pdf`,
+                      content: buf,
+                      contentType: 'application/pdf',
+                    },
+                  ];
+                } else {
+                  deps.logger.warn(
+                    {
+                      eventId,
+                      accountId,
+                      kind: attachRef.kind,
+                      subOrderId: attachRef.subOrderId,
+                      pdfKey: doc.pdfKey,
+                    },
+                    'document pdf missing from storage; email sent without it',
+                  );
+                }
+              } catch (readErr: unknown) {
+                deps.logger.warn(
+                  {
+                    eventId,
+                    accountId,
+                    kind: attachRef.kind,
+                    subOrderId: attachRef.subOrderId,
+                    pdfKey: doc.pdfKey,
+                    err: readErr instanceof Error ? readErr.message : String(readErr),
+                  },
+                  'document pdf read failed; email sent without it',
+                );
+              }
+            }
+          }
+        }
+
         const delivery = await deps.prisma.notificationDelivery.upsert({
           where: { eventId_accountId_channel: { eventId, accountId, channel } },
           update: { attemptCount: { increment: 1 } },
@@ -368,6 +528,7 @@ export function processNotificationDispatchJob(
               to: emailTo ?? account.email,
               subject,
               text: bodyText,
+              ...(emailAttachments ? { attachments: emailAttachments } : {}),
             });
             providerMessageId = typeof info?.messageId === 'string' ? info.messageId : null;
           } else if (channel === 'push') {

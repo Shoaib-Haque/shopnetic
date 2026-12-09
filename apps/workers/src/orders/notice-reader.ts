@@ -28,7 +28,7 @@ function title(snapshot: Prisma.JsonValue): string {
 
 export function createNoticeReader(
   prisma: Pick<PrismaClient, 'subOrder' | 'seller' | 'account'> &
-    Partial<Pick<PrismaClient, 'spendTierUse' | 'bogoDealUse'>>,
+    Partial<Pick<PrismaClient, 'spendTierUse' | 'bogoDealUse' | 'paymentRefund'>>,
 ): NoticeReader {
   async function toParcels(rows: Row[]): Promise<NoticeParcel[]> {
     if (rows.length === 0) return [];
@@ -90,6 +90,19 @@ export function createNoticeReader(
       });
       dealsBySubOrder.set(u.subOrderId, list);
     }
+    const latestRefundBySubOrder = new Map<string, string>();
+    if (prisma.paymentRefund && subOrderIds.length > 0) {
+      const refunds = await prisma.paymentRefund.findMany({
+        where: { subOrderId: { in: subOrderIds }, status: 'succeeded' },
+        orderBy: [{ succeededAt: 'desc' }, { createdAt: 'desc' }],
+        select: { id: true, subOrderId: true },
+      });
+      for (const rf of refunds) {
+        if (!latestRefundBySubOrder.has(rf.subOrderId)) {
+          latestRefundBySubOrder.set(rf.subOrderId, rf.id);
+        }
+      }
+    }
     return rows.map((r) => ({
       subOrderId: r.id,
       orderNumber: r.order.orderNumber,
@@ -126,6 +139,7 @@ export function createNoticeReader(
         const id = accountOfSeller.get(r.sellerId);
         return id && emailOf.has(id) ? id : null;
       })(),
+      latestRefundId: latestRefundBySubOrder.get(r.id) ?? null,
     }));
   }
 

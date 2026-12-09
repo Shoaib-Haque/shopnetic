@@ -3,6 +3,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Job } from 'bullmq';
 import type { Transporter } from 'nodemailer';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
+import { documentPdf } from '@shopnetic/documents';
+import { documentMessages } from '@shopnetic/i18n';
+import { issueDocument } from '@shopnetic/payments';
 import { REALTIME_NOTIFICATION_CHANNEL } from '@shopnetic/contracts';
 import { DomainEvent, type DomainEventJob, type NotificationDispatchJob } from '@shopnetic/events';
 import type { Logger } from '@shopnetic/observability';
@@ -205,5 +208,89 @@ describe.skipIf(!runDb)('NotificationDispatch DB integration (Batch 5)', () => {
       where: { eventId: ids.outboxId, accountId: ids.buyerId },
     });
     expect(deliveries.filter((d) => d.status === 'sent')).toHaveLength(2);
+  });
+
+  it('attaches stored invoice PDF bytes issued by issueDocument to picked_up.card email (plan/46 INV2b)', async () => {
+    const auth = await prisma.paymentAuthorization.create({
+      data: {
+        subOrderId: ids.subOrderId,
+        provider: 'fake',
+        providerRef: `auth_b5_${ids.subOrderId}`,
+        amountMinor: 1500n,
+        status: 'captured',
+      },
+    });
+    await prisma.paymentCapture.create({
+      data: {
+        subOrderId: ids.subOrderId,
+        authorizationId: auth.id,
+        amountMinor: 1500n,
+        idempotencyKey: `cap_b5_${ids.subOrderId}`,
+        status: 'succeeded',
+        succeededAt: new Date('2026-12-09T10:00:00.000Z'),
+      },
+    });
+
+    const stored = new Map<string, Buffer>();
+    const issued = await issueDocument(
+      {
+        prisma,
+        store: {
+          saveFile: async (key, data) => {
+            stored.set(key, data);
+            return true;
+          },
+        },
+        renderPdf: (s) => documentPdf(s, documentMessages.en),
+        platform: {
+          legalName: 'Shopnetic Marketplace Inc.',
+          address: '1200 Market St, Suite 400, Wilmington, DE 19801, US',
+        },
+        logger: { info: vi.fn(), warn: vi.fn() },
+        now: () => new Date('2026-12-09T10:01:00.000Z'),
+      },
+      { kind: 'invoice', subOrderId: ids.subOrderId },
+    );
+    expect(issued.status).toBe('issued');
+    if (issued.status !== 'issued') return;
+
+    const reader = createNoticeReader(prisma);
+    const jobs = await buildOrderDispatchJobs(
+      {
+        id: randomUUID(),
+        sourceSchema: 'orders',
+        aggregateType: 'sub_order',
+        aggregateId: ids.subOrderId,
+        eventType: DomainEvent.SUBORDER_PICKED_UP,
+        payload: { orderId: ids.orderId, subOrderId: ids.subOrderId },
+        createdAt: '2026-12-09T10:02:00.000Z',
+      },
+      reader,
+      noticeLinks({
+        APP_WEB_URL: 'https://shopnetic.test',
+        SELLER_WEB_URL: 'https://seller.shopnetic.test',
+        ADMIN_WEB_URL: 'https://admin.shopnetic.test',
+        ADMIN_BASE_PATH: 'x7f2k9t3m1qp',
+      }),
+    );
+    expect(jobs).toHaveLength(1);
+
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-inv2b-int' });
+    const dispatchProcessor = processNotificationDispatchJob({
+      prisma,
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+      storage: { readBuffer: async (key) => stored.get(key) ?? null },
+    });
+
+    await dispatchProcessor({ data: jobs[0]! } as Job<NotificationDispatchJob>);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const mailArgs = sendMail.mock.calls[0]?.[0];
+    expect(mailArgs.attachments).toHaveLength(1);
+    expect(mailArgs.attachments[0]?.filename).toBe(`${issued.number}.pdf`);
+    expect(mailArgs.attachments[0]?.content).toEqual(stored.get(issued.pdfKey));
   });
 });

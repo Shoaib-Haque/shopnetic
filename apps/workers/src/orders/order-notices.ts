@@ -48,6 +48,8 @@ export interface NoticeParcel {
   sellerEmail: string | null;
   buyerAccountId?: string | null;
   sellerAccountId?: string | null;
+  /** Latest succeeded refund id on this parcel (fallback for older PAYMENT_REFUNDED events, INV-T10a). */
+  latestRefundId?: string | null;
 }
 
 export interface NoticeReader {

@@ -103,10 +103,10 @@ committed outbox row
    3. locked channels (transactional email) always send; in_app/push/sms follow preference switches; marketing opt-out blocks all marketing channels
    4. quiet hours defer push & sms (all events) and marketing email via a delayed BullMQ job scheduled at quietHoursEnd in recipient timezone (never transactional email or in_app)
    5. idempotency check on (eventId, accountId, channel) in identity.notification_delivery
-   6. render active template by (eventKey, channel, locale) -> 'en' -> code fallback text (deliveryCode and staff notes stripped)
+   6. render active template by (eventKey, channel, locale) -> 'en' -> code fallback text (deliveryCode, staff notes, `_attachDocument`, `_docWaitSince`, and `_onlyChannel` stripped)
    7. execute channel:
         ├─ in_app -> write identity.notification + publish RealtimeNotificationPush to shopnetic:notifications
-        ├─ email  -> nodemailer transporter
+        ├─ email  -> resolve optional `_attachDocument` PDF via `storage.readBuffer` (defer 60s up to 15 min on `_docWaitSince` with `_onlyChannel: 'email'` if not ready yet) -> nodemailer transporter
         ├─ push   -> web-push VAPID
         └─ sms    -> SmsProvider
    8. record delivery status ('sent' / 'deferred' / 'failed' / 'dead_letter')
@@ -195,6 +195,7 @@ realtime reconnect reconciliation.
 
 ## Changelog
 
+- 2026-12-09 — `plan/46` INV2b: `notification-dispatch-processor` attaches invoice/credit note PDFs (`_attachDocument`) to buyer transactional emails via `storage.readBuffer`, defers 60 s up to 15 min (`_docWaitSince`, `_onlyChannel: 'email'`) when the PDF is not ready, and strips document metadata from in-app/push/bell payloads.
 - 2026-12-07 — Seller events `seller.payout_held` and `seller.payout_reserve_changed` (bell + locked email), `seller.payout_hold_released` and `seller.payout_outside_recorded` (bell + email); admin room `queue:payouts` (`payout:read`) for payout bells, which moved there from `queue:disputes` (`45` P3).
 - 2026-12-07 — Seller events `seller.payout_sent` (bell + email) and `seller.bank_payout_failed` (bell + locked email) for payouts (`45` P2). `notificationPayloadSchema.orderId` / `orderNumber` are optional; payout items open `/balance`. Admin bell kind `payment.payout_alert`.
 - 2026-11-27 — Status header updated after the review-stack run: what passed and what is still review pending.

@@ -702,8 +702,7 @@ function main(): void {
     ? new Worker<TaxRecordJob>(
         TAX_RECORD_QUEUE_NAME,
         processTaxRecordJob({ prisma, transactions: taxTransactions, logger: log }),
-        // plan/46 INV-T17: numbers follow paid / refund time for the backlog.
-        { connection, concurrency: 1 },
+        { connection, concurrency: 2 },
       )
     : null;
   taxRecordWorker?.on('failed', (job, err) =>
@@ -1056,6 +1055,7 @@ function main(): void {
       logger: log,
       redisPub: pubRedis,
       dispatchQueue: notificationDispatchQueue,
+      storage: bulkImportStorage,
       ...(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
         ? {
             vapid: {

@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Job } from 'bullmq';
 import type { Transporter } from 'nodemailer';
 import type { PrismaClient } from '@shopnetic/db';
+import { DomainEvent } from '@shopnetic/events';
 import type { NotificationDispatchJob } from '@shopnetic/events';
 import type { Logger } from '@shopnetic/observability';
+import { buildOrderDispatchJobs } from '../orders/order-dispatch.js';
+import type { NoticeParcel, NoticeReader } from '../orders/order-notices.js';
 
 const { sendNotificationMock, setVapidDetailsMock } = vi.hoisted(() => ({
   sendNotificationMock: vi.fn(),
@@ -550,5 +553,389 @@ describe('account deletion emails (plan/43 BM3b)', () => {
 
   it('never mails an anonymized address', async () => {
     expect(await run(gone)).not.toHaveBeenCalled();
+  });
+});
+
+describe('invoice and credit note email attachments (plan/46 INV2b)', () => {
+  const SUB_ID = '00000000-0000-4000-8000-000000000101';
+  const ORDER_ID = '00000000-0000-4000-8000-000000000102';
+  const REFUND_ID = '00000000-0000-4000-8000-000000000103';
+  const BUYER_ID = '00000000-0000-4000-8000-000000000104';
+
+  function makeNoticeReader(over: Partial<NoticeParcel> = {}): NoticeReader {
+    const parcel: NoticeParcel = {
+      subOrderId: SUB_ID,
+      orderNumber: 'SN-261209-ATTACH1',
+      isCard: true,
+      totalMinor: 2023,
+      currency: 'USD',
+      sellerName: 'Acme Shop',
+      shipBy: null,
+      autoAccepted: false,
+      cancelledBy: null,
+      cancelReason: null,
+      items: [{ title: 'Classic Cotton Tee', qty: 1 }],
+      buyerEmail: 'buyer@shopnetic.test',
+      sellerEmail: 'seller@shopnetic.test',
+      buyerAccountId: BUYER_ID,
+      sellerAccountId: '00000000-0000-4000-8000-000000000105',
+      ...over,
+    };
+    return {
+      parcel: async () => parcel,
+      parcelsOfOrder: async () => [parcel],
+      orderAdmins: async () => [],
+    };
+  }
+
+  const links = {
+    buyerOrder: (n: string) => `https://shop.test/orders/${n}`,
+    sellerOrder: (id: string) => `https://seller.test/orders/${id}`,
+    adminDeliveries: () => 'https://admin.test/deliveries',
+  };
+
+  it('picked_up card attaches invoice PDF and strips _attachDocument from in_app/push', async () => {
+    const jobs = await buildOrderDispatchJobs(
+      {
+        id: 'evt-pickup-card',
+        sourceSchema: 'orders',
+        aggregateType: 'sub_order',
+        aggregateId: SUB_ID,
+        eventType: DomainEvent.SUBORDER_PICKED_UP,
+        payload: { orderId: ORDER_ID, subOrderId: SUB_ID },
+        createdAt: '2026-12-09T10:00:00.000Z',
+      },
+      makeNoticeReader({ isCard: true }),
+      links,
+    );
+    expect(jobs).toHaveLength(1);
+    const pdfBytes = Buffer.from('%PDF-1.4\ninvoice-42\n');
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-inv-1' });
+    const createNotif = vi
+      .fn()
+      .mockResolvedValue({ id: 'n-1', createdAt: new Date('2026-12-09T10:00:00Z') });
+    const prisma = makeBasePrisma({
+      notification: { create: createNotif, count: vi.fn().mockResolvedValue(1) },
+      pushSubscription: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'p-1', endpoint: 'https://push.test/1', p256dh: 'k', auth: 'a' },
+          ]),
+      },
+    });
+    const handler = processNotificationDispatchJob({
+      prisma,
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+      vapid: { publicKey: 'pub', privateKey: 'priv', subject: 'mailto:a@b.test' },
+      findDocument: async () => ({
+        number: 'SN-INV-2026-000042',
+        pdfKey: 'documents/invoices/2026/SN-INV-2026-000042.pdf',
+      }),
+      storage: { readBuffer: async () => pdfBytes },
+    });
+
+    await handler({ data: jobs[0]! } as object as Job<NotificationDispatchJob>);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0]?.[0]).toMatchObject({
+      attachments: [
+        {
+          filename: 'SN-INV-2026-000042.pdf',
+          content: pdfBytes,
+          contentType: 'application/pdf',
+        },
+      ],
+    });
+    const inAppArg = createNotif.mock.calls[0]?.[0]?.data?.payload as Record<string, unknown>;
+    expect(inAppArg['_attachDocument']).toBeUndefined();
+    expect(inAppArg['_docWaitSince']).toBeUndefined();
+    const pushArg = JSON.parse(String(sendNotificationMock.mock.calls.at(-1)?.[1])) as Record<
+      string,
+      unknown
+    >;
+    expect(pushArg['_attachDocument']).toBeUndefined();
+  });
+
+  it('picked_up COD has no attachment; delivered COD attaches invoice; delivered card has no attachment', async () => {
+    const pickupCod = await buildOrderDispatchJobs(
+      {
+        id: 'evt-pickup-cod',
+        sourceSchema: 'orders',
+        aggregateType: 'sub_order',
+        aggregateId: SUB_ID,
+        eventType: DomainEvent.SUBORDER_PICKED_UP,
+        payload: { orderId: ORDER_ID, subOrderId: SUB_ID },
+        createdAt: '2026-12-09T10:00:00.000Z',
+      },
+      makeNoticeReader({ isCard: false }),
+      links,
+    );
+    expect(pickupCod[0]?.payload['_attachDocument']).toBeUndefined();
+
+    const deliveredCard = await buildOrderDispatchJobs(
+      {
+        id: 'evt-deliv-card',
+        sourceSchema: 'orders',
+        aggregateType: 'sub_order',
+        aggregateId: SUB_ID,
+        eventType: DomainEvent.SUBORDER_DELIVERED,
+        payload: { orderId: ORDER_ID, subOrderId: SUB_ID },
+        createdAt: '2026-12-09T11:00:00.000Z',
+      },
+      makeNoticeReader({ isCard: true }),
+      links,
+    );
+    expect(deliveredCard[0]?.payload['_attachDocument']).toBeUndefined();
+
+    const deliveredCod = await buildOrderDispatchJobs(
+      {
+        id: 'evt-deliv-cod',
+        sourceSchema: 'orders',
+        aggregateType: 'sub_order',
+        aggregateId: SUB_ID,
+        eventType: DomainEvent.SUBORDER_DELIVERED,
+        payload: { orderId: ORDER_ID, subOrderId: SUB_ID },
+        createdAt: '2026-12-09T11:00:00.000Z',
+      },
+      makeNoticeReader({ isCard: false }),
+      links,
+    );
+    expect(deliveredCod[0]?.payload['_attachDocument']).toEqual({
+      kind: 'invoice',
+      subOrderId: SUB_ID,
+    });
+
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-cod' });
+    const handler = processNotificationDispatchJob({
+      prisma: makeBasePrisma(),
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+      findDocument: async () => ({
+        number: 'SN-INV-2026-000043',
+        pdfKey: 'documents/invoices/2026/SN-INV-2026-000043.pdf',
+      }),
+      storage: { readBuffer: async () => Buffer.from('%PDF-cod') },
+    });
+
+    await handler({ data: pickupCod[0]! } as object as Job<NotificationDispatchJob>);
+    expect(sendMail.mock.calls[0]?.[0]?.attachments).toBeUndefined();
+
+    await handler({ data: deliveredCod[0]! } as object as Job<NotificationDispatchJob>);
+    expect(sendMail.mock.calls[1]?.[0]?.attachments?.[0]?.filename).toBe('SN-INV-2026-000043.pdf');
+  });
+
+  it('refunded attaches credit note by refundId and falls back to latestRefundId when omitted', async () => {
+    const withRefundId = await buildOrderDispatchJobs(
+      {
+        id: 'evt-ref-1',
+        sourceSchema: 'orders',
+        aggregateType: 'sub_order',
+        aggregateId: SUB_ID,
+        eventType: DomainEvent.PAYMENT_REFUNDED,
+        payload: { orderId: ORDER_ID, subOrderId: SUB_ID, amountMinor: 2023, refundId: REFUND_ID },
+        createdAt: '2026-12-09T12:00:00.000Z',
+      },
+      makeNoticeReader(),
+      links,
+    );
+    expect(withRefundId[0]?.payload['_attachDocument']).toEqual({
+      kind: 'credit_note',
+      subOrderId: SUB_ID,
+      refundId: REFUND_ID,
+    });
+
+    const fallbackRefundId = '00000000-0000-4000-8000-000000000199';
+    const withoutRefundId = await buildOrderDispatchJobs(
+      {
+        id: 'evt-ref-old',
+        sourceSchema: 'orders',
+        aggregateType: 'sub_order',
+        aggregateId: SUB_ID,
+        eventType: DomainEvent.PAYMENT_REFUNDED,
+        payload: { orderId: ORDER_ID, subOrderId: SUB_ID, amountMinor: 2023 },
+        createdAt: '2026-12-09T12:00:00.000Z',
+      },
+      makeNoticeReader({ latestRefundId: fallbackRefundId }),
+      links,
+    );
+    expect(withoutRefundId[0]?.payload['_attachDocument']).toEqual({
+      kind: 'credit_note',
+      subOrderId: SUB_ID,
+      refundId: fallbackRefundId,
+    });
+
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-cn' });
+    const handler = processNotificationDispatchJob({
+      prisma: makeBasePrisma(),
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+      findDocument: async (ref) =>
+        ref.kind === 'credit_note' && ref.refundId === REFUND_ID
+          ? {
+              number: 'SN-CN-2026-000007',
+              pdfKey: 'documents/credit-notes/2026/SN-CN-2026-000007.pdf',
+            }
+          : null,
+      storage: { readBuffer: async () => Buffer.from('%PDF-cn') },
+    });
+    await handler({ data: withRefundId[0]! } as object as Job<NotificationDispatchJob>);
+    expect(sendMail.mock.calls[0]?.[0]?.attachments?.[0]?.filename).toBe('SN-CN-2026-000007.pdf');
+  });
+
+  it('defers email 60s when document is not ready (in_app sent once only), then attaches on retry', async () => {
+    const jobs = await buildOrderDispatchJobs(
+      {
+        id: 'evt-wait-1',
+        sourceSchema: 'orders',
+        aggregateType: 'sub_order',
+        aggregateId: SUB_ID,
+        eventType: DomainEvent.SUBORDER_PICKED_UP,
+        payload: { orderId: ORDER_ID, subOrderId: SUB_ID },
+        createdAt: '2026-12-09T10:00:00.000Z',
+      },
+      makeNoticeReader({ isCard: true }),
+      links,
+    );
+
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-retry' });
+    const createNotif = vi
+      .fn()
+      .mockResolvedValue({ id: 'n-wait', createdAt: new Date('2026-12-09T10:00:00Z') });
+    const deliveryUpsert = vi.fn().mockResolvedValue({ id: 'del-w', attemptCount: 1 });
+    const addQueue = vi.fn().mockResolvedValue(undefined);
+    let docReady = false;
+
+    const handler = processNotificationDispatchJob({
+      prisma: makeBasePrisma({
+        notification: { create: createNotif, count: vi.fn().mockResolvedValue(1) },
+        notificationDelivery: {
+          findUnique: vi.fn().mockResolvedValue(null),
+          findFirst: vi.fn().mockResolvedValue(null),
+          upsert: deliveryUpsert,
+          update: vi.fn().mockResolvedValue({}),
+        },
+      }),
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as object as Logger,
+      dispatchQueue: { add: addQueue },
+      findDocument: async () =>
+        docReady
+          ? {
+              number: 'SN-INV-2026-000050',
+              pdfKey: 'documents/invoices/2026/SN-INV-2026-000050.pdf',
+            }
+          : null,
+      storage: { readBuffer: async () => Buffer.from('%PDF-ready') },
+      now: () => new Date('2026-12-09T10:01:00.000Z'),
+    });
+
+    await handler({ data: jobs[0]! } as object as Job<NotificationDispatchJob>);
+
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(createNotif).toHaveBeenCalledTimes(1);
+    expect(deliveryUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ channel: 'email', status: 'deferred' }),
+      }),
+    );
+    expect(addQueue).toHaveBeenCalledTimes(1);
+    const readdedData = addQueue.mock.calls[0]?.[1] as NotificationDispatchJob;
+    const readdedOpts = addQueue.mock.calls[0]?.[2];
+    expect(readdedOpts).toMatchObject({
+      delay: 60_000,
+      jobId: `evt-wait-1_${BUYER_ID}_doc_0`,
+    });
+    expect(readdedData.payload['_onlyChannel']).toBe('email');
+
+    // Run re-added job after document is stored: email sends with attachment, in_app still 1 total
+    docReady = true;
+    await handler({ data: readdedData } as object as Job<NotificationDispatchJob>);
+    expect(createNotif).toHaveBeenCalledTimes(1);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0]?.[0]?.attachments?.[0]?.filename).toBe('SN-INV-2026-000050.pdf');
+  });
+
+  it('sends without attachment and warns after 15 minutes wait or when storage read fails', async () => {
+    const jobs = await buildOrderDispatchJobs(
+      {
+        id: 'evt-timeout-1',
+        sourceSchema: 'orders',
+        aggregateType: 'sub_order',
+        aggregateId: SUB_ID,
+        eventType: DomainEvent.SUBORDER_PICKED_UP,
+        payload: { orderId: ORDER_ID, subOrderId: SUB_ID },
+        createdAt: '2026-12-09T10:00:00.000Z',
+      },
+      makeNoticeReader({ isCard: true }),
+      links,
+    );
+
+    const warn = vi.fn();
+    const sendMail = vi.fn().mockResolvedValue({ messageId: 'smtp-timeout' });
+    const addQueue = vi.fn();
+
+    const handlerTimeout = processNotificationDispatchJob({
+      prisma: makeBasePrisma(),
+      transporter: { sendMail } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn, error: vi.fn() } as object as Logger,
+      dispatchQueue: { add: addQueue },
+      findDocument: async () => null,
+      now: () => new Date('2026-12-09T10:15:00.000Z'),
+    });
+
+    await handlerTimeout({
+      data: {
+        ...jobs[0]!,
+        payload: {
+          ...jobs[0]!.payload,
+          _docWaitSince: '2026-12-09T10:00:00.000Z',
+          _onlyChannel: 'email',
+        },
+      },
+    } as object as Job<NotificationDispatchJob>);
+
+    expect(addQueue).not.toHaveBeenCalled();
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0]?.[0]?.attachments).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      expect.any(Object),
+      'document not ready; email sent without it',
+    );
+
+    // Storage read failure -> still sends email without attachment
+    const warnRead = vi.fn();
+    const sendMailRead = vi.fn().mockResolvedValue({ messageId: 'smtp-read-err' });
+    const handlerReadFail = processNotificationDispatchJob({
+      prisma: makeBasePrisma(),
+      transporter: { sendMail: sendMailRead } as object as Transporter,
+      mailFrom: 'no-reply@shopnetic.test',
+      smsProvider: { send: vi.fn() } as object as SmsProvider,
+      logger: { info: vi.fn(), warn: warnRead, error: vi.fn() } as object as Logger,
+      findDocument: async () => ({
+        number: 'SN-INV-2026-000099',
+        pdfKey: 'documents/invoices/2026/SN-INV-2026-000099.pdf',
+      }),
+      storage: {
+        readBuffer: async () => {
+          throw new Error('s3 down');
+        },
+      },
+    });
+    await handlerReadFail({ data: jobs[0]! } as object as Job<NotificationDispatchJob>);
+    expect(sendMailRead).toHaveBeenCalledTimes(1);
+    expect(sendMailRead.mock.calls[0]?.[0]?.attachments).toBeUndefined();
+    expect(warnRead).toHaveBeenCalled();
   });
 });

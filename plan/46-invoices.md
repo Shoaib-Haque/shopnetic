@@ -97,6 +97,12 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 
 Shared rules for Gemini: `tmp/agy-invoices/RULES.md`.
 
+### INV2b as built (2026-12-09, built by Gemini)
+
+- Carry-over from INV2a-fix review: `taxRecordWorker` in `apps/workers/src/main.ts` restored to `concurrency: 2` (only `documentIssueWorker` stays at `concurrency: 1`).
+- `apps/workers/src/orders/order-dispatch.ts` + `notice-reader.ts` / `order-notices.ts`: adds `_attachDocument` to `buyer.parcel_picked_up.card` (`{ kind: 'invoice', subOrderId }`), `buyer.parcel_delivered` for COD parcels (`{ kind: 'invoice', subOrderId }`), and `buyer.payment_refunded` (`{ kind: 'credit_note', subOrderId, refundId }`, falling back to the parcel's latest succeeded refund `latestRefundId` when an older event omits `refundId`).
+- `apps/workers/src/notifications/notification-dispatch-processor.ts` + `apps/workers/src/main.ts`: parses `_attachDocument` with `attachDocumentSchema`, looks up `orders.document` (invoice by `sub_order_id`, credit note by `refund_id`), reads PDF bytes via injected `storage.readBuffer(pdfKey)`, and passes `attachments: [{ filename: '<number>.pdf', content, contentType: 'application/pdf' }]` to `transporter.sendMail`. If the PDF is not ready yet and `now - _docWaitSince < 15 min`, marks email delivery `deferred` and re-adds with 60 s delay (`jobId: <eventId>_<accountId>_doc_<n>`, `_docWaitSince`, `_onlyChannel: 'email'`) so in-app/push do not repeat; after 15 minutes (or on storage read failure) sends without attachment and logs a warn. Strips `_attachDocument`, `_docWaitSince`, and `_onlyChannel` from in-app, push, and bell payloads.
+
 ### INV2a as built (2026-12-09, built by Gemini)
 
 - Migration `20261225100000_invoices_inv2a_issue_kind` (expand only): `ALTER TYPE "payment"."ReconciliationIssueKind" ADD VALUE IF NOT EXISTS 'document_not_issued'`; Prisma `ReconciliationIssueKind`; `@shopnetic/contracts` `reconciliationIssueKindEnumSchema`; Admin reconciliation kind label (`Document not issued`), filter option, and hint (`apps/admin/messages/en/reconciliation.json`, `reconciliation-view.tsx`).
@@ -146,7 +152,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ### Group B — Invoice (INV2a, INV2b, INV3)
 
-> Note (INV2a): Until INV3 adds the buyer/seller/admin order-page UI and download endpoints, B1, B3, B4, B5, B7 and C1–C3 are verified via DB rows, `orders.document` snapshots, and stored PDF text extraction.
+> Note (INV2a / INV2b): Until INV3 adds the buyer/seller/admin order-page UI and download endpoints, B1, B3, B4, B5, B7 and C1–C3 are verified via DB rows, `orders.document` snapshots, and stored PDF text extraction; B2, B3, and C1 email attachments are checked in Mailpit (INV2b).
 
 - B1 Card parcel picked up → buyer order page shows "Invoice being prepared", then the invoice number and Download; the PDF shows seller of record, facilitator tax line, lines with tax codes, totals, card brand + last 4.
 - B2 "Picked up" email in Mailpit carries the invoice PDF.
@@ -180,6 +186,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ## Changelog
 
+- 2026-12-09 — INV2b built (`_attachDocument` on `picked_up.card` / COD `delivered` / `payment_refunded`, email PDF attachments via `storage.readBuffer`, 60 s deferral up to 15 min wait, `taxRecordWorker` restored to concurrency 2). Review pending.
 - 2026-12-09 — INV2a verified on review: pass, 28 documents issued for the existing paid parcels and refunds. Owner decision: the sweep is the backfill (INV-D10, INV-T17 changed, no script in INV3); `document_not_issued` raises only after a job has run (INV-T9); fix-up INV2a-fix (worker concurrency 1 for paid-date order). The 28 false issues raised and auto-resolved on review by the first sweep stay in the Resolved list.
 - 2026-12-09 — INV2a built (snapshot builder, `issueDocument`, `document-issue` + 1m sweep, `document_not_issued` issue, `PAYMENT_REFUNDED.refundId`, `PLATFORM_LEGAL_*` env). Review pending.
 - 2026-12-09 — INV2 split into INV2a (issuing) and INV2b (email attachments); Gemini (agy) builds INV2a, INV2b, INV3 (INV-D14). INV-D13: anonymize leaves invoices as issued. INV-T10, T11, T12, T13 corrected to the code (dispatcher sends the buyer emails; downloads follow the P5 statement pattern); INV-T10a added.
