@@ -1,14 +1,220 @@
 # 30 — Reporting & Analytics (Admin & Seller)
 
-Status: DRAFT
-Related: `27-merchandising-and-ranking.md`, `18-observability.md`, `07-data-model.md`, `13-payments-and-payouts.md`, `01-tech-stack.md` (chart library: Tremor)
+Status: PLANNED 2026-12-09 — owner decisions RP-D1–RP-D10 taken; batches RP0–RP3 for Gemini (agy); nothing built.
+Related: `05-features-seller.md`, `06-features-admin.md`, `13-payments-and-payouts.md`, `42-order-lifecycle.md` (ledger, escrow), `44-stripe-payments.md` (captures, refunds, fees, chargebacks, reconciliation issues), `45-payouts.md` (payouts, reserve, statements), `33-tax-and-vat-engine.md` (tax), `46-invoices.md` (credit note split), `31-background-jobs-and-queues.md`, `03-users-and-rbac.md`.
+
+Shorthand in this file: **RP-D** = owner decision, **RP-T** = technical decision taken by Claude, **RP0…RP3** = build batches, **paid moment** = card captured (payment capture succeeded) or cash collected at a COD delivery, **rollup** = a row in a `report` summary table, **day** = a UTC calendar day.
+
+This phase is the plan/30 MVP: sales, orders, top products, refunds, money and operations for sellers and admins, with CSV. The earlier draft (traffic, funnel, engagement, cohorts, warehouse) is kept in section 9 for later phases.
+
+## 0. Owner decisions (2026-12-09)
+
+| ID | Decision |
+| --- | --- |
+| RP-D1 | **Scope, one phase:** seller sales, seller money, admin platform reports (sales + money), admin operations. Built only now that coupons, Stripe, tax, payouts and invoices are closed, so the numbers are final money numbers. |
+| RP-D2 | **Timing: paid date, refund date.** A sale counts on its paid moment; a refund on its own success date; a cancellation on its cancel date. Closed days never change. "Orders placed" is shown as a separate, labeled count by placed date. |
+| RP-D3 | **Daily rollup tables.** Report pages read only the `report` schema tables, never the order / payment / ledger tables. Exception: the "right now" queue counts on the operations tab (cheap counts). |
+| RP-D4 | **New permission `report:finance:read`** for platform money (commission, platform discounts, card fees, chargebacks, tax, payouts): Admin and Super Admin. Sales, products, sellers, categories and operations stay on `report:read`. Service Admin gets neither. |
+| RP-D5 | **Days are UTC** (same as payouts, statements, invoices). Weeks run Monday to Sunday. Every page says "Days in UTC". |
+| RP-D6 | **Charts with Tremor**, wrapped in `@shopnetic/ui` (apps never import Tremor directly, CODING-RULES D1). |
+| RP-D7 | **Compare with the previous period and the same period last year** on every tile. |
+| RP-D8 | **CSV on click, streamed**, range up to 366 days. No XLSX, no async export, no email digests in this phase. |
+| RP-D9 | **No buyer data** in any report or CSV: products, sellers, categories and counts only. |
+| RP-D10 | **USD only** for now: every rollup row carries `currency`; pages show USD. Multi-currency later. |
+
+## 1. Who sees what
+
+| Who | Where | Permission | Reports |
+| --- | --- | --- | --- |
+| Seller (own shop only) | Seller portal: dashboard tiles, new "Reports" page | seller session, own `sellerId` only (same guard as `/seller/v1/balance`) | Sales, Products, Money |
+| Admin, Super Admin | Admin dashboard, new "Reports" page | `report:read` | Sales (whole platform or one seller / category), Sellers, Categories, Products, Operations |
+| Admin, Super Admin | same, extra tab and tiles | `report:finance:read` | Money |
+| Service Admin, delivery staff | — | — | none (menu item hidden, API 403) |
+
+## 2. Measures (RP-T1, the single definition used everywhere)
+
+Parcel = `orders.sub_order`. All money in minor units (BigInt).
+
+| Measure | Definition | Dated by |
+| --- | --- | --- |
+| Paid parcels | parcels with a succeeded capture (card) or a cash collection (COD); a parcel counts once | paid moment |
+| Orders | distinct orders with at least one paid parcel that day (admin only; a seller sees parcels as orders) | paid moment |
+| Units | sum of line `qty` of paid parcels | paid moment |
+| Item sales | `items_subtotal_minor` (item prices after deals and volume prices, before coupons and points; RP0 confirms this in the checkout code) | paid moment |
+| Shipping charged | `shipping_minor` | paid moment |
+| **Gross sales** | item sales + shipping charged | paid moment |
+| Seller-funded discounts | `seller_discount_minor + seller_shipping_discount_minor` | paid moment |
+| Platform-funded discounts | `platform_discount_minor + platform_shipping_discount_minor + points_discount_minor` | paid moment |
+| Tax collected | `tax_minor` (never part of sales) | paid moment |
+| Buyer paid | `total_minor`; must equal gross − all discounts + tax (tested) | paid moment |
+| Commission | `commission_minor` | paid moment |
+| Refunds | count and `amount_minor` of succeeded refunds, split into items / shipping / tax exactly like the credit note snapshot (`packages/payments/src/documents`, reuse, do not copy); refunded units = line qty of the refunded parcel (items) | refund success |
+| **Net sales** | gross sales − seller-funded discounts − refunds without tax | mixed: each part on its own date |
+| Average order | gross sales ÷ orders (admin) or ÷ paid parcels (seller); "—" when 0 | — |
+| Cancellations | parcels cancelled, split by who (buyer, seller, admin, system) | cancel date |
+| Orders placed | parcels / orders placed (operational count, labeled "Placed") | placed date |
+| Card fees | `payment_capture.fee_minor` | paid moment |
+| Chargebacks | count, amount and fee of chargebacks opened; losses when closed lost | opened / closed date |
+| Tax refunded | tax part of refunds | refund success |
+| Payouts sent | seller payouts sent (Stripe transfer or outside Stripe), minus reversed | payout date |
+| Reserve | held and released amounts (`reserve_hold`) | hold / release date |
+| Platform net | commission − commission reversals − platform-funded discounts − card fees − chargeback losses and fees | mixed |
+
+Seller money (Money tab) shows, per period: commission paid, refunds, payouts sent, reserve held / released, owed offsets, and the closing Pending / Available / Reserve from the same source as `/balance` (ledger), so the Money tab and `/balance` and the monthly statement agree.
+
+## 3. Technical design (RP-T, taken by Claude)
+
+### 3.1 Tables (RP-T2)
+
+New Postgres schema `report` (add to the Prisma `schemas` list). Additive measures only, so any range is a `SUM`. Primary keys make rewrites idempotent.
+
+| Table | Key | Measures |
+| --- | --- | --- |
+| `report.daily_seller` | day, seller_id, currency | every measure of section 2 for that seller, cancellations by who, placed counts |
+| `report.daily_product` | day, seller_id, product_id, variant_id, currency | units, item sales, refunded units, refunded item amount; `category_id` (product's category when rolled up) |
+| `report.daily_platform` | day, currency | the section 2 measures for the whole platform incl. orders (distinct), card fees, chargebacks, tax collected / refunded, payouts sent, platform net parts |
+| `report.daily_seller_money` | day, seller_id, currency | ledger amounts on the seller's accounts by journal type (commission, refund, reserve_hold, reserve_release, owed_offset, payout_transfer, payout_transfer_reversal, payout_outside, release) |
+| `report.daily_ops` | day | sellers applied, sellers approved + total hours to approve, KYC documents reviewed + total hours, disputes opened / resolved + total hours, fraud reports opened / resolved, reviews hidden, parcels flagged late |
+| `report.rollup_day` | day | `computed_at`, `final` (bool), `final_at`, `ledger_ok` (bool, null until checked) |
+
+Indexes needed by the rollup on the source tables (expand-only, `CREATE INDEX IF NOT EXISTS`): `payment.payment_capture(succeeded_at)`, `payment.payment_refund(succeeded_at)`, `payment.cash_collection(created_at)`, `orders.sub_order(cancelled_at)`, `orders.order(placed_at)` — RP0 checks which already exist.
+
+### 3.2 Rollup job (RP-T3)
+
+- Queue `report-rollup`, BullMQ repeat every 15 minutes in `apps/workers` (pattern: the tax-record sweep).
+- Each run recomputes **today and yesterday** (UTC): for each day, in one transaction, delete that day's rows in all daily tables and insert the fresh ones (idempotent). Then upserts `rollup_day`.
+- **Backfill by the same job** (like the invoice sweep, INV-D10): days with no `rollup_day` row between the first paid moment in the database and yesterday are computed oldest first, at most 31 days per run. No separate script is needed after deploy.
+- Rebuild command for fixes and checks: `pnpm --filter @shopnetic/workers report:rebuild --from=YYYY-MM-DD --to=YYYY-MM-DD [--dry-run]` (dry run prints per-day totals and changes nothing; a real run rewrites those days and clears their `final`).
+- Never a float; never reads a buyer name, email or address.
+
+### 3.3 Final days and the ledger check (RP-T4)
+
+- A day becomes **final** when it is at least 2 days old and the ledger check passes. Until then pages mark it "Provisional".
+- Ledger check for a day: rollup totals must equal the ledger journals created that UTC day, by type: sales (`sale` + `cod_sale`), commission (`commission` − `commission_reversal`), refunds (`refund`), card fees (`card_fee`), payouts (`payout_transfer` + `payout_outside` − `payout_transfer_reversal`). RP1 confirms each mapping in `packages/payments/src/ledger/journals.ts`; if a measure cannot be matched one to one, STOP and ask (do not loosen the check).
+- On a mismatch: the day stays provisional, `ledger_ok = false`, and one reconciliation issue of new kind `report_ledger_mismatch` (`our_ref` = the day) with expected and actual per measure, using the existing issue writer. The next run that finds it equal sets `final` and resolves the issue. Shown on the existing admin Reconciliation page (label, hint, filter option).
+
+### 3.4 API (RP-T5)
+
+Contracts first (`packages/contracts/src/reports.ts`). Query for every report: `from`, `to` (dates, `to - from` ≤ 366 days, `from ≤ to`), `granularity` (`day | week | month | quarter | year`), optional filters. Response `{ data, meta }`:
+- `range`, `granularity`, `daysInUtc: true`, `provisional: boolean` (any day in the range not final);
+- `tiles`: `{ key, value, previous, lastYear }` (`previous` = same length just before; `lastYear` = same dates one year back; `null` when no rollup days exist there);
+- `series`: one bucket per granularity step with the measures (empty buckets as zeros);
+- lists: `{ rows, nextCursor }`, sorted by gross sales (or units), 25 per page.
+
+| Endpoint | Guard | Notes |
+| --- | --- | --- |
+| `GET seller/v1/reports/sales` | own seller | tiles + series for the shop |
+| `GET seller/v1/reports/products` | own seller | per product / variant: units, item sales, refunded units, net |
+| `GET seller/v1/reports/money` | own seller | from `daily_seller_money` + closing balances |
+| `GET admin/v1/reports/sales?sellerId=&categoryId=` | `report:read` | platform, or one seller, or one category subtree (ltree) |
+| `GET admin/v1/reports/sellers` | `report:read` | per seller list |
+| `GET admin/v1/reports/categories?parentId=` | `report:read` | per category, top level first, drill by parent |
+| `GET admin/v1/reports/products?sellerId=&categoryId=` | `report:read` | per product |
+| `GET admin/v1/reports/operations` | `report:read` | `daily_ops` series + live "right now" counts (KYC pending, proposals pending, fraud reports open, disputes open, parcels late) |
+| `GET admin/v1/reports/money` | `report:finance:read` | platform money tiles + series |
+| `…/export` under each of the above | same guard | `text/csv`, streamed, header row, money as decimal strings with a `currency` column, filename `shopnetic-<report>-<from>-<to>.csv`; rate limit 10 per minute |
+
+Errors: bad range → 422 `VALIDATION_ERROR` with fields; seller asking another seller's data is impossible (the seller id comes from the session); unknown seller / category id → 404.
+
+### 3.5 UI (RP-T6)
+
+- Server components fetch; range and granularity live in the URL (`?from=&to=&g=`), so a view can be shared. Client leaves: range picker, chart, CSV button.
+- Range picker presets: last 7 / 30 / 90 days, this month, last month, this quarter, this year, custom. Default last 30 days by day.
+- Tile: value, change vs previous (% and arrow, "—" when there is nothing to compare), change vs last year, info text with the measure's definition from section 2.
+- Chart: Tremor area chart (gross sales and net sales) or bar chart (units, counts) via `@shopnetic/ui`; a visually hidden table for screen readers; works in light and dark.
+- Table under each chart with Download CSV (spinner, blocked double click). "Days in UTC" and a "Provisional" badge with a tooltip when `provisional`.
+- **Seller:** nav "Reports" under Sales: tabs Sales, Products, Money. Dashboard: 4 tiles for the last 30 days (gross sales, paid parcels, units, refunds) linking to Reports, above the catalog health block.
+- **Admin:** the stub dashboard becomes real: last 30 days tiles (gross sales, orders, net sales, refunds; with `report:finance:read` also commission and platform net) and the operations "right now" counts. Nav "Reports": tabs Sales, Sellers, Categories, Products, Operations, Money (only with `report:finance:read`). A seller row opens Sales filtered to that seller (chip with the shop name, clear button); the admin seller window gets a "Reports" link.
+- Loading: skeleton tiles and chart; errors: localized message with Try again; offline: offline message; empty range: "No sales in this period".
+
+### 3.6 Other technical points
+
+- RP-T7 Permissions: add `REPORT_FINANCE_READ: 'report:finance:read'` to `packages/auth`, give it to ADMIN and SUPER_ADMIN bundles, seed it (permissions seed), document in plan/03.
+- RP-T8 Charts (RP-D6): RP0 first checks `@tremor/react` against React 19.2, Next 16 and Tailwind 3.4 (install in `@shopnetic/ui` only, pinned). If it does not work cleanly, use Tremor's copy-in chart components (built on Recharts) inside `@shopnetic/ui` instead; either way apps import only `@shopnetic/ui` (`AreaChart`, `BarChart`, `ChartTooltip`). Report which one was used.
+- RP-T9 Performance: a 366-day range reads at most 366 × sellers rows; list endpoints group in SQL. Target under 300 ms for the admin Sales tab on review data.
+- RP-T10 Restatement: none (RP-D2). If the rollup logic changes, `report:rebuild` rewrites the affected days.
+
+## 4. Batches
+
+Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one. Shared rules for Gemini: `tmp/agy-reports/RULES.md`.
+
+| Batch | Contents | Needs |
+| --- | --- | --- |
+| RP0 | Foundation: Tremor check + chart wrappers in `@shopnetic/ui` (RP-T8), `report:finance:read` + seed (RP-T7), contracts `reports.ts` (RP-T5), migration: `report` schema, tables, source indexes (RP-T2), and the `report_ledger_mismatch` issue kind in its own migration. Brief: `tmp/agy-reports/RP0.md`. | — |
+| RP1 | Rollup: `report-rollup` job with backfill, `report:rebuild`, final days and the ledger check with the issue (RP-T3, RP-T4), Reconciliation page label. Brief: `tmp/agy-reports/RP1.md`. | RP0 |
+| RP2 | Seller: API + BFF + Reports page (Sales, Products, Money) + dashboard tiles + CSV. Brief: `tmp/agy-reports/RP2.md`. | RP1 |
+| RP3 | Admin: API + BFF + dashboard + Reports page (Sales, Sellers, Categories, Products, Operations, Money) + seller drill + CSV. Brief: `tmp/agy-reports/RP3.md`. | RP1 |
+
+## 5. Worked example
+
+Parcel A (Apex, card): placed Dec 1, picked up and captured Dec 2: items $40.00, shipping $5.00, seller coupon −$4.00, tax $3.28, total $44.28, commission $4.00, card fee $1.58. Parcel B (Apex, COD): placed Dec 2, cash collected Dec 3: items $20.00, shipping $5.00, tax $1.80, total $26.80. Parcel A comes back undelivered Dec 4: full refund $44.28 (items and shipping after the coupon $41.00, tax $3.28; split by the credit note code).
+
+| Day | Paid parcels | Gross sales | Seller discounts | Tax | Refunds | Placed |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dec 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| Dec 2 | 1 | 45.00 | 4.00 | 3.28 | 0 | 1 |
+| Dec 3 | 1 | 25.00 | 0 | 1.80 | 0 | 0 |
+| Dec 4 | 0 | 0 | 0 | 0 | 44.28 (41.00 without tax) | 0 |
+
+Range Dec 1–4: gross sales $70.00, net sales $70.00 − $4.00 − $41.00 = $25.00, tax collected $5.08, tax refunded $3.28. Dec 2 stays the same forever (RP-D2).
+
+## 6. UI Tests Specification
+
+Use review with seed sellers (seller@ = Apex, fx-seller-113@), admin@ (has `report:read` and `report:finance:read`), service@ (none). Rollups come from the `report-rollup` job; for a quick check run `report:rebuild` on review (ask Claude).
+
+### Group A — Rollup and ledger (RP1)
+
+- A1 After deploy, within a few runs every day since the first sale has a rollup; numbers for a known day match the orders paid that day (count, gross, tax, commission).
+- A2 Capture a new card parcel → within 15 minutes today's tiles include it; a refund today lands on today, not on the order day.
+- A3 A day 2+ days old with matching ledger → final, no "Provisional" badge. Force a mismatch in a scratch test → issue "Report does not match the ledger" on the Reconciliation page; fixed → day final, issue resolved.
+- A4 `report:rebuild --dry-run` prints totals and changes nothing; a real rebuild gives the same numbers.
+
+### Group B — Seller reports (RP2)
+
+- B1 Dashboard: 4 tiles for the last 30 days with deltas; click opens Reports.
+- B2 Sales tab: presets and custom range; day / week / month / quarter / year; tiles with previous and last-year deltas ("—" when nothing to compare); chart; table; "Days in UTC".
+- B3 Products tab: own products only, sorted by sales, Load more; refunded units shown.
+- B4 Money tab: commission, refunds, payouts, reserve; closing balances equal `/balance` and the month's statement totals.
+- B5 CSV: file name with the range, header row, no buyer data, numbers equal the table.
+- B6 Another seller's data cannot be reached (no id in the URL; API ignores any `sellerId`).
+
+### Group C — Admin reports (RP3)
+
+- C1 Dashboard tiles and operations counts; finance tiles only with `report:finance:read`.
+- C2 Sales tab: platform, then filtered by one seller (chip, clear) and by a category subtree; totals of the Sellers tab equal the platform Sales tiles.
+- C3 Categories: top level first, drill into children; Products: per product with seller.
+- C4 Operations: daily series (KYC reviewed, sellers approved, disputes, reports, late parcels) and "right now" counts equal the queues' own pages.
+- C5 Money: commission, platform discounts, card fees, chargebacks, tax collected / refunded, payouts, platform net; equals the ledger for a final month.
+- C6 Permissions: Service Admin has no Reports menu and the API says 403; an Admin without `report:finance:read` (temporary role) has no Money tab and 403 on money endpoints.
+- C7 CSV on each tab; admin seller window "Reports" link opens the seller-filtered view.
+
+### Group D — Loading, Error & Network Resiliency
+
+- D1 Slow API → skeleton tiles and chart, no layout jump; range change resets to the skeleton (no stale numbers).
+- D2 500 → localized message with Try again, page shell stays; malformed body → same message.
+- D3 Offline → offline message; CSV download offline → "Could not download"; double click on CSV sends once.
+- D4 Bad custom range (to before from, over 366 days) → field message, no request.
+- D5 390 px: tiles stack, chart fits, tables scroll inside their box only, no sideways page scroll; dark mode readable.
+
+## 7. Feature index rows
+
+`FEATURE-INDEX` section 30: daily rollups + ledger check, seller reports, admin reports, admin operations reports → Planned, scheduled; XLSX / async export / scheduled digests and traffic / funnel / cohorts stay Planned, unscheduled (later phases, section 9).
+
+## 8. Not in this phase
+
+Traffic and funnel, search analytics, engagement, cart abandonment, promotions ROI, inventory analytics beyond the existing catalog health, cohorts, saved views, scheduled digests, XLSX, async exports, seller timezone, multi-currency, warehouse (ClickHouse / BigQuery).
+
+## 9. Earlier draft (kept for later phases)
+
+Written 2026-08-31 before this phase was planned. Where it differs from sections 0–8, sections 0–8 win for this phase.
+
 
 **Business reporting** for Admins (platform-wide) and Sellers (their shop):
 sales, traffic, clicks, conversion, inventory, finance — by day/week/month/
 quarter/year and by many dimensions. This is *not* `18-observability` (that is
 system health / SLOs). Both draw from the **same event pipeline** (`27` section 3).
 
-## 1. Consumers & scope
+### 1. Consumers & scope
 
 | Consumer | Scope | Access |
 |----------|-------|--------|
@@ -20,9 +226,9 @@ system health / SLOs). Both draw from the **same event pipeline** (`27` section 
 Sellers **never** see other sellers' data or buyer PII; all seller-facing figures
 are their slice only.
 
-## 2. Report catalog
+### 2. Report catalog
 
-### Sales & revenue
+#### Sales & revenue
 - Units sold, gross sales (GMV), net sales (after refunds/cancellations), AOV,
   order count, items per order.
 - By: product, variant, category (any level), brand, seller, coupon/campaign,
@@ -30,45 +236,45 @@ are their slice only.
 - Time series at day / week / month / quarter / year + custom range;
   period-over-period delta and YoY.
 
-### Traffic & funnel
+#### Traffic & funnel
 - Impressions → product clicks (CTR) → PDP views → add-to-cart → checkout start →
   orders (conversion at each step), by product / category / source / campaign.
 - Search: query volume, top queries, zero-result queries, search→click→purchase.
 - Landing/rail performance (which home rail drives clicks/GMV — feeds `27`).
 
-### Engagement / behavior
+#### Engagement / behavior
 - Product views, unique viewers, dwell time, media opens, wishlist adds,
   "also viewed" click-through, repeat-view rate.
 - Cart: add rate, abandonment rate, abandonment reasons (from `29` alerts:
   price increase, OOS), recovery rate.
 
-### Quality
+#### Quality
 - Rating average & distribution, review volume & recency.
 - Return rate, cancellation rate (buyer vs seller initiated), dispute rate,
   "not as described" rate, on-time-ship %, response time.
 - Seller health score trend (`05` section 7).
 
-### Inventory
+#### Inventory
 - Stock on hand (units + retail value), by product/variant/warehouse.
 - Sell-through rate, days-of-cover, aging buckets, low-stock & out-of-stock
   lists, restock recommendations, dead stock.
 
-### Finance (money figures reconcile to the ledger, `13`)
+#### Finance (money figures reconcile to the ledger, `13`)
 - Commission earned (platform) / paid (seller), payment processing fees, other
   fees, refunds issued, chargeback losses, net payout, reserve balance.
 - Payout runs: scheduled vs paid, failures, per-seller statements.
 - Platform P&L view (Admin/Finance): revenue vs costs by period.
 - Tax summaries (per jurisdiction, once relevant — `22` Q11/Q24).
 
-### Promotions
+#### Promotions
 - Redemptions, discount cost, orders driven, incremental lift vs baseline,
   budget spent vs allocated, ROI, per campaign / per coupon.
 
-### Operational (Admin)
+#### Operational (Admin)
 - Seller onboarding funnel & time-to-approve, active sellers, catalog size,
   moderation queue throughput & age, dispute resolution time, ticket CSAT.
 
-## 3. Data pipeline
+### 3. Data pipeline
 
 ```
 raw events (client interactions, sampled)  ─┐
@@ -99,7 +305,7 @@ domain events (order.placed, refund.completed, review.published,               �
 - Rollups are **idempotent and reprocessable** — a day can be recomputed from
   `raw_event` + domain history if logic changes or late data arrives.
 
-## 4. Freshness & correctness
+### 4. Freshness & correctness
 
 - **Provisional vs final**: "today" and the current period are labeled
   *provisional* (from hourly rollups + Redis counters). A period is marked
@@ -114,7 +320,7 @@ domain events (order.placed, refund.completed, review.published,               �
 - Timezone: rollup day boundary is a configured business timezone; seller reports
   can display in the seller's timezone with a clear label.
 
-## 5. Delivery / UX
+### 5. Delivery / UX
 
 - Dashboards: overview tiles (period + delta), time-series charts, breakdown
   tables with drill-down, comparison mode (period vs period), saved views.
@@ -126,7 +332,7 @@ domain events (order.placed, refund.completed, review.published,               �
   design system (`CODING-RULES.md` section G, admin = denser).
 - All labels/units via i18n + `Intl` (`24`).
 
-## 6. Event schema governance
+### 6. Event schema governance
 
 - Every trackable interaction is a **registered event type** with a Zod schema in
   `@shopnetic/contracts` (name, required props, PII policy). Adding a feature that
@@ -136,7 +342,7 @@ domain events (order.placed, refund.completed, review.published,               �
   anything money- or outcome-related.
 - Bot/self/internal traffic filtered before rollups (`27` section 3).
 
-## 7. Privacy
+### 7. Privacy
 
 - Seller/admin reports are **aggregates**; no buyer PII in report outputs.
 - Cohort/segment reports use non-identifying buckets (new vs returning, region,
@@ -145,7 +351,7 @@ domain events (order.placed, refund.completed, review.published,               �
 - Per-user analytics (for personalization, `27`) are a separate consented store,
   not exposed in business reports.
 
-## 8. Phasing
+### 8. Phasing
 
 | Phase | Reporting |
 |-------|-----------|
@@ -155,4 +361,5 @@ domain events (order.placed, refund.completed, review.published,               �
 
 ## Changelog
 
+- 2026-12-09 — Phase planned with the owner: decisions RP-D1–RP-D10, technical design RP-T1–RP-T10, batches RP0–RP3 (agy builds, Claude verifies). The 2026-08-31 draft moved to section 9.
 - 2026-08-31 — Initial draft.

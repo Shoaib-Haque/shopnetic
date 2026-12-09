@@ -2,7 +2,7 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-09, after `46` invoices Shipped)
+## Progress (counted 2026-12-09, after `30` reports planned)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
@@ -13,15 +13,15 @@ not features and are left out of the totals.
 | Shipped (partial) | 20 |
 | Built, review pending | 7 |
 | Building | 0 |
-| Planned, scheduled | 0 |
-| Planned, unscheduled | 50 |
-| Flagged gap | 34 |
+| Planned, scheduled | 6 |
+| Planned, unscheduled | 48 |
+| Flagged gap | 33 |
 | Deferred | 17 |
-| **Features (total)** | **241** |
+| **Features (total)** | **244** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 113 of 241 features = 46.9 %.**
-- **Done of the launch scope (Deferred left out): 113 of 224 = 50.4 %.**
+- **Done: 113 of 244 features = 46.3 %.**
+- **Done of the launch scope (Deferred left out): 113 of 227 = 49.8 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -175,7 +175,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. |
 | A-to-Z dispute mediation console | Built, review pending | `06` section Gap-analysis / `35` section 4 | Admin `/disputes` (Phase 15d). The dispute flow has not yet been run on review. |
-| Executive platform BI & GMV analytics dashboard | Flagged gap | `06` section Gap-analysis / `30` | |
+| Executive platform BI & GMV analytics dashboard | Planned, scheduled | `06` section Gap-analysis / `30` | Covered by the admin dashboard and Reports of `30` RP3 (planned 2026-12-09). |
 | Super Admin: global financial config, feature flags, break-glass, four-eyes | Planned, unscheduled | `06` | |
 
 ## 07/25/32 — Data model, DB conventions & catalog lifecycle
@@ -366,9 +366,12 @@ what's actually in each phase. One structural note:
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Daily rollup pipeline (sales, traffic, inventory, finance) | Planned, unscheduled | `30` section 3 | Orders exist; needs captured payments to roll up. |
-| Seller & Admin dashboards, CSV/XLSX exports, scheduled digests | Planned, unscheduled | `30` section 5 | |
-| Provisional-vs-final reporting + ledger reconciliation guard | Planned, unscheduled | `30` section 4 | |
+| Daily rollup tables (sales, products, platform and seller money, operations) with backfill and rebuild command | Planned, scheduled | `30` RP-D2, RP-D3 / RP0–RP1 | Paid date and refund date (RP-D2); UTC days; every 15 minutes. Planned 2026-12-09. |
+| Final days + ledger check (`report_ledger_mismatch` issue) | Planned, scheduled | `30` RP-T4 / RP1 | Day final when 2+ days old and equal to the ledger. Planned 2026-12-09. |
+| Seller reports: dashboard tiles, Reports page (Sales, Products, Money), CSV | Planned, scheduled | `30` RP-D1 / RP2 | Previous period and last-year deltas, Tremor charts, CSV on click. Planned 2026-12-09. |
+| Admin reports: dashboard, Reports page (Sales, Sellers, Categories, Products, Money), seller drill, CSV | Planned, scheduled | `30` RP-D1, RP-D4 / RP3 | Money tab needs `report:finance:read`. Planned 2026-12-09. |
+| Admin operations report (onboarding, KYC, disputes, reports, late parcels; right-now counts) | Planned, scheduled | `30` RP-D1 / RP3 | Planned 2026-12-09. |
+| XLSX, async exports, scheduled email digests, traffic / funnel / cohorts | Planned, unscheduled | `30` sections 8, 9 | Later phases. |
 
 ## 31 — Background jobs & queues
 
@@ -523,6 +526,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-09 — `30` reports planned (RP-D1–RP-D10, batches RP0–RP3): section 30 rows replaced by 5 Planned, scheduled rows + 1 Planned, unscheduled (later phases); executive BI row Flagged gap → Planned, scheduled. Total 244; Done 113/244 = 46.3 % (launch 113/227 = 49.8 %).
 - 2026-12-09 — `46` INV3, INV3-fix, INV3-fix2 passed on review; invoices phase done: invoice, credit note, downloads/attachments and packing slip rows Built, review pending → Shipped (`Built, review pending` 7). Done 113/241 = 46.9 % (launch 113/224 = 50.4 %).
 - 2026-12-09 — `46` INV3 built (download endpoints, Storefront/Seller/Admin order page documents + packing slip): invoice, credit note, downloads, and packing slip rows → `Built, review pending` (`Built, review pending` 11, `Building` 0, `Planned, scheduled` 0). Shipped unchanged, so Done stays 109/241 = 45.2 % (launch 109/224 = 48.7 %).
 - 2026-12-09 — `46` INV2b built (email PDF attachments + 15m wait): downloads/attachments row Planned, scheduled → Building (`Building` 3, `Planned, scheduled` 1). Shipped unchanged, so Done stays 109/241 = 45.2 % (launch 109/224 = 48.7 %).

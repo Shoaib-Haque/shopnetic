@@ -346,9 +346,10 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 
 Order from `plan/21` (MVP cut line):
 
-- [ ] **Payouts (`plan/45`):** Stripe Connect transfers to every Stripe-Ready seller in a weekly run, admin-set reserves, owed-money recovery, payout terms, monthly PDF + CSV statements. All batches P0–P5 built and checked on review; Shipped 2026-12-08 (live mode not switched on).
+- [x] **Payouts (`plan/45`):** Stripe Connect transfers to every Stripe-Ready seller in a weekly run, admin-set reserves, owed-money recovery, payout terms, monthly PDF + CSV statements. All batches P0–P5 built and checked on review; Shipped 2026-12-08 (live mode not switched on).
 - [x] **Tax (`plan/33`):** Stripe Tax behind the existing tax interface, US only, platform as marketplace facilitator. TX0–TX3 built and passed on review; Shipped 2026-12-08 (test mode; live mode not switched on).
 - [x] **Invoices (`plan/46`):** PDF invoice per parcel at the paid moment, credit notes on refunds, packing slips, seller business address. Batches INV1–INV3 all passed on review; Shipped 2026-12-09 (test mode).
+- [ ] **Reports (`plan/30`):** Seller and admin reports from daily rollup tables (paid date, UTC days, ledger check), Tremor charts, CSV, `report:finance:read`. Planned 2026-12-09 (RP-D1–RP-D10, batches RP0–RP3).
 - [ ] **Launch work:** Separate database role for the app (no rights to change ledger tables), CSP and headers, hosting, monitoring, backups, load test, security test, storefront speed (LCP target 2.5 s), screen reader pass.
 
 #### Phase 3 & 4: Marketplace Depth & Scale
