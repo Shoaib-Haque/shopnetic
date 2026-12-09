@@ -40,7 +40,7 @@ Parcel = `orders.sub_order`. All money in minor units (BigInt).
 | Paid parcels | parcels with a succeeded capture (card) or a cash collection (COD); a parcel counts once | paid moment |
 | Orders | distinct orders with at least one paid parcel that day (admin only; a seller sees parcels as orders) | paid moment |
 | Units | sum of line `qty` of paid parcels | paid moment |
-| Item sales | `items_subtotal_minor` (item prices after deals and volume prices, before coupons and points; RP0 confirms this in the checkout code) | paid moment |
+| Item sales | `items_subtotal_minor`: item prices after sale and volume prices, before Buy X get Y deals, spend tiers, coupons and points (confirmed in checkout by RP0; deal discounts are stored in the seller / platform discount columns) | paid moment |
 | Shipping charged | `shipping_minor` | paid moment |
 | **Gross sales** | item sales + shipping charged | paid moment |
 | Seller-funded discounts | `seller_discount_minor + seller_shipping_discount_minor` | paid moment |
@@ -371,6 +371,7 @@ domain events (order.placed, refund.completed, review.published,               �
 
 ## Changelog
 
+- 2026-12-09 — RP0 verified on review (pass). Item sales definition corrected to what checkout stores (before deals, spend tiers, coupons, points). Charts are Recharts wrappers in `@shopnetic/ui` (Tremor 3.18 needs React 18).
 - 2026-12-09 — RP0 built (Recharts-based Tremor chart wrappers in `@shopnetic/ui`, `report:finance:read`, `packages/contracts/src/reports.ts`, `report` schema + 6 rollup tables + 5 source indexes, `report_ledger_mismatch` enum + Reconciliation UI label, checkout `items_subtotal_minor` finding noted). Review pending.
 - 2026-12-09 — Phase planned with the owner: decisions RP-D1–RP-D10, technical design RP-T1–RP-T10, batches RP0–RP3 (agy builds, Claude verifies). The 2026-08-31 draft moved to section 9.
 - 2026-08-31 — Initial draft.
