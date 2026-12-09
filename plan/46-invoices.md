@@ -1,6 +1,6 @@
 # 46 — Invoices, credit notes and packing slips
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08, passed on review and Shipped 2026-12-09; INV2–INV3 not built.
+Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08, passed on review and Shipped 2026-12-09; INV2a, INV2b and INV3 planned for Gemini (agy) 2026-12-09, not built.
 Related: `12-cart-checkout-orders.md` (section 10, documents), `33-tax-and-vat-engine.md` (tax recorded at the same moment, TX-D5), `42-order-lifecycle.md` (pickup, COD delivery, refunds), `44-stripe-payments.md` (card capture, refunds), `45-payouts.md` (P5 statements: `pdfkit`, private bucket, signed downloads), `15-realtime-and-notifications.md` (transactional emails).
 
 Shorthand in this file: **INV-D** = owner decision, **INV-T** = technical decision taken by Claude, **INV1…INV3** = build batches, **document** = an invoice or a credit note (stored), **slip** = a packing slip (never stored), **paid moment** = card captured at pickup, or cash handed over at COD delivery.
@@ -21,6 +21,8 @@ Shorthand in this file: **INV-D** = owner decision, **INV-T** = technical decisi
 | INV-D10 | **Backfill script** for parcels already paid before release: one-off, numbered in payment-date order. |
 | INV-D11 | **New seller business address field** (owner, 2026-12-08). The seller fills it in onboarding and shop settings; admin sees it on the seller page. Sellers have only a legal name and country today. |
 | INV-D12 | **Packing slip on demand, no prices.** The seller (and admin) prints it from a confirmed parcel; made on click, not stored. Shows parcel code, ship-to name and address, items and quantities. |
+| INV-D13 | **Anonymized buyers: invoices stay as issued** (owner, 2026-12-09). Tax law requires keeping invoices, which is a legal-obligation exception to erasure. Anonymize (`43` BM-D3) does not touch `orders.document` or the stored PDFs. The buyer can no longer sign in, so only seller and admin can download them. A parcel paid after anonymizing cannot happen (anonymize is refused while a parcel is open). The backfill prints whatever the order still holds (empty name and street show as "—"). |
+| INV-D14 | **Gemini (agy) builds INV2a, INV2b and INV3** (owner, 2026-12-09) from the briefs in `tmp/agy-invoices/`. Claude verifies each batch on review before the next is sent. |
 
 ## 1. Where we start (built before this phase)
 
@@ -59,16 +61,17 @@ Buyer pays $20.23 by card for one parcel: Classic Cotton Tee $14.03, shipping $4
 - INV-T7 `document-issue` queue. The paid moment and each successful refund already publish outbox events; a minute sweep (same shape as `tax-record-sweep`) finds paid parcels without an invoice and succeeded refunds without a credit note and queues `document-issue` (jobId `doc-<kind>-<id>`, 5 attempts, exponential backoff 30 s), with the TX3 rule that a job failed over 1 h ago is removed and re-added.
 - INV-T8 Two steps, each idempotent: (1) transaction: take number, insert row with snapshot; (2) render + upload, then set `pdf_key`. A retry after step 1 only re-renders.
 - INV-T9 Issue `document_not_issued` (reconciliation issues list, `44`) when a paid parcel or a refund has no stored PDF 1 h after it was due; resolved automatically when it appears.
-- INV-T10 Credit note amounts come from the refund's own split (items, items tax, shipping, shipping tax), the same split the tax reversal uses (`33` TX3).
+- INV-T10 Credit note amounts follow the refund kind, the same split the tax reversal uses (`33` TX3): `payment.refund.reason = 'full'` → every invoice line, shipping and their tax, negated (reason `full_refund`); `'buyer_refused'` → the item lines and their tax only, shipping kept (reason `refused_at_door`). A refund on a parcel with no invoice yet waits until the invoice exists (the credit note always links to it). Its total must equal `payment.refund.amount_minor` (negated); a mismatch fails the job and raises `document_not_issued` with a note.
+- INV-T10a `DomainEvent.PAYMENT_REFUNDED` payload gains `refundId` (expand only: older events without it still parse; the dispatcher then uses the parcel's latest succeeded refund).
 
 ### 3.4 Emails (INV-T11 – INV-T12)
 
-- INV-T11 The mail job gains `attachments: [{ filename, storageKey }]`; the worker reads the file from the bucket when sending (no PDF bytes in Redis).
-- INV-T12 The dispatcher, for `buyer.parcel_picked_up` (card), `buyer.parcel_delivered` (cash) and `buyer.payment_refunded`, looks up the document. Not stored yet → the dispatch job is delayed 1 minute and tried again, up to 15 minutes; after that the email goes without the attachment (the order page still has the download). Seller emails are unchanged.
+- INV-T11 (corrected 2026-12-09) The three buyer emails are sent by the notification dispatcher (`apps/workers/src/notifications/notification-dispatch-processor.ts`, `transporter.sendMail`), not by the `mail-send` job. `apps/workers/src/orders/order-dispatch.ts` adds `_attachDocument: { kind: 'invoice', subOrderId } | { kind: 'credit_note', refundId, subOrderId }` to the payload of `buyer.parcel_picked_up.card`, `buyer.parcel_delivered` (cash parcels only) and `buyer.payment_refunded`. In the email branch the dispatcher reads the PDF with the workers storage `readBuffer(pdf_key)` and passes it as a nodemailer attachment (`<number>.pdf`, `application/pdf`). No PDF bytes go into Redis; `_attachDocument` is stripped from in-app and push payloads.
+- INV-T12 Document not stored yet (no row, or `pdf_key` null) → in-app and push go now; the email is re-queued with a 1-minute delay (same re-add pattern as the quiet-hours deferral, payload `_docWaitSince` = first try time, jobId `<eventId>_<accountId>_doc_<n>`). After 15 minutes the email goes without the attachment (the order page still has the download) and a warn log is written. The per-channel `notification_delivery` row keeps a channel from being sent twice. Seller emails are unchanged.
 
 ### 3.5 Downloads and slip (INV-T13 – INV-T16)
 
-- INV-T13 API: buyer `GET orders/v1/orders/:orderNumber/documents/:id/download`, seller `GET seller/v1/orders/:subOrderId/documents/:id/download`, admin `GET admin/v1/orders/:id/documents/:id/download` (`order:manage`). Each returns a 5-minute signed URL; the BFFs redirect to it. Owner checks: buyer owns the order, seller owns the parcel.
+- INV-T13 (corrected 2026-12-09) API: buyer `GET orders/v1/me/orders/:orderNumber/documents/:documentId/download`, seller `GET seller/v1/orders/:id/documents/:documentId/download` (`:id` = parcel), admin `GET admin/v1/orders/:id/documents/:documentId/download` (`:id` = order, admin order read permission). Each returns `{ data: { url } }`, a 5-minute signed link from `StorageService.createViewUrl(key, 300, '<number>.pdf')` — the same pattern as the `45` P5 statement downloads (`seller-own-payouts.controller.ts`); the client opens it with `window.location.assign`. Owner checks: buyer owns the order, seller owns the parcel; another owner's document is 404. A document without `pdf_key` is 409 `DOCUMENT_NOT_READY`.
 - INV-T14 Order views gain `documents: [{ id, kind, number, issuedAt, ready }]` per parcel (contracts first).
 - INV-T15 Slip: seller `GET seller/v1/orders/:subOrderId/packing-slip` (parcel confirmed or later, not cancelled) and admin the same under `admin/v1`; rendered on request as `application/pdf`, not stored, no prices.
 - INV-T16 Seller business address: seller onboarding step and shop settings form (`VALIDATION-RULES` parity FE/BE), admin seller page read-only, audited change.
@@ -88,8 +91,11 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | Batch | Contents | Needs |
 | --- | --- | --- |
 | INV1 | Data and rendering: migration (INV-T1, T2, T4), contracts (snapshot, document view, seller business address), `@shopnetic/documents` renderers, seller business address in onboarding + shop settings + admin seller page. | — |
-| INV2 | Issuing: `document-issue` sweep + job, credit notes from refunds, `document_not_issued` issue, mail attachments and the dispatcher wait (INV-T11, T12), platform legal env. | INV1 |
-| INV3 | Reading: download endpoints + BFF routes, documents on buyer / seller / admin order pages, packing slip, backfill script. | INV2 |
+| INV2a | Issuing: snapshot builder, `document-issue` sweep + job (INV-T7, T8), numbering, credit notes (INV-T10, T10a), `document_not_issued` issue (INV-T9), platform legal env (INV-T6). Brief: `tmp/agy-invoices/INV2a.md`. | INV1 |
+| INV2b | Email attachments and the 15-minute wait in the notification dispatcher (INV-T11, T12). Brief: `tmp/agy-invoices/INV2b.md`. | INV2a |
+| INV3 | Reading: download endpoints (INV-T13), `documents` on buyer / seller / admin order views and pages (INV-T14), packing slip (INV-T15), backfill script (INV-T17). Brief: `tmp/agy-invoices/INV3.md`. | INV2b |
+
+Shared rules for Gemini: `tmp/agy-invoices/RULES.md`.
 
 ### INV1 as built (2026-12-08, built by Claude)
 
@@ -125,7 +131,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 - A3 Shop settings card: empty save shows one message per field; editing a field clears only its message; a bad postal code for the country is refused.
 - A4 Two tabs: saving in the second after the first gives the conflict banner; Reload loads the fresh address.
 
-### Group B — Invoice (INV2, INV3)
+### Group B — Invoice (INV2a, INV2b, INV3)
 
 - B1 Card parcel picked up → buyer order page shows "Invoice being prepared", then the invoice number and Download; the PDF shows seller of record, facilitator tax line, lines with tax codes, totals, card brand + last 4.
 - B2 "Picked up" email in Mailpit carries the invoice PDF.
@@ -134,8 +140,9 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 - B5 Exempt buyer → "Tax exempt" note, zero tax.
 - B6 Seller and admin order pages download the same file; another buyer's link is refused.
 - B7 Two invoices in a row get consecutive numbers.
+- B8 Anonymized buyer (INV-D13): the invoice row and PDF are unchanged; seller and admin still download it.
 
-### Group C — Credit note (INV2, INV3)
+### Group C — Credit note (INV2a, INV2b, INV3)
 
 - C1 Refused at the door → credit note for items + items tax, shipping kept; linked to the invoice; "refunded" email carries it.
 - C2 Full refund (send-back) → credit note for everything incl. shipping.
@@ -157,6 +164,8 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 - E5 Offline → `errors.offline` message on download.
 
 ## Changelog
+
+- 2026-12-09 — INV2 split into INV2a (issuing) and INV2b (email attachments); Gemini (agy) builds INV2a, INV2b, INV3 (INV-D14). INV-D13: anonymize leaves invoices as issued. INV-T10, T11, T12, T13 corrected to the code (dispatcher sends the buyer emails; downloads follow the P5 statement pattern); INV-T10a added.
 
 - 2026-12-09 — INV1 passed on review and marked Shipped (A1–A5, E0 network/offline; delay and 500 covered locally).
 

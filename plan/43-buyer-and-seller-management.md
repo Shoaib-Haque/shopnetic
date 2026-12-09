@@ -108,6 +108,7 @@ Each batch is checked on review before the next starts.
 - API `clearBuyerData` (in `admin-buyers.service.ts`, for BM3b's nightly job too), one transaction with the account row locked: email, phone, `status` and `buyer_status` = anonymized; credential, email tokens, TOTP/recovery codes, sessions, push subscriptions, notification preferences, bell notifications, saved addresses, cart and saved-for-later deleted; order `shipping_address` and checkout `address_snapshot` keep only city, state, postal code and country (`fullName`/`line1` empty, `line2`/`phone` null); points left expired per batch with `points_expire` journals (`expireAllPoints` in `@shopnetic/payments`). Orders, parcels, payments, ledger, disputes, reports, reviews and Q&A stay.
 - Audit `buyer.anonymized` keeps the reason and counts only (addresses, orders, sessions, points), never the old email or name. No email is sent (the address is gone); BM3b's "done" email goes before clearing.
 - Reviews and Q&A: the author of an anonymized account shows as `Former customer` (`maskEmail`).
+- Invoices and credit notes (`46` INV-D13): left as issued, PDFs kept (legal obligation to keep tax documents). The anonymized buyer cannot sign in, so only seller and admin download them.
 - Admin buyer page: "Anonymize" (Super Admin) opens a dialog listing what is cleared and kept and the points that expire; reason + type the email; when blocked it lists why and the button stays off; a block found on submit reloads the buyer and keeps the dialog open.
 - Manual tests: `plan/Manual_UI_tests.txt` section 11 (T304–T306), plan/41 R9 (T307). The only seeded Super Admin is the owner's login, so T305/T306 are the owner's.
 
@@ -190,6 +191,8 @@ Storefront steps live in plan/41 (R8–R11), admin steps in `plan/Manual_UI_test
 | E3 delete flow offline, 390px | plan/41 T310 | owner |
 
 ## Changelog
+
+- 2026-12-09 — Anonymize leaves invoices and credit notes as issued (`46` INV-D13).
 
 - 2026-12-08 — Section 3: buyer page "Sales tax" card (`33` TX1); anonymize clears the tax-exempt fields.
 - 2026-12-02 — Section 7: D3, D4 added; "Manual tests" table maps every group to its plan/41 and `plan/Manual_UI_tests.txt` tests with status.
