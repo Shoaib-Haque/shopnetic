@@ -55,7 +55,7 @@ export function ParcelDocuments({ order, locale }: { order: SellerOrderDetail; l
       const { blob, filename } = await downloadPackingSlip(order.id);
       const url = URL.createObjectURL(blob);
       triggerFileDownload(url, filename);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (err) {
       setError(formatError(err));
     } finally {

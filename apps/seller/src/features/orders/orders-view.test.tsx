@@ -763,6 +763,7 @@ describe('received back', () => {
     );
     const createUrlSpy = vi.fn(() => 'blob:slip');
     const revokeSpy = vi.fn();
+    const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createUrlSpy });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeSpy });
 
@@ -782,8 +783,14 @@ describe('received back', () => {
 
     await waitFor(() => {
       expect(createUrlSpy).toHaveBeenCalledTimes(1);
-      expect(revokeSpy).toHaveBeenCalledWith('blob:slip');
     });
+    expect(revokeSpy).not.toHaveBeenCalled();
+    const revokeTimer = timeoutSpy.mock.calls.find(([, ms]) => ms === 30_000);
+    expect(revokeTimer).toBeDefined();
+    const revokeFn = revokeTimer?.[0];
+    if (typeof revokeFn === 'function') revokeFn();
+    expect(revokeSpy).toHaveBeenCalledWith('blob:slip');
+    timeoutSpy.mockRestore();
 
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     const clickedHrefs: string[] = [];
