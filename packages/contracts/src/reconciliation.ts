@@ -17,6 +17,8 @@ export const reconciliationIssueKindEnumSchema = z.enum([
   'tax_calculation_expired',
   // plan/46 INV-T9: our_ref is the parcel id (invoice) or refund id (credit note).
   'document_not_issued',
+  // plan/30 RP-T4: our_ref is the UTC day (YYYY-MM-DD).
+  'report_ledger_mismatch',
 ]);
 export type ReconciliationIssueKind = z.infer<typeof reconciliationIssueKindEnumSchema>;
 

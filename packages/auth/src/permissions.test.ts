@@ -8,7 +8,7 @@ describe('permission catalog', () => {
     const keys = Object.values(Permission);
     expect(keys.length).toBeGreaterThan(0);
     expect(new Set(keys).size).toBe(keys.length);
-    for (const k of keys) expect(k).toMatch(/^[a-z]+(\.[a-z]+)?:[a-z]+$/);
+    for (const k of keys) expect(k).toMatch(/^[a-z]+([.:][a-z]+)*:[a-z]+$/);
   });
 
   it('every role maps only to permissions that exist, with no duplicates', () => {
@@ -68,5 +68,13 @@ describe('permission catalog', () => {
     const buyer = ROLE_PERMISSIONS[Role.BUYER];
     expect(buyer).not.toContain(Permission.SELLER_ORDER_FULFIL);
     expect(buyer).not.toContain(Permission.PRODUCT_APPROVE);
+  });
+
+  it('only ADMIN and SUPER_ADMIN hold report:finance:read (not SERVICE_ADMIN, seller, buyer, or delivery)', () => {
+    for (const role of SYSTEM_ROLES) {
+      expect(ROLE_PERMISSIONS[role].includes(Permission.REPORT_FINANCE_READ)).toBe(
+        role === Role.ADMIN || role === Role.SUPER_ADMIN,
+      );
+    }
   });
 });

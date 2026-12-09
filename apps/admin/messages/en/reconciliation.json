@@ -23,7 +23,8 @@
       "other": "Other",
       "tax_not_recorded": "Tax not recorded",
       "tax_calculation_expired": "Tax calculation expired",
-      "document_not_issued": "Document not issued"
+      "document_not_issued": "Document not issued",
+      "report_ledger_mismatch": "Report does not match the ledger"
     },
     "fields": {
       "day": "Day",
@@ -82,7 +83,8 @@
     "kindHints": {
       "tax_not_recorded": "Stripe has no tax transaction for this parcel yet. It is retried every hour; if Stripe refused it, record it in Stripe by hand, then mark this resolved.",
       "tax_calculation_expired": "The Stripe tax calculation ended before the tax was recorded. Record the tax in Stripe by hand, then mark this resolved.",
-      "document_not_issued": "An invoice or credit note PDF was not stored within 1 hour, or its refund amount did not match. Retries run every hour; if the note shows a mismatch, inspect the order and refund before resolving."
+      "document_not_issued": "An invoice or credit note PDF was not stored within 1 hour, or its refund amount did not match. Retries run every hour; if the note shows a mismatch, inspect the order and refund before resolving.",
+      "report_ledger_mismatch": "Daily report totals for this UTC day do not equal the ledger journals. Run report:rebuild for this day or inspect the note, then rerun the rollup; it resolves automatically once equal."
     }
   }
 }

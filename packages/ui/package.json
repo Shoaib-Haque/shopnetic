@@ -31,6 +31,7 @@
     "framer-motion": "^14.14.0",
     "lucide-react": "0.469.0",
     "qrcode": "1.5.4",
+    "recharts": "2.15.4",
     "sonner": "2.0.8",
     "tailwind-merge": "2.6.0"
   },

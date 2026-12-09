@@ -1,6 +1,6 @@
 # 30 — Reporting & Analytics (Admin & Seller)
 
-Status: PLANNED 2026-12-09 — owner decisions RP-D1–RP-D10 taken; batches RP0–RP3 for Gemini (agy); nothing built.
+Status: IN PROGRESS — owner decisions RP-D1–RP-D10 taken 2026-12-09; RP0 foundation built 2026-12-09 (review pending); RP1–RP3 pending.
 Related: `05-features-seller.md`, `06-features-admin.md`, `13-payments-and-payouts.md`, `42-order-lifecycle.md` (ledger, escrow), `44-stripe-payments.md` (captures, refunds, fees, chargebacks, reconciliation issues), `45-payouts.md` (payouts, reserve, statements), `33-tax-and-vat-engine.md` (tax), `46-invoices.md` (credit note split), `31-background-jobs-and-queues.md`, `03-users-and-rbac.md`.
 
 Shorthand in this file: **RP-D** = owner decision, **RP-T** = technical decision taken by Claude, **RP0…RP3** = build batches, **paid moment** = card captured (payment capture succeeded) or cash collected at a COD delivery, **rollup** = a row in a `report` summary table, **day** = a UTC calendar day.
@@ -144,6 +144,16 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | RP1 | Rollup: `report-rollup` job with backfill, `report:rebuild`, final days and the ledger check with the issue (RP-T3, RP-T4), Reconciliation page label. Brief: `tmp/agy-reports/RP1.md`. | RP0 |
 | RP2 | Seller: API + BFF + Reports page (Sales, Products, Money) + dashboard tiles + CSV. Brief: `tmp/agy-reports/RP2.md`. | RP1 |
 | RP3 | Admin: API + BFF + dashboard + Reports page (Sales, Sellers, Categories, Products, Operations, Money) + seller drill + CSV. Brief: `tmp/agy-reports/RP3.md`. | RP1 |
+
+### RP0 as built (2026-12-09, built by Gemini)
+
+- **Charts (`@shopnetic/ui`, RP-T8):** Checked `@tremor/react@3.18.7`, which specifies peer dependency `react: ^18.0.0` (mismatching React `19.2.8`). Per `RP0.md`, removed `@tremor/react` without forcing and installed pinned `recharts@2.15.4` in `packages/ui/package.json` to implement Tremor-style wrappers in `packages/ui/src/components/charts.tsx` (`AreaChart`, `BarChart`, `ChartTooltip`, `ChartDataTable` with `sr-only` screen-reader table, semantic `tokens.css` colors for light and `.dark`). Verified via component tests (`charts.test.tsx`) and a temporary Next 16 build page (removed).
+- **Permission (`@shopnetic/auth`, RP-T7):** Added `Permission.REPORT_FINANCE_READ` (`'report:finance:read'`) to `ADMIN_PERMS` and `SUPER_ADMIN_PERMS` only (not `SERVICE_ADMIN`, `SELLER`, `BUYER`, or `DELIVERY_STAFF`); seeded by `packages/db/prisma/seed.ts`; documented in `plan/03-users-and-rbac.md`.
+- **Contracts (`packages/contracts/src/reports.ts`, `reconciliation.ts`, RP-T5):** Added `reportRangeQuerySchema` (`from`/`to` YYYY-MM-DD, valid calendar date, `to >= from`, max 366 days, `granularity` `day|week|month|quarter|year` default `day`), `reportTileSchema` (minor-unit strings / integer counts / integer basis points, nullable `previous`/`lastYear`), response schemas for all 9 seller & admin reports, `REPORT_CSV_COLUMNS` constants, and `'report_ledger_mismatch'` in `reconciliationIssueKindEnumSchema`.
+- **Migrations & Prisma schema (`packages/db`, RP-T2):**
+  - Migration A (`20261226100000_reports_rp0_tables`): `CREATE SCHEMA IF NOT EXISTS "report"`, 6 tables (`daily_seller`, `daily_product`, `daily_platform`, `daily_seller_money`, `daily_ops`, `rollup_day`), and 5 source indexes (`payment.capture(succeeded_at)`, `payment.refund(succeeded_at)`, `payment.cash_collection(created_at)`, `orders.sub_order(cancelled_at)`, `orders.order(placed_at)` — none of the 5 existed previously; `orders.order` only had `(account_id, placed_at DESC)`).
+  - Migration B (`20261226100100_reports_rp0_issue_kind`): `ALTER TYPE "payment"."ReconciliationIssueKind" ADD VALUE IF NOT EXISTS 'report_ledger_mismatch'`; wired into `packages/payments/src/reconciliation/issue-writer.ts` and Admin Reconciliation UI (`apps/admin/messages/en/reconciliation.json`, `reconciliation-view.tsx`).
+- **Checkout `sub_order.items_subtotal_minor` check (RP0 item 6):** In `apps/api/src/checkout/checkout.service.ts` lines 1503–1512 & 2095, `sub_order.items_subtotal_minor` is `sum(livePrice * qty)`, which is **after sale prices and volume prices, BEFORE BOGO deals, spend tiers, coupons, and loyalty points** (BOGO deal discounts are evaluated afterwards inside `evaluateForSession(..., liveDeals)` and stored inside `seller_discount_minor` / `platform_discount_minor`, NOT subtracted from `items_subtotal_minor`). Flagged for owner/Claude confirmation on section 2's `"after deals and volume prices"` wording before RP1 builds the rollup (section 2 left unchanged).
 
 ## 5. Worked example
 
@@ -361,5 +371,6 @@ domain events (order.placed, refund.completed, review.published,               �
 
 ## Changelog
 
+- 2026-12-09 — RP0 built (Recharts-based Tremor chart wrappers in `@shopnetic/ui`, `report:finance:read`, `packages/contracts/src/reports.ts`, `report` schema + 6 rollup tables + 5 source indexes, `report_ledger_mismatch` enum + Reconciliation UI label, checkout `items_subtotal_minor` finding noted). Review pending.
 - 2026-12-09 — Phase planned with the owner: decisions RP-D1–RP-D10, technical design RP-T1–RP-T10, batches RP0–RP3 (agy builds, Claude verifies). The 2026-08-31 draft moved to section 9.
 - 2026-08-31 — Initial draft.

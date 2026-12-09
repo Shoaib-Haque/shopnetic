@@ -65,6 +65,8 @@ export const Permission = {
   /** The platform's shipping price (plan/42 OL-D18). */
   SHIPPING_MANAGE: 'shipping:manage',
   REPORT_READ: 'report:read',
+  /** Read platform finance reports (commission, platform discounts, card fees, chargebacks, tax, payouts; plan/30 RP-D4). Admin and Super Admin only. */
+  REPORT_FINANCE_READ: 'report:finance:read',
 
   /** Take, pick up and deliver parcels (plan/42 OL-D3). Delivery staff only, not admins. */
   ORDER_DELIVER: 'order:deliver',
@@ -199,6 +201,7 @@ const ADMIN_PERMS: Permission[] = [
   P.CMS_MANAGE,
   P.SHIPPING_MANAGE,
   P.REPORT_READ,
+  P.REPORT_FINANCE_READ,
 ];
 
 const SUPER_ADMIN_PERMS: Permission[] = [

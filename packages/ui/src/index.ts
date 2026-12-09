@@ -1,5 +1,16 @@
 export { cn } from './lib/cn';
 export { triggerFileDownload } from './lib/download';
+export {
+  AreaChart,
+  BarChart,
+  ChartTooltip,
+  ChartDataTable,
+  type ChartColor,
+  type ChartDatum,
+  type BaseChartProps,
+  type ChartTooltipProps,
+  type ChartDataTableProps,
+} from './components/charts';
 export { Button, type ButtonProps } from './components/button';
 export { buttonVariants } from './components/button-variants';
 export { Spinner, type SpinnerProps } from './components/spinner';

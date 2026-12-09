@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1742,6 +1742,7 @@ model Order {
   events    OrderEvent[]
 
   @@index([accountId, placedAt(sort: Desc)], map: "order_account_placed_idx")
+  @@index([placedAt], map: "order_placed_at_idx")
   @@map("order")
   @@schema("orders")
 }
@@ -1800,6 +1801,7 @@ model SubOrder {
   @@index([status, shipBy], map: "sub_order_status_ship_by_idx")
   @@index([status, pickedUpAt], map: "sub_order_status_picked_up_idx")
   @@index([status, deliveredAt], map: "sub_order_status_delivered_idx")
+  @@index([cancelledAt], map: "sub_order_cancelled_at_idx")
   @@map("sub_order")
   @@schema("orders")
 }
@@ -2035,6 +2037,7 @@ model PaymentCapture {
   authorization PaymentAuthorization? @relation(fields: [authorizationId], references: [id], onDelete: SetNull)
 
   @@index([status, updatedAt], map: "payment_capture_status_updated_idx")
+  @@index([succeededAt], map: "payment_capture_succeeded_at_idx")
   @@map("capture")
   @@schema("payment")
 }
@@ -2065,6 +2068,7 @@ model PaymentRefund {
 
   @@index([status, updatedAt], map: "payment_refund_status_updated_idx")
   @@index([subOrderId], map: "payment_refund_sub_order_idx")
+  @@index([succeededAt], map: "payment_refund_succeeded_at_idx")
   @@map("refund")
   @@schema("payment")
 }
@@ -2148,6 +2152,7 @@ model CashCollection {
   handin CashHandin? @relation(fields: [handinId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([staffAccountId, handinId], map: "cash_collection_staff_handin_idx")
+  @@index([createdAt], map: "cash_collection_created_at_idx")
   @@map("cash_collection")
   @@schema("payment")
 }
@@ -2250,6 +2255,8 @@ enum ReconciliationIssueKind {
   tax_calculation_expired
   /// plan/46 INV-T9: invoice or credit note PDF not issued 1 h after it was due, or amount mismatch.
   document_not_issued
+  /// plan/30 RP-T4: daily report rollup totals disagree with the ledger for that UTC day.
+  report_ledger_mismatch
 
   @@schema("payment")
 }
@@ -3282,4 +3289,150 @@ model PayoutTermsAcceptance {
   @@id([sellerId, version])
   @@map("payout_terms_acceptance")
   @@schema("payment")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Context: Reporting & Analytics (plan/30-reporting-and-analytics.md, RP-T2)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model DailySellerReport {
+  day                     DateTime @db.Date
+  sellerId                String   @map("seller_id") @db.Uuid
+  currency                String   @default("USD") @db.Char(3)
+  paidParcels             Int      @default(0) @map("paid_parcels")
+  units                   Int      @default(0)
+  placedParcels           Int      @default(0) @map("placed_parcels")
+  itemSalesMinor          BigInt   @default(0) @map("item_sales_minor")
+  shippingChargedMinor    BigInt   @default(0) @map("shipping_charged_minor")
+  grossSalesMinor         BigInt   @default(0) @map("gross_sales_minor")
+  sellerDiscountMinor     BigInt   @default(0) @map("seller_discount_minor")
+  platformDiscountMinor   BigInt   @default(0) @map("platform_discount_minor")
+  taxCollectedMinor       BigInt   @default(0) @map("tax_collected_minor")
+  buyerPaidMinor          BigInt   @default(0) @map("buyer_paid_minor")
+  commissionMinor         BigInt   @default(0) @map("commission_minor")
+  refundsCount            Int      @default(0) @map("refunds_count")
+  refundsMinor            BigInt   @default(0) @map("refunds_minor")
+  refundedWithoutTaxMinor BigInt   @default(0) @map("refunded_without_tax_minor")
+  refundedTaxMinor        BigInt   @default(0) @map("refunded_tax_minor")
+  refundedUnits           Int      @default(0) @map("refunded_units")
+  netSalesMinor           BigInt   @default(0) @map("net_sales_minor")
+  cancelledBuyer          Int      @default(0) @map("cancelled_buyer")
+  cancelledSeller         Int      @default(0) @map("cancelled_seller")
+  cancelledAdmin          Int      @default(0) @map("cancelled_admin")
+  cancelledSystem         Int      @default(0) @map("cancelled_system")
+
+  @@id([day, sellerId, currency])
+  @@index([sellerId, day], map: "daily_seller_seller_day_idx")
+  @@map("daily_seller")
+  @@schema("report")
+}
+
+model DailyProductReport {
+  day               DateTime @db.Date
+  sellerId          String   @map("seller_id") @db.Uuid
+  productId         String   @map("product_id") @db.Uuid
+  variantId         String   @map("variant_id") @db.Uuid
+  currency          String   @default("USD") @db.Char(3)
+  categoryId        String?  @map("category_id") @db.Uuid
+  units             Int      @default(0)
+  itemSalesMinor    BigInt   @default(0) @map("item_sales_minor")
+  refundedUnits     Int      @default(0) @map("refunded_units")
+  refundedItemMinor BigInt   @default(0) @map("refunded_item_minor")
+
+  @@id([day, sellerId, productId, variantId, currency])
+  @@index([sellerId, day], map: "daily_product_seller_day_idx")
+  @@index([productId, day], map: "daily_product_product_day_idx")
+  @@map("daily_product")
+  @@schema("report")
+}
+
+model DailyPlatformReport {
+  day                     DateTime @db.Date
+  currency                String   @default("USD") @db.Char(3)
+  orders                  Int      @default(0)
+  paidParcels             Int      @default(0) @map("paid_parcels")
+  units                   Int      @default(0)
+  placedOrders            Int      @default(0) @map("placed_orders")
+  placedParcels           Int      @default(0) @map("placed_parcels")
+  itemSalesMinor          BigInt   @default(0) @map("item_sales_minor")
+  shippingChargedMinor    BigInt   @default(0) @map("shipping_charged_minor")
+  grossSalesMinor         BigInt   @default(0) @map("gross_sales_minor")
+  sellerDiscountMinor     BigInt   @default(0) @map("seller_discount_minor")
+  platformDiscountMinor   BigInt   @default(0) @map("platform_discount_minor")
+  taxCollectedMinor       BigInt   @default(0) @map("tax_collected_minor")
+  buyerPaidMinor          BigInt   @default(0) @map("buyer_paid_minor")
+  commissionMinor         BigInt   @default(0) @map("commission_minor")
+  commissionReversalMinor BigInt   @default(0) @map("commission_reversal_minor")
+  refundsCount            Int      @default(0) @map("refunds_count")
+  refundsMinor            BigInt   @default(0) @map("refunds_minor")
+  refundedWithoutTaxMinor BigInt   @default(0) @map("refunded_without_tax_minor")
+  refundedTaxMinor        BigInt   @default(0) @map("refunded_tax_minor")
+  refundedUnits           Int      @default(0) @map("refunded_units")
+  netSalesMinor           BigInt   @default(0) @map("net_sales_minor")
+  cardFeesMinor           BigInt   @default(0) @map("card_fees_minor")
+  chargebackOpenedCount   Int      @default(0) @map("chargeback_opened_count")
+  chargebackOpenedMinor   BigInt   @default(0) @map("chargeback_opened_minor")
+  chargebackFeeMinor      BigInt   @default(0) @map("chargeback_fee_minor")
+  chargebackLostCount     Int      @default(0) @map("chargeback_lost_count")
+  chargebackLostMinor     BigInt   @default(0) @map("chargeback_lost_minor")
+  payoutsSentMinor        BigInt   @default(0) @map("payouts_sent_minor")
+  platformNetMinor        BigInt   @default(0) @map("platform_net_minor")
+  cancelledBuyer          Int      @default(0) @map("cancelled_buyer")
+  cancelledSeller         Int      @default(0) @map("cancelled_seller")
+  cancelledAdmin          Int      @default(0) @map("cancelled_admin")
+  cancelledSystem         Int      @default(0) @map("cancelled_system")
+
+  @@id([day, currency])
+  @@map("daily_platform")
+  @@schema("report")
+}
+
+model DailySellerMoneyReport {
+  day                         DateTime @db.Date
+  sellerId                    String   @map("seller_id") @db.Uuid
+  currency                    String   @default("USD") @db.Char(3)
+  commissionMinor             BigInt   @default(0) @map("commission_minor")
+  refundMinor                 BigInt   @default(0) @map("refund_minor")
+  reserveHoldMinor            BigInt   @default(0) @map("reserve_hold_minor")
+  reserveReleaseMinor         BigInt   @default(0) @map("reserve_release_minor")
+  owedOffsetMinor             BigInt   @default(0) @map("owed_offset_minor")
+  payoutTransferMinor         BigInt   @default(0) @map("payout_transfer_minor")
+  payoutTransferReversalMinor BigInt   @default(0) @map("payout_transfer_reversal_minor")
+  payoutOutsideMinor          BigInt   @default(0) @map("payout_outside_minor")
+  releaseMinor                BigInt   @default(0) @map("release_minor")
+
+  @@id([day, sellerId, currency])
+  @@index([sellerId, day], map: "daily_seller_money_seller_day_idx")
+  @@map("daily_seller_money")
+  @@schema("report")
+}
+
+model DailyOpsReport {
+  day                  DateTime @id @db.Date
+  sellersApplied       Int      @default(0) @map("sellers_applied")
+  sellersApproved      Int      @default(0) @map("sellers_approved")
+  sellerApprovalHours  BigInt   @default(0) @map("seller_approval_hours")
+  kycReviewed          Int      @default(0) @map("kyc_reviewed")
+  kycReviewHours       BigInt   @default(0) @map("kyc_review_hours")
+  disputesOpened       Int      @default(0) @map("disputes_opened")
+  disputesResolved     Int      @default(0) @map("disputes_resolved")
+  disputeResolveHours  BigInt   @default(0) @map("dispute_resolve_hours")
+  fraudReportsOpened   Int      @default(0) @map("fraud_reports_opened")
+  fraudReportsResolved Int      @default(0) @map("fraud_reports_resolved")
+  reviewsHidden        Int      @default(0) @map("reviews_hidden")
+  parcelsFlaggedLate   Int      @default(0) @map("parcels_flagged_late")
+
+  @@map("daily_ops")
+  @@schema("report")
+}
+
+model ReportRollupDay {
+  day        DateTime  @id @db.Date
+  computedAt DateTime  @default(now()) @map("computed_at") @db.Timestamptz(6)
+  final      Boolean   @default(false)
+  finalAt    DateTime? @map("final_at") @db.Timestamptz(6)
+  ledgerOk   Boolean?  @map("ledger_ok")
+
+  @@map("rollup_day")
+  @@schema("report")
 }

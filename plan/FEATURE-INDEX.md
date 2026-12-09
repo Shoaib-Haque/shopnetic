@@ -2,7 +2,7 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-09, after `30` reports planned)
+## Progress (counted 2026-12-09, after `30` RP0 built)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
@@ -12,8 +12,8 @@ not features and are left out of the totals.
 | Shipped | 113 |
 | Shipped (partial) | 20 |
 | Built, review pending | 7 |
-| Building | 0 |
-| Planned, scheduled | 6 |
+| Building | 1 |
+| Planned, scheduled | 5 |
 | Planned, unscheduled | 48 |
 | Flagged gap | 33 |
 | Deferred | 17 |
@@ -366,7 +366,7 @@ what's actually in each phase. One structural note:
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Daily rollup tables (sales, products, platform and seller money, operations) with backfill and rebuild command | Planned, scheduled | `30` RP-D2, RP-D3 / RP0–RP1 | Paid date and refund date (RP-D2); UTC days; every 15 minutes. Planned 2026-12-09. |
+| Daily rollup tables (sales, products, platform and seller money, operations) with backfill and rebuild command | Building | `30` RP-D2, RP-D3 / RP0–RP1 | Paid date and refund date (RP-D2); UTC days; every 15 minutes. RP0 (2026-12-09): `report` schema, 6 tables, 5 source indexes, `report:finance:read`, contracts, and `@shopnetic/ui` charts built; RP1 builds rollup job. |
 | Final days + ledger check (`report_ledger_mismatch` issue) | Planned, scheduled | `30` RP-T4 / RP1 | Day final when 2+ days old and equal to the ledger. Planned 2026-12-09. |
 | Seller reports: dashboard tiles, Reports page (Sales, Products, Money), CSV | Planned, scheduled | `30` RP-D1 / RP2 | Previous period and last-year deltas, Tremor charts, CSV on click. Planned 2026-12-09. |
 | Admin reports: dashboard, Reports page (Sales, Sellers, Categories, Products, Money), seller drill, CSV | Planned, scheduled | `30` RP-D1, RP-D4 / RP3 | Money tab needs `report:finance:read`. Planned 2026-12-09. |
@@ -525,6 +525,8 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 ---
 
 ## Changelog
+
+- 2026-12-09 — `30` RP0 built (foundation: `@shopnetic/ui` charts, `report:finance:read`, `reports.ts` contracts, `report` schema tables + indexes, `report_ledger_mismatch` enum + label): daily rollup row Planned, scheduled → Building (`Building` 1, `Planned, scheduled` 5). Shipped unchanged (113/244 = 46.3 %, launch 113/227 = 49.8 %).
 
 - 2026-12-09 — `30` reports planned (RP-D1–RP-D10, batches RP0–RP3): section 30 rows replaced by 5 Planned, scheduled rows + 1 Planned, unscheduled (later phases); executive BI row Flagged gap → Planned, scheduled. Total 244; Done 113/244 = 46.3 % (launch 113/227 = 49.8 %).
 - 2026-12-09 — `46` INV3, INV3-fix, INV3-fix2 passed on review; invoices phase done: invoice, credit note, downloads/attachments and packing slip rows Built, review pending → Shipped (`Built, review pending` 7). Done 113/241 = 46.9 % (launch 113/224 = 50.4 %).

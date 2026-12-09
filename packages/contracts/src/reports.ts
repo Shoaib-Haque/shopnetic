@@ -1,0 +1,472 @@
+import { z } from 'zod';
+
+/**
+ * Reporting & Analytics contracts (plan/30 RP-T5).
+ * Money is represented as integer minor-unit strings (BigInt-safe, USD); percentages/deltas
+ * are integer basis points (never floats). Days are UTC calendar dates (YYYY-MM-DD).
+ */
+
+export const REPORT_MAX_RANGE_DAYS = 366;
+
+export const reportGranularitySchema = z.enum(['day', 'week', 'month', 'quarter', 'year']);
+export type ReportGranularity = z.infer<typeof reportGranularitySchema>;
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidUtcDateString(value: string): boolean {
+  if (!DATE_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export const reportDateSchema = z
+  .string()
+  .refine(isValidUtcDateString, { message: 'Enter a valid date in YYYY-MM-DD format.' });
+
+export const minorUnitStringSchema = z
+  .string()
+  .regex(/^-?\d+$/, 'Must be an integer minor-unit string.');
+
+const baseRangeFields = {
+  from: reportDateSchema,
+  to: reportDateSchema,
+  granularity: reportGranularitySchema.default('day'),
+};
+
+function validateRange(v: { from: string; to: string }, ctx: z.RefinementCtx): void {
+  const fromMs = Date.parse(`${v.from}T00:00:00.000Z`);
+  const toMs = Date.parse(`${v.to}T00:00:00.000Z`);
+  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) return;
+  if (toMs < fromMs) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['to'],
+      message: 'End date must be on or after start date.',
+    });
+    return;
+  }
+  const inclusiveDays = Math.floor((toMs - fromMs) / 86_400_000) + 1;
+  if (inclusiveDays > REPORT_MAX_RANGE_DAYS) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['to'],
+      message: `Date range cannot exceed ${REPORT_MAX_RANGE_DAYS} days.`,
+    });
+  }
+}
+
+export const reportRangeQuerySchema = z.object(baseRangeFields).superRefine(validateRange);
+export type ReportRangeQuery = z.infer<typeof reportRangeQuerySchema>;
+
+export const sellerProductsReportQuerySchema = z
+  .object({
+    ...baseRangeFields,
+    cursor: z.string().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .superRefine(validateRange);
+export type SellerProductsReportQuery = z.infer<typeof sellerProductsReportQuerySchema>;
+
+export const adminSalesReportQuerySchema = z
+  .object({
+    ...baseRangeFields,
+    sellerId: z.string().uuid().optional(),
+    categoryId: z.string().uuid().optional(),
+  })
+  .superRefine(validateRange);
+export type AdminSalesReportQuery = z.infer<typeof adminSalesReportQuerySchema>;
+
+export const adminListReportQuerySchema = z
+  .object({
+    ...baseRangeFields,
+    sellerId: z.string().uuid().optional(),
+    categoryId: z.string().uuid().optional(),
+    parentId: z.string().uuid().optional(),
+    cursor: z.string().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .superRefine(validateRange);
+export type AdminListReportQuery = z.infer<typeof adminListReportQuerySchema>;
+
+export const reportTileUnitSchema = z.enum(['money', 'count', 'hours']);
+export type ReportTileUnit = z.infer<typeof reportTileUnitSchema>;
+
+export const reportTileValueSchema = z.union([minorUnitStringSchema, z.number().int()]);
+
+export const reportTileSchema = z.object({
+  key: z.string().min(1),
+  unit: reportTileUnitSchema,
+  value: reportTileValueSchema,
+  previous: reportTileValueSchema.nullable(),
+  lastYear: reportTileValueSchema.nullable(),
+  /** Percentage change vs previous period in basis points (100 = 1.00%), null when unavailable. */
+  deltaPreviousBps: z.number().int().nullable(),
+  /** Percentage change vs same period last year in basis points, null when unavailable. */
+  deltaLastYearBps: z.number().int().nullable(),
+});
+export type ReportTile = z.infer<typeof reportTileSchema>;
+
+export const reportMetaSchema = z.object({
+  range: z.object({ from: reportDateSchema, to: reportDateSchema }),
+  granularity: reportGranularitySchema,
+  currency: z.literal('USD'),
+  daysInUtc: z.literal(true),
+  provisional: z.boolean(),
+});
+export type ReportMeta = z.infer<typeof reportMetaSchema>;
+
+export const sellerSalesPointSchema = z.object({
+  bucket: reportDateSchema,
+  paidParcels: z.number().int().nonnegative(),
+  units: z.number().int().nonnegative(),
+  placedParcels: z.number().int().nonnegative(),
+  itemSalesMinor: minorUnitStringSchema,
+  shippingChargedMinor: minorUnitStringSchema,
+  grossSalesMinor: minorUnitStringSchema,
+  sellerDiscountMinor: minorUnitStringSchema,
+  platformDiscountMinor: minorUnitStringSchema,
+  taxCollectedMinor: minorUnitStringSchema,
+  buyerPaidMinor: minorUnitStringSchema,
+  commissionMinor: minorUnitStringSchema,
+  refundsCount: z.number().int().nonnegative(),
+  refundsMinor: minorUnitStringSchema,
+  refundedWithoutTaxMinor: minorUnitStringSchema,
+  refundedTaxMinor: minorUnitStringSchema,
+  refundedUnits: z.number().int().nonnegative(),
+  netSalesMinor: minorUnitStringSchema,
+  avgOrderMinor: minorUnitStringSchema.nullable(),
+  cancelledBuyer: z.number().int().nonnegative(),
+  cancelledSeller: z.number().int().nonnegative(),
+  cancelledAdmin: z.number().int().nonnegative(),
+  cancelledSystem: z.number().int().nonnegative(),
+});
+export type SellerSalesPoint = z.infer<typeof sellerSalesPointSchema>;
+
+export const sellerSalesReportSchema = z.object({
+  tiles: z.array(reportTileSchema),
+  series: z.array(sellerSalesPointSchema),
+  meta: reportMetaSchema,
+});
+export type SellerSalesReport = z.infer<typeof sellerSalesReportSchema>;
+
+export const sellerProductRowSchema = z.object({
+  productId: z.string().uuid(),
+  variantId: z.string().uuid(),
+  categoryId: z.string().uuid().nullable(),
+  title: z.string().min(1),
+  sku: z.string().nullable(),
+  units: z.number().int().nonnegative(),
+  itemSalesMinor: minorUnitStringSchema,
+  refundedUnits: z.number().int().nonnegative(),
+  refundedItemMinor: minorUnitStringSchema,
+  netItemSalesMinor: minorUnitStringSchema,
+});
+export type SellerProductRow = z.infer<typeof sellerProductRowSchema>;
+
+export const sellerProductsReportSchema = z.object({
+  rows: z.array(sellerProductRowSchema),
+  nextCursor: z.string().nullable(),
+  meta: reportMetaSchema,
+});
+export type SellerProductsReport = z.infer<typeof sellerProductsReportSchema>;
+
+export const sellerMoneyPointSchema = z.object({
+  bucket: reportDateSchema,
+  commissionMinor: minorUnitStringSchema,
+  refundMinor: minorUnitStringSchema,
+  reserveHoldMinor: minorUnitStringSchema,
+  reserveReleaseMinor: minorUnitStringSchema,
+  owedOffsetMinor: minorUnitStringSchema,
+  payoutTransferMinor: minorUnitStringSchema,
+  payoutTransferReversalMinor: minorUnitStringSchema,
+  payoutOutsideMinor: minorUnitStringSchema,
+  releaseMinor: minorUnitStringSchema,
+});
+export type SellerMoneyPoint = z.infer<typeof sellerMoneyPointSchema>;
+
+export const sellerMoneyReportSchema = z.object({
+  tiles: z.array(reportTileSchema),
+  series: z.array(sellerMoneyPointSchema),
+  closingBalances: z.object({
+    pendingMinor: minorUnitStringSchema,
+    availableMinor: minorUnitStringSchema,
+    reserveMinor: minorUnitStringSchema,
+  }),
+  meta: reportMetaSchema,
+});
+export type SellerMoneyReport = z.infer<typeof sellerMoneyReportSchema>;
+
+export const adminSalesPointSchema = sellerSalesPointSchema.extend({
+  orders: z.number().int().nonnegative(),
+  placedOrders: z.number().int().nonnegative(),
+  cardFeesMinor: minorUnitStringSchema,
+  chargebackOpenedCount: z.number().int().nonnegative(),
+  chargebackOpenedMinor: minorUnitStringSchema,
+  chargebackFeeMinor: minorUnitStringSchema,
+  chargebackLostCount: z.number().int().nonnegative(),
+  chargebackLostMinor: minorUnitStringSchema,
+  payoutsSentMinor: minorUnitStringSchema,
+  platformNetMinor: minorUnitStringSchema,
+});
+export type AdminSalesPoint = z.infer<typeof adminSalesPointSchema>;
+
+export const adminSalesReportSchema = z.object({
+  tiles: z.array(reportTileSchema),
+  series: z.array(adminSalesPointSchema),
+  meta: reportMetaSchema,
+});
+export type AdminSalesReport = z.infer<typeof adminSalesReportSchema>;
+
+export const adminSellerRowSchema = z.object({
+  sellerId: z.string().uuid(),
+  shopName: z.string().min(1),
+  paidParcels: z.number().int().nonnegative(),
+  units: z.number().int().nonnegative(),
+  grossSalesMinor: minorUnitStringSchema,
+  sellerDiscountMinor: minorUnitStringSchema,
+  refundsMinor: minorUnitStringSchema,
+  netSalesMinor: minorUnitStringSchema,
+  commissionMinor: minorUnitStringSchema,
+});
+export type AdminSellerRow = z.infer<typeof adminSellerRowSchema>;
+
+export const adminSellersReportSchema = z.object({
+  rows: z.array(adminSellerRowSchema),
+  nextCursor: z.string().nullable(),
+  meta: reportMetaSchema,
+});
+export type AdminSellersReport = z.infer<typeof adminSellersReportSchema>;
+
+export const adminCategoryRowSchema = z.object({
+  categoryId: z.string().uuid(),
+  name: z.string().min(1),
+  hasChildren: z.boolean(),
+  units: z.number().int().nonnegative(),
+  itemSalesMinor: minorUnitStringSchema,
+  refundedUnits: z.number().int().nonnegative(),
+  refundedItemMinor: minorUnitStringSchema,
+  netItemSalesMinor: minorUnitStringSchema,
+});
+export type AdminCategoryRow = z.infer<typeof adminCategoryRowSchema>;
+
+export const adminCategoriesReportSchema = z.object({
+  rows: z.array(adminCategoryRowSchema),
+  nextCursor: z.string().nullable(),
+  meta: reportMetaSchema,
+});
+export type AdminCategoriesReport = z.infer<typeof adminCategoriesReportSchema>;
+
+export const adminProductRowSchema = sellerProductRowSchema.extend({
+  sellerId: z.string().uuid(),
+  shopName: z.string().min(1),
+});
+export type AdminProductRow = z.infer<typeof adminProductRowSchema>;
+
+export const adminProductsReportSchema = z.object({
+  rows: z.array(adminProductRowSchema),
+  nextCursor: z.string().nullable(),
+  meta: reportMetaSchema,
+});
+export type AdminProductsReport = z.infer<typeof adminProductsReportSchema>;
+
+export const adminOpsPointSchema = z.object({
+  bucket: reportDateSchema,
+  sellersApplied: z.number().int().nonnegative(),
+  sellersApproved: z.number().int().nonnegative(),
+  sellerApprovalHours: z.number().int().nonnegative(),
+  kycReviewed: z.number().int().nonnegative(),
+  kycReviewHours: z.number().int().nonnegative(),
+  disputesOpened: z.number().int().nonnegative(),
+  disputesResolved: z.number().int().nonnegative(),
+  disputeResolveHours: z.number().int().nonnegative(),
+  fraudReportsOpened: z.number().int().nonnegative(),
+  fraudReportsResolved: z.number().int().nonnegative(),
+  reviewsHidden: z.number().int().nonnegative(),
+  parcelsFlaggedLate: z.number().int().nonnegative(),
+});
+export type AdminOpsPoint = z.infer<typeof adminOpsPointSchema>;
+
+export const adminOperationsReportSchema = z.object({
+  tiles: z.array(reportTileSchema),
+  series: z.array(adminOpsPointSchema),
+  rightNow: z.object({
+    kycPending: z.number().int().nonnegative(),
+    proposalsPending: z.number().int().nonnegative(),
+    fraudReportsOpen: z.number().int().nonnegative(),
+    disputesOpen: z.number().int().nonnegative(),
+    parcelsLate: z.number().int().nonnegative(),
+  }),
+  meta: reportMetaSchema,
+});
+export type AdminOperationsReport = z.infer<typeof adminOperationsReportSchema>;
+
+export const adminMoneyPointSchema = z.object({
+  bucket: reportDateSchema,
+  commissionMinor: minorUnitStringSchema,
+  platformDiscountMinor: minorUnitStringSchema,
+  cardFeesMinor: minorUnitStringSchema,
+  chargebackLossesMinor: minorUnitStringSchema,
+  chargebackFeesMinor: minorUnitStringSchema,
+  taxCollectedMinor: minorUnitStringSchema,
+  taxRefundedMinor: minorUnitStringSchema,
+  payoutsSentMinor: minorUnitStringSchema,
+  platformNetMinor: minorUnitStringSchema,
+});
+export type AdminMoneyPoint = z.infer<typeof adminMoneyPointSchema>;
+
+export const adminMoneyReportSchema = z.object({
+  tiles: z.array(reportTileSchema),
+  series: z.array(adminMoneyPointSchema),
+  meta: reportMetaSchema,
+});
+export type AdminMoneyReport = z.infer<typeof adminMoneyReportSchema>;
+
+/** CSV column keys per report (RP-T5). Visible localized headers come from i18n in the apps. */
+export const REPORT_CSV_COLUMNS = {
+  sellerSales: [
+    'bucket',
+    'currency',
+    'paidParcels',
+    'units',
+    'placedParcels',
+    'itemSales',
+    'shippingCharged',
+    'grossSales',
+    'sellerDiscount',
+    'platformDiscount',
+    'taxCollected',
+    'buyerPaid',
+    'commission',
+    'refundsCount',
+    'refunds',
+    'refundedWithoutTax',
+    'refundedTax',
+    'refundedUnits',
+    'netSales',
+    'avgOrder',
+    'cancelledBuyer',
+    'cancelledSeller',
+    'cancelledAdmin',
+    'cancelledSystem',
+  ],
+  sellerProducts: [
+    'productId',
+    'variantId',
+    'title',
+    'sku',
+    'currency',
+    'units',
+    'itemSales',
+    'refundedUnits',
+    'refundedItem',
+    'netItemSales',
+  ],
+  sellerMoney: [
+    'bucket',
+    'currency',
+    'commission',
+    'refund',
+    'reserveHold',
+    'reserveRelease',
+    'owedOffset',
+    'payoutTransfer',
+    'payoutTransferReversal',
+    'payoutOutside',
+    'release',
+  ],
+  adminSales: [
+    'bucket',
+    'currency',
+    'orders',
+    'paidParcels',
+    'units',
+    'placedOrders',
+    'placedParcels',
+    'itemSales',
+    'shippingCharged',
+    'grossSales',
+    'sellerDiscount',
+    'platformDiscount',
+    'taxCollected',
+    'buyerPaid',
+    'commission',
+    'refundsCount',
+    'refunds',
+    'refundedWithoutTax',
+    'refundedTax',
+    'netSales',
+    'avgOrder',
+    'cardFees',
+    'chargebackOpenedCount',
+    'chargebackOpened',
+    'chargebackFee',
+    'chargebackLostCount',
+    'chargebackLost',
+    'payoutsSent',
+    'platformNet',
+  ],
+  adminSellers: [
+    'sellerId',
+    'shopName',
+    'currency',
+    'paidParcels',
+    'units',
+    'grossSales',
+    'sellerDiscount',
+    'refunds',
+    'netSales',
+    'commission',
+  ],
+  adminCategories: [
+    'categoryId',
+    'name',
+    'currency',
+    'units',
+    'itemSales',
+    'refundedUnits',
+    'refundedItem',
+    'netItemSales',
+  ],
+  adminProducts: [
+    'sellerId',
+    'shopName',
+    'productId',
+    'variantId',
+    'title',
+    'sku',
+    'currency',
+    'units',
+    'itemSales',
+    'refundedUnits',
+    'refundedItem',
+    'netItemSales',
+  ],
+  adminOperations: [
+    'bucket',
+    'sellersApplied',
+    'sellersApproved',
+    'sellerApprovalHours',
+    'kycReviewed',
+    'kycReviewHours',
+    'disputesOpened',
+    'disputesResolved',
+    'disputeResolveHours',
+    'fraudReportsOpened',
+    'fraudReportsResolved',
+    'reviewsHidden',
+    'parcelsFlaggedLate',
+  ],
+  adminMoney: [
+    'bucket',
+    'currency',
+    'commission',
+    'platformDiscount',
+    'cardFees',
+    'chargebackLosses',
+    'chargebackFees',
+    'taxCollected',
+    'taxRefunded',
+    'payoutsSent',
+    'platformNet',
+  ],
+} as const;
