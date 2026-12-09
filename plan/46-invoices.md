@@ -180,7 +180,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ### Group D — Packing slip (INV3) and backlog (INV2a)
 
-- D1 Seller prints the slip from a confirmed parcel: parcel code, ship-to, items and quantities, no prices; not offered before confirm or on a cancelled parcel.
+- D1 Seller prints the slip from a confirmed parcel: ship-to, items and quantities, no prices; the parcel code only once packed (before that no code line, file named by order number); not offered before confirm or on a cancelled parcel.
 - D2 Admin prints the same slip.
 - D3 Backlog: after deploy, parcels paid and refunds made before release get documents within minutes, numbered in paid-date order, no email sent, and no `document_not_issued` issue raised for them.
 

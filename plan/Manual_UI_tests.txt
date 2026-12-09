@@ -910,3 +910,63 @@ commands on review (ask Claude): `pnpm --filter @shopnetic/workers payout:run --
 [x] T343. (Passed by Claude on review 2026-12-07..08.) States on /balance, Payouts pages, seller window and statements: slow API ->
         skeletons; 500 -> message with Try again; offline -> "You are offline…"; failed download -> "Could not open the file. Try
         again."; 390 px with no sideways scroll. [45 E1–E4]
+
+========== 16. Sales tax (Stripe Tax) — buyer, admin (written 2026-12-09 by Claude, plan/33 TX1–TX3) ==========
+Full spec: plan/33 section 6 (A1–D4); results per batch in the plan/33 changelog. Review runs TAX_PROVIDER=stripe_tax on its Stripe
+sandbox (46 US registrations, test mode). buyer@ needs a TX, an OR and an NY address. Tax shows in Stripe -> Tax -> Transactions.
+
+[x] T344. (Passed by Claude on review 2026-12-08.) Admin category edit: pick a tax code by name; a child shows "Inherited from
+        <parent>"; clearing falls back to the parent or general goods. Product edit: override, then remove -> category code again;
+        seller product view shows the code read only. [33 A1, A2]
+[x] T345. (Passed by Claude on review 2026-12-08.) Admin buyer page: Mark tax exempt with a reason and an end date -> card shows it,
+        audit row; Remove -> gone. Staff without buyer:tax see no buttons; second tab stale -> "changed by someone else". [33 A3]
+[x] T346. (Passed by Claude on review 2026-12-08.) Cart says "Tax: calculated at checkout". Checkout: TX address -> tax from Stripe; OR ->
+        $0.00; back to TX -> the first amount again. [33 B1]
+[x] T347. (Passed by Claude on review 2026-12-08.) Clothing vs general goods in NY/PA -> different tax; two sellers in different states
+        -> one tax per parcel, totals and card holds include it; exempt buyer -> $0.00 with "Tax exempt until <date>"; coupon and
+        points -> tax on the discounted amount. [33 B2–B5]
+[x] T348. (Passed by Claude on review 2026-12-08.) Card parcel picked up -> within about a minute a tax transaction in Stripe; admin order
+        page "Sales tax" block: items / shipping tax, line codes, calculation and transaction ids with Copy and Open in Stripe.
+        Before that: "Not recorded in Stripe yet"; cancelled before pickup: "Nothing to record". COD -> recorded after cash
+        delivery. [33 C1, C2]
+[x] T349. (Passed by Claude on review 2026-12-08.) Refunds: failed delivery -> full reversal; refused at the door -> lines only, shipping
+        tax kept; lost chargeback -> full reversal. Shown on the admin tax block. [33 C3]
+[x] T350. (Passed by Claude on review 2026-12-08.) Recording fails (bad key in workers) -> 5 tries, then after 1 h one reconciliation
+        issue "Tax not recorded" with an order link; key back -> recorded, issue can be resolved with a note. [33 C4]
+[x] T351. (Passed by Claude on review 2026-12-08; the tax-line spinner was not built.) Checkout states: double click on Place order sends
+        once; Stripe Tax down -> "We could not calculate tax." + Try again, no order and no card hold; address Stripe cannot place ->
+        "Check the shipping address…"; offline -> offline message; 390 px with no sideways scroll. [33 D1–D4]
+
+========== 17. Invoices, credit notes, packing slips — buyer, seller, admin (written 2026-12-09 by Claude, plan/46 INV1–INV3) ==========
+Full spec: plan/46 section 5 (A0–E5); results per batch in the plan/46 changelog. Emails: review Mailpit at localhost:8026.
+Documents are made by the workers within about a minute of the paid moment (card captured at pickup, or cash handed over at COD
+delivery); emails with a PDF arrive about 1 minute after the event. Test orders on review: SN-261208-M4J85E (invoice + credit
+note, Sol 113), SN-261209-V84JJJ (COD invoice, Apex), SN-261209-JEHSZ3 (packed, Apex).
+
+[x] T352. (Passed by Claude on review 2026-12-09.) Seller onboarding and shop settings: business address card, one message per field,
+        bad postal code refused; seller without an address sees the dashboard banner, "Add address" opens the card, saving clears it;
+        admin seller window shows the address; two tabs -> conflict banner, Reload. [46 A0–A4, E0]
+[x] T353. (Passed by Claude on review 2026-12-09.) Card parcel picked up -> buyer order page "Invoice being prepared", then the invoice
+        number and Download PDF; the "picked up" email carries the PDF. PDF: seller of record + address, facilitator tax line,
+        lines, tax, totals, card brand + last 4. [46 B1, B2]
+[x] T354. (Passed by Claude on review 2026-12-09.) COD parcel delivered -> invoice then; the "on its way" email has no PDF, the
+        "delivered" email has it; payment says cash. Cancelled before pickup -> no documents section. [46 B3, B4]
+[ ] T355. Exempt buyer (see T345): invoice shows "Tax exempt" and zero tax. Anonymize that buyer (admin) -> invoice and PDF unchanged,
+        seller and admin still download it. [46 B5, B8]
+[x] T356. (Passed by Claude on review 2026-12-09.) Two invoices in a row get consecutive numbers (SN-INV-2026-000022, 000023); seller and
+        admin download the same file as the buyer; another order, seller or account -> refused. [46 B6, B7]
+[x] T357. (Passed by Claude on review 2026-12-09.) Refused at the door -> credit note for items + items tax, shipping kept, "Corrects
+        invoice SN-INV-…"; the "refunded" email carries it; buyer, seller and admin pages list it under the invoice. [46 C1]
+[ ] T358. Full refund (admin "Stop and send back") -> credit note for everything incl. shipping. Lost chargeback -> no credit note.
+        [46 C2, C3]
+[x] T359. (Passed by Claude on review 2026-12-09.) Packing slip (seller and admin): no button while pending or on a cancelled parcel;
+        confirmed -> packing-slip-<order number>.pdf with no parcel code line; after "Mark as packed" -> packing-slip-P-XXXXX.pdf with
+        the real code; ship-to, items and quantities, no prices. [46 D1, D2]
+[x] T360. (Passed by Claude on review 2026-12-09.) Older parcels paid before release got documents from the minute sweep, numbered in
+        paid-date order, no email sent. [46 D3]
+[x] T361. (Passed by Claude on review 2026-12-09.) States on the buyer page: slow download -> "Downloading…", both buttons locked, then the
+        file downloads (no popup); 500 -> "Could not download the document…"; not ready -> "still being prepared"; offline ->
+        offline message; 390 px with no sideways scroll, 44 px buttons. Seller and admin: slow download also checked. [46 E1–E5]
+[ ] T362. Open the downloaded invoice, credit note and slip PDFs yourself to check they read well. In Safari or Firefox, download an
+        invoice and print a packing slip: both files save. (On review Chrome may hold downloads from the http 192.168… link: keep
+        the file in the Chrome downloads bubble.)
