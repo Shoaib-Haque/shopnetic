@@ -1,6 +1,6 @@
 # 46 — Invoices, credit notes and packing slips
 
-Status: IN PROGRESS — owner decisions taken 2026-12-08; INV1 built 2026-12-08 and Shipped 2026-12-09; INV2a/INV2a-fix built & verified on review 2026-12-09; INV2b & INV3 built 2026-12-09 (review pending).
+Status: SHIPPED 2026-12-09 (Stripe test mode) — owner decisions taken 2026-12-08; INV1, INV2a (+fix), INV2b and INV3 (+fix, fix2) all passed on review.
 Related: `12-cart-checkout-orders.md` (section 10, documents), `33-tax-and-vat-engine.md` (tax recorded at the same moment, TX-D5), `42-order-lifecycle.md` (pickup, COD delivery, refunds), `44-stripe-payments.md` (card capture, refunds), `45-payouts.md` (P5 statements: `pdfkit`, private bucket, signed downloads), `15-realtime-and-notifications.md` (transactional emails).
 
 Shorthand in this file: **INV-D** = owner decision, **INV-T** = technical decision taken by Claude, **INV1…INV3** = build batches, **document** = an invoice or a credit note (stored), **slip** = a packing slip (never stored), **paid moment** = card captured at pickup, or cash handed over at COD delivery.
@@ -20,7 +20,7 @@ Shorthand in this file: **INV-D** = owner decision, **INV-T** = technical decisi
 | INV-D9 | **Credit notes for our refunds only:** full refund (send-back, admin refund) and refused at the door (items, shipping kept). A lost chargeback gets no credit note — the bank decided it; the admin order page shows it as today. |
 | INV-D10 | **The minute sweep is the backfill** (owner, 2026-12-09; was a separate one-off script). Parcels paid and refunds made before release get their documents on the sweep's first runs after deploy, numbered in payment-date order (`document-issue` worker concurrency 1); no emails. No backfill script. |
 | INV-D11 | **New seller business address field** (owner, 2026-12-08). The seller fills it in onboarding and shop settings; admin sees it on the seller page. Sellers have only a legal name and country today. |
-| INV-D12 | **Packing slip on demand, no prices.** The seller (and admin) prints it from a confirmed parcel; made on click, not stored. Shows parcel code, ship-to name and address, items and quantities. |
+| INV-D12 | **Packing slip on demand, no prices.** The seller (and admin) prints it from a confirmed parcel; made on click, not stored. Shows the parcel code once the parcel is packed (left out before packing), ship-to name and address, items and quantities. |
 | INV-D13 | **Anonymized buyers: invoices stay as issued** (owner, 2026-12-09). Tax law requires keeping invoices, which is a legal-obligation exception to erasure. Anonymize (`43` BM-D3) does not touch `orders.document` or the stored PDFs. The buyer can no longer sign in, so only seller and admin can download them. A parcel paid after anonymizing cannot happen (anonymize is refused while a parcel is open). The backfill prints whatever the order still holds (empty name and street show as "—"). |
 | INV-D14 | **Gemini (agy) builds INV2a, INV2b and INV3** (owner, 2026-12-09) from the briefs in `tmp/agy-invoices/`. Claude verifies each batch on review before the next is sent. |
 
@@ -195,6 +195,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ## Changelog
 
+- 2026-12-09 — INV3, INV3-fix and INV3-fix2 (slip blob URL revoked after 30 s) passed on review; phase Shipped. INV-D12 wording: parcel code only once packed.
 - 2026-12-09 — INV3-fix built (omit `Parcel code` on packing slip before packing + fallback filename `packing-slip-<orderNumber>.pdf`, shared `triggerFileDownload` anchor helper in `@shopnetic/ui` replacing `window.open` so slow downloads aren't popup-blocked, `documentKindSchema.parse` replacing `as DocumentKind`). Review pending.
 - 2026-12-09 — INV3 built (download endpoints + signed URLs, buyer/seller/admin `documents` & `documentStatus` on order views, Storefront/Seller/Admin BFF proxies and `ParcelDocuments` UI, Seller & Admin `packing-slip` PDF endpoints + buttons; B1/B6/C1–C3/D1/D2/E1/E2/E5 verified in unit/HTTP/UI tests). Review pending.
 - 2026-12-09 — INV2b built (`_attachDocument` on `picked_up.card` / COD `delivered` / `payment_refunded`, email PDF attachments via `storage.readBuffer`, 60 s deferral up to 15 min wait, `taxRecordWorker` restored to concurrency 2). Review pending.

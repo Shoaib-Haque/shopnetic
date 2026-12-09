@@ -2,16 +2,16 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-09, after `46` INV3 built)
+## Progress (counted 2026-12-09, after `46` invoices Shipped)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 109 |
+| Shipped | 113 |
 | Shipped (partial) | 20 |
-| Built, review pending | 11 |
+| Built, review pending | 7 |
 | Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 50 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **241** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 109 of 241 features = 45.2 %.**
-- **Done of the launch scope (Deferred left out): 109 of 224 = 48.7 %.**
+- **Done: 113 of 241 features = 46.9 %.**
+- **Done of the launch scope (Deferred left out): 113 of 224 = 50.4 %.**
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
 
@@ -509,20 +509,21 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 
 ## 46 — Invoices, credit notes and packing slips
 
-Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3).
+Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches passed on review; Shipped 2026-12-09 (Stripe test mode).
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Seller business address (onboarding, shop settings, admin seller page) | Shipped | `46` INV-D11 / INV1 | Seller of record address on invoices; default warehouse used while empty. INV1 built 2026-12-08; passed on review and Shipped 2026-12-09. |
-| Invoice PDF per parcel at the paid moment, gap-free yearly numbering | Built, review pending | `46` INV-D1–D6 / INV1–INV3 | Seller of record, facilitator tax line, stored in the private bucket, never changed. INV1 (2026-12-08), INV2a/INV2a-fix/INV2b & INV3 (2026-12-09) built; INV1 Shipped, INV2b & INV3 review pending. |
-| Credit note per refund (full, refused at the door) | Built, review pending | `46` INV-D9 / INV2–INV3 | No credit note for a lost chargeback. INV2a, INV2b & INV3 (2026-12-09) built; review pending. |
-| Invoice and credit note downloads (buyer, seller, admin) and email attachments | Built, review pending | `46` INV-D7 / INV2–INV3 | Attached to picked up / delivered / refunded emails (INV2b) and downloadable via signed URLs from buyer / seller / admin order pages (INV3, 2026-12-09). Older parcels get documents from the INV2a sweep (INV-D10). |
-| Packing slip on demand (seller, admin), no prices | Built, review pending | `46` INV-D12 / INV3 | Made on click (`packingSlipPdf`, confirmed+ parcels), not stored. INV3 built 2026-12-09; review pending. |
+| Invoice PDF per parcel at the paid moment, gap-free yearly numbering | Shipped | `46` INV-D1–D6 / INV1–INV3 | Seller of record, facilitator tax line, stored in the private bucket, never changed. INV1, INV2a (+fix), INV2b, INV3 (+fix, fix2) passed on review; Shipped 2026-12-09. |
+| Credit note per refund (full, refused at the door) | Shipped | `46` INV-D9 / INV2–INV3 | No credit note for a lost chargeback. INV2a, INV2b & INV3 passed on review; Shipped 2026-12-09. |
+| Invoice and credit note downloads (buyer, seller, admin) and email attachments | Shipped | `46` INV-D7 / INV2–INV3 | Attached to picked up / delivered / refunded emails (INV2b) and downloadable via signed URLs from buyer / seller / admin order pages (INV3, 2026-12-09). Older parcels get documents from the INV2a sweep (INV-D10). Passed on review; Shipped 2026-12-09. |
+| Packing slip on demand (seller, admin), no prices | Shipped | `46` INV-D12 / INV3 | Made on click (`packingSlipPdf`, confirmed+ parcels), not stored; parcel code shown once packed (INV3-fix). Passed on review; Shipped 2026-12-09. |
 
 ---
 
 ## Changelog
 
+- 2026-12-09 — `46` INV3, INV3-fix, INV3-fix2 passed on review; invoices phase done: invoice, credit note, downloads/attachments and packing slip rows Built, review pending → Shipped (`Built, review pending` 7). Done 113/241 = 46.9 % (launch 113/224 = 50.4 %).
 - 2026-12-09 — `46` INV3 built (download endpoints, Storefront/Seller/Admin order page documents + packing slip): invoice, credit note, downloads, and packing slip rows → `Built, review pending` (`Built, review pending` 11, `Building` 0, `Planned, scheduled` 0). Shipped unchanged, so Done stays 109/241 = 45.2 % (launch 109/224 = 48.7 %).
 - 2026-12-09 — `46` INV2b built (email PDF attachments + 15m wait): downloads/attachments row Planned, scheduled → Building (`Building` 3, `Planned, scheduled` 1). Shipped unchanged, so Done stays 109/241 = 45.2 % (launch 109/224 = 48.7 %).
 - 2026-12-09 — `46` INV2a-fix built: `document_not_issued` raises only after a job has run (`attemptsMade >= 1`); `document-issue` worker concurrency 1 for backlog ordering. Row statuses unchanged (`Building`); Done stays 109/241 = 45.2 % (launch 109/224 = 48.7 %).
