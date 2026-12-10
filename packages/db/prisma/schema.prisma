@@ -2266,7 +2266,7 @@ model ReconciliationIssue {
   id            String                  @id @default(uuid(7)) @db.Uuid
   kind          ReconciliationIssueKind
   providerRef   String?                 @map("provider_ref") @db.VarChar(128)
-  ourRef        String?                 @map("our_ref") @db.Uuid
+  ourRef        String?                 @map("our_ref") @db.VarChar(128)
   expectedMinor BigInt?                 @map("expected_minor")
   actualMinor   BigInt?                 @map("actual_minor")
   currency      String                  @default("USD") @db.Char(3)
@@ -3400,6 +3400,8 @@ model DailySellerMoneyReport {
   payoutTransferReversalMinor BigInt   @default(0) @map("payout_transfer_reversal_minor")
   payoutOutsideMinor          BigInt   @default(0) @map("payout_outside_minor")
   releaseMinor                BigInt   @default(0) @map("release_minor")
+  commissionReversalMinor     BigInt   @default(0) @map("commission_reversal_minor")
+  chargebackLostMinor         BigInt   @default(0) @map("chargeback_lost_minor")
 
   @@id([day, sellerId, currency])
   @@index([sellerId, day], map: "daily_seller_money_seller_day_idx")

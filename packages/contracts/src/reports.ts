@@ -181,6 +181,8 @@ export const sellerMoneyPointSchema = z.object({
   payoutTransferReversalMinor: minorUnitStringSchema,
   payoutOutsideMinor: minorUnitStringSchema,
   releaseMinor: minorUnitStringSchema,
+  commissionReversalMinor: minorUnitStringSchema,
+  chargebackLostMinor: minorUnitStringSchema,
 });
 export type SellerMoneyPoint = z.infer<typeof sellerMoneyPointSchema>;
 
@@ -373,6 +375,8 @@ export const REPORT_CSV_COLUMNS = {
     'payoutTransferReversal',
     'payoutOutside',
     'release',
+    'commissionReversal',
+    'chargebackLost',
   ],
   adminSales: [
     'bucket',

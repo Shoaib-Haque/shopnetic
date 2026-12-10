@@ -2,7 +2,7 @@
 
 Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
 
-## Progress (counted 2026-12-09, after `30` RP0 built)
+## Progress (counted 2026-12-09, after `30` RP1 built)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
@@ -11,9 +11,9 @@ not features and are left out of the totals.
 |---|---|
 | Shipped | 113 |
 | Shipped (partial) | 20 |
-| Built, review pending | 7 |
-| Building | 1 |
-| Planned, scheduled | 5 |
+| Built, review pending | 9 |
+| Building | 0 |
+| Planned, scheduled | 4 |
 | Planned, unscheduled | 48 |
 | Flagged gap | 33 |
 | Deferred | 17 |
@@ -366,8 +366,8 @@ what's actually in each phase. One structural note:
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Daily rollup tables (sales, products, platform and seller money, operations) with backfill and rebuild command | Building | `30` RP-D2, RP-D3 / RP0–RP1 | Paid date and refund date (RP-D2); UTC days; every 15 minutes. RP0 (2026-12-09): `report` schema, 6 tables, 5 source indexes, `report:finance:read`, contracts, and `@shopnetic/ui` charts built; RP1 builds rollup job. |
-| Final days + ledger check (`report_ledger_mismatch` issue) | Planned, scheduled | `30` RP-T4 / RP1 | Day final when 2+ days old and equal to the ledger. Planned 2026-12-09. |
+| Daily rollup tables (sales, products, platform and seller money, operations) with backfill and rebuild command | Built, review pending | `30` RP-D2, RP-D3 / RP0–RP1 | Paid date and refund date (RP-D2); UTC days; every 15 minutes (`report-rollup` + `report:rebuild` CLI). Built 2026-12-09. |
+| Final days + ledger check (`report_ledger_mismatch` issue) | Built, review pending | `30` RP-T4 / RP1 | Day final when 2+ days old and equal to the ledger; mismatch raises/resolves `report_ledger_mismatch`. Built 2026-12-09. |
 | Seller reports: dashboard tiles, Reports page (Sales, Products, Money), CSV | Planned, scheduled | `30` RP-D1 / RP2 | Previous period and last-year deltas, Tremor charts, CSV on click. Planned 2026-12-09. |
 | Admin reports: dashboard, Reports page (Sales, Sellers, Categories, Products, Money), seller drill, CSV | Planned, scheduled | `30` RP-D1, RP-D4 / RP3 | Money tab needs `report:finance:read`. Planned 2026-12-09. |
 | Admin operations report (onboarding, KYC, disputes, reports, late parcels; right-now counts) | Planned, scheduled | `30` RP-D1 / RP3 | Planned 2026-12-09. |

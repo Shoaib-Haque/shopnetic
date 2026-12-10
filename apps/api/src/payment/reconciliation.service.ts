@@ -58,24 +58,26 @@ export class ReconciliationService {
 
   private async resolveOrderLinks(ourRefs: string[]): Promise<Map<string, OrderLinkInfo>> {
     const out = new Map<string, OrderLinkInfo>();
-    if (ourRefs.length === 0) return out;
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuidRefs = ourRefs.filter((r) => uuidRe.test(r));
+    if (uuidRefs.length === 0) return out;
 
     const [captures, refunds, chargebacks, parcels] = await Promise.all([
       this.prisma.paymentCapture.findMany({
-        where: { id: { in: ourRefs } },
+        where: { id: { in: uuidRefs } },
         select: { id: true, subOrderId: true },
       }),
       this.prisma.paymentRefund.findMany({
-        where: { id: { in: ourRefs } },
+        where: { id: { in: uuidRefs } },
         select: { id: true, subOrderId: true },
       }),
       this.prisma.chargeback.findMany({
-        where: { id: { in: ourRefs } },
+        where: { id: { in: uuidRefs } },
         select: { id: true, subOrderId: true },
       }),
       // plan/33 TX-T15: tax issues point at the parcel itself.
       this.prisma.subOrder.findMany({
-        where: { id: { in: ourRefs } },
+        where: { id: { in: uuidRefs } },
         select: { id: true },
       }),
     ]);

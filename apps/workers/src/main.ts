@@ -158,6 +158,12 @@ import {
   POINTS_EXPIRY_SCHEDULER_ID,
   sweepPointsExpiry,
 } from './promotions/points-expiry-sweeper.js';
+import {
+  REPORT_ROLLUP_INTERVAL_MS,
+  REPORT_ROLLUP_QUEUE_NAME,
+  REPORT_ROLLUP_SCHEDULER_ID,
+  runReportRollup,
+} from './reports/report-rollup.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -1044,6 +1050,28 @@ function main(): void {
     },
   );
 
+  // plan/30 RP1: daily report rollups + backfill + ledger check (every 15 minutes).
+  const reportRollupQueue = new Queue(REPORT_ROLLUP_QUEUE_NAME, { connection });
+  const reportRollupWorker = new Worker(
+    REPORT_ROLLUP_QUEUE_NAME,
+    async () => {
+      const summary = await runReportRollup(prisma);
+      log.info(summary, 'report-rollup complete');
+    },
+    { connection, concurrency: 1 },
+  );
+  reportRollupWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'report-rollup worker failed'),
+  );
+  void reportRollupQueue.upsertJobScheduler(
+    REPORT_ROLLUP_SCHEDULER_ID,
+    { every: REPORT_ROLLUP_INTERVAL_MS },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const smsProvider = new SandboxSmsProvider(log);
   const notificationDispatchWorker = new Worker(
     QueueName.NOTIFICATION_DISPATCH,
@@ -1117,6 +1145,8 @@ function main(): void {
       buyerDeletionQueue.close(),
       sellerRatingWorker.close(),
       sellerRatingQueue.close(),
+      reportRollupWorker.close(),
+      reportRollupQueue.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),

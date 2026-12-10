@@ -297,7 +297,7 @@ export async function findTaxRecordCandidates(
         AND (c."id" IS NOT NULL OR cc."id" IS NOT NULL)
         AND NOT EXISTS (
           SELECT 1 FROM "payment"."reconciliation_issue" i
-          WHERE i."our_ref" = so."id"
+          WHERE i."our_ref" = so."id"::text
             AND (i."kind" = 'tax_calculation_expired'
               OR (i."kind" = 'tax_not_recorded' AND i."provider_ref" IS NOT NULL))
         )

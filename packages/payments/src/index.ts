@@ -148,3 +148,28 @@ export {
   type StatementEntry,
   type StatementPayout,
 } from './payouts/statement.js';
+export {
+  addUtcDays,
+  enumerateUtcDays,
+  formatUtcDay,
+  parseUtcDay,
+  utcDayAgeDays,
+  type UtcDayBounds,
+} from './reports/utc-day.js';
+export {
+  computeDayRollup,
+  firstReportActivityDay,
+  rollupDay,
+  type ComputedDayRollup,
+  type DailyOpsRowData,
+  type DailyPlatformRowData,
+  type DailyProductAccumulator,
+  type DailySellerAccumulator,
+  type DailySellerMoneyAccumulator,
+} from './reports/rollup.js';
+export {
+  REPORT_FINALIZE_MIN_AGE_DAYS,
+  checkAndFinalizeDay,
+  type LedgerCheckResult,
+  type LedgerCompareMeasure,
+} from './reports/ledger-check.js';

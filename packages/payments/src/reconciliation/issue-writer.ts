@@ -49,7 +49,7 @@ export async function upsertReconciliationIssue(
     VALUES (
       ${issue.kind}::"payment"."ReconciliationIssueKind",
       ${issue.providerRef},
-      ${issue.ourRef}::uuid,
+      ${issue.ourRef},
       ${issue.expectedMinor},
       ${issue.actualMinor},
       ${issue.currency},
