@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import {
+  reportDataEnvelopeSchema,
   reportRangeQuerySchema,
   sellerMoneyReportSchema,
   sellerProductsReportSchema,
@@ -68,8 +69,9 @@ export default async function SellerReportsPage({
       method: 'GET',
       accessToken: token,
     });
-    if (res.status === 200 && res.body && typeof res.body === 'object') {
-      const data = (res.body as { data?: unknown }).data;
+    if (res.status === 200) {
+      const env = reportDataEnvelopeSchema.safeParse(res.body);
+      const data = env.success ? env.data.data : null;
       if (tab === 'sales') {
         const parsed = sellerSalesReportSchema.safeParse(data);
         if (parsed.success) initialSales = parsed.data;

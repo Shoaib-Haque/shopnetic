@@ -215,14 +215,12 @@ export function DashboardView({
               {tReports('dashboard.viewAll')}
             </Link>
           </div>
-          <Link href={`/${locale}/reports`} className="block">
-            <ReportTiles
-              tiles={reportTiles}
-              locale={locale}
-              columnsClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
-              nestedInLink
-            />
-          </Link>
+          <ReportTiles
+            tiles={reportTiles}
+            locale={locale}
+            columnsClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+            tileHref={`/${locale}/reports`}
+          />
         </div>
       ) : null}
 

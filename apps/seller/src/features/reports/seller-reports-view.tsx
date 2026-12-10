@@ -619,7 +619,9 @@ export function SellerReportsView({
                   <tbody className="divide-y">
                     {products.rows.map((row) => (
                       <tr key={row.variantId} className="tabular-nums">
-                        <td className="px-4 py-2.5 font-medium">{row.title}</td>
+                        <td className="px-4 py-2.5 font-medium">
+                          {row.title ?? t('tables.noTitle')}
+                        </td>
                         <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
                           {row.sku ?? '—'}
                         </td>

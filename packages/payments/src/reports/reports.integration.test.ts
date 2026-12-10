@@ -96,6 +96,13 @@ run('Report rollup and ledger check (plan/30 RP1, integration)', () => {
   });
 
   afterAll(async () => {
+    await cleanReportAndSourceTables(prisma, [
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+    ]);
     await prisma.$disconnect();
   });
 

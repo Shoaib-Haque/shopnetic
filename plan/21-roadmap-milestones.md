@@ -97,9 +97,42 @@ rollback tested, on-call ready.
 
 ---
 
+## Phase 2b — Pre-launch additions (owner decision, 2026-12-10)
+
+The owner moved these eight features from Phase 3 / Deferred into the launch scope. Launch now
+waits for them as well as the Phase 2 items above. Each gets its own plan doc (decisions,
+batches, UI tests) before any code, the same as `30`, `44`, `45`, `46`.
+
+Suggested order: the cheap, high-value pieces first, then the changes to core flows (orders,
+ledger, RBAC), and recommendations last so they have some data.
+
+| # | Feature | Contents | Size (batches) | Builds on | Needs owner decision first |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Fraud | Rules engine, velocity checks, manual review hold at checkout, admin review queue, counterfeit / misinformation report queue | 3–4 | `35` fraud reports, `43` suspend / ban, `44` 3-D Secure | Which signals hold an order vs. only flag it |
+| 2 | Returns / RMA | Return window and reasons, seller approve / decline, pickup by own delivery staff, inspection, full / partial refund or replacement, commission and payout reversal, escalation to disputes | 4–5 | `42` returns with refund, `46` credit notes, `35` disputes | Return window, who pays return shipping, restocking fee |
+| 3 | Messaging | Buyer↔seller threads (pre-sale and per order), attachments, realtime + bell + email, contact-info filter, staff escalation and moderation | 4 | `15` realtime / notifications, storage | Retention, attachment types, staff read access |
+| 4 | Platform campaigns | Flash sales, featured / merchandising slots, campaign budget tracking with funding split | 3 | `34` coupon engine and sale windows | Who can join a campaign, slot pricing (free or paid) |
+| 5 | Seller depth | Health metrics (ODR, LSR, CR), warning → suppression → suspension ladder, staff sub-accounts with scoped roles, shop policies, traffic and conversion reports, scheduled digests, XLSX export | 5–7 | `30` reports, `43` seller management, `03` RBAC | Metric thresholds, sub-account roles |
+| 6 | Shipping | Seller shipping zones and rates, multi-warehouse fulfilment, partial shipments; optional carrier labels and tracking | 4–6 (+3 with carriers) | `39`, `42` (one platform price, own delivery staff OL-D3) | Keep own delivery staff only, or add carriers |
+| 7 | Digital goods | New product type: no shipping, secure download or licence key on payment, own escrow release, digital tax codes, refund rules, invoice lines | 5–6 | catalog, checkout, `42` ledger, `33` Stripe Tax, `46` invoices | Files, licence keys or both; refund policy |
+| 8 | Recommendations v1 | View / click capture, nightly "also bought / also viewed", "more from this seller", recently viewed, back-in-stock already built (`29`) | 3–4 | `27`, search, PDP rails | — |
+
+Total about 32–42 batches (about 5–7 weeks at the 2026-12 pace), plus the planning of each and the
+remaining launch work (Reports RP2-fix and RP3; hardening list above). Shipping (partial
+shipments), digital goods and seller sub-accounts change shipped core flows, so they carry the
+most regression risk and need the widest re-tests.
+
+---
+
 ## Phase 3 — Marketplace depth (~P0+16w → P0+28w)
 
 **Goal:** make it competitive and operable at scale.
+
+> 2026-12-10: returns/RMA, messaging, shipping zones / multi-warehouse / partial shipments,
+> seller analytics depth and health ladder, platform campaigns, recommendations v1 and the
+> fraud rules engine moved to Phase 2b (before launch). What stays here is the rest of each
+> bullet (carrier labels if not chosen for 2b, Service Admin console, Super Admin tools,
+> service extractions).
 
 - **Returns/RMA** full flow (labels, inspection, replace/partial refund), disputes
   case management, chargeback handling, seller-fault fee.
@@ -136,7 +169,7 @@ intervention for daily work.
 - Comprehensive reviews, ratings, community Q&A, and A-to-Z dispute mediation center (`plan/35`).
 - Analytics warehouse (ClickHouse/BigQuery) + self-serve dashboards.
 - Read/write DB split per context where load demands; table partitioning.
-- Possible: platform logistics, subscriptions, digital goods — each its own scoped project.
+- Possible: platform logistics, subscriptions — each its own scoped project (digital goods moved to Phase 2b, 2026-12-10).
 
 ---
 
@@ -178,8 +211,10 @@ intervention for daily work.
 ledger+escrow, order lifecycle up to delivered, pre-ship cancel+refund, seller
 KYC+offers+fulfilment, payouts, transactional notifications, basic reviews,
 report+basic moderation, essential admin, security hardening, observability, DR.
+Added 2026-12-10 (owner, Phase 2b): fraud engine, returns/RMA, messaging, platform
+campaigns, seller depth, shipping zones/multi-warehouse/partial shipments (carriers
+to be decided), digital goods, recommendations v1.
 
-**Can wait (Phase 3+):** returns/RMA automation, full dispute tooling, messaging,
-carrier label integration, seller analytics depth, campaigns/merchandising,
-recommendations, custom staff roles UI, multi-currency/locale, reserves/fraud
-engine.
+**Can wait (Phase 3+):** full dispute tooling beyond returns, custom staff roles UI,
+Service Admin console (tickets, SLA timers, macros, impersonation), Super Admin
+financial config / feature flags / four-eyes / break-glass, multi-currency/locale.

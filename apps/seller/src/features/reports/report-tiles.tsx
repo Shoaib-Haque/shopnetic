@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ArrowDownRight, ArrowUpRight, Info } from 'lucide-react';
 import type { ReportTile } from '@shopnetic/contracts';
@@ -31,11 +32,13 @@ export function ReportTiles({
   locale,
   columnsClass = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
   nestedInLink = false,
+  tileHref,
 }: {
   tiles: readonly ReportTile[];
   locale: string;
   columnsClass?: string;
   nestedInLink?: boolean;
+  tileHref?: string;
 }) {
   const t = useTranslations('reports');
 
@@ -45,15 +48,19 @@ export function ReportTiles({
         const label = t(`tiles.${tile.key}.label`);
         const info = t(`tiles.${tile.key}.info`);
         const formattedValue =
-          tile.unit === 'money'
-            ? formatMinorUsd(tile.value, locale)
-            : formatCount(tile.value, locale);
+          tile.value === null
+            ? '—'
+            : tile.unit === 'money'
+              ? formatMinorUsd(tile.value, locale)
+              : formatCount(tile.value, locale);
 
-        return (
+        const card = (
           <div
-            key={tile.key}
             data-testid={`report-tile-${tile.key}`}
-            className="rounded-xl border bg-card p-5 shadow-sm space-y-2"
+            className={cn(
+              'rounded-xl border bg-card p-5 shadow-sm space-y-2',
+              tileHref ? 'transition-colors hover:border-primary/50 hover:bg-muted/30' : '',
+            )}
           >
             <div className="flex items-center justify-between gap-2 text-sm font-medium text-muted-foreground">
               <span>{label}</span>
@@ -61,7 +68,7 @@ export function ReportTiles({
                 role="img"
                 aria-label={info}
                 title={info}
-                {...(nestedInLink ? {} : { tabIndex: 0 })}
+                {...(nestedInLink || tileHref ? {} : { tabIndex: 0 })}
                 className="inline-flex items-center justify-center rounded-full p-1 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <Info className="h-3.5 w-3.5" aria-hidden="true" />
@@ -83,6 +90,19 @@ export function ReportTiles({
               />
             </div>
           </div>
+        );
+
+        return tileHref ? (
+          <Link
+            key={tile.key}
+            href={tileHref}
+            data-testid={`report-tile-link-${tile.key}`}
+            className="block rounded-xl focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            {card}
+          </Link>
+        ) : (
+          <div key={tile.key}>{card}</div>
         );
       })}
     </div>

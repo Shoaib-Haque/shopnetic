@@ -1,5 +1,6 @@
 import type { LedgerJournalType, PayoutMethod, SellerPayoutStatus } from '@shopnetic/db';
 import type { LedgerTx } from '../ledger/ledger.js';
+import { sellerPayoutBalances } from './balances.js';
 
 /**
  * Monthly seller statement data (plan/45 PO-T30). One calendar month in UTC; every balance the
@@ -115,24 +116,18 @@ export async function sellersWithStatementActivity(
   ].sort();
 }
 
-async function balancesBefore(
+async function statementBalancesAsOf(
   tx: LedgerTx,
-  accountIds: Map<string, StatementBucket>,
+  sellerId: string,
   before: Date,
 ): Promise<StatementBalances> {
-  const out = zero();
-  if (accountIds.size === 0) return out;
-  const sums = await tx.ledgerEntry.groupBy({
-    by: ['accountId'],
-    where: { accountId: { in: [...accountIds.keys()] }, createdAt: { lt: before } },
-    _sum: { debitMinor: true, creditMinor: true },
-  });
-  for (const s of sums) {
-    const bucket = accountIds.get(s.accountId);
-    if (!bucket) continue;
-    out[bucket] += signed(bucket, s._sum.debitMinor ?? 0n, s._sum.creditMinor ?? 0n);
-  }
-  return out;
+  const b = await sellerPayoutBalances(tx, sellerId, { before });
+  return {
+    escrow: b.escrowMinor,
+    available: b.availableMinor,
+    reserve: b.reserveMinor,
+    owed: b.owedMinor,
+  };
 }
 
 /** Everything one seller's statement shows; null if the seller does not exist. */
@@ -159,8 +154,8 @@ export async function buildSellerStatement(
   }
 
   const [opening, closing, rows, payouts] = await Promise.all([
-    balancesBefore(tx, bucketById, periodStart),
-    balancesBefore(tx, bucketById, periodEnd),
+    statementBalancesAsOf(tx, sellerId, periodStart),
+    statementBalancesAsOf(tx, sellerId, periodEnd),
     bucketById.size === 0
       ? Promise.resolve([])
       : tx.ledgerEntry.findMany({

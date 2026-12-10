@@ -15,12 +15,13 @@ export interface SellerPayoutBalanceSet {
 export async function sellerPayoutBalances(
   tx: LedgerTx,
   sellerId: string,
+  options?: { before?: Date },
 ): Promise<SellerPayoutBalanceSet> {
   const [escrow, available, reserve, receivable] = await Promise.all([
-    accountBalance(tx, ledgerAccounts.escrow(sellerId).code),
-    accountBalance(tx, ledgerAccounts.sellerAvailable(sellerId).code),
-    accountBalance(tx, ledgerAccounts.sellerReserve(sellerId).code),
-    accountBalance(tx, ledgerAccounts.sellerReceivable(sellerId).code),
+    accountBalance(tx, ledgerAccounts.escrow(sellerId).code, options),
+    accountBalance(tx, ledgerAccounts.sellerAvailable(sellerId).code, options),
+    accountBalance(tx, ledgerAccounts.sellerReserve(sellerId).code, options),
+    accountBalance(tx, ledgerAccounts.sellerReceivable(sellerId).code, options),
   ]);
   const availableMinor = available.creditMinor - available.debitMinor;
   const owedMinor = receivable.debitMinor - receivable.creditMinor;

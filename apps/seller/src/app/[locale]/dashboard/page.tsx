@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
 import {
+  reportDataEnvelopeSchema,
   sellerPayoutOverviewSchema,
   sellerSalesReportSchema,
   type CatalogHealthSummary,
@@ -65,11 +66,10 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
       callSellerApi(`/reports/sales?${reportQs}`, { method: 'GET', accessToken: token }),
     ]);
 
-    if (reportsRes.status === 200 && reportsRes.body && typeof reportsRes.body === 'object') {
-      const parsed = sellerSalesReportSchema.safeParse(
-        (reportsRes.body as { data?: unknown }).data,
-      );
-      if (parsed.success) {
+    if (reportsRes.status === 200) {
+      const env = reportDataEnvelopeSchema.safeParse(reportsRes.body);
+      const parsed = env.success ? sellerSalesReportSchema.safeParse(env.data.data) : null;
+      if (parsed?.success) {
         const wanted = new Set(['grossSales', 'paidParcels', 'units', 'refunds']);
         reportTiles = parsed.data.tiles.filter((tile) => wanted.has(tile.key));
       }

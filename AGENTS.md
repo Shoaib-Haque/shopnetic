@@ -350,13 +350,13 @@ Order from `plan/21` (MVP cut line):
 - [x] **Tax (`plan/33`):** Stripe Tax behind the existing tax interface, US only, platform as marketplace facilitator. TX0–TX3 built and passed on review; Shipped 2026-12-08 (test mode; live mode not switched on).
 - [x] **Invoices (`plan/46`):** PDF invoice per parcel at the paid moment, credit notes on refunds, packing slips, seller business address. Batches INV1–INV3 all passed on review; Shipped 2026-12-09 (test mode).
 - [ ] **Reports (`plan/30`):** Seller and admin reports from daily rollup tables (paid date, UTC days, ledger check), Tremor charts, CSV, `report:finance:read`. Planned 2026-12-09 (RP-D1–RP-D10, batches RP0–RP3).
+- [ ] **Pre-launch additions (`plan/21` Phase 2b, owner 2026-12-10):** in this order: fraud rules engine, returns/RMA, buyer↔seller messaging, platform campaigns, seller depth (health metrics, enforcement ladder, sub-accounts, policies, traffic reports, digests), shipping (zones, multi-warehouse, partial shipments; carriers to be decided), digital goods, recommendations v1. Each gets its own plan doc first.
 - [ ] **Launch work:** Separate database role for the app (no rights to change ledger tables), CSP and headers, hosting, monitoring, backups, load test, security test, storefront speed (LCP target 2.5 s), screen reader pass.
 
 #### Phase 3 & 4: Marketplace Depth & Scale
 
-- [ ] Returns/RMA automated flows, carrier shipping label generation.
-- [ ] Buyer-Seller real-time messaging with attachments.
-- [ ] Recommendation engine ("customers also bought", "frequently viewed together").
+- [ ] Carrier shipping label generation (unless chosen for Phase 2b).
+- [ ] Recommendation engine beyond v1 (personalization, ML).
 - [ ] Service Admin support console (canned responses, macros, ticket SLA timers).
 - [ ] Analytics warehouse (ClickHouse/BigQuery) with seller performance dashboards.
 - [ ] Multi-currency and multi-locale marketplace expansion.

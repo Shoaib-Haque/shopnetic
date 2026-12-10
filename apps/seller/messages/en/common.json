@@ -1428,6 +1428,7 @@
       "tax": "Tax",
       "commission": "Commission",
       "product": "Product",
+      "noTitle": "(no title)",
       "sku": "SKU",
       "itemSales": "Item sales",
       "refundedUnits": "Refunded units",

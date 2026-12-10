@@ -1,4 +1,5 @@
 import {
+  reportDataEnvelopeSchema,
   sellerMoneyReportSchema,
   sellerProductsReportSchema,
   sellerSalesReportSchema,
@@ -62,10 +63,9 @@ export async function fetchSellerSales(params: {
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body: unknown = await res.json();
-  const data = body && typeof body === 'object' ? (body as { data?: unknown }).data : null;
-  const parsed = sellerSalesReportSchema.safeParse(data);
-  if (!parsed.success) throw new Error('Malformed sales report response');
+  const env = reportDataEnvelopeSchema.safeParse(await res.json());
+  const parsed = env.success ? sellerSalesReportSchema.safeParse(env.data.data) : null;
+  if (!parsed?.success) throw new Error('Malformed sales report response');
   return parsed.data;
 }
 
@@ -82,10 +82,9 @@ export async function fetchSellerProducts(params: {
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body: unknown = await res.json();
-  const data = body && typeof body === 'object' ? (body as { data?: unknown }).data : null;
-  const parsed = sellerProductsReportSchema.safeParse(data);
-  if (!parsed.success) throw new Error('Malformed products report response');
+  const env = reportDataEnvelopeSchema.safeParse(await res.json());
+  const parsed = env.success ? sellerProductsReportSchema.safeParse(env.data.data) : null;
+  if (!parsed?.success) throw new Error('Malformed products report response');
   return parsed.data;
 }
 
@@ -101,10 +100,9 @@ export async function fetchSellerMoney(params: {
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body: unknown = await res.json();
-  const data = body && typeof body === 'object' ? (body as { data?: unknown }).data : null;
-  const parsed = sellerMoneyReportSchema.safeParse(data);
-  if (!parsed.success) throw new Error('Malformed money report response');
+  const env = reportDataEnvelopeSchema.safeParse(await res.json());
+  const parsed = env.success ? sellerMoneyReportSchema.safeParse(env.data.data) : null;
+  if (!parsed?.success) throw new Error('Malformed money report response');
   return parsed.data;
 }
 

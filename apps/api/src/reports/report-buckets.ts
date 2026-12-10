@@ -72,9 +72,9 @@ export function enumerateBuckets(
   return out;
 }
 
-/** Integer basis points change vs previous (`100` = `1.00%`), or `null` when base is null or 0. */
-export function deltaBps(current: bigint, previous: bigint | null): number | null {
-  if (previous === null || previous === 0n) return null;
+/** Integer basis points change vs previous (`100` = `1.00%`), or `null` when either side is null or base is 0. */
+export function deltaBps(current: bigint | null, previous: bigint | null): number | null {
+  if (current === null || previous === null || previous === 0n) return null;
   const diff = current - previous;
   const absPrev = previous < 0n ? -previous : previous;
   const scaled = diff * 10_000n;
@@ -93,10 +93,18 @@ export function formatMinorUsd(minor: bigint): string {
   return `${sign}${dollars.toString()}.${cents.toString().padStart(2, '0')}`;
 }
 
-/** RFC 4180 CSV cell escaping. */
-export function csvEscape(value: string | number | bigint | null | undefined): string {
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+
+/** RFC 4180 CSV cell escaping with formula-injection guard for text cells. */
+export function csvEscape(
+  value: string | number | bigint | null | undefined,
+  options?: { numeric?: boolean },
+): string {
   if (value === null || value === undefined) return '';
-  const s = typeof value === 'bigint' ? value.toString() : String(value);
+  let s = typeof value === 'bigint' ? value.toString() : String(value);
+  if (!options?.numeric && typeof value === 'string' && FORMULA_PREFIX_RE.test(s)) {
+    s = `'${s}`;
+  }
   if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
     return `"${s.replace(/"/g, '""')}"`;
   }

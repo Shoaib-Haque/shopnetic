@@ -15,5 +15,5 @@ export async function GET(
     );
   }
   const search = new URL(req.url).search;
-  return proxyStreamWithBearer(`/reports/${report}/export${search}`);
+  return proxyStreamWithBearer(`/seller/v1/reports/${report}/export${search}`);
 }

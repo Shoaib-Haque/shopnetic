@@ -93,10 +93,14 @@ export type ReportTileUnit = z.infer<typeof reportTileUnitSchema>;
 
 export const reportTileValueSchema = z.union([minorUnitStringSchema, z.number().int()]);
 
+export const reportDataEnvelopeSchema = z.object({
+  data: z.unknown(),
+});
+
 export const reportTileSchema = z.object({
   key: z.string().min(1),
   unit: reportTileUnitSchema,
-  value: reportTileValueSchema,
+  value: reportTileValueSchema.nullable(),
   previous: reportTileValueSchema.nullable(),
   lastYear: reportTileValueSchema.nullable(),
   /** Percentage change vs previous period in basis points (100 = 1.00%), null when unavailable. */
@@ -153,7 +157,7 @@ export const sellerProductRowSchema = z.object({
   productId: z.string().uuid(),
   variantId: z.string().uuid(),
   categoryId: z.string().uuid().nullable(),
-  title: z.string().min(1),
+  title: z.string().min(1).nullable(),
   sku: z.string().nullable(),
   units: z.number().int().nonnegative(),
   itemSalesMinor: minorUnitStringSchema,

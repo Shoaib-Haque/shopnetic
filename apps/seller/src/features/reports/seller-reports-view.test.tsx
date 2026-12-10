@@ -382,13 +382,23 @@ describe('SellerReportsView & Dashboard tiles (plan/30 RP2)', () => {
     };
 
     renderSeller(
-      <DashboardView seller={seller} locale="en" reportTiles={sampleSales.tiles.slice(0, 4)} />,
+      <DashboardView
+        seller={seller}
+        locale="en"
+        reportTiles={sampleSales.tiles.filter((tile) =>
+          ['grossSales', 'paidParcels', 'units', 'refunds'].includes(tile.key),
+        )}
+      />,
     );
 
     const section = screen.getByTestId('dashboard-reports-section');
     expect(section).toBeTruthy();
     const link = screen.getByTestId('dashboard-reports-link') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/en/reports');
+    for (const key of ['grossSales', 'paidParcels', 'units', 'refunds']) {
+      const tileLink = screen.getByTestId(`report-tile-link-${key}`) as HTMLAnchorElement;
+      expect(tileLink.getAttribute('href')).toBe('/en/reports');
+    }
     expect(screen.getByTestId('report-tile-grossSales').textContent).toContain('$70.00');
   });
 
@@ -450,5 +460,59 @@ describe('SellerReportsView & Dashboard tiles (plan/30 RP2)', () => {
     await waitFor(() => expect(screen.getByText('Canvas Tote')).toBeTruthy());
     expect(screen.getByText('Classic Tee')).toBeTruthy();
     expect(screen.queryByTestId('products-load-more')).toBeNull();
+  });
+
+  it('renders "—" for null avgOrder tile and "(no title)" for untitled products', () => {
+    const nullAvgSales: SellerSalesReport = {
+      ...emptySales,
+      tiles: emptySales.tiles.map((tile) =>
+        tile.key === 'avgOrder' ? { ...tile, value: null } : tile,
+      ),
+    };
+    renderSeller(
+      <SellerReportsView
+        locale="en"
+        initialTab="sales"
+        initialFrom="2026-12-01"
+        initialTo="2026-12-04"
+        initialGranularity="day"
+        initialSales={nullAvgSales}
+        initialProducts={null}
+        initialMoney={null}
+      />,
+    );
+    expect(screen.getByTestId('report-tile-avgOrder').textContent).toContain('—');
+
+    cleanup();
+    renderSeller(
+      <SellerReportsView
+        locale="en"
+        initialTab="products"
+        initialFrom="2026-12-01"
+        initialTo="2026-12-04"
+        initialGranularity="day"
+        initialSales={null}
+        initialProducts={{
+          rows: [
+            {
+              productId: '00000000-0000-4000-8000-000000000109',
+              variantId: '00000000-0000-4000-8000-000000000209',
+              categoryId: null,
+              title: null,
+              sku: null,
+              units: 1,
+              itemSalesMinor: '1000',
+              refundedUnits: 0,
+              refundedItemMinor: '0',
+              netItemSalesMinor: '1000',
+            },
+          ],
+          nextCursor: null,
+          meta: sampleSales.meta,
+        }}
+        initialMoney={null}
+      />,
+    );
+    expect(screen.getByText('(no title)')).toBeTruthy();
   });
 });

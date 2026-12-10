@@ -172,7 +172,7 @@ function emptyMoneyPoint(bucket: string): {
 function moneyTile(
   key: string,
   unit: 'money' | 'count',
-  cur: bigint,
+  cur: bigint | null,
   prev: bigint | null,
   ly: bigint | null,
 ): ReportTile {
@@ -180,7 +180,7 @@ function moneyTile(
   return {
     key,
     unit,
-    value: fmt(cur),
+    value: cur === null ? null : fmt(cur),
     previous: prev === null ? null : fmt(prev),
     lastYear: ly === null ? null : fmt(ly),
     deltaPreviousBps: deltaBps(cur, prev),
@@ -345,19 +345,19 @@ export class SellerReportsService {
     });
 
     const curAvg =
-      curTotals.paidParcels > 0n ? curTotals.grossSalesMinor / curTotals.paidParcels : 0n;
+      curTotals.paidParcels > 0n ? curTotals.grossSalesMinor / curTotals.paidParcels : null;
     const prevAvg =
       prevTotals === null
         ? null
         : prevTotals.paidParcels > 0n
           ? prevTotals.grossSalesMinor / prevTotals.paidParcels
-          : 0n;
+          : null;
     const lyAvg =
       lyTotals === null
         ? null
         : lyTotals.paidParcels > 0n
           ? lyTotals.grossSalesMinor / lyTotals.paidParcels
-          : 0n;
+          : null;
 
     const tiles: ReportTile[] = [
       moneyTile(
@@ -464,7 +464,12 @@ export class SellerReportsService {
         productId: r.product_id,
         variantId: r.variant_id,
         categoryId: r.category_id,
-        title: r.title_en && r.title_en.trim().length > 0 ? r.title_en : r.product_id,
+        title:
+          r.title_en && r.title_en.trim().length > 0
+            ? r.title_en
+            : r.sku_code && r.sku_code.trim().length > 0
+              ? r.sku_code
+              : null,
         sku: r.sku_code,
         units: Number(r.units),
         itemSalesMinor: itemSales.toString(),
@@ -539,7 +544,9 @@ export class SellerReportsService {
       this.isRangeProvisional(from, to),
       this.hasAnyRollups(prev.from, prev.to),
       this.hasAnyRollups(ly.from, ly.to),
-      this.prisma.$transaction((tx) => sellerPayoutBalances(tx, sellerId)),
+      this.prisma.$transaction((tx) =>
+        sellerPayoutBalances(tx, sellerId, { before: parseUtcDay(to).end }),
+      ),
     ]);
 
     const [prevTotals, lyTotals] = await Promise.all([
@@ -692,35 +699,36 @@ export class SellerReportsService {
     write: (chunk: string) => void,
   ): Promise<void> {
     const report = await this.getSales(sellerId, query);
+    const num = (minor: string) => csvEscape(formatMinorUsd(BigInt(minor)), { numeric: true });
     write(`${REPORT_CSV_COLUMNS.sellerSales.join(',')}\n`);
     for (const r of report.series) {
       const cells = [
-        r.bucket,
-        USD,
-        r.paidParcels,
-        r.units,
-        r.placedParcels,
-        formatMinorUsd(BigInt(r.itemSalesMinor)),
-        formatMinorUsd(BigInt(r.shippingChargedMinor)),
-        formatMinorUsd(BigInt(r.grossSalesMinor)),
-        formatMinorUsd(BigInt(r.sellerDiscountMinor)),
-        formatMinorUsd(BigInt(r.platformDiscountMinor)),
-        formatMinorUsd(BigInt(r.taxCollectedMinor)),
-        formatMinorUsd(BigInt(r.buyerPaidMinor)),
-        formatMinorUsd(BigInt(r.commissionMinor)),
-        r.refundsCount,
-        formatMinorUsd(BigInt(r.refundsMinor)),
-        formatMinorUsd(BigInt(r.refundedWithoutTaxMinor)),
-        formatMinorUsd(BigInt(r.refundedTaxMinor)),
-        r.refundedUnits,
-        formatMinorUsd(BigInt(r.netSalesMinor)),
-        r.avgOrderMinor !== null ? formatMinorUsd(BigInt(r.avgOrderMinor)) : '',
-        r.cancelledBuyer,
-        r.cancelledSeller,
-        r.cancelledAdmin,
-        r.cancelledSystem,
+        csvEscape(r.bucket),
+        csvEscape(USD),
+        csvEscape(r.paidParcels),
+        csvEscape(r.units),
+        csvEscape(r.placedParcels),
+        num(r.itemSalesMinor),
+        num(r.shippingChargedMinor),
+        num(r.grossSalesMinor),
+        num(r.sellerDiscountMinor),
+        num(r.platformDiscountMinor),
+        num(r.taxCollectedMinor),
+        num(r.buyerPaidMinor),
+        num(r.commissionMinor),
+        csvEscape(r.refundsCount),
+        num(r.refundsMinor),
+        num(r.refundedWithoutTaxMinor),
+        num(r.refundedTaxMinor),
+        csvEscape(r.refundedUnits),
+        num(r.netSalesMinor),
+        r.avgOrderMinor !== null ? num(r.avgOrderMinor) : '',
+        csvEscape(r.cancelledBuyer),
+        csvEscape(r.cancelledSeller),
+        csvEscape(r.cancelledAdmin),
+        csvEscape(r.cancelledSystem),
       ];
-      write(`${cells.map(csvEscape).join(',')}\n`);
+      write(`${cells.join(',')}\n`);
     }
   }
 
@@ -729,6 +737,7 @@ export class SellerReportsService {
     query: { from: string; to: string; granularity: ReportGranularity },
     write: (chunk: string) => void,
   ): Promise<void> {
+    const num = (minor: string) => csvEscape(formatMinorUsd(BigInt(minor)), { numeric: true });
     write(`${REPORT_CSV_COLUMNS.sellerProducts.join(',')}\n`);
     let cursor: string | undefined;
     for (;;) {
@@ -739,18 +748,18 @@ export class SellerReportsService {
       });
       for (const r of page.rows) {
         const cells = [
-          r.productId,
-          r.variantId,
-          r.title,
-          r.sku ?? '',
-          USD,
-          r.units,
-          formatMinorUsd(BigInt(r.itemSalesMinor)),
-          r.refundedUnits,
-          formatMinorUsd(BigInt(r.refundedItemMinor)),
-          formatMinorUsd(BigInt(r.netItemSalesMinor)),
+          csvEscape(r.productId),
+          csvEscape(r.variantId),
+          csvEscape(r.title ?? '(no title)'),
+          csvEscape(r.sku ?? ''),
+          csvEscape(USD),
+          csvEscape(r.units),
+          num(r.itemSalesMinor),
+          csvEscape(r.refundedUnits),
+          num(r.refundedItemMinor),
+          num(r.netItemSalesMinor),
         ];
-        write(`${cells.map(csvEscape).join(',')}\n`);
+        write(`${cells.join(',')}\n`);
       }
       if (!page.nextCursor) break;
       cursor = page.nextCursor;
@@ -763,24 +772,25 @@ export class SellerReportsService {
     write: (chunk: string) => void,
   ): Promise<void> {
     const report = await this.getMoney(sellerId, query);
+    const num = (minor: string) => csvEscape(formatMinorUsd(BigInt(minor)), { numeric: true });
     write(`${REPORT_CSV_COLUMNS.sellerMoney.join(',')}\n`);
     for (const r of report.series) {
       const cells = [
-        r.bucket,
-        USD,
-        formatMinorUsd(BigInt(r.commissionMinor)),
-        formatMinorUsd(BigInt(r.refundMinor)),
-        formatMinorUsd(BigInt(r.reserveHoldMinor)),
-        formatMinorUsd(BigInt(r.reserveReleaseMinor)),
-        formatMinorUsd(BigInt(r.owedOffsetMinor)),
-        formatMinorUsd(BigInt(r.payoutTransferMinor)),
-        formatMinorUsd(BigInt(r.payoutTransferReversalMinor)),
-        formatMinorUsd(BigInt(r.payoutOutsideMinor)),
-        formatMinorUsd(BigInt(r.releaseMinor)),
-        formatMinorUsd(BigInt(r.commissionReversalMinor)),
-        formatMinorUsd(BigInt(r.chargebackLostMinor)),
+        csvEscape(r.bucket),
+        csvEscape(USD),
+        num(r.commissionMinor),
+        num(r.refundMinor),
+        num(r.reserveHoldMinor),
+        num(r.reserveReleaseMinor),
+        num(r.owedOffsetMinor),
+        num(r.payoutTransferMinor),
+        num(r.payoutTransferReversalMinor),
+        num(r.payoutOutsideMinor),
+        num(r.releaseMinor),
+        num(r.commissionReversalMinor),
+        num(r.chargebackLostMinor),
       ];
-      write(`${cells.map(csvEscape).join(',')}\n`);
+      write(`${cells.join(',')}\n`);
     }
   }
 }

@@ -173,9 +173,16 @@ export interface AccountBalance {
 }
 
 /** Sums of one account; both 0 when the account was never used. */
-export async function accountBalance(tx: LedgerTx, code: string): Promise<AccountBalance> {
+export async function accountBalance(
+  tx: LedgerTx,
+  code: string,
+  options?: { before?: Date },
+): Promise<AccountBalance> {
   const sums = await tx.ledgerEntry.aggregate({
-    where: { account: { code } },
+    where: {
+      account: { code },
+      ...(options?.before ? { createdAt: { lt: options.before } } : {}),
+    },
     _sum: { debitMinor: true, creditMinor: true },
   });
   return { debitMinor: sums._sum.debitMinor ?? 0n, creditMinor: sums._sum.creditMinor ?? 0n };
