@@ -56,6 +56,22 @@ export async function proxyBinaryWithBearer(
   pathAndQuery: string,
   extraHeaders: Record<string, string> = {},
 ): Promise<NextResponse> {
+  return proxyRawWithBearer(pathAndQuery, extraHeaders, false);
+}
+
+/** Stream pass-through (e.g. CSV exports) with the same bearer + refresh cookie dance. */
+export async function proxyStreamWithBearer(
+  pathAndQuery: string,
+  extraHeaders: Record<string, string> = {},
+): Promise<NextResponse> {
+  return proxyRawWithBearer(pathAndQuery, extraHeaders, true);
+}
+
+async function proxyRawWithBearer(
+  pathAndQuery: string,
+  extraHeaders: Record<string, string>,
+  stream: boolean,
+): Promise<NextResponse> {
   const jar = await cookies();
   const access = jar.get(ACCESS_COOKIE)?.value;
   const refresh = jar.get(SESSION_COOKIE)?.value;
@@ -93,11 +109,16 @@ export async function proxyBinaryWithBearer(
   let res: NextResponse;
   if (upstream.ok) {
     const headers = new Headers();
-    headers.set('content-type', upstream.headers.get('content-type') ?? 'application/pdf');
+    headers.set(
+      'content-type',
+      upstream.headers.get('content-type') ??
+        (stream ? 'text/csv; charset=utf-8' : 'application/pdf'),
+    );
     const disposition = upstream.headers.get('content-disposition');
     if (disposition) headers.set('content-disposition', disposition);
     headers.set('cache-control', 'no-store');
-    res = new NextResponse(await upstream.arrayBuffer(), { status: upstream.status, headers });
+    const payload = stream ? upstream.body : await upstream.arrayBuffer();
+    res = new NextResponse(payload, { status: upstream.status, headers });
   } else {
     const body: unknown = await upstream.json().catch(() => null);
     res = NextResponse.json(body, { status: upstream.status });

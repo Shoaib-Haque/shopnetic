@@ -12,7 +12,22 @@ describe('report-rollup & report-rebuild (integration)', () => {
     await prisma.$connect();
   });
 
+  const testDaysForCleanup = enumerateUtcDays('2026-11-09', '2026-12-20');
+
   afterAll(async () => {
+    const dayDates = testDaysForCleanup.map((b) => b.dayDate);
+    const dayIsos = testDaysForCleanup.map((b) => b.dayIso);
+    await prisma.$transaction([
+      prisma.dailySellerReport.deleteMany({ where: { day: { in: dayDates } } }),
+      prisma.dailyProductReport.deleteMany({ where: { day: { in: dayDates } } }),
+      prisma.dailyPlatformReport.deleteMany({ where: { day: { in: dayDates } } }),
+      prisma.dailySellerMoneyReport.deleteMany({ where: { day: { in: dayDates } } }),
+      prisma.dailyOpsReport.deleteMany({ where: { day: { in: dayDates } } }),
+      prisma.reportRollupDay.deleteMany({ where: { day: { in: dayDates } } }),
+      prisma.reconciliationIssue.deleteMany({
+        where: { kind: 'report_ledger_mismatch', ourRef: { in: dayIsos } },
+      }),
+    ]);
     await prisma.$disconnect();
   });
 

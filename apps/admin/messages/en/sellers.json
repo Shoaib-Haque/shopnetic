@@ -70,6 +70,7 @@
       "sellerId": "Seller ID",
       "createdAt": "Registered",
       "updatedAt": "Last updated",
+      "viewReports": "Reports",
       "viewAuditLog": "View in audit log",
       "currentStatus": "Current status",
       "lastReviewNote": "Moderation note / Reason",

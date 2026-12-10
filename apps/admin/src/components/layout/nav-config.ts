@@ -1,5 +1,6 @@
 import {
   Banknote,
+  BarChart3,
   BellRing,
   BookOpen,
   Boxes,
@@ -64,7 +65,15 @@ export interface NavSection {
 export const NAV_SECTIONS: NavSection[] = [
   {
     key: 'overview',
-    items: [{ key: 'dashboard', path: '', icon: LayoutDashboard }],
+    items: [
+      { key: 'dashboard', path: '', icon: LayoutDashboard },
+      {
+        key: 'reports',
+        path: '/reports',
+        icon: BarChart3,
+        allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
+    ],
   },
   {
     key: 'operations',

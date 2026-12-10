@@ -163,6 +163,7 @@ export function SellerInspectModal({
 
   const ratingCount = currentSeller.ratingCount ?? 0;
   const auditLogHref = `/${locale}/${basePath}/audit-log?targetId=${encodeURIComponent(currentSeller.id)}&targetType=seller`;
+  const reportsHref = `/${locale}/${basePath}/reports?tab=sales&sellerId=${encodeURIComponent(currentSeller.id)}`;
 
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
@@ -297,13 +298,22 @@ export function SellerInspectModal({
           <div className="rounded-lg border border-border p-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-foreground">{t('inspect.legalSection')}</h3>
-              <a
-                href={auditLogHref}
-                className="inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
-              >
-                <span>{t('inspect.viewAuditLog')}</span>
-                <ExternalLink className="size-3" aria-hidden />
-              </a>
+              <div className="flex items-center gap-3">
+                <a
+                  href={reportsHref}
+                  className="inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+                >
+                  <span>{t('inspect.viewReports')}</span>
+                  <ExternalLink className="size-3" aria-hidden />
+                </a>
+                <a
+                  href={auditLogHref}
+                  className="inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+                >
+                  <span>{t('inspect.viewAuditLog')}</span>
+                  <ExternalLink className="size-3" aria-hidden />
+                </a>
+              </div>
             </div>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>

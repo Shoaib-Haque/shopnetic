@@ -33,6 +33,7 @@ RUN('SellerReportsService (plan/30 RP2, integration)', () => {
   });
 
   afterAll(async () => {
+    await cleanDays(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']);
     await prisma.$disconnect();
   });
 
