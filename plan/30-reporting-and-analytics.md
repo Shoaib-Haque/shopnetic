@@ -1,6 +1,6 @@
 # 30 — Reporting & Analytics (Admin & Seller)
 
-Status: IN PROGRESS — owner decisions RP-D1–RP-D10 taken 2026-12-09; RP0–RP3 built 2026-12-09–2026-12-10 (review pending).
+Status: SHIPPED 2026-12-10 — owner decisions RP-D1–RP-D10 taken 2026-12-09; RP0–RP3 built 2026-12-09–2026-12-10; RP0–RP3 with RP2-fix, RP3-fix and RP3-fix2 passed on review 2026-12-10.
 Related: `05-features-seller.md`, `06-features-admin.md`, `13-payments-and-payouts.md`, `42-order-lifecycle.md` (ledger, escrow), `44-stripe-payments.md` (captures, refunds, fees, chargebacks, reconciliation issues), `45-payouts.md` (payouts, reserve, statements), `33-tax-and-vat-engine.md` (tax), `46-invoices.md` (credit note split), `31-background-jobs-and-queues.md`, `03-users-and-rbac.md`.
 
 Shorthand in this file: **RP-D** = owner decision, **RP-T** = technical decision taken by Claude, **RP0…RP3** = build batches, **paid moment** = card captured (payment capture succeeded) or cash collected at a COD delivery, **rollup** = a row in a `report` summary table, **day** = a UTC calendar day.
@@ -391,6 +391,7 @@ domain events (order.placed, refund.completed, review.published,               �
 
 ## Changelog
 
+- 2026-12-10 — Reports Shipped: RP3-fix2 passed on review (category chip name by URL, URL sync of tab/seller/category, required `canReadFinance`, `buyerPaid` / `refundedWithoutTax` hidden without `report:finance:read`, CSV disabled on not-found filters). Finance gating checked live with a temporary `report:read`-only role (removed afterwards).
 - 2026-12-10 — RP3-fix2: parsed category and seller chip resolution with `categorySchema` / `sellerWithShopSchema` (showing `"(not found)"` only on 404), required `opts: { canReadFinance }` on `AdminReportsService.getSales`/`getSellers`, omitted `buyerPaidMinor` and `refundedWithoutTaxMinor` from `/sales` series and CSV exports without `report:finance:read`, synced `tab`/`sellerId`/`categoryId` to the URL via `useUrlParamsSync`, and disabled `"Download CSV"` during filter-not-found error states.
 - 2026-12-10 — RP3-fix: gated platform finance fields/columns on `report:finance:read` in API & CSV, added `permissions` to `sessionUserSchema` for permission-based Admin UI gating, switched category-mode Sales to item-only tiles/columns and seller-mode to omit platform-only tiles, added scoped `afterAll` source-row cleanup to `admin-reports.integration.test.ts`, linked fraud reports to `/disputes?tab=reports`, added CSV double-click ref guard, and rendered localized 404 filter state without Retry.
 

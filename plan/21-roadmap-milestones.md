@@ -118,7 +118,7 @@ ledger, RBAC), and recommendations last so they have some data.
 | 8 | Recommendations v1 | View / click capture, nightly "also bought / also viewed", "more from this seller", recently viewed, back-in-stock already built (`29`) | 3–4 | `27`, search, PDP rails | — |
 
 Total about 32–42 batches (about 5–7 weeks at the 2026-12 pace), plus the planning of each and the
-remaining launch work (Reports RP2-fix and RP3; hardening list above). Shipping (partial
+remaining launch work (hardening list above; Reports shipped 2026-12-10). Shipping (partial
 shipments), digital goods and seller sub-accounts change shipped core flows, so they carry the
 most regression risk and need the widest re-tests.
 

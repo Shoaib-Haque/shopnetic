@@ -9,9 +9,9 @@ not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 113 |
+| Shipped | 119 |
 | Shipped (partial) | 20 |
-| Built, review pending | 13 |
+| Built, review pending | 7 |
 | Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 50 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 113 of 245 features = 46.1 %.**
-- **Done of the launch scope (Deferred left out): 113 of 229 = 49.3 %.**
+- **Done: 119 of 245 features = 48.6 %.**
+- **Done of the launch scope (Deferred left out): 119 of 229 = 52.0 %.**
 - **Before launch (Phase 2b, owner 2026-12-10):** rows marked "Before launch: `21` Phase 2b #N" — fraud, returns, messaging, platform campaigns, seller depth, shipping, digital goods, recommendations v1. Search for "Phase 2b #".
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
@@ -177,7 +177,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. **Before launch: `21` Phase 2b #1.** |
 | Fraud rules engine, velocity checks, manual review hold at checkout | Planned, unscheduled | `21` Phase 2b / `16` | Added 2026-12-10; no plan doc yet. **Before launch: `21` Phase 2b #1.** |
 | A-to-Z dispute mediation console | Built, review pending | `06` section Gap-analysis / `35` section 4 | Admin `/disputes` (Phase 15d). The dispute flow has not yet been run on review. |
-| Executive platform BI & GMV analytics dashboard | Built, review pending | `06` section Gap-analysis / `30` | Covered by the admin dashboard and Reports of `30` RP3 (built 2026-12-10). |
+| Executive platform BI & GMV analytics dashboard | Shipped | `06` section Gap-analysis / `30` | Covered by the admin dashboard and Reports of `30` RP3 (built 2026-12-10, passed on review 2026-12-10). |
 | Super Admin: global financial config, feature flags, break-glass, four-eyes | Planned, unscheduled | `06` | |
 
 ## 07/25/32 — Data model, DB conventions & catalog lifecycle
@@ -368,11 +368,11 @@ what's actually in each phase. One structural note:
 
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
-| Daily rollup tables (sales, products, platform and seller money, operations) with backfill and rebuild command | Built, review pending | `30` RP-D2, RP-D3 / RP0–RP1 | Paid date and refund date (RP-D2); UTC days; every 15 minutes (`report-rollup` + `report:rebuild` CLI). Built 2026-12-09. |
-| Final days + ledger check (`report_ledger_mismatch` issue) | Built, review pending | `30` RP-T4 / RP1 | Day final when 2+ days old and equal to the ledger; mismatch raises/resolves `report_ledger_mismatch`. Built 2026-12-09. |
-| Seller reports: dashboard tiles, Reports page (Sales, Products, Money), CSV | Built, review pending | `30` RP-D1 / RP2 | Previous period and last-year deltas, `@shopnetic/ui` charts, CSV on click, closing balances. Built 2026-12-10. |
-| Admin reports: dashboard, Reports page (Sales, Sellers, Categories, Products, Money), seller drill, CSV | Built, review pending | `30` RP-D1, RP-D4 / RP3 | Money tab needs `report:finance:read`. Built 2026-12-10. |
-| Admin operations report (onboarding, KYC, disputes, reports, late parcels; right-now counts) | Built, review pending | `30` RP-D1 / RP3 | Built 2026-12-10. |
+| Daily rollup tables (sales, products, platform and seller money, operations) with backfill and rebuild command | Shipped | `30` RP-D2, RP-D3 / RP0–RP1 | Paid date and refund date (RP-D2); UTC days; every 15 minutes (`report-rollup` + `report:rebuild` CLI). Built 2026-12-09. |
+| Final days + ledger check (`report_ledger_mismatch` issue) | Shipped | `30` RP-T4 / RP1 | Day final when 2+ days old and equal to the ledger; mismatch raises/resolves `report_ledger_mismatch`. Built 2026-12-09. |
+| Seller reports: dashboard tiles, Reports page (Sales, Products, Money), CSV | Shipped | `30` RP-D1 / RP2 | Previous period and last-year deltas, `@shopnetic/ui` charts, CSV on click, closing balances. Built 2026-12-10. |
+| Admin reports: dashboard, Reports page (Sales, Sellers, Categories, Products, Money), seller drill, CSV | Shipped | `30` RP-D1, RP-D4 / RP3 | Money tab, Commission, Platform net and all finance fields/columns need `report:finance:read` (checked live with a report:read-only role). Built 2026-12-10; RP3 + RP3-fix + RP3-fix2 passed on review 2026-12-10. |
+| Admin operations report (onboarding, KYC, disputes, reports, late parcels; right-now counts) | Shipped | `30` RP-D1 / RP3 | Built 2026-12-10. |
 | XLSX, async exports, scheduled email digests, traffic / funnel / cohorts | Planned, unscheduled | `30` sections 8, 9 | Later phases. **Before launch: `21` Phase 2b #5.** |
 
 ## 31 — Background jobs & queues
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-10 — `30` Reports Shipped (RP0–RP3 with RP2-fix, RP3-fix, RP3-fix2 all passed on review): 6 rows Built, review pending → Shipped (rollups, final days + ledger check, seller reports, admin reports, admin operations report, executive BI). `Built, review pending` 13 → 7. Shipped 119/245 = 48.6 %, launch 119/229 = 52.0 %.
 - 2026-12-10 — `30` RP3 built (admin reports API, BFF export stream, admin dashboard & `/reports` page, seller inspect link): 3 rows Planned, scheduled → Built, review pending (`Built, review pending` 13, `Planned, scheduled` 0). Shipped unchanged (113/245 = 46.1 %, launch 113/229 = 49.3 %).
 
 - 2026-12-10 — Owner moved 8 features into the launch scope (`21` Phase 2b): 19 rows tagged "Before launch: `21` Phase 2b #N"; digital goods Deferred → Planned, unscheduled; new row "Fraud rules engine, velocity checks, manual review hold" (Planned, unscheduled). Total 245; Done 113/245 = 46.1 % (launch 113/229 = 49.3 %).
