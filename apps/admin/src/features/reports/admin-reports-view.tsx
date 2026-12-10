@@ -15,6 +15,7 @@ import {
 } from '@shopnetic/contracts';
 import { AreaChart, BarChart, Button, Skeleton, StatusBadge, cn } from '@shopnetic/ui';
 import { AdminApiError } from '@/features/admin-api/client';
+import { useUrlParamsSync } from '@/hooks/use-url-params-sync';
 import { formatMinorMoney, ReportTiles } from './report-tiles';
 import {
   computePresetRange,
@@ -125,11 +126,17 @@ export function AdminReportsView({
 
   const activeParentId = categoryTrail[categoryTrail.length - 1]?.id;
 
+  useUrlParamsSync({
+    tab,
+    sellerId: sellerFilter?.id,
+    categoryId: categoryFilter?.id,
+  });
+
   useEffect(() => {
     if (!sellerFilter || sellerFilter.name !== null) return;
     const controller = new AbortController();
     void resolveSellerDisplayName(sellerFilter.id, controller.signal).then((resolved) => {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || resolved === undefined) return;
       setSellerFilter((prev) =>
         prev && prev.id === sellerFilter.id
           ? { ...prev, name: resolved ?? t('filters.notFound') }
@@ -143,7 +150,7 @@ export function AdminReportsView({
     if (!categoryFilter || categoryFilter.name !== null) return;
     const controller = new AbortController();
     void resolveCategoryDisplayName(categoryFilter.id, controller.signal).then((resolved) => {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || resolved === undefined) return;
       setCategoryFilter((prev) =>
         prev && prev.id === categoryFilter.id
           ? { ...prev, name: resolved ?? t('filters.notFound') }
@@ -434,7 +441,12 @@ export function AdminReportsView({
             variant="outline"
             size="sm"
             onClick={handleDownloadCsv}
-            disabled={csvDownloading || loading}
+            disabled={
+              csvDownloading ||
+              loading ||
+              errorKind === 'seller_not_found' ||
+              errorKind === 'category_not_found'
+            }
             data-testid="reports-csv-button"
           >
             <Download className="mr-1.5 size-4" aria-hidden />

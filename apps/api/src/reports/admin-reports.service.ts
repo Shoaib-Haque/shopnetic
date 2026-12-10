@@ -478,7 +478,7 @@ export class AdminReportsService {
 
   async getSales(
     query: AdminSalesReportQuery,
-    opts: { canReadFinance: boolean } = { canReadFinance: true },
+    opts: { canReadFinance: boolean },
   ): Promise<AdminSalesReport> {
     const { from, to, granularity, sellerId, categoryId } = query;
     if (sellerId) await this.ensureSellerExists(sellerId);
@@ -642,9 +642,11 @@ export class AdminReportsService {
 
       const financeFields = includeFinance
         ? {
+            buyerPaidMinor: acc.buyerPaidMinor.toString(),
             platformDiscountMinor: acc.platformDiscountMinor.toString(),
             taxCollectedMinor: acc.taxCollectedMinor.toString(),
             commissionMinor: acc.commissionMinor.toString(),
+            refundedWithoutTaxMinor: acc.refundedWithoutTaxMinor.toString(),
             refundedTaxMinor: acc.refundedTaxMinor.toString(),
             ...(isSeller
               ? {}
@@ -671,10 +673,8 @@ export class AdminReportsService {
           shippingChargedMinor: acc.shippingChargedMinor.toString(),
           grossSalesMinor: acc.grossSalesMinor.toString(),
           sellerDiscountMinor: acc.sellerDiscountMinor.toString(),
-          buyerPaidMinor: acc.buyerPaidMinor.toString(),
           refundsCount: acc.refundsCount,
           refundsMinor: acc.refundsMinor.toString(),
-          refundedWithoutTaxMinor: acc.refundedWithoutTaxMinor.toString(),
           refundedUnits: acc.refundedUnits,
           netSalesMinor: acc.netSalesMinor.toString(),
           cancelledBuyer: acc.cancelledBuyer,
@@ -698,10 +698,8 @@ export class AdminReportsService {
         shippingChargedMinor: acc.shippingChargedMinor.toString(),
         grossSalesMinor: acc.grossSalesMinor.toString(),
         sellerDiscountMinor: acc.sellerDiscountMinor.toString(),
-        buyerPaidMinor: acc.buyerPaidMinor.toString(),
         refundsCount: acc.refundsCount,
         refundsMinor: acc.refundsMinor.toString(),
-        refundedWithoutTaxMinor: acc.refundedWithoutTaxMinor.toString(),
         refundedUnits: acc.refundedUnits,
         netSalesMinor: acc.netSalesMinor.toString(),
         avgOrderMinor,
@@ -834,7 +832,7 @@ export class AdminReportsService {
 
   async getSellers(
     query: AdminListReportQuery,
-    opts: { canReadFinance: boolean } = { canReadFinance: true },
+    opts: { canReadFinance: boolean },
   ): Promise<AdminSellersReport> {
     const { from, to, granularity, limit, cursor } = query;
     const decoded = cursor ? decodeMoneyCursor(cursor) : null;
@@ -1422,17 +1420,21 @@ export class AdminReportsService {
           csvEscape(usd(p.taxCollectedMinor ?? '0'), { numeric: true }),
         );
       }
-      cols.push(csvEscape(usd(p.buyerPaidMinor ?? '0'), { numeric: true }));
       if (includeFinance) {
-        cols.push(csvEscape(usd(p.commissionMinor ?? '0'), { numeric: true }));
+        cols.push(
+          csvEscape(usd(p.buyerPaidMinor ?? '0'), { numeric: true }),
+          csvEscape(usd(p.commissionMinor ?? '0'), { numeric: true }),
+        );
       }
       cols.push(
         csvEscape(p.refundsCount ?? 0),
         csvEscape(usd(p.refundsMinor ?? '0'), { numeric: true }),
-        csvEscape(usd(p.refundedWithoutTaxMinor ?? '0'), { numeric: true }),
       );
       if (includeFinance) {
-        cols.push(csvEscape(usd(p.refundedTaxMinor ?? '0'), { numeric: true }));
+        cols.push(
+          csvEscape(usd(p.refundedWithoutTaxMinor ?? '0'), { numeric: true }),
+          csvEscape(usd(p.refundedTaxMinor ?? '0'), { numeric: true }),
+        );
       }
       cols.push(csvEscape(usd(p.netSalesMinor ?? '0'), { numeric: true }));
       if (!isSeller) {

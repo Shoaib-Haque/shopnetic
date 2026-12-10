@@ -6,6 +6,10 @@ import commonMessages from '../../../messages/en/common.json';
 import { AdminDashboardView } from './admin-dashboard-view';
 import { AdminReportsView } from './admin-reports-view';
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/en/x7f2k9t3m1qp/reports',
+}));
+
 vi.mock('@shopnetic/ui', async () => {
   const actual = await vi.importActual<typeof import('@shopnetic/ui')>('@shopnetic/ui');
   return {
@@ -233,7 +237,32 @@ describe('AdminReportsView & AdminDashboardView (plan/30 RP3)', () => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/sellers/11111111-1111-4111-8111-111111111111')) {
         return jsonResponse({
-          data: { legalName: 'Alpha Legal', shop: { displayName: 'Alpha Shop' } },
+          data: {
+            id: '11111111-1111-4111-8111-111111111111',
+            accountId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            legalName: 'Alpha Legal',
+            type: 'business',
+            country: 'US',
+            status: 'approved',
+            commissionOverrideBps: null,
+            reserveBps: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            deletedAt: null,
+            shop: {
+              id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+              sellerId: '11111111-1111-4111-8111-111111111111',
+              slug: 'alpha-shop',
+              displayName: 'Alpha Shop',
+              description: null,
+              logoUrl: null,
+              bannerUrl: null,
+              vacationUntil: null,
+              createdAt: '2026-01-01T00:00:00.000Z',
+              updatedAt: '2026-01-01T00:00:00.000Z',
+              deletedAt: null,
+            },
+          },
         });
       }
       if (url.includes('/reports/sellers')) return jsonResponse(sellersPayload);
@@ -368,7 +397,23 @@ describe('AdminReportsView & AdminDashboardView (plan/30 RP3)', () => {
     fetchMock.mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/categories/22222222-2222-4222-8222-222222222222')) {
-        return jsonResponse({ data: { nameI18n: { en: 'Electronics' } } });
+        return jsonResponse({
+          data: {
+            id: '22222222-2222-4222-8222-222222222222',
+            parentId: null,
+            slug: 'electronics',
+            name: { en: 'Electronics' },
+            path: '22222222-2222-4222-8222-222222222222',
+            depth: 1,
+            position: 0,
+            isActive: true,
+            brandRequirement: 'optional',
+            taxCode: null,
+            archivedAt: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        });
       }
       if (url.includes('/reports/sales') && url.includes('categoryId=')) {
         return jsonResponse({
@@ -443,6 +488,10 @@ describe('AdminReportsView & AdminDashboardView (plan/30 RP3)', () => {
       />,
     );
     await waitFor(() => expect(screen.getByTestId('report-tile-itemSales')).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByTestId('category-filter-chip').textContent).toContain('Electronics'),
+    );
+    expect(screen.getByTestId('category-filter-chip').textContent).not.toContain('(not found)');
     expect(screen.getByTestId('report-tile-netItemSales')).toBeTruthy();
     expect(screen.queryByTestId('report-tile-orders')).toBeNull();
     expect(screen.queryByTestId('report-tile-paidParcels')).toBeNull();
@@ -484,5 +533,32 @@ describe('AdminReportsView & AdminDashboardView (plan/30 RP3)', () => {
     await waitFor(() => expect(screen.getByTestId('reports-error-seller_not_found')).toBeTruthy());
     expect(screen.getByTestId('reports-clear-not-found-button')).toBeTruthy();
     expect(screen.queryByTestId('reports-retry-button')).toBeNull();
+    expect((screen.getByTestId('reports-csv-button') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('syncs tab, sellerId, and categoryId to the URL and clears params on Clear filter', async () => {
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    wrap(<AdminReportsView locale="en" basePath="x7f2k9t3m1qp" canReadFinance={true} />);
+    await waitFor(() => expect(screen.getByTestId('report-tile-grossSales')).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId('report-tab-categories'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sales' })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sales' }));
+    await waitFor(() =>
+      expect(
+        replaceSpy.mock.calls.some(([, , url]) =>
+          String(url).includes('tab=sales&categoryId=22222222-2222-4222-8222-222222222222'),
+        ),
+      ).toBe(true),
+    );
+
+    const clearBtn = screen.getByTestId('category-filter-chip').querySelector('button')!;
+    fireEvent.click(clearBtn);
+    await waitFor(() => expect(screen.queryByTestId('category-filter-chip')).toBeNull());
+    const lastUrl = String(replaceSpy.mock.calls.at(-1)?.[2] ?? '');
+    expect(lastUrl).not.toContain('categoryId=');
+    expect(lastUrl).not.toContain('sellerId=');
+    replaceSpy.mockRestore();
   });
 });

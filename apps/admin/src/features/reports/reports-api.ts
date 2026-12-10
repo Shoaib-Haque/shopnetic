@@ -5,6 +5,8 @@ import {
   adminProductsReportSchema,
   adminSalesReportSchema,
   adminSellersReportSchema,
+  categorySchema,
+  sellerWithShopSchema,
   type AdminCategoriesReport,
   type AdminMoneyReport,
   type AdminOperationsReport,
@@ -165,37 +167,57 @@ export async function fetchAdminMoneyReport(
   return adminMoneyReportSchema.parse(raw);
 }
 
+/**
+ * Resolves a seller's display name for filter chips.
+ * Returns `null` only when the API responds with 404; returns `undefined` on other errors
+ * so the caller keeps a neutral placeholder instead of showing "(not found)".
+ */
 export async function resolveSellerDisplayName(
   sellerId: string,
   signal?: AbortSignal,
-): Promise<string | null> {
+): Promise<string | null | undefined> {
   try {
-    const raw = await adminApi<{
-      legalName?: string;
-      shop?: { displayName?: string | null } | null;
-    }>(`/sellers/${encodeURIComponent(sellerId)}`, { ...(signal ? { signal } : {}) });
-    const display = raw.shop?.displayName?.trim();
+    const raw = await adminApi<unknown>(`/sellers/${encodeURIComponent(sellerId)}`, {
+      ...(signal ? { signal } : {}),
+    });
+    const parsed = sellerWithShopSchema.parse(raw);
+    const display = parsed.shop?.displayName?.trim();
     if (display) return display;
-    const legal = raw.legalName?.trim();
-    return legal || null;
-  } catch {
-    return null;
+    const legal = parsed.legalName.trim();
+    return legal || undefined;
+  } catch (err) {
+    if (err instanceof AdminApiError && err.status === 404) {
+      return null;
+    }
+    return undefined;
   }
 }
 
+/**
+ * Resolves a category's localized display name for filter chips.
+ * Returns `null` only when the API responds with 404; returns `undefined` on other errors
+ * so the caller keeps a neutral placeholder instead of showing "(not found)".
+ */
 export async function resolveCategoryDisplayName(
   categoryId: string,
   signal?: AbortSignal,
-): Promise<string | null> {
+): Promise<string | null | undefined> {
   try {
-    const raw = await adminApi<{ nameI18n?: Record<string, string> }>(
-      `/categories/${encodeURIComponent(categoryId)}`,
-      { ...(signal ? { signal } : {}) },
-    );
-    const en = raw.nameI18n?.en?.trim();
-    return en || null;
-  } catch {
-    return null;
+    const raw = await adminApi<unknown>(`/categories/${encodeURIComponent(categoryId)}`, {
+      ...(signal ? { signal } : {}),
+    });
+    const parsed = categorySchema.parse(raw);
+    const en = parsed.name.en?.trim();
+    if (en) return en;
+    const fallback = Object.values(parsed.name)
+      .find((value) => typeof value === 'string' && value.trim().length > 0)
+      ?.trim();
+    return fallback || undefined;
+  } catch (err) {
+    if (err instanceof AdminApiError && err.status === 404) {
+      return null;
+    }
+    return undefined;
   }
 }
 

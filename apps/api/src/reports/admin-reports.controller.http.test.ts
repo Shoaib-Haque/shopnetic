@@ -279,12 +279,15 @@ describe('AdminReportsController over HTTP (plan/30 RP3)', () => {
       expect(noFinSales.data.tiles.map((t) => t.key)).not.toContain('commission');
       expect(noFinSales.data.tiles.map((t) => t.key)).not.toContain('platformNet');
       const pt = noFinSales.data.series[0]!;
+      expect(pt).not.toHaveProperty('buyerPaidMinor');
       expect(pt).not.toHaveProperty('commissionMinor');
       expect(pt).not.toHaveProperty('platformNetMinor');
       expect(pt).not.toHaveProperty('cardFeesMinor');
       expect(pt).not.toHaveProperty('payoutsSentMinor');
       expect(pt).not.toHaveProperty('platformDiscountMinor');
       expect(pt).not.toHaveProperty('taxCollectedMinor');
+      expect(pt).not.toHaveProperty('refundedWithoutTaxMinor');
+      expect(pt).not.toHaveProperty('refundedTaxMinor');
 
       const noFinSellersRes = await realApp.request(
         'GET',

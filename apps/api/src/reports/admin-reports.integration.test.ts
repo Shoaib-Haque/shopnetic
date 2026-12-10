@@ -440,11 +440,13 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     const sales = adminSalesReportSchema.parse(
       await service.getSales(
         adminSalesReportQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
+        { canReadFinance: true },
       ),
     );
     const sellers = adminSellersReportSchema.parse(
       await service.getSellers(
         adminListReportQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
+        { canReadFinance: true },
       ),
     );
     const sumSellersGross = sellers.rows.reduce((s, r) => s + BigInt(r.grossSalesMinor), 0n);
@@ -461,6 +463,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
           to: '2026-10-04',
           sellerId: seller1,
         }),
+        { canReadFinance: true },
       ),
     );
     const rp2Sales = await sellerService.getSales(
@@ -485,6 +488,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
           to: '2026-10-04',
           categoryId: rootCat,
         }),
+        { canReadFinance: true },
       ),
     );
     expect(rootFilteredSales.tiles.map((t) => t.key)).toEqual([
@@ -546,6 +550,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
           to: '2026-10-04',
           sellerId: missingId,
         }),
+        { canReadFinance: true },
       ),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
@@ -555,6 +560,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
           to: '2026-10-04',
           categoryId: missingId,
         }),
+        { canReadFinance: true },
       ),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
