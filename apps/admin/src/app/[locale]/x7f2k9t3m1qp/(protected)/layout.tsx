@@ -28,6 +28,7 @@ export default async function ProtectedLayout({
     <AdminShell
       email={staff.email}
       roles={staff.roles ?? []}
+      permissions={staff.permissions ?? []}
       root={root}
       loginHref={`${root}/login`}
     >

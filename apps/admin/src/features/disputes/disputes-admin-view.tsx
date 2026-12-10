@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { z } from 'zod';
 import { AlertCircle, CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
 import {
   adminDisputesListResponseSchema,
@@ -24,9 +26,14 @@ import {
   notify,
 } from '@shopnetic/ui';
 
+const tabSchema = z.enum(['disputes', 'reports']).catch('disputes');
+
 export function DisputesAdminView({ locale }: { locale: string }) {
   const t = useTranslations('adminDisputes');
-  const [tab, setTab] = useState<'disputes' | 'reports'>('disputes');
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<'disputes' | 'reports'>(() =>
+    tabSchema.parse(searchParams.get('tab')),
+  );
   const [disputes, setDisputes] = useState<AdminDisputeRow[]>([]);
   const [reports, setReports] = useState<AdminReportRow[]>([]);
   const [loading, setLoading] = useState(true);

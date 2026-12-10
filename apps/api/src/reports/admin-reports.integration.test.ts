@@ -32,7 +32,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
   const service = new AdminReportsService(prisma);
   const sellerService = new SellerReportsService(prisma);
 
-  const testDays = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
+  const testDays = ['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04'];
 
   async function cleanDays(days: string[]): Promise<void> {
     const dates = days.map((d) => new Date(`${d}T00:00:00.000Z`));
@@ -43,6 +43,38 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
       prisma.dailySellerMoneyReport.deleteMany({ where: { day: { in: dates } } }),
       prisma.dailyOpsReport.deleteMany({ where: { day: { in: dates } } }),
       prisma.reportRollupDay.deleteMany({ where: { day: { in: dates } } }),
+    ]);
+  }
+
+  let createdIds: {
+    accountIds: string[];
+    sellerIds: string[];
+    categoryIds: string[];
+    productIds: string[];
+    variantIds: string[];
+    orderIds: string[];
+    subOrderIds: string[];
+  } | null = null;
+
+  async function cleanCreatedRows(): Promise<void> {
+    if (!createdIds) return;
+    const ids = createdIds;
+    createdIds = null;
+    await prisma.$transaction([
+      prisma.disputeCase.deleteMany({ where: { orderId: { in: ids.orderIds } } }),
+      prisma.misinformationReport.deleteMany({
+        where: { reporterAccountId: { in: ids.accountIds } },
+      }),
+      prisma.productShadowDraft.deleteMany({ where: { productId: { in: ids.productIds } } }),
+      prisma.kycDocument.deleteMany({ where: { sellerId: { in: ids.sellerIds } } }),
+      prisma.subOrder.deleteMany({ where: { id: { in: ids.subOrderIds } } }),
+      prisma.order.deleteMany({ where: { id: { in: ids.orderIds } } }),
+      prisma.variant.deleteMany({ where: { id: { in: ids.variantIds } } }),
+      prisma.product.deleteMany({ where: { id: { in: ids.productIds } } }),
+      prisma.category.deleteMany({ where: { id: { in: ids.categoryIds } } }),
+      prisma.shop.deleteMany({ where: { sellerId: { in: ids.sellerIds } } }),
+      prisma.seller.deleteMany({ where: { id: { in: ids.sellerIds } } }),
+      prisma.account.deleteMany({ where: { id: { in: ids.accountIds } } }),
     ]);
   }
 
@@ -74,6 +106,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
   });
 
   afterAll(async () => {
+    await cleanCreatedRows();
     await cleanDays(testDays);
     await prisma.$disconnect();
   });
@@ -171,17 +204,17 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     await prisma.reportRollupDay.createMany({
       data: testDays.map((d) => ({
         day: new Date(`${d}T00:00:00.000Z`),
-        computedAt: new Date('2026-12-09T00:00:00.000Z'),
+        computedAt: new Date('2026-10-09T00:00:00.000Z'),
         final: true,
-        finalAt: new Date('2026-12-09T00:00:00.000Z'),
+        finalAt: new Date('2026-10-09T00:00:00.000Z'),
         ledgerOk: true,
       })),
     });
 
-    // Day 2026-12-02: seller1 sells 1 Phone ($50.00, fee $5.00), seller2 sells 1 Hub ($20.00, fee $2.00)
+    // Day 2026-10-02: seller1 sells 1 Phone ($50.00, fee $5.00), seller2 sells 1 Hub ($20.00, fee $2.00)
     await prisma.dailyPlatformReport.create({
       data: {
-        day: new Date('2026-12-02T00:00:00.000Z'),
+        day: new Date('2026-10-02T00:00:00.000Z'),
         orders: 2,
         paidParcels: 2,
         units: 2,
@@ -210,7 +243,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     await prisma.dailySellerReport.createMany({
       data: [
         {
-          day: new Date('2026-12-02T00:00:00.000Z'),
+          day: new Date('2026-10-02T00:00:00.000Z'),
           sellerId: seller1,
           paidParcels: 1,
           units: 1,
@@ -224,7 +257,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
           netSalesMinor: 5500n,
         },
         {
-          day: new Date('2026-12-02T00:00:00.000Z'),
+          day: new Date('2026-10-02T00:00:00.000Z'),
           sellerId: seller2,
           paidParcels: 1,
           units: 1,
@@ -243,7 +276,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     await prisma.dailyProductReport.createMany({
       data: [
         {
-          day: new Date('2026-12-02T00:00:00.000Z'),
+          day: new Date('2026-10-02T00:00:00.000Z'),
           sellerId: seller1,
           productId: prod2,
           variantId: var2,
@@ -252,7 +285,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
           itemSalesMinor: 5000n,
         },
         {
-          day: new Date('2026-12-02T00:00:00.000Z'),
+          day: new Date('2026-10-02T00:00:00.000Z'),
           sellerId: seller2,
           productId: prod1,
           variantId: var1,
@@ -265,7 +298,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
 
     await prisma.dailyOpsReport.create({
       data: {
-        day: new Date('2026-12-02T00:00:00.000Z'),
+        day: new Date('2026-10-02T00:00:00.000Z'),
         sellersApplied: 3,
         sellersApproved: 2,
         sellerApprovalHours: 14n,
@@ -281,8 +314,8 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
       },
     });
 
-    // Ledger entries matching daily_platform on 2026-12-02
-    const dec2 = new Date('2026-12-02T12:00:00.000Z');
+    // Ledger entries matching daily_platform on 2026-10-02
+    const dec2 = new Date('2026-10-02T12:00:00.000Z');
     const s1Sub = randomUUID();
     const s2Sub = randomUUID();
     const payoutRef = randomUUID();
@@ -349,6 +382,15 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     });
     const orderId = randomUUID();
     const subId = randomUUID();
+    createdIds = {
+      accountIds: [buyerId, s1Acc, s2Acc],
+      sellerIds: [seller1, seller2],
+      categoryIds: [childCat, rootCat],
+      productIds: [prod1, prod2],
+      variantIds: [var1, var2],
+      orderIds: [orderId],
+      subOrderIds: [subId],
+    };
     await prisma.order.create({
       data: {
         id: orderId,
@@ -397,16 +439,16 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     // 1. Platform Sales === sum of Sellers list
     const sales = adminSalesReportSchema.parse(
       await service.getSales(
-        adminSalesReportQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        adminSalesReportQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
       ),
     );
     const sellers = adminSellersReportSchema.parse(
       await service.getSellers(
-        adminListReportQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        adminListReportQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
       ),
     );
     const sumSellersGross = sellers.rows.reduce((s, r) => s + BigInt(r.grossSalesMinor), 0n);
-    const sumSellersComm = sellers.rows.reduce((s, r) => s + BigInt(r.commissionMinor), 0n);
+    const sumSellersComm = sellers.rows.reduce((s, r) => s + BigInt(r.commissionMinor ?? '0'), 0n);
     expect(sales.tiles.find((t) => t.key === 'grossSales')?.value).toBe(sumSellersGross.toString());
     expect(sales.tiles.find((t) => t.key === 'commission')?.value).toBe(sumSellersComm.toString());
     expect(sellers.rows.map((r) => r.shopName)).toEqual(['Alpha Shop', 'Beta Legal LLC']);
@@ -415,15 +457,15 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     const filteredSellerSales = adminSalesReportSchema.parse(
       await service.getSales(
         adminSalesReportQuerySchema.parse({
-          from: '2026-12-01',
-          to: '2026-12-04',
+          from: '2026-10-01',
+          to: '2026-10-04',
           sellerId: seller1,
         }),
       ),
     );
     const rp2Sales = await sellerService.getSales(
       seller1,
-      reportRangeQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+      reportRangeQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
     );
     expect(filteredSellerSales.tiles.find((t) => t.key === 'grossSales')?.value).toBe(
       rp2Sales.tiles.find((t) => t.key === 'grossSales')?.value,
@@ -431,22 +473,31 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     expect(filteredSellerSales.tiles.find((t) => t.key === 'netSales')?.value).toBe(
       rp2Sales.tiles.find((t) => t.key === 'netSales')?.value,
     );
+    expect(filteredSellerSales.tiles.find((t) => t.key === 'orders')).toBeUndefined();
+    expect(filteredSellerSales.tiles.find((t) => t.key === 'avgOrder')).toBeUndefined();
+    expect(filteredSellerSales.tiles.find((t) => t.key === 'platformNet')).toBeUndefined();
 
-    // 3. categoryId ltree subtree includes child category
+    // 3. categoryId ltree subtree includes child category and returns only item tiles
     const rootFilteredSales = adminSalesReportSchema.parse(
       await service.getSales(
         adminSalesReportQuerySchema.parse({
-          from: '2026-12-01',
-          to: '2026-12-04',
+          from: '2026-10-01',
+          to: '2026-10-04',
           categoryId: rootCat,
         }),
       ),
     );
-    expect(rootFilteredSales.tiles.find((t) => t.key === 'grossSales')?.value).toBe('7000');
+    expect(rootFilteredSales.tiles.map((t) => t.key)).toEqual([
+      'itemSales',
+      'units',
+      'refundedItem',
+      'netItemSales',
+    ]);
+    expect(rootFilteredSales.tiles.find((t) => t.key === 'itemSales')?.value).toBe('7000');
 
     const topCats = adminCategoriesReportSchema.parse(
       await service.getCategories(
-        adminListReportQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        adminListReportQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
       ),
     );
     expect(topCats.rows).toHaveLength(1);
@@ -460,8 +511,8 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     const childCats = adminCategoriesReportSchema.parse(
       await service.getCategories(
         adminListReportQuerySchema.parse({
-          from: '2026-12-01',
-          to: '2026-12-04',
+          from: '2026-10-01',
+          to: '2026-10-04',
           parentId: rootCat,
         }),
       ),
@@ -478,8 +529,8 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     const prods = adminProductsReportSchema.parse(
       await service.getProducts(
         adminListReportQuerySchema.parse({
-          from: '2026-12-01',
-          to: '2026-12-04',
+          from: '2026-10-01',
+          to: '2026-10-04',
           categoryId: rootCat,
         }),
       ),
@@ -491,8 +542,8 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     await expect(
       service.getSales(
         adminSalesReportQuerySchema.parse({
-          from: '2026-12-01',
-          to: '2026-12-04',
+          from: '2026-10-01',
+          to: '2026-10-04',
           sellerId: missingId,
         }),
       ),
@@ -500,8 +551,8 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     await expect(
       service.getSales(
         adminSalesReportQuerySchema.parse({
-          from: '2026-12-01',
-          to: '2026-12-04',
+          from: '2026-10-01',
+          to: '2026-10-04',
           categoryId: missingId,
         }),
       ),
@@ -509,8 +560,8 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     await expect(
       service.getCategories(
         adminListReportQuerySchema.parse({
-          from: '2026-12-01',
-          to: '2026-12-04',
+          from: '2026-10-01',
+          to: '2026-10-04',
           parentId: missingId,
         }),
       ),
@@ -519,7 +570,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     // 5. Money matches ledger totals
     const money = adminMoneyReportSchema.parse(
       await service.getMoney(
-        reportRangeQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        reportRangeQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
       ),
     );
     const ledgerComm = await prisma.ledgerEntry.aggregate({
@@ -536,7 +587,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     // 6. Operations + live rightNow queue counts
     const ops = adminOperationsReportSchema.parse(
       await service.getOperations(
-        reportRangeQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        reportRangeQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
       ),
     );
     expect(ops.rightNow).toEqual({
@@ -557,17 +608,32 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
     };
     const salesLines = await collectCsv((w) =>
       service.streamSalesCsv(
-        adminSalesReportQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        adminSalesReportQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
+        { canReadFinance: true },
         w,
       ),
     );
     expect(salesLines[0]).toBe(REPORT_CSV_COLUMNS.adminSales.join(','));
-    expect(salesLines).toHaveLength(1 + enumerateUtcDays('2026-12-01', '2026-12-04').length);
+    expect(salesLines).toHaveLength(1 + enumerateUtcDays('2026-10-01', '2026-10-04').length);
     expect(salesLines[2]).toContain('75.00');
+
+    const catSalesLines = await collectCsv((w) =>
+      service.streamSalesCsv(
+        adminSalesReportQuerySchema.parse({
+          from: '2026-10-01',
+          to: '2026-10-04',
+          categoryId: rootCat,
+        }),
+        { canReadFinance: true },
+        w,
+      ),
+    );
+    expect(catSalesLines[0]).toBe(REPORT_CSV_COLUMNS.adminSalesCategory.join(','));
 
     const sellersLines = await collectCsv((w) =>
       service.streamSellersCsv(
-        adminListReportQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        adminListReportQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
+        { canReadFinance: true },
         w,
       ),
     );
@@ -576,7 +642,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
 
     const catLines = await collectCsv((w) =>
       service.streamCategoriesCsv(
-        adminListReportQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        adminListReportQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
         w,
       ),
     );
@@ -585,7 +651,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
 
     const prodLines = await collectCsv((w) =>
       service.streamProductsCsv(
-        adminListReportQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        adminListReportQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
         w,
       ),
     );
@@ -594,7 +660,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
 
     const opsLines = await collectCsv((w) =>
       service.streamOperationsCsv(
-        reportRangeQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        reportRangeQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
         w,
       ),
     );
@@ -602,7 +668,7 @@ RUN('AdminReportsService (plan/30 RP3, integration)', () => {
 
     const moneyLines = await collectCsv((w) =>
       service.streamMoneyCsv(
-        reportRangeQuerySchema.parse({ from: '2026-12-01', to: '2026-12-04' }),
+        reportRangeQuerySchema.parse({ from: '2026-10-01', to: '2026-10-04' }),
         w,
       ),
     );

@@ -147,7 +147,8 @@ export class StaffAuthService {
     if (!account || account.plane !== 'staff' || account.status !== 'active') {
       throw AppError.unauthenticated('UNAUTHENTICATED', 'account unavailable');
     }
-    return toUser(account, await this.rolesFor(account.id));
+    const authz = await this.authzFor(account.id);
+    return toUser(account, authz.roles, authz.permissions);
   }
 
   /** Always resolves, whether or not the email belongs to an active staff
@@ -243,8 +244,9 @@ export class StaffAuthService {
       targetId: session.sessionId,
       ...pick(ctx),
     });
+    const authz = await this.authzFor(account.id);
     return {
-      response: { tokens, user: toUser(account, await this.rolesFor(account.id)) },
+      response: { tokens, user: toUser(account, authz.roles, authz.permissions) },
       session,
     };
   }
@@ -263,24 +265,41 @@ export class StaffAuthService {
     });
   }
 
-  /** Distinct role keys the account holds (e.g. `['SUPER_ADMIN']`, or several
-   * for a multi-role account) — drives client-side nav visibility; the API
-   * itself never trusts this, `@RequirePermission` is the real gate. */
-  private async rolesFor(accountId: string): Promise<string[]> {
+  /** Distinct role keys and permission keys the account holds — drives
+   * client-side nav and UI visibility; the API itself never trusts this,
+   * `@RequirePermission` is the real gate. */
+  private async authzFor(accountId: string): Promise<{ roles: string[]; permissions: string[] }> {
     const grants = await this.prisma.grant.findMany({
       where: { accountId },
-      include: { role: true },
+      include: {
+        role: {
+          include: {
+            permissions: {
+              include: { permission: true },
+            },
+          },
+        },
+      },
     });
-    return [...new Set(grants.map((g) => g.role.key))];
+    const roles = [...new Set(grants.map((g) => g.role.key))];
+    const permissions = [
+      ...new Set(grants.flatMap((g) => g.role.permissions.map((rp) => rp.permission.key))),
+    ];
+    return { roles, permissions };
   }
 }
 
-function toUser(account: Account, roles: string[]): StaffSessionResponse['user'] {
+function toUser(
+  account: Account,
+  roles: string[],
+  permissions: string[],
+): StaffSessionResponse['user'] {
   return {
     id: account.id,
     email: account.email,
     emailVerified: account.emailVerifiedAt !== null,
     roles,
+    permissions,
   };
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Download, RefreshCw, X } from 'lucide-react';
 import {
@@ -108,8 +108,11 @@ export function AdminReportsView({
 
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [errorKind, setErrorKind] = useState<'offline' | 'generic' | null>(null);
+  const [errorKind, setErrorKind] = useState<
+    'offline' | 'generic' | 'seller_not_found' | 'category_not_found' | null
+  >(null);
   const [csvDownloading, setCsvDownloading] = useState(false);
+  const csvInFlightRef = useRef(false);
   const [csvError, setCsvError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
@@ -208,6 +211,16 @@ export function AdminReportsView({
         }
       } catch (err) {
         if (controller.signal.aborted) return;
+        if (err instanceof AdminApiError && err.status === 404) {
+          if (err.code === 'SELLER_NOT_FOUND' || (sellerFilter && !categoryFilter)) {
+            setErrorKind('seller_not_found');
+            return;
+          }
+          if (categoryFilter || activeParentId) {
+            setErrorKind('category_not_found');
+            return;
+          }
+        }
         setErrorKind(isOfflineError(err) ? 'offline' : 'generic');
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -301,6 +314,8 @@ export function AdminReportsView({
   ]);
 
   const handleDownloadCsv = useCallback(async () => {
+    if (csvInFlightRef.current) return;
+    csvInFlightRef.current = true;
     setCsvDownloading(true);
     setCsvError(null);
     try {
@@ -323,6 +338,7 @@ export function AdminReportsView({
         setCsvError(t('csv.error'));
       }
     } finally {
+      csvInFlightRef.current = false;
       setCsvDownloading(false);
     }
   }, [tab, from, to, granularity, sellerFilter, categoryFilter, activeParentId, t]);
@@ -336,13 +352,18 @@ export function AdminReportsView({
     return moneyData?.meta ?? null;
   }, [tab, salesData, sellersData, categoriesData, productsData, opsData, moneyData]);
 
+  const isCategoryMode = Boolean(categoryFilter);
+  const isSellerMode = Boolean(sellerFilter) && !isCategoryMode;
+
   const salesChartData = useMemo(
     () =>
       (salesData?.series ?? []).map((p) => ({
         bucket: p.bucket,
-        grossSales: toChartDollars(p.grossSalesMinor),
-        netSales: toChartDollars(p.netSalesMinor),
-        orders: p.orders,
+        grossSales: toChartDollars(p.grossSalesMinor ?? '0'),
+        netSales: toChartDollars(p.netSalesMinor ?? '0'),
+        itemSales: toChartDollars(p.itemSalesMinor),
+        netItemSales: toChartDollars(p.netItemSalesMinor ?? '0'),
+        orders: p.orders ?? 0,
       })),
     [salesData],
   );
@@ -379,7 +400,7 @@ export function AdminReportsView({
       },
       {
         key: 'fraudReportsOpen' as const,
-        href: `/${locale}/${basePath}/reviews`,
+        href: `/${locale}/${basePath}/disputes?tab=reports`,
       },
       {
         key: 'disputesOpen' as const,
@@ -572,16 +593,41 @@ export function AdminReportsView({
           data-testid={`reports-error-${errorKind}`}
           className="flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
         >
-          <span>{errorKind === 'offline' ? t('states.offline') : t('states.error')}</span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setReloadNonce((n) => n + 1)}
-            data-testid="reports-retry-button"
-          >
-            <RefreshCw className="mr-1.5 size-3.5" aria-hidden />
-            {t('states.retry')}
-          </Button>
+          <span>
+            {errorKind === 'offline'
+              ? t('states.offline')
+              : errorKind === 'seller_not_found'
+                ? t('states.sellerNotFound')
+                : errorKind === 'category_not_found'
+                  ? t('states.categoryNotFound')
+                  : t('states.error')}
+          </span>
+          {errorKind === 'seller_not_found' || errorKind === 'category_not_found' ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (errorKind === 'seller_not_found') setSellerFilter(null);
+                if (errorKind === 'category_not_found') {
+                  setCategoryFilter(null);
+                  setCategoryTrail([]);
+                }
+              }}
+              data-testid="reports-clear-not-found-button"
+            >
+              {t('filters.clearFilter')}
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              data-testid="reports-retry-button"
+            >
+              <RefreshCw className="mr-1.5 size-3.5" aria-hidden />
+              {t('states.retry')}
+            </Button>
+          )}
         </div>
       )}
 
@@ -613,12 +659,21 @@ export function AdminReportsView({
                 <AreaChart
                   data={salesChartData}
                   index="bucket"
-                  categories={['grossSales', 'netSales']}
+                  categories={
+                    isCategoryMode ? ['itemSales', 'netItemSales'] : ['grossSales', 'netSales']
+                  }
                   colors={['primary', 'success']}
-                  seriesLabels={{
-                    grossSales: t('charts.grossSales'),
-                    netSales: t('charts.netSales'),
-                  }}
+                  seriesLabels={
+                    isCategoryMode
+                      ? {
+                          itemSales: t('charts.itemSales'),
+                          netItemSales: t('charts.netItemSales'),
+                        }
+                      : {
+                          grossSales: t('charts.grossSales'),
+                          netSales: t('charts.netSales'),
+                        }
+                  }
                   valueFormatter={(v) => `$${v.toFixed(2)}`}
                   ariaLabel={t('charts.salesOverview')}
                 />
@@ -629,24 +684,56 @@ export function AdminReportsView({
                   <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
                     <tr>
                       <th className="px-4 py-2.5 font-medium">{t('tables.bucket')}</th>
-                      <th className="px-4 py-2.5 font-medium text-right">{t('tables.orders')}</th>
-                      <th className="px-4 py-2.5 font-medium text-right">
-                        {t('tables.paidParcels')}
-                      </th>
-                      <th className="px-4 py-2.5 font-medium text-right">{t('tables.units')}</th>
-                      <th className="px-4 py-2.5 font-medium text-right">
-                        {t('tables.grossSales')}
-                      </th>
-                      <th className="px-4 py-2.5 font-medium text-right">{t('tables.refunds')}</th>
-                      <th className="px-4 py-2.5 font-medium text-right">{t('tables.netSales')}</th>
-                      {canReadFinance && (
+                      {isCategoryMode ? (
                         <>
                           <th className="px-4 py-2.5 font-medium text-right">
-                            {t('tables.commission')}
+                            {t('tables.units')}
                           </th>
                           <th className="px-4 py-2.5 font-medium text-right">
-                            {t('tables.platformNet')}
+                            {t('tables.itemSales')}
                           </th>
+                          <th className="px-4 py-2.5 font-medium text-right">
+                            {t('tables.refundedUnits')}
+                          </th>
+                          <th className="px-4 py-2.5 font-medium text-right">
+                            {t('tables.refundedItem')}
+                          </th>
+                          <th className="px-4 py-2.5 font-medium text-right">
+                            {t('tables.netItemSales')}
+                          </th>
+                        </>
+                      ) : (
+                        <>
+                          {!isSellerMode && (
+                            <th className="px-4 py-2.5 font-medium text-right">
+                              {t('tables.orders')}
+                            </th>
+                          )}
+                          <th className="px-4 py-2.5 font-medium text-right">
+                            {t('tables.paidParcels')}
+                          </th>
+                          <th className="px-4 py-2.5 font-medium text-right">
+                            {t('tables.units')}
+                          </th>
+                          <th className="px-4 py-2.5 font-medium text-right">
+                            {t('tables.grossSales')}
+                          </th>
+                          <th className="px-4 py-2.5 font-medium text-right">
+                            {t('tables.refunds')}
+                          </th>
+                          <th className="px-4 py-2.5 font-medium text-right">
+                            {t('tables.netSales')}
+                          </th>
+                          {canReadFinance && (
+                            <th className="px-4 py-2.5 font-medium text-right">
+                              {t('tables.commission')}
+                            </th>
+                          )}
+                          {canReadFinance && !isSellerMode && (
+                            <th className="px-4 py-2.5 font-medium text-right">
+                              {t('tables.platformNet')}
+                            </th>
+                          )}
                         </>
                       )}
                     </tr>
@@ -655,26 +742,52 @@ export function AdminReportsView({
                     {salesData.series.map((row) => (
                       <tr key={row.bucket} className="hover:bg-muted/30">
                         <td className="px-4 py-2 font-mono text-xs">{row.bucket}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{row.orders}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{row.paidParcels}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{row.units}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">
-                          {formatMinorMoney(row.grossSalesMinor)}
-                        </td>
-                        <td className="px-4 py-2 text-right tabular-nums">
-                          {formatMinorMoney(row.refundsMinor)}
-                        </td>
-                        <td className="px-4 py-2 text-right tabular-nums">
-                          {formatMinorMoney(row.netSalesMinor)}
-                        </td>
-                        {canReadFinance && (
+                        {isCategoryMode ? (
                           <>
+                            <td className="px-4 py-2 text-right tabular-nums">{row.units}</td>
                             <td className="px-4 py-2 text-right tabular-nums">
-                              {formatMinorMoney(row.commissionMinor)}
+                              {formatMinorMoney(row.itemSalesMinor)}
                             </td>
                             <td className="px-4 py-2 text-right tabular-nums">
-                              {formatMinorMoney(row.platformNetMinor)}
+                              {row.refundedUnits}
                             </td>
+                            <td className="px-4 py-2 text-right tabular-nums">
+                              {formatMinorMoney(row.refundedItemMinor ?? '0')}
+                            </td>
+                            <td className="px-4 py-2 text-right tabular-nums">
+                              {formatMinorMoney(row.netItemSalesMinor ?? '0')}
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            {!isSellerMode && (
+                              <td className="px-4 py-2 text-right tabular-nums">
+                                {row.orders ?? 0}
+                              </td>
+                            )}
+                            <td className="px-4 py-2 text-right tabular-nums">
+                              {row.paidParcels ?? 0}
+                            </td>
+                            <td className="px-4 py-2 text-right tabular-nums">{row.units}</td>
+                            <td className="px-4 py-2 text-right tabular-nums">
+                              {formatMinorMoney(row.grossSalesMinor ?? '0')}
+                            </td>
+                            <td className="px-4 py-2 text-right tabular-nums">
+                              {formatMinorMoney(row.refundsMinor ?? '0')}
+                            </td>
+                            <td className="px-4 py-2 text-right tabular-nums">
+                              {formatMinorMoney(row.netSalesMinor ?? '0')}
+                            </td>
+                            {canReadFinance && (
+                              <td className="px-4 py-2 text-right tabular-nums">
+                                {formatMinorMoney(row.commissionMinor ?? '0')}
+                              </td>
+                            )}
+                            {canReadFinance && !isSellerMode && (
+                              <td className="px-4 py-2 text-right tabular-nums">
+                                {formatMinorMoney(row.platformNetMinor ?? '0')}
+                              </td>
+                            )}
                           </>
                         )}
                       </tr>
@@ -697,8 +810,8 @@ export function AdminReportsView({
             <div className="overflow-x-auto rounded-xl border bg-card">
               <table className="w-full text-sm">
                 <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-2.5 font-medium">{t('tables.seller')}</th>
+                  <tr className="px-4 py-2.5 font-medium text-right">
+                    <th className="px-4 py-2.5 font-medium text-left">{t('tables.seller')}</th>
                     <th className="px-4 py-2.5 font-medium text-right">
                       {t('tables.paidParcels')}
                     </th>
@@ -709,7 +822,11 @@ export function AdminReportsView({
                     </th>
                     <th className="px-4 py-2.5 font-medium text-right">{t('tables.refunds')}</th>
                     <th className="px-4 py-2.5 font-medium text-right">{t('tables.netSales')}</th>
-                    <th className="px-4 py-2.5 font-medium text-right">{t('tables.commission')}</th>
+                    {canReadFinance && (
+                      <th className="px-4 py-2.5 font-medium text-right">
+                        {t('tables.commission')}
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -740,9 +857,11 @@ export function AdminReportsView({
                       <td className="px-4 py-2 text-right tabular-nums">
                         {formatMinorMoney(row.netSalesMinor)}
                       </td>
-                      <td className="px-4 py-2 text-right tabular-nums">
-                        {formatMinorMoney(row.commissionMinor)}
-                      </td>
+                      {canReadFinance && (
+                        <td className="px-4 py-2 text-right tabular-nums">
+                          {formatMinorMoney(row.commissionMinor)}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

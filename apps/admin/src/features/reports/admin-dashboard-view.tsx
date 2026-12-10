@@ -85,7 +85,7 @@ export function AdminDashboardView({
     () => [
       { key: 'kycPending' as const, href: `/${locale}/${basePath}/sellers/kyc` },
       { key: 'proposalsPending' as const, href: `/${locale}/${basePath}/catalog/review-queue` },
-      { key: 'fraudReportsOpen' as const, href: `/${locale}/${basePath}/reviews` },
+      { key: 'fraudReportsOpen' as const, href: `/${locale}/${basePath}/disputes?tab=reports` },
       { key: 'disputesOpen' as const, href: `/${locale}/${basePath}/disputes` },
       { key: 'parcelsLate' as const, href: `/${locale}/${basePath}/orders` },
     ],

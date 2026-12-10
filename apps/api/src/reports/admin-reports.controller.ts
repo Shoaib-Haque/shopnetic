@@ -1,6 +1,6 @@
 import { Controller, Get, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { Permission } from '@shopnetic/auth';
+import { can, Permission, type Actor } from '@shopnetic/auth';
 import {
   adminListReportQuerySchema,
   adminSalesReportQuerySchema,
@@ -12,6 +12,7 @@ import {
   type AdminSalesReport,
   type AdminSellersReport,
 } from '@shopnetic/contracts';
+import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
 import { RequirePermission } from '../auth/require-permission.decorator.js';
 import { StaffAuthGuard } from '../auth/staff-auth.guard.js';
@@ -37,20 +38,32 @@ export class AdminReportsController {
   @RequirePermission(Permission.REPORT_READ)
   async sales(
     @Req() req: Request,
+    @CurrentActor() actor: Actor,
     @Query() rawQuery: unknown,
   ): Promise<{ data: AdminSalesReport; meta: { requestId: string } }> {
     const query = adminSalesReportQuerySchema.parse(rawQuery);
-    return ok(req, await this.service.getSales(query));
+    return ok(
+      req,
+      await this.service.getSales(query, {
+        canReadFinance: can(actor, Permission.REPORT_FINANCE_READ),
+      }),
+    );
   }
 
   @Get('sellers')
   @RequirePermission(Permission.REPORT_READ)
   async sellers(
     @Req() req: Request,
+    @CurrentActor() actor: Actor,
     @Query() rawQuery: unknown,
   ): Promise<{ data: AdminSellersReport; meta: { requestId: string } }> {
     const query = adminListReportQuerySchema.parse(rawQuery);
-    return ok(req, await this.service.getSellers(query));
+    return ok(
+      req,
+      await this.service.getSellers(query, {
+        canReadFinance: can(actor, Permission.REPORT_FINANCE_READ),
+      }),
+    );
   }
 
   @Get('categories')
@@ -97,12 +110,20 @@ export class AdminReportsController {
   @RequirePermission(Permission.REPORT_READ)
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'admin-reports-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
-  async exportSales(@Query() rawQuery: unknown, @Res() res: Response): Promise<void> {
+  async exportSales(
+    @CurrentActor() actor: Actor,
+    @Query() rawQuery: unknown,
+    @Res() res: Response,
+  ): Promise<void> {
     const query = adminSalesReportQuerySchema.parse(rawQuery);
     setCsvHeaders(res, `shopnetic-sales-${query.from}-${query.to}.csv`);
-    await this.service.streamSalesCsv(query, (chunk) => {
-      res.write(chunk);
-    });
+    await this.service.streamSalesCsv(
+      query,
+      { canReadFinance: can(actor, Permission.REPORT_FINANCE_READ) },
+      (chunk) => {
+        res.write(chunk);
+      },
+    );
     res.end();
   }
 
@@ -110,12 +131,20 @@ export class AdminReportsController {
   @RequirePermission(Permission.REPORT_READ)
   @UseGuards(RateLimitGuard)
   @RateLimit({ name: 'admin-reports-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
-  async exportSellers(@Query() rawQuery: unknown, @Res() res: Response): Promise<void> {
+  async exportSellers(
+    @CurrentActor() actor: Actor,
+    @Query() rawQuery: unknown,
+    @Res() res: Response,
+  ): Promise<void> {
     const query = adminListReportQuerySchema.parse(rawQuery);
     setCsvHeaders(res, `shopnetic-sellers-${query.from}-${query.to}.csv`);
-    await this.service.streamSellersCsv(query, (chunk) => {
-      res.write(chunk);
-    });
+    await this.service.streamSellersCsv(
+      query,
+      { canReadFinance: can(actor, Permission.REPORT_FINANCE_READ) },
+      (chunk) => {
+        res.write(chunk);
+      },
+    );
     res.end();
   }
 

@@ -54,6 +54,7 @@ export interface NavItem {
   soon?: boolean;
   superAdminOnly?: boolean;
   allowedRoles?: readonly string[];
+  requiredPermission?: string;
   children?: NavChildItem[];
 }
 
@@ -71,7 +72,7 @@ export const NAV_SECTIONS: NavSection[] = [
         key: 'reports',
         path: '/reports',
         icon: BarChart3,
-        allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+        requiredPermission: 'report:read',
       },
     ],
   },
@@ -218,7 +219,10 @@ export function isDeliveryOnly(roles: readonly string[]): boolean {
  * items for anyone without `SUPER_ADMIN`, and drops a section entirely once
  * it has no visible items left (rather than showing an empty heading).
  */
-export function visibleNavSections(roles: readonly string[]): NavSection[] {
+export function visibleNavSections(
+  roles: readonly string[],
+  permissions: readonly string[] = [],
+): NavSection[] {
   const deliveryOnly = isDeliveryOnly(roles);
   const isSuperAdmin = roles.includes('SUPER_ADMIN');
   return NAV_SECTIONS.map((section) => ({
@@ -226,6 +230,7 @@ export function visibleNavSections(roles: readonly string[]): NavSection[] {
     items: section.items.filter((item) => {
       if (deliveryOnly) return item.key === 'deliveries';
       if (item.superAdminOnly && !isSuperAdmin) return false;
+      if (item.requiredPermission && !permissions.includes(item.requiredPermission)) return false;
       if (item.allowedRoles && !roles.some((r) => item.allowedRoles!.includes(r))) {
         return false;
       }

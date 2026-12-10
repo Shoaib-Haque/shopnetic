@@ -354,10 +354,135 @@ describe('AdminReportsView & AdminDashboardView (plan/30 RP3)', () => {
     expect(screen.queryByTestId('report-tile-commission')).toBeNull();
     expect(screen.queryByTestId('report-tile-platformNet')).toBeNull();
 
-    // Invalid custom range (from > to) shows inline validation message
+    // Invalid custom range (from > to) shows inline validation message, cleared on valid preset
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-10' } });
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-01' } });
     fireEvent.click(screen.getByText('Apply'));
     expect(screen.getByTestId('custom-range-error')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('preset-last7'));
+    await waitFor(() => expect(screen.queryByTestId('custom-range-error')).toBeNull());
+  });
+
+  it('shows item-only tiles in category mode, guards CSV double-click, and handles 404 without Retry', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/categories/22222222-2222-4222-8222-222222222222')) {
+        return jsonResponse({ data: { nameI18n: { en: 'Electronics' } } });
+      }
+      if (url.includes('/reports/sales') && url.includes('categoryId=')) {
+        return jsonResponse({
+          data: {
+            tiles: [
+              {
+                key: 'itemSales',
+                unit: 'money',
+                value: '7000',
+                previous: null,
+                lastYear: null,
+                deltaPreviousBps: null,
+                deltaLastYearBps: null,
+              },
+              {
+                key: 'units',
+                unit: 'count',
+                value: 2,
+                previous: null,
+                lastYear: null,
+                deltaPreviousBps: null,
+                deltaLastYearBps: null,
+              },
+              {
+                key: 'refundedItem',
+                unit: 'money',
+                value: '0',
+                previous: null,
+                lastYear: null,
+                deltaPreviousBps: null,
+                deltaLastYearBps: null,
+              },
+              {
+                key: 'netItemSales',
+                unit: 'money',
+                value: '7000',
+                previous: null,
+                lastYear: null,
+                deltaPreviousBps: null,
+                deltaLastYearBps: null,
+              },
+            ],
+            series: [
+              {
+                bucket: '2026-12-10',
+                units: 2,
+                itemSalesMinor: '7000',
+                refundedUnits: 0,
+                refundedItemMinor: '0',
+                netItemSalesMinor: '7000',
+              },
+            ],
+            meta,
+          },
+        });
+      }
+      if (url.includes('/reports/sales/export')) {
+        return new Response('bucket,currency\n', {
+          status: 200,
+          headers: { 'content-type': 'text/csv' },
+        });
+      }
+      return jsonResponse(salesPayload);
+    });
+
+    const catView = wrap(
+      <AdminReportsView
+        locale="en"
+        basePath="x7f2k9t3m1qp"
+        canReadFinance={true}
+        initialCategoryId="22222222-2222-4222-8222-222222222222"
+      />,
+    );
+    await waitFor(() => expect(screen.getByTestId('report-tile-itemSales')).toBeTruthy());
+    expect(screen.getByTestId('report-tile-netItemSales')).toBeTruthy();
+    expect(screen.queryByTestId('report-tile-orders')).toBeNull();
+    expect(screen.queryByTestId('report-tile-paidParcels')).toBeNull();
+    expect(screen.queryByTestId('report-tile-avgOrder')).toBeNull();
+
+    // CSV double-click in same frame -> 1 export request
+    const csvBtn = screen.getByTestId('reports-csv-button');
+    const exportsBefore = fetchMock.mock.calls.filter(([u]) =>
+      String(u).includes('/reports/sales/export'),
+    ).length;
+    fireEvent.click(csvBtn);
+    fireEvent.click(csvBtn);
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([u]) => String(u).includes('/reports/sales/export')).length,
+      ).toBe(exportsBefore + 1),
+    );
+    catView.unmount();
+
+    // 404 unknown sellerId -> localized not-found + Clear filter, NO Retry
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/reports/sales')) {
+        return jsonResponse(
+          { error: { code: 'SELLER_NOT_FOUND', message: 'Not found', status: 404 } },
+          404,
+        );
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', status: 404 } }, 404);
+    });
+    wrap(
+      <AdminReportsView
+        locale="en"
+        basePath="x7f2k9t3m1qp"
+        canReadFinance={true}
+        initialSellerId="99999999-9999-4999-8999-999999999999"
+      />,
+    );
+    await waitFor(() => expect(screen.getByTestId('reports-error-seller_not_found')).toBeTruthy());
+    expect(screen.getByTestId('reports-clear-not-found-button')).toBeTruthy();
+    expect(screen.queryByTestId('reports-retry-button')).toBeNull();
   });
 });

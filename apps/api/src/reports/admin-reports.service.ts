@@ -476,7 +476,10 @@ export class AdminReportsService {
     `);
   }
 
-  async getSales(query: AdminSalesReportQuery): Promise<AdminSalesReport> {
+  async getSales(
+    query: AdminSalesReportQuery,
+    opts: { canReadFinance: boolean } = { canReadFinance: true },
+  ): Promise<AdminSalesReport> {
     const { from, to, granularity, sellerId, categoryId } = query;
     if (sellerId) await this.ensureSellerExists(sellerId);
     if (categoryId) await this.ensureCategoryExists(categoryId);
@@ -620,10 +623,70 @@ export class AdminReportsService {
       }
     }
 
+    const isCategory = Boolean(categoryId);
+    const isSeller = Boolean(sellerId) && !isCategory;
+    const includeFinance = opts.canReadFinance;
+
     const series: AdminSalesPoint[] = bucketOrder.map((b) => {
       const acc = bucketMap.get(b)!;
-      const denom = !sellerId && !categoryId ? acc.orders : acc.paidParcels;
-      const avgOrderMinor = denom > 0 ? (acc.grossSalesMinor / BigInt(denom)).toString() : null;
+      if (isCategory) {
+        return {
+          bucket: acc.bucket,
+          units: acc.units,
+          itemSalesMinor: acc.itemSalesMinor.toString(),
+          refundedUnits: acc.refundedUnits,
+          refundedItemMinor: acc.refundsMinor.toString(),
+          netItemSalesMinor: acc.netSalesMinor.toString(),
+        };
+      }
+
+      const financeFields = includeFinance
+        ? {
+            platformDiscountMinor: acc.platformDiscountMinor.toString(),
+            taxCollectedMinor: acc.taxCollectedMinor.toString(),
+            commissionMinor: acc.commissionMinor.toString(),
+            refundedTaxMinor: acc.refundedTaxMinor.toString(),
+            ...(isSeller
+              ? {}
+              : {
+                  cardFeesMinor: acc.cardFeesMinor.toString(),
+                  chargebackOpenedCount: acc.chargebackOpenedCount,
+                  chargebackOpenedMinor: acc.chargebackOpenedMinor.toString(),
+                  chargebackFeeMinor: acc.chargebackFeeMinor.toString(),
+                  chargebackLostCount: acc.chargebackLostCount,
+                  chargebackLostMinor: acc.chargebackLostMinor.toString(),
+                  payoutsSentMinor: acc.payoutsSentMinor.toString(),
+                  platformNetMinor: acc.platformNetMinor.toString(),
+                }),
+          }
+        : {};
+
+      if (isSeller) {
+        return {
+          bucket: acc.bucket,
+          paidParcels: acc.paidParcels,
+          units: acc.units,
+          placedParcels: acc.placedParcels,
+          itemSalesMinor: acc.itemSalesMinor.toString(),
+          shippingChargedMinor: acc.shippingChargedMinor.toString(),
+          grossSalesMinor: acc.grossSalesMinor.toString(),
+          sellerDiscountMinor: acc.sellerDiscountMinor.toString(),
+          buyerPaidMinor: acc.buyerPaidMinor.toString(),
+          refundsCount: acc.refundsCount,
+          refundsMinor: acc.refundsMinor.toString(),
+          refundedWithoutTaxMinor: acc.refundedWithoutTaxMinor.toString(),
+          refundedUnits: acc.refundedUnits,
+          netSalesMinor: acc.netSalesMinor.toString(),
+          cancelledBuyer: acc.cancelledBuyer,
+          cancelledSeller: acc.cancelledSeller,
+          cancelledAdmin: acc.cancelledAdmin,
+          cancelledSystem: acc.cancelledSystem,
+          ...financeFields,
+        };
+      }
+
+      const avgOrderMinor =
+        acc.orders > 0 ? (acc.grossSalesMinor / BigInt(acc.orders)).toString() : null;
       return {
         bucket: acc.bucket,
         orders: acc.orders,
@@ -635,86 +698,144 @@ export class AdminReportsService {
         shippingChargedMinor: acc.shippingChargedMinor.toString(),
         grossSalesMinor: acc.grossSalesMinor.toString(),
         sellerDiscountMinor: acc.sellerDiscountMinor.toString(),
-        platformDiscountMinor: acc.platformDiscountMinor.toString(),
-        taxCollectedMinor: acc.taxCollectedMinor.toString(),
         buyerPaidMinor: acc.buyerPaidMinor.toString(),
-        commissionMinor: acc.commissionMinor.toString(),
         refundsCount: acc.refundsCount,
         refundsMinor: acc.refundsMinor.toString(),
         refundedWithoutTaxMinor: acc.refundedWithoutTaxMinor.toString(),
-        refundedTaxMinor: acc.refundedTaxMinor.toString(),
         refundedUnits: acc.refundedUnits,
         netSalesMinor: acc.netSalesMinor.toString(),
         avgOrderMinor,
-        cardFeesMinor: acc.cardFeesMinor.toString(),
-        chargebackOpenedCount: acc.chargebackOpenedCount,
-        chargebackOpenedMinor: acc.chargebackOpenedMinor.toString(),
-        chargebackFeeMinor: acc.chargebackFeeMinor.toString(),
-        chargebackLostCount: acc.chargebackLostCount,
-        chargebackLostMinor: acc.chargebackLostMinor.toString(),
-        payoutsSentMinor: acc.payoutsSentMinor.toString(),
-        platformNetMinor: acc.platformNetMinor.toString(),
         cancelledBuyer: acc.cancelledBuyer,
         cancelledSeller: acc.cancelledSeller,
         cancelledAdmin: acc.cancelledAdmin,
         cancelledSystem: acc.cancelledSystem,
+        ...financeFields,
       };
     });
 
-    const isPlatform = !sellerId && !categoryId;
-    const curDenom = isPlatform ? curTotals.orders : curTotals.paidParcels;
-    const prevDenom = prevTotals ? (isPlatform ? prevTotals.orders : prevTotals.paidParcels) : 0n;
-    const lyDenom = lyTotals ? (isPlatform ? lyTotals.orders : lyTotals.paidParcels) : 0n;
-    const curAvg = curDenom > 0n ? curTotals.grossSalesMinor / curDenom : null;
-    const prevAvg = prevTotals && prevDenom > 0n ? prevTotals.grossSalesMinor / prevDenom : null;
-    const lyAvg = lyTotals && lyDenom > 0n ? lyTotals.grossSalesMinor / lyDenom : null;
-
-    const tiles: ReportTile[] = [
-      moneyTile(
-        'grossSales',
-        curTotals.grossSalesMinor,
-        prevTotals?.grossSalesMinor ?? null,
-        lyTotals?.grossSalesMinor ?? null,
-      ),
-      countTile('orders', curTotals.orders, prevTotals?.orders ?? null, lyTotals?.orders ?? null),
-      countTile(
-        'paidParcels',
-        curTotals.paidParcels,
-        prevTotals?.paidParcels ?? null,
-        lyTotals?.paidParcels ?? null,
-      ),
-      countTile('units', curTotals.units, prevTotals?.units ?? null, lyTotals?.units ?? null),
-      moneyTile(
-        'netSales',
-        curTotals.netSalesMinor,
-        prevTotals?.netSalesMinor ?? null,
-        lyTotals?.netSalesMinor ?? null,
-      ),
-      moneyTile(
-        'refunds',
-        curTotals.refundsMinor,
-        prevTotals?.refundsMinor ?? null,
-        lyTotals?.refundsMinor ?? null,
-      ),
-      moneyTile('avgOrder', curAvg, prevAvg, lyAvg),
-      moneyTile(
-        'commission',
-        curTotals.commissionMinor,
-        prevTotals?.commissionMinor ?? null,
-        lyTotals?.commissionMinor ?? null,
-      ),
-      moneyTile(
-        'platformNet',
-        curTotals.platformNetMinor,
-        prevTotals?.platformNetMinor ?? null,
-        lyTotals?.platformNetMinor ?? null,
-      ),
-    ];
+    let tiles: ReportTile[];
+    if (isCategory) {
+      tiles = [
+        moneyTile(
+          'itemSales',
+          curTotals.grossSalesMinor,
+          prevTotals?.grossSalesMinor ?? null,
+          lyTotals?.grossSalesMinor ?? null,
+        ),
+        countTile('units', curTotals.units, prevTotals?.units ?? null, lyTotals?.units ?? null),
+        moneyTile(
+          'refundedItem',
+          curTotals.refundsMinor,
+          prevTotals?.refundsMinor ?? null,
+          lyTotals?.refundsMinor ?? null,
+        ),
+        moneyTile(
+          'netItemSales',
+          curTotals.netSalesMinor,
+          prevTotals?.netSalesMinor ?? null,
+          lyTotals?.netSalesMinor ?? null,
+        ),
+      ];
+    } else if (isSeller) {
+      tiles = [
+        moneyTile(
+          'grossSales',
+          curTotals.grossSalesMinor,
+          prevTotals?.grossSalesMinor ?? null,
+          lyTotals?.grossSalesMinor ?? null,
+        ),
+        countTile(
+          'paidParcels',
+          curTotals.paidParcels,
+          prevTotals?.paidParcels ?? null,
+          lyTotals?.paidParcels ?? null,
+        ),
+        countTile('units', curTotals.units, prevTotals?.units ?? null, lyTotals?.units ?? null),
+        moneyTile(
+          'netSales',
+          curTotals.netSalesMinor,
+          prevTotals?.netSalesMinor ?? null,
+          lyTotals?.netSalesMinor ?? null,
+        ),
+        moneyTile(
+          'refunds',
+          curTotals.refundsMinor,
+          prevTotals?.refundsMinor ?? null,
+          lyTotals?.refundsMinor ?? null,
+        ),
+        ...(includeFinance
+          ? [
+              moneyTile(
+                'commission',
+                curTotals.commissionMinor,
+                prevTotals?.commissionMinor ?? null,
+                lyTotals?.commissionMinor ?? null,
+              ),
+            ]
+          : []),
+      ];
+    } else {
+      const curAvg = curTotals.orders > 0n ? curTotals.grossSalesMinor / curTotals.orders : null;
+      const prevAvg =
+        prevTotals && prevTotals.orders > 0n
+          ? prevTotals.grossSalesMinor / prevTotals.orders
+          : null;
+      const lyAvg =
+        lyTotals && lyTotals.orders > 0n ? lyTotals.grossSalesMinor / lyTotals.orders : null;
+      tiles = [
+        moneyTile(
+          'grossSales',
+          curTotals.grossSalesMinor,
+          prevTotals?.grossSalesMinor ?? null,
+          lyTotals?.grossSalesMinor ?? null,
+        ),
+        countTile('orders', curTotals.orders, prevTotals?.orders ?? null, lyTotals?.orders ?? null),
+        countTile(
+          'paidParcels',
+          curTotals.paidParcels,
+          prevTotals?.paidParcels ?? null,
+          lyTotals?.paidParcels ?? null,
+        ),
+        countTile('units', curTotals.units, prevTotals?.units ?? null, lyTotals?.units ?? null),
+        moneyTile(
+          'netSales',
+          curTotals.netSalesMinor,
+          prevTotals?.netSalesMinor ?? null,
+          lyTotals?.netSalesMinor ?? null,
+        ),
+        moneyTile(
+          'refunds',
+          curTotals.refundsMinor,
+          prevTotals?.refundsMinor ?? null,
+          lyTotals?.refundsMinor ?? null,
+        ),
+        moneyTile('avgOrder', curAvg, prevAvg, lyAvg),
+        ...(includeFinance
+          ? [
+              moneyTile(
+                'commission',
+                curTotals.commissionMinor,
+                prevTotals?.commissionMinor ?? null,
+                lyTotals?.commissionMinor ?? null,
+              ),
+              moneyTile(
+                'platformNet',
+                curTotals.platformNetMinor,
+                prevTotals?.platformNetMinor ?? null,
+                lyTotals?.platformNetMinor ?? null,
+              ),
+            ]
+          : []),
+      ];
+    }
 
     return { tiles, series, meta: buildMeta(from, to, granularity, provisional) };
   }
 
-  async getSellers(query: AdminListReportQuery): Promise<AdminSellersReport> {
+  async getSellers(
+    query: AdminListReportQuery,
+    opts: { canReadFinance: boolean } = { canReadFinance: true },
+  ): Promise<AdminSellersReport> {
     const { from, to, granularity, limit, cursor } = query;
     const decoded = cursor ? decodeMoneyCursor(cursor) : null;
     const provisional = await this.isRangeProvisional(from, to);
@@ -760,7 +881,7 @@ export class AdminReportsService {
       sellerDiscountMinor: r.seller_discount_minor.toString(),
       refundsMinor: r.refunds_minor.toString(),
       netSalesMinor: r.net_sales_minor.toString(),
-      commissionMinor: r.commission_minor.toString(),
+      ...(opts.canReadFinance ? { commissionMinor: r.commission_minor.toString() } : {}),
     }));
     const last = rows[rows.length - 1];
     const nextCursor =
@@ -1249,56 +1370,106 @@ export class AdminReportsService {
 
   async streamSalesCsv(
     query: AdminSalesReportQuery,
+    opts: { canReadFinance: boolean },
     write: (chunk: string) => void,
   ): Promise<void> {
-    const report = await this.getSales(query);
-    write(`${REPORT_CSV_COLUMNS.adminSales.join(',')}\n`);
+    const report = await this.getSales(query, opts);
+    const isCategory = Boolean(query.categoryId);
+    const isSeller = Boolean(query.sellerId) && !isCategory;
+    const includeFinance = opts.canReadFinance;
+
+    if (isCategory) {
+      write(`${REPORT_CSV_COLUMNS.adminSalesCategory.join(',')}\n`);
+      for (const p of report.series) {
+        const cols = [
+          csvEscape(p.bucket),
+          csvEscape(USD),
+          csvEscape(p.units),
+          csvEscape(usd(p.itemSalesMinor), { numeric: true }),
+          csvEscape(p.refundedUnits),
+          csvEscape(usd(p.refundedItemMinor ?? '0'), { numeric: true }),
+          csvEscape(usd(p.netItemSalesMinor ?? '0'), { numeric: true }),
+        ];
+        write(`${cols.join(',')}\n`);
+      }
+      return;
+    }
+
+    const header = isSeller
+      ? includeFinance
+        ? REPORT_CSV_COLUMNS.adminSalesSeller
+        : REPORT_CSV_COLUMNS.adminSalesSellerNoFinance
+      : includeFinance
+        ? REPORT_CSV_COLUMNS.adminSales
+        : REPORT_CSV_COLUMNS.adminSalesNoFinance;
+
+    write(`${header.join(',')}\n`);
     for (const p of report.series) {
-      const cols = [
-        csvEscape(p.bucket),
-        csvEscape(USD),
-        csvEscape(p.orders),
-        csvEscape(p.paidParcels),
-        csvEscape(p.units),
-        csvEscape(p.placedOrders),
-        csvEscape(p.placedParcels),
+      const cols: string[] = [csvEscape(p.bucket), csvEscape(USD)];
+      if (!isSeller) cols.push(csvEscape(p.orders ?? 0));
+      cols.push(csvEscape(p.paidParcels ?? 0), csvEscape(p.units));
+      if (!isSeller) cols.push(csvEscape(p.placedOrders ?? 0));
+      cols.push(
+        csvEscape(p.placedParcels ?? 0),
         csvEscape(usd(p.itemSalesMinor), { numeric: true }),
-        csvEscape(usd(p.shippingChargedMinor), { numeric: true }),
-        csvEscape(usd(p.grossSalesMinor), { numeric: true }),
-        csvEscape(usd(p.sellerDiscountMinor), { numeric: true }),
-        csvEscape(usd(p.platformDiscountMinor), { numeric: true }),
-        csvEscape(usd(p.taxCollectedMinor), { numeric: true }),
-        csvEscape(usd(p.buyerPaidMinor), { numeric: true }),
-        csvEscape(usd(p.commissionMinor), { numeric: true }),
-        csvEscape(p.refundsCount),
-        csvEscape(usd(p.refundsMinor), { numeric: true }),
-        csvEscape(usd(p.refundedWithoutTaxMinor), { numeric: true }),
-        csvEscape(usd(p.refundedTaxMinor), { numeric: true }),
-        csvEscape(usd(p.netSalesMinor), { numeric: true }),
-        csvEscape(p.avgOrderMinor ? usd(p.avgOrderMinor) : '', {
-          numeric: Boolean(p.avgOrderMinor),
-        }),
-        csvEscape(usd(p.cardFeesMinor), { numeric: true }),
-        csvEscape(p.chargebackOpenedCount),
-        csvEscape(usd(p.chargebackOpenedMinor), { numeric: true }),
-        csvEscape(usd(p.chargebackFeeMinor), { numeric: true }),
-        csvEscape(p.chargebackLostCount),
-        csvEscape(usd(p.chargebackLostMinor), { numeric: true }),
-        csvEscape(usd(p.payoutsSentMinor), { numeric: true }),
-        csvEscape(usd(p.platformNetMinor), { numeric: true }),
-      ];
+        csvEscape(usd(p.shippingChargedMinor ?? '0'), { numeric: true }),
+        csvEscape(usd(p.grossSalesMinor ?? '0'), { numeric: true }),
+        csvEscape(usd(p.sellerDiscountMinor ?? '0'), { numeric: true }),
+      );
+      if (includeFinance) {
+        cols.push(
+          csvEscape(usd(p.platformDiscountMinor ?? '0'), { numeric: true }),
+          csvEscape(usd(p.taxCollectedMinor ?? '0'), { numeric: true }),
+        );
+      }
+      cols.push(csvEscape(usd(p.buyerPaidMinor ?? '0'), { numeric: true }));
+      if (includeFinance) {
+        cols.push(csvEscape(usd(p.commissionMinor ?? '0'), { numeric: true }));
+      }
+      cols.push(
+        csvEscape(p.refundsCount ?? 0),
+        csvEscape(usd(p.refundsMinor ?? '0'), { numeric: true }),
+        csvEscape(usd(p.refundedWithoutTaxMinor ?? '0'), { numeric: true }),
+      );
+      if (includeFinance) {
+        cols.push(csvEscape(usd(p.refundedTaxMinor ?? '0'), { numeric: true }));
+      }
+      cols.push(csvEscape(usd(p.netSalesMinor ?? '0'), { numeric: true }));
+      if (!isSeller) {
+        cols.push(
+          csvEscape(p.avgOrderMinor ? usd(p.avgOrderMinor) : '', {
+            numeric: Boolean(p.avgOrderMinor),
+          }),
+        );
+        if (includeFinance) {
+          cols.push(
+            csvEscape(usd(p.cardFeesMinor ?? '0'), { numeric: true }),
+            csvEscape(p.chargebackOpenedCount ?? 0),
+            csvEscape(usd(p.chargebackOpenedMinor ?? '0'), { numeric: true }),
+            csvEscape(usd(p.chargebackFeeMinor ?? '0'), { numeric: true }),
+            csvEscape(p.chargebackLostCount ?? 0),
+            csvEscape(usd(p.chargebackLostMinor ?? '0'), { numeric: true }),
+            csvEscape(usd(p.payoutsSentMinor ?? '0'), { numeric: true }),
+            csvEscape(usd(p.platformNetMinor ?? '0'), { numeric: true }),
+          );
+        }
+      }
       write(`${cols.join(',')}\n`);
     }
   }
 
   async streamSellersCsv(
     query: AdminListReportQuery,
+    opts: { canReadFinance: boolean },
     write: (chunk: string) => void,
   ): Promise<void> {
-    write(`${REPORT_CSV_COLUMNS.adminSellers.join(',')}\n`);
+    const header = opts.canReadFinance
+      ? REPORT_CSV_COLUMNS.adminSellers
+      : REPORT_CSV_COLUMNS.adminSellersNoFinance;
+    write(`${header.join(',')}\n`);
     let cursor: string | undefined;
     for (;;) {
-      const page = await this.getSellers({ ...query, cursor, limit: 100 });
+      const page = await this.getSellers({ ...query, cursor, limit: 100 }, opts);
       for (const r of page.rows) {
         const cols = [
           csvEscape(r.sellerId),
@@ -1310,7 +1481,9 @@ export class AdminReportsService {
           csvEscape(usd(r.sellerDiscountMinor), { numeric: true }),
           csvEscape(usd(r.refundsMinor), { numeric: true }),
           csvEscape(usd(r.netSalesMinor), { numeric: true }),
-          csvEscape(usd(r.commissionMinor), { numeric: true }),
+          ...(opts.canReadFinance
+            ? [csvEscape(usd(r.commissionMinor ?? '0'), { numeric: true })]
+            : []),
         ];
         write(`${cols.join(',')}\n`);
       }

@@ -54,6 +54,9 @@ export const sessionUserSchema = z.object({
    * staff plane populates this today — optional so other planes' session
    * responses aren't forced to carry an empty array they don't compute. */
   roles: z.array(z.string()).optional(),
+  /** Distinct permission keys the account holds (e.g. `['report:read']`).
+   * Staff plane populates this so UI gating uses permissions, never role names. */
+  permissions: z.array(z.string()).optional(),
 });
 export type SessionUser = z.infer<typeof sessionUserSchema>;
 

@@ -20,12 +20,14 @@ const TOPBAR_PX = 56;
 export function AdminShell({
   email,
   roles,
+  permissions = [],
   root,
   loginHref,
   children,
 }: {
   email: string;
   roles: readonly string[];
+  permissions?: readonly string[];
   root: string;
   loginHref: string;
   children: ReactNode;
@@ -71,6 +73,7 @@ export function AdminShell({
           <Sidebar
             root={root}
             roles={roles}
+            permissions={permissions}
             collapsed={collapsed}
             mobileOpen={mobileOpen}
             onCloseMobile={() => setMobileOpen(false)}

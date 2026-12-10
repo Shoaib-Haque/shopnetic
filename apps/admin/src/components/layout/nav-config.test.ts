@@ -87,4 +87,12 @@ describe('visibleNavSections', () => {
     const keys = both.flatMap((x) => x.items.map((i) => i.key));
     expect(keys).toEqual(expect.arrayContaining(['deliveries', 'categories']));
   });
+
+  it('gates Reports nav item on report:read permission, not role', () => {
+    const withoutPerm = visibleNavSections(['ADMIN'], []);
+    expect(withoutPerm.flatMap((x) => x.items.map((i) => i.key))).not.toContain('reports');
+
+    const withPerm = visibleNavSections(['SERVICE_ADMIN'], ['report:read']);
+    expect(withPerm.flatMap((x) => x.items.map((i) => i.key))).toContain('reports');
+  });
 });

@@ -28,8 +28,8 @@ export default async function AdminReportsPage({
   const [{ locale }, sp, staff] = await Promise.all([params, searchParams, getCurrentStaff()]);
   setRequestLocale(locale);
 
-  const roles = staff?.roles ?? [];
-  if (!roles.includes('ADMIN') && !roles.includes('SUPER_ADMIN')) {
+  const permissions = staff?.permissions ?? [];
+  if (!permissions.includes('report:read')) {
     notFound();
   }
 
@@ -37,7 +37,7 @@ export default async function AdminReportsPage({
     <AdminReportsView
       locale={locale}
       basePath={ADMIN_BASE_PATH}
-      canReadFinance={roles.includes('ADMIN') || roles.includes('SUPER_ADMIN')}
+      canReadFinance={permissions.includes('report:finance:read')}
       initialTab={parseTab(sp.tab)}
       initialSellerId={sp.sellerId}
       initialCategoryId={sp.categoryId}

@@ -10,6 +10,7 @@ import { visibleNavSections, type NavItem } from './nav-config';
 interface SidebarProps {
   root: string; // /<locale>/<basePath>
   roles: readonly string[];
+  permissions?: readonly string[];
   collapsed: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -22,6 +23,7 @@ interface SidebarProps {
 export function Sidebar({
   root,
   roles,
+  permissions = [],
   collapsed,
   mobileOpen,
   onCloseMobile,
@@ -42,6 +44,7 @@ export function Sidebar({
         <SidebarBody
           root={root}
           roles={roles}
+          permissions={permissions}
           collapsed={collapsed}
           onSignOut={onSignOut}
           signingOut={signingOut}
@@ -74,6 +77,7 @@ export function Sidebar({
           <SidebarBody
             root={root}
             roles={roles}
+            permissions={permissions}
             collapsed={false}
             onNavigate={onCloseMobile}
             onClose={onCloseMobile}
@@ -91,6 +95,7 @@ export function Sidebar({
 function SidebarBody({
   root,
   roles,
+  permissions = [],
   collapsed,
   onNavigate,
   onClose,
@@ -101,6 +106,7 @@ function SidebarBody({
 }: {
   root: string;
   roles: readonly string[];
+  permissions?: readonly string[];
   collapsed: boolean;
   onNavigate?: () => void;
   /** mobile drawer only — renders an explicit close button by the first heading */
@@ -135,7 +141,7 @@ function SidebarBody({
         </button>
       )}
       <nav className="flex-1 overflow-y-auto px-2 py-3">
-        {visibleNavSections(roles).map((section) => (
+        {visibleNavSections(roles, permissions).map((section) => (
           <div key={section.key} className="mb-3">
             {!collapsed && (
               <p className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">

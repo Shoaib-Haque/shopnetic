@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Permission, ROLE_PERMISSIONS, Role, type Actor } from '@shopnetic/auth';
+import {
+  REPORT_CSV_COLUMNS,
+  adminSalesReportSchema,
+  adminSellersReportSchema,
+} from '@shopnetic/contracts';
+import { z } from 'zod';
 import { STOREFRONT_AUDIENCE } from '../identity/access-token.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 import { startHttpApp, type HttpApp } from '../test/http-app.js';
 import { AdminReportsController } from './admin-reports.controller.js';
 import { AdminReportsService } from './admin-reports.service.js';
@@ -63,10 +70,10 @@ const service = {
     meta: emptyMeta,
   })),
   getMoney: vi.fn(async () => ({ tiles: [], series: [], meta: emptyMeta })),
-  streamSalesCsv: vi.fn(async (_q: unknown, write: (c: string) => void) => {
+  streamSalesCsv: vi.fn(async (_q: unknown, _opts: unknown, write: (c: string) => void) => {
     write('bucket,currency\n2026-12-01,USD\n');
   }),
-  streamSellersCsv: vi.fn(async (_q: unknown, write: (c: string) => void) => {
+  streamSellersCsv: vi.fn(async (_q: unknown, _opts: unknown, write: (c: string) => void) => {
     write('sellerId,shopName\n');
   }),
   streamCategoriesCsv: vi.fn(async (_q: unknown, write: (c: string) => void) => {
@@ -192,5 +199,150 @@ describe('AdminReportsController over HTTP (plan/30 RP3)', () => {
       actor: superAdmin,
     });
     expect(bad.status).toBe(422);
+  });
+
+  it('passes canReadFinance=false for report:read only and omits all finance keys/columns from real AdminReportsService', async () => {
+    const stubPrisma = new PrismaService();
+    vi.spyOn(stubPrisma.reportRollupDay, 'count').mockResolvedValue(4);
+    vi.spyOn(stubPrisma.dailyPlatformReport, 'findMany').mockResolvedValue([
+      {
+        day: new Date('2026-12-02T00:00:00.000Z'),
+        orders: 1,
+        placedOrders: 1,
+        paidParcels: 1,
+        units: 1,
+        placedParcels: 1,
+        itemSalesMinor: 5000n,
+        shippingChargedMinor: 500n,
+        grossSalesMinor: 5500n,
+        sellerDiscountMinor: 0n,
+        platformDiscountMinor: 200n,
+        taxCollectedMinor: 300n,
+        buyerPaidMinor: 5600n,
+        commissionMinor: 500n,
+        commissionReversalMinor: 0n,
+        refundsCount: 0,
+        refundsMinor: 0n,
+        refundedWithoutTaxMinor: 0n,
+        refundedTaxMinor: 0n,
+        refundedUnits: 0,
+        netSalesMinor: 5500n,
+        cardFeesMinor: 150n,
+        chargebackOpenedCount: 0,
+        chargebackOpenedMinor: 0n,
+        chargebackFeeMinor: 0n,
+        chargebackLostCount: 0,
+        chargebackLostMinor: 0n,
+        payoutsSentMinor: 1000n,
+        platformNetMinor: 150n,
+        cancelledBuyer: 0,
+        cancelledSeller: 0,
+        cancelledAdmin: 0,
+        cancelledSystem: 0,
+        currency: 'USD',
+      },
+    ]);
+    vi.spyOn(stubPrisma.reportRollupDay, 'count').mockResolvedValue(0);
+    vi.spyOn(stubPrisma, '$queryRaw').mockResolvedValue([
+      {
+        seller_id: randomUUID(),
+        shop_name: 'Alpha Shop',
+        paid_parcels: 1n,
+        units: 1n,
+        gross_sales_minor: 5500n,
+        seller_discount_minor: 0n,
+        refunds_minor: 0n,
+        net_sales_minor: 5500n,
+        commission_minor: 500n,
+      },
+    ]);
+
+    const realService = new AdminReportsService(stubPrisma);
+    const realApp = await startHttpApp([
+      {
+        controller: AdminReportsController,
+        deps: [{ token: AdminReportsService, value: realService }],
+      },
+    ]);
+
+    try {
+      const salesEnv = z.object({ data: adminSalesReportSchema });
+      const sellersEnv = z.object({ data: adminSellersReportSchema });
+
+      const noFinSalesRes = await realApp.request(
+        'GET',
+        '/admin/v1/reports/sales?from=2026-12-01&to=2026-12-04',
+        { actor: staffWithoutFinance },
+      );
+      expect(noFinSalesRes.status).toBe(200);
+      const noFinSales = salesEnv.parse(noFinSalesRes.body);
+      expect(noFinSales.data.tiles.map((t) => t.key)).not.toContain('commission');
+      expect(noFinSales.data.tiles.map((t) => t.key)).not.toContain('platformNet');
+      const pt = noFinSales.data.series[0]!;
+      expect(pt).not.toHaveProperty('commissionMinor');
+      expect(pt).not.toHaveProperty('platformNetMinor');
+      expect(pt).not.toHaveProperty('cardFeesMinor');
+      expect(pt).not.toHaveProperty('payoutsSentMinor');
+      expect(pt).not.toHaveProperty('platformDiscountMinor');
+      expect(pt).not.toHaveProperty('taxCollectedMinor');
+
+      const noFinSellersRes = await realApp.request(
+        'GET',
+        '/admin/v1/reports/sellers?from=2026-12-01&to=2026-12-04',
+        { actor: staffWithoutFinance },
+      );
+      expect(noFinSellersRes.status).toBe(200);
+      const noFinSellers = sellersEnv.parse(noFinSellersRes.body);
+      expect(noFinSellers.data.rows[0]).not.toHaveProperty('commissionMinor');
+
+      const noFinSalesCsvRes = await realApp.request(
+        'GET',
+        '/admin/v1/reports/sales/export?from=2026-12-01&to=2026-12-04',
+        { actor: staffWithoutFinance },
+      );
+      expect(String(noFinSalesCsvRes.body).split('\n')[0]).toBe(
+        REPORT_CSV_COLUMNS.adminSalesNoFinance.join(','),
+      );
+
+      const noFinSellersCsvRes = await realApp.request(
+        'GET',
+        '/admin/v1/reports/sellers/export?from=2026-12-01&to=2026-12-04',
+        { actor: staffWithoutFinance },
+      );
+      expect(String(noFinSellersCsvRes.body).split('\n')[0]).toBe(
+        REPORT_CSV_COLUMNS.adminSellersNoFinance.join(','),
+      );
+
+      // With finance permission -> included
+      const finSalesRes = await realApp.request(
+        'GET',
+        '/admin/v1/reports/sales?from=2026-12-01&to=2026-12-04',
+        { actor: superAdmin },
+      );
+      const finSales = salesEnv.parse(finSalesRes.body);
+      expect(finSales.data.tiles.map((t) => t.key)).toContain('commission');
+      expect(finSales.data.tiles.map((t) => t.key)).toContain('platformNet');
+      expect(finSales.data.series[0]).toHaveProperty('commissionMinor');
+      expect(finSales.data.series[0]).toHaveProperty('platformNetMinor');
+
+      const finSellersRes = await realApp.request(
+        'GET',
+        '/admin/v1/reports/sellers?from=2026-12-01&to=2026-12-04',
+        { actor: superAdmin },
+      );
+      const finSellers = sellersEnv.parse(finSellersRes.body);
+      expect(finSellers.data.rows[0]).toHaveProperty('commissionMinor', '500');
+
+      const finSalesCsvRes = await realApp.request(
+        'GET',
+        '/admin/v1/reports/sales/export?from=2026-12-01&to=2026-12-04',
+        { actor: superAdmin },
+      );
+      expect(String(finSalesCsvRes.body).split('\n')[0]).toBe(
+        REPORT_CSV_COLUMNS.adminSales.join(','),
+      );
+    } finally {
+      await realApp.close();
+    }
   });
 });

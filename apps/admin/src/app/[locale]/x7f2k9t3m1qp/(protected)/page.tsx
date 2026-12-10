@@ -12,10 +12,11 @@ export default async function AdminDashboard({ params }: Props) {
   setRequestLocale(locale);
   const staff = await getCurrentStaff();
   const roles = staff?.roles ?? [];
+  const permissions = staff?.permissions ?? [];
   if (isDeliveryOnly(roles)) redirect(`/${locale}/${ADMIN_BASE_PATH}/deliveries`);
 
-  const canReadReports = roles.includes('ADMIN') || roles.includes('SUPER_ADMIN');
-  const canReadFinance = roles.includes('ADMIN') || roles.includes('SUPER_ADMIN');
+  const canReadReports = permissions.includes('report:read');
+  const canReadFinance = permissions.includes('report:finance:read');
 
   return (
     <AdminDashboardView
