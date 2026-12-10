@@ -53,16 +53,24 @@ async function ensureAccountsAndPostAt(
   });
 }
 
-async function cleanReportAndSourceTables(prisma: PrismaClient): Promise<void> {
+async function cleanReportAndSourceTables(
+  prisma: PrismaClient,
+  dayIsos: readonly string[],
+): Promise<void> {
+  const dayDates = dayIsos.map((d) => new Date(`${d}T00:00:00.000Z`));
+  await prisma.$transaction([
+    prisma.dailySellerReport.deleteMany({ where: { day: { in: dayDates } } }),
+    prisma.dailyProductReport.deleteMany({ where: { day: { in: dayDates } } }),
+    prisma.dailyPlatformReport.deleteMany({ where: { day: { in: dayDates } } }),
+    prisma.dailySellerMoneyReport.deleteMany({ where: { day: { in: dayDates } } }),
+    prisma.dailyOpsReport.deleteMany({ where: { day: { in: dayDates } } }),
+    prisma.reportRollupDay.deleteMany({ where: { day: { in: dayDates } } }),
+    prisma.reconciliationIssue.deleteMany({
+      where: { kind: 'report_ledger_mismatch', ourRef: { in: [...dayIsos] } },
+    }),
+  ]);
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
-      "report"."daily_seller",
-      "report"."daily_product",
-      "report"."daily_platform",
-      "report"."daily_seller_money",
-      "report"."daily_ops",
-      "report"."rollup_day",
-      "payment"."reconciliation_issue",
       "payment"."chargeback",
       "payment"."seller_payout",
       "payment"."cash_collection",
@@ -92,7 +100,12 @@ run('Report rollup and ledger check (plan/30 RP1, integration)', () => {
   });
 
   it('reproduces the worked example (plan/30 section 5), products, seller money + balances, platform, idempotency, and ledger check', async () => {
-    await cleanReportAndSourceTables(prisma);
+    await cleanReportAndSourceTables(prisma, [
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+    ]);
 
     const sellerAccountId = randomUUID();
     const buyerAccountId = randomUUID();
@@ -513,7 +526,7 @@ run('Report rollup and ledger check (plan/30 RP1, integration)', () => {
   });
 
   it('handles cancelled parcels, capture retry dedup, distinct orders, chargebacks, payouts, seller money, and ops', async () => {
-    await cleanReportAndSourceTables(prisma);
+    await cleanReportAndSourceTables(prisma, ['2026-12-05']);
 
     const sellerAccountId = randomUUID();
     const buyerAccountId = randomUUID();

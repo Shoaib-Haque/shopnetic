@@ -28,7 +28,8 @@ export const REPORT_BACKFILL_MAX_DAYS_PER_RUN = 31;
 export interface ReportRollupRunSummary {
   daysComputed: number;
   daysFinalized: number;
-  mismatches: number;
+  mismatchedDays: number;
+  mismatchedMeasures: number;
 }
 
 export async function runReportRollup(
@@ -80,14 +81,18 @@ export async function runReportRollup(
   });
 
   let daysFinalized = 0;
-  let mismatches = 0;
+  let mismatchedDays = 0;
+  let mismatchedMeasures = 0;
   for (const row of openDays) {
     const dayIso = formatUtcDay(row.day);
     if (utcDayAgeDays(dayIso, now) < REPORT_FINALIZE_MIN_AGE_DAYS) continue;
     const res = await checkAndFinalizeDay(prisma, dayIso, now);
     if (res.finalized) daysFinalized += 1;
-    if (res.mismatches.length > 0) mismatches += res.mismatches.length;
+    if (res.mismatches.length > 0) {
+      mismatchedDays += 1;
+      mismatchedMeasures += res.mismatches.length;
+    }
   }
 
-  return { daysComputed, daysFinalized, mismatches };
+  return { daysComputed, daysFinalized, mismatchedDays, mismatchedMeasures };
 }

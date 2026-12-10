@@ -17,13 +17,30 @@ describe('report-rollup & report-rebuild (integration)', () => {
   });
 
   it('backfills 40 missing days oldest-first (31 then 9) and supports dry-run + real rebuild', async () => {
+    const now = new Date('2026-12-20T12:00:00.000Z');
+    const todayIso = formatUtcDay(now); // 2026-12-20
+    const yesterdayIso = addUtcDays(todayIso, -1).dayIso; // 2026-12-19
+    // 40 missing days before yesterday: 2026-11-09 .. 2026-12-18 (inclusive = 40 days)
+    const firstDayIso = addUtcDays(yesterdayIso, -40).dayIso; // 2026-11-09
+    const testDayDates = enumerateUtcDays(firstDayIso, todayIso).map((b) => b.dayDate);
+
+    await prisma.$transaction([
+      prisma.dailySellerReport.deleteMany({ where: { day: { in: testDayDates } } }),
+      prisma.dailyProductReport.deleteMany({ where: { day: { in: testDayDates } } }),
+      prisma.dailyPlatformReport.deleteMany({ where: { day: { in: testDayDates } } }),
+      prisma.dailySellerMoneyReport.deleteMany({ where: { day: { in: testDayDates } } }),
+      prisma.dailyOpsReport.deleteMany({ where: { day: { in: testDayDates } } }),
+      prisma.reportRollupDay.deleteMany({ where: { day: { in: testDayDates } } }),
+      prisma.reconciliationIssue.deleteMany({
+        where: {
+          kind: 'report_ledger_mismatch',
+          ourRef: { in: enumerateUtcDays(firstDayIso, todayIso).map((b) => b.dayIso) },
+        },
+      }),
+    ]);
+
     await prisma.$executeRawUnsafe(`
       TRUNCATE TABLE
-        "report"."rollup_day",
-        "report"."daily_platform",
-        "report"."daily_seller_money",
-        "report"."daily_product",
-        "report"."daily_ops",
         "payment"."cash_collection",
         "payment"."capture",
         "orders"."order_line",
@@ -33,12 +50,6 @@ describe('report-rollup & report-rebuild (integration)', () => {
         "identity"."account"
       CASCADE
     `);
-
-    const now = new Date('2026-12-20T12:00:00.000Z');
-    const todayIso = formatUtcDay(now); // 2026-12-20
-    const yesterdayIso = addUtcDays(todayIso, -1).dayIso; // 2026-12-19
-    // 40 missing days before yesterday: 2026-11-09 .. 2026-12-18 (inclusive = 40 days)
-    const firstDayIso = addUtcDays(yesterdayIso, -40).dayIso; // 2026-11-09
 
     const buyerId = randomUUID();
     const sellerAccountId = randomUUID();
@@ -111,6 +122,8 @@ describe('report-rollup & report-rebuild (integration)', () => {
     // Run 1: today + yesterday (2) + 31 oldest missing = 33
     const run1 = await runReportRollup(prisma, now);
     expect(run1.daysComputed).toBe(33);
+    expect(run1.mismatchedDays).toBeGreaterThanOrEqual(1);
+    expect(run1.mismatchedMeasures).toBeGreaterThanOrEqual(run1.mismatchedDays);
     // 2026-11-09 .. 2026-12-09 (31 days) + 2026-12-19 + 2026-12-20
     const allAfterRun1 = await prisma.reportRollupDay.findMany({
       orderBy: { day: 'asc' },

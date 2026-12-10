@@ -18,6 +18,7 @@
       },
       "dashboard": "Dashboard",
       "orders": "Orders",
+      "reports": "Reports",
       "balance": "Balance",
       "reviews": "Reviews & Q&A",
       "offers": "My Offers",
@@ -1306,6 +1307,160 @@
       "postalRequired": "Enter the postal code.",
       "postalInvalid": "This postal code does not match the country's format.",
       "tooLong": "This is too long."
+    }
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Sales, product performance, and seller money movement in UTC.",
+    "daysInUtc": "Days in UTC",
+    "provisional": "Provisional",
+    "provisionalTooltip": "Includes days under 2 UTC days old or not yet finalized against the ledger.",
+    "tabs": {
+      "sales": "Sales",
+      "products": "Products",
+      "money": "Money"
+    },
+    "presets": {
+      "last7": "Last 7 days",
+      "last30": "Last 30 days",
+      "last90": "Last 90 days",
+      "thisMonth": "This month",
+      "lastMonth": "Last month",
+      "thisQuarter": "This quarter",
+      "thisYear": "This year",
+      "custom": "Custom"
+    },
+    "granularity": {
+      "label": "Group by",
+      "day": "Day",
+      "week": "Week",
+      "month": "Month",
+      "quarter": "Quarter",
+      "year": "Year"
+    },
+    "range": {
+      "from": "From",
+      "to": "To",
+      "apply": "Apply",
+      "invalidDate": "Enter valid dates in YYYY-MM-DD format.",
+      "endBeforeStart": "End date must be on or after start date.",
+      "exceedsMax": "Date range cannot exceed 366 days."
+    },
+    "deltas": {
+      "vsPrevious": "vs prev",
+      "vsLastYear": "vs last year",
+      "unavailable": "—"
+    },
+    "tiles": {
+      "grossSales": {
+        "label": "Gross sales",
+        "info": "Item sales plus shipping charged on paid parcels (before discounts and tax)."
+      },
+      "netSales": {
+        "label": "Net sales",
+        "info": "Gross sales minus seller discounts minus refunds (excluding tax)."
+      },
+      "paidParcels": {
+        "label": "Paid parcels",
+        "info": "Parcels counted on card capture or cash-on-delivery collection date."
+      },
+      "units": {
+        "label": "Units sold",
+        "info": "Total item units across paid parcels."
+      },
+      "refunds": {
+        "label": "Refunds",
+        "info": "Total buyer refunds (including tax) recorded on the refund date."
+      },
+      "avgOrder": {
+        "label": "Avg parcel value",
+        "info": "Gross sales divided by paid parcels."
+      },
+      "commission": {
+        "label": "Commission",
+        "info": "Marketplace commission charged on released/settled sales."
+      },
+      "payouts": {
+        "label": "Payouts sent",
+        "info": "Net payouts sent (transfers plus outside payouts minus reversals)."
+      },
+      "reserveHeld": {
+        "label": "Reserve held",
+        "info": "Funds held in seller reserve."
+      },
+      "reserveReleased": {
+        "label": "Reserve released",
+        "info": "Funds released from seller reserve."
+      },
+      "owedOffset": {
+        "label": "Owed offsets",
+        "info": "Negative balance offsets applied from seller earnings."
+      },
+      "commissionReversal": {
+        "label": "Commission reversals",
+        "info": "Commission credited back to the seller on refunds."
+      },
+      "chargebackLost": {
+        "label": "Chargebacks lost",
+        "info": "Disputed amounts debited from the seller after a lost chargeback."
+      }
+    },
+    "charts": {
+      "salesMoneyTitle": "Gross vs Net sales",
+      "salesVolumeTitle": "Paid parcels & units",
+      "moneyMovementTitle": "Money movement",
+      "grossSales": "Gross sales",
+      "netSales": "Net sales",
+      "paidParcels": "Paid parcels",
+      "units": "Units",
+      "commission": "Commission",
+      "refunds": "Refunds",
+      "payouts": "Payouts"
+    },
+    "tables": {
+      "bucket": "Period (UTC)",
+      "paidParcels": "Paid parcels",
+      "units": "Units",
+      "grossSales": "Gross sales",
+      "sellerDiscount": "Seller discounts",
+      "refunds": "Refunds",
+      "netSales": "Net sales",
+      "tax": "Tax",
+      "commission": "Commission",
+      "product": "Product",
+      "sku": "SKU",
+      "itemSales": "Item sales",
+      "refundedUnits": "Refunded units",
+      "refundedItem": "Refunded amount",
+      "netItemSales": "Net item sales",
+      "reserveHeld": "Reserve held",
+      "reserveReleased": "Reserve released",
+      "owedOffset": "Owed offset",
+      "payouts": "Payouts",
+      "commissionReversal": "Comm. reversals",
+      "chargebackLost": "Chargebacks lost",
+      "loadMore": "Load more",
+      "loadingMore": "Loading…"
+    },
+    "balances": {
+      "title": "Closing balances (ledger)",
+      "pending": "Pending (escrow)",
+      "available": "Available",
+      "reserve": "Reserve",
+      "viewBalance": "Open Balance"
+    },
+    "csv": {
+      "download": "Download CSV",
+      "downloading": "Downloading…",
+      "failed": "Could not download CSV. Please try again."
+    },
+    "empty": "No sales in this period",
+    "loadError": "Could not load report data. Please try again.",
+    "offline": "You appear to be offline. Check your connection and try again.",
+    "retry": "Try again",
+    "dashboard": {
+      "title": "Sales snapshot (last 30 days)",
+      "viewAll": "View full reports"
     }
   }
 }

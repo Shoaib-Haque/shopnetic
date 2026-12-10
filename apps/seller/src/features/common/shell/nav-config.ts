@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Building2,
   ClipboardList,
   FileText,
@@ -43,6 +44,7 @@ export const SELLER_NAV_SECTIONS: SellerNavSection[] = [
     key: 'sales',
     items: [
       { key: 'orders', path: '/orders', icon: ClipboardList, audience: 'orders' },
+      { key: 'reports', path: '/reports', icon: BarChart3, audience: 'approved' },
       { key: 'balance', path: '/balance', icon: Wallet, audience: 'approved' },
       { key: 'reviews', path: '/reviews', icon: MessageSquare, audience: 'approved' },
     ],

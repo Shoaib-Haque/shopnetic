@@ -5,8 +5,10 @@ import Link from 'next/link';
 import {
   isStripeConnectUnsupportedCountry,
   type CatalogHealthSummary,
+  type ReportTile,
   type SellerWithShop,
 } from '@shopnetic/contracts';
+import { ReportTiles } from '@/features/reports/report-tiles';
 import { StatusBadge, buttonVariants } from '@shopnetic/ui';
 import {
   Store,
@@ -32,6 +34,8 @@ interface DashboardViewProps {
   catalogHealth?: CatalogHealthSummary | null;
   /** The current payout terms are not accepted yet (plan/45 PO-T29). */
   payoutTermsPending?: boolean;
+  /** Last 30 days report tiles (plan/30 RP2). */
+  reportTiles?: ReportTile[] | null;
 }
 
 export function DashboardView({
@@ -41,8 +45,10 @@ export function DashboardView({
   openOrdersCount,
   catalogHealth,
   payoutTermsPending = false,
+  reportTiles = null,
 }: DashboardViewProps) {
   const t = useTranslations('shop');
+  const tReports = useTranslations('reports');
   const tAddr = useTranslations('businessAddress');
   const shop = seller.shop;
 
@@ -195,6 +201,30 @@ export function DashboardView({
           <p className="text-xs text-muted-foreground">{t('metricStandingHint')}</p>
         </div>
       </div>
+
+      {/* Last 30 Days Sales Snapshot (plan/30 RP2) */}
+      {reportTiles && reportTiles.length > 0 ? (
+        <div className="space-y-3" data-testid="dashboard-reports-section">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold tracking-tight">{tReports('dashboard.title')}</h2>
+            <Link
+              href={`/${locale}/reports`}
+              data-testid="dashboard-reports-link"
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              {tReports('dashboard.viewAll')}
+            </Link>
+          </div>
+          <Link href={`/${locale}/reports`} className="block">
+            <ReportTiles
+              tiles={reportTiles}
+              locale={locale}
+              columnsClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+              nestedInLink
+            />
+          </Link>
+        </div>
+      ) : null}
 
       {/* Catalog Health & Buy Box Standing (Phase 2b) */}
       {catalogHealth && (

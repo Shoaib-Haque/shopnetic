@@ -1,7 +1,13 @@
 import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { cookies } from 'next/headers';
-import { sellerPayoutOverviewSchema, type CatalogHealthSummary } from '@shopnetic/contracts';
+import {
+  sellerPayoutOverviewSchema,
+  sellerSalesReportSchema,
+  type CatalogHealthSummary,
+  type ReportTile,
+} from '@shopnetic/contracts';
+import { presetToRange } from '@/features/reports/format';
 import { ACCESS_COOKIE } from '@/features/auth/session-cookie';
 import { getSellerSession } from '@/features/seller-api/proxy-with-bearer';
 import { callSellerApi } from '@/features/seller-api/bridge';
@@ -34,10 +40,18 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
   let openOrdersCount: number | null = null;
   let catalogHealth: CatalogHealthSummary | null = null;
   let payoutTermsPending = false;
+  let reportTiles: ReportTile[] | null = null;
   const jar = await cookies();
   const token = jar.get(ACCESS_COOKIE)?.value ?? '';
   if (token) {
-    const [offersRes, healthRes, ordersRes, payoutRes] = await Promise.all([
+    const last30 = presetToRange('last30');
+    const reportQs = new URLSearchParams({
+      from: last30.from,
+      to: last30.to,
+      granularity: 'day',
+    }).toString();
+
+    const [offersRes, healthRes, ordersRes, payoutRes, reportsRes] = await Promise.all([
       callSellerApi('/offers?status=active', {
         method: 'GET',
         accessToken: token,
@@ -48,7 +62,18 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
       }),
       callSellerApi('/orders?limit=1', { method: 'GET', accessToken: token }),
       callSellerApi('/payouts/overview', { method: 'GET', accessToken: token }),
+      callSellerApi(`/reports/sales?${reportQs}`, { method: 'GET', accessToken: token }),
     ]);
+
+    if (reportsRes.status === 200 && reportsRes.body && typeof reportsRes.body === 'object') {
+      const parsed = sellerSalesReportSchema.safeParse(
+        (reportsRes.body as { data?: unknown }).data,
+      );
+      if (parsed.success) {
+        const wanted = new Set(['grossSales', 'paidParcels', 'units', 'refunds']);
+        reportTiles = parsed.data.tiles.filter((tile) => wanted.has(tile.key));
+      }
+    }
 
     // plan/45 PO-T29: banner until the current payout terms are accepted.
     if (payoutRes.status === 200 && payoutRes.body && typeof payoutRes.body === 'object') {
@@ -87,6 +112,7 @@ export default async function DashboardPage({ params }: DashboardPageProps) {
         openOrdersCount={openOrdersCount}
         catalogHealth={catalogHealth}
         payoutTermsPending={payoutTermsPending}
+        reportTiles={reportTiles}
       />
     </div>
   );

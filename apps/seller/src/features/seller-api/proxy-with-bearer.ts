@@ -62,6 +62,15 @@ export async function proxyWithBearer(
 
 /** Binary pass-through (e.g. PDF packing slips) with the same bearer + refresh cookie flow. */
 export async function proxyBinaryWithBearer(pathAndQuery: string): Promise<NextResponse> {
+  return proxyRawWithBearer(pathAndQuery, false);
+}
+
+/** Streaming pass-through (e.g. CSV report exports) with the same bearer + refresh cookie flow. */
+export async function proxyStreamWithBearer(pathAndQuery: string): Promise<NextResponse> {
+  return proxyRawWithBearer(pathAndQuery, true);
+}
+
+async function proxyRawWithBearer(pathAndQuery: string, stream: boolean): Promise<NextResponse> {
   const jar = await cookies();
   const access = jar.get(ACCESS_COOKIE)?.value;
   const refresh = jar.get(SESSION_COOKIE)?.value;
@@ -103,7 +112,10 @@ export async function proxyBinaryWithBearer(pathAndQuery: string): Promise<NextR
     const disposition = upstream.headers.get('content-disposition');
     if (disposition) headers.set('content-disposition', disposition);
     headers.set('cache-control', 'no-store');
-    res = new NextResponse(await upstream.arrayBuffer(), { status: upstream.status, headers });
+    res = new NextResponse(stream ? upstream.body : await upstream.arrayBuffer(), {
+      status: upstream.status,
+      headers,
+    });
   } else {
     const body: unknown = await upstream.json().catch(() => null);
     res = NextResponse.json(body, { status: upstream.status });
