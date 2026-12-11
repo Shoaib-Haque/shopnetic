@@ -1,0 +1,170 @@
+# 48 — Buyer↔seller messaging
+
+Status: PLANNED — owner decisions taken 2026-12-11; Claude's proposals in section 1 wait for the owner's OK. No code yet.
+Phase: `21` Phase 2b #2 (owner order 2026-12-11; after returns `47`).
+Related: `04-features-buyer.md` (messaging & support), `05-features-seller.md` (reply to buyer messages), `06-features-admin.md` (messaging oversight, reports queue), `15-realtime-and-notifications.md` (gateway, tickets, bell), `16-security.md` (message channel abuse, IDOR), `35-reviews-qa-disputes.md` (Q&A, reports queue, review screening), `43-buyer-and-seller-management.md` (anonymize, suspend), `47-returns.md` (return lines in order threads).
+
+Shorthand in this file: **MS-D** = owner decision, **MS-P** = Claude's proposal waiting for the owner's OK, **MS-T** = technical decision taken by Claude, **MS0…MS4** = build batches. **Thread** = one conversation between one buyer and one seller. **Pre-sale thread** = started from a product or shop page, no order. **Order thread** = tied to one parcel (sub-order). **Contact detail** = phone number, email address, link / web address, or social / chat handle (WhatsApp, Telegram, Instagram …).
+
+## 0. Owner decisions (2026-12-11)
+
+Asked with what Amazon and Daraz do: Amazon lets sellers message buyers only about an order, blocks links and contact details, and counts reply time in seller metrics; Daraz has pre-sale chat from the product page and shows a seller's chat response rate.
+
+| # | Decision |
+| --- | --- |
+| MS-D1 | **Buyers start threads from the product page, the shop page, and an order parcel.** Private pre-sale chat (like Daraz) plus one thread per parcel. Public product Q&A (`35`) stays as it is. |
+| MS-D2 | **Sellers can start a thread only about an order** (the parcel's thread). No messages to buyers who never ordered from them, no marketing. |
+| MS-D3 | **A message with a contact detail is not sent.** The sender sees "Sharing contact details or links is not allowed." Repeated tries are flagged for staff. |
+| MS-D4 | **Staff read access: reported threads, plus audited investigation.** Service Admins see threads that were reported. Admins with an investigation permission can open any thread; each open needs a reason and is audited. The terms tell users this. |
+| MS-D5 | **Attachments: images (JPG, PNG, WebP, GIF) and PDF**, up to 5 files of 10 MB each per message. Images are checked like review photos; PDFs are downloaded, never shown inline. |
+| MS-D6 | **Threads are kept 6 months after the last message**, then deleted with their attachments. |
+| MS-D7 | **Bell only.** New messages show in the app (live, with an unread count and the bell); **no emails** for messages. |
+| MS-D8 | **Seller reply speed is tracked and shown.** "Usually replies within X hours" on the shop and product page; the seller gets a reminder when a buyer message is unanswered for 24 hours. Penalties come later with seller depth (`21` #7). |
+| MS-D9 | **No staff in the chat. Users report a message**; staff act from the reports queue (`35`): warn, lock the thread, or restrict the account's messaging. |
+| MS-D10 | **Sellers can block a buyer from pre-sale chat only.** Order threads can never be blocked. Buyers can mute a thread. |
+| MS-D11 | **"Seen" receipts and "typing…"** through the realtime gateway (`15`). |
+| MS-D12 | **Returns post into the order thread.** Each return (`47`) adds a system line ("Return RT-… requested: Damaged") to that parcel's thread, and the return page links to the thread. |
+
+## 1. Claude's proposals (MS-P, owner to confirm or change)
+
+| # | Proposal | Why |
+| --- | --- | --- |
+| MS-P1 | **One pre-sale thread per buyer + seller** (not per product). Each new start from a product adds a product card message ("About: Classic Cotton Tee") to the same thread. When the buyer orders, the order gets its own thread. | Sellers see one conversation per buyer instead of many small ones. |
+| MS-P2 | **Kept longer while something is open:** a thread is not deleted while it has an open report, an open return, an open dispute on its parcel, or the parcel is not yet past its return window; the 6 months count from the later of the last message and that close. | Staff need the text to decide a report or dispute. |
+| MS-P3 | **Messages cannot be edited or deleted** by users (evidence for reports). A buyer anonymize (`43`) replaces the buyer's name with "Former customer" and removes their attachments; the text stays for the seller until the 6 months pass. | Same rule as reviews and invoices: the other side's record stays. |
+| MS-P4 | **Limits:** message up to 2,000 characters; 20 messages per minute per sender; a buyer can start at most 10 new pre-sale threads per day; attachments only in messages that also pass the contact check (text in images is not scanned). | Spam and abuse control from `16`. |
+| MS-P5 | **Names shown:** the seller sees the buyer's first name + last initial in pre-sale threads, and the order's shipping name in order threads (they already see it on the order). The buyer sees the shop name. | No new personal data exposed. |
+| MS-P6 | **Reply speed** = median time to the seller's first reply on buyer-started conversations in the last 30 days, shown only with 5 or more such conversations; buckets "within 1 hour", "within a few hours", "within a day", "in more than a day". | A single slow reply should not label a new seller. |
+| MS-P7 | **Saved replies for sellers** (up to 20 short texts they insert with one click). | `05` asks for canned responses; small. |
+| MS-P8 | **Contact check also catches spelled-out tricks** (e.g. "zero three zero zero…", "at gmail dot com", "wa.me") using one shared screening function with reviews and Q&A, extracted to a shared module (2nd use, CODING-RULES reuse rule). | Same rules in every place users write text. |
+| MS-P9 | **Staff "restrict messaging" options:** 7 days, 30 days, or until lifted, with a reason; the user sees "You can't send messages right now" and can still read. | Matches `06` soft enforcement. |
+
+## 2. Where we start (built before this phase)
+
+- **Realtime gateway** (`apps/realtime`, `15`): namespaces `/buyer` (room `user:{id}`), `/seller` (room `seller:{id}`), `/admin`; 60 s tickets via each app's BFF; the gateway is a pure projection of outbox events and does not accept client events yet.
+- **Notifications** (`15`): `notification-dispatch` with in-app channel, bell in storefront, seller and admin; per-event preferences.
+- **Screening** (`apps/api/src/reviews/review-screening.ts`): URL, email, phone and prohibited-word checks used by reviews and Q&A.
+- **Uploads** (`apps/api/src/storage`): signed upload URLs, sharp re-encode for images, private bucket, signed views.
+- **Reports queue** (`35`): `review.misinformation_report` with `ReportTargetType` (product, seller, …); admin Reports tab in Disputes.
+- **Disputes** have their own `dispute_message` table; it stays separate.
+- **Returns** (`47`) are built before this phase; messaging adds only the link (MS-D12).
+
+## 3. Worked example
+
+Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch chest?" → pre-sale thread created, product card + message; Apex sees it live in Messages with an unread badge; bell entry once. Apex replies in 40 minutes ("Yes, see the size chart") → first-reply time stored. Sara types "call me on 0300 1234567" → not sent, message under the box. Sara orders → the parcel gets an order thread; Apex writes "Black M is out, OK to send Navy?" there. After delivery Sara starts a return (`47`) → system line "Return RT-261215-ABC123 requested: Wrong item" in the order thread. 6 months after the last message and after the return closed, both threads are deleted.
+
+## 4. Technical design (MS-T, taken by Claude)
+
+### 4.1 Data (MS-T1 – MS-T5), new schema `messaging`, expand-only
+
+- **MS-T1** `messaging.thread`: id, kind (`pre_sale` / `order`), buyer_account_id, seller_id, sub_order_id (unique when kind = order), last_message_at, buyer_last_read_message_id, seller_last_read_message_id, buyer_muted, locked_at / locked_reason, keep_until (computed by MS-P2), created_at, updated_at. Unique (buyer, seller) for `pre_sale`.
+- **MS-T2** `messaging.message`: id (uuid v7, ordered), thread_id, sender_kind (`buyer` / `seller` / `system`), sender_account_id, body (≤ 2,000), product_id (product card), return_id (system line), created_at. Index (thread_id, id).
+- **MS-T3** `messaging.attachment`: message_id, storage_key, mime, bytes, width, height, original_name (sanitised).
+- **MS-T4** `messaging.block` (seller_id, buyer_account_id, created_by), `messaging.restriction` (account_id, until, reason, created_by), `messaging.saved_reply` (seller_id, text ≤ 500, position), `messaging.blocked_attempt` (account_id, thread_id, reason, created_at — counts for MS-D3 flagging, no text stored).
+- **MS-T5** Reply speed: `messaging.reply_stat` (thread_id, buyer_message_at, seller_reply_at) written when the seller first answers a buyer turn; nightly job computes `seller.reply_bucket` (MS-P6).
+
+### 4.2 API (MS-T6 – MS-T10)
+
+- **MS-T6** Buyer `/messaging/v1/threads` (list with unread, cursor), `POST /threads` (`{ sellerId, productId? }` or `{ subOrderId }`, returns existing thread when there is one), `/threads/:id/messages` (cursor, newest first), `POST /threads/:id/messages`, `POST /threads/:id/read`, `POST /threads/:id/mute`. Seller `/seller/v1/messaging/...` same shape plus `POST /blocks`, saved replies. Admin `/admin/v1/messaging/...` (MS-T9).
+- **MS-T7** Send checks in order: membership (404 otherwise, never 403, `16` IDOR), restriction (403 `MESSAGING_RESTRICTED`), lock (409 `THREAD_LOCKED`), block (pre-sale only, 409 `BLOCKED`), rate limit (429), length (422), screening (422 `CONTACT_DETAILS_NOT_ALLOWED`, attempt recorded; 3 in 24 h → staff flag in the reports queue as `message_attempts`). Seller-started pre-sale threads → 403.
+- **MS-T8** Attachments: upload URL with purpose `message`, images re-encoded (EXIF removed) and moderated like review photos, PDF checked by magic bytes and size; served only through signed views to thread members and staff with access.
+- **MS-T9** Staff: Service Admin (`message:moderate`) sees threads with a report; Admin / Super Admin (`message:investigate`) can search any thread by buyer, seller or order with a required reason; every open writes `audit_event` `messaging.thread_viewed`. Actions: lock / unlock thread, restrict account (MS-P9), warn (system message to that user).
+- **MS-T10** Reports: `ReportTargetType` adds `message`; "Report" on any received message (reason + note) → Reports tab; resolving can lock the thread or restrict the sender.
+
+### 4.3 Realtime and notifications (MS-T11 – MS-T14)
+
+- **MS-T11** New outbox events `messaging.message_sent`, `messaging.thread_read`; projected to `/buyer` `user:{buyerId}` and `/seller` `seller:{sellerId}` as `message.new` / `message.read` (payload ids only; clients refetch).
+- **MS-T12** Typing: the gateway accepts one client event, `thread:typing { threadId }`, checks membership from a Redis set `messaging:thread:{id}:members` written by the API when the thread is opened (TTL 1 h), throttles to one per 3 s, and relays `message.typing` to the other side. No storage.
+- **MS-T13** Bell (MS-D7): in-app notification `buyer.message_new` / `seller.message_new`, at most one unread bell entry per thread (replaced, not stacked); unread count badge on "Messages" in the header and seller nav. No email or push channel registered for these events. `seller.message_unanswered` bell after 24 h (MS-D8).
+- **MS-T14** Fallback: when the socket is down, the open thread polls every 15 s and the unread badge every 60 s.
+
+### 4.4 Jobs (MS-T15 – MS-T17)
+
+- **MS-T15** `messaging-retention` (daily): recompute `keep_until` (MS-P2), delete threads past it with their messages and attachment files; log counts only.
+- **MS-T16** `messaging-reply-stats` (nightly): seller reply buckets (MS-P6); `messaging-unanswered` (hourly): 24 h reminders.
+- **MS-T17** Returns hook: the `47` return events (`return.requested`, `return.decided`, `return.refunded`) add system messages to the parcel's order thread (created if missing).
+
+### 4.5 Screens (MS-T18 – MS-T21)
+
+- **MS-T18** Storefront: "Message seller" on product page (buy box seller and other offers), shop page and each order parcel; Messages page (`/account/messages`): thread list with unread, thread view with product / order card, attachments, "Seen", "typing…", report menu, mute; header badge.
+- **MS-T19** Seller portal: Messages (All / Unread / Pre-sale / Orders, search by buyer or order number), thread view with order card and link, saved replies, block buyer (pre-sale), "Usually replies within X" preview on the dashboard.
+- **MS-T20** Admin: Reports tab shows message reports with the thread; Messaging search page (investigate, reason prompt); thread view read-only with lock / restrict / warn; buyer and seller pages show active restrictions.
+- **MS-T21** All copy in `next-intl`; one message per failure mode; 390 px first for the storefront and seller thread views.
+
+### 4.6 Testing rules (MS-T22)
+
+Integration tests on a scratch database; screening unit tests with tricky contact-detail cases; gateway test for typing membership; every batch typecheck, lint, tests clean, UI tests in Chrome on review, loading/error/offline sweep.
+
+## 5. Batches
+
+Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one. 5 batches (estimate in `21` was 4) because of the typing relay and the staff investigation page.
+
+| Batch | Contents | Needs |
+| --- | --- | --- |
+| MS0 | Foundation: `messaging` schema (MS-T1–T5), contracts, permissions (`seller:messages:reply` granted to shop owners, `message:moderate`, `message:investigate`), shared screening module extracted from reviews (MS-P8), attachment purpose. | — |
+| MS1 | Order threads: buyer and seller APIs and screens, attachments, send checks, read state, saved replies. Polling only. | MS0 |
+| MS2 | Pre-sale threads from product and shop pages, product cards, blocks, rate limits, reply-speed stats and "Usually replies within X". | MS1 |
+| MS3 | Realtime: outbox events, `message.new` / `message.read`, typing relay in the gateway, bell entries and unread badges, 24 h reminder. | MS2 |
+| MS4 | Staff and lifecycle: message reports, restrictions, lock, investigation search with audit, retention job, returns system lines (MS-D12), anonymize handling (MS-P3). Manual tests in `Manual_UI_tests.txt`. | MS3, `47` RT1 |
+
+## 6. UI Tests Specification
+
+Use review with buyer@, a second buyer, seller@ (Apex), fx-seller-113@, admin@ (investigate), service@ (moderate). Two browsers side by side for live checks.
+
+### Group A — Order threads (MS1)
+
+- A1 Buyer order parcel → "Message seller" → thread with the order card; seller sees it under Orders with the order number.
+- A2 Seller opens the thread from the seller order page first ("Message buyer") → buyer sees it on the order and in Messages.
+- A3 Attach 2 images and a PDF → images shown, PDF downloads; a 12 MB file, a .exe renamed .pdf, and a 6th file are each refused with their own message.
+- A4 Contact details: "0300 1234567", "me@gmail.com", "www.x.com", "wa.me/…", "zero three zero zero …" → not sent, message under the box, typed text kept; 3 tries in a day → staff flag.
+- A5 2,001 characters → message under the box, no request.
+- A6 Saved replies: add, insert, reorder, delete; 21st refused.
+
+### Group B — Pre-sale (MS2)
+
+- B1 Product page → "Message seller" (buy box and another offer's seller) → one thread per seller with a product card; a second product adds a second card to the same thread.
+- B2 Shop page → "Message seller" → same thread.
+- B3 Seller blocks the buyer → buyer sees "You can't message this seller" on pre-sale; the order thread with the same seller still works.
+- B4 11th new pre-sale thread in a day → refused with a message; 21 messages in a minute → slowed with a message.
+- B5 Reply speed: a seller with fewer than 5 conversations shows nothing; with data shows the right bucket on shop and product page.
+
+### Group C — Live (MS3)
+
+- C1 Two browsers: message appears on the other side without reload; unread badge and bell (one entry per thread) update; opening the thread clears both.
+- C2 "typing…" shows while the other side types and disappears after 5 s idle; "Seen" appears after the other side opens the thread.
+- C3 Socket blocked → messages still arrive within 15 s (polling); no duplicate messages after reconnect.
+- C4 Seller does not answer for 24 h → seller bell reminder (ask Claude to shift time on review).
+- C5 No email arrives in Mailpit for any message.
+
+### Group D — Staff, reports, lifecycle (MS4)
+
+- D1 Buyer reports a message → service@ sees it in Reports with the thread; resolve with "Lock thread" → both sides see it locked, can read, cannot send.
+- D2 Restrict the seller 7 days → seller sees "You can't send messages right now"; lift → can send.
+- D3 admin@ Messaging search: reason required; opening a thread writes an audit row; service@ has no search page.
+- D4 Return requested on a parcel → system line in the order thread with a link to the return; the return page links back.
+- D5 Retention: a thread with last message over 6 months and nothing open is gone after the daily job; one with an open return stays.
+- D6 Anonymized buyer: seller sees "Former customer", attachments gone, text kept.
+
+### Group E — Permissions and security
+
+- E1 Another buyer's or seller's thread id → 404; attachment link of another thread → refused.
+- E2 Seller cannot start a pre-sale thread (no button; API 403).
+
+### Group F — Loading, Error & Network Resiliency
+
+- F1 Slow API → skeletons in thread list and thread view; switching threads shows the skeleton, not the old messages.
+- F2 500 / malformed on send → localized message with Try again, typed text and chosen files kept; on list → message with Try again.
+- F3 Offline → offline message on send; double click Send → one message.
+- F4 390 px: thread list and thread view usable, composer stays above the keyboard, 44 px buttons, no sideways scroll; dark mode readable.
+
+## 7. Feature index rows
+
+`FEATURE-INDEX`: "Buyer↔seller messaging, escalation to staff" (Phase 2b #2) moves to Planned, scheduled with this file; staff "in-chat mediation" stays out (MS-D9). Done counts change only when batches ship.
+
+## 8. Not in this phase
+
+Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); buyer↔buyer or staff↔user support chat (Service Admin console, `21` Phase 3); video attachments; scanning text inside images; message translation; chatbots / auto-replies beyond saved replies; seller penalties for slow replies (seller depth `21` #7); seller sub-account inbox assignment (seller depth).
+
+## Changelog
+
+- 2026-12-11 — Plan written. Owner decisions MS-D1–MS-D12 taken (product, shop and order threads; seller starts only on orders; contact details blocked; staff see reported threads + audited investigation; images + PDF 10 MB; 6-month retention; bell only, no emails; reply speed shown; report only, no staff in chat; seller blocks pre-sale only; seen + typing; returns post into order threads). Claude's proposals MS-P1–MS-P9 wait for the owner's OK. Batches MS0–MS4.

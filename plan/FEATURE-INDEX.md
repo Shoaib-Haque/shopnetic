@@ -116,7 +116,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Cart, checkout, order tracking | Shipped (partial) | `04` / `12` | Cart, checkout, order history and order detail are built. Status changes after placement are `42` OL-3 to OL-5 (built). |
 | Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Wishlist and back-in-stock alerts are not. |
 | Follow sellers | Planned, unscheduled | `04` | |
-| Buyer↔seller messaging, escalation to staff | Planned, unscheduled | `04` / `02` | **Before launch: `21` Phase 2b #2.** |
+| Buyer↔seller messaging, escalation to staff | Planned, unscheduled | `04` / `02` / `48` | **Before launch: `21` Phase 2b #2.** Planned in `48` (decisions 2026-12-11, batches MS0–MS4); escalation is by report only, no staff in the chat (MS-D9). |
 | Automated Price Drop Protection (store-credit wallet) | Flagged gap | `04` section 8.1 / `38` section 3.6 | **Open decision Q40**: no anti-gaming design yet — not buildable as specced. |
 | Crowdsourced group carts & split-pay gifting links | Flagged gap | `04` section 8.1 / `36` / `38` section 3.1 | **Tension with Q4** (guest checkout stance) — see Open decisions below. |
 | Community drop-points & bulk group buys | Flagged gap | `04` section 8.1 / `38` section 3.3 | **Hold — Q37** (platform-operated physical logistics). |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-11 — `48` Messaging plan written (MS-D1–MS-D12, batches MS0–MS4); messaging row points to it. No status or count changes.
 - 2026-12-11 — `47` Returns plan written (RT-D1–RT-D13, batches RT0–RT5); RMA row points to it. No status or count changes until batches ship.
 - 2026-12-11 — Owner set the Phase 2b order (`21`): returns, messaging, campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. "Phase 2b #N" tags renumbered to match; no status changes.
 - 2026-12-10 — `30` Reports Shipped (RP0–RP3 with RP2-fix, RP3-fix, RP3-fix2 all passed on review): 6 rows Built, review pending → Shipped (rollups, final days + ledger check, seller reports, admin reports, admin operations report, executive BI). `Built, review pending` 13 → 7. Shipped 119/245 = 48.6 %, launch 119/229 = 52.0 %.
