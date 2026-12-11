@@ -60,7 +60,7 @@ describe('seller nav rules', () => {
     ]);
 
     const ordersOnly = visibleSellerNav({ isApproved: false, showOrders: true });
-    expect(ordersOnly.flatMap((s) => s.items.map((i) => i.key))).toEqual(['orders']);
+    expect(ordersOnly.flatMap((s) => s.items.map((i) => i.key))).toEqual(['orders', 'returns']);
 
     expect(visibleSellerNav({ isApproved: false, showOrders: false })).toEqual([]);
   });

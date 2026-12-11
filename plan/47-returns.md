@@ -166,6 +166,20 @@ Gemini (agy) builds each batch from the briefs in `tmp/agy-returns/` (shared rul
 - **Contracts (`packages/contracts`)**: `src/returns.ts` (enums, `createReturnRequestSchema` with 1–5 photo validation for seller-fault and <=500 char note, buyer/seller/admin views, `RETURN_NOT_ALLOWED`, wallet & refund breakdown schemas) plus `changedMindReturnable` / `returnWindowDays` on category, offer, order-line, and storefront PDP schemas.
 - **UI (`apps/admin`, `apps/seller`, `apps/storefront`)**: Admin category form "Changed-mind returns" select (Inherit / Allowed / Not allowed with inherited value); Seller offer form "Accept changed-mind returns" switch; Storefront PDP buy box return rule line (`14-day returns` / `Returns for faulty items only`), all with `next-intl` copy.
 
+### RT1 as built (2026-12-11)
+
+- **Preview math (`packages/payments`)**: `returnRefundPreview` (`src/ledger/return-amounts.ts`) computing pro-rata item/tax refund, `isWholeParcel` outbound shipping + shipping tax refund (seller-fault only), `$4.99` (`499` minor) pickup fee (changed-mind only, clamped to total), and wallet-first split (`return-amounts.test.ts`: Example A `$5.81`, Example B `$48.99`).
+- **Contracts & Events (`packages/contracts`, `packages/events`)**: `createReturnBodySchema`, `returnPreviewRequestSchema`, `parcelReturnSummarySchema`, `sellerReturnListItemSchema`, `adminReturnListItemSchema`; `ErrorCode.RETURN_NOT_ALLOWED`, `RETURN_NOT_FOUND`, `INVALID_STATE`; `DisputeRefusal` gains `'return_open'`; parcel views (`buyer`, `seller`, `admin`) include `returns[]` plus `canReturn` and `returnWindowEndsAt` for buyers; notification types/events/templates `buyer.return_approved` & `seller.return_coming`; `DomainEvent.RETURN_REQUESTED` & `RETURN_CANCELLED`.
+- **Backend API (`apps/api`)**:
+  - `ReturnsService`, `BuyerReturnsController` (`POST /orders/v1/orders/:orderNumber/parcels/:subOrderId/returns/preview`, `POST .../returns`, `GET /orders/v1/returns/:returnNumber`, `POST .../cancel`), `SellerReturnsController` (`GET /seller/v1/returns`, `GET /seller/v1/returns/:returnNumber`), `AdminReturnsController` (`GET /admin/v1/returns`, `GET /admin/v1/returns/:returnNumber` guarded by `Permission.RETURN_READ`).
+  - `dispute-window.ts` & `reports-disputes.service.ts`: refuses disputes with `'return_open'` when parcel has an open return (`RT-P3`).
+  - `reviews.controller.ts` & `reviews.service.ts`: `purpose: 'review' | 'return'` on upload URL creation (`returns/` key prefix).
+- **Notifications (`apps/workers`)**: `order-dispatch.ts` & `order-notifications.ts` dispatch `buyer.return_approved` and `seller.return_coming` (in-app + email) on `DomainEvent.RETURN_REQUESTED`.
+- **UI & BFF (`apps/storefront`, `apps/seller`, `apps/admin`)**:
+  - Storefront: "Return or replace items" action & open-returns list on delivered parcels, `ReturnRequestForm` (qty/reason/note/photo upload, refund preview, replacement stock/reason gating), `ReturnDetailView` (`/account/returns/[returnNumber]`) with timeline, 6-digit pickup code, and cancel-before-pickup, plus BFF routes.
+  - Seller: read-only `Returns` section on parcel detail and `/returns` (`Coming` / `All` tabs, nav link).
+  - Admin: read-only `Returns` section on parcel detail and `/returns` console (`status` / `sellerId` / `reasonKind` filters, nav link).
+
 ## 7. UI Tests Specification
 
 Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (Apex), fx-seller-113@, delivery@, admin@, service@. Stripe test cards only.
@@ -178,12 +192,12 @@ Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (
 
 ### Group B — Buyer request (RT1)
 
-- B1 Delivered parcel inside 14 days: "Return or replace items"; parcel on its way, older than 14 days, or with an open dispute: no button; an old page that still sends it gets the localized refusal.
-- B2 Form: choose items and quantity, reason, note; seller-fault reason without a photo → message under photos; changed-mind on a non-returnable item → reason not offered.
-- B3 Refund preview: changed-mind shows the $4.99 pickup deduction; seller-fault whole parcel shows the outbound shipping refunded.
-- B4 Replace offered only for seller-fault and when in stock; out of stock → only Refund.
-- B5 Submit → return page with number, timeline and 6-digit return code; email + bell to buyer and seller; a second request for the same item is refused while the first is open.
-- B6 Buyer cancels before pickup → cancelled; can ask again inside the window.
+- **B1 (RT1)** Delivered parcel inside 14 days: "Return or replace items"; parcel on its way, older than 14 days, or with an open dispute: no button; an old page that still sends it gets the localized refusal.
+- **B2 (RT1)** Form: choose items and quantity, reason, note; seller-fault reason without a photo → message under photos; changed-mind on a non-returnable item → reason not offered.
+- **B3 (RT1)** Refund preview: changed-mind shows the $4.99 pickup deduction; seller-fault whole parcel shows the outbound shipping refunded.
+- **B4 (RT1)** Replace offered only for seller-fault and when in stock; out of stock → only Refund.
+- **B5 (RT1)** Submit → return page with number, timeline and 6-digit return code; email + bell to buyer and seller; a second request for the same item is refused while the first is open.
+- **B6 (RT1)** Buyer cancels before pickup → cancelled; can ask again inside the window.
 
 ### Group C — Pickup and inspection (RT2)
 
@@ -240,3 +254,4 @@ Carrier return labels and drop-off points; restocking fees; partial-amount refun
 - 2026-12-11 — Plan written. Owner decisions RT-D1–RT-D13 taken (window 14 days, escrow stays 7 days with recovery, pickup cost by reason, COD to wallet with manual cash-out, refund after inspection with 2-day auto-accept, no restocking fee, auto-approval, replacement once, returnable flags per category and offer, escalation to disputes, rejected items sent back, 20 % commission admin fee max $5). Claude's proposals RT-P1–RT-P10 wait for the owner's OK. Batches RT0–RT5.
 - 2026-12-11 — Agy briefs written (`tmp/agy-returns/`); permissions refined: `return:read` for Service Admin, `return:manage` and `wallet:manage` for Admin / Super Admin.
 - 2026-12-11 — RT0 built (probe script, expand-only migrations, permissions, contracts, returnable rule & checkout snapshot, admin/seller/storefront UI). Live Stripe probe run pending on review.
+- 2026-12-11 — RT1 built (buyer return request/preview/cancel, `returnRefundPreview`, `return_open` dispute refusal, `purpose: 'return'` upload URL, `buyer.return_approved` & `seller.return_coming` notifications, storefront/seller/admin UI). Review pending.

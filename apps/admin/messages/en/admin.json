@@ -50,6 +50,7 @@
       "kycQueue": "KYC Review Queue",
       "deliveries": "Deliveries",
       "orders": "Orders",
+      "returns": "Returns",
       "cash": "Cash",
       "ledger": "Ledger",
       "shippingPrice": "Shipping price",

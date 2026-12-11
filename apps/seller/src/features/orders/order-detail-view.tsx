@@ -200,6 +200,32 @@ export function OrderDetailView({
           <ParcelDocuments order={order} locale={locale} />
         </section>
 
+        {(order.returns?.length ?? 0) > 0 ? (
+          <section className="space-y-3" aria-label={t('returnsTitle')}>
+            <h2 className="text-lg font-semibold">{t('returnsTitle')}</h2>
+            <div className="space-y-3">
+              {order.returns!.map((ret) => (
+                <div key={ret.id} className="rounded-xl border bg-card p-4 space-y-2 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono font-semibold">{ret.returnNumber}</span>
+                    <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium">
+                      {ret.status}
+                    </span>
+                  </div>
+                  <ul className="space-y-1 text-xs text-muted-foreground">
+                    {ret.lines.map((l) => (
+                      <li key={l.id}>
+                        {l.title} × {l.qty} · {l.reason}
+                        {l.photos.length > 0 ? ` (${l.photos.length} photos)` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <section className="space-y-3" aria-label={t('timelineTitle')}>
           <h2 className="text-lg font-semibold">{t('timelineTitle')}</h2>
           <ol className="space-y-3 rounded-xl border bg-card p-4">

@@ -103,24 +103,36 @@ export const createReturnLineSchema = z
   });
 export type CreateReturnLine = z.infer<typeof createReturnLineSchema>;
 
-export const createReturnRequestSchema = z
-  .object({
-    subOrderId: z.string().uuid(),
-    resolution: returnResolutionSchema,
-    lines: z.array(createReturnLineSchema).min(1).max(100),
-  })
-  .superRefine((val, ctx) => {
-    if (val.resolution === 'replace') {
-      const hasChangedMind = val.lines.some((l) => reasonKindFor(l.reason) === 'changed_mind');
-      if (hasChangedMind) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['resolution'],
-          message: 'Replacement is only offered for seller-fault reasons',
-        });
-      }
+function refineReplacementReasons(
+  val: { resolution: ReturnResolution; lines: Array<{ reason: ReturnReason }> },
+  ctx: z.RefinementCtx,
+): void {
+  if (val.resolution === 'replace') {
+    const hasChangedMind = val.lines.some((l) => reasonKindFor(l.reason) === 'changed_mind');
+    if (hasChangedMind) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['resolution'],
+        message: 'Replacement is only offered for seller-fault reasons',
+      });
     }
-  });
+  }
+}
+
+export const createReturnBodyObjectSchema = z.object({
+  resolution: returnResolutionSchema,
+  lines: z.array(createReturnLineSchema).min(1).max(100),
+});
+
+export const createReturnBodySchema =
+  createReturnBodyObjectSchema.superRefine(refineReplacementReasons);
+export type CreateReturnBody = z.infer<typeof createReturnBodySchema>;
+
+export const createReturnRequestSchema = createReturnBodyObjectSchema
+  .extend({
+    subOrderId: z.string().uuid(),
+  })
+  .superRefine(refineReplacementReasons);
 export type CreateReturnRequest = z.infer<typeof createReturnRequestSchema>;
 
 export const refundBreakdownSchema = z.object({

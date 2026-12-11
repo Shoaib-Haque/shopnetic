@@ -16,6 +16,7 @@ import {
   ListChecks,
   MessageSquareWarning,
   PackageCheck,
+  RotateCcw,
   Scale,
   ShieldCheck,
   SlidersHorizontal,
@@ -84,6 +85,12 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/orders',
         icon: ClipboardList,
         allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
+      {
+        key: 'returns',
+        path: '/returns',
+        icon: RotateCcw,
+        requiredPermission: 'return:read',
       },
       {
         key: 'deliveries',

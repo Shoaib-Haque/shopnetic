@@ -475,6 +475,30 @@ function ParcelCard({
         ) : null}
       </div>
       <ParcelDocuments orderId={orderId} parcel={p} locale={locale} />
+      {(p.returns?.length ?? 0) > 0 ? (
+        <div className="rounded-lg border bg-muted/30 p-3 space-y-2 text-xs">
+          <p className="font-semibold text-foreground">{t('returns.parcelTitle')}</p>
+          {p.returns!.map((ret) => (
+            <div
+              key={ret.id}
+              className="space-y-1 border-t border-border/60 pt-2 first:border-t-0 first:pt-0"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-semibold">{ret.returnNumber}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5 font-medium">{ret.status}</span>
+              </div>
+              <ul className="space-y-0.5 text-muted-foreground">
+                {ret.lines.map((l) => (
+                  <li key={l.id}>
+                    {l.title} × {l.qty} · {l.reason}
+                    {l.photos.length > 0 ? ` (${l.photos.length} photos)` : ''}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {p.canCancel || p.canSendBack ? (
         <div className="flex flex-wrap gap-2">
           {p.canCancel ? (

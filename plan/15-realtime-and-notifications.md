@@ -133,7 +133,7 @@ committed outbox row
   - `seller.order_cancelled.{by_buyer,by_support}[_{changed_mind,buyer_request,wrong_price,cannot_fulfil,out_of_stock,damaged,late,hold_expired,capture_failed}]`
   - `buyer.payment_declined.{retry,final}` & `seller.payment_declined.{retry,final}`
   - `seller.ship_by_reminder.{due,overdue,due_no_date,overdue_no_date}`
-  - Single-case keys: `buyer.parcel_delivered`, `buyer.payment_refunded`, `buyer.payment_refund_failed`, `seller.hold_expiring`, `seller.escrow_released`, `seller.dispute_opened`, `seller.payout_sent`, `seller.bank_payout_failed` (`45` P2), `seller.payout_held`, `seller.payout_hold_released`, `seller.payout_reserve_changed`, `seller.payout_outside_recorded` (`45` P3, from the seller outbox event `seller.payout_changed`; payload carries `payoutId` / amount instead of the order fields, which are optional since then).
+  - Single-case keys: `buyer.parcel_delivered`, `buyer.payment_refunded`, `buyer.payment_refund_failed`, `buyer.return_approved`, `seller.hold_expiring`, `seller.escrow_released`, `seller.dispute_opened`, `seller.return_coming`, `seller.payout_sent`, `seller.bank_payout_failed` (`45` P2), `seller.payout_held`, `seller.payout_hold_released`, `seller.payout_reserve_changed`, `seller.payout_outside_recorded` (`45` P3, from the seller outbox event `seller.payout_changed`; payload carries `payoutId` / amount instead of the order fields, which are optional since then).
 - **Quiet hours / timezone**: defer non-urgent notifications; batch into digests.
 - **Localization**: render in recipient's locale; `Intl` formatting; RTL-safe.
 
@@ -194,6 +194,8 @@ realtime reconnect reconciliation.
 ---
 
 ## Changelog
+
+- 2026-12-11 — `plan/47` RT1: added `buyer.return_approved` and `seller.return_coming` (in-app + email, dispatched on `DomainEvent.RETURN_REQUESTED`). Review pending.
 
 - 2026-12-09 — `plan/46` INV2b: `notification-dispatch-processor` attaches invoice/credit note PDFs (`_attachDocument`) to buyer transactional emails via `storage.readBuffer`, defers 60 s up to 15 min (`_docWaitSince`, `_onlyChannel: 'email'`) when the PDF is not ready, and strips document metadata from in-app/push/bell payloads.
 - 2026-12-07 — Seller events `seller.payout_held` and `seller.payout_reserve_changed` (bell + locked email), `seller.payout_hold_released` and `seller.payout_outside_recorded` (bell + email); admin room `queue:payouts` (`payout:read`) for payout bells, which moved there from `queue:disputes` (`45` P3).

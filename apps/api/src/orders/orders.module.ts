@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { PaymentModule } from '../payment/payment.module.js';
 import { CouponModule } from '../coupons/coupon.module.js';
+import { ShippingModule } from '../shipping/shipping.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { OrderDocumentsService } from './order-documents.service.js';
 import { AdminDeliveriesController } from './admin-deliveries.controller.js';
@@ -26,7 +27,15 @@ import { SellerReturnsController } from './seller-returns.controller.js';
 import { AdminReturnsController } from './admin-returns.controller.js';
 
 @Module({
-  imports: [PrismaModule, AuthModule, InventoryModule, PaymentModule, CouponModule, StorageModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    InventoryModule,
+    PaymentModule,
+    CouponModule,
+    ShippingModule,
+    StorageModule,
+  ],
   controllers: [
     OrdersController,
     SellerOrdersController,

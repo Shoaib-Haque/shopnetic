@@ -1,4 +1,28 @@
 {
+  "returns": {
+    "title": "Returns",
+    "subtitle": "Read-only list of buyer return requests for your shop.",
+    "tabs": {
+      "coming": "Coming",
+      "all": "All"
+    },
+    "columns": {
+      "returnNumber": "Return #",
+      "orderNumber": "Order #",
+      "item": "Item",
+      "reason": "Reason",
+      "status": "Status",
+      "createdAt": "Requested"
+    },
+    "empty": "No return requests yet.",
+    "loadFailed": "Could not load returns. Try again.",
+    "offline": "You appear to be offline. Check your connection and try again.",
+    "retry": "Try again",
+    "detailTitle": "Return {number}",
+    "close": "Close",
+    "photos": "Buyer photos",
+    "timeline": "Timeline"
+  },
   "common": {
     "appName": "Shopnetic Seller",
     "sellerCenter": "Shopnetic Seller Portal",
@@ -18,6 +42,7 @@
       },
       "dashboard": "Dashboard",
       "orders": "Orders",
+      "returns": "Returns",
       "reports": "Reports",
       "balance": "Balance",
       "reviews": "Reviews & Q&A",
@@ -524,6 +549,8 @@
     "tryAgain": "Try again"
   },
   "orders": {
+    "returnsTitle": "Returns",
+    "returnsEmpty": "No returns for this parcel.",
     "title": "Orders",
     "subtitle": "Confirm and pack your orders. Our delivery staff pick them up.",
     "tabsLabel": "Order status",

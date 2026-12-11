@@ -213,6 +213,10 @@ export const ErrorCode = {
 
   // Disputes (plan/35)
   DISPUTE_NOT_ALLOWED: 'DISPUTE_NOT_ALLOWED',
+  // Returns (plan/47)
+  RETURN_NOT_ALLOWED: 'RETURN_NOT_ALLOWED',
+  RETURN_NOT_FOUND: 'RETURN_NOT_FOUND',
+  INVALID_STATE: 'INVALID_STATE',
 
   // Coupons & Promotions (plan/34)
   COUPON_NOT_FOUND: 'COUPON_NOT_FOUND',

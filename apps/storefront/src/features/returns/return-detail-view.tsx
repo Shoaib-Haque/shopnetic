@@ -1,0 +1,247 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { AlertCircle, ArrowLeft } from 'lucide-react';
+import { buyerReturnViewSchema, formatMoney, type BuyerReturnView } from '@shopnetic/contracts';
+import { Button, Surface } from '@shopnetic/ui';
+
+export function ReturnDetailView({
+  locale,
+  returnNumber,
+}: {
+  locale: string;
+  returnNumber: string;
+}) {
+  const t = useTranslations('orders.returns');
+  const [data, setData] = useState<BuyerReturnView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const cancelLockRef = useRef(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/returns/${encodeURIComponent(returnNumber)}`);
+      if (res.status === 404) {
+        setError(t('errors.notFound'));
+        return;
+      }
+      if (!res.ok) {
+        setError(t('errors.loadFailed'));
+        return;
+      }
+      const json = (await res.json()) as { data: unknown };
+      const parsed = buyerReturnViewSchema.safeParse(json.data);
+      if (!parsed.success) {
+        setError(t('errors.loadFailed'));
+        return;
+      }
+      setData(parsed.data);
+    } catch {
+      setError(
+        typeof navigator !== 'undefined' && navigator.onLine === false
+          ? t('errors.offline')
+          : t('errors.loadFailed'),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [returnNumber, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleCancel = async () => {
+    if (cancelLockRef.current || cancelling) return;
+    cancelLockRef.current = true;
+    setCancelling(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/returns/${encodeURIComponent(returnNumber)}/cancel`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        setError(t('errors.generic'));
+        return;
+      }
+      const json = (await res.json()) as { data: unknown };
+      const parsed = buyerReturnViewSchema.safeParse(json.data);
+      if (parsed.success) setData(parsed.data);
+    } catch {
+      setError(
+        typeof navigator !== 'undefined' && navigator.onLine === false
+          ? t('errors.offline')
+          : t('errors.generic'),
+      );
+    } finally {
+      setCancelling(false);
+      cancelLockRef.current = false;
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-8 w-48 animate-pulse rounded bg-muted" />
+        <div className="h-40 animate-pulse rounded-card bg-muted" />
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <Surface variant="raised" className="p-6 space-y-3">
+        <div className="flex items-center gap-2 text-destructive">
+          <AlertCircle className="size-5" aria-hidden="true" />
+          <p className="text-body-sm font-medium">{error}</p>
+        </div>
+        <Button type="button" variant="outline" className="min-h-11" onClick={() => void load()}>
+          {t('retry')}
+        </Button>
+      </Surface>
+    );
+  }
+
+  if (!data) return null;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-h2 font-bold text-foreground">
+            {t('detailTitle', { number: data.returnNumber })}
+          </h1>
+          <p className="text-body-sm text-muted-foreground">{t(`statuses.${data.status}`)}</p>
+        </div>
+        <Link
+          href={`/${locale}/account/orders`}
+          className="inline-flex min-h-11 items-center justify-center rounded-control border border-border bg-surface px-4 text-body-sm font-medium text-foreground hover:bg-muted"
+        >
+          <ArrowLeft className="mr-1.5 size-4" aria-hidden="true" />
+          {t('backToOrder')}
+        </Link>
+      </div>
+
+      {error ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-card border border-destructive/40 bg-destructive/10 p-3 text-body-sm text-destructive"
+        >
+          <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      ) : null}
+
+      {data.returnCode ? (
+        <Surface variant="raised" className="p-5 space-y-1.5 border border-primary/30 bg-primary/5">
+          <h2 className="text-body-sm font-semibold text-foreground">{t('codeTitle')}</h2>
+          <p className="text-h2 font-mono font-bold tracking-widest text-primary">
+            {data.returnCode}
+          </p>
+          <p className="text-caption text-muted-foreground">{t('codeHint')}</p>
+        </Surface>
+      ) : null}
+
+      <Surface variant="raised" className="p-5 space-y-3">
+        <h2 className="text-body-sm font-semibold text-foreground">{t('itemsTitle')}</h2>
+        <ul className="divide-y divide-border">
+          {data.lines.map((l) => (
+            <li key={l.id} className="py-3 space-y-1">
+              <div className="flex justify-between gap-2 text-body-sm">
+                <span className="font-medium text-foreground">
+                  {l.title} × {l.qty}
+                </span>
+                <span className="text-muted-foreground">{t(`reasons.${l.reason}`)}</span>
+              </div>
+              {l.note ? <p className="text-caption text-muted-foreground">{l.note}</p> : null}
+            </li>
+          ))}
+        </ul>
+      </Surface>
+
+      {data.refundBreakdown && data.resolution === 'refund' ? (
+        <Surface variant="raised" className="p-5 space-y-2">
+          <h2 className="text-body-sm font-semibold text-foreground">{t('previewTitle')}</h2>
+          <dl className="space-y-1 text-body-sm">
+            <div className="flex justify-between">
+              <dt className="text-muted-foreground">{t('previewItems')}</dt>
+              <dd className="tabular-nums">
+                {formatMoney(data.refundBreakdown.itemsMinor, 'USD', locale)}
+              </dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-muted-foreground">{t('previewItemTax')}</dt>
+              <dd className="tabular-nums">
+                {formatMoney(data.refundBreakdown.itemTaxMinor, 'USD', locale)}
+              </dd>
+            </div>
+            {data.refundBreakdown.shippingMinor > 0 ? (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">{t('previewShipping')}</dt>
+                <dd className="tabular-nums">
+                  {formatMoney(data.refundBreakdown.shippingMinor, 'USD', locale)}
+                </dd>
+              </div>
+            ) : null}
+            {data.refundBreakdown.shippingTaxMinor > 0 ? (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">{t('previewShippingTax')}</dt>
+                <dd className="tabular-nums">
+                  {formatMoney(data.refundBreakdown.shippingTaxMinor, 'USD', locale)}
+                </dd>
+              </div>
+            ) : null}
+            {data.refundBreakdown.pickupFeeMinor > 0 ? (
+              <div className="flex justify-between text-destructive">
+                <dt>{t('previewPickupFee')}</dt>
+                <dd className="tabular-nums">
+                  -{formatMoney(data.refundBreakdown.pickupFeeMinor, 'USD', locale)}
+                </dd>
+              </div>
+            ) : null}
+            <div className="flex justify-between border-t border-border pt-2 font-semibold">
+              <dt>{t('previewTotal')}</dt>
+              <dd className="tabular-nums">
+                {formatMoney(data.refundBreakdown.totalMinor, 'USD', locale)}
+              </dd>
+            </div>
+          </dl>
+        </Surface>
+      ) : null}
+
+      <Surface variant="raised" className="p-5 space-y-3">
+        <h2 className="text-body-sm font-semibold text-foreground">{t('timelineTitle')}</h2>
+        <ul className="space-y-2 text-caption">
+          {data.events.map((ev) => (
+            <li key={ev.id} className="flex justify-between gap-2">
+              <span className="font-medium text-foreground">{ev.type}</span>
+              <span className="text-muted-foreground">
+                {new Date(ev.createdAt).toLocaleString(locale)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Surface>
+
+      {data.status === 'approved' ? (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={cancelling}
+            loading={cancelling}
+            onClick={() => void handleCancel()}
+          >
+            {cancelling ? t('cancelling') : t('cancelButton')}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

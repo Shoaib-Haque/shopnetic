@@ -2,9 +2,9 @@ import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards } from '@n
 import type { Request } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import {
-  createReturnRequestSchema,
+  createReturnBodySchema,
   returnPreviewRequestSchema,
-  type CreateReturnRequest,
+  type CreateReturnBody,
   type ReturnPreviewRequest,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
@@ -12,11 +12,11 @@ import { BuyerActiveGuard } from '../auth/buyer-active.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
-import { RateLimit } from '../rate-limit/rate-limit.decorator.js';
-import { RateLimitGuard } from '../rate-limit/rate-limit.guard.js';
+import { RateLimit } from '../common/rate-limit.decorator.js';
+import { RateLimitGuard } from '../common/rate-limit.guard.js';
 import { ReturnsService } from './returns.service.js';
 
-const createReturnBody = new ZodBodyPipe(createReturnRequestSchema.omit({ subOrderId: true }));
+const createReturnBody = new ZodBodyPipe(createReturnBodySchema);
 const previewReturnBody = new ZodBodyPipe(returnPreviewRequestSchema);
 
 @Controller('orders/v1')
@@ -48,7 +48,7 @@ export class BuyerReturnsController {
     @CurrentActor() actor: Actor,
     @Param('orderNumber') orderNumber: string,
     @Param('subOrderId') subOrderId: string,
-    @Body(createReturnBody) body: Omit<CreateReturnRequest, 'subOrderId'>,
+    @Body(createReturnBody) body: CreateReturnBody,
   ) {
     return ok(
       req,

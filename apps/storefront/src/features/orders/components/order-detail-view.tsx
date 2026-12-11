@@ -428,13 +428,12 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                   {sub.canCancel || sub.canDispute || sub.canReturn ? (
                     <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
                       {sub.canReturn ? (
-                        <Button asChild variant="outline" className="min-h-11">
-                          <Link
-                            href={`/${locale}/account/orders/${encodeURIComponent(order.orderNumber)}/parcels/${encodeURIComponent(sub.id)}/return`}
-                          >
-                            {t('returnOrReplace')}
-                          </Link>
-                        </Button>
+                        <Link
+                          href={`/${locale}/account/orders/${encodeURIComponent(order.orderNumber)}/parcels/${encodeURIComponent(sub.id)}/return`}
+                          className="inline-flex min-h-11 items-center justify-center rounded-control border border-border bg-surface px-4 text-body-sm font-medium text-foreground hover:bg-muted"
+                        >
+                          {t('returnOrReplace')}
+                        </Link>
                       ) : null}
                       {sub.canDispute ? (
                         <Button

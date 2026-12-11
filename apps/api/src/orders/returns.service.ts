@@ -29,7 +29,6 @@ import { generateDeliveryCode } from './delivery-code.service.js';
 import { generateReturnNumber } from './return-number.js';
 
 const OPEN_DISPUTE_STATUSES = ['opened', 'seller_response_pending', 'under_review'] as const;
-const CLOSED_RETURN_STATUSES = ['closed', 'cancelled', 'refunded', 'replacement_sent'] as const;
 const SELLER_COMING_STATUSES = ['approved', 'pickup_assigned', 'in_transit', 'received'] as const;
 
 function lineTitle(snapshot: unknown): string {
@@ -85,6 +84,7 @@ export class ReturnsService {
       taxMinor: bigint;
       shippingTaxMinor: bigint;
       taxCalculationRef: string | null;
+      totalMinor: bigint;
       lines: {
         id: string;
         qty: number;
@@ -109,14 +109,7 @@ export class ReturnsService {
       sellerShippingDiscountMinor: sub.sellerShippingDiscountMinor,
       taxMinor: sub.taxMinor,
       shippingTaxMinor: provShipTax,
-      totalMinor:
-        sub.itemsSubtotalMinor -
-        sub.platformDiscountMinor -
-        sub.sellerDiscountMinor +
-        sub.shippingMinor -
-        sub.platformShippingDiscountMinor -
-        sub.sellerShippingDiscountMinor +
-        sub.taxMinor,
+      totalMinor: sub.totalMinor,
     });
 
     const lineById = new Map(sub.lines.map((l) => [l.id, l]));
@@ -142,7 +135,18 @@ export class ReturnsService {
       itemTaxByLineId.set(l.id, t > 0n ? t : 0n);
     }
 
-    const reqByLineId = new Map(requested.map((r) => [r.orderLineId, r.qty]));
+    const seenPreviewIds = new Set<string>();
+    const reqByLineId = new Map<string, number>();
+    for (const r of requested) {
+      if (seenPreviewIds.has(r.orderLineId)) {
+        throw AppError.validation(
+          [{ field: 'lines', rule: 'duplicate', message: 'errors.field.invalid' }],
+          'Duplicate order line in return preview',
+        );
+      }
+      seenPreviewIds.add(r.orderLineId);
+      reqByLineId.set(r.orderLineId, r.qty);
+    }
     const isWholeParcel =
       sub.lines.length > 0 && sub.lines.every((l) => reqByLineId.get(l.id) === l.qty);
 
@@ -152,6 +156,12 @@ export class ReturnsService {
         throw AppError.validation(
           [{ field: 'lines', rule: 'invalid', message: 'errors.field.invalid' }],
           'Order line does not belong to this parcel',
+        );
+      }
+      if (r.qty > l.qty) {
+        throw AppError.validation(
+          [{ field: 'qty', rule: 'max', message: 'errors.field.too_big' }],
+          `Requested quantity (${r.qty}) exceeds ordered quantity (${l.qty})`,
         );
       }
       return {
@@ -204,7 +214,7 @@ export class ReturnsService {
     if (!sub || sub.order.orderNumber !== orderNumber || sub.order.accountId !== buyerAccountId) {
       throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'Parcel not found' });
     }
-    const shipCfg = await this.shipping.current();
+    const shipCfg = await this.shipping.getPrice();
     return this.computeParcelBreakdown(sub, body.lines, body.reasonKind, shipCfg.flatRateMinor);
   }
 
@@ -214,7 +224,7 @@ export class ReturnsService {
     subOrderId: string,
     body: CreateReturnRequest,
   ): Promise<BuyerReturnView> {
-    const shipCfg = await this.shipping.current();
+    const shipCfg = await this.shipping.getPrice();
     const now = new Date();
 
     // Validate photo keys belong to this buyer (before transaction)
@@ -481,7 +491,7 @@ export class ReturnsService {
     if (!row) {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
-    const shipCfg = await this.shipping.current();
+    const shipCfg = await this.shipping.getPrice();
     return this.toBuyerView(row, shipCfg.flatRateMinor);
   }
 
@@ -490,28 +500,35 @@ export class ReturnsService {
     await this.prisma.$transaction(async (tx) => {
       const ret = await tx.returnRequest.findFirst({
         where: { returnNumber, buyerAccountId },
-        select: { id: true, status: true, orderId: true, subOrderId: true, returnNumber: true },
+        select: { id: true },
       });
       if (!ret) {
         throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
       }
-      if (ret.status !== 'approved') {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "orders"."return_request" WHERE "id" = ${ret.id}::uuid FOR UPDATE`,
+      );
+      const locked = await tx.returnRequest.findUniqueOrThrow({
+        where: { id: ret.id },
+        select: { id: true, status: true, orderId: true, subOrderId: true, returnNumber: true },
+      });
+      if (locked.status !== 'approved') {
         throw new AppError('INVALID_STATE', 409, {
           detail: 'Return can only be cancelled before pickup',
         });
       }
 
       await tx.returnRequest.update({
-        where: { id: ret.id },
+        where: { id: locked.id },
         data: { status: 'cancelled', cancelledAt: now },
       });
       await tx.returnLine.updateMany({
-        where: { returnId: ret.id, isOpen: true },
+        where: { returnId: locked.id, isOpen: true },
         data: { isOpen: false },
       });
       await tx.returnEvent.create({
         data: {
-          returnId: ret.id,
+          returnId: locked.id,
           type: 'return.cancelled',
           payload: {},
           actorType: 'buyer',
@@ -521,13 +538,13 @@ export class ReturnsService {
       await tx.orderOutbox.create({
         data: {
           aggregateType: 'return_request',
-          aggregateId: ret.id,
+          aggregateId: locked.id,
           eventType: DomainEvent.RETURN_CANCELLED,
           payload: {
-            orderId: ret.orderId,
-            subOrderId: ret.subOrderId,
-            returnId: ret.id,
-            returnNumber: ret.returnNumber,
+            orderId: locked.orderId,
+            subOrderId: locked.subOrderId,
+            returnId: locked.id,
+            returnNumber: locked.returnNumber,
           },
         },
       });
@@ -688,7 +705,7 @@ export class ReturnsService {
     if (!row) {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
-    const shipCfg = await this.shipping.current();
+    const shipCfg = await this.shipping.getPrice();
     const breakdown = this.computeParcelBreakdown(
       row.subOrder,
       row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
@@ -810,13 +827,11 @@ export class ReturnsService {
     ]);
 
     const disputeSet = new Set(openDisputes.map((d) => d.subOrderId));
-    const openReturnBySub = new Set<string>();
+    const openLineIds = new Set<string>();
     const returnedByLine = new Map<string, number>();
     for (const r of returns) {
-      if (!(CLOSED_RETURN_STATUSES as readonly string[]).includes(r.status)) {
-        openReturnBySub.add(r.subOrderId);
-      }
       for (const rl of r.lines) {
+        if (rl.isOpen) openLineIds.add(rl.orderLineId);
         returnedByLine.set(rl.orderLineId, (returnedByLine.get(rl.orderLineId) ?? 0) + rl.qty);
       }
     }
@@ -829,9 +844,10 @@ export class ReturnsService {
       }
       const endsAt = new Date(s.deliveredAt.getTime() + windowMs);
       const inWindow = now.getTime() <= endsAt.getTime();
-      const hasRemainingQty = s.lines.some((l) => l.qty - (returnedByLine.get(l.id) ?? 0) > 0);
-      const canReturn =
-        inWindow && !disputeSet.has(s.id) && !openReturnBySub.has(s.id) && hasRemainingQty;
+      const hasReturnableLine = s.lines.some(
+        (l) => !openLineIds.has(l.id) && l.qty - (returnedByLine.get(l.id) ?? 0) > 0,
+      );
+      const canReturn = inWindow && !disputeSet.has(s.id) && hasReturnableLine;
       out.set(s.id, { canReturn, returnWindowEndsAt: endsAt.toISOString() });
     }
     return out;
