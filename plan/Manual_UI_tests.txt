@@ -10,6 +10,7 @@ Manual UI test status:
 - Seller Phase1 + Phase2 UI tests below: NOT run yet.
 - Storefront: the complete list is plan/41-storefront-manual-tests.md. Only T with "Passed by owner" are done; the rest NOT run by the owner yet.
 - 2026-11-27: section 5 added (seller, delivery, admin tests for orders, reviews, disputes, notifications). Not run by the owner yet.
+- 2026-12-11: section 18 added (Reports, seller and admin, T363–T385). Not run by the owner yet.
 
 ========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
 Only the admin / cross-app tests of the old list stay here.
@@ -970,3 +971,65 @@ note, Sol 113), SN-261209-V84JJJ (COD invoice, Apex), SN-261209-JEHSZ3 (packed, 
 [ ] T362. Open the downloaded invoice, credit note and slip PDFs yourself to check they read well. In Safari or Firefox, download an
         invoice and print a packing slip: both files save. (On review Chrome may hold downloads from the http 192.168… link: keep
         the file in the Chrome downloads bubble.)
+
+========== 18. Reports — seller, admin (written 2026-12-11 by Claude, plan/30 RP1–RP3) ==========
+Full spec: plan/30 section 6 (A1–D5); results per batch in tmp/claude.txt (RP2 to RP3-fix2) and the plan/30 changelog.
+Seed: seller@ = Apex, fx-seller-113@ = Sol Enterprises 113, admin@ (report:read + report:finance:read), service@ (no report rights).
+Rollups are made by the report-rollup worker every 15 minutes; all days are UTC. Days less than 2 days old show "Provisional".
+Rebuild on review (ask Claude): `pnpm --filter @shopnetic/workers report:rebuild --dry-run`. Claude checked numbers against the
+report.* tables; you check them against what you see on the order and ledger pages.
+
+--- Rollup ---
+[ ] T363. Pick a day with known sales: the admin Sales table for that day equals the orders paid that day (count, gross, tax,
+        commission) on the admin orders page. A refund made today counts today, not on the order's day. [30 A1, A2]
+[ ] T364. Pay a new card parcel (pick it up as delivery@) -> within about 15 minutes today's tiles include it. [30 A2]
+[ ] T365. Days 2+ days old have no "Provisional" badge; today and yesterday do. Ask Claude for `report:rebuild --dry-run`: it prints
+        totals and changes nothing. [30 A3, A4]
+
+--- Seller (seller portal, fx-seller-113@ then seller@) ---
+[x] T366. (Passed by Claude on review 2026-12-10.) Dashboard "Sales snapshot (last 30 days)": 4 tiles; each tile and "View full
+        reports" open /reports. [30 B1]
+[x] T367. (Passed by Claude on review 2026-12-10.) Sales tab: presets and a custom range (also from the URL); day / week (weeks start
+        Monday) / month / quarter / year; tiles with vs previous and vs last year ("—" when nothing to compare); chart and table; "Days
+        in UTC". A range with no parcels: Avg "—" and "No sales in this period". [30 B2]
+[ ] T368. Products tab: own products only, sorted by sales, refunded units shown. (Claude checked one product; "Load more" not seen live
+        because review has only one variant for this seller — try a seller with 25+ variants.) [30 B3]
+[x] T369. (Passed by Claude on review 2026-12-10.) Money tab: commission, refunds, commission reversals and chargebacks (the last two only
+        when not zero). Closing balances for a range ending today equal /balance; for a past range they are as of its end date. [30 B4]
+[ ] T370. Money totals for a closed month equal that month's statement PDF/CSV on /balance. [30 B4]
+[x] T371. (Passed by Claude on review 2026-12-10.) Download CSV on Sales, Products and Money: file shopnetic-<report>-<from>-<to>.csv,
+        header row, no buyer data, rows equal the table. Open the files yourself in a spreadsheet app. [30 B5]
+[x] T372. (Passed by Claude on review 2026-12-10.) Another seller's numbers cannot be reached: adding ?sellerId=<other seller> still
+        shows your own. [30 B6]
+
+--- Admin (admin@ unless noted) ---
+[x] T373. (Passed by Claude on review 2026-12-10.) Dashboard: sales tiles plus queue counts; commission and platform net show for
+        admin@. The fraud-reports count opens Disputes on the Fraud Reports tab. [30 C1]
+[x] T374. (Passed by Claude on review 2026-12-10.) Reports -> Sales, platform: tiles, chart (no NaN), table. Sellers tab -> click a shop
+        -> Sales with a seller chip, no Orders tile or column, numbers equal that seller's own Reports page; chip x clears it. [30 C2]
+[x] T375. (Passed by Claude on review 2026-12-10.) Categories: top level first, drill into children (they add up to the parent);
+        "Sales" on a category -> "Category: <name>" chip with 4 item tiles; reload the URL -> the chip still shows the name. [30 C2, C3]
+[ ] T376. Sellers tab totals equal the platform Sales tiles for the same range. Products tab: one row per product with its seller.
+        [30 C2, C3]
+[ ] T377. Operations tab: daily KYC reviewed, sellers approved, disputes, reports, late parcels; the "right now" counts equal the KYC
+        queue, Disputes and late orders pages. [30 C4]
+[x] T378. (Passed by Claude on review 2026-12-10.) Money tab: commission, platform discounts, card fees, chargeback losses and fees, tax
+        collected and refunded, payouts, platform net; equal to the report tables. Still to do yourself: a final month equals /ledger.
+        [30 C5]
+[x] T379. (Passed by Claude on review 2026-12-10.) Tab, seller and category stay in the URL; Back/reload keep them. An unknown
+        sellerId -> "Seller not found.", Clear filter, Download CSV greyed out; Clear filter drops it from the URL. [30 C2]
+[x] T380. (Passed by Claude on review 2026-12-10.) Permissions: service@ has no Reports menu, /reports is 404. A staff user with
+        report:read only (Claude used a temporary role, removed after): no Money tab (?tab=money falls back to Sales), no Commission or
+        Platform net anywhere, no Commission column on Sellers. [30 C6]
+[ ] T381. CSV on every admin tab opens in a spreadsheet app; with finance the Sales CSV has the finance columns, without finance it
+        has none. Admin seller window "Reports" link opens the seller-filtered view. [30 C7]
+
+--- States (seller and admin) ---
+[x] T382. (Passed by Claude on review 2026-12-10, simulated in the page.) Slow API then a range change -> skeleton tiles and chart at
+        once, old numbers gone; 500 -> "Could not load report…" with Try again, page shell kept; offline -> "You appear to be offline…";
+        CSV double-click -> one download. Repeat yourself with real DevTools throttling / offline. [30 D1–D3]
+[x] T383. (Passed by Claude on review 2026-12-10.) Custom range with end before start, or over 366 days -> message under the field, no
+        request; picking a preset clears it. [30 D4]
+[ ] T384. CSV download while offline -> "Could not download CSV…". [30 D3]
+[ ] T385. 390 px and 768 px: tiles stack, chart fits, tables scroll inside their box only, no sideways page scroll (Claude saw 390 px
+        pass in an iframe; the window resize did not apply). Dark mode: tiles, chart and tables readable. [30 D5]
