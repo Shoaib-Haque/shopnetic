@@ -172,7 +172,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
 | Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Shipped | `06` / `43` | BM1–BM4 verified on review (2026-12-01/02); some manual steps left to the owner (`43` section 7). Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
 | Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
-| Platform-wide promotions/campaigns admin UI | Planned, unscheduled | `06` / `34` | **Before launch: `21` Phase 2b #3.** |
+| Platform-wide promotions/campaigns admin UI | Planned, unscheduled | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** Planned in `49` (decisions 2026-12-11, batches CM0–CM4: campaigns, flash sales, free curated slots, offer price history). |
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. **Before launch: `21` Phase 2b #8.** |
 | Fraud rules engine, velocity checks, manual review hold at checkout | Planned, unscheduled | `21` Phase 2b / `16` | Added 2026-12-10; no plan doc yet. **Before launch: `21` Phase 2b #8.** |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-11 — `49` Campaigns plan written (CM-D1–CM-D8, batches CM0–CM4); campaigns row points to it. No status or count changes.
 - 2026-12-11 — `48` Messaging plan written (MS-D1–MS-D12, batches MS0–MS4); messaging row points to it. No status or count changes.
 - 2026-12-11 — `47` Returns plan written (RT-D1–RT-D13, batches RT0–RT5); RMA row points to it. No status or count changes until batches ship.
 - 2026-12-11 — Owner set the Phase 2b order (`21`): returns, messaging, campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. "Phase 2b #N" tags renumbered to match; no status changes.
