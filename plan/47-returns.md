@@ -1,0 +1,215 @@
+# 47 — Returns (RMA), replacements and buyer wallet
+
+Status: PLANNED — owner decisions taken 2026-12-11; Claude's proposals in section 1 wait for the owner's OK. No code yet.
+Phase: `21` Phase 2b #1 (first of the eight launch additions, owner order 2026-12-11).
+Related: `12-cart-checkout-orders.md` (section 6, the old return sketch; this file wins), `42-order-lifecycle.md` (delivery staff, refused at the door, received back, ledger), `44-stripe-payments.md` (card refunds), `45-payouts.md` (owed money, reserves, statements), `46-invoices.md` (credit notes), `33-tax-and-vat-engine.md` (tax reversals), `34-coupons-and-promotions.md` (points), `35-reviews-qa-disputes.md` (disputes console), `30-reporting-and-analytics.md` (refunds in rollups), `15-realtime-and-notifications.md` (emails, bell).
+
+Shorthand in this file: **RT-D** = owner decision, **RT-P** = Claude's proposal waiting for the owner's OK, **RT-T** = technical decision taken by Claude, **RT0…RT5** = build batches. **Parcel** = what one seller sends for one order (a sub-order). **Return** = one buyer request covering one or more items of one parcel. **Seller-fault reason** = damaged, defective, wrong item, not as described, missing parts. **Changed-mind reason** = no longer needed, ordered by mistake, better price elsewhere. **Wallet** = the buyer's Shopnetic balance (new). **Release** = the escrow release to the seller 7 days after delivery (`42` OL-D16).
+
+## 0. Owner decisions (2026-12-11)
+
+Asked with what Amazon and Daraz do: both pay the seller soon after delivery and take a later return refund back from the seller; Daraz refunds cash-on-delivery orders to its wallet and starts the refund only after the item passes the quality check.
+
+| # | Decision |
+| --- | --- |
+| RT-D1 | **Return window: 14 days from delivery** (`sub_order.delivered_at`). Config value `RETURN_WINDOW_DAYS=14`. |
+| RT-D2 | **Escrow stays 7 days.** A refund after release is taken back from the seller: from the available balance, else it becomes "You owe" and is recovered from the next payout (`45` owed path). |
+| RT-D3 | **Return pickup cost depends on the reason.** Changed-mind: the platform return pickup price ($4.99, same config as the outbound price `42` OL-D27) is taken off the refund. Seller-fault: free for the buyer, **the seller is charged** the $4.99. |
+| RT-D4 | **Cash-on-delivery refunds go to the buyer wallet**, at once when the refund is made. The buyer can ask to cash the wallet out; an **admin pays it by hand outside the system** and marks it paid. |
+| RT-D5 | **Refund after the seller inspects.** Delivery staff bring the item to the seller; the seller accepts or rejects. No answer in 2 days after it reached the seller = accepted automatically. |
+| RT-D6 | **No restocking fee.** An accepted return is refunded in full (minus the return pickup on changed-mind, RT-D3). The seller cannot refund less: it is accept (full) or reject. |
+| RT-D7 | **Auto-approved.** A request inside the window with a valid reason for a returnable item is approved at once and goes to the delivery pickup pool. No seller approval step. |
+| RT-D8 | **Replacement is offered** for seller-fault reasons: the seller sends a new parcel at no charge. |
+| RT-D9 | **One replacement per item, then refund.** If the item is out of stock when the buyer asks, replacement is not offered (refund only). A faulty replacement can only be returned for a refund. |
+| RT-D10 | **Not returnable for changed-mind: set by admin per category and by the seller per offer.** Seller-fault returns are always allowed. The product page shows the rule. |
+| RT-D11 | **Seller rejection can be escalated.** The buyer clicks "Ask Shopnetic to review" within 7 days; it opens a case in the existing disputes console (`35`); staff decide. The item stays with the seller meanwhile. |
+| RT-D12 | **A rejected item is sent back to the buyer** by delivery staff at no charge (after staff agree, or when the buyer does not escalate in time). |
+| RT-D13 | **Commission on a refunded return: refunded to the seller minus a 20 % admin fee, at most $5.00 per item** (like Amazon's refund administration fee). The cancel and refused-at-the-door paths keep today's full reversal. |
+
+## 1. Claude's proposals (RT-P, owner to confirm or change)
+
+| # | Proposal | Why |
+| --- | --- | --- |
+| RT-P1 | **Reasons:** seller-fault = damaged, defective / does not work, wrong item, not as described, missing parts; changed-mind = no longer needed, ordered by mistake, found a better price. Free text up to 500 characters. **Photos (1–5) required for seller-fault reasons**, optional otherwise. | The seller and staff need evidence for the reasons that cost the seller. |
+| RT-P2 | **Outbound shipping is refunded only when the reason is seller-fault and every item of the parcel is being returned.** Changed-mind never refunds the outbound shipping. | Amazon refunds original shipping on seller error. A partial return still used the delivery. |
+| RT-P3 | **Returns and disputes do not overlap.** While an item has an open return, no dispute on that parcel; "damaged / not as described" disputes are replaced by the return flow (the dispute button keeps "item not received" only). Disputes remain the escalation path (RT-D11). | Two ways to claim the same money would double-refund. |
+| RT-P4 | **The wallet never expires and stores no bank details.** Cash-out: the buyer asks; admin contacts the buyer by email, pays outside Shopnetic and records only a payment reference and date. | Refunded money is the buyer's money. Bank numbers in our database would add PCI-like risk for a rare manual case. |
+| RT-P5 | **Wallet can pay at checkout** (part or all of an order). On a later refund, money goes back the way it came, pro rata: card part to the card, wallet part to the wallet. | Same as Amazon's gift-card balance. Without spending it the wallet is useless. |
+| RT-P6 | **Card orders are refunded to the card** (as today). The wallet is only for cash-on-delivery money and wallet-paid parts. | No surprise for card buyers. |
+| RT-P7 | **Return pickup by delivery staff, same pool as parcels:** take, up to 3 attempts, collect with a 6-digit return code shown to the buyer, then hand to the seller, who confirms "received". 3 failed attempts = the return is cancelled and the buyer can ask again inside the window. | Mirrors `42` OL-D3/OL-D7/OL-D9 so staff learn nothing new. |
+| RT-P8 | **Inspection outcome per item:** accept as resellable (stock back), accept as damaged (no stock back), reject with reason + photos. | The stock rule already exists for "received back" (`42`). |
+| RT-P9 | **A replacement is a new zero-price parcel** of the same seller on the same order: stock held when the return is accepted, seller packs it, normal delivery. No invoice (nothing paid), packing slip yes. Out of stock by then = refund instead. | Reuses parcel, delivery and slip code. |
+| RT-P10 | **Escalation window 7 days after rejection; staff decision is final.** Staff "refund" = refund as accepted (seller pays as seller-fault); staff "uphold" = item sent back to the buyer (RT-D12). | One clear end to every return. |
+
+## 2. Where we start (built before this phase)
+
+- **Refunds** (`packages/payments/src/operations/refund.ts`): one refund per parcel, whole parcel only (`RefundKind` = `full` or `buyer_refused`), card only (`beginRefund` returns `null` for COD), and **refused after release** (`INVALID_STATE`).
+- **Ledger** (`packages/payments/src/ledger`): escrow, seller available, reserve, `seller_receivable` (used by lost chargebacks after release), commission reversal, points liability. No buyer wallet account.
+- **Owed money** (`45`): `seller_receivable` + `refreshOwedSince` + recovery from the next payout; "You owe" on `/balance`.
+- **Delivery** (`42` OL-4): parcels pool, take, pickup with code, attempts, deliver, return to seller, "received back" (ok / damaged).
+- **Tax** (`33`): Stripe Tax transaction at the paid moment; reversals per refund with scope `items` or `all` — no per-line partial reversal.
+- **Credit notes** (`46`): one per succeeded refund, `refundId` linked; whole-parcel lines.
+- **Points** (`34`): `returnSpentPoints` / `reverseEarnedPoints` on whole-parcel refunds.
+- **Disputes** (`35`): card parcels within 7 days of delivery, before release; admin "Grant claim & refund"; COD cases settled by hand.
+- **Reports** (`30`): rollups count refunds on the refund day; refunded units per product from whole-parcel refunds.
+- **Order lines** (`orders.order_line`) already store per-line price, tax, platform and seller discount, so a per-item refund amount can be computed.
+
+## 3. Worked examples
+
+**A. Card, changed-mind, 1 of 2 items, after release.** Parcel: tee $20.00 + mug $10.00, shipping $4.99, tax 8 % on items ($2.40) and shipping ($0.40), total $37.79, captured at pickup. Delivered Dec 1, released Dec 8. Buyer returns the mug Dec 10 ("no longer needed").
+
+| Step | Money |
+| --- | --- |
+| Request Dec 10 | Approved at once; pickup task in pool. Buyer sees "Refund $10.80 − $4.99 return pickup = $5.81 after the seller checks it". |
+| Seller accepts Dec 12 | Refund $5.81 to card. Ledger: mug $10.00 + tax $0.80 back from the seller side (released → seller available, else receivable), $4.99 to shipping revenue, commission $1.00 reversed minus admin fee $0.20 → seller gets $0.80 back. Tax reversal for the mug line. Credit note for the mug line + the pickup charge line. |
+
+**B. COD, seller-fault (damaged), whole parcel, before release.** Parcel: lamp $40.00, shipping $4.99, tax $3.60 + $0.40 = $48.99 paid in cash. Delivered Dec 1, request Dec 3 with 2 photos, buyer picks "Refund".
+
+| Step | Money |
+| --- | --- |
+| Seller accepts as damaged Dec 5 | $48.99 (items, tax, outbound shipping: RT-P2) to the buyer wallet. Seller charged $4.99 return pickup. Commission reversed minus admin fee. No stock back. |
+| Buyer asks to cash out | Admin pays outside Shopnetic, enters reference "BANK-123" and date → wallet −$48.99. |
+
+**C. Seller-fault, replacement.** Wrong size tee; buyer picks "Replace"; stock is there. Seller confirms received → replacement parcel (price $0) appears in the seller's "To pack" tab; normal delivery. If the replacement is also wrong, the buyer can return it for a refund only (RT-D9).
+
+## 4. Flow
+
+```
+request (buyer) ──auto──► approved ──staff take──► pickup_assigned ──collect (code)──► in_transit ──hand to seller──► received
+                                         │                                                   │
+                                         └─3 failed attempts──► cancelled                    ├─accept──► accepted ──► refunded | replacement_sent
+                                                                                             ├─2 days no answer──► accepted (auto)
+                                                                                             └─reject──► rejected ──7 days, no escalation──► sending_back ──► closed
+                                                                                                             └─escalate──► under_review (dispute) ──► accepted | sending_back
+buyer cancels before pickup ──► cancelled
+```
+
+Per item (return line) the inspection result is stored; the return's money is one refund (or one wallet credit) when all its lines are decided.
+
+## 5. Technical design (RT-T, taken by Claude)
+
+### 5.1 Data (RT-T1 – RT-T6), expand-only migrations
+
+- **RT-T1** `orders.return_request`: id, return_number (`RT-YYMMDD-XXXXXX`), order_id, sub_order_id, buyer_account_id, seller_id, status (enum from section 4), resolution (`refund` / `replace`), reason_kind (`seller_fault` / `changed_mind`), return_code_hash, pickup fee fields, seller_deadline_at, escalation_deadline_at, dispute_id, refund_id, wallet_entry_id, replacement_sub_order_id, timestamps, `updated_at` guard. Unique: one open return per order line (partial index).
+- **RT-T2** `orders.return_line`: return_id, order_line_id, qty, reason, note (500), photos (storage keys, max 5), inspection (`resellable` / `damaged` / `rejected`), inspection_note, inspection_photos. Check: qty ≤ line qty − already returned qty.
+- **RT-T3** `orders.return_event`: append-only timeline (like `order_event`).
+- **RT-T4** Returnable flags: `catalog.category.changed_mind_returnable` (nullable, inherits down the `ltree` path; root default true) and `inventory.offer.changed_mind_returnable` (default true). Effective = category AND offer. Snapshot on the order line at placement (`order_line.changed_mind_returnable`), so later edits do not change old orders.
+- **RT-T5** Refunds: `payment.refund` gains `return_id` (nullable) and `amount breakdown` columns (items, item tax, shipping, shipping tax, pickup fee, wallet part); `reason` adds `return`. Several succeeded refunds per parcel allowed; the invariant becomes "sum of refunds ≤ captured".
+- **RT-T6** Wallet: `payment.wallet_entry` (append-only: buyer_account_id, kind `credit_refund` / `spend` / `spend_reversal` / `cashout`, amount, ref, created_by) and ledger account `buyer_wallet` (platform liability, one account per buyer: `buyer_wallet:<accountId>`). `payment.wallet_cashout_request` (status `requested` / `paid` / `cancelled`, reference, paid_at, admin id). `sub_order.wallet_paid_minor` (checkout tender, like `points_discount_minor` but not a discount: tax is unchanged).
+
+### 5.2 Money (RT-T7 – RT-T13)
+
+- **RT-T7** `returnRefundAmounts(parcel, lines, reasonKind, isWholeParcel)` in `@shopnetic/payments` ledger amounts: per line = line total − its platform and seller discounts + its tax; outbound shipping + shipping tax only per RT-P2; minus the pickup fee on changed-mind (never below 0). Pure function, unit tested with the section 3 examples.
+- **RT-T8** `requestReturnRefund` (new operation next to `refund.ts`): card part → provider refund (partial amount, Stripe), wallet part → wallet credit; COD → wallet credit for the whole amount. Same 3-step pattern (prepare in tx, provider call, record) and the settle sweeper retries.
+- **RT-T9** Journals: before release → from escrow as today; after release → debit seller available up to its balance, the rest to `seller_receivable` + `refreshOwedSince` (same as lost chargeback after release). Seller-fault pickup fee: seller side → `shipping_revenue`. Commission: reversal minus admin fee (`min(20 % of the line's commission, $5.00 × qty)`) → admin fee stays in `commission_revenue`.
+- **RT-T10** Tax: Stripe Tax reversal in `mode: partial` with the returned line items (and shipping when refunded); `tax-record` reversal source gains `scope: 'lines'` with the lines. TX probe in RT0 first.
+- **RT-T11** Points: points spent on the parcel returned pro rata to the refunded items; earned points reversed pro rata.
+- **RT-T12** Credit note (`46`): one per return refund, with only the returned lines, the refunded shipping, and the pickup fee as a negative line. Wallet refunds show "Refunded to Shopnetic wallet".
+- **RT-T13** Reports (`30`): rollups take refunded items and units from `return_line` / refund breakdown (not "whole parcel"); refunds after release land on the refund day as today.
+
+### 5.3 Flows and jobs (RT-T14 – RT-T19)
+
+- **RT-T14** Request: storefront order page "Return or replace items" on delivered parcels inside the window. Server checks window, returnable flags, already-returned qty, open dispute, replacement stock (RT-D9). 409 `RETURN_NOT_ALLOWED` with `reason` (`window_closed`, `not_returnable`, `already_returned`, `dispute_open`, `not_delivered`).
+- **RT-T15** Delivery: return pickups appear in the delivery pool as their own task type (`/delivery/v1/returns` next to parcels): take, attempt failed (3), collect with the buyer's return code, hand to seller (seller confirms in the seller portal). Send-back trips (RT-D12) use the same task type with direction `to_buyer`.
+- **RT-T16** Sweeper (`return-sweeper`, every 15 min): auto-accept 2 days after `received` (RT-D5), auto-close escalation after 7 days (RT-D11 → send back), cancel after 3 failed attempts.
+- **RT-T17** Escalation: "Ask Shopnetic to review" creates a `dispute_case` with `claim_reason = return_rejected` and `return_id`; staff decide in the disputes console; the return follows the decision.
+- **RT-T18** Notifications (email + bell, `15`): buyer — approved with code, picked up, refunded (credit note attached), replacement sent, rejected, sent back; seller — return coming (items, reason, photos), reminder at 24 h before auto-accept, escalation decided; admin bell — new escalation, wallet cash-out requested.
+- **RT-T19** Permissions: buyer (own orders); seller `seller:returns:manage` (granted to the shop owner now, design note in `21`); delivery `order:deliver`; admin `return:manage` (returns console, escalations) and `wallet:manage` (cash-outs, Admin and Super Admin only). Every staff action audited.
+
+### 5.4 Screens (RT-T20 – RT-T23)
+
+- **RT-T20** Storefront: return form (items + qty, reason, note, photos, refund/replace), return page with status timeline and return code, order page list of returns, wallet page (`/account/wallet`: balance, entries, "Cash out"), wallet at checkout ("Use wallet balance $X"), product page return rule ("14-day returns" / "Returns for faulty items only").
+- **RT-T21** Seller portal: Returns tab (Coming / To inspect / Decided), inspection form per item with photos, deadline countdown, replacement parcels shown in Orders with a "Replacement" badge; offer form "Changed-mind returns" switch.
+- **RT-T22** Admin: Returns console (filters by status, seller, reason; detail with timeline, photos, money), category "Changed-mind returns" setting, wallet cash-outs list (mark paid with reference), buyer page wallet balance, delivery app return tasks.
+- **RT-T23** All copy in `next-intl`; one message per failure mode (`VALIDATION-RULES`); 390 px first for the delivery screens.
+
+### 5.5 Testing rules (RT-T24)
+
+- Money functions unit tested with the section 3 examples; integration tests on a scratch database (never review's DB); workers tests with an exported scratch `DATABASE_URL`.
+- Every batch: typecheck, lint, tests clean; UI tests in Chrome on review; loading/error/offline sweep.
+
+## 6. Batches
+
+Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one. Size grew from the `21` estimate (4–5) to 6 because of the wallet (RT-D4) and replacements (RT-D8).
+
+| Batch | Contents | Needs |
+| --- | --- | --- |
+| RT0 | Probe + foundation: Stripe partial refund and Tax partial reversal in review's sandbox (script, results in this file); migrations RT-T1–T6; contracts; permissions; returnable flags in admin category and seller offer forms + line snapshot; product page rule. | — |
+| RT1 | Buyer request: return form, checks (RT-T14), return page with code, seller and admin read-only lists, emails and bell for "approved" and "return coming". | RT0 |
+| RT2 | Delivery and inspection: return tasks in the delivery app, attempts, collect with code, hand to seller, seller inspection form, auto-accept sweeper, stock back. Money not moved yet (status `accepted` waits). | RT1 |
+| RT3 | Money: RT-T7–T13 (partial card refund, after-release recovery, pickup fee, admin fee, tax reversal, points, credit note, reports). Refund email with credit note. | RT2 |
+| RT4 | Wallet: COD refunds to wallet, wallet page, wallet at checkout (tender, pro-rata refund back), cash-out request + admin mark paid, buyer page balance. | RT3 |
+| RT5 | Replacement, rejection and escalation: replacement parcel, send-back trips, "Ask Shopnetic to review" into disputes, dispute button limited to "not received" (RT-P3), admin returns console. Manual tests in `Manual_UI_tests.txt`. | RT4 |
+
+## 7. UI Tests Specification
+
+Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (Apex), fx-seller-113@, delivery@, admin@, service@. Stripe test cards only.
+
+### Group A — Returnable rules (RT0)
+
+- A1 Admin sets a category "Changed-mind returns: off" → child categories inherit; product page of an item there says "Returns for faulty items only"; other products say "14-day returns".
+- A2 Seller switches it off on one offer → that offer's product page shows the rule; another seller's offer on the same product is unchanged.
+- A3 An order placed before the change keeps its old rule (snapshot).
+
+### Group B — Buyer request (RT1)
+
+- B1 Delivered parcel inside 14 days: "Return or replace items"; parcel on its way, older than 14 days, or with an open dispute: no button; an old page that still sends it gets the localized refusal.
+- B2 Form: choose items and quantity, reason, note; seller-fault reason without a photo → message under photos; changed-mind on a non-returnable item → reason not offered.
+- B3 Refund preview: changed-mind shows the $4.99 pickup deduction; seller-fault whole parcel shows the outbound shipping refunded.
+- B4 Replace offered only for seller-fault and when in stock; out of stock → only Refund.
+- B5 Submit → return page with number, timeline and 6-digit return code; email + bell to buyer and seller; a second request for the same item is refused while the first is open.
+- B6 Buyer cancels before pickup → cancelled; can ask again inside the window.
+
+### Group C — Pickup and inspection (RT2)
+
+- C1 delivery@ sees the return in the pool; take, attempt failed with reason (3 → cancelled, buyer told).
+- C2 Collect needs the buyer's code; wrong code refused; hand to seller → seller "To inspect" with photos and a 2-day countdown.
+- C3 Seller inspects per item: resellable (stock +qty), damaged (stock unchanged), reject (reason + photo required).
+- C4 No answer for 2 days → accepted automatically, seller reminder 24 h before.
+
+### Group D — Money (RT3)
+
+- D1 Example A from section 3: card refund $5.81, credit note lines, seller balance and admin `/ledger` entries, commission admin fee $0.20.
+- D2 Return after release → seller `/balance` shows less available or "You owe"; next payout recovers it.
+- D3 Seller-fault → $4.99 charged to the seller; buyer refund has no deduction.
+- D4 Tax: Stripe Tax shows a partial reversal for the returned line only; admin order page tax refunded equals it.
+- D5 Points: an order part-paid with points gets the right points back.
+- D6 Reports: refunded units and refunds on the refund day in seller and admin reports.
+
+### Group E — Wallet (RT4)
+
+- E1 COD return accepted → wallet credit at once; wallet page entry; credit note says "Refunded to Shopnetic wallet".
+- E2 Checkout with wallet balance: part paid by wallet, rest by card; invoice shows both; a later return refunds pro rata.
+- E3 Cash-out: buyer asks → admin bell; admin marks paid with reference → wallet 0, buyer email; service@ cannot see cash-outs.
+
+### Group F — Replacement, rejection, escalation (RT5)
+
+- F1 Example C: replacement parcel in seller "To pack" with a badge, $0, packing slip, normal delivery; a second replacement for the same item is not offered.
+- F2 Seller rejects → buyer sees reason and photos, "Ask Shopnetic to review" for 7 days; no escalation → send-back task; item delivered back to the buyer.
+- F3 Escalation → case in the disputes console; staff "Refund" → refund as seller-fault; staff "Uphold" → send back.
+- F4 Dispute button on a delivered parcel offers only "Item not received".
+
+### Group G — Permissions and audit
+
+- G1 Seller sees only its own returns; another seller's return id → 404.
+- G2 service@ can read the returns console but not mark cash-outs paid; every staff action has an audit row.
+
+### Group H — Loading, Error & Network Resiliency
+
+- H1 Slow API → skeletons on the return page, seller Returns tab, admin console and wallet page; no stale rows on tab change.
+- H2 500 / malformed → localized message with Try again; forms keep the typed text and chosen photos.
+- H3 Offline → offline message on submit, collect, inspect and cash-out; double click → one request.
+- H4 Two tabs: seller inspects in both → second gets the conflict message (`updated_at` guard).
+- H5 390 px: delivery return task and buyer return form usable, 44 px buttons, no sideways scroll.
+
+## 8. Feature index rows
+
+`FEATURE-INDEX`: "Cancellations, returns/refunds (RMA)" (Phase 2b #1) moves to Planned, scheduled with this file; new rows: buyer wallet (store credit + cash-out), replacements, returnable flags (category + offer). Done counts change only when batches ship.
+
+## 9. Not in this phase
+
+Carrier return labels and drop-off points; restocking fees; partial-amount refunds chosen by the seller; seller return policies text (seller depth `21` #7); return-rate metrics and enforcement (seller depth); messaging threads on a return (messaging `21` #2 links them later); fraud rules on return abuse (fraud `21` #8); wallet top-ups, gift cards, automatic bank payouts to buyers; returns of digital goods (`21` #5).
+
+## Changelog
+
+- 2026-12-11 — Plan written. Owner decisions RT-D1–RT-D13 taken (window 14 days, escrow stays 7 days with recovery, pickup cost by reason, COD to wallet with manual cash-out, refund after inspection with 2-day auto-accept, no restocking fee, auto-approval, replacement once, returnable flags per category and offer, escalation to disputes, rejected items sent back, 20 % commission admin fee max $5). Claude's proposals RT-P1–RT-P10 wait for the owner's OK. Batches RT0–RT5.

@@ -246,7 +246,7 @@ batch by batch in `42`; see that section below.
 | Checkout flow (address, shipping, promo, tax, review, reserve, confirm) | Shipped (partial) | `12` section 2 | Address, delivery, fake payment, fake tax, stock hold, place order. Promo codes not built. |
 | Place-order saga with per-step compensation | Shipped (partial) | `12` section 3 | Hold, authorize (fake provider), order, void on failure. Capture and refund are `42` OL-2. |
 | Order/sub-order lifecycle + escrow release timer | Shipped | `12` section 4 / `42` | `42` OL-1 to OL-10 built and passed on review 2026-11-26/27 (rows still open are in `42` section 13). The 7-day escrow release has not yet happened on review. |
-| Cancellations, returns/refunds (RMA) | Shipped (partial) | `12` sections 5-6 / `42` | Seller, buyer and admin cancel and send-back with refund passed on review (`42`). Returns after delivery (RMA) not built (Phase 3). **Before launch: `21` Phase 2b #1.** |
+| Cancellations, returns/refunds (RMA) | Shipped (partial) | `12` sections 5-6 / `42` | Seller, buyer and admin cancel and send-back with refund passed on review (`42`). Returns after delivery (RMA) not built. **Before launch: `21` Phase 2b #1.** Planned in `47` (decisions 2026-12-11, batches RT0–RT5, includes buyer wallet and replacements). |
 | Payment capture timing decision (authorize+capture-on-ship vs capture-now) | Decided | `12` section 7 / `22` Q3 / `42` | Authorize at placement, capture when delivery staff pick the parcel up (`42` OL-D5). |
 | Escrow + double-entry ledger + payouts | Shipped (partial) | `13` / `42` | Ledger (`42` OL-2) and escrow hold built; admin ledger passed on review 2026-11-27. Escrow release (OL-9) not yet seen on review. Stripe Connect onboarding is shipped (`44` S4); transfers and payouts are the next phase. |
 | Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 / `44` | Provider interface, fake provider and Stripe (test mode) with webhooks, chargebacks, Connect Express onboarding and reconciliation shipped (`44` S1–S5, rows below). Partial: live mode not switched on. |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-11 — `47` Returns plan written (RT-D1–RT-D13, batches RT0–RT5); RMA row points to it. No status or count changes until batches ship.
 - 2026-12-11 — Owner set the Phase 2b order (`21`): returns, messaging, campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. "Phase 2b #N" tags renumbered to match; no status changes.
 - 2026-12-10 — `30` Reports Shipped (RP0–RP3 with RP2-fix, RP3-fix, RP3-fix2 all passed on review): 6 rows Built, review pending → Shipped (rollups, final days + ledger check, seller reports, admin reports, admin operations report, executive BI). `Built, review pending` 13 → 7. Shipped 119/245 = 48.6 %, launch 119/229 = 52.0 %.
 - 2026-12-10 — `30` RP3 built (admin reports API, BFF export stream, admin dashboard & `/reports` page, seller inspect link): 3 rows Planned, scheduled → Built, review pending (`Built, review pending` 13, `Planned, scheduled` 0). Shipped unchanged (113/245 = 46.1 %, launch 113/229 = 49.3 %).

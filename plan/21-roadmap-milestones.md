@@ -121,7 +121,7 @@ Design notes that come with this order (each plan doc must follow them):
 
 | # | Feature | Contents | Size (batches) | Builds on | Needs owner decision first |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Returns / RMA | Return window and reasons, seller approve / decline, pickup by own delivery staff, inspection, full / partial refund or replacement, commission and payout reversal, escalation to disputes | 4–5 | `42` returns with refund, `46` credit notes, `35` disputes | Return window, who pays return shipping, restocking fee |
+| 1 | Returns / RMA (plan: `47`, 6 batches RT0–RT5 incl. wallet + replacements) | Return window and reasons, seller approve / decline, pickup by own delivery staff, inspection, full / partial refund or replacement, commission and payout reversal, escalation to disputes | 4–5 | `42` returns with refund, `46` credit notes, `35` disputes | Return window, who pays return shipping, restocking fee |
 | 2 | Messaging | Buyer↔seller threads (pre-sale and per order), attachments, realtime + bell + email, contact-info filter, staff escalation and moderation | 4 | `15` realtime / notifications, storage | Retention, attachment types, staff read access |
 | 3 | Platform campaigns | Flash sales, featured / merchandising slots, campaign budget tracking with funding split | 3 | `34` coupon engine and sale windows | Who can join a campaign, slot pricing (free or paid) |
 | 4 | Shipping | Seller shipping zones and rates, multi-warehouse fulfilment, partial shipments; optional carrier labels and tracking | 4–6 (+3 with carriers) | `39`, `42` (one platform price, own delivery staff OL-D3) | Keep own delivery staff only, or add carriers |
