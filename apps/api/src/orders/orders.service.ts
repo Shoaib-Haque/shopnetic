@@ -131,7 +131,8 @@ export class OrdersService {
       this.deliveryCodes.forBuyer(waiting.filter((x) => x.status === 'picked_up').map((x) => x.id)),
       this.paymentFailed(this.prisma, packed),
       this.prisma.paymentRefund.findMany({
-        where: { subOrderId: { in: o.subOrders.map((x) => x.id) } },
+        // Whole-parcel refunds only; return refunds show on their return (plan/47 RT3).
+        where: { subOrderId: { in: o.subOrders.map((x) => x.id) }, returnId: null },
         select: { subOrderId: true, amountMinor: true, status: true },
       }),
       disputeRefusals(this.prisma, o.paymentMethodType, o.subOrders),

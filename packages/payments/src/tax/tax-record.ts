@@ -37,8 +37,11 @@ export type TaxRecordResult =
 interface ReversalSource {
   /** Refund or chargeback id; the reversal's reference. */
   id: string;
-  /** `items`: every line, shipping stays (refused at the door). `all`: what is left. */
-  scope: 'items' | 'all';
+  /**
+   * `items`: every line, shipping stays (refused at the door). `all`: what is left. `lines`: the
+   * returned units of some lines, plus shipping when it was refunded (plan/47 RT-T10).
+   */
+  scope: 'items' | 'all' | 'lines';
   at: Date;
 }
 
@@ -118,7 +121,15 @@ export async function recordParcelTax(
     prisma.cashCollection.findUnique({ where: { subOrderId }, select: { id: true } }),
     prisma.paymentRefund.findMany({
       where: { subOrderId, status: 'succeeded' },
-      select: { id: true, reason: true, succeededAt: true, createdAt: true },
+      select: {
+        id: true,
+        reason: true,
+        returnId: true,
+        shippingMinor: true,
+        shippingTaxMinor: true,
+        succeededAt: true,
+        createdAt: true,
+      },
     }),
     prisma.chargeback.findMany({
       where: { subOrderId, outcome: 'lost' },
@@ -186,7 +197,7 @@ export async function recordParcelTax(
     ...refunds.map(
       (r): ReversalSource => ({
         id: r.id,
-        scope: r.reason === 'buyer_refused' ? 'items' : 'all',
+        scope: r.returnId ? 'lines' : r.reason === 'buyer_refused' ? 'items' : 'all',
         at: r.succeededAt ?? r.createdAt,
       }),
     ),
@@ -210,7 +221,46 @@ export async function recordParcelTax(
 
     let params: Stripe.Tax.TransactionCreateReversalParams;
     let amountTaxMinor: bigint;
-    if (reversed === 0 && source.scope === 'all') {
+    if (source.scope === 'lines') {
+      const refund = refunds.find((r) => r.id === source.id);
+      const returned = await prisma.returnLine.findMany({
+        where: { returnId: refund?.returnId ?? '', refundItemsMinor: { not: null } },
+        select: { orderLineId: true, refundGrossMinor: true, refundTaxMinor: true },
+      });
+      const lines = await transactions.listLineItems(sale.stripeRef);
+      const lineItems: Stripe.Tax.TransactionCreateReversalParams.LineItem[] = [];
+      for (const r of returned) {
+        const original = lines.find((l) => l.reference === r.orderLineId);
+        if (!original) continue;
+        lineItems.push({
+          original_line_item: original.id,
+          reference: original.reference,
+          amount: -Number(r.refundGrossMinor ?? 0n),
+          amount_tax: -Number(r.refundTaxMinor ?? 0n),
+        });
+      }
+      let shippingCost: Stripe.Tax.TransactionCreateReversalParams.ShippingCost | undefined;
+      if (refund && (refund.shippingMinor > 0n || refund.shippingTaxMinor > 0n)) {
+        const original = await transactions.retrieve(sale.stripeRef);
+        if (original.shipping_cost && original.shipping_cost.amount > 0) {
+          shippingCost = {
+            amount: -original.shipping_cost.amount,
+            amount_tax: -original.shipping_cost.amount_tax,
+          };
+        }
+      }
+      if (lineItems.length === 0 && !shippingCost) continue;
+      params = {
+        mode: 'partial',
+        original_transaction: sale.stripeRef,
+        reference: source.id,
+        ...(lineItems.length > 0 ? { line_items: lineItems } : {}),
+        ...(shippingCost ? { shipping_cost: shippingCost } : {}),
+      };
+      amountTaxMinor = -BigInt(
+        lineItems.reduce((s, l) => s - l.amount_tax, 0) - (shippingCost?.amount_tax ?? 0),
+      );
+    } else if (reversed === 0 && source.scope === 'all') {
       params = { mode: 'full', original_transaction: sale.stripeRef, reference: source.id };
       amountTaxMinor = -sale.amountTaxMinor;
     } else if (source.scope === 'items') {
@@ -263,7 +313,7 @@ export async function recordParcelTax(
     written += 1;
     reversed += 1;
     if (source.scope === 'items') itemsReversed = true;
-    else allReversed = true;
+    else if (source.scope === 'all') allReversed = true;
     logger.info({ subOrderId, reference: source.id, stripeRef: created.id }, 'tax reversed');
   }
 
@@ -307,7 +357,8 @@ export async function findTaxRecordCandidates(
       SELECT DISTINCT t."sub_order_id" AS "id" FROM "payment"."tax_transaction" t
       WHERE t."kind" = 'reversal' AND (
         EXISTS (SELECT 1 FROM "payment"."refund" r2
-          WHERE r2."id"::text = t."reference" AND r2."reason" IS DISTINCT FROM 'buyer_refused')
+          WHERE r2."id"::text = t."reference" AND r2."reason" IS DISTINCT FROM 'buyer_refused'
+            AND r2."return_id" IS NULL)
         OR EXISTS (SELECT 1 FROM "payment"."chargeback" c2 WHERE c2."id"::text = t."reference"))
     ),
     due AS (
@@ -320,7 +371,7 @@ export async function findTaxRecordCandidates(
       JOIN "payment"."refund" r ON r."sub_order_id" = p."id" AND r."status" = 'succeeded'
       WHERE NOT EXISTS (SELECT 1 FROM "payment"."tax_transaction" t WHERE t."reference" = r."id"::text)
         AND NOT EXISTS (SELECT 1 FROM full_reversal f WHERE f."id" = p."id")
-        AND (r."reason" <> 'buyer_refused' OR NOT EXISTS (
+        AND (r."reason" <> 'buyer_refused' OR r."return_id" IS NOT NULL OR NOT EXISTS (
           SELECT 1 FROM "payment"."tax_transaction" t
           WHERE t."sub_order_id" = p."id" AND t."kind" = 'reversal'))
       UNION ALL

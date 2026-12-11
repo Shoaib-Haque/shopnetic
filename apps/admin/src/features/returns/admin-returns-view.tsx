@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   adminReturnListItemSchema,
+  formatMoney,
   adminReturnViewSchema,
   returnStatusSchema,
   type AdminReturnListItem,
   type AdminReturnView,
 } from '@shopnetic/contracts';
-import { Button, Input } from '@shopnetic/ui';
+import { Button, Input, notify } from '@shopnetic/ui';
 import { adminApi, AdminApiError } from '@/features/admin-api/client';
 import { z } from 'zod';
 
@@ -29,6 +30,34 @@ export function AdminReturnsView({ locale }: { locale: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminReturnView | null>(null);
+  const [retrying, setRetrying] = useState(false);
+
+  // plan/47 RT3: a card refund refused for good is tried again with the same amounts.
+  const retryRefund = async (returnNumber: string) => {
+    if (retrying) return;
+    setRetrying(true);
+    try {
+      const raw = await adminApi<unknown>(`/returns/${encodeURIComponent(returnNumber)}/refund`, {
+        method: 'POST',
+      });
+      const parsed = adminReturnViewSchema.safeParse(raw);
+      if (!parsed.success) {
+        notify.error(t('loadFailed'), 5000);
+        return;
+      }
+      setDetail(parsed.data);
+      const st = parsed.data.refund?.status;
+      if (st === 'failed') notify.error(t('refund.toast.failed'), 5000);
+      else notify.saved(t(st === 'succeeded' ? 'refund.toast.succeeded' : 'refund.toast.pending'));
+    } catch (err) {
+      notify.error(
+        err instanceof AdminApiError && err.status === 0 ? t('offline') : t('refund.toast.error'),
+        5000,
+      );
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -227,6 +256,37 @@ export function AdminReturnsView({ locale }: { locale: string }) {
               </li>
             ))}
           </ul>
+          {detail.refund ? (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded border p-3 text-sm"
+              data-testid="admin-return-refund"
+            >
+              <div className="space-y-0.5">
+                <p className="font-medium">
+                  {t(`refund.status.${detail.refund.status}`, {
+                    amount: formatMoney(detail.refund.amountMinor, 'USD', locale),
+                  })}
+                </p>
+                {detail.refund.failureCode ? (
+                  <p className="text-xs text-destructive">
+                    {t('refund.failureCode', { code: detail.refund.failureCode })}
+                  </p>
+                ) : null}
+              </div>
+              {detail.refund.status === 'failed' ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={retrying}
+                  aria-busy={retrying}
+                  onClick={() => void retryRefund(detail.returnNumber)}
+                >
+                  {retrying ? t('refund.retrying') : t('refund.retry')}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           {detail.attempts && detail.attempts.length > 0 ? (
             <div className="space-y-1 text-xs">
               <h3 className="font-semibold">{t('attempts')}</h3>

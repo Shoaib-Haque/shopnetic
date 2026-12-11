@@ -9,6 +9,8 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { disputeRefusals } from './dispute-window.js';
+import { FakePaymentProvider } from '@shopnetic/payments';
+import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { ReturnsService } from './returns.service.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
@@ -142,7 +144,13 @@ describe.skipIf(!hasDb)('Returns RT1 (integration)', () => {
     const audit = new AuditService(prismaSvc);
     const shipping = new ShippingPriceService(prismaSvc, audit);
     const secretBox = new SecretBoxService(testEnv);
-    service = new ReturnsService(prismaSvc, secretBox, shipping, testEnv);
+    service = new ReturnsService(
+      prismaSvc,
+      secretBox,
+      shipping,
+      testEnv,
+      new PaymentOperationsService(prismaSvc, new FakePaymentProvider()),
+    );
 
     const cat = await prisma.category.create({
       data: { slug: s('cat'), nameI18n: { en: s('cat') } },

@@ -91,7 +91,12 @@ export const documentTotalsSchema = z.object({
 export type DocumentTotals = z.infer<typeof documentTotalsSchema>;
 
 /** Why a credit note was issued (INV-D9: our refunds only). */
-export const creditNoteReasonSchema = z.enum(['full_refund', 'refused_at_door', 'refund']);
+export const creditNoteReasonSchema = z.enum([
+  'full_refund',
+  'refused_at_door',
+  'refund',
+  'return',
+]);
 export type CreditNoteReason = z.infer<typeof creditNoteReasonSchema>;
 
 /** INV-T3, version 1. */

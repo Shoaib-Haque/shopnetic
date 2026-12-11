@@ -142,7 +142,7 @@ export class AdminOrdersService {
     ].filter((p): p is string => p !== null);
     const [payments, refunds, chargebacks, emails, taxTransactions, docs] = await Promise.all([
       parcelPayments(this.prisma, ids),
-      this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids } } }),
+      this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids }, returnId: null } }),
       this.prisma.chargeback.findMany({
         where: { subOrderId: { in: ids } },
         orderBy: { openedAt: 'desc' },

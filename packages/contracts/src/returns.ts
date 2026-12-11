@@ -180,6 +180,18 @@ export const returnAttemptViewSchema = z.object({
 });
 export type ReturnAttemptView = z.infer<typeof returnAttemptViewSchema>;
 
+/**
+ * Money state of an accepted return (plan/47 RT3). `wallet_pending`: a COD return waits for the
+ * Shopnetic wallet (RT4). `failed`: the card refund was refused for good; admin can retry.
+ */
+export const returnRefundStateSchema = z.object({
+  status: z.enum(['pending', 'succeeded', 'failed', 'wallet_pending']),
+  amountMinor: z.number().int().nonnegative(),
+  failureCode: z.string().nullable(),
+  succeededAt: z.string().datetime().nullable(),
+});
+export type ReturnRefundState = z.infer<typeof returnRefundStateSchema>;
+
 const returnViewBaseSchema = z.object({
   id: z.string().uuid(),
   returnNumber: z.string(),
@@ -206,6 +218,7 @@ const returnViewBaseSchema = z.object({
   lines: z.array(returnLineViewSchema),
   events: z.array(returnEventViewSchema),
   attempts: z.array(returnAttemptViewSchema).optional(),
+  refund: returnRefundStateSchema.nullable().optional(),
 });
 
 export const buyerReturnViewSchema = returnViewBaseSchema.extend({

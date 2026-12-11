@@ -299,10 +299,23 @@ export async function buildCreditNoteSnapshot(
       reason: true,
       succeededAt: true,
       createdAt: true,
+      returnId: true,
+      shippingMinor: true,
+      shippingTaxMinor: true,
+      pickupFeeMinor: true,
     },
   });
   if (refund.status !== 'succeeded') {
     throw new DocumentNotDueError(`Refund ${refundId} has not succeeded`);
+  }
+  if (refund.returnId) {
+    return buildReturnCreditNote(
+      tx,
+      { ...refund, returnId: refund.returnId },
+      invoice,
+      number,
+      now,
+    );
   }
 
   const isRefused = refund.reason === 'buyer_refused';
@@ -368,5 +381,105 @@ export async function buildCreditNoteSnapshot(
       invoiceNumber: invoice.number,
       reason,
     },
+  });
+}
+
+/** Title of the pickup line on a return credit note (plan/47 RT-T12). */
+export const RETURN_PICKUP_LINE_TITLE = 'Return pickup';
+
+/**
+ * Credit note of a return refund (plan/47 RT-T12): only the returned units, the refunded
+ * shipping, and the return pickup kept from the refund as a positive line (it lowers the credit).
+ */
+async function buildReturnCreditNote(
+  tx: LedgerTx,
+  refund: {
+    id: string;
+    subOrderId: string;
+    amountMinor: bigint;
+    returnId: string;
+    shippingMinor: bigint;
+    shippingTaxMinor: bigint;
+    pickupFeeMinor: bigint;
+    succeededAt: Date | null;
+    createdAt: Date;
+  },
+  invoice: { number: string; snapshot: DocumentSnapshot },
+  number: string,
+  now: Date,
+): Promise<DocumentSnapshot> {
+  const ret = await tx.returnRequest.findUniqueOrThrow({
+    where: { id: refund.returnId },
+    select: {
+      reasonKind: true,
+      lines: {
+        where: { refundItemsMinor: { not: null } },
+        orderBy: { id: 'asc' },
+        include: {
+          orderLine: { select: { titleSnapshot: true, unitPriceMinor: true, taxCode: true } },
+        },
+      },
+    },
+  });
+  const lines: DocumentLine[] = ret.lines.map((l) => {
+    const gross = l.refundGrossMinor ?? 0n;
+    const items = l.refundItemsMinor ?? 0n;
+    return {
+      title: formatLineTitle(l.orderLine.titleSnapshot),
+      qty: l.qty,
+      unitMinor: Number(-l.orderLine.unitPriceMinor),
+      discountMinor: Number(items - gross),
+      netMinor: Number(-items),
+      taxCode: l.orderLine.taxCode ?? null,
+      taxMinor: Number(-(l.refundTaxMinor ?? 0n)),
+    };
+  });
+  // Changed-mind: the pickup was kept from the refund. Seller-fault: the seller pays it.
+  const buyerPickup = ret.reasonKind === 'changed_mind' ? refund.pickupFeeMinor : 0n;
+  if (buyerPickup > 0n) {
+    lines.push({
+      title: RETURN_PICKUP_LINE_TITLE,
+      qty: 1,
+      unitMinor: Number(buyerPickup),
+      discountMinor: 0,
+      netMinor: Number(buyerPickup),
+      taxCode: null,
+      taxMinor: 0,
+    });
+  }
+  const shipping = {
+    netMinor: Number(-refund.shippingMinor),
+    taxMinor: Number(-refund.shippingTaxMinor),
+  };
+  const itemsMinor = lines.reduce((s, l) => s + l.netMinor, 0);
+  const taxMinor = lines.reduce((s, l) => s + l.taxMinor, 0) + shipping.taxMinor;
+  const totalMinor = itemsMinor + shipping.netMinor + taxMinor;
+  const expectedMinor = -refund.amountMinor;
+  if (BigInt(totalMinor) !== expectedMinor) {
+    throw new DocumentAmountMismatchError(
+      refund.id,
+      refund.subOrderId,
+      expectedMinor,
+      BigInt(totalMinor),
+    );
+  }
+  const eventAt = refund.succeededAt ?? refund.createdAt;
+  return documentSnapshotSchema.parse({
+    v: 1,
+    kind: 'credit_note',
+    number,
+    issuedAt: now.toISOString(),
+    eventAt: eventAt.toISOString(),
+    currency: invoice.snapshot.currency,
+    orderNumber: invoice.snapshot.orderNumber,
+    seller: invoice.snapshot.seller,
+    buyer: invoice.snapshot.buyer,
+    platform: invoice.snapshot.platform,
+    lines,
+    shipping,
+    totals: { itemsMinor, shippingMinor: shipping.netMinor, taxMinor, totalMinor },
+    payment: invoice.snapshot.payment,
+    taxExempt: invoice.snapshot.taxExempt,
+    creditNote: { invoiceNumber: invoice.number, reason: 'return' },
   });
 }

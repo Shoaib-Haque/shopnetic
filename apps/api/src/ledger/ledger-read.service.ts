@@ -93,6 +93,43 @@ export class LedgerReadService {
       });
       for (const s of subs) orderNumberOf.set(s.id, s.order.orderNumber);
     }
+    // plan/47 RT3: return refund journals point at the refund row.
+    const refundIds = [
+      ...new Set(slice.filter((r) => r.journal.refType === 'refund').map((r) => r.journal.refId)),
+    ];
+    const returnRefundOf = new Map<
+      string,
+      { orderNumber: string; info: NonNullable<SellerBalanceEntry['returnInfo']> }
+    >();
+    if (refundIds.length > 0) {
+      const refunds = await this.prisma.paymentRefund.findMany({
+        where: { id: { in: refundIds }, returnId: { not: null } },
+        select: {
+          id: true,
+          pickupFeeMinor: true,
+          adminFeeMinor: true,
+          returnRequest: {
+            select: {
+              returnNumber: true,
+              reasonKind: true,
+              order: { select: { orderNumber: true } },
+            },
+          },
+        },
+      });
+      for (const f of refunds) {
+        if (!f.returnRequest) continue;
+        returnRefundOf.set(f.id, {
+          orderNumber: f.returnRequest.order.orderNumber,
+          info: {
+            returnNumber: f.returnRequest.returnNumber,
+            sellerPickupFeeMinor:
+              f.returnRequest.reasonKind === 'seller_fault' ? Number(f.pickupFeeMinor) : 0,
+            adminFeeMinor: Number(f.adminFeeMinor),
+          },
+        });
+      }
+    }
 
     const data: SellerBalanceEntry[] = slice.map((r) => {
       const debitMinor = Number(r.debitMinor);
@@ -105,12 +142,20 @@ export class LedgerReadService {
         refType: r.journal.refType,
         refId: r.journal.refId,
         orderNumber:
-          r.journal.refType === 'sub_order' ? (orderNumberOf.get(r.journal.refId) ?? null) : null,
+          r.journal.refType === 'sub_order'
+            ? (orderNumberOf.get(r.journal.refId) ?? null)
+            : r.journal.refType === 'refund'
+              ? (returnRefundOf.get(r.journal.refId)?.orderNumber ?? null)
+              : null,
         debitMinor,
         creditMinor,
         netMinor: creditMinor - debitMinor,
         currency: r.journal.currency,
         description: r.journal.description,
+        returnInfo:
+          r.journal.refType === 'refund'
+            ? (returnRefundOf.get(r.journal.refId)?.info ?? null)
+            : null,
         createdAt: r.createdAt.toISOString(),
       };
     });
@@ -358,7 +403,49 @@ export class LedgerReadService {
       ]),
     );
 
+    // plan/47 RT3: return refund journals point at the refund row.
+    const refundRefIds = [
+      ...new Set(slice.filter((j) => j.refType === 'refund').map((j) => j.refId)),
+    ];
+    const refundRows =
+      refundRefIds.length > 0 && this.prisma.paymentRefund
+        ? await this.prisma.paymentRefund.findMany({
+            where: { id: { in: refundRefIds } },
+            select: {
+              id: true,
+              pickupFeeMinor: true,
+              adminFeeMinor: true,
+              returnRequest: {
+                select: {
+                  returnNumber: true,
+                  reasonKind: true,
+                  order: { select: { orderNumber: true } },
+                },
+              },
+            },
+          })
+        : [];
+    const usd = (minor: bigint): string =>
+      `$${(minor / 100n).toString()}.${(minor % 100n).toString().padStart(2, '0')}`;
+    const refundLabelOf = new Map(
+      refundRows.map((f) => {
+        const ret = f.returnRequest;
+        if (!ret) return [f.id, 'Refund'];
+        const parts = [`Return ${ret.returnNumber} refund (Order #${ret.order.orderNumber})`];
+        if (f.pickupFeeMinor > 0n) {
+          parts.push(
+            ret.reasonKind === 'seller_fault'
+              ? `return pickup fee ${usd(f.pickupFeeMinor)} charged to seller`
+              : `return pickup fee ${usd(f.pickupFeeMinor)} kept from refund`,
+          );
+        }
+        if (f.adminFeeMinor > 0n) parts.push(`refund admin fee ${usd(f.adminFeeMinor)}`);
+        return [f.id, parts.join(' · ')];
+      }),
+    );
+
     const resolveRefLabel = (refType: string, refId: string): string => {
+      if (refType === 'refund') return refundLabelOf.get(refId) ?? 'Refund (deleted)';
       if (refType === 'sub_order') {
         return subOrderLabelOf.get(refId) ?? 'Order (deleted)';
       }

@@ -185,7 +185,11 @@ export function ReturnDetailView({
 
       {data.refundBreakdown && data.resolution === 'refund' ? (
         <Surface variant="raised" className="p-5 space-y-2">
-          <h2 className="text-body-sm font-semibold text-foreground">{t('previewTitle')}</h2>
+          <h2 className="text-body-sm font-semibold text-foreground">
+            {data.refund && data.refund.status !== 'wallet_pending'
+              ? t('refundTitle')
+              : t('previewTitle')}
+          </h2>
           <dl className="space-y-1 text-body-sm">
             <div className="flex justify-between">
               <dt className="text-muted-foreground">{t('previewItems')}</dt>
@@ -230,6 +234,16 @@ export function ReturnDetailView({
               </dd>
             </div>
           </dl>
+          {data.refund ? (
+            <p
+              className={`text-body-sm ${data.refund.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}
+              data-testid="return-refund-state"
+            >
+              {t(`refundState.${data.refund.status}`, {
+                amount: formatMoney(data.refund.amountMinor, 'USD', locale),
+              })}
+            </p>
+          ) : null}
         </Surface>
       ) : null}
 

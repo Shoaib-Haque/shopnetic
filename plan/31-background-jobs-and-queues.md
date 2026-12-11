@@ -239,3 +239,4 @@ SMTP send succeeded end to end, not just "the job was created."
   left open on purpose, not silently: no per-job idempotency key yet
   (section 5) — flagged as a follow-up, not treated as done.
   section 4 — a separate, already-scaffolded dedicated consumer.
+- 2026-12-11 — `plan/47` RT3: `return-sweeper` auto-accept now starts the return card refund in the same transaction and calls the provider after the commit (needs the payment context in `main.ts`); a lost answer is finished by the existing settle sweeper (`refund:return:<id>:<try>` keys); the escrow release sweeper pays only what return refunds left in escrow. Review pending.

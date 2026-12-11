@@ -10,6 +10,7 @@ import {
   type InspectReturnRequest,
   type ParcelReturnSummary,
   type RefundBreakdown,
+  type ReturnRefundState,
   type ReturnNotAllowedReason,
   type ReturnPreviewRequest,
   type ReturnReasonKind,
@@ -28,6 +29,7 @@ import {
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
@@ -73,6 +75,7 @@ export class ReturnsService {
     private readonly secretBox: SecretBoxService,
     private readonly shipping: ShippingPriceService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly payments: PaymentOperationsService,
     @Optional() private readonly storage?: StorageService,
   ) {}
 
@@ -489,7 +492,7 @@ export class ReturnsService {
         subOrder: { include: { lines: true } },
       },
     });
-    return this.toBuyerView(row, shipCfg.flatRateMinor);
+    return this.toBuyerView(row, shipCfg.flatRateMinor, await this.refundOf(row));
   }
 
   async getBuyerReturn(buyerAccountId: string, returnNumber: string): Promise<BuyerReturnView> {
@@ -506,7 +509,7 @@ export class ReturnsService {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
     const shipCfg = await this.shipping.getPrice();
-    return this.toBuyerView(row, shipCfg.flatRateMinor);
+    return this.toBuyerView(row, shipCfg.flatRateMinor, await this.refundOf(row));
   }
 
   async cancelBuyerReturn(buyerAccountId: string, returnNumber: string): Promise<BuyerReturnView> {
@@ -630,7 +633,9 @@ export class ReturnsService {
     if (!row) {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
+    const stored = await this.refundOf(row);
     return {
+      refund: stored.refund,
       id: row.id,
       returnNumber: row.returnNumber,
       orderId: row.orderId,
@@ -732,7 +737,7 @@ export class ReturnsService {
       }
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const refundCall = await this.prisma.$transaction(async (tx) => {
       const target = await tx.returnRequest.findFirst({
         where: { returnNumber, sellerId },
         select: { id: true },
@@ -858,7 +863,13 @@ export class ReturnsService {
           },
         },
       });
+
+      // plan/47 RT-T8: the card refund is written with the acceptance; paid after the commit.
+      return nextStatus === 'accepted' ? this.payments.beginReturnRefund(tx, ret.id) : null;
     });
+    if (refundCall) {
+      await this.payments.finishRefund(refundCall, { type: 'seller', accountId: actor.accountId });
+    }
 
     return this.getSellerReturn(actor, returnNumber);
   }
@@ -906,6 +917,34 @@ export class ReturnsService {
     };
   }
 
+  /** Admin retry of a card refund that was refused for good (plan/47 RT3). */
+  async retryAdminReturnRefund(actor: Actor, returnNumber: string): Promise<AdminReturnView> {
+    const row = await this.prisma.returnRequest.findUnique({
+      where: { returnNumber },
+      select: { id: true, refundId: true },
+    });
+    if (!row) throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+    const refund = row.refundId
+      ? await this.prisma.paymentRefund.findUnique({
+          where: { id: row.refundId },
+          select: { status: true },
+        })
+      : null;
+    if (refund?.status !== 'failed') {
+      throw AppError.conflict('CONFLICT', `the refund is ${refund?.status ?? 'missing'}`);
+    }
+    await this.prisma.auditEvent.create({
+      data: {
+        actorAccountId: actor.accountId,
+        action: 'returns.refund_retried',
+        targetType: 'return_request',
+        targetId: row.id,
+      },
+    });
+    await this.payments.returnRefund(row.id, { type: 'staff', accountId: actor.accountId });
+    return this.getAdminReturn(returnNumber);
+  }
+
   async getAdminReturn(returnNumber: string): Promise<AdminReturnView> {
     const row = await this.prisma.returnRequest.findUnique({
       where: { returnNumber },
@@ -920,13 +959,17 @@ export class ReturnsService {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
     const shipCfg = await this.shipping.getPrice();
-    const breakdown = this.computeParcelBreakdown(
-      row.subOrder,
-      row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
-      row.reasonKind,
-      shipCfg.flatRateMinor,
-    );
+    const stored = await this.refundOf(row);
+    const breakdown =
+      stored.breakdown ??
+      this.computeParcelBreakdown(
+        row.subOrder,
+        row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
+        row.reasonKind,
+        shipCfg.flatRateMinor,
+      );
     return {
+      refund: stored.refund,
       id: row.id,
       returnNumber: row.returnNumber,
       orderId: row.orderId,
@@ -1086,6 +1129,59 @@ export class ReturnsService {
     return seller.id;
   }
 
+  /**
+   * The refund of a return as stored (plan/47 RT3): its state and its real breakdown, which
+   * replaces the preview once the refund is prepared.
+   */
+  private async refundOf(row: {
+    refundId: string | null;
+    status: string;
+    subOrderId: string;
+    reasonKind: ReturnReasonKind;
+  }): Promise<{ refund: ReturnRefundState | null; breakdown: RefundBreakdown | null }> {
+    if (row.refundId) {
+      const f = await this.prisma.paymentRefund.findUnique({ where: { id: row.refundId } });
+      if (f) {
+        return {
+          refund: {
+            status: f.status,
+            amountMinor: Number(f.amountMinor),
+            failureCode: f.failureCode,
+            succeededAt: f.succeededAt?.toISOString() ?? null,
+          },
+          breakdown: {
+            itemsMinor: Number(f.itemsMinor),
+            itemTaxMinor: Number(f.itemTaxMinor),
+            shippingMinor: Number(f.shippingMinor),
+            shippingTaxMinor: Number(f.shippingTaxMinor),
+            // Seller-fault: the seller pays the pickup; it is not taken off the buyer's refund.
+            pickupFeeMinor: row.reasonKind === 'changed_mind' ? Number(f.pickupFeeMinor) : 0,
+            walletPartMinor: Number(f.walletPartMinor),
+            totalMinor: Number(f.amountMinor),
+          },
+        };
+      }
+    }
+    if (row.status === 'accepted') {
+      const sub = await this.prisma.subOrder.findUnique({
+        where: { id: row.subOrderId },
+        select: { order: { select: { paymentMethodType: true } } },
+      });
+      if (sub?.order.paymentMethodType === 'cod') {
+        return {
+          refund: {
+            status: 'wallet_pending',
+            amountMinor: 0,
+            failureCode: null,
+            succeededAt: null,
+          },
+          breakdown: null,
+        };
+      }
+    }
+    return { refund: null, breakdown: null };
+  }
+
   private toBuyerView(
     row: {
       id: string;
@@ -1139,14 +1235,17 @@ export class ReturnsService {
       subOrder: Parameters<ReturnsService['computeParcelBreakdown']>[0];
     },
     pickupFeeConfigMinor: bigint,
+    stored: { refund: ReturnRefundState | null; breakdown: RefundBreakdown | null },
   ): BuyerReturnView {
     const showCode = row.status === 'approved' || row.status === 'pickup_assigned';
-    const breakdown = this.computeParcelBreakdown(
-      row.subOrder,
-      row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
-      row.reasonKind,
-      pickupFeeConfigMinor,
-    );
+    const breakdown =
+      stored.breakdown ??
+      this.computeParcelBreakdown(
+        row.subOrder,
+        row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
+        row.reasonKind,
+        pickupFeeConfigMinor,
+      );
 
     return {
       id: row.id,
@@ -1157,6 +1256,7 @@ export class ReturnsService {
       resolution: row.resolution,
       reasonKind: row.reasonKind,
       returnCode: showCode ? this.decryptCode(row.returnCodeHash) : null,
+      refund: stored.refund,
       pickupFeeMinor: Number(row.pickupFeeMinor),
       pickupFeePayer: row.pickupFeePayer,
       assignedTo: row.assignedTo,

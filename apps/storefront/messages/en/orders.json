@@ -266,11 +266,18 @@
       "resolutionRefund": "Refund",
       "resolutionReplace": "Replace (no extra charge)",
       "previewTitle": "Refund preview",
+      "refundTitle": "Refund",
       "previewItems": "Items",
       "previewItemTax": "Item tax",
       "previewShipping": "Outbound shipping",
       "previewShippingTax": "Shipping tax",
       "previewPickupFee": "Return pickup fee",
+      "refundState": {
+        "pending": "Your refund of {amount} is on its way to your card.",
+        "succeeded": "We refunded {amount} to your card. Your bank may need a few days to show it.",
+        "failed": "We could not refund your card yet. Our team is looking into it.",
+        "wallet_pending": "Refund coming to your Shopnetic wallet."
+      },
       "previewTotal": "Estimated refund",
       "previewLoading": "Calculating refund...",
       "submit": "Submit return request",

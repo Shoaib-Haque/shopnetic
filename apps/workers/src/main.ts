@@ -554,7 +554,11 @@ function main(): void {
   const returnSweeperWorker = new Worker(
     RETURN_SWEEPER_QUEUE_NAME,
     async () => {
-      await sweepReturns({ prisma, logger: log });
+      await sweepReturns({
+        prisma,
+        logger: log,
+        payments: { prisma, provider: paymentProvider, providers: paymentRegistry, logger: log },
+      });
     },
     { connection, concurrency: 1 },
   );

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
+import { FakePaymentProvider } from '@shopnetic/payments';
 import { sweepReturns } from './return-sweeper.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
@@ -218,5 +219,43 @@ describe.skipIf(!hasDb)('return-sweeper (integration)', () => {
       where: { id: decidedRet.id },
     });
     expect(untouched.decidedAt).toBeNull();
+  });
+
+  it('RT3: an auto-accepted card return is refunded right away when payments are given', async () => {
+    const t0 = new Date('2026-12-13T10:00:00.000Z');
+    const ret = await seedReceivedReturn(t0);
+    const auth = await prisma.paymentAuthorization.create({
+      data: {
+        subOrderId: ret.subOrderId,
+        provider: 'fake',
+        providerRef: `auth_${ret.subOrderId}`,
+        amountMinor: 1579n,
+        status: 'captured',
+      },
+    });
+    await prisma.paymentCapture.create({
+      data: {
+        subOrderId: ret.subOrderId,
+        authorizationId: auth.id,
+        amountMinor: 1579n,
+        status: 'succeeded',
+        providerRef: `ch_${ret.subOrderId}`,
+        chargeRef: `ch_${ret.subOrderId}`,
+        idempotencyKey: `capture:${ret.subOrderId}:1`,
+        succeededAt: t0,
+      },
+    });
+    const res = await sweepReturns({
+      prisma,
+      logger: noopLogger,
+      payments: { prisma, provider: new FakePaymentProvider(), logger: noopLogger },
+      now: t0,
+    });
+    expect(res.autoAccepted).toBeGreaterThanOrEqual(1);
+    const after = await prisma.returnRequest.findUniqueOrThrow({ where: { id: ret.id } });
+    expect(after.status).toBe('refunded');
+    const refund = await prisma.paymentRefund.findFirstOrThrow({ where: { returnId: ret.id } });
+    expect(refund.status).toBe('succeeded');
+    expect(refund.idempotencyKey).toBe(`refund:return:${ret.id}:1`);
   });
 });

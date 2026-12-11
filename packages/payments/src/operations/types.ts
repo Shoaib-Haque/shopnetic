@@ -28,7 +28,9 @@ export type PaymentErrorCode =
   | 'NOT_ASSIGNED'
   | 'CODE_INVALID'
   | 'OWN_CASH'
-  | 'CASH_CHANGED';
+  | 'CASH_CHANGED'
+  /** plan/47 RT-T8: the refunds of a parcel would be more than was captured. */
+  | 'REFUND_EXCEEDS_CAPTURED';
 
 /** The operation is not possible now; nothing was written and the provider was not called. */
 export class PaymentError extends Error {

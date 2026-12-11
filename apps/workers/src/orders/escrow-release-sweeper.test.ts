@@ -5,6 +5,7 @@ import { REALTIME_NOTIFICATION_CHANNEL } from '@shopnetic/contracts';
 const ledgerMocks = vi.hoisted(() => ({
   postJournal: vi.fn(),
   releaseJournal: vi.fn(),
+  escrowTakenByReturns: vi.fn(),
   holdReserveOnRelease: vi.fn(),
 }));
 
@@ -13,7 +14,9 @@ vi.mock('@shopnetic/payments', async (importOriginal) => {
   return {
     ...actual,
     postJournal: ledgerMocks.postJournal,
-    releaseJournal: ledgerMocks.releaseJournal,
+    // The sweeper calls the return-aware release; the tests drive it through `releaseJournal`.
+    releaseJournalAfterReturns: ledgerMocks.releaseJournal,
+    escrowTakenByReturns: ledgerMocks.escrowTakenByReturns,
     holdReserveOnRelease: ledgerMocks.holdReserveOnRelease,
   };
 });
@@ -30,6 +33,7 @@ const ACC_1 = '0193a000-0000-7000-8000-000000000030';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ledgerMocks.escrowTakenByReturns.mockResolvedValue(0n);
 });
 
 describe('sweepEscrowRelease', () => {

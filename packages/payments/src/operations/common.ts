@@ -208,6 +208,9 @@ export async function recordResult(
     code?: string;
     tryNo?: number;
     refundId?: string;
+    /** plan/47 RT3: set on return refunds. */
+    returnId?: string;
+    returnNumber?: string;
   },
 ): Promise<void> {
   const payload = {
@@ -215,6 +218,8 @@ export async function recordResult(
     ...(event.code !== undefined ? { code: event.code } : {}),
     ...(event.tryNo !== undefined ? { tryNo: event.tryNo } : {}),
     ...(event.refundId !== undefined ? { refundId: event.refundId } : {}),
+    ...(event.returnId !== undefined ? { returnId: event.returnId } : {}),
+    ...(event.returnNumber !== undefined ? { returnNumber: event.returnNumber } : {}),
   };
   const { subOrderId } = locked.parcel;
   await tx.orderEvent.create({

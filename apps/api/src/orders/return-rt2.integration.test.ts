@@ -10,6 +10,8 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { DeliveryReturnsService } from './delivery-returns.service.js';
+import { FakePaymentProvider } from '@shopnetic/payments';
+import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { ReturnsService } from './returns.service.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
@@ -167,7 +169,13 @@ describe.skipIf(!hasDb)('Returns RT2 (integration)', () => {
     const audit = new AuditService(prismaSvc);
     const shipping = new ShippingPriceService(prismaSvc, audit);
     const secretBox = new SecretBoxService(testEnv);
-    returnsService = new ReturnsService(prismaSvc, secretBox, shipping, testEnv);
+    returnsService = new ReturnsService(
+      prismaSvc,
+      secretBox,
+      shipping,
+      testEnv,
+      new PaymentOperationsService(prismaSvc, new FakePaymentProvider()),
+    );
     deliveryReturns = new DeliveryReturnsService(prismaSvc, secretBox);
 
     const cat = await prisma.category.create({
@@ -505,5 +513,51 @@ describe.skipIf(!hasDb)('Returns RT2 (integration)', () => {
     expect(inspected.status).toBe('accepted');
     const stockAfter = await prisma.stock.findUniqueOrThrow({ where: { id: stockId } });
     expect(stockAfter.onHand).toBe(stockBefore.onHand);
+  });
+
+  it('RT3: accepting a card return refunds the card at once and marks it refunded', async () => {
+    const { orderNumber, sub, line } = await makeDeliveredOrder(1);
+    const auth = await prisma.paymentAuthorization.create({
+      data: {
+        subOrderId: sub.id,
+        provider: 'fake',
+        providerRef: `auth_${sub.id}`,
+        amountMinor: sub.totalMinor,
+        status: 'captured',
+        authExpiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    await prisma.paymentCapture.create({
+      data: {
+        subOrderId: sub.id,
+        authorizationId: auth.id,
+        amountMinor: sub.totalMinor,
+        status: 'succeeded',
+        providerRef: `ch_${sub.id}`,
+        chargeRef: `ch_${sub.id}`,
+        idempotencyKey: `capture:${sub.id}:1`,
+        succeededAt: new Date(),
+      },
+    });
+    const created = await returnsService.createBuyerReturn(buyerAccountId, orderNumber, sub.id, {
+      subOrderId: sub.id,
+      resolution: 'refund',
+      lines: [{ orderLineId: line.id, qty: 1, reason: 'no_longer_needed', photos: [] }],
+    });
+    await deliveryReturns.take(driver1, created.id, meta);
+    await deliveryReturns.collect(driver1, created.id, created.returnCode!, meta);
+    await deliveryReturns.handToSeller(driver1, created.id, meta);
+    const sellerView = await returnsService.getSellerReturn(sellerActor, created.returnNumber);
+    const inspected = await returnsService.inspectSellerReturn(sellerActor, created.returnNumber, {
+      expectedUpdatedAt: sellerView.updatedAt,
+      lines: [{ returnLineId: sellerView.lines[0]!.id, inspection: 'damaged', photos: [] }],
+    });
+    expect(inspected.status).toBe('refunded');
+    expect(inspected.refund?.status).toBe('succeeded');
+    const refund = await prisma.paymentRefund.findFirstOrThrow({ where: { returnId: created.id } });
+    expect(refund.idempotencyKey).toBe(`refund:return:${created.id}:1`);
+    // Changed-mind: $10.00 + item tax − $4.99 pickup.
+    expect(refund.amountMinor).toBe(1000n + refund.itemTaxMinor - 499n);
+    expect(inspected.refund?.amountMinor).toBe(Number(refund.amountMinor));
   });
 });

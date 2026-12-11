@@ -211,6 +211,23 @@
       "nothingToRecord": "Nothing to record in Stripe: the parcel was cancelled before payment."
     },
     "returns": {
+      "refund": {
+        "status": {
+          "pending": "Card refund of {amount} in progress",
+          "succeeded": "Refunded {amount} to the card",
+          "failed": "Card refund of {amount} was refused",
+          "wallet_pending": "Cash order: refund goes to the Shopnetic wallet (not built yet)"
+        },
+        "failureCode": "Provider code: {code}",
+        "retry": "Retry refund",
+        "retrying": "Retrying…",
+        "toast": {
+          "succeeded": "Refund sent.",
+          "pending": "Refund sent; waiting for the card provider.",
+          "failed": "The card provider refused the refund again.",
+          "error": "Could not retry the refund. Try again."
+        }
+      },
       "parcelTitle": "Returns",
       "title": "Returns",
       "subtitle": "All buyer return requests across the marketplace.",

@@ -24,6 +24,9 @@ const captureFailedPayload = subOrderPayload.extend({ tryNo: z.number().int() })
 const refundedPayload = subOrderPayload.extend({
   amountMinor: z.number().int(),
   refundId: z.string().uuid().optional(),
+  /** plan/47 RT3: set on return refunds; the buyer gets `buyer.return_refunded` instead. */
+  returnId: z.string().uuid().optional(),
+  returnNumber: z.string().optional(),
 });
 const returningPayload = subOrderPayload.extend({ sentBackReason: z.string().optional() });
 const shipByReminderPayload = subOrderPayload.extend({
@@ -477,9 +480,43 @@ export async function buildOrderDispatchJobs(
 
     case DomainEvent.PAYMENT_REFUNDED: {
       if (!p.buyerAccountId) break;
-      const { amountMinor, refundId: eventRefundId } = refundedPayload.parse(job.payload);
+      const parsedRefund = refundedPayload.parse(job.payload);
+      const { amountMinor, refundId: eventRefundId } = parsedRefund;
       const refundId = eventRefundId ?? p.latestRefundId ?? undefined;
       const amountFormatted = formatMoney(amountMinor, p.currency, 'en');
+      if (parsedRefund.returnId && parsedRefund.returnNumber) {
+        const { returnId, returnNumber } = parsedRefund;
+        const inApp: NotificationPayload = {
+          ...baseInApp,
+          returnId,
+          returnNumber,
+          amountMinor,
+          currency: p.currency,
+        };
+        out.push(
+          makeJob(
+            job.id,
+            'buyer.return_refunded',
+            p.buyerAccountId,
+            {
+              ...inApp,
+              amountFormatted,
+              buyerLink,
+              ...(refundId
+                ? { _attachDocument: { kind: 'credit_note', subOrderId: p.subOrderId, refundId } }
+                : {}),
+              _inAppPayload: inApp,
+              _fallbackSubject: `Refund for return ${returnNumber}`,
+              _fallbackText: body(
+                `We refunded ${amountFormatted} to your card for return ${returnNumber} (order ${order}). Your bank may need a few days to show it. The credit note is attached.`,
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+        break;
+      }
       const inApp: NotificationPayload = { ...baseInApp, amountMinor, currency: p.currency };
       out.push(
         makeJob(

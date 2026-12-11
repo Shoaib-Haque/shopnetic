@@ -10,7 +10,8 @@ import {
   ledgerAccounts,
   postJournal,
   providerShippingTax,
-  releaseJournal,
+  escrowTakenByReturns,
+  releaseJournalAfterReturns,
   type PaymentLogger,
 } from '@shopnetic/payments';
 import type { RedisPublisherLike } from './order-notifications.js';
@@ -151,7 +152,9 @@ export async function sweepEscrowRelease({
           : null;
         if (blockingChargeback) return null;
 
-        const draft = releaseJournal(
+        // plan/47 RT-T9: return refunds before release already took their part from escrow.
+        const taken = await escrowTakenByReturns(tx, sub.id, sub.sellerId);
+        const draft = releaseJournalAfterReturns(
           { subOrderId: sub.id, sellerId: sub.sellerId },
           {
             itemsMinor: sub.itemsSubtotalMinor,
@@ -165,6 +168,7 @@ export async function sweepEscrowRelease({
             totalMinor: sub.totalMinor,
           },
           sub.commissionMinor,
+          taken,
         );
         if (!draft) return null;
 

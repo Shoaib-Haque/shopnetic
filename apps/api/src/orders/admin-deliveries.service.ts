@@ -165,7 +165,7 @@ export class AdminDeliveriesService {
       return { status: 'picked_up', pickedUpAt: { lte: cutoff }, parcel: { isNot: null } };
     }
     const failed = await this.prisma.paymentRefund.findMany({
-      where: { status: 'failed' },
+      where: { status: 'failed', returnId: null },
       select: { subOrderId: true },
     });
     return {
@@ -362,7 +362,9 @@ export class AdminDeliveriesService {
 
   /** Only a refund the bank has refused; the amount stays what it was. */
   async retryRefund(actor: Actor, id: string, meta: RequestMeta): Promise<AdminParcel> {
-    const refund = await this.prisma.paymentRefund.findFirst({ where: { subOrderId: id } });
+    const refund = await this.prisma.paymentRefund.findFirst({
+      where: { subOrderId: id, returnId: null },
+    });
     if (!refund) throw notFound();
     const kind = refund.reason;
     if (refund.status !== 'failed' || (kind !== 'full' && kind !== 'buyer_refused')) {
@@ -393,7 +395,7 @@ export class AdminDeliveriesService {
     people.delete(null);
     const [payments, refunds, auths, accounts] = await Promise.all([
       parcelPayments(this.prisma, ids),
-      this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids } } }),
+      this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids }, returnId: null } }),
       this.prisma.paymentAuthorization.findMany({
         where: { subOrderId: { in: ids } },
         select: { subOrderId: true, authExpiresAt: true },

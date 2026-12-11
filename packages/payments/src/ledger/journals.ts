@@ -8,6 +8,7 @@ import {
   type RefundKind,
 } from './amounts.js';
 import { LedgerError } from './errors.js';
+import type { ReturnRefundAmounts } from './return-amounts.js';
 
 export interface JournalLine {
   account: AccountRef;
@@ -151,6 +152,36 @@ export function releaseJournal(
             debit(ledgerAccounts.sellerAvailable(parcel.sellerId), -minor),
             credit(ledgerAccounts.escrow(parcel.sellerId), -minor),
           ],
+  };
+}
+
+/** Release of a parcel, less what return refunds already took from escrow (plan/47 RT-T9). */
+export function releaseJournalAfterReturns(
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  commissionMinor: bigint | null,
+  takenByReturnsMinor: bigint,
+): JournalDraft | null {
+  const full = releaseJournal(parcel, amounts, commissionMinor);
+  if (takenByReturnsMinor === 0n) return full;
+  const { sellerDiscountMinor, sellerShippingDiscountMinor } = discountsOf(amounts);
+  const minor =
+    amounts.itemsMinor -
+    sellerDiscountMinor -
+    sellerShippingDiscountMinor -
+    savedCommission(amounts, commissionMinor) -
+    takenByReturnsMinor;
+  if (minor === 0n) return null;
+  const escrow = ledgerAccounts.escrow(parcel.sellerId);
+  const available = ledgerAccounts.sellerAvailable(parcel.sellerId);
+  return {
+    type: 'release',
+    refType: SUB_ORDER,
+    refId: parcel.subOrderId,
+    lines:
+      minor > 0n
+        ? [debit(escrow, minor), credit(available, minor)]
+        : [debit(available, -minor), credit(escrow, -minor)],
   };
 }
 
@@ -540,6 +571,88 @@ export function stripeTopupJournal(topupId: string, minor: bigint): JournalDraft
     lines: [
       debit(ledgerAccounts.gatewayClearing, amount),
       credit(ledgerAccounts.cashOffice, amount),
+    ],
+  };
+}
+
+// ─── Return refunds (plan/47 RT-T9) ─────────────────────────────────────────
+
+/**
+ * What a return refund takes from the seller (before the commission given back): the returned
+ * items as the seller sold them (line total − seller discount), minus the seller's own shipping
+ * discount when shipping is refunded, plus the return pickup on seller-fault. Negative = the
+ * seller gets money.
+ */
+export function returnSellerDebitMinor(a: ReturnRefundAmounts): bigint {
+  return (
+    a.itemsMinor + a.platformDiscountMinor - a.sellerShippingDiscountMinor + a.sellerPickupFeeMinor
+  );
+}
+
+/** One seller-side line, signed: positive = debit. */
+export interface SellerSidePart {
+  account: AccountRef;
+  debitMinor: bigint;
+}
+
+function signed(account: AccountRef, minor: bigint): JournalLine {
+  return minor >= 0n ? debit(account, minor) : credit(account, -minor);
+}
+
+/**
+ * The refund journal of one return refund. `sellerSide` must add up to
+ * `returnSellerDebitMinor(a)`: escrow before release; after release seller available up to its
+ * balance and the rest `seller_receivable`.
+ */
+export function returnRefundJournal(
+  refundId: string,
+  returnNumber: string,
+  a: ReturnRefundAmounts,
+  sellerSide: readonly SellerSidePart[],
+): JournalDraft {
+  const sellerTotal = sellerSide.reduce((s, p) => s + p.debitMinor, 0n);
+  if (sellerTotal !== returnSellerDebitMinor(a)) {
+    throw new LedgerError('INVALID_AMOUNT', 'Seller side does not match the return refund');
+  }
+  const shippingRevenue = a.shippingGrossMinor - a.buyerPickupFeeMinor - a.sellerPickupFeeMinor;
+  const promotion = a.platformDiscountMinor - a.pointsMinor + a.platformShippingDiscountMinor;
+  return {
+    type: 'refund',
+    refType: 'refund',
+    refId: refundId,
+    description: `return:${returnNumber}`,
+    lines: [
+      ...sellerSide.map((p) => signed(p.account, p.debitMinor)),
+      debit(ledgerAccounts.taxPayable, a.itemTaxMinor + a.shippingTaxMinor),
+      signed(ledgerAccounts.shippingRevenue, shippingRevenue),
+      credit(ledgerAccounts.gatewayClearing, a.totalMinor),
+      signed(ledgerAccounts.promotionExpense, -promotion),
+      credit(ledgerAccounts.pointsLiability, a.pointsMinor),
+    ],
+  };
+}
+
+/**
+ * Commission given back on a return refund: the returned lines' commission minus the admin fee
+ * (RT-D13), which stays in `commission_revenue`. `null` when nothing goes back.
+ */
+export function returnCommissionReversalJournal(
+  refundId: string,
+  returnNumber: string,
+  commissionBackMinor: bigint,
+  sellerAccount: AccountRef,
+): JournalDraft | null {
+  if (commissionBackMinor < 0n)
+    throw new LedgerError('INVALID_AMOUNT', 'Commission back is negative');
+  if (commissionBackMinor === 0n) return null;
+  return {
+    type: 'commission_reversal',
+    refType: 'refund',
+    refId: refundId,
+    description: `return:${returnNumber}`,
+    lines: [
+      debit(ledgerAccounts.commissionRevenue, commissionBackMinor),
+      credit(sellerAccount, commissionBackMinor),
     ],
   };
 }

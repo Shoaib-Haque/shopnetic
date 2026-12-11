@@ -1,5 +1,11 @@
 {
   "returns": {
+    "refundState": {
+      "pending": "Card refund of {amount} to the buyer is in progress.",
+      "succeeded": "Refunded {amount} to the buyer. See Balance for the amounts taken from you.",
+      "failed": "The buyer's card refund of {amount} was refused; Shopnetic support is handling it.",
+      "wallet_pending": "Cash order: the refund will go to the buyer's Shopnetic wallet."
+    },
     "title": "Returns",
     "subtitle": "Track incoming returns and inspect received items.",
     "tabs": {
@@ -840,6 +846,12 @@
       "statements": "Statements"
     },
     "order": "Order {number}",
+    "returnRefund": {
+      "refund": "Return {number} refund",
+      "commissionBack": "Return {number} commission back",
+      "pickupFee": "Includes return pickup fee {amount}",
+      "adminFee": "Refund admin fee {amount} kept"
+    },
     "empty": "No balance entries yet.",
     "loadError": "Could not load your balance.",
     "offline": "You are offline. Reconnect to view your balance.",
@@ -1056,6 +1068,9 @@
       "sellerDisputeOpened": "A-to-Z dispute opened",
       "sellerParcelReturning": "Parcel returning to you",
       "sellerPaymentDeclined": "Buyer payment declined",
+      "sellerReturnComing": "Return coming",
+      "sellerReturnArrived": "Return arrived for inspection",
+      "sellerReturnInspectReminder": "Return inspection reminder",
       "sellerShipByReminder": "Ship-by deadline reminder",
       "sellerHoldExpiring": "Card hold expiring reminder",
       "sellerEscrowReleased": "Escrow funds released",

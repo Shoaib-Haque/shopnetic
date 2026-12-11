@@ -343,3 +343,135 @@ export async function usablePoints(
   });
   return sum._sum.remaining ?? 0;
 }
+
+// ─── Return refunds (plan/47 RT-T11) ────────────────────────────────────────
+// Rows carry `refund_id` and no `sub_order_id`, so several returns of one parcel each get one.
+
+async function returnRefundIds(tx: LedgerTx, subOrderId: string): Promise<string[]> {
+  const rows = await tx.paymentRefund.findMany({
+    where: { subOrderId, returnId: { not: null } },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Gives back `points` of the points spent on the parcel for one return refund. They go back to
+ * the batches the spend took them from, in allocation order, after what earlier returns gave
+ * back. Never more than was spent. Returns the points given back.
+ */
+export async function returnSpentPointsForRefund(
+  tx: LedgerTx,
+  subOrderId: string,
+  refundId: string,
+  points: number,
+): Promise<number> {
+  if (points <= 0) return 0;
+  const spend = await tx.pointsEntry.findUnique({
+    where: { kind_subOrderId: { kind: 'spend', subOrderId } },
+    include: { allocations: { orderBy: { id: 'asc' } } },
+  });
+  if (!spend) return 0;
+  await lockPointsAccount(tx, spend.accountId);
+  const done = await tx.pointsEntry.findUnique({
+    where: { kind_refundId: { kind: 'spend_reversed', refundId } },
+    select: { id: true },
+  });
+  if (done) return 0;
+  const whole = await tx.pointsEntry.findUnique({
+    where: { kind_subOrderId: { kind: 'spend_reversed', subOrderId } },
+    select: { id: true },
+  });
+  if (whole) return 0;
+  const earlier = await tx.pointsEntry.aggregate({
+    where: { kind: 'spend_reversed', refundId: { in: await returnRefundIds(tx, subOrderId) } },
+    _sum: { points: true },
+  });
+  const spent = -spend.points;
+  let skip = earlier._sum.points ?? 0;
+  const give = Math.min(points, spent - skip);
+  if (give <= 0) return 0;
+  await tx.pointsEntry.create({
+    data: {
+      accountId: spend.accountId,
+      kind: 'spend_reversed',
+      points: give,
+      orderId: spend.orderId,
+      refundId,
+    },
+  });
+  let left = give;
+  for (const a of spend.allocations) {
+    if (left === 0) break;
+    const room = a.points - Math.min(skip, a.points);
+    skip = Math.max(0, skip - a.points);
+    const put = Math.min(room, left);
+    if (put <= 0) continue;
+    await tx.pointsEntry.update({
+      where: { id: a.batchId },
+      data: { remaining: { increment: put } },
+    });
+    left -= put;
+  }
+  await changeBalance(tx, spend.accountId, give);
+  return give;
+}
+
+/**
+ * Takes back the points the parcel earned in the share of the returned items (CP-D48: only what
+ * is left of that batch, so the balance never goes below 0). `refundedItemsMinor` and
+ * `parcelPaidItemsMinor` are items after every discount; the share is cumulative over returns.
+ */
+export async function reverseEarnedPointsForRefund(
+  tx: LedgerTx,
+  subOrderId: string,
+  refundId: string,
+  refundedItemsCumulativeMinor: bigint,
+  parcelPaidItemsMinor: bigint,
+): Promise<number> {
+  const earn = await tx.pointsEntry.findUnique({
+    where: { kind_subOrderId: { kind: 'earn', subOrderId } },
+  });
+  if (!earn || parcelPaidItemsMinor <= 0n) return 0;
+  await lockPointsAccount(tx, earn.accountId);
+  const done = await tx.pointsEntry.findUnique({
+    where: { kind_refundId: { kind: 'earn_reversed', refundId } },
+    select: { id: true },
+  });
+  if (done) return 0;
+  const whole = await tx.pointsEntry.findUnique({
+    where: { kind_subOrderId: { kind: 'earn_reversed', subOrderId } },
+    select: { id: true },
+  });
+  if (whole) return 0;
+  const earlier = await tx.pointsEntry.aggregate({
+    where: { kind: 'earn_reversed', refundId: { in: await returnRefundIds(tx, subOrderId) } },
+    _sum: { points: true },
+  });
+  const cumulative =
+    refundedItemsCumulativeMinor >= parcelPaidItemsMinor
+      ? parcelPaidItemsMinor
+      : refundedItemsCumulativeMinor;
+  const target = Number((BigInt(earn.points) * cumulative) / parcelPaidItemsMinor);
+  const want = target + (earlier._sum.points ?? 0);
+  const batch = await tx.pointsEntry.findUniqueOrThrow({
+    where: { id: earn.id },
+    select: { remaining: true },
+  });
+  const take = Math.min(want, batch.remaining ?? 0);
+  if (take <= 0) return 0;
+  const entry = await tx.pointsEntry.create({
+    data: {
+      accountId: earn.accountId,
+      kind: 'earn_reversed',
+      points: -take,
+      orderId: earn.orderId,
+      refundId,
+    },
+  });
+  await tx.pointsEntry.update({ where: { id: earn.id }, data: { remaining: { decrement: take } } });
+  await tx.pointsAllocation.create({ data: { entryId: entry.id, batchId: earn.id, points: take } });
+  await changeBalance(tx, earn.accountId, -take);
+  await postJournal(tx, pointsJournal('points_earn_reversal', entry.id, BigInt(-take)));
+  return take;
+}

@@ -160,3 +160,211 @@ export function returnRefundPreview(
     totalMinor,
   };
 }
+
+// ─── RT3: the real refund of an accepted return (plan/47 RT-T7, RT-T9, RT-T11, RT-D13) ─────────
+
+/** Admin fee kept from the commission given back: 20 % of it, at most $5.00 per item (RT-D13). */
+export const RETURN_ADMIN_FEE_BPS = 2000n;
+export const RETURN_ADMIN_FEE_CAP_PER_ITEM_MINOR = 500n;
+
+export function returnAdminFee(commissionMinor: bigint, qty: number): bigint {
+  if (commissionMinor <= 0n || qty <= 0) return 0n;
+  const pct = (commissionMinor * RETURN_ADMIN_FEE_BPS) / 10_000n;
+  const cap = RETURN_ADMIN_FEE_CAP_PER_ITEM_MINOR * BigInt(qty);
+  return pct < cap ? pct : cap;
+}
+
+/**
+ * The saved parcel commission spread over its lines by seller base (line total − seller
+ * discount), the last line by id taking the remainder, like the tax split.
+ */
+export function lineCommissionShares(
+  commissionMinor: bigint,
+  lines: readonly { id: string; lineTotalMinor: bigint; sellerDiscountMinor: bigint }[],
+): Map<string, bigint> {
+  const ordered = [...lines].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const base = (l: { lineTotalMinor: bigint; sellerDiscountMinor: bigint }): bigint => {
+    const b = l.lineTotalMinor - l.sellerDiscountMinor;
+    return b > 0n ? b : 0n;
+  };
+  const total = ordered.reduce((s, l) => s + base(l), 0n);
+  const out = new Map<string, bigint>();
+  let used = 0n;
+  ordered.forEach((l, i) => {
+    const share =
+      i === ordered.length - 1
+        ? commissionMinor - used
+        : total > 0n
+          ? (commissionMinor * base(l)) / total
+          : 0n;
+    used += share;
+    out.set(l.id, share);
+  });
+  return out;
+}
+
+/** Part of `total` for units `from+1 .. from+qty` of `lineQty`, so all parts add up to `total`. */
+function unitsPart(total: bigint, from: number, qty: number, lineQty: number): bigint {
+  const q = BigInt(lineQty);
+  return (total * BigInt(from + qty)) / q - (total * BigInt(from)) / q;
+}
+
+export interface ReturnRefundLineInput {
+  orderLineId: string;
+  /** Accepted quantity of this return. */
+  qty: number;
+  /** Units of this order line already covered by earlier return refunds. */
+  alreadyQty: number;
+  lineQty: number;
+  lineTotalMinor: bigint;
+  platformDiscountMinor: bigint;
+  sellerDiscountMinor: bigint;
+  /** Item-only tax of the whole line (`returnLineItemTaxes`). */
+  itemTaxMinor: bigint;
+  /** The line's share of the parcel commission (`lineCommissionShares`). */
+  commissionMinor: bigint;
+}
+
+export interface ReturnRefundParcelInput {
+  shippingMinor: bigint;
+  platformShippingDiscountMinor: bigint;
+  sellerShippingDiscountMinor: bigint;
+  shippingTaxMinor: bigint;
+  /** Parcel platform discount (points included) and the points part of it. */
+  platformDiscountMinor: bigint;
+  pointsDiscountMinor: bigint;
+  /** Sums over earlier return refunds of this parcel. */
+  platformAlreadyMinor: bigint;
+  pointsAlreadyMinor: bigint;
+}
+
+export interface ReturnRefundLineAmounts {
+  orderLineId: string;
+  qty: number;
+  /** Gross price of the returned units (for the tax reversal). */
+  grossMinor: bigint;
+  /** What the buyer paid for them before tax (after every discount). */
+  itemsMinor: bigint;
+  /** Platform-paid discount on them (points included). */
+  platformMinor: bigint;
+  taxMinor: bigint;
+  /** Commission of the returned units before the admin fee. */
+  commissionMinor: bigint;
+  adminFeeMinor: bigint;
+}
+
+export interface ReturnRefundAmounts {
+  lines: ReturnRefundLineAmounts[];
+  itemsMinor: bigint;
+  itemTaxMinor: bigint;
+  /** Outbound shipping the buyer paid (after shipping discounts), RT-P2. */
+  shippingMinor: bigint;
+  shippingTaxMinor: bigint;
+  /** Shipping parts when shipping is refunded (0 otherwise). */
+  shippingGrossMinor: bigint;
+  platformShippingDiscountMinor: bigint;
+  sellerShippingDiscountMinor: bigint;
+  /** Return pickup kept from the buyer's refund (changed-mind). */
+  buyerPickupFeeMinor: bigint;
+  /** Return pickup charged to the seller (seller-fault). */
+  sellerPickupFeeMinor: bigint;
+  platformDiscountMinor: bigint;
+  pointsMinor: bigint;
+  commissionMinor: bigint;
+  adminFeeMinor: bigint;
+  /** Commission given back to the seller: commission − admin fee. */
+  commissionBackMinor: bigint;
+  /** Refund to the buyer. */
+  totalMinor: bigint;
+}
+
+/**
+ * The refund of an accepted return (RT-T7) with its ledger parts (RT-T9, RT-T11). Amounts of
+ * partial lines are taken unit by unit from the line total (`unitsPart`), so several returns of
+ * one line add up to exactly the line. Shipping per RT-P2: seller-fault and this return takes
+ * every unit of the parcel. Pickup fee: changed-mind → off the refund (never below 0);
+ * seller-fault → charged to the seller.
+ */
+export function returnRefundAmounts(
+  parcel: ReturnRefundParcelInput,
+  lines: readonly ReturnRefundLineInput[],
+  reasonKind: ReturnReasonKindValue,
+  isWholeParcel: boolean,
+  pickupFeeMinor: bigint,
+): ReturnRefundAmounts {
+  if (pickupFeeMinor < 0n)
+    throw new LedgerError('INVALID_AMOUNT', 'Pickup fee must not be negative');
+  const out: ReturnRefundLineAmounts[] = [];
+  for (const l of lines) {
+    if (l.qty <= 0 || l.alreadyQty < 0 || l.alreadyQty + l.qty > l.lineQty) {
+      throw new LedgerError('INVALID_AMOUNT', 'Invalid return line quantity');
+    }
+    const net = l.lineTotalMinor - l.platformDiscountMinor - l.sellerDiscountMinor;
+    if (net < 0n || l.itemTaxMinor < 0n || l.commissionMinor < 0n) {
+      throw new LedgerError('INVALID_AMOUNT', 'Line amounts must not be negative');
+    }
+    const commissionMinor = unitsPart(l.commissionMinor, l.alreadyQty, l.qty, l.lineQty);
+    out.push({
+      orderLineId: l.orderLineId,
+      qty: l.qty,
+      grossMinor: unitsPart(l.lineTotalMinor, l.alreadyQty, l.qty, l.lineQty),
+      itemsMinor: unitsPart(net, l.alreadyQty, l.qty, l.lineQty),
+      platformMinor: unitsPart(l.platformDiscountMinor, l.alreadyQty, l.qty, l.lineQty),
+      taxMinor: unitsPart(l.itemTaxMinor, l.alreadyQty, l.qty, l.lineQty),
+      commissionMinor,
+      adminFeeMinor: returnAdminFee(commissionMinor, l.qty),
+    });
+  }
+  const sum = (pick: (l: ReturnRefundLineAmounts) => bigint): bigint =>
+    out.reduce((s, l) => s + pick(l), 0n);
+  const itemsMinor = sum((l) => l.itemsMinor);
+  const itemTaxMinor = sum((l) => l.taxMinor);
+  const platformDiscountMinor = sum((l) => l.platformMinor);
+  const commissionMinor = sum((l) => l.commissionMinor);
+  const adminFeeMinor = sum((l) => l.adminFeeMinor);
+
+  // Points are part of the platform discount; they come back in the same share.
+  let pointsMinor = 0n;
+  if (parcel.platformDiscountMinor > 0n && parcel.pointsDiscountMinor > 0n) {
+    const target =
+      (parcel.pointsDiscountMinor * (parcel.platformAlreadyMinor + platformDiscountMinor)) /
+      parcel.platformDiscountMinor;
+    const left = parcel.pointsDiscountMinor - parcel.pointsAlreadyMinor;
+    const want = target - parcel.pointsAlreadyMinor;
+    pointsMinor = want < 0n ? 0n : want > left ? left : want;
+    if (pointsMinor > platformDiscountMinor) pointsMinor = platformDiscountMinor;
+  }
+
+  const refundShipping = reasonKind === 'seller_fault' && isWholeParcel;
+  const shippingGrossMinor = refundShipping ? parcel.shippingMinor : 0n;
+  const platformShippingDiscountMinor = refundShipping ? parcel.platformShippingDiscountMinor : 0n;
+  const sellerShippingDiscountMinor = refundShipping ? parcel.sellerShippingDiscountMinor : 0n;
+  const netShipping =
+    shippingGrossMinor - platformShippingDiscountMinor - sellerShippingDiscountMinor;
+  const shippingMinor = netShipping > 0n ? netShipping : 0n;
+  const shippingTaxMinor = refundShipping ? parcel.shippingTaxMinor : 0n;
+
+  const raw = itemsMinor + itemTaxMinor + shippingMinor + shippingTaxMinor;
+  const buyerPickupFeeMinor =
+    reasonKind === 'changed_mind' ? (raw > pickupFeeMinor ? pickupFeeMinor : raw) : 0n;
+  const sellerPickupFeeMinor = reasonKind === 'seller_fault' ? pickupFeeMinor : 0n;
+
+  return {
+    lines: out,
+    itemsMinor,
+    itemTaxMinor,
+    shippingMinor,
+    shippingTaxMinor,
+    shippingGrossMinor,
+    platformShippingDiscountMinor,
+    sellerShippingDiscountMinor,
+    buyerPickupFeeMinor,
+    sellerPickupFeeMinor,
+    platformDiscountMinor,
+    pointsMinor,
+    commissionMinor,
+    adminFeeMinor,
+    commissionBackMinor: commissionMinor - adminFeeMinor,
+    totalMinor: raw - buyerPickupFeeMinor,
+  };
+}

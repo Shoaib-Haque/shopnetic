@@ -18,6 +18,14 @@ export { syncOrderStatus } from './operations/parcel.js';
 export { beginVoid, requestVoid, runVoid, type VoidCall } from './operations/void.js';
 export type { LedgerTx as PaymentTx } from './ledger/ledger.js';
 export { beginRefund, requestRefund, runRefund, type RefundCall } from './operations/refund.js';
+export {
+  RETURN_REFUND_REASON,
+  beginReturnRefund,
+  computeReturnRefund,
+  escrowTakenByReturns,
+  requestReturnRefund,
+  runReturnRefund,
+} from './operations/return-refund.js';
 export { settlePending, type SettleResult } from './operations/settle.js';
 export { returnCommittedStock } from './operations/return-stock.js';
 export { reverseCouponRedemptionsIfFullCancel } from './operations/coupon-reversal.js';

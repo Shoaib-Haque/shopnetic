@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
+  formatMoney,
   sellerReturnListItemSchema,
   sellerReturnViewSchema,
   type ReturnInspection,
@@ -552,6 +553,13 @@ export function SellerReturnsView({ locale }: { locale: string }) {
               ))}
             </ul>
           )}
+          {detail.refund ? (
+            <p className="text-sm text-muted-foreground" data-testid="seller-return-refund">
+              {t(`refundState.${detail.refund.status}`, {
+                amount: formatMoney(detail.refund.amountMinor, 'USD', locale),
+              })}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

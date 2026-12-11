@@ -70,7 +70,49 @@ describe('BalanceView', () => {
             netMinor: 1800,
             currency: 'USD',
             description: null,
+            returnInfo: null,
             createdAt: '2026-11-26T10:00:00.000Z',
+          },
+          // plan/47 RT3: a return refund and its commission given back.
+          {
+            id: '00000000-0000-4000-8000-000000000011',
+            journalId: '00000000-0000-4000-8000-000000000012',
+            journalType: 'refund',
+            bucket: 'escrow',
+            refType: 'refund',
+            refId: '00000000-0000-4000-8000-000000000013',
+            orderNumber: 'SN-102',
+            debitMinor: 1499,
+            creditMinor: 0,
+            netMinor: -1499,
+            currency: 'USD',
+            description: 'return:RT-261212-ABCDEF',
+            returnInfo: {
+              returnNumber: 'RT-261212-ABCDEF',
+              sellerPickupFeeMinor: 499,
+              adminFeeMinor: 20,
+            },
+            createdAt: '2026-11-27T10:00:00.000Z',
+          },
+          {
+            id: '00000000-0000-4000-8000-000000000021',
+            journalId: '00000000-0000-4000-8000-000000000022',
+            journalType: 'commission_reversal',
+            bucket: 'escrow',
+            refType: 'refund',
+            refId: '00000000-0000-4000-8000-000000000013',
+            orderNumber: 'SN-102',
+            debitMinor: 0,
+            creditMinor: 80,
+            netMinor: 80,
+            currency: 'USD',
+            description: 'return:RT-261212-ABCDEF',
+            returnInfo: {
+              returnNumber: 'RT-261212-ABCDEF',
+              sellerPickupFeeMinor: 499,
+              adminFeeMinor: 20,
+            },
+            createdAt: '2026-11-27T10:00:00.000Z',
           },
         ],
         meta: { nextCursor: null },
@@ -79,6 +121,10 @@ describe('BalanceView', () => {
 
     renderSeller(<BalanceView locale="en" initialPayouts={defaultPayouts} />);
     expect(await screen.findByText('$18.00')).toBeTruthy();
+    expect(screen.getByText('Return RT-261212-ABCDEF refund')).toBeTruthy();
+    expect(screen.getByText('Return RT-261212-ABCDEF commission back')).toBeTruthy();
+    expect(screen.getByText(/Includes return pickup fee \$4\.99/)).toBeTruthy();
+    expect(screen.getByText(/Refund admin fee \$0\.20 kept/)).toBeTruthy();
     expect(screen.getByText('$9.00')).toBeTruthy();
     // Reserve and Owed only show when they matter.
     expect(screen.queryByTestId('balance-reserve-card')).toBeNull();

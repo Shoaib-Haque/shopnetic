@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
   formatLedgerSigned,
+  formatMoney,
   sellerBalanceEntriesResponseSchema,
   type SellerBalanceBucket,
   type SellerBalanceEntry,
@@ -222,13 +223,55 @@ export function BalanceView({
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{t(`types.${e.journalType}`)}</span>
+                    <span className="font-medium">
+                      {e.returnInfo
+                        ? t(
+                            e.journalType === 'commission_reversal'
+                              ? 'returnRefund.commissionBack'
+                              : 'returnRefund.refund',
+                            { number: e.returnInfo.returnNumber },
+                          )
+                        : t(`types.${e.journalType}`)}
+                    </span>
                     <StatusBadge tone={e.bucket === 'available' ? 'success' : 'neutral'}>
                       {t(`buckets.${e.bucket}`)}
                     </StatusBadge>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {e.orderNumber ? (
+                    {e.returnInfo &&
+                    e.journalType === 'refund' &&
+                    e.returnInfo.sellerPickupFeeMinor > 0 ? (
+                      <>
+                        {t('returnRefund.pickupFee', {
+                          amount: formatMoney(
+                            e.returnInfo.sellerPickupFeeMinor,
+                            e.currency,
+                            locale,
+                          ),
+                        })}
+                        {' · '}
+                      </>
+                    ) : null}
+                    {e.returnInfo &&
+                    e.journalType === 'commission_reversal' &&
+                    e.returnInfo.adminFeeMinor > 0 ? (
+                      <>
+                        {t('returnRefund.adminFee', {
+                          amount: formatMoney(e.returnInfo.adminFeeMinor, e.currency, locale),
+                        })}
+                        {' · '}
+                      </>
+                    ) : null}
+                    {e.returnInfo ? (
+                      <Link
+                        href={`/${locale}/returns`}
+                        className="underline underline-offset-2 hover:text-foreground"
+                      >
+                        {e.orderNumber
+                          ? t('order', { number: e.orderNumber })
+                          : e.returnInfo.returnNumber}
+                      </Link>
+                    ) : e.orderNumber ? (
                       <Link
                         href={`/${locale}/orders/${e.refId}`}
                         className="underline underline-offset-2 hover:text-foreground"

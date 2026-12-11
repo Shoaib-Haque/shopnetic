@@ -31,6 +31,7 @@ export const NOTIFICATION_TYPES = [
   'buyer.return_picked_up',
   'buyer.return_pickup_failed',
   'buyer.return_inspected',
+  'buyer.return_refunded',
   'seller.return_coming',
   'seller.return_arrived',
   'seller.return_inspect_reminder',
@@ -337,6 +338,16 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.buyerReturnInspected',
+  },
+  {
+    eventKey: 'buyer.return_refunded',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerReturnRefunded',
   },
   {
     eventKey: 'seller.return_coming',
@@ -1313,6 +1324,21 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'Return {{returnNumber}} was rejected after inspection.',
+  },
+  {
+    eventKey: 'buyer.return_refunded',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Refund for return {{returnNumber}}',
+    bodyTemplate:
+      'We refunded {{amountFormatted}} to your card for return {{returnNumber}} (order {{orderNumber}}). Your bank may need a few days to show it. The credit note is attached.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_refunded',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Refund of {{amountFormatted}} issued for return {{returnNumber}}.',
   },
   {
     eventKey: 'buyer.payment_refunded',

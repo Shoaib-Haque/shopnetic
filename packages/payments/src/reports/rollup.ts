@@ -220,6 +220,7 @@ type ReadTx = Pick<
   | 'kycDocument'
   | 'auditEvent'
   | 'variant'
+  | 'returnLine'
 >;
 
 /** Computes all section 2 & 3.1 rollup tables for one UTC day without writing. */
@@ -319,8 +320,29 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
       subOrderId: true,
       amountMinor: true,
       reason: true,
+      returnId: true,
+      itemTaxMinor: true,
+      shippingTaxMinor: true,
+      commissionBackMinor: true,
     },
   });
+  // plan/47 RT-T13: return refunds count their own lines, not the whole parcel.
+  const returnRefundIds = rawRefunds.filter((r) => r.returnId !== null).map((r) => r.id);
+  const returnedLines =
+    returnRefundIds.length > 0
+      ? await tx.returnLine.findMany({
+          where: {
+            refundItemsMinor: { not: null },
+            returnRequest: { refunds: { some: { id: { in: returnRefundIds } } } },
+          },
+          select: {
+            returnId: true,
+            qty: true,
+            refundItemsMinor: true,
+            orderLine: { select: { productId: true, variantId: true } },
+          },
+        })
+      : [];
 
   const refundSubIds = [...new Set(rawRefunds.map((r) => r.subOrderId))];
   const refundSubs =
@@ -359,6 +381,7 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
   for (const s of refundSubs) {
     for (const l of s.lines) variantIds.add(l.variantId);
   }
+  for (const l of returnedLines) variantIds.add(l.orderLine.variantId);
   const variantCategories = new Map<string, string | null>();
   if (variantIds.size > 0) {
     const variants = await tx.variant.findMany({
@@ -441,11 +464,36 @@ export async function computeDayRollup(tx: ReadTx, day: string | Date): Promise<
       shippingTaxMinor: providerShippingTax(sub),
       totalMinor: sub.totalMinor,
     };
+    const s = getSeller(sub.sellerId);
+    if (r.returnId !== null) {
+      const taxPart = r.itemTaxMinor + r.shippingTaxMinor;
+      s.refundsCount += 1;
+      s.refundsMinor += r.amountMinor;
+      s.refundedTaxMinor += taxPart;
+      s.refundedWithoutTaxMinor += r.amountMinor - taxPart;
+      platformRefundsMinor += r.amountMinor;
+      platformRefundedTax += taxPart;
+      platformRefundedWithoutTax += r.amountMinor - taxPart;
+      platformCommissionReversal += r.commissionBackMinor;
+      for (const l of returnedLines) {
+        if (l.returnId !== r.returnId) continue;
+        s.refundedUnits += l.qty;
+        platformRefundedUnits += l.qty;
+        const prod = getProduct(
+          sub.sellerId,
+          l.orderLine.productId,
+          l.orderLine.variantId,
+          variantCategories.get(l.orderLine.variantId) ?? null,
+        );
+        prod.refundedUnits += l.qty;
+        prod.refundedItemMinor += l.refundItemsMinor ?? 0n;
+      }
+      continue;
+    }
     const split = refundAmounts(amounts, r.reason === 'buyer_refused' ? 'buyer_refused' : 'full');
     const taxPart = split.taxMinor;
     const withoutTax = r.amountMinor - taxPart;
 
-    const s = getSeller(sub.sellerId);
     s.refundsCount += 1;
     s.refundsMinor += r.amountMinor;
     s.refundedTaxMinor += taxPart;

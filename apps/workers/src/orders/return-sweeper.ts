@@ -1,6 +1,14 @@
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
-import { returnCommittedStock, type PaymentLogger } from '@shopnetic/payments';
+import {
+  beginReturnRefund,
+  PaymentError,
+  returnCommittedStock,
+  runRefund,
+  type PaymentContext,
+  type PaymentLogger,
+  type RefundCall,
+} from '@shopnetic/payments';
 
 export const RETURN_SWEEPER_QUEUE_NAME = 'return-sweeper';
 export const RETURN_SWEEPER_SCHEDULER_ID = 'return-sweeper-every-15m';
@@ -15,6 +23,8 @@ export interface ReturnSweepResult {
 export interface ReturnSweeperDeps {
   prisma: PrismaClient;
   logger: PaymentLogger;
+  /** plan/47 RT3: pays the card refund of an auto-accepted return right away (else the settle job). */
+  payments?: PaymentContext;
   now?: Date;
 }
 
@@ -27,6 +37,7 @@ export interface ReturnSweeperDeps {
 export async function sweepReturns({
   prisma,
   logger,
+  payments,
   now = new Date(),
 }: ReturnSweeperDeps): Promise<ReturnSweepResult> {
   const result: ReturnSweepResult = { reminders: 0, autoAccepted: 0 };
@@ -87,6 +98,7 @@ export async function sweepReturns({
   });
 
   for (const candidate of expired) {
+    let refundCall: RefundCall | null = null;
     const accepted = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
         Prisma.sql`SELECT "id" FROM "orders"."return_request" WHERE "id" = ${candidate.id}::uuid FOR UPDATE`,
@@ -161,10 +173,31 @@ export async function sweepReturns({
           },
         },
       });
+
+      // plan/47 RT-T8: the card refund is written with the acceptance (COD waits for RT4).
+      try {
+        refundCall = await beginReturnRefund(tx, ret.id);
+      } catch (err: unknown) {
+        if (!(err instanceof PaymentError)) throw err;
+        logger.error(
+          { returnId: ret.id, code: err.code, err: err.message },
+          'return accepted but its refund could not be prepared; needs an admin',
+        );
+      }
       return true;
     });
 
     if (accepted) result.autoAccepted += 1;
+    if (refundCall && payments) {
+      try {
+        await runRefund(payments, refundCall);
+      } catch (err: unknown) {
+        logger.warn(
+          { returnId: candidate.id, err: err instanceof Error ? err.message : String(err) },
+          'return refund left to the settle job',
+        );
+      }
+    }
   }
 
   if (result.reminders > 0 || result.autoAccepted > 0) {

@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   beginRefund,
+  beginReturnRefund,
+  requestReturnRefund,
   beginVoid,
   collectCash,
   PaymentError,
@@ -102,6 +104,16 @@ export class PaymentOperationsService {
     }
   }
 
+  /** plan/47 RT-T8: the card refund of an accepted return, in the transaction that accepts it. */
+  beginReturnRefund(tx: PaymentTx, returnId: string): Promise<RefundCall | null> {
+    return this.mapped(() => beginReturnRefund(tx, returnId));
+  }
+
+  /** Admin "Retry refund" of a return whose refund was refused for good. */
+  returnRefund(returnId: string, actor: PaymentActor): Promise<PaymentOutcome> {
+    return this.mapped(() => requestReturnRefund(this.ctx, returnId, actor));
+  }
+
   /** The exact cash of a parcel, in the transaction that delivers it. */
   collectCash(tx: PaymentTx, subOrderId: string, staffAccountId: string): Promise<void> {
     return this.mapped(() => collectCash(tx, subOrderId, staffAccountId));
@@ -136,6 +148,8 @@ export class PaymentOperationsService {
         case 'CASH_CHANGED':
         case 'INVALID_STATE':
           throw AppError.conflict('CONFLICT', err.message);
+        case 'REFUND_EXCEEDS_CAPTURED':
+          throw AppError.conflict('REFUND_EXCEEDS_CAPTURED', err.message);
         case 'AMOUNT_MISMATCH':
           throw err;
       }

@@ -112,4 +112,85 @@ describe('AdminReturnsView (RT1)', () => {
     expect(await screen.findByText('Changed size preference')).toBeInTheDocument();
     await waitFor(() => expect(mockedAdminApi).toHaveBeenCalledTimes(2));
   });
+
+  it('RT3: shows a refused card refund and retries it once (button disabled while it runs)', async () => {
+    const listRow = {
+      id: '01950000-0000-7000-8000-000000000101',
+      returnNumber: 'RT-261212-FFFFFF',
+      orderNumber: 'SN-261212-GGGGGG',
+      subOrderId: '01950000-0000-7000-8000-000000000102',
+      buyerAccountId: '01950000-0000-7000-8000-000000000109',
+      sellerId: '01950000-0000-7000-8000-000000000108',
+      sellerName: 'Acme Goods',
+      status: 'accepted',
+      resolution: 'refund',
+      reasonKind: 'changed_mind',
+      itemCount: 1,
+      firstItemTitle: 'Mug',
+      firstReason: 'no_longer_needed',
+      createdAt: '2026-12-12T10:00:00.000Z',
+      updatedAt: '2026-12-12T10:00:00.000Z',
+    };
+    const detail = (status: 'failed' | 'succeeded') => ({
+      id: listRow.id,
+      returnNumber: listRow.returnNumber,
+      orderId: '01950000-0000-7000-8000-000000000103',
+      subOrderId: listRow.subOrderId,
+      buyerAccountId: listRow.buyerAccountId,
+      sellerId: listRow.sellerId,
+      status: status === 'failed' ? 'accepted' : 'refunded',
+      resolution: 'refund',
+      reasonKind: 'changed_mind',
+      pickupFeeMinor: 499,
+      pickupFeePayer: 'buyer',
+      sellerDeadlineAt: null,
+      escalationDeadlineAt: null,
+      disputeId: null,
+      refundId: '01950000-0000-7000-8000-000000000110',
+      walletEntryId: null,
+      replacementSubOrderId: null,
+      approvedAt: null,
+      pickedUpAt: null,
+      receivedAt: null,
+      decidedAt: null,
+      closedAt: null,
+      cancelledAt: null,
+      createdAt: '2026-12-12T10:00:00.000Z',
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      lines: [],
+      events: [],
+      refund: {
+        status,
+        amountMinor: 581,
+        failureCode: status === 'failed' ? 'card_declined' : null,
+        succeededAt: status === 'failed' ? null : '2026-12-12T11:00:00.000Z',
+      },
+    });
+    let release: () => void = () => {};
+    mockedAdminApi.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path.startsWith('/returns?')) return { data: [listRow], meta: { nextCursor: null } };
+      if (init?.method === 'POST') {
+        await new Promise<void>((r) => {
+          release = r;
+        });
+        return detail('succeeded');
+      }
+      return detail('failed');
+    });
+
+    renderView();
+    fireEvent.click(await screen.findByText('RT-261212-FFFFFF'));
+    expect(await screen.findByText('Card refund of $5.81 was refused')).toBeInTheDocument();
+    expect(screen.getByText('Provider code: card_declined')).toBeInTheDocument();
+    const retry = screen.getByRole('button', { name: 'Retry refund' });
+    fireEvent.click(retry);
+    const busy = await screen.findByRole('button', { name: 'Retrying…' });
+    expect(busy).toBeDisabled();
+    fireEvent.click(busy);
+    release();
+    expect(await screen.findByText('Refunded $5.81 to the card')).toBeInTheDocument();
+    const posts = mockedAdminApi.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.[0]).toBe('/returns/RT-261212-FFFFFF/refund');
+  });
 });

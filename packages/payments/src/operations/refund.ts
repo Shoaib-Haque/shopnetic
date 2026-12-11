@@ -16,6 +16,7 @@ import {
   resolveProvider,
   saveResult,
 } from './common.js';
+import { RETURN_REFUND_REASON, runReturnRefund } from './return-refund.js';
 import {
   PaymentError,
   SYSTEM_ACTOR,
@@ -68,7 +69,14 @@ async function prepare(
   const locked = await lockParcel(tx, subOrderId);
   const authorization = cardAuthorization(locked);
   const capture = await tx.paymentCapture.findUnique({ where: { subOrderId } });
-  const existing = await tx.paymentRefund.findFirst({ where: { subOrderId } });
+  const existing = await tx.paymentRefund.findFirst({ where: { subOrderId, returnId: null } });
+  // plan/47 RT3: after a return refund the parcel can no longer be refunded whole.
+  const returnRefunds = await tx.paymentRefund.count({
+    where: { subOrderId, returnId: { not: null }, status: { in: ['succeeded', 'pending'] } },
+  });
+  if (returnRefunds > 0) {
+    throw new PaymentError('INVALID_STATE', 'Part of the parcel was refunded for a return');
+  }
 
   if (capture?.status === 'pending' || existing?.status === 'pending') {
     throw new PaymentError('PAYMENT_PENDING', 'Another payment operation is running');
@@ -121,6 +129,8 @@ export async function runRefund(
   actor: PaymentActor = SYSTEM_ACTOR,
 ): Promise<PaymentOutcome> {
   const refund = await ctx.prisma.paymentRefund.findUnique({ where: { id: call.refundId } });
+  // Return refunds (plan/47 RT3) have their own steps; the settle sweeper comes through here.
+  if (refund?.reason === RETURN_REFUND_REASON) return runReturnRefund(ctx, call, actor);
   const capture = await ctx.prisma.paymentCapture.findUnique({
     where: { subOrderId: call.subOrderId },
     include: { authorization: { select: { provider: true } } },

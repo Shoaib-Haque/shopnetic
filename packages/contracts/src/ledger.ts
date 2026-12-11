@@ -65,6 +65,16 @@ export const sellerBalanceEntrySchema = z.object({
   netMinor: z.number().int(),
   currency: z.string().length(3),
   description: z.string().nullable(),
+  /** plan/47 RT3: set on return refund journals (refund and commission given back). */
+  returnInfo: z
+    .object({
+      returnNumber: z.string(),
+      /** Return pickup charged to the seller (seller-fault), 0 otherwise. */
+      sellerPickupFeeMinor: z.number().int().nonnegative(),
+      /** Commission kept as the refund admin fee (RT-D13). */
+      adminFeeMinor: z.number().int().nonnegative(),
+    })
+    .nullable(),
   createdAt: z.string().datetime(),
 });
 export type SellerBalanceEntry = z.infer<typeof sellerBalanceEntrySchema>;

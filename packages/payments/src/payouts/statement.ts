@@ -191,7 +191,7 @@ export async function buildSellerStatement(
   const idsOf = (refType: string) => [
     ...new Set(rows.filter((r) => r.journal.refType === refType).map((r) => r.journal.refId)),
   ];
-  const [holds, chargebacks, payoutRefs] = await Promise.all([
+  const [holds, chargebacks, payoutRefs, refunds] = await Promise.all([
     idsOf('reserve_hold').length
       ? tx.reserveHold.findMany({
           where: { id: { in: idsOf('reserve_hold') } },
@@ -210,6 +210,13 @@ export async function buildSellerStatement(
           select: { id: true, stripeTransferRef: true, reference: true },
         })
       : Promise.resolve([]),
+    // plan/47 RT3: return refund journals point at the refund row.
+    idsOf('refund').length
+      ? tx.paymentRefund.findMany({
+          where: { id: { in: idsOf('refund') } },
+          select: { id: true, subOrderId: true, returnRequest: { select: { returnNumber: true } } },
+        })
+      : Promise.resolve([]),
   ]);
   const subOrderOfRef = new Map<string, string>();
   for (const r of rows) {
@@ -217,6 +224,8 @@ export async function buildSellerStatement(
   }
   for (const h of holds) subOrderOfRef.set(h.id, h.subOrderId);
   for (const c of chargebacks) subOrderOfRef.set(c.id, c.subOrderId);
+  for (const r of refunds) subOrderOfRef.set(r.id, r.subOrderId);
+  const returnNumberOf = new Map(refunds.map((r) => [r.id, r.returnRequest?.returnNumber ?? null]));
   const subIds = [...new Set(subOrderOfRef.values())];
   const subs = subIds.length
     ? await tx.subOrder.findMany({
@@ -250,7 +259,11 @@ export async function buildSellerStatement(
       orderNumber: sub?.order.orderNumber ?? null,
       parcelCode: sub?.parcel?.parcelCode ?? null,
       reference:
-        r.journal.refType === 'seller_payout' ? (payoutRefOf.get(r.journal.refId) ?? null) : null,
+        r.journal.refType === 'seller_payout'
+          ? (payoutRefOf.get(r.journal.refId) ?? null)
+          : r.journal.refType === 'refund'
+            ? (returnNumberOf.get(r.journal.refId) ?? null)
+            : null,
     });
   }
 
