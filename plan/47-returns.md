@@ -134,13 +134,15 @@ Script: `pnpm --filter @shopnetic/payments stripe:return-probe` (`packages/payme
 
 | # | Check | Status | Notes |
 | --- | --- | --- | --- |
-| 1 | Capture $34.99 PaymentIntent ($30.00 + $4.99 shipping) | Pending live run | Run on review's Stripe sandbox with `sk_test_` |
-| 2 | Partial refund #1 ($5.81) + retrieve | Pending live run | Verifies first partial refund on charge |
-| 3 | Partial refund #2 ($10.00) + retrieve | Pending live run | Verifies multiple partial refunds on same charge |
-| 4 | Over-capture refund ($20.00 > $19.18 remaining) | Pending live run | Expect refusal; record Stripe `err.code` |
-| 5 | Stripe Tax calculation (2 lines, qty 2 on line 1, + shipping) & record | Pending live run | `createFromCalculation` + `listLineItems` |
-| 6 | Partial Tax reversal of 1 unit of qty-2 line | Pending live run | `mode: 'partial'`, `quantity: 1`, negative amount & tax |
-| 7 | Partial Tax reversal of shipping only | Pending live run | `mode: 'partial'`, `shipping_cost` negative amount & tax |
+| 1 | Capture $34.99 PaymentIntent ($30.00 + $4.99 shipping) | Passed 2026-12-11 | Captured 3499 |
+| 2 | Partial refund #1 ($5.81) + retrieve | Passed | `succeeded` at once |
+| 3 | Partial refund #2 ($10.00) + retrieve | Passed | Several partial refunds on one charge work |
+| 4 | Over-capture refund ($20.00 > $19.18 remaining) | Passed (refused) | `invalid_request_error` with **no `code`** — RT3 must check the refundable amount left itself before calling Stripe, not rely on an error code |
+| 5 | Stripe Tax calculation (2 lines, qty 2 on line 1, + shipping) & record | Passed | Line amount is the whole line (2000 for qty 2, tax 164); shipping tax 42 |
+| 6 | Partial Tax reversal of 1 unit of qty-2 line | Passed | −1000 / −82, `quantity: 1`. RT3: per-unit tax = line tax × qty returned / qty, last unit takes the rounding rest |
+| 7 | Partial Tax reversal of shipping only | Passed | −499 / −42; a second partial reversal on the same sale works |
+
+Live run on review's sandbox (`sk_test_`), 14 calls, 7.3 s: `tmp/returns/rt0-probe/review-run-2026-12-11.txt`. Result: RT3's money calls work as designed; no design change.
 
 ## 6. Batches
 
@@ -159,7 +161,7 @@ Gemini (agy) builds each batch from the briefs in `tmp/agy-returns/` (shared rul
 
 ### RT0 as built (2026-12-11)
 
-- **Probe (`packages/payments`)**: `return-probe.ts`, `stripe-return-probe.ts`, `return-probe.test.ts`, and `stripe:return-probe` script. Key check refuses missing/live keys; mocked provider tests pass. Live sandbox run pending on review.
+- **Probe (`packages/payments`)**: `return-probe.ts`, `stripe-return-probe.ts`, `return-probe.test.ts`, and `stripe:return-probe` script. Key check refuses missing/live keys; mocked provider tests pass. Live sandbox run passed on review 2026-12-11 (section 5.6).
 - **Migrations (`packages/db`)**: `20261227100000_returns_rt0_tables` (`orders.return_request`, `orders.return_line` with `qty > 0` CHECK and partial unique index `return_line_one_open_per_order_line_idx WHERE is_open = true`, `orders.return_event`, `payment.wallet_entry`, `payment.wallet_cashout_request`, `orders.sub_order.wallet_paid_minor`), `20261227100100_returns_rt0_refund_breakdown` (`payment.refund.return_id` + breakdown columns), `20261227100200_returns_rt0_returnable_flags` (`catalog.category.changed_mind_returnable`, `inventory.offer.changed_mind_returnable`, `orders.order_line.changed_mind_returnable`), `20261227100300_returns_rt0_dispute_enum` (`return_rejected` on `review.DisputeClaimReason`).
 - **Return number & returnable rule (`apps/api`)**: `generateReturnNumber` (`RT-YYMMDD-XXXXXX` in `orders/return-number.ts`), `changedMindReturnable` & `resolveCategoryChangedMindReturnable` (`catalog/returnable.ts`), `RETURN_WINDOW_DAYS=14` in `config/env.ts` and `.env.example`, wired into `CategoryService`, `OfferService`, `StorefrontService`, and `CheckoutService` (`orderLine` snapshot at placement).
 - **Permissions (`packages/auth`)**: `seller:returns:manage` (Seller), `return:read` (Service Admin, Admin, Super Admin), `return:manage` (Admin, Super Admin), `wallet:manage` (Admin, Super Admin).
@@ -261,3 +263,4 @@ Carrier return labels and drop-off points; restocking fees; partial-amount refun
 - 2026-12-11 — RT1 built (buyer return request/preview/cancel, `returnRefundPreview`, `return_open` dispute refusal, `purpose: 'return'` upload URL, `buyer.return_approved` & `seller.return_coming` notifications, storefront/seller/admin UI). Review pending.
 - 2026-12-11 — RT2 built (expand-only migration `20261228100000_returns_rt2_delivery_and_inspection`, delivery `/delivery/v1/returns` endpoints + UI, admin reassign, seller inspection + `returnCommittedStock`, `return-sweeper` 15-min job, pickup/inspection notifications). Review pending.
 - 2026-12-11 — RT0–RT2 checked on review (Claude). Fixed in main: seller Returns page called a wrong BFF path (`/api/seller/v1/…`) and never loaded; return code removed from the email and the outbox payload (data migration `20261228100100_returns_code_out_of_email` rewrites the seeded template if unedited); pickup attempts keep the parcel attempt gap (`ATTEMPT_TOO_SOON`); pool pickups show only city/state (`buyerCity`, `buyerState`, `pickupFrom` for the holder); refund preview uses each line's own tax with Stripe Tax (`returnLineItemTaxes`, RT-T7); return pages get the store layout and noindex; raw enum text replaced with labels. UI tests B7, C5–C7 added.
+- 2026-12-11 — Fixes rechecked on review: passed (buyer page, email without code, pool city-only, attempt gap, seller list + inspect damaged/reject). Two more small fixes in main: seller `/returns` page now has the sign-in/shop gate and a title like Orders; delivery panel clears an old error after a successful collect. RT0 Stripe probe run live on review: all 7 steps passed (section 5.6).

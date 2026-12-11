@@ -116,6 +116,7 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
     setCodeError(null);
     try {
       const updated = await collectDeliveryReturn(collectTarget.id, trimmed);
+      setActionError(null);
       setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
       setCollectTarget(null);
       setCodeInput('');
