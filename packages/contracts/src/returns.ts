@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { addressViewSchema } from './address.js';
+import { deliveryAttemptReasonSchema } from './delivery-reasons.js';
+import { warehouseAddressSchema } from './inventory.js';
 
 /**
  * Returns, replacements and buyer wallet contracts (plan/47 RT-T1 – RT-T6, RT-T14).
@@ -169,6 +172,15 @@ export const returnEventViewSchema = z.object({
 });
 export type ReturnEventView = z.infer<typeof returnEventViewSchema>;
 
+export const returnAttemptViewSchema = z.object({
+  id: z.string().uuid(),
+  attemptNo: z.number().int().min(1),
+  reason: deliveryAttemptReasonSchema,
+  note: z.string().nullable(),
+  createdAt: z.string().datetime(),
+});
+export type ReturnAttemptView = z.infer<typeof returnAttemptViewSchema>;
+
 const returnViewBaseSchema = z.object({
   id: z.string().uuid(),
   returnNumber: z.string(),
@@ -179,6 +191,9 @@ const returnViewBaseSchema = z.object({
   reasonKind: returnReasonKindSchema,
   pickupFeeMinor: z.number().int().nonnegative(),
   pickupFeePayer: returnFeePayerSchema.nullable(),
+  assignedTo: z.string().uuid().nullable().optional(),
+  attemptCount: z.number().int().min(0).optional(),
+  rejectedLinesCount: z.number().int().min(0).optional(),
   sellerDeadlineAt: z.string().datetime().nullable(),
   escalationDeadlineAt: z.string().datetime().nullable(),
   approvedAt: z.string().datetime().nullable(),
@@ -191,6 +206,7 @@ const returnViewBaseSchema = z.object({
   updatedAt: z.string().datetime(),
   lines: z.array(returnLineViewSchema),
   events: z.array(returnEventViewSchema),
+  attempts: z.array(returnAttemptViewSchema).optional(),
 });
 
 export const buyerReturnViewSchema = returnViewBaseSchema.extend({
@@ -303,7 +319,7 @@ export const returnPreviewRequestSchema = z.object({
 export type ReturnPreviewRequest = z.infer<typeof returnPreviewRequestSchema>;
 
 export const sellerReturnListQuerySchema = z.object({
-  tab: z.enum(['coming', 'all']).default('coming'),
+  tab: z.enum(['coming', 'to_inspect', 'decided', 'all']).default('coming'),
   cursor: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
@@ -318,6 +334,8 @@ export const sellerReturnListItemSchema = z.object({
   resolution: returnResolutionSchema,
   reasonKind: returnReasonKindSchema,
   itemCount: z.number().int().min(0),
+  rejectedLinesCount: z.number().int().min(0).optional(),
+  sellerDeadlineAt: z.string().datetime().nullable().optional(),
   firstItemTitle: z.string(),
   firstReason: returnReasonSchema,
   createdAt: z.string().datetime(),
@@ -346,9 +364,103 @@ export const adminReturnListItemSchema = z.object({
   resolution: returnResolutionSchema,
   reasonKind: returnReasonKindSchema,
   itemCount: z.number().int().min(0),
+  rejectedLinesCount: z.number().int().min(0).optional(),
   firstItemTitle: z.string(),
   firstReason: returnReasonSchema,
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
 export type AdminReturnListItem = z.infer<typeof adminReturnListItemSchema>;
+
+// RT2: Delivery return pickup & seller inspection contracts
+export const deliveryReturnListQuerySchema = z.object({
+  view: z.enum(['pool', 'mine']).default('pool'),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type DeliveryReturnListQuery = z.infer<typeof deliveryReturnListQuerySchema>;
+
+export const deliveryReturnLineSchema = z.object({
+  id: z.string().uuid(),
+  orderLineId: z.string().uuid(),
+  title: z.string(),
+  qty: z.number().int().min(1),
+  reason: returnReasonSchema,
+});
+export type DeliveryReturnLine = z.infer<typeof deliveryReturnLineSchema>;
+
+export const deliveryReturnSchema = z.object({
+  id: z.string().uuid(),
+  returnNumber: z.string(),
+  orderNumber: z.string(),
+  subOrderId: z.string().uuid(),
+  status: returnStatusSchema,
+  reasonKind: returnReasonKindSchema,
+  assignedTo: z.string().uuid().nullable(),
+  assignedAt: z.string().datetime().nullable(),
+  attemptCount: z.number().int().min(0),
+  codeTries: z.number().int().min(0),
+  nextAttemptAllowedAt: z.string().datetime().nullable(),
+  buyerAddress: addressViewSchema,
+  sellerName: z.string(),
+  sellerAddress: warehouseAddressSchema.nullable(),
+  lines: z.array(deliveryReturnLineSchema),
+  attempts: z.array(returnAttemptViewSchema),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type DeliveryReturn = z.infer<typeof deliveryReturnSchema>;
+
+export const deliveryReturnPageSchema = z.object({
+  data: z.array(deliveryReturnSchema),
+  nextCursor: z.string().uuid().nullable(),
+  counts: z.object({
+    pool: z.number().int().min(0),
+    mine: z.number().int().min(0),
+  }),
+});
+export type DeliveryReturnPage = z.infer<typeof deliveryReturnPageSchema>;
+
+export const collectReturnRequestSchema = z.object({
+  returnCode: z.string().regex(/^\d{6}$/),
+});
+export type CollectReturnRequest = z.infer<typeof collectReturnRequestSchema>;
+
+export const attemptReturnFailedRequestSchema = z.object({
+  reason: deliveryAttemptReasonSchema,
+  note: z.string().trim().max(500).optional(),
+});
+export type AttemptReturnFailedRequest = z.infer<typeof attemptReturnFailedRequestSchema>;
+
+export const inspectReturnLineInputSchema = z
+  .object({
+    returnLineId: z.string().uuid(),
+    inspection: returnInspectionSchema,
+    note: z.string().trim().max(500).nullable().optional(),
+    photos: z.array(z.string().trim().min(1).max(300)).max(5).default([]),
+  })
+  .superRefine((val, ctx) => {
+    if (val.inspection === 'rejected') {
+      if (!val.note || val.note.trim().length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['note'],
+          message: 'Rejection reason is required',
+        });
+      }
+      if (val.photos.length < 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['photos'],
+          message: 'At least 1 photo is required when rejecting an item',
+        });
+      }
+    }
+  });
+export type InspectReturnLineInput = z.infer<typeof inspectReturnLineInputSchema>;
+
+export const inspectReturnRequestSchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
+  lines: z.array(inspectReturnLineInputSchema).min(1).max(100),
+});
+export type InspectReturnRequest = z.infer<typeof inspectReturnRequestSchema>;

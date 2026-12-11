@@ -326,7 +326,15 @@
         "loadFailed": "Could not load return details. Please try again.",
         "notFound": "Return not found."
       },
-      "retry": "Retry"
+      "retry": "Retry",
+      "attemptsTitle": "Pickup attempts",
+      "inspectionResult": "Inspection: {result}",
+      "inspectionPhotosCount": "{count} inspection photos",
+      "inspections": {
+        "resellable": "Accepted (resellable)",
+        "damaged": "Accepted (damaged)",
+        "rejected": "Rejected"
+      }
     }
   }
 }

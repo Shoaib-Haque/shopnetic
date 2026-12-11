@@ -17,6 +17,8 @@ import { CodBlocksService } from './cod-blocks.service.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { DeliveryController } from './delivery.controller.js';
 import { DeliveryService } from './delivery.service.js';
+import { DeliveryReturnsController } from './delivery-returns.controller.js';
+import { DeliveryReturnsService } from './delivery-returns.service.js';
 import { OrdersService } from './orders.service.js';
 import { OrdersController } from './orders.controller.js';
 import { SellerOrdersController } from './seller-orders.controller.js';
@@ -48,6 +50,7 @@ import { AdminReturnsController } from './admin-returns.controller.js';
     BuyerReturnsController,
     SellerReturnsController,
     AdminReturnsController,
+    DeliveryReturnsController,
   ],
   providers: [
     OrdersService,
@@ -60,7 +63,8 @@ import { AdminReturnsController } from './admin-returns.controller.js';
     CodBlocksService,
     OrderDocumentsService,
     ReturnsService,
+    DeliveryReturnsService,
   ],
-  exports: [OrdersService, ReturnsService],
+  exports: [OrdersService, ReturnsService, DeliveryReturnsService],
 })
 export class OrdersModule {}

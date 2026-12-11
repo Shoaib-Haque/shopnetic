@@ -143,6 +143,11 @@ import {
   STRIPE_RECONCILE_SCHEDULER_ID,
 } from './payments/stripe-reconcile.js';
 import {
+  RETURN_SWEEPER_QUEUE_NAME,
+  RETURN_SWEEPER_SCHEDULER_ID,
+  sweepReturns,
+} from './orders/return-sweeper.js';
+import {
   ORDER_DEADLINE_QUEUE_NAME,
   ORDER_DEADLINE_SCHEDULER_ID,
   ORDER_OVERDUE_QUEUE_NAME,
@@ -543,6 +548,30 @@ function main(): void {
       name: 'sweep',
       opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
     },
+  );
+
+  const returnSweeperQueue = new Queue(RETURN_SWEEPER_QUEUE_NAME, { connection });
+  const returnSweeperWorker = new Worker(
+    RETURN_SWEEPER_QUEUE_NAME,
+    async () => {
+      await sweepReturns({ prisma, logger: log });
+    },
+    { connection, concurrency: 1 },
+  );
+  returnSweeperWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'return sweeper worker failed'),
+  );
+  void returnSweeperQueue.upsertJobScheduler(
+    RETURN_SWEEPER_SCHEDULER_ID,
+    { every: 900_000 },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+  log.info(
+    { queue: RETURN_SWEEPER_QUEUE_NAME, schedulerId: RETURN_SWEEPER_SCHEDULER_ID },
+    'registered return-sweeper scheduler',
   );
 
   const orderOverdueQueue = new Queue(ORDER_OVERDUE_QUEUE_NAME, { connection });
@@ -1118,6 +1147,7 @@ function main(): void {
       checkoutHoldSweepWorker.close(),
       paymentSettleWorker.close(),
       orderDeadlineWorker.close(),
+      returnSweeperWorker.close(),
       orderOverdueWorker.close(),
       escrowReleaseWorker.close(),
       reserveReleaseWorker.close(),
@@ -1156,6 +1186,7 @@ function main(): void {
       checkoutHoldSweepQueue.close(),
       paymentSettleQueue.close(),
       orderDeadlineQueue.close(),
+      returnSweeperQueue.close(),
       orderOverdueQueue.close(),
       escrowReleaseQueue.close(),
       reserveReleaseQueue.close(),

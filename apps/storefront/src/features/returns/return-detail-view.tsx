@@ -159,6 +159,21 @@ export function ReturnDetailView({
                 <span className="text-muted-foreground">{t(`reasons.${l.reason}`)}</span>
               </div>
               {l.note ? <p className="text-caption text-muted-foreground">{l.note}</p> : null}
+              {l.inspection ? (
+                <div className="rounded bg-muted/40 p-2 text-caption space-y-0.5">
+                  <p className="font-medium text-foreground">
+                    {t('inspectionResult', { result: t(`inspections.${l.inspection}`) })}
+                  </p>
+                  {l.inspectionNote ? (
+                    <p className="text-muted-foreground">{l.inspectionNote}</p>
+                  ) : null}
+                  {l.inspectionPhotos.length > 0 ? (
+                    <p className="text-muted-foreground">
+                      {t('inspectionPhotosCount', { count: l.inspectionPhotos.length })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -211,6 +226,25 @@ export function ReturnDetailView({
               </dd>
             </div>
           </dl>
+        </Surface>
+      ) : null}
+
+      {data.attempts && data.attempts.length > 0 ? (
+        <Surface variant="raised" className="p-5 space-y-3">
+          <h2 className="text-body-sm font-semibold text-foreground">{t('attemptsTitle')}</h2>
+          <ul className="space-y-2 text-caption">
+            {data.attempts.map((a) => (
+              <li key={a.id} className="flex justify-between gap-2">
+                <span>
+                  #{a.attemptNo} — {a.reason}
+                  {a.note ? ` (${a.note})` : ''}
+                </span>
+                <span className="text-muted-foreground">
+                  {new Date(a.createdAt).toLocaleString(locale)}
+                </span>
+              </li>
+            ))}
+          </ul>
         </Surface>
       ) : null}
 

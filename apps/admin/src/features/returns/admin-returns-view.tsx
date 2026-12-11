@@ -207,9 +207,35 @@ export function AdminReturnsView({ locale }: { locale: string }) {
                     {t('photos')}: {l.photos.length}
                   </p>
                 ) : null}
+                {l.inspection ? (
+                  <div className="rounded bg-muted/40 p-2 text-xs space-y-0.5">
+                    <p className="font-medium">{t('inspectionResult', { result: l.inspection })}</p>
+                    {l.inspectionNote ? (
+                      <p className="text-muted-foreground">{l.inspectionNote}</p>
+                    ) : null}
+                    {l.inspectionPhotos.length > 0 ? (
+                      <p className="text-muted-foreground">
+                        {t('inspectionPhotos')}: {l.inspectionPhotos.length}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
+          {detail.attempts && detail.attempts.length > 0 ? (
+            <div className="space-y-1 text-xs">
+              <h3 className="font-semibold">{t('attempts')}</h3>
+              <ul className="space-y-1 text-muted-foreground">
+                {detail.attempts.map((a) => (
+                  <li key={a.id}>
+                    #{a.attemptNo} — {a.reason}
+                    {a.note ? ` (${a.note})` : ''} ({new Date(a.createdAt).toLocaleString(locale)})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

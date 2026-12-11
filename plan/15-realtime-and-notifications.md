@@ -133,7 +133,8 @@ committed outbox row
   - `seller.order_cancelled.{by_buyer,by_support}[_{changed_mind,buyer_request,wrong_price,cannot_fulfil,out_of_stock,damaged,late,hold_expired,capture_failed}]`
   - `buyer.payment_declined.{retry,final}` & `seller.payment_declined.{retry,final}`
   - `seller.ship_by_reminder.{due,overdue,due_no_date,overdue_no_date}`
-  - Single-case keys: `buyer.parcel_delivered`, `buyer.payment_refunded`, `buyer.payment_refund_failed`, `buyer.return_approved`, `seller.hold_expiring`, `seller.escrow_released`, `seller.dispute_opened`, `seller.return_coming`, `seller.payout_sent`, `seller.bank_payout_failed` (`45` P2), `seller.payout_held`, `seller.payout_hold_released`, `seller.payout_reserve_changed`, `seller.payout_outside_recorded` (`45` P3, from the seller outbox event `seller.payout_changed`; payload carries `payoutId` / amount instead of the order fields, which are optional since then).
+  - `buyer.return_pickup_failed.{retry,cancelled}` & `buyer.return_inspected.{accepted,partly_rejected,rejected}`
+  - Single-case keys: `buyer.parcel_delivered`, `buyer.payment_refunded`, `buyer.payment_refund_failed`, `buyer.return_approved`, `buyer.return_picked_up`, `seller.hold_expiring`, `seller.escrow_released`, `seller.dispute_opened`, `seller.return_coming`, `seller.return_arrived`, `seller.return_inspect_reminder`, `seller.payout_sent`, `seller.bank_payout_failed` (`45` P2), `seller.payout_held`, `seller.payout_hold_released`, `seller.payout_reserve_changed`, `seller.payout_outside_recorded` (`45` P3, from the seller outbox event `seller.payout_changed`; payload carries `payoutId` / amount instead of the order fields, which are optional since then).
 - **Quiet hours / timezone**: defer non-urgent notifications; batch into digests.
 - **Localization**: render in recipient's locale; `Intl` formatting; RTL-safe.
 
@@ -194,6 +195,8 @@ realtime reconnect reconciliation.
 ---
 
 ## Changelog
+
+- 2026-12-11 — `plan/47` RT2: added `buyer.return_picked_up`, `buyer.return_pickup_failed.{retry,cancelled}`, `seller.return_arrived`, `seller.return_inspect_reminder`, `buyer.return_inspected.{accepted,partly_rejected,rejected}`. Review pending.
 
 - 2026-12-11 — `plan/47` RT1: added `buyer.return_approved` and `seller.return_coming` (in-app + email, dispatched on `DomainEvent.RETURN_REQUESTED`). Review pending.
 

@@ -87,6 +87,11 @@ const DISPATCH_ORDER_EVENTS = new Set<string>([
   DomainEvent.PAYMENT_HOLD_EXPIRING,
   DomainEvent.DISPUTE_OPENED,
   DomainEvent.RETURN_REQUESTED,
+  DomainEvent.RETURN_PICKUP_FAILED,
+  DomainEvent.RETURN_PICKED_UP,
+  DomainEvent.RETURN_RECEIVED,
+  DomainEvent.RETURN_INSPECT_REMINDER,
+  DomainEvent.RETURN_INSPECTED,
 ]);
 
 export function isOrderDispatchEvent(eventType: string): boolean {
@@ -630,6 +635,180 @@ export async function buildOrderDispatchJobs(
                 itemsText,
                 sellerLink,
               ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.RETURN_PICKED_UP: {
+      const { returnId, returnNumber } = returnRequestedPayload.parse(job.payload);
+      if (p.buyerAccountId) {
+        const inApp = { ...baseInApp, returnId, returnNumber };
+        out.push(
+          makeJob(
+            job.id,
+            'buyer.return_picked_up',
+            p.buyerAccountId,
+            {
+              ...inApp,
+              buyerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Return ${returnNumber} picked up`,
+              _fallbackText: body(
+                `Our delivery staff picked up your return ${returnNumber} for order ${order} and are bringing it to the seller.`,
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.RETURN_PICKUP_FAILED: {
+      const parsed = returnRequestedPayload
+        .extend({
+          reason: z.string().optional(),
+          cancelled: z.boolean().optional(),
+        })
+        .parse(job.payload);
+      if (p.buyerAccountId) {
+        const inApp = {
+          ...baseInApp,
+          returnId: parsed.returnId,
+          returnNumber: parsed.returnNumber,
+        };
+        const eventKey = parsed.cancelled
+          ? 'buyer.return_pickup_failed.cancelled'
+          : 'buyer.return_pickup_failed.retry';
+        const reasonText = parsed.reason ?? 'pickup failed';
+        out.push(
+          makeJob(
+            job.id,
+            eventKey,
+            p.buyerAccountId,
+            {
+              ...inApp,
+              reasonText,
+              buyerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: parsed.cancelled
+                ? `Return ${parsed.returnNumber} cancelled after 3 pickup attempts`
+                : `Return ${parsed.returnNumber} pickup attempt failed`,
+              _fallbackText: body(
+                parsed.cancelled
+                  ? `Return ${parsed.returnNumber} was cancelled after 3 failed pickup attempts (${reasonText}). You can request a new return if you are still inside the return window.`
+                  : `We could not pick up your return ${parsed.returnNumber} (${reasonText}). We will try again.`,
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.RETURN_RECEIVED: {
+      const parsed = returnRequestedPayload
+        .extend({ sellerDeadlineAt: z.string().optional() })
+        .parse(job.payload);
+      if (p.sellerAccountId) {
+        const inApp = {
+          ...baseInApp,
+          returnId: parsed.returnId,
+          returnNumber: parsed.returnNumber,
+        };
+        const deadlineAt = parsed.sellerDeadlineAt ?? '';
+        out.push(
+          makeJob(
+            job.id,
+            'seller.return_arrived',
+            p.sellerAccountId,
+            {
+              ...inApp,
+              deadlineAt,
+              sellerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Return ${parsed.returnNumber} delivered to you for inspection`,
+              _fallbackText: body(
+                `Return ${parsed.returnNumber} for order ${order} has been handed over to you. Please inspect it by ${deadlineAt}, otherwise it will be accepted automatically.`,
+                sellerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.RETURN_INSPECT_REMINDER: {
+      const parsed = returnRequestedPayload
+        .extend({ sellerDeadlineAt: z.string().nullable().optional() })
+        .parse(job.payload);
+      if (p.sellerAccountId) {
+        const inApp = {
+          ...baseInApp,
+          returnId: parsed.returnId,
+          returnNumber: parsed.returnNumber,
+        };
+        const deadlineAt = parsed.sellerDeadlineAt ?? '';
+        out.push(
+          makeJob(
+            job.id,
+            'seller.return_inspect_reminder',
+            p.sellerAccountId,
+            {
+              ...inApp,
+              deadlineAt,
+              sellerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Reminder: inspect return ${parsed.returnNumber} within 24 hours`,
+              _fallbackText: body(
+                `Return ${parsed.returnNumber} for order ${order} will be accepted automatically at ${deadlineAt} if not inspected.`,
+                sellerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.RETURN_INSPECTED: {
+      const parsed = returnRequestedPayload
+        .extend({ outcome: z.enum(['accepted', 'partly_rejected', 'rejected']) })
+        .parse(job.payload);
+      if (p.buyerAccountId) {
+        const inApp = {
+          ...baseInApp,
+          returnId: parsed.returnId,
+          returnNumber: parsed.returnNumber,
+        };
+        const eventKey = `buyer.return_inspected.${parsed.outcome}`;
+        const summary =
+          parsed.outcome === 'accepted'
+            ? `Your return ${parsed.returnNumber} for order ${order} was accepted. Your refund will follow shortly.`
+            : parsed.outcome === 'partly_rejected'
+              ? `Some items in return ${parsed.returnNumber} were accepted (your refund will follow) and some were rejected.`
+              : `Your return ${parsed.returnNumber} for order ${order} was rejected after inspection. You can ask Shopnetic to review within 7 days.`;
+        out.push(
+          makeJob(
+            job.id,
+            eventKey,
+            p.buyerAccountId,
+            {
+              ...inApp,
+              buyerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Return ${parsed.returnNumber} ${parsed.outcome.replace('_', ' ')}`,
+              _fallbackText: body(summary, buyerLink),
             },
             correlationId,
           ),

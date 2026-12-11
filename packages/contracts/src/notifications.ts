@@ -28,7 +28,12 @@ export const NOTIFICATION_TYPES = [
   'buyer.payment_declined',
   // Returns (plan/47 RT-T18).
   'buyer.return_approved',
+  'buyer.return_picked_up',
+  'buyer.return_pickup_failed',
+  'buyer.return_inspected',
   'seller.return_coming',
+  'seller.return_arrived',
+  'seller.return_inspect_reminder',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
@@ -305,6 +310,36 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     labelKey: 'events.buyerReturnApproved',
   },
   {
+    eventKey: 'buyer.return_picked_up',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerReturnPickedUp',
+  },
+  {
+    eventKey: 'buyer.return_pickup_failed',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerReturnPickupFailed',
+  },
+  {
+    eventKey: 'buyer.return_inspected',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerReturnInspected',
+  },
+  {
     eventKey: 'seller.return_coming',
     audience: 'seller',
     category: 'transactional',
@@ -313,6 +348,26 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.sellerReturnComing',
+  },
+  {
+    eventKey: 'seller.return_arrived',
+    audience: 'seller',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerReturnArrived',
+  },
+  {
+    eventKey: 'seller.return_inspect_reminder',
+    audience: 'seller',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerReturnInspectReminder',
   },
   {
     eventKey: 'buyer.payment_refund_failed',
@@ -1139,6 +1194,126 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'Return {{returnNumber}} requested for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'buyer.return_picked_up',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} picked up',
+    bodyTemplate:
+      'Our delivery staff picked up your return {{returnNumber}} for order {{orderNumber}} and are bringing it to the seller.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_picked_up',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} picked up and on its way to the seller.',
+  },
+  {
+    eventKey: 'buyer.return_pickup_failed.retry',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} pickup attempt failed',
+    bodyTemplate:
+      'We could not pick up your return {{returnNumber}} ({{reasonText}}). We will try again.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_pickup_failed.retry',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} pickup attempt failed. We will try again.',
+  },
+  {
+    eventKey: 'buyer.return_pickup_failed.cancelled',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} cancelled after 3 pickup attempts',
+    bodyTemplate:
+      'Return {{returnNumber}} was cancelled after 3 failed pickup attempts ({{reasonText}}). You can request a new return if you are still inside the return window.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_pickup_failed.cancelled',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} was cancelled after 3 failed pickup attempts.',
+  },
+  {
+    eventKey: 'seller.return_arrived',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} delivered to you for inspection',
+    bodyTemplate:
+      'Return {{returnNumber}} for order {{orderNumber}} has been handed over to you. Please inspect it by {{deadlineAt}}, otherwise it will be accepted automatically.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.return_arrived',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} arrived. Please inspect before {{deadlineAt}}.',
+  },
+  {
+    eventKey: 'seller.return_inspect_reminder',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Reminder: inspect return {{returnNumber}} within 24 hours',
+    bodyTemplate:
+      'Return {{returnNumber}} for order {{orderNumber}} will be accepted automatically at {{deadlineAt}} if not inspected.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.return_inspect_reminder',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Reminder: inspect return {{returnNumber}} before {{deadlineAt}}.',
+  },
+  {
+    eventKey: 'buyer.return_inspected.accepted',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} accepted',
+    bodyTemplate:
+      'Your return {{returnNumber}} for order {{orderNumber}} was accepted. Your refund will follow shortly.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_inspected.accepted',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} accepted. Your refund will follow.',
+  },
+  {
+    eventKey: 'buyer.return_inspected.partly_rejected',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} partly accepted',
+    bodyTemplate:
+      'Some items in return {{returnNumber}} were accepted (your refund will follow) and some were rejected. View details on your return page.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_inspected.partly_rejected',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} partly accepted. Check the return page for details.',
+  },
+  {
+    eventKey: 'buyer.return_inspected.rejected',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} rejected',
+    bodyTemplate:
+      'Your return {{returnNumber}} for order {{orderNumber}} was rejected after inspection. You can ask Shopnetic to review within 7 days.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_inspected.rejected',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} was rejected after inspection.',
   },
   {
     eventKey: 'buyer.payment_refunded',

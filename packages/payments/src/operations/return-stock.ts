@@ -9,19 +9,72 @@ export async function returnCommittedStock(
   tx: Prisma.TransactionClient,
   checkoutSessionId: string,
   offerIds: string[],
+  qtyByOfferId?: ReadonlyMap<string, number>,
 ): Promise<string[]> {
   if (offerIds.length === 0) return [];
-  const taken = await tx.$queryRaw<{ stock_id: string; qty: number }[]>(Prisma.sql`
-    UPDATE "inventory"."stock_reservation"
-    SET "status" = 'released', "updated_at" = now()
-    WHERE "session_id" = ${checkoutSessionId}::uuid
-      AND "offer_id" IN (${Prisma.join(offerIds.map((id) => Prisma.sql`${id}::uuid`))})
-      AND "status" = 'committed'
-    RETURNING "stock_id", "qty"`);
-
-  // Same lock order everywhere, so two cancellations cannot wait for each other.
   const byStock = new Map<string, number>();
-  for (const t of taken) byStock.set(t.stock_id, (byStock.get(t.stock_id) ?? 0) + t.qty);
+
+  if (!qtyByOfferId) {
+    const taken = await tx.$queryRaw<{ stock_id: string; qty: number }[]>(Prisma.sql`
+      UPDATE "inventory"."stock_reservation"
+      SET "status" = 'released', "updated_at" = now()
+      WHERE "session_id" = ${checkoutSessionId}::uuid
+        AND "offer_id" IN (${Prisma.join(offerIds.map((id) => Prisma.sql`${id}::uuid`))})
+        AND "status" = 'committed'
+      RETURNING "stock_id", "qty"`);
+
+    for (const t of taken) byStock.set(t.stock_id, (byStock.get(t.stock_id) ?? 0) + t.qty);
+  } else {
+    const rows = await tx.$queryRaw<
+      { id: string; offer_id: string; stock_id: string; qty: number }[]
+    >(
+      Prisma.sql`
+        SELECT "id", "offer_id", "stock_id", "qty"
+        FROM "inventory"."stock_reservation"
+        WHERE "session_id" = ${checkoutSessionId}::uuid
+          AND "offer_id" IN (${Prisma.join(offerIds.map((id) => Prisma.sql`${id}::uuid`))})
+          AND "status" = 'committed'
+        ORDER BY "id"
+        FOR UPDATE`,
+    );
+    const remainingByOffer = new Map<string, number>();
+    for (const offerId of offerIds) {
+      const q = qtyByOfferId.get(offerId) ?? 0;
+      if (q > 0) remainingByOffer.set(offerId, q);
+    }
+
+    for (const r of rows) {
+      const need = remainingByOffer.get(r.offer_id) ?? 0;
+      if (need <= 0) continue;
+      if (r.qty <= need) {
+        await tx.$queryRaw(Prisma.sql`
+          UPDATE "inventory"."stock_reservation"
+          SET "status" = 'released', "updated_at" = now()
+          WHERE "id" = ${r.id}::uuid`);
+        byStock.set(r.stock_id, (byStock.get(r.stock_id) ?? 0) + r.qty);
+        remainingByOffer.set(r.offer_id, need - r.qty);
+      } else {
+        await tx.$queryRaw(Prisma.sql`
+          UPDATE "inventory"."stock_reservation"
+          SET "qty" = "qty" - ${need}, "updated_at" = now()
+          WHERE "id" = ${r.id}::uuid`);
+        byStock.set(r.stock_id, (byStock.get(r.stock_id) ?? 0) + need);
+        remainingByOffer.set(r.offer_id, 0);
+      }
+    }
+
+    for (const [offerId, rem] of remainingByOffer) {
+      if (rem <= 0) continue;
+      const fallbackStock = await tx.stock.findFirst({
+        where: { offerId },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      });
+      if (fallbackStock) {
+        byStock.set(fallbackStock.id, (byStock.get(fallbackStock.id) ?? 0) + rem);
+      }
+    }
+  }
 
   const offers = new Set<string>();
   for (const [stockId, qty] of [...byStock].sort(([a], [b]) => a.localeCompare(b))) {

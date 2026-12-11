@@ -106,4 +106,117 @@ describe('SellerReturnsView (RT1)', () => {
     expect(await screen.findByText('Cracked handle')).toBeInTheDocument();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
+
+  it('validates inspection form (one message per failure) and prevents double submit', async () => {
+    let inspectCalls = 0;
+    const receivedDetail = {
+      id: '01950000-0000-7000-8000-000000000010',
+      returnNumber: 'RT-261212-CCCCCC',
+      orderId: '01950000-0000-7000-8000-000000000011',
+      subOrderId: '01950000-0000-7000-8000-000000000012',
+      status: 'received',
+      resolution: 'refund',
+      reasonKind: 'changed_mind',
+      pickupFeeMinor: 499,
+      pickupFeePayer: 'buyer',
+      sellerDeadlineAt: '2026-12-14T10:00:00.000Z',
+      escalationDeadlineAt: null,
+      approvedAt: '2026-12-11T10:00:00.000Z',
+      pickedUpAt: '2026-12-11T12:00:00.000Z',
+      receivedAt: '2026-12-12T10:00:00.000Z',
+      decidedAt: null,
+      closedAt: null,
+      cancelledAt: null,
+      createdAt: '2026-12-11T10:00:00.000Z',
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      lines: [
+        {
+          id: '01950000-0000-7000-8000-000000000014',
+          orderLineId: '01950000-0000-7000-8000-000000000015',
+          title: 'Wool Scarf',
+          qty: 1,
+          reason: 'no_longer_needed',
+          note: null,
+          photos: [],
+          inspection: null,
+          inspectionNote: null,
+          inspectionPhotos: [],
+        },
+      ],
+      events: [],
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/seller/v1/returns?tab=to_inspect')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: receivedDetail.id,
+                returnNumber: receivedDetail.returnNumber,
+                orderNumber: 'SN-261212-DDDDDD',
+                subOrderId: receivedDetail.subOrderId,
+                status: 'received',
+                resolution: 'refund',
+                reasonKind: 'changed_mind',
+                itemCount: 1,
+                sellerDeadlineAt: receivedDetail.sellerDeadlineAt,
+                firstItemTitle: 'Wool Scarf',
+                firstReason: 'no_longer_needed',
+                createdAt: receivedDetail.createdAt,
+                updatedAt: receivedDetail.updatedAt,
+              },
+            ],
+            meta: { nextCursor: null },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes(`/api/seller/v1/returns/${receivedDetail.returnNumber}/inspect`)) {
+        inspectCalls += 1;
+        await new Promise((r) => setTimeout(r, 40));
+        return new Response(
+          JSON.stringify({
+            data: {
+              ...receivedDetail,
+              status: 'accepted',
+              decidedAt: '2026-12-12T11:00:00.000Z',
+              lines: [{ ...receivedDetail.lines[0]!, inspection: 'resellable' }],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes(`/api/seller/v1/returns/${receivedDetail.returnNumber}`)) {
+        return new Response(JSON.stringify({ data: receivedDetail }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: [], meta: { nextCursor: null } }), {
+        status: 200,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'To inspect' }));
+    await waitFor(() => expect(screen.getByText('RT-261212-CCCCCC')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('RT-261212-CCCCCC'));
+
+    await waitFor(() => expect(screen.getByText('Inspect items')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save inspection' }));
+    expect(screen.getByText('Choose an inspection result for each item.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Reject' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save inspection' }));
+    expect(screen.getByText('Enter a rejection reason.')).toBeInTheDocument();
+    expect(screen.getByText('Upload at least 1 photo when rejecting an item.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Resellable (return to stock)' }));
+    const saveBtn = screen.getByRole('button', { name: 'Save inspection' });
+    fireEvent.click(saveBtn);
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(inspectCalls).toBe(1));
+  });
 });

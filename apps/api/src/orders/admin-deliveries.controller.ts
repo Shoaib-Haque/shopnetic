@@ -84,6 +84,17 @@ export class AdminDeliveriesController {
     return ok(req, await this.deliveries.reassign(actor, id, body, meta(req)));
   }
 
+  @Post('returns/:id/reassign')
+  @HttpCode(200)
+  async reassignReturn(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', parcelId) id: string,
+    @Body(reassignBody) body: ReassignRequest,
+  ) {
+    return ok(req, await this.deliveries.reassignReturn(actor, id, body, meta(req)));
+  }
+
   @Post(':id/flag-check')
   @HttpCode(200)
   async checkFlag(

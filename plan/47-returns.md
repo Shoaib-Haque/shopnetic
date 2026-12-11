@@ -201,10 +201,10 @@ Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (
 
 ### Group C — Pickup and inspection (RT2)
 
-- C1 delivery@ sees the return in the pool; take, attempt failed with reason (3 → cancelled, buyer told).
-- C2 Collect needs the buyer's code; wrong code refused; hand to seller → seller "To inspect" with photos and a 2-day countdown.
-- C3 Seller inspects per item: resellable (stock +qty), damaged (stock unchanged), reject (reason + photo required).
-- C4 No answer for 2 days → accepted automatically, seller reminder 24 h before.
+- **C1 (RT2)** delivery@ sees the return in the pool; take, attempt failed with reason (3 → cancelled, buyer told).
+- **C2 (RT2)** Collect needs the buyer's code; wrong code refused; hand to seller → seller "To inspect" with photos and a 2-day countdown.
+- **C3 (RT2)** Seller inspects per item: resellable (stock +qty), damaged (stock unchanged), reject (reason + photo required).
+- **C4 (RT2)** No answer for 2 days → accepted automatically, seller reminder 24 h before.
 
 ### Group D — Money (RT3)
 
@@ -255,3 +255,4 @@ Carrier return labels and drop-off points; restocking fees; partial-amount refun
 - 2026-12-11 — Agy briefs written (`tmp/agy-returns/`); permissions refined: `return:read` for Service Admin, `return:manage` and `wallet:manage` for Admin / Super Admin.
 - 2026-12-11 — RT0 built (probe script, expand-only migrations, permissions, contracts, returnable rule & checkout snapshot, admin/seller/storefront UI). Live Stripe probe run pending on review.
 - 2026-12-11 — RT1 built (buyer return request/preview/cancel, `returnRefundPreview`, `return_open` dispute refusal, `purpose: 'return'` upload URL, `buyer.return_approved` & `seller.return_coming` notifications, storefront/seller/admin UI). Review pending.
+- 2026-12-11 — RT2 built (expand-only migration `20261228100000_returns_rt2_delivery_and_inspection`, delivery `/delivery/v1/returns` endpoints + UI, admin reassign, seller inspection + `returnCommittedStock`, `return-sweeper` 15-min job, pickup/inspection notifications). Review pending.

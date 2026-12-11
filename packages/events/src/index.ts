@@ -72,9 +72,15 @@ export const DomainEvent = {
   SUBORDER_RETURNED: 'suborder.returned',
   SUBORDER_CANCELLED: 'suborder.cancelled',
   SUBORDER_SHIP_BY_REMINDER: 'suborder.ship_by_reminder',
-  // returns (plan/47 RT1)
+  // returns (plan/47 RT1, RT2)
   RETURN_REQUESTED: 'return.requested',
   RETURN_CANCELLED: 'return.cancelled',
+  RETURN_PICKUP_ASSIGNED: 'return.pickup_assigned',
+  RETURN_PICKUP_FAILED: 'return.pickup_failed',
+  RETURN_PICKED_UP: 'return.picked_up',
+  RETURN_RECEIVED: 'return.received',
+  RETURN_INSPECTED: 'return.inspected',
+  RETURN_INSPECT_REMINDER: 'return.inspect_reminder',
   // payments (written to the orders outbox)
   PAYMENT_CAPTURED: 'payment.captured',
   PAYMENT_CASH_COLLECTED: 'payment.cash_collected',

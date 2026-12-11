@@ -30,6 +30,7 @@ import { deliveryErrorKey, errorCode, isGone, type DeliveryErrorKey } from './er
 import { FailedDialog } from './failed-dialog';
 import { ParcelCard } from './parcel-card';
 import { PickupDialog, type PickupStage } from './pickup-dialog';
+import { ReturnPickupsPanel } from './return-pickups-panel';
 
 /** While the bank has not answered (the settle job runs every minute). */
 const CHECK_EVERY_MS = 3000;
@@ -488,6 +489,10 @@ export function DeliveriesView({
         }}
         onClose={() => setAtDoor(null)}
       />
+
+      {tab !== 'cash' ? (
+        <ReturnPickupsPanel view={tab === 'mine' ? 'mine' : 'pool'} online={online} />
+      ) : null}
     </section>
   );
 }

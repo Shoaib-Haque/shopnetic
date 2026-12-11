@@ -1,11 +1,16 @@
 import {
   deliveryListResponseSchema,
   deliveryParcelSchema,
+  deliveryReturnPageSchema,
+  deliveryReturnSchema,
   myCashSchema,
   type AttemptFailedRequest,
+  type AttemptReturnFailedRequest,
   type DeliverRequest,
   type DeliveryPage,
   type DeliveryParcel,
+  type DeliveryReturn,
+  type DeliveryReturnPage,
   type DeliveryView,
   type MyCash,
 } from '@shopnetic/contracts';
@@ -62,4 +67,63 @@ export async function fetchMyCash(): Promise<MyCash> {
   const parsed = myCashSchema.safeParse(await deliveryApi<unknown>('/cash'));
   if (!parsed.success) throw new AdminApiError('INTERNAL', 200);
   return parsed.data;
+}
+
+function parseDeliveryReturn(body: unknown): DeliveryReturn {
+  const parsed = deliveryReturnSchema.safeParse(body);
+  if (!parsed.success) throw new AdminApiError('INTERNAL', 200);
+  return parsed.data;
+}
+
+export async function fetchDeliveryReturns(
+  view: 'pool' | 'mine',
+  cursor?: string,
+): Promise<DeliveryReturnPage> {
+  const search = new URLSearchParams({ view, ...(cursor ? { cursor } : {}) });
+  const raw = await deliveryApi<unknown>(`/returns?${search}`, { raw: true });
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const meta =
+    obj['meta'] && typeof obj['meta'] === 'object' ? (obj['meta'] as Record<string, unknown>) : {};
+  const parsed = deliveryReturnPageSchema.safeParse({
+    data: obj['data'],
+    nextCursor: meta['nextCursor'] ?? null,
+    counts: meta['counts'] ?? { pool: 0, mine: 0 },
+  });
+  if (!parsed.success) throw new AdminApiError('INTERNAL', 200);
+  return parsed.data;
+}
+
+export async function takeDeliveryReturn(id: string): Promise<DeliveryReturn> {
+  return parseDeliveryReturn(await deliveryApi<unknown>(`/returns/${id}/take`, { method: 'POST' }));
+}
+
+export async function releaseDeliveryReturn(id: string): Promise<void> {
+  await deliveryApi<unknown>(`/returns/${id}/release`, { method: 'POST' });
+}
+
+export async function collectDeliveryReturn(
+  id: string,
+  returnCode: string,
+): Promise<DeliveryReturn> {
+  return parseDeliveryReturn(
+    await deliveryApi<unknown>(`/returns/${id}/collect`, {
+      method: 'POST',
+      body: { returnCode },
+    }),
+  );
+}
+
+export async function failDeliveryReturnAttempt(
+  id: string,
+  body: AttemptReturnFailedRequest,
+): Promise<DeliveryReturn> {
+  return parseDeliveryReturn(
+    await deliveryApi<unknown>(`/returns/${id}/attempt-failed`, { method: 'POST', body }),
+  );
+}
+
+export async function handDeliveryReturnToSeller(id: string): Promise<DeliveryReturn> {
+  return parseDeliveryReturn(
+    await deliveryApi<unknown>(`/returns/${id}/hand-to-seller`, { method: 'POST' }),
+  );
 }

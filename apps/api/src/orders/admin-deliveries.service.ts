@@ -260,6 +260,74 @@ export class AdminDeliveriesService {
     return this.get(id);
   }
 
+  async reassignReturn(
+    actor: Actor,
+    id: string,
+    body: ReassignRequest,
+    meta: RequestMeta,
+  ): Promise<{ id: string; status: string; assignedTo: string | null }> {
+    const { staffAccountId: to, expectedAssignedTo } = body;
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "orders"."return_request" WHERE "id" = ${id}::uuid FOR UPDATE`,
+      );
+      const ret = await tx.returnRequest.findUnique({
+        where: { id },
+        select: { id: true, status: true, assignedTo: true },
+      });
+      if (!ret) throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+      const from = ret.assignedTo;
+      if (from === to) return { id: ret.id, status: ret.status, assignedTo: ret.assignedTo };
+      if (from !== expectedAssignedTo) {
+        throw AppError.conflict('CONFLICT', 'the return was reassigned; reload and try again');
+      }
+      const open =
+        ret.status === 'approved' ||
+        ret.status === 'pickup_assigned' ||
+        ret.status === 'in_transit';
+      if (!open || (to === null && ret.status === 'in_transit')) {
+        throw new AppError('INVALID_TRANSITION', 409, { detail: `the return is ${ret.status}` });
+      }
+      if (to !== null) {
+        const count = await tx.account.count({ where: { ...deliveryStaff(), id: to } });
+        if (count === 0) throw new AppError('NOT_FOUND', 404, { detail: 'no such delivery staff' });
+      }
+      const nextStatus =
+        to === null ? 'approved' : ret.status === 'approved' ? 'pickup_assigned' : ret.status;
+      const updated = await tx.returnRequest.update({
+        where: { id },
+        data: {
+          assignedTo: to,
+          assignedAt: to === null ? null : new Date(),
+          status: nextStatus,
+        },
+        select: { id: true, status: true, assignedTo: true },
+      });
+      await tx.returnEvent.create({
+        data: {
+          returnId: id,
+          type: 'return.reassigned',
+          payload: { from, to },
+          actorType: 'staff',
+          actorAccountId: actor.accountId,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorAccountId: actor.accountId,
+          action: 'orders.return_reassigned',
+          targetType: 'return_request',
+          targetId: id,
+          before: { assignedTo: from },
+          after: { assignedTo: to },
+          ip: meta.ip ?? null,
+          correlationId: meta.correlationId ?? null,
+        },
+      });
+      return updated;
+    });
+  }
+
   /** An admin looked at a parcel delivered without the buyer's code (OL-7a). Asked twice = once. */
   async checkFlag(actor: Actor, id: string, meta: RequestMeta): Promise<AdminParcel> {
     await this.prisma.$transaction(async (tx) => {

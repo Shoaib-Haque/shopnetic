@@ -1973,7 +1973,12 @@ model ReturnRequest {
   returnCodeHash       String?          @map("return_code_hash") @db.VarChar(128)
   pickupFeeMinor       BigInt           @default(0) @map("pickup_fee_minor")
   pickupFeePayer       ReturnFeePayer?  @map("pickup_fee_payer")
+  assignedTo           String?          @map("assigned_to") @db.Uuid
+  assignedAt           DateTime?        @map("assigned_at") @db.Timestamptz(6)
+  attemptCount         Int              @default(0) @map("attempt_count")
+  codeTries            Int              @default(0) @map("code_tries")
   sellerDeadlineAt     DateTime?        @map("seller_deadline_at") @db.Timestamptz(6)
+  sellerReminderSentAt DateTime?        @map("seller_reminder_sent_at") @db.Timestamptz(6)
   escalationDeadlineAt DateTime?        @map("escalation_deadline_at") @db.Timestamptz(6)
   disputeId            String?          @map("dispute_id") @db.Uuid
   refundId             String?          @map("refund_id") @db.Uuid
@@ -1992,6 +1997,7 @@ model ReturnRequest {
   subOrder SubOrder        @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
   lines    ReturnLine[]
   events   ReturnEvent[]
+  attempts ReturnAttempt[]
   refunds  PaymentRefund[]
 
   @@index([orderId], map: "return_request_order_id_idx")
@@ -1999,6 +2005,7 @@ model ReturnRequest {
   @@index([buyerAccountId, createdAt], map: "return_request_buyer_created_idx")
   @@index([sellerId, status], map: "return_request_seller_status_idx")
   @@index([status, sellerDeadlineAt], map: "return_request_status_deadline_idx")
+  @@index([assignedTo], map: "return_request_assigned_to_idx")
   @@map("return_request")
   @@schema("orders")
 }
@@ -2043,6 +2050,24 @@ model ReturnEvent {
 
   @@index([returnId, createdAt], map: "return_event_return_created_idx")
   @@map("return_event")
+  @@schema("orders")
+}
+
+/// Pickup attempt on a return request (plan/47 RT-T15).
+model ReturnAttempt {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  returnId       String                @map("return_id") @db.Uuid
+  attemptNo      Int                   @map("attempt_no")
+  staffAccountId String                @map("staff_account_id") @db.Uuid
+  reason         DeliveryAttemptReason
+  note           String?               @db.VarChar(500)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  returnRequest ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+
+  @@unique([returnId, attemptNo], map: "return_attempt_return_no_uniq")
+  @@index([returnId], map: "return_attempt_return_id_idx")
+  @@map("return_attempt")
   @@schema("orders")
 }
 

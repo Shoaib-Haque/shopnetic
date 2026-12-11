@@ -200,6 +200,8 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-12-11 — `plan/47` RT2: added `return-sweeper` (`return-sweeper-every-15m`, every 15 min) for 24h seller inspection reminders and 2-day auto-accept with `returnCommittedStock`. Review pending.
+
 - 2026-12-09 — `report-rollup` repeatable job (every 15 min, `concurrency: 1`) + `report:rebuild` CLI (`plan/30` RP1).
 - 2026-12-07 — `payout-run` job data `{ week, retryOnly }` for admin "Retry failed"; domain-events worker sends the four P3 seller payout notices from `seller.payout_changed` (`45` P3).
 - 2026-12-07 — `payout-run` weekly job + start-up catch-up + `payout:run` CLI (`45` P2); `stripe-reconcile` also matches payout transfers, reversals and top-ups.

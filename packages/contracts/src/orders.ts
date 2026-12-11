@@ -77,15 +77,7 @@ export type StaffCancelReason = z.infer<typeof staffCancelReasonSchema>;
 export const systemCancelReasonSchema = z.enum(['hold_expired', 'capture_failed', 'late', 'other']);
 export type SystemCancelReason = z.infer<typeof systemCancelReasonSchema>;
 
-export const deliveryAttemptReasonSchema = z.enum([
-  'nobody_home',
-  'wrong_address',
-  'refused',
-  'unsafe',
-  'damaged',
-  'other',
-]);
-export type DeliveryAttemptReason = z.infer<typeof deliveryAttemptReasonSchema>;
+export { deliveryAttemptReasonSchema, type DeliveryAttemptReason } from './delivery-reasons.js';
 
 export const orderLineViewSchema = z.object({
   id: z.string().uuid(),

@@ -7,6 +7,7 @@ import {
   type AdminReturnView,
   type BuyerReturnView,
   type CreateReturnRequest,
+  type InspectReturnRequest,
   type ParcelReturnSummary,
   type RefundBreakdown,
   type ReturnNotAllowedReason,
@@ -18,7 +19,12 @@ import {
 } from '@shopnetic/contracts';
 import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
-import { providerShippingTax, returnRefundPreview, splitTax } from '@shopnetic/payments';
+import {
+  providerShippingTax,
+  returnCommittedStock,
+  returnRefundPreview,
+  splitTax,
+} from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
@@ -29,7 +35,17 @@ import { generateDeliveryCode } from './delivery-code.service.js';
 import { generateReturnNumber } from './return-number.js';
 
 const OPEN_DISPUTE_STATUSES = ['opened', 'seller_response_pending', 'under_review'] as const;
-const SELLER_COMING_STATUSES = ['approved', 'pickup_assigned', 'in_transit', 'received'] as const;
+const SELLER_COMING_STATUSES = ['approved', 'pickup_assigned', 'in_transit'] as const;
+const SELLER_DECIDED_STATUSES = [
+  'accepted',
+  'rejected',
+  'under_review',
+  'sending_back',
+  'refunded',
+  'replacement_sent',
+  'closed',
+] as const;
+const ALLOWED_INSPECTION_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 function lineTitle(snapshot: unknown): string {
   if (snapshot && typeof snapshot === 'object') {
@@ -473,6 +489,7 @@ export class ReturnsService {
       include: {
         lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
         events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        attempts: { orderBy: { attemptNo: 'asc' } },
         subOrder: { include: { lines: true } },
       },
     });
@@ -485,6 +502,7 @@ export class ReturnsService {
       include: {
         lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
         events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        attempts: { orderBy: { attemptNo: 'asc' } },
         subOrder: { include: { lines: true } },
       },
     });
@@ -558,9 +576,17 @@ export class ReturnsService {
     query: SellerReturnListQuery,
   ): Promise<{ data: SellerReturnListItem[]; nextCursor: string | null }> {
     const sellerId = await this.sellerIdOf(actor);
+    const tabFilter: Prisma.ReturnRequestWhereInput =
+      query.tab === 'coming'
+        ? { status: { in: [...SELLER_COMING_STATUSES] } }
+        : query.tab === 'to_inspect'
+          ? { status: 'received' }
+          : query.tab === 'decided'
+            ? { status: { in: [...SELLER_DECIDED_STATUSES] } }
+            : {};
     const where: Prisma.ReturnRequestWhereInput = {
       sellerId,
-      ...(query.tab === 'coming' ? { status: { in: [...SELLER_COMING_STATUSES] } } : {}),
+      ...tabFilter,
     };
     const rows = await this.prisma.returnRequest.findMany({
       where,
@@ -584,6 +610,8 @@ export class ReturnsService {
         resolution: r.resolution,
         reasonKind: r.reasonKind,
         itemCount: r.lines.reduce((s, l) => s + l.qty, 0),
+        rejectedLinesCount: r.lines.filter((l) => l.inspection === 'rejected').length,
+        sellerDeadlineAt: r.sellerDeadlineAt?.toISOString() ?? null,
         firstItemTitle: lineTitle(r.lines[0]?.orderLine.titleSnapshot),
         firstReason: r.lines[0]?.reason ?? 'damaged',
         createdAt: r.createdAt.toISOString(),
@@ -600,6 +628,7 @@ export class ReturnsService {
       include: {
         lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
         events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        attempts: { orderBy: { attemptNo: 'asc' } },
       },
     });
     if (!row) {
@@ -615,6 +644,9 @@ export class ReturnsService {
       reasonKind: row.reasonKind,
       pickupFeeMinor: Number(row.pickupFeeMinor),
       pickupFeePayer: row.pickupFeePayer,
+      assignedTo: row.assignedTo,
+      attemptCount: row.attemptCount,
+      rejectedLinesCount: row.lines.filter((l) => l.inspection === 'rejected').length,
       sellerDeadlineAt: row.sellerDeadlineAt?.toISOString() ?? null,
       escalationDeadlineAt: row.escalationDeadlineAt?.toISOString() ?? null,
       approvedAt: row.approvedAt?.toISOString() ?? null,
@@ -647,7 +679,192 @@ export class ReturnsService {
         actorType: e.actorType,
         createdAt: e.createdAt.toISOString(),
       })),
+      attempts: row.attempts.map((a) => ({
+        id: a.id,
+        attemptNo: a.attemptNo,
+        reason: a.reason,
+        note: a.note,
+        createdAt: a.createdAt.toISOString(),
+      })),
     };
+  }
+
+  async createSellerUploadUrl(actor: Actor, fileName: string, contentType: string) {
+    if (!ALLOWED_INSPECTION_PHOTO_TYPES.has(contentType)) {
+      throw AppError.validation(
+        [{ field: 'contentType', rule: 'custom', message: 'errors.field.invalid_type' }],
+        'Only JPEG, PNG, and WebP photos are supported',
+      );
+    }
+    if (!this.storage) {
+      throw new AppError('INTERNAL', 500, { detail: 'Storage service unavailable' });
+    }
+    return this.storage.createUploadUrl({
+      ownerType: 'returns',
+      ownerId: actor.accountId,
+      fileName,
+      contentType,
+      customPrefix: 'returns',
+    });
+  }
+
+  async inspectSellerReturn(
+    actor: Actor,
+    returnNumber: string,
+    body: InspectReturnRequest,
+  ): Promise<SellerReturnView> {
+    const sellerId = await this.sellerIdOf(actor);
+    const now = new Date();
+
+    for (const l of body.lines) {
+      if (l.inspection === 'rejected') {
+        for (const key of l.photos) {
+          const expectedPrefix = `returns/${actor.accountId}/`;
+          if (!key.startsWith(expectedPrefix) || key.includes('..')) {
+            throw AppError.validation(
+              [{ field: 'photos', rule: 'invalid', message: 'errors.field.invalid' }],
+              'Invalid inspection photo key',
+            );
+          }
+          if (this.storage && !(await this.storage.fileExists(key))) {
+            throw AppError.validation(
+              [{ field: 'photos', rule: 'invalid', message: 'errors.field.invalid' }],
+              'Uploaded inspection photo not found',
+            );
+          }
+        }
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const target = await tx.returnRequest.findFirst({
+        where: { returnNumber, sellerId },
+        select: { id: true },
+      });
+      if (!target) {
+        throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+      }
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "orders"."return_request" WHERE "id" = ${target.id}::uuid FOR UPDATE`,
+      );
+      const ret = await tx.returnRequest.findUniqueOrThrow({
+        where: { id: target.id },
+        include: {
+          order: { select: { checkoutSessionId: true } },
+          lines: { include: { orderLine: { select: { offerId: true } } } },
+        },
+      });
+      if (ret.status !== 'received') {
+        throw new AppError('INVALID_STATE', 409, {
+          detail: `Return is ${ret.status} and cannot be inspected`,
+        });
+      }
+      if (ret.updatedAt.toISOString() !== body.expectedUpdatedAt) {
+        throw AppError.conflict('CONFLICT', 'Return was updated; reload and try again');
+      }
+
+      const lineById = new Map(ret.lines.map((l) => [l.id, l]));
+      const seenIds = new Set<string>();
+      for (const item of body.lines) {
+        if (seenIds.has(item.returnLineId)) {
+          throw AppError.validation(
+            [{ field: 'lines', rule: 'duplicate', message: 'errors.field.invalid' }],
+            'Duplicate return line in inspection',
+          );
+        }
+        seenIds.add(item.returnLineId);
+        if (!lineById.has(item.returnLineId)) {
+          throw AppError.validation(
+            [{ field: 'lines', rule: 'invalid', message: 'errors.field.invalid' }],
+            'Return line does not belong to this return',
+          );
+        }
+      }
+      if (seenIds.size !== ret.lines.length) {
+        throw AppError.validation(
+          [{ field: 'lines', rule: 'incomplete', message: 'errors.field.required' }],
+          'Every return line must be inspected',
+        );
+      }
+
+      const resellableQtyByOffer = new Map<string, number>();
+      let acceptedCount = 0;
+      let rejectedCount = 0;
+
+      for (const item of body.lines) {
+        const line = lineById.get(item.returnLineId)!;
+        await tx.returnLine.update({
+          where: { id: line.id },
+          data: {
+            inspection: item.inspection,
+            inspectionNote: item.inspection === 'rejected' ? (item.note ?? null) : null,
+            inspectionPhotos: item.inspection === 'rejected' ? item.photos : [],
+          },
+        });
+        if (item.inspection === 'resellable') {
+          acceptedCount += 1;
+          resellableQtyByOffer.set(
+            line.orderLine.offerId,
+            (resellableQtyByOffer.get(line.orderLine.offerId) ?? 0) + line.qty,
+          );
+        } else if (item.inspection === 'damaged') {
+          acceptedCount += 1;
+        } else {
+          rejectedCount += 1;
+        }
+      }
+
+      if (resellableQtyByOffer.size > 0) {
+        await returnCommittedStock(
+          tx,
+          ret.order.checkoutSessionId,
+          [...resellableQtyByOffer.keys()],
+          resellableQtyByOffer,
+        );
+      }
+
+      const nextStatus = acceptedCount === 0 ? 'rejected' : 'accepted';
+      const escalationDeadlineAt =
+        rejectedCount > 0 ? new Date(now.getTime() + 7 * 86_400_000) : null;
+      const outcome =
+        acceptedCount === 0 ? 'rejected' : rejectedCount > 0 ? 'partly_rejected' : 'accepted';
+
+      await tx.returnRequest.update({
+        where: { id: ret.id },
+        data: {
+          status: nextStatus,
+          decidedAt: now,
+          escalationDeadlineAt,
+        },
+      });
+
+      await tx.returnEvent.create({
+        data: {
+          returnId: ret.id,
+          type: 'return.inspected',
+          payload: { status: nextStatus, outcome, acceptedCount, rejectedCount },
+          actorType: 'seller',
+          actorAccountId: actor.accountId,
+        },
+      });
+
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: ret.id,
+          eventType: DomainEvent.RETURN_INSPECTED,
+          payload: {
+            orderId: ret.orderId,
+            subOrderId: ret.subOrderId,
+            returnId: ret.id,
+            returnNumber: ret.returnNumber,
+            outcome,
+          },
+        },
+      });
+    });
+
+    return this.getSellerReturn(actor, returnNumber);
   }
 
   async listAdminReturns(
@@ -699,6 +916,7 @@ export class ReturnsService {
       include: {
         lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
         events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        attempts: { orderBy: { attemptNo: 'asc' } },
         subOrder: { include: { lines: true } },
       },
     });
@@ -724,6 +942,9 @@ export class ReturnsService {
       reasonKind: row.reasonKind,
       pickupFeeMinor: Number(row.pickupFeeMinor),
       pickupFeePayer: row.pickupFeePayer,
+      assignedTo: row.assignedTo,
+      attemptCount: row.attemptCount,
+      rejectedLinesCount: row.lines.filter((l) => l.inspection === 'rejected').length,
       sellerDeadlineAt: row.sellerDeadlineAt?.toISOString() ?? null,
       escalationDeadlineAt: row.escalationDeadlineAt?.toISOString() ?? null,
       disputeId: row.disputeId,
@@ -760,6 +981,13 @@ export class ReturnsService {
         >,
         actorType: e.actorType,
         createdAt: e.createdAt.toISOString(),
+      })),
+      attempts: row.attempts.map((a) => ({
+        id: a.id,
+        attemptNo: a.attemptNo,
+        reason: a.reason,
+        note: a.note,
+        createdAt: a.createdAt.toISOString(),
       })),
     };
   }
@@ -874,6 +1102,8 @@ export class ReturnsService {
       returnCodeHash: string | null;
       pickupFeeMinor: bigint;
       pickupFeePayer: BuyerReturnView['pickupFeePayer'];
+      assignedTo: string | null;
+      attemptCount: number;
       sellerDeadlineAt: Date | null;
       escalationDeadlineAt: Date | null;
       approvedAt: Date | null;
@@ -903,6 +1133,13 @@ export class ReturnsService {
         actorType: BuyerReturnView['events'][number]['actorType'];
         createdAt: Date;
       }[];
+      attempts: {
+        id: string;
+        attemptNo: number;
+        reason: NonNullable<BuyerReturnView['attempts']>[number]['reason'];
+        note: string | null;
+        createdAt: Date;
+      }[];
       subOrder: Parameters<ReturnsService['computeParcelBreakdown']>[0];
     },
     pickupFeeConfigMinor: bigint,
@@ -926,6 +1163,9 @@ export class ReturnsService {
       returnCode: showCode ? this.decryptCode(row.returnCodeHash) : null,
       pickupFeeMinor: Number(row.pickupFeeMinor),
       pickupFeePayer: row.pickupFeePayer,
+      assignedTo: row.assignedTo,
+      attemptCount: row.attemptCount,
+      rejectedLinesCount: row.lines.filter((l) => l.inspection === 'rejected').length,
       sellerDeadlineAt: row.sellerDeadlineAt?.toISOString() ?? null,
       escalationDeadlineAt: row.escalationDeadlineAt?.toISOString() ?? null,
       approvedAt: row.approvedAt?.toISOString() ?? null,
@@ -958,6 +1198,13 @@ export class ReturnsService {
         >,
         actorType: e.actorType,
         createdAt: e.createdAt.toISOString(),
+      })),
+      attempts: row.attempts.map((a) => ({
+        id: a.id,
+        attemptNo: a.attemptNo,
+        reason: a.reason,
+        note: a.note,
+        createdAt: a.createdAt.toISOString(),
       })),
     };
   }

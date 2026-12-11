@@ -240,7 +240,10 @@
       "detailTitle": "Return {number}",
       "close": "Close",
       "photos": "Buyer photos",
-      "timeline": "Timeline"
+      "timeline": "Timeline",
+      "attempts": "Pickup attempts",
+      "inspectionResult": "Inspection: {result}",
+      "inspectionPhotos": "Inspection photos"
     }
   }
 }
