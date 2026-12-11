@@ -103,19 +103,32 @@ The owner moved these eight features from Phase 3 / Deferred into the launch sco
 waits for them as well as the Phase 2 items above. Each gets its own plan doc (decisions,
 batches, UI tests) before any code, the same as `30`, `44`, `45`, `46`.
 
-Suggested order: the cheap, high-value pieces first, then the changes to core flows (orders,
-ledger, RBAC), and recommendations last so they have some data.
+Order set by the owner on 2026-12-11 (numbers in the table follow it): returns / RMA, messaging,
+platform campaigns, shipping, digital goods, recommendations v1, seller depth, fraud.
+
+Design notes that come with this order (each plan doc must follow them):
+- Seller sub-accounts (#7) come last among the seller features. So every new seller feature before
+  it (returns, messaging, campaigns, shipping, digital goods) gets its own seller permission from the
+  start (for example `seller:returns:manage`, `seller:messages:reply`), granted to the shop owner for
+  now. Sub-accounts then only hand those permissions out; no seller page needs reworking.
+- Returns (#1) come before partial shipments (#4). Returns work per order item, not per whole parcel,
+  so partial shipments do not force a rework.
+- Fraud (#8) comes after digital goods (#5). Digital goods hold the download or licence key behind one
+  release step with a simple guard (for example 3-D Secure passed); the fraud hold hooks into that
+  same step later. Launch waits for all eight, so nothing is exposed in between.
+- Returns come before messaging, so return conversations start as notes on the return; messaging
+  links them into threads later.
 
 | # | Feature | Contents | Size (batches) | Builds on | Needs owner decision first |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Fraud | Rules engine, velocity checks, manual review hold at checkout, admin review queue, counterfeit / misinformation report queue | 3–4 | `35` fraud reports, `43` suspend / ban, `44` 3-D Secure | Which signals hold an order vs. only flag it |
-| 2 | Returns / RMA | Return window and reasons, seller approve / decline, pickup by own delivery staff, inspection, full / partial refund or replacement, commission and payout reversal, escalation to disputes | 4–5 | `42` returns with refund, `46` credit notes, `35` disputes | Return window, who pays return shipping, restocking fee |
-| 3 | Messaging | Buyer↔seller threads (pre-sale and per order), attachments, realtime + bell + email, contact-info filter, staff escalation and moderation | 4 | `15` realtime / notifications, storage | Retention, attachment types, staff read access |
-| 4 | Platform campaigns | Flash sales, featured / merchandising slots, campaign budget tracking with funding split | 3 | `34` coupon engine and sale windows | Who can join a campaign, slot pricing (free or paid) |
-| 5 | Seller depth | Health metrics (ODR, LSR, CR), warning → suppression → suspension ladder, staff sub-accounts with scoped roles, shop policies, traffic and conversion reports, scheduled digests, XLSX export | 5–7 | `30` reports, `43` seller management, `03` RBAC | Metric thresholds, sub-account roles |
-| 6 | Shipping | Seller shipping zones and rates, multi-warehouse fulfilment, partial shipments; optional carrier labels and tracking | 4–6 (+3 with carriers) | `39`, `42` (one platform price, own delivery staff OL-D3) | Keep own delivery staff only, or add carriers |
-| 7 | Digital goods | New product type: no shipping, secure download or licence key on payment, own escrow release, digital tax codes, refund rules, invoice lines | 5–6 | catalog, checkout, `42` ledger, `33` Stripe Tax, `46` invoices | Files, licence keys or both; refund policy |
-| 8 | Recommendations v1 | View / click capture, nightly "also bought / also viewed", "more from this seller", recently viewed, back-in-stock already built (`29`) | 3–4 | `27`, search, PDP rails | — |
+| 1 | Returns / RMA | Return window and reasons, seller approve / decline, pickup by own delivery staff, inspection, full / partial refund or replacement, commission and payout reversal, escalation to disputes | 4–5 | `42` returns with refund, `46` credit notes, `35` disputes | Return window, who pays return shipping, restocking fee |
+| 2 | Messaging | Buyer↔seller threads (pre-sale and per order), attachments, realtime + bell + email, contact-info filter, staff escalation and moderation | 4 | `15` realtime / notifications, storage | Retention, attachment types, staff read access |
+| 3 | Platform campaigns | Flash sales, featured / merchandising slots, campaign budget tracking with funding split | 3 | `34` coupon engine and sale windows | Who can join a campaign, slot pricing (free or paid) |
+| 4 | Shipping | Seller shipping zones and rates, multi-warehouse fulfilment, partial shipments; optional carrier labels and tracking | 4–6 (+3 with carriers) | `39`, `42` (one platform price, own delivery staff OL-D3) | Keep own delivery staff only, or add carriers |
+| 5 | Digital goods | New product type: no shipping, secure download or licence key on payment, own escrow release, digital tax codes, refund rules, invoice lines | 5–6 | catalog, checkout, `42` ledger, `33` Stripe Tax, `46` invoices | Files, licence keys or both; refund policy |
+| 6 | Recommendations v1 | View / click capture, nightly "also bought / also viewed", "more from this seller", recently viewed, back-in-stock already built (`29`) | 3–4 | `27`, search, PDP rails | — |
+| 7 | Seller depth | Health metrics (ODR, LSR, CR), warning → suppression → suspension ladder, staff sub-accounts with scoped roles, shop policies, traffic and conversion reports, scheduled digests, XLSX export | 5–7 | `30` reports, `43` seller management, `03` RBAC | Metric thresholds, sub-account roles |
+| 8 | Fraud | Rules engine, velocity checks, manual review hold at checkout, admin review queue, counterfeit / misinformation report queue | 3–4 | `35` fraud reports, `43` suspend / ban, `44` 3-D Secure | Which signals hold an order vs. only flag it |
 
 Total about 32–42 batches (about 5–7 weeks at the 2026-12 pace), plus the planning of each and the
 remaining launch work (hardening list above; Reports shipped 2026-12-10). Shipping (partial
