@@ -31,6 +31,64 @@ export interface ReturnRefundPreview {
   totalMinor: bigint;
 }
 
+export interface ReturnTaxLine {
+  id: string;
+  /** Gross line amount (unit price x qty), the base checkout used to spread shipping tax. */
+  lineTotalMinor: bigint;
+  /** Net of the line's discounts; used only for the proportional split without Stripe Tax. */
+  netItemsMinor: bigint;
+  /** `order_line.tax_minor`: with Stripe Tax this is the line's own tax plus its shipping-tax share. */
+  taxMinor: bigint;
+}
+
+/**
+ * Item-only tax per order line (plan/47 RT-T7, plan/33 TX-T9).
+ *
+ * With Stripe Tax (`hasProviderTax`), checkout stores each line's own tax plus a share of the
+ * parcel's shipping tax, spread by gross line amount, the last line (by id = creation order) taking
+ * the remainder (`parcelLineTaxes`). The item tax of a line is therefore its stored tax minus that
+ * same share, so a parcel with differently taxed lines (e.g. NY clothing exempt + general goods)
+ * refunds each line's real tax. Without a provider, line tax is a proportional split anyway: the
+ * parcel's item tax is spread by net line amount, the last line taking the remainder.
+ */
+export function returnLineItemTaxes(
+  parcel: { itemsSubtotalMinor: bigint; itemsTaxMinor: bigint; shippingTaxMinor: bigint },
+  lines: readonly ReturnTaxLine[],
+  hasProviderTax: boolean,
+): Map<string, bigint> {
+  const ordered = [...lines].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const out = new Map<string, bigint>();
+  if (hasProviderTax) {
+    let usedShippingTax = 0n;
+    ordered.forEach((l, i) => {
+      const share =
+        i === ordered.length - 1
+          ? parcel.shippingTaxMinor - usedShippingTax
+          : parcel.itemsSubtotalMinor > 0n
+            ? (l.lineTotalMinor * parcel.shippingTaxMinor) / parcel.itemsSubtotalMinor
+            : 0n;
+      usedShippingTax += share;
+      const own = l.taxMinor - share;
+      out.set(l.id, own > 0n ? own : 0n);
+    });
+    return out;
+  }
+  const totalNet = ordered.reduce((s, l) => s + (l.netItemsMinor > 0n ? l.netItemsMinor : 0n), 0n);
+  let allocated = 0n;
+  ordered.forEach((l, i) => {
+    const net = l.netItemsMinor > 0n ? l.netItemsMinor : 0n;
+    const t =
+      i === ordered.length - 1
+        ? parcel.itemsTaxMinor - allocated
+        : totalNet > 0n
+          ? (parcel.itemsTaxMinor * net) / totalNet
+          : 0n;
+    allocated += t;
+    out.set(l.id, t > 0n ? t : 0n);
+  });
+  return out;
+}
+
 /**
  * Pure return refund preview / amount calculation (plan/47 RT-T7, RT-P2, RT-D3).
  *

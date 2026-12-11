@@ -22,6 +22,7 @@ import { DomainEvent } from '@shopnetic/events';
 import {
   providerShippingTax,
   returnCommittedStock,
+  returnLineItemTaxes,
   returnRefundPreview,
   splitTax,
 } from '@shopnetic/payments';
@@ -129,27 +130,23 @@ export class ReturnsService {
     });
 
     const lineById = new Map(sub.lines.map((l) => [l.id, l]));
-    const netByLine = sub.lines.map((l) => {
-      const net = l.lineTotalMinor - l.platformDiscountMinor - l.sellerDiscountMinor;
-      return net > 0n ? net : 0n;
-    });
-    const totalNetItems = netByLine.reduce((a, b) => a + b, 0n);
 
-    // Compute per-line item-only tax (sum equals taxSplit.itemsTaxMinor)
-    const itemTaxByLineId = new Map<string, bigint>();
-    let allocatedTax = 0n;
-    for (let i = 0; i < sub.lines.length; i++) {
-      const l = sub.lines[i]!;
-      const net = netByLine[i]!;
-      let t = 0n;
-      if (i === sub.lines.length - 1) {
-        t = taxSplit.itemsTaxMinor - allocatedTax;
-      } else if (totalNetItems > 0n) {
-        t = (taxSplit.itemsTaxMinor * net) / totalNetItems;
-        allocatedTax += t;
-      }
-      itemTaxByLineId.set(l.id, t > 0n ? t : 0n);
-    }
+    // Item-only tax per line: with Stripe Tax each line keeps its own tax (lines can be taxed
+    // differently); without it, a proportional split (plan/47 RT-T7).
+    const itemTaxByLineId = returnLineItemTaxes(
+      {
+        itemsSubtotalMinor: sub.itemsSubtotalMinor,
+        itemsTaxMinor: taxSplit.itemsTaxMinor,
+        shippingTaxMinor: taxSplit.shippingTaxMinor,
+      },
+      sub.lines.map((l) => ({
+        id: l.id,
+        lineTotalMinor: l.lineTotalMinor,
+        netItemsMinor: l.lineTotalMinor - l.platformDiscountMinor - l.sellerDiscountMinor,
+        taxMinor: l.taxMinor,
+      })),
+      provShipTax !== null,
+    );
 
     const seenPreviewIds = new Set<string>();
     const reqByLineId = new Map<string, number>();
@@ -475,7 +472,6 @@ export class ReturnsService {
             subOrderId: sub.id,
             returnId: created.id,
             returnNumber: created.returnNumber,
-            returnCode: code,
             reasonSummary: body.lines.map((l) => l.reason).join(', '),
           },
         },

@@ -109,7 +109,9 @@ export class DeliveryReturnsService {
     }
 
     return {
-      data: slice.map((r) => this.toView(r, sellerAddressMap.get(r.sellerId) ?? null)),
+      data: slice.map((r) =>
+        this.toView(r, sellerAddressMap.get(r.sellerId) ?? null, actor.accountId),
+      ),
       nextCursor: hasMore ? (slice[slice.length - 1]?.id ?? null) : null,
       counts: { pool: poolCount, mine: mineCount },
     };
@@ -134,7 +136,7 @@ export class DeliveryReturnsService {
       select: { address: true },
     });
     const parsedAddr = warehouse ? warehouseAddressSchema.safeParse(warehouse.address) : null;
-    return this.toView(row, parsedAddr?.success ? parsedAddr.data : null);
+    return this.toView(row, parsedAddr?.success ? parsedAddr.data : null, actor.accountId);
   }
 
   async take(actor: Actor, id: string, meta: RequestMeta): Promise<DeliveryReturn> {
@@ -232,6 +234,15 @@ export class DeliveryReturnsService {
       const ret = await this.lockMine(tx, actor, id);
       if (ret.status !== 'pickup_assigned') {
         throw new AppError('INVALID_STATE', 409, { detail: `Return is ${ret.status}` });
+      }
+      // Same gap rule as parcel attempts (OL-6): stops three quick taps from cancelling a return.
+      const lastAttempt = await tx.returnAttempt.findFirst({
+        where: { returnId: id },
+        orderBy: { attemptNo: 'desc' },
+        select: { createdAt: true },
+      });
+      if (lastAttempt && attemptAllowedAt(lastAttempt.createdAt) > now) {
+        throw AppError.conflict('ATTEMPT_TOO_SOON', 'the last attempt was a short time ago');
       }
       const nextAttemptNo = ret.attemptCount + 1;
       const isCancelled = nextAttemptNo >= MAX_RETURN_PICKUP_ATTEMPTS;
@@ -485,25 +496,26 @@ export class DeliveryReturnsService {
     }
   }
 
-  private toView(row: ReturnRow, sellerAddress: DeliveryReturn['sellerAddress']): DeliveryReturn {
-    const parsedBuyer = addressViewSchema.safeParse(row.order.shippingAddress);
-    const buyerAddress: DeliveryReturn['buyerAddress'] = parsedBuyer.success
-      ? parsedBuyer.data
-      : {
-          id: row.orderId,
-          accountId: row.buyerAccountId,
-          fullName: 'Buyer',
-          line1: '',
-          line2: null,
-          city: '',
-          state: 'TX',
-          postalCode: '00000',
-          phone: '',
-          country: 'US',
-          isDefault: false,
-          createdAt: row.createdAt.toISOString(),
-          updatedAt: row.updatedAt.toISOString(),
-        };
+  private toView(
+    row: ReturnRow,
+    sellerAddress: DeliveryReturn['sellerAddress'],
+    viewerId: string,
+  ): DeliveryReturn {
+    const parsed = addressViewSchema
+      .pick({
+        fullName: true,
+        line1: true,
+        line2: true,
+        city: true,
+        state: true,
+        postalCode: true,
+        phone: true,
+      })
+      .safeParse(row.order.shippingAddress);
+    const from = parsed.success ? parsed.data : null;
+    // Pool: where only (like parcels). The buyer's name, street and phone go to the driver who
+    // holds the pickup, and only until it is collected.
+    const showPickup = row.assignedTo === viewerId && row.status === 'pickup_assigned';
     const lastAttempt = row.attempts[row.attempts.length - 1] ?? null;
     return {
       id: row.id,
@@ -519,7 +531,20 @@ export class DeliveryReturnsService {
       nextAttemptAllowedAt: lastAttempt
         ? attemptAllowedAt(lastAttempt.createdAt).toISOString()
         : null,
-      buyerAddress,
+      buyerCity: from?.city ?? '',
+      buyerState: from?.state ?? '',
+      pickupFrom:
+        showPickup && from
+          ? {
+              name: from.fullName,
+              line1: from.line1,
+              line2: from.line2 ?? null,
+              city: from.city,
+              state: from.state,
+              postalCode: from.postalCode,
+              phone: from.phone ?? null,
+            }
+          : null,
       sellerName: row.subOrder.sellerNameSnapshot,
       sellerAddress,
       lines: row.lines.map((l) => ({

@@ -20,6 +20,8 @@ const listEnvelopeSchema = z.object({
 
 export function AdminReturnsView({ locale }: { locale: string }) {
   const t = useTranslations('orders.returns');
+  const label = (group: 'reasons' | 'statuses' | 'inspections' | 'attemptReasons', key: string) =>
+    t.has(`${group}.${key}`) ? t(`${group}.${key}`) : key;
   const [status, setStatus] = useState<string>('');
   const [reasonKind, setReasonKind] = useState<string>('');
   const [sellerId, setSellerId] = useState<string>('');
@@ -161,10 +163,10 @@ export function AdminReturnsView({ locale }: { locale: string }) {
                   <td className="px-4 py-3">
                     {row.firstItemTitle} ({row.itemCount})
                   </td>
-                  <td className="px-4 py-3">{row.firstReason}</td>
+                  <td className="px-4 py-3">{label('reasons', row.firstReason)}</td>
                   <td className="px-4 py-3">
                     <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium">
-                      {row.status}
+                      {label('statuses', row.status)}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
@@ -199,7 +201,7 @@ export function AdminReturnsView({ locale }: { locale: string }) {
                   <span>
                     {l.title} × {l.qty}
                   </span>
-                  <span>{l.reason}</span>
+                  <span>{label('reasons', l.reason)}</span>
                 </div>
                 {l.note ? <p className="text-xs text-muted-foreground">{l.note}</p> : null}
                 {l.photos.length > 0 ? (
@@ -209,7 +211,9 @@ export function AdminReturnsView({ locale }: { locale: string }) {
                 ) : null}
                 {l.inspection ? (
                   <div className="rounded bg-muted/40 p-2 text-xs space-y-0.5">
-                    <p className="font-medium">{t('inspectionResult', { result: l.inspection })}</p>
+                    <p className="font-medium">
+                      {t('inspectionResult', { result: label('inspections', l.inspection) })}
+                    </p>
                     {l.inspectionNote ? (
                       <p className="text-muted-foreground">{l.inspectionNote}</p>
                     ) : null}
@@ -229,7 +233,7 @@ export function AdminReturnsView({ locale }: { locale: string }) {
               <ul className="space-y-1 text-muted-foreground">
                 {detail.attempts.map((a) => (
                   <li key={a.id}>
-                    #{a.attemptNo} — {a.reason}
+                    #{a.attemptNo} — {label('attemptReasons', a.reason)}
                     {a.note ? ` (${a.note})` : ''} ({new Date(a.createdAt).toLocaleString(locale)})
                   </li>
                 ))}

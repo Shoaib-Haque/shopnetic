@@ -147,6 +147,7 @@ function stripSensitiveFields(payload: Record<string, unknown>): Record<string, 
   for (const [k, v] of Object.entries(payload)) {
     if (
       k === 'deliveryCode' ||
+      k === 'returnCode' ||
       k === 'staffNote' ||
       k === 'sentBackReason' ||
       k === '_attachDocument' ||

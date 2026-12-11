@@ -18,20 +18,16 @@ const mockReturn = {
   attemptCount: 0,
   codeTries: 0,
   nextAttemptAllowedAt: null,
-  buyerAddress: {
-    id: '01950000-0000-7000-8000-000000000001',
-    accountId: '01950000-0000-7000-8000-000000000002',
-    fullName: 'Buyer One',
-    phone: '+15125550101',
+  buyerCity: 'Austin',
+  buyerState: 'TX',
+  pickupFrom: {
+    name: 'Buyer One',
     line1: '100 Congress Ave',
     line2: null,
     city: 'Austin',
     state: 'TX',
     postalCode: '78701',
-    country: 'US',
-    isDefault: true,
-    createdAt: '2026-12-12T10:00:00.000Z',
-    updatedAt: '2026-12-12T10:00:00.000Z',
+    phone: '+15125550101',
   },
   sellerName: 'Test Shop',
   sellerAddress: {
@@ -71,6 +67,34 @@ describe('ReturnPickupsPanel (RT2)', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it('pool card shows only the city: no buyer name, street or phone before taking', async () => {
+    const poolItem = {
+      ...mockReturn,
+      status: 'approved' as const,
+      assignedTo: null,
+      assignedAt: null,
+      pickupFrom: null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: [poolItem],
+              meta: { nextCursor: null, counts: { pool: 1, mine: 0 } },
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    renderPanel('pool');
+    expect(await screen.findByText('Austin, TX')).toBeTruthy();
+    expect(screen.queryByText('Buyer One')).toBeNull();
+    expect(screen.queryByText(/100 Congress Ave/)).toBeNull();
+    expect(screen.queryByText('+15125550101')).toBeNull();
   });
 
   it('validates 6-digit code, handles CODE_INVALID / CODE_LOCKED, and shows offline message', async () => {

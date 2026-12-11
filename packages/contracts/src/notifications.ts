@@ -58,7 +58,6 @@ export const notificationPayloadSchema = z.object({
   attemptNo: z.number().int().positive().optional(),
   returnId: z.string().uuid().optional(),
   returnNumber: z.string().optional(),
-  returnCode: z.string().optional(),
 });
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
@@ -1171,7 +1170,7 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: 'Return {{returnNumber}} approved',
     bodyTemplate:
-      'Your return request {{returnNumber}} for order {{orderNumber}} has been approved.\n\nReturn code: {{returnCode}}\nGive this 6-digit code to our delivery staff when they pick up your item.\n\n{{buyerLink}}\n',
+      'Your return request {{returnNumber}} for order {{orderNumber}} has been approved.\n\nYour 6-digit return code is on the return page. Give it to our delivery staff when they pick up your item.\n\n{{buyerLink}}\n',
   },
   {
     eventKey: 'buyer.return_approved',

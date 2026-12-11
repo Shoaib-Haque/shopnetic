@@ -99,7 +99,7 @@ Per item (return line) the inspection result is stored; the return's money is on
 
 ### 5.2 Money (RT-T7 – RT-T13)
 
-- **RT-T7** `returnRefundAmounts(parcel, lines, reasonKind, isWholeParcel)` in `@shopnetic/payments` ledger amounts: per line = line total − its platform and seller discounts + its tax; outbound shipping + shipping tax only per RT-P2; minus the pickup fee on changed-mind (never below 0). Pure function, unit tested with the section 3 examples.
+- **RT-T7** `returnRefundAmounts(parcel, lines, reasonKind, isWholeParcel)` in `@shopnetic/payments` ledger amounts: per line = line total − its platform and seller discounts + its tax (with Stripe Tax the line's own tax, i.e. `order_line.tax_minor` minus its shipping-tax share; without, the parcel's item tax split by net amount: `returnLineItemTaxes`); outbound shipping + shipping tax only per RT-P2; minus the pickup fee on changed-mind (never below 0). Pure function, unit tested with the section 3 examples.
 - **RT-T8** `requestReturnRefund` (new operation next to `refund.ts`): card part → provider refund (partial amount, Stripe), wallet part → wallet credit; COD → wallet credit for the whole amount. Same 3-step pattern (prepare in tx, provider call, record) and the settle sweeper retries.
 - **RT-T9** Journals: before release → from escrow as today; after release → debit seller available up to its balance, the rest to `seller_receivable` + `refreshOwedSince` (same as lost chargeback after release). Seller-fault pickup fee: seller side → `shipping_revenue`. Commission: reversal minus admin fee (`min(20 % of the line's commission, $5.00 × qty)`) → admin fee stays in `commission_revenue`.
 - **RT-T10** Tax: Stripe Tax reversal in `mode: partial` with the returned line items (and shipping when refunded); `tax-record` reversal source gains `scope: 'lines'` with the lines. TX probe in RT0 first.
@@ -198,6 +198,7 @@ Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (
 - **B4 (RT1)** Replace offered only for seller-fault and when in stock; out of stock → only Refund.
 - **B5 (RT1)** Submit → return page with number, timeline and 6-digit return code; email + bell to buyer and seller; a second request for the same item is refused while the first is open.
 - **B6 (RT1)** Buyer cancels before pickup → cancelled; can ask again inside the window.
+- **B7 (RT1)** Return page sits inside the normal store header and footer; timeline and pickup attempts read as words ("Return requested", "nobody was home"), never raw keys; the return code is on the page and never in the email.
 
 ### Group C — Pickup and inspection (RT2)
 
@@ -205,6 +206,9 @@ Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (
 - **C2 (RT2)** Collect needs the buyer's code; wrong code refused; hand to seller → seller "To inspect" with photos and a 2-day countdown.
 - **C3 (RT2)** Seller inspects per item: resellable (stock +qty), damaged (stock unchanged), reject (reason + photo required).
 - **C4 (RT2)** No answer for 2 days → accepted automatically, seller reminder 24 h before.
+- **C5 (RT2)** Pool card shows only the buyer's city and state; name, street and phone appear only after "Take return" and disappear after pickup.
+- **C6 (RT2)** "Could not collect" twice within the attempt gap → second is refused with "less than {hours} hours ago", the return is not cancelled early.
+- **C7 (RT2)** Seller `/returns` tabs load (Coming, To inspect, Decided, All); reasons, statuses and results read as words in seller, admin and delivery screens.
 
 ### Group D — Money (RT3)
 
@@ -256,3 +260,4 @@ Carrier return labels and drop-off points; restocking fees; partial-amount refun
 - 2026-12-11 — RT0 built (probe script, expand-only migrations, permissions, contracts, returnable rule & checkout snapshot, admin/seller/storefront UI). Live Stripe probe run pending on review.
 - 2026-12-11 — RT1 built (buyer return request/preview/cancel, `returnRefundPreview`, `return_open` dispute refusal, `purpose: 'return'` upload URL, `buyer.return_approved` & `seller.return_coming` notifications, storefront/seller/admin UI). Review pending.
 - 2026-12-11 — RT2 built (expand-only migration `20261228100000_returns_rt2_delivery_and_inspection`, delivery `/delivery/v1/returns` endpoints + UI, admin reassign, seller inspection + `returnCommittedStock`, `return-sweeper` 15-min job, pickup/inspection notifications). Review pending.
+- 2026-12-11 — RT0–RT2 checked on review (Claude). Fixed in main: seller Returns page called a wrong BFF path (`/api/seller/v1/…`) and never loaded; return code removed from the email and the outbox payload (data migration `20261228100100_returns_code_out_of_email` rewrites the seeded template if unedited); pickup attempts keep the parcel attempt gap (`ATTEMPT_TOO_SOON`); pool pickups show only city/state (`buyerCity`, `buyerState`, `pickupFrom` for the holder); refund preview uses each line's own tax with Stripe Tax (`returnLineItemTaxes`, RT-T7); return pages get the store layout and noindex; raw enum text replaced with labels. UI tests B7, C5–C7 added.

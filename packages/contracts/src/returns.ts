@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { addressViewSchema } from './address.js';
 import { deliveryAttemptReasonSchema } from './delivery-reasons.js';
 import { warehouseAddressSchema } from './inventory.js';
 
@@ -389,6 +388,18 @@ export const deliveryReturnLineSchema = z.object({
 });
 export type DeliveryReturnLine = z.infer<typeof deliveryReturnLineSchema>;
 
+/** Same shape as `deliveryReceiverSchema` (delivery.ts imports orders, which imports this file). */
+export const returnPickupFromSchema = z.object({
+  name: z.string(),
+  line1: z.string(),
+  line2: z.string().nullable(),
+  city: z.string(),
+  state: z.string().nullable(),
+  postalCode: z.string(),
+  phone: z.string().nullable(),
+});
+export type ReturnPickupFrom = z.infer<typeof returnPickupFromSchema>;
+
 export const deliveryReturnSchema = z.object({
   id: z.string().uuid(),
   returnNumber: z.string(),
@@ -401,7 +412,11 @@ export const deliveryReturnSchema = z.object({
   attemptCount: z.number().int().min(0),
   codeTries: z.number().int().min(0),
   nextAttemptAllowedAt: z.string().datetime().nullable(),
-  buyerAddress: addressViewSchema,
+  /** Pool and mine: only where the pickup is (same rule as parcels in the pool). */
+  buyerCity: z.string(),
+  buyerState: z.string(),
+  /** Only for my pickups before pickup: name, street and phone. */
+  pickupFrom: returnPickupFromSchema.nullable(),
   sellerName: z.string(),
   sellerAddress: warehouseAddressSchema.nullable(),
   lines: z.array(deliveryReturnLineSchema),

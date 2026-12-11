@@ -27,7 +27,7 @@ describe('SellerReturnsView (RT1)', () => {
   it('loads Coming tab and opens read-only detail', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/api/seller/v1/returns?tab=coming')) {
+      if (url.includes('/api/seller/returns?tab=coming')) {
         return new Response(
           JSON.stringify({
             data: [
@@ -51,7 +51,7 @@ describe('SellerReturnsView (RT1)', () => {
           { status: 200 },
         );
       }
-      if (url.includes('/api/seller/v1/returns/RT-261211-AAAAAA')) {
+      if (url.includes('/api/seller/returns/RT-261211-AAAAAA')) {
         return new Response(
           JSON.stringify({
             data: {
@@ -148,7 +148,7 @@ describe('SellerReturnsView (RT1)', () => {
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/api/seller/v1/returns?tab=to_inspect')) {
+      if (url.includes('/api/seller/returns?tab=to_inspect')) {
         return new Response(
           JSON.stringify({
             data: [
@@ -173,7 +173,7 @@ describe('SellerReturnsView (RT1)', () => {
           { status: 200 },
         );
       }
-      if (url.includes(`/api/seller/v1/returns/${receivedDetail.returnNumber}/inspect`)) {
+      if (url.includes(`/api/seller/returns/${receivedDetail.returnNumber}/inspect`)) {
         inspectCalls += 1;
         await new Promise((r) => setTimeout(r, 40));
         return new Response(
@@ -188,7 +188,7 @@ describe('SellerReturnsView (RT1)', () => {
           { status: 200 },
         );
       }
-      if (url.includes(`/api/seller/v1/returns/${receivedDetail.returnNumber}`)) {
+      if (url.includes(`/api/seller/returns/${receivedDetail.returnNumber}`)) {
         return new Response(JSON.stringify({ data: receivedDetail }), { status: 200 });
       }
       return new Response(JSON.stringify({ data: [], meta: { nextCursor: null } }), {

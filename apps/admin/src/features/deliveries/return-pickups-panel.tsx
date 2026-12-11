@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
+  DELIVERY_ATTEMPT_GAP_HOURS,
   deliveryAttemptReasonSchema,
   type DeliveryAttemptReason,
   type DeliveryReturn,
@@ -159,7 +160,9 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
       setActionError(
         err instanceof AdminApiError && err.status === 0
           ? t('returns.offline')
-          : t('errors.generic'),
+          : err instanceof AdminApiError && err.code === 'ATTEMPT_TOO_SOON'
+            ? t('returns.tooSoon', { hours: DELIVERY_ATTEMPT_GAP_HOURS })
+            : t('errors.generic'),
       );
     } finally {
       setBusyId(null);
@@ -240,10 +243,19 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
             <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
               <div>
                 <p className="font-medium text-foreground">{t('returns.fromBuyer')}</p>
-                <p>{ret.buyerAddress.fullName}</p>
-                <p>
-                  {ret.buyerAddress.line1}, {ret.buyerAddress.city}
-                </p>
+                {ret.pickupFrom ? (
+                  <>
+                    <p>{ret.pickupFrom.name}</p>
+                    <p>
+                      {ret.pickupFrom.line1}
+                      {ret.pickupFrom.line2 ? `, ${ret.pickupFrom.line2}` : ''},{' '}
+                      {ret.pickupFrom.city}
+                    </p>
+                    {ret.pickupFrom.phone ? <p>{ret.pickupFrom.phone}</p> : null}
+                  </>
+                ) : (
+                  <p>{[ret.buyerCity, ret.buyerState].filter(Boolean).join(', ')}</p>
+                )}
               </div>
               <div>
                 <p className="font-medium text-foreground">{t('returns.toSeller')}</p>
@@ -262,7 +274,11 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
                   <span>
                     {l.title} × {l.qty}
                   </span>
-                  <span className="text-muted-foreground">{l.reason}</span>
+                  <span className="text-muted-foreground">
+                    {t.has(`returns.reasons.${l.reason}`)
+                      ? t(`returns.reasons.${l.reason}`)
+                      : l.reason}
+                  </span>
                 </li>
               ))}
             </ul>

@@ -35,7 +35,6 @@ const holdExpiringPayload = subOrderPayload.extend({
 const returnRequestedPayload = subOrderPayload.extend({
   returnId: z.string().uuid(),
   returnNumber: z.string().min(1),
-  returnCode: z.string().optional(),
   reasonSummary: z.string().optional(),
 });
 
@@ -117,7 +116,7 @@ function makeJob(
 /**
  * Turns a committed order domain event into per-recipient `NotificationDispatchJob`s
  * for `QueueName.NOTIFICATION_DISPATCH` (plan/15 section 2, plan/42 section 8).
- * Never includes `deliveryCode` or staff notes.
+ * Never includes `deliveryCode`, the return code or staff notes.
  */
 export async function buildOrderDispatchJobs(
   job: DomainEventJob,
@@ -588,9 +587,7 @@ export async function buildOrderDispatchJobs(
     }
 
     case DomainEvent.RETURN_REQUESTED: {
-      const { returnId, returnNumber, returnCode, reasonSummary } = returnRequestedPayload.parse(
-        job.payload,
-      );
+      const { returnId, returnNumber, reasonSummary } = returnRequestedPayload.parse(job.payload);
       if (p.buyerAccountId) {
         const inApp = { ...baseInApp, returnId, returnNumber };
         out.push(
@@ -600,14 +597,12 @@ export async function buildOrderDispatchJobs(
             p.buyerAccountId,
             {
               ...inApp,
-              returnCode: returnCode ?? '',
               buyerLink,
               _inAppPayload: inApp,
               _fallbackSubject: `Return ${returnNumber} approved`,
               _fallbackText: body(
                 `Your return request ${returnNumber} for order ${order} has been approved.`,
-                returnCode ? `Return code: ${returnCode}` : null,
-                'Give this 6-digit code to our delivery staff when they pick up your item.',
+                'Your 6-digit return code is on the return page. Give it to our delivery staff when they pick up your item.',
                 buyerLink,
               ),
             },

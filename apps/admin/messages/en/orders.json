@@ -243,7 +243,45 @@
       "timeline": "Timeline",
       "attempts": "Pickup attempts",
       "inspectionResult": "Inspection: {result}",
-      "inspectionPhotos": "Inspection photos"
+      "inspectionPhotos": "Inspection photos",
+      "reasons": {
+        "damaged": "Damaged",
+        "defective": "Defective / does not work",
+        "wrong_item": "Wrong item sent",
+        "not_as_described": "Not as described",
+        "missing_parts": "Missing parts",
+        "no_longer_needed": "No longer needed",
+        "ordered_by_mistake": "Ordered by mistake",
+        "better_price": "Found a better price"
+      },
+      "statuses": {
+        "requested": "Requested",
+        "approved": "Approved",
+        "pickup_assigned": "Pickup assigned",
+        "in_transit": "On its way to the seller",
+        "received": "Received",
+        "accepted": "Accepted",
+        "rejected": "Rejected",
+        "under_review": "Under review",
+        "sending_back": "Sending back",
+        "refunded": "Refunded",
+        "replacement_sent": "Replacement sent",
+        "closed": "Closed",
+        "cancelled": "Cancelled"
+      },
+      "inspections": {
+        "resellable": "Resellable",
+        "damaged": "Damaged",
+        "rejected": "Rejected"
+      },
+      "attemptReasons": {
+        "nobody_home": "nobody was home",
+        "wrong_address": "the address could not be found",
+        "refused": "the item was not handed over",
+        "unsafe": "it was not safe to pick up",
+        "damaged": "the item was damaged",
+        "other": "problem at the address"
+      }
     }
   }
 }

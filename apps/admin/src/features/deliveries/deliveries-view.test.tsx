@@ -4,6 +4,10 @@ import type { DeliveryParcel } from '@shopnetic/contracts';
 import { renderAdmin } from '@/test/render';
 import { DeliveriesView } from './deliveries-view';
 
+// Return pickups have their own fetches and tests (return-pickups-panel.test.tsx); keep them out of
+// this test's queued fetch replies.
+vi.mock('./return-pickups-panel', () => ({ ReturnPickupsPanel: () => null }));
+
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 
 function parcel(n: number, o: Partial<DeliveryParcel> = {}): DeliveryParcel {

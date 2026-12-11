@@ -15,6 +15,10 @@ export function ReturnDetailView({
   returnNumber: string;
 }) {
   const t = useTranslations('orders.returns');
+  const eventLabel = (type: string): string => {
+    const key = `events.${type.replace(/^return\./, '')}`;
+    return t.has(key) ? t(key) : t('events.other');
+  };
   const [data, setData] = useState<BuyerReturnView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -236,7 +240,10 @@ export function ReturnDetailView({
             {data.attempts.map((a) => (
               <li key={a.id} className="flex justify-between gap-2">
                 <span>
-                  #{a.attemptNo} — {a.reason}
+                  #{a.attemptNo} —{' '}
+                  {t.has(`attemptReasons.${a.reason}`)
+                    ? t(`attemptReasons.${a.reason}`)
+                    : t('attemptReasons.other')}
                   {a.note ? ` (${a.note})` : ''}
                 </span>
                 <span className="text-muted-foreground">
@@ -253,7 +260,7 @@ export function ReturnDetailView({
         <ul className="space-y-2 text-caption">
           {data.events.map((ev) => (
             <li key={ev.id} className="flex justify-between gap-2">
-              <span className="font-medium text-foreground">{ev.type}</span>
+              <span className="font-medium text-foreground">{eventLabel(ev.type)}</span>
               <span className="text-muted-foreground">
                 {new Date(ev.createdAt).toLocaleString(locale)}
               </span>

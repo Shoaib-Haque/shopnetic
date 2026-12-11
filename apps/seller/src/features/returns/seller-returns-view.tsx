@@ -27,6 +27,8 @@ interface InspectDraft {
 
 export function SellerReturnsView({ locale }: { locale: string }) {
   const t = useTranslations('returns');
+  const label = (group: 'reasons' | 'statuses' | 'inspections', key: string) =>
+    t.has(`${group}.${key}`) ? t(`${group}.${key}`) : key;
   const [tab, setTab] = useState<SellerTab>('coming');
   const [items, setItems] = useState<SellerReturnListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,7 +45,7 @@ export function SellerReturnsView({ locale }: { locale: string }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/seller/v1/returns?tab=${tab}`);
+      const res = await fetch(`/api/seller/returns?tab=${tab}`);
       if (!res.ok) {
         setError(t('loadFailed'));
         return;
@@ -86,7 +88,7 @@ export function SellerReturnsView({ locale }: { locale: string }) {
 
   const openDetail = async (returnNumber: string) => {
     try {
-      const res = await fetch(`/api/seller/v1/returns/${encodeURIComponent(returnNumber)}`);
+      const res = await fetch(`/api/seller/returns/${encodeURIComponent(returnNumber)}`);
       if (!res.ok) {
         setError(t('loadFailed'));
         return;
@@ -134,7 +136,7 @@ export function SellerReturnsView({ locale }: { locale: string }) {
     try {
       const added: string[] = [];
       for (const file of Array.from(files)) {
-        const res = await fetch('/api/seller/v1/returns/upload-url', {
+        const res = await fetch('/api/seller/returns/upload-url', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -202,7 +204,7 @@ export function SellerReturnsView({ locale }: { locale: string }) {
     setSaving(true);
     try {
       const res = await fetch(
-        `/api/seller/v1/returns/${encodeURIComponent(detail.returnNumber)}/inspect`,
+        `/api/seller/returns/${encodeURIComponent(detail.returnNumber)}/inspect`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -334,10 +336,10 @@ export function SellerReturnsView({ locale }: { locale: string }) {
                   <td className="px-4 py-3">
                     {row.firstItemTitle} ({row.itemCount})
                   </td>
-                  <td className="px-4 py-3">{row.firstReason}</td>
+                  <td className="px-4 py-3">{label('reasons', row.firstReason)}</td>
                   <td className="px-4 py-3 space-x-1">
                     <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium">
-                      {row.status}
+                      {label('statuses', row.status)}
                     </span>
                     {row.rejectedLinesCount && row.rejectedLinesCount > 0 ? (
                       <span className="rounded bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
@@ -404,7 +406,7 @@ export function SellerReturnsView({ locale }: { locale: string }) {
                         <span>
                           {l.title} × {l.qty}
                         </span>
-                        <span className="text-muted-foreground">{l.reason}</span>
+                        <span className="text-muted-foreground">{label('reasons', l.reason)}</span>
                       </div>
                       {l.note ? <p className="text-xs text-muted-foreground">{l.note}</p> : null}
                       {l.photos.length > 0 ? (
@@ -531,7 +533,11 @@ export function SellerReturnsView({ locale }: { locale: string }) {
                     <span>
                       {l.title} × {l.qty}
                     </span>
-                    <span>{l.inspection ?? l.reason}</span>
+                    <span>
+                      {l.inspection
+                        ? label('inspections', l.inspection)
+                        : label('reasons', l.reason)}
+                    </span>
                   </div>
                   {l.note ? <p className="text-xs text-muted-foreground">{l.note}</p> : null}
                   {l.inspectionNote ? (

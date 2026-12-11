@@ -279,6 +279,28 @@
       "codeTitle": "Return pickup code",
       "codeHint": "Give this 6-digit code to the delivery staff when they pick up your return.",
       "timelineTitle": "Timeline",
+      "events": {
+        "requested": "Return requested",
+        "approved": "Approved",
+        "pickup_assigned": "Pickup assigned to a driver",
+        "pickup_released": "Waiting for a driver",
+        "reassigned": "Pickup moved to another driver",
+        "pickup_attempt_failed": "Pickup attempt failed",
+        "picked_up": "Picked up",
+        "received": "Received by the seller",
+        "inspected": "Checked by the seller",
+        "auto_accepted": "Accepted",
+        "cancelled": "Cancelled",
+        "other": "Updated"
+      },
+      "attemptReasons": {
+        "nobody_home": "nobody was home",
+        "wrong_address": "the address could not be found",
+        "refused": "the item was not handed over",
+        "unsafe": "it was not safe to pick up",
+        "damaged": "the item was damaged",
+        "other": "problem at the address"
+      },
       "itemsTitle": "Items in this return",
       "cancelButton": "Cancel return",
       "cancelling": "Cancelling...",

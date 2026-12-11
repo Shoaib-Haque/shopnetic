@@ -436,6 +436,17 @@ describe.skipIf(!hasDb)('Returns RT2 (integration)', () => {
     expect(a1.status).toBe('pickup_assigned');
     expect(a1.attemptCount).toBe(1);
 
+    // A second tap right away is refused (same gap rule as parcel attempts).
+    await expect(
+      deliveryReturns.attemptFailed(driver1, created.id, { reason: 'nobody_home' }, meta),
+    ).rejects.toMatchObject({ code: 'ATTEMPT_TOO_SOON' });
+    const backdate = () =>
+      prisma.returnAttempt.updateMany({
+        where: { returnId: created.id },
+        data: { createdAt: new Date(Date.now() - 48 * 3_600_000) },
+      });
+    await backdate();
+
     const a2 = await deliveryReturns.attemptFailed(
       driver1,
       created.id,
@@ -444,6 +455,7 @@ describe.skipIf(!hasDb)('Returns RT2 (integration)', () => {
     );
     expect(a2.status).toBe('pickup_assigned');
     expect(a2.attemptCount).toBe(2);
+    await backdate();
 
     const a3 = await deliveryReturns.attemptFailed(
       driver1,
