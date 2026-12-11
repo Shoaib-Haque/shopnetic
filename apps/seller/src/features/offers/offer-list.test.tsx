@@ -46,6 +46,7 @@ describe('OfferList', () => {
       condition: 'new',
       conditionNotes: null,
       handlingDays: 1,
+      changedMindReturnable: true,
       minQty: 1,
       maxQty: 10,
       isProductLive: true,

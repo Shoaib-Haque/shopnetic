@@ -112,6 +112,8 @@ export const createCategoryRequestSchema = z.object({
   mediaRules: categoryMediaRulesSchema.nullable().optional(),
   /** plan/33 TX-T3: null = inherit from the parent (or general goods at a root). */
   taxCode: taxCodeSchema.nullable().optional(),
+  /** plan/47 RT-T4: null = inherit from parent (root default true). */
+  changedMindReturnable: z.boolean().nullable().optional(),
 });
 export type CreateCategoryRequest = z.infer<typeof createCategoryRequestSchema>;
 
@@ -130,6 +132,7 @@ export const updateCategoryRequestSchema = z
     brandRequirement: categoryBrandRequirementSchema,
     mediaRules: categoryMediaRulesSchema.nullable().optional(),
     taxCode: taxCodeSchema.nullable(),
+    changedMindReturnable: z.boolean().nullable(),
   })
   .partial()
   .extend({
@@ -178,6 +181,8 @@ export const categorySchema = z.object({
   mediaRules: categoryMediaRulesSchema.nullable().optional(),
   /** plan/33 TX-T3: own Stripe tax code; null = inherited (see `resolveTaxCode`). */
   taxCode: z.string().nullable(),
+  /** plan/47 RT-T4: own changed-mind returnable flag; null = inherited (root default true). */
+  changedMindReturnable: z.boolean().nullable().optional(),
   /** Soft-delete marker. `null` = live; an ISO timestamp = archived. */
   archivedAt: z.string().nullable(),
   createdAt: z.string(),

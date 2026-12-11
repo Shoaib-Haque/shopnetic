@@ -38,6 +38,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Switch,
   notify,
 } from '@shopnetic/ui';
 import { AlertCircle, Tag, Boxes } from 'lucide-react';
@@ -98,6 +99,7 @@ const offerFormSchema = z
         (v) => /^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= HANDLING_DAYS_MAX,
         'form.err.handlingDaysInvalid',
       ),
+    changedMindReturnable: z.boolean(),
     minQty: z
       .string()
       .trim()
@@ -205,6 +207,7 @@ export function OfferFormModal({
     condition: offer?.condition ?? 'new',
     conditionNotes: offer?.conditionNotes ?? '',
     handlingDays: String(offer?.handlingDays ?? 1),
+    changedMindReturnable: offer?.changedMindReturnable ?? true,
     minQty: String(offer?.minQty ?? 1),
     maxQty: offer?.maxQty ? String(offer.maxQty) : '',
     initialStock: '0',
@@ -252,6 +255,7 @@ export function OfferFormModal({
         condition: offer?.condition ?? 'new',
         conditionNotes: offer?.conditionNotes ?? '',
         handlingDays: String(offer?.handlingDays ?? 1),
+        changedMindReturnable: offer?.changedMindReturnable ?? true,
         minQty: String(offer?.minQty ?? 1),
         maxQty: offer?.maxQty ? String(offer.maxQty) : '',
         initialStock: '0',
@@ -283,6 +287,7 @@ export function OfferFormModal({
           condition: data.condition,
           conditionNotes: data.conditionNotes ? data.conditionNotes : null,
           handlingDays: parseInt(data.handlingDays, 10),
+          changedMindReturnable: data.changedMindReturnable,
           minQty: parseInt(data.minQty, 10),
           maxQty: data.maxQty ? parseInt(data.maxQty, 10) : null,
           expectedUpdatedAt: offer.updatedAt,
@@ -308,6 +313,7 @@ export function OfferFormModal({
           condition: data.condition,
           conditionNotes: data.conditionNotes ? data.conditionNotes : undefined,
           handlingDays: parseInt(data.handlingDays, 10),
+          changedMindReturnable: data.changedMindReturnable,
           minQty: parseInt(data.minQty, 10),
           maxQty: data.maxQty ? parseInt(data.maxQty, 10) : undefined,
           initialStock: isNaN(initialStockNum) ? 0 : initialStockNum,
@@ -568,6 +574,34 @@ export function OfferFormModal({
                   invalid={Boolean(errors.handlingDays)}
                 />
               </Field>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
+              <div className="space-y-0.5">
+                <label
+                  id="off-changed-mind-returnable-label"
+                  htmlFor="off-changed-mind-returnable"
+                  className="text-sm font-medium text-foreground"
+                >
+                  {t('form.acceptChangedMindReturns')}
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  {t('form.acceptChangedMindReturnsHint')}
+                </p>
+              </div>
+              <Controller
+                control={control}
+                name="changedMindReturnable"
+                render={({ field }) => (
+                  <Switch
+                    id="off-changed-mind-returnable"
+                    aria-labelledby="off-changed-mind-returnable-label"
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={isSubmitting}
+                  />
+                )}
+              />
             </div>
 
             <Field

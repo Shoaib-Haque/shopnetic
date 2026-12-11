@@ -46,6 +46,10 @@ const reminderPayload = subOrderPayload.extend({
 const holdExpiringPayload = subOrderPayload.extend({
   target: z.enum(['seller', 'admin']),
 });
+const returnRequestedPayload = subOrderPayload.extend({
+  returnId: z.string().uuid(),
+  returnNumber: z.string().min(1),
+});
 
 const IN_APP_ORDER_EVENTS = new Set<string>([
   DomainEvent.ORDER_PLACED,
@@ -60,6 +64,7 @@ const IN_APP_ORDER_EVENTS = new Set<string>([
   DomainEvent.PAYMENT_REFUND_FAILED,
   DomainEvent.SUBORDER_SHIP_BY_REMINDER,
   DomainEvent.PAYMENT_HOLD_EXPIRING,
+  DomainEvent.RETURN_REQUESTED,
 ]);
 
 export function isOrderNotificationEvent(eventType: string): boolean {
@@ -163,6 +168,28 @@ export async function buildOrderNotifications(
           payload: base,
         },
       ];
+
+    case DomainEvent.RETURN_REQUESTED: {
+      const { returnId, returnNumber } = returnRequestedPayload.parse(job.payload);
+      const out: PendingNotification[] = [];
+      if (p.buyerAccountId) {
+        out.push({
+          accountId: p.buyerAccountId,
+          audience: 'buyer',
+          type: 'buyer.return_approved',
+          payload: { ...base, returnId, returnNumber },
+        });
+      }
+      if (p.sellerAccountId) {
+        out.push({
+          accountId: p.sellerAccountId,
+          audience: 'seller',
+          type: 'seller.return_coming',
+          payload: { ...base, returnId, returnNumber },
+        });
+      }
+      return out;
+    }
 
     case DomainEvent.SUBORDER_CANCELLED: {
       const out: PendingNotification[] = [];

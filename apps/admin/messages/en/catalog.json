@@ -154,6 +154,10 @@
         "requireSizeChartHint": "Products must have at least one image designated as Size Chart before activation.",
         "maxVideoDuration": "Maximum Video Duration (seconds)",
         "taxCode": "Tax code",
+        "changedMindReturns": "Changed-mind returns",
+        "changedMindInherit": "Inherit ({inherited})",
+        "changedMindAllowed": "Allowed",
+        "changedMindNotAllowed": "Not allowed",
         "save": "Save",
         "err": {
           "required": "This field is required.",

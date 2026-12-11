@@ -34,6 +34,7 @@ const DISPUTE_REFUSAL_TEXT: Record<DisputeRefusal, string> = {
   window_closed: 'The dispute window for this parcel has closed',
   released: 'The money for this parcel was already paid to the seller',
   open: 'A dispute for this parcel is already open',
+  return_open: 'A return for this parcel is currently open',
 };
 
 @Injectable()

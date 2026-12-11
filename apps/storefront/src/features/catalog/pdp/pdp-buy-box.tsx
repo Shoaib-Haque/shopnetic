@@ -353,6 +353,15 @@ export function PdpBuyBox() {
               </dd>
               <dt className="text-muted-foreground">{t('condition')}</dt>
               <dd>{conditionLabel(offer.condition)}</dd>
+              <dt className="flex items-center gap-1.5 text-muted-foreground">
+                <ShieldCheck className="size-4" aria-hidden="true" />
+                {t('returnsLabel')}
+              </dt>
+              <dd data-testid="pdp-return-rule">
+                {offer.changedMindReturnable !== false
+                  ? t('returnsWindow', { days: product?.returnWindowDays ?? 14 })
+                  : t('returnsFaultyOnly')}
+              </dd>
             </dl>
           </>
         ) : (

@@ -28,6 +28,8 @@ export const Permission = {
   SELLER_ORDER_FULFIL: 'seller.order:fulfil',
   COUPON_SELLER_MANAGE: 'coupon.seller:manage',
   SELLER_ANALYTICS_READ: 'seller.analytics:read',
+  /** Manage returns and inspections for the seller's shop (plan/47 RT-T19). */
+  SELLER_RETURNS_MANAGE: 'seller:returns:manage',
 
   // Trust & safety (staff, scope: global)
   REVIEW_MODERATE: 'review:moderate',
@@ -86,6 +88,13 @@ export const Permission = {
   PAYOUT_MANAGE: 'payout:manage',
   /** The "Pause all payouts" switch (plan/45 PO-D9, PO-T20). Super Admin only. */
   PAYOUT_PAUSE_ALL: 'payout:pause',
+
+  /** Read the returns console (plan/47 RT-T19). Service Admin, Admin, Super Admin. */
+  RETURN_READ: 'return:read',
+  /** Act on returns and escalations (plan/47 RT-T19). Admin and Super Admin only. */
+  RETURN_MANAGE: 'return:manage',
+  /** Manage buyer wallet cash-out requests (plan/47 RT-T19). Admin and Super Admin only. */
+  WALLET_MANAGE: 'wallet:manage',
 
   // Platform owner (super admin)
   COMMISSION_CONFIGURE: 'commission:configure',
@@ -158,6 +167,7 @@ const SELLER_PERMS: Permission[] = [
   P.SELLER_ORDER_FULFIL,
   P.COUPON_SELLER_MANAGE,
   P.SELLER_ANALYTICS_READ,
+  P.SELLER_RETURNS_MANAGE,
 ];
 
 /** Nothing else: no catalog, no audit log (plan/42 section 5). */
@@ -173,6 +183,7 @@ const SERVICE_ADMIN_PERMS: Permission[] = [
   P.AUDITLOG_READ, // "partial" — see AUDITLOG_READ_FULL's doc comment
   P.BUYER_READ,
   P.BUYER_SUSPEND,
+  P.RETURN_READ,
 ];
 
 const ADMIN_PERMS: Permission[] = [
@@ -202,6 +213,8 @@ const ADMIN_PERMS: Permission[] = [
   P.SHIPPING_MANAGE,
   P.REPORT_READ,
   P.REPORT_FINANCE_READ,
+  P.RETURN_MANAGE,
+  P.WALLET_MANAGE,
 ];
 
 const SUPER_ADMIN_PERMS: Permission[] = [

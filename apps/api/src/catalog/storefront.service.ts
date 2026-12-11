@@ -28,6 +28,11 @@ const TILE_CELLS = 4;
 import { PrismaService } from '../prisma/prisma.service.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { SearchService } from '../search/search.service.js';
+import {
+  changedMindReturnable,
+  resolveCategoryChangedMindReturnable,
+  type CategoryReturnableNode,
+} from './returnable.js';
 
 interface ShopProductDbRow {
   product_id: string;
@@ -297,6 +302,35 @@ export class StorefrontService {
       };
     });
 
+    // Category Path & changed-mind returnability resolution (plan/47 RT-T4)
+    let categoryPathSegments: string[] = [product.category.slug];
+    let categoryReturnableChain: CategoryReturnableNode[] = [
+      { changedMindReturnable: product.category.changedMindReturnable ?? null },
+    ];
+    try {
+      const catRows = await this.prisma.$queryRawUnsafe<
+        { slug: string; changed_mind_returnable: boolean | null }[]
+      >(
+        `SELECT c.slug, c.changed_mind_returnable
+         FROM catalog.category c, catalog.category target
+         WHERE target.id = $1::uuid
+           AND target.path IS NOT NULL
+           AND c.path IS NOT NULL
+           AND c.path @> target.path
+         ORDER BY nlevel(c.path) ASC`,
+        product.categoryId,
+      );
+      if (catRows.length > 0) {
+        categoryPathSegments = catRows.map((r) => r.slug);
+        categoryReturnableChain = catRows.map((r) => ({
+          changedMindReturnable: r.changed_mind_returnable,
+        }));
+      }
+    } catch {
+      categoryPathSegments = [product.category.slug];
+    }
+    const categoryReturnable = resolveCategoryChangedMindReturnable(categoryReturnableChain);
+
     // Build storefront variants
     const now = new Date();
     const variants: StorefrontVariant[] = product.variants.map((variant) => {
@@ -327,6 +361,9 @@ export class StorefrontService {
           condition: o.condition,
           conditionNotes: o.conditionNotes,
           handlingDays: o.handlingDays,
+          changedMindReturnable: changedMindReturnable(categoryReturnableChain, {
+            changedMindReturnable: o.changedMindReturnable,
+          }),
           inStock,
           availableQuantity: onHand,
         };
@@ -371,26 +408,6 @@ export class StorefrontService {
       (key) => this.resolveMediaUrl(key),
     );
 
-    // Category Path resolution
-    let categoryPathSegments: string[] = [product.category.slug];
-    try {
-      const catRows = await this.prisma.$queryRawUnsafe<{ slug: string }[]>(
-        `SELECT c.slug
-         FROM catalog.category c, catalog.category target
-         WHERE target.id = $1::uuid
-           AND target.path IS NOT NULL
-           AND c.path IS NOT NULL
-           AND c.path @> target.path
-         ORDER BY nlevel(c.path) ASC`,
-        product.categoryId,
-      );
-      if (catRows.length > 0) {
-        categoryPathSegments = catRows.map((r) => r.slug);
-      }
-    } catch {
-      categoryPathSegments = [product.category.slug];
-    }
-
     return {
       id: product.id,
       slug: product.slug,
@@ -409,6 +426,8 @@ export class StorefrontService {
       variants,
       media,
       selectedVariantId: pickDefaultVariantId(variants),
+      returnWindowDays: this.env.RETURN_WINDOW_DAYS ?? 14,
+      changedMindReturnable: categoryReturnable,
       ratingAvg: Number(product.ratingAvg ?? 0),
       ratingCount: product.ratingCount ?? 0,
     };

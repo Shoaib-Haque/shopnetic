@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { addressViewSchema } from './address.js';
 import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
+import { parcelReturnSummarySchema } from './returns.js';
 import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 import { orderDealUseViewSchema } from './bogo-deals.js';
 
@@ -105,6 +106,8 @@ export const orderLineViewSchema = z.object({
   dealDiscountMinor: z.number().int().min(0).default(0),
   /** C5 volume % that set the unit price; 0 when none (VP6). */
   volumeBps: z.number().int().min(0).max(5000).default(0),
+  /** plan/47 RT-T4: snapshot of category AND offer changed_mind_returnable at placement. */
+  changedMindReturnable: z.boolean().optional(),
 });
 export type OrderLineView = z.infer<typeof orderLineViewSchema>;
 
@@ -151,6 +154,10 @@ export const subOrderViewSchema = z.object({
   /** Invoice and credit notes for this parcel (plan/46 INV-T14). */
   documents: z.array(documentViewSchema).default([]),
   documentStatus: documentParcelStatusSchema.default('none'),
+  /** Returns eligibility & existing return requests on this parcel (plan/47 RT1). */
+  canReturn: z.boolean().optional(),
+  returnWindowEndsAt: z.string().datetime().nullable().optional(),
+  returns: z.array(parcelReturnSummarySchema).optional(),
 });
 export type SubOrderView = z.infer<typeof subOrderViewSchema>;
 

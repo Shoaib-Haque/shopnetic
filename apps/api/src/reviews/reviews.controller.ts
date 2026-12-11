@@ -44,6 +44,7 @@ import { ReviewsService } from './reviews.service.js';
 const uploadUrlBodySchema = z.object({
   fileName: z.string().min(1).max(160),
   contentType: z.string().min(1).max(80),
+  purpose: z.enum(['review', 'return']).default('review'),
 });
 const uploadUrlBody = new ZodBodyPipe(uploadUrlBodySchema);
 const createReviewBody = new ZodBodyPipe(createReviewInputSchema);
@@ -122,7 +123,12 @@ export class ReviewsController {
   ) {
     return ok(
       req,
-      await this.reviews.createUploadUrl(actor.accountId, body.fileName, body.contentType),
+      await this.reviews.createUploadUrl(
+        actor.accountId,
+        body.fileName,
+        body.contentType,
+        body.purpose,
+      ),
     );
   }
 

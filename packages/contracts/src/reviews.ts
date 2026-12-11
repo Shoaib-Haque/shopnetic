@@ -255,6 +255,7 @@ export const disputeRefusalSchema = z.enum([
   'window_closed',
   'released',
   'open',
+  'return_open',
 ]);
 export type DisputeRefusal = z.infer<typeof disputeRefusalSchema>;
 export const disputeSenderRoleSchema = z.enum(['buyer', 'seller', 'staff']);

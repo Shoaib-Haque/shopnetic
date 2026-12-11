@@ -26,6 +26,9 @@ export const NOTIFICATION_TYPES = [
   'buyer.payment_refunded',
   'buyer.payment_refund_failed',
   'buyer.payment_declined',
+  // Returns (plan/47 RT-T18).
+  'buyer.return_approved',
+  'seller.return_coming',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
@@ -48,6 +51,9 @@ export const notificationPayloadSchema = z.object({
   tryNo: z.number().int().positive().optional(),
   isLastTry: z.boolean().optional(),
   attemptNo: z.number().int().positive().optional(),
+  returnId: z.string().uuid().optional(),
+  returnNumber: z.string().optional(),
+  returnCode: z.string().optional(),
 });
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
@@ -287,6 +293,26 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.buyerPaymentRefunded',
+  },
+  {
+    eventKey: 'buyer.return_approved',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerReturnApproved',
+  },
+  {
+    eventKey: 'seller.return_coming',
+    audience: 'seller',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerReturnComing',
   },
   {
     eventKey: 'buyer.payment_refund_failed',
@@ -1083,6 +1109,36 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     subject: 'Refund for order {{orderNumber}}',
     bodyTemplate:
       'We refunded {{amountFormatted}} to your card for your parcel from {{sellerName}}. Your bank may need a few days to show it.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_approved',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} approved',
+    bodyTemplate:
+      'Your return request {{returnNumber}} for order {{orderNumber}} has been approved.\n\nReturn code: {{returnCode}}\nGive this 6-digit code to our delivery staff when they pick up your item.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_approved',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} approved. Your pickup code is on the return page.',
+  },
+  {
+    eventKey: 'seller.return_coming',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} coming for order {{orderNumber}}',
+    bodyTemplate:
+      'A return ({{returnNumber}}) was requested for order {{orderNumber}}.\n\nReason: {{reasonSummary}}\n\n{{itemsText}}\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.return_coming',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} requested for order {{orderNumber}}.',
   },
   {
     eventKey: 'buyer.payment_refunded',

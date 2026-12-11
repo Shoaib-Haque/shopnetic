@@ -17,6 +17,7 @@ import { BogoDealService } from '../coupons/bogo-deal.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { OrderDocumentsService } from './order-documents.service.js';
+import { ReturnsService } from './returns.service.js';
 import { disputeRefusals } from './dispute-window.js';
 import { toOrderDetailView } from './order-mapper.js';
 import { parcelPayments } from './parcel-payment.js';
@@ -32,6 +33,7 @@ export class OrdersService {
     @Optional() private readonly spendTiers?: SpendTierService,
     @Optional() private readonly bogoDeals?: BogoDealService,
     @Optional() private readonly documents?: OrderDocumentsService,
+    @Optional() private readonly returns?: ReturnsService,
   ) {}
 
   async listMyOrders(
@@ -114,30 +116,44 @@ export class OrdersService {
 
     const waiting = o.paymentMethodType === 'card' ? o.subOrders : [];
     const packed = o.subOrders.filter((x) => x.status === 'packed').map((x) => x.id);
-    const [codes, paymentFailed, refunds, refusals, spendTiers, deals, earned, docs] =
-      await Promise.all([
-        this.deliveryCodes.forBuyer(
-          waiting.filter((x) => x.status === 'picked_up').map((x) => x.id),
-        ),
-        this.paymentFailed(this.prisma, packed),
-        this.prisma.paymentRefund.findMany({
-          where: { subOrderId: { in: o.subOrders.map((x) => x.id) } },
-          select: { subOrderId: true, amountMinor: true, status: true },
-        }),
-        disputeRefusals(this.prisma, o.paymentMethodType, o.subOrders),
-        this.spendTiers ? this.spendTiers.getOrderSpendTiers(o.id) : Promise.resolve([]),
-        this.bogoDeals ? this.bogoDeals.getOrderDeals(o.id) : Promise.resolve([]),
-        this.prisma.pointsEntry.findMany({
-          where: { orderId: o.id, kind: 'earn' },
-          select: { subOrderId: true, points: true },
-        }),
-        this.documents
-          ? this.documents.loadForParcels(o.subOrders.map((x) => x.id))
-          : Promise.resolve(new Map()),
-      ]);
+    const [
+      codes,
+      paymentFailed,
+      refunds,
+      refusals,
+      spendTiers,
+      deals,
+      earned,
+      docs,
+      returnEligibility,
+      parcelReturns,
+    ] = await Promise.all([
+      this.deliveryCodes.forBuyer(waiting.filter((x) => x.status === 'picked_up').map((x) => x.id)),
+      this.paymentFailed(this.prisma, packed),
+      this.prisma.paymentRefund.findMany({
+        where: { subOrderId: { in: o.subOrders.map((x) => x.id) } },
+        select: { subOrderId: true, amountMinor: true, status: true },
+      }),
+      disputeRefusals(this.prisma, o.paymentMethodType, o.subOrders),
+      this.spendTiers ? this.spendTiers.getOrderSpendTiers(o.id) : Promise.resolve([]),
+      this.bogoDeals ? this.bogoDeals.getOrderDeals(o.id) : Promise.resolve([]),
+      this.prisma.pointsEntry.findMany({
+        where: { orderId: o.id, kind: 'earn' },
+        select: { subOrderId: true, points: true },
+      }),
+      this.documents
+        ? this.documents.loadForParcels(o.subOrders.map((x) => x.id))
+        : Promise.resolve(new Map()),
+      this.returns ? this.returns.buyerEligibility(o.subOrders) : Promise.resolve(new Map()),
+      this.returns
+        ? this.returns.loadParcelReturns(o.subOrders.map((x) => x.id))
+        : Promise.resolve(new Map()),
+    ]);
     return toOrderDetailView(o, {
       codes,
       documents: docs,
+      returnEligibility,
+      returns: parcelReturns,
       pointsEarned: new Map(
         earned.flatMap((e) => (e.subOrderId ? [[e.subOrderId, e.points] as const] : [])),
       ),

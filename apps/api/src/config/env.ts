@@ -149,6 +149,8 @@ const envSchema = z.object({
     z.coerce.number().int().min(1).optional(),
   ),
   COMMISSION_DEFAULT_BPS: z.coerce.number().int().min(0).max(10000).default(1000),
+  /** Return window in days from delivery (plan/47 RT-D1, default 14). */
+  RETURN_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).optional(),
 
   // Web Push (VAPID public key only — private key lives in apps/workers)
   VAPID_PUBLIC_KEY: z.string().optional(),

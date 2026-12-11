@@ -20,6 +20,10 @@ import { OrdersService } from './orders.service.js';
 import { OrdersController } from './orders.controller.js';
 import { SellerOrdersController } from './seller-orders.controller.js';
 import { SellerOrdersService } from './seller-orders.service.js';
+import { ReturnsService } from './returns.service.js';
+import { BuyerReturnsController } from './buyer-returns.controller.js';
+import { SellerReturnsController } from './seller-returns.controller.js';
+import { AdminReturnsController } from './admin-returns.controller.js';
 
 @Module({
   imports: [PrismaModule, AuthModule, InventoryModule, PaymentModule, CouponModule, StorageModule],
@@ -32,6 +36,9 @@ import { SellerOrdersService } from './seller-orders.service.js';
     MyCashController,
     AdminCashController,
     CodBlocksController,
+    BuyerReturnsController,
+    SellerReturnsController,
+    AdminReturnsController,
   ],
   providers: [
     OrdersService,
@@ -43,7 +50,8 @@ import { SellerOrdersService } from './seller-orders.service.js';
     CashService,
     CodBlocksService,
     OrderDocumentsService,
+    ReturnsService,
   ],
-  exports: [OrdersService],
+  exports: [OrdersService, ReturnsService],
 })
 export class OrdersModule {}

@@ -12,6 +12,7 @@ import {
 import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 import { orderDealUseViewSchema } from './bogo-deals.js';
 import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
+import { parcelReturnSummarySchema } from './returns.js';
 
 /**
  * Seller order screens (plan/42 sections 7 and 8, OL-3). One "order" here is the seller's own
@@ -120,6 +121,8 @@ export const sellerOrderDetailSchema = sellerOrderSummarySchema.extend({
   /** Invoice and credit notes for this parcel (plan/46 INV-T14). */
   documents: z.array(documentViewSchema).default([]),
   documentStatus: documentParcelStatusSchema.default('none'),
+  /** Read-only returns on this parcel (plan/47 RT1). */
+  returns: z.array(parcelReturnSummarySchema).optional(),
 });
 export type SellerOrderDetail = z.infer<typeof sellerOrderDetailSchema>;
 

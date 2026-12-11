@@ -410,3 +410,79 @@ describe('SaleEndsLine', () => {
     expect(html).not.toContain('0h');
   });
 });
+
+describe('PdpBuyBox return policy line (RT0)', () => {
+  it('renders 14-day returns when changedMindReturnable is true', () => {
+    const html = render({
+      id: 'var-ret-1',
+      sku: 'SKU-RET-1',
+      comboSignature: 'var-ret-1',
+      status: 'active',
+      optionValues: [],
+      buyBoxOfferId: 'off-ret-1',
+      buyBoxPriceMinor: 2000,
+      inStock: true,
+      offers: [
+        {
+          id: 'off-ret-1',
+          sellerId: 'sel-1',
+          sellerName: 'Acme',
+          sellerSlug: 'acme',
+          isSellerVerified: true,
+          sellerRatingAvg: 0,
+          sellerRatingCount: 0,
+          variantId: 'var-ret-1',
+          priceMinor: 2000,
+          salePriceMinor: null,
+          saleEndsAt: null,
+          currency: 'USD',
+          condition: 'new',
+          conditionNotes: null,
+          handlingDays: 1,
+          changedMindReturnable: true,
+          inStock: true,
+          availableQuantity: 5,
+        },
+      ],
+    });
+    expect(html).toContain('14-day returns');
+    expect(html).not.toContain('Returns for faulty items only');
+  });
+
+  it('renders Returns for faulty items only when changedMindReturnable is false', () => {
+    const html = render({
+      id: 'var-ret-2',
+      sku: 'SKU-RET-2',
+      comboSignature: 'var-ret-2',
+      status: 'active',
+      optionValues: [],
+      buyBoxOfferId: 'off-ret-2',
+      buyBoxPriceMinor: 2000,
+      inStock: true,
+      offers: [
+        {
+          id: 'off-ret-2',
+          sellerId: 'sel-1',
+          sellerName: 'Acme',
+          sellerSlug: 'acme',
+          isSellerVerified: true,
+          sellerRatingAvg: 0,
+          sellerRatingCount: 0,
+          variantId: 'var-ret-2',
+          priceMinor: 2000,
+          salePriceMinor: null,
+          saleEndsAt: null,
+          currency: 'USD',
+          condition: 'new',
+          conditionNotes: null,
+          handlingDays: 1,
+          changedMindReturnable: false,
+          inStock: true,
+          availableQuantity: 5,
+        },
+      ],
+    });
+    expect(html).toContain('Returns for faulty items only');
+    expect(html).not.toContain('14-day returns');
+  });
+});

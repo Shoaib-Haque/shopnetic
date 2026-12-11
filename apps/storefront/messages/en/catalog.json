@@ -97,6 +97,9 @@
       "soldBy": "Sold by",
       "verifiedBadge": "Verified seller",
       "condition": "Condition",
+      "returnsLabel": "Returns",
+      "returnsWindow": "{days}-day returns",
+      "returnsFaultyOnly": "Returns for faulty items only",
       "conditions": {
         "new": "New",
         "refurbished_like_new": "Refurbished – like new",

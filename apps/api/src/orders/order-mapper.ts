@@ -9,6 +9,7 @@ import {
   type ActorType,
   type DocumentParcelStatus,
   type DocumentView,
+  type ParcelReturnSummary,
   type PaymentMethodType,
 } from '@shopnetic/contracts';
 import { isRecord } from '../common/is-record.js';
@@ -72,6 +73,7 @@ export interface OrderDetailSource {
       /** Optional so older callers and fixtures need not set it (defaults to 0). */
       dealDiscountMinor?: bigint;
       volumeBps?: number;
+      changedMindReturnable?: boolean;
     }[];
   }[];
   events: {
@@ -100,6 +102,12 @@ export interface BuyerExtras {
     string,
     { documents: DocumentView[]; documentStatus: DocumentParcelStatus }
   >;
+  /** Returns eligibility & existing return requests per parcel (plan/47 RT1). */
+  returnEligibility?: ReadonlyMap<
+    string,
+    { canReturn: boolean; returnWindowEndsAt: string | null }
+  >;
+  returns?: ReadonlyMap<string, ParcelReturnSummary[]>;
 }
 const NO_EXTRAS: BuyerExtras = {
   codes: new Map(),
@@ -174,6 +182,9 @@ export function toOrderDetailView(
         deliveryCode: extras.codes.get(s.id) ?? null,
         documents: extras.documents?.get(s.id)?.documents ?? [],
         documentStatus: extras.documents?.get(s.id)?.documentStatus ?? 'none',
+        canReturn: extras.returnEligibility?.get(s.id)?.canReturn ?? false,
+        returnWindowEndsAt: extras.returnEligibility?.get(s.id)?.returnWindowEndsAt ?? null,
+        returns: extras.returns?.get(s.id) ?? [],
         lines: s.lines.map((l) => {
           return {
             id: l.id,
@@ -192,6 +203,7 @@ export function toOrderDetailView(
             sellerDiscountMinor: Number(l.sellerDiscountMinor),
             dealDiscountMinor: Number(l.dealDiscountMinor ?? 0n),
             volumeBps: l.volumeBps ?? 0,
+            changedMindReturnable: l.changedMindReturnable ?? true,
           };
         }),
       };

@@ -48,6 +48,7 @@ import {
 } from '../shipping/shipping-price.service.js';
 import { PLACEMENT_MIN_REMAINING_MS, TaxService, type TaxQuoteResult } from '../tax/tax.service.js';
 import { TaxInputsService } from '../tax/tax-inputs.service.js';
+import { changedMindReturnable } from '../catalog/returnable.js';
 import {
   parseStoredTaxQuote,
   type StoredTaxQuote,
@@ -1637,6 +1638,54 @@ export class CheckoutService {
         taxQuoteInput.parcels.flatMap((p) => p.lines.map((l) => [l.ref, l.taxCode] as const)),
       );
 
+      // Snapshot changed_mind_returnable per line at placement (plan/47 RT-T4)
+      const productIds = [...new Set(session.lines.map((l) => l.productId))];
+      const categoryReturnableByProductId = new Map<string, boolean>();
+      if (productIds.length > 0) {
+        const products = await this.prisma.product.findMany({
+          where: { id: { in: productIds } },
+          select: { id: true, categoryId: true },
+        });
+        const categoryIds = [...new Set(products.map((p) => p.categoryId))];
+        const categoryChainById = new Map<string, { changedMindReturnable: boolean | null }[]>();
+        for (const catId of categoryIds) {
+          const rows = await this.prisma.$queryRawUnsafe<
+            { changed_mind_returnable: boolean | null }[]
+          >(
+            `SELECT c.changed_mind_returnable
+             FROM catalog.category c, catalog.category target
+             WHERE target.id = $1::uuid
+               AND target.path IS NOT NULL
+               AND c.path IS NOT NULL
+               AND c.path @> target.path
+             ORDER BY nlevel(c.path) ASC`,
+            catId,
+          );
+          if (rows.length > 0) {
+            categoryChainById.set(
+              catId,
+              rows.map((r) => ({ changedMindReturnable: r.changed_mind_returnable })),
+            );
+          } else {
+            const single = await this.prisma.category.findUnique({
+              where: { id: catId },
+              select: { changedMindReturnable: true },
+            });
+            categoryChainById.set(
+              catId,
+              single ? [{ changedMindReturnable: single.changedMindReturnable }] : [],
+            );
+          }
+        }
+        for (const prod of products) {
+          const chain = categoryChainById.get(prod.categoryId) ?? [];
+          categoryReturnableByProductId.set(
+            prod.id,
+            changedMindReturnable(chain, { changedMindReturnable: true }),
+          );
+        }
+      }
+
       let freshTaxTotal = 0n;
       for (let i = 0; i < subOrderBreakdowns.length; i++) {
         const parcelTax = taxed.parcels[i];
@@ -2167,6 +2216,9 @@ export class CheckoutService {
                   sellerDiscountMinor: lineDisc?.sellerDiscountMinor ?? 0n,
                   dealDiscountMinor: couponEval.perLineDeal.get(line.id) ?? 0n,
                   volumeBps: line.volumeBps,
+                  changedMindReturnable:
+                    (categoryReturnableByProductId.get(line.productId) ?? true) &&
+                    (offerMap.get(line.offerId)?.changedMindReturnable ?? true),
                 },
               });
             }

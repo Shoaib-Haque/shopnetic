@@ -406,8 +406,36 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     online={online}
                   />
 
-                  {sub.canCancel || sub.canDispute ? (
+                  {(sub.returns?.length ?? 0) > 0 ? (
+                    <div className="border-t border-border pt-3 space-y-1.5">
+                      <p className="text-caption font-semibold text-muted-foreground">
+                        {t('parcelReturnsTitle')}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {sub.returns!.map((ret) => (
+                          <Link
+                            key={ret.id}
+                            href={`/${locale}/account/returns/${encodeURIComponent(ret.returnNumber)}`}
+                            className="inline-flex min-h-11 items-center rounded-control border border-border px-3 py-1.5 text-caption font-medium text-primary hover:bg-muted"
+                          >
+                            {t('viewReturn', { number: ret.returnNumber })}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {sub.canCancel || sub.canDispute || sub.canReturn ? (
                     <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+                      {sub.canReturn ? (
+                        <Button asChild variant="outline" className="min-h-11">
+                          <Link
+                            href={`/${locale}/account/orders/${encodeURIComponent(order.orderNumber)}/parcels/${encodeURIComponent(sub.id)}/return`}
+                          >
+                            {t('returnOrReplace')}
+                          </Link>
+                        </Button>
+                      ) : null}
                       {sub.canDispute ? (
                         <Button
                           type="button"

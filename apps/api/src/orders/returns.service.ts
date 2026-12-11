@@ -1,0 +1,948 @@
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import type { Actor } from '@shopnetic/auth';
+import {
+  reasonKindFor,
+  type AdminReturnListItem,
+  type AdminReturnListQuery,
+  type AdminReturnView,
+  type BuyerReturnView,
+  type CreateReturnRequest,
+  type ParcelReturnSummary,
+  type RefundBreakdown,
+  type ReturnNotAllowedReason,
+  type ReturnPreviewRequest,
+  type ReturnReasonKind,
+  type SellerReturnListItem,
+  type SellerReturnListQuery,
+  type SellerReturnView,
+} from '@shopnetic/contracts';
+import { Prisma } from '@shopnetic/db';
+import { DomainEvent } from '@shopnetic/events';
+import { providerShippingTax, returnRefundPreview, splitTax } from '@shopnetic/payments';
+import { AppError } from '../common/app-error.js';
+import { API_ENV, type ApiEnv } from '../config/env.js';
+import { SecretBoxService } from '../crypto/secret-box.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { ShippingPriceService } from '../shipping/shipping-price.service.js';
+import { StorageService } from '../storage/storage.service.js';
+import { generateDeliveryCode } from './delivery-code.service.js';
+import { generateReturnNumber } from './return-number.js';
+
+const OPEN_DISPUTE_STATUSES = ['opened', 'seller_response_pending', 'under_review'] as const;
+const CLOSED_RETURN_STATUSES = ['closed', 'cancelled', 'refunded', 'replacement_sent'] as const;
+const SELLER_COMING_STATUSES = ['approved', 'pickup_assigned', 'in_transit', 'received'] as const;
+
+function lineTitle(snapshot: unknown): string {
+  if (snapshot && typeof snapshot === 'object') {
+    const rec = snapshot as Record<string, unknown>;
+    if (typeof rec['en'] === 'string' && rec['en']) return rec['en'];
+    for (const v of Object.values(rec)) {
+      if (typeof v === 'string' && v) return v;
+    }
+  }
+  return 'Item';
+}
+
+function throwNotAllowed(reason: ReturnNotAllowedReason): never {
+  throw new AppError('RETURN_NOT_ALLOWED', 409, {
+    detail: `Return not allowed: ${reason}`,
+    extra: { reason },
+  });
+}
+
+@Injectable()
+export class ReturnsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly secretBox: SecretBoxService,
+    private readonly shipping: ShippingPriceService,
+    @Inject(API_ENV) private readonly env: ApiEnv,
+    @Optional() private readonly storage?: StorageService,
+  ) {}
+
+  private windowDays(): number {
+    return this.env.RETURN_WINDOW_DAYS ?? 14;
+  }
+
+  private decryptCode(encrypted: string | null): string | null {
+    if (!encrypted) return null;
+    try {
+      return this.secretBox.decrypt(encrypted);
+    } catch {
+      return null;
+    }
+  }
+
+  private computeParcelBreakdown(
+    sub: {
+      itemsSubtotalMinor: bigint;
+      platformDiscountMinor: bigint;
+      sellerDiscountMinor: bigint;
+      pointsDiscountMinor: bigint;
+      shippingMinor: bigint;
+      platformShippingDiscountMinor: bigint;
+      sellerShippingDiscountMinor: bigint;
+      taxMinor: bigint;
+      shippingTaxMinor: bigint;
+      taxCalculationRef: string | null;
+      lines: {
+        id: string;
+        qty: number;
+        lineTotalMinor: bigint;
+        platformDiscountMinor: bigint;
+        sellerDiscountMinor: bigint;
+        taxMinor: bigint;
+      }[];
+    },
+    requested: readonly { orderLineId: string; qty: number }[],
+    reasonKind: ReturnReasonKind,
+    pickupFeeConfigMinor: bigint,
+  ): RefundBreakdown {
+    const provShipTax = providerShippingTax(sub);
+    const taxSplit = splitTax({
+      itemsMinor: sub.itemsSubtotalMinor,
+      platformDiscountMinor: sub.platformDiscountMinor,
+      pointsDiscountMinor: sub.pointsDiscountMinor,
+      sellerDiscountMinor: sub.sellerDiscountMinor,
+      shippingMinor: sub.shippingMinor,
+      platformShippingDiscountMinor: sub.platformShippingDiscountMinor,
+      sellerShippingDiscountMinor: sub.sellerShippingDiscountMinor,
+      taxMinor: sub.taxMinor,
+      shippingTaxMinor: provShipTax,
+      totalMinor:
+        sub.itemsSubtotalMinor -
+        sub.platformDiscountMinor -
+        sub.sellerDiscountMinor +
+        sub.shippingMinor -
+        sub.platformShippingDiscountMinor -
+        sub.sellerShippingDiscountMinor +
+        sub.taxMinor,
+    });
+
+    const lineById = new Map(sub.lines.map((l) => [l.id, l]));
+    const netByLine = sub.lines.map((l) => {
+      const net = l.lineTotalMinor - l.platformDiscountMinor - l.sellerDiscountMinor;
+      return net > 0n ? net : 0n;
+    });
+    const totalNetItems = netByLine.reduce((a, b) => a + b, 0n);
+
+    // Compute per-line item-only tax (sum equals taxSplit.itemsTaxMinor)
+    const itemTaxByLineId = new Map<string, bigint>();
+    let allocatedTax = 0n;
+    for (let i = 0; i < sub.lines.length; i++) {
+      const l = sub.lines[i]!;
+      const net = netByLine[i]!;
+      let t = 0n;
+      if (i === sub.lines.length - 1) {
+        t = taxSplit.itemsTaxMinor - allocatedTax;
+      } else if (totalNetItems > 0n) {
+        t = (taxSplit.itemsTaxMinor * net) / totalNetItems;
+        allocatedTax += t;
+      }
+      itemTaxByLineId.set(l.id, t > 0n ? t : 0n);
+    }
+
+    const reqByLineId = new Map(requested.map((r) => [r.orderLineId, r.qty]));
+    const isWholeParcel =
+      sub.lines.length > 0 && sub.lines.every((l) => reqByLineId.get(l.id) === l.qty);
+
+    const previewLines = requested.map((r) => {
+      const l = lineById.get(r.orderLineId);
+      if (!l) {
+        throw AppError.validation(
+          [{ field: 'lines', rule: 'invalid', message: 'errors.field.invalid' }],
+          'Order line does not belong to this parcel',
+        );
+      }
+      return {
+        qty: r.qty,
+        lineQty: l.qty,
+        lineTotalMinor: l.lineTotalMinor,
+        platformDiscountMinor: l.platformDiscountMinor,
+        sellerDiscountMinor: l.sellerDiscountMinor,
+        itemTaxMinor: itemTaxByLineId.get(l.id) ?? 0n,
+      };
+    });
+
+    const preview = returnRefundPreview(
+      {
+        shippingMinor: sub.shippingMinor,
+        platformShippingDiscountMinor: sub.platformShippingDiscountMinor,
+        sellerShippingDiscountMinor: sub.sellerShippingDiscountMinor,
+        shippingTaxMinor: taxSplit.shippingTaxMinor,
+      },
+      previewLines,
+      reasonKind,
+      isWholeParcel,
+      pickupFeeConfigMinor,
+    );
+
+    return {
+      itemsMinor: Number(preview.itemsMinor),
+      itemTaxMinor: Number(preview.itemTaxMinor),
+      shippingMinor: Number(preview.shippingMinor),
+      shippingTaxMinor: Number(preview.shippingTaxMinor),
+      pickupFeeMinor: Number(preview.pickupFeeMinor),
+      walletPartMinor: 0,
+      totalMinor: Number(preview.totalMinor),
+    };
+  }
+
+  async previewBuyerReturn(
+    buyerAccountId: string,
+    orderNumber: string,
+    subOrderId: string,
+    body: ReturnPreviewRequest,
+  ): Promise<RefundBreakdown> {
+    const sub = await this.prisma.subOrder.findUnique({
+      where: { id: subOrderId },
+      include: {
+        order: { select: { accountId: true, orderNumber: true } },
+        lines: true,
+      },
+    });
+    if (!sub || sub.order.orderNumber !== orderNumber || sub.order.accountId !== buyerAccountId) {
+      throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'Parcel not found' });
+    }
+    const shipCfg = await this.shipping.current();
+    return this.computeParcelBreakdown(sub, body.lines, body.reasonKind, shipCfg.flatRateMinor);
+  }
+
+  async createBuyerReturn(
+    buyerAccountId: string,
+    orderNumber: string,
+    subOrderId: string,
+    body: CreateReturnRequest,
+  ): Promise<BuyerReturnView> {
+    const shipCfg = await this.shipping.current();
+    const now = new Date();
+
+    // Validate photo keys belong to this buyer (before transaction)
+    for (const line of body.lines) {
+      for (const key of line.photos) {
+        const expectedPrefix = `returns/${buyerAccountId}/`;
+        if (!key.startsWith(expectedPrefix) || key.includes('..')) {
+          throw AppError.validation(
+            [{ field: 'photos', rule: 'invalid', message: 'errors.field.invalid' }],
+            'Invalid return photo key',
+          );
+        }
+        if (this.storage && !(await this.storage.fileExists(key))) {
+          throw AppError.validation(
+            [{ field: 'photos', rule: 'invalid', message: 'errors.field.invalid' }],
+            'Uploaded return photo not found',
+          );
+        }
+      }
+    }
+
+    const createdId = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${subOrderId}::uuid FOR UPDATE`,
+      );
+
+      const sub = await tx.subOrder.findUnique({
+        where: { id: subOrderId },
+        include: {
+          order: { select: { id: true, accountId: true, orderNumber: true } },
+          lines: true,
+          returnRequests: {
+            include: { lines: true },
+          },
+        },
+      });
+      if (!sub || sub.order.orderNumber !== orderNumber || sub.order.accountId !== buyerAccountId) {
+        throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'Parcel not found' });
+      }
+
+      if (sub.status !== 'delivered' || sub.deliveredAt === null) {
+        throwNotAllowed('not_delivered');
+      }
+
+      const deadlineMs = sub.deliveredAt.getTime() + this.windowDays() * 86_400_000;
+      if (now.getTime() > deadlineMs) {
+        throwNotAllowed('window_closed');
+      }
+
+      const openDispute = await tx.disputeCase.findFirst({
+        where: { subOrderId, status: { in: [...OPEN_DISPUTE_STATUSES] } },
+        select: { id: true },
+      });
+      if (openDispute) {
+        throwNotAllowed('dispute_open');
+      }
+
+      // Build map of existing lines and already-returned quantities
+      const orderLineMap = new Map(sub.lines.map((l) => [l.id, l]));
+      const returnedQtyByLine = new Map<string, number>();
+      const openLineIds = new Set<string>();
+      for (const ret of sub.returnRequests) {
+        if (ret.status === 'cancelled') continue;
+        for (const rl of ret.lines) {
+          returnedQtyByLine.set(
+            rl.orderLineId,
+            (returnedQtyByLine.get(rl.orderLineId) ?? 0) + rl.qty,
+          );
+          if (rl.isOpen) openLineIds.add(rl.orderLineId);
+        }
+      }
+
+      const seenLineIds = new Set<string>();
+      const reasonKinds = new Set<ReturnReasonKind>();
+
+      for (const reqLine of body.lines) {
+        if (seenLineIds.has(reqLine.orderLineId)) {
+          throw AppError.validation(
+            [{ field: 'lines', rule: 'duplicate', message: 'errors.field.invalid' }],
+            'Duplicate order line in return request',
+          );
+        }
+        seenLineIds.add(reqLine.orderLineId);
+
+        const ol = orderLineMap.get(reqLine.orderLineId);
+        if (!ol) {
+          throw AppError.validation(
+            [{ field: 'lines', rule: 'invalid', message: 'errors.field.invalid' }],
+            'Order line does not belong to this parcel',
+          );
+        }
+
+        if (openLineIds.has(ol.id)) {
+          throwNotAllowed('already_returned');
+        }
+        const usedQty = returnedQtyByLine.get(ol.id) ?? 0;
+        const remaining = ol.qty - usedQty;
+        if (remaining <= 0) {
+          throwNotAllowed('already_returned');
+        }
+        if (reqLine.qty > remaining) {
+          throw AppError.validation(
+            [{ field: 'qty', rule: 'max', message: 'errors.field.too_big' }],
+            `Requested quantity (${reqLine.qty}) exceeds remaining returnable quantity (${remaining})`,
+          );
+        }
+
+        const rk = reasonKindFor(reqLine.reason);
+        reasonKinds.add(rk);
+        if (rk === 'changed_mind' && !ol.changedMindReturnable) {
+          throwNotAllowed('not_returnable');
+        }
+      }
+
+      if (reasonKinds.size > 1) {
+        throw AppError.validation(
+          [{ field: 'lines', rule: 'mixed_reasons', message: 'errors.field.invalid' }],
+          'Cannot mix seller-fault and changed-mind reasons in one return request',
+        );
+      }
+      const reasonKind: ReturnReasonKind = reasonKinds.has('changed_mind')
+        ? 'changed_mind'
+        : 'seller_fault';
+
+      if (body.resolution === 'replace') {
+        if (reasonKind !== 'seller_fault') {
+          throw AppError.validation(
+            [{ field: 'resolution', rule: 'invalid', message: 'errors.field.invalid' }],
+            'Replacement is only offered for seller-fault reasons',
+          );
+        }
+
+        // RT-D9: one replacement per item (this parcel cannot itself be a replacement parcel)
+        const wasReplacement = await tx.returnRequest.findFirst({
+          where: { replacementSubOrderId: sub.id },
+          select: { id: true },
+        });
+        if (wasReplacement) {
+          throwNotAllowed('already_returned');
+        }
+
+        // RT-D9: replacement offered only when the offer has stock for every line
+        const offerIds = body.lines.map((l) => orderLineMap.get(l.orderLineId)!.offerId);
+        const offers = await tx.offer.findMany({
+          where: { id: { in: offerIds }, deletedAt: null },
+          include: { stocks: true },
+        });
+        const offerById = new Map(offers.map((o) => [o.id, o]));
+        for (const reqLine of body.lines) {
+          const ol = orderLineMap.get(reqLine.orderLineId)!;
+          const offer = offerById.get(ol.offerId);
+          const available = (offer?.stocks ?? []).reduce(
+            (sum, s) => sum + Math.max(0, s.onHand - s.reserved),
+            0,
+          );
+          if (!offer || offer.status !== 'active' || available < reqLine.qty) {
+            throw AppError.validation(
+              [
+                {
+                  field: 'resolution',
+                  rule: 'out_of_stock',
+                  message: 'errors.return.replace_out_of_stock',
+                },
+              ],
+              'Item is out of stock for replacement',
+            );
+          }
+        }
+      }
+
+      const breakdown = this.computeParcelBreakdown(
+        sub,
+        body.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
+        reasonKind,
+        shipCfg.flatRateMinor,
+      );
+
+      const code = generateDeliveryCode();
+      const returnNumber = generateReturnNumber(now);
+      const pickupFeeMinor =
+        reasonKind === 'changed_mind' ? BigInt(breakdown.pickupFeeMinor) : shipCfg.flatRateMinor;
+
+      const created = await tx.returnRequest.create({
+        data: {
+          returnNumber,
+          orderId: sub.orderId,
+          subOrderId: sub.id,
+          buyerAccountId,
+          sellerId: sub.sellerId,
+          status: 'approved',
+          resolution: body.resolution,
+          reasonKind,
+          returnCodeHash: this.secretBox.encrypt(code),
+          pickupFeeMinor,
+          pickupFeePayer: reasonKind === 'changed_mind' ? 'buyer' : 'seller',
+          approvedAt: now,
+          lines: {
+            create: body.lines.map((l) => ({
+              orderLineId: l.orderLineId,
+              qty: l.qty,
+              reason: l.reason,
+              note: l.note ?? null,
+              photos: l.photos,
+              isOpen: true,
+            })),
+          },
+          events: {
+            create: [
+              {
+                type: 'return.requested',
+                payload: { resolution: body.resolution, reasonKind },
+                actorType: 'buyer',
+                actorAccountId: buyerAccountId,
+              },
+              {
+                type: 'return.approved',
+                payload: { autoApproved: true },
+                actorType: 'system',
+              },
+            ],
+          },
+        },
+      });
+
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: created.id,
+          eventType: DomainEvent.RETURN_REQUESTED,
+          payload: {
+            orderId: sub.orderId,
+            subOrderId: sub.id,
+            returnId: created.id,
+            returnNumber: created.returnNumber,
+            returnCode: code,
+            reasonSummary: body.lines.map((l) => l.reason).join(', '),
+          },
+        },
+      });
+
+      return created.id;
+    });
+
+    const row = await this.prisma.returnRequest.findUniqueOrThrow({
+      where: { id: createdId },
+      include: {
+        lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
+        events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        subOrder: { include: { lines: true } },
+      },
+    });
+    return this.toBuyerView(row, shipCfg.flatRateMinor);
+  }
+
+  async getBuyerReturn(buyerAccountId: string, returnNumber: string): Promise<BuyerReturnView> {
+    const row = await this.prisma.returnRequest.findFirst({
+      where: { returnNumber, buyerAccountId },
+      include: {
+        lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
+        events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        subOrder: { include: { lines: true } },
+      },
+    });
+    if (!row) {
+      throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+    }
+    const shipCfg = await this.shipping.current();
+    return this.toBuyerView(row, shipCfg.flatRateMinor);
+  }
+
+  async cancelBuyerReturn(buyerAccountId: string, returnNumber: string): Promise<BuyerReturnView> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const ret = await tx.returnRequest.findFirst({
+        where: { returnNumber, buyerAccountId },
+        select: { id: true, status: true, orderId: true, subOrderId: true, returnNumber: true },
+      });
+      if (!ret) {
+        throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+      }
+      if (ret.status !== 'approved') {
+        throw new AppError('INVALID_STATE', 409, {
+          detail: 'Return can only be cancelled before pickup',
+        });
+      }
+
+      await tx.returnRequest.update({
+        where: { id: ret.id },
+        data: { status: 'cancelled', cancelledAt: now },
+      });
+      await tx.returnLine.updateMany({
+        where: { returnId: ret.id, isOpen: true },
+        data: { isOpen: false },
+      });
+      await tx.returnEvent.create({
+        data: {
+          returnId: ret.id,
+          type: 'return.cancelled',
+          payload: {},
+          actorType: 'buyer',
+          actorAccountId: buyerAccountId,
+        },
+      });
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: ret.id,
+          eventType: DomainEvent.RETURN_CANCELLED,
+          payload: {
+            orderId: ret.orderId,
+            subOrderId: ret.subOrderId,
+            returnId: ret.id,
+            returnNumber: ret.returnNumber,
+          },
+        },
+      });
+    });
+
+    return this.getBuyerReturn(buyerAccountId, returnNumber);
+  }
+
+  async listSellerReturns(
+    actor: Actor,
+    query: SellerReturnListQuery,
+  ): Promise<{ data: SellerReturnListItem[]; nextCursor: string | null }> {
+    const sellerId = await this.sellerIdOf(actor);
+    const where: Prisma.ReturnRequestWhereInput = {
+      sellerId,
+      ...(query.tab === 'coming' ? { status: { in: [...SELLER_COMING_STATUSES] } } : {}),
+    };
+    const rows = await this.prisma.returnRequest.findMany({
+      where,
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      include: {
+        order: { select: { orderNumber: true } },
+        lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
+      },
+    });
+    const hasMore = rows.length > query.limit;
+    const slice = hasMore ? rows.slice(0, query.limit) : rows;
+    return {
+      data: slice.map((r) => ({
+        id: r.id,
+        returnNumber: r.returnNumber,
+        orderNumber: r.order.orderNumber,
+        subOrderId: r.subOrderId,
+        status: r.status,
+        resolution: r.resolution,
+        reasonKind: r.reasonKind,
+        itemCount: r.lines.reduce((s, l) => s + l.qty, 0),
+        firstItemTitle: lineTitle(r.lines[0]?.orderLine.titleSnapshot),
+        firstReason: r.lines[0]?.reason ?? 'damaged',
+        createdAt: r.createdAt.toISOString(),
+        updatedAt: r.updatedAt.toISOString(),
+      })),
+      nextCursor: hasMore ? (slice[slice.length - 1]?.id ?? null) : null,
+    };
+  }
+
+  async getSellerReturn(actor: Actor, returnNumber: string): Promise<SellerReturnView> {
+    const sellerId = await this.sellerIdOf(actor);
+    const row = await this.prisma.returnRequest.findFirst({
+      where: { returnNumber, sellerId },
+      include: {
+        lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
+        events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    if (!row) {
+      throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+    }
+    return {
+      id: row.id,
+      returnNumber: row.returnNumber,
+      orderId: row.orderId,
+      subOrderId: row.subOrderId,
+      status: row.status,
+      resolution: row.resolution,
+      reasonKind: row.reasonKind,
+      pickupFeeMinor: Number(row.pickupFeeMinor),
+      pickupFeePayer: row.pickupFeePayer,
+      sellerDeadlineAt: row.sellerDeadlineAt?.toISOString() ?? null,
+      escalationDeadlineAt: row.escalationDeadlineAt?.toISOString() ?? null,
+      approvedAt: row.approvedAt?.toISOString() ?? null,
+      pickedUpAt: row.pickedUpAt?.toISOString() ?? null,
+      receivedAt: row.receivedAt?.toISOString() ?? null,
+      decidedAt: row.decidedAt?.toISOString() ?? null,
+      closedAt: row.closedAt?.toISOString() ?? null,
+      cancelledAt: row.cancelledAt?.toISOString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      lines: row.lines.map((l) => ({
+        id: l.id,
+        orderLineId: l.orderLineId,
+        title: lineTitle(l.orderLine.titleSnapshot),
+        qty: l.qty,
+        reason: l.reason,
+        note: l.note,
+        photos: l.photos,
+        inspection: l.inspection,
+        inspectionNote: l.inspectionNote,
+        inspectionPhotos: l.inspectionPhotos,
+      })),
+      events: row.events.map((e) => ({
+        id: e.id,
+        type: e.type,
+        payload: (e.payload && typeof e.payload === 'object' ? e.payload : {}) as Record<
+          string,
+          unknown
+        >,
+        actorType: e.actorType,
+        createdAt: e.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async listAdminReturns(
+    query: AdminReturnListQuery,
+  ): Promise<{ data: AdminReturnListItem[]; nextCursor: string | null }> {
+    const where: Prisma.ReturnRequestWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.sellerId ? { sellerId: query.sellerId } : {}),
+      ...(query.reasonKind ? { reasonKind: query.reasonKind } : {}),
+    };
+    const rows = await this.prisma.returnRequest.findMany({
+      where,
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      include: {
+        order: { select: { orderNumber: true } },
+        subOrder: { select: { sellerNameSnapshot: true } },
+        lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
+      },
+    });
+    const hasMore = rows.length > query.limit;
+    const slice = hasMore ? rows.slice(0, query.limit) : rows;
+    return {
+      data: slice.map((r) => ({
+        id: r.id,
+        returnNumber: r.returnNumber,
+        orderNumber: r.order.orderNumber,
+        subOrderId: r.subOrderId,
+        buyerAccountId: r.buyerAccountId,
+        sellerId: r.sellerId,
+        sellerName: r.subOrder.sellerNameSnapshot,
+        status: r.status,
+        resolution: r.resolution,
+        reasonKind: r.reasonKind,
+        itemCount: r.lines.reduce((s, l) => s + l.qty, 0),
+        firstItemTitle: lineTitle(r.lines[0]?.orderLine.titleSnapshot),
+        firstReason: r.lines[0]?.reason ?? 'damaged',
+        createdAt: r.createdAt.toISOString(),
+        updatedAt: r.updatedAt.toISOString(),
+      })),
+      nextCursor: hasMore ? (slice[slice.length - 1]?.id ?? null) : null,
+    };
+  }
+
+  async getAdminReturn(returnNumber: string): Promise<AdminReturnView> {
+    const row = await this.prisma.returnRequest.findUnique({
+      where: { returnNumber },
+      include: {
+        lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
+        events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        subOrder: { include: { lines: true } },
+      },
+    });
+    if (!row) {
+      throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+    }
+    const shipCfg = await this.shipping.current();
+    const breakdown = this.computeParcelBreakdown(
+      row.subOrder,
+      row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
+      row.reasonKind,
+      shipCfg.flatRateMinor,
+    );
+    return {
+      id: row.id,
+      returnNumber: row.returnNumber,
+      orderId: row.orderId,
+      subOrderId: row.subOrderId,
+      buyerAccountId: row.buyerAccountId,
+      sellerId: row.sellerId,
+      status: row.status,
+      resolution: row.resolution,
+      reasonKind: row.reasonKind,
+      pickupFeeMinor: Number(row.pickupFeeMinor),
+      pickupFeePayer: row.pickupFeePayer,
+      sellerDeadlineAt: row.sellerDeadlineAt?.toISOString() ?? null,
+      escalationDeadlineAt: row.escalationDeadlineAt?.toISOString() ?? null,
+      disputeId: row.disputeId,
+      refundId: row.refundId,
+      walletEntryId: row.walletEntryId,
+      replacementSubOrderId: row.replacementSubOrderId,
+      approvedAt: row.approvedAt?.toISOString() ?? null,
+      pickedUpAt: row.pickedUpAt?.toISOString() ?? null,
+      receivedAt: row.receivedAt?.toISOString() ?? null,
+      decidedAt: row.decidedAt?.toISOString() ?? null,
+      closedAt: row.closedAt?.toISOString() ?? null,
+      cancelledAt: row.cancelledAt?.toISOString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      refundBreakdown: breakdown,
+      lines: row.lines.map((l) => ({
+        id: l.id,
+        orderLineId: l.orderLineId,
+        title: lineTitle(l.orderLine.titleSnapshot),
+        qty: l.qty,
+        reason: l.reason,
+        note: l.note,
+        photos: l.photos,
+        inspection: l.inspection,
+        inspectionNote: l.inspectionNote,
+        inspectionPhotos: l.inspectionPhotos,
+      })),
+      events: row.events.map((e) => ({
+        id: e.id,
+        type: e.type,
+        payload: (e.payload && typeof e.payload === 'object' ? e.payload : {}) as Record<
+          string,
+          unknown
+        >,
+        actorType: e.actorType,
+        createdAt: e.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  /** Helper for parcel detail views (buyer, seller, admin). */
+  async loadParcelReturns(
+    subOrderIds: readonly string[],
+  ): Promise<Map<string, ParcelReturnSummary[]>> {
+    const out = new Map<string, ParcelReturnSummary[]>();
+    if (subOrderIds.length === 0) return out;
+    const rows = await this.prisma.returnRequest.findMany({
+      where: { subOrderId: { in: [...subOrderIds] } },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        lines: { include: { orderLine: true }, orderBy: { createdAt: 'asc' } },
+      },
+    });
+    for (const r of rows) {
+      const list = out.get(r.subOrderId) ?? [];
+      list.push({
+        id: r.id,
+        returnNumber: r.returnNumber,
+        status: r.status,
+        resolution: r.resolution,
+        reasonKind: r.reasonKind,
+        createdAt: r.createdAt.toISOString(),
+        lines: r.lines.map((l) => ({
+          id: l.id,
+          orderLineId: l.orderLineId,
+          title: lineTitle(l.orderLine.titleSnapshot),
+          qty: l.qty,
+          reason: l.reason,
+          note: l.note,
+          photos: l.photos,
+        })),
+      });
+      out.set(r.subOrderId, list);
+    }
+    return out;
+  }
+
+  /** Computes buyer parcel return eligibility (`canReturn`, `returnWindowEndsAt`). */
+  async buyerEligibility(
+    subs: readonly {
+      id: string;
+      status: string;
+      deliveredAt: Date | null;
+      lines: readonly { id: string; qty: number }[];
+    }[],
+    now: Date = new Date(),
+  ): Promise<Map<string, { canReturn: boolean; returnWindowEndsAt: string | null }>> {
+    const out = new Map<string, { canReturn: boolean; returnWindowEndsAt: string | null }>();
+    const ids = subs.map((s) => s.id);
+    if (ids.length === 0) return out;
+
+    const [openDisputes, returns] = await Promise.all([
+      this.prisma.disputeCase.findMany({
+        where: { subOrderId: { in: ids }, status: { in: [...OPEN_DISPUTE_STATUSES] } },
+        select: { subOrderId: true },
+      }),
+      this.prisma.returnRequest.findMany({
+        where: { subOrderId: { in: ids }, status: { notIn: ['cancelled'] } },
+        include: { lines: { select: { orderLineId: true, qty: true, isOpen: true } } },
+      }),
+    ]);
+
+    const disputeSet = new Set(openDisputes.map((d) => d.subOrderId));
+    const openReturnBySub = new Set<string>();
+    const returnedByLine = new Map<string, number>();
+    for (const r of returns) {
+      if (!(CLOSED_RETURN_STATUSES as readonly string[]).includes(r.status)) {
+        openReturnBySub.add(r.subOrderId);
+      }
+      for (const rl of r.lines) {
+        returnedByLine.set(rl.orderLineId, (returnedByLine.get(rl.orderLineId) ?? 0) + rl.qty);
+      }
+    }
+
+    const windowMs = this.windowDays() * 86_400_000;
+    for (const s of subs) {
+      if (s.status !== 'delivered' || !s.deliveredAt) {
+        out.set(s.id, { canReturn: false, returnWindowEndsAt: null });
+        continue;
+      }
+      const endsAt = new Date(s.deliveredAt.getTime() + windowMs);
+      const inWindow = now.getTime() <= endsAt.getTime();
+      const hasRemainingQty = s.lines.some((l) => l.qty - (returnedByLine.get(l.id) ?? 0) > 0);
+      const canReturn =
+        inWindow && !disputeSet.has(s.id) && !openReturnBySub.has(s.id) && hasRemainingQty;
+      out.set(s.id, { canReturn, returnWindowEndsAt: endsAt.toISOString() });
+    }
+    return out;
+  }
+
+  private async sellerIdOf(actor: Actor): Promise<string> {
+    const seller = await this.prisma.seller.findUnique({
+      where: { accountId: actor.accountId },
+      select: { id: true, status: true },
+    });
+    if (!seller) throw new AppError('SELLER_NOT_FOUND', 404, { detail: 'seller not found' });
+    return seller.id;
+  }
+
+  private toBuyerView(
+    row: {
+      id: string;
+      returnNumber: string;
+      orderId: string;
+      subOrderId: string;
+      status: BuyerReturnView['status'];
+      resolution: BuyerReturnView['resolution'];
+      reasonKind: BuyerReturnView['reasonKind'];
+      returnCodeHash: string | null;
+      pickupFeeMinor: bigint;
+      pickupFeePayer: BuyerReturnView['pickupFeePayer'];
+      sellerDeadlineAt: Date | null;
+      escalationDeadlineAt: Date | null;
+      approvedAt: Date | null;
+      pickedUpAt: Date | null;
+      receivedAt: Date | null;
+      decidedAt: Date | null;
+      closedAt: Date | null;
+      cancelledAt: Date | null;
+      createdAt: Date;
+      updatedAt: Date;
+      lines: {
+        id: string;
+        orderLineId: string;
+        qty: number;
+        reason: BuyerReturnView['lines'][number]['reason'];
+        note: string | null;
+        photos: string[];
+        inspection: BuyerReturnView['lines'][number]['inspection'];
+        inspectionNote: string | null;
+        inspectionPhotos: string[];
+        orderLine: { titleSnapshot: unknown };
+      }[];
+      events: {
+        id: string;
+        type: string;
+        payload: unknown;
+        actorType: BuyerReturnView['events'][number]['actorType'];
+        createdAt: Date;
+      }[];
+      subOrder: Parameters<ReturnsService['computeParcelBreakdown']>[0];
+    },
+    pickupFeeConfigMinor: bigint,
+  ): BuyerReturnView {
+    const showCode = row.status === 'approved' || row.status === 'pickup_assigned';
+    const breakdown = this.computeParcelBreakdown(
+      row.subOrder,
+      row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
+      row.reasonKind,
+      pickupFeeConfigMinor,
+    );
+
+    return {
+      id: row.id,
+      returnNumber: row.returnNumber,
+      orderId: row.orderId,
+      subOrderId: row.subOrderId,
+      status: row.status,
+      resolution: row.resolution,
+      reasonKind: row.reasonKind,
+      returnCode: showCode ? this.decryptCode(row.returnCodeHash) : null,
+      pickupFeeMinor: Number(row.pickupFeeMinor),
+      pickupFeePayer: row.pickupFeePayer,
+      sellerDeadlineAt: row.sellerDeadlineAt?.toISOString() ?? null,
+      escalationDeadlineAt: row.escalationDeadlineAt?.toISOString() ?? null,
+      approvedAt: row.approvedAt?.toISOString() ?? null,
+      pickedUpAt: row.pickedUpAt?.toISOString() ?? null,
+      receivedAt: row.receivedAt?.toISOString() ?? null,
+      decidedAt: row.decidedAt?.toISOString() ?? null,
+      closedAt: row.closedAt?.toISOString() ?? null,
+      cancelledAt: row.cancelledAt?.toISOString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      refundBreakdown: breakdown,
+      lines: row.lines.map((l) => ({
+        id: l.id,
+        orderLineId: l.orderLineId,
+        title: lineTitle(l.orderLine.titleSnapshot),
+        qty: l.qty,
+        reason: l.reason,
+        note: l.note,
+        photos: l.photos,
+        inspection: l.inspection,
+        inspectionNote: l.inspectionNote,
+        inspectionPhotos: l.inspectionPhotos,
+      })),
+      events: row.events.map((e) => ({
+        id: e.id,
+        type: e.type,
+        payload: (e.payload && typeof e.payload === 'object' ? e.payload : {}) as Record<
+          string,
+          unknown
+        >,
+        actorType: e.actorType,
+        createdAt: e.createdAt.toISOString(),
+      })),
+    };
+  }
+}

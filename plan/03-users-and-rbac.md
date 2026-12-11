@@ -198,8 +198,12 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 | `payment:reconcile`                                 | —     | —      | —             | yes     | yes         |
 | `report:read`                                       | —     | —      | —             | yes     | yes         |
 | `report:finance:read`                               | —     | —      | —             | yes     | yes         |
+| `return:read`                                       | —     | —      | yes           | yes     | yes         |
+| `return:manage`                                     | —     | —      | —             | yes     | yes         |
+| `wallet:manage`                                     | —     | —      | —             | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `coupon:seller:manage` (own)                        | —     | yes    | —             | yes     | yes         |
+| `seller:returns:manage` (own)                       | —     | yes    | —             | —       | —           |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `commission:configure`                              | —     | —      | —             | —       | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
@@ -358,6 +362,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-11 — `47` RT0: added `seller:returns:manage` (Seller), `return:read` (Service Admin, Admin, Super Admin), `return:manage` (Admin, Super Admin), and `wallet:manage` (Admin, Super Admin); seeded by `packages/db/prisma/seed.ts`.
 - 2026-12-09 — `30` RP0: added `report:finance:read` (`REPORT_FINANCE_READ`) for `ADMIN` and `SUPER_ADMIN` only (Service Admin gets neither `report:read` nor `report:finance:read`; seeded by `packages/db/prisma/seed.ts`).
 - 2026-12-03 — `44` S5: permission `payment:reconcile` for `ADMIN` and `SUPER_ADMIN` (`GET/POST admin/v1/payments/reconciliation-issues` and `Payments -> Reconciliation`).
 - 2026-11-26 — `42` OL-7a: `order:manage` also opens the admin Orders page with the buyer's contact details, cancels before pickup, sends back after pickup and marks deliveries without code as checked. Nav item "Orders" for Admin and Super Admin.

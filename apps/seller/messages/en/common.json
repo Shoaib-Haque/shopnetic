@@ -362,6 +362,8 @@
       "conditionNotes": "Condition Notes (Optional)",
       "conditionNotesPlaceholder": "Describe any packaging wear or cosmetic imperfections…",
       "handlingDays": "Handling Time (Days)",
+      "acceptChangedMindReturns": "Accept changed-mind returns",
+      "acceptChangedMindReturnsHint": "Buyers can return unopened or unwanted items within the return window unless disallowed by the category.",
       "minQty": "Min Order Qty",
       "maxQty": "Max Order Qty (Optional)",
       "initialStockTitle": "Initial Inventory (Optional)",

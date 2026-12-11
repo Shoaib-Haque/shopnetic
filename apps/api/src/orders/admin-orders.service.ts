@@ -14,6 +14,7 @@ import {
   type AdminOrderSummary,
   type AdminTaxTransaction,
   type ParcelPayment,
+  type ParcelReturnSummary,
   type SendBackRequest,
   type SubOrderStatus,
 } from '@shopnetic/contracts';
@@ -32,6 +33,7 @@ import { buildStripeTestDashboardUrl } from '../payment/reconciliation.service.j
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lineTitle } from './line-title.js';
 import { OrderDocumentsService, type ParcelDocumentsSummary } from './order-documents.service.js';
+import { ReturnsService } from './returns.service.js';
 import { parcelPayments } from './parcel-payment.js';
 import { cancelLocked, lockSubOrder, recordSubOrderChange } from './sub-order-change.js';
 
@@ -71,6 +73,7 @@ export class AdminOrdersService {
     @Optional() private readonly spendTiers?: SpendTierService,
     @Optional() private readonly bogoDeals?: BogoDealService,
     @Optional() private readonly documents?: OrderDocumentsService,
+    @Optional() private readonly returns?: ReturnsService,
   ) {}
 
   async list(query: AdminOrderListQuery): Promise<AdminOrderPage> {
@@ -186,6 +189,9 @@ export class AdminOrdersService {
       });
     }
     const address = adminShippingAddressSchema.safeParse(order.shippingAddress);
+    const parcelReturns = this.returns
+      ? await this.returns.loadParcelReturns(order.subOrders.map((s) => s.id))
+      : new Map<string, ParcelReturnSummary[]>();
     const now = new Date();
     return {
       id: order.id,
@@ -211,6 +217,7 @@ export class AdminOrdersService {
           now,
           taxTransactionsOf.get(s.id) ?? [],
           docs.get(s.id),
+          parcelReturns.get(s.id) ?? [],
         ),
       ),
       events: order.events.map((e) => ({
@@ -322,6 +329,7 @@ function toParcel(
   now: Date,
   taxTransactions: AdminTaxTransaction[] = [],
   docSummary?: ParcelDocumentsSummary,
+  returns: ParcelReturnSummary[] = [],
 ): AdminOrderParcel {
   const assigned = s.parcel?.assignedTo ?? null;
   return {
@@ -391,5 +399,6 @@ function toParcel(
     updatedAt: s.updatedAt.toISOString(),
     documents: docSummary?.documents ?? [],
     documentStatus: docSummary?.documentStatus ?? 'none',
+    returns,
   };
 }

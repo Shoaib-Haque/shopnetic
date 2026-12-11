@@ -526,8 +526,10 @@ model Category {
   brandRequirement CategoryBrandRequirement @default(optional) @map("brand_requirement")
   mediaRules       Json?                    @map("media_rules")
   /// plan/33 TX-T3: Stripe tax code; children inherit when null. Check `^txcd_[0-9]{8}$` in SQL.
-  taxCode          String?                  @map("tax_code") @db.VarChar(20)
-  options          CategoryOption[]
+  taxCode               String?                  @map("tax_code") @db.VarChar(20)
+  /// plan/47 RT-T4: changed-mind returns allowed; null inherits up ltree path (root default true).
+  changedMindReturnable Boolean?                 @map("changed_mind_returnable")
+  options               CategoryOption[]
   products         Product[]
   createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1250,9 +1252,11 @@ model Offer {
   conditionNotes String?        @map("condition_notes")
   handlingDays   Int            @default(1) @map("handling_days")
   status         OfferStatus    @default(active)
-  minQty         Int            @default(1) @map("min_qty")
-  maxQty         Int?           @map("max_qty")
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  minQty                Int            @default(1) @map("min_qty")
+  maxQty                Int?           @map("max_qty")
+  /// plan/47 RT-T4: seller switch for changed-mind returns.
+  changedMindReturnable Boolean        @default(true) @map("changed_mind_returnable")
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt      DateTime?      @map("deleted_at") @db.Timestamptz(6)
 
@@ -1738,8 +1742,9 @@ model Order {
   createdAt                  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  subOrders SubOrder[]
-  events    OrderEvent[]
+  subOrders      SubOrder[]
+  events         OrderEvent[]
+  returnRequests ReturnRequest[]
 
   @@index([accountId, placedAt(sort: Desc)], map: "order_account_placed_idx")
   @@index([placedAt], map: "order_placed_at_idx")
@@ -1786,14 +1791,17 @@ model SubOrder {
   sellerShippingDiscountMinor   BigInt         @default(0) @map("seller_shipping_discount_minor")
   /// Part of platform_discount_minor paid with points (plan/34 LP4, LP6).
   pointsDiscountMinor           BigInt         @default(0) @map("points_discount_minor")
+  /// Part paid with buyer wallet balance (plan/47 RT-T6).
+  walletPaidMinor               BigInt         @default(0) @map("wallet_paid_minor")
   createdAt                     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  lines     OrderLine[]
-  events    OrderEvent[]
-  parcel    Parcel?
-  codUnpaid CodUnpaid?
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lines          OrderLine[]
+  events         OrderEvent[]
+  parcel         Parcel?
+  codUnpaid      CodUnpaid?
+  returnRequests ReturnRequest[]
 
   @@index([orderId], map: "sub_order_order_id_idx")
   @@index([sellerId, status], map: "sub_order_seller_status_idx")
@@ -1829,9 +1837,12 @@ model OrderLine {
   dealDiscountMinor     BigInt   @default(0) @map("deal_discount_minor")
   /// Volume % that set the unit price (plan/34 VP6); 0 when none.
   volumeBps             Int      @default(0) @map("volume_bps")
+  /// plan/47 RT-T4: snapshot of category AND offer changed_mind_returnable at placement.
+  changedMindReturnable Boolean  @default(true) @map("changed_mind_returnable")
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  subOrder SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  subOrder    SubOrder     @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  returnLines ReturnLine[]
 
   @@index([subOrderId], map: "order_line_sub_order_id_idx")
   @@map("order_line")
@@ -1886,6 +1897,208 @@ model PlatformShipping {
 
   @@map("platform_shipping")
   @@schema("orders")
+}
+
+enum ReturnStatus {
+  requested
+  approved
+  pickup_assigned
+  in_transit
+  received
+  accepted
+  rejected
+  under_review
+  sending_back
+  refunded
+  replacement_sent
+  closed
+  cancelled
+
+  @@schema("orders")
+}
+
+enum ReturnResolution {
+  refund
+  replace
+
+  @@schema("orders")
+}
+
+enum ReturnReasonKind {
+  seller_fault
+  changed_mind
+
+  @@schema("orders")
+}
+
+enum ReturnReason {
+  damaged
+  defective
+  wrong_item
+  not_as_described
+  missing_parts
+  no_longer_needed
+  ordered_by_mistake
+  better_price
+
+  @@schema("orders")
+}
+
+enum ReturnInspection {
+  resellable
+  damaged
+  rejected
+
+  @@schema("orders")
+}
+
+enum ReturnFeePayer {
+  buyer
+  seller
+
+  @@schema("orders")
+}
+
+/// Buyer return / replacement request on a delivered sub-order (plan/47 RT-T1).
+model ReturnRequest {
+  id                   String           @id @default(uuid(7)) @db.Uuid
+  returnNumber         String           @unique @map("return_number") @db.VarChar(20)
+  orderId              String           @map("order_id") @db.Uuid
+  subOrderId           String           @map("sub_order_id") @db.Uuid
+  buyerAccountId       String           @map("buyer_account_id") @db.Uuid
+  sellerId             String           @map("seller_id") @db.Uuid
+  status               ReturnStatus     @default(requested)
+  resolution           ReturnResolution
+  reasonKind           ReturnReasonKind @map("reason_kind")
+  returnCodeHash       String?          @map("return_code_hash") @db.VarChar(128)
+  pickupFeeMinor       BigInt           @default(0) @map("pickup_fee_minor")
+  pickupFeePayer       ReturnFeePayer?  @map("pickup_fee_payer")
+  sellerDeadlineAt     DateTime?        @map("seller_deadline_at") @db.Timestamptz(6)
+  escalationDeadlineAt DateTime?        @map("escalation_deadline_at") @db.Timestamptz(6)
+  disputeId            String?          @map("dispute_id") @db.Uuid
+  refundId             String?          @map("refund_id") @db.Uuid
+  walletEntryId        String?          @map("wallet_entry_id") @db.Uuid
+  replacementSubOrderId String?         @map("replacement_sub_order_id") @db.Uuid
+  approvedAt           DateTime?        @map("approved_at") @db.Timestamptz(6)
+  pickedUpAt           DateTime?        @map("picked_up_at") @db.Timestamptz(6)
+  receivedAt           DateTime?        @map("received_at") @db.Timestamptz(6)
+  decidedAt            DateTime?        @map("decided_at") @db.Timestamptz(6)
+  closedAt             DateTime?        @map("closed_at") @db.Timestamptz(6)
+  cancelledAt          DateTime?        @map("cancelled_at") @db.Timestamptz(6)
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  subOrder SubOrder        @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  lines    ReturnLine[]
+  events   ReturnEvent[]
+  refunds  PaymentRefund[]
+
+  @@index([orderId], map: "return_request_order_id_idx")
+  @@index([subOrderId], map: "return_request_sub_order_id_idx")
+  @@index([buyerAccountId, createdAt], map: "return_request_buyer_created_idx")
+  @@index([sellerId, status], map: "return_request_seller_status_idx")
+  @@index([status, sellerDeadlineAt], map: "return_request_status_deadline_idx")
+  @@map("return_request")
+  @@schema("orders")
+}
+
+/// Individual item line within a return request (plan/47 RT-T2).
+/// Note: partial unique index `WHERE is_open = true` on `order_line_id` is maintained in migration SQL.
+model ReturnLine {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  returnId         String            @map("return_id") @db.Uuid
+  orderLineId      String            @map("order_line_id") @db.Uuid
+  qty              Int
+  reason           ReturnReason
+  note             String?           @db.VarChar(500)
+  photos           String[]          @default([])
+  inspection       ReturnInspection?
+  inspectionNote   String?           @map("inspection_note") @db.VarChar(500)
+  inspectionPhotos String[]          @default([]) @map("inspection_photos")
+  isOpen           Boolean           @default(true) @map("is_open")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  returnRequest ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderLine     OrderLine     @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+
+  @@index([returnId], map: "return_line_return_id_idx")
+  @@index([orderLineId], map: "return_line_order_line_id_idx")
+  @@map("return_line")
+  @@schema("orders")
+}
+
+/// Append-only audit timeline of return transitions and events (plan/47 RT-T3).
+model ReturnEvent {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  returnId       String     @map("return_id") @db.Uuid
+  type           String     @db.VarChar(64)
+  payload        Json       @db.JsonB
+  actorType      ActorType? @map("actor_type")
+  actorAccountId String?    @map("actor_account_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  returnRequest ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
+
+  @@index([returnId, createdAt], map: "return_event_return_created_idx")
+  @@map("return_event")
+  @@schema("orders")
+}
+
+enum WalletEntryKind {
+  credit_refund
+  spend
+  spend_reversal
+  cashout
+
+  @@schema("payment")
+}
+
+enum WalletCashoutStatus {
+  requested
+  paid
+  cancelled
+
+  @@schema("payment")
+}
+
+/// Append-only buyer wallet entries (plan/47 RT-T6).
+model WalletEntry {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  buyerAccountId String          @map("buyer_account_id") @db.Uuid
+  kind           WalletEntryKind
+  amountMinor    BigInt          @map("amount_minor")
+  currency       String          @default("USD") @db.Char(3)
+  refType        String          @map("ref_type") @db.VarChar(32)
+  refId          String          @map("ref_id") @db.Uuid
+  createdBy      String?         @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([buyerAccountId, createdAt], map: "wallet_entry_buyer_created_idx")
+  @@index([refType, refId], map: "wallet_entry_ref_idx")
+  @@map("wallet_entry")
+  @@schema("payment")
+}
+
+/// Manual cash-out request paid by admin outside the system (plan/47 RT-T6).
+model WalletCashoutRequest {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  buyerAccountId String              @map("buyer_account_id") @db.Uuid
+  amountMinor    BigInt              @map("amount_minor")
+  currency       String              @default("USD") @db.Char(3)
+  status         WalletCashoutStatus @default(requested)
+  reference      String?             @db.VarChar(128)
+  paidAt         DateTime?           @map("paid_at") @db.Timestamptz(6)
+  adminAccountId String?             @map("admin_account_id") @db.Uuid
+  walletEntryId  String?             @map("wallet_entry_id") @db.Uuid
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([buyerAccountId, createdAt], map: "wallet_cashout_buyer_created_idx")
+  @@index([status, createdAt], map: "wallet_cashout_status_created_idx")
+  @@map("wallet_cashout_request")
+  @@schema("payment")
 }
 
 /// Delivery parcel tracking (plan/42 section 3.3).
@@ -2044,30 +2257,39 @@ model PaymentCapture {
 
 /// Refund record against an authorization or sub-order (plan/42 section 3.7).
 model PaymentRefund {
-  id              String                 @id @default(uuid(7)) @db.Uuid
-  subOrderId      String                 @map("sub_order_id") @db.Uuid
-  authorizationId String?                @map("authorization_id") @db.Uuid
-  amountMinor     BigInt                 @map("amount_minor")
-  currency        String                 @default("USD") @db.Char(3)
-  status          PaymentOperationStatus @default(pending)
-  reason          String?                @db.VarChar(64)
-  providerRef     String?                @map("provider_ref") @db.VarChar(128)
-  failureCode     String?                @map("failure_code") @db.VarChar(64)
-  idempotencyKey  String                 @unique @map("idempotency_key") @db.VarChar(128)
+  id               String                 @id @default(uuid(7)) @db.Uuid
+  subOrderId       String                 @map("sub_order_id") @db.Uuid
+  authorizationId  String?                @map("authorization_id") @db.Uuid
+  returnId         String?                @map("return_id") @db.Uuid
+  amountMinor      BigInt                 @map("amount_minor")
+  itemsMinor       BigInt                 @default(0) @map("items_minor")
+  itemTaxMinor     BigInt                 @default(0) @map("item_tax_minor")
+  shippingMinor    BigInt                 @default(0) @map("shipping_minor")
+  shippingTaxMinor BigInt                 @default(0) @map("shipping_tax_minor")
+  pickupFeeMinor   BigInt                 @default(0) @map("pickup_fee_minor")
+  walletPartMinor  BigInt                 @default(0) @map("wallet_part_minor")
+  currency         String                 @default("USD") @db.Char(3)
+  status           PaymentOperationStatus @default(pending)
+  reason           String?                @db.VarChar(64)
+  providerRef      String?                @map("provider_ref") @db.VarChar(128)
+  failureCode      String?                @map("failure_code") @db.VarChar(64)
+  idempotencyKey   String                 @unique @map("idempotency_key") @db.VarChar(128)
   /// Grows only after a FINAL refusal (a new try with a new key).
-  tryNo           Int                    @default(1) @map("try_no") @db.SmallInt
+  tryNo            Int                    @default(1) @map("try_no") @db.SmallInt
   /// Provider calls of the current try.
-  attempts        Int                    @default(0)
+  attempts         Int                    @default(0)
   /// The settle sweeper may call the provider again from this moment.
-  nextAttemptAt   DateTime               @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
-  succeededAt     DateTime?              @map("succeeded_at") @db.Timestamptz(6)
-  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  nextAttemptAt    DateTime               @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  succeededAt      DateTime?              @map("succeeded_at") @db.Timestamptz(6)
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   authorization PaymentAuthorization? @relation(fields: [authorizationId], references: [id], onDelete: SetNull)
+  returnRequest ReturnRequest?        @relation(fields: [returnId], references: [id], onDelete: SetNull)
 
   @@index([status, updatedAt], map: "payment_refund_status_updated_idx")
   @@index([subOrderId], map: "payment_refund_sub_order_idx")
+  @@index([returnId], map: "payment_refund_return_id_idx")
   @@index([succeededAt], map: "payment_refund_succeeded_at_idx")
   @@map("refund")
   @@schema("payment")
@@ -2524,6 +2746,7 @@ enum DisputeClaimReason {
   damaged
   materially_different
   unauthorized
+  return_rejected
 
   @@schema("review")
 }

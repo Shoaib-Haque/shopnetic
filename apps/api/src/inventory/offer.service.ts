@@ -114,6 +114,7 @@ export class OfferService {
       condition: offer.condition,
       conditionNotes: offer.conditionNotes,
       handlingDays: offer.handlingDays,
+      changedMindReturnable: offer.changedMindReturnable,
       status: offer.status,
       minQty: offer.minQty,
       maxQty: offer.maxQty,
@@ -515,6 +516,7 @@ export class OfferService {
           condition: data.condition,
           conditionNotes: data.conditionNotes ?? null,
           handlingDays: data.handlingDays,
+          changedMindReturnable: data.changedMindReturnable,
           status: initialStatus,
           minQty: data.minQty,
           maxQty: data.maxQty ?? null,
@@ -724,6 +726,9 @@ export class OfferService {
         if (data.handlingDays !== undefined) {
           liveData.handlingDays = data.handlingDays;
         }
+        if (data.changedMindReturnable !== undefined) {
+          liveData.changedMindReturnable = data.changedMindReturnable;
+        }
         if (data.status !== undefined) {
           liveData.status = data.status;
         }
@@ -812,6 +817,9 @@ export class OfferService {
           ...(data.condition ? { condition: data.condition } : {}),
           ...(data.conditionNotes !== undefined ? { conditionNotes: data.conditionNotes } : {}),
           ...(data.handlingDays !== undefined ? { handlingDays: data.handlingDays } : {}),
+          ...(data.changedMindReturnable !== undefined
+            ? { changedMindReturnable: data.changedMindReturnable }
+            : {}),
           ...(data.status ? { status: data.status } : {}),
           ...(data.minQty !== undefined ? { minQty: data.minQty } : {}),
           ...(data.maxQty !== undefined ? { maxQty: data.maxQty } : {}),

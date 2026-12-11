@@ -13,7 +13,9 @@ export interface DisputeCandidate {
 
 const OPEN_DISPUTE = ['opened', 'seller_response_pending', 'under_review'] as const;
 
-type Db = Pick<Prisma.TransactionClient, 'ledgerJournal' | 'disputeCase'>;
+type Db = Pick<Prisma.TransactionClient, 'ledgerJournal' | 'disputeCase' | 'returnRequest'>;
+
+const CLOSED_RETURN_STATUSES = ['closed', 'cancelled', 'refunded', 'replacement_sent'] as const;
 
 /**
  * A dispute is possible only for a delivered card parcel whose money is still held: within
@@ -36,7 +38,7 @@ export async function disputeRefusals(
     else left.push(s.id);
   }
   if (left.length === 0) return out;
-  const [released, open] = await Promise.all([
+  const [released, open, openReturns] = await Promise.all([
     db.ledgerJournal.findMany({
       where: { type: 'release', refType: 'sub_order', refId: { in: left } },
       select: { refId: true },
@@ -45,11 +47,25 @@ export async function disputeRefusals(
       where: { subOrderId: { in: left }, status: { in: [...OPEN_DISPUTE] } },
       select: { subOrderId: true },
     }),
+    db.returnRequest.findMany({
+      where: { subOrderId: { in: left }, status: { notIn: [...CLOSED_RETURN_STATUSES] } },
+      select: { subOrderId: true },
+    }),
   ]);
   const releasedIds = new Set(released.map((j) => j.refId));
   const openIds = new Set(open.map((d) => d.subOrderId));
+  const returnOpenIds = new Set(openReturns.map((r) => r.subOrderId));
   for (const id of left) {
-    out.set(id, releasedIds.has(id) ? 'released' : openIds.has(id) ? 'open' : null);
+    out.set(
+      id,
+      releasedIds.has(id)
+        ? 'released'
+        : openIds.has(id)
+          ? 'open'
+          : returnOpenIds.has(id)
+            ? 'return_open'
+            : null,
+    );
   }
   return out;
 }

@@ -77,4 +77,21 @@ describe('permission catalog', () => {
       );
     }
   });
+
+  it('returns & wallet permissions match RT-T19 bundles', () => {
+    for (const role of SYSTEM_ROLES) {
+      expect(ROLE_PERMISSIONS[role].includes(Permission.SELLER_RETURNS_MANAGE)).toBe(
+        role === Role.SELLER,
+      );
+      expect(ROLE_PERMISSIONS[role].includes(Permission.RETURN_READ)).toBe(
+        role === Role.SERVICE_ADMIN || role === Role.ADMIN || role === Role.SUPER_ADMIN,
+      );
+      expect(ROLE_PERMISSIONS[role].includes(Permission.RETURN_MANAGE)).toBe(
+        role === Role.ADMIN || role === Role.SUPER_ADMIN,
+      );
+      expect(ROLE_PERMISSIONS[role].includes(Permission.WALLET_MANAGE)).toBe(
+        role === Role.ADMIN || role === Role.SUPER_ADMIN,
+      );
+    }
+  });
 });

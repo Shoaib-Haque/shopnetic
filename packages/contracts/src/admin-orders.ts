@@ -13,6 +13,7 @@ import {
 } from './orders.js';
 import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 import { orderDealUseViewSchema } from './bogo-deals.js';
+import { parcelReturnSummarySchema } from './returns.js';
 import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
 
 /**
@@ -165,6 +166,8 @@ export const adminOrderParcelSchema = z.object({
   /** Invoice and credit notes for this parcel (plan/46 INV-T14). */
   documents: z.array(documentViewSchema).default([]),
   documentStatus: documentParcelStatusSchema.default('none'),
+  /** Read-only returns on this parcel (plan/47 RT1). */
+  returns: z.array(parcelReturnSummarySchema).optional(),
 });
 export type AdminOrderParcel = z.infer<typeof adminOrderParcelSchema>;
 

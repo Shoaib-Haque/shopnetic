@@ -19,6 +19,7 @@ export const storefrontProductOfferSchema = z.object({
   condition: z.string(),
   conditionNotes: z.string().nullable().default(null),
   handlingDays: z.number().int().default(1),
+  changedMindReturnable: z.boolean().optional(),
   inStock: z.boolean().default(true),
   availableQuantity: z.number().int().nonnegative().default(0),
 });
@@ -118,6 +119,9 @@ export const storefrontProductDetailSchema = z.object({
   media: z.array(storefrontMediaAssetSchema).default([]),
   /** Default selection: first buyable variant (buy-box winner in stock), else the first. */
   selectedVariantId: z.string().uuid().nullable().default(null),
+  /** plan/47 RT-D1, RT-D10: return window in days and category-level changed-mind rule. */
+  returnWindowDays: z.number().int().positive().optional(),
+  changedMindReturnable: z.boolean().optional(),
   ratingAvg: z.number().default(0),
   ratingCount: z.number().default(0),
 });

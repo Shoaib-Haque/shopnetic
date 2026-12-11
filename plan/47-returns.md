@@ -114,7 +114,7 @@ Per item (return line) the inspection result is stored; the return's money is on
 - **RT-T16** Sweeper (`return-sweeper`, every 15 min): auto-accept 2 days after `received` (RT-D5), auto-close escalation after 7 days (RT-D11 → send back), cancel after 3 failed attempts.
 - **RT-T17** Escalation: "Ask Shopnetic to review" creates a `dispute_case` with `claim_reason = return_rejected` and `return_id`; staff decide in the disputes console; the return follows the decision.
 - **RT-T18** Notifications (email + bell, `15`): buyer — approved with code, picked up, refunded (credit note attached), replacement sent, rejected, sent back; seller — return coming (items, reason, photos), reminder at 24 h before auto-accept, escalation decided; admin bell — new escalation, wallet cash-out requested.
-- **RT-T19** Permissions: buyer (own orders); seller `seller:returns:manage` (granted to the shop owner now, design note in `21`); delivery `order:deliver`; admin `return:manage` (returns console, escalations) and `wallet:manage` (cash-outs, Admin and Super Admin only). Every staff action audited.
+- **RT-T19** Permissions: buyer (own orders); seller `seller:returns:manage` (granted to the shop owner now, design note in `21`); delivery `order:deliver`; admin `return:read` (Service Admin, Admin, Super Admin: read the returns console), `return:manage` (Admin, Super Admin: act on returns and escalations) and `wallet:manage` (cash-outs, Admin and Super Admin only). Every staff action audited.
 
 ### 5.4 Screens (RT-T20 – RT-T23)
 
@@ -127,6 +127,20 @@ Per item (return line) the inspection result is stored; the return's money is on
 
 - Money functions unit tested with the section 3 examples; integration tests on a scratch database (never review's DB); workers tests with an exported scratch `DATABASE_URL`.
 - Every batch: typecheck, lint, tests clean; UI tests in Chrome on review; loading/error/offline sweep.
+
+### 5.6 Probe results (RT0)
+
+Script: `pnpm --filter @shopnetic/payments stripe:return-probe` (`packages/payments/src/scripts/return-probe.ts`, `stripe-return-probe.ts`, unit tested in `return-probe.test.ts` with a mocked Stripe client). Refuses missing or live keys (`sk_live_`/`rk_live_`) and never prints keys.
+
+| # | Check | Status | Notes |
+| --- | --- | --- | --- |
+| 1 | Capture $34.99 PaymentIntent ($30.00 + $4.99 shipping) | Pending live run | Run on review's Stripe sandbox with `sk_test_` |
+| 2 | Partial refund #1 ($5.81) + retrieve | Pending live run | Verifies first partial refund on charge |
+| 3 | Partial refund #2 ($10.00) + retrieve | Pending live run | Verifies multiple partial refunds on same charge |
+| 4 | Over-capture refund ($20.00 > $19.18 remaining) | Pending live run | Expect refusal; record Stripe `err.code` |
+| 5 | Stripe Tax calculation (2 lines, qty 2 on line 1, + shipping) & record | Pending live run | `createFromCalculation` + `listLineItems` |
+| 6 | Partial Tax reversal of 1 unit of qty-2 line | Pending live run | `mode: 'partial'`, `quantity: 1`, negative amount & tax |
+| 7 | Partial Tax reversal of shipping only | Pending live run | `mode: 'partial'`, `shipping_cost` negative amount & tax |
 
 ## 6. Batches
 
@@ -141,15 +155,26 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | RT4 | Wallet: COD refunds to wallet, wallet page, wallet at checkout (tender, pro-rata refund back), cash-out request + admin mark paid, buyer page balance. | RT3 |
 | RT5 | Replacement, rejection and escalation: replacement parcel, send-back trips, "Ask Shopnetic to review" into disputes, dispute button limited to "not received" (RT-P3), admin returns console. Manual tests in `Manual_UI_tests.txt`. | RT4 |
 
+Gemini (agy) builds each batch from the briefs in `tmp/agy-returns/` (shared rules `RULES.md`, then `RT0.md` … `RT5.md`; owner, 2026-12-11). Claude verifies each batch on review before the next one is sent. The briefs treat RT-P1–RT-P10 as accepted.
+
+### RT0 as built (2026-12-11)
+
+- **Probe (`packages/payments`)**: `return-probe.ts`, `stripe-return-probe.ts`, `return-probe.test.ts`, and `stripe:return-probe` script. Key check refuses missing/live keys; mocked provider tests pass. Live sandbox run pending on review.
+- **Migrations (`packages/db`)**: `20261227100000_returns_rt0_tables` (`orders.return_request`, `orders.return_line` with `qty > 0` CHECK and partial unique index `return_line_one_open_per_order_line_idx WHERE is_open = true`, `orders.return_event`, `payment.wallet_entry`, `payment.wallet_cashout_request`, `orders.sub_order.wallet_paid_minor`), `20261227100100_returns_rt0_refund_breakdown` (`payment.refund.return_id` + breakdown columns), `20261227100200_returns_rt0_returnable_flags` (`catalog.category.changed_mind_returnable`, `inventory.offer.changed_mind_returnable`, `orders.order_line.changed_mind_returnable`), `20261227100300_returns_rt0_dispute_enum` (`return_rejected` on `review.DisputeClaimReason`).
+- **Return number & returnable rule (`apps/api`)**: `generateReturnNumber` (`RT-YYMMDD-XXXXXX` in `orders/return-number.ts`), `changedMindReturnable` & `resolveCategoryChangedMindReturnable` (`catalog/returnable.ts`), `RETURN_WINDOW_DAYS=14` in `config/env.ts` and `.env.example`, wired into `CategoryService`, `OfferService`, `StorefrontService`, and `CheckoutService` (`orderLine` snapshot at placement).
+- **Permissions (`packages/auth`)**: `seller:returns:manage` (Seller), `return:read` (Service Admin, Admin, Super Admin), `return:manage` (Admin, Super Admin), `wallet:manage` (Admin, Super Admin).
+- **Contracts (`packages/contracts`)**: `src/returns.ts` (enums, `createReturnRequestSchema` with 1–5 photo validation for seller-fault and <=500 char note, buyer/seller/admin views, `RETURN_NOT_ALLOWED`, wallet & refund breakdown schemas) plus `changedMindReturnable` / `returnWindowDays` on category, offer, order-line, and storefront PDP schemas.
+- **UI (`apps/admin`, `apps/seller`, `apps/storefront`)**: Admin category form "Changed-mind returns" select (Inherit / Allowed / Not allowed with inherited value); Seller offer form "Accept changed-mind returns" switch; Storefront PDP buy box return rule line (`14-day returns` / `Returns for faulty items only`), all with `next-intl` copy.
+
 ## 7. UI Tests Specification
 
 Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (Apex), fx-seller-113@, delivery@, admin@, service@. Stripe test cards only.
 
 ### Group A — Returnable rules (RT0)
 
-- A1 Admin sets a category "Changed-mind returns: off" → child categories inherit; product page of an item there says "Returns for faulty items only"; other products say "14-day returns".
-- A2 Seller switches it off on one offer → that offer's product page shows the rule; another seller's offer on the same product is unchanged.
-- A3 An order placed before the change keeps its old rule (snapshot).
+- **A1 (RT0)** Admin sets a category "Changed-mind returns: off" → child categories inherit; product page of an item there says "Returns for faulty items only"; other products say "14-day returns".
+- **A2 (RT0)** Seller switches it off on one offer → that offer's product page shows the rule; another seller's offer on the same product is unchanged.
+- **A3 (RT0)** An order placed before the change keeps its old rule (snapshot).
 
 ### Group B — Buyer request (RT1)
 
@@ -213,3 +238,5 @@ Carrier return labels and drop-off points; restocking fees; partial-amount refun
 ## Changelog
 
 - 2026-12-11 — Plan written. Owner decisions RT-D1–RT-D13 taken (window 14 days, escrow stays 7 days with recovery, pickup cost by reason, COD to wallet with manual cash-out, refund after inspection with 2-day auto-accept, no restocking fee, auto-approval, replacement once, returnable flags per category and offer, escalation to disputes, rejected items sent back, 20 % commission admin fee max $5). Claude's proposals RT-P1–RT-P10 wait for the owner's OK. Batches RT0–RT5.
+- 2026-12-11 — Agy briefs written (`tmp/agy-returns/`); permissions refined: `return:read` for Service Admin, `return:manage` and `wallet:manage` for Admin / Super Admin.
+- 2026-12-11 — RT0 built (probe script, expand-only migrations, permissions, contracts, returnable rule & checkout snapshot, admin/seller/storefront UI). Live Stripe probe run pending on review.

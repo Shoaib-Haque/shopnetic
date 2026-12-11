@@ -52,6 +52,8 @@ const formSchema = z.object({
   requireSizeChart: z.boolean(),
   /** null = inherit from the parent (plan/33 TX-T3). */
   taxCode: z.string().nullable(),
+  /** 'inherit' = null, 'allowed' = true, 'not_allowed' = false (plan/47 RT-T4). */
+  changedMindReturns: z.enum(['inherit', 'allowed', 'not_allowed']),
 });
 type FormValues = z.infer<typeof formSchema>;
 
@@ -67,6 +69,7 @@ const EMPTY: FormValues = {
   allowVideo: true,
   requireSizeChart: false,
   taxCode: null,
+  changedMindReturns: 'inherit',
 };
 
 /** API error code → the form field it belongs under. */
@@ -190,6 +193,12 @@ export function CategoryFormModal({
         allowVideo: category.mediaRules?.allowVideo ?? true,
         requireSizeChart: category.mediaRules?.requireSizeChart ?? false,
         taxCode: category.taxCode,
+        changedMindReturns:
+          category.changedMindReturnable === true
+            ? 'allowed'
+            : category.changedMindReturnable === false
+              ? 'not_allowed'
+              : 'inherit',
       });
     } else {
       reset({ ...EMPTY, parentId: initialParentId ?? '' });
@@ -223,6 +232,18 @@ export function CategoryFormModal({
     };
   }, [allCategories, parentIdValue]);
 
+  const inheritedChangedMindReturnable = useMemo<boolean>(() => {
+    const byId = new Map(allCategories.map((c) => [c.id, c]));
+    const chain = categoryChain(parentIdValue || null, byId);
+    let resolved = true;
+    for (const c of chain) {
+      if (c.changedMindReturnable !== null && c.changedMindReturnable !== undefined) {
+        resolved = c.changedMindReturnable;
+      }
+    }
+    return resolved;
+  }, [allCategories, parentIdValue]);
+
   async function onSubmit(v: FormValues): Promise<void> {
     setFormError(null);
     clearErrors(); // drop any server errors from a previous attempt
@@ -244,6 +265,9 @@ export function CategoryFormModal({
           brandRequirement: v.brandRequirement,
           mediaRules,
           ...(v.taxCode ? { taxCode: v.taxCode } : {}),
+          ...(v.changedMindReturns !== 'inherit'
+            ? { changedMindReturnable: v.changedMindReturns === 'allowed' }
+            : {}),
         });
         onSaved('created', c);
       } else if (category) {
@@ -265,6 +289,12 @@ export function CategoryFormModal({
           ...(d.parentId ? { parentId: v.parentId || null } : {}),
           ...(hasMediaRuleChanges ? { mediaRules } : {}),
           ...(d.taxCode ? { taxCode: v.taxCode } : {}),
+          ...(d.changedMindReturns
+            ? {
+                changedMindReturnable:
+                  v.changedMindReturns === 'inherit' ? null : v.changedMindReturns === 'allowed',
+              }
+            : {}),
           // guard against clobbering another admin's edit made since this form opened
           expectedUpdatedAt: category.updatedAt,
         });
@@ -528,6 +558,41 @@ export function CategoryFormModal({
               disabled={readOnly}
               invalid={Boolean(errors.taxCode)}
             />
+          )}
+        />
+      </Field>
+
+      <Field
+        label={t('categories.form.changedMindReturns')}
+        htmlFor="cat-changed-mind-returns"
+        error={fieldError('changedMindReturns')}
+      >
+        <Controller
+          control={control}
+          name="changedMindReturns"
+          render={({ field }) => (
+            <Select
+              value={field.value}
+              onValueChange={(val) => field.onChange(val as 'inherit' | 'allowed' | 'not_allowed')}
+              disabled={readOnly}
+            >
+              <SelectTrigger id="cat-changed-mind-returns">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="inherit">
+                  {t('categories.form.changedMindInherit', {
+                    inherited: inheritedChangedMindReturnable
+                      ? t('categories.form.changedMindAllowed')
+                      : t('categories.form.changedMindNotAllowed'),
+                  })}
+                </SelectItem>
+                <SelectItem value="allowed">{t('categories.form.changedMindAllowed')}</SelectItem>
+                <SelectItem value="not_allowed">
+                  {t('categories.form.changedMindNotAllowed')}
+                </SelectItem>
+              </SelectContent>
+            </Select>
           )}
         />
       </Field>

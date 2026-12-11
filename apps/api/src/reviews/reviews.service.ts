@@ -339,19 +339,25 @@ export class ReviewsService {
     };
   }
 
-  async createUploadUrl(accountId: string, fileName: string, contentType: string) {
+  async createUploadUrl(
+    accountId: string,
+    fileName: string,
+    contentType: string,
+    purpose: 'review' | 'return' = 'review',
+  ) {
     if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
       throw AppError.validation(
         [{ field: 'contentType', rule: 'custom', message: 'errors.field.invalid_type' }],
         'Only JPEG, PNG, and WebP review photos are supported',
       );
     }
+    const prefix = purpose === 'return' ? 'returns' : 'reviews';
     return this.storage.createUploadUrl({
-      ownerType: 'reviews',
+      ownerType: prefix,
       ownerId: accountId,
       fileName,
       contentType,
-      customPrefix: 'reviews',
+      customPrefix: prefix,
     });
   }
 

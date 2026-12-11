@@ -32,6 +32,12 @@ const shipByReminderPayload = subOrderPayload.extend({
 const holdExpiringPayload = subOrderPayload.extend({
   target: z.enum(['seller', 'admin']),
 });
+const returnRequestedPayload = subOrderPayload.extend({
+  returnId: z.string().uuid(),
+  returnNumber: z.string().min(1),
+  returnCode: z.string().optional(),
+  reasonSummary: z.string().optional(),
+});
 
 const ATTEMPT_REASON: Record<DeliveryAttemptReason, string> = {
   nobody_home: 'nobody was home',
@@ -80,6 +86,7 @@ const DISPATCH_ORDER_EVENTS = new Set<string>([
   DomainEvent.SUBORDER_SHIP_BY_REMINDER,
   DomainEvent.PAYMENT_HOLD_EXPIRING,
   DomainEvent.DISPUTE_OPENED,
+  DomainEvent.RETURN_REQUESTED,
 ]);
 
 export function isOrderDispatchEvent(eventType: string): boolean {
@@ -567,6 +574,62 @@ export async function buildOrderDispatchJobs(
               _inAppPayload: inApp,
               _fallbackSubject: `Payment declined for order ${order}`,
               _fallbackText: body(declinedIntro, sellerLink),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    case DomainEvent.RETURN_REQUESTED: {
+      const { returnId, returnNumber, returnCode, reasonSummary } = returnRequestedPayload.parse(
+        job.payload,
+      );
+      if (p.buyerAccountId) {
+        const inApp = { ...baseInApp, returnId, returnNumber };
+        out.push(
+          makeJob(
+            job.id,
+            'buyer.return_approved',
+            p.buyerAccountId,
+            {
+              ...inApp,
+              returnCode: returnCode ?? '',
+              buyerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Return ${returnNumber} approved`,
+              _fallbackText: body(
+                `Your return request ${returnNumber} for order ${order} has been approved.`,
+                returnCode ? `Return code: ${returnCode}` : null,
+                'Give this 6-digit code to our delivery staff when they pick up your item.',
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      if (p.sellerAccountId) {
+        const inApp = { ...baseInApp, returnId, returnNumber };
+        out.push(
+          makeJob(
+            job.id,
+            'seller.return_coming',
+            p.sellerAccountId,
+            {
+              ...inApp,
+              reasonSummary: reasonSummary ?? 'Return requested',
+              itemsText,
+              sellerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Return ${returnNumber} coming for order ${order}`,
+              _fallbackText: body(
+                `A return (${returnNumber}) was requested for order ${order}.`,
+                reasonSummary ? `Reason: ${reasonSummary}` : null,
+                itemsText,
+                sellerLink,
+              ),
             },
             correlationId,
           ),

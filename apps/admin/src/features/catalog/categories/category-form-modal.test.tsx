@@ -353,4 +353,34 @@ describe('CategoryFormModal — tax code (plan/33 TX-T3)', () => {
       expect.objectContaining({ taxCode: 'txcd_30011000' }),
     );
   });
+
+  it('shows inherited changed-mind returnable value and sends override on save (RT0)', async () => {
+    const parent = cat('p-ret', 'Final Sale', { changedMindReturnable: false });
+    const child = cat('c-ret', 'Sub', { parentId: 'p-ret', path: 'p-ret.c-ret' });
+    mockedUpdateCategory.mockResolvedValueOnce({ ...child, changedMindReturnable: true });
+
+    renderAdmin(
+      <CategoryFormModal
+        open
+        onOpenChange={vi.fn()}
+        mode="edit"
+        category={child}
+        allCategories={[parent, child]}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    const trigger = await screen.findByRole('combobox', { name: 'Changed-mind returns' });
+    expect(trigger).toHaveTextContent('Inherit (Not allowed)');
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('option', { name: 'Allowed' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(mockedUpdateCategory).toHaveBeenCalledWith('c-ret', {
+        changedMindReturnable: true,
+        expectedUpdatedAt: child.updatedAt,
+      }),
+    );
+  });
 });

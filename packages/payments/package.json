@@ -21,7 +21,8 @@
     "stripe:payout-probe": "tsx --env-file-if-exists=.env src/scripts/stripe-payout-probe.ts",
     "clean": "rm -rf dist *.tsbuildinfo",
     "stripe:tax-setup": "tsx --env-file-if-exists=.env src/scripts/stripe-tax-setup.ts",
-    "stripe:tax-probe": "tsx --env-file-if-exists=.env src/scripts/stripe-tax-probe.ts"
+    "stripe:tax-probe": "tsx --env-file-if-exists=.env src/scripts/stripe-tax-probe.ts",
+    "stripe:return-probe": "tsx --env-file-if-exists=.env src/scripts/stripe-return-probe.ts"
   },
   "dependencies": {
     "@shopnetic/contracts": "workspace:*",
