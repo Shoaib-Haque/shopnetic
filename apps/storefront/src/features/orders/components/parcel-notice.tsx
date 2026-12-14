@@ -72,7 +72,8 @@ export function ParcelNotice({
         {parcel.cancelReason ? <p>{t(`cancelReason.${parcel.cancelReason}`)}</p> : null}
         {isCard && cardMinor > 0 ? (
           <p>{t('notice.notCharged', { amount: money(cardMinor) })}</p>
-        ) : walletBack === null ? (
+        ) : cardMinor > 0 || walletBack === null ? (
+          // Cash on delivery: nothing to pay for the rest. Wallet only: the wallet line says it all.
           <p>{t('notice.nothingToPay')}</p>
         ) : null}
         {walletBack}

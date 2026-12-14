@@ -277,6 +277,18 @@ describe('order page', () => {
       ).toBeDefined();
     });
 
+    it('a cancelled cash + wallet parcel: nothing to pay for the rest, wallet part back', async () => {
+      await show(
+        order([parcel(1, { status: 'cancelled', cancelledBy: 'buyer', walletPaidMinor: 1000 })], {
+          paymentMethodType: 'cod',
+        }),
+      );
+      expect(screen.getByText('You have nothing to pay for it.')).toBeDefined();
+      expect(
+        screen.getByText('The $10.00 paid from your Shopnetic wallet went back to your wallet.'),
+      ).toBeDefined();
+    });
+
     it('a cancelled wallet-only parcel: no card text, only the wallet line', async () => {
       await show(
         order([parcel(1, { status: 'cancelled', cancelledBy: 'buyer', walletPaidMinor: 2704 })]),
