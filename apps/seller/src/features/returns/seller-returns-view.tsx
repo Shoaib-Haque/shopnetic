@@ -9,6 +9,7 @@ import {
   type ReturnInspection,
   type SellerReturnListItem,
   type SellerReturnView,
+  uploadUrlResponseSchema,
 } from '@shopnetic/contracts';
 import { Button } from '@shopnetic/ui';
 import { z } from 'zod';
@@ -25,6 +26,11 @@ interface InspectDraft {
   note: string;
   photos: string[];
 }
+
+/** The API answers `{ uploadUrl, fileKey, publicUrl }` (storage service). */
+const uploadResponseSchema = z.object({
+  data: uploadUrlResponseSchema.pick({ uploadUrl: true, fileKey: true }),
+});
 
 export function SellerReturnsView({ locale }: { locale: string }) {
   const t = useTranslations('returns');
@@ -146,14 +152,14 @@ export function SellerReturnsView({ locale }: { locale: string }) {
           }),
         });
         if (!res.ok) throw new Error('upload-url failed');
-        const json = (await res.json()) as { data: { uploadUrl: string; storageKey: string } };
+        const json = uploadResponseSchema.parse(await res.json());
         const put = await fetch(json.data.uploadUrl, {
           method: 'PUT',
           headers: { 'Content-Type': file.type || 'image/jpeg' },
           body: file,
         });
         if (!put.ok) throw new Error('upload put failed');
-        added.push(json.data.storageKey);
+        added.push(json.data.fileKey);
       }
       updateDraft(lineId, { photos: [...current.photos, ...added] });
     } catch {

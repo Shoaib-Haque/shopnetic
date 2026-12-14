@@ -17,7 +17,9 @@ import {
   type RefundBreakdown,
   type ReturnReason,
   type ReturnResolution,
+  uploadUrlResponseSchema,
 } from '@shopnetic/contracts';
+import { z } from 'zod';
 import { Button, Surface } from '@shopnetic/ui';
 import { fetchOrder } from '@/features/orders/order-api';
 
@@ -39,6 +41,11 @@ export interface ReturnRequestFormProps {
 
 const SELLER_FAULT_REASONS = sellerFaultReasonSchema.options;
 const CHANGED_MIND_REASONS = changedMindReasonSchema.options;
+
+/** The API answers `{ uploadUrl, fileKey, publicUrl }` (storage service). */
+const uploadResponseSchema = z.object({
+  data: uploadUrlResponseSchema.pick({ uploadUrl: true, fileKey: true }),
+});
 
 export function ReturnRequestForm({
   locale,
@@ -188,16 +195,14 @@ export function ReturnRequestForm({
           }),
         });
         if (!res.ok) throw new Error('upload-url failed');
-        const json = (await res.json()) as {
-          data: { uploadUrl: string; storageKey: string };
-        };
+        const json = uploadResponseSchema.parse(await res.json());
         const put = await fetch(json.data.uploadUrl, {
           method: 'PUT',
           headers: { 'Content-Type': file.type || 'image/jpeg' },
           body: file,
         });
         if (!put.ok) throw new Error('upload put failed');
-        added.push(json.data.storageKey);
+        added.push(json.data.fileKey);
       }
       updateDraft(lineId, { photos: [...current.photos, ...added] });
     } catch {

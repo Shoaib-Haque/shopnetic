@@ -179,4 +179,51 @@ describe('ReturnRequestForm (RT1)', () => {
     ).toBeTruthy();
     expect((screen.getByLabelText(/Details/) as HTMLTextAreaElement).value).toBe('Keep this note');
   });
+
+  it('keeps the uploaded photo key from the API answer (fileKey) and shows its name', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/reviews/upload-url') {
+        return new Response(
+          JSON.stringify({
+            data: {
+              uploadUrl: 'http://localhost:4000/admin/v1/storage/upload?key=k',
+              fileKey: 'returns/acc-1/2026/12/damage.png',
+              publicUrl: 'http://localhost:4000/media/returns/acc-1/2026/12/damage.png',
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(null, { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { container } = renderForm();
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'damaged' } });
+    const input = container.querySelector('input[type="file"]');
+    if (!(input instanceof HTMLInputElement)) throw new Error('no file input');
+    fireEvent.change(input, {
+      target: { files: [new File(['x'], 'damage.png', { type: 'image/png' })] },
+    });
+    expect(await screen.findByText('damage.png')).toBeTruthy();
+    expect(screen.queryByText('Could not upload photo. Please try again.')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the upload error instead of crashing when the answer has no key', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () => new Response(JSON.stringify({ data: { uploadUrl: 'x' } }), { status: 200 }),
+      ),
+    );
+    const { container } = renderForm();
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'damaged' } });
+    const input = container.querySelector('input[type="file"]');
+    if (!(input instanceof HTMLInputElement)) throw new Error('no file input');
+    fireEvent.change(input, {
+      target: { files: [new File(['x'], 'damage.png', { type: 'image/png' })] },
+    });
+    expect(await screen.findByText('Could not upload photo. Please try again.')).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
 });
