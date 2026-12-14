@@ -224,10 +224,11 @@ export function ReturnDetailView({
         </ul>
       </Surface>
 
-      {/* No estimate once nothing will be refunded (rejected and not escalated, sent back, closed, cancelled). */}
+      {/* No estimate once nothing will be refunded (rejected and not escalated, sent back, closed, cancelled).
+          A replacement return shows the box only once a refund exists (replacement failed or out of stock, staff grant). */}
       {data.refundBreakdown &&
-      data.resolution === 'refund' &&
-      (data.refund != null || !NO_REFUND_STATUSES.has(data.status)) ? (
+      (data.refund != null ||
+        (data.resolution === 'refund' && !NO_REFUND_STATUSES.has(data.status))) ? (
         <Surface variant="raised" className="p-5 space-y-2">
           <h2 className="text-body-sm font-semibold text-foreground">
             {data.refund && data.refund.status !== 'wallet_pending'

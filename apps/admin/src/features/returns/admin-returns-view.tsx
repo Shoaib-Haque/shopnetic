@@ -23,6 +23,8 @@ const listEnvelopeSchema = z.object({
   meta: z.object({ nextCursor: z.string().nullable() }).optional(),
 });
 
+/** A driver trip exists only in these states; before approval or after the hand-over there is none. */
+const TRIP_STATUSES = new Set(['approved', 'pickup_assigned', 'in_transit', 'sending_back']);
 export function AdminReturnsView({
   locale,
   canManage = false,
@@ -294,21 +296,23 @@ export function AdminReturnsView({
                 {t(`detail.reasonKinds.${detail.reasonKind}`)}
               </dd>
             </div>
-            <div>
-              <dt className="inline text-muted-foreground">{t('detail.trip')}: </dt>
-              <dd className="inline" data-testid="admin-return-trip">
-                {detail.status === 'sending_back' ? t('detail.toBuyer') : t('detail.toSeller')}
-                {' · '}
-                {detail.assignedTo ? t('detail.assigned') : t('detail.inPool')}
-                {' · '}
-                <Link
-                  href={`${base}/deliveries?list=all`}
-                  className="text-primary underline underline-offset-2"
-                >
-                  {t('detail.deliveries')}
-                </Link>
-              </dd>
-            </div>
+            {TRIP_STATUSES.has(detail.status) ? (
+              <div>
+                <dt className="inline text-muted-foreground">{t('detail.trip')}: </dt>
+                <dd className="inline" data-testid="admin-return-trip">
+                  {detail.status === 'sending_back' ? t('detail.toBuyer') : t('detail.toSeller')}
+                  {' · '}
+                  {detail.assignedTo ? t('detail.assigned') : t('detail.inPool')}
+                  {' · '}
+                  <Link
+                    href={`${base}/deliveries?list=all`}
+                    className="text-primary underline underline-offset-2"
+                  >
+                    {t('detail.deliveries')}
+                  </Link>
+                </dd>
+              </div>
+            ) : null}
             {detail.escalationDeadlineAt && detail.status === 'rejected' ? (
               <div>
                 <dt className="inline text-muted-foreground">{t('detail.escalateUntil')}: </dt>

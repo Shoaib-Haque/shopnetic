@@ -388,7 +388,7 @@ describe.skipIf(!hasDb)('Returns RT5 (plan/47, integration)', () => {
           payload: { path: ['failed'], equals: true },
         },
       });
-      expect(outbox).not.toBeNull();
+      expect(outbox?.payload).toMatchObject({ failed: true, failReason: 'cancelled' });
 
       // A second cancel call changes nothing.
       expect(await requestVoid(ctx, next.subOrderId, SYSTEM_ACTOR)).toEqual({

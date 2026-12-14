@@ -1578,6 +1578,21 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     bodyTemplate: 'Return {{returnNumber}}: replacement not delivered, refunded instead.',
   },
   {
+    eventKey: 'buyer.replacement_sent.cancelled',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}}: refund instead of a replacement',
+    bodyTemplate:
+      'The replacement parcel for return {{returnNumber}} was cancelled, so we refund you instead.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.replacement_sent.cancelled',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}}: replacement cancelled, refunded instead.',
+  },
+  {
     eventKey: 'buyer.return_sending_back',
     channel: 'email',
     locale: 'en',

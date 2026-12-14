@@ -130,6 +130,7 @@ export async function failReplacementParcel(
         returnId: ret.id,
         returnNumber: ret.returnNumber,
         failed: true,
+        failReason: reason,
       },
     },
   });

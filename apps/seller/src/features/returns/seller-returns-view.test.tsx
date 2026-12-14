@@ -148,6 +148,19 @@ describe('SellerReturnsView (RT1)', () => {
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes('/api/seller/returns/upload-url')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              uploadUrl: 'http://storage.test/put',
+              fileKey: 'returns/seller-1/1797239486459-d1c0ac92-scuff.jpg',
+              publicUrl: 'http://storage.test/scuff.jpg',
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === 'http://storage.test/put') return new Response(null, { status: 200 });
       if (url.includes('/api/seller/returns?tab=to_inspect')) {
         return new Response(
           JSON.stringify({
@@ -211,6 +224,14 @@ describe('SellerReturnsView (RT1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save inspection' }));
     expect(screen.getByText('Enter a rejection reason.')).toBeInTheDocument();
     expect(screen.getByText('Upload at least 1 photo when rejecting an item.')).toBeInTheDocument();
+
+    // RT5 review fix: the upload answer's fileKey is used, and the chip shows the seller's file name.
+    const fileInput = document.querySelector('input[type="file"]');
+    if (!(fileInput instanceof HTMLInputElement)) throw new Error('no file input');
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['x'], 'scuff.jpg', { type: 'image/jpeg' })] },
+    });
+    expect(await screen.findByText('scuff.jpg')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('radio', { name: 'Resellable (return to stock)' }));
     const saveBtn = screen.getByRole('button', { name: 'Save inspection' });

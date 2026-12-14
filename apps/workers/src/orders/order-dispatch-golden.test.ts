@@ -333,6 +333,28 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     );
   });
 
+  it('a replacement the seller or staff cancelled says cancelled, not undelivered (plan/47 RT5)', async () => {
+    const jobs = await buildOrderDispatchJobs(
+      makeJob(DomainEvent.RETURN_REPLACEMENT_SENT, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        returnId: '0193a000-0000-7000-8000-0000000000aa',
+        returnNumber: 'RT-261214-AAAAAA',
+        failed: true,
+        failReason: 'cancelled',
+      }),
+      makeReader(makeParcel({})),
+      LINKS,
+    );
+    expect(jobs.map((j) => j.eventKey)).toEqual(['buyer.replacement_sent.cancelled']);
+    const tpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+      (t) => t.eventKey === 'buyer.replacement_sent.cancelled' && t.channel === 'email',
+    );
+    const text = renderTemplateString(tpl!.bodyTemplate, jobs[0]!.payload);
+    expect(text).toContain('RT-261214-AAAAAA was cancelled, so we refund you instead');
+    expect(text).not.toContain('could not be delivered');
+  });
+
   it('never seeds a template whose subject or body is only a single variable', () => {
     const singleVarRegex = /^\s*\{\{[^}]+\}\}\s*$/;
     for (const tpl of DEFAULT_NOTIFICATION_TEMPLATES) {

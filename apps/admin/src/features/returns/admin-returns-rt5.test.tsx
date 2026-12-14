@@ -159,6 +159,25 @@ describe('AdminReturnsView RT5 console (RT-T22)', () => {
     expect(screen.getByTestId('admin-return-refunds').textContent).not.toContain('01950000');
   });
 
+  it('the trip line shows only while a driver trip exists', async () => {
+    api.mockImplementation(async (path: string) =>
+      path.startsWith('/returns?') ? { data: [row], meta: { nextCursor: null } } : detail(),
+    );
+    renderView(false);
+    await openDetail();
+    expect(screen.getByTestId('admin-return-trip').textContent).toContain('Buyer to seller');
+    cleanup();
+
+    api.mockImplementation(async (path: string) =>
+      path.startsWith('/returns?')
+        ? { data: [row], meta: { nextCursor: null } }
+        : detail({ status: 'refunded' }),
+    );
+    renderView(false);
+    await openDetail();
+    expect(screen.queryByTestId('admin-return-trip')).toBeNull();
+  });
+
   it('cancel: a double click posts once, with the reason', async () => {
     let release: (v: unknown) => void = () => {};
     api.mockImplementation(async (path: string, init?: { method?: string }) => {

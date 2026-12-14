@@ -75,6 +75,8 @@ export function ReturnRequestForm({
   const [preview, setPreview] = useState<RefundBreakdown | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
+  // The buyer's own file name per stored key, for the photo chips (the key carries a stored prefix).
+  const [photoNames, setPhotoNames] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const submitLockRef = useRef(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -184,6 +186,7 @@ export function ReturnRequestForm({
 
     try {
       const added: string[] = [];
+      const names: Record<string, string> = {};
       for (const file of Array.from(files)) {
         const res = await fetch('/api/reviews/upload-url', {
           method: 'POST',
@@ -203,8 +206,10 @@ export function ReturnRequestForm({
         });
         if (!put.ok) throw new Error('upload put failed');
         added.push(json.data.fileKey);
+        if (file.name) names[json.data.fileKey] = file.name;
       }
       updateDraft(lineId, { photos: [...current.photos, ...added] });
+      setPhotoNames((prev) => ({ ...prev, ...names }));
     } catch {
       setFieldErrors((prev) => ({ ...prev, [`photos:${lineId}`]: t('errors.photoUploadFailed') }));
     } finally {
@@ -513,7 +518,9 @@ export function ReturnRequestForm({
                           key={key}
                           className="inline-flex items-center gap-1.5 rounded-control border border-border bg-muted/40 px-2.5 py-1 text-caption"
                         >
-                          <span className="max-w-32 truncate">{key.split('/').pop()}</span>
+                          <span className="max-w-32 truncate">
+                            {photoNames[key] ?? key.split('/').pop()}
+                          </span>
                           <button
                             type="button"
                             aria-label={t('removePhoto')}

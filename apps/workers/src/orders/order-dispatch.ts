@@ -919,17 +919,23 @@ export async function buildOrderDispatchJobs(
     // plan/47 RT5 (RT-T18): replacement parcel made, or out of stock and refunded instead.
     case DomainEvent.RETURN_REPLACEMENT_SENT: {
       const parsed = returnRequestedPayload
-        .extend({ unavailable: z.boolean().optional(), failed: z.boolean().optional() })
+        .extend({
+          unavailable: z.boolean().optional(),
+          failed: z.boolean().optional(),
+          failReason: z.enum(['cancelled', 'not_delivered']).optional(),
+        })
         .parse(job.payload);
       if (!p.buyerAccountId) break;
       const inApp = { ...baseInApp, returnId: parsed.returnId, returnNumber: parsed.returnNumber };
       const unavailable = parsed.unavailable === true;
       // Review fix: the replacement parcel was cancelled or not delivered; refunded instead.
       if (parsed.failed === true) {
+        // A cancelled replacement never left; the older payloads without a reason read as not delivered.
+        const cancelled = parsed.failReason === 'cancelled';
         out.push(
           makeJob(
             job.id,
-            'buyer.replacement_sent.failed',
+            cancelled ? 'buyer.replacement_sent.cancelled' : 'buyer.replacement_sent.failed',
             p.buyerAccountId,
             {
               ...inApp,
@@ -937,7 +943,9 @@ export async function buildOrderDispatchJobs(
               _inAppPayload: inApp,
               _fallbackSubject: `Return ${parsed.returnNumber}: refund instead of a replacement`,
               _fallbackText: body(
-                `The replacement parcel for return ${parsed.returnNumber} could not be delivered, so we refund you instead.`,
+                cancelled
+                  ? `The replacement parcel for return ${parsed.returnNumber} was cancelled, so we refund you instead.`
+                  : `The replacement parcel for return ${parsed.returnNumber} could not be delivered, so we refund you instead.`,
                 buyerLink,
               ),
             },

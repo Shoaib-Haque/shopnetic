@@ -187,7 +187,7 @@ describe('ReturnRequestForm (RT1)', () => {
           JSON.stringify({
             data: {
               uploadUrl: 'http://localhost:4000/admin/v1/storage/upload?key=k',
-              fileKey: 'returns/acc-1/2026/12/damage.png',
+              fileKey: 'returns/acc-1/1797239486459-d1c0ac92-damage.png',
               publicUrl: 'http://localhost:4000/media/returns/acc-1/2026/12/damage.png',
             },
           }),

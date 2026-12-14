@@ -45,6 +45,8 @@ export function SellerReturnsView({ locale }: { locale: string }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [uploadingFor, setUploadingFor] = useState<string | null>(null);
+  // The seller's own file name per stored key, for the photo chips (the key carries a stored prefix).
+  const [photoNames, setPhotoNames] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const saveLockRef = useRef(false);
 
@@ -142,6 +144,7 @@ export function SellerReturnsView({ locale }: { locale: string }) {
     });
     try {
       const added: string[] = [];
+      const names: Record<string, string> = {};
       for (const file of Array.from(files)) {
         const res = await fetch('/api/seller/returns/upload-url', {
           method: 'POST',
@@ -160,8 +163,10 @@ export function SellerReturnsView({ locale }: { locale: string }) {
         });
         if (!put.ok) throw new Error('upload put failed');
         added.push(json.data.fileKey);
+        if (file.name) names[json.data.fileKey] = file.name;
       }
       updateDraft(lineId, { photos: [...current.photos, ...added] });
+      setPhotoNames((prev) => ({ ...prev, ...names }));
     } catch {
       setFieldErrors((prev) => ({
         ...prev,
@@ -498,7 +503,9 @@ export function SellerReturnsView({ locale }: { locale: string }) {
                                   key={key}
                                   className="inline-flex items-center gap-1 rounded border bg-muted/40 px-2 py-1 text-xs"
                                 >
-                                  <span className="max-w-28 truncate">{key.split('/').pop()}</span>
+                                  <span className="max-w-28 truncate">
+                                    {photoNames[key] ?? key.split('/').pop()}
+                                  </span>
                                   <button
                                     type="button"
                                     aria-label={t('inspection.removePhoto')}
