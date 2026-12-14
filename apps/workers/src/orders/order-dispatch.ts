@@ -101,6 +101,10 @@ const DISPATCH_ORDER_EVENTS = new Set<string>([
   DomainEvent.RETURN_RECEIVED,
   DomainEvent.RETURN_INSPECT_REMINDER,
   DomainEvent.RETURN_INSPECTED,
+  DomainEvent.RETURN_REPLACEMENT_SENT,
+  DomainEvent.RETURN_SENDING_BACK,
+  DomainEvent.RETURN_ESCALATED,
+  DomainEvent.RETURN_ESCALATION_DECIDED,
 ]);
 
 export function isOrderDispatchEvent(eventType: string): boolean {
@@ -861,9 +865,16 @@ export async function buildOrderDispatchJobs(
 
     case DomainEvent.RETURN_INSPECTED: {
       const parsed = returnRequestedPayload
-        .extend({ outcome: z.enum(['accepted', 'partly_rejected', 'rejected']) })
+        .extend({
+          outcome: z.enum(['accepted', 'partly_rejected', 'rejected']),
+          resolution: z.enum(['refund', 'replace']).optional(),
+          escalationDeadlineAt: z.string().datetime().nullable().optional(),
+        })
         .parse(job.payload);
-      if (p.buyerAccountId) {
+      // plan/47 RT5: an accepted replacement is told by `buyer.replacement_sent` (or its
+      // out-of-stock case); "your refund will follow" would be wrong.
+      const replaceAccepted = parsed.outcome === 'accepted' && parsed.resolution === 'replace';
+      if (p.buyerAccountId && !replaceAccepted) {
         const inApp = {
           ...baseInApp,
           returnId: parsed.returnId,
@@ -876,6 +887,10 @@ export async function buildOrderDispatchJobs(
             : parsed.outcome === 'partly_rejected'
               ? `Some items in return ${parsed.returnNumber} were accepted (your refund will follow) and some were rejected.`
               : `Your return ${parsed.returnNumber} for order ${order} was rejected after inspection. You can ask Shopnetic to review within 7 days.`;
+        // RT5 (RT-T18): the last day to ask Shopnetic to review, on the return page.
+        const deadline = parsed.escalationDeadlineAt
+          ? `You can ask Shopnetic to review the rejected items on the return page until ${new Date(parsed.escalationDeadlineAt).toUTCString()}.`
+          : null;
         out.push(
           makeJob(
             job.id,
@@ -885,8 +900,156 @@ export async function buildOrderDispatchJobs(
               ...inApp,
               buyerLink,
               _inAppPayload: inApp,
+              escalationDeadline: deadline ?? '',
               _fallbackSubject: `Return ${parsed.returnNumber} ${parsed.outcome.replace('_', ' ')}`,
-              _fallbackText: body(summary, buyerLink),
+              _fallbackText: body(summary, deadline, buyerLink),
+            },
+            correlationId,
+          ),
+        );
+      }
+      break;
+    }
+
+    // plan/47 RT5 (RT-T18): replacement parcel made, or out of stock and refunded instead.
+    case DomainEvent.RETURN_REPLACEMENT_SENT: {
+      const parsed = returnRequestedPayload
+        .extend({ unavailable: z.boolean().optional() })
+        .parse(job.payload);
+      if (!p.buyerAccountId) break;
+      const inApp = { ...baseInApp, returnId: parsed.returnId, returnNumber: parsed.returnNumber };
+      const unavailable = parsed.unavailable === true;
+      out.push(
+        makeJob(
+          job.id,
+          unavailable ? 'buyer.replacement_sent.unavailable' : 'buyer.replacement_sent',
+          p.buyerAccountId,
+          {
+            ...inApp,
+            buyerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: unavailable
+              ? `Return ${parsed.returnNumber}: refund instead of a replacement`
+              : `Your replacement for return ${parsed.returnNumber} is on its way`,
+            _fallbackText: body(
+              unavailable
+                ? `The item for return ${parsed.returnNumber} is out of stock now, so we refund you instead of sending a replacement.`
+                : `The seller accepted return ${parsed.returnNumber}. A replacement parcel at no charge is being prepared for order ${order}; you will get a delivery code when it is on its way.`,
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    // plan/47 RT5 (RT-D12): rejected items on their way back (no review asked in 7 days).
+    case DomainEvent.RETURN_SENDING_BACK: {
+      const parsed = returnRequestedPayload
+        .extend({ cause: z.enum(['not_escalated', 'upheld']) })
+        .parse(job.payload);
+      // Upheld: the decision mail already says the items come back.
+      if (!p.buyerAccountId || parsed.cause === 'upheld') break;
+      const inApp = { ...baseInApp, returnId: parsed.returnId, returnNumber: parsed.returnNumber };
+      out.push(
+        makeJob(
+          job.id,
+          'buyer.return_sending_back',
+          p.buyerAccountId,
+          {
+            ...inApp,
+            buyerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: `Return ${parsed.returnNumber}: items coming back to you`,
+            _fallbackText: body(
+              `The rejected items of return ${parsed.returnNumber} are being sent back to you at no charge.`,
+              'Your 6-digit code will be on the return page when they are on their way. Give it to our delivery staff.',
+              buyerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    // plan/47 RT5 (RT-D11): the buyer asked Shopnetic to review the seller's rejection.
+    case DomainEvent.RETURN_ESCALATED: {
+      const parsed = returnRequestedPayload
+        .extend({ caseNumber: z.string().min(1) })
+        .parse(job.payload);
+      if (!p.sellerAccountId) break;
+      const inApp = { ...baseInApp, returnId: parsed.returnId, returnNumber: parsed.returnNumber };
+      out.push(
+        makeJob(
+          job.id,
+          'seller.return_escalated',
+          p.sellerAccountId,
+          {
+            ...inApp,
+            caseNumber: parsed.caseNumber,
+            sellerLink,
+            _inAppPayload: inApp,
+            _fallbackSubject: `Return ${parsed.returnNumber} sent to Shopnetic for review`,
+            _fallbackText: body(
+              `The buyer asked Shopnetic to review your rejection of return ${parsed.returnNumber} (case ${parsed.caseNumber}).`,
+              'Our staff decide with your inspection notes and photos; keep the items until then.',
+              sellerLink,
+            ),
+          },
+          correlationId,
+        ),
+      );
+      break;
+    }
+
+    // plan/47 RT5 (RT-P10): staff decided an escalated return.
+    case DomainEvent.RETURN_ESCALATION_DECIDED: {
+      const parsed = returnRequestedPayload
+        .extend({ decision: z.enum(['refund', 'uphold']) })
+        .parse(job.payload);
+      const inApp = { ...baseInApp, returnId: parsed.returnId, returnNumber: parsed.returnNumber };
+      const refund = parsed.decision === 'refund';
+      if (p.buyerAccountId) {
+        out.push(
+          makeJob(
+            job.id,
+            `buyer.return_escalation_decided.${parsed.decision}`,
+            p.buyerAccountId,
+            {
+              ...inApp,
+              buyerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Return ${parsed.returnNumber}: Shopnetic decided`,
+              _fallbackText: body(
+                refund
+                  ? `We reviewed return ${parsed.returnNumber} and decided in your favour. Your refund for the rejected items will follow shortly.`
+                  : `We reviewed return ${parsed.returnNumber} and agree with the seller. The rejected items are being sent back to you at no charge; your code will be on the return page.`,
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+      }
+      if (p.sellerAccountId) {
+        out.push(
+          makeJob(
+            job.id,
+            `seller.return_escalation_decided.${parsed.decision}`,
+            p.sellerAccountId,
+            {
+              ...inApp,
+              sellerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Return ${parsed.returnNumber}: Shopnetic decided`,
+              _fallbackText: body(
+                refund
+                  ? `We reviewed return ${parsed.returnNumber} and refunded the buyer for the items you rejected. The refund and the pickup fee are taken from your balance; keep the items.`
+                  : `We reviewed return ${parsed.returnNumber} and agree with your rejection. Our delivery staff will collect the items from you and take them back to the buyer.`,
+                sellerLink,
+              ),
             },
             correlationId,
           ),

@@ -36,6 +36,11 @@ export interface LockedParcel {
   /** plan/47 RT4: the buyer, and the part of the total paid with the wallet. */
   buyerAccountId: string;
   walletPaidMinor: bigint;
+  /**
+   * plan/47 RT5 (RT-P9): a replacement parcel (priced 0). Nothing is paid for it: no hold,
+   * capture, cash, sale, commission or escrow; every money step skips it.
+   */
+  isReplacement: boolean;
   authorization: {
     id: string;
     provider: PaymentProviderName;
@@ -85,6 +90,7 @@ export async function lockParcel(tx: LedgerTx, subOrderId: string): Promise<Lock
     currency: sub.order.currency,
     buyerAccountId: sub.order.accountId,
     walletPaidMinor: sub.walletPaidMinor,
+    isReplacement: sub.replacementOfReturnId !== null,
     authorization,
   };
 }

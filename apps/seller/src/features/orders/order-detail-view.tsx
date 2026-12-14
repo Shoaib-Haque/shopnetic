@@ -54,6 +54,9 @@ export function OrderDetailView({
         <div className="space-y-2">
           <h1 className="font-mono text-xl font-bold sm:text-2xl">{order.orderNumber}</h1>
           <OrderBadges order={order} />
+          {order.replacementOfReturnNumber ? (
+            <p className="text-sm text-muted-foreground">{t('replacementHint')}</p>
+          ) : null}
           <p className="text-sm text-muted-foreground">
             {t('forBuyer', { name: order.buyerName, city: order.buyerCity })}
             {order.shipBy && isToBePacked(order.status) ? (

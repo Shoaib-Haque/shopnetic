@@ -94,7 +94,9 @@ async function prepareReturnRefund(
     include: { lines: true },
   });
   if (!ret) throw new PaymentError('NOT_FOUND', `Return ${returnId} not found`);
-  const locked = await lockParcel(tx, ret.subOrderId);
+  // plan/47 RT5 (RT-D9): a return of a replacement parcel is paid from the original parcel.
+  const money = await moneyParcelOf(tx, ret.subOrderId);
+  const locked = await lockParcel(tx, money.subOrderId);
   if (ret.status === 'refunded') return { outcome: { status: 'succeeded' } };
   if (ret.status !== 'accepted') {
     throw new PaymentError('INVALID_STATE', `Return is ${ret.status}, not accepted`);
@@ -115,16 +117,20 @@ async function prepareReturnRefund(
     return {
       call: {
         refundId: existing.id,
-        subOrderId: ret.subOrderId,
+        subOrderId: money.subOrderId,
         idempotencyKey: existing.idempotencyKey,
       },
     };
   }
 
-  const capture = await tx.paymentCapture.findUnique({ where: { subOrderId: ret.subOrderId } });
+  const capture = await tx.paymentCapture.findUnique({ where: { subOrderId: money.subOrderId } });
   const paid = toWallet
     ? (await tx.ledgerJournal.count({
-        where: { type: { in: ['sale', 'cod_sale'] }, refType: 'sub_order', refId: ret.subOrderId },
+        where: {
+          type: { in: ['sale', 'cod_sale'] },
+          refType: 'sub_order',
+          refId: money.subOrderId,
+        },
       })) > 0
     : capture?.status === 'succeeded';
   if (!paid) return { outcome: { status: 'pending' } };
@@ -133,9 +139,9 @@ async function prepareReturnRefund(
 
   if (existing) {
     // A final refusal before: same amounts, new try, new key.
-    await guardCaptured(tx, ret.subOrderId, existing, limits, existing.id);
+    await guardCaptured(tx, money.subOrderId, existing, limits, existing.id);
     const tryNo = existing.tryNo + 1;
-    const idempotencyKey = `refund:return:${ret.id}:${tryNo}`;
+    const idempotencyKey = `${refundKeyBase(ret.id, existing.idempotencyKey)}:${tryNo}`;
     await tx.paymentRefund.update({
       where: { id: existing.id },
       data: {
@@ -147,28 +153,36 @@ async function prepareReturnRefund(
         nextAttemptAt: await dbTimeIn(tx, backoffSeconds(1)),
       },
     });
-    return { call: { refundId: existing.id, subOrderId: ret.subOrderId, idempotencyKey } };
+    return { call: { refundId: existing.id, subOrderId: money.subOrderId, idempotencyKey } };
   }
 
-  const amounts = await computeReturnRefund(tx, ret);
+  // plan/47 RT5: a second refund of this return (rejected lines refunded after an escalation).
+  const earlierOfReturn = await tx.paymentRefund.count({
+    where: { returnId: ret.id, status: { in: ['succeeded', 'pending'] } },
+  });
+  const amounts = await computeReturnRefund(tx, ret, money, earlierOfReturn > 0);
   const walletPartMinor = toWallet
     ? amounts.totalMinor
     : await walletPartOfReturn(tx, locked, amounts.totalMinor);
   await guardCaptured(
     tx,
-    ret.subOrderId,
+    money.subOrderId,
     { amountMinor: amounts.totalMinor, walletPartMinor },
     limits,
     null,
   );
 
   const tryNo = 1;
-  const idempotencyKey = `refund:return:${ret.id}:${tryNo}`;
+  // The first refund of a return keeps the RT3 key; a second one gets its own.
+  const idempotencyKey =
+    earlierOfReturn > 0
+      ? `refund:return:${ret.id}:r${earlierOfReturn + 1}:${tryNo}`
+      : `refund:return:${ret.id}:${tryNo}`;
   // Nothing goes to the card: all to the wallet, or the pickup fee took it all.
   const zero = amounts.totalMinor === walletPartMinor;
   const refund = await tx.paymentRefund.create({
     data: {
-      subOrderId: ret.subOrderId,
+      subOrderId: money.subOrderId,
       authorizationId: authorization?.id ?? null,
       returnId: ret.id,
       amountMinor: amounts.totalMinor,
@@ -193,12 +207,16 @@ async function prepareReturnRefund(
   });
   for (const line of amounts.lines) {
     const rl = ret.lines.find(
-      (l) => l.orderLineId === line.orderLineId && isAccepted(l.inspection),
+      (l) =>
+        money.paidLineOf(l.orderLineId) === line.orderLineId &&
+        isAccepted(l.inspection) &&
+        l.refundItemsMinor === null,
     );
     if (!rl) continue;
     await tx.returnLine.update({
       where: { id: rl.id },
       data: {
+        refundId: refund.id,
         refundGrossMinor: line.grossMinor,
         refundItemsMinor: line.itemsMinor,
         refundPlatformMinor: line.platformMinor,
@@ -219,7 +237,39 @@ async function prepareReturnRefund(
     await applySucceeded(tx, locked, refund.id, actor);
     return { outcome: { status: 'succeeded' } };
   }
-  return { call: { refundId: refund.id, subOrderId: ret.subOrderId, idempotencyKey } };
+  return { call: { refundId: refund.id, subOrderId: money.subOrderId, idempotencyKey } };
+}
+
+/** `refund:return:<id>` for the first refund of a return, `refund:return:<id>:rN` after. */
+function refundKeyBase(returnId: string, lastKey: string): string {
+  const second = new RegExp(`^refund:return:${returnId}:(r\\d+):`).exec(lastKey);
+  return second ? `refund:return:${returnId}:${second[1]}` : `refund:return:${returnId}`;
+}
+
+/**
+ * The parcel that was paid for the items of a return (plan/47 RT5, RT-D9). A replacement parcel
+ * was never paid: its return is refunded from the original parcel, line by line from the paid
+ * line each replacement line stands for.
+ */
+export interface MoneyParcel {
+  subOrderId: string;
+  paidLineOf: (orderLineId: string) => string;
+}
+
+export async function moneyParcelOf(tx: LedgerTx, subOrderId: string): Promise<MoneyParcel> {
+  const sub = await tx.subOrder.findUniqueOrThrow({
+    where: { id: subOrderId },
+    select: {
+      replacementOf: { select: { subOrderId: true } },
+      lines: { select: { id: true, replacementOfLineId: true } },
+    },
+  });
+  if (!sub.replacementOf) return { subOrderId, paidLineOf: (id) => id };
+  const map = new Map(sub.lines.map((l) => [l.id, l.replacementOfLineId ?? l.id]));
+  return {
+    subOrderId: sub.replacementOf.subOrderId,
+    paidLineOf: (id) => map.get(id) ?? id,
+  };
 }
 
 /**
@@ -277,33 +327,53 @@ async function guardCaptured(
 interface ReturnForRefund {
   id: string;
   subOrderId: string;
+  /** plan/47 RT5: lines replaced by this parcel are settled; they are never refunded too. */
+  replacementSubOrderId: string | null;
   reasonKind: 'seller_fault' | 'changed_mind';
   pickupFeeMinor: bigint;
-  lines: { orderLineId: string; qty: number; inspection: string | null }[];
+  lines: {
+    orderLineId: string;
+    qty: number;
+    inspection: string | null;
+    refundItemsMinor: bigint | null;
+  }[];
 }
 
-/** The refund of the accepted lines of a return, after what earlier return refunds took. */
+/**
+ * The refund of the accepted, not yet refunded lines of a return, after what earlier return
+ * refunds took. `second`: a later refund of the same return (RT5 escalation); its pickup fee was
+ * settled by the first one.
+ */
 export async function computeReturnRefund(
   tx: LedgerTx,
   ret: ReturnForRefund,
+  money: MoneyParcel,
+  second: boolean,
 ): Promise<ReturnRefundAmounts> {
   const sub = await tx.subOrder.findUniqueOrThrow({
-    where: { id: ret.subOrderId },
+    where: { id: money.subOrderId },
     include: { lines: { orderBy: { id: 'asc' } } },
   });
+  // Every refunded unit of the paid lines, from the original parcel and from its replacement.
   const earlierLines = await tx.returnLine.findMany({
     where: {
-      returnRequest: { subOrderId: ret.subOrderId, id: { not: ret.id } },
       refundItemsMinor: { not: null },
+      orderLine: {
+        OR: [
+          { subOrderId: money.subOrderId },
+          { replacementOf: { is: { subOrderId: money.subOrderId } } },
+        ],
+      },
     },
-    select: { orderLineId: true, qty: true },
+    select: { orderLineId: true, qty: true, orderLine: { select: { replacementOfLineId: true } } },
   });
   const alreadyQty = new Map<string, number>();
   for (const l of earlierLines) {
-    alreadyQty.set(l.orderLineId, (alreadyQty.get(l.orderLineId) ?? 0) + l.qty);
+    const paid = l.orderLine.replacementOfLineId ?? l.orderLineId;
+    alreadyQty.set(paid, (alreadyQty.get(paid) ?? 0) + l.qty);
   }
   const earlier = await tx.paymentRefund.aggregate({
-    where: { subOrderId: ret.subOrderId, returnId: { not: null } },
+    where: { subOrderId: money.subOrderId, returnId: { not: null } },
     _sum: { platformDiscountMinor: true, pointsMinor: true },
   });
 
@@ -336,15 +406,30 @@ export async function computeReturnRefund(
   );
   const commission = lineCommissionShares(sub.commissionMinor ?? 0n, sub.lines);
 
+  const replaced = new Set(
+    ret.replacementSubOrderId
+      ? (
+          await tx.orderLine.findMany({
+            where: { subOrderId: ret.replacementSubOrderId },
+            select: { replacementOfLineId: true },
+          })
+        ).map((l) => l.replacementOfLineId)
+      : [],
+  );
   const acceptedQty = new Map<string, number>();
+  // Whole parcel: every accepted line of this return, refunded now or before.
+  const returnQty = new Map<string, number>();
   for (const l of ret.lines) {
-    if (!isAccepted(l.inspection)) continue;
-    acceptedQty.set(l.orderLineId, (acceptedQty.get(l.orderLineId) ?? 0) + l.qty);
+    if (!isAccepted(l.inspection) || replaced.has(l.orderLineId)) continue;
+    const paid = money.paidLineOf(l.orderLineId);
+    returnQty.set(paid, (returnQty.get(paid) ?? 0) + l.qty);
+    if (l.refundItemsMinor !== null) continue;
+    acceptedQty.set(paid, (acceptedQty.get(paid) ?? 0) + l.qty);
   }
   if (acceptedQty.size === 0) {
     throw new PaymentError('INVALID_STATE', 'The return has no accepted lines');
   }
-  const isWholeParcel = sub.lines.every((l) => acceptedQty.get(l.id) === l.qty);
+  const isWholeParcel = sub.lines.every((l) => returnQty.get(l.id) === l.qty);
   const inputs = sub.lines
     .filter((l) => acceptedQty.has(l.id))
     .map((l) => ({
@@ -372,7 +457,7 @@ export async function computeReturnRefund(
     inputs,
     ret.reasonKind,
     isWholeParcel,
-    ret.pickupFeeMinor,
+    second ? 0n : ret.pickupFeeMinor,
   );
 }
 
@@ -492,7 +577,7 @@ async function storedAmounts(tx: LedgerTx, refundId: string): Promise<ReturnRefu
     },
   });
   const lines = ret.lines
-    .filter((l) => l.refundItemsMinor !== null)
+    .filter((l) => l.refundId === refund.id)
     .map((l) => ({
       orderLineId: l.orderLineId,
       qty: l.qty,

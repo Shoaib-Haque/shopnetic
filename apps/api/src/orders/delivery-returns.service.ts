@@ -17,8 +17,11 @@ import { AppError } from '../common/app-error.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { generateDeliveryCode } from './delivery-code.service.js';
 
-const MINE_STATUSES = ['pickup_assigned', 'in_transit'] as const;
+const MINE_STATUSES = ['pickup_assigned', 'in_transit', 'sending_back'] as const;
+/** In the pool: pickups (to the seller) and send-back trips (to the buyer, plan/47 RT5). */
+const POOL_STATUSES = ['approved', 'sending_back'] as const;
 const MAX_RETURN_PICKUP_ATTEMPTS = 3;
 
 function lineTitle(snapshot: unknown): string {
@@ -69,7 +72,7 @@ export class DeliveryReturnsService {
 
   async list(actor: Actor, query: DeliveryReturnListQuery): Promise<DeliveryReturnPage> {
     const poolWhere: Prisma.ReturnRequestWhereInput = {
-      status: 'approved',
+      status: { in: [...POOL_STATUSES] },
       assignedTo: null,
     };
     const mineWhere: Prisma.ReturnRequestWhereInput = {
@@ -125,7 +128,8 @@ export class DeliveryReturnsService {
     if (!row) {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
-    const inPool = row.status === 'approved' && row.assignedTo === null;
+    const inPool =
+      (POOL_STATUSES as readonly string[]).includes(row.status) && row.assignedTo === null;
     const isMine = row.assignedTo === actor.accountId;
     if (!inPool && !isMine) {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
@@ -150,16 +154,20 @@ export class DeliveryReturnsService {
         select: { id: true, status: true, assignedTo: true, orderId: true, subOrderId: true },
       });
       if (!ret) throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
-      if (ret.assignedTo === actor.accountId && ret.status === 'pickup_assigned') {
+      if (
+        ret.assignedTo === actor.accountId &&
+        (ret.status === 'pickup_assigned' || ret.status === 'sending_back')
+      ) {
         return;
       }
-      if (ret.status !== 'approved' || ret.assignedTo !== null) {
+      if (!(POOL_STATUSES as readonly string[]).includes(ret.status) || ret.assignedTo !== null) {
         throw AppError.conflict('CONFLICT', 'Return pickup already taken or not available');
       }
+      const sendBack = ret.status === 'sending_back';
       await tx.returnRequest.update({
         where: { id },
         data: {
-          status: 'pickup_assigned',
+          status: sendBack ? 'sending_back' : 'pickup_assigned',
           assignedTo: actor.accountId,
           assignedAt: now,
         },
@@ -167,7 +175,7 @@ export class DeliveryReturnsService {
       await tx.returnEvent.create({
         data: {
           returnId: id,
-          type: 'return.pickup_assigned',
+          type: sendBack ? 'return.send_back_assigned' : 'return.pickup_assigned',
           payload: { staffAccountId: actor.accountId },
           actorType: 'staff',
           actorAccountId: actor.accountId,
@@ -190,13 +198,15 @@ export class DeliveryReturnsService {
   async release(actor: Actor, id: string, meta: RequestMeta): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const ret = await this.lockMine(tx, actor, id);
-      if (ret.status !== 'pickup_assigned') {
+      // Send-back: only before the items are on board.
+      const sendBack = ret.status === 'sending_back' && ret.sendBackPickedUpAt === null;
+      if (ret.status !== 'pickup_assigned' && !sendBack) {
         throw new AppError('INVALID_STATE', 409, { detail: `Return is ${ret.status}` });
       }
       await tx.returnRequest.update({
         where: { id },
         data: {
-          status: 'approved',
+          status: sendBack ? 'sending_back' : 'approved',
           assignedTo: null,
           assignedAt: null,
         },
@@ -232,6 +242,10 @@ export class DeliveryReturnsService {
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
       const ret = await this.lockMine(tx, actor, id);
+      if (ret.status === 'sending_back' && ret.sendBackPickedUpAt !== null) {
+        await this.sendBackAttemptFailed(tx, actor, ret, body, meta, now);
+        return;
+      }
       if (ret.status !== 'pickup_assigned') {
         throw new AppError('INVALID_STATE', 409, { detail: `Return is ${ret.status}` });
       }
@@ -330,31 +344,8 @@ export class DeliveryReturnsService {
         if (ret.status !== 'pickup_assigned') {
           throw new AppError('INVALID_STATE', 409, { detail: `Return is ${ret.status}` });
         }
-        if (ret.codeTries >= DELIVERY_CODE_MAX_TRIES) return 'locked';
-
-        const expected = this.decryptCode(ret.returnCodeHash);
-        const matches =
-          expected !== null &&
-          expected.length === returnCode.length &&
-          timingSafeEqual(Buffer.from(expected), Buffer.from(returnCode));
-
-        if (!matches) {
-          const tries = ret.codeTries + 1;
-          await tx.returnRequest.update({ where: { id }, data: { codeTries: tries } });
-          if (tries < DELIVERY_CODE_MAX_TRIES) return 'wrong';
-          await tx.auditEvent.create({
-            data: {
-              actorAccountId: actor.accountId,
-              action: 'orders.return_code_locked',
-              targetType: 'return_request',
-              targetId: id,
-              after: { tries },
-              ip: meta.ip ?? null,
-              correlationId: meta.correlationId ?? null,
-            },
-          });
-          return 'locked';
-        }
+        const check = await this.checkCode(tx, actor, ret, returnCode, meta);
+        if (check !== 'ok') return check;
 
         await tx.returnRequest.update({
           where: { id },
@@ -400,13 +391,201 @@ export class DeliveryReturnsService {
       },
     );
 
-    if (outcome === 'locked') {
-      throw new AppError('CODE_LOCKED', 422, { detail: 'too many wrong codes' });
-    }
-    if (outcome === 'wrong') {
-      throw new AppError('CODE_INVALID', 422, { detail: 'wrong code' });
-    }
+    throwIfCodeRefused(outcome);
     return this.get(actor, id);
+  }
+
+  /**
+   * plan/47 RT5 (RT-D12): the driver of a send-back trip has the rejected items from the seller.
+   * The buyer's code is made now; the buyer sees it on the return page.
+   */
+  async collectFromSeller(actor: Actor, id: string, meta: RequestMeta): Promise<DeliveryReturn> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const ret = await this.lockMine(tx, actor, id);
+      if (ret.status !== 'sending_back') {
+        throw new AppError('INVALID_STATE', 409, { detail: `Return is ${ret.status}` });
+      }
+      // The answer to the first request was lost.
+      if (ret.sendBackPickedUpAt !== null) return;
+      await tx.returnRequest.update({
+        where: { id },
+        data: {
+          sendBackPickedUpAt: now,
+          returnCodeHash: this.secretBox.encrypt(generateDeliveryCode()),
+          codeTries: 0,
+        },
+      });
+      await tx.returnEvent.create({
+        data: {
+          returnId: id,
+          type: 'return.send_back_picked_up',
+          payload: {},
+          actorType: 'staff',
+          actorAccountId: actor.accountId,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorAccountId: actor.accountId,
+          action: 'orders.return_send_back_collected',
+          targetType: 'return_request',
+          targetId: id,
+          ip: meta.ip ?? null,
+          correlationId: meta.correlationId ?? null,
+        },
+      });
+    });
+    return this.get(actor, id);
+  }
+
+  /** plan/47 RT5 (RT-D12): the rejected items are back with the buyer (buyer's code) → closed. */
+  async deliverToBuyer(
+    actor: Actor,
+    id: string,
+    returnCode: string,
+    meta: RequestMeta,
+  ): Promise<DeliveryReturn> {
+    const now = new Date();
+    const outcome = await this.prisma.$transaction(
+      async (tx): Promise<'done' | 'wrong' | 'locked'> => {
+        const ret = await this.lockMine(tx, actor, id);
+        if (ret.status === 'closed') return 'done';
+        if (ret.status !== 'sending_back' || ret.sendBackPickedUpAt === null) {
+          throw new AppError('INVALID_STATE', 409, { detail: `Return is ${ret.status}` });
+        }
+        const check = await this.checkCode(tx, actor, ret, returnCode, meta);
+        if (check !== 'ok') return check;
+
+        await tx.returnRequest.update({
+          where: { id },
+          data: { status: 'closed', closedAt: now, returnCodeHash: null },
+        });
+        await tx.returnLine.updateMany({
+          where: { returnId: id, isOpen: true, inspection: 'rejected' },
+          data: { isOpen: false },
+        });
+        await tx.returnEvent.create({
+          data: {
+            returnId: id,
+            type: 'return.sent_back',
+            payload: {},
+            actorType: 'staff',
+            actorAccountId: actor.accountId,
+          },
+        });
+        await tx.orderOutbox.create({
+          data: {
+            aggregateType: 'return_request',
+            aggregateId: id,
+            eventType: DomainEvent.RETURN_SENT_BACK,
+            payload: {
+              orderId: ret.orderId,
+              subOrderId: ret.subOrderId,
+              returnId: id,
+              returnNumber: ret.returnNumber,
+            },
+          },
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorAccountId: actor.accountId,
+            action: 'orders.return_sent_back',
+            targetType: 'return_request',
+            targetId: id,
+            ip: meta.ip ?? null,
+            correlationId: meta.correlationId ?? null,
+          },
+        });
+        return 'done';
+      },
+    );
+    throwIfCodeRefused(outcome);
+    return this.get(actor, id);
+  }
+
+  /** A failed visit at the buyer's door on a send-back trip: recorded, the driver tries again. */
+  private async sendBackAttemptFailed(
+    tx: Prisma.TransactionClient,
+    actor: Actor,
+    ret: { id: string },
+    body: AttemptReturnFailedRequest,
+    meta: RequestMeta,
+    now: Date,
+  ): Promise<void> {
+    const last = await tx.returnAttempt.findFirst({
+      where: { returnId: ret.id },
+      orderBy: { attemptNo: 'desc' },
+      select: { attemptNo: true, createdAt: true, toBuyer: true },
+    });
+    if (last?.toBuyer && attemptAllowedAt(last.createdAt) > now) {
+      throw AppError.conflict('ATTEMPT_TOO_SOON', 'the last attempt was a short time ago');
+    }
+    const attemptNo = (last?.attemptNo ?? 0) + 1;
+    await tx.returnAttempt.create({
+      data: {
+        returnId: ret.id,
+        attemptNo,
+        staffAccountId: actor.accountId,
+        reason: body.reason,
+        note: body.note || null,
+        toBuyer: true,
+      },
+    });
+    await tx.returnRequest.update({ where: { id: ret.id }, data: { codeTries: 0 } });
+    await tx.returnEvent.create({
+      data: {
+        returnId: ret.id,
+        type: 'return.send_back_attempt_failed',
+        payload: { attemptNo, reason: body.reason },
+        actorType: 'staff',
+        actorAccountId: actor.accountId,
+      },
+    });
+    await tx.auditEvent.create({
+      data: {
+        actorAccountId: actor.accountId,
+        action: 'orders.return_send_back_failed',
+        targetType: 'return_request',
+        targetId: ret.id,
+        after: { attemptNo, reason: body.reason },
+        ip: meta.ip ?? null,
+        correlationId: meta.correlationId ?? null,
+      },
+    });
+  }
+
+  /** The buyer's code, with the same tries and lock as parcels (OL-D7). */
+  private async checkCode(
+    tx: Prisma.TransactionClient,
+    actor: Actor,
+    ret: { id: string; codeTries: number; returnCodeHash: string | null },
+    returnCode: string,
+    meta: RequestMeta,
+  ): Promise<'ok' | 'wrong' | 'locked'> {
+    if (ret.codeTries >= DELIVERY_CODE_MAX_TRIES) return 'locked';
+    const expected = this.decryptCode(ret.returnCodeHash);
+    const matches =
+      expected !== null &&
+      expected.length === returnCode.length &&
+      timingSafeEqual(Buffer.from(expected), Buffer.from(returnCode));
+    if (matches) return 'ok';
+    const tries = ret.codeTries + 1;
+    // Kept although the request fails, so this transaction must not be rolled back.
+    await tx.returnRequest.update({ where: { id: ret.id }, data: { codeTries: tries } });
+    if (tries < DELIVERY_CODE_MAX_TRIES) return 'wrong';
+    await tx.auditEvent.create({
+      data: {
+        actorAccountId: actor.accountId,
+        action: 'orders.return_code_locked',
+        targetType: 'return_request',
+        targetId: ret.id,
+        after: { tries },
+        ip: meta.ip ?? null,
+        correlationId: meta.correlationId ?? null,
+      },
+    });
+    return 'locked';
   }
 
   async handToSeller(actor: Actor, id: string, meta: RequestMeta): Promise<DeliveryReturn> {
@@ -479,6 +658,7 @@ export class DeliveryReturnsService {
         attemptCount: true,
         codeTries: true,
         returnCodeHash: true,
+        sendBackPickedUpAt: true,
       },
     });
     if (!ret || ret.assignedTo !== actor.accountId) {
@@ -516,13 +696,31 @@ export class DeliveryReturnsService {
     // Pool: where only (like parcels). The buyer's name, street and phone go to the driver who
     // holds the pickup, and only until it is collected.
     const showPickup = row.assignedTo === viewerId && row.status === 'pickup_assigned';
+    // plan/47 RT5: a send-back trip; the buyer's address once the items are on board.
+    const toBuyer = row.status === 'sending_back';
+    const showDeliverTo = toBuyer && row.assignedTo === viewerId && row.sendBackPickedUpAt !== null;
     const lastAttempt = row.attempts[row.attempts.length - 1] ?? null;
+    const address =
+      from === null
+        ? null
+        : {
+            name: from.fullName,
+            line1: from.line1,
+            line2: from.line2 ?? null,
+            city: from.city,
+            state: from.state,
+            postalCode: from.postalCode,
+            phone: from.phone ?? null,
+          };
     return {
       id: row.id,
       returnNumber: row.returnNumber,
       orderNumber: row.order.orderNumber,
       subOrderId: row.subOrderId,
       status: row.status,
+      direction: toBuyer ? 'to_buyer' : 'to_seller',
+      sendBackPickedUpAt: row.sendBackPickedUpAt?.toISOString() ?? null,
+      deliverTo: showDeliverTo ? address : null,
       reasonKind: row.reasonKind,
       assignedTo: row.assignedTo,
       assignedAt: row.assignedAt?.toISOString() ?? null,
@@ -533,36 +731,38 @@ export class DeliveryReturnsService {
         : null,
       buyerCity: from?.city ?? '',
       buyerState: from?.state ?? '',
-      pickupFrom:
-        showPickup && from
-          ? {
-              name: from.fullName,
-              line1: from.line1,
-              line2: from.line2 ?? null,
-              city: from.city,
-              state: from.state,
-              postalCode: from.postalCode,
-              phone: from.phone ?? null,
-            }
-          : null,
+      pickupFrom: showPickup ? address : null,
       sellerName: row.subOrder.sellerNameSnapshot,
       sellerAddress,
-      lines: row.lines.map((l) => ({
-        id: l.id,
-        orderLineId: l.orderLineId,
-        title: lineTitle(l.orderLine.titleSnapshot),
-        qty: l.qty,
-        reason: l.reason,
-      })),
+      // Send-back: only the rejected items go back.
+      lines: row.lines
+        .filter((l) => !toBuyer || l.inspection === 'rejected')
+        .map((l) => ({
+          id: l.id,
+          orderLineId: l.orderLineId,
+          title: lineTitle(l.orderLine.titleSnapshot),
+          qty: l.qty,
+          reason: l.reason,
+        })),
       attempts: row.attempts.map((a) => ({
         id: a.id,
         attemptNo: a.attemptNo,
         reason: a.reason,
         note: a.note,
+        toBuyer: a.toBuyer,
         createdAt: a.createdAt.toISOString(),
       })),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
+  }
+}
+
+function throwIfCodeRefused(outcome: 'done' | 'wrong' | 'locked'): void {
+  if (outcome === 'locked') {
+    throw new AppError('CODE_LOCKED', 422, { detail: 'too many wrong codes' });
+  }
+  if (outcome === 'wrong') {
+    throw new AppError('CODE_INVALID', 422, { detail: 'wrong code' });
   }
 }

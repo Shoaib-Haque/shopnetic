@@ -105,6 +105,8 @@ export type OrderLineView = z.infer<typeof orderLineViewSchema>;
 
 export const subOrderViewSchema = z.object({
   id: z.string().uuid(),
+  /** plan/47 RT5 (RT-P9): a replacement parcel (priced 0) for this return; "Replacement" badge. */
+  replacementOfReturnNumber: z.string().nullable().optional(),
   sellerId: z.string().uuid(),
   sellerName: z.string(),
   status: subOrderStatusSchema,

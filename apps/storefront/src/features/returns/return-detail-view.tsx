@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { buyerReturnViewSchema, formatMoney, type BuyerReturnView } from '@shopnetic/contracts';
 import { Button, Surface } from '@shopnetic/ui';
+import { ReturnEscalatePanel } from './return-escalate-panel';
 
 export function ReturnDetailView({
   locale,
@@ -112,6 +113,7 @@ export function ReturnDetailView({
   }
 
   if (!data) return null;
+  const sendingBack = data.status === 'sending_back';
 
   return (
     <div className="space-y-6">
@@ -142,14 +144,52 @@ export function ReturnDetailView({
       ) : null}
 
       {data.returnCode ? (
-        <Surface variant="raised" className="p-5 space-y-1.5 border border-primary/30 bg-primary/5">
-          <h2 className="text-body-sm font-semibold text-foreground">{t('codeTitle')}</h2>
+        <Surface
+          variant="raised"
+          className="p-5 space-y-1.5 border border-primary/30 bg-primary/5"
+          data-testid="return-code"
+        >
+          <h2 className="text-body-sm font-semibold text-foreground">
+            {sendingBack ? t('sendBackCodeTitle') : t('codeTitle')}
+          </h2>
           <p className="text-h2 font-mono font-bold tracking-widest text-primary">
             {data.returnCode}
           </p>
-          <p className="text-caption text-muted-foreground">{t('codeHint')}</p>
+          <p className="text-caption text-muted-foreground">
+            {sendingBack ? t('sendBackCodeHint') : t('codeHint')}
+          </p>
+        </Surface>
+      ) : sendingBack ? (
+        <Surface variant="raised" className="p-5" data-testid="send-back-waiting">
+          <p className="text-body-sm text-muted-foreground">{t('sendBackWaiting')}</p>
         </Surface>
       ) : null}
+
+      {data.replacementSubOrderId ? (
+        <Surface variant="raised" className="p-5 space-y-2" data-testid="return-replacement">
+          <h2 className="text-body-sm font-semibold text-foreground">{t('replacement.title')}</h2>
+          <p className="text-body-sm text-muted-foreground">{t('replacement.sent')}</p>
+          <Link
+            href={`/${locale}/account/orders`}
+            className="inline-flex min-h-11 items-center text-body-sm font-medium text-primary hover:underline"
+          >
+            {t('replacement.viewOrder')}
+          </Link>
+        </Surface>
+      ) : null}
+
+      {data.ofReplacement ? (
+        <p className="text-caption text-muted-foreground" data-testid="return-of-replacement">
+          {t('replacement.ofReplacement')}
+        </p>
+      ) : null}
+
+      <ReturnEscalatePanel
+        data={data}
+        locale={locale}
+        onChanged={setData}
+        onReload={() => void load()}
+      />
 
       <Surface variant="raised" className="p-5 space-y-3">
         <h2 className="text-body-sm font-semibold text-foreground">{t('itemsTitle')}</h2>

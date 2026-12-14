@@ -258,4 +258,70 @@ describe.skipIf(!hasDb)('return-sweeper (integration)', () => {
     expect(refund.status).toBe('succeeded');
     expect(refund.idempotencyKey).toBe(`refund:return:${ret.id}:1`);
   });
+
+  it('RT5: an auto-accepted replace return gets a $0 replacement parcel', async () => {
+    const deadline = new Date('2026-12-20T10:00:00.000Z');
+    const ret = await seedReceivedReturn(deadline);
+    await prisma.returnRequest.update({
+      where: { id: ret.id },
+      data: { resolution: 'replace', reasonKind: 'seller_fault' },
+    });
+    await prisma.stock.update({ where: { id: stockId }, data: { onHand: 10, reserved: 0 } });
+
+    const res = await sweepReturns({ prisma, logger: noopLogger, now: deadline });
+    expect(res.autoAccepted).toBeGreaterThanOrEqual(1);
+
+    const back = await prisma.returnRequest.findUniqueOrThrow({ where: { id: ret.id } });
+    expect(back.status).toBe('replacement_sent');
+    const repl = await prisma.subOrder.findFirstOrThrow({
+      where: { replacementOfReturnId: ret.id },
+      include: { lines: true },
+    });
+    expect(repl).toMatchObject({ status: 'confirmed', totalMinor: 0n });
+    expect(repl.lines).toMatchObject([{ qty: 2, unitPriceMinor: 0n, offerId }]);
+    // Resellable units went back (+2), the replacement took 2.
+    expect((await prisma.stock.findUniqueOrThrow({ where: { id: stockId } })).onHand).toBe(10);
+  });
+
+  it('RT5: rejected items not escalated in 7 days are sent back; an escalated return waits', async () => {
+    const now = new Date('2026-12-25T10:00:00.000Z');
+    const rejected = await seedReceivedReturn(new Date(now.getTime() - 9 * 86_400_000), 'accepted');
+    const escalated = await seedReceivedReturn(
+      new Date(now.getTime() - 9 * 86_400_000),
+      'accepted',
+    );
+    for (const r of [rejected, escalated]) {
+      await prisma.returnLine.updateMany({
+        where: { returnId: r.id },
+        data: { inspection: 'rejected', inspectionNote: 'used' },
+      });
+    }
+    await prisma.returnRequest.update({
+      where: { id: rejected.id },
+      data: { status: 'rejected', escalationDeadlineAt: new Date(now.getTime() - 60_000) },
+    });
+    await prisma.returnRequest.update({
+      where: { id: escalated.id },
+      data: {
+        status: 'under_review',
+        disputeId: randomUUID(),
+        escalationDeadlineAt: new Date(now.getTime() - 60_000),
+      },
+    });
+
+    const res = await sweepReturns({ prisma, logger: noopLogger, now });
+    expect(res.sentBack).toBe(1);
+    const sent = await prisma.returnRequest.findUniqueOrThrow({ where: { id: rejected.id } });
+    expect(sent).toMatchObject({ status: 'sending_back', assignedTo: null });
+    expect(
+      await prisma.orderOutbox.count({
+        where: { aggregateId: rejected.id, eventType: DomainEvent.RETURN_SENDING_BACK },
+      }),
+    ).toBe(1);
+    const waiting = await prisma.returnRequest.findUniqueOrThrow({ where: { id: escalated.id } });
+    expect(waiting.status).toBe('under_review');
+
+    // Run again: nothing more.
+    expect((await sweepReturns({ prisma, logger: noopLogger, now })).sentBack).toBe(0);
+  });
 });

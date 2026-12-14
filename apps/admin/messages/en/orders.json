@@ -239,7 +239,9 @@
         "sellerFault": "Seller fault",
         "changedMind": "Changed mind",
         "sellerId": "Seller ID",
-        "sellerIdPlaceholder": "Filter by seller UUID..."
+        "sellerIdPlaceholder": "Filter by seller UUID...",
+        "from": "From",
+        "to": "To"
       },
       "columns": {
         "returnNumber": "Return #",
@@ -298,7 +300,97 @@
         "unsafe": "it was not safe to pick up",
         "damaged": "the item was damaged",
         "other": "problem at the address"
+      },
+      "events": {
+        "requested": "Requested",
+        "approved": "Approved",
+        "pickup_assigned": "Pickup assigned",
+        "pickup_released": "Back in the pool",
+        "reassigned": "Reassigned",
+        "pickup_attempt_failed": "Pickup attempt failed",
+        "picked_up": "Picked up",
+        "received": "Received by the seller",
+        "inspected": "Inspected",
+        "auto_accepted": "Accepted automatically",
+        "cancelled": "Cancelled",
+        "refunded": "Refunded",
+        "refund_failed": "Refund failed",
+        "replacement_sent": "Replacement parcel created",
+        "replacement_unavailable": "Out of stock: refunded instead",
+        "escalated": "Escalated by the buyer",
+        "escalation_decided": "Decided by staff",
+        "force_accepted": "Force accepted by staff",
+        "sending_back": "Send-back started",
+        "send_back_picked_up": "Collected from the seller",
+        "send_back_attempt_failed": "Delivery to buyer failed",
+        "sent_back": "Delivered back to the buyer"
+      },
+      "detail": {
+        "status": "Status",
+        "order": "Order",
+        "seller": "Seller",
+        "resolution": "Asked for",
+        "resolutions": {
+          "refund": "Refund",
+          "replace": "Replacement"
+        },
+        "reasonKinds": {
+          "seller_fault": "seller fault",
+          "changed_mind": "changed mind"
+        },
+        "trip": "Trip",
+        "toSeller": "Buyer to seller",
+        "toBuyer": "Seller back to buyer",
+        "assigned": "assigned to a driver",
+        "inPool": "in the pool",
+        "deliveries": "Deliveries",
+        "escalateUntil": "Buyer may escalate until",
+        "case": "Review case",
+        "openCase": "Open in disputes",
+        "replacement": "Replacement",
+        "viewReplacement": "View replacement parcel",
+        "refunds": "Refunds",
+        "toWallet": "{amount} to wallet",
+        "refundStatus": {
+          "pending": "pending",
+          "succeeded": "paid",
+          "failed": "failed"
+        },
+        "ledger": "Seller escrow in the ledger"
+      },
+      "actions": {
+        "title": "Staff actions",
+        "reassign": "Reassign trip",
+        "cancel": "Cancel return",
+        "forceAccept": "Accept as lost",
+        "hint": {
+          "reassign": "Give the trip to another driver or back to the pool.",
+          "cancel": "Only before pickup. The buyer can ask again within the return window.",
+          "forceAccept": "The items were lost on the way. The return is accepted as damaged (no stock back) and paid like an inspected return."
+        },
+        "driverLabel": "Driver",
+        "pool": "Back to the pool",
+        "reasonLabel": "Reason (shown in the audit log)",
+        "noteLabel": "Note (shown in the audit log)",
+        "textLength": "Write {min} to {max} characters.",
+        "back": "Back",
+        "confirm": {
+          "reassign": "Reassign",
+          "cancel": "Cancel return",
+          "forceAccept": "Accept as lost"
+        },
+        "done": {
+          "reassign": "Trip reassigned",
+          "cancel": "Return cancelled",
+          "forceAccept": "Return accepted"
+        },
+        "offline": "You are offline. Nothing was sent; try again when connected.",
+        "conflict": "The return changed meanwhile. It was reloaded; check and try again.",
+        "forbidden": "You can view returns but not change them.",
+        "failed": "Could not save. Your text is kept; try again.",
+        "staffFailed": "Could not load the drivers."
       }
-    }
+    },
+    "replacementOf": "Replacement of {returnNumber}"
   }
 }

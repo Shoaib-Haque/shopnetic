@@ -124,4 +124,29 @@ export class DeliveryReturnsController {
   ) {
     return ok(req, await this.returns.handToSeller(actor, id, meta(req)));
   }
+
+  /** plan/47 RT5: send-back trip, the rejected items are on board. */
+  @Post(':id/collect-from-seller')
+  @HttpCode(200)
+  async collectFromSeller(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', returnIdPipe) id: string,
+  ) {
+    return ok(req, await this.returns.collectFromSeller(actor, id, meta(req)));
+  }
+
+  /** plan/47 RT5: send-back trip, delivered with the buyer's code. */
+  @Post(':id/deliver-to-buyer')
+  @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'delivery:return-collect', limit: 30, windowSeconds: 60 })
+  async deliverToBuyer(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', returnIdPipe) id: string,
+    @Body(collectBody) body: CollectReturnRequest,
+  ) {
+    return ok(req, await this.returns.deliverToBuyer(actor, id, body.returnCode, meta(req)));
+  }
 }

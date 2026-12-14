@@ -113,6 +113,26 @@ export async function collectDeliveryReturn(
   );
 }
 
+/** plan/47 RT5 (RT-D12): the driver has the rejected items from the seller. */
+export async function collectReturnFromSeller(id: string): Promise<DeliveryReturn> {
+  return parseDeliveryReturn(
+    await deliveryApi<unknown>(`/returns/${id}/collect-from-seller`, { method: 'POST', body: {} }),
+  );
+}
+
+/** plan/47 RT5 (RT-D12): handed back to the buyer against the buyer's code. */
+export async function deliverReturnToBuyer(
+  id: string,
+  returnCode: string,
+): Promise<DeliveryReturn> {
+  return parseDeliveryReturn(
+    await deliveryApi<unknown>(`/returns/${id}/deliver-to-buyer`, {
+      method: 'POST',
+      body: { returnCode },
+    }),
+  );
+}
+
 export async function failDeliveryReturnAttempt(
   id: string,
   body: AttemptReturnFailedRequest,

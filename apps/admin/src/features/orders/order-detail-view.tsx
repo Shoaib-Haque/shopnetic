@@ -358,6 +358,11 @@ function ParcelCard({
       <div className="flex flex-wrap items-center gap-2">
         <span className="break-words font-semibold">{p.sellerName}</span>
         <StatusBadge tone={PARCEL_TONE[p.status]}>{t(`parcelStatus.${p.status}`)}</StatusBadge>
+        {p.replacementOfReturnNumber ? (
+          <StatusBadge tone="neutral">
+            {t('replacementOf', { returnNumber: p.replacementOfReturnNumber })}
+          </StatusBadge>
+        ) : null}
         {p.late ? <StatusBadge tone="danger">{t('late')}</StatusBadge> : null}
         {p.payment !== 'ok' && p.status === 'packed' ? (
           <StatusBadge tone={p.payment === 'checking' ? 'warning' : 'danger'}>

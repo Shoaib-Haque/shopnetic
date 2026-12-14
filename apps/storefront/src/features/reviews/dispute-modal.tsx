@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { disputeRefusalSchema } from '@shopnetic/contracts';
 import {
@@ -18,6 +19,8 @@ interface OpenDisputeModalProps {
   onOpenChange: (open: boolean) => void;
   subOrderId: string;
   sellerName: string;
+  /** plan/47 RT-P3: damaged or not-as-described items go through a return; null when none is possible. */
+  returnHref?: string | null;
 }
 
 export function OpenDisputeModal({
@@ -25,13 +28,13 @@ export function OpenDisputeModal({
   onOpenChange,
   subOrderId,
   sellerName,
+  returnHref = null,
 }: OpenDisputeModalProps) {
   const t = useTranslations('reviews.dispute');
   const tErr = useTranslations('reviews.errors');
 
-  const [claimReason, setClaimReason] = useState<
-    'not_received' | 'damaged' | 'materially_different' | 'unauthorized'
-  >('not_received');
+  // plan/47 RT-P3: a new case is "Item not received" only.
+  const claimReason = 'not_received';
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,28 +97,18 @@ export function OpenDisputeModal({
         </ModalHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="dispute-reason" className="text-body-sm font-medium text-foreground">
-              {t('reasonLabel')}
-            </label>
-            <select
-              id="dispute-reason"
-              value={claimReason}
-              onChange={(e) =>
-                setClaimReason(
-                  e.target.value as
-                    | 'not_received'
-                    | 'damaged'
-                    | 'materially_different'
-                    | 'unauthorized',
-                )
-              }
-              className="min-h-11 w-full rounded-control border border-input bg-background px-3 text-body-sm text-foreground"
-            >
-              <option value="not_received">{t('reasons.not_received')}</option>
-              <option value="damaged">{t('reasons.damaged')}</option>
-              <option value="materially_different">{t('reasons.materially_different')}</option>
-              <option value="unauthorized">{t('reasons.unauthorized')}</option>
-            </select>
+            <p className="text-body-sm font-medium text-foreground">{t('reasonLabel')}</p>
+            <p id="dispute-reason" className="text-body-sm text-foreground">
+              {t('reasons.not_received')}
+            </p>
+            <p className="text-caption text-muted-foreground" data-testid="dispute-return-hint">
+              {t('returnHint')}{' '}
+              {returnHref ? (
+                <Link href={returnHref} className="font-medium text-primary hover:underline">
+                  {t('returnLink')}
+                </Link>
+              ) : null}
+            </p>
           </div>
 
           <div className="space-y-1.5">

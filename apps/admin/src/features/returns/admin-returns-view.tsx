@@ -10,7 +10,11 @@ import {
   type AdminReturnListItem,
   type AdminReturnView,
 } from '@shopnetic/contracts';
+import Link from 'next/link';
 import { Button, Input, notify } from '@shopnetic/ui';
+import { ADMIN_BASE_PATH } from '@/config/site';
+import { useOnline } from '@/hooks/use-online';
+import { ReturnActionsPanel } from './return-actions-panel';
 import { adminApi, AdminApiError } from '@/features/admin-api/client';
 import { z } from 'zod';
 
@@ -19,13 +23,24 @@ const listEnvelopeSchema = z.object({
   meta: z.object({ nextCursor: z.string().nullable() }).optional(),
 });
 
-export function AdminReturnsView({ locale }: { locale: string }) {
+export function AdminReturnsView({
+  locale,
+  canManage = false,
+}: {
+  locale: string;
+  /** plan/47 RT5 (RT-T22): `return:manage`; `return:read` only sees the console. */
+  canManage?: boolean;
+}) {
+  const online = useOnline();
+  const base = `/${locale}/${ADMIN_BASE_PATH}`;
   const t = useTranslations('orders.returns');
   const label = (group: 'reasons' | 'statuses' | 'inspections' | 'attemptReasons', key: string) =>
     t.has(`${group}.${key}`) ? t(`${group}.${key}`) : key;
   const [status, setStatus] = useState<string>('');
   const [reasonKind, setReasonKind] = useState<string>('');
   const [sellerId, setSellerId] = useState<string>('');
+  const [from, setFrom] = useState<string>('');
+  const [to, setTo] = useState<string>('');
   const [items, setItems] = useState<AdminReturnListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +82,8 @@ export function AdminReturnsView({ locale }: { locale: string }) {
       if (status) params.set('status', status);
       if (reasonKind) params.set('reasonKind', reasonKind);
       if (sellerId.trim()) params.set('sellerId', sellerId.trim());
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
       const raw = await adminApi<unknown>(`/returns?${params}`, { raw: true });
       const parsed = listEnvelopeSchema.safeParse(raw);
       if (!parsed.success) {
@@ -83,7 +100,7 @@ export function AdminReturnsView({ locale }: { locale: string }) {
     } finally {
       setLoading(false);
     }
-  }, [status, reasonKind, sellerId, t]);
+  }, [status, reasonKind, sellerId, from, to, t]);
 
   useEffect(() => {
     void load();
@@ -124,7 +141,7 @@ export function AdminReturnsView({ locale }: { locale: string }) {
           <option value="">{t('filters.allStatuses')}</option>
           {returnStatusSchema.options.map((s) => (
             <option key={s} value={s}>
-              {s}
+              {label('statuses', s)}
             </option>
           ))}
         </select>
@@ -147,6 +164,29 @@ export function AdminReturnsView({ locale }: { locale: string }) {
           placeholder={t('filters.sellerIdPlaceholder')}
           className="w-64"
         />
+
+        <label className="flex items-center gap-2 text-sm">
+          {t('filters.from')}
+          <input
+            type="date"
+            aria-label={t('filters.from')}
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+            className="h-10 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          {t('filters.to')}
+          <input
+            type="date"
+            aria-label={t('filters.to')}
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+            className="h-10 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+        </label>
       </div>
 
       {loading ? (
@@ -223,6 +263,87 @@ export function AdminReturnsView({ locale }: { locale: string }) {
               {t('close')}
             </Button>
           </div>
+          <dl className="grid gap-1 text-sm sm:grid-cols-2" data-testid="admin-return-summary">
+            <div>
+              <dt className="inline text-muted-foreground">{t('detail.status')}: </dt>
+              <dd className="inline font-medium">{label('statuses', detail.status)}</dd>
+            </div>
+            {detail.orderNumber ? (
+              <div>
+                <dt className="inline text-muted-foreground">{t('detail.order')}: </dt>
+                <dd className="inline">
+                  <Link
+                    href={`${base}/orders/${detail.orderId}`}
+                    className="font-mono text-primary underline underline-offset-2"
+                  >
+                    {detail.orderNumber}
+                  </Link>
+                </dd>
+              </div>
+            ) : null}
+            {detail.sellerName ? (
+              <div>
+                <dt className="inline text-muted-foreground">{t('detail.seller')}: </dt>
+                <dd className="inline">{detail.sellerName}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt className="inline text-muted-foreground">{t('detail.resolution')}: </dt>
+              <dd className="inline">
+                {t(`detail.resolutions.${detail.resolution}`)} ·{' '}
+                {t(`detail.reasonKinds.${detail.reasonKind}`)}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline text-muted-foreground">{t('detail.trip')}: </dt>
+              <dd className="inline" data-testid="admin-return-trip">
+                {detail.status === 'sending_back' ? t('detail.toBuyer') : t('detail.toSeller')}
+                {' · '}
+                {detail.assignedTo ? t('detail.assigned') : t('detail.inPool')}
+                {' · '}
+                <Link
+                  href={`${base}/deliveries?list=all`}
+                  className="text-primary underline underline-offset-2"
+                >
+                  {t('detail.deliveries')}
+                </Link>
+              </dd>
+            </div>
+            {detail.escalationDeadlineAt && detail.status === 'rejected' ? (
+              <div>
+                <dt className="inline text-muted-foreground">{t('detail.escalateUntil')}: </dt>
+                <dd className="inline">
+                  {new Date(detail.escalationDeadlineAt).toLocaleString(locale)}
+                </dd>
+              </div>
+            ) : null}
+            {detail.disputeId ? (
+              <div>
+                <dt className="inline text-muted-foreground">{t('detail.case')}: </dt>
+                <dd className="inline">
+                  <Link
+                    href={`${base}/disputes`}
+                    className="text-primary underline underline-offset-2"
+                  >
+                    {t('detail.openCase')}
+                  </Link>
+                </dd>
+              </div>
+            ) : null}
+            {detail.replacementSubOrderId ? (
+              <div>
+                <dt className="inline text-muted-foreground">{t('detail.replacement')}: </dt>
+                <dd className="inline">
+                  <Link
+                    href={`${base}/orders/${detail.orderId}`}
+                    className="text-primary underline underline-offset-2"
+                  >
+                    {t('detail.viewReplacement')}
+                  </Link>
+                </dd>
+              </div>
+            ) : null}
+          </dl>
           <ul className="space-y-2 text-sm">
             {detail.lines.map((l) => (
               <li key={l.id} className="rounded border p-3 space-y-1">
@@ -300,8 +421,83 @@ export function AdminReturnsView({ locale }: { locale: string }) {
               </ul>
             </div>
           ) : null}
+          <ReturnMoney detail={detail} locale={locale} base={base} />
+          <ReturnTimeline detail={detail} locale={locale} />
+          {canManage ? (
+            <ReturnActionsPanel
+              detail={detail}
+              online={online}
+              onChanged={(next) => {
+                setDetail(next);
+                void load();
+              }}
+              onReload={() => {
+                void openDetail(detail.returnNumber);
+                void load();
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function ReturnMoney({
+  detail,
+  locale,
+  base,
+}: {
+  detail: AdminReturnView;
+  locale: string;
+  base: string;
+}) {
+  const t = useTranslations('orders.returns.detail');
+  const refunds = detail.refunds ?? [];
+  if (refunds.length === 0) return null;
+  return (
+    <div className="space-y-1 text-sm" data-testid="admin-return-refunds">
+      <h3 className="text-xs font-semibold">{t('refunds')}</h3>
+      <ul className="space-y-1">
+        {refunds.map((r) => (
+          <li key={r.id} className="flex flex-wrap justify-between gap-2 rounded border p-2">
+            <span>
+              {formatMoney(r.amountMinor, 'USD', locale)}
+              {r.walletMinor > 0
+                ? ` (${t('toWallet', { amount: formatMoney(r.walletMinor, 'USD', locale) })})`
+                : ''}{' '}
+              · {t(`refundStatus.${r.status}`)} · {new Date(r.createdAt).toLocaleString(locale)}
+            </span>
+            <span className="font-mono text-xs text-muted-foreground">{r.id.slice(0, 8)}</span>
+          </li>
+        ))}
+      </ul>
+      <Link
+        href={`${base}/ledger?account=${encodeURIComponent(`escrow:${detail.sellerId}`)}`}
+        className="inline-flex min-h-11 items-center text-primary underline underline-offset-2"
+      >
+        {t('ledger')}
+      </Link>
+    </div>
+  );
+}
+
+function ReturnTimeline({ detail, locale }: { detail: AdminReturnView; locale: string }) {
+  const t = useTranslations('orders.returns');
+  return (
+    <div className="space-y-1 text-xs" data-testid="admin-return-timeline">
+      <h3 className="font-semibold">{t('timeline')}</h3>
+      <ul className="space-y-1 text-muted-foreground">
+        {detail.events.map((e) => {
+          const key = `events.${e.type.replace(/^return\./, '')}`;
+          return (
+            <li key={e.id} className="flex justify-between gap-2">
+              <span className="text-foreground">{t.has(key) ? t(key) : e.type}</span>
+              <span>{new Date(e.createdAt).toLocaleString(locale)}</span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

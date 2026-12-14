@@ -40,6 +40,8 @@ export async function sweepDisputeSla({
     where: {
       status: 'seller_response_pending',
       sellerDeadlineAt: { lte: now },
+      // plan/47 RT5: an escalated return was answered by the seller's inspection; staff decide.
+      claimReason: { not: 'return_rejected' },
     },
     select: { id: true },
     orderBy: { sellerDeadlineAt: 'asc' },
@@ -57,7 +59,12 @@ export async function sweepDisputeSla({
           Prisma.sql`SELECT "id" FROM "review"."dispute_case" WHERE "id" = ${row.id}::uuid FOR UPDATE`,
         );
         const d = await tx.disputeCase.findUnique({ where: { id: row.id } });
-        if (!d || d.status !== 'seller_response_pending' || d.sellerDeadlineAt > now) {
+        if (
+          !d ||
+          d.status !== 'seller_response_pending' ||
+          d.claimReason === 'return_rejected' ||
+          d.sellerDeadlineAt > now
+        ) {
           return null;
         }
         // beginRefund pays nothing for cash on delivery and returns null, which would close the

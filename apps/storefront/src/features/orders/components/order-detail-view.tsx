@@ -43,6 +43,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
   const [disputingParcel, setDisputingParcel] = useState<{
     subOrderId: string;
     sellerName: string;
+    returnHref: string | null;
   } | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -269,6 +270,11 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                       )}
                     </div>
                     <div className="flex items-center gap-2">
+                      {sub.replacementOfReturnNumber ? (
+                        <StatusBadge tone="neutral" data-testid="replacement-badge">
+                          {t('replacementBadge')}
+                        </StatusBadge>
+                      ) : null}
                       {sub.late ? <StatusBadge tone="danger">{t('late')}</StatusBadge> : null}
                       <StatusBadge tone={PARCEL_TONE[sub.status]}>
                         {t(`parcelStatus.${sub.status}`)}
@@ -451,6 +457,9 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                             setDisputingParcel({
                               subOrderId: sub.id,
                               sellerName: sub.sellerName,
+                              returnHref: sub.canReturn
+                                ? `/${locale}/account/orders/${encodeURIComponent(order.orderNumber)}/parcels/${encodeURIComponent(sub.id)}/return`
+                                : null,
                             })
                           }
                         >
@@ -579,6 +588,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
           }}
           subOrderId={disputingParcel.subOrderId}
           sellerName={disputingParcel.sellerName}
+          returnHref={disputingParcel.returnHref}
         />
       ) : null}
     </main>

@@ -81,6 +81,12 @@ export const DomainEvent = {
   RETURN_RECEIVED: 'return.received',
   RETURN_INSPECTED: 'return.inspected',
   RETURN_INSPECT_REMINDER: 'return.inspect_reminder',
+  // returns (plan/47 RT5)
+  RETURN_REPLACEMENT_SENT: 'return.replacement_sent',
+  RETURN_SENDING_BACK: 'return.sending_back',
+  RETURN_SENT_BACK: 'return.sent_back',
+  RETURN_ESCALATED: 'return.escalated',
+  RETURN_ESCALATION_DECIDED: 'return.escalation_decided',
   // payments (written to the orders outbox)
   PAYMENT_CAPTURED: 'payment.captured',
   PAYMENT_CASH_COLLECTED: 'payment.cash_collected',

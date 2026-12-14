@@ -15,7 +15,7 @@ export async function collectCash(
   staffAccountId: string,
 ): Promise<void> {
   const locked = await lockParcel(tx, subOrderId);
-  if (locked.isCard || locked.status !== 'picked_up') {
+  if (locked.isCard || locked.isReplacement || locked.status !== 'picked_up') {
     throw new PaymentError('INVALID_STATE', 'This parcel is not paid in cash now');
   }
   // plan/47 RT4: the wallet part was paid at placement; the door takes the rest.

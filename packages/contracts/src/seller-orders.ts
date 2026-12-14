@@ -50,6 +50,8 @@ export const ORDER_SEARCH_MAX = 32;
 
 export const sellerOrderSummarySchema = z.object({
   id: z.string().uuid(),
+  /** plan/47 RT5 (RT-P9): a replacement parcel (priced 0) for this return; "Replacement" badge. */
+  replacementOfReturnNumber: z.string().nullable().optional(),
   orderNumber: z.string(),
   status: subOrderStatusSchema,
   placedAt: z.string().datetime(),

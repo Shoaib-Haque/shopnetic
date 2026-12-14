@@ -12,6 +12,10 @@ import {
   requestVoid,
   runRefund,
   runVoid,
+  settleAcceptedReturn,
+  decideReturnEscalation,
+  type AcceptedReturnOutcome,
+  type EscalationDecision,
   type CashHandinRequest,
   type PaymentActor,
   type PaymentContext,
@@ -107,6 +111,24 @@ export class PaymentOperationsService {
   /** plan/47 RT-T8: the card refund of an accepted return, in the transaction that accepts it. */
   beginReturnRefund(tx: PaymentTx, returnId: string): Promise<RefundCall | null> {
     return this.mapped(() => beginReturnRefund(tx, returnId));
+  }
+
+  /**
+   * plan/47 RT5: what follows an accepted return, in the transaction that accepts it: the
+   * replacement parcel (RT-D8), or the refund (also when the replacement is out of stock).
+   */
+  settleAcceptedReturn(tx: PaymentTx, returnId: string): Promise<AcceptedReturnOutcome> {
+    return this.mapped(() => settleAcceptedReturn(tx, returnId));
+  }
+
+  /** plan/47 RT5 (RT-P10): staff decide an escalated return, in the case's transaction. */
+  decideReturnEscalation(
+    tx: PaymentTx,
+    returnId: string,
+    decision: EscalationDecision,
+    staffAccountId: string,
+  ): Promise<RefundCall | null> {
+    return this.mapped(() => decideReturnEscalation(tx, returnId, decision, staffAccountId));
   }
 
   /** Admin "Retry refund" of a return whose refund was refused for good. */

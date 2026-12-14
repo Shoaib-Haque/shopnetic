@@ -42,6 +42,7 @@ const detailInclude = {
     orderBy: { id: 'asc' },
     include: {
       lines: { orderBy: { id: 'asc' } },
+      replacementOf: { select: { returnNumber: true } },
       parcel: {
         include: {
           attempts: { where: { reason: { not: null } }, orderBy: { attemptNo: 'asc' } },
@@ -334,6 +335,7 @@ function toParcel(
   const assigned = s.parcel?.assignedTo ?? null;
   return {
     id: s.id,
+    replacementOfReturnNumber: s.replacementOf?.returnNumber ?? null,
     sellerName: s.sellerNameSnapshot,
     status: s.status,
     shipBy: s.shipBy?.toISOString() ?? null,

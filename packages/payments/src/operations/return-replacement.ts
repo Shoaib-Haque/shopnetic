@@ -1,0 +1,248 @@
+import { Prisma } from '@shopnetic/db';
+import { DomainEvent } from '@shopnetic/events';
+import type { LedgerTx } from '../ledger/ledger.js';
+import { syncOrderStatus } from './parcel.js';
+import type { RefundCall } from './refund.js';
+import { beginReturnRefund } from './return-refund.js';
+import { PaymentError } from './types.js';
+
+const ACCEPTED = new Set(['resellable', 'damaged']);
+const DAY_MS = 86_400_000;
+
+/**
+ * The checkout session whose committed reservations hold the units of a parcel. A replacement
+ * parcel (plan/47 RT5) reserves its units under the id of the return it replaces, so cancelling
+ * or returning it gives back only its own units.
+ */
+export function stockSessionOf(sub: {
+  replacementOfReturnId: string | null;
+  order: { checkoutSessionId: string };
+}): string {
+  return sub.replacementOfReturnId ?? sub.order.checkoutSessionId;
+}
+
+export type AcceptedReturnOutcome =
+  | { kind: 'replacement'; subOrderId: string }
+  | { kind: 'refund'; call: RefundCall | null; replacementUnavailable: boolean };
+
+/**
+ * What follows the acceptance of a return (plan/47 RT-T8, RT5), in the transaction that accepted
+ * it (status `accepted`, lines inspected, return row locked):
+ * - `replace`: a new parcel priced 0 for the accepted lines, same order and seller, stock taken
+ *   now, status `confirmed` (RT-D8, RT-P9); the return becomes `replacement_sent`.
+ * - out of stock by now, or `refund`: the refund of the accepted lines (RT3, RT4).
+ */
+export async function settleAcceptedReturn(
+  tx: LedgerTx,
+  returnId: string,
+  now: Date = new Date(),
+): Promise<AcceptedReturnOutcome> {
+  const ret = await tx.returnRequest.findUniqueOrThrow({
+    where: { id: returnId },
+    include: {
+      lines: { include: { orderLine: true } },
+      subOrder: {
+        select: { handlingDays: true, sellerNameSnapshot: true, replacementOfReturnId: true },
+      },
+    },
+  });
+  if (ret.status !== 'accepted') {
+    throw new PaymentError('INVALID_STATE', `Return is ${ret.status}, not accepted`);
+  }
+  let replacementUnavailable = false;
+  // RT-D9: one replacement per item; a replacement parcel comes back for a refund only.
+  if (ret.resolution === 'replace' && ret.subOrder.replacementOfReturnId === null) {
+    const lines = ret.lines.filter(
+      (l) => l.inspection !== null && ACCEPTED.has(l.inspection) && l.refundItemsMinor === null,
+    );
+    const subOrderId = lines.length > 0 ? await createReplacementParcel(tx, ret, lines, now) : null;
+    if (subOrderId) return { kind: 'replacement', subOrderId };
+    replacementUnavailable = lines.length > 0;
+    if (replacementUnavailable) {
+      await tx.returnEvent.create({
+        data: {
+          returnId,
+          type: 'return.replacement_unavailable',
+          payload: { reason: 'out_of_stock' },
+          actorType: 'system',
+        },
+      });
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: returnId,
+          eventType: DomainEvent.RETURN_REPLACEMENT_SENT,
+          payload: {
+            orderId: ret.orderId,
+            subOrderId: ret.subOrderId,
+            returnId,
+            returnNumber: ret.returnNumber,
+            unavailable: true,
+          },
+        },
+      });
+    }
+  }
+  const call = await beginReturnRefund(tx, returnId);
+  return { kind: 'refund', call, replacementUnavailable };
+}
+
+type ReturnWithLines = Prisma.ReturnRequestGetPayload<{
+  include: {
+    lines: { include: { orderLine: true } };
+    subOrder: {
+      select: { handlingDays: true; sellerNameSnapshot: true; replacementOfReturnId: true };
+    };
+  };
+}>;
+
+/** `null`: an offer is gone or has too few units now (RT-P9: refund instead). */
+async function createReplacementParcel(
+  tx: LedgerTx,
+  ret: ReturnWithLines,
+  lines: ReturnWithLines['lines'],
+  now: Date,
+): Promise<string | null> {
+  const need = new Map<string, number>();
+  for (const l of lines) {
+    need.set(l.orderLine.offerId, (need.get(l.orderLine.offerId) ?? 0) + l.qty);
+  }
+  const offerIds = [...need.keys()].sort();
+  const offers = await tx.offer.findMany({
+    where: { id: { in: offerIds } },
+    select: { id: true, status: true, deletedAt: true },
+  });
+  if (offers.length !== offerIds.length) return null;
+  if (offers.some((o) => o.deletedAt !== null || o.status !== 'active')) return null;
+
+  // Stock rows in id order, locked, so two acceptances cannot take the same units.
+  const stocks = await tx.$queryRaw<
+    { id: string; offer_id: string; on_hand: number; reserved: number }[]
+  >(Prisma.sql`
+    SELECT "id", "offer_id", "on_hand", "reserved"
+    FROM "inventory"."stock"
+    WHERE "offer_id" IN (${Prisma.join(offerIds.map((id) => Prisma.sql`${id}::uuid`))})
+    ORDER BY "id"
+    FOR UPDATE`);
+  const takes: { stockId: string; offerId: string; qty: number }[] = [];
+  for (const offerId of offerIds) {
+    let left = need.get(offerId) ?? 0;
+    const rows = stocks
+      .filter((s) => s.offer_id === offerId)
+      .sort(
+        (a, b) => b.on_hand - b.reserved - (a.on_hand - a.reserved) || a.id.localeCompare(b.id),
+      );
+    for (const s of rows) {
+      if (left <= 0) break;
+      const free = s.on_hand - s.reserved;
+      if (free <= 0) continue;
+      const qty = free < left ? free : left;
+      takes.push({ stockId: s.id, offerId, qty });
+      left -= qty;
+    }
+    if (left > 0) return null;
+  }
+
+  for (const t of [...takes].sort((a, b) => a.stockId.localeCompare(b.stockId))) {
+    await tx.stock.update({ where: { id: t.stockId }, data: { onHand: { decrement: t.qty } } });
+    await tx.stockReservation.create({
+      data: {
+        sessionId: ret.id,
+        stockId: t.stockId,
+        offerId: t.offerId,
+        qty: t.qty,
+        status: 'committed',
+        expiresAt: now,
+      },
+    });
+    await tx.inventoryOutbox.create({
+      data: {
+        aggregateType: 'stock',
+        aggregateId: t.stockId,
+        eventType: 'stock.updated',
+        payload: { stockId: t.stockId, offerId: t.offerId, reason: 'return_replacement' },
+      },
+    });
+  }
+
+  const handlingDays = ret.subOrder.handlingDays;
+  const sub = await tx.subOrder.create({
+    data: {
+      orderId: ret.orderId,
+      sellerId: ret.sellerId,
+      sellerNameSnapshot: ret.subOrder.sellerNameSnapshot,
+      status: 'confirmed',
+      itemsSubtotalMinor: 0n,
+      shippingMinor: 0n,
+      taxMinor: 0n,
+      totalMinor: 0n,
+      handlingDays,
+      shipBy: new Date(now.getTime() + handlingDays * DAY_MS),
+      confirmedAt: now,
+      commissionBps: 0,
+      commissionMinor: 0n,
+      replacementOfReturnId: ret.id,
+      lines: {
+        create: lines.map((l) => ({
+          offerId: l.orderLine.offerId,
+          variantId: l.orderLine.variantId,
+          productId: l.orderLine.productId,
+          titleSnapshot: l.orderLine.titleSnapshot ?? Prisma.JsonNull,
+          mediaKey: l.orderLine.mediaKey,
+          qty: l.qty,
+          unitPriceMinor: 0n,
+          lineTotalMinor: 0n,
+          taxMinor: 0n,
+          taxCode: l.orderLine.taxCode,
+          // RT-D9: a faulty replacement comes back for a refund only (seller-fault reasons).
+          changedMindReturnable: false,
+          replacementOfLineId: l.orderLineId,
+        })),
+      },
+    },
+    select: { id: true },
+  });
+
+  await tx.returnRequest.update({
+    where: { id: ret.id },
+    data: { status: 'replacement_sent', replacementSubOrderId: sub.id, closedAt: null },
+  });
+  // The replaced units are settled; a later return of them is a return of the replacement.
+  await tx.returnLine.updateMany({
+    where: { id: { in: lines.map((l) => l.id) } },
+    data: { isOpen: false },
+  });
+  await syncOrderStatus(tx, ret.orderId);
+  await tx.orderEvent.create({
+    data: {
+      orderId: ret.orderId,
+      subOrderId: sub.id,
+      type: 'replacement_created',
+      payload: { returnId: ret.id, returnNumber: ret.returnNumber },
+      actorType: 'system',
+    },
+  });
+  await tx.returnEvent.create({
+    data: {
+      returnId: ret.id,
+      type: 'return.replacement_sent',
+      payload: { subOrderId: sub.id },
+      actorType: 'system',
+    },
+  });
+  await tx.orderOutbox.create({
+    data: {
+      aggregateType: 'return_request',
+      aggregateId: ret.id,
+      eventType: DomainEvent.RETURN_REPLACEMENT_SENT,
+      payload: {
+        orderId: ret.orderId,
+        subOrderId: ret.subOrderId,
+        replacementSubOrderId: sub.id,
+        returnId: ret.id,
+        returnNumber: ret.returnNumber,
+      },
+    },
+  });
+  return sub.id;
+}

@@ -41,6 +41,8 @@ const DISPUTE_STATUS_FALLBACK: Record<string, string> = {
   [DomainEvent.DISPUTE_RESPONDED]: 'under_review',
   [DomainEvent.DISPUTE_RESOLVED]: 'resolved',
   [DomainEvent.DISPUTE_WITHDRAWN]: 'withdrawn',
+  // plan/47 RT5 (RT-T18): an escalated return is a new case for staff (admin bell).
+  [DomainEvent.RETURN_ESCALATED]: 'under_review',
 };
 
 export interface LiveEventPublisher {

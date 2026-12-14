@@ -19,7 +19,7 @@ import {
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import type { VoidCall } from '@shopnetic/payments';
+import { stockSessionOf, type VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
@@ -51,6 +51,7 @@ const include = {
     },
   },
   lines: { orderBy: { id: 'asc' } },
+  replacementOf: { select: { returnNumber: true } },
   parcel: {
     select: {
       parcelCode: true,
@@ -298,7 +299,7 @@ export class SellerOrdersService {
       if (body.condition === 'ok') {
         await this.stock.returnToStock(
           tx,
-          sub.order.checkoutSessionId,
+          stockSessionOf(sub),
           sub.lines.map((l) => l.offerId),
         );
       }
@@ -399,6 +400,7 @@ function toSummary(sub: SubOrderRow, payments: Map<string, ParcelPayment>): Sell
   const open = sub.status === 'pending' || sub.status === 'confirmed';
   return {
     id: sub.id,
+    replacementOfReturnNumber: sub.replacementOf?.returnNumber ?? null,
     orderNumber: sub.order.orderNumber,
     status: sub.status,
     placedAt: sub.order.placedAt.toISOString(),

@@ -326,6 +326,9 @@ function ParcelRow({
         >
           {parcel.orderNumber}
         </Link>
+        {parcel.replacementOfReturnNumber ? (
+          <StatusBadge tone="neutral">{t('badge.replacement')}</StatusBadge>
+        ) : null}
         <StatusBadge tone={status === 'delivered' ? 'success' : 'neutral'}>
           {t(`all.status.${status}`)}
         </StatusBadge>

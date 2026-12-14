@@ -14,6 +14,7 @@ import {
   returnSpentPoints,
   reverseCouponRedemptionsIfFullCancel,
   runVoid,
+  stockSessionOf,
   syncOrderStatus,
   SYSTEM_ACTOR,
   type PaymentLogger,
@@ -338,7 +339,7 @@ async function autoCancelSubOrder(
       });
       const variantIds = await returnCommittedStock(
         tx,
-        sub.order.checkoutSessionId,
+        stockSessionOf(sub),
         sub.lines.map((l) => l.offerId),
       );
       await reverseCouponRedemptionsIfFullCancel(tx, sub.orderId, now);

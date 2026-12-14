@@ -28,6 +28,13 @@ export {
 } from './operations/return-refund.js';
 export { settlePending, type SettleResult } from './operations/settle.js';
 export { returnCommittedStock } from './operations/return-stock.js';
+export {
+  settleAcceptedReturn,
+  stockSessionOf,
+  type AcceptedReturnOutcome,
+} from './operations/return-replacement.js';
+export { SEND_BACK_FROM, startSendBack } from './operations/return-send-back.js';
+export { decideReturnEscalation, type EscalationDecision } from './operations/return-escalation.js';
 export { reverseCouponRedemptionsIfFullCancel } from './operations/coupon-reversal.js';
 export {
   PointsError,

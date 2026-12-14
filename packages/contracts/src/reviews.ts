@@ -188,6 +188,35 @@ export const adminDisputeMessageRowSchema = z.object({
   body: z.string(),
 });
 
+/**
+ * plan/47 RT5 (RT-T17): the return behind a `return_rejected` case: the lines with both sides'
+ * notes and photos (buyer's request, seller's inspection).
+ */
+export const adminDisputeReturnSchema = z.object({
+  id: z.string().uuid(),
+  returnNumber: z.string(),
+  status: z.string(),
+  reasonKind: z.string(),
+  resolution: z.string(),
+  lines: z.array(
+    z.object({
+      id: z.string().uuid(),
+      title: z.string(),
+      qty: z.number().int().min(1),
+      reason: z.string(),
+      note: z.string().nullable(),
+      photos: z.array(z.string()),
+      inspection: z.string().nullable(),
+      inspectionNote: z.string().nullable(),
+      inspectionPhotos: z.array(z.string()),
+      /** Short signed links to view the photos above, same order (staff only). */
+      photoUrls: z.array(z.string()).optional(),
+      inspectionPhotoUrls: z.array(z.string()).optional(),
+    }),
+  ),
+});
+export type AdminDisputeReturn = z.infer<typeof adminDisputeReturnSchema>;
+
 export const adminDisputeRowSchema = z.object({
   id: z.string(),
   caseNumber: z.string(),
@@ -197,6 +226,8 @@ export const adminDisputeRowSchema = z.object({
   sellerDeadlineAt: z.string(),
   createdAt: z.string(),
   messages: z.array(adminDisputeMessageRowSchema),
+  /** plan/47 RT5: set on `return_rejected` cases; no seller deadline applies to them. */
+  returnCase: adminDisputeReturnSchema.nullable().optional(),
 });
 export type AdminDisputeRow = z.infer<typeof adminDisputeRowSchema>;
 
@@ -230,12 +261,20 @@ export const adminReportsListResponseSchema = z.object({
   data: z.array(adminReportRowSchema),
 });
 
+/** Every reason a case can have (old cases keep theirs; `return_rejected`: plan/47 RT5). */
 export const disputeClaimReasonSchema = z.enum([
   'not_received',
   'damaged',
   'materially_different',
   'unauthorized',
+  'return_rejected',
 ]);
+export type DisputeClaimReason = z.infer<typeof disputeClaimReasonSchema>;
+/**
+ * plan/47 RT-P3: what a buyer can open a new case for. Damaged or not as described items go
+ * through "Return or replace items"; a rejected return is escalated from the return page.
+ */
+export const newDisputeClaimReasonSchema = z.enum(['not_received']);
 export const disputeStatusSchema = z.enum([
   'opened',
   'seller_response_pending',
@@ -262,7 +301,7 @@ export const disputeSenderRoleSchema = z.enum(['buyer', 'seller', 'staff']);
 
 export const createDisputeInputSchema = z.object({
   subOrderId: z.string().uuid(),
-  claimReason: disputeClaimReasonSchema,
+  claimReason: newDisputeClaimReasonSchema,
   message: z.string().trim().min(10).max(DISPUTE_MESSAGE_MAX),
   attachmentKeys: z.array(z.string().min(1).max(512)).max(MAX_EVIDENCE_KEYS).default([]),
 });

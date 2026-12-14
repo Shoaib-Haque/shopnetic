@@ -67,6 +67,23 @@
     "toast": {
       "adjudicated": "Dispute resolved.",
       "reportResolved": "Report updated."
+    },
+    "claimReasons": {
+      "not_received": "Item not received",
+      "damaged": "Damaged",
+      "materially_different": "Not as described",
+      "unauthorized": "Unauthorized charge",
+      "return_rejected": "Return rejected"
+    },
+    "returnCase": {
+      "title": "Return {number}",
+      "decides": "Grant refund pays the buyer for the rejected items (seller fault, seller pays the pickup). Deny claim keeps the rejection: the items go back to the buyer.",
+      "buyer": "Buyer",
+      "seller": "Seller inspection",
+      "reason": "Reason: {reason}",
+      "inspection": "Result: {result}",
+      "notInspected": "not inspected",
+      "photo": "Photo"
     }
   }
 }

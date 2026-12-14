@@ -417,6 +417,21 @@ Review must run with `PAYMENT_PROVIDER=stripe` and test keys (it does since S1).
 - [ ] **T321** Tick "Save this card" and place with 4242 -> `/account/payment-methods` lists it; the next checkout picks it by default and hides the card form until "Use a new card"; pay with it -> placed. Remove it on `/account/payment-methods` (confirm, spinner) -> gone there and at checkout. [44 B1–B3]
 - [ ] **T322** Double click Place order -> one order. DevTools offline on Place order -> the offline message, nothing placed. At 390px the payment step has no sideways scroll. [44 F1, F2]
 
+### R13. Returns, replacements and the wallet (plan/47 RT1–RT5)
+
+Use buyer@ with card and cash on delivery parcels delivered within 14 days (Claude can set up data on review with your OK). Seller, admin and delivery steps are in `plan/Manual_UI_tests.txt` section 19 (T396–T407).
+
+- [ ] **T386** Delivered parcel inside 14 days -> "Return or replace items"; choose an item, reason, note, photo (seller-fault reason without a photo -> message under photos) -> preview shows the $4.99 pickup deduction for changed mind, none for seller fault -> Submit -> return page with number, timeline and the 6-digit code; the email has no code. [47 B1–B5, B7]
+- [ ] **T387** Cancel the return before pickup -> Cancelled; ask again works inside the window. A parcel on its way, older than 14 days or with an open dispute has no button. [47 B1, B6]
+- [ ] **T388** After the seller accepts a card return -> return page "Refunded" with the amounts; refund email with the credit note. Cash on delivery return -> "Refunded to your Shopnetic wallet"; `/account/wallet` shows the entry with a link to the return. [47 D1, E1]
+- [ ] **T389** Replacement: seller-fault reason with Replace (item in stock) -> after the seller accepts, return page "Replacement" box and the order page shows a second parcel with a "Replacement" badge, nothing to pay; delivered with its own code, no cash asked. Out of stock at accept -> return "Refunded" and an email "refund instead of a replacement". [47 F1, F5, F6]
+- [ ] **T390** Return the replacement item -> only Refund is offered; refund equals what you paid for the original item. [47 F7]
+- [ ] **T391** Seller rejects -> return page shows the seller's result and note, box "Do you disagree with the seller?" with the last day and "N days left"; Ask Shopnetic to review -> message under 10 characters refused; Send -> "Under review" box; the button never sends twice. [47 F2, F8]
+- [ ] **T392** No review asked for 7 days (Claude can move the deadline on review) -> "The rejected items will come back to you"; once the driver has them the code shows; after hand-over the return reads Closed. [47 F2, F10]
+- [ ] **T393** Shopnetic decides: Grant refund -> return Refunded and email "decided in your favour"; Deny claim -> Sending back and email "agree with the seller". [47 F3]
+- [ ] **T394** Dispute dialog on a delivered card parcel: reason shows only "Item not received", with "Return or replace items" linking to the return form. [47 F4]
+- [ ] **T395** Resiliency: slow API -> skeleton on the return page; 500 on Send for review -> error, your message kept; offline -> offline message, nothing sent; 390 px return form and return page usable, no sideways scroll. [47 H1–H3, H5]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -435,6 +450,8 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 7.11 disabled Add to Cart, 11.10 "Checkout opens soon", 15.9 "decline toast".
 
 ## Changelog
+
+- 2026-12-14 — Section R13 (T386–T395): returns, replacements, escalation and send-back (`47` RT1–RT5). Seller, admin and delivery steps T396–T407 in `plan/Manual_UI_tests.txt` section 19.
 
 - 2026-12-07 — R12 added: card payments with Stripe (T317–T322, plan/44 S1, S2).
 - 2026-12-02 — R9–R11 moved up next to R8 (they were after Coverage); notes on what Claude checked on review in R8.

@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
@@ -11,22 +10,20 @@ import {
   reportStatusSchema,
   disputeStatusSchema,
   resolveMisinformationReportInputSchema,
+  type AdminDisputeReturn,
   type DisputeRefusal,
 } from '@shopnetic/contracts';
+import { StorageService } from '../storage/storage.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
 import { disputeRefusals } from '../orders/dispute-window.js';
+import { lineTitle } from '../orders/line-title.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ReviewsService } from './reviews.service.js';
+import { makeCaseNumber } from './case-number.js';
 import { throwZodValidation } from './validation-helper.js';
-
-function makeCaseNumber(): string {
-  const year = new Date().getUTCFullYear();
-  const suffix = randomBytes(3).toString('hex').toUpperCase();
-  return `DISP-${year}-${suffix}`;
-}
 
 const DISPUTE_REFUSAL_TEXT: Record<DisputeRefusal, string> = {
   not_delivered: 'A dispute can be opened once the parcel is delivered',
@@ -45,7 +42,15 @@ export class ReportsDisputesService {
     private readonly paymentOps: PaymentOperationsService,
     private readonly reviews: ReviewsService,
     @Optional() private readonly buybox?: BuyboxService,
+    @Optional() private readonly storage?: StorageService,
   ) {}
+
+  /** Signed links for return photos (10 minutes); none without storage (tests). */
+  private async viewUrls(keys: readonly string[]): Promise<string[]> {
+    const storage = this.storage;
+    if (!storage) return [];
+    return Promise.all(keys.map((k) => storage.createViewUrl(k, 600)));
+  }
 
   async createReport(reporterAccountId: string, rawInput: unknown) {
     const parsed = createMisinformationReportInputSchema.safeParse(rawInput);
@@ -696,6 +701,7 @@ export class ReportsDisputesService {
     const hasMore = rows.length > take;
     const pageRows = hasMore ? rows.slice(0, take) : rows;
     const nextCursor = hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null;
+    const returnCases = await this.returnCases(pageRows);
 
     return {
       items: pageRows.map((d) => ({
@@ -715,9 +721,57 @@ export class ReportsDisputesService {
           body: m.body,
           createdAt: m.createdAt.toISOString(),
         })),
+        returnCase: d.returnId ? (returnCases.get(d.returnId) ?? null) : null,
       })),
       nextCursor,
     };
+  }
+
+  /** plan/47 RT5 (RT-T17): the returns behind `return_rejected` cases, both sides' evidence. */
+  private async returnCases(
+    rows: readonly { returnId: string | null }[],
+  ): Promise<Map<string, AdminDisputeReturn>> {
+    const ids = rows.flatMap((r) => (r.returnId ? [r.returnId] : []));
+    if (ids.length === 0) return new Map();
+    const returns = await this.prisma.returnRequest.findMany({
+      where: { id: { in: ids } },
+      include: {
+        lines: {
+          include: { orderLine: { select: { titleSnapshot: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
+    const entries = await Promise.all(
+      returns.map(
+        async (r): Promise<[string, AdminDisputeReturn]> => [
+          r.id,
+          {
+            id: r.id,
+            returnNumber: r.returnNumber,
+            status: r.status,
+            reasonKind: r.reasonKind,
+            resolution: r.resolution,
+            lines: await Promise.all(
+              r.lines.map(async (l) => ({
+                id: l.id,
+                title: lineTitle(l.orderLine.titleSnapshot),
+                qty: l.qty,
+                reason: l.reason,
+                note: l.note,
+                photos: l.photos,
+                inspection: l.inspection,
+                inspectionNote: l.inspectionNote,
+                inspectionPhotos: l.inspectionPhotos,
+                photoUrls: await this.viewUrls(l.photos),
+                inspectionPhotoUrls: await this.viewUrls(l.inspectionPhotos),
+              })),
+            ),
+          },
+        ],
+      ),
+    );
+    return new Map(entries);
   }
 
   async adjudicateDispute(
@@ -746,6 +800,35 @@ export class ReportsDisputesService {
         d.status !== 'under_review'
       ) {
         throw AppError.conflict('CONFLICT', 'Dispute is already resolved');
+      }
+
+      // plan/47 RT5 (RT-P10): an escalated return; the return follows the decision. No COD limit:
+      // cash on delivery is paid back to the wallet (RT-D4).
+      if (d.claimReason === 'return_rejected') {
+        if (!d.returnId) throw new AppError('INVALID_STATE', 409, { detail: 'no return linked' });
+        const returnCall = await this.paymentOps.decideReturnEscalation(
+          tx,
+          d.returnId,
+          decision === 'resolved_refund' ? 'refund' : 'uphold',
+          staffAccountId,
+        );
+        await tx.disputeMessage.create({
+          data: {
+            disputeId,
+            senderAccountId: staffAccountId,
+            senderRole: 'staff',
+            body: resolutionSummary,
+          },
+        });
+        const resolved = await tx.disputeCase.update({
+          where: { id: disputeId },
+          data: { status: decision, adjudicatorAccountId: staffAccountId, resolutionSummary },
+        });
+        // The return events notify buyer and seller (plan/47 RT-T18); no dispute mail on top.
+        return {
+          result: { id: resolved.id, status: resolved.status, before: d.status },
+          refundCall: returnCall,
+        };
       }
 
       if (decision === 'resolved_refund') {

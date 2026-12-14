@@ -3,8 +3,10 @@ import type { Request } from 'express';
 import type { Actor } from '@shopnetic/auth';
 import {
   createReturnBodySchema,
+  escalateReturnRequestSchema,
   returnPreviewRequestSchema,
   type CreateReturnBody,
+  type EscalateReturnRequest,
   type ReturnPreviewRequest,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
@@ -18,6 +20,7 @@ import { ReturnsService } from './returns.service.js';
 
 const createReturnBody = new ZodBodyPipe(createReturnBodySchema);
 const previewReturnBody = new ZodBodyPipe(returnPreviewRequestSchema);
+const escalateBody = new ZodBodyPipe(escalateReturnRequestSchema);
 
 @Controller('orders/v1')
 @UseGuards(AuthGuard, BuyerActiveGuard)
@@ -76,5 +79,19 @@ export class BuyerReturnsController {
     @Param('returnNumber') returnNumber: string,
   ) {
     return ok(req, await this.returns.cancelBuyerReturn(actor.accountId, returnNumber));
+  }
+
+  /** plan/47 RT5 (RT-D11): "Ask Shopnetic to review" the seller's rejection. */
+  @Post('returns/:returnNumber/escalate')
+  @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'buyer:return-escalate', limit: 10, windowSeconds: 3600 })
+  async escalate(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('returnNumber') returnNumber: string,
+    @Body(escalateBody) body: EscalateReturnRequest,
+  ) {
+    return ok(req, await this.returns.escalateBuyerReturn(actor.accountId, returnNumber, body));
   }
 }

@@ -59,6 +59,7 @@ domain outbox row (committed) ─► domain-event-processor ─► live-event-pu
 | `review.report_submitted` | `/admin` | `queue:reports` | `report.new` | `{ reportId, targetType }` | Localized alert in `AdminNotificationBell` |
 | `payment.chargeback_opened`, `payment.reconciliation_alert` | `/admin` | `queue:disputes` | `system.alert` | `{ kind, title, targetType: 'order' }` | Published by `stripe-events` worker (`apps/workers/src/payments/stripe-events-processor.ts`); localized in `AdminNotificationBell` |
 | `payment.payout_alert` | `/admin` | `queue:payouts` | `system.alert` | `{ kind, title, link: '/payments/payouts' }` | Published by the `payout-run` worker (`45`); localized in `AdminNotificationBell` |
+| `return.escalated` | `/admin` | `queue:disputes` | `dispute.updated` | `{ disputeId, caseNumber, status: 'under_review' }` | Published by `live-event-publisher` (`47` RT5); localized in `AdminNotificationBell` |
 | `wallet.cashout_requested` | `/admin` | `queue:wallet` | `system.alert` | `{ kind, title, link: '/payments/wallet-cashouts?target=<id>' }` | Published by `live-event-publisher` (`47` RT4); room needs `wallet:manage`; localized in `AdminNotificationBell` |
 | `suborder.confirmed`, `packed`, `picked_up`, `attempt_failed`, `delivered`, `returning`, `returned`, `cancelled` | `/buyer` | `user:{buyerAccountId}` | `order.updated` | `{ orderNumber, subOrderId, status }` | Buyer's own room (`order:{id}` removed); `OrderDetailView` refetches debounced 1 s |
 
@@ -197,6 +198,7 @@ realtime reconnect reconciliation.
 
 ## Changelog
 
+- 2026-12-14 — `plan/47` RT5: added `buyer.replacement_sent` (case `.unavailable`), `buyer.return_sending_back`, `buyer.return_escalation_decided.{refund,uphold}`, `seller.return_escalated`, `seller.return_escalation_decided.{refund,uphold}` (transactional, email locked, in-app + email); `buyer.return_inspected.{rejected,partly_rejected}` carry `escalationDeadline` (seeded emails rewritten if unedited); admin bell on `return.escalated` in `queue:disputes`. Review pending.
 - 2026-12-11 — `plan/47` RT2: added `buyer.return_picked_up`, `buyer.return_pickup_failed.{retry,cancelled}`, `seller.return_arrived`, `seller.return_inspect_reminder`, `buyer.return_inspected.{accepted,partly_rejected,rejected}`. Review pending.
 
 - 2026-12-11 — `plan/47` RT1: added `buyer.return_approved` and `seller.return_coming` (in-app + email, dispatched on `DomainEvent.RETURN_REQUESTED`). Review pending.

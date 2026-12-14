@@ -17,6 +17,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
   let prisma: PrismaClient;
   let service: ReportsDisputesService;
   const beginRefund = vi.fn().mockResolvedValue({ kind: 'full', subOrderId: 'mock' });
+  const decideReturnEscalation = vi.fn().mockResolvedValue(null);
   const finishRefund = vi.fn().mockResolvedValue(undefined);
 
   const ids = {
@@ -56,6 +57,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     const paymentOps = {
       beginRefund,
       finishRefund,
+      decideReturnEscalation,
     } as object as PaymentOperationsService;
 
     service = new ReportsDisputesService(
@@ -343,8 +345,8 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
   it('runs the full A-to-Z dispute lifecycle, escrow freeze check, and refund adjudication', async () => {
     const dispute = await service.createDispute(ids.buyerId, {
       subOrderId: ids.subOrderId,
-      claimReason: 'materially_different',
-      message: 'Received an empty accessory box without the main unit.',
+      claimReason: 'not_received',
+      message: 'The tracking says delivered but nothing reached me.',
     });
 
     expect(dispute.status).toBe('seller_response_pending');
@@ -354,7 +356,7 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     await expect(
       service.createDispute(ids.buyerId, {
         subOrderId: ids.subOrderId,
-        claimReason: 'damaged',
+        claimReason: 'not_received',
         message: 'Duplicate dispute attempt should be rejected.',
       }),
     ).rejects.toMatchObject({
@@ -449,8 +451,8 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
       await expect(
         service.createDispute(ids.buyerId, {
           subOrderId,
-          claimReason: 'damaged',
-          message: 'The parcel arrived broken and unusable.',
+          claimReason: 'not_received',
+          message: 'The parcel never reached my door.',
         }),
       ).rejects.toMatchObject({
         status: 409,
@@ -498,6 +500,74 @@ describe.skipIf(!hasDb)('Reports & Disputes DB integration (Batch 15d)', () => {
     expect(beginRefund).not.toHaveBeenCalled();
     const after = await prisma.disputeCase.findUniqueOrThrow({ where: { id: legacy.id } });
     expect(after.status).toBe('under_review');
+  });
+
+  it('plan/47 RT-P3: new cases are "Item not received" only; damage goes through returns', async () => {
+    for (const claimReason of ['damaged', 'materially_different', 'return_rejected']) {
+      await expect(
+        service.createDispute(ids.buyerId, {
+          subOrderId: ids.subOrderId,
+          claimReason,
+          message: 'The item is broken, please refund me.',
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
+  });
+
+  it('plan/47 RT5: a return case is decided through the return, audited, never a parcel refund', async () => {
+    const subOrderId = await parcel('cod', 'delivered', 24 * 60 * 60 * 1000);
+    const sub = await prisma.subOrder.findUniqueOrThrow({ where: { id: subOrderId } });
+    const ret = await prisma.returnRequest.create({
+      data: {
+        returnNumber: `RT-DSP${randomUUID().slice(0, 8).toUpperCase()}`,
+        orderId: sub.orderId,
+        subOrderId,
+        buyerAccountId: ids.buyerId,
+        sellerId: ids.sellerId,
+        status: 'under_review',
+        resolution: 'refund',
+        reasonKind: 'changed_mind',
+      },
+    });
+    const kase = await prisma.disputeCase.create({
+      data: {
+        caseNumber: `DISP-2026-${randomUUID().slice(0, 6).toUpperCase()}`,
+        orderId: sub.orderId,
+        subOrderId,
+        buyerAccountId: ids.buyerId,
+        sellerId: ids.sellerId,
+        claimReason: 'return_rejected',
+        returnId: ret.id,
+        disputedAmountMinor: 4900n,
+        status: 'under_review',
+        sellerDeadlineAt: new Date(),
+      },
+    });
+    beginRefund.mockClear();
+    // Cash on delivery is no reason to refuse: the return pays back to the wallet (RT-D4).
+    const res = await service.adjudicateDispute(
+      ids.staffId,
+      kase.id,
+      { decision: 'resolved_denied', resolutionSummary: 'The seller photos show wear.' },
+      { correlationId: randomUUID() },
+    );
+    expect(res.status).toBe('resolved_denied');
+    expect(decideReturnEscalation).toHaveBeenCalledWith(
+      expect.anything(),
+      ret.id,
+      'uphold',
+      ids.staffId,
+    );
+    expect(beginRefund).not.toHaveBeenCalled();
+    const audit = await prisma.auditEvent.findFirst({
+      where: { action: 'dispute.adjudicated', targetId: kase.id },
+    });
+    expect(audit?.actorAccountId).toBe(ids.staffId);
+    expect(
+      await prisma.reviewOutbox.count({
+        where: { aggregateId: kase.id, eventType: { contains: 'resolved' } },
+      }),
+    ).toBe(0);
   });
 
   async function parcel(

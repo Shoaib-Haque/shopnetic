@@ -49,6 +49,8 @@ export type DeliveryReceiver = z.infer<typeof deliveryReceiverSchema>;
 
 export const deliveryParcelSchema = z.object({
   id: z.string().uuid(),
+  /** plan/47 RT5 (RT-P9): a replacement parcel (priced 0) for this return; "Replacement" badge. */
+  replacementOfReturnNumber: z.string().nullable().optional(),
   orderNumber: z.string(),
   status: subOrderStatusSchema,
   shopName: z.string(),
@@ -203,6 +205,8 @@ export type DeliveryStaff = z.infer<typeof deliveryStaffSchema>;
 
 export const adminParcelSchema = z.object({
   id: z.string().uuid(),
+  /** plan/47 RT5 (RT-P9): a replacement parcel (priced 0) for this return; "Replacement" badge. */
+  replacementOfReturnNumber: z.string().nullable().optional(),
   orderId: z.string().uuid(),
   orderNumber: z.string(),
   status: subOrderStatusSchema,

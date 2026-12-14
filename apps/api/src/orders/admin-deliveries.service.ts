@@ -20,6 +20,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { parcelPayments } from './parcel-payment.js';
 
 const include = {
+  replacementOf: { select: { returnNumber: true } },
   order: { select: { orderNumber: true, shippingAddress: true, paymentMethodType: true } },
   parcel: {
     include: {
@@ -273,7 +274,7 @@ export class AdminDeliveriesService {
       );
       const ret = await tx.returnRequest.findUnique({
         where: { id },
-        select: { id: true, status: true, assignedTo: true },
+        select: { id: true, status: true, assignedTo: true, sendBackPickedUpAt: true },
       });
       if (!ret) throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
       const from = ret.assignedTo;
@@ -284,8 +285,13 @@ export class AdminDeliveriesService {
       const open =
         ret.status === 'approved' ||
         ret.status === 'pickup_assigned' ||
-        ret.status === 'in_transit';
-      if (!open || (to === null && ret.status === 'in_transit')) {
+        ret.status === 'in_transit' ||
+        ret.status === 'sending_back';
+      // Somebody always has the items once they are picked up (from the buyer or the seller).
+      const carrying =
+        ret.status === 'in_transit' ||
+        (ret.status === 'sending_back' && ret.sendBackPickedUpAt !== null);
+      if (!open || (to === null && carrying)) {
         throw new AppError('INVALID_TRANSITION', 409, { detail: `the return is ${ret.status}` });
       }
       if (to !== null) {
@@ -293,7 +299,13 @@ export class AdminDeliveriesService {
         if (count === 0) throw new AppError('NOT_FOUND', 404, { detail: 'no such delivery staff' });
       }
       const nextStatus =
-        to === null ? 'approved' : ret.status === 'approved' ? 'pickup_assigned' : ret.status;
+        ret.status === 'sending_back'
+          ? 'sending_back'
+          : to === null
+            ? 'approved'
+            : ret.status === 'approved'
+              ? 'pickup_assigned'
+              : ret.status;
       const updated = await tx.returnRequest.update({
         where: { id },
         data: {
@@ -468,6 +480,7 @@ function toView(
   const assigned = row.parcel?.assignedTo ?? null;
   return {
     id: row.id,
+    replacementOfReturnNumber: row.replacementOf?.returnNumber ?? null,
     orderId: row.orderId,
     orderNumber: row.order.orderNumber,
     status: row.status,

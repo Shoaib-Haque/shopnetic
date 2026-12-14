@@ -123,7 +123,8 @@ CREATE TABLE review.dispute_case (
   sub_order_id            UUID NOT NULL,
   buyer_account_id        UUID NOT NULL,
   seller_id               UUID NOT NULL,
-  claim_reason            VARCHAR(64) NOT NULL,               -- 'not_received' | 'damaged' | 'materially_different' | 'unauthorized'
+  claim_reason            VARCHAR(64) NOT NULL,               -- new cases: 'not_received' only (47 RT-P3); older: 'damaged' | 'materially_different' | 'unauthorized'; 'return_rejected' (47 RT5)
+  return_id               UUID UNIQUE,                        -- 47 RT5: the escalated return of a 'return_rejected' case
   disputed_amount_minor   BIGINT NOT NULL,
   status                  VARCHAR(32) NOT NULL DEFAULT 'opened', -- 'opened' | 'seller_response_pending' | 'under_review' | 'resolved_refund' | 'resolved_denied' | 'withdrawn'
   seller_deadline_at      TIMESTAMPTZ NOT NULL,               -- 72h SLA
@@ -213,11 +214,14 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 | **5.2** | Admin Adjudication & Refund | Back Office Dispute Console | Service Admin reviews evidence, clicks "Grant Claim & Refund Buyer". | Sub-order refund initiates via payment gateway; dispute transitions to `resolved_refund`; seller metrics penalized. | `tmp/reviews/08-dispute-adjudication-refund.png` |
 | **5.3** | Who may dispute | Buyer Order Details | Look at a delivered card parcel (under 7 days), a COD parcel, a parcel on its way, one delivered 8+ days ago. | "Open A-to-Z Dispute" only on the first; an old page that still sends it gets the localized refusal. | not run |
 | **5.4** | COD case cannot be refunded by card | Back Office Dispute Console | Grant refund on a cash on delivery case. | Message to settle by hand; case stays in the list. | not run |
+| **5.5** | Only "Item not received" (47 RT-P3) | Buyer Order Details | Open the dispute dialog on a delivered card parcel. | Reason shown as "Item not received" only, with "Return or replace items" linking to the return form; an old client sending "damaged" gets 422. | Integration test 2026-12-14, review pending |
+| **5.6** | Return case (47 RT5) | Back Office Dispute Console | Buyer escalated a rejected return; open the case. | Badge "Return rejected", return lines with buyer and seller evidence and photo links; no 72 h countdown; Grant refund refunds the rejected items through the return, Deny claim sends them back; audited. | Integration + component tests 2026-12-14, review pending |
 
 ---
 
 ## Changelog
 
+- 2026-12-14 — `47` RT5: new disputes accept only `not_received` (RT-P3; damaged / not as described go through returns, the dialog links there). New claim reason `return_rejected` with `dispute_case.return_id`: an escalated return opens as `under_review` with no seller SLA (the SLA sweeper skips it), the console shows the return lines with both sides' notes and signed photo links, and adjudication decides through the return (`decideReturnEscalation`) instead of a parcel refund. Status: Built, review pending.
 - 2026-11-27 — Status header updated after the review-stack run: what passed and what is still review pending.
 - 2026-11-27 — Verification leftovers (Claude): a product report takes its seller from the reported offer (a different `sellerId` from the client is ignored); without an offer, a `sellerId` is kept only if that seller has an offer on the product. Status: Built, review pending.
 - 2026-11-27 — Batch 7 (verification leftovers): Fraud report `listing_suppressed` suppresses only the targeted seller's offers (pre-filled or chosen from sellers with offers on the product), recalculates buy box, enqueues `inventory.outbox` `offer.updated`, and audits, keeping the shared product and other sellers' offers live; Reviews, Q&A, reports, and disputes endpoints use `ZodBodyPipe` / 422 `VALIDATION_ERROR` with `fields[]` and localized storefront/seller/admin field error mapping; `DisputesAdminView` uses `@shopnetic/contracts` schemas (`adminDisputesListResponseSchema`, `adminReportsListResponseSchema`). Status: Built, review pending.

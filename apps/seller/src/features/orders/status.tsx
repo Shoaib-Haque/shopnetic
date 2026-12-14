@@ -21,11 +21,21 @@ const TONE: Record<SubOrderStatus, StatusTone> = {
   cancelled: 'danger',
 };
 
-export function OrderBadges({ order }: { order: Pick<SellerOrderSummary, 'status' | 'late'> }) {
+export function OrderBadges({
+  order,
+}: {
+  order: Pick<SellerOrderSummary, 'status' | 'late'> &
+    Partial<Pick<SellerOrderSummary, 'replacementOfReturnNumber'>>;
+}) {
   const t = useTranslations('orders');
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <StatusBadge tone={TONE[order.status]}>{t(`status.${order.status}`)}</StatusBadge>
+      {order.replacementOfReturnNumber ? (
+        <StatusBadge tone="neutral" data-testid="replacement-badge">
+          {t('replacement', { returnNumber: order.replacementOfReturnNumber })}
+        </StatusBadge>
+      ) : null}
       {order.late ? <StatusBadge tone="danger">{t('late')}</StatusBadge> : null}
     </span>
   );

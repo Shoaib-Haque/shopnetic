@@ -121,7 +121,9 @@
         "window_closed": "The dispute window for this parcel has closed.",
         "released": "The payment for this parcel was already settled. Please contact support.",
         "open": "A dispute for this parcel is already open."
-      }
+      },
+      "returnHint": "Damaged, faulty or not as described? Return or replace the items instead.",
+      "returnLink": "Return or replace items"
     }
   }
 }

@@ -9,6 +9,7 @@ import {
   adminDisputesListResponseSchema,
   adminReportsListResponseSchema,
   formatMoney,
+  type AdminDisputeReturn,
   type AdminDisputeRow,
   type AdminReportRow,
 } from '@shopnetic/contracts';
@@ -215,12 +216,18 @@ export function DisputesAdminView({ locale }: { locale: string }) {
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-foreground">{d.caseNumber}</span>
                     <StatusBadge tone="warning">{d.status}</StatusBadge>
-                    <StatusBadge tone="neutral">{d.claimReason}</StatusBadge>
+                    <StatusBadge tone="neutral">
+                      {t.has(`claimReasons.${d.claimReason}`)
+                        ? t(`claimReasons.${d.claimReason}`)
+                        : d.claimReason}
+                    </StatusBadge>
                   </div>
                   <span className="font-semibold tabular-nums">
                     {formatMoney(d.disputedAmountMinor, 'USD', locale)}
                   </span>
                 </div>
+
+                {d.returnCase ? <ReturnCaseEvidence returnCase={d.returnCase} /> : null}
 
                 {d.messages.length > 0 ? (
                   <div className="space-y-1 border-l-2 border-border pl-3 text-body-sm">
@@ -357,6 +364,73 @@ export function DisputesAdminView({ locale }: { locale: string }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Local storage links point at the API; read them through this app's proxy. */
+function viewHref(url: string): string {
+  return url.replace(/^https?:\/\/[^/]+\/admin\/v1\/storage\/view/, '/api/admin/storage/view');
+}
+
+function PhotoLinks({ urls, label }: { urls: readonly string[]; label: string }) {
+  if (urls.length === 0) return null;
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {urls.map((u, i) => (
+        <a
+          key={u}
+          href={viewHref(u)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center rounded border px-2 text-caption text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          {label} {i + 1}
+        </a>
+      ))}
+    </span>
+  );
+}
+
+/** plan/47 RT5 (RT-T17): what the buyer sent back and why the seller rejected it. */
+function ReturnCaseEvidence({ returnCase }: { returnCase: AdminDisputeReturn }) {
+  const t = useTranslations('adminDisputes.returnCase');
+  return (
+    <div
+      className="space-y-2 rounded-card border border-border p-3"
+      data-testid="dispute-return-case"
+    >
+      <p className="text-body-sm font-medium text-foreground">
+        {t('title', { number: returnCase.returnNumber })}
+      </p>
+      <p className="text-caption text-muted-foreground">{t('decides')}</p>
+      <ul className="space-y-2">
+        {returnCase.lines.map((l) => (
+          <li key={l.id} className="space-y-1 text-body-sm">
+            <p className="font-medium text-foreground">
+              {l.title} × {l.qty}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="space-y-1 rounded bg-muted/40 p-2">
+                <p className="text-caption font-semibold">{t('buyer')}</p>
+                <p className="text-caption">{t('reason', { reason: l.reason })}</p>
+                {l.note ? <p className="text-caption text-muted-foreground">{l.note}</p> : null}
+                <PhotoLinks urls={l.photoUrls ?? []} label={t('photo')} />
+              </div>
+              <div className="space-y-1 rounded bg-muted/40 p-2">
+                <p className="text-caption font-semibold">{t('seller')}</p>
+                <p className="text-caption">
+                  {t('inspection', { result: l.inspection ?? t('notInspected') })}
+                </p>
+                {l.inspectionNote ? (
+                  <p className="text-caption text-muted-foreground">{l.inspectionNote}</p>
+                ) : null}
+                <PhotoLinks urls={l.inspectionPhotoUrls ?? []} label={t('photo')} />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

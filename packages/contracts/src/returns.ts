@@ -176,6 +176,8 @@ export const returnAttemptViewSchema = z.object({
   attemptNo: z.number().int().min(1),
   reason: deliveryAttemptReasonSchema,
   note: z.string().nullable(),
+  /** plan/47 RT5: a failed visit on the send-back trip (to the buyer). */
+  toBuyer: z.boolean().default(false),
   createdAt: z.string().datetime(),
 });
 export type ReturnAttemptView = z.infer<typeof returnAttemptViewSchema>;
@@ -221,11 +223,21 @@ const returnViewBaseSchema = z.object({
   events: z.array(returnEventViewSchema),
   attempts: z.array(returnAttemptViewSchema).optional(),
   refund: returnRefundStateSchema.nullable().optional(),
+  /** plan/47 RT5: the driver has the rejected items from the seller (send-back trip). */
+  sendBackPickedUpAt: z.string().datetime().nullable().optional(),
+  /** plan/47 RT5: the replacement parcel made for this return. */
+  replacementSubOrderId: z.string().uuid().nullable().optional(),
+  /** plan/47 RT5: this return is of a replacement parcel (refund only, RT-D9). */
+  ofReplacement: z.boolean().optional(),
+  /** plan/47 RT5: the dispute case of an escalation (RT-T17). */
+  disputeId: z.string().uuid().nullable().optional(),
 });
 
 export const buyerReturnViewSchema = returnViewBaseSchema.extend({
   returnCode: z.string().nullable().optional(),
   refundBreakdown: refundBreakdownSchema.nullable().optional(),
+  /** plan/47 RT5 (RT-D11): "Ask Shopnetic to review" can be used now (until escalationDeadlineAt). */
+  canEscalate: z.boolean().optional(),
 });
 export type BuyerReturnView = z.infer<typeof buyerReturnViewSchema>;
 
@@ -237,11 +249,33 @@ export type SellerReturnView = z.infer<typeof sellerReturnViewSchema>;
 export const adminReturnViewSchema = returnViewBaseSchema.extend({
   buyerAccountId: z.string().uuid(),
   sellerId: z.string().uuid(),
+  sellerName: z.string().optional(),
+  orderNumber: z.string().optional(),
   disputeId: z.string().uuid().nullable(),
   refundId: z.string().uuid().nullable(),
   walletEntryId: z.string().uuid().nullable(),
   replacementSubOrderId: z.string().uuid().nullable(),
   refundBreakdown: refundBreakdownSchema.nullable().optional(),
+  /** plan/47 RT5: every refund of the return (two after an escalation), for the ledger links. */
+  refunds: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        status: z.enum(['pending', 'succeeded', 'failed']),
+        amountMinor: z.number().int().nonnegative(),
+        walletMinor: z.number().int().nonnegative(),
+        createdAt: z.string().datetime(),
+      }),
+    )
+    .optional(),
+  /** plan/47 RT5 (RT-T22): what `return:manage` can do now. */
+  actions: z
+    .object({
+      cancel: z.boolean(),
+      forceAccept: z.boolean(),
+      reassign: z.boolean(),
+    })
+    .optional(),
 });
 export type AdminReturnView = z.infer<typeof adminReturnViewSchema>;
 
@@ -260,6 +294,8 @@ export const parcelReturnSummarySchema = z.object({
   id: z.string().uuid(),
   returnNumber: z.string(),
   status: returnStatusSchema,
+  /** plan/47 RT5: "Ask Shopnetic to review" open until then (rejected items). */
+  escalationDeadlineAt: z.string().datetime().nullable().optional(),
   resolution: returnResolutionSchema,
   reasonKind: returnReasonKindSchema,
   createdAt: z.string().datetime(),
@@ -310,6 +346,15 @@ export const adminReturnListQuerySchema = z.object({
   status: returnStatusSchema.optional(),
   sellerId: z.string().uuid().optional(),
   reasonKind: returnReasonKindSchema.optional(),
+  /** plan/47 RT5 (RT-T22): requested on or after / before (UTC days, YYYY-MM-DD). */
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   cursor: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
@@ -364,12 +409,21 @@ export const returnPickupFromSchema = z.object({
 });
 export type ReturnPickupFrom = z.infer<typeof returnPickupFromSchema>;
 
+/** plan/47 RT-T15: a pickup (buyer to seller) or a send-back trip (seller to buyer, RT5). */
+export const returnTripDirectionSchema = z.enum(['to_seller', 'to_buyer']);
+export type ReturnTripDirection = z.infer<typeof returnTripDirectionSchema>;
+
 export const deliveryReturnSchema = z.object({
   id: z.string().uuid(),
   returnNumber: z.string(),
   orderNumber: z.string(),
   subOrderId: z.string().uuid(),
   status: returnStatusSchema,
+  direction: returnTripDirectionSchema.default('to_seller'),
+  /** Send-back: the driver has the items from the seller. */
+  sendBackPickedUpAt: z.string().datetime().nullable().default(null),
+  /** Send-back, my task, items on board: where they go (name, street, phone). */
+  deliverTo: returnPickupFromSchema.nullable().default(null),
   reasonKind: returnReasonKindSchema,
   assignedTo: z.string().uuid().nullable(),
   assignedAt: z.string().datetime().nullable(),
@@ -437,6 +491,30 @@ export const inspectReturnLineInputSchema = z
     }
   });
 export type InspectReturnLineInput = z.infer<typeof inspectReturnLineInputSchema>;
+
+/** plan/47 RT5 (RT-D11, RT-T17): "Ask Shopnetic to review" a rejection. */
+export const escalateReturnRequestSchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
+  message: z.string().trim().min(10).max(2000),
+});
+export type EscalateReturnRequest = z.infer<typeof escalateReturnRequestSchema>;
+
+/** plan/47 RT5 (RT-T22): admin cancels a return before pickup. */
+export const adminCancelReturnRequestSchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
+  reason: z.string().trim().min(3).max(500),
+});
+export type AdminCancelReturnRequest = z.infer<typeof adminCancelReturnRequestSchema>;
+
+/**
+ * plan/47 RT5 (RT-T22): admin accepts a return whose items were lost on the way (picked up, never
+ * handed to the seller): every line counts as damaged and is refunded (or replaced).
+ */
+export const adminForceAcceptReturnRequestSchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
+  note: z.string().trim().min(3).max(500),
+});
+export type AdminForceAcceptReturnRequest = z.infer<typeof adminForceAcceptReturnRequestSchema>;
 
 export const inspectReturnRequestSchema = z.object({
   expectedUpdatedAt: z.string().datetime(),

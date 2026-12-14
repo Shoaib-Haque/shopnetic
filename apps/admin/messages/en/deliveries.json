@@ -26,7 +26,8 @@
       "returning": "Going back",
       "checking": "Checking payment",
       "declined": "Payment declined",
-      "cod": "Cash on delivery"
+      "cod": "Cash on delivery",
+      "replacement": "Replacement · no cash"
     },
     "actions": {
       "take": "Take",
@@ -266,7 +267,14 @@
         "no_longer_needed": "No longer needed",
         "ordered_by_mistake": "Ordered by mistake",
         "better_price": "Found a better price"
-      }
+      },
+      "sendBackBadge": "Send back",
+      "fromSeller": "Collect from seller",
+      "toBuyer": "Deliver to buyer",
+      "collectFromSeller": "Collected from seller",
+      "deliverToBuyer": "Deliver with buyer code",
+      "submitDeliver": "Hand over",
+      "buyerCodeLabel": "Buyer's 6-digit code"
     }
   }
 }

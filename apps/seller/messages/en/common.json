@@ -800,7 +800,9 @@
     },
     "sellerDeal": "Your deal “{name}” ({reward})",
     "lineDealSaving": "Deal saving {amount}",
-    "lineVolumePrice": "Your volume price −{percent}%"
+    "lineVolumePrice": "Your volume price −{percent}%",
+    "replacement": "Replacement of {returnNumber}",
+    "replacementHint": "Replacement at no charge: pack and hand it over as usual. Nothing is paid or invoiced."
   },
   "notifications": {
     "title": "Notifications",
@@ -1071,6 +1073,8 @@
       "sellerReturnComing": "Return coming",
       "sellerReturnArrived": "Return arrived for inspection",
       "sellerReturnInspectReminder": "Return inspection reminder",
+      "sellerReturnEscalated": "Return sent for review",
+      "sellerReturnEscalationDecided": "Return review decided",
       "sellerShipByReminder": "Ship-by deadline reminder",
       "sellerHoldExpiring": "Card hold expiring reminder",
       "sellerEscrowReleased": "Escrow funds released",

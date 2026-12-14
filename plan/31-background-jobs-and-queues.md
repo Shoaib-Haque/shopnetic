@@ -200,6 +200,7 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-12-14 — `plan/47` RT5: `return-sweeper` auto-accept settles through `settleAcceptedReturn` (a `replace` return gets its $0 replacement parcel, out of stock → refund); new step 4 starts the send-back trip for `rejected` returns past `escalation_deadline_at` that are not under review (`return.sending_back`, counted as `sentBack`). `dispute-sla-sweeper` skips `return_rejected` cases; `escrow-release-sweeper` skips replacement parcels; `order-deadline-sweeper` gives replacement stock back under the return's session. Review pending.
 - 2026-12-11 — `plan/47` RT2: added `return-sweeper` (`return-sweeper-every-15m`, every 15 min) for 24h seller inspection reminders and 2-day auto-accept with `returnCommittedStock`. Review pending.
 
 - 2026-12-09 — `report-rollup` repeatable job (every 15 min, `concurrency: 1`) + `report:rebuild` CLI (`plan/30` RP1).

@@ -7,6 +7,9 @@ import {
   type AdminReturnView,
   type BuyerReturnView,
   type CreateReturnRequest,
+  type AdminCancelReturnRequest,
+  type AdminForceAcceptReturnRequest,
+  type EscalateReturnRequest,
   type InspectReturnRequest,
   type ParcelReturnSummary,
   type RefundBreakdown,
@@ -23,6 +26,7 @@ import { DomainEvent } from '@shopnetic/events';
 import {
   providerShippingTax,
   returnCommittedStock,
+  stockSessionOf,
   returnLineItemTaxes,
   returnRefundPreview,
   splitTax,
@@ -35,6 +39,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { generateDeliveryCode } from './delivery-code.service.js';
+import { makeCaseNumber } from '../reviews/case-number.js';
+import type { RequestMeta } from '../identity/identity.service.js';
 import { generateReturnNumber } from './return-number.js';
 
 const OPEN_DISPUTE_STATUSES = ['opened', 'seller_response_pending', 'under_review'] as const;
@@ -49,6 +55,32 @@ const SELLER_DECIDED_STATUSES = [
   'closed',
 ] as const;
 const ALLOWED_INSPECTION_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+/** plan/47 RT5 (RT-T22): staff can cancel a return only before pickup. */
+const ADMIN_CANCEL_FROM = ['approved', 'pickup_assigned'] as const;
+const REASSIGN_FROM = ['approved', 'pickup_assigned', 'in_transit', 'sending_back'] as const;
+
+/** Statuses whose rejected items can still be escalated (plan/47 RT-D11). */
+const ESCALATE_FROM = ['rejected', 'refunded', 'replacement_sent'] as const;
+
+/** plan/47 RT-D11: rejected items still open, inside the 7 days, not escalated yet. */
+function canEscalate(
+  row: {
+    status: string;
+    disputeId: string | null;
+    escalationDeadlineAt: Date | null;
+    lines: readonly { inspection: string | null; isOpen: boolean }[];
+  },
+  now: Date,
+): boolean {
+  return (
+    (ESCALATE_FROM as readonly string[]).includes(row.status) &&
+    row.disputeId === null &&
+    row.escalationDeadlineAt !== null &&
+    row.escalationDeadlineAt > now &&
+    row.lines.some((l) => l.inspection === 'rejected' && l.isOpen)
+  );
+}
 
 function lineTitle(snapshot: unknown): string {
   if (snapshot && typeof snapshot === 'object') {
@@ -214,6 +246,41 @@ export class ReturnsService {
     };
   }
 
+  /**
+   * The refund preview of lines of a parcel. A replacement parcel (plan/47 RT5, RT-D9) was never
+   * paid: its lines are priced from the paid lines they stand for, on the original parcel.
+   */
+  private async moneyBreakdown(
+    db: Prisma.TransactionClient,
+    sub: Omit<Parameters<ReturnsService['computeParcelBreakdown']>[0], 'lines'> & {
+      replacementOfReturnId: string | null;
+      lines: (Parameters<ReturnsService['computeParcelBreakdown']>[0]['lines'][number] & {
+        replacementOfLineId: string | null;
+      })[];
+    },
+    requested: readonly { orderLineId: string; qty: number }[],
+    reasonKind: ReturnReasonKind,
+    pickupFeeConfigMinor: bigint,
+  ): Promise<RefundBreakdown> {
+    if (!sub.replacementOfReturnId) {
+      return this.computeParcelBreakdown(sub, requested, reasonKind, pickupFeeConfigMinor);
+    }
+    const original = await db.returnRequest.findUniqueOrThrow({
+      where: { id: sub.replacementOfReturnId },
+      select: { subOrder: { include: { lines: true } } },
+    });
+    const paidLineOf = new Map(sub.lines.map((l) => [l.id, l.replacementOfLineId ?? l.id]));
+    return this.computeParcelBreakdown(
+      original.subOrder,
+      requested.map((r) => ({
+        orderLineId: paidLineOf.get(r.orderLineId) ?? r.orderLineId,
+        qty: r.qty,
+      })),
+      reasonKind,
+      pickupFeeConfigMinor,
+    );
+  }
+
   async previewBuyerReturn(
     buyerAccountId: string,
     orderNumber: string,
@@ -231,7 +298,13 @@ export class ReturnsService {
       throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'Parcel not found' });
     }
     const shipCfg = await this.shipping.getPrice();
-    return this.computeParcelBreakdown(sub, body.lines, body.reasonKind, shipCfg.flatRateMinor);
+    return this.moneyBreakdown(
+      this.prisma,
+      sub,
+      body.lines,
+      body.reasonKind,
+      shipCfg.flatRateMinor,
+    );
   }
 
   async createBuyerReturn(
@@ -373,12 +446,8 @@ export class ReturnsService {
           );
         }
 
-        // RT-D9: one replacement per item (this parcel cannot itself be a replacement parcel)
-        const wasReplacement = await tx.returnRequest.findFirst({
-          where: { replacementSubOrderId: sub.id },
-          select: { id: true },
-        });
-        if (wasReplacement) {
+        // RT-D9: one replacement per item; a replacement parcel comes back for a refund only.
+        if (sub.replacementOfReturnId !== null) {
           throwNotAllowed('already_returned');
         }
 
@@ -411,7 +480,8 @@ export class ReturnsService {
         }
       }
 
-      const breakdown = this.computeParcelBreakdown(
+      const breakdown = await this.moneyBreakdown(
+        tx,
         sub,
         body.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
         reasonKind,
@@ -492,7 +562,7 @@ export class ReturnsService {
         subOrder: { include: { lines: true } },
       },
     });
-    return this.toBuyerView(row, shipCfg.flatRateMinor, await this.refundOf(row));
+    return this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor));
   }
 
   async getBuyerReturn(buyerAccountId: string, returnNumber: string): Promise<BuyerReturnView> {
@@ -509,7 +579,7 @@ export class ReturnsService {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
     const shipCfg = await this.shipping.getPrice();
-    return this.toBuyerView(row, shipCfg.flatRateMinor, await this.refundOf(row));
+    return this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor));
   }
 
   async cancelBuyerReturn(buyerAccountId: string, returnNumber: string): Promise<BuyerReturnView> {
@@ -570,6 +640,109 @@ export class ReturnsService {
     return this.getBuyerReturn(buyerAccountId, returnNumber);
   }
 
+  /**
+   * plan/47 RT-D11, RT-T17: "Ask Shopnetic to review" a rejection. Opens a `return_rejected` case
+   * in the disputes console (staff decide; no seller deadline) and the return waits under review.
+   */
+  async escalateBuyerReturn(
+    buyerAccountId: string,
+    returnNumber: string,
+    body: EscalateReturnRequest,
+  ): Promise<BuyerReturnView> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const target = await tx.returnRequest.findFirst({
+        where: { returnNumber, buyerAccountId },
+        select: { id: true },
+      });
+      if (!target) throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "orders"."return_request" WHERE "id" = ${target.id}::uuid FOR UPDATE`,
+      );
+      const ret = await tx.returnRequest.findUniqueOrThrow({
+        where: { id: target.id },
+        include: {
+          lines: true,
+          subOrder: { include: { lines: true } },
+          order: { select: { orderNumber: true } },
+        },
+      });
+      // The answer to the first request was lost.
+      if (ret.status === 'under_review' && ret.disputeId) return;
+      if (ret.updatedAt.toISOString() !== body.expectedUpdatedAt) {
+        throw AppError.conflict('CONFLICT', 'Return was updated; reload and try again');
+      }
+      if (!canEscalate(ret, now)) {
+        throw new AppError('INVALID_STATE', 409, {
+          detail: 'This return cannot be sent for review now',
+        });
+      }
+      const rejected = ret.lines.filter((l) => l.inspection === 'rejected' && l.isOpen);
+      // What the buyer asks for: the rejected items, as a seller-fault refund (RT-P10).
+      const claim = await this.moneyBreakdown(
+        tx,
+        ret.subOrder,
+        rejected.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
+        'seller_fault',
+        0n,
+      );
+      const dispute = await tx.disputeCase.create({
+        data: {
+          caseNumber: makeCaseNumber(),
+          orderId: ret.orderId,
+          subOrderId: ret.subOrderId,
+          buyerAccountId,
+          sellerId: ret.sellerId,
+          claimReason: 'return_rejected',
+          disputedAmountMinor: BigInt(claim.totalMinor),
+          // Staff decide; the seller answered with the inspection (no 72 h deadline, RT5).
+          status: 'under_review',
+          sellerDeadlineAt: now,
+          returnId: ret.id,
+          messages: {
+            create: {
+              senderAccountId: buyerAccountId,
+              senderRole: 'buyer',
+              body: body.message,
+              attachmentKeys: [],
+            },
+          },
+        },
+        select: { id: true, caseNumber: true },
+      });
+      await tx.returnRequest.update({
+        where: { id: ret.id },
+        data: { status: 'under_review', disputeId: dispute.id },
+      });
+      await tx.returnEvent.create({
+        data: {
+          returnId: ret.id,
+          type: 'return.escalated',
+          payload: { disputeId: dispute.id, caseNumber: dispute.caseNumber },
+          actorType: 'buyer',
+          actorAccountId: buyerAccountId,
+        },
+      });
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: ret.id,
+          eventType: DomainEvent.RETURN_ESCALATED,
+          payload: {
+            orderId: ret.orderId,
+            subOrderId: ret.subOrderId,
+            returnId: ret.id,
+            returnNumber: ret.returnNumber,
+            orderNumber: ret.order.orderNumber,
+            disputeId: dispute.id,
+            caseNumber: dispute.caseNumber,
+          },
+        },
+      });
+    });
+    return this.getBuyerReturn(buyerAccountId, returnNumber);
+  }
+
   async listSellerReturns(
     actor: Actor,
     query: SellerReturnListQuery,
@@ -618,6 +791,178 @@ export class ReturnsService {
       })),
       nextCursor: hasMore ? (slice[slice.length - 1]?.id ?? null) : null,
     };
+  }
+
+  async adminReturnId(returnNumber: string): Promise<string | null> {
+    const row = await this.prisma.returnRequest.findUnique({
+      where: { returnNumber },
+      select: { id: true },
+    });
+    return row?.id ?? null;
+  }
+
+  /** plan/47 RT5 (RT-T22): staff cancel a return before pickup, with a reason. Audited. */
+  async adminCancelReturn(
+    actor: Actor,
+    returnNumber: string,
+    body: AdminCancelReturnRequest,
+    meta: RequestMeta,
+  ): Promise<AdminReturnView> {
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const ret = await this.lockAdminReturn(tx, returnNumber, body.expectedUpdatedAt);
+      if (ret.status === 'cancelled') return;
+      if (!(ADMIN_CANCEL_FROM as readonly string[]).includes(ret.status)) {
+        throw new AppError('INVALID_STATE', 409, {
+          detail: 'A return can only be cancelled before pickup',
+        });
+      }
+      await tx.returnRequest.update({
+        where: { id: ret.id },
+        data: { status: 'cancelled', cancelledAt: now, assignedTo: null, assignedAt: null },
+      });
+      await tx.returnLine.updateMany({
+        where: { returnId: ret.id, isOpen: true },
+        data: { isOpen: false },
+      });
+      await tx.returnEvent.create({
+        data: {
+          returnId: ret.id,
+          type: 'return.cancelled',
+          payload: { by: 'staff', reason: body.reason },
+          actorType: 'staff',
+          actorAccountId: actor.accountId,
+        },
+      });
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: ret.id,
+          eventType: DomainEvent.RETURN_CANCELLED,
+          payload: {
+            orderId: ret.orderId,
+            subOrderId: ret.subOrderId,
+            returnId: ret.id,
+            returnNumber: ret.returnNumber,
+            byStaff: true,
+          },
+        },
+      });
+      await this.auditReturn(tx, actor, meta, ret.id, 'returns.cancelled', {
+        before: { status: ret.status },
+        after: { status: 'cancelled' },
+        reason: body.reason,
+      });
+    });
+    return this.getAdminReturn(returnNumber);
+  }
+
+  /**
+   * plan/47 RT5 (RT-T22): the items were lost on the way to the seller (picked up, never handed
+   * over). Staff accept the return: every line counts as damaged and is refunded, or replaced.
+   */
+  async adminForceAcceptReturn(
+    actor: Actor,
+    returnNumber: string,
+    body: AdminForceAcceptReturnRequest,
+    meta: RequestMeta,
+  ): Promise<AdminReturnView> {
+    const now = new Date();
+    const refundCall = await this.prisma.$transaction(async (tx) => {
+      const ret = await this.lockAdminReturn(tx, returnNumber, body.expectedUpdatedAt);
+      if (ret.status !== 'in_transit') {
+        throw new AppError('INVALID_STATE', 409, {
+          detail: 'Only a return lost on the way to the seller can be accepted here',
+        });
+      }
+      await tx.returnLine.updateMany({
+        where: { returnId: ret.id },
+        data: { inspection: 'damaged', inspectionNote: null, inspectionPhotos: [] },
+      });
+      await tx.returnRequest.update({
+        where: { id: ret.id },
+        data: { status: 'accepted', decidedAt: now },
+      });
+      await tx.returnEvent.create({
+        data: {
+          returnId: ret.id,
+          type: 'return.force_accepted',
+          payload: { note: body.note },
+          actorType: 'staff',
+          actorAccountId: actor.accountId,
+        },
+      });
+      await tx.orderOutbox.create({
+        data: {
+          aggregateType: 'return_request',
+          aggregateId: ret.id,
+          eventType: DomainEvent.RETURN_INSPECTED,
+          payload: {
+            orderId: ret.orderId,
+            subOrderId: ret.subOrderId,
+            returnId: ret.id,
+            returnNumber: ret.returnNumber,
+            outcome: 'accepted',
+            resolution: ret.resolution,
+            forceAccepted: true,
+          },
+        },
+      });
+      await this.auditReturn(tx, actor, meta, ret.id, 'returns.force_accepted', {
+        before: { status: ret.status },
+        after: { status: 'accepted' },
+        reason: body.note,
+      });
+      const next = await this.payments.settleAcceptedReturn(tx, ret.id);
+      return next.kind === 'refund' ? next.call : null;
+    });
+    if (refundCall) {
+      await this.payments.finishRefund(refundCall, { type: 'staff', accountId: actor.accountId });
+    }
+    return this.getAdminReturn(returnNumber);
+  }
+
+  private async lockAdminReturn(
+    tx: Prisma.TransactionClient,
+    returnNumber: string,
+    expectedUpdatedAt: string,
+  ) {
+    const target = await tx.returnRequest.findUnique({
+      where: { returnNumber },
+      select: { id: true },
+    });
+    if (!target) throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
+    await tx.$queryRaw(
+      Prisma.sql`SELECT "id" FROM "orders"."return_request" WHERE "id" = ${target.id}::uuid FOR UPDATE`,
+    );
+    const ret = await tx.returnRequest.findUniqueOrThrow({ where: { id: target.id } });
+    if (ret.updatedAt.toISOString() !== expectedUpdatedAt) {
+      throw AppError.conflict('CONFLICT', 'Return was updated; reload and try again');
+    }
+    return ret;
+  }
+
+  private async auditReturn(
+    tx: Prisma.TransactionClient,
+    actor: Actor,
+    meta: RequestMeta,
+    returnId: string,
+    action: string,
+    data: { before: Prisma.InputJsonObject; after: Prisma.InputJsonObject; reason: string },
+  ): Promise<void> {
+    await tx.auditEvent.create({
+      data: {
+        actorAccountId: actor.accountId,
+        action,
+        targetType: 'return_request',
+        targetId: returnId,
+        before: data.before,
+        after: data.after,
+        reason: data.reason,
+        ip: meta.ip ?? null,
+        correlationId: meta.correlationId ?? null,
+      },
+    });
   }
 
   async getSellerReturn(actor: Actor, returnNumber: string): Promise<SellerReturnView> {
@@ -685,6 +1030,7 @@ export class ReturnsService {
         attemptNo: a.attemptNo,
         reason: a.reason,
         note: a.note,
+        toBuyer: a.toBuyer,
         createdAt: a.createdAt.toISOString(),
       })),
     };
@@ -752,6 +1098,7 @@ export class ReturnsService {
         where: { id: target.id },
         include: {
           order: { select: { checkoutSessionId: true } },
+          subOrder: { select: { replacementOfReturnId: true } },
           lines: { include: { orderLine: { select: { offerId: true } } } },
         },
       });
@@ -818,7 +1165,10 @@ export class ReturnsService {
       if (resellableQtyByOffer.size > 0) {
         await returnCommittedStock(
           tx,
-          ret.order.checkoutSessionId,
+          stockSessionOf({
+            replacementOfReturnId: ret.subOrder.replacementOfReturnId,
+            order: ret.order,
+          }),
           [...resellableQtyByOffer.keys()],
           resellableQtyByOffer,
         );
@@ -860,12 +1210,17 @@ export class ReturnsService {
             returnId: ret.id,
             returnNumber: ret.returnNumber,
             outcome,
+            resolution: ret.resolution,
+            escalationDeadlineAt: escalationDeadlineAt?.toISOString() ?? null,
           },
         },
       });
 
-      // plan/47 RT-T8: the card refund is written with the acceptance; paid after the commit.
-      return nextStatus === 'accepted' ? this.payments.beginReturnRefund(tx, ret.id) : null;
+      if (nextStatus !== 'accepted') return null;
+      // plan/47 RT-T8, RT5: the replacement parcel or the refund, with the acceptance; a card
+      // refund is paid after the commit.
+      const next = await this.payments.settleAcceptedReturn(tx, ret.id);
+      return next.kind === 'refund' ? next.call : null;
     });
     if (refundCall) {
       await this.payments.finishRefund(refundCall, { type: 'seller', accountId: actor.accountId });
@@ -881,6 +1236,17 @@ export class ReturnsService {
       ...(query.status ? { status: query.status } : {}),
       ...(query.sellerId ? { sellerId: query.sellerId } : {}),
       ...(query.reasonKind ? { reasonKind: query.reasonKind } : {}),
+      // RT5 (RT-T22): requested between two UTC days, both included.
+      ...(query.from || query.to
+        ? {
+            createdAt: {
+              ...(query.from ? { gte: new Date(`${query.from}T00:00:00.000Z`) } : {}),
+              ...(query.to
+                ? { lt: new Date(new Date(`${query.to}T00:00:00.000Z`).getTime() + 86_400_000) }
+                : {}),
+            },
+          }
+        : {}),
     };
     const rows = await this.prisma.returnRequest.findMany({
       where,
@@ -908,6 +1274,7 @@ export class ReturnsService {
         resolution: r.resolution,
         reasonKind: r.reasonKind,
         itemCount: r.lines.reduce((s, l) => s + l.qty, 0),
+        rejectedLinesCount: r.lines.filter((l) => l.inspection === 'rejected').length,
         firstItemTitle: lineTitle(r.lines[0]?.orderLine.titleSnapshot),
         firstReason: r.lines[0]?.reason ?? 'damaged',
         createdAt: r.createdAt.toISOString(),
@@ -953,29 +1320,40 @@ export class ReturnsService {
         events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         attempts: { orderBy: { attemptNo: 'asc' } },
         subOrder: { include: { lines: true } },
+        order: { select: { orderNumber: true } },
+        refunds: { orderBy: { createdAt: 'asc' } },
       },
     });
     if (!row) {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
     const shipCfg = await this.shipping.getPrice();
-    const stored = await this.refundOf(row);
-    const breakdown =
-      stored.breakdown ??
-      this.computeParcelBreakdown(
-        row.subOrder,
-        row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
-        row.reasonKind,
-        shipCfg.flatRateMinor,
-      );
+    const stored = await this.storedOrPreview(row, shipCfg.flatRateMinor);
+    const breakdown = stored.breakdown;
     return {
       refund: stored.refund,
       id: row.id,
       returnNumber: row.returnNumber,
       orderId: row.orderId,
+      orderNumber: row.order.orderNumber,
       subOrderId: row.subOrderId,
       buyerAccountId: row.buyerAccountId,
       sellerId: row.sellerId,
+      sellerName: row.subOrder.sellerNameSnapshot,
+      sendBackPickedUpAt: row.sendBackPickedUpAt?.toISOString() ?? null,
+      ofReplacement: row.subOrder.replacementOfReturnId !== null,
+      refunds: row.refunds.map((f) => ({
+        id: f.id,
+        status: f.status,
+        amountMinor: Number(f.amountMinor),
+        walletMinor: Number(f.walletPartMinor),
+        createdAt: f.createdAt.toISOString(),
+      })),
+      actions: {
+        cancel: (ADMIN_CANCEL_FROM as readonly string[]).includes(row.status),
+        forceAccept: row.status === 'in_transit',
+        reassign: (REASSIGN_FROM as readonly string[]).includes(row.status),
+      },
       status: row.status,
       resolution: row.resolution,
       reasonKind: row.reasonKind,
@@ -1026,6 +1404,7 @@ export class ReturnsService {
         attemptNo: a.attemptNo,
         reason: a.reason,
         note: a.note,
+        toBuyer: a.toBuyer,
         createdAt: a.createdAt.toISOString(),
       })),
     };
@@ -1050,6 +1429,7 @@ export class ReturnsService {
         id: r.id,
         returnNumber: r.returnNumber,
         status: r.status,
+        escalationDeadlineAt: r.escalationDeadlineAt?.toISOString() ?? null,
         resolution: r.resolution,
         reasonKind: r.reasonKind,
         createdAt: r.createdAt.toISOString(),
@@ -1129,39 +1509,75 @@ export class ReturnsService {
     return seller.id;
   }
 
+  /** The stored refund, or the preview before one is prepared. */
+  private async storedOrPreview(
+    row: {
+      id: string;
+      status: string;
+      reasonKind: ReturnReasonKind;
+      lines: { orderLineId: string; qty: number }[];
+      subOrder: Parameters<ReturnsService['moneyBreakdown']>[1];
+    },
+    pickupFeeConfigMinor: bigint,
+  ): Promise<{ refund: ReturnRefundState | null; breakdown: RefundBreakdown }> {
+    const stored = await this.refundOf(row);
+    return {
+      refund: stored.refund,
+      breakdown:
+        stored.breakdown ??
+        (await this.moneyBreakdown(
+          this.prisma,
+          row.subOrder,
+          row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
+          row.reasonKind,
+          pickupFeeConfigMinor,
+        )),
+    };
+  }
+
   /**
-   * The refund of a return as stored (plan/47 RT3, RT4): its state, the wallet part and its real
-   * breakdown, which replaces the preview once the refund is prepared.
+   * The refunds of a return as stored (plan/47 RT3, RT4): their state, the wallet part and their
+   * real breakdown, which replaces the preview once a refund is prepared. After an escalation a
+   * return can have two refunds (RT5); they are shown as one sum.
    */
   private async refundOf(row: {
-    refundId: string | null;
+    id: string;
     status: string;
-    subOrderId: string;
     reasonKind: ReturnReasonKind;
   }): Promise<{ refund: ReturnRefundState | null; breakdown: RefundBreakdown | null }> {
-    if (row.refundId) {
-      const f = await this.prisma.paymentRefund.findUnique({ where: { id: row.refundId } });
-      if (f) {
-        return {
-          refund: {
-            status: f.status,
-            amountMinor: Number(f.amountMinor),
-            walletMinor: Number(f.walletPartMinor),
-            failureCode: f.failureCode,
-            succeededAt: f.succeededAt?.toISOString() ?? null,
-          },
-          breakdown: {
-            itemsMinor: Number(f.itemsMinor),
-            itemTaxMinor: Number(f.itemTaxMinor),
-            shippingMinor: Number(f.shippingMinor),
-            shippingTaxMinor: Number(f.shippingTaxMinor),
-            // Seller-fault: the seller pays the pickup; it is not taken off the buyer's refund.
-            pickupFeeMinor: row.reasonKind === 'changed_mind' ? Number(f.pickupFeeMinor) : 0,
-            walletPartMinor: Number(f.walletPartMinor),
-            totalMinor: Number(f.amountMinor),
-          },
-        };
-      }
+    const refunds = await this.prisma.paymentRefund.findMany({
+      where: { returnId: row.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (refunds.length > 0) {
+      const sum = (pick: (f: (typeof refunds)[number]) => bigint): number =>
+        Number(refunds.reduce((n, f) => n + pick(f), 0n));
+      const status = refunds.some((f) => f.status === 'failed')
+        ? 'failed'
+        : refunds.some((f) => f.status === 'pending')
+          ? 'pending'
+          : 'succeeded';
+      const last = refunds[refunds.length - 1];
+      const failed = refunds.find((f) => f.status === 'failed');
+      return {
+        refund: {
+          status,
+          amountMinor: sum((f) => f.amountMinor),
+          walletMinor: sum((f) => f.walletPartMinor),
+          failureCode: failed?.failureCode ?? null,
+          succeededAt: status === 'succeeded' ? (last?.succeededAt?.toISOString() ?? null) : null,
+        },
+        breakdown: {
+          itemsMinor: sum((f) => f.itemsMinor),
+          itemTaxMinor: sum((f) => f.itemTaxMinor),
+          shippingMinor: sum((f) => f.shippingMinor),
+          shippingTaxMinor: sum((f) => f.shippingTaxMinor),
+          // Seller-fault: the seller pays the pickup; it is not taken off the buyer's refund.
+          pickupFeeMinor: row.reasonKind === 'changed_mind' ? sum((f) => f.pickupFeeMinor) : 0,
+          walletPartMinor: sum((f) => f.walletPartMinor),
+          totalMinor: sum((f) => f.amountMinor),
+        },
+      };
     }
     // plan/47 RT4: accepted, refund not prepared yet (the return sweeper starts it).
     if (row.status === 'accepted') {
@@ -1203,10 +1619,15 @@ export class ReturnsService {
       cancelledAt: Date | null;
       createdAt: Date;
       updatedAt: Date;
+      sendBackPickedUpAt: Date | null;
+      replacementSubOrderId: string | null;
+      disputeId: string | null;
+      subOrder: { replacementOfReturnId: string | null };
       lines: {
         id: string;
         orderLineId: string;
         qty: number;
+        isOpen: boolean;
         reason: BuyerReturnView['lines'][number]['reason'];
         note: string | null;
         photos: string[];
@@ -1227,22 +1648,18 @@ export class ReturnsService {
         attemptNo: number;
         reason: NonNullable<BuyerReturnView['attempts']>[number]['reason'];
         note: string | null;
+        toBuyer: boolean;
         createdAt: Date;
       }[];
-      subOrder: Parameters<ReturnsService['computeParcelBreakdown']>[0];
     },
-    pickupFeeConfigMinor: bigint,
-    stored: { refund: ReturnRefundState | null; breakdown: RefundBreakdown | null },
+    stored: { refund: ReturnRefundState | null; breakdown: RefundBreakdown },
   ): BuyerReturnView {
-    const showCode = row.status === 'approved' || row.status === 'pickup_assigned';
-    const breakdown =
-      stored.breakdown ??
-      this.computeParcelBreakdown(
-        row.subOrder,
-        row.lines.map((l) => ({ orderLineId: l.orderLineId, qty: l.qty })),
-        row.reasonKind,
-        pickupFeeConfigMinor,
-      );
+    // The buyer's code: for the pickup, and on a send-back trip once the items are on board.
+    const showCode =
+      row.status === 'approved' ||
+      row.status === 'pickup_assigned' ||
+      (row.status === 'sending_back' && row.sendBackPickedUpAt !== null);
+    const breakdown = stored.breakdown;
 
     return {
       id: row.id,
@@ -1254,6 +1671,11 @@ export class ReturnsService {
       reasonKind: row.reasonKind,
       returnCode: showCode ? this.decryptCode(row.returnCodeHash) : null,
       refund: stored.refund,
+      canEscalate: canEscalate(row, new Date()),
+      sendBackPickedUpAt: row.sendBackPickedUpAt?.toISOString() ?? null,
+      replacementSubOrderId: row.replacementSubOrderId,
+      ofReplacement: row.subOrder.replacementOfReturnId !== null,
+      disputeId: row.disputeId,
       pickupFeeMinor: Number(row.pickupFeeMinor),
       pickupFeePayer: row.pickupFeePayer,
       assignedTo: row.assignedTo,
@@ -1297,6 +1719,7 @@ export class ReturnsService {
         attemptNo: a.attemptNo,
         reason: a.reason,
         note: a.note,
+        toBuyer: a.toBuyer,
         createdAt: a.createdAt.toISOString(),
       })),
     };

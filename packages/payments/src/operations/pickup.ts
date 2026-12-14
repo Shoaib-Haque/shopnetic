@@ -46,6 +46,11 @@ export async function requestPickup(
     if (parcel.parcelCode === null || parcel.parcelCode !== request.parcelCode) {
       throw new PaymentError('CODE_INVALID', 'Wrong parcel code');
     }
+    // plan/47 RT5 (RT-P9): a replacement parcel was never paid; it is only picked up.
+    if (locked.isReplacement) {
+      await markPickedUp(tx, locked);
+      return { outcome: done };
+    }
     // plan/47 RT4: a card parcel paid wholly with the wallet has no hold; its wallet money is
     // paid at this moment.
     const walletOnly =

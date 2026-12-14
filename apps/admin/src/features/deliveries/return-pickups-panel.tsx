@@ -12,6 +12,8 @@ import { Button, Input, Skeleton } from '@shopnetic/ui';
 import { AdminApiError } from '@/features/admin-api/client';
 import {
   collectDeliveryReturn,
+  collectReturnFromSeller,
+  deliverReturnToBuyer,
   failDeliveryReturnAttempt,
   fetchDeliveryReturns,
   handDeliveryReturnToSeller,
@@ -26,6 +28,8 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [collectTarget, setCollectTarget] = useState<DeliveryReturn | null>(null);
+  // plan/47 RT5: the same code form hands the rejected items back to the buyer.
+  const deliverMode = collectTarget?.direction === 'to_buyer';
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [failTarget, setFailTarget] = useState<DeliveryReturn | null>(null);
@@ -115,9 +119,15 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
     setBusyId(collectTarget.id);
     setCodeError(null);
     try {
-      const updated = await collectDeliveryReturn(collectTarget.id, trimmed);
+      const updated = deliverMode
+        ? await deliverReturnToBuyer(collectTarget.id, trimmed)
+        : await collectDeliveryReturn(collectTarget.id, trimmed);
       setActionError(null);
-      setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      setItems((prev) =>
+        updated.status === 'closed'
+          ? prev.filter((x) => x.id !== updated.id)
+          : prev.map((x) => (x.id === updated.id ? updated : x)),
+      );
       setCollectTarget(null);
       setCodeInput('');
     } catch (err) {
@@ -164,6 +174,30 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
           : err instanceof AdminApiError && err.code === 'ATTEMPT_TOO_SOON'
             ? t('returns.tooSoon', { hours: DELIVERY_ATTEMPT_GAP_HOURS })
             : t('errors.generic'),
+      );
+    } finally {
+      setBusyId(null);
+      lockRef.current = false;
+    }
+  };
+
+  const handleCollectFromSeller = async (ret: DeliveryReturn) => {
+    if (lockRef.current) return;
+    if (!online) {
+      setActionError(t('returns.offline'));
+      return;
+    }
+    lockRef.current = true;
+    setBusyId(ret.id);
+    setActionError(null);
+    try {
+      const updated = await collectReturnFromSeller(ret.id);
+      setItems((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+    } catch (err) {
+      setActionError(
+        err instanceof AdminApiError && err.status === 0
+          ? t('returns.offline')
+          : t('errors.generic'),
       );
     } finally {
       setBusyId(null);
@@ -233,7 +267,7 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono font-semibold">{ret.returnNumber}</span>
                 <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
-                  {t('returns.badge')}
+                  {ret.direction === 'to_buyer' ? t('returns.sendBackBadge') : t('returns.badge')}
                 </span>
               </div>
               <span className="text-xs text-muted-foreground">
@@ -241,33 +275,63 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
               </span>
             </div>
 
-            <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-              <div>
-                <p className="font-medium text-foreground">{t('returns.fromBuyer')}</p>
-                {ret.pickupFrom ? (
-                  <>
-                    <p>{ret.pickupFrom.name}</p>
+            {ret.direction === 'to_buyer' ? (
+              <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+                <div>
+                  <p className="font-medium text-foreground">{t('returns.fromSeller')}</p>
+                  <p>{ret.sellerName}</p>
+                  {ret.sellerAddress ? (
                     <p>
-                      {ret.pickupFrom.line1}
-                      {ret.pickupFrom.line2 ? `, ${ret.pickupFrom.line2}` : ''},{' '}
-                      {ret.pickupFrom.city}
+                      {ret.sellerAddress.line1}, {ret.sellerAddress.city}
                     </p>
-                    {ret.pickupFrom.phone ? <p>{ret.pickupFrom.phone}</p> : null}
-                  </>
-                ) : (
-                  <p>{[ret.buyerCity, ret.buyerState].filter(Boolean).join(', ')}</p>
-                )}
+                  ) : null}
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">{t('returns.toBuyer')}</p>
+                  {ret.deliverTo ? (
+                    <>
+                      <p>{ret.deliverTo.name}</p>
+                      <p>
+                        {ret.deliverTo.line1}
+                        {ret.deliverTo.line2 ? `, ${ret.deliverTo.line2}` : ''},{' '}
+                        {ret.deliverTo.city}
+                      </p>
+                      {ret.deliverTo.phone ? <p>{ret.deliverTo.phone}</p> : null}
+                    </>
+                  ) : (
+                    <p>{[ret.buyerCity, ret.buyerState].filter(Boolean).join(', ')}</p>
+                  )}
+                </div>
               </div>
-              <div>
-                <p className="font-medium text-foreground">{t('returns.toSeller')}</p>
-                <p>{ret.sellerName}</p>
-                {ret.sellerAddress ? (
-                  <p>
-                    {ret.sellerAddress.line1}, {ret.sellerAddress.city}
-                  </p>
-                ) : null}
+            ) : (
+              <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+                <div>
+                  <p className="font-medium text-foreground">{t('returns.fromBuyer')}</p>
+                  {ret.pickupFrom ? (
+                    <>
+                      <p>{ret.pickupFrom.name}</p>
+                      <p>
+                        {ret.pickupFrom.line1}
+                        {ret.pickupFrom.line2 ? `, ${ret.pickupFrom.line2}` : ''},{' '}
+                        {ret.pickupFrom.city}
+                      </p>
+                      {ret.pickupFrom.phone ? <p>{ret.pickupFrom.phone}</p> : null}
+                    </>
+                  ) : (
+                    <p>{[ret.buyerCity, ret.buyerState].filter(Boolean).join(', ')}</p>
+                  )}
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">{t('returns.toSeller')}</p>
+                  <p>{ret.sellerName}</p>
+                  {ret.sellerAddress ? (
+                    <p>
+                      {ret.sellerAddress.line1}, {ret.sellerAddress.city}
+                    </p>
+                  ) : null}
+                </div>
               </div>
-            </div>
+            )}
 
             <ul className="space-y-1 text-sm">
               {ret.lines.map((l) => (
@@ -334,6 +398,68 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
                   </Button>
                 </>
               ) : null}
+              {ret.status === 'sending_back' && view === 'pool' ? (
+                <Button
+                  type="button"
+                  onClick={() => void handleTake(ret)}
+                  disabled={busyId === ret.id}
+                  loading={busyId === ret.id}
+                  className="min-h-11"
+                >
+                  {t('returns.take')}
+                </Button>
+              ) : null}
+              {ret.status === 'sending_back' && view === 'mine' && !ret.sendBackPickedUpAt ? (
+                <>
+                  <Button
+                    type="button"
+                    onClick={() => void handleCollectFromSeller(ret)}
+                    disabled={busyId === ret.id}
+                    loading={busyId === ret.id}
+                    className="min-h-11"
+                  >
+                    {t('returns.collectFromSeller')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void handleRelease(ret)}
+                    disabled={busyId === ret.id}
+                    className="min-h-11"
+                  >
+                    {t('returns.release')}
+                  </Button>
+                </>
+              ) : null}
+              {ret.status === 'sending_back' && view === 'mine' && ret.sendBackPickedUpAt ? (
+                <>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setCollectTarget(ret);
+                      setCodeInput('');
+                      setCodeError(null);
+                    }}
+                    disabled={busyId === ret.id}
+                    className="min-h-11"
+                  >
+                    {t('returns.deliverToBuyer')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setFailTarget(ret);
+                      setFailReason('nobody_home');
+                      setFailNote('');
+                    }}
+                    disabled={busyId === ret.id}
+                    className="min-h-11"
+                  >
+                    {t('returns.attemptFailed')}
+                  </Button>
+                </>
+              ) : null}
               {ret.status === 'in_transit' ? (
                 <Button
                   type="button"
@@ -356,10 +482,11 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
           className="rounded-xl border bg-card p-4 space-y-3"
         >
           <p className="font-medium text-sm">
-            {collectTarget.returnNumber} — {t('returns.codeLabel')}
+            {collectTarget.returnNumber} —{' '}
+            {deliverMode ? t('returns.buyerCodeLabel') : t('returns.codeLabel')}
           </p>
           <Input
-            aria-label={t('returns.codeLabel')}
+            aria-label={deliverMode ? t('returns.buyerCodeLabel') : t('returns.codeLabel')}
             inputMode="numeric"
             maxLength={6}
             value={codeInput}
@@ -378,7 +505,7 @@ export function ReturnPickupsPanel({ view, online }: { view: 'pool' | 'mine'; on
               loading={busyId === collectTarget.id}
               className="min-h-11"
             >
-              {t('returns.submitCollect')}
+              {deliverMode ? t('returns.submitDeliver') : t('returns.submitCollect')}
             </Button>
             <Button
               type="button"

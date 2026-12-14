@@ -58,6 +58,8 @@ export async function sweepEscrowRelease({
       AND s."commission_minor" IS NOT NULL
       AND s."delivered_at" <= ${cutoff}
       ${startClause}
+      -- plan/47 RT5: a replacement parcel was never paid; nothing is held for it.
+      AND s."replacement_of_return_id" IS NULL
       AND (
         o."payment_method_type" = 'card'
         OR EXISTS (

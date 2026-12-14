@@ -86,6 +86,8 @@ export type AdminParcelTax = z.infer<typeof adminParcelTaxSchema>;
 
 export const adminOrderParcelSchema = z.object({
   id: z.string().uuid(),
+  /** plan/47 RT5 (RT-P9): a replacement parcel (priced 0) for this return; "Replacement" badge. */
+  replacementOfReturnNumber: z.string().nullable().optional(),
   sellerName: z.string(),
   status: subOrderStatusSchema,
   shipBy: z.string().datetime().nullable(),

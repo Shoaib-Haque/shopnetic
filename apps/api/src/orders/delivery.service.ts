@@ -24,6 +24,7 @@ import {
   CAPTURE_MAX_TRIES,
   earnPointsForParcel,
   returnSpentPoints,
+  stockSessionOf,
   syncOrderStatus,
   type RefundCall,
 } from '@shopnetic/payments';
@@ -37,6 +38,7 @@ import { openCash } from './cash.js';
 import { parcelPayments } from './parcel-payment.js';
 
 const include = {
+  replacementOf: { select: { returnNumber: true } },
   order: {
     select: {
       orderNumber: true,
@@ -263,7 +265,11 @@ export class DeliveryService {
       });
       if (!back) return null;
 
-      if (sub.order.paymentMethodType === 'cod' && countsAsUnpaid(reason, attemptNo)) {
+      if (
+        sub.order.paymentMethodType === 'cod' &&
+        sub.replacementOfReturnId === null &&
+        countsAsUnpaid(reason, attemptNo)
+      ) {
         await tx.codUnpaid.create({
           data: { subOrderId: id, accountId: sub.order.accountId, reason },
         });
@@ -311,7 +317,10 @@ export class DeliveryService {
           throw new AppError('INVALID_TRANSITION', 409, { detail: `the parcel is ${sub.status}` });
         }
         const inCash = 'cashMinor' in body;
-        if (inCash !== (sub.order.paymentMethodType === 'cod')) {
+        // plan/47 RT5: a replacement parcel is never paid at the door.
+        const payInCash =
+          sub.order.paymentMethodType === 'cod' && sub.replacementOfReturnId === null;
+        if (inCash !== payInCash) {
           throw AppError.validation([
             { field: 'cashMinor', rule: 'payment_method', message: 'validation.payment_method' },
           ]);
@@ -494,7 +503,7 @@ export class DeliveryService {
   private async pickupPlaces(rows: ParcelRow[]): Promise<Map<string, DeliveryPlace[]>> {
     const reservations = await this.prisma.stockReservation.findMany({
       where: {
-        sessionId: { in: rows.map((r) => r.order.checkoutSessionId) },
+        sessionId: { in: rows.map((r) => stockSessionOf(r)) },
         status: 'committed',
       },
       select: {
@@ -508,7 +517,7 @@ export class DeliveryService {
         const offers = new Set(row.lines.map((l) => l.offerId));
         const found = new Map<string, DeliveryPlace>();
         for (const r of reservations) {
-          if (r.sessionId !== row.order.checkoutSessionId || !offers.has(r.offerId)) continue;
+          if (r.sessionId !== stockSessionOf(row) || !offers.has(r.offerId)) continue;
           const { id, name, address } = r.stock.warehouse;
           const parsed = warehouseAddressSchema.safeParse(address);
           found.set(id, {
@@ -559,6 +568,7 @@ function toView(
   const goingBack = row.status === 'returning';
   return {
     id: row.id,
+    replacementOfReturnNumber: row.replacementOf?.returnNumber ?? null,
     orderNumber: row.order.orderNumber,
     status: row.status,
     shopName: row.sellerNameSnapshot,
@@ -573,7 +583,12 @@ function toView(
     pickedUpAt: row.pickedUpAt?.toISOString() ?? null,
     payment,
     cashMinor:
-      mine && row.order.paymentMethodType === 'cod' && !goingBack ? Number(row.totalMinor) : null,
+      mine &&
+      row.order.paymentMethodType === 'cod' &&
+      row.replacementOfReturnId === null &&
+      !goingBack
+        ? Number(row.totalMinor)
+        : null,
     attempts: attempts.length,
     nextAttemptAt: lastAttempt ? attemptAllowedAt(lastAttempt.createdAt).toISOString() : null,
     receiver:

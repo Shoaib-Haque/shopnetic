@@ -25,11 +25,17 @@ import {
 import { PageHeader } from '@/components/crud/page-header';
 import { useOnline } from '@/hooks/use-online';
 
-export function LedgerView({ locale }: { locale: string }) {
+export function LedgerView({
+  locale,
+  initialAccount = '',
+}: {
+  locale: string;
+  initialAccount?: string;
+}) {
   const t = useTranslations('ledger');
   const online = useOnline();
   const [typeFilter, setTypeFilter] = useState<'all' | LedgerJournalTypeDto>('all');
-  const [accountCode, setAccountCode] = useState('');
+  const [accountCode, setAccountCode] = useState(initialAccount);
   const [accounts, setAccounts] = useState<AdminLedgerAccountSummary[]>([]);
   const [journals, setJournals] = useState<AdminLedgerJournal[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);

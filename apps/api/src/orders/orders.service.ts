@@ -52,6 +52,7 @@ export class OrdersService {
         subOrders: {
           include: {
             lines: true,
+            replacementOf: { select: { returnNumber: true } },
           },
         },
       },
@@ -105,7 +106,10 @@ export class OrdersService {
     const o = await this.prisma.order.findFirst({
       where: { orderNumber, accountId },
       include: {
-        subOrders: { orderBy: { id: 'asc' }, include: { lines: true } },
+        subOrders: {
+          orderBy: { id: 'asc' },
+          include: { lines: true, replacementOf: { select: { returnNumber: true } } },
+        },
         events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },
     });

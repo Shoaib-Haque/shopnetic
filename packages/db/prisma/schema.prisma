@@ -1796,6 +1796,8 @@ model SubOrder {
   pointsDiscountMinor           BigInt         @default(0) @map("points_discount_minor")
   /// Part paid with buyer wallet balance (plan/47 RT-T6).
   walletPaidMinor               BigInt         @default(0) @map("wallet_paid_minor")
+  /// plan/47 RT5: set on a replacement parcel (priced 0) made for this return.
+  replacementOfReturnId         String?        @unique(map: "sub_order_replacement_of_return_id_key") @map("replacement_of_return_id") @db.Uuid
   createdAt                     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1805,6 +1807,7 @@ model SubOrder {
   parcel         Parcel?
   codUnpaid      CodUnpaid?
   returnRequests ReturnRequest[]
+  replacementOf  ReturnRequest?  @relation("ReplacementParcel", fields: [replacementOfReturnId], references: [id], onDelete: Restrict)
 
   @@index([orderId], map: "sub_order_order_id_idx")
   @@index([sellerId, status], map: "sub_order_seller_status_idx")
@@ -1842,12 +1845,17 @@ model OrderLine {
   volumeBps             Int      @default(0) @map("volume_bps")
   /// plan/47 RT-T4: snapshot of category AND offer changed_mind_returnable at placement.
   changedMindReturnable Boolean  @default(true) @map("changed_mind_returnable")
+  /// plan/47 RT5 (RT-D9): on a replacement line, the paid line it stands for.
+  replacementOfLineId   String?  @map("replacement_of_line_id") @db.Uuid
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  subOrder    SubOrder     @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
-  returnLines ReturnLine[]
+  subOrder         SubOrder     @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  returnLines      ReturnLine[]
+  replacementOf    OrderLine?   @relation("ReplacementLine", fields: [replacementOfLineId], references: [id], onDelete: Restrict)
+  replacementLines OrderLine[]  @relation("ReplacementLine")
 
   @@index([subOrderId], map: "order_line_sub_order_id_idx")
+  @@index([replacementOfLineId], map: "order_line_replacement_of_line_id_idx")
   @@map("order_line")
   @@schema("orders")
 }
@@ -1987,6 +1995,8 @@ model ReturnRequest {
   refundId              String?          @map("refund_id") @db.Uuid
   walletEntryId         String?          @map("wallet_entry_id") @db.Uuid
   replacementSubOrderId String?          @map("replacement_sub_order_id") @db.Uuid
+  /// plan/47 RT5: the driver has the rejected items from the seller (send-back leg).
+  sendBackPickedUpAt    DateTime?        @map("send_back_picked_up_at") @db.Timestamptz(6)
   approvedAt            DateTime?        @map("approved_at") @db.Timestamptz(6)
   pickedUpAt            DateTime?        @map("picked_up_at") @db.Timestamptz(6)
   receivedAt            DateTime?        @map("received_at") @db.Timestamptz(6)
@@ -1996,14 +2006,17 @@ model ReturnRequest {
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  order    Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  subOrder SubOrder        @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
-  lines    ReturnLine[]
-  events   ReturnEvent[]
-  attempts ReturnAttempt[]
-  refunds  PaymentRefund[]
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  subOrder          SubOrder        @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  lines             ReturnLine[]
+  events            ReturnEvent[]
+  attempts          ReturnAttempt[]
+  refunds           PaymentRefund[]
+  /// plan/47 RT5: the replacement parcel made for this return.
+  replacementParcel SubOrder?       @relation("ReplacementParcel")
 
   @@index([orderId], map: "return_request_order_id_idx")
+  @@index([status, assignedTo], map: "return_request_status_assigned_idx")
   @@index([subOrderId], map: "return_request_sub_order_id_idx")
   @@index([buyerAccountId, createdAt], map: "return_request_buyer_created_idx")
   @@index([sellerId, status], map: "return_request_seller_status_idx")
@@ -2034,6 +2047,8 @@ model ReturnLine {
   refundTaxMinor        BigInt?           @map("refund_tax_minor")
   refundCommissionMinor BigInt?           @map("refund_commission_minor")
   refundAdminFeeMinor   BigInt?           @map("refund_admin_fee_minor")
+  /// plan/47 RT5: the refund that paid this line (a return can have two after an escalation).
+  refundId              String?           @map("refund_id") @db.Uuid
   createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2042,6 +2057,7 @@ model ReturnLine {
 
   @@index([returnId], map: "return_line_return_id_idx")
   @@index([orderLineId], map: "return_line_order_line_id_idx")
+  @@index([refundId], map: "return_line_refund_id_idx")
   @@map("return_line")
   @@schema("orders")
 }
@@ -2071,6 +2087,8 @@ model ReturnAttempt {
   staffAccountId String                @map("staff_account_id") @db.Uuid
   reason         DeliveryAttemptReason
   note           String?               @db.VarChar(500)
+  /// plan/47 RT5: a failed visit on the send-back leg (to the buyer).
+  toBuyer        Boolean               @default(false) @map("to_buyer")
   createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
 
   returnRequest ReturnRequest @relation(fields: [returnId], references: [id], onDelete: Cascade)
@@ -2957,6 +2975,8 @@ model DisputeCase {
   adjudicatorAccountId String?            @map("adjudicator_account_id") @db.Uuid
   resolutionSummary    String?            @map("resolution_summary") @db.Text
   refundTransactionId  String?            @map("refund_transaction_id") @db.Uuid
+  /// plan/47 RT5: the return of a `return_rejected` case.
+  returnId             String?            @unique(map: "dispute_case_return_id_key") @map("return_id") @db.Uuid
   createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 

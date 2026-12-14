@@ -43,6 +43,9 @@ export function ParcelCard({
     <li className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-sm font-semibold">{parcel.orderNumber}</span>
+        {parcel.replacementOfReturnNumber ? (
+          <StatusBadge tone="neutral">{t('badge.replacement')}</StatusBadge>
+        ) : null}
         {parcel.mine ? (
           <StatusBadge tone={waiting ? 'neutral' : goingBack ? 'warning' : 'success'}>
             {t(waiting ? 'badge.toPickUp' : `badge.${parcel.status}`)}

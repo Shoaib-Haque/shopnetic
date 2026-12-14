@@ -48,6 +48,8 @@ export async function requestVoid(
       buyerAccountId: locked.buyerAccountId,
       walletPaidMinor: locked.walletPaidMinor,
     });
+    // plan/47 RT5: a replacement parcel has no hold.
+    if (locked.isReplacement) return { outcome: { status: 'succeeded' } as const };
     const walletOnly =
       locked.isCard &&
       !locked.authorization &&

@@ -1033,3 +1033,37 @@ report.* tables; you check them against what you see on the order and ledger pag
 [ ] T384. CSV download while offline -> "Could not download CSV…". [30 D3]
 [ ] T385. 390 px and 768 px: tiles stack, chart fits, tables scroll inside their box only, no sideways page scroll (Claude saw 390 px
         pass in an iframe; the window resize did not apply). Dark mode: tiles, chart and tables readable. [30 D5]
+
+========== 19. Returns — seller, admin, delivery (written 2026-12-14 by Claude, plan/47 RT1–RT5) ==========
+Buyer steps: plan/41 section R13 (T386–T395). Users: seller@ (Apex), delivery@, admin@, service@.
+
+--- Seller ---
+[ ] T396. Returns -> tabs Coming, To inspect, Decided, All load; a return on its way shows in Coming. After hand-over it is in
+        To inspect with photos and a 2-day countdown; 24 h before, a reminder email. [47 C2, C4, C7]
+[ ] T397. Inspect per item: resellable (stock +qty), damaged (stock unchanged), reject (note and photo required). No answer for 2 days
+        -> accepted automatically. Two tabs inspecting the same return -> the second gets the "changed" message. [47 C3, C4, H4]
+[ ] T398. A replacement parcel appears in Orders with "Replacement of RT-…" and the note "Replacement at no charge…"; pack and hand
+        over as usual; the packing slip prints; no invoice. [47 F1, F6]
+[ ] T399. The buyer escalates a rejection -> email "sent to Shopnetic for review"; after the decision an email "Shopnetic decided"
+        (refund: taken from your balance, keep the items; deny: our staff will collect the items). [47 F3, F8]
+
+--- Delivery (delivery@) ---
+[ ] T400. Pool shows a return pickup with only city and state; Take -> name, street and phone; wrong code refused; Collect -> Hand to
+        seller. "Could not collect" twice within the gap -> "less than N hours ago". [47 C1, C2, C5, C6]
+[ ] T401. Send-back trip: card badge "Send back", "Collect from seller" -> "Deliver to buyer"; Take -> Collected from seller ->
+        Deliver with buyer code (wrong code refused) -> the task disappears, return Closed. [47 F10]
+[ ] T402. Replacement parcel card shows "Replacement · no cash"; deliver with the code, no cash amount asked. [47 F6]
+
+--- Admin (admin@ unless noted) ---
+[ ] T403. Returns: filters status (words), reason type, seller id, From/To days; detail shows status, order link, seller, trip, refunds
+        with "Seller escrow in the ledger" (opens /ledger with the account filled), timeline in words. [47 F11]
+[ ] T404. Staff actions: Cancel return (approved, reason 3–500) -> Cancelled; Accept as lost (in transit, note) -> accepted as
+        damaged and refunded; Reassign trip (driver list or back to the pool). Each leaves an audit row (returns.cancelled,
+        returns.force_accepted). [47 F11]
+[ ] T405. Disputes: an escalated return shows "Return rejected", both columns (buyer / seller inspection) with notes and photo links
+        that open, no 72 h countdown. Grant refund -> return Refunded (a partly refunded return gets a second refund); Deny claim ->
+        Sending back. The bell rang in Disputes when the buyer escalated. [47 F3, F9]
+[ ] T406. service@: Returns opens without "Staff actions"; Disputes decisions as before. [47 G3]
+[ ] T407. Resiliency: slow API -> skeleton in Returns; 500 on an action -> "Could not save. Your text is kept"; offline -> offline
+        message, nothing sent; double click -> one request. [47 H1–H3]
+

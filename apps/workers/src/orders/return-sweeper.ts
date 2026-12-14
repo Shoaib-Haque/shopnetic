@@ -5,6 +5,9 @@ import {
   PaymentError,
   returnCommittedStock,
   runRefund,
+  settleAcceptedReturn,
+  startSendBack,
+  stockSessionOf,
   type PaymentContext,
   type PaymentLogger,
   type RefundCall,
@@ -20,6 +23,8 @@ export interface ReturnSweepResult {
   autoAccepted: number;
   /** plan/47 RT4: accepted returns with no refund yet (COD ones left by RT3) that were refunded. */
   caughtUp: number;
+  /** plan/47 RT5: rejected items not escalated in 7 days, now going back to the buyer. */
+  sentBack: number;
 }
 
 export interface ReturnSweeperDeps {
@@ -37,6 +42,8 @@ export interface ReturnSweeperDeps {
  *    and put stock back with `returnCommittedStock`.
  * 3) plan/47 RT4: accepted returns that have no refund yet (COD returns accepted before the wallet
  *    existed, or a refund that could not be prepared) are refunded now; COD goes to the wallet.
+ * 4) plan/47 RT5 (RT-D12, RT-P10): rejected items the buyer did not escalate within 7 days go back
+ *    to the buyer: the return becomes a send-back task in the delivery pool.
  */
 export async function sweepReturns({
   prisma,
@@ -44,7 +51,7 @@ export async function sweepReturns({
   payments,
   now = new Date(),
 }: ReturnSweeperDeps): Promise<ReturnSweepResult> {
-  const result: ReturnSweepResult = { reminders: 0, autoAccepted: 0, caughtUp: 0 };
+  const result: ReturnSweepResult = { reminders: 0, autoAccepted: 0, caughtUp: 0, sentBack: 0 };
 
   // 1) 24-hour seller reminder (sent once per return)
   const reminderCutoff = new Date(now.getTime() + REMINDER_LEAD_MS);
@@ -111,6 +118,7 @@ export async function sweepReturns({
         where: { id: candidate.id },
         include: {
           order: { select: { checkoutSessionId: true } },
+          subOrder: { select: { replacementOfReturnId: true } },
           lines: { include: { orderLine: { select: { offerId: true } } } },
         },
       });
@@ -139,7 +147,10 @@ export async function sweepReturns({
       if (qtyByOffer.size > 0) {
         await returnCommittedStock(
           tx,
-          ret.order.checkoutSessionId,
+          stockSessionOf({
+            replacementOfReturnId: ret.subOrder.replacementOfReturnId,
+            order: ret.order,
+          }),
           [...qtyByOffer.keys()],
           qtyByOffer,
         );
@@ -173,14 +184,17 @@ export async function sweepReturns({
             returnId: ret.id,
             returnNumber: ret.returnNumber,
             outcome: 'accepted',
+            resolution: ret.resolution,
             autoAccepted: true,
           },
         },
       });
 
-      // plan/47 RT-T8: the refund is written with the acceptance (COD: to the wallet at once, RT4).
+      // plan/47 RT-T8, RT5: the replacement parcel or the refund, with the acceptance (COD: to the
+      // wallet at once, RT4).
       try {
-        refundCall = await beginReturnRefund(tx, ret.id);
+        const next = await settleAcceptedReturn(tx, ret.id, now);
+        refundCall = next.kind === 'refund' ? next.call : null;
       } catch (err: unknown) {
         if (!(err instanceof PaymentError)) throw err;
         logger.error(
@@ -240,9 +254,55 @@ export async function sweepReturns({
     }
   }
 
-  if (result.reminders > 0 || result.autoAccepted > 0 || result.caughtUp > 0) {
+  // 4) Send back rejected items the buyer did not escalate in time.
+  const notEscalated = await prisma.returnRequest.findMany({
+    where: {
+      status: { in: ['rejected', 'refunded', 'replacement_sent'] },
+      disputeId: null,
+      escalationDeadlineAt: { lte: now },
+    },
+    select: { id: true },
+    orderBy: { escalationDeadlineAt: 'asc' },
+    take: 100,
+  });
+  for (const candidate of notEscalated) {
+    const moved = await prisma.$transaction(async (tx) => {
+      // Locked before the check: an escalation at the same moment waits or wins.
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "orders"."return_request" WHERE "id" = ${candidate.id}::uuid FOR UPDATE`,
+      );
+      const ret = await tx.returnRequest.findUnique({
+        where: { id: candidate.id },
+        select: { status: true, disputeId: true, escalationDeadlineAt: true },
+      });
+      // Escalated or moved on since the list was read.
+      if (
+        !ret ||
+        ret.disputeId ||
+        ret.status === 'under_review' ||
+        !ret.escalationDeadlineAt ||
+        ret.escalationDeadlineAt > now
+      ) {
+        return false;
+      }
+      return startSendBack(tx, candidate.id, 'not_escalated', { type: 'system', accountId: null });
+    });
+    if (moved) result.sentBack += 1;
+  }
+
+  if (
+    result.reminders > 0 ||
+    result.autoAccepted > 0 ||
+    result.caughtUp > 0 ||
+    result.sentBack > 0
+  ) {
     logger.info(
-      { reminders: result.reminders, autoAccepted: result.autoAccepted, caughtUp: result.caughtUp },
+      {
+        reminders: result.reminders,
+        autoAccepted: result.autoAccepted,
+        caughtUp: result.caughtUp,
+        sentBack: result.sentBack,
+      },
       'return sweeper completed',
     );
   }

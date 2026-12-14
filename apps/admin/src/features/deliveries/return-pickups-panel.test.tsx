@@ -185,3 +185,79 @@ describe('ReturnPickupsPanel (RT2)', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('ReturnPickupsPanel send-back trips (plan/47 RT5, RT-D12)', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const sendBack = {
+    ...mockReturn,
+    status: 'sending_back' as const,
+    direction: 'to_buyer' as const,
+    sendBackPickedUpAt: null,
+    pickupFrom: null,
+    deliverTo: {
+      name: 'Buyer One',
+      line1: '100 Congress Ave',
+      line2: null,
+      city: 'Austin',
+      state: 'TX',
+      postalCode: '78701',
+      phone: '+15125550101',
+    },
+  };
+
+  it('collect from the seller first, then hand over with the buyer code (posted once)', async () => {
+    const posts: string[] = [];
+    let release: () => void = () => {};
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST') {
+        posts.push(url);
+        if (url.endsWith('/collect-from-seller')) {
+          return new Response(
+            JSON.stringify({
+              data: { ...sendBack, sendBackPickedUpAt: '2026-12-14T10:00:00.000Z' },
+            }),
+            { status: 200 },
+          );
+        }
+        await new Promise<void>((r) => (release = r));
+        return new Response(JSON.stringify({ data: { ...sendBack, status: 'closed' } }), {
+          status: 200,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          data: [sendBack],
+          meta: { nextCursor: null, counts: { pool: 0, mine: 1 } },
+        }),
+        { status: 200 },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderPanel('mine');
+    expect(await screen.findByText('Send back')).toBeTruthy();
+    expect(screen.getByText('Collect from seller')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Deliver with buyer code' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Collected from seller' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Deliver with buyer code' }));
+    fireEvent.change(screen.getByLabelText("Buyer's 6-digit code"), {
+      target: { value: '123456' },
+    });
+    const hand = screen.getByRole('button', { name: 'Hand over' });
+    fireEvent.click(hand);
+    fireEvent.click(hand);
+    await waitFor(() =>
+      expect(posts.filter((p) => p.endsWith('/deliver-to-buyer'))).toHaveLength(1),
+    );
+    release();
+    await waitFor(() => expect(screen.queryByText('RT-261212-AAAAAA')).toBeNull());
+    expect(posts.map((p) => p.split('/').pop())).toEqual([
+      'collect-from-seller',
+      'deliver-to-buyer',
+    ]);
+  });
+});

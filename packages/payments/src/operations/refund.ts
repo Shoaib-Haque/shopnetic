@@ -43,7 +43,12 @@ export async function requestRefund(
   kind: RefundKind,
   actor: PaymentActor,
 ): Promise<PaymentOutcome> {
-  const step1 = await inTransaction(ctx.prisma, (tx) => prepare(tx, subOrderId, kind));
+  const step1 = await inTransaction(ctx.prisma, async (tx) => {
+    const locked = await lockParcel(tx, subOrderId);
+    // plan/47 RT5: a replacement parcel was never paid; nothing goes back.
+    if (locked.isReplacement) return { outcome: { status: 'succeeded' } as const };
+    return prepare(tx, subOrderId, kind);
+  });
   return 'outcome' in step1 ? step1.outcome : runRefund(ctx, step1.call, actor);
 }
 
@@ -58,6 +63,8 @@ export async function beginRefund(
   kind: RefundKind,
 ): Promise<RefundCall | null> {
   const locked = await lockParcel(tx, subOrderId);
+  // plan/47 RT5: a replacement parcel was never paid; nothing goes back.
+  if (locked.isReplacement) return null;
   if (!locked.isCard) {
     // plan/47 RT4: cash was never taken (refused at the door); the reserved wallet part goes back.
     await releaseParcelWallet(tx, {

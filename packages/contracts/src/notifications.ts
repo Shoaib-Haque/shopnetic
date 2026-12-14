@@ -35,6 +35,12 @@ export const NOTIFICATION_TYPES = [
   'seller.return_coming',
   'seller.return_arrived',
   'seller.return_inspect_reminder',
+  // Replacements, send-back and escalation (plan/47 RT5).
+  'buyer.replacement_sent',
+  'buyer.return_sending_back',
+  'buyer.return_escalation_decided',
+  'seller.return_escalated',
+  'seller.return_escalation_decided',
   // Buyer wallet cash-outs (plan/47 RT4, RT-P4).
   'buyer.wallet_cashout_paid',
   'buyer.wallet_cashout_cancelled',
@@ -404,6 +410,56 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.sellerReturnInspectReminder',
+  },
+  {
+    eventKey: 'buyer.replacement_sent',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerReplacementSent',
+  },
+  {
+    eventKey: 'buyer.return_sending_back',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerReturnSendingBack',
+  },
+  {
+    eventKey: 'buyer.return_escalation_decided',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerReturnEscalationDecided',
+  },
+  {
+    eventKey: 'seller.return_escalated',
+    audience: 'seller',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerReturnEscalated',
+  },
+  {
+    eventKey: 'seller.return_escalation_decided',
+    audience: 'seller',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.sellerReturnEscalationDecided',
   },
   {
     eventKey: 'buyer.payment_refund_failed',
@@ -1341,7 +1397,7 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: 'Return {{returnNumber}} partly accepted',
     bodyTemplate:
-      'Some items in return {{returnNumber}} were accepted (your refund will follow) and some were rejected. View details on your return page.\n\n{{buyerLink}}\n',
+      'Some items in return {{returnNumber}} were accepted (your refund will follow) and some were rejected. If you disagree, you can ask Shopnetic to review the rejected items until {{escalationDeadline}}; after that they are sent back to you.\n\n{{buyerLink}}\n',
   },
   {
     eventKey: 'buyer.return_inspected.partly_rejected',
@@ -1356,7 +1412,7 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: 'Return {{returnNumber}} rejected',
     bodyTemplate:
-      'Your return {{returnNumber}} for order {{orderNumber}} was rejected after inspection. You can ask Shopnetic to review within 7 days.\n\n{{buyerLink}}\n',
+      'Your return {{returnNumber}} for order {{orderNumber}} was rejected after inspection. If you disagree, you can ask Shopnetic to review until {{escalationDeadline}}; after that the items are sent back to you.\n\n{{buyerLink}}\n',
   },
   {
     eventKey: 'buyer.return_inspected.rejected',
@@ -1475,6 +1531,126 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     subject: null,
     bodyTemplate:
       'Refund of {{amountFormatted}} issued for return {{returnNumber}} ({{walletFormatted}} to your wallet).',
+  },
+  {
+    eventKey: 'buyer.replacement_sent',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your replacement for return {{returnNumber}} is on its way',
+    bodyTemplate:
+      'The seller accepted return {{returnNumber}}. A replacement parcel at no charge is being prepared for order {{orderNumber}}; you will get a delivery code when it is on its way.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.replacement_sent',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Replacement for return {{returnNumber}} is being prepared.',
+  },
+  {
+    eventKey: 'buyer.replacement_sent.unavailable',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}}: refund instead of a replacement',
+    bodyTemplate:
+      'The item for return {{returnNumber}} is out of stock now, so we refund you instead of sending a replacement.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.replacement_sent.unavailable',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}}: out of stock, refunded instead of replaced.',
+  },
+  {
+    eventKey: 'buyer.return_sending_back',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}}: items coming back to you',
+    bodyTemplate:
+      'The rejected items of return {{returnNumber}} are being sent back to you at no charge.\nYour 6-digit code will be on the return page when they are on their way. Give it to our delivery staff.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_sending_back',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Rejected items of return {{returnNumber}} are coming back to you.',
+  },
+  {
+    eventKey: 'buyer.return_escalation_decided.refund',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}}: Shopnetic decided',
+    bodyTemplate:
+      'We reviewed return {{returnNumber}} and decided in your favour. Your refund for the rejected items will follow shortly.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_escalation_decided.refund',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} reviewed: you will be refunded.',
+  },
+  {
+    eventKey: 'buyer.return_escalation_decided.uphold',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}}: Shopnetic decided',
+    bodyTemplate:
+      'We reviewed return {{returnNumber}} and agree with the seller. The rejected items are being sent back to you at no charge; your code will be on the return page.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_escalation_decided.uphold',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} reviewed: the items come back to you.',
+  },
+  {
+    eventKey: 'seller.return_escalated',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}} sent to Shopnetic for review',
+    bodyTemplate:
+      'The buyer asked Shopnetic to review your rejection of return {{returnNumber}} (case {{caseNumber}}).\nOur staff decide with your inspection notes and photos; keep the items until then.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.return_escalated',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} was sent to Shopnetic for review.',
+  },
+  {
+    eventKey: 'seller.return_escalation_decided.refund',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}}: Shopnetic decided',
+    bodyTemplate:
+      'We reviewed return {{returnNumber}} and refunded the buyer for the items you rejected. The refund and the pickup fee are taken from your balance; keep the items.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.return_escalation_decided.refund',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} reviewed: the buyer is refunded.',
+  },
+  {
+    eventKey: 'seller.return_escalation_decided.uphold',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}}: Shopnetic decided',
+    bodyTemplate:
+      'We reviewed return {{returnNumber}} and agree with your rejection. Our delivery staff will collect the items from you and take them back to the buyer.\n\n{{sellerLink}}\n',
+  },
+  {
+    eventKey: 'seller.return_escalation_decided.uphold',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}} reviewed: your rejection stands.',
   },
   {
     eventKey: 'buyer.wallet_cashout_paid',

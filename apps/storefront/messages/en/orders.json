@@ -239,7 +239,8 @@
           "notFound": "Document not found.",
           "generic": "Could not download the document. Please try again."
         }
-      }
+      },
+      "replacementBadge": "Replacement"
     },
     "status": {
       "placed": "Placed",
@@ -320,7 +321,18 @@
         "inspected": "Checked by the seller",
         "auto_accepted": "Accepted",
         "cancelled": "Cancelled",
-        "other": "Updated"
+        "other": "Updated",
+        "refunded": "Refunded",
+        "refund_failed": "Refund failed",
+        "replacement_sent": "Replacement parcel created",
+        "replacement_unavailable": "Out of stock: refunded instead",
+        "escalated": "Sent to Shopnetic for review",
+        "escalation_decided": "Shopnetic decided",
+        "force_accepted": "Accepted by Shopnetic",
+        "sending_back": "Items coming back to you",
+        "send_back_picked_up": "Items on their way to you",
+        "send_back_attempt_failed": "Delivery attempt failed",
+        "sent_back": "Items delivered back to you"
       },
       "attemptReasons": {
         "nobody_home": "nobody was home",
@@ -375,7 +387,9 @@
         "offline": "You appear to be offline. Check your connection and try again.",
         "generic": "Could not submit your return request. Please try again.",
         "loadFailed": "Could not load return details. Please try again.",
-        "notFound": "Return not found."
+        "notFound": "Return not found.",
+        "escalateConflict": "This return changed. We reloaded it; please check and try again.",
+        "escalateClosed": "This return can no longer be sent for review."
       },
       "retry": "Retry",
       "attemptsTitle": "Pickup attempts",
@@ -385,6 +399,33 @@
         "resellable": "Accepted (resellable)",
         "damaged": "Accepted (damaged)",
         "rejected": "Rejected"
+      },
+      "sendBackCodeTitle": "Your code to receive the items",
+      "sendBackCodeHint": "Give this code to our delivery staff when they bring the rejected items back.",
+      "sendBackWaiting": "The rejected items will come back to you at no charge. Your code appears here once they are on their way.",
+      "replacement": {
+        "title": "Replacement",
+        "sent": "A replacement parcel at no charge was added to your order. Follow it under your orders.",
+        "viewOrder": "View order",
+        "badge": "Replacement",
+        "ofReplacement": "This return is for a replacement item: it can be refunded, not replaced again."
+      },
+      "escalate": {
+        "title": "Do you disagree with the seller?",
+        "body": "You can ask Shopnetic to review the seller's decision. Our staff look at your photos and the seller's notes and photos.",
+        "deadline": "You can ask until {date} ({remaining}). After that the rejected items are sent back to you.",
+        "remainingDays": "{count, plural, one {# day left} other {# days left}}",
+        "remainingHours": "{count, plural, one {# hour left} other {# hours left}}",
+        "open": "Ask Shopnetic to review",
+        "messageLabel": "Why do you disagree?",
+        "messagePlaceholder": "Tell us what the seller got wrong (at least 10 characters).",
+        "messageCount": "{count} / 2000",
+        "messageTooShort": "Write at least 10 characters.",
+        "submit": "Send for review",
+        "submitting": "Sending…",
+        "cancel": "Cancel",
+        "sent": "Sent. Shopnetic will decide and tell you by email.",
+        "underReview": "Shopnetic is reviewing this return. We will tell you the decision by email."
       }
     }
   }

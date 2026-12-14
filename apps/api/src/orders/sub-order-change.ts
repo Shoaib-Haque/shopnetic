@@ -4,6 +4,7 @@ import { DomainEvent } from '@shopnetic/events';
 import {
   returnSpentPoints,
   reverseCouponRedemptionsIfFullCancel,
+  stockSessionOf,
   syncOrderStatus,
   type VoidCall,
 } from '@shopnetic/payments';
@@ -19,6 +20,8 @@ export interface LockedSubOrder {
   status: SubOrderStatus;
   shipBy: Date | null;
   order: { checkoutSessionId: string };
+  /** plan/47 RT5: set on a replacement parcel; its units are reserved under this return. */
+  replacementOfReturnId: string | null;
   lines: { offerId: string }[];
 }
 
@@ -135,7 +138,7 @@ export async function cancelLocked(
   if (!NO_RESTOCK.includes(cancel.reason)) {
     await deps.stock.returnToStock(
       tx,
-      sub.order.checkoutSessionId,
+      stockSessionOf(sub),
       sub.lines.map((l) => l.offerId),
     );
   }

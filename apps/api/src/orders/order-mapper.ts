@@ -34,6 +34,8 @@ export interface OrderDetailSource {
     id: string;
     sellerId: string;
     sellerNameSnapshot: string;
+    /** plan/47 RT5: the return a replacement parcel was made for. */
+    replacementOf?: { returnNumber: string } | null;
     status: SubOrderStatus;
     itemsSubtotalMinor: bigint;
     shippingMinor: bigint;
@@ -152,6 +154,7 @@ export function toOrderDetailView(
       const paymentFailed = extras.paymentFailed.has(s.id);
       return {
         id: s.id,
+        replacementOfReturnNumber: s.replacementOf?.returnNumber ?? null,
         sellerId: s.sellerId,
         sellerName: s.sellerNameSnapshot,
         status: s.status,
