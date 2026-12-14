@@ -290,7 +290,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 
 ## 7. Current Project Status & Feature Map
 
-> Last checked 2026-12-07. For one row per feature see `plan/FEATURE-INDEX.md`; next phase work is listed under "What Still Left" below (order from `plan/21`).
+> Last checked 2026-12-14. For one row per feature see `plan/FEATURE-INDEX.md`; next phase work is listed under "What Still Left" below (order from `plan/21`).
 
 ### Implemented (Done)
 
@@ -335,6 +335,7 @@ When modifying or writing code, **strictly adhere** to the locked rules in `plan
 - [x] **Coupons & Promotions (`plan/34`):** C1–C6: platform and seller codes (percent, fixed, co-funded, free shipping), automatic spend tiers, buy X get Y deals, seller volume prices, loyalty points with daily check-in and expiry.
 - [x] **Admin Buyer & Seller Management (`plan/43`):** BM1–BM4: buyers list and page, suspend/ban, admin anonymize, self-serve deletion with cool-off, seller rating from verified reviews.
 - [x] **Stripe Payments, test mode (`plan/44`):** S1–S5: card holds per parcel with 3-D Secure, capture/void/refund and card fee journal, saved cards, webhooks and chargebacks, Connect Express seller onboarding, nightly reconciliation with admin issue list. Live mode not switched on.
+- [x] **Returns / RMA (`plan/47`):** RT0–RT5: returns after delivery per item with photos, pickup by delivery staff, seller inspection, card refunds with fees, tax, points and credit notes, buyer wallet (COD refunds, pay at checkout, cash-out), $0 replacement parcels, send-back trips, escalation into disputes, admin returns console. Shipped 2026-12-14 (test mode).
 - [x] **Background Worker Service (`apps/workers`):**
   - BullMQ email, outbox relay (6 schemas), media processing, bulk import, checkout-hold, cart-purge and sale-window sweepers.
 
@@ -350,7 +351,7 @@ Order from `plan/21` (MVP cut line):
 - [x] **Tax (`plan/33`):** Stripe Tax behind the existing tax interface, US only, platform as marketplace facilitator. TX0–TX3 built and passed on review; Shipped 2026-12-08 (test mode; live mode not switched on).
 - [x] **Invoices (`plan/46`):** PDF invoice per parcel at the paid moment, credit notes on refunds, packing slips, seller business address. Batches INV1–INV3 all passed on review; Shipped 2026-12-09 (test mode).
 - [x] **Reports (`plan/30`):** Seller and admin reports from daily rollup tables (paid date, UTC days, ledger check), Tremor charts, CSV, finance fields behind `report:finance:read`. Batches RP0–RP3 (+ fixes) all passed on review; Shipped 2026-12-10.
-- [ ] **Pre-launch additions (`plan/21` Phase 2b, owner 2026-12-10):** in this order (owner 2026-12-11): returns/RMA, buyer↔seller messaging, platform campaigns, shipping (zones, multi-warehouse, partial shipments; carriers to be decided), digital goods, recommendations v1, seller depth (health metrics, enforcement ladder, sub-accounts, policies, traffic reports, digests), fraud rules engine. Design notes for this order are in `plan/21` Phase 2b. Each gets its own plan doc first.
+- [ ] **Pre-launch additions (`plan/21` Phase 2b, owner 2026-12-10):** in this order (owner 2026-12-11): returns/RMA (done, `plan/47`, Shipped 2026-12-14), buyer↔seller messaging, platform campaigns, shipping (zones, multi-warehouse, partial shipments; carriers to be decided), digital goods, recommendations v1, seller depth (health metrics, enforcement ladder, sub-accounts, policies, traffic reports, digests), fraud rules engine. Design notes for this order are in `plan/21` Phase 2b. Each gets its own plan doc first.
 - [ ] **Launch work:** Separate database role for the app (no rights to change ledger tables), CSP and headers, hosting, monitoring, backups, load test, security test, storefront speed (LCP target 2.5 s), screen reader pass.
 
 #### Phase 3 & 4: Marketplace Depth & Scale

@@ -11,6 +11,7 @@ Manual UI test status:
 - Storefront: the complete list is plan/41-storefront-manual-tests.md. Only T with "Passed by owner" are done; the rest NOT run by the owner yet.
 - 2026-11-27: section 5 added (seller, delivery, admin tests for orders, reviews, disputes, notifications). Not run by the owner yet.
 - 2026-12-11: section 18 added (Reports, seller and admin, T363–T385). Not run by the owner yet.
+- 2026-12-14: section 19 added (Returns, seller, delivery, admin, T396–T407, T412–T413, T422–T428; buyer rows in plan/41 R13). Not run by the owner yet.
 
 ========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
 Only the admin / cross-app tests of the old list stay here.
@@ -1035,7 +1036,7 @@ report.* tables; you check them against what you see on the order and ledger pag
         pass in an iframe; the window resize did not apply). Dark mode: tiles, chart and tables readable. [30 D5]
 
 ========== 19. Returns — seller, admin, delivery (written 2026-12-14 by Claude, plan/47 RT1–RT5) ==========
-Buyer steps: plan/41 section R13 (T386–T395). Users: seller@ (Apex), delivery@, admin@, service@.
+Buyer steps: plan/41 section R13 (T386–T395, T408–T411, T414–T421). Users: seller@ (Apex), delivery@, admin@, service@.
 
 --- Seller ---
 [ ] T396. Returns -> tabs Coming, To inspect, Decided, All load; a return on its way shows in Coming. After hand-over it is in
@@ -1071,4 +1072,18 @@ Buyer steps: plan/41 section R13 (T386–T395). Users: seller@ (Apex), delivery@
         lists); deliver it with the buyer's code, no cash asked; open cash unchanged. [47 E10, E11]
 [ ] T413. Admin return detail: no "Trip" line once the return is refunded or closed (shown while approved, on its way or sending
         back). Seller inspection: the photo chip shows the photo's own name. [47 recheck fixes]
+
+--- Money (seller@, admin@) ---
+[ ] T422. Card return accepted (changed mind): seller /balance shows the refund taken from pending (or "You owe" if already
+        released; the next payout takes it back); admin /ledger has the refund and the $0.20 commission admin fee. [47 D1, D2]
+[ ] T423. Seller-fault return: the $4.99 pickup is charged to the seller (seller /balance), the buyer refund has no deduction.
+        Admin order page: tax refunded equals the returned line's tax only. [47 D3, D4]
+[ ] T424. Reports (seller and admin): refunded units and refund amount appear on the refund day. [47 D6]
+[ ] T425. Two returns on one parcel each refund their own lines; a whole-parcel refund from admin is then refused. [47 D7]
+[ ] T426. Card refund refused (Stripe test card that refuses refunds) -> admin return page "refused" with the code; Retry refunds once
+        (button disabled while running); the buyer gets the refund email with the credit note. [47 D8]
+[ ] T427. Admin wallet cash-outs: a buyer asks -> bell rings and the row appears in Open without reload; Mark paid needs a reference
+        and a day (future day refused) -> Paid; Cancel needs a reason. Audit rows for both. [47 E6, E9]
+[ ] T428. Admin buyer page: wallet balance, open cash-out (link for admin@ only) and entries; Anonymize refused while the wallet has
+        money. [47 E7]
 

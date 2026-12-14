@@ -419,7 +419,7 @@ Review must run with `PAYMENT_PROVIDER=stripe` and test keys (it does since S1).
 
 ### R13. Returns, replacements and the wallet (plan/47 RT1–RT5)
 
-Use buyer@ with card and cash on delivery parcels delivered within 14 days (Claude can set up data on review with your OK). Seller, admin and delivery steps are in `plan/Manual_UI_tests.txt` section 19 (T396–T407).
+Use buyer@ with card and cash on delivery parcels delivered within 14 days (Claude can set up data on review with your OK). Seller, admin and delivery steps are in `plan/Manual_UI_tests.txt` section 19 (T396–T407, T412–T413, T422–T428).
 
 - [ ] **T386** Delivered parcel inside 14 days -> "Return or replace items"; choose an item, reason, note, photo (seller-fault reason without a photo -> message under photos) -> preview shows the $4.99 pickup deduction for changed mind, none for seller fault -> Submit -> return page with number, timeline and the 6-digit code; the email has no code. [47 B1–B5, B7]
 - [ ] **T387** Cancel the return before pickup -> Cancelled; ask again works inside the window. A parcel on its way, older than 14 days or with an open dispute has no button. [47 B1, B6]
@@ -435,6 +435,14 @@ Use buyer@ with card and cash on delivery parcels delivered within 14 days (Clau
 - [ ] **T409** Return form: Add photo -> the chip shows the photo's own name (e.g. damage.jpg). [47 F5b]
 - [ ] **T410** Cash order partly paid with the wallet -> order page "please have exactly $X ready" with X = total minus the wallet part; summary "To pay in cash $X". [47 E10]
 - [ ] **T411** Cash order the wallet pays in full -> "Paid with your Shopnetic wallet: you have nothing to pay" and, after pickup, a delivery code; the "on its way" email asks for the code; after delivery "Paid with your Shopnetic wallet." [47 E11]
+- [ ] **T414** Checkout with a wallet balance: turn on "Use wallet balance ($X)" -> summary shows "Paid with wallet" and "Left to pay"; the card is asked only for the rest; the invoice shows both parts. Return part of it later -> the refund splits card and wallet pro rata and the email names both. [47 E2]
+- [ ] **T415** Wallet pays the whole order -> payment step says "No card is needed", no saved cards and no card field; Place works without a card; invoice after pickup. [47 E3, E9]
+- [ ] **T416** Ask a cash-out in a second tab while on checkout, then Place -> "your wallet balance changed" banner in view, nothing spent. [47 E4, E9]
+- [ ] **T417** Order and confirmation page of a part-wallet order: "Card and Shopnetic wallet", "Paid with wallet −$X", "Paid by card $Y"; same lines in the email. Cancel it before pickup -> dialog, note and email say the wallet part went back and the card is not charged; wallet page shows "Given back". [47 E5, E8]
+- [ ] **T418** `/account/wallet` cash-out: whole balance or another amount; under $1.00, over the balance and "12.345" refused -> status line, form hidden. After staff mark it paid -> balance 0, email and bell; cancelled by staff -> the reason shows, balance unchanged. [47 E6]
+- [ ] **T419** Points: return part of an order paid partly with points -> the right points come back (points history). [47 D5]
+- [ ] **T420** Replace with the item out of stock when the seller accepts -> return page "Refunded" with "Out of stock: refunded instead" in the timeline; email "refund instead of a replacement"; no second parcel. [47 F5]
+- [ ] **T421** Errors have their own words: 500 on "Send for review" -> "Could not send your request for review"; 500 on "Cancel return" -> "Could not cancel this return"; the return stays as it was. [47 H2]
 
 ## Coverage
 
@@ -455,6 +463,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-14 — R13: T414–T421 added (wallet at checkout, cash-out, points, out of stock replacement, own error texts); staff money rows T422–T428 in `Manual_UI_tests.txt` section 19.
 - 2026-12-14 — R13: T408–T411 added (replacement cancelled -> refund, photo names, cash plus wallet).
 - 2026-12-14 — Section R13 (T386–T395): returns, replacements, escalation and send-back (`47` RT1–RT5). Seller, admin and delivery steps T396–T407 in `plan/Manual_UI_tests.txt` section 19.
 
