@@ -141,6 +141,10 @@
         "returned": "We could not deliver this parcel. The seller has it back.",
         "refundDone": "We refunded {amount} to your card.",
         "refundPending": "A refund of {amount} is on its way to your card.",
+        "refundWallet": "We refunded {amount} to your Shopnetic wallet.",
+        "refundSplitDone": "We refunded {amount}: {card} to your card and {wallet} to your Shopnetic wallet.",
+        "refundSplitPending": "A refund of {amount} is on its way: {card} to your card. The {wallet} paid from your Shopnetic wallet is already back in it.",
+        "walletBack": "The {amount} paid from your Shopnetic wallet went back to your wallet.",
         "codDue": "Cash on delivery: please have exactly {amount} ready when this parcel arrives.",
         "codPaid": "You paid {amount} in cash.",
         "pointsBack": "Your {points, number} points for this parcel were given back."
@@ -183,6 +187,9 @@
         "title": "Cancel parcel from {seller}?",
         "bodyCard": "Your card is not charged for this parcel. This cannot be undone.",
         "bodyCod": "You have nothing to pay for this parcel. This cannot be undone.",
+        "bodyWallet": "The {amount} paid from your Shopnetic wallet goes back to your wallet. This cannot be undone.",
+        "bodyCardWallet": "Your card is not charged for this parcel, and the {amount} paid from your Shopnetic wallet goes back to your wallet. This cannot be undone.",
+        "bodyCodWallet": "You have nothing to pay for this parcel, and the {amount} paid from your Shopnetic wallet goes back to your wallet. This cannot be undone.",
         "others": "Your other parcels are not changed.",
         "reason": "Reason",
         "choose": "Choose a reason",
@@ -198,7 +205,8 @@
         "confirm": "Cancel parcel",
         "close": "Close",
         "done": "Parcel from {seller} cancelled. You are not charged for it.",
-        "doneCod": "Parcel from {seller} cancelled."
+        "doneCod": "Parcel from {seller} cancelled.",
+        "doneWallet": "Parcel from {seller} cancelled. The wallet part is back in your Shopnetic wallet."
       },
       "errors": {
         "changed": "This parcel was changed in the meantime. The latest state is shown.",
@@ -242,6 +250,18 @@
       "cancelled": "Cancelled",
       "returned": "Returned",
       "closed": "Closed"
+    },
+    "payment": {
+      "method": {
+        "card": "Card",
+        "cod": "Cash on delivery",
+        "wallet": "Shopnetic wallet",
+        "cardWallet": "Card and Shopnetic wallet",
+        "codWallet": "Cash on delivery and Shopnetic wallet"
+      },
+      "paidWithWallet": "Paid with wallet",
+      "restCard": "Paid by card",
+      "restCash": "To pay in cash"
     },
     "returns": {
       "formTitle": "Return or replace items",

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Bell } from 'lucide-react';
 import { z } from 'zod';
+import { emitStaffAlert } from '@/lib/staff-alert-event';
 import { io, type Socket } from 'socket.io-client';
 import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import { formatBadgeCount } from '@shopnetic/contracts';
@@ -104,6 +105,8 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           const parsed = alertDataSchema.safeParse(data);
           const record = parsed.success ? parsed.data : {};
           // Second line: case number, title or report target; never the title repeated.
+          // Open queue pages reload on their own kinds (wallet cash-outs, plan/47 RT4).
+          emitStaffAlert(record.kind);
           const summary = record.caseNumber || record.title || targetLabel(record.targetType);
           setUnreadCount((c) => c + 1);
           setAlerts((prev) =>

@@ -133,7 +133,7 @@ export class OrdersService {
       this.prisma.paymentRefund.findMany({
         // Whole-parcel refunds only; return refunds show on their return (plan/47 RT3).
         where: { subOrderId: { in: o.subOrders.map((x) => x.id) }, returnId: null },
-        select: { subOrderId: true, amountMinor: true, status: true },
+        select: { subOrderId: true, amountMinor: true, walletPartMinor: true, status: true },
       }),
       disputeRefusals(this.prisma, o.paymentMethodType, o.subOrders),
       this.spendTiers ? this.spendTiers.getOrderSpendTiers(o.id) : Promise.resolve([]),
@@ -166,7 +166,12 @@ export class OrdersService {
       refunds: new Map(
         refunds.map((r) => [
           r.subOrderId,
-          { amountMinor: Number(r.amountMinor), done: r.status === 'succeeded' },
+          {
+            amountMinor: Number(r.amountMinor),
+            // plan/47 RT4: the wallet part is paid back at once, so only the card part waits.
+            done: r.status === 'succeeded',
+            walletMinor: Number(r.walletPartMinor),
+          },
         ]),
       ),
     });

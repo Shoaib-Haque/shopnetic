@@ -133,6 +133,26 @@ describe('orderNotices', () => {
     expect(cod[0]?.text).not.toContain('card');
   });
 
+  it('a cancel names the Shopnetic wallet part and only releases the card for the rest (RT4)', async () => {
+    const split = await run(
+      DomainEvent.SUBORDER_CANCELLED,
+      {},
+      { cancelledBy: 'buyer', totalMinor: 2670, walletPaidMinor: 1386 },
+    );
+    expect(split[0]?.text).toContain('reserved on your card is released');
+    expect(split[0]?.text).toContain(
+      'The $13.86 paid from your Shopnetic wallet is back in your wallet.',
+    );
+    const walletOnly = await run(
+      DomainEvent.SUBORDER_CANCELLED,
+      {},
+      { cancelledBy: 'buyer', totalMinor: 2670, walletPaidMinor: 2670 },
+    );
+    expect(walletOnly[0]?.text).toContain('You are not charged for this parcel.');
+    expect(walletOnly[0]?.text).not.toContain('card');
+    expect(walletOnly[0]?.text).toContain('The $26.70 paid from your Shopnetic wallet');
+  });
+
   it('pickup says where the code is, for card only', async () => {
     const [card] = await run(DomainEvent.SUBORDER_PICKED_UP);
     expect(card?.text).toContain('delivery code');

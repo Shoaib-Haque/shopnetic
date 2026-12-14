@@ -2481,9 +2481,14 @@ export class CheckoutService {
                   unitPriceMinor: Number(l.unitPriceMinor),
                   sellerName: l.sellerNameSnapshot,
                 })),
+                // plan/47 RT4: the confirmation email names the wallet part.
+                walletPaidMinor: Number(
+                  subOrderBreakdowns.reduce((sum, b) => sum + b.walletPaidMinor, 0n),
+                ),
                 parcels: subOrderBreakdowns.map((b) => ({
                   sellerName: b.sellerName,
                   totalMinor: Number(b.totalMinor),
+                  walletPaidMinor: Number(b.walletPaidMinor),
                   discountMinor: Number(
                     b.platformDiscountMinor +
                       b.sellerDiscountMinor +

@@ -5,6 +5,7 @@ import { Toaster, TooltipProvider } from '@shopnetic/ui';
 import payouts from '../../../messages/en/payouts.json';
 import common from '../../../messages/en/common.json';
 import { AdminApiError, adminApi } from '@/features/admin-api/client';
+import { emitStaffAlert } from '@/lib/staff-alert-event';
 import { WalletCashoutsView } from './wallet-cashouts-view';
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -142,6 +143,24 @@ describe('Wallet cash-outs (plan/47 RT4, admin)', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Mark paid' }));
     });
     expect(within(dialog).getByRole('alert').textContent).toContain('balance is now lower');
+  });
+
+  it('a new request on the bell reloads the list quietly; other alerts do not', async () => {
+    api.mockResolvedValueOnce(list([]));
+    page();
+    expect(await screen.findByText('No open cash-out requests.')).toBeTruthy();
+    act(() => emitStaffAlert('report.new'));
+    expect(api).toHaveBeenCalledTimes(1);
+    api.mockResolvedValueOnce(list([row()]));
+    act(() => emitStaffAlert('wallet.cashout_requested'));
+    expect(await screen.findByText('$15.00')).toBeTruthy();
+    expect(api).toHaveBeenCalledTimes(2);
+    // A failed quiet reload keeps the list and shows no error.
+    api.mockRejectedValueOnce(new AdminApiError('INTERNAL', 500));
+    act(() => emitStaffAlert('wallet.cashout_requested'));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+    expect(screen.getByText('$15.00')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('load errors: 403 permission words, 500 retry, offline connection words', async () => {

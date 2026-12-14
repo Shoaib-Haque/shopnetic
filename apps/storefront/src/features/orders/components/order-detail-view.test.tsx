@@ -49,6 +49,7 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
     sellerName: `Shop ${n}`,
     status: 'pending',
     pointsDiscountMinor: 0,
+    walletPaidMinor: 0,
     pointsEarned: null,
     itemsSubtotalMinor: 1999,
     shippingMinor: 499,
@@ -228,7 +229,10 @@ describe('order page', () => {
     await show(
       order([
         parcel(1, { status: 'cancelled', cancelledBy: 'seller', cancelReason: 'out_of_stock' }),
-        parcel(2, { status: 'returning', refund: { amountMinor: 2160, done: false } }),
+        parcel(2, {
+          status: 'returning',
+          refund: { amountMinor: 2160, done: false, walletMinor: 0 },
+        }),
         parcel(3, { status: 'packed', paymentFailed: true }),
         parcel(4, { late: true }),
       ]),
@@ -260,6 +264,92 @@ describe('order page', () => {
     expect(screen.getByText('-$5.00')).toBeDefined();
     expect(screen.getAllByText('Points').length).toBeGreaterThan(0);
     expect(screen.getByText('You earned 45 points with this parcel.')).toBeDefined();
+  });
+
+  describe('Shopnetic wallet part (plan/47 RT4)', () => {
+    it('a cancelled split parcel: card not charged for the rest only, wallet part back', async () => {
+      await show(
+        order([parcel(1, { status: 'cancelled', cancelledBy: 'buyer', walletPaidMinor: 1000 })]),
+      );
+      expect(screen.getByText(/You are not charged \$17.04 for it/)).toBeDefined();
+      expect(
+        screen.getByText('The $10.00 paid from your Shopnetic wallet went back to your wallet.'),
+      ).toBeDefined();
+    });
+
+    it('a cancelled wallet-only parcel: no card text, only the wallet line', async () => {
+      await show(
+        order([parcel(1, { status: 'cancelled', cancelledBy: 'buyer', walletPaidMinor: 2704 })]),
+      );
+      expect(screen.queryByText(/You are not charged/)).toBeNull();
+      expect(screen.queryByText('You have nothing to pay for it.')).toBeNull();
+      expect(
+        screen.getByText('The $27.04 paid from your Shopnetic wallet went back to your wallet.'),
+      ).toBeDefined();
+    });
+
+    it('refunds name the card and wallet parts', async () => {
+      await show(
+        order([
+          parcel(1, {
+            status: 'returning',
+            refund: { amountMinor: 2160, done: false, walletMinor: 600 },
+          }),
+          parcel(2, {
+            status: 'returned',
+            refund: { amountMinor: 2160, done: true, walletMinor: 600 },
+          }),
+          parcel(3, {
+            status: 'returned',
+            refund: { amountMinor: 2160, done: true, walletMinor: 2160 },
+          }),
+        ]),
+      );
+      expect(
+        screen.getByText(
+          'A refund of $21.60 is on its way: $15.60 to your card. The $6.00 paid from your Shopnetic wallet is already back in it.',
+        ),
+      ).toBeDefined();
+      expect(
+        screen.getByText(
+          'We refunded $21.60: $15.60 to your card and $6.00 to your Shopnetic wallet.',
+        ),
+      ).toBeDefined();
+      expect(screen.getByText('We refunded $21.60 to your Shopnetic wallet.')).toBeDefined();
+    });
+
+    it('the payment summary shows the wallet part and the card part', async () => {
+      await show(order([parcel(1, { walletPaidMinor: 1000 })], { walletPaidMinor: 1000 }));
+      expect(screen.getByText('Card and Shopnetic wallet')).toBeDefined();
+      expect(screen.getByText('Paid with wallet')).toBeDefined();
+      expect(screen.getByText('-$10.00')).toBeDefined();
+      expect(screen.getByText('Paid by card')).toBeDefined();
+      expect(screen.getByText('$17.04')).toBeDefined();
+    });
+
+    it('a wallet-only order says "Shopnetic wallet" and has no card row', async () => {
+      await show(order([parcel(1, { walletPaidMinor: 2704 })], { walletPaidMinor: 2704 }));
+      expect(screen.getByText('Shopnetic wallet')).toBeDefined();
+      expect(screen.queryByText('Card')).toBeNull();
+      expect(screen.queryByText('Paid by card')).toBeNull();
+    });
+
+    it('the cancel dialog says the wallet part goes back', async () => {
+      await show(order([parcel(1, { walletPaidMinor: 1000 })], { walletPaidMinor: 1000 }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel parcel from Shop 1' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog.textContent).toContain(
+        'Your card is not charged for this parcel, and the $10.00 paid from your Shopnetic wallet goes back to your wallet.',
+      );
+    });
+
+    it('the cancel dialog of a wallet-only parcel does not mention the card', async () => {
+      await show(order([parcel(1, { walletPaidMinor: 2704 })], { walletPaidMinor: 2704 }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel parcel from Shop 1' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog.textContent).not.toContain('card');
+      expect(dialog.textContent).toContain('The $27.04 paid from your Shopnetic wallet goes back');
+    });
   });
 
   it('the history has only the events of that parcel and of the whole order', async () => {

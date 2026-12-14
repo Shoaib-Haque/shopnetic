@@ -8,7 +8,12 @@ import {
 } from '@shopnetic/contracts';
 import { DomainEvent, type DomainEventJob, type NotificationDispatchJob } from '@shopnetic/events';
 import { CAPTURE_MAX_TRIES } from '@shopnetic/payments';
-import type { NoticeLinks, NoticeParcel, NoticeReader } from './order-notices.js';
+import {
+  cancelMoney,
+  type NoticeLinks,
+  type NoticeParcel,
+  type NoticeReader,
+} from './order-notices.js';
 import { dealLabel } from './deal-label.js';
 
 const subOrderPayload = z.object({
@@ -452,9 +457,8 @@ export async function buildOrderDispatchJobs(
           p.cancelledBy === 'buyer'
             ? `You cancelled your parcel from ${p.sellerName}.`
             : `Your parcel from ${p.sellerName} was cancelled.`;
-        const moneyText = p.isCard
-          ? 'You are not charged for this parcel. The amount reserved on your card is released; your bank may need a few days to show it.'
-          : 'You have nothing to pay for this parcel.';
+        const money = cancelMoney(p);
+        const moneyText = money.text;
         const who =
           p.cancelledBy === 'buyer'
             ? 'by_buyer'
@@ -465,10 +469,11 @@ export async function buildOrderDispatchJobs(
         out.push(
           makeJob(
             job.id,
-            `buyer.order_cancelled.${who}_${pm}`,
+            `buyer.order_cancelled.${who}_${pm}${money.caseSuffix}`,
             p.buyerAccountId,
             {
               ...inApp,
+              ...money.vars,
               itemsText,
               buyerLink,
               _skipInApp: p.cancelledBy === 'buyer',

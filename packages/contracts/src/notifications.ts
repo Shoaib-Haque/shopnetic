@@ -929,7 +929,21 @@ function buildBuyerOrderCancelledSeeds(): DefaultNotificationTemplateSeed[] {
       intro: 'Your parcel from {{sellerName}} was cancelled.',
     },
   ];
+  // plan/47 RT4: a `.wallet` case for parcels paid (partly) from the Shopnetic wallet; the money
+  // line comes from the worker (`{{moneyText}}`) because it depends on what the card or cash covered.
+  const walletLine =
+    '{{moneyText}} The {{walletFormatted}} paid from your Shopnetic wallet is back in your wallet.';
   const payments = [
+    {
+      key: 'card.wallet',
+      label: 'card + wallet',
+      money: walletLine,
+    },
+    {
+      key: 'cash.wallet',
+      label: 'cash on delivery + wallet',
+      money: walletLine,
+    },
     {
       key: 'card',
       label: 'card',

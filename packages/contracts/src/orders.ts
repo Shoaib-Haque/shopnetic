@@ -117,6 +117,8 @@ export const subOrderViewSchema = z.object({
   shippingDiscountMinor: z.number().int().min(0).default(0),
   /** Part of `platformDiscountMinor` paid with points (plan/34 LP4). */
   pointsDiscountMinor: z.number().int().min(0).default(0),
+  /** Part of `totalMinor` paid from the Shopnetic wallet; the card or cash covers the rest (plan/47 RT4). */
+  walletPaidMinor: z.number().int().min(0).default(0),
   /** Points this parcel earned on delivery; null when none (LP7). */
   pointsEarned: z.number().int().min(0).nullable().default(null),
   handlingDays: z.number().int().min(0).max(30),
@@ -136,8 +138,17 @@ export const subOrderViewSchema = z.object({
   canCancel: z.boolean(),
   /** A-to-Z dispute possible: delivered card parcel whose money is still held (plan/35 section 4). */
   canDispute: z.boolean(),
-  /** Money going back to the buyer. `done: false`: the bank has not confirmed it yet. */
-  refund: z.object({ amountMinor: z.number().int().min(0), done: z.boolean() }).nullable(),
+  /**
+   * Money going back to the buyer. `done: false`: the bank has not confirmed it yet.
+   * `walletMinor`: the part paid back to the Shopnetic wallet (plan/47 RT4); the rest goes to the card.
+   */
+  refund: z
+    .object({
+      amountMinor: z.number().int().min(0),
+      done: z.boolean(),
+      walletMinor: z.number().int().min(0).default(0),
+    })
+    .nullable(),
   /** Send it back as `expectedUpdatedAt`. */
   updatedAt: z.string().datetime(),
   /** Only for the buyer, from pickup until delivered; not for cash on delivery. */
@@ -189,6 +200,8 @@ export const orderDetailViewSchema = z.object({
   /** Part of `discountTotalMinor` paid with points (plan/34 LP4). */
   pointsDiscountMinor: z.number().int().min(0).default(0),
   grandTotalMinor: z.number().int().min(0),
+  /** Part of `grandTotalMinor` paid from the Shopnetic wallet, all parcels (plan/47 RT4). */
+  walletPaidMinor: z.number().int().min(0).default(0),
   shippingAddress: addressViewSchema,
   placedAt: z.string().datetime(),
   subOrders: z.array(subOrderViewSchema),

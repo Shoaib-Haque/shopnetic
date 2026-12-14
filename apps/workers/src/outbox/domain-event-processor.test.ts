@@ -288,6 +288,26 @@ describe('domain-event-processor', () => {
       expect(await text({})).not.toContain('Cash');
     });
 
+    it('wallet (plan/47 RT4): the wallet part and what the card or cash covers', async () => {
+      const split = await text({ walletPaidMinor: 1000 });
+      expect(split).toContain('Paid with Shopnetic wallet: -$10.00');
+      expect(split).toContain('Paid by card: $44.08');
+      const all = await text({ walletPaidMinor: 5408 });
+      expect(all).toContain('Paid with Shopnetic wallet: -$54.08');
+      expect(all).not.toContain('Paid by card');
+      const cod = await text({
+        paymentMethodType: 'cod',
+        walletPaidMinor: 704,
+        parcels: [
+          { sellerName: 'Retail', totalMinor: 2704, walletPaidMinor: 704 },
+          { sellerName: 'Apex', totalMinor: 2704 },
+        ],
+      });
+      expect(cod).toContain('To pay in cash: $47.04');
+      expect(cod).toContain('- Retail: $20.00');
+      expect(cod).toContain('- Apex: $27.04');
+    });
+
     it('M2: buyer confirmation email shows spend tiers and code-only Discounts without double counting', async () => {
       const mail = await text({
         itemsSubtotalMinor: 13192,

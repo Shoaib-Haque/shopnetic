@@ -44,6 +44,8 @@ export interface OrderDetailSource {
     platformShippingDiscountMinor?: bigint;
     sellerShippingDiscountMinor?: bigint;
     pointsDiscountMinor?: bigint;
+    /** plan/47 RT4: optional so older callers and fixtures need not set it. */
+    walletPaidMinor?: bigint;
     handlingDays: number;
     shipBy: Date | null;
     confirmedAt: Date | null;
@@ -90,7 +92,7 @@ export interface OrderDetailSource {
 export interface BuyerExtras {
   codes: ReadonlyMap<string, string>;
   paymentFailed: ReadonlySet<string>;
-  refunds: ReadonlyMap<string, { amountMinor: number; done: boolean }>;
+  refunds: ReadonlyMap<string, { amountMinor: number; done: boolean; walletMinor: number }>;
   /** Sub-orders that may get an A-to-Z dispute now. */
   disputable: ReadonlySet<string>;
   spendTiers?: OrderDetailView['spendTiers'];
@@ -140,6 +142,7 @@ export function toOrderDetailView(
     shippingDiscountTotalMinor: Number(order.shippingDiscountTotalMinor ?? 0n),
     pointsDiscountMinor: Number(order.pointsDiscountMinor ?? 0n),
     grandTotalMinor: Number(order.grandTotalMinor),
+    walletPaidMinor: order.subOrders.reduce((sum, s) => sum + Number(s.walletPaidMinor ?? 0n), 0),
     // A snapshot written at placement (checkout writes a full AddressView). Not parsed on read on
     // purpose: a field added to the address contract later must not break old order pages.
     shippingAddress: order.shippingAddress as AddressView,
@@ -162,6 +165,7 @@ export function toOrderDetailView(
           (s.platformShippingDiscountMinor ?? 0n) + (s.sellerShippingDiscountMinor ?? 0n),
         ),
         pointsDiscountMinor: Number(s.pointsDiscountMinor ?? 0n),
+        walletPaidMinor: Number(s.walletPaidMinor ?? 0n),
         pointsEarned: extras.pointsEarned?.get(s.id) ?? null,
         handlingDays: s.handlingDays,
         shipBy: s.shipBy ? s.shipBy.toISOString() : null,

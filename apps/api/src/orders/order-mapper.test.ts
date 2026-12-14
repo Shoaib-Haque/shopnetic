@@ -60,3 +60,61 @@ describe('toOrderDetailView events', () => {
     ]);
   });
 });
+
+describe('toOrderDetailView wallet part (plan/47 RT4)', () => {
+  const at = new Date('2026-12-14T00:00:00Z');
+  const sub = (id: string, totalMinor: bigint, walletPaidMinor?: bigint) => ({
+    id,
+    sellerId: '0193a000-0000-7000-8000-000000000010',
+    sellerNameSnapshot: 'Shop',
+    status: 'pending' as const,
+    itemsSubtotalMinor: totalMinor,
+    shippingMinor: 0n,
+    taxMinor: 0n,
+    totalMinor,
+    platformDiscountMinor: 0n,
+    sellerDiscountMinor: 0n,
+    ...(walletPaidMinor !== undefined ? { walletPaidMinor } : {}),
+    handlingDays: 1,
+    shipBy: null,
+    confirmedAt: null,
+    packedAt: null,
+    pickedUpAt: null,
+    deliveredAt: null,
+    cancelledAt: null,
+    returnedAt: null,
+    cancelledBy: null,
+    cancelReason: null,
+    updatedAt: at,
+    lines: [],
+  });
+
+  it('per parcel and summed on the order; missing means 0; refund wallet part passed through', () => {
+    const view = toOrderDetailView(
+      {
+        id: 'o',
+        orderNumber: 'SN-1',
+        status: 'placed',
+        paymentMethodType: 'card',
+        currency: 'USD',
+        itemsSubtotalMinor: 4000n,
+        shippingTotalMinor: 0n,
+        taxTotalMinor: 0n,
+        grandTotalMinor: 4000n,
+        shippingAddress: ADDRESS,
+        placedAt: at,
+        subOrders: [sub('s1', 2670n, 1386n), sub('s2', 1000n, 1000n), sub('s3', 330n)],
+        events: [],
+      },
+      {
+        codes: new Map<string, string>(),
+        paymentFailed: new Set<string>(),
+        disputable: new Set<string>(),
+        refunds: new Map([['s1', { amountMinor: 1025, done: false, walletMinor: 315 }]]),
+      },
+    );
+    expect(view.walletPaidMinor).toBe(2386);
+    expect(view.subOrders.map((s) => s.walletPaidMinor)).toEqual([1386, 1000, 0]);
+    expect(view.subOrders[0]?.refund).toEqual({ amountMinor: 1025, done: false, walletMinor: 315 });
+  });
+});

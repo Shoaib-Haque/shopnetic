@@ -127,9 +127,18 @@ export async function documentPdf(
           amount: money(walletMinor),
         })
       : null;
-  const walletOnly = walletLine !== null && walletMinor >= Math.abs(s.totals.totalMinor);
+  const totalAbs = Math.abs(s.totals.totalMinor);
+  const walletOnly = walletLine !== null && walletMinor >= totalAbs;
+  // A split payment names the card (or cash) part too, so the two lines add up to the total.
+  const methodLine =
+    walletLine !== null
+      ? fillMessage(m.payment.partAmount, {
+          method: payLine,
+          amount: money(totalAbs - walletMinor),
+        })
+      : payLine;
   doc.font('Helvetica').fontSize(9);
-  if (!walletOnly) doc.text(payLine, left);
+  if (!walletOnly) doc.text(methodLine, left);
   if (walletLine) doc.text(walletLine, left);
   doc.moveDown(0.6).fontSize(8.5).fillColor('#333');
   doc.text(

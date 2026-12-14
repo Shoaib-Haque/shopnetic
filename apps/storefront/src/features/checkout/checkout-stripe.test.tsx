@@ -698,6 +698,8 @@ describe('Checkout with the buyer wallet (plan/47 RT4)', () => {
     expect(screen.getAllByText('Paid with wallet').length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
     expect(await screen.findByTestId('wallet-covers-all')).toBeTruthy();
+    // No card is used, so the saved cards and the card field are hidden.
+    expect(screen.getByTestId('card-options').className).toContain('hidden');
     await waitFor(() => {
       const btn = screen.getAllByRole('button', { name: 'Continue to review' })[0]!;
       expect((btn as HTMLButtonElement).disabled).toBe(false);
@@ -737,6 +739,67 @@ describe('Checkout with the buyer wallet (plan/47 RT4)', () => {
       expect.objectContaining({ amount: base.grandTotalMinor - 1000 }),
     );
     expect(screen.queryByTestId('wallet-covers-all')).toBeNull();
+    expect(screen.getByTestId('card-options').className).not.toContain('hidden');
     expect(screen.getAllByText('Left to pay').length).toBeGreaterThan(0);
+  });
+
+  it('WALLET_CHANGED: the banner says so without an old and new total', async () => {
+    const base = makeStripeSession(false);
+    const sess: CheckoutSessionView = {
+      ...base,
+      wallet: { balanceMinor: 10_000, use: true, appliedMinor: base.grandTotalMinor },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL) => {
+        const u = String(url);
+        if (u.endsWith('/api/checkout/sessions')) {
+          return new Response(JSON.stringify({ data: sess }), { status: 201 });
+        }
+        if (u.endsWith('/api/addresses')) {
+          return new Response(JSON.stringify({ data: [mockAddress] }), { status: 200 });
+        }
+        if (u.includes('/hold')) {
+          return new Response(JSON.stringify({ data: { holdExpiresAt: sess.holdExpiresAt } }), {
+            status: 200,
+          });
+        }
+        if (u.includes('/place')) {
+          return new Response(
+            JSON.stringify({
+              error: {
+                type: 'about:blank',
+                title: 'Conflict',
+                code: 'WALLET_CHANGED',
+                status: 409,
+                requestId: 'req-1',
+                session: { ...sess, wallet: { balanceMinor: 0, use: true, appliedMinor: 0 } },
+              },
+            }),
+            { status: 409 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+    renderCheckout();
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Continue to review' })[0]!;
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to review' })[0]!);
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Place your order' })[0]!;
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Place your order' })[0]!);
+    expect(await screen.findByText(/Your wallet balance changed/)).toBeTruthy();
+    expect(screen.queryByText(/Old Total/)).toBeNull();
   });
 });

@@ -195,103 +195,107 @@ export function StepPayment({
               </div>
             )}
 
-            {savedCards.map((card) => {
-              const isSelected = selectedMethod !== 'cod' && selectedSavedCardId === card.id;
-              const expMonthStr = String(card.expMonth).padStart(2, '0');
-              const expYearStr = String(card.expYear).slice(-2);
-              return (
-                <label
-                  key={card.id}
-                  className={`flex items-start gap-3 rounded-card border p-3.5 transition-all ${
-                    card.expired
-                      ? 'cursor-not-allowed border-border bg-muted opacity-70'
-                      : isSelected
-                        ? 'cursor-pointer border-primary bg-primary/5 ring-1 ring-primary'
-                        : 'cursor-pointer border-border hover:border-primary/50 bg-background'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value={card.id}
-                    checked={isSelected}
-                    disabled={card.expired}
-                    onChange={() => {
-                      onSelectMethod('stripe_card');
-                      onSelectSavedCard?.(card.id);
-                    }}
-                    className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
-                  />
-                  <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
-                    <div>
-                      <span className="block text-body-sm font-semibold text-foreground">
-                        {card.brand.toUpperCase()} •••• {card.last4}
-                      </span>
-                      <span className="block text-caption text-muted-foreground">
-                        {t('savedCardExpires', { month: expMonthStr, year: expYearStr })}
-                      </span>
+            {/* plan/47 RT4: no card is used when the wallet pays everything, so the cards are hidden.
+                The Stripe field stays mounted so it works again if the wallet amount changes. */}
+            <div className={walletOnly ? 'hidden' : 'space-y-4'} data-testid="card-options">
+              {savedCards.map((card) => {
+                const isSelected = selectedMethod !== 'cod' && selectedSavedCardId === card.id;
+                const expMonthStr = String(card.expMonth).padStart(2, '0');
+                const expYearStr = String(card.expYear).slice(-2);
+                return (
+                  <label
+                    key={card.id}
+                    className={`flex items-start gap-3 rounded-card border p-3.5 transition-all ${
+                      card.expired
+                        ? 'cursor-not-allowed border-border bg-muted opacity-70'
+                        : isSelected
+                          ? 'cursor-pointer border-primary bg-primary/5 ring-1 ring-primary'
+                          : 'cursor-pointer border-border hover:border-primary/50 bg-background'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value={card.id}
+                      checked={isSelected}
+                      disabled={card.expired}
+                      onChange={() => {
+                        onSelectMethod('stripe_card');
+                        onSelectSavedCard?.(card.id);
+                      }}
+                      className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                    />
+                    <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="block text-body-sm font-semibold text-foreground">
+                          {card.brand.toUpperCase()} •••• {card.last4}
+                        </span>
+                        <span className="block text-caption text-muted-foreground">
+                          {t('savedCardExpires', { month: expMonthStr, year: expYearStr })}
+                        </span>
+                      </div>
+                      {card.expired && (
+                        <StatusBadge tone="neutral">{t('savedCardExpired')}</StatusBadge>
+                      )}
                     </div>
-                    {card.expired && (
-                      <StatusBadge tone="neutral">{t('savedCardExpired')}</StatusBadge>
+                  </label>
+                );
+              })}
+
+              <label
+                className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
+                  usingNewStripeCard
+                    ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                    : 'border-border hover:border-primary/50 bg-background'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="stripe_card"
+                  checked={usingNewStripeCard}
+                  onChange={() => {
+                    onSelectMethod('stripe_card');
+                    onSelectSavedCard?.(null);
+                  }}
+                  className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
+                />
+                <div className="min-w-0 flex-1 space-y-3">
+                  <span className="block text-body-sm font-semibold text-foreground">
+                    {savedCards.length > 0 ? t('useNewCard') : t('stripeCardLabel')}
+                  </span>
+                  <div className={usingNewStripeCard ? '' : 'h-0 overflow-hidden opacity-0'}>
+                    {everOpened && usingNewStripeCard && (
+                      <StripeCardForm
+                        ref={stripeCardRef}
+                        amountMinor={amountMinor}
+                        onReadyChange={onStripeReadyChange ?? noopReady}
+                      />
+                    )}
+                    {savedCards.length >= savedCardLimit ? (
+                      <p className="mt-3 text-caption text-muted-foreground">
+                        {t('saveCardLimitReached')}
+                      </p>
+                    ) : (
+                      <label className="mt-3 flex min-h-11 items-center gap-2 text-body-sm text-foreground cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={saveCard}
+                          onChange={(e) => onSaveCardChange?.(e.target.checked)}
+                          className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                        />
+                        <span>{t('saveCardLabel')}</span>
+                      </label>
+                    )}
+                    {groups.length > 1 && (
+                      <p className="mt-2.5 text-caption text-muted-foreground">
+                        {t('multiSellerHoldNote')}
+                      </p>
                     )}
                   </div>
-                </label>
-              );
-            })}
-
-            <label
-              className={`flex items-start gap-3 rounded-card border p-3.5 cursor-pointer transition-all ${
-                usingNewStripeCard
-                  ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                  : 'border-border hover:border-primary/50 bg-background'
-              }`}
-            >
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="stripe_card"
-                checked={usingNewStripeCard}
-                onChange={() => {
-                  onSelectMethod('stripe_card');
-                  onSelectSavedCard?.(null);
-                }}
-                className="mt-1 h-4 w-4 text-primary border-input focus:ring-primary"
-              />
-              <div className="min-w-0 flex-1 space-y-3">
-                <span className="block text-body-sm font-semibold text-foreground">
-                  {savedCards.length > 0 ? t('useNewCard') : t('stripeCardLabel')}
-                </span>
-                <div className={usingNewStripeCard ? '' : 'h-0 overflow-hidden opacity-0'}>
-                  {everOpened && usingNewStripeCard && (
-                    <StripeCardForm
-                      ref={stripeCardRef}
-                      amountMinor={amountMinor}
-                      onReadyChange={onStripeReadyChange ?? noopReady}
-                    />
-                  )}
-                  {savedCards.length >= savedCardLimit ? (
-                    <p className="mt-3 text-caption text-muted-foreground">
-                      {t('saveCardLimitReached')}
-                    </p>
-                  ) : (
-                    <label className="mt-3 flex min-h-11 items-center gap-2 text-body-sm text-foreground cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={saveCard}
-                        onChange={(e) => onSaveCardChange?.(e.target.checked)}
-                        className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
-                      />
-                      <span>{t('saveCardLabel')}</span>
-                    </label>
-                  )}
-                  {groups.length > 1 && (
-                    <p className="mt-2.5 text-caption text-muted-foreground">
-                      {t('multiSellerHoldNote')}
-                    </p>
-                  )}
                 </div>
-              </div>
-            </label>
+              </label>
+            </div>
 
             {cod !== 'blocked' && (
               <label

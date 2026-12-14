@@ -8,6 +8,7 @@ import { formatMoney, type OrderDetailView } from '@shopnetic/contracts';
 import { Button, ResponsiveImage, Skeleton } from '@shopnetic/ui';
 import { SuccessCheckBurst, FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
+import { OrderWalletRows, PaymentMethodLabel } from './order-wallet-rows';
 import { OrderDiscountRows, OrderShippingDiscountRow } from './order-discount-rows';
 
 export function OrderConfirmationView({
@@ -284,7 +285,7 @@ export function OrderConfirmationView({
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">{t('paymentMethod')}</span>
                     <span className="font-medium text-foreground">
-                      {t(`method.${order.paymentMethodType}`)}
+                      <PaymentMethodLabel order={order} />
                     </span>
                   </div>
                   {order.paymentMethodType === 'cod' ? (
@@ -326,6 +327,8 @@ export function OrderConfirmationView({
                       {formatMoney(order.grandTotalMinor, order.currency, locale)}
                     </span>
                   </div>
+
+                  <OrderWalletRows order={order} locale={locale} />
                 </div>
               </div>
             </div>

@@ -28,6 +28,7 @@ import {
   notify,
 } from '@shopnetic/ui';
 import { ScrollLoadSkeleton } from '@/components/crud/scroll-load-states';
+import { onStaffAlert } from '@/lib/staff-alert-event';
 import { AdminApiError, adminApi } from '@/features/admin-api/client';
 import { useHighlightTarget } from '@/hooks/use-highlight-target';
 
@@ -78,8 +79,9 @@ export function WalletCashoutsView({ locale, root }: { locale: string; root: str
     new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
 
   const load = useCallback(
-    async (cursor?: string) => {
+    async (cursor?: string, quiet = false) => {
       const isMore = cursor !== undefined;
+      if (quiet && offlineNow()) return;
       if (offlineNow()) {
         if (isMore) notify.error(t('errors.offline'));
         else {
@@ -90,7 +92,7 @@ export function WalletCashoutsView({ locale, root }: { locale: string; root: str
       }
       const no = ++requestNo.current;
       if (isMore) setLoadingMore(true);
-      else {
+      else if (!quiet) {
         setLoading(true);
         setError(null);
       }
@@ -104,9 +106,10 @@ export function WalletCashoutsView({ locale, root }: { locale: string; root: str
         if (no !== requestNo.current) return;
         const parsed = adminCashoutListResponseSchema.safeParse(body);
         if (!parsed.success) {
-          if (!isMore) setError('failed');
+          if (!isMore && !quiet) setError('failed');
           return;
         }
+        if (quiet) setError(null);
         setItems((prev) => (isMore ? [...prev, ...parsed.data.data] : parsed.data.data));
         setNextCursor(parsed.data.meta.nextCursor);
       } catch (err: unknown) {
@@ -117,6 +120,8 @@ export function WalletCashoutsView({ locale, root }: { locale: string; root: str
             : err instanceof AdminApiError && err.status === 403
               ? 'forbidden'
               : 'failed';
+        // A quiet live reload keeps the list as it is when it fails.
+        if (quiet) return;
         if (isMore) notify.error(t(`errors.${kind === 'failed' ? 'loadFailed' : kind}`));
         else setError(kind);
       } finally {
@@ -132,6 +137,12 @@ export function WalletCashoutsView({ locale, root }: { locale: string; root: str
   useEffect(() => {
     void load();
   }, [load]);
+
+  // A new request rings the bell; reload the list quietly so it shows up (plan/47 RT4).
+  useEffect(
+    () => onStaffAlert(['wallet.cashout_requested'], () => void load(undefined, true)),
+    [load],
+  );
 
   const open = (kind: 'paid' | 'cancel', row: AdminCashoutView) => {
     setDialog({ kind, row });

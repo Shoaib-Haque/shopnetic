@@ -44,12 +44,15 @@ export const orderPlacedPayloadSchema = z.object({
   ),
   // Older events have neither: they were all paid by card.
   paymentMethodType: z.enum(['card', 'cod']).optional(),
+  /** plan/47 RT4: part of the total paid from the Shopnetic wallet; older events have none. */
+  walletPaidMinor: z.number().optional(),
   parcels: z
     .array(
       z.object({
         sellerName: z.string(),
         totalMinor: z.number(),
         discountMinor: z.number().optional(),
+        walletPaidMinor: z.number().optional(),
       }),
     )
     .optional(),
@@ -328,8 +331,14 @@ async function handleDraftCancelled(
   };
 }
 
-function codText(parcels: { sellerName: string; totalMinor: number }[]): string {
-  const lines = parcels.map((p) => `- ${p.sellerName}: $${(p.totalMinor / 100).toFixed(2)}`);
+function codText(
+  parcels: { sellerName: string; totalMinor: number; walletPaidMinor?: number | undefined }[],
+): string {
+  // plan/47 RT4: the wallet part is already paid; cash covers the rest.
+  const lines = parcels.map(
+    (p) =>
+      `- ${p.sellerName}: $${(Math.max(0, p.totalMinor - (p.walletPaidMinor ?? 0)) / 100).toFixed(2)}`,
+  );
   return `
 Payment: Cash on delivery. Each parcel is paid separately when it arrives. Please have the exact amount ready:
 ${lines.join('\n')}
@@ -394,6 +403,17 @@ async function handleOrderPlaced(
   const parcelDiscountsText =
     parcelDiscountLines.length > 0 ? `\nParcel Discounts:\n${parcelDiscountLines.join('\n')}` : '';
 
+  // plan/47 RT4: what the wallet paid, then what the card or cash covers.
+  const walletMinor = payload.walletPaidMinor ?? 0;
+  const restMinor = Math.max(0, payload.grandTotalMinor - walletMinor);
+  const walletLines =
+    walletMinor > 0
+      ? `\nPaid with Shopnetic wallet: -$${(walletMinor / 100).toFixed(2)}` +
+        (restMinor > 0
+          ? `\n${payload.paymentMethodType === 'cod' ? 'To pay in cash' : 'Paid by card'}: $${(restMinor / 100).toFixed(2)}`
+          : '')
+      : '';
+
   const text = `Thank you for your order!
 
 Order Number: ${payload.orderNumber}
@@ -408,8 +428,8 @@ Order Summary:
 Items Subtotal: $${(payload.itemsSubtotalMinor / 100).toFixed(2)}${dealSummaryLines}${tierSummaryLines}${discountLine}${pointsLine}
 Shipping: $${(payload.shippingTotalMinor / 100).toFixed(2)}${shippingDiscountLine}
 Estimated Tax: $${(payload.taxTotalMinor / 100).toFixed(2)}
-Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${parcelDiscountsText}
-${payload.paymentMethodType === 'cod' ? codText(payload.parcels ?? []) : ''}`;
+Order Total: $${(payload.grandTotalMinor / 100).toFixed(2)}${walletLines}${parcelDiscountsText}
+${payload.paymentMethodType === 'cod' && restMinor > 0 ? codText(payload.parcels ?? []) : ''}`;
 
   if (mailQueue) {
     await mailQueue.add(

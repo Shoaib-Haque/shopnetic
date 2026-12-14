@@ -176,6 +176,21 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
       parcel: { cancelledBy: 'staff', cancelReason: 'out_of_stock', isCard: false },
     },
     {
+      name: 'SUBORDER_CANCELLED by buyer card + wallet (RT4)',
+      job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { cancelledBy: 'buyer', cancelReason: 'changed_mind', walletPaidMinor: 1000 },
+    },
+    {
+      name: 'SUBORDER_CANCELLED by seller wallet only (RT4)',
+      job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { cancelledBy: 'seller', cancelReason: 'out_of_stock', walletPaidMinor: 2704 },
+    },
+    {
+      name: 'SUBORDER_CANCELLED by support cash + wallet (RT4)',
+      job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      parcel: { cancelledBy: 'staff', cancelReason: null, isCard: false, walletPaidMinor: 500 },
+    },
+    {
       name: 'SUBORDER_CANCELLED by support no reason',
       job: makeJob(DomainEvent.SUBORDER_CANCELLED, { orderId: ORDER_ID, subOrderId: SUB_ID }),
       parcel: { cancelledBy: 'staff', cancelReason: null },

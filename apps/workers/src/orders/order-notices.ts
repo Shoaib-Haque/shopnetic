@@ -27,6 +27,8 @@ export interface NoticeParcel {
   orderNumber: string;
   isCard: boolean;
   totalMinor: number;
+  /** plan/47 RT4: part of `totalMinor` paid from the Shopnetic wallet. Optional for older fixtures. */
+  walletPaidMinor?: number;
   discountMinor?: number;
   spendTiers?: { name: string; ownerType: 'platform' | 'seller'; discountMinor: number }[];
   /** C4 deals on this parcel (BG13). */
@@ -268,9 +270,7 @@ export async function orderNotices(
       break;
 
     case DomainEvent.SUBORDER_CANCELLED: {
-      const money = p.isCard
-        ? 'You are not charged for this parcel. The amount reserved on your card is released; your bank may need a few days to show it.'
-        : 'You have nothing to pay for this parcel.';
+      const money = cancelMoney(p).text;
       toBuyer(
         p,
         `Order ${order}: parcel from ${p.sellerName} cancelled`,
@@ -426,4 +426,33 @@ const MAILED: ReadonlySet<string> = new Set([
 /** Events this module answers. */
 export function isOrderNoticeEvent(eventType: string): boolean {
   return eventType === DomainEvent.ORDER_PLACED || MAILED.has(eventType);
+}
+
+/**
+ * What a cancelled parcel means for the money (plan/47 RT4): the card hold is released (or there
+ * is nothing to pay in cash), and the part paid from the Shopnetic wallet is back in it.
+ * A parcel with a wallet part uses its own template case (`.wallet`).
+ */
+export function cancelMoney(
+  p: Pick<NoticeParcel, 'isCard' | 'totalMinor' | 'walletPaidMinor' | 'currency'>,
+): {
+  caseSuffix: '' | '.wallet';
+  text: string;
+  vars: Record<string, string>;
+} {
+  const wallet = Math.min(Math.max(p.walletPaidMinor ?? 0, 0), p.totalMinor);
+  const rest = p.totalMinor - wallet;
+  const base =
+    rest === 0
+      ? 'You are not charged for this parcel.'
+      : p.isCard
+        ? 'You are not charged for this parcel. The amount reserved on your card is released; your bank may need a few days to show it.'
+        : 'You have nothing to pay for this parcel.';
+  if (wallet === 0) return { caseSuffix: '', text: base, vars: {} };
+  const walletFormatted = formatMoney(wallet, p.currency, 'en');
+  return {
+    caseSuffix: '.wallet',
+    text: `${base} The ${walletFormatted} paid from your Shopnetic wallet is back in your wallet.`,
+    vars: { walletFormatted, moneyText: base },
+  };
 }

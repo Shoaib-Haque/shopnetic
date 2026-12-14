@@ -148,6 +148,15 @@ export function CheckoutView({ locale }: { locale: string }) {
     oldTotal?: number;
     newTotal?: number;
   } | null>(null);
+  // The place button sits at the bottom; bring the banner above into view when it appears.
+  const placeErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = placeErrorRef.current;
+    // jsdom has no scrollIntoView.
+    if (placeErrorBanner && el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [placeErrorBanner]);
   const [stockUnavailableMap, setStockUnavailableMap] = useState<Record<string, number>>({});
   const [isOffline, setIsOffline] = useState(false);
 
@@ -656,8 +665,8 @@ export function CheckoutView({ locale }: { locale: string }) {
                     : code === 'WALLET_CHANGED'
                       ? tErrors('walletChanged')
                       : tErrors('totalChanged'),
-                oldTotal,
-                newTotal,
+                // plan/47 RT4: a wallet change leaves the total as it is; only the card part moves.
+                ...(code === 'WALLET_CHANGED' ? {} : { oldTotal, newTotal }),
               });
             }
             return false;
@@ -1142,7 +1151,11 @@ export function CheckoutView({ locale }: { locale: string }) {
 
       {/* Place Order Error Banner */}
       {placeErrorBanner && (
-        <div className="rounded-card border border-warning/40 bg-warning-muted p-4 space-y-2">
+        <div
+          ref={placeErrorRef}
+          role="alert"
+          className="scroll-mt-24 rounded-card border border-warning/40 bg-warning-muted p-4 space-y-2"
+        >
           <div className="flex items-center gap-2 text-warning font-semibold text-body-sm">
             <AlertTriangle className="h-4 w-4" />
             <span>{placeErrorBanner.message}</span>

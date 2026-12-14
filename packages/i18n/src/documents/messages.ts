@@ -58,6 +58,8 @@ export const documentMessagesEn = {
     /** plan/47 RT4. */
     walletPaid: 'Paid with Shopnetic wallet {amount}',
     walletRefunded: 'Refunded to Shopnetic wallet {amount}',
+    /** plan/47 RT4: the card or cash part when the wallet paid the rest. */
+    partAmount: '{method} {amount}',
   },
   tax: {
     facilitator: 'Sales tax was collected and remitted by {platform} as marketplace facilitator.',

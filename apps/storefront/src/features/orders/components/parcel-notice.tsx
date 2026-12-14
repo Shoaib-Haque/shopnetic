@@ -20,7 +20,12 @@ export function CashNotice({
     <Box>
       <p>
         {t(parcel.status === 'delivered' ? 'codPaid' : 'codDue', {
-          amount: formatMoney(parcel.totalMinor, currency, locale),
+          // plan/47 RT4: the wallet part is already paid; cash covers the rest.
+          amount: formatMoney(
+            Math.max(0, parcel.totalMinor - parcel.walletPaidMinor),
+            currency,
+            locale,
+          ),
         })}
       </p>
     </Box>
@@ -48,6 +53,12 @@ export function ParcelNotice({
       <p>{t('notice.pointsBack', { points: parcel.pointsDiscountMinor })}</p>
     ) : null;
 
+  // plan/47 RT4: the wallet part goes straight back to the wallet; only the rest was on the card.
+  const walletMinor = parcel.walletPaidMinor;
+  const cardMinor = Math.max(0, parcel.totalMinor - walletMinor);
+  const walletBack =
+    walletMinor > 0 ? <p>{t('notice.walletBack', { amount: money(walletMinor) })}</p> : null;
+
   if (parcel.status === 'cancelled') {
     const by =
       parcel.cancelledBy === 'buyer'
@@ -59,11 +70,12 @@ export function ParcelNotice({
       <Box>
         <p className="font-semibold">{by}</p>
         {parcel.cancelReason ? <p>{t(`cancelReason.${parcel.cancelReason}`)}</p> : null}
-        <p>
-          {isCard
-            ? t('notice.notCharged', { amount: money(parcel.totalMinor) })
-            : t('notice.nothingToPay')}
-        </p>
+        {isCard && cardMinor > 0 ? (
+          <p>{t('notice.notCharged', { amount: money(cardMinor) })}</p>
+        ) : walletBack === null ? (
+          <p>{t('notice.nothingToPay')}</p>
+        ) : null}
+        {walletBack}
         {pointsBack}
       </Box>
     );
@@ -72,13 +84,7 @@ export function ParcelNotice({
     return (
       <Box>
         <p className="font-semibold">{t(`notice.${parcel.status}`)}</p>
-        {parcel.refund ? (
-          <p>
-            {t(parcel.refund.done ? 'notice.refundDone' : 'notice.refundPending', {
-              amount: money(parcel.refund.amountMinor),
-            })}
-          </p>
-        ) : null}
+        {parcel.refund ? <RefundLine refund={parcel.refund} money={money} /> : null}
         {pointsBack}
       </Box>
     );
@@ -101,6 +107,25 @@ export function ParcelNotice({
     );
   }
   return null;
+}
+
+/** A refund names its card and wallet parts (plan/47 RT4); the wallet part is back at once. */
+function RefundLine({
+  refund,
+  money,
+}: {
+  refund: NonNullable<SubOrderView['refund']>;
+  money: (minor: number) => string;
+}) {
+  const t = useTranslations('orders.detail.notice');
+  const amount = money(refund.amountMinor);
+  const cardMinor = refund.amountMinor - refund.walletMinor;
+  if (refund.walletMinor === 0) {
+    return <p>{t(refund.done ? 'refundDone' : 'refundPending', { amount })}</p>;
+  }
+  if (cardMinor <= 0) return <p>{t('refundWallet', { amount })}</p>;
+  const parts = { amount, card: money(cardMinor), wallet: money(refund.walletMinor) };
+  return <p>{t(refund.done ? 'refundSplitDone' : 'refundSplitPending', parts)}</p>;
 }
 
 function Box({ children }: { children: ReactNode }) {

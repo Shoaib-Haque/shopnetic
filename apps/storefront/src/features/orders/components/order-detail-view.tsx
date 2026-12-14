@@ -26,6 +26,7 @@ import { ParcelDocuments } from './parcel-documents';
 import { CashNotice, ParcelNotice } from './parcel-notice';
 import { ReviewFormModal } from '@/features/reviews/review-modal';
 import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
+import { OrderWalletRows, PaymentMethodLabel } from './order-wallet-rows';
 import { OrderDiscountRows, OrderShippingDiscountRow } from './order-discount-rows';
 
 export function OrderDetailView({ locale, orderNumber }: { locale: string; orderNumber: string }) {
@@ -83,7 +84,12 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
     if ('order' in result) {
       setOrder(result.order);
       closeDialog();
-      const key = order.paymentMethodType === 'card' ? 'cancel.done' : 'cancel.doneCod';
+      const key =
+        parcel.walletPaidMinor > 0
+          ? 'cancel.doneWallet'
+          : order.paymentMethodType === 'card'
+            ? 'cancel.done'
+            : 'cancel.doneCod';
       notify.saved(t(key, { seller: parcel.sellerName }));
     } else if (result.error === 'changed' || result.error === 'notAllowed') {
       // The page shows an old state: load the new one, the dialog no longer fits.
@@ -497,7 +503,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                   <div className="flex justify-between gap-3">
                     <span className="text-muted-foreground">{t('paymentMethod')}</span>
                     <span className="font-medium text-foreground">
-                      {t(`method.${order.paymentMethodType}`)}
+                      <PaymentMethodLabel order={order} />
                     </span>
                   </div>
 
@@ -534,6 +540,8 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                       {formatMoney(order.grandTotalMinor, order.currency, locale)}
                     </span>
                   </div>
+
+                  <OrderWalletRows order={order} locale={locale} />
                 </div>
               </div>
             </div>

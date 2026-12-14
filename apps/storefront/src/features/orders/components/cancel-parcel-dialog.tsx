@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   CANCEL_NOTE_MAX,
   buyerCancelReasonSchema,
+  formatMoney,
   type BuyerCancelReason,
   type SubOrderView,
 } from '@shopnetic/contracts';
@@ -25,6 +26,23 @@ import {
   SelectValue,
 } from '@shopnetic/ui';
 
+/**
+ * What cancelling means for the money: the card is not charged (or there is nothing to pay in
+ * cash), and the part paid from the Shopnetic wallet goes back to it (plan/47 RT4).
+ */
+function cancelBody(
+  t: ReturnType<typeof useTranslations<'orders.detail.cancel'>>,
+  parcel: SubOrderView | null,
+  isCard: boolean,
+  locale: string,
+): string {
+  const walletMinor = parcel?.walletPaidMinor ?? 0;
+  if (!parcel || walletMinor <= 0) return isCard ? t('bodyCard') : t('bodyCod');
+  const amount = formatMoney(walletMinor, 'USD', locale);
+  if (walletMinor >= parcel.totalMinor) return t('bodyWallet', { amount });
+  return isCard ? t('bodyCardWallet', { amount }) : t('bodyCodWallet', { amount });
+}
+
 /** Reason required, note optional; says that nothing is charged (owner decision 2026-11-25). */
 export function CancelParcelDialog({
   parcel,
@@ -44,6 +62,7 @@ export function CancelParcelDialog({
   onCancelParcel: (parcel: SubOrderView, reason: BuyerCancelReason, note: string) => void;
 }) {
   const t = useTranslations('orders.detail.cancel');
+  const locale = useLocale();
   const id = useId();
   const [reason, setReason] = useState<BuyerCancelReason | null>(null);
   const [note, setNote] = useState('');
@@ -68,7 +87,7 @@ export function CancelParcelDialog({
         <ModalHeader>
           <ModalTitle>{t('title', { seller: parcel?.sellerName ?? '' })}</ModalTitle>
           <ModalDescription>
-            {isCard ? t('bodyCard') : t('bodyCod')}
+            {cancelBody(t, parcel, isCard, locale)}
             {hasOthers ? ` ${t('others')}` : ''}
           </ModalDescription>
         </ModalHeader>

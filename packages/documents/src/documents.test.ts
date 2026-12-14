@@ -140,6 +140,15 @@ describe('documentPdf (INV-D4, INV-D5)', () => {
     expect(has(t, m.seller.addressMissing)).toBe(true);
   });
 
+  it('a split wallet payment names the card part too; wallet only shows just the wallet (RT4)', async () => {
+    const split = textOf(await documentPdf(invoice({ walletMinor: 1000 }), m, { compress: false }));
+    expect(has(split, 'Card VISA ending 0259 $10.23'), 'card part').toBe(true);
+    expect(has(split, 'Paid with Shopnetic wallet $10.00'), 'wallet part').toBe(true);
+    const all = textOf(await documentPdf(invoice({ walletMinor: 2023 }), m, { compress: false }));
+    expect(has(all, 'Card VISA'), 'no card').toBe(false);
+    expect(has(all, 'Paid with Shopnetic wallet $20.23')).toBe(true);
+  });
+
   it('prints a credit note with the invoice it corrects and the reason', async () => {
     const t = textOf(
       await documentPdf(
