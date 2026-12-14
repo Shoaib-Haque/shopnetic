@@ -75,6 +75,8 @@ describe('ReturnDetailView refund box (plan/47 RT5 review fixes)', () => {
       }),
     );
     expect(screen.getByText('Refund')).toBeTruthy();
+    expect(screen.getByText('Refund total')).toBeTruthy();
+    expect(screen.queryByText('Estimated refund')).toBeNull();
     expect(screen.getByTestId('return-refund-state').textContent).toContain(
       'We added $23.45 to your Shopnetic wallet',
     );
@@ -94,5 +96,6 @@ describe('ReturnDetailView refund box (plan/47 RT5 review fixes)', () => {
   it('an approved refund return still shows the estimate', async () => {
     await renderView(view({ resolution: 'refund', status: 'approved', refund: null }));
     expect(screen.getByText('$23.45')).toBeTruthy();
+    expect(screen.getByText('Estimated refund')).toBeTruthy();
   });
 });

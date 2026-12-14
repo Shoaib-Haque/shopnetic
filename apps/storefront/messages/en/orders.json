@@ -305,6 +305,7 @@
         "succeededSplit": "We refunded {card} to your card and {wallet} to your Shopnetic wallet."
       },
       "previewTotal": "Estimated refund",
+      "refundTotal": "Refund total",
       "previewLoading": "Calculating refund...",
       "submit": "Submit return request",
       "submitting": "Submitting...",

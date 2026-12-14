@@ -1066,4 +1066,9 @@ Buyer steps: plan/41 section R13 (T386–T395). Users: seller@ (Apex), delivery@
 [ ] T406. service@: Returns opens without "Staff actions"; Disputes decisions as before. [47 G3]
 [ ] T407. Resiliency: slow API -> skeleton in Returns; 500 on an action -> "Could not save. Your text is kept"; offline -> offline
         message, nothing sent; double click -> one request. [47 H1–H3]
+[ ] T412. Delivery: a cash parcel partly paid with the wallet shows only the rest ("Cash $X"); the full total is refused; your
+        open cash grows by X only. A cash parcel the wallet paid in full has no "Cash on delivery" badge (delivery and admin
+        lists); deliver it with the buyer's code, no cash asked; open cash unchanged. [47 E10, E11]
+[ ] T413. Admin return detail: no "Trip" line once the return is refunded or closed (shown while approved, on its way or sending
+        back). Seller inspection: the photo chip shows the photo's own name. [47 recheck fixes]
 

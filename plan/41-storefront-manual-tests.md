@@ -431,6 +431,10 @@ Use buyer@ with card and cash on delivery parcels delivered within 14 days (Clau
 - [ ] **T393** Shopnetic decides: Grant refund -> return Refunded and email "decided in your favour"; Deny claim -> Sending back and email "agree with the seller". [47 F3]
 - [ ] **T394** Dispute dialog on a delivered card parcel: reason shows only "Item not received", with "Return or replace items" linking to the return form. [47 F4]
 - [ ] **T395** Resiliency: slow API -> skeleton on the return page; 500 on Send for review -> error, your message kept; offline -> offline message, nothing sent; 390 px return form and return page usable, no sideways scroll. [47 H1–H3, H5]
+- [ ] **T408** The seller cancels a replacement parcel -> return page Refunded with the Refund box: "Refund total" and "We added $… to your Shopnetic wallet" (cash order); email "was cancelled, so we refund you instead". [47 F6b]
+- [ ] **T409** Return form: Add photo -> the chip shows the photo's own name (e.g. damage.jpg). [47 F5b]
+- [ ] **T410** Cash order partly paid with the wallet -> order page "please have exactly $X ready" with X = total minus the wallet part; summary "To pay in cash $X". [47 E10]
+- [ ] **T411** Cash order the wallet pays in full -> "Paid with your Shopnetic wallet: you have nothing to pay" and, after pickup, a delivery code; the "on its way" email asks for the code; after delivery "Paid with your Shopnetic wallet." [47 E11]
 
 ## Coverage
 
@@ -451,6 +455,7 @@ Outdated plan/04 wording (the tests above are right): 1.1 "Name" field, 2.1 "Sig
 
 ## Changelog
 
+- 2026-12-14 — R13: T408–T411 added (replacement cancelled -> refund, photo names, cash plus wallet).
 - 2026-12-14 — Section R13 (T386–T395): returns, replacements, escalation and send-back (`47` RT1–RT5). Seller, admin and delivery steps T396–T407 in `plan/Manual_UI_tests.txt` section 19.
 
 - 2026-12-07 — R12 added: card payments with Stripe (T317–T322, plan/44 S1, S2).

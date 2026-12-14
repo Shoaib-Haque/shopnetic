@@ -12,6 +12,10 @@ import { DeliveryReturnsService } from './delivery-returns.service.js';
 import { FakePaymentProvider, startSendBack } from '@shopnetic/payments';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { ReturnsService } from './returns.service.js';
+import { OrdersService } from './orders.service.js';
+import { DeliveryCodeService } from './delivery-code.service.js';
+import { StockService } from '../inventory/stock.service.js';
+import { BuyboxService } from '../inventory/buybox.service.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 
@@ -340,6 +344,56 @@ describe.skipIf(!hasDb)('Returns RT5 (integration)', () => {
     expect(inspected.status).toBe('rejected');
     return created;
   }
+
+  it('the buyer cannot cancel a replacement parcel (review fix): 409, no Cancel, it stays', async () => {
+    const prismaSvc = prisma as PrismaService;
+    const buyerOrders = new OrdersService(
+      prismaSvc,
+      new DeliveryCodeService(prismaSvc, new SecretBoxService(testEnv)),
+      new PaymentOperationsService(prismaSvc, new FakePaymentProvider()),
+      new StockService(prismaSvc, new AuditService(prismaSvc), new BuyboxService(prismaSvc)),
+    );
+    const { orderNumber, sub, line } = await makeDeliveredOrder(1);
+    const created = await returnsService.createBuyerReturn(buyerAccountId, orderNumber, sub.id, {
+      subOrderId: sub.id,
+      resolution: 'replace',
+      lines: [
+        {
+          orderLineId: line.id,
+          qty: 1,
+          reason: 'damaged',
+          photos: [`returns/${buyerAccountId}/crack.jpg`],
+        },
+      ],
+    });
+    await deliveryReturns.take(driver1, created.id, meta);
+    await deliveryReturns.collect(driver1, created.id, created.returnCode!, meta);
+    await deliveryReturns.handToSeller(driver1, created.id, meta);
+    const sellerView = await returnsService.getSellerReturn(sellerActor, created.returnNumber);
+    const inspected = await returnsService.inspectSellerReturn(sellerActor, created.returnNumber, {
+      expectedUpdatedAt: sellerView.updatedAt,
+      lines: [{ returnLineId: sellerView.lines[0]!.id, inspection: 'resellable', photos: [] }],
+    });
+    expect(inspected.status).toBe('replacement_sent');
+
+    const view = await buyerOrders.getMyOrderByNumber(buyerAccountId, orderNumber);
+    const repl = view.subOrders.find((x) => x.replacementOfReturnNumber === created.returnNumber);
+    expect(repl).toMatchObject({ status: 'confirmed', canCancel: false });
+    const buyer: Actor = { accountId: buyerAccountId, plane: 'marketplace', grants: [] };
+    await expect(
+      buyerOrders.cancelMySubOrder(
+        buyer,
+        orderNumber,
+        repl!.id,
+        { expectedUpdatedAt: repl!.updatedAt, reason: 'changed_mind' },
+        meta,
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_TRANSITION', status: 409 });
+    const after = await prisma.subOrder.findUniqueOrThrow({ where: { id: repl!.id } });
+    expect(after.status).toBe('confirmed');
+    const ret = await prisma.returnRequest.findUniqueOrThrow({ where: { id: created.id } });
+    expect(ret.status).toBe('replacement_sent');
+  });
 
   it('escalation: a return_rejected case under staff review, no seller deadline, asked once', async () => {
     const created = await rejectedReturn();

@@ -273,7 +273,12 @@ export function ReturnDetailView({
               </div>
             ) : null}
             <div className="flex justify-between border-t border-border pt-2 font-semibold">
-              <dt>{t('previewTotal')}</dt>
+              {/* Same rule as the title: an amount once the refund exists, an estimate before. */}
+              <dt>
+                {data.refund && data.refund.status !== 'wallet_pending'
+                  ? t('refundTotal')
+                  : t('previewTotal')}
+              </dt>
               <dd className="tabular-nums">
                 {formatMoney(data.refundBreakdown.totalMinor, 'USD', locale)}
               </dd>
