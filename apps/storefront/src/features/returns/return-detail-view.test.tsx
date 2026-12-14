@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { BuyerReturnView } from '@shopnetic/contracts';
 import ordersMessages from '../../../messages/en/orders.json';
@@ -91,6 +91,21 @@ describe('ReturnDetailView refund box (plan/47 RT5 review fixes)', () => {
   it('a rejected refund return shows no estimate', async () => {
     await renderView(view({ resolution: 'refund', status: 'rejected', refund: null }));
     expect(screen.queryByText('$23.45')).toBeNull();
+  });
+
+  it('cancel fails with 500: its own message, the return stays', async () => {
+    const data = view({ resolution: 'refund', status: 'approved', refund: null });
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data }), { status: 200 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 500 }));
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={ordersMessages}>
+        <ReturnDetailView locale="en" returnNumber={data.returnNumber} />
+      </NextIntlClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel return' }));
+    expect(await screen.findByText('Could not cancel this return. Please try again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel return' })).toBeTruthy();
   });
 
   it('an approved refund return still shows the estimate', async () => {

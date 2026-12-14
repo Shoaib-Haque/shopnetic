@@ -99,7 +99,7 @@ export function ReturnEscalatePanel({
         return;
       }
       if (!res.ok) {
-        setError(t('errors.generic'));
+        setError(t('errors.escalateFailed'));
         return;
       }
       const json: unknown = await res.json();
@@ -112,7 +112,7 @@ export function ReturnEscalatePanel({
       setError(
         typeof navigator !== 'undefined' && navigator.onLine === false
           ? t('errors.offline')
-          : t('errors.generic'),
+          : t('errors.escalateFailed'),
       );
     } finally {
       setBusy(false);

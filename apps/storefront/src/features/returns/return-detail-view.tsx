@@ -72,7 +72,7 @@ export function ReturnDetailView({
         method: 'POST',
       });
       if (!res.ok) {
-        setError(t('errors.generic'));
+        setError(t('errors.cancelFailed'));
         return;
       }
       const json = (await res.json()) as { data: unknown };
@@ -82,7 +82,7 @@ export function ReturnDetailView({
       setError(
         typeof navigator !== 'undefined' && navigator.onLine === false
           ? t('errors.offline')
-          : t('errors.generic'),
+          : t('errors.cancelFailed'),
       );
     } finally {
       setCancelling(false);

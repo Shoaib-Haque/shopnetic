@@ -124,6 +124,9 @@ describe('ReturnEscalatePanel (plan/47 RT5, RT-D11)', () => {
     typeMessage('The jacket was never worn.');
     fireEvent.click(screen.getByRole('button', { name: 'Send for review' }));
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Could not send your request for review.',
+    );
     expect(messageValue()).toBe('The jacket was never worn.');
   });
 
