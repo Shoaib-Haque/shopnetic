@@ -30,7 +30,7 @@ Asked with what Amazon and Daraz do: Amazon lets sellers message buyers only abo
 | # | Proposal | Why |
 | --- | --- | --- |
 | MS-P1 | **One pre-sale thread per buyer + seller** (not per product). Each new start from a product adds a product card message ("About: Classic Cotton Tee") to the same thread. When the buyer orders, the order gets its own thread. | Sellers see one conversation per buyer instead of many small ones. |
-| MS-P2 | **Kept longer while something is open:** a thread is not deleted while it has an open report, an open return, an open dispute on its parcel, or the parcel is not yet past its return window; the 6 months count from the later of the last message and that close. | Staff need the text to decide a report or dispute. |
+| MS-P2 | **Kept longer while something is open:** a thread is not deleted while it has an open report, an open return, an open dispute on its parcel, or the parcel is not yet past its return window (`RETURN_WINDOW_DAYS`, default 14, counted from delivery); the 6 months count from the later of the last message and that close. | Staff need the text to decide a report or dispute. |
 | MS-P3 | **Messages cannot be edited or deleted** by users (evidence for reports). A buyer anonymize (`43`) replaces the buyer's name with "Former customer" and removes their attachments; the text stays for the seller until the 6 months pass. | Same rule as reviews and invoices: the other side's record stays. |
 | MS-P4 | **Limits:** message up to 2,000 characters; 20 messages per minute per sender; a buyer can start at most 10 new pre-sale threads per day; attachments only in messages that also pass the contact check (text in images is not scanned). | Spam and abuse control from `16`. |
 | MS-P5 | **Names shown:** the seller sees the buyer's first name + last initial in pre-sale threads, and the order's shipping name in order threads (they already see it on the order). The buyer sees the shop name. | No new personal data exposed. |
@@ -41,11 +41,11 @@ Asked with what Amazon and Daraz do: Amazon lets sellers message buyers only abo
 
 ## 2. Where we start (built before this phase)
 
-- **Realtime gateway** (`apps/realtime`, `15`): namespaces `/buyer` (room `user:{id}`), `/seller` (room `seller:{id}`), `/admin`; 60 s tickets via each app's BFF; the gateway is a pure projection of outbox events and does not accept client events yet.
+- **Realtime gateway** (`apps/realtime`, `15`): namespaces `/buyer` (room `user:{id}`), `/seller` (room `seller:{id}`), `/admin`, `/catalog` (public PDP stock and price); 60 s tickets via each app's BFF. It mostly projects outbox events; the only client events today are `auth:renew` (all), `queue:subscribe` / `queue:unsubscribe` (`/admin`) and `product:subscribe` (`/catalog`). Typing (MS-T12) adds one more on the same pattern.
 - **Notifications** (`15`): `notification-dispatch` with in-app channel, bell in storefront, seller and admin; per-event preferences.
 - **Screening** (`apps/api/src/reviews/review-screening.ts`): URL, email, phone and prohibited-word checks used by reviews and Q&A.
 - **Uploads** (`apps/api/src/storage`): signed upload URLs, sharp re-encode for images, private bucket, signed views.
-- **Reports queue** (`35`): `review.misinformation_report` with `ReportTargetType` (product, seller, …); admin Reports tab in Disputes.
+- **Reports queue** (`35`): `review.misinformation_report` with enum `ReportTargetType` (`product`, `seller`, `review` today; contracts `reportTargetTypeSchema`); admin Reports tab in Disputes.
 - **Disputes** have their own `dispute_message` table; it stays separate.
 - **Returns** (`47`) are built before this phase; messaging adds only the link (MS-D12).
 
@@ -69,7 +69,7 @@ Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch ches
 - **MS-T7** Send checks in order: membership (404 otherwise, never 403, `16` IDOR), restriction (403 `MESSAGING_RESTRICTED`), lock (409 `THREAD_LOCKED`), block (pre-sale only, 409 `BLOCKED`), rate limit (429), length (422), screening (422 `CONTACT_DETAILS_NOT_ALLOWED`, attempt recorded; 3 in 24 h → staff flag in the reports queue as `message_attempts`). Seller-started pre-sale threads → 403.
 - **MS-T8** Attachments: upload URL with purpose `message`, images re-encoded (EXIF removed) and moderated like review photos, PDF checked by magic bytes and size; served only through signed views to thread members and staff with access.
 - **MS-T9** Staff: Service Admin (`message:moderate`) sees threads with a report; Admin / Super Admin (`message:investigate`) can search any thread by buyer, seller or order with a required reason; every open writes `audit_event` `messaging.thread_viewed`. Actions: lock / unlock thread, restrict account (MS-P9), warn (system message to that user).
-- **MS-T10** Reports: `ReportTargetType` adds `message`; "Report" on any received message (reason + note) → Reports tab; resolving can lock the thread or restrict the sender.
+- **MS-T10** Reports: `ReportTargetType` adds `message` (expand-only enum value in MS0, with `reportTargetTypeSchema` in contracts); "Report" on any received message (reason + note) → Reports tab; resolving can lock the thread or restrict the sender.
 
 ### 4.3 Realtime and notifications (MS-T11 – MS-T14)
 
@@ -82,7 +82,7 @@ Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch ches
 
 - **MS-T15** `messaging-retention` (daily): recompute `keep_until` (MS-P2), delete threads past it with their messages and attachment files; log counts only.
 - **MS-T16** `messaging-reply-stats` (nightly): seller reply buckets (MS-P6); `messaging-unanswered` (hourly): 24 h reminders.
-- **MS-T17** Returns hook: the `47` return events (`return.requested`, `return.decided`, `return.refunded`) add system messages to the parcel's order thread (created if missing).
+- **MS-T17** Returns hook: the `47` return events add system messages to the parcel's order thread (created if missing): `return.requested`, `return.cancelled`, `return.inspected` (result per item), `return.replacement_sent` (incl. the failed and out-of-stock variants), `return.escalated`, `return.escalation_decided`, `return.sending_back`, `return.sent_back`. A return has no "refunded" event of its own: the refund line comes from `payment.refunded` when the refund row has a `return_id`. A replacement parcel (`sub_order.replacement_of_return_id`) has no thread of its own; its messages and lines go to the original parcel's thread.
 
 ### 4.5 Screens (MS-T18 – MS-T21)
 
@@ -101,7 +101,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 
 | Batch | Contents | Needs |
 | --- | --- | --- |
-| MS0 | Foundation: `messaging` schema (MS-T1–T5), contracts, permissions (`seller:messages:reply` granted to shop owners, `message:moderate`, `message:investigate`), shared screening module extracted from reviews (MS-P8), attachment purpose. | — |
+| MS0 | Foundation: `messaging` schema (MS-T1–T5), contracts, permissions (`seller:messages:reply` granted to shop owners, `message:moderate`, `message:investigate`), shared screening module extracted from reviews (MS-P8), attachment purpose, `ReportTargetType` value `message` (MS-T10). | — |
 | MS1 | Order threads: buyer and seller APIs and screens, attachments, send checks, read state, saved replies. Polling only. | MS0 |
 | MS2 | Pre-sale threads from product and shop pages, product cards, blocks, rate limits, reply-speed stats and "Usually replies within X". | MS1 |
 | MS3 | Realtime: outbox events, `message.new` / `message.read`, typing relay in the gateway, bell entries and unread badges, 24 h reminder. | MS2 |
@@ -168,3 +168,4 @@ Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); b
 ## Changelog
 
 - 2026-12-11 — Plan written. Owner decisions MS-D1–MS-D12 taken (product, shop and order threads; seller starts only on orders; contact details blocked; staff see reported threads + audited investigation; images + PDF 10 MB; 6-month retention; bell only, no emails; reply speed shown; report only, no staff in chat; seller blocks pre-sale only; seen + typing; returns post into order threads). Claude's proposals MS-P1–MS-P9 wait for the owner's OK. Batches MS0–MS4.
+- 2026-12-14 — Checked against current code (Claude): return event names in MS-T17 corrected (no `return.decided` / `return.refunded`; refund line from `payment.refunded`); replacement parcels use the original parcel's thread; gateway section lists today's client events and `/catalog`; `ReportTargetType` enum value `message` placed in MS0; return window named (`RETURN_WINDOW_DAYS`). FEATURE-INDEX row set to Planned, scheduled. No decision changes.

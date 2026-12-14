@@ -335,7 +335,7 @@ Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (
 
 ## 8. Feature index rows
 
-`FEATURE-INDEX`: "Cancellations, returns/refunds (RMA)" (Phase 2b #1) moves to Planned, scheduled with this file; new rows: buyer wallet (store credit + cash-out), replacements, returnable flags (category + offer). Done counts change only when batches ship.
+`FEATURE-INDEX`: "Cancellations, returns/refunds (RMA)" (Phase 2b #1) covers the whole phase, including the buyer wallet (store credit + cash-out), replacements and returnable flags (category + offer); no separate rows were added. Shipped 2026-12-14.
 
 ## 9. Not in this phase
 
