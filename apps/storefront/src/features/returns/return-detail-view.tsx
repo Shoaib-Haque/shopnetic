@@ -8,6 +8,7 @@ import { buyerReturnViewSchema, formatMoney, type BuyerReturnView } from '@shopn
 import { Button, Surface } from '@shopnetic/ui';
 import { ReturnEscalatePanel } from './return-escalate-panel';
 
+const NO_REFUND_STATUSES = new Set(['rejected', 'sending_back', 'closed', 'cancelled']);
 export function ReturnDetailView({
   locale,
   returnNumber,
@@ -223,7 +224,10 @@ export function ReturnDetailView({
         </ul>
       </Surface>
 
-      {data.refundBreakdown && data.resolution === 'refund' ? (
+      {/* No estimate once nothing will be refunded (rejected and not escalated, sent back, closed, cancelled). */}
+      {data.refundBreakdown &&
+      data.resolution === 'refund' &&
+      (data.refund != null || !NO_REFUND_STATUSES.has(data.status)) ? (
         <Surface variant="raised" className="p-5 space-y-2">
           <h2 className="text-body-sm font-semibold text-foreground">
             {data.refund && data.refund.status !== 'wallet_pending'

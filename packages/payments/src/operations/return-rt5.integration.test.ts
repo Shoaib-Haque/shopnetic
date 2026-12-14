@@ -7,12 +7,13 @@ import { FakePaymentProvider } from '../provider/fake-provider.js';
 import { mayUseDatabase } from '../scratch-database.js';
 import { inTransaction } from './common.js';
 import { requestPickup } from './pickup.js';
-import { runRefund } from './refund.js';
+import { beginRefund, runRefund } from './refund.js';
 import { decideReturnEscalation } from './return-escalation.js';
 import { settleAcceptedReturn, stockSessionOf } from './return-replacement.js';
 import { returnCommittedStock } from './return-stock.js';
 import { startSendBack } from './return-send-back.js';
-import type { PaymentContext } from './types.js';
+import { SYSTEM_ACTOR, type PaymentContext } from './types.js';
+import { beginVoid, requestVoid } from './void.js';
 
 const hasDb = mayUseDatabase();
 
@@ -354,6 +355,77 @@ describe.skipIf(!hasDb)('Returns RT5 (plan/47, integration)', () => {
         where: { aggregateId: ret.id, eventType: 'return.replacement_sent' },
       });
       expect(outbox?.payload).toMatchObject({ unavailable: true });
+    });
+
+    it('replacement parcel cancelled: the return is refunded from the original instead', async () => {
+      const offer = await offerWith(5);
+      const p = await parcel(offer);
+      const ret = await returnOf(p, [{ orderLineId: p.line, qty: 1, inspection: 'damaged' }], {
+        resolution: 'replace',
+      });
+      const next = await settle(ret.id);
+      if (next.kind !== 'replacement') throw new Error('expected a replacement');
+
+      // Review fix: before it, the cancel "succeeded" and the buyer had neither item nor money.
+      expect(await requestVoid(ctx, next.subOrderId, SYSTEM_ACTOR)).toEqual({
+        status: 'succeeded',
+      });
+      const back = await prisma.returnRequest.findUniqueOrThrow({ where: { id: ret.id } });
+      expect(back.status).toBe('refunded');
+      const refund = await prisma.paymentRefund.findFirstOrThrow({ where: { returnId: ret.id } });
+      // Paid by the original parcel, at the original price (tee 2000 + its tax 160).
+      expect(refund).toMatchObject({ subOrderId: p.sub, status: 'succeeded' });
+      expect(provider.refunds).toEqual([refund.amountMinor]);
+      expect(
+        await prisma.returnEvent.count({
+          where: { returnId: ret.id, type: 'return.replacement_failed' },
+        }),
+      ).toBe(1);
+      const outbox = await prisma.orderOutbox.findFirst({
+        where: {
+          aggregateId: ret.id,
+          eventType: 'return.replacement_sent',
+          payload: { path: ['failed'], equals: true },
+        },
+      });
+      expect(outbox).not.toBeNull();
+
+      // A second cancel call changes nothing.
+      expect(await requestVoid(ctx, next.subOrderId, SYSTEM_ACTOR)).toEqual({
+        status: 'succeeded',
+      });
+      expect(await prisma.paymentRefund.count({ where: { returnId: ret.id } })).toBe(1);
+      expect(provider.refunds).toHaveLength(1);
+    });
+
+    it('replacement not delivered or cancelled in a transaction: the refund is written for the sweeper', async () => {
+      for (const step of ['void', 'refund'] as const) {
+        const offer = await offerWith(5);
+        const p = await parcel(offer);
+        const ret = await returnOf(p, [{ orderLineId: p.line, qty: 1, inspection: 'damaged' }], {
+          resolution: 'replace',
+        });
+        const next = await settle(ret.id);
+        if (next.kind !== 'replacement') throw new Error('expected a replacement');
+        const call = await inTransaction(prisma, async (tx) =>
+          step === 'void'
+            ? (await beginVoid(tx, next.subOrderId)) === null
+            : (await beginRefund(tx, next.subOrderId, 'full')) === null,
+        );
+        // No call on the replacement itself; the return's card refund waits for the settle sweeper.
+        expect(call).toBe(true);
+        const back = await prisma.returnRequest.findUniqueOrThrow({ where: { id: ret.id } });
+        expect(back.status).toBe('accepted');
+        expect(await prisma.paymentRefund.findFirst({ where: { returnId: ret.id } })).toMatchObject(
+          { subOrderId: p.sub, status: 'pending' },
+        );
+        const ev = await prisma.returnEvent.findFirstOrThrow({
+          where: { returnId: ret.id, type: 'return.replacement_failed' },
+        });
+        expect(ev.payload).toMatchObject({
+          reason: step === 'void' ? 'cancelled' : 'not_delivered',
+        });
+      }
     });
 
     it('a returned replacement is refunded from the original paid line, never replaced again', async () => {

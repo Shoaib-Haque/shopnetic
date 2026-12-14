@@ -1,6 +1,8 @@
 import { DomainEvent } from '@shopnetic/events';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { releaseParcelWallet } from '../wallet/wallet.js';
+import { failReplacementParcel } from './return-replacement.js';
+import { runReturnRefund } from './return-refund.js';
 import type { OperationResult, PaymentProviderName } from '../provider/provider.js';
 import {
   backoffSeconds,
@@ -48,8 +50,11 @@ export async function requestVoid(
       buyerAccountId: locked.buyerAccountId,
       walletPaidMinor: locked.walletPaidMinor,
     });
-    // plan/47 RT5: a replacement parcel has no hold.
-    if (locked.isReplacement) return { outcome: { status: 'succeeded' } as const };
+    // plan/47 RT5: a replacement parcel has no hold; its return is refunded instead.
+    if (locked.isReplacement) {
+      const refund = await failReplacementParcel(tx, subOrderId, 'cancelled');
+      return { outcome: { status: 'succeeded' } as const, refund };
+    }
     const walletOnly =
       locked.isCard &&
       !locked.authorization &&
@@ -57,7 +62,11 @@ export async function requestVoid(
     if (walletOnly) return { outcome: { status: 'succeeded' } as const };
     return prepare(tx, subOrderId);
   });
-  return 'outcome' in step1 ? step1.outcome : runVoid(ctx, step1.call, actor);
+  if ('outcome' in step1) {
+    if ('refund' in step1 && step1.refund) await runReturnRefund(ctx, step1.refund, actor);
+    return step1.outcome;
+  }
+  return runVoid(ctx, step1.call, actor);
 }
 
 /**
@@ -74,6 +83,12 @@ export async function beginVoid(tx: LedgerTx, subOrderId: string): Promise<VoidC
     buyerAccountId: locked.buyerAccountId,
     walletPaidMinor: locked.walletPaidMinor,
   });
+  // plan/47 RT5: a cancelled replacement parcel has no hold; its return is refunded instead (the
+  // card part after the commit by the settle sweeper, the wallet part at once).
+  if (locked.isReplacement) {
+    await failReplacementParcel(tx, subOrderId, 'cancelled');
+    return null;
+  }
   if (!locked.isCard || !locked.authorization) return null;
   const step1 = await prepare(tx, subOrderId);
   return 'call' in step1 ? step1.call : null;

@@ -1563,6 +1563,21 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     bodyTemplate: 'Return {{returnNumber}}: out of stock, refunded instead of replaced.',
   },
   {
+    eventKey: 'buyer.replacement_sent.failed',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Return {{returnNumber}}: refund instead of a replacement',
+    bodyTemplate:
+      'The replacement parcel for return {{returnNumber}} could not be delivered, so we refund you instead.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.replacement_sent.failed',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Return {{returnNumber}}: replacement not delivered, refunded instead.',
+  },
+  {
     eventKey: 'buyer.return_sending_back',
     channel: 'email',
     locale: 'en',

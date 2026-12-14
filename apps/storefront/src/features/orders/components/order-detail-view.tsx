@@ -290,7 +290,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     locale={locale}
                   />
 
-                  {isCard ? null : (
+                  {isCard && !sub.replacementOfReturnNumber ? null : (
                     <CashNotice parcel={sub} currency={order.currency} locale={locale} />
                   )}
 

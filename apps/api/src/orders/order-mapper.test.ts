@@ -117,4 +117,35 @@ describe('toOrderDetailView wallet part (plan/47 RT4)', () => {
     expect(view.subOrders.map((s) => s.walletPaidMinor)).toEqual([1386, 1000, 0]);
     expect(view.subOrders[0]?.refund).toEqual({ amountMinor: 1025, done: false, walletMinor: 315 });
   });
+
+  it('a replacement parcel (plan/47 RT5) is never cancellable by the buyer', () => {
+    const view = toOrderDetailView(
+      {
+        id: 'o',
+        orderNumber: 'SN-2',
+        status: 'placed',
+        paymentMethodType: 'cod',
+        currency: 'USD',
+        itemsSubtotalMinor: 1000n,
+        shippingTotalMinor: 0n,
+        taxTotalMinor: 0n,
+        grandTotalMinor: 1000n,
+        shippingAddress: ADDRESS,
+        placedAt: at,
+        subOrders: [
+          sub('s1', 1000n),
+          { ...sub('s2', 0n), replacementOf: { returnNumber: 'RT-261214-AAAAAA' } },
+        ],
+        events: [],
+      },
+      {
+        codes: new Map([['s2', '123456']]),
+        paymentFailed: new Set<string>(),
+        disputable: new Set<string>(),
+        refunds: new Map(),
+      },
+    );
+    expect(view.subOrders.map((s) => s.canCancel)).toEqual([true, false]);
+    expect(view.subOrders[1]?.deliveryCode).toBe('123456');
+  });
 });

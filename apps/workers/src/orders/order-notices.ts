@@ -26,6 +26,8 @@ export interface NoticeParcel {
   subOrderId: string;
   orderNumber: string;
   isCard: boolean;
+  /** plan/47 RT5: a free replacement parcel; delivered with the buyer's code, never paid. */
+  isReplacement?: boolean;
   totalMinor: number;
   /** plan/47 RT4: part of `totalMinor` paid from the Shopnetic wallet. Optional for older fixtures. */
   walletPaidMinor?: number;

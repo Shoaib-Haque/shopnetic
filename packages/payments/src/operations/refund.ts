@@ -19,6 +19,7 @@ import {
   saveResult,
 } from './common.js';
 import { RETURN_REFUND_REASON, runReturnRefund } from './return-refund.js';
+import { failReplacementParcel } from './return-replacement.js';
 import {
   PaymentError,
   SYSTEM_ACTOR,
@@ -45,11 +46,18 @@ export async function requestRefund(
 ): Promise<PaymentOutcome> {
   const step1 = await inTransaction(ctx.prisma, async (tx) => {
     const locked = await lockParcel(tx, subOrderId);
-    // plan/47 RT5: a replacement parcel was never paid; nothing goes back.
-    if (locked.isReplacement) return { outcome: { status: 'succeeded' } as const };
+    // plan/47 RT5: a replacement parcel was never paid; its return is refunded instead.
+    if (locked.isReplacement) {
+      const refund = await failReplacementParcel(tx, subOrderId, 'not_delivered');
+      return { outcome: { status: 'succeeded' } as const, refund };
+    }
     return prepare(tx, subOrderId, kind);
   });
-  return 'outcome' in step1 ? step1.outcome : runRefund(ctx, step1.call, actor);
+  if ('outcome' in step1) {
+    if ('refund' in step1 && step1.refund) await runReturnRefund(ctx, step1.refund, actor);
+    return step1.outcome;
+  }
+  return runRefund(ctx, step1.call, actor);
 }
 
 /**
@@ -63,8 +71,12 @@ export async function beginRefund(
   kind: RefundKind,
 ): Promise<RefundCall | null> {
   const locked = await lockParcel(tx, subOrderId);
-  // plan/47 RT5: a replacement parcel was never paid; nothing goes back.
-  if (locked.isReplacement) return null;
+  // plan/47 RT5: a replacement parcel was never paid; its return is refunded instead (the card
+  // part after the commit by the settle sweeper, the wallet part at once).
+  if (locked.isReplacement) {
+    await failReplacementParcel(tx, subOrderId, 'not_delivered');
+    return null;
+  }
   if (!locked.isCard) {
     // plan/47 RT4: cash was never taken (refused at the door); the reserved wallet part goes back.
     await releaseParcelWallet(tx, {

@@ -40,7 +40,10 @@
       "payout_transfer": "Payout sent",
       "payout_transfer_reversal": "Payout reversed",
       "payout_outside": "Paid outside Stripe",
-      "stripe_topup": "Stripe top-up"
+      "stripe_topup": "Stripe top-up",
+      "wallet_spend": "Wallet used at checkout",
+      "wallet_spend_reversal": "Wallet use given back",
+      "wallet_cashout": "Wallet cash-out"
     }
   }
 }

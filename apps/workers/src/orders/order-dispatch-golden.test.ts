@@ -302,6 +302,37 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     );
   });
 
+  it('a replacement parcel on a cash order is announced with the delivery code, no invoice (plan/47 RT5)', async () => {
+    const jobs = await buildOrderDispatchJobs(
+      makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      makeReader(makeParcel({ isCard: false, isReplacement: true })),
+      LINKS,
+    );
+    expect(jobs.map((j) => j.eventKey)).toEqual(['buyer.parcel_picked_up.card']);
+    expect(jobs[0]!.payload).not.toHaveProperty('_attachDocument');
+  });
+
+  it('a replacement that did not reach the buyer is told as a refund (plan/47 RT5)', async () => {
+    const jobs = await buildOrderDispatchJobs(
+      makeJob(DomainEvent.RETURN_REPLACEMENT_SENT, {
+        orderId: ORDER_ID,
+        subOrderId: SUB_ID,
+        returnId: '0193a000-0000-7000-8000-0000000000aa',
+        returnNumber: 'RT-261214-AAAAAA',
+        failed: true,
+      }),
+      makeReader(makeParcel({})),
+      LINKS,
+    );
+    expect(jobs.map((j) => j.eventKey)).toEqual(['buyer.replacement_sent.failed']);
+    const tpl = DEFAULT_NOTIFICATION_TEMPLATES.find(
+      (t) => t.eventKey === 'buyer.replacement_sent.failed' && t.channel === 'email',
+    );
+    expect(renderTemplateString(tpl!.bodyTemplate, jobs[0]!.payload)).toContain(
+      'could not be delivered, so we refund you instead',
+    );
+  });
+
   it('never seeds a template whose subject or body is only a single variable', () => {
     const singleVarRegex = /^\s*\{\{[^}]+\}\}\s*$/;
     for (const tpl of DEFAULT_NOTIFICATION_TEMPLATES) {

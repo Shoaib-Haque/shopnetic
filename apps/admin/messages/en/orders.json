@@ -215,6 +215,8 @@
         "status": {
           "pending": "Card refund of {amount} in progress",
           "succeeded": "Refunded {amount} to the card",
+          "succeededWallet": "Refunded {amount} to the Shopnetic wallet",
+          "succeededSplit": "Refunded {amount}: {wallet} to the Shopnetic wallet, the rest to the card",
           "failed": "Card refund of {amount} was refused",
           "wallet_pending": "Cash order: refund goes to the Shopnetic wallet (not built yet)"
         },
@@ -317,6 +319,8 @@
         "refund_failed": "Refund failed",
         "replacement_sent": "Replacement parcel created",
         "replacement_unavailable": "Out of stock: refunded instead",
+        "replacement_failed": "Replacement not delivered: refunded instead",
+        "send_back_assigned": "Send-back taken by a driver",
         "escalated": "Escalated by the buyer",
         "escalation_decided": "Decided by staff",
         "force_accepted": "Force accepted by staff",

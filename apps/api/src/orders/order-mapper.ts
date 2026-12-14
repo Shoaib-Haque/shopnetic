@@ -182,7 +182,11 @@ export function toOrderDetailView(
         cancelReason: s.cancelReason,
         late,
         paymentFailed,
-        canCancel: canTransition(s.status, 'cancelled', 'buyer', { late, paymentFailed }).allowed,
+        // plan/47 RT5 (review fix): a replacement parcel is free; cancelling it would leave the
+        // buyer with neither the item nor a refund, so only staff and the seller can stop it.
+        canCancel:
+          !s.replacementOf &&
+          canTransition(s.status, 'cancelled', 'buyer', { late, paymentFailed }).allowed,
         canDispute: extras.disputable.has(s.id),
         refund: extras.refunds.get(s.id) ?? null,
         updatedAt: s.updatedAt.toISOString(),

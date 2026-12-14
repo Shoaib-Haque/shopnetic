@@ -297,23 +297,28 @@ export async function buildOrderDispatchJobs(
 
     case DomainEvent.SUBORDER_PICKED_UP: {
       if (!p.buyerAccountId) break;
+      // plan/47 RT5 (review fix): a replacement parcel is delivered with the buyer's code on any
+      // order, and has no invoice.
+      const needsCode = p.isCard || p.isReplacement === true;
       out.push(
         makeJob(
           job.id,
-          p.isCard ? 'buyer.parcel_picked_up.card' : 'buyer.parcel_picked_up.cod',
+          needsCode ? 'buyer.parcel_picked_up.card' : 'buyer.parcel_picked_up.cod',
           p.buyerAccountId,
           {
             ...baseInApp,
             itemsText,
             buyerLink,
             url: `/en/account/orders/${encodeURIComponent(order)}`,
-            ...(p.isCard ? { _attachDocument: { kind: 'invoice', subOrderId: p.subOrderId } } : {}),
+            ...(p.isCard && p.isReplacement !== true
+              ? { _attachDocument: { kind: 'invoice', subOrderId: p.subOrderId } }
+              : {}),
             _inAppPayload: baseInApp,
             _fallbackSubject: `Order ${order} is on its way`,
             _fallbackText: body(
               `Your parcel from ${p.sellerName} is on its way.`,
               itemsText,
-              p.isCard
+              needsCode
                 ? 'You will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.'
                 : null,
               buyerLink,
@@ -914,11 +919,33 @@ export async function buildOrderDispatchJobs(
     // plan/47 RT5 (RT-T18): replacement parcel made, or out of stock and refunded instead.
     case DomainEvent.RETURN_REPLACEMENT_SENT: {
       const parsed = returnRequestedPayload
-        .extend({ unavailable: z.boolean().optional() })
+        .extend({ unavailable: z.boolean().optional(), failed: z.boolean().optional() })
         .parse(job.payload);
       if (!p.buyerAccountId) break;
       const inApp = { ...baseInApp, returnId: parsed.returnId, returnNumber: parsed.returnNumber };
       const unavailable = parsed.unavailable === true;
+      // Review fix: the replacement parcel was cancelled or not delivered; refunded instead.
+      if (parsed.failed === true) {
+        out.push(
+          makeJob(
+            job.id,
+            'buyer.replacement_sent.failed',
+            p.buyerAccountId,
+            {
+              ...inApp,
+              buyerLink,
+              _inAppPayload: inApp,
+              _fallbackSubject: `Return ${parsed.returnNumber}: refund instead of a replacement`,
+              _fallbackText: body(
+                `The replacement parcel for return ${parsed.returnNumber} could not be delivered, so we refund you instead.`,
+                buyerLink,
+              ),
+            },
+            correlationId,
+          ),
+        );
+        break;
+      }
       out.push(
         makeJob(
           job.id,

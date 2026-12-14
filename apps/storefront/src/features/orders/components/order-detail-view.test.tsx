@@ -225,6 +225,27 @@ describe('order page', () => {
     expect(screen.queryByText(/\$9.99/)).toBeNull();
   });
 
+  it('a replacement parcel on a cash order: nothing to pay, its code shows (plan/47 RT5)', async () => {
+    await show(
+      order(
+        [
+          parcel(1, {
+            status: 'picked_up',
+            totalMinor: 0,
+            replacementOfReturnNumber: 'RT-261214-AAAAAA',
+            deliveryCode: '482913',
+            canCancel: false,
+          }),
+        ],
+        { paymentMethodType: 'cod' },
+      ),
+    );
+    expect(screen.getByText(/Replacement at no charge: you have nothing to pay/)).toBeDefined();
+    expect(screen.queryByText(/please have exactly/)).toBeNull();
+    expect(screen.getByText('482913')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Cancel parcel/ })).toBeNull();
+  });
+
   it('cancelled, returning, declined and late parcels say what it means', async () => {
     await show(
       order([

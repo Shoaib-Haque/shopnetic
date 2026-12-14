@@ -384,8 +384,9 @@ export function AdminReturnsView({
             >
               <div className="space-y-0.5">
                 <p className="font-medium">
-                  {t(`refund.status.${detail.refund.status}`, {
+                  {t(`refund.status.${refundStatusKey(detail.refund)}`, {
                     amount: formatMoney(detail.refund.amountMinor, 'USD', locale),
+                    wallet: formatMoney(detail.refund.walletMinor, 'USD', locale),
                   })}
                 </p>
                 {detail.refund.failureCode ? (
@@ -468,7 +469,6 @@ function ReturnMoney({
                 : ''}{' '}
               · {t(`refundStatus.${r.status}`)} · {new Date(r.createdAt).toLocaleString(locale)}
             </span>
-            <span className="font-mono text-xs text-muted-foreground">{r.id.slice(0, 8)}</span>
           </li>
         ))}
       </ul>
@@ -500,4 +500,10 @@ function ReturnTimeline({ detail, locale }: { detail: AdminReturnView; locale: s
       </ul>
     </div>
   );
+}
+
+/** A paid refund says where the money went: the card, the Shopnetic wallet, or both (plan/47 RT4). */
+function refundStatusKey(refund: { status: string; amountMinor: number; walletMinor: number }) {
+  if (refund.status !== 'succeeded' || refund.walletMinor <= 0) return refund.status;
+  return refund.walletMinor >= refund.amountMinor ? 'succeededWallet' : 'succeededSplit';
 }

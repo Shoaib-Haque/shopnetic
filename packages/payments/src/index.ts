@@ -29,6 +29,7 @@ export {
 export { settlePending, type SettleResult } from './operations/settle.js';
 export { returnCommittedStock } from './operations/return-stock.js';
 export {
+  failReplacementParcel,
   settleAcceptedReturn,
   stockSessionOf,
   type AcceptedReturnOutcome,

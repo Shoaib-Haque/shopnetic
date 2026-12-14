@@ -87,6 +87,55 @@ export async function settleAcceptedReturn(
   return { kind: 'refund', call, replacementUnavailable };
 }
 
+/**
+ * plan/47 RT5 (review fix): the replacement parcel did not reach the buyer (cancelled before
+ * pickup, sent back after failed attempts, or refunded through a "not received" dispute). The
+ * return goes back to `accepted` and its accepted lines are refunded from the original parcel, as
+ * when the item is out of stock. Runs in the caller's transaction. `null`: no return waits on
+ * this parcel any more, or the refund is not a card call (wallet, paid at once). A card call that
+ * is never run is picked up by the settle sweeper.
+ */
+export async function failReplacementParcel(
+  tx: LedgerTx,
+  subOrderId: string,
+  reason: 'cancelled' | 'not_delivered',
+): Promise<RefundCall | null> {
+  const ret = await tx.returnRequest.findFirst({
+    where: { replacementSubOrderId: subOrderId, status: 'replacement_sent' },
+    select: { id: true, orderId: true, subOrderId: true, returnNumber: true },
+  });
+  if (!ret) return null;
+  // The units were not replaced after all: the refund counts them (`replacementSubOrderId` is what
+  // marks lines as replaced). The parcel keeps `replacementOfReturnId`; the event keeps its id.
+  await tx.returnRequest.update({
+    where: { id: ret.id },
+    data: { status: 'accepted', closedAt: null, replacementSubOrderId: null },
+  });
+  await tx.returnEvent.create({
+    data: {
+      returnId: ret.id,
+      type: 'return.replacement_failed',
+      payload: { subOrderId, reason },
+      actorType: 'system',
+    },
+  });
+  await tx.orderOutbox.create({
+    data: {
+      aggregateType: 'return_request',
+      aggregateId: ret.id,
+      eventType: DomainEvent.RETURN_REPLACEMENT_SENT,
+      payload: {
+        orderId: ret.orderId,
+        subOrderId: ret.subOrderId,
+        returnId: ret.id,
+        returnNumber: ret.returnNumber,
+        failed: true,
+      },
+    },
+  });
+  return beginReturnRefund(tx, ret.id);
+}
+
 type ReturnWithLines = Prisma.ReturnRequestGetPayload<{
   include: {
     lines: { include: { orderLine: true } };

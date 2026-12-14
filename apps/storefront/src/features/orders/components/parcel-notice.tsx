@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatMoney, type SubOrderView } from '@shopnetic/contracts';
 
-/** Cash on delivery: what is to pay at the door, or was paid. */
+/** Cash on delivery: what is to pay at the door, or was paid; a replacement parcel is free. */
 export function CashNotice({
   parcel,
   currency,
@@ -16,6 +16,14 @@ export function CashNotice({
 }) {
   const t = useTranslations('orders.detail.notice');
   if (['cancelled', 'returning', 'returned'].includes(parcel.status)) return null;
+  // plan/47 RT5 (review fix): a replacement parcel is free on any order.
+  if (parcel.replacementOfReturnNumber) {
+    return (
+      <Box>
+        <p>{t('replacementFree')}</p>
+      </Box>
+    );
+  }
   return (
     <Box>
       <p>

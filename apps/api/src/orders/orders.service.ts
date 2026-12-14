@@ -118,7 +118,11 @@ export class OrdersService {
       throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'Order not found' });
     }
 
-    const waiting = o.paymentMethodType === 'card' ? o.subOrders : [];
+    // Card parcels and (plan/47 RT5) free replacement parcels on any order are delivered with the
+    // buyer's code; cash on delivery parcels are proven by the cash.
+    const waiting = o.subOrders.filter(
+      (x) => o.paymentMethodType === 'card' || x.replacementOfReturnId !== null,
+    );
     const packed = o.subOrders.filter((x) => x.status === 'packed').map((x) => x.id);
     const [
       codes,
@@ -202,6 +206,12 @@ export class OrdersService {
       if (!allowed.allowed) {
         throw new AppError('INVALID_TRANSITION', 409, {
           detail: `${sub.status} -> cancelled is not allowed (${allowed.code})`,
+        });
+      }
+      // plan/47 RT5 (review fix): the buyer cannot cancel a free replacement parcel.
+      if (sub.replacementOfReturnId !== null) {
+        throw new AppError('INVALID_TRANSITION', 409, {
+          detail: 'a replacement parcel cannot be cancelled by the buyer',
         });
       }
       // It will count in the seller's score, so it has to be true.

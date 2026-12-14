@@ -127,6 +127,38 @@ describe('AdminReturnsView RT5 console (RT-T22)', () => {
     expect(screen.queryByTestId('return-actions')).toBeNull();
   });
 
+  it('a wallet refund says wallet, not card, and shows no raw refund id', async () => {
+    api.mockImplementation(async (path: string) =>
+      path.startsWith('/returns?')
+        ? { data: [row], meta: { nextCursor: null } }
+        : detail({
+            refund: {
+              status: 'succeeded',
+              amountMinor: 1845,
+              walletMinor: 1845,
+              failureCode: null,
+              succeededAt: '2026-12-14T12:00:00.000Z',
+            },
+            refunds: [
+              {
+                id: '01950000-0000-7000-8000-000000000221',
+                status: 'succeeded',
+                amountMinor: 1845,
+                walletMinor: 1845,
+                createdAt: '2026-12-14T12:00:00.000Z',
+              },
+            ],
+          }),
+    );
+    renderView(false);
+    await openDetail();
+    expect(screen.getByTestId('admin-return-refund').textContent).toContain(
+      'Refunded $18.45 to the Shopnetic wallet',
+    );
+    expect(screen.getByTestId('admin-return-refund').textContent).not.toContain('to the card');
+    expect(screen.getByTestId('admin-return-refunds').textContent).not.toContain('01950000');
+  });
+
   it('cancel: a double click posts once, with the reason', async () => {
     let release: (v: unknown) => void = () => {};
     api.mockImplementation(async (path: string, init?: { method?: string }) => {

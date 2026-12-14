@@ -147,6 +147,7 @@
         "walletBack": "The {amount} paid from your Shopnetic wallet went back to your wallet.",
         "codDue": "Cash on delivery: please have exactly {amount} ready when this parcel arrives.",
         "codPaid": "You paid {amount} in cash.",
+        "replacementFree": "Replacement at no charge: you have nothing to pay. Give your delivery code to our delivery staff.",
         "pointsBack": "Your {points, number} points for this parcel were given back."
       },
       "cancelReason": {
@@ -326,6 +327,8 @@
         "refund_failed": "Refund failed",
         "replacement_sent": "Replacement parcel created",
         "replacement_unavailable": "Out of stock: refunded instead",
+        "replacement_failed": "Replacement not delivered: refunded instead",
+        "send_back_assigned": "A driver will bring the items back",
         "escalated": "Sent to Shopnetic for review",
         "escalation_decided": "Shopnetic decided",
         "force_accepted": "Accepted by Shopnetic",
