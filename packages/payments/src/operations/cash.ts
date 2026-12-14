@@ -6,6 +6,16 @@ import { lockParcel, postAll, recordResult } from './common.js';
 import { PaymentError } from './types.js';
 
 /**
+ * The cash a cash-on-delivery parcel takes at the door: its total less the wallet part paid at
+ * placement (plan/47 RT4). 0 when the wallet paid it all: the parcel is then delivered with the
+ * buyer's code, like a card parcel.
+ */
+export function cashDueMinor(parcel: { totalMinor: bigint; walletPaidMinor: bigint }): bigint {
+  const due = parcel.totalMinor - parcel.walletPaidMinor;
+  return due > 0n ? due : 0n;
+}
+
+/**
  * The exact cash of one parcel, in the transaction that delivers it (plan/42 section 3). Money that
  * cannot be posted is not taken: the delivery then fails as a whole.
  */
@@ -19,7 +29,10 @@ export async function collectCash(
     throw new PaymentError('INVALID_STATE', 'This parcel is not paid in cash now');
   }
   // plan/47 RT4: the wallet part was paid at placement; the door takes the rest.
-  const totalMinor = locked.amounts.totalMinor - locked.walletPaidMinor;
+  const totalMinor = cashDueMinor({
+    totalMinor: locked.amounts.totalMinor,
+    walletPaidMinor: locked.walletPaidMinor,
+  });
   if (totalMinor > 0n) {
     await tx.cashCollection.create({
       data: { subOrderId, staffAccountId, amountMinor: totalMinor, currency: locked.currency },

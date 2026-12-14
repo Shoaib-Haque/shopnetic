@@ -22,6 +22,7 @@ import {
 import { DomainEvent } from '@shopnetic/events';
 import {
   CAPTURE_MAX_TRIES,
+  cashDueMinor,
   earnPointsForParcel,
   returnSpentPoints,
   stockSessionOf,
@@ -318,15 +319,18 @@ export class DeliveryService {
         }
         const inCash = 'cashMinor' in body;
         // plan/47 RT5: a replacement parcel is never paid at the door.
-        const payInCash =
-          sub.order.paymentMethodType === 'cod' && sub.replacementOfReturnId === null;
+        const codSale = sub.order.paymentMethodType === 'cod' && sub.replacementOfReturnId === null;
+        // plan/47 RT4: the wallet part was paid at placement; the door takes only the rest. A
+        // parcel the wallet paid in full takes no cash and is delivered with the buyer's code.
+        const due = cashDueMinor(sub);
+        const payInCash = codSale && due > 0n;
         if (inCash !== payInCash) {
           throw AppError.validation([
             { field: 'cashMinor', rule: 'payment_method', message: 'validation.payment_method' },
           ]);
         }
         // No partial payment and no rounding (plan/42 section 3).
-        if (inCash && BigInt(body.cashMinor) !== sub.totalMinor) {
+        if (inCash && BigInt(body.cashMinor) !== due) {
           throw AppError.validation([
             { field: 'cashMinor', rule: 'exact', message: 'validation.exact' },
           ]);
@@ -371,7 +375,8 @@ export class DeliveryService {
           },
         });
         // Reads the parcel as picked up, and locks the authorization row before the order row.
-        if (inCash) await this.payments.collectCash(tx, id, actor.accountId);
+        // The sale is posted at delivery for every cash-on-delivery parcel, also with no cash due.
+        if (codSale) await this.payments.collectCash(tx, id, actor.accountId);
         await tx.subOrder.update({
           where: { id },
           data: { status: 'delivered', deliveredAt: now },
@@ -586,9 +591,14 @@ function toView(
       mine &&
       row.order.paymentMethodType === 'cod' &&
       row.replacementOfReturnId === null &&
-      !goingBack
-        ? Number(row.totalMinor)
+      !goingBack &&
+      cashDueMinor(row) > 0n
+        ? Number(cashDueMinor(row))
         : null,
+    walletPaidAll:
+      row.order.paymentMethodType === 'cod' &&
+      row.replacementOfReturnId === null &&
+      cashDueMinor(row) === 0n,
     attempts: attempts.length,
     nextAttemptAt: lastAttempt ? attemptAllowedAt(lastAttempt.createdAt).toISOString() : null,
     receiver:

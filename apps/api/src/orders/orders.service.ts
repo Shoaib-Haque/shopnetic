@@ -8,6 +8,7 @@ import {
   type OrderSummaryView,
   type OrdersListResponse,
 } from '@shopnetic/contracts';
+import { cashDueMinor } from '@shopnetic/payments';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -118,10 +119,13 @@ export class OrdersService {
       throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'Order not found' });
     }
 
-    // Card parcels and (plan/47 RT5) free replacement parcels on any order are delivered with the
-    // buyer's code; cash on delivery parcels are proven by the cash.
+    // Card parcels, (plan/47 RT5) free replacement parcels on any order and (RT4) cash parcels the
+    // wallet paid in full are delivered with the buyer's code; the others are proven by the cash.
     const waiting = o.subOrders.filter(
-      (x) => o.paymentMethodType === 'card' || x.replacementOfReturnId !== null,
+      (x) =>
+        o.paymentMethodType === 'card' ||
+        x.replacementOfReturnId !== null ||
+        cashDueMinor(x) === 0n,
     );
     const packed = o.subOrders.filter((x) => x.status === 'packed').map((x) => x.id);
     const [

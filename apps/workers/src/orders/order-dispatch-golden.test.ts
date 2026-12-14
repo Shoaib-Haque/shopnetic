@@ -312,6 +312,23 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     expect(jobs[0]!.payload).not.toHaveProperty('_attachDocument');
   });
 
+  it('a cash parcel the wallet paid in full is announced with the delivery code (plan/47 RT4)', async () => {
+    const jobs = await buildOrderDispatchJobs(
+      makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      makeReader(makeParcel({ isCard: false, totalMinor: 2704, walletPaidMinor: 2704 })),
+      LINKS,
+    );
+    expect(jobs.map((j) => j.eventKey)).toEqual(['buyer.parcel_picked_up.card']);
+    expect(jobs[0]!.payload).not.toHaveProperty('_attachDocument');
+
+    const partly = await buildOrderDispatchJobs(
+      makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID }),
+      makeReader(makeParcel({ isCard: false, totalMinor: 2704, walletPaidMinor: 1000 })),
+      LINKS,
+    );
+    expect(partly.map((j) => j.eventKey)).toEqual(['buyer.parcel_picked_up.cod']);
+  });
+
   it('a replacement that did not reach the buyer is told as a refund (plan/47 RT5)', async () => {
     const jobs = await buildOrderDispatchJobs(
       makeJob(DomainEvent.RETURN_REPLACEMENT_SENT, {

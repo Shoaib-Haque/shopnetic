@@ -147,6 +147,8 @@
         "walletBack": "The {amount} paid from your Shopnetic wallet went back to your wallet.",
         "codDue": "Cash on delivery: please have exactly {amount} ready when this parcel arrives.",
         "codPaid": "You paid {amount} in cash.",
+        "walletPaidAll": "Paid with your Shopnetic wallet: you have nothing to pay. Give your delivery code to our delivery staff.",
+        "walletPaidAllDone": "Paid with your Shopnetic wallet.",
         "replacementFree": "Replacement at no charge: you have nothing to pay. Give your delivery code to our delivery staff.",
         "pointsBack": "Your {points, number} points for this parcel were given back."
       },

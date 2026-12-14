@@ -227,7 +227,7 @@ Buyer as built (OL-5, owner decisions 2026-11-25):
 Cash on delivery as built (OL-6, owner decisions 2026-11-25):
 - Checkout: the session answer has `cod` (available, email_unverified, blocked, over_limit). Blocked: not shown at all. The other two: shown, off, with the reason. Checked again at placement (409 COD_NOT_AVAILABLE with `cod`; the stock stays held). No hold is made. Limit: `COD_MAX_ORDER_MINOR`, empty = none.
 - The payment step, order page, confirmation page and confirmation email say the exact amount, per parcel when there are several.
-- Deliver: receiver name and the exact amount, confirmed with a tick; no code. Status, cash with staff, sale and commission are one transaction. A card parcel never takes cash, a cash parcel never a code.
+- Deliver: receiver name and the exact amount, confirmed with a tick; no code. Status, cash with staff, sale and commission are one transaction. A card parcel never takes cash, a cash parcel never a code; the amount is the parcel total less any wallet part, and a cash parcel the wallet paid in full takes no cash and is delivered with the buyer's code (plan/47 RT4).
 - Cash tab of delivery staff (`GET /delivery/v1/cash`): total, parcels, the last 10 hand-ins without the office's note.
 - Cash page (`/cash`, Admin and Super Admin): With staff, Hand-ins, Blocked buyers. `cash:receive`: `GET /admin/v1/cash/holders`, `/holders/:id`, `/handins`, `POST /handins`. One hand-in covers all cash of that person. Another amount than expected needs a note and goes to `cash_difference`; the parcels count as handed in. Own cash: 403 OWN_CASH (code and database). The request carries its id (sent twice = once) and the amount seen (changed = 409). It cannot be changed afterwards.
 - Block: counts refused parcels, and those going back after the 3rd visit whose last reason is nobody home or wrong address. Damaged, unsafe, other and a wrong address before the 3rd visit do not count. Running orders are not touched. `order:manage`: `GET /admin/v1/cod-blocks`, `POST /:accountId/clear` with a note, for exactly the parcels the admin saw. Audited.
@@ -414,6 +414,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-12-14 — Section deliver: the cash amount is the parcel total less the wallet part; a cash parcel the wallet paid in full is delivered with the buyer's code (`47` RT4 fix).
 - 2026-12-07 — Section 4: account `seller_reserve:{seller}` and a pointer to the payout journals in `45` section 3.2 (P1). Escrow release also holds the seller's reserve share.
 - 2026-12-01 — No ledger rule changed for `34` Batch C4 (buy X get Y): a deal saving is booked as `platform_discount_minor` (platform deal) or `seller_discount_minor` (seller deal), so the existing coupon rows of the pickup, refund and `buyer_refused` journals cover it.
 - 2026-11-27 — Section 4: free-shipping code lines (C2, `34` section 8 S8). Failed-delivery refund also credits promotion_expense PS and debits escrow items - S - SS; on buyer refused a seller-paid shipping discount is debited from seller_available, which may go below 0 until payouts exist.

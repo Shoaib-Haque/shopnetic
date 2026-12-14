@@ -246,6 +246,27 @@ describe('order page', () => {
     expect(screen.queryByRole('button', { name: /Cancel parcel/ })).toBeNull();
   });
 
+  it('cash plus wallet: only the rest is due; a parcel the wallet paid in full shows its code (plan/47 RT4)', async () => {
+    await show(
+      order(
+        [
+          parcel(1, { status: 'picked_up', walletPaidMinor: 1000 }),
+          parcel(2, { status: 'picked_up', walletPaidMinor: 2704, deliveryCode: '551204' }),
+          parcel(3, { status: 'delivered', walletPaidMinor: 2704 }),
+        ],
+        { paymentMethodType: 'cod' },
+      ),
+    );
+    expect(screen.getByText(/please have exactly \$17.04 ready/)).toBeDefined();
+    expect(screen.queryByText(/please have exactly \$27.04 ready/)).toBeNull();
+    expect(
+      screen.getByText(/Paid with your Shopnetic wallet: you have nothing to pay/),
+    ).toBeDefined();
+    expect(screen.getByText('551204')).toBeDefined();
+    expect(screen.getByText('Paid with your Shopnetic wallet.')).toBeDefined();
+    expect(screen.queryByText(/You paid \$0.00 in cash/)).toBeNull();
+  });
+
   it('cancelled, returning, declined and late parcels say what it means', async () => {
     await show(
       order([

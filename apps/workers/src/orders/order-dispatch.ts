@@ -298,8 +298,10 @@ export async function buildOrderDispatchJobs(
     case DomainEvent.SUBORDER_PICKED_UP: {
       if (!p.buyerAccountId) break;
       // plan/47 RT5 (review fix): a replacement parcel is delivered with the buyer's code on any
-      // order, and has no invoice.
-      const needsCode = p.isCard || p.isReplacement === true;
+      // order, and has no invoice. RT4: so is a cash parcel the wallet paid in full (no cash due).
+      const walletPaidAll =
+        !p.isCard && (p.walletPaidMinor ?? 0) > 0 && (p.walletPaidMinor ?? 0) >= p.totalMinor;
+      const needsCode = p.isCard || p.isReplacement === true || walletPaidAll;
       out.push(
         makeJob(
           job.id,

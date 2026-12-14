@@ -24,16 +24,20 @@ export function CashNotice({
       </Box>
     );
   }
+  // plan/47 RT4: the wallet part is already paid; cash covers the rest.
+  const cashMinor = Math.max(0, parcel.totalMinor - parcel.walletPaidMinor);
+  if (cashMinor === 0) {
+    return (
+      <Box>
+        <p>{t(parcel.status === 'delivered' ? 'walletPaidAllDone' : 'walletPaidAll')}</p>
+      </Box>
+    );
+  }
   return (
     <Box>
       <p>
         {t(parcel.status === 'delivered' ? 'codPaid' : 'codDue', {
-          // plan/47 RT4: the wallet part is already paid; cash covers the rest.
-          amount: formatMoney(
-            Math.max(0, parcel.totalMinor - parcel.walletPaidMinor),
-            currency,
-            locale,
-          ),
+          amount: formatMoney(cashMinor, currency, locale),
         })}
       </p>
     </Box>

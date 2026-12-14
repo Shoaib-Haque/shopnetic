@@ -105,6 +105,17 @@ describe('AllParcelsView', () => {
     expect(screen.queryByRole('button', { name: 'Reassign parcel SN-2' })).toBeNull();
   });
 
+  it('the cash badge is left off a cash parcel the wallet paid in full (plan/47 RT4)', async () => {
+    show(
+      list([
+        parcel(1, { paymentMethodType: 'cod' }),
+        parcel(2, { paymentMethodType: 'cod', walletPaidAll: true }),
+      ]),
+    );
+    await screen.findByText('SN-2');
+    expect(screen.getAllByText('Cash on delivery')).toHaveLength(1);
+  });
+
   it('gives it to someone else; after pickup not to nobody', async () => {
     show(list([parcel(1)]));
     fetchMock.mockResolvedValueOnce(json({ data: [anna, ben] }));

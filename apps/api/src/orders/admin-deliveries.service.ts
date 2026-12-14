@@ -12,6 +12,7 @@ import {
   type ParcelPayment,
   type ReassignRequest,
 } from '@shopnetic/contracts';
+import { cashDueMinor } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -481,6 +482,10 @@ function toView(
   return {
     id: row.id,
     replacementOfReturnNumber: row.replacementOf?.returnNumber ?? null,
+    walletPaidAll:
+      row.order.paymentMethodType === 'cod' &&
+      row.replacementOfReturnId === null &&
+      cashDueMinor(row) === 0n,
     orderId: row.orderId,
     orderNumber: row.order.orderNumber,
     status: row.status,

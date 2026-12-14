@@ -55,7 +55,9 @@ export function ParcelCard({
         {parcel.payment === 'declined' ? (
           <StatusBadge tone="danger">{t('badge.declined')}</StatusBadge>
         ) : null}
-        {parcel.paymentMethodType === 'cod' && !parcel.replacementOfReturnNumber ? (
+        {parcel.paymentMethodType === 'cod' &&
+        !parcel.replacementOfReturnNumber &&
+        parcel.walletPaidAll !== true ? (
           <StatusBadge tone="warning">{t('badge.cod')}</StatusBadge>
         ) : null}
         {parcel.parcelCode ? (

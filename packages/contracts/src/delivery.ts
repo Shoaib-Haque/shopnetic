@@ -68,6 +68,11 @@ export const deliveryParcelSchema = z.object({
   payment: parcelPaymentSchema,
   /** Cash on delivery, my parcels only: the exact amount to take at the door. */
   cashMinor: z.number().int().min(1).nullable(),
+  /**
+   * plan/47 RT4: a cash-on-delivery parcel the buyer's wallet paid in full. No cash at the door;
+   * delivered with the buyer's code.
+   */
+  walletPaidAll: z.boolean().optional(),
   /** Failed attempts so far. */
   attempts: z.number().int().min(0),
   /** A further failed attempt counts only from here on. */
@@ -207,6 +212,8 @@ export const adminParcelSchema = z.object({
   id: z.string().uuid(),
   /** plan/47 RT5 (RT-P9): a replacement parcel (priced 0) for this return; "Replacement" badge. */
   replacementOfReturnNumber: z.string().nullable().optional(),
+  /** plan/47 RT4: a cash-on-delivery parcel the wallet paid in full; no "Cash on delivery" badge. */
+  walletPaidAll: z.boolean().optional(),
   orderId: z.string().uuid(),
   orderNumber: z.string(),
   status: subOrderStatusSchema,

@@ -63,7 +63,12 @@ describe.skipIf(!mayRun)('Cash on delivery (integration)', () => {
     };
   }
 
-  async function parcel(courier: Actor, buyer: string, method: 'cod' | 'card' = 'cod') {
+  async function parcel(
+    courier: Actor,
+    buyer: string,
+    method: 'cod' | 'card' = 'cod',
+    walletPaidMinor = 0n,
+  ) {
     const order = await prisma.order.create({
       data: {
         orderNumber: `SN-IT-${randomUUID().slice(0, 8)}`,
@@ -87,6 +92,7 @@ describe.skipIf(!mayRun)('Cash on delivery (integration)', () => {
             totalMinor: 2704n,
             commissionBps: 1000,
             commissionMinor: 200n,
+            walletPaidMinor,
           },
         },
       },
@@ -117,6 +123,45 @@ describe.skipIf(!mayRun)('Cash on delivery (integration)', () => {
       await delivery.attemptFailed(courier, id, { attemptNo: i + 1, reason }, meta);
     }
   }
+
+  it('cash plus wallet: the driver takes only the rest (plan/47 RT4)', async () => {
+    const courier = await staff();
+    const id = await parcel(courier, await account('marketplace'), 'cod', 1000n);
+    const view = deliveryParcelSchema.parse(await delivery.get(courier, id));
+    expect(view).toMatchObject({ cashMinor: 1704, walletPaidAll: false });
+
+    // The full total is not the amount any more.
+    await expect(pay(courier, id, 2704)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await pay(courier, id, 1704);
+    expect(await status(id)).toBe('delivered');
+    const collected = await prisma.cashCollection.findMany({ where: { subOrderId: id } });
+    expect(collected.map((c) => c.amountMinor)).toEqual([1704n]);
+    const mine = myCashSchema.parse(await cash.mine(courier));
+    expect(mine).toMatchObject({ totalMinor: 1704, parcelCount: 1 });
+  });
+
+  it('wallet paid it all: no cash, delivered with the buyer code (plan/47 RT4)', async () => {
+    const courier = await staff();
+    const id = await parcel(courier, await account('marketplace'), 'cod', 2704n);
+    const view = deliveryParcelSchema.parse(await delivery.get(courier, id));
+    expect(view).toMatchObject({ cashMinor: null, walletPaidAll: true });
+
+    await expect(pay(courier, id, 2704)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    const code = (await codes.forBuyer([id])).get(id);
+    expect(code).toMatch(/^\d{6}$/);
+    await delivery.deliver(courier, id, { receivedBy: 'Jane', code: code ?? '' }, meta);
+    expect(await status(id)).toBe('delivered');
+    const row = await prisma.parcel.findUniqueOrThrow({ where: { subOrderId: id } });
+    expect(row.proofType).toBe('code');
+    expect(await prisma.cashCollection.count({ where: { subOrderId: id } })).toBe(0);
+    // The sale is still posted at delivery.
+    const events = await prisma.orderEvent.findMany({
+      where: { subOrderId: id, type: 'payment_cash_collected' },
+    });
+    expect(events).toHaveLength(1);
+    const mine = myCashSchema.parse(await cash.mine(courier));
+    expect(mine).toMatchObject({ totalMinor: 0, parcelCount: 0 });
+  });
 
   it('delivers with the exact cash only, once', async () => {
     const courier = await staff();

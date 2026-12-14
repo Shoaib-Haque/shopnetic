@@ -13,7 +13,12 @@ export * from './tax/stripe-tax-errors.js';
 export * from './tax/tax-record.js';
 export * from './operations/types.js';
 export { requestPickup, type PickupRequest } from './operations/pickup.js';
-export { collectCash, receiveCash, type CashHandinRequest } from './operations/cash.js';
+export {
+  cashDueMinor,
+  collectCash,
+  receiveCash,
+  type CashHandinRequest,
+} from './operations/cash.js';
 export { syncOrderStatus } from './operations/parcel.js';
 export { beginVoid, requestVoid, runVoid, type VoidCall } from './operations/void.js';
 export type { LedgerTx as PaymentTx } from './ledger/ledger.js';

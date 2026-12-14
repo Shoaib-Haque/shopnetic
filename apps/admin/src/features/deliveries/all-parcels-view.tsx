@@ -337,7 +337,9 @@ function ParcelRow({
             {t(payment === 'checking' ? 'badge.checking' : 'badge.declined')}
           </StatusBadge>
         ) : null}
-        {parcel.paymentMethodType === 'cod' && !parcel.replacementOfReturnNumber ? (
+        {parcel.paymentMethodType === 'cod' &&
+        !parcel.replacementOfReturnNumber &&
+        parcel.walletPaidAll !== true ? (
           <StatusBadge tone="warning">{t('badge.cod')}</StatusBadge>
         ) : null}
         {parcel.withoutCodeReason ? (
