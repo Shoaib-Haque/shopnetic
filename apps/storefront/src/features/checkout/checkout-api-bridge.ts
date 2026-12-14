@@ -205,6 +205,16 @@ export function proxyPointsRequest(
   return proxyBuyerApiRequest(url, req, opts);
 }
 
+/** plan/47 RT4: the buyer's wallet. */
+export function proxyWalletRequest(
+  subpath: string,
+  req: Request,
+  opts: BuyerApiProxyOptions,
+): Promise<NextResponse> {
+  const url = `${serverEnv.API_BASE_URL}/payment/v1/me/wallet${subpath}`;
+  return proxyBuyerApiRequest(url, req, opts);
+}
+
 export function proxyNotificationsRequest(
   subpath: string,
   req: Request,

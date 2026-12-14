@@ -108,6 +108,12 @@ export function CheckoutView({ locale }: { locale: string }) {
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [initError, setInitError] = useState<string | null>(null);
   const [session, setSession] = useState<CheckoutSessionView | null>(null);
+  // plan/47 RT4: the wallet pays the whole order, so no card is taken.
+  const walletCoversAll = Boolean(
+    session?.wallet?.use &&
+      session.grandTotalMinor > 0 &&
+      session.wallet.appliedMinor >= session.grandTotalMinor,
+  );
   const [addresses, setAddresses] = useState<AddressView[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodRef>('pm_card_visa');
@@ -153,6 +159,10 @@ export function CheckoutView({ locale }: { locale: string }) {
   const [pointsBusy, setPointsBusy] = useState(false);
   const pointsBusyRef = useRef(false);
   const [pointsError, setPointsError] = useState<string | null>(null);
+  // Wallet state (plan/47 RT4)
+  const [walletBusy, setWalletBusy] = useState(false);
+  const walletBusyRef = useRef(false);
+  const [walletError, setWalletError] = useState<string | null>(null);
 
   // Idempotency key reference: preserved across network retries, regenerated on changes
   const idempotencyKeyRef = useRef<string>(
@@ -474,7 +484,8 @@ export function CheckoutView({ locale }: { locale: string }) {
     if (
       session.paymentProvider === 'stripe' &&
       paymentMethod !== 'cod' &&
-      selectedSavedCardId === null
+      selectedSavedCardId === null &&
+      !walletCoversAll
     ) {
       const sub = await stripeCardRef.current?.submit();
       if (!sub?.ok) {
@@ -507,9 +518,10 @@ export function CheckoutView({ locale }: { locale: string }) {
         if (!holdOk) return;
       }
 
-      let resolvedPmRef: string | undefined = paymentMethod === 'cod' ? undefined : paymentMethod;
+      let resolvedPmRef: string | undefined =
+        paymentMethod === 'cod' || walletCoversAll ? undefined : paymentMethod;
       let resolvedSavedCardId: string | undefined;
-      if (session.paymentProvider === 'stripe' && paymentMethod !== 'cod') {
+      if (session.paymentProvider === 'stripe' && paymentMethod !== 'cod' && !walletCoversAll) {
         if (selectedSavedCardId) {
           resolvedSavedCardId = selectedSavedCardId;
           resolvedPmRef = undefined;
@@ -544,9 +556,11 @@ export function CheckoutView({ locale }: { locale: string }) {
             body: JSON.stringify({
               ...(paymentMethod === 'cod'
                 ? { paymentMethodType: 'cod' }
-                : resolvedSavedCardId
-                  ? { paymentMethodType: 'card', savedCardId: resolvedSavedCardId }
-                  : { paymentMethodType: 'card', paymentMethodRef: resolvedPmRef, saveCard }),
+                : walletCoversAll
+                  ? { paymentMethodType: 'card' }
+                  : resolvedSavedCardId
+                    ? { paymentMethodType: 'card', savedCardId: resolvedSavedCardId }
+                    : { paymentMethodType: 'card', paymentMethodRef: resolvedPmRef, saveCard }),
               expectedGrandTotalMinor: session.grandTotalMinor,
             }),
           });
@@ -626,7 +640,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
-          if (code === 'TOTAL_CHANGED' || code === 'COUPON_INVALID') {
+          if (code === 'TOTAL_CHANGED' || code === 'COUPON_INVALID' || code === 'WALLET_CHANGED') {
             const freshSessionParsed = checkoutSessionViewSchema.safeParse(err.session);
             if (freshSessionParsed.success) {
               const freshSession = freshSessionParsed.data;
@@ -637,11 +651,23 @@ export function CheckoutView({ locale }: { locale: string }) {
               setPlaceErrorBanner({
                 type: 'total_changed',
                 message:
-                  code === 'COUPON_INVALID' ? tErrors('couponInvalid') : tErrors('totalChanged'),
+                  code === 'COUPON_INVALID'
+                    ? tErrors('couponInvalid')
+                    : code === 'WALLET_CHANGED'
+                      ? tErrors('walletChanged')
+                      : tErrors('totalChanged'),
                 oldTotal,
                 newTotal,
               });
             }
+            return false;
+          }
+
+          if (code === 'PAYMENT_METHOD_REQUIRED') {
+            resetIdempotencyKey();
+            setActiveStep('payment');
+            setCompletedSteps((prev) => ({ ...prev, payment: false, review: false }));
+            setPaymentError(tErrors('paymentMethodRequired'));
             return false;
           }
 
@@ -970,6 +996,44 @@ export function CheckoutView({ locale }: { locale: string }) {
     [session, isOffline, resetIdempotencyKey, tErrors],
   );
 
+  const handleSetWallet = useCallback(
+    async (use: boolean): Promise<void> => {
+      if (!session || walletBusyRef.current) return;
+      if (isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        setWalletError(tErrors('wallet.offline'));
+        return;
+      }
+      walletBusyRef.current = true;
+      setWalletBusy(true);
+      setWalletError(null);
+      try {
+        const res = await fetch(`/api/checkout/sessions/${session.id}/wallet`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ use }),
+        });
+        const raw: unknown = await res.json().catch(() => null);
+        const parsed = z.object({ data: checkoutSessionViewSchema }).safeParse(raw);
+        if (res.ok && parsed.success) {
+          setSession(parsed.data.data);
+          resetIdempotencyKey();
+          return;
+        }
+        setWalletError(res.status >= 500 ? tErrors('wallet.server') : tErrors('wallet.generic'));
+      } catch {
+        setWalletError(
+          typeof navigator !== 'undefined' && !navigator.onLine
+            ? tErrors('wallet.offline')
+            : tErrors('wallet.server'),
+        );
+      } finally {
+        walletBusyRef.current = false;
+        setWalletBusy(false);
+      }
+    },
+    [session, isOffline, resetIdempotencyKey, tErrors],
+  );
+
   // Back to cart with optional session abandon
   const handleBackToCart = async () => {
     if (session) {
@@ -1154,7 +1218,7 @@ export function CheckoutView({ locale }: { locale: string }) {
           <StepPayment
             selectedMethod={paymentMethod}
             paymentProvider={session.paymentProvider}
-            amountMinor={session.grandTotalMinor}
+            amountMinor={Math.max(0, session.grandTotalMinor - (session.wallet?.appliedMinor ?? 0))}
             stripeCardRef={stripeCardRef}
             stripeReady={stripeReady}
             onStripeReadyChange={setStripeReady}
@@ -1182,6 +1246,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             groups={session.groups}
             currency={session.currency}
             locale={locale}
+            walletCoversAll={walletCoversAll}
           />
 
           {/* Step 4: Review & Place Order */}
@@ -1217,7 +1282,8 @@ export function CheckoutView({ locale }: { locale: string }) {
                 ? Boolean(selectedAddressId)
                 : activeStep === 'payment' &&
                     session.paymentProvider === 'stripe' &&
-                    paymentMethod !== 'cod'
+                    paymentMethod !== 'cod' &&
+                    !walletCoversAll
                   ? stripeReady
                   : true
             }
@@ -1240,6 +1306,9 @@ export function CheckoutView({ locale }: { locale: string }) {
             onSetPoints={handleSetPoints}
             pointsBusy={pointsBusy}
             pointsError={pointsError}
+            onSetWallet={handleSetWallet}
+            walletBusy={walletBusy}
+            walletError={walletError}
             onRetryTax={() => void handleRetryTax()}
             isRetryingTax={isRetryingTax}
           />

@@ -11,6 +11,7 @@ import { toneOf } from '@/features/orders/orders-view';
 import { useOnline } from '@/hooks/use-online';
 import { actOnBuyer, anonymizeBuyer, fetchBuyer } from './api';
 import { AnonymizeDialog, type AnonymizeValues } from './anonymize-dialog';
+import { BuyerWalletCard } from './buyer-wallet-card';
 import { BuyerActionDialog, type BuyerActionValues } from './buyer-action-dialog';
 import { buyerTone } from './buyers-view';
 import { buyerErrorKey, isStale, type BuyerErrorKey } from './error-copy';
@@ -26,6 +27,7 @@ export function BuyerDetailView({
   buyersPath,
   ordersPath,
   pointsPath,
+  cashoutsPath = null,
 }: {
   locale: string;
   buyerId: string;
@@ -33,6 +35,8 @@ export function BuyerDetailView({
   /** Null when this staff member cannot open orders (Service Admin). */
   ordersPath: string | null;
   pointsPath: string | null;
+  /** plan/47 RT4: Payments → Wallet cash-outs; null without `wallet:manage`. */
+  cashoutsPath?: string | null;
 }) {
   const t = useTranslations('buyers');
   const tOrders = useTranslations('orders');
@@ -388,6 +392,8 @@ export function BuyerDetailView({
               </ol>
             )}
           </Card>
+
+          <BuyerWalletCard buyerId={buyerId} locale={locale} cashoutsPath={cashoutsPath} />
 
           <BuyerActionDialog
             action={action}

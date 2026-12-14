@@ -26,6 +26,7 @@ import { postJson } from '@/features/auth/submit';
 const ERROR_KEY: Record<string, string> = {
   INVALID_CREDENTIALS: 'wrongPassword',
   BUYER_ANONYMIZE_BLOCKED: 'ownsShop',
+  WALLET_NOT_SETTLED: 'walletNotSettled',
   BUYER_STATUS_INVALID: 'notAllowed',
   RATE_LIMITED: 'rateLimited',
 };

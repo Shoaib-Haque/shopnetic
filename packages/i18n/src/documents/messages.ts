@@ -55,6 +55,9 @@ export const documentMessagesEn = {
     card: 'Card {brand} ending {last4}',
     cardUnknown: 'Card',
     cod: 'Cash on delivery',
+    /** plan/47 RT4. */
+    walletPaid: 'Paid with Shopnetic wallet {amount}',
+    walletRefunded: 'Refunded to Shopnetic wallet {amount}',
   },
   tax: {
     facilitator: 'Sales tax was collected and remitted by {platform} as marketplace facilitator.',

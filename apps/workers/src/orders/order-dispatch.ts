@@ -27,6 +27,8 @@ const refundedPayload = subOrderPayload.extend({
   /** plan/47 RT3: set on return refunds; the buyer gets `buyer.return_refunded` instead. */
   returnId: z.string().uuid().optional(),
   returnNumber: z.string().optional(),
+  /** plan/47 RT4: the part that went to the buyer's Shopnetic wallet. */
+  walletMinor: z.number().int().nonnegative().optional(),
 });
 const returningPayload = subOrderPayload.extend({ sentBackReason: z.string().optional() });
 const shipByReminderPayload = subOrderPayload.extend({
@@ -98,6 +100,42 @@ const DISPATCH_ORDER_EVENTS = new Set<string>([
 
 export function isOrderDispatchEvent(eventType: string): boolean {
   return DISPATCH_ORDER_EVENTS.has(eventType);
+}
+
+/**
+ * Where a refund went (plan/47 RT4, RT-P5): the card, the Shopnetic wallet or both. Wallet and
+ * split refunds use their own template cases (`.wallet`, `.split`).
+ */
+export function refundDestination(
+  amountMinor: number,
+  walletMinor: number,
+  currency: string,
+): {
+  caseSuffix: '' | '.wallet' | '.split';
+  text: string;
+  cardWait: string;
+  vars: Record<string, string>;
+} {
+  const wallet = Math.min(Math.max(walletMinor, 0), amountMinor);
+  const card = amountMinor - wallet;
+  const wait = ' Your bank may need a few days to show it.';
+  if (wallet === 0) return { caseSuffix: '', text: 'to your card', cardWait: wait, vars: {} };
+  const walletFormatted = formatMoney(wallet, currency, 'en');
+  if (card === 0) {
+    return {
+      caseSuffix: '.wallet',
+      text: 'to your Shopnetic wallet',
+      cardWait: ' You can use it at checkout or cash it out.',
+      vars: { walletFormatted },
+    };
+  }
+  const cardFormatted = formatMoney(card, currency, 'en');
+  return {
+    caseSuffix: '.split',
+    text: `(${cardFormatted} to your card and ${walletFormatted} to your Shopnetic wallet)`,
+    cardWait: wait,
+    vars: { walletFormatted, cardFormatted },
+  };
 }
 
 function makeJob(
@@ -484,6 +522,7 @@ export async function buildOrderDispatchJobs(
       const { amountMinor, refundId: eventRefundId } = parsedRefund;
       const refundId = eventRefundId ?? p.latestRefundId ?? undefined;
       const amountFormatted = formatMoney(amountMinor, p.currency, 'en');
+      const refundTo = refundDestination(amountMinor, parsedRefund.walletMinor ?? 0, p.currency);
       if (parsedRefund.returnId && parsedRefund.returnNumber) {
         const { returnId, returnNumber } = parsedRefund;
         const inApp: NotificationPayload = {
@@ -496,11 +535,12 @@ export async function buildOrderDispatchJobs(
         out.push(
           makeJob(
             job.id,
-            'buyer.return_refunded',
+            `buyer.return_refunded${refundTo.caseSuffix}`,
             p.buyerAccountId,
             {
               ...inApp,
               amountFormatted,
+              ...refundTo.vars,
               buyerLink,
               ...(refundId
                 ? { _attachDocument: { kind: 'credit_note', subOrderId: p.subOrderId, refundId } }
@@ -508,7 +548,7 @@ export async function buildOrderDispatchJobs(
               _inAppPayload: inApp,
               _fallbackSubject: `Refund for return ${returnNumber}`,
               _fallbackText: body(
-                `We refunded ${amountFormatted} to your card for return ${returnNumber} (order ${order}). Your bank may need a few days to show it. The credit note is attached.`,
+                `We refunded ${amountFormatted} ${refundTo.text} for return ${returnNumber} (order ${order}).${refundTo.cardWait} The credit note is attached.`,
                 buyerLink,
               ),
             },
@@ -521,11 +561,12 @@ export async function buildOrderDispatchJobs(
       out.push(
         makeJob(
           job.id,
-          'buyer.payment_refunded',
+          `buyer.payment_refunded${refundTo.caseSuffix}`,
           p.buyerAccountId,
           {
             ...inApp,
             amountFormatted,
+            ...refundTo.vars,
             buyerLink,
             url: `/en/account/orders/${encodeURIComponent(order)}`,
             ...(refundId
@@ -540,7 +581,7 @@ export async function buildOrderDispatchJobs(
             _inAppPayload: inApp,
             _fallbackSubject: `Refund for order ${order}`,
             _fallbackText: body(
-              `We refunded ${amountFormatted} to your card for your parcel from ${p.sellerName}. Your bank may need a few days to show it.`,
+              `We refunded ${amountFormatted} ${refundTo.text} for your parcel from ${p.sellerName}.${refundTo.cardWait}`,
               buyerLink,
             ),
           },

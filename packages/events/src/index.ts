@@ -94,6 +94,10 @@ export const DomainEvent = {
   PAYMENT_RECONCILIATION_ALERT: 'payment.reconciliation_alert',
   /** Seller payouts (plan/45 PO-T24): run skips/failures, platform balance low, owed > 30 days. */
   PAYMENT_PAYOUT_ALERT: 'payment.payout_alert',
+  // buyer wallet cash-outs (plan/47 RT4, RT-P4; written to the orders outbox)
+  WALLET_CASHOUT_REQUESTED: 'wallet.cashout_requested',
+  WALLET_CASHOUT_PAID: 'wallet.cashout_paid',
+  WALLET_CASHOUT_CANCELLED: 'wallet.cashout_cancelled',
   // review, Q&A, reports & disputes (plan/35)
   REVIEW_PUBLISHED: 'review.published',
   REVIEW_MODERATED: 'review.moderated',

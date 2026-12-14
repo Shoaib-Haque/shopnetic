@@ -95,7 +95,7 @@ Per item (return line) the inspection result is stored; the return's money is on
 - **RT-T3** `orders.return_event`: append-only timeline (like `order_event`).
 - **RT-T4** Returnable flags: `catalog.category.changed_mind_returnable` (nullable, inherits down the `ltree` path; root default true) and `inventory.offer.changed_mind_returnable` (default true). Effective = category AND offer. Snapshot on the order line at placement (`order_line.changed_mind_returnable`), so later edits do not change old orders.
 - **RT-T5** Refunds: `payment.refund` gains `return_id` (nullable) and `amount breakdown` columns (items, item tax, shipping, shipping tax, pickup fee, wallet part); `reason` adds `return`. Several succeeded refunds per parcel allowed; the invariant becomes "sum of refunds ≤ captured".
-- **RT-T6** Wallet: `payment.wallet_entry` (append-only: buyer_account_id, kind `credit_refund` / `spend` / `spend_reversal` / `cashout`, amount, ref, created_by) and ledger account `buyer_wallet` (platform liability, one account per buyer: `buyer_wallet:<accountId>`). `payment.wallet_cashout_request` (status `requested` / `paid` / `cancelled`, reference, paid_at, admin id). `sub_order.wallet_paid_minor` (checkout tender, like `points_discount_minor` but not a discount: tax is unchanged).
+- **RT-T6** Wallet: `payment.wallet_entry` (append-only: buyer_account_id, kind `credit_refund` / `spend` / `spend_reversal` / `cashout`, amount, ref, created_by) and ledger account `buyer_wallet` (platform liability, one account per buyer: `buyer_wallet:<accountId>`). `payment.wallet_cashout_request` (status `requested` / `paid` / `cancelled`, reference, paid_at, admin id). `sub_order.wallet_paid_minor` (checkout tender, like `points_discount_minor` but not a discount: tax is unchanged). Platform ledger accounts `wallet_reserved` (liability: wallet money of placed parcels before their paid moment) and `wallet_cashout_clearing` (asset: cash-outs paid by hand outside Shopnetic), added in RT4.
 
 ### 5.2 Money (RT-T7 – RT-T13)
 
@@ -198,6 +198,23 @@ Built by Claude in main (agy limit reached), from `tmp/agy-returns/RT3.md`.
 - **Tests**: unit `return-refund-amounts.test.ts` (12); integration `return-refund.integration.test.ts` (15: before/after release, receivable + owed_since, seller-fault, partly rejected, two returns + third 409, unit sums, settle retry, refusal + retry, whole refund blocked, tax lines, credit note, points, rollup, ledger balance), RT2 API test (inspection → refunded), sweeper test (auto-accept → refunded), seller balance and admin retry UI tests. Mutation proofs (a) after-release branch, (b) admin fee, (c) captured guard: each made the right tests fail.
 - **Not handled (noted)**: a chargeback after a partial return (tax `all` branch and chargeback journals assume a whole parcel); statements still name the type "Order refund".
 
+### RT4 as built (2026-12-14, Claude)
+
+Built by Claude in main, from `tmp/agy-returns/RT4.md`.
+
+- **Migrations** (expand-only): `20261230100000_returns_rt4_wallet_enums` (owner type `buyer`, journal types `wallet_spend`, `wallet_spend_reversal`, `wallet_cashout`, each `ALTER TYPE` on its own); `20261230100100_returns_rt4_wallet` (accounts `wallet_reserved` and `wallet_cashout_clearing`, unique `(kind, ref_type, ref_id)` on `wallet_entry` so a repeat writes nothing, one open cash-out per buyer (partial unique index), cash-out `cancel_reason` / `cancelled_at`, checkout session `wallet_use` / `wallet_applied_minor`); `20261230100200_returns_rt4_wallet_capture` (the capture amount check now allows 0 only on a capture with no authorization, see "Paid moment" below).
+- **Wallet core (`packages/payments/src/wallet/wallet.ts`)**: every entry is signed and matches a journal on `buyer_wallet:<accountId>`; advisory lock `wallet:<accountId>` for every change. Spendable = balance − open cash-out.
+- **Checkout (RT-P5)**: row "Use wallet balance ($X)" after points (`PUT /checkout/v1/sessions/:id/wallet`). The wallet pays after points, up to the total. `allocateWallet` gives each parcel a share by cumulative floor (`sub_order.wallet_paid_minor`); the card holds only `total − wallet` per parcel. At placement a `spend` entry and journal `buyer_wallet → wallet_reserved`; at the paid moment `wallet_reserved → escrow` inside the sale journal; a cancel before the paid moment gives it back (`spend_reversal`, also from `requestVoid`). COD + wallet: the door takes only the rest. A wallet that covers the whole order needs no card (`PAYMENT_METHOD_REQUIRED` 422 when it does not).
+- **Deviation from the brief: no wallet hold during the 15-minute stock hold.** The balance is checked again under the wallet lock at placement; if it changed (spent elsewhere, or a cash-out was asked) placement answers 409 `WALLET_CHANGED` and nothing is spent (same pattern as points, plan/34). So "an expired hold releases the wallet" has nothing to release; the test checks that the balance stays whole.
+- **Paid moment of a wallet-only card parcel**: no authorization, so pickup writes a capture of 0 with no authorization (`idempotency_key wallet-capture:<subOrderId>`) and emits `payment.captured` with `walletMinor`. Invoices, tax records, report rollups, escrow release and the order documents list find it like any card parcel. Stripe reconciliation only reads captures of Stripe authorizations, so it never asks Stripe about it.
+- **Refunds back the way they came (RT-P5)**: card + wallet parcels refund pro rata, `walletShareUpTo(cumulative, walletPaid, total)` (cumulative floor, so several refunds add up exactly); the provider gets `amount − walletPart`, the wallet gets the rest (`refund.wallet_part_minor`). COD and wallet-only parcels refund wholly to the wallet at once. Return refunds (RT3) use the same split.
+- **COD returns**: refunded to the wallet at accept. The return sweeper's new step 3 catches up returns left `accepted` with no refund by RT3 (50 per run, oldest first).
+- **Cash-out (RT-P4)**: buyer asks for the whole balance or any amount ≥ $1.00 (`POST /payment/v1/me/wallet/cashouts`, 5 per minute), no bank fields; admin bell in room `queue:wallet` (`wallet:manage`). Admin `POST /admin/v1/wallet/cashouts/:id/paid` (reference ≤ 100, day ≤ today UTC, `expectedUpdatedAt`) → `cashout` entry + journal `buyer_wallet → wallet_cashout_clearing`, buyer gets in-app + email (`buyer.wallet_cashout_paid`). Cancel needs a reason (≤ 500), balance untouched (`buyer.wallet_cashout_cancelled`). Mark paid is refused when the balance is now lower (`WALLET_CASHOUT_OVER_BALANCE`). All audited (`wallet.cashout_requested` / `_paid` / `_cancelled`).
+- **Refund wording**: `buyer.payment_refunded` and `buyer.return_refunded` gain case keys `.wallet` and `.split`; credit notes and invoices print "Paid with Shopnetic wallet" / "Refunded to Shopnetic wallet".
+- **Anonymize and deletion**: refused while the wallet has a balance or an open cash-out (blocker `wallet_not_settled`; self-serve 409 `WALLET_NOT_SETTLED` "Pay out or settle the wallet first").
+- **Screens**: storefront `/account/wallet` (balance, history with order and return links, cash-out form and status), checkout wallet row with "Paid with wallet" / "Left to pay"; admin Payments → Wallet cash-outs (tabs, deep link `?target=`, Mark paid and Cancel dialogs), buyer page wallet card (link to the cash-out for `wallet:manage` only).
+- **Tests**: payments unit `wallet.test.ts` (allocation and pro-rata sums); integration `wallet.integration.test.ts` (15: reserve, part wallet capture, full-total hold refused, cancel, pro-rata refund, refused at the door, wallet-only with paid moment + invoice/tax candidates, COD + wallet, COD return, return after release, cash-out paid/limits/cancel/stale/over balance, anonymize blocker); API `wallet.integration.test.ts` (7: hold = total − wallet, wallet pays all with no hold, card needed, no wallet hold on the stock hold, `WALLET_CHANGED`, cash-out → paid → 0 with outbox and audit, deletion refused) and `wallet.controller.http.test.ts` (5: Service Admin 403, body rules, buyer only); workers `wallet-dispatch.test.ts`; storefront wallet page, cash-out form, checkout row and checkout flow (wallet pays all → no Stripe call; part wallet → Stripe amount = total − wallet); admin cash-outs view and buyer wallet card. Mutation proofs: (a) hold the full total, (b) refund the wallet part to the card, (c) let a cash-out pass the balance: each made the right tests fail.
+
 ## 7. UI Tests Specification
 
 Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (Apex), fx-seller-113@, delivery@, admin@, service@. Stripe test cards only.
@@ -238,13 +255,17 @@ Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (
 - D6 Reports: refunded units and refunds on the refund day in seller and admin reports.
 - D7 Two returns of one parcel each refund their own lines; a whole-parcel refund is then refused.
 - D8 Refund refused by the card → admin return page shows "refused" with the code; Retry refunds once (button disabled while running); buyer gets the refund email with the credit note.
-- D9 COD parcel return accepted → stays accepted, buyer sees "Refund coming to your Shopnetic wallet".
+- D9 COD parcel return accepted → refunded to the wallet at once since RT4 (see E1; before RT4 it stayed accepted with "Refund coming to your Shopnetic wallet").
 
 ### Group E — Wallet (RT4)
 
-- E1 COD return accepted → wallet credit at once; wallet page entry; credit note says "Refunded to Shopnetic wallet".
-- E2 Checkout with wallet balance: part paid by wallet, rest by card; invoice shows both; a later return refunds pro rata.
-- E3 Cash-out: buyer asks → admin bell; admin marks paid with reference → wallet 0, buyer email; service@ cannot see cash-outs.
+- E1 COD return accepted → wallet credit at once; wallet page entry with a link to the return; credit note says "Refunded to Shopnetic wallet"; refund email says "to your Shopnetic wallet".
+- E2 Checkout with wallet balance: turn on "Use wallet balance ($X)" → "Paid with wallet" and "Left to pay" in the summary; Stripe asks only for the rest; invoice shows both; a later return refunds pro rata (email names both parts).
+- E3 Wallet pays the whole order: payment step says no card is needed, Place works without a card; the parcel gets an invoice after pickup.
+- E4 Balance changed in another tab (cash-out asked) before Place → "your wallet balance changed" message, nothing spent.
+- E5 Cancel a part-wallet order before pickup → card hold voided, wallet part back ("Given back").
+- E6 Cash-out: buyer asks for the whole balance or another amount (under $1.00, over the balance and "12.345" refused) → status line, form hidden; admin bell rings; admin marks paid with reference and day (future day refused) → wallet 0, buyer email + bell; cancel with reason → buyer sees the reason, balance unchanged.
+- E7 Admin buyer page shows the wallet balance, open cash-out (link for Admin only) and entries; anonymize refused with a balance; buyer self-delete refused with "Pay out or settle the wallet first".
 
 ### Group F — Replacement, rejection, escalation (RT5)
 
@@ -256,11 +277,11 @@ Use review with buyer@ (card and COD orders delivered within 14 days), seller@ (
 ### Group G — Permissions and audit
 
 - G1 Seller sees only its own returns; another seller's return id → 404.
-- G2 service@ can read the returns console but not mark cash-outs paid; every staff action has an audit row.
+- G2 service@ can read the returns console and the buyer wallet card but has no Wallet cash-outs nav item, gets 403 on the cash-out API and no wallet bell room; every staff action has an audit row.
 
 ### Group H — Loading, Error & Network Resiliency
 
-- H1 Slow API → skeletons on the return page, seller Returns tab, admin console and wallet page; no stale rows on tab change.
+- H1 Slow API → skeletons on the return page, seller Returns tab, admin console, wallet page and admin cash-outs (tab change shows the skeleton, no stale rows); wallet switch at checkout disabled while saving.
 - H2 500 / malformed → localized message with Try again; forms keep the typed text and chosen photos.
 - H3 Offline → offline message on submit, collect, inspect and cash-out; double click → one request.
 - H4 Two tabs: seller inspects in both → second gets the conflict message (`updated_at` guard).
@@ -284,3 +305,4 @@ Carrier return labels and drop-off points; restocking fees; partial-amount refun
 - 2026-12-11 — RT0–RT2 checked on review (Claude). Fixed in main: seller Returns page called a wrong BFF path (`/api/seller/v1/…`) and never loaded; return code removed from the email and the outbox payload (data migration `20261228100100_returns_code_out_of_email` rewrites the seeded template if unedited); pickup attempts keep the parcel attempt gap (`ATTEMPT_TOO_SOON`); pool pickups show only city/state (`buyerCity`, `buyerState`, `pickupFrom` for the holder); refund preview uses each line's own tax with Stripe Tax (`returnLineItemTaxes`, RT-T7); return pages get the store layout and noindex; raw enum text replaced with labels. UI tests B7, C5–C7 added.
 - 2026-12-11 — Fixes rechecked on review: passed (buyer page, email without code, pool city-only, attempt gap, seller list + inspect damaged/reject). Two more small fixes in main: seller `/returns` page now has the sign-in/shop gate and a title like Orders; delivery panel clears an old error after a successful collect. RT0 Stripe probe run live on review: all 7 steps passed (section 5.6).
 - 2026-12-11 — RT3 built by Claude in main (section 6 "RT3 as built"): return card refunds at accept, after-release recovery to receivable, pickup and admin fees, partial Stripe Tax reversal, points back, credit note + `buyer.return_refunded` email, report rollups, balance/ledger labels, admin retry. Review pending.
+- 2026-12-14 — RT4 built by Claude in main (section 6 "RT4 as built"): wallet core and ledger accounts `wallet_reserved` / `wallet_cashout_clearing`, checkout wallet tender with per-parcel shares, pro-rata refunds back the way they came, COD return refunds to the wallet (+ sweeper catch-up), cash-out request / mark paid / cancel with bell, emails and audit, wallet screens, anonymize/deletion blocker. Deviation: no wallet hold during the stock hold (409 `WALLET_CHANGED` at placement). Wallet-only parcels get a capture of 0 as their paid moment (migration `20261230100200`). UI tests E1–E7. Review pending.

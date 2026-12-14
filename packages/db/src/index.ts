@@ -90,6 +90,10 @@ export type {
   PointsCheckin,
   BogoRewardKind,
   BogoListRole,
+  WalletEntry,
+  WalletEntryKind,
+  WalletCashoutRequest,
+  WalletCashoutStatus,
 } from '@prisma/client';
 
 export {

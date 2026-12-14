@@ -1682,6 +1682,9 @@ model CheckoutSession {
   pointsRequested            Int                   @default(0) @map("points_requested")
   /// Points discount now applied (1 point = 1 minor unit); part of discount_total_minor.
   pointsDiscountMinor        BigInt                @default(0) @map("points_discount_minor")
+  /// plan/47 RT4: "Use wallet balance" chosen, and the wallet amount now applied (after points).
+  walletUse                  Boolean               @default(false) @map("wallet_use")
+  walletAppliedMinor         BigInt                @default(0) @map("wallet_applied_minor")
   createdAt                  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2107,6 +2110,7 @@ model WalletEntry {
   createdBy      String?         @map("created_by") @db.Uuid
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  @@unique([kind, refType, refId], map: "wallet_entry_kind_ref_key")
   @@index([buyerAccountId, createdAt], map: "wallet_entry_buyer_created_idx")
   @@index([refType, refId], map: "wallet_entry_ref_idx")
   @@map("wallet_entry")
@@ -2124,6 +2128,8 @@ model WalletCashoutRequest {
   paidAt         DateTime?           @map("paid_at") @db.Timestamptz(6)
   adminAccountId String?             @map("admin_account_id") @db.Uuid
   walletEntryId  String?             @map("wallet_entry_id") @db.Uuid
+  cancelReason   String?             @map("cancel_reason") @db.VarChar(500)
+  cancelledAt    DateTime?           @map("cancelled_at") @db.Timestamptz(6)
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2619,6 +2625,7 @@ enum LedgerOwnerType {
   platform
   seller
   staff
+  buyer
 
   @@schema("ledger")
 }
@@ -2648,6 +2655,9 @@ enum LedgerJournalType {
   payout_transfer_reversal
   payout_outside
   stripe_topup
+  wallet_spend
+  wallet_spend_reversal
+  wallet_cashout
 
   @@schema("ledger")
 }

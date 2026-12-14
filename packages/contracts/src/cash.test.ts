@@ -31,11 +31,12 @@ describe('cash contracts', () => {
     expect(ok({ parcelIds: [id], note: '' })).toBe(false);
   });
 
-  it('placing: a card has a reference, cash has none', () => {
+  it('placing: a card may come without a reference, cash never has one', () => {
     const ok = (body: object) =>
       placeOrderSchema.safeParse({ expectedGrandTotalMinor: 1, ...body }).success;
     expect(ok({ paymentMethodRef: 'pm' })).toBe(true);
-    expect(ok({})).toBe(false);
+    // plan/47 RT4: the wallet may pay it all; the API answers PAYMENT_METHOD_REQUIRED otherwise.
+    expect(ok({})).toBe(true);
     expect(ok({ paymentMethodType: 'cod' })).toBe(true);
     expect(ok({ paymentMethodType: 'cod', paymentMethodRef: 'pm' })).toBe(false);
   });

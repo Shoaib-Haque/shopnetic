@@ -66,11 +66,13 @@ export async function prepareCapture(
   if (existing && existing.tryNo >= CAPTURE_MAX_TRIES) {
     throw new PaymentError('CAPTURE_LIMIT', `Declined ${CAPTURE_MAX_TRIES} times`);
   }
-  if (authorization.amountMinor !== locked.amounts.totalMinor) {
-    throw new PaymentError('AMOUNT_MISMATCH', 'Authorized amount is not the parcel total');
+  // plan/47 RT4: the card holds the total less the wallet part.
+  const cardMinor = locked.amounts.totalMinor - locked.walletPaidMinor;
+  if (authorization.amountMinor !== cardMinor) {
+    throw new PaymentError('AMOUNT_MISMATCH', 'Authorized amount is not the card part');
   }
   // Money that could not be posted afterwards must not be taken.
-  saleJournal(locked.parcel, locked.amounts);
+  saleJournal(locked.parcel, locked.amounts, locked.walletPaidMinor);
   commissionJournal(locked.parcel, locked.amounts, locked.commissionMinor);
 
   const tryNo = (existing?.tryNo ?? 0) + 1;
@@ -78,7 +80,7 @@ export async function prepareCapture(
   const data = {
     status: 'pending' as const,
     authorizationId: authorization.id,
-    amountMinor: locked.amounts.totalMinor,
+    amountMinor: cardMinor,
     currency: locked.currency,
     idempotencyKey,
     tryNo,
@@ -177,7 +179,7 @@ async function saveCapture(
     data: { status: 'captured' },
   });
   await postAll(tx, [
-    saleJournal(locked.parcel, locked.amounts),
+    saleJournal(locked.parcel, locked.amounts, locked.walletPaidMinor),
     commissionJournal(locked.parcel, locked.amounts, locked.commissionMinor),
     ...(result.feeMinor !== undefined && result.feeMinor !== null && result.feeMinor > 0n
       ? [cardFeeJournal(capture.id, result.feeMinor)]

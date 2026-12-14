@@ -29,6 +29,9 @@ export const LEDGER_JOURNAL_TYPES = [
   'payout_transfer_reversal',
   'payout_outside',
   'stripe_topup',
+  'wallet_spend',
+  'wallet_spend_reversal',
+  'wallet_cashout',
 ] as const;
 
 export const ledgerJournalTypeSchema = z.enum(LEDGER_JOURNAL_TYPES);
@@ -100,7 +103,7 @@ export const adminLedgerAccountSummarySchema = z.object({
   code: z.string(),
   label: z.string(),
   type: z.enum(['asset', 'liability', 'revenue', 'difference', 'expense']),
-  ownerType: z.enum(['platform', 'seller', 'staff']),
+  ownerType: z.enum(['platform', 'seller', 'staff', 'buyer']),
   ownerId: z.string().nullable(),
   debitMinor: z.number().int().nonnegative(),
   creditMinor: z.number().int().nonnegative(),

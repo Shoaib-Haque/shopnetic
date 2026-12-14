@@ -45,6 +45,8 @@ export interface StepPaymentProps {
   groups: SellerCheckoutGroup[];
   currency: string;
   locale: string;
+  /** plan/47 RT4: the wallet pays the whole order, so no card is needed (card choice only). */
+  walletCoversAll?: boolean;
 }
 
 export function StepPayment({
@@ -70,6 +72,7 @@ export function StepPayment({
   groups,
   currency,
   locale,
+  walletCoversAll = false,
 }: StepPaymentProps) {
   const t = useTranslations('checkout.steps.payment');
   const errorRef = useRef<HTMLDivElement>(null);
@@ -109,7 +112,8 @@ export function StepPayment({
 
   const isStripe = paymentProvider === 'stripe';
   const usingNewStripeCard = selectedMethod !== 'cod' && selectedSavedCardId === null;
-  const continueDisabled = isStripe && usingNewStripeCard && !stripeReady;
+  const walletOnly = walletCoversAll && selectedMethod !== 'cod';
+  const continueDisabled = isStripe && usingNewStripeCard && !stripeReady && !walletOnly;
 
   return (
     <section className="rounded-card bg-surface p-4 sm:p-6 shadow-1">
@@ -153,7 +157,9 @@ export function StepPayment({
           ) : (
             <CreditCard className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           )}
-          <span className="font-medium text-foreground">{getMethodSummary(selectedMethod)}</span>
+          <span className="font-medium text-foreground">
+            {walletOnly ? t('walletOnly') : getMethodSummary(selectedMethod)}
+          </span>
         </div>
       )}
 
@@ -166,6 +172,14 @@ export function StepPayment({
           }
         >
           <div className="space-y-4">
+            {walletOnly && (
+              <p
+                className="rounded-card border border-success/30 bg-success-muted p-3.5 text-body-sm font-medium text-success"
+                data-testid="wallet-covers-all"
+              >
+                {t('walletCoversAll')}
+              </p>
+            )}
             {errorMessage && (
               <div
                 ref={errorRef}
@@ -342,6 +356,14 @@ export function StepPayment({
       ) : (
         <AnimatedCollapse open={isOpen} className="mt-4 pl-0 sm:pl-10">
           <div className="space-y-4">
+            {walletOnly && (
+              <p
+                className="rounded-card border border-success/30 bg-success-muted p-3.5 text-body-sm font-medium text-success"
+                data-testid="wallet-covers-all"
+              >
+                {t('walletCoversAll')}
+              </p>
+            )}
             {errorMessage && (
               <div
                 ref={errorRef}

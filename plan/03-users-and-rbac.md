@@ -362,6 +362,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-14 — `47` RT4: `wallet:manage` now guards the cash-out API (`/admin/v1/wallet/cashouts`, Service Admin 403) and the admin realtime room `queue:wallet`; the buyer page wallet card reads with `buyer:read`. Review pending.
 - 2026-12-11 — `47` RT0: added `seller:returns:manage` (Seller), `return:read` (Service Admin, Admin, Super Admin), `return:manage` (Admin, Super Admin), and `wallet:manage` (Admin, Super Admin); seeded by `packages/db/prisma/seed.ts`.
 - 2026-12-09 — `30` RP0: added `report:finance:read` (`REPORT_FINANCE_READ`) for `ADMIN` and `SUPER_ADMIN` only (Service Admin gets neither `report:read` nor `report:finance:read`; seeded by `packages/db/prisma/seed.ts`).
 - 2026-12-03 — `44` S5: permission `payment:reconcile` for `ADMIN` and `SUPER_ADMIN` (`GET/POST admin/v1/payments/reconciliation-issues` and `Payments -> Reconciliation`).

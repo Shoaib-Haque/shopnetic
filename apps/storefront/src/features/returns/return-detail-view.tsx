@@ -239,9 +239,22 @@ export function ReturnDetailView({
               className={`text-body-sm ${data.refund.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}
               data-testid="return-refund-state"
             >
-              {t(`refundState.${data.refund.status}`, {
-                amount: formatMoney(data.refund.amountMinor, 'USD', locale),
-              })}
+              {data.refund.status === 'succeeded' && data.refund.walletMinor > 0
+                ? data.refund.walletMinor >= data.refund.amountMinor
+                  ? t('refundState.succeededWallet', {
+                      amount: formatMoney(data.refund.amountMinor, 'USD', locale),
+                    })
+                  : t('refundState.succeededSplit', {
+                      card: formatMoney(
+                        data.refund.amountMinor - data.refund.walletMinor,
+                        'USD',
+                        locale,
+                      ),
+                      wallet: formatMoney(data.refund.walletMinor, 'USD', locale),
+                    })
+                : t(`refundState.${data.refund.status}`, {
+                    amount: formatMoney(data.refund.amountMinor, 'USD', locale),
+                  })}
             </p>
           ) : null}
         </Surface>

@@ -17,6 +17,7 @@
         "chargebackOpened": "Chargeback opened",
         "reconciliationAlert": "Payment reconciliation alert",
         "payoutAlert": "Seller payout alert",
+        "walletCashoutRequested": "Wallet cash-out requested",
         "systemAlert": "System alert",
         "notification": "Staff notification"
       },
@@ -44,6 +45,7 @@
       },
       "reconciliation": "Reconciliation",
       "payouts": "Payouts",
+      "walletCashouts": "Wallet cash-outs",
       "dashboard": "Dashboard",
       "reports": "Reports",
       "sellers": "Sellers",

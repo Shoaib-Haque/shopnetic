@@ -84,7 +84,7 @@ Parent order status is calculated from its sub-order statuses via `rollupOrderSt
 
 ## 4. Ledger
 
-Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, seller_receivable:{seller}, seller_reserve:{seller} (payout reserve, `45` PO-T2), commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`), chargeback_hold, dispute_fee_expense (`expense`).
+Accounts: gateway_clearing, cash_with_staff:{account}, cash_office, cash_difference, escrow:{seller}, seller_available:{seller}, seller_receivable:{seller}, seller_reserve:{seller} (payout reserve, `45` PO-T2), commission_revenue, shipping_revenue, tax_payable, promotion_expense (`expense`), card_fee_expense (`expense`), chargeback_hold, dispute_fee_expense (`expense`), buyer_wallet:{buyer} (`liability`, the buyer's Shopnetic wallet), wallet_reserved (`liability`, wallet money of placed parcels before their paid moment), wallet_cashout_clearing (`asset`, cash-outs paid by hand outside Shopnetic) — wallet accounts from `47` RT4.
 Every journal balances (checked in code AND by a database constraint trigger); entries are never updated or deleted; corrections are reversal journals.
 
 Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
@@ -105,6 +105,8 @@ Example SN-261124-A0VA52 (items 19.99, shipping 4.99, tax 2.06 = 27.04):
 | Chargeback won | gateway_clearing (returned amount + returned fee) | chargeback_hold (amount), dispute_fee_expense (returned fee, if any) |
 | Chargeback lost (in escrow) | escrow (items - S - SS - commission), commission_revenue (commission), shipping_revenue, tax_payable | chargeback_hold (disputed amount), promotion_expense (platform promo, when present), points_liability (points, when present) |
 | Chargeback lost (already released) | seller_receivable:{seller} (items - S - SS - commission), shipping_revenue, tax_payable, commission_income | chargeback_hold (disputed amount) |
+
+Wallet journals (`47` RT4): placement `wallet_spend` buyer_wallet → wallet_reserved (the parcel's wallet share); at the paid moment the sale journal debits wallet_reserved for that share and gateway_clearing (or cash) only for the rest; a cancel before the paid moment `wallet_spend_reversal` wallet_reserved → buyer_wallet; a refund credits buyer_wallet with its wallet part (pro rata, COD and wallet-only parcels wholly) instead of gateway_clearing; a cash-out marked paid `wallet_cashout` buyer_wallet → wallet_cashout_clearing. A card parcel paid wholly by the wallet has a capture of 0 with no authorization as its paid moment.
 
 Payout journals (reserve hold and release, owed offset, transfer, transfer reversal, paid outside Stripe, Stripe top-up) are in `45` section 3.2. A release may be followed by a `reserve_hold` journal in the same transaction when the seller has a reserve.
 

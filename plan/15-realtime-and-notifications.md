@@ -59,6 +59,7 @@ domain outbox row (committed) ─► domain-event-processor ─► live-event-pu
 | `review.report_submitted` | `/admin` | `queue:reports` | `report.new` | `{ reportId, targetType }` | Localized alert in `AdminNotificationBell` |
 | `payment.chargeback_opened`, `payment.reconciliation_alert` | `/admin` | `queue:disputes` | `system.alert` | `{ kind, title, targetType: 'order' }` | Published by `stripe-events` worker (`apps/workers/src/payments/stripe-events-processor.ts`); localized in `AdminNotificationBell` |
 | `payment.payout_alert` | `/admin` | `queue:payouts` | `system.alert` | `{ kind, title, link: '/payments/payouts' }` | Published by the `payout-run` worker (`45`); localized in `AdminNotificationBell` |
+| `wallet.cashout_requested` | `/admin` | `queue:wallet` | `system.alert` | `{ kind, title, link: '/payments/wallet-cashouts?target=<id>' }` | Published by `live-event-publisher` (`47` RT4); room needs `wallet:manage`; localized in `AdminNotificationBell` |
 | `suborder.confirmed`, `packed`, `picked_up`, `attempt_failed`, `delivered`, `returning`, `returned`, `cancelled` | `/buyer` | `user:{buyerAccountId}` | `order.updated` | `{ orderNumber, subOrderId, status }` | Buyer's own room (`order:{id}` removed); `OrderDetailView` refetches debounced 1 s |
 
 - Publish failures are logged (`warn`) and never fail or retry the outbox job so email and in-app delivery are never blocked.
@@ -215,3 +216,4 @@ realtime reconnect reconciliation.
 
 - 2026-11-26 — Socket sign-in changed to short tickets (Claude, verification fix batch 3): the BFF socket-token routes returned the access token to page JavaScript (staff included). Now a 60 s `realtime` ticket per namespace, admin queue rooms by permission, renew within 5 minutes or the socket is closed. `AuthGuard` now records the session id like `StaffAuthGuard`. `order:{id}` rooms and their API ownership call removed (no client used them).
 - 2026-12-11 — `plan/47` RT3: added `buyer.return_refunded` (transactional, email locked, in-app + email with the credit note attached), sent on `PAYMENT_REFUNDED` events that carry a `returnId`. Review pending.
+- 2026-12-14 — `plan/47` RT4: `buyer.wallet_cashout_paid` and `buyer.wallet_cashout_cancelled` (in-app + locked email, no push); `buyer.payment_refunded` and `buyer.return_refunded` gain case keys `.wallet` and `.split` (refund wording by where the money went); admin room `queue:wallet` (`wallet:manage`) gets `system.alert` kind `wallet.cashout_requested` with link `/payments/wallet-cashouts?target=<id>`. Review pending.

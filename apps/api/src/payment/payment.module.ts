@@ -21,6 +21,13 @@ import { SellerOwnPayoutsService } from './seller-own-payouts.service.js';
 import { SellerStatementsService } from './seller-statements.service.js';
 import { StorageModule } from '../storage/storage.module.js';
 
+import {
+  AdminBuyerWalletController,
+  AdminWalletCashoutsController,
+  BuyerWalletController,
+} from './wallet.controller.js';
+import { WalletService } from './wallet.service.js';
+
 @Module({
   imports: [AuditModule, AuthModule, StorageModule],
   controllers: [
@@ -29,6 +36,9 @@ import { StorageModule } from '../storage/storage.module.js';
     ReconciliationController,
     PayoutsAdminController,
     SellerOwnPayoutsController,
+    BuyerWalletController,
+    AdminWalletCashoutsController,
+    AdminBuyerWalletController,
   ],
   providers: [
     {
@@ -52,6 +62,7 @@ import { StorageModule } from '../storage/storage.module.js';
     PayoutsAdminService,
     SellerOwnPayoutsService,
     SellerStatementsService,
+    WalletService,
   ],
   exports: [
     PAYMENT_PROVIDER,

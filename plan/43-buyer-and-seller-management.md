@@ -192,6 +192,7 @@ Storefront steps live in plan/41 (R8–R11), admin steps in `plan/Manual_UI_test
 
 ## Changelog
 
+- 2026-12-14 — `47` RT4: new blocker `wallet_not_settled` (wallet balance not 0 or an open cash-out) for admin anonymize and the nightly `buyer-deletion` job; self-serve deletion answers 409 `WALLET_NOT_SETTLED` ("Pay out or settle the wallet first"). Review pending.
 - 2026-12-09 — Anonymize leaves invoices and credit notes as issued (`46` INV-D13).
 
 - 2026-12-08 — Section 3: buyer page "Sales tax" card (`33` TX1); anonymize clears the tax-exempt fields.

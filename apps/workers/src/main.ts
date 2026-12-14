@@ -72,6 +72,7 @@ import {
 } from './orders/dispute-sla-sweeper.js';
 import { buildOrderDispatchJobs, isOrderDispatchEvent } from './orders/order-dispatch.js';
 import { buildBuyerDispatchJobs, isBuyerDispatchEvent } from './identity/buyer-dispatch.js';
+import { buildWalletDispatchJobs, isWalletDispatchEvent } from './payments/wallet-dispatch.js';
 import {
   buildSellerPayoutDispatchJobs,
   isSellerPayoutDispatchEvent,
@@ -336,13 +337,16 @@ function main(): void {
         handles: (eventType) =>
           isOrderDispatchEvent(eventType) ||
           isBuyerDispatchEvent(eventType) ||
-          isSellerPayoutDispatchEvent(eventType),
+          isSellerPayoutDispatchEvent(eventType) ||
+          isWalletDispatchEvent(eventType),
         build: async (job) =>
-          isSellerPayoutDispatchEvent(job.eventType)
-            ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
-            : isBuyerDispatchEvent(job.eventType)
-              ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
-              : buildOrderDispatchJobs(job, noticeReader, links),
+          isWalletDispatchEvent(job.eventType)
+            ? buildWalletDispatchJobs(job, { wallet: `${env.APP_WEB_URL}/en/account/wallet` })
+            : isSellerPayoutDispatchEvent(job.eventType)
+              ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+              : isBuyerDispatchEvent(job.eventType)
+                ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
+                : buildOrderDispatchJobs(job, noticeReader, links),
       },
       liveEventPublisher,
       notificationDispatchQueue,

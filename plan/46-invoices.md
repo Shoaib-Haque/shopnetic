@@ -195,6 +195,7 @@ Run on the review stack (seller 3011, admin 3012) with seed test accounts only. 
 
 ## Changelog
 
+- 2026-12-14 — `47` RT4: invoices print "Paid with Shopnetic wallet" for the wallet share (`walletMinor` from `sub_order.wallet_paid_minor`) and credit notes "Refunded to Shopnetic wallet" (from `refund.wallet_part_minor`); a wallet-only parcel hides the card/COD line. A card parcel paid wholly by the wallet gets its invoice at pickup from a capture of 0 (its paid moment). Review pending.
 - 2026-12-09 — INV3, INV3-fix and INV3-fix2 (slip blob URL revoked after 30 s) passed on review; phase Shipped. INV-D12 wording: parcel code only once packed.
 - 2026-12-09 — INV3-fix built (omit `Parcel code` on packing slip before packing + fallback filename `packing-slip-<orderNumber>.pdf`, shared `triggerFileDownload` anchor helper in `@shopnetic/ui` replacing `window.open` so slow downloads aren't popup-blocked, `documentKindSchema.parse` replacing `as DocumentKind`). Review pending.
 - 2026-12-09 — INV3 built (download endpoints + signed URLs, buyer/seller/admin `documents` & `documentStatus` on order views, Storefront/Seller/Admin BFF proxies and `ParcelDocuments` UI, Seller & Admin `packing-slip` PDF endpoints + buttons; B1/B6/C1–C3/D1/D2/E1/E2/E5 verified in unit/HTTP/UI tests). Review pending.

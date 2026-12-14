@@ -1,6 +1,8 @@
 import {
   REALTIME_GATEWAY_CHANNEL,
+  formatMoney,
   realtimeGatewayEventSchema,
+  walletCashoutEventPayloadSchema,
   type RealtimeGatewayEvent,
 } from '@shopnetic/contracts';
 import { DomainEvent, type DomainEventJob } from '@shopnetic/events';
@@ -213,6 +215,24 @@ export function createLiveEventPublisher(
             room: 'queue:reports',
             event: 'report.new',
             data: { reportId, targetType },
+          });
+          return;
+        }
+
+        // 3b. Buyer wallet cash-out requests -> /admin queue:wallet (plan/47 RT4, wallet:manage)
+        if (job.eventType === DomainEvent.WALLET_CASHOUT_REQUESTED) {
+          const parsed = walletCashoutEventPayloadSchema.safeParse(payload);
+          if (!parsed.success) return;
+          const amount = formatMoney(parsed.data.amountMinor, parsed.data.currency, 'en');
+          await emitValidated({
+            namespace: '/admin',
+            room: 'queue:wallet',
+            event: 'system.alert',
+            data: {
+              kind: DomainEvent.WALLET_CASHOUT_REQUESTED,
+              title: `Wallet cash-out of ${amount} requested`,
+              link: `/payments/wallet-cashouts?target=${parsed.data.cashoutId}`,
+            },
           });
           return;
         }

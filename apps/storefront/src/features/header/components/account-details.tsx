@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { BadgeCheck, Bell, CreditCard, MailWarning, Coins } from 'lucide-react';
+import { BadgeCheck, Bell, CreditCard, MailWarning, Coins, Wallet } from 'lucide-react';
 import { useSession } from '@/features/auth/session-store';
 import { DeleteAccount } from '@/features/account/delete-account';
 import { LatestOrderCard } from '@/features/orders/components/latest-order-card';
@@ -74,6 +74,13 @@ export function AccountDetails({ locale }: { locale: string }) {
           >
             <Coins className="h-4 w-4" aria-hidden="true" />
             {t('pointsLink')}
+          </Link>
+          <Link
+            href={`/${locale}/account/wallet`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-input px-4 text-sm font-medium hover:bg-muted"
+          >
+            <Wallet className="h-4 w-4" aria-hidden="true" />
+            {t('walletLink')}
           </Link>
           <Link
             href={`/${locale}/account/payment-methods`}

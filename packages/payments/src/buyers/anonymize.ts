@@ -7,6 +7,7 @@ import {
 } from '@shopnetic/contracts';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { expireAllPoints } from '../points/expiry.js';
+import { walletBalance } from '../wallet/wallet.js';
 
 /**
  * GDPR anonymize (plan/43 BM-D3, BM-D10), shared by admin anonymize (api) and the nightly
@@ -26,11 +27,14 @@ export const OPEN_DISPUTE_STATUSES: readonly DisputeStatus[] = [
   'under_review',
 ];
 
-type Db = Pick<LedgerTx, 'subOrder' | 'disputeCase' | 'seller'>;
+type Db = Pick<
+  LedgerTx,
+  'subOrder' | 'disputeCase' | 'seller' | 'walletEntry' | 'walletCashoutRequest'
+>;
 
 /** BM-D3: what stops anonymize now (open parcels, open disputes, a seller of their own). */
 export async function anonymizeBlockers(db: Db, accountId: string): Promise<AnonymizeBlocker[]> {
-  const [parcels, disputes, sellers] = await Promise.all([
+  const [parcels, disputes, sellers, wallet] = await Promise.all([
     db.subOrder.count({
       where: { order: { accountId }, status: { notIn: [...FINAL_PARCEL_STATUSES] } },
     }),
@@ -39,12 +43,26 @@ export async function anonymizeBlockers(db: Db, accountId: string): Promise<Anon
     }),
     // A closed seller no longer counts: "close the seller first" (BM-D3).
     db.seller.count({ where: { accountId, status: { not: 'closed' }, deletedAt: null } }),
+    walletUnsettled(db, accountId),
   ]);
   const out: AnonymizeBlocker[] = [];
   if (parcels > 0) out.push('open_parcels');
   if (disputes > 0) out.push('open_disputes');
   if (sellers > 0) out.push('owns_seller');
+  if (wallet) out.push('wallet_not_settled');
   return out;
+}
+
+/** plan/47 RT4: money in the wallet or an open cash-out stops anonymize and self-serve deletion. */
+export async function walletUnsettled(
+  db: Pick<LedgerTx, 'walletEntry' | 'walletCashoutRequest'>,
+  accountId: string,
+): Promise<boolean> {
+  const [balance, open] = await Promise.all([
+    walletBalance(db, accountId),
+    db.walletCashoutRequest.count({ where: { buyerAccountId: accountId, status: 'requested' } }),
+  ]);
+  return balance !== 0n || open > 0;
 }
 
 /** What one anonymize removed, for the audit row (counts only). */

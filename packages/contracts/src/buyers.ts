@@ -103,7 +103,13 @@ export const adminBuyerOrderSchema = z.object({
 export type AdminBuyerOrder = z.infer<typeof adminBuyerOrderSchema>;
 
 /** Why anonymize cannot run now (BM-D3): finish or close these first. */
-export const anonymizeBlockerSchema = z.enum(['open_parcels', 'open_disputes', 'owns_seller']);
+/** `wallet_not_settled`: a wallet balance or an open cash-out (plan/47 RT4). */
+export const anonymizeBlockerSchema = z.enum([
+  'open_parcels',
+  'open_disputes',
+  'owns_seller',
+  'wallet_not_settled',
+]);
 export type AnonymizeBlocker = z.infer<typeof anonymizeBlockerSchema>;
 
 export const adminBuyerDetailSchema = adminBuyerSummarySchema.extend({

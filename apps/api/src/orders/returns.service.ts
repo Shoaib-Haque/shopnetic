@@ -1130,8 +1130,8 @@ export class ReturnsService {
   }
 
   /**
-   * The refund of a return as stored (plan/47 RT3): its state and its real breakdown, which
-   * replaces the preview once the refund is prepared.
+   * The refund of a return as stored (plan/47 RT3, RT4): its state, the wallet part and its real
+   * breakdown, which replaces the preview once the refund is prepared.
    */
   private async refundOf(row: {
     refundId: string | null;
@@ -1146,6 +1146,7 @@ export class ReturnsService {
           refund: {
             status: f.status,
             amountMinor: Number(f.amountMinor),
+            walletMinor: Number(f.walletPartMinor),
             failureCode: f.failureCode,
             succeededAt: f.succeededAt?.toISOString() ?? null,
           },
@@ -1162,22 +1163,18 @@ export class ReturnsService {
         };
       }
     }
+    // plan/47 RT4: accepted, refund not prepared yet (the return sweeper starts it).
     if (row.status === 'accepted') {
-      const sub = await this.prisma.subOrder.findUnique({
-        where: { id: row.subOrderId },
-        select: { order: { select: { paymentMethodType: true } } },
-      });
-      if (sub?.order.paymentMethodType === 'cod') {
-        return {
-          refund: {
-            status: 'wallet_pending',
-            amountMinor: 0,
-            failureCode: null,
-            succeededAt: null,
-          },
-          breakdown: null,
-        };
-      }
+      return {
+        refund: {
+          status: 'pending',
+          amountMinor: 0,
+          walletMinor: 0,
+          failureCode: null,
+          succeededAt: null,
+        },
+        breakdown: null,
+      };
     }
     return { refund: null, breakdown: null };
   }

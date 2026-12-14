@@ -64,6 +64,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
     currency: 'USD',
     pointsDiscountMinor: 0,
     points: null,
+    wallet: null,
     addressId: mockAddress.id,
     address: mockAddress,
     itemsSubtotalMinor: 5000,

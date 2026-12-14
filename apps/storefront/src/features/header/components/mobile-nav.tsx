@@ -83,6 +83,9 @@ export function MobileNav({ locale, categories, sellerAppUrl }: MobileNavProps) 
                 <Link href={`/${locale}/account/points`} onClick={close} className={rowClass}>
                   {tAccount('points')}
                 </Link>
+                <Link href={`/${locale}/account/wallet`} onClick={close} className={rowClass}>
+                  {tAccount('wallet')}
+                </Link>
               </>
             ) : session.status === 'anon' ? (
               <>

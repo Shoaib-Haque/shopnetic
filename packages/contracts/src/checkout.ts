@@ -5,6 +5,7 @@ import { appliedCouponViewSchema } from './coupons.js';
 import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-tiers.js';
 import { appliedDealViewSchema, dealNudgeViewSchema } from './bogo-deals.js';
 import { checkoutPointsViewSchema } from './points.js';
+import { checkoutWalletViewSchema } from './wallet.js';
 
 export const checkoutSessionStatusSchema = z.enum(['open', 'placed', 'abandoned', 'expired']);
 export type CheckoutSessionStatus = z.infer<typeof checkoutSessionStatusSchema>;
@@ -102,6 +103,8 @@ export const checkoutSessionViewSchema = z.object({
   /** Part of `discountTotalMinor` paid with points (plan/34 LP4). */
   pointsDiscountMinor: z.number().int().min(0).default(0),
   points: checkoutPointsViewSchema.nullable().default(null),
+  /** plan/47 RT4: buyer wallet at checkout; null when there is no balance to use. */
+  wallet: checkoutWalletViewSchema.nullable().default(null),
   groups: z.array(sellerCheckoutGroupSchema),
   lines: z.array(checkoutLineViewSchema),
   createdAt: z.string().datetime(),
@@ -130,6 +133,10 @@ export const paymentActionRequiredExtraSchema = z.object({
 });
 export type PaymentActionRequiredExtra = z.infer<typeof paymentActionRequiredExtraSchema>;
 
+/** plan/47 RT4 (RT-P5): "Use wallet balance" at checkout. */
+export const setCheckoutWalletInputSchema = z.object({ use: z.boolean() }).strict();
+export type SetCheckoutWalletInput = z.infer<typeof setCheckoutWalletInputSchema>;
+
 export const placeOrderSchema = z
   .object({
     paymentMethodType: paymentMethodTypeSchema.default('card'),
@@ -151,13 +158,12 @@ export const placeOrderSchema = z
       }
       return;
     }
-    const hasNew = v.paymentMethodRef !== undefined;
-    const hasSaved = v.savedCardId !== undefined;
-    if (hasNew === hasSaved) {
+    // Neither: the wallet pays the whole order (plan/47 RT4); the server refuses it otherwise.
+    if (v.paymentMethodRef !== undefined && v.savedCardId !== undefined) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: [hasNew && hasSaved ? 'savedCardId' : 'paymentMethodRef'],
-        message: 'a card needs either paymentMethodRef or savedCardId',
+        path: ['savedCardId'],
+        message: 'a card needs either paymentMethodRef or savedCardId, not both',
       });
     }
   });

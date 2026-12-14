@@ -65,6 +65,7 @@ export {
   OPEN_DISPUTE_STATUSES,
   anonymizeBlockers,
   clearBuyerData,
+  walletUnsettled,
   type ClearedCounts,
 } from './buyers/anonymize.js';
 export {
@@ -182,3 +183,20 @@ export {
   type LedgerCheckResult,
   type LedgerCompareMeasure,
 } from './reports/ledger-check.js';
+export {
+  WALLET_CASHOUT_REFERENCE_MAX,
+  WALLET_MIN_CASHOUT_MINOR,
+  WalletError,
+  allocateWallet,
+  cancelCashout,
+  creditWalletForRefund,
+  lockWallet,
+  markCashoutPaid,
+  releaseParcelWallet,
+  requestCashout,
+  reserveParcelWallet,
+  walletBalance,
+  walletShareUpTo,
+  walletSpendable,
+  type WalletErrorCode,
+} from './wallet/wallet.js';

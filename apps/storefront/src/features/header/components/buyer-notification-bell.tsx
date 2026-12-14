@@ -45,6 +45,10 @@ function messageFor(
       return t('items.buyer_payment_refund_failed', { number });
     case 'buyer.payment_declined':
       return t('items.buyer_payment_declined', { number });
+    case 'buyer.wallet_cashout_paid':
+      return t('items.buyer_wallet_cashout_paid');
+    case 'buyer.wallet_cashout_cancelled':
+      return t('items.buyer_wallet_cashout_cancelled');
     default:
       return number;
   }
@@ -216,9 +220,11 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
     }
     setOpen(false);
     router.push(
-      item.payload.orderNumber
-        ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
-        : `/${locale}/account/orders`,
+      item.payload.cashoutId
+        ? `/${locale}/account/wallet`
+        : item.payload.orderNumber
+          ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
+          : `/${locale}/account/orders`,
     );
   };
 

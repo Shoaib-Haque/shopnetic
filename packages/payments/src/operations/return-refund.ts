@@ -19,6 +19,7 @@ import { refreshOwedSince } from '../payouts/owed.js';
 import { lockSellerPayouts } from '../payouts/state.js';
 import { returnSpentPointsForRefund, reverseEarnedPointsForRefund } from '../points/points.js';
 import type { OperationResult } from '../provider/provider.js';
+import { creditWalletForRefund, walletShareUpTo } from '../wallet/wallet.js';
 import {
   backoffSeconds,
   callProvider,
@@ -49,10 +50,10 @@ function isAccepted(inspection: string | null): boolean {
 }
 
 /**
- * Card refund of an accepted return (plan/47 RT-T8), step 1 inside the caller's transaction (the
- * one that accepts the return). After the commit call `runReturnRefund`; if that never happens
- * the settle sweeper does it. `null`: nothing to pay to the card now (COD waits for the wallet,
- * RT4), or the refund exists already.
+ * Refund of an accepted return (plan/47 RT-T8), step 1 inside the caller's transaction (the one
+ * that accepts the return). After the commit call `runReturnRefund`; if that never happens the
+ * settle sweeper does it. `null`: nothing to pay to the card now: COD and wallet-only parcels are
+ * paid back to the wallet at once (RT-D4, RT4), or the refund exists already.
  */
 export async function beginReturnRefund(
   tx: LedgerTx,
@@ -94,14 +95,17 @@ async function prepareReturnRefund(
   });
   if (!ret) throw new PaymentError('NOT_FOUND', `Return ${returnId} not found`);
   const locked = await lockParcel(tx, ret.subOrderId);
-  if (!locked.isCard) return { outcome: { status: 'pending' } };
   if (ret.status === 'refunded') return { outcome: { status: 'succeeded' } };
   if (ret.status !== 'accepted') {
     throw new PaymentError('INVALID_STATE', `Return is ${ret.status}, not accepted`);
   }
-  // Orders without a card payment record (before plan/42 payments) get no automatic refund.
+  const { totalMinor: parcelTotal } = locked.amounts;
+  // plan/47 RT4: COD (RT-D4) and card parcels paid wholly with the wallet go back to the wallet.
+  const toWallet =
+    !locked.isCard || (locked.walletPaidMinor > 0n && locked.walletPaidMinor === parcelTotal);
   const authorization = locked.authorization;
-  if (!authorization) return { outcome: { status: 'pending' } };
+  // Orders without a card payment record (before plan/42 payments) get no automatic refund.
+  if (!toWallet && !authorization) return { outcome: { status: 'pending' } };
 
   const existing = ret.refundId
     ? await tx.paymentRefund.findUnique({ where: { id: ret.refundId } })
@@ -118,11 +122,18 @@ async function prepareReturnRefund(
   }
 
   const capture = await tx.paymentCapture.findUnique({ where: { subOrderId: ret.subOrderId } });
-  if (capture?.status !== 'succeeded') return { outcome: { status: 'pending' } };
+  const paid = toWallet
+    ? (await tx.ledgerJournal.count({
+        where: { type: { in: ['sale', 'cod_sale'] }, refType: 'sub_order', refId: ret.subOrderId },
+      })) > 0
+    : capture?.status === 'succeeded';
+  if (!paid) return { outcome: { status: 'pending' } };
+  const capturedCard = capture?.status === 'succeeded' ? capture.amountMinor : 0n;
+  const limits = { capturedCard, paidTotal: parcelTotal };
 
   if (existing) {
     // A final refusal before: same amounts, new try, new key.
-    await guardCaptured(tx, ret.subOrderId, existing.amountMinor, capture.amountMinor, existing.id);
+    await guardCaptured(tx, ret.subOrderId, existing, limits, existing.id);
     const tryNo = existing.tryNo + 1;
     const idempotencyKey = `refund:return:${ret.id}:${tryNo}`;
     await tx.paymentRefund.update({
@@ -140,17 +151,28 @@ async function prepareReturnRefund(
   }
 
   const amounts = await computeReturnRefund(tx, ret);
-  await guardCaptured(tx, ret.subOrderId, amounts.totalMinor, capture.amountMinor, null);
+  const walletPartMinor = toWallet
+    ? amounts.totalMinor
+    : await walletPartOfReturn(tx, locked, amounts.totalMinor);
+  await guardCaptured(
+    tx,
+    ret.subOrderId,
+    { amountMinor: amounts.totalMinor, walletPartMinor },
+    limits,
+    null,
+  );
 
   const tryNo = 1;
   const idempotencyKey = `refund:return:${ret.id}:${tryNo}`;
-  const zero = amounts.totalMinor === 0n;
+  // Nothing goes to the card: all to the wallet, or the pickup fee took it all.
+  const zero = amounts.totalMinor === walletPartMinor;
   const refund = await tx.paymentRefund.create({
     data: {
       subOrderId: ret.subOrderId,
-      authorizationId: authorization.id,
+      authorizationId: authorization?.id ?? null,
       returnId: ret.id,
       amountMinor: amounts.totalMinor,
+      walletPartMinor,
       itemsMinor: amounts.itemsMinor,
       itemTaxMinor: amounts.itemTaxMinor,
       shippingMinor: amounts.shippingMinor,
@@ -189,7 +211,7 @@ async function prepareReturnRefund(
   await tx.returnRequest.update({ where: { id: ret.id }, data: { refundId: refund.id } });
 
   if (zero) {
-    // Nothing goes to the card (the pickup fee took it all); the ledger still moves.
+    // Nothing goes to the card; the ledger and the wallet still move.
     await tx.paymentRefund.update({
       where: { id: refund.id },
       data: { status: 'succeeded', succeededAt: new Date() },
@@ -200,12 +222,38 @@ async function prepareReturnRefund(
   return { call: { refundId: refund.id, subOrderId: ret.subOrderId, idempotencyKey } };
 }
 
-/** Sum of the parcel's succeeded and pending refunds + this one ≤ captured (RT-T8). */
+/**
+ * RT-P5: the wallet share of this refund, pro rata over all refunds of the parcel so far, so the
+ * card parts never pass what was captured and the wallet parts add up to what the wallet paid.
+ */
+async function walletPartOfReturn(
+  tx: LedgerTx,
+  locked: LockedParcel,
+  totalMinor: bigint,
+): Promise<bigint> {
+  if (locked.walletPaidMinor === 0n) return 0n;
+  const before = await tx.paymentRefund.aggregate({
+    where: { subOrderId: locked.parcel.subOrderId, status: { in: ['succeeded', 'pending'] } },
+    _sum: { amountMinor: true, walletPartMinor: true },
+  });
+  const upTo = walletShareUpTo(
+    (before._sum.amountMinor ?? 0n) + totalMinor,
+    locked.walletPaidMinor,
+    locked.amounts.totalMinor,
+  );
+  const part = upTo - (before._sum.walletPartMinor ?? 0n);
+  return part < 0n ? 0n : part > totalMinor ? totalMinor : part;
+}
+
+/**
+ * Sum of the parcel's succeeded and pending refunds + this one: card parts ≤ captured, and all of
+ * them ≤ what the buyer paid (RT-T8, RT4).
+ */
 async function guardCaptured(
   tx: LedgerTx,
   subOrderId: string,
-  amountMinor: bigint,
-  capturedMinor: bigint,
+  refund: { amountMinor: bigint; walletPartMinor: bigint },
+  limits: { capturedCard: bigint; paidTotal: bigint },
   exceptId: string | null,
 ): Promise<void> {
   const sums = await tx.paymentRefund.aggregate({
@@ -214,9 +262,11 @@ async function guardCaptured(
       status: { in: ['succeeded', 'pending'] },
       ...(exceptId ? { id: { not: exceptId } } : {}),
     },
-    _sum: { amountMinor: true },
+    _sum: { amountMinor: true, walletPartMinor: true },
   });
-  if ((sums._sum.amountMinor ?? 0n) + amountMinor > capturedMinor) {
+  const all = (sums._sum.amountMinor ?? 0n) + refund.amountMinor;
+  const card = all - (sums._sum.walletPartMinor ?? 0n) - refund.walletPartMinor;
+  if (card > limits.capturedCard || all > limits.paidTotal) {
     throw new PaymentError(
       'REFUND_EXCEEDS_CAPTURED',
       'The refunds of this parcel would be more than was captured',
@@ -351,7 +401,8 @@ export async function runReturnRefund(
   const result = await callProvider(ctx, { ...call }, () =>
     resolveProvider(ctx, authProvider).refund({
       providerRef,
-      amountMinor: refund.amountMinor,
+      // RT4: the wallet part is not the card's.
+      amountMinor: refund.amountMinor - refund.walletPartMinor,
       currency: refund.currency,
       idempotencyKey: call.idempotencyKey,
     }),
@@ -533,8 +584,24 @@ async function applySucceeded(
       ];
     }
   }
-  await postJournal(tx, returnRefundJournal(refund.id, ret.returnNumber, a, sellerSide));
+  await postJournal(
+    tx,
+    returnRefundJournal(refund.id, ret.returnNumber, a, sellerSide, {
+      buyerAccountId: locked.buyerAccountId,
+      minor: refund.walletPartMinor,
+    }),
+  );
   if (released) await refreshOwedSince(tx, sellerId, new Date());
+  // RT4: the wallet part (all of it for COD) is on the wallet now.
+  const walletEntryId = await creditWalletForRefund(
+    tx,
+    locked.buyerAccountId,
+    refund.id,
+    refund.walletPartMinor,
+  );
+  if (walletEntryId) {
+    await tx.returnRequest.update({ where: { id: ret.id }, data: { walletEntryId } });
+  }
 
   // RT-T11: points in the same share as the returned items.
   await returnSpentPointsForRefund(tx, subOrderId, refund.id, Number(a.pointsMinor));
@@ -579,6 +646,7 @@ async function applySucceeded(
     refundId: refund.id,
     returnId: ret.id,
     returnNumber: ret.returnNumber,
+    walletMinor: refund.walletPartMinor,
   });
 }
 

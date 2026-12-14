@@ -69,7 +69,8 @@ const MINE_STATUSES: SubOrderStatus[] = ['packed', 'picked_up', 'returning'];
 
 /**
  * Packed, not taken, and payable: an old order without commission, a hold that has run out or a
- * card declined too often can never be picked up (owner decision 2026-11-25).
+ * card declined too often can never be picked up (owner decision 2026-11-25). A parcel paid wholly
+ * with the wallet needs no hold (plan/47 RT4).
  */
 const POOL = Prisma.sql`
   FROM "orders"."sub_order" s
@@ -82,6 +83,8 @@ const POOL = Prisma.sql`
     AND p."parcel_code" IS NOT NULL
     AND (
       o."payment_method_type" = 'cod'
+      -- plan/47 RT4: paid wholly with the wallet, so there is no card hold.
+      OR (s."commission_minor" IS NOT NULL AND s."wallet_paid_minor" = s."total_minor")
       OR (
         s."commission_minor" IS NOT NULL
         AND a."status" = 'authorized'

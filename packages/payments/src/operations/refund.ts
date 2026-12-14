@@ -3,6 +3,7 @@ import { refundAmounts, type RefundKind } from '../ledger/amounts.js';
 import { commissionReversalJournal, refundJournal } from '../ledger/journals.js';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { returnSpentPoints, reverseEarnedPoints } from '../points/points.js';
+import { creditWalletForRefund, releaseParcelWallet, walletShareUpTo } from '../wallet/wallet.js';
 import type { OperationResult } from '../provider/provider.js';
 import {
   backoffSeconds,
@@ -11,6 +12,7 @@ import {
   dbTimeIn,
   inTransaction,
   lockParcel,
+  type LockedParcel,
   postAll,
   recordResult,
   resolveProvider,
@@ -56,7 +58,15 @@ export async function beginRefund(
   kind: RefundKind,
 ): Promise<RefundCall | null> {
   const locked = await lockParcel(tx, subOrderId);
-  if (!locked.isCard) return null;
+  if (!locked.isCard) {
+    // plan/47 RT4: cash was never taken (refused at the door); the reserved wallet part goes back.
+    await releaseParcelWallet(tx, {
+      subOrderId,
+      buyerAccountId: locked.buyerAccountId,
+      walletPaidMinor: locked.walletPaidMinor,
+    });
+    return null;
+  }
   const step1 = await prepare(tx, subOrderId, kind);
   return 'call' in step1 ? step1.call : null;
 }
@@ -67,7 +77,10 @@ async function prepare(
   kind: RefundKind,
 ): Promise<{ outcome: PaymentOutcome } | { call: RefundCall }> {
   const locked = await lockParcel(tx, subOrderId);
-  const authorization = cardAuthorization(locked);
+  // plan/47 RT4: a card parcel paid wholly with the wallet has no hold and no capture.
+  const walletOnly =
+    locked.walletPaidMinor > 0n && locked.walletPaidMinor === locked.amounts.totalMinor;
+  const authorization = walletOnly ? null : cardAuthorization(locked);
   const capture = await tx.paymentCapture.findUnique({ where: { subOrderId } });
   const existing = await tx.paymentRefund.findFirst({ where: { subOrderId, returnId: null } });
   // plan/47 RT3: after a return refund the parcel can no longer be refunded whole.
@@ -87,7 +100,12 @@ async function prepare(
     }
     return { outcome: { status: 'succeeded' } };
   }
-  if (capture?.status !== 'succeeded') {
+  const paid = walletOnly
+    ? (await tx.ledgerJournal.count({
+        where: { type: 'sale', refType: 'sub_order', refId: subOrderId },
+      })) > 0
+    : capture?.status === 'succeeded';
+  if (!paid) {
     throw new PaymentError('INVALID_STATE', 'Nothing was captured for this parcel');
   }
   const released = await tx.ledgerJournal.count({
@@ -97,7 +115,13 @@ async function prepare(
     throw new PaymentError('INVALID_STATE', 'The money was already released to the seller');
   }
   const { totalMinor } = refundAmounts(locked.amounts, kind);
-  if (totalMinor > capture.amountMinor) {
+  // RT-P5: back the way it came, pro rata; a full refund gives the whole wallet part back.
+  const walletPartMinor = walletShareUpTo(
+    totalMinor,
+    locked.walletPaidMinor,
+    locked.amounts.totalMinor,
+  );
+  if (totalMinor - walletPartMinor > (capture?.status === 'succeeded' ? capture.amountMinor : 0n)) {
     throw new PaymentError('AMOUNT_MISMATCH', 'Refund is more than the captured amount');
   }
   commissionReversalJournal(locked.parcel, locked.amounts, locked.commissionMinor);
@@ -106,8 +130,9 @@ async function prepare(
   const idempotencyKey = `refund:${subOrderId}:${tryNo}`;
   const data = {
     status: 'pending' as const,
-    authorizationId: authorization.id,
+    authorizationId: authorization?.id ?? null,
     amountMinor: totalMinor,
+    walletPartMinor,
     currency: locked.currency,
     reason: kind,
     idempotencyKey,
@@ -119,7 +144,17 @@ async function prepare(
   const refund = existing
     ? await tx.paymentRefund.update({ where: { id: existing.id }, data })
     : await tx.paymentRefund.create({ data: { subOrderId, ...data } });
-  return { call: { refundId: refund.id, subOrderId, idempotencyKey } };
+  const call = { refundId: refund.id, subOrderId, idempotencyKey };
+  // Nothing goes to the card: the wallet part is paid back now.
+  if (totalMinor === walletPartMinor) {
+    await tx.paymentRefund.update({
+      where: { id: refund.id },
+      data: { status: 'succeeded', succeededAt: new Date() },
+    });
+    await applySucceeded(tx, locked, refund.id, SYSTEM_ACTOR);
+    return { outcome: { status: 'succeeded' } };
+  }
+  return { call };
 }
 
 /** Steps 2 and 3, for the request and for the sweeper. */
@@ -144,7 +179,8 @@ export async function runRefund(
   const result = await callProvider(ctx, { ...call }, () =>
     resolveProvider(ctx, authProvider).refund({
       providerRef,
-      amountMinor: refund.amountMinor,
+      // plan/47 RT4: the wallet part is not the card's.
+      amountMinor: refund.amountMinor - refund.walletPartMinor,
       currency: refund.currency,
       idempotencyKey: call.idempotencyKey,
     }),
@@ -198,18 +234,32 @@ async function saveRefund(
     where: { id: refund.id },
     data: { status: 'succeeded', succeededAt: new Date(), providerRef: result.providerRef },
   });
+  await applySucceeded(tx, locked, refund.id, actor);
+  return { status: 'succeeded' };
+}
+
+/** Money of a succeeded whole-parcel refund: journals, wallet part, points, event. */
+async function applySucceeded(
+  tx: LedgerTx,
+  locked: LockedParcel,
+  refundId: string,
+  actor: PaymentActor,
+): Promise<void> {
+  const refund = await tx.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
+  const wallet = { buyerAccountId: locked.buyerAccountId, minor: refund.walletPartMinor };
   await postAll(tx, [
-    refundJournal(locked.parcel, locked.amounts, refundKind(refund.reason)),
+    refundJournal(locked.parcel, locked.amounts, refundKind(refund.reason), wallet),
     commissionReversalJournal(locked.parcel, locked.amounts, locked.commissionMinor),
   ]);
+  await creditWalletForRefund(tx, locked.buyerAccountId, refund.id, refund.walletPartMinor);
   // CP-D49 and CP-D48: points used on the parcel come back, points it earned go.
-  await returnSpentPoints(tx, call.subOrderId);
-  await reverseEarnedPoints(tx, call.subOrderId);
+  await returnSpentPoints(tx, locked.parcel.subOrderId);
+  await reverseEarnedPoints(tx, locked.parcel.subOrderId);
   await recordResult(tx, locked, actor, {
     name: DomainEvent.PAYMENT_REFUNDED,
     type: 'payment_refunded',
     amountMinor: refund.amountMinor,
     refundId: refund.id,
+    walletMinor: refund.walletPartMinor,
   });
-  return { status: 'succeeded' };
 }

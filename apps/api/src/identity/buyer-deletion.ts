@@ -4,6 +4,7 @@ import {
   type BuyerDeletionChangedPayload,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
+import { walletUnsettled } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { RequestMeta } from './identity.service.js';
@@ -44,6 +45,13 @@ export async function requestDeletion(
       throw new AppError('BUYER_ANONYMIZE_BLOCKED', 409, {
         detail: 'close the seller before deleting the account',
         extra: { blockers: ['owns_seller'] },
+      });
+    }
+    // plan/47 RT4: the wallet is paid out (or settled) before the account can go.
+    if (await walletUnsettled(tx, accountId)) {
+      throw new AppError('WALLET_NOT_SETTLED', 409, {
+        detail: 'Pay out or settle the wallet first',
+        extra: { blockers: ['wallet_not_settled'] },
       });
     }
     await tx.account.update({

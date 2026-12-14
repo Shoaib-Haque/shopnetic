@@ -276,7 +276,9 @@
         "pending": "Your refund of {amount} is on its way to your card.",
         "succeeded": "We refunded {amount} to your card. Your bank may need a few days to show it.",
         "failed": "We could not refund your card yet. Our team is looking into it.",
-        "wallet_pending": "Refund coming to your Shopnetic wallet."
+        "wallet_pending": "Refund coming to your Shopnetic wallet.",
+        "succeededWallet": "We added {amount} to your Shopnetic wallet. Use it at checkout or cash it out.",
+        "succeededSplit": "We refunded {card} to your card and {wallet} to your Shopnetic wallet."
       },
       "previewTotal": "Estimated refund",
       "previewLoading": "Calculating refund...",

@@ -116,6 +116,11 @@ export const documentSnapshotSchema = z.object({
   shipping: z.object({ netMinor: minor, taxMinor: minor }),
   totals: documentTotalsSchema,
   payment: documentPaymentSchema,
+  /**
+   * plan/47 RT4: invoice: paid with the Shopnetic wallet; credit note: refunded to the wallet.
+   * Absent on documents issued before the wallet (read as 0).
+   */
+  walletMinor: z.number().int().nonnegative().optional(),
   taxExempt: z.boolean(),
   /** Credit notes only. */
   creditNote: z

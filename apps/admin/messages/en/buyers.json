@@ -179,12 +179,31 @@
       "blocker": {
         "open_parcels": "Some parcels are not finished. Wait until they are delivered, cancelled or returned.",
         "open_disputes": "A dispute is still open. Wait until it is resolved or withdrawn.",
-        "owns_seller": "This account owns a shop. Close the seller first."
+        "owns_seller": "This account owns a shop. Close the seller first.",
+        "wallet_not_settled": "Pay out or settle the wallet first. The buyer has a wallet balance or an open cash-out."
       },
       "confirmLabel": "Type {email} to confirm",
       "confirmMismatch": "The email does not match.",
       "submit": "Anonymize buyer",
       "done": "The buyer is anonymized."
+    },
+    "wallet": {
+      "title": "Wallet",
+      "balance": "Balance {balance}",
+      "openCashout": "Open cash-out request of {amount} since {date}.",
+      "openCashoutLink": "Open in cash-outs",
+      "none": "No wallet activity.",
+      "retry": "Try again",
+      "kind": {
+        "credit_refund": "Refund added",
+        "spend": "Paid at checkout",
+        "spend_reversal": "Given back",
+        "cashout": "Cashed out"
+      },
+      "errors": {
+        "offline": "You are offline.",
+        "failed": "We couldn't load the wallet."
+      }
     }
   }
 }

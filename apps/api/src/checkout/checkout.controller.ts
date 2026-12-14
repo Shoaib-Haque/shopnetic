@@ -19,6 +19,7 @@ import {
   applyCouponInputSchema,
   placeOrderSchema,
   setCheckoutPointsInputSchema,
+  setCheckoutWalletInputSchema,
   setSessionAddressSchema,
   type CheckoutSessionView,
   type HoldResponse,
@@ -156,6 +157,22 @@ export class CheckoutController {
     @Param('code') code: string,
   ): Promise<{ data: CheckoutSessionView; meta: { requestId: string } }> {
     const data = await this.checkoutService.removeCoupon(actor.accountId, id, code);
+    return ok(req, data);
+  }
+
+  /** plan/47 RT4: "Use wallet balance". */
+  @Put(':id/wallet')
+  @UseGuards(BuyerActiveGuard)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'checkout:wallet', limit: 20, windowSeconds: 60, keyBy: 'actor' })
+  async setWallet(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ): Promise<{ data: CheckoutSessionView; meta: { requestId: string } }> {
+    const input = setCheckoutWalletInputSchema.parse(body);
+    const data = await this.checkoutService.setWallet(actor.accountId, id, input);
     return ok(req, data);
   }
 

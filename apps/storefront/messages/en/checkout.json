@@ -74,7 +74,9 @@
         "savedCardExpires": "Expires {month}/{year}",
         "multiSellerHoldNote": "You'll see one pending hold per seller. Each is charged when that seller's parcel leaves.",
         "paymentElementLoadError": "The payment form could not load. Check your connection or try again.",
-        "stripeRetryLoad": "Try again"
+        "stripeRetryLoad": "Try again",
+        "walletOnly": "Shopnetic wallet",
+        "walletCoversAll": "Your Shopnetic wallet pays the whole order. No card is needed."
       },
       "review": {
         "title": "4. Review & Place Order",
@@ -116,7 +118,9 @@
       "promoApplying": "Applying...",
       "promoRemove": "Remove {code}",
       "points": "Points:",
-      "parcelPoints": "Points:"
+      "parcelPoints": "Points:",
+      "walletPaid": "Paid with wallet",
+      "toPay": "Left to pay"
     },
     "guest": {
       "title": "Sign in to check out",
@@ -183,6 +187,13 @@
         "generic": "We couldn't apply your points. Please try again.",
         "server": "Something went wrong on our side. Please try again.",
         "offline": "You are offline. Reconnect to use your points."
+      },
+      "walletChanged": "Your wallet balance changed. Review the new amounts before placing.",
+      "paymentMethodRequired": "Your wallet no longer covers the whole order. Choose a card or cash on delivery.",
+      "wallet": {
+        "generic": "We couldn't update your wallet use. Please try again.",
+        "server": "Something went wrong on our side. Please try again.",
+        "offline": "You are offline. Reconnect to use your wallet."
       }
     },
     "points": {
@@ -200,6 +211,10 @@
       "stepError": "Use steps of {step, number} points.",
       "overError": "You can use up to {max, number} points on this order.",
       "expiring": "{points, number} points expire on {date}."
+    },
+    "wallet": {
+      "use": "Use wallet balance ({balance})",
+      "applied": "Your wallet pays {amount} of this order."
     }
   }
 }

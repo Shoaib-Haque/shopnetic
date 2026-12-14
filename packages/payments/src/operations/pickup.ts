@@ -1,5 +1,7 @@
 import { prepareCapture, runCapture } from './capture.js';
-import { inTransaction, lockParcel } from './common.js';
+import { commissionJournal, saleJournal } from '../ledger/journals.js';
+import { DomainEvent } from '@shopnetic/events';
+import { inTransaction, lockParcel, postAll, recordResult } from './common.js';
 import { markPickedUp } from './parcel.js';
 import {
   PaymentError,
@@ -44,8 +46,37 @@ export async function requestPickup(
     if (parcel.parcelCode === null || parcel.parcelCode !== request.parcelCode) {
       throw new PaymentError('CODE_INVALID', 'Wrong parcel code');
     }
-    if (locked.isCard) return prepareCapture(tx, subOrderId);
+    // plan/47 RT4: a card parcel paid wholly with the wallet has no hold; its wallet money is
+    // paid at this moment.
+    const walletOnly =
+      locked.isCard &&
+      locked.walletPaidMinor > 0n &&
+      locked.walletPaidMinor === locked.amounts.totalMinor;
+    if (locked.isCard && !walletOnly) return prepareCapture(tx, subOrderId);
     await markPickedUp(tx, locked);
+    if (walletOnly) {
+      // A capture of 0 on the card marks the paid moment, so invoices, tax records and reports
+      // see this parcel like any card parcel. No authorization: nothing here ever calls Stripe.
+      await tx.paymentCapture.create({
+        data: {
+          subOrderId,
+          amountMinor: 0n,
+          status: 'succeeded',
+          succeededAt: new Date(),
+          idempotencyKey: `wallet-capture:${subOrderId}`,
+        },
+      });
+      await postAll(tx, [
+        saleJournal(locked.parcel, locked.amounts, locked.walletPaidMinor),
+        commissionJournal(locked.parcel, locked.amounts, locked.commissionMinor),
+      ]);
+      await recordResult(tx, locked, actor, {
+        name: DomainEvent.PAYMENT_CAPTURED,
+        type: 'payment_captured',
+        amountMinor: 0n,
+        walletMinor: locked.walletPaidMinor,
+      });
+    }
     return { outcome: done };
   });
   return 'outcome' in step1 ? step1.outcome : runCapture(ctx, step1.call, actor);

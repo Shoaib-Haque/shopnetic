@@ -18,6 +18,8 @@ const REMINDER_LEAD_MS = 24 * 3_600_000;
 export interface ReturnSweepResult {
   reminders: number;
   autoAccepted: number;
+  /** plan/47 RT4: accepted returns with no refund yet (COD ones left by RT3) that were refunded. */
+  caughtUp: number;
 }
 
 export interface ReturnSweeperDeps {
@@ -33,6 +35,8 @@ export interface ReturnSweeperDeps {
  * 1) 24h before `seller_deadline_at`, send `seller.return_inspect_reminder` once.
  * 2) Once `seller_deadline_at <= now` on `received` returns, auto-accept all lines as `resellable`
  *    and put stock back with `returnCommittedStock`.
+ * 3) plan/47 RT4: accepted returns that have no refund yet (COD returns accepted before the wallet
+ *    existed, or a refund that could not be prepared) are refunded now; COD goes to the wallet.
  */
 export async function sweepReturns({
   prisma,
@@ -40,7 +44,7 @@ export async function sweepReturns({
   payments,
   now = new Date(),
 }: ReturnSweeperDeps): Promise<ReturnSweepResult> {
-  const result: ReturnSweepResult = { reminders: 0, autoAccepted: 0 };
+  const result: ReturnSweepResult = { reminders: 0, autoAccepted: 0, caughtUp: 0 };
 
   // 1) 24-hour seller reminder (sent once per return)
   const reminderCutoff = new Date(now.getTime() + REMINDER_LEAD_MS);
@@ -174,7 +178,7 @@ export async function sweepReturns({
         },
       });
 
-      // plan/47 RT-T8: the card refund is written with the acceptance (COD waits for RT4).
+      // plan/47 RT-T8: the refund is written with the acceptance (COD: to the wallet at once, RT4).
       try {
         refundCall = await beginReturnRefund(tx, ret.id);
       } catch (err: unknown) {
@@ -200,9 +204,45 @@ export async function sweepReturns({
     }
   }
 
-  if (result.reminders > 0 || result.autoAccepted > 0) {
+  // 3) Catch-up: accepted with no refund row.
+  const unpaid = await prisma.returnRequest.findMany({
+    where: { status: 'accepted', refundId: null },
+    select: { id: true },
+    orderBy: { decidedAt: 'asc' },
+    take: 50,
+  });
+  for (const candidate of unpaid) {
+    let call: RefundCall | null = null;
+    try {
+      call = await prisma.$transaction((tx) => beginReturnRefund(tx, candidate.id));
+    } catch (err: unknown) {
+      if (!(err instanceof PaymentError)) throw err;
+      logger.warn(
+        { returnId: candidate.id, code: err.code, err: err.message },
+        'accepted return still has no refund; needs an admin',
+      );
+      continue;
+    }
+    const after = await prisma.returnRequest.findUnique({
+      where: { id: candidate.id },
+      select: { refundId: true },
+    });
+    if (after?.refundId) result.caughtUp += 1;
+    if (call && payments) {
+      try {
+        await runRefund(payments, call);
+      } catch (err: unknown) {
+        logger.warn(
+          { returnId: candidate.id, err: err instanceof Error ? err.message : String(err) },
+          'return refund left to the settle job',
+        );
+      }
+    }
+  }
+
+  if (result.reminders > 0 || result.autoAccepted > 0 || result.caughtUp > 0) {
     logger.info(
-      { reminders: result.reminders, autoAccepted: result.autoAccepted },
+      { reminders: result.reminders, autoAccepted: result.autoAccepted, caughtUp: result.caughtUp },
       'return sweeper completed',
     );
   }

@@ -32,6 +32,26 @@ export interface ParcelRef {
 
 const SUB_ORDER = 'sub_order';
 
+/** The part of a refund that goes to the buyer wallet instead of the card (plan/47 RT-P5). */
+export interface WalletBack {
+  buyerAccountId: string;
+  minor: bigint;
+}
+
+/** Money back to the buyer: the card part to `gateway_clearing`, the wallet part to the wallet. */
+function paidBack(totalMinor: bigint, wallet: WalletBack | null | undefined): JournalLine[] {
+  const walletMinor = wallet?.minor ?? 0n;
+  if (walletMinor < 0n || walletMinor > totalMinor) {
+    throw new LedgerError('INVALID_AMOUNT', 'Wallet part must be between 0 and the refund');
+  }
+  return [
+    credit(ledgerAccounts.gatewayClearing, totalMinor - walletMinor),
+    ...(wallet && walletMinor > 0n
+      ? [credit(ledgerAccounts.buyerWallet(wallet.buyerAccountId), walletMinor)]
+      : []),
+  ];
+}
+
 function debit(account: AccountRef, minor: bigint): JournalLine {
   return { account, debitMinor: minor, creditMinor: 0n };
 }
@@ -56,9 +76,16 @@ function savedCommission(amounts: ParcelAmounts, commissionMinor: bigint | null)
   return commissionMinor;
 }
 
-/** Card captured at pickup. */
-export function saleJournal(parcel: ParcelRef, amounts: ParcelAmounts): JournalDraft {
-  return sale('sale', ledgerAccounts.gatewayClearing, parcel, amounts);
+/**
+ * Card captured at pickup. `walletMinor`: the part paid with the buyer wallet (plan/47 RT4), which
+ * moves from `wallet_reserved` at this paid moment; the card pays the rest.
+ */
+export function saleJournal(
+  parcel: ParcelRef,
+  amounts: ParcelAmounts,
+  walletMinor: bigint = 0n,
+): JournalDraft {
+  return sale('sale', ledgerAccounts.gatewayClearing, parcel, amounts, walletMinor);
 }
 
 /** Cash taken at the door; it is with that staff member until handed in. */
@@ -66,8 +93,15 @@ export function codSaleJournal(
   parcel: ParcelRef,
   amounts: ParcelAmounts,
   staffAccountId: string,
+  walletMinor: bigint = 0n,
 ): JournalDraft {
-  return sale('cod_sale', ledgerAccounts.cashWithStaff(staffAccountId), parcel, amounts);
+  return sale(
+    'cod_sale',
+    ledgerAccounts.cashWithStaff(staffAccountId),
+    parcel,
+    amounts,
+    walletMinor,
+  );
 }
 
 function sale(
@@ -75,8 +109,12 @@ function sale(
   paidInto: AccountRef,
   parcel: ParcelRef,
   amounts: ParcelAmounts,
+  walletMinor: bigint,
 ): JournalDraft {
   assertParcelAmounts(amounts);
+  if (walletMinor < 0n || walletMinor > amounts.totalMinor) {
+    throw new LedgerError('INVALID_AMOUNT', 'Wallet part must be between 0 and the total');
+  }
   const {
     platformDiscountMinor,
     sellerDiscountMinor,
@@ -92,7 +130,8 @@ function sale(
     refType: SUB_ORDER,
     refId: parcel.subOrderId,
     lines: [
-      debit(paidInto, amounts.totalMinor),
+      debit(paidInto, amounts.totalMinor - walletMinor),
+      ...(walletMinor > 0n ? [debit(ledgerAccounts.walletReserved, walletMinor)] : []),
       ...(totalPlatformExpense > 0n
         ? [debit(ledgerAccounts.promotionExpense, totalPlatformExpense)]
         : []),
@@ -190,6 +229,7 @@ export function refundJournal(
   parcel: ParcelRef,
   amounts: ParcelAmounts,
   kind: RefundKind,
+  wallet: WalletBack | null = null,
 ): JournalDraft {
   const back = refundAmounts(amounts, kind);
   const {
@@ -218,7 +258,7 @@ export function refundJournal(
         escrowLine,
         debit(ledgerAccounts.shippingRevenue, amounts.shippingMinor),
         debit(ledgerAccounts.taxPayable, amounts.taxMinor),
-        credit(ledgerAccounts.gatewayClearing, back.totalMinor),
+        ...paidBack(back.totalMinor, wallet),
         ...(platformPromoCredit > 0n
           ? [credit(ledgerAccounts.promotionExpense, platformPromoCredit)]
           : []),
@@ -240,7 +280,7 @@ export function refundJournal(
       ...(sellerShippingDiscountMinor > 0n
         ? [debit(ledgerAccounts.sellerAvailable(parcel.sellerId), sellerShippingDiscountMinor)]
         : []),
-      credit(ledgerAccounts.gatewayClearing, back.totalMinor),
+      ...paidBack(back.totalMinor, wallet),
       ...(platformDiscountMinor - points > 0n
         ? [credit(ledgerAccounts.promotionExpense, platformDiscountMinor - points)]
         : []),
@@ -609,6 +649,7 @@ export function returnRefundJournal(
   returnNumber: string,
   a: ReturnRefundAmounts,
   sellerSide: readonly SellerSidePart[],
+  wallet: WalletBack | null = null,
 ): JournalDraft {
   const sellerTotal = sellerSide.reduce((s, p) => s + p.debitMinor, 0n);
   if (sellerTotal !== returnSellerDebitMinor(a)) {
@@ -625,7 +666,7 @@ export function returnRefundJournal(
       ...sellerSide.map((p) => signed(p.account, p.debitMinor)),
       debit(ledgerAccounts.taxPayable, a.itemTaxMinor + a.shippingTaxMinor),
       signed(ledgerAccounts.shippingRevenue, shippingRevenue),
-      credit(ledgerAccounts.gatewayClearing, a.totalMinor),
+      ...paidBack(a.totalMinor, wallet),
       signed(ledgerAccounts.promotionExpense, -promotion),
       credit(ledgerAccounts.pointsLiability, a.pointsMinor),
     ],
@@ -653,6 +694,60 @@ export function returnCommissionReversalJournal(
     lines: [
       debit(ledgerAccounts.commissionRevenue, commissionBackMinor),
       credit(sellerAccount, commissionBackMinor),
+    ],
+  };
+}
+
+/** Wallet money reserved by a placed parcel (plan/47 RT4): still the buyer's until the paid moment. */
+export function walletSpendJournal(
+  subOrderId: string,
+  buyerAccountId: string,
+  minor: bigint,
+): JournalDraft {
+  const amount = positive(minor, 'Wallet spend');
+  return {
+    type: 'wallet_spend',
+    refType: SUB_ORDER,
+    refId: subOrderId,
+    lines: [
+      debit(ledgerAccounts.buyerWallet(buyerAccountId), amount),
+      credit(ledgerAccounts.walletReserved, amount),
+    ],
+  };
+}
+
+/** A parcel cancelled before its paid moment gives its reserved wallet money back. */
+export function walletSpendReversalJournal(
+  subOrderId: string,
+  buyerAccountId: string,
+  minor: bigint,
+): JournalDraft {
+  const amount = positive(minor, 'Wallet spend reversal');
+  return {
+    type: 'wallet_spend_reversal',
+    refType: SUB_ORDER,
+    refId: subOrderId,
+    lines: [
+      debit(ledgerAccounts.walletReserved, amount),
+      credit(ledgerAccounts.buyerWallet(buyerAccountId), amount),
+    ],
+  };
+}
+
+/** A cash-out paid by hand outside Shopnetic (plan/47 RT-P4). */
+export function walletCashoutJournal(
+  cashoutId: string,
+  buyerAccountId: string,
+  minor: bigint,
+): JournalDraft {
+  const amount = positive(minor, 'Cash-out');
+  return {
+    type: 'wallet_cashout',
+    refType: 'wallet_cashout',
+    refId: cashoutId,
+    lines: [
+      debit(ledgerAccounts.buyerWallet(buyerAccountId), amount),
+      credit(ledgerAccounts.walletCashoutClearing, amount),
     ],
   };
 }

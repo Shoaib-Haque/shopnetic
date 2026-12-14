@@ -3,7 +3,10 @@
     "title": "Seller payouts",
     "subtitle": "Weekly Stripe transfers to sellers, every Monday at 03:00 UTC.",
     "nextRun": "Next run: {date}",
-    "tabs": { "runs": "Runs", "payouts": "Payouts" },
+    "tabs": {
+      "runs": "Runs",
+      "payouts": "Payouts"
+    },
     "pause": {
       "bannerTitle": "All payouts are paused",
       "bannerBody": "Paused by {name} on {date}. Reason: {reason}",
@@ -191,6 +194,68 @@
       "csv": "CSV",
       "pdfLabel": "Download the PDF statement for {month}",
       "csvLabel": "Download the CSV statement for {month}"
+    }
+  },
+  "walletCashouts": {
+    "title": "Wallet cash-outs",
+    "subtitle": "Buyers asking to cash out their Shopnetic wallet. Email the buyer, pay them outside Shopnetic, then record the payment reference and day. Never store bank details here.",
+    "tabs": {
+      "requested": "Open",
+      "paid": "Paid",
+      "cancelled": "Cancelled",
+      "all": "All"
+    },
+    "status": {
+      "requested": "Open",
+      "paid": "Paid",
+      "cancelled": "Cancelled"
+    },
+    "requestedOn": "Asked on {date}",
+    "balanceNow": "Wallet balance now {balance}",
+    "paidInfo": "Paid on {date}, reference {reference}",
+    "cancelInfo": "Cancelled: {reason}",
+    "empty": {
+      "requested": "No open cash-out requests.",
+      "other": "No cash-outs here."
+    },
+    "actions": {
+      "markPaid": "Mark paid",
+      "cancel": "Cancel request",
+      "retry": "Try again",
+      "loadMore": "Load more"
+    },
+    "dialog": {
+      "paidTitle": "Mark cash-out paid",
+      "paidBody": "You paid {amount} to {email} outside Shopnetic. This takes the amount out of their wallet and emails them.",
+      "cancelTitle": "Cancel cash-out request",
+      "cancelBody": "Cancel the request of {amount} from {email}. Their wallet balance stays as it is and they are told why.",
+      "reference": "Payment reference",
+      "referenceHint": "For example the bank transfer or PayPal transaction number. No account numbers.",
+      "paidOn": "Day paid",
+      "reason": "Reason (shown to the buyer)",
+      "reasonHint": "Up to 500 characters.",
+      "referenceRequired": "Enter the payment reference.",
+      "referenceTooLong": "Use at most {max} characters.",
+      "dateRequired": "Choose the day you paid.",
+      "dateFuture": "The day cannot be in the future.",
+      "reasonRequired": "Enter a reason.",
+      "reasonTooLong": "Use at most {max} characters.",
+      "close": "Close",
+      "saving": "Saving…",
+      "confirmPaid": "Mark paid",
+      "confirmCancel": "Cancel request"
+    },
+    "toast": {
+      "paid": "Cash-out marked paid. The buyer was told.",
+      "cancelled": "Cash-out request cancelled. The buyer was told."
+    },
+    "errors": {
+      "offline": "You are offline. Reconnect and try again.",
+      "forbidden": "You do not have permission to manage wallet cash-outs.",
+      "loadFailed": "We couldn't load cash-outs. Please try again.",
+      "conflict": "This request was changed by someone else. The list was refreshed.",
+      "overBalance": "The buyer's wallet balance is now lower than this request. Cancel it and ask the buyer to request again.",
+      "saveFailed": "We couldn't save this. Please try again."
     }
   }
 }

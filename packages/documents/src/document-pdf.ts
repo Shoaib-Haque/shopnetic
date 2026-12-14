@@ -118,7 +118,19 @@ export async function documentPdf(
       : p.brand && p.last4
         ? fillMessage(m.payment.card, { brand: p.brand.toUpperCase(), last4: p.last4 })
         : m.payment.cardUnknown;
-  doc.font('Helvetica').fontSize(9).text(payLine, left);
+  // plan/47 RT4: the wallet part, on its own line; a parcel paid or refunded wholly with the
+  // wallet shows only that line.
+  const walletMinor = s.walletMinor ?? 0;
+  const walletLine =
+    walletMinor > 0
+      ? fillMessage(isCredit ? m.payment.walletRefunded : m.payment.walletPaid, {
+          amount: money(walletMinor),
+        })
+      : null;
+  const walletOnly = walletLine !== null && walletMinor >= Math.abs(s.totals.totalMinor);
+  doc.font('Helvetica').fontSize(9);
+  if (!walletOnly) doc.text(payLine, left);
+  if (walletLine) doc.text(walletLine, left);
   doc.moveDown(0.6).fontSize(8.5).fillColor('#333');
   doc.text(
     s.taxExempt ? m.tax.exempt : fillMessage(m.tax.facilitator, { platform: s.platform.legalName }),

@@ -9,6 +9,7 @@ import { MotionButton, CountdownRing, NumberRoll } from '@shopnetic/ui/motion';
 import { SpendTierBannerList } from '@/features/cart/components/spend-tier-nudge';
 import { DealBannerList, useDealRewardText } from '@/features/cart/components/deal-banner';
 import { CheckoutPoints } from './checkout-points';
+import { CheckoutWallet } from './checkout-wallet';
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
@@ -36,6 +37,10 @@ export interface CheckoutOrderSummaryProps {
   onSetPoints?: (points: number) => Promise<boolean>;
   pointsBusy?: boolean;
   pointsError?: string | null;
+  /** plan/47 RT4: "Use wallet balance". */
+  onSetWallet?: (use: boolean) => Promise<void>;
+  walletBusy?: boolean;
+  walletError?: string | null;
   /** plan/33 TX-T10: asks for the session again after a failed tax calculation. */
   onRetryTax?: () => void;
   isRetryingTax?: boolean;
@@ -65,6 +70,9 @@ export function CheckoutOrderSummary({
   onSetPoints,
   pointsBusy = false,
   pointsError = null,
+  onSetWallet,
+  walletBusy = false,
+  walletError = null,
   onRetryTax,
   isRetryingTax = false,
 }: CheckoutOrderSummaryProps) {
@@ -225,6 +233,19 @@ export function CheckoutOrderSummary({
         />
       )}
 
+      {/* Use wallet balance (plan/47 RT4), after points */}
+      {onSetWallet && session.wallet && (
+        <CheckoutWallet
+          wallet={session.wallet}
+          currency={session.currency}
+          locale={locale}
+          busy={walletBusy}
+          isOffline={isOffline}
+          error={walletError}
+          onSetWallet={onSetWallet}
+        />
+      )}
+
       {/* Totals Table */}
       <div className="space-y-2.5 text-body-sm">
         <div className="flex items-center justify-between">
@@ -367,6 +388,30 @@ export function CheckoutOrderSummary({
             className="text-h3 text-foreground"
           />
         </div>
+
+        {session.wallet && session.wallet.appliedMinor > 0 && (
+          <>
+            <div
+              className="flex items-center justify-between text-caption sm:text-body-sm"
+              data-testid="checkout-wallet-line"
+            >
+              <span className="text-muted-foreground">{t('walletPaid')}</span>
+              <span className="font-medium text-success">
+                -{formatMoney(session.wallet.appliedMinor, session.currency, locale)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-body-sm font-semibold">
+              <span>{t('toPay')}</span>
+              <span data-testid="checkout-to-pay">
+                {formatMoney(
+                  Math.max(0, session.grandTotalMinor - session.wallet.appliedMinor),
+                  session.currency,
+                  locale,
+                )}
+              </span>
+            </div>
+          </>
+        )}
 
         {session.dealNudges.length > 0 && (
           <div className="pt-2">

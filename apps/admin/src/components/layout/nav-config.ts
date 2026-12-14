@@ -27,6 +27,7 @@ import {
   UserPlus,
   Users,
   Send,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -160,6 +161,12 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/payments/payouts',
         icon: Send,
         allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
+      {
+        key: 'walletCashouts',
+        path: '/payments/wallet-cashouts',
+        icon: Wallet,
+        requiredPermission: 'wallet:manage',
       },
     ],
   },

@@ -18,12 +18,15 @@ export async function collectCash(
   if (locked.isCard || locked.status !== 'picked_up') {
     throw new PaymentError('INVALID_STATE', 'This parcel is not paid in cash now');
   }
-  const { totalMinor } = locked.amounts;
-  await tx.cashCollection.create({
-    data: { subOrderId, staffAccountId, amountMinor: totalMinor, currency: locked.currency },
-  });
+  // plan/47 RT4: the wallet part was paid at placement; the door takes the rest.
+  const totalMinor = locked.amounts.totalMinor - locked.walletPaidMinor;
+  if (totalMinor > 0n) {
+    await tx.cashCollection.create({
+      data: { subOrderId, staffAccountId, amountMinor: totalMinor, currency: locked.currency },
+    });
+  }
   await postAll(tx, [
-    codSaleJournal(locked.parcel, locked.amounts, staffAccountId),
+    codSaleJournal(locked.parcel, locked.amounts, staffAccountId, locked.walletPaidMinor),
     commissionJournal(locked.parcel, locked.amounts, locked.commissionMinor),
   ]);
   await recordResult(

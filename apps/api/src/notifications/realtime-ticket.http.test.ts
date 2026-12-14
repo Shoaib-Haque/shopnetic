@@ -128,7 +128,7 @@ describe('realtime tickets', () => {
     expect(await claimsOf(adminRes.body)).toEqual({
       sub: admin.accountId,
       ns: 'admin',
-      queues: ['disputes', 'reports', 'payouts'],
+      queues: ['disputes', 'reports', 'payouts', 'wallet'],
     });
 
     // plan/45 P3: the payouts room needs payout:read, which a Service Admin does not have.
@@ -136,6 +136,8 @@ describe('realtime tickets', () => {
       actor: staff(Role.SERVICE_ADMIN),
     });
     expect((await claimsOf(service.body)).queues).not.toContain('payouts');
+    // plan/47 RT4: the wallet room needs wallet:manage (Admin and Super Admin only).
+    expect((await claimsOf(service.body)).queues).not.toContain('wallet');
 
     const courierRes = await app.request('POST', '/admin/v1/realtime/ticket', { actor: courier });
     expect(courierRes.status).toBe(200);

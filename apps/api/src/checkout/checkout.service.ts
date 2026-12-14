@@ -12,6 +12,7 @@ import {
   type ApplyCouponInput,
   type CheckoutLineView,
   type CheckoutPointsView,
+  type CheckoutWalletView,
   type CheckoutSessionView,
   type CheckoutTaxExempt,
   type CheckoutTaxStatus,
@@ -21,14 +22,20 @@ import {
   type PlaceOrderInput,
   type SellerCheckoutGroup,
   type SetCheckoutPointsInput,
+  type SetCheckoutWalletInput,
   type SpendTierNudgeView,
   type OrderDetailView,
   POINTS_MIN_BALANCE,
   POINTS_STEP,
 } from '@shopnetic/contracts';
 import {
+  allocateWallet,
+  lockWallet,
   mapStripeDeclineError,
   PointsError,
+  reserveParcelWallet,
+  WalletError,
+  walletSpendable,
   spendPointsAtPlacement,
   StripeIdempotencyConflictError,
   StripePaymentProvider,
@@ -139,6 +146,7 @@ export function toCheckoutSessionView(
     status: address ? 'ok' : 'no_address',
     exempt: null,
   },
+  wallet: CheckoutWalletView | null = null,
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -231,6 +239,7 @@ export function toCheckoutSessionView(
     shippingDiscountTotalMinor: Number(session.shippingDiscountTotalMinor),
     pointsDiscountMinor: Number(session.pointsDiscountMinor),
     points,
+    wallet,
     grandTotalMinor: Number(session.grandTotalMinor),
     paymentProvider,
     holdExpiresAt: session.holdExpiresAt?.toISOString() ?? null,
@@ -247,6 +256,10 @@ export function toCheckoutSessionView(
     createdAt: session.createdAt.toISOString(),
     updatedAt: session.updatedAt.toISOString(),
   };
+}
+
+function minBig(a: bigint, b: bigint): bigint {
+  return a < b ? a : b;
 }
 
 function toCheckoutPointsView(points: SessionPoints | null): CheckoutPointsView | null {
@@ -607,6 +620,29 @@ export class CheckoutService {
       });
     }
 
+    // plan/47 RT4: "Use wallet balance" pays first, up to the total after points.
+    const walletBalanceMinor = await walletSpendable(this.prisma, session.accountId);
+    if (session.status === 'open') {
+      const nextWallet = session.walletUse
+        ? minBig(walletBalanceMinor, session.grandTotalMinor)
+        : 0n;
+      if (nextWallet !== session.walletAppliedMinor) {
+        session = await this.prisma.checkoutSession.update({
+          where: { id: session.id },
+          data: { walletAppliedMinor: nextWallet },
+          include: { lines: true },
+        });
+      }
+    }
+    const wallet: CheckoutWalletView | null =
+      walletBalanceMinor > 0n || session.walletAppliedMinor > 0n
+        ? {
+            balanceMinor: Number(walletBalanceMinor),
+            use: session.walletUse,
+            appliedMinor: Number(session.walletAppliedMinor),
+          }
+        : null;
+
     const cod = await codStatus(
       this.prisma,
       session.accountId,
@@ -669,6 +705,7 @@ export class CheckoutService {
       couponEval.points?.perSeller,
       this.paymentProvider.name,
       { status: taxStatus, exempt: taxExempt },
+      wallet,
     );
   }
 
@@ -934,6 +971,27 @@ export class CheckoutService {
     input: ApplyCouponInput,
   ): Promise<CheckoutSessionView> {
     await this.coupons.applyCoupon(accountId, sessionId, input);
+    return this.recomputeAndGetSession(accountId, sessionId);
+  }
+
+  /**
+   * plan/47 RT4 (RT-P5): the buyer's "Use wallet balance" choice, kept on the open session. The
+   * amount follows the balance and the total each time the session is read.
+   */
+  async setWallet(
+    accountId: string,
+    sessionId: string,
+    input: SetCheckoutWalletInput,
+  ): Promise<CheckoutSessionView> {
+    const updated = await this.prisma.checkoutSession.updateMany({
+      where: { id: sessionId, accountId, status: 'open' },
+      data: { walletUse: input.use },
+    });
+    if (updated.count === 0) {
+      throw new AppError('CHECKOUT_SESSION_NOT_FOUND', 404, {
+        detail: 'Open checkout session not found',
+      });
+    }
     return this.recomputeAndGetSession(accountId, sessionId);
   }
 
@@ -1579,6 +1637,9 @@ export class CheckoutService {
         taxCalculationRef: string | null;
         lineTaxMinor: ReadonlyMap<string, bigint>;
         totalMinor: bigint;
+        /** plan/47 RT4: the part paid with the buyer wallet; the card or cash pays the rest. */
+        walletPaidMinor: bigint;
+        cardMinor: bigint;
         handlingDays: number;
         lines: (typeof session.lines)[number][];
       }[] = [];
@@ -1615,6 +1676,8 @@ export class CheckoutService {
           taxCalculationRef: null,
           lineTaxMinor: new Map(),
           totalMinor: 0n,
+          walletPaidMinor: 0n,
+          cardMinor: 0n,
           handlingDays,
           lines,
         });
@@ -1752,6 +1815,31 @@ export class CheckoutService {
         });
       }
 
+      // plan/47 RT4 (RT-P5): wallet first, up to the total after points, split over the parcels by
+      // their totals. A different amount than the buyer saw is a 409.
+      const freshWalletApplied = session.walletUse
+        ? minBig(await walletSpendable(this.prisma, accountId), freshGrandTotal)
+        : 0n;
+      if (freshWalletApplied !== session.walletAppliedMinor) {
+        const updatedSession = await this.prisma.checkoutSession.update({
+          where: { id: sessionId },
+          data: { walletAppliedMinor: freshWalletApplied },
+          include: { lines: true },
+        });
+        throw new AppError('WALLET_CHANGED', 409, {
+          detail: 'Your wallet balance changed. Please review before placing.',
+          extra: { session: await this.enrichSessionView(updatedSession, addressView, price) },
+        });
+      }
+      const walletShares = allocateWallet(
+        freshWalletApplied,
+        subOrderBreakdowns.map((b) => ({ key: b.sellerId, totalMinor: b.totalMinor })),
+      );
+      for (const b of subOrderBreakdowns) {
+        b.walletPaidMinor = walletShares.get(b.sellerId) ?? 0n;
+        b.cardMinor = b.totalMinor - b.walletPaidMinor;
+      }
+
       const paymentMethodType = input.paymentMethodType ?? 'card';
       const isCod = paymentMethodType === 'cod';
       if (isCod) {
@@ -1786,7 +1874,14 @@ export class CheckoutService {
       let attachedCardDetails: AttachedCardDetails | null = null;
       let cardSavedInTx = false;
 
-      if (!isCod) {
+      // A card order paid wholly with the wallet needs no card (plan/47 RT4).
+      const needsCard = !isCod && subOrderBreakdowns.some((b) => b.cardMinor > 0n);
+      if (needsCard) {
+        if (input.paymentMethodRef === undefined && input.savedCardId === undefined) {
+          throw new AppError('PAYMENT_METHOD_REQUIRED', 422, {
+            detail: 'A card is needed for the part the wallet does not pay',
+          });
+        }
         let customerRef: string | null = null;
         if (input.savedCardId) {
           const savedCard = await this.prisma.savedCard.findFirst({
@@ -1845,7 +1940,7 @@ export class CheckoutService {
           const stillMatches =
             matching !== undefined &&
             existing.provider === this.paymentProvider.name &&
-            existing.amountMinor === matching.totalMinor &&
+            existing.amountMinor === matching.cardMinor &&
             existing.paymentMethodRef === pmRef;
           if (!stillMatches) {
             await this.voidHold(existing.providerRef, existing.provider).catch(() => {});
@@ -1858,12 +1953,14 @@ export class CheckoutService {
         }
 
         for (const subOrder of subOrderBreakdowns) {
+          // Paid wholly with the wallet: no hold for this parcel.
+          if (subOrder.cardMinor === 0n) continue;
           const tempSubOrderId = `sub_${subOrder.sellerId}`;
           const existing = existingBySeller.get(subOrder.sellerId);
           const canReuse =
             existing !== undefined &&
             existing.provider === this.paymentProvider.name &&
-            existing.amountMinor === subOrder.totalMinor &&
+            existing.amountMinor === subOrder.cardMinor &&
             existing.paymentMethodRef === pmRef &&
             (existing.status === 'authorized' || existing.status === 'requires_action');
 
@@ -1873,11 +1970,11 @@ export class CheckoutService {
               ? await this.paymentProvider.getAuthorization(existing.providerRef)
               : await this.paymentProvider.authorize({
                   subOrderId: tempSubOrderId,
-                  amountMinor: subOrder.totalMinor,
+                  amountMinor: subOrder.cardMinor,
                   currency: 'USD',
                   customerRef,
                   paymentMethodRef: pmRef,
-                  idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}:${subOrder.totalMinor}:${pmRef}`,
+                  idempotencyKey: `${idempotencyKey}:${subOrder.sellerId}:${subOrder.cardMinor}:${pmRef}`,
                   metadata: {
                     checkoutSessionId: sessionId,
                     sellerId: subOrder.sellerId,
@@ -1906,13 +2003,13 @@ export class CheckoutService {
                 sellerId: subOrder.sellerId,
                 provider: this.paymentProvider.name,
                 providerRef: existing?.providerRef ?? `declined_${subOrder.sellerId}`,
-                amountMinor: subOrder.totalMinor,
+                amountMinor: subOrder.cardMinor,
                 paymentMethodRef: pmRef,
                 status: 'declined',
               },
               update: {
                 status: 'declined',
-                amountMinor: subOrder.totalMinor,
+                amountMinor: subOrder.cardMinor,
                 paymentMethodRef: pmRef,
               },
             });
@@ -1928,14 +2025,14 @@ export class CheckoutService {
                 sellerId: subOrder.sellerId,
                 provider: this.paymentProvider.name,
                 providerRef: authRes.providerRef,
-                amountMinor: subOrder.totalMinor,
+                amountMinor: subOrder.cardMinor,
                 paymentMethodRef: pmRef,
                 status: 'requires_action',
               },
               update: {
                 provider: this.paymentProvider.name,
                 providerRef: authRes.providerRef,
-                amountMinor: subOrder.totalMinor,
+                amountMinor: subOrder.cardMinor,
                 paymentMethodRef: pmRef,
                 status: 'requires_action',
               },
@@ -1955,14 +2052,14 @@ export class CheckoutService {
               sellerId: subOrder.sellerId,
               provider: this.paymentProvider.name,
               providerRef: authRes.providerRef,
-              amountMinor: subOrder.totalMinor,
+              amountMinor: subOrder.cardMinor,
               paymentMethodRef: pmRef,
               status: 'authorized',
             },
             update: {
               provider: this.paymentProvider.name,
               providerRef: authRes.providerRef,
-              amountMinor: subOrder.totalMinor,
+              amountMinor: subOrder.cardMinor,
               paymentMethodRef: pmRef,
               status: 'authorized',
             },
@@ -1972,7 +2069,7 @@ export class CheckoutService {
             subOrderId: tempSubOrderId,
             sellerId: subOrder.sellerId,
             providerRef: authRes.providerRef,
-            amountMinor: subOrder.totalMinor,
+            amountMinor: subOrder.cardMinor,
             authExpiresAt: authRes.authExpiresAt,
           });
         }
@@ -2153,6 +2250,7 @@ export class CheckoutService {
                 taxCalculationRef: b.taxCalculationRef,
                 taxExempt: placedExempt !== null,
                 totalMinor: b.totalMinor,
+                walletPaidMinor: b.walletPaidMinor,
                 handlingDays: b.handlingDays,
                 shipBy: shipByDate,
                 commissionBps,
@@ -2241,7 +2339,7 @@ export class CheckoutService {
             }
           }
 
-          if (!isCod) {
+          if (needsCard) {
             await tx.checkoutAuthorization.updateMany({
               where: { sessionId, status: 'authorized' },
               data: { status: 'used' },
@@ -2283,6 +2381,23 @@ export class CheckoutService {
             })),
             now,
           );
+
+          // plan/47 RT4: the wallet part, checked again under the wallet lock and reserved per
+          // parcel until its paid moment.
+          if (freshWalletApplied > 0n) {
+            await lockWallet(tx, accountId);
+            if ((await walletSpendable(tx, accountId)) < freshWalletApplied) {
+              throw new WalletError('WALLET_CHANGED', 'Wallet balance changed during placement');
+            }
+            for (const b of subOrderBreakdowns) {
+              await reserveParcelWallet(
+                tx,
+                subOrderIdBySeller.get(b.sellerId) ?? '',
+                accountId,
+                b.walletPaidMinor,
+              );
+            }
+          }
 
           // Update session: status placed, orderId
           await tx.checkoutSession.update({
@@ -2530,6 +2645,15 @@ export class CheckoutService {
               reason: err.reason,
               session: freshSession,
             },
+          });
+        }
+
+        // plan/47 RT4: the wallet no longer covers its part (a cash-out or another order).
+        if (err instanceof WalletError) {
+          const freshSession = await this.recomputeAndGetSession(accountId, sessionId);
+          throw new AppError('WALLET_CHANGED', 409, {
+            detail: 'Your wallet balance changed. Please review before placing.',
+            extra: { session: freshSession },
           });
         }
 

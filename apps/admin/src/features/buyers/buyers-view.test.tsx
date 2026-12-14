@@ -9,6 +9,10 @@ import { renderAdmin } from '@/test/render';
 import { BuyerDetailView } from './buyer-detail-view';
 import { BuyersView } from './buyers-view';
 
+// plan/47 RT4: the wallet card loads on its own (buyer-wallet-card.test.tsx); these tests count
+// the page's own requests.
+vi.mock('./buyer-wallet-card', () => ({ BuyerWalletCard: () => null }));
+
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const AT = '2026-12-01T08:00:00.000Z';
 

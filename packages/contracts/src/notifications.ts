@@ -35,6 +35,9 @@ export const NOTIFICATION_TYPES = [
   'seller.return_coming',
   'seller.return_arrived',
   'seller.return_inspect_reminder',
+  // Buyer wallet cash-outs (plan/47 RT4, RT-P4).
+  'buyer.wallet_cashout_paid',
+  'buyer.wallet_cashout_cancelled',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
@@ -46,6 +49,8 @@ export const notificationPayloadSchema = z.object({
   subOrderId: z.string().uuid().optional(),
   orderNumber: z.string().min(1).optional(),
   payoutId: z.string().uuid().optional(),
+  /** Buyer wallet cash-out (plan/47 RT4). */
+  cashoutId: z.string().uuid().optional(),
   /** Reserve set by admin (plan/45 P3); percent 0 means turned off. */
   reservePercent: z.number().int().optional(),
   reserveDays: z.number().int().optional(),
@@ -125,7 +130,8 @@ export const REALTIME_RENEW_SECONDS = 300;
 export const realtimeNamespaceSchema = z.enum(['buyer', 'seller', 'admin']);
 export type RealtimeNamespace = z.infer<typeof realtimeNamespaceSchema>;
 /** Admin queue rooms and the permission that opens each. */
-export const REALTIME_ADMIN_QUEUES = ['disputes', 'reports', 'payouts'] as const;
+/** `wallet`: buyer wallet cash-out requests (plan/47 RT4, `wallet:manage`). */
+export const REALTIME_ADMIN_QUEUES = ['disputes', 'reports', 'payouts', 'wallet'] as const;
 export const realtimeAdminQueueSchema = z.enum(REALTIME_ADMIN_QUEUES);
 export type RealtimeAdminQueue = z.infer<typeof realtimeAdminQueueSchema>;
 
@@ -348,6 +354,26 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: ['email'],
     digestEligible: false,
     labelKey: 'events.buyerReturnRefunded',
+  },
+  {
+    eventKey: 'buyer.wallet_cashout_paid',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerWalletCashoutPaid',
+  },
+  {
+    eventKey: 'buyer.wallet_cashout_cancelled',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: NO_PUSH_ORDER_CHANNELS,
+    defaultChannels: ['in_app', 'email'],
+    lockedChannels: ['email'],
+    digestEligible: false,
+    labelKey: 'events.buyerWalletCashoutCancelled',
   },
   {
     eventKey: 'seller.return_coming',
@@ -1353,6 +1379,119 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: 'Refund for order {{orderNumber}}',
     bodyTemplate: 'We refunded {{amountFormatted}} for your parcel from {{sellerName}}.',
+  },
+  // plan/47 RT4: refunds that went (partly) to the Shopnetic wallet.
+  {
+    eventKey: 'buyer.payment_refunded.wallet',
+    caseLabel: 'To wallet',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate:
+      'We refunded {{amountFormatted}} to your Shopnetic wallet for your parcel from {{sellerName}}. You can use it at checkout or cash it out.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.payment_refunded.wallet',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Refund of {{amountFormatted}} added to your wallet for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'buyer.payment_refunded.wallet',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate: 'We added {{amountFormatted}} to your Shopnetic wallet.',
+  },
+  {
+    eventKey: 'buyer.payment_refunded.split',
+    caseLabel: 'Card and wallet',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate:
+      'We refunded {{amountFormatted}} for your parcel from {{sellerName}}: {{cardFormatted}} to your card and {{walletFormatted}} to your Shopnetic wallet. Your bank may need a few days to show the card part.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.payment_refunded.split',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate:
+      'Refund of {{amountFormatted}} issued for order {{orderNumber}} ({{walletFormatted}} to your wallet).',
+  },
+  {
+    eventKey: 'buyer.payment_refunded.split',
+    channel: 'push',
+    locale: 'en',
+    subject: 'Refund for order {{orderNumber}}',
+    bodyTemplate:
+      'We refunded {{cardFormatted}} to your card and {{walletFormatted}} to your wallet.',
+  },
+  {
+    eventKey: 'buyer.return_refunded.wallet',
+    caseLabel: 'To wallet',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Refund for return {{returnNumber}}',
+    bodyTemplate:
+      'We refunded {{amountFormatted}} to your Shopnetic wallet for return {{returnNumber}} (order {{orderNumber}}). You can use it at checkout or cash it out. The credit note is attached.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_refunded.wallet',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Refund of {{amountFormatted}} for return {{returnNumber}} added to your wallet.',
+  },
+  {
+    eventKey: 'buyer.return_refunded.split',
+    caseLabel: 'Card and wallet',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Refund for return {{returnNumber}}',
+    bodyTemplate:
+      'We refunded {{amountFormatted}} for return {{returnNumber}} (order {{orderNumber}}): {{cardFormatted}} to your card and {{walletFormatted}} to your Shopnetic wallet. Your bank may need a few days to show the card part. The credit note is attached.\n\n{{buyerLink}}\n',
+  },
+  {
+    eventKey: 'buyer.return_refunded.split',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate:
+      'Refund of {{amountFormatted}} issued for return {{returnNumber}} ({{walletFormatted}} to your wallet).',
+  },
+  {
+    eventKey: 'buyer.wallet_cashout_paid',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your wallet cash-out of {{amountFormatted}} was paid',
+    bodyTemplate:
+      'Shopnetic paid your wallet cash-out of {{amountFormatted}} on {{paidOn}} (reference {{reference}}). It may take a few days to reach you.\n\n{{walletLink}}\n',
+  },
+  {
+    eventKey: 'buyer.wallet_cashout_paid',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'Wallet cash-out of {{amountFormatted}} paid.',
+  },
+  {
+    eventKey: 'buyer.wallet_cashout_cancelled',
+    channel: 'email',
+    locale: 'en',
+    subject: 'Your wallet cash-out of {{amountFormatted}} was cancelled',
+    bodyTemplate:
+      'Shopnetic cancelled your wallet cash-out request of {{amountFormatted}}. The money is still in your wallet.\n\nReason: {{reason}}\n\n{{walletLink}}\n',
+  },
+  {
+    eventKey: 'buyer.wallet_cashout_cancelled',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate:
+      'Wallet cash-out of {{amountFormatted}} cancelled. The money is still in your wallet.',
   },
   {
     eventKey: 'buyer.payment_refund_failed',

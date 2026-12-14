@@ -83,6 +83,9 @@ export const statementMessagesEn = {
     payout_transfer_reversal: 'Payout reversed',
     payout_outside: 'Paid outside Stripe',
     stripe_topup: 'Stripe top-up',
+    wallet_spend: 'Wallet payment',
+    wallet_spend_reversal: 'Wallet payment returned',
+    wallet_cashout: 'Wallet cash-out',
   },
 } as const;
 

@@ -33,6 +33,9 @@ export interface LockedParcel {
   amounts: ParcelAmounts;
   commissionMinor: bigint | null;
   currency: string;
+  /** plan/47 RT4: the buyer, and the part of the total paid with the wallet. */
+  buyerAccountId: string;
+  walletPaidMinor: bigint;
   authorization: {
     id: string;
     provider: PaymentProviderName;
@@ -57,7 +60,7 @@ export async function lockParcel(tx: LedgerTx, subOrderId: string): Promise<Lock
   );
   const sub = await tx.subOrder.findUnique({
     where: { id: subOrderId },
-    include: { order: { select: { paymentMethodType: true, currency: true } } },
+    include: { order: { select: { paymentMethodType: true, currency: true, accountId: true } } },
   });
   if (!sub) throw new PaymentError('NOT_FOUND', `Sub-order ${subOrderId} not found`);
   const authorization = await tx.paymentAuthorization.findUnique({ where: { subOrderId } });
@@ -80,6 +83,8 @@ export async function lockParcel(tx: LedgerTx, subOrderId: string): Promise<Lock
     },
     commissionMinor: sub.commissionMinor,
     currency: sub.order.currency,
+    buyerAccountId: sub.order.accountId,
+    walletPaidMinor: sub.walletPaidMinor,
     authorization,
   };
 }
@@ -211,6 +216,8 @@ export async function recordResult(
     /** plan/47 RT3: set on return refunds. */
     returnId?: string;
     returnNumber?: string;
+    /** plan/47 RT4: the part of a refund that went to the buyer's wallet. */
+    walletMinor?: bigint;
   },
 ): Promise<void> {
   const payload = {
@@ -220,6 +227,7 @@ export async function recordResult(
     ...(event.refundId !== undefined ? { refundId: event.refundId } : {}),
     ...(event.returnId !== undefined ? { returnId: event.returnId } : {}),
     ...(event.returnNumber !== undefined ? { returnNumber: event.returnNumber } : {}),
+    ...(event.walletMinor ? { walletMinor: Number(event.walletMinor) } : {}),
   };
   const { subOrderId } = locked.parcel;
   await tx.orderEvent.create({

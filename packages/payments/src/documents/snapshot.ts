@@ -272,6 +272,7 @@ export async function buildInvoiceSnapshot(
       totalMinor: Number(sub.totalMinor),
     },
     payment,
+    ...(sub.walletPaidMinor > 0n ? { walletMinor: Number(sub.walletPaidMinor) } : {}),
     taxExempt: sub.taxExempt,
     creditNote: null,
   });
@@ -298,6 +299,7 @@ export async function buildCreditNoteSnapshot(
       amountMinor: true,
       reason: true,
       succeededAt: true,
+      walletPartMinor: true,
       createdAt: true,
       returnId: true,
       shippingMinor: true,
@@ -376,6 +378,7 @@ export async function buildCreditNoteSnapshot(
       totalMinor,
     },
     payment: invoice.snapshot.payment,
+    ...(refund.walletPartMinor > 0n ? { walletMinor: Number(refund.walletPartMinor) } : {}),
     taxExempt: invoice.snapshot.taxExempt,
     creditNote: {
       invoiceNumber: invoice.number,
@@ -401,6 +404,7 @@ async function buildReturnCreditNote(
     shippingMinor: bigint;
     shippingTaxMinor: bigint;
     pickupFeeMinor: bigint;
+    walletPartMinor: bigint;
     succeededAt: Date | null;
     createdAt: Date;
   },
@@ -479,6 +483,7 @@ async function buildReturnCreditNote(
     shipping,
     totals: { itemsMinor, shippingMinor: shipping.netMinor, taxMinor, totalMinor },
     payment: invoice.snapshot.payment,
+    ...(refund.walletPartMinor > 0n ? { walletMinor: Number(refund.walletPartMinor) } : {}),
     taxExempt: invoice.snapshot.taxExempt,
     creditNote: { invoiceNumber: invoice.number, reason: 'return' },
   });

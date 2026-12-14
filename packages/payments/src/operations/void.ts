@@ -1,5 +1,6 @@
 import { DomainEvent } from '@shopnetic/events';
 import type { LedgerTx } from '../ledger/ledger.js';
+import { releaseParcelWallet } from '../wallet/wallet.js';
 import type { OperationResult, PaymentProviderName } from '../provider/provider.js';
 import {
   backoffSeconds,
@@ -39,17 +40,38 @@ export async function requestVoid(
   subOrderId: string,
   actor: PaymentActor,
 ): Promise<PaymentOutcome> {
-  const step1 = await inTransaction(ctx.prisma, (tx) => prepare(tx, subOrderId));
+  const step1 = await inTransaction(ctx.prisma, async (tx) => {
+    const locked = await lockParcel(tx, subOrderId);
+    // plan/47 RT4: the reserved wallet part goes back with the cancellation (as in beginVoid).
+    await releaseParcelWallet(tx, {
+      subOrderId,
+      buyerAccountId: locked.buyerAccountId,
+      walletPaidMinor: locked.walletPaidMinor,
+    });
+    const walletOnly =
+      locked.isCard &&
+      !locked.authorization &&
+      locked.walletPaidMinor === locked.amounts.totalMinor;
+    if (walletOnly) return { outcome: { status: 'succeeded' } as const };
+    return prepare(tx, subOrderId);
+  });
   return 'outcome' in step1 ? step1.outcome : runVoid(ctx, step1.call, actor);
 }
 
 /**
  * Step 1 inside the caller's transaction, for a cancellation: the parcel is cancelled and the hold
  * marked `void_pending` together. After the commit call `finishVoid`; if that never happens the
- * sweeper does it. `null`: there is no hold to give back (COD, already voided, run out).
+ * sweeper does it. `null`: there is no hold to give back (COD, already voided, run out, wallet only).
+ * The parcel's reserved wallet money goes back here too.
  */
 export async function beginVoid(tx: LedgerTx, subOrderId: string): Promise<VoidCall | null> {
   const locked = await lockParcel(tx, subOrderId);
+  // plan/47 RT4: the wallet part reserved at placement goes back to the wallet.
+  await releaseParcelWallet(tx, {
+    subOrderId,
+    buyerAccountId: locked.buyerAccountId,
+    walletPaidMinor: locked.walletPaidMinor,
+  });
   if (!locked.isCard || !locked.authorization) return null;
   const step1 = await prepare(tx, subOrderId);
   return 'call' in step1 ? step1.call : null;

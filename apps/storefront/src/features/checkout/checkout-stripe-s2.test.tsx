@@ -100,6 +100,7 @@ function makeSession(paymentProvider: 'stripe' | 'fake' = 'stripe'): CheckoutSes
     status: 'open',
     currency: 'USD',
     addressId: mockAddress.id,
+    wallet: null,
     address: mockAddress,
     itemsSubtotalMinor: 2000,
     shippingTotalMinor: 499,

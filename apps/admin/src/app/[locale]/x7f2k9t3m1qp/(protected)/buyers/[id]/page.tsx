@@ -28,6 +28,7 @@ export default async function BuyerPage({
       buyersPath={`${base}/buyers`}
       ordersPath={admin ? `${base}/orders` : null}
       pointsPath={admin ? `${base}/points` : null}
+      cashoutsPath={admin ? `${base}/payments/wallet-cashouts` : null}
     />
   );
 }

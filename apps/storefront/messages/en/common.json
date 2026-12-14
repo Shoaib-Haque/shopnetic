@@ -50,7 +50,8 @@
       "themeSystem": "System",
       "themeLight": "Light",
       "themeDark": "Dark",
-      "points": "Your points"
+      "points": "Your points",
+      "wallet": "Your wallet"
     },
     "carousel": {
       "prev": "Previous items",
@@ -98,6 +99,7 @@
       "signOutHint": "Signs you out on this device.",
       "notificationsLink": "Notification preferences",
       "pointsLink": "Your points",
+      "walletLink": "Your wallet",
       "paymentMethodsLink": "Payment methods"
     },
     "paymentMethods": {
@@ -166,6 +168,8 @@
         "buyerReturnPickupFailed": "Return pickup failed",
         "buyerReturnInspected": "Return checked by the seller",
         "buyerReturnRefunded": "Return refunded",
+        "buyerWalletCashoutPaid": "Wallet cash-out paid",
+        "buyerWalletCashoutCancelled": "Wallet cash-out cancelled",
         "campaignPromo": "Promotions & campaigns",
         "buyerPointsExpiring": "Points about to expire",
         "buyerAccountStatus": "Account suspended or restored",
@@ -198,6 +202,8 @@
         "buyer_attempt_failed": "Delivery attempt {attempt} failed for order {number}",
         "buyer_order_cancelled": "Order {number} was cancelled",
         "buyer_payment_refunded": "Refund issued for order {number}",
+        "buyer_wallet_cashout_paid": "Wallet cash-out paid",
+        "buyer_wallet_cashout_cancelled": "Wallet cash-out cancelled; the money is still in your wallet",
         "buyer_payment_refund_failed": "Refund failed for order {number}",
         "buyer_payment_declined": "Card payment declined for order {number}"
       }
@@ -273,6 +279,7 @@
       "errors": {
         "wrongPassword": "That password is not right.",
         "ownsShop": "This account owns a shop. Close the shop in the seller portal first.",
+        "walletNotSettled": "Pay out or settle the wallet first. Cash out your wallet balance, or wait for an open cash-out to be paid.",
         "notAllowed": "This account cannot be deleted right now. Contact Shopnetic support.",
         "rateLimited": "Too many attempts. Please wait a bit and try again.",
         "signedOut": "You were signed out. Sign in again and try once more.",
@@ -287,6 +294,59 @@
       "bodyNoDate": "Your account will be deleted in a few days. You have been signed out on every device, and we sent you an email.",
       "keep": "Changed your mind? Sign in before then and choose to keep your account.",
       "home": "Back to the shop"
+    },
+    "wallet": {
+      "metaTitle": "Your wallet | Shopnetic",
+      "title": "Your wallet",
+      "subtitle": "Refunds for cash-on-delivery orders land here. Spend them at checkout or cash them out.",
+      "loading": "Loading your wallet",
+      "balanceLabel": "Wallet balance",
+      "howFill": "Refunds of cash-on-delivery orders, and the wallet part of other refunds, are added here at once.",
+      "howSpend": "At checkout, turn on \"Use wallet balance\" to pay with it first.",
+      "howKeep": "Your wallet money never expires.",
+      "historyTitle": "History",
+      "empty": "No wallet activity yet.",
+      "order": "Order {number}",
+      "return": "Return {number}",
+      "loadMore": "Load more",
+      "retry": "Try again",
+      "kind": {
+        "credit_refund": "Refund added",
+        "spend": "Paid at checkout",
+        "spend_reversal": "Given back (order cancelled)",
+        "cashout": "Cashed out"
+      },
+      "errors": {
+        "load": "We couldn't load your wallet. Please try again.",
+        "offline": "You are offline. Reconnect to see your wallet."
+      },
+      "cashout": {
+        "title": "Cash out",
+        "howMuch": "How much?",
+        "all": "The whole balance ({balance})",
+        "part": "Another amount",
+        "amount": "Amount in dollars",
+        "amountHint": "From {min} up to {balance}.",
+        "how": "Shopnetic will email you to arrange the payment. We never ask for your bank details on this site.",
+        "submit": "Ask to cash out",
+        "submitting": "Sending…",
+        "requested": "Cash-out requested. We will email you.",
+        "belowMin": "You can cash out from {min}.",
+        "statusRequested": "You asked to cash out {amount} on {date}. We will email you to arrange it.",
+        "statusPaid": "Your last cash-out of {amount} was paid on {date}.",
+        "statusCancelled": "Your cash-out request of {amount} was cancelled: {reason}. The money is still in your wallet.",
+        "errors": {
+          "amountInvalid": "Enter an amount like 12.50.",
+          "tooSmall": "The smallest cash-out is {min}.",
+          "overBalance": "That is more than your balance of {balance}.",
+          "open": "You already have an open cash-out request.",
+          "buyerBlocked": "Your account cannot do this right now.",
+          "rateLimited": "Too many tries. Wait a minute and try again.",
+          "offline": "You are offline. Reconnect and try again.",
+          "server": "Something went wrong on our side. Please try again.",
+          "generic": "We couldn't send your request. Please try again."
+        }
+      }
     }
   }
 }

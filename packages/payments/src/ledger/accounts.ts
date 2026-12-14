@@ -37,6 +37,17 @@ export const ledgerAccounts = {
   chargebackHold: platform('chargeback_hold', 'asset'),
   /** Card dispute fee paid by the platform (plan/44 SP-D10, SP-T24). */
   disputeFeeExpense: platform('dispute_fee_expense', 'expense'),
+  /** Wallet money of placed orders before their paid moment (plan/47 RT4). */
+  walletReserved: platform('wallet_reserved', 'liability'),
+  /** Wallet cash-outs paid by hand outside Shopnetic (plan/47 RT-P4). */
+  walletCashoutClearing: platform('wallet_cashout_clearing', 'asset'),
+  /** The buyer's wallet: money Shopnetic owes the buyer (plan/47 RT-T6). */
+  buyerWallet: (accountId: string): AccountRef => ({
+    code: `buyer_wallet:${accountId}`,
+    type: 'liability',
+    ownerType: 'buyer',
+    ownerId: accountId,
+  }),
   escrow: (sellerId: string): AccountRef => seller('escrow', sellerId),
   sellerAvailable: (sellerId: string): AccountRef => seller('seller_available', sellerId),
   /** Rolling reserve held back from releases (plan/45 PO-T2, PO-T3). */

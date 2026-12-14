@@ -56,6 +56,7 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           socket?.emit('queue:subscribe', 'disputes');
           socket?.emit('queue:subscribe', 'reports');
           socket?.emit('queue:subscribe', 'payouts');
+          socket?.emit('queue:subscribe', 'wallet');
         });
 
         const labelForEvent = (event: string, kind?: string) => {
@@ -67,6 +68,9 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           }
           if (kind === 'payment.payout_alert') {
             return t('shell.alertLabels.payoutAlert');
+          }
+          if (kind === 'wallet.cashout_requested') {
+            return t('shell.alertLabels.walletCashoutRequested');
           }
           switch (event) {
             case 'dispute.updated':

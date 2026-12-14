@@ -181,12 +181,14 @@ export const returnAttemptViewSchema = z.object({
 export type ReturnAttemptView = z.infer<typeof returnAttemptViewSchema>;
 
 /**
- * Money state of an accepted return (plan/47 RT3). `wallet_pending`: a COD return waits for the
- * Shopnetic wallet (RT4). `failed`: the card refund was refused for good; admin can retry.
+ * Money state of an accepted return (plan/47 RT3, RT4). `failed`: the card refund was refused for
+ * good; admin can retry. `walletMinor`: the part paid back to the Shopnetic wallet (all of it for
+ * cash on delivery, RT-D4). `wallet_pending` is kept for old clients and no longer sent.
  */
 export const returnRefundStateSchema = z.object({
   status: z.enum(['pending', 'succeeded', 'failed', 'wallet_pending']),
   amountMinor: z.number().int().nonnegative(),
+  walletMinor: z.number().int().nonnegative().default(0),
   failureCode: z.string().nullable(),
   succeededAt: z.string().datetime().nullable(),
 });
@@ -242,57 +244,6 @@ export const adminReturnViewSchema = returnViewBaseSchema.extend({
   refundBreakdown: refundBreakdownSchema.nullable().optional(),
 });
 export type AdminReturnView = z.infer<typeof adminReturnViewSchema>;
-
-export const walletEntryKindSchema = z.enum([
-  'credit_refund',
-  'spend',
-  'spend_reversal',
-  'cashout',
-]);
-export type WalletEntryKind = z.infer<typeof walletEntryKindSchema>;
-
-export const walletCashoutStatusSchema = z.enum(['requested', 'paid', 'cancelled']);
-export type WalletCashoutStatus = z.infer<typeof walletCashoutStatusSchema>;
-
-export const walletEntrySchema = z.object({
-  id: z.string().uuid(),
-  buyerAccountId: z.string().uuid(),
-  kind: walletEntryKindSchema,
-  amountMinor: z.number().int(),
-  currency: z.string().length(3),
-  refType: z.string(),
-  refId: z.string().uuid(),
-  createdBy: z.string().uuid().nullable(),
-  createdAt: z.string().datetime(),
-});
-export type WalletEntry = z.infer<typeof walletEntrySchema>;
-
-export const walletCashoutRequestSchema = z.object({
-  id: z.string().uuid(),
-  buyerAccountId: z.string().uuid(),
-  amountMinor: z.number().int().positive(),
-  currency: z.string().length(3),
-  status: walletCashoutStatusSchema,
-  reference: z.string().nullable(),
-  paidAt: z.string().datetime().nullable(),
-  adminAccountId: z.string().uuid().nullable(),
-  walletEntryId: z.string().uuid().nullable(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-});
-export type WalletCashoutRequest = z.infer<typeof walletCashoutRequestSchema>;
-
-export const createWalletCashoutSchema = z.object({
-  amountMinor: z.number().int().positive(),
-});
-export type CreateWalletCashout = z.infer<typeof createWalletCashoutSchema>;
-
-export const markWalletCashoutPaidSchema = z.object({
-  reference: z.string().trim().min(1).max(128),
-  paidAt: z.string().datetime().optional(),
-  expectedUpdatedAt: z.string().datetime().optional(),
-});
-export type MarkWalletCashoutPaid = z.infer<typeof markWalletCashoutPaidSchema>;
 
 export const parcelReturnLineSummarySchema = z.object({
   id: z.string().uuid(),

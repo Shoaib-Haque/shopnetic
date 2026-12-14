@@ -191,6 +191,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
     status: 'open',
     currency: 'USD',
     addressId: mockAddress.id,
+    wallet: null,
     address: mockAddress,
     itemsSubtotalMinor: twoSellers ? 5000 : 2000,
     shippingTotalMinor: twoSellers ? 998 : 499,
@@ -632,5 +633,110 @@ describe('Checkout Stripe Payment Element & 3DS loop', () => {
     // Same memoized options reference (amount did not cause Elements options object to churn)
     expect(capturedElementsOptions[capturedElementsOptions.length - 1]).toBe(firstOpts);
     expect(mockElementsUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Checkout with the buyer wallet (plan/47 RT4)', () => {
+  afterEach(() => {
+    cleanup();
+  });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY = 'pk_test_mock_123';
+    triggerLoadError = false;
+    autoReady = true;
+    capturedElementsOptions.length = 0;
+    mockLoadStripe.mockResolvedValue({
+      createPaymentMethod: mockCreatePaymentMethod,
+      handleNextAction: mockHandleNextAction,
+    });
+    mockSubmit.mockResolvedValue({});
+    mockCreatePaymentMethod.mockResolvedValue({ paymentMethod: { id: 'pm_test_123' } });
+  });
+
+  function stubFetch(sess: CheckoutSessionView, placeBodies: unknown[]) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const u = String(url);
+        if (u.endsWith('/api/checkout/sessions')) {
+          return new Response(JSON.stringify({ data: sess }), { status: 201 });
+        }
+        if (u.endsWith('/api/addresses')) {
+          return new Response(JSON.stringify({ data: [mockAddress] }), { status: 200 });
+        }
+        if (u.includes('/hold')) {
+          return new Response(JSON.stringify({ data: { holdExpiresAt: sess.holdExpiresAt } }), {
+            status: 200,
+          });
+        }
+        if (u.includes('/place')) {
+          placeBodies.push(JSON.parse(String(init?.body)));
+          return new Response(JSON.stringify({ data: { orderNumber: 'SN-261214-WALLET' } }), {
+            status: 201,
+          });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+  }
+
+  it('the wallet pays it all: no card form, no Stripe call, place sends no card', async () => {
+    const base = makeStripeSession(false);
+    const sess: CheckoutSessionView = {
+      ...base,
+      wallet: { balanceMinor: 10_000, use: true, appliedMinor: base.grandTotalMinor },
+    };
+    const placeBodies: unknown[] = [];
+    stubFetch(sess, placeBodies);
+    renderCheckout();
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
+    });
+    expect(screen.getAllByText('Paid with wallet').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+    expect(await screen.findByTestId('wallet-covers-all')).toBeTruthy();
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Continue to review' })[0]!;
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to review' })[0]!);
+    await waitFor(() => {
+      const btn = screen.getAllByRole('button', { name: 'Place your order' })[0]!;
+      expect((btn as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Place your order' })[0]!);
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith('/en/orders/SN-261214-WALLET/confirmation'),
+    );
+    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(mockCreatePaymentMethod).not.toHaveBeenCalled();
+    expect(placeBodies).toEqual([
+      { paymentMethodType: 'card', expectedGrandTotalMinor: base.grandTotalMinor },
+    ]);
+  });
+
+  it('part wallet: the card form asks Stripe for the total less the wallet part', async () => {
+    const base = makeStripeSession(false);
+    const sess: CheckoutSessionView = {
+      ...base,
+      wallet: { balanceMinor: 1000, use: true, appliedMinor: 1000 },
+    };
+    stubFetch(sess, []);
+    renderCheckout();
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Continue to payment' }).length).toBeGreaterThan(
+        0,
+      );
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Continue to payment' })[0]!);
+    await waitFor(() => expect(screen.getByTestId('stripe-payment-element')).toBeTruthy());
+    expect(capturedElementsOptions[0]).toEqual(
+      expect.objectContaining({ amount: base.grandTotalMinor - 1000 }),
+    );
+    expect(screen.queryByTestId('wallet-covers-all')).toBeNull();
+    expect(screen.getAllByText('Left to pay').length).toBeGreaterThan(0);
   });
 });
