@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: BUILDING — CM0 (foundation) and CM1 (admin and seller screens) built 2026-12-15, review pending; CM2–CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: BUILDING — CM0 (foundation) and CM1 (admin and seller screens) built 2026-12-15, review pending; CM2a–CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -85,13 +85,8 @@ As built in CM1 (2026-12-15):
 - **Terms lock:** once a seller took part, type, dates, discount, split and categories stay as they are. While live only the texts and the budget can change. Errors: `CAMPAIGN_TERMS_LOCKED`, `CAMPAIGN_CLOSED`, `CAMPAIGN_SLUG_TAKEN`.
 - **Seller permission** is checked in the service with the seller's id (`assertCan(actor, permission, { sellerId })`), not with the route decorator. Grants given at onboarding are scoped to the shop, and the decorator without a scope refuses them with 403.
 - **Jobs:** `campaign-sweep` (every minute, status moves and seller bells) and `campaign-applications-bell` (daily 09:00 UTC, one admin bell per campaign with waiting applications).
-- **Seller notices** are one type, `seller.campaign_update` (bell only): invited, approved, rejected, removed, started, cancelled, expired. "Sold out" comes with CM2.
+- **Seller notices** are one type, `seller.campaign_update` (bell only): invited, approved, rejected, removed, started, cancelled, expired. "Sold out" comes with CM2b.
 - **Moved to CM3:** banner upload (nothing shows a banner before the landing page). The form keeps banner keys that are already stored. Results are in CM3 as planned.
-
-Open for CM2:
-
-- Units held at checkout need their own rows per checkout session (like `coupon_claim`), so the hold sweeper can give back the right number; `held_qty` alone cannot.
-- Owner to decide: does a past campaign price count as "lowest price in the last 30 days" for the next campaign? Today it does not.
 
 ### 4.2 Pricing (CM-T6 – CM-T9)
 
@@ -99,6 +94,29 @@ Open for CM2:
 - **CM-T7** Funding at placement: the line's unit price stays the normal price; the campaign discount is split into `platform_discount_minor` (platform share) and `seller_discount_minor` (seller share), so commission (CM-D8), invoices (`46`), refunds (CP-D8) and returns (`47`) work unchanged. The line is marked as a sale item for CP-D6.
 - **CM-T8** Deal quantity and buyer limit: checked and held in the checkout hold transaction (row lock on the entry), committed at placement, released by the hold sweeper and by cancellations while live (CM-P8). Errors 409 `DEAL_SOLD_OUT`, `DEAL_LIMIT_REACHED` with the line ids.
 - **CM-T9** Budget: platform part added to `spent_minor` at placement in the same transaction; at ≥ 80 % an admin bell once; at 100 % entries switch per CM-P4. Cancellations before pickup give the budget back (same as coupons CP-D8).
+
+### 4.2a CM2 rules in detail (CM-T18 – CM-T27, 2026-12-15)
+
+These settle what 4.2 left open. Where they differ from 4.1 or 4.2, these win.
+
+Words: **own price** = the offer's price without the campaign (its active sale price, else its normal price). **C** = campaign price.
+
+- **CM-T18 When the campaign price is on.** New columns `campaign_entry.live_from` and `live_to`. An entry is **on** when `live_from` is set, `live_to` is null and now is before `ends_at`. The sweeper sets `live_from` at the start. `live_to` is set at the end, on removal, on cancel, when sold out, and when the budget stops the entry. One shared function and one SQL fragment decide this; no caller writes its own rule. The migration fills `live_from` / `live_to` for campaigns that already started.
+- **CM-T19 Which price wins.** The buyer pays the lowest of own price, volume price and C. C wins only when it is strictly lower than both. When it does not win, the line has no entry id, uses no deal units and no budget. When C wins, `volume_bps` is 0.
+- **CM-T20 How the discount is split.** Per line: discount `D = (own price − C) × qty`. Platform part `P = floor((min(own price, funding base) − C) × qty × platform share)`, never below 0. Seller part `S = D − P`. **Funding base** = the offer's own price when the entry was approved or accepted (new column `funding_base_minor`; the migration fills it with the offer's price). Without it a seller could raise the price after approval and make the platform pay more.
+- **CM-T21 How it is stored.** Codes, deals, tiers, points, shipping and tax are worked out on C, with the line marked as a sale item (CM-D5). What is saved keeps the own price: `unit_price_minor` = own price, `on_sale` = true, and P and S are added to the line's and parcel's `platform_discount_minor` / `seller_discount_minor`. `campaign_platform_discount_minor` = P. So commission, ledger, invoices, refunds and returns work without changes. Section 3 is the check: $20.00 unit, $1.50 + $3.50 discount, $15.00 paid, commission $1.65.
+- **CM-T22 Holds.** New table `promotion.campaign_claim` (session, account, entry, campaign, qty, platform part, expires_at; unique per session and entry), like `coupon_claim`. Created in the stock hold transaction, deleted at placement, on leaving checkout and by `checkout-hold-sweeper`. Held units and held budget are always the sum of claims that have not expired. The column `held_qty` from CM0 is not used.
+- **CM-T23 Uses.** New table `promotion.campaign_use` (entry, campaign, order, parcel, order line (unique), account, qty, platform part, `reversed_at`), like `bogo_deal_use`. Written at placement in the same transaction that adds to `sold_qty` and `spent_minor`.
+- **CM-T24 Units and buyer limit.** Units left = `deal_qty − sold_qty −` units held by other sessions. A line is never split over two prices:
+  - units left 0 → the own price applies; at checkout 409 `DEAL_SOLD_OUT` once (with `left: 0`), then the buyer can go on at the own price;
+  - units left above 0 but below the line quantity → 409 `DEAL_SOLD_OUT` with `left`; the buyer lowers the quantity;
+  - buyer limit: units this account bought (not reversed) + held in other sessions + this line above the limit → 409 `DEAL_LIMIT_REACHED` with `limit` and `bought`.
+  The cart shows the same messages before checkout, and checkout is blocked until the quantity is lowered. When `sold_qty` reaches `deal_qty` the entry becomes `sold_out` and `live_to` is set.
+- **CM-T25 Budget.** Budget left = `budget_minor − spent_minor −` platform parts held by other sessions. When P does not fit: an entry with "continue on my own" (and the campaign allows it) keeps C with P = 0 and S = D; any other entry falls back to the own price. The budget counts as **used up** when what is left after a placement is below the smallest one-unit P of the entries that are on. Then `budget_used_up_at` is set and entries without "continue" get `live_to`. One function works this state out again after a placement, a cancellation or a budget change by admin, in both directions: when a unit fits again, `budget_used_up_at` is cleared and the `approved` entries of the live campaign that the budget stopped go on again.
+- **CM-T26 Cancellation.** Per parcel cancelled before pickup (not per whole order as with codes): its uses get `reversed_at` once, and P comes back to `spent_minor`, also after the campaign ended, so results show what was really spent. Units come back to `sold_qty` only while the campaign is live; a `sold_out` entry then goes on again. Refunds and returns after pickup give nothing back. Called at the two places that call `reverseCouponRedemptionsIfFullCancel`.
+- **CM-T27 Campaign prices count as "lowest price in 30 days"** (owner, 2026-12-15). `lowestRecentPriceMinor` also looks at C of every other entry of the offer that was on at any time in the last 30 days (`live_from` / `live_to`). `offer_price_history` itself still holds only own prices. Example: the tee ran at $15.00 until Dec 13; a new campaign with a 10 % minimum needs $13.50 or less until 30 days after that. A campaign price that never went on does not count.
+
+Lock order in hold and placement: stock (as today), then campaigns by id, then entries by id, then the coupon engine. Budget bells ring once per budget amount: the sweeper sends them from `budget_warned_at` (80 %) and a new `budget_used_up_bell_at`; both are cleared only when admin changes the budget.
 
 ### 4.3 Jobs and events (CM-T10 – CM-T12)
 
@@ -119,14 +137,15 @@ Pricing function unit tested with section 3; integration tests for deal quantity
 
 ## 5. Batches
 
-Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one. 5 batches (estimate in `21` was 3) because of price history and the slots screens.
+Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one. 6 batches (estimate in `21` was 3) because of price history, the slots screens and CM2 split in two on 2026-12-15. From CM2a on agy builds and Claude verifies.
 
 | Batch | Contents | Needs |
 | --- | --- | --- |
 | CM0 | Foundation: migrations CM-T1–T5, price history writer (CM-T3, CM-T11), contracts, permissions (`campaign:manage` Admin / Super Admin, `seller:campaigns:join` granted to shop owners). | — |
 | CM1 | Admin campaigns (create, edit, cancel) and seller side (apply, invitations, withdraw), applications queue, reference price rule, sweeper status moves, seller notifications. No buyer pricing yet. | CM0 |
-| CM2 | Buyer pricing: `effectivePrice` everywhere (CM-T6), funding split on order lines and ledger (CM-T7), deal quantity holds and buyer limit (CM-T8), budget (CM-T9), search reindex at edges. | CM1 |
-| CM3 | Storefront: banner upload in the campaign form, campaign landing pages, badges and countdowns, sold-out states, "Remind me", campaign results for admin and seller (CM-P10). | CM2 |
+| CM2a | Money: pricing function and funding split (CM-T6, T7, T18–T21), holds, uses, deal quantity, buyer limit (CM-T8, T22–T24), budget (CM-T9, T25), cancellation (CM-T26), 30-day rule with campaign prices (CM-T27). Cart, checkout and order pages show the campaign price. | CM1 |
+| CM2b | Display and upkeep: product page, buy box, shop page, search price and badge text, reindex and buy box at every start / end / sold out / budget stop, seller offer list, seller "sold out" notice, admin bells 80 % / 100 %. | CM2a |
+| CM3 | Storefront: banner upload in the campaign form, campaign landing pages, badges and countdowns, sold-out states, "Remind me", campaign results for admin and seller (CM-P10). | CM2b |
 | CM4 | Slots: admin slot screens and storefront home hero, curated rails, category banner, search "Featured" row with fallback. Manual tests in `Manual_UI_tests.txt`. | CM3 |
 
 ## 6. UI Tests Specification
@@ -149,14 +168,17 @@ Use review with admin@ (campaign:manage), service@ (no access), seller@ (Apex), 
 - B4 An application or invitation left undecided at the start shows "Expired" and the seller gets a bell.
 - B5 service@ and a seller without the permission see no Campaigns page.
 
-### Group C — Buyer pricing (CM2)
+### Group C — Buyer pricing (CM2a, CM2b)
 
-- C1 Campaign live → product page, search card and cart show the campaign price and badge; the buy box uses it.
+- C1 (CM2b) Campaign live → product page, search card and cart show the campaign price and badge; the buy box uses it.
 - C2 Section 3 example: invoice and admin order page show the discount split; seller balance and commission $1.65; `/ledger` promotion expense $1.50; budget bar moves.
 - C3 Coupon without "also on sale items" does not apply to the campaign item; with it on, it does; points apply; a volume price lower than the campaign price wins.
 - C4 Flash: last unit — two buyers check out at once → one gets it, the other sees "Sold out at deal price" with the normal price; per-buyer limit 2 → third unit refused with a message.
-- C5 Cancel an order while live → units back to the deal quantity and the budget; after the end → not.
-- C6 Budget at 80 % → admin bell; at 100 % → entries without "continue on my own" go back to normal price.
+- C5 Cancel a parcel before pickup while live → units and budget come back, a sold-out offer is on sale again; after the end → only the budget amount comes back.
+- C6 Budget at 80 % → admin bell (CM2b); at 100 % → entries without "continue on my own" go back to normal price, the others keep it at the seller's cost; admin raises the budget → the stopped entries are on again.
+- C7 Cart with 3 units when 1 is left at the deal price → "Only 1 left at the deal price", checkout blocked until the quantity is 1.
+- C8 After a campaign at $15.00 ended, applying with the same offer to a new campaign within 30 days uses $15.00 as the lowest price.
+- C9 Seller raises the normal price after approval → the buyer still pays the campaign price and the platform part does not grow.
 
 ### Group D — Storefront (CM3)
 
@@ -187,8 +209,13 @@ Use review with admin@ (campaign:manage), service@ (no access), seller@ (Apex), 
 
 Paid placements and sponsored products (CM-D4); campaign-specific commission rates (CM-D8); seller-run flash sales outside platform campaigns (sellers keep their own sale price); games (spin the wheel, quiz — `34`); email campaigns / newsletters; A/B tests of banners; per-region campaigns.
 
+## 9. After CM4 (separate fix, owner 2026-12-15)
+
+Not part of campaigns: seller Messages (`seller/v1/messaging/*`), Returns (`seller/v1/returns/*`) and Catalog health (`seller/v1/analytics/catalog-health`) answer 403 for sellers approved through real onboarding. Their grant is scoped to the shop and the route decorator passes no scope; seeded sellers have global grants, so review does not show it. Fix: check in the service with `assertCan(actor, permission, { sellerId })` as campaigns do, with an HTTP test that uses a shop-scoped grant. Must be done before launch.
+
 ## Changelog
 
+- 2026-12-15 — Owner: past campaign prices count as the lowest price in 30 days (CM-T27). CM2 rules written out (CM-T18–CM-T27), CM2 split into CM2a and CM2b, agy builds from CM2a. Seller 403 fix planned after CM4 (section 9).
 - 2026-12-15 — CM1 built, review pending: admin campaigns (create, edit, open, cancel, applications, invitations), seller campaigns (apply, accept, withdraw), sweeper and notices, migration `20270111100000`. Banner upload moved to CM3. No buyer pricing yet. Details in "As built in CM1".
 - 2026-12-15 — CM0 built, review pending: migrations `20270110100000`–`20270110100200`, offer price history with its writer, campaign contracts, permissions `campaign:manage` and `seller:campaigns:join`. No screens and no buyer pricing. Details in "As built in CM0".
 - 2026-12-11 — Plan written. Owner decisions CM-D1–CM-D8 taken (sellers apply and admin invites; funding split per campaign; flash deal quantity + buyer limit; free curated slots; campaign price is a sale price for stacking; price ≥ min discount below the 30-day lowest; landing pages, badges, reminders; commission after the seller's part). Claude's proposals CM-P1–CM-P10 wait for the owner's OK. Batches CM0–CM4.
