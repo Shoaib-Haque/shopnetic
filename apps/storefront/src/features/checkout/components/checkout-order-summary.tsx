@@ -81,6 +81,10 @@ export function CheckoutOrderSummary({
   const tReview = useTranslations('checkout.steps.review');
   const tPayment = useTranslations('checkout.steps.payment');
   const tErrors = useTranslations('checkout.errors');
+  const campaignTotal = session.lines.reduce(
+    (sum, l) => sum + l.campaignPlatformPartMinor + l.campaignSellerPartMinor,
+    0,
+  );
   const [promoCode, setPromoCode] = useState('');
 
   const handlePromoSubmit = async (e: FormEvent) => {
@@ -268,6 +272,15 @@ export function CheckoutOrderSummary({
           </div>
         ))}
 
+        {campaignTotal > 0 && (
+          <div className="flex items-center justify-between text-caption sm:text-body-sm">
+            <span className="text-muted-foreground">{t('campaignDiscount')}</span>
+            <span className="font-medium text-success">
+              -{formatMoney(campaignTotal, session.currency, locale)}
+            </span>
+          </div>
+        )}
+
         {session.appliedSpendTiers.map((tier) => (
           <div
             key={tier.tierId}
@@ -288,10 +301,14 @@ export function CheckoutOrderSummary({
         {(() => {
           const tierTotal = session.appliedSpendTiers.reduce((s, x) => s + x.discountMinor, 0);
           const dealTotal = session.appliedDeals.reduce((s, x) => s + x.discountMinor, 0);
-          // "Discounts" is code only: deals, tiers and points have their own rows (C3 M2, BG13).
+          // "Discounts" is code only: the others have their own rows (C3 M2, BG13, CM-T21).
           const codeDiscountMinor = Math.max(
             0,
-            session.discountTotalMinor - tierTotal - dealTotal - session.pointsDiscountMinor,
+            session.discountTotalMinor -
+              campaignTotal -
+              tierTotal -
+              dealTotal -
+              session.pointsDiscountMinor,
           );
           return codeDiscountMinor > 0 ? (
             <div className="flex items-center justify-between text-caption sm:text-body-sm">

@@ -420,6 +420,15 @@ function ParcelCard({
                   {t('volumePrice', { percent: Number((l.volumeBps / 100).toFixed(2)) })}
                 </span>
               ) : null}
+              {l.campaignEntryId && l.campaignName ? (
+                <span className="block text-xs text-primary">
+                  {t('campaignSplit', {
+                    name: l.campaignName,
+                    platform: money(l.campaignPlatformDiscountMinor),
+                    seller: money(l.campaignSellerDiscountMinor),
+                  })}
+                </span>
+              ) : null}
             </span>
             <span className="tabular-nums">{money(l.lineTotalMinor)}</span>
           </li>

@@ -174,14 +174,17 @@ export class CampaignEntriesService {
       if (entry.status !== 'invited' || !sameVersion(entry, body.expectedUpdatedAt)) {
         throw changed();
       }
-      const rule = (await this.check(tx, campaign, [entry], now))[0]?.rule;
+      const checked = await this.check(tx, campaign, [entry], now);
+      const rule = checked[0]?.rule;
       if (rule) throw this.lineErrors([{ index: 0, rule }]);
+      const fact = checked[0]?.facts;
       await tx.campaignEntry.update({
         where: { id: entryId },
         data: {
           status: 'approved',
           decidedAt: now,
           sellerContinue: body.sellerContinue && campaign.allowSellerContinue,
+          ...(fact ? { fundingBaseMinor: effectivePriceMinor(fact, now) } : {}),
         },
       });
     });
@@ -253,26 +256,47 @@ export class CampaignEntriesService {
         .map((id) => ({ id, reason: 'changed' }));
 
       let accepted = current;
+      const fundingBaseByEntryId = new Map<string, bigint>();
       if (body.decision === 'approve') {
         const checked = await this.check(tx, campaign, current, now);
         accepted = current.filter((e, i) => {
-          const rule = checked[i]?.rule;
+          const item = checked[i];
+          const rule = item?.rule;
           if (rule) skipped.push({ id: e.id, reason: rule });
+          else if (item?.facts) {
+            fundingBaseByEntryId.set(e.id, effectivePriceMinor(item.facts, now));
+          }
           return !rule;
         });
       }
       if (accepted.length > 0) {
         const status = body.decision === 'approve' ? 'approved' : 'rejected';
         const reason = body.decision === 'reject' ? body.reason : undefined;
-        await tx.campaignEntry.updateMany({
-          where: { id: { in: accepted.map((e) => e.id) } },
-          data: {
-            status,
-            decidedBy: actor.accountId,
-            decidedAt: now,
-            rejectReason: reason ?? null,
-          },
-        });
+        if (body.decision === 'approve') {
+          for (const e of accepted) {
+            const base = fundingBaseByEntryId.get(e.id);
+            await tx.campaignEntry.update({
+              where: { id: e.id },
+              data: {
+                status,
+                decidedBy: actor.accountId,
+                decidedAt: now,
+                rejectReason: null,
+                ...(base !== undefined ? { fundingBaseMinor: base } : {}),
+              },
+            });
+          }
+        } else {
+          await tx.campaignEntry.updateMany({
+            where: { id: { in: accepted.map((e) => e.id) } },
+            data: {
+              status,
+              decidedBy: actor.accountId,
+              decidedAt: now,
+              rejectReason: reason ?? null,
+            },
+          });
+        }
         const sellerIds = accepted.map((e) => e.sellerId);
         await noticeSellers(tx, campaign, status, sellerIds, reason);
         await this.record(tx, actor, `campaign.entries_${status}`, campaignId, meta, {
@@ -302,6 +326,7 @@ export class CampaignEntriesService {
           decidedBy: actor.accountId,
           decidedAt: now,
           rejectReason: body.reason,
+          ...(entry.liveFrom !== null && entry.liveTo === null ? { liveTo: now } : {}),
         },
       });
       await noticeSellers(tx, campaign, 'removed', [entry.sellerId], body.reason);
@@ -340,7 +365,9 @@ export class CampaignEntriesService {
     const result = [];
     for (const line of lines) {
       const fact = facts.get(line.offerId);
-      const reference = fact ? ((await lowestRecentPriceMinor(tx, fact.id, now)) ?? 0n) : 0n;
+      const reference = fact
+        ? ((await lowestRecentPriceMinor(tx, fact.id, now, campaign.id)) ?? 0n)
+        : 0n;
       const max = maxCampaignPriceMinor(reference, campaign.minDiscountBps);
       const rule =
         offerRule(fact) ??

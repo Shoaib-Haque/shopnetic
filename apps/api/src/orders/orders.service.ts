@@ -16,6 +16,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
+import { campaignEntrySelect } from './campaign-line.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { OrderDocumentsService } from './order-documents.service.js';
 import { ReturnsService } from './returns.service.js';
@@ -52,7 +53,9 @@ export class OrdersService {
       include: {
         subOrders: {
           include: {
-            lines: true,
+            lines: {
+              include: { campaignEntry: campaignEntrySelect },
+            },
             replacementOf: { select: { returnNumber: true } },
           },
         },
@@ -109,7 +112,12 @@ export class OrdersService {
       include: {
         subOrders: {
           orderBy: { id: 'asc' },
-          include: { lines: true, replacementOf: { select: { returnNumber: true } } },
+          include: {
+            lines: {
+              include: { campaignEntry: campaignEntrySelect },
+            },
+            replacementOf: { select: { returnNumber: true } },
+          },
         },
         events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },

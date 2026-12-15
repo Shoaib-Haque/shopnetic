@@ -346,6 +346,11 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                             locale={locale}
                             currency={order.currency}
                           />
+                          {line.campaignEntryId && line.campaignName ? (
+                            <p className="text-caption font-medium text-primary">
+                              {t('campaignSaving', { name: line.campaignName })}
+                            </p>
+                          ) : null}
                         </div>
 
                         <div className="text-right shrink-0 space-y-2">

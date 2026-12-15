@@ -84,6 +84,17 @@ export const cartLineItemSchema = z.object({
   listUnitPriceMinor: z.number().int().min(0).nullable().default(null),
   /** C5: volume % that set `unitPriceMinor`; 0 when none. */
   volumeBps: z.number().int().min(0).max(5000).default(0),
+  /** CM2a: active campaign entry pricing & line issue (CM-T21, CM-T24). */
+  campaignEntryId: z.string().uuid().nullable().default(null),
+  campaignName: z.string().nullable().default(null),
+  campaignPriceMinor: z.number().int().min(0).nullable().default(null),
+  campaignIssue: z
+    .enum(['sold_out', 'insufficient_units', 'buyer_limit', 'budget_exhausted'])
+    .nullable()
+    .default(null),
+  campaignUnitsLeft: z.number().int().min(0).nullable().default(null),
+  campaignBuyerLimit: z.number().int().min(1).nullable().default(null),
+  campaignBuyerBought: z.number().int().min(0).default(0),
   updatedAt: z.string().datetime(),
 });
 export type CartLineItem = z.infer<typeof cartLineItemSchema>;

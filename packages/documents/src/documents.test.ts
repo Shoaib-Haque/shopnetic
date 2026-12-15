@@ -111,6 +111,22 @@ describe('documentPdf (INV-D4, INV-D5)', () => {
     }
   });
 
+  it('names the campaign under its item (plan/49 CM-T21)', async () => {
+    const [line] = invoice().lines;
+    if (!line) throw new Error('no line');
+    const pdf = await documentPdf(
+      invoice({ lines: [{ ...line, campaignName: 'Spring Sale' }] }),
+      m,
+      {
+        compress: false,
+      },
+    );
+    expect(has(textOf(pdf), 'Campaign: Spring Sale')).toBe(true);
+    expect(has(textOf(await documentPdf(invoice(), m, { compress: false })), 'Campaign:')).toBe(
+      false,
+    );
+  });
+
   it('gives the same bytes for the same snapshot (INV-D6)', async () => {
     const a = await documentPdf(invoice(), m, { compress: false });
     const b = await documentPdf(invoice(), m, { compress: false });

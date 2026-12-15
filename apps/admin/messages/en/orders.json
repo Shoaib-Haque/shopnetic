@@ -54,6 +54,7 @@
     "paidCod": "Paid in cash at the door",
     "parcels": "{count, plural, one {# parcel} other {# parcels}}",
     "volumePrice": "volume price −{percent}%",
+    "campaignSplit": "Campaign “{name}” (Shopnetic {platform}, seller {seller})",
     "shipBy": "Pack by",
     "parcelCode": "Parcel code {code}",
     "with": "With {name}",

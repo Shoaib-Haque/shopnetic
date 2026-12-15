@@ -60,6 +60,8 @@ function detail(n: number, over: Partial<SellerOrderDetail> = {}): SellerOrderDe
         sellerDiscountMinor: 0,
         dealDiscountMinor: 0,
         volumeBps: 0,
+        campaignPlatformDiscountMinor: 0,
+        campaignSellerDiscountMinor: 0,
       },
     ],
     events: [
@@ -561,6 +563,8 @@ describe('order detail', () => {
               sellerDiscountMinor: 1999,
               dealDiscountMinor: 1999,
               volumeBps: 0,
+              campaignPlatformDiscountMinor: 0,
+              campaignSellerDiscountMinor: 0,
             },
           ],
           deals: [
@@ -826,6 +830,33 @@ describe('received back', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
     expect(
       await screen.findByText('You appear to be offline. Check your connection and try again.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows campaign name and platform/seller split on seller order detail', async () => {
+    const base = detail(1);
+    const detailWithCampaign = {
+      ...base,
+      platformDiscountMinor: 150,
+      sellerDiscountMinor: 350,
+      lines: [
+        {
+          ...base.lines[0]!,
+          unitPriceMinor: 2000,
+          lineTotalMinor: 2000,
+          platformDiscountMinor: 150,
+          sellerDiscountMinor: 350,
+          campaignEntryId: id(99),
+          campaignName: '12.12 Sale',
+          campaignPlatformDiscountMinor: 150,
+          campaignSellerDiscountMinor: 350,
+        },
+      ],
+    };
+    renderSeller(<OrderDetailView initialOrder={detailWithCampaign} locale="en" />);
+
+    expect(
+      await screen.findByText('Campaign “12.12 Sale” (Shopnetic $1.50, you $3.50)'),
     ).toBeInTheDocument();
   });
 });

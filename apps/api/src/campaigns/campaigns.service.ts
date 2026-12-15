@@ -12,6 +12,7 @@ import {
 } from '@shopnetic/contracts';
 import type { Actor } from '@shopnetic/auth';
 import { Prisma, type PlatformCampaign } from '@shopnetic/db';
+import { recomputeCampaignBudgetState } from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -182,7 +183,19 @@ export class CampaignsService {
         status = data.applicationsCloseAt > now ? 'open' : 'scheduled';
       }
       await this.assertCategories(tx, data.categoryIds);
-      const after = await tx.platformCampaign.update({ where: { id }, data: { ...data, status } });
+      const budgetChanged = data.budgetMinor !== before.budgetMinor;
+      let after = await tx.platformCampaign.update({
+        where: { id },
+        data: {
+          ...data,
+          status,
+          ...(budgetChanged ? { budgetWarnedAt: null, budgetUsedUpBellAt: null } : {}),
+        },
+      });
+      if (budgetChanged) {
+        await recomputeCampaignBudgetState(tx, id, now);
+        after = await tx.platformCampaign.findUniqueOrThrow({ where: { id } });
+      }
       await this.record(tx, actor, 'campaign.updated', after, meta, {
         before: auditFields(before),
         after: auditFields(after),
@@ -230,9 +243,14 @@ export class CampaignsService {
         where: { campaignId: id, status: { in: ['pending', 'invited', 'approved', 'sold_out'] } },
         select: { id: true, sellerId: true },
       });
+      const now = new Date();
       await tx.campaignEntry.updateMany({
         where: { id: { in: entries.map((e) => e.id) } },
-        data: { status: 'removed', decidedBy: actor.accountId, decidedAt: new Date() },
+        data: { status: 'removed', decidedBy: actor.accountId, decidedAt: now },
+      });
+      await tx.campaignEntry.updateMany({
+        where: { campaignId: id, liveFrom: { not: null }, liveTo: null },
+        data: { liveTo: now },
       });
       const after = await tx.platformCampaign.update({
         where: { id },

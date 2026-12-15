@@ -93,6 +93,17 @@ const stockUnavailablePayloadSchema = z.object({
     .passthrough(),
 });
 
+/** CM-T24: `session` is sent when the line now has the normal price and the buyer can go on. */
+const dealErrorSchema = z.object({
+  error: z.object({
+    code: z.enum(['DEAL_SOLD_OUT', 'DEAL_LIMIT_REACHED']),
+    left: z.number().int().optional(),
+    limit: z.number().int().optional(),
+    bought: z.number().int().optional(),
+    session: checkoutSessionViewSchema.optional(),
+  }),
+});
+
 export interface CheckoutViewProps {
   locale: string;
 }
@@ -143,7 +154,7 @@ export function CheckoutView({ locale }: { locale: string }) {
   const [isPlacing, setIsPlacing] = useState(false);
   const placingRef = useRef(false);
   const [placeErrorBanner, setPlaceErrorBanner] = useState<{
-    type: 'total_changed' | 'stock_unavailable' | 'cart_blocked' | 'generic';
+    type: 'total_changed' | 'stock_unavailable' | 'cart_blocked' | 'deal_quantity' | 'generic';
     message: string;
     oldTotal?: number;
     newTotal?: number;
@@ -253,6 +264,12 @@ export function CheckoutView({ locale }: { locale: string }) {
             return;
           }
           if (sessionJson?.error?.code === 'CART_EMPTY') {
+            router.replace(`/${locale}/cart`);
+            return;
+          }
+          // CM-T24: the cart shows how many the buyer can still have at the deal price.
+          if (dealErrorSchema.safeParse(sessionJson).success) {
+            notify.error(tErrors('dealReviewCart'));
             router.replace(`/${locale}/cart`);
             return;
           }
@@ -412,9 +429,38 @@ export function CheckoutView({ locale }: { locale: string }) {
     }
   }, [session, tErrors]);
 
+  // CM-T24: the deal ran out or the buyer limit is reached, at the hold or at placing.
+  const showDealError = useCallback(
+    (raw: unknown): 'repriced' | 'blocked' | null => {
+      const parsed = dealErrorSchema.safeParse(raw);
+      if (!parsed.success) return null;
+      const { code, left, limit, bought, session: fresh } = parsed.data.error;
+      resetIdempotencyKey();
+      if (fresh) {
+        const oldTotal = session?.grandTotalMinor;
+        setSession(fresh);
+        setPlaceErrorBanner({
+          type: 'total_changed',
+          message: tErrors(code === 'DEAL_SOLD_OUT' ? 'dealSoldOut' : 'dealLimitUsed'),
+          ...(oldTotal !== undefined ? { oldTotal, newTotal: fresh.grandTotalMinor } : {}),
+        });
+        return 'repriced';
+      }
+      setPlaceErrorBanner({
+        type: 'deal_quantity',
+        message:
+          code === 'DEAL_SOLD_OUT'
+            ? tErrors('dealOnlyLeft', { count: left ?? 0 })
+            : tErrors('dealLimit', { count: Math.max(0, (limit ?? 0) - (bought ?? 0)) }),
+      });
+      return 'blocked';
+    },
+    [session?.grandTotalMinor, resetIdempotencyKey, tErrors],
+  );
+
   // Hold Stock handler
   const handleHoldStock = useCallback(
-    async (sId: string) => {
+    async (sId: string, isRetry = false): Promise<boolean> => {
       setIsHolding(true);
       try {
         const res = await fetch(`/api/checkout/sessions/${sId}/hold`, {
@@ -451,6 +497,15 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
+          const deal = showDealError(json);
+          if (deal !== null) {
+            setHoldExpiresAt(null);
+            setHoldFailed(false);
+            // Hold the items at the normal price now; the buyer reviews the new total and places.
+            if (deal === 'repriced' && !isRetry) await handleHoldStock(sId, true);
+            return false;
+          }
+
           if (json?.error?.code === 'CART_BLOCKED') {
             setPlaceErrorBanner({
               type: 'cart_blocked',
@@ -468,6 +523,7 @@ export function CheckoutView({ locale }: { locale: string }) {
           setHoldExpiresAt(new Date(json.data.holdExpiresAt));
           setHoldExpired(false);
           setHoldFailed(false);
+          setPlaceErrorBanner((b) => (b?.type === 'deal_quantity' ? null : b));
           return true;
         }
         setHoldFailed(true);
@@ -484,7 +540,7 @@ export function CheckoutView({ locale }: { locale: string }) {
         setIsHolding(false);
       }
     },
-    [tErrors],
+    [tErrors, showDealError],
   );
 
   // Transition to review step triggers hold
@@ -671,6 +727,8 @@ export function CheckoutView({ locale }: { locale: string }) {
             }
             return false;
           }
+
+          if (showDealError(rawJson) !== null) return false;
 
           if (code === 'PAYMENT_METHOD_REQUIRED') {
             resetIdempotencyKey();
@@ -1111,7 +1169,8 @@ export function CheckoutView({ locale }: { locale: string }) {
     Boolean(paymentMethod) &&
     Boolean(holdExpiresAt && !holdExpired && !holdFailed) &&
     !isStockUnavailable &&
-    placeErrorBanner?.type !== 'cart_blocked';
+    placeErrorBanner?.type !== 'cart_blocked' &&
+    placeErrorBanner?.type !== 'deal_quantity';
 
   const handleContinueCurrentStep = () => {
     if (activeStep === 'shipping') {
@@ -1184,7 +1243,8 @@ export function CheckoutView({ locale }: { locale: string }) {
             </div>
           )}
 
-          {placeErrorBanner.type === 'cart_blocked' && (
+          {(placeErrorBanner.type === 'cart_blocked' ||
+            placeErrorBanner.type === 'deal_quantity') && (
             <div className="pt-1">
               <Link
                 href={`/${locale}/cart`}

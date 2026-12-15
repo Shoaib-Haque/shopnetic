@@ -229,6 +229,8 @@
         "cod": "Cash on delivery"
       },
       "dealSaving": "Deal saving {amount}",
+      "campaignSaving": "Campaign: {name}",
+      "campaignDiscount": "Campaign discount",
       "points": "Points",
       "pointsEarned": "You earned {points, number} points with this parcel.",
       "parcelPoints": "Points",

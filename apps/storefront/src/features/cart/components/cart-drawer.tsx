@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { ShoppingBag, ArrowRight, AlertTriangle } from 'lucide-react';
-import { formatMoney, type CartResponse } from '@shopnetic/contracts';
+import { dealNeedsLowerQty, formatMoney, type CartResponse } from '@shopnetic/contracts';
 import {
   Drawer,
   DrawerContent,
@@ -87,7 +87,8 @@ export function CartDrawer({
   const hasActionAlerts = (cart?.unacknowledgedAlerts ?? []).some(
     (a) => a.severity === 'action_required' || a.severity === 'blocking',
   );
-  const checkoutDisabled = !canCheckout || hasActionAlerts;
+  const hasCampaignBlock = (cart?.groups ?? []).some((g) => g.items.some(dealNeedsLowerQty));
+  const checkoutDisabled = !canCheckout || hasActionAlerts || hasCampaignBlock;
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>

@@ -56,3 +56,186 @@ export function effectivePriceMinor<T extends bigint | number>(
   const sale = activeSalePriceMinor(offer, now);
   return sale !== null ? sale : offer.priceMinor;
 }
+
+export interface CampaignEntryLiveWindow {
+  liveFrom: Date | string | null | undefined;
+  liveTo: Date | string | null | undefined;
+  endsAt: Date | string;
+}
+
+/**
+ * CM-T18: the single shared rule for whether a campaign entry is currently ON.
+ * An entry is on when `live_from` is set, `live_to` is null, and `now < ends_at`.
+ */
+export function isCampaignEntryLive(
+  entry: CampaignEntryLiveWindow | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!entry || entry.liveFrom == null || entry.liveTo != null) {
+    return false;
+  }
+  const endsMs =
+    entry.endsAt instanceof Date ? entry.endsAt.getTime() : new Date(entry.endsAt).getTime();
+  return Number.isFinite(endsMs) && now.getTime() < endsMs;
+}
+
+export type CampaignRefusalReason =
+  | 'sold_out'
+  | 'insufficient_units'
+  | 'buyer_limit'
+  | 'budget_exhausted';
+
+/**
+ * CM-T24: does this line stop checkout until the buyer lowers its quantity? Only when some units can
+ * still be had at the deal price. With none left (sold out, budget used up, limit already used) the
+ * own price applies and the buyer can go on.
+ */
+export function dealNeedsLowerQty(line: {
+  campaignIssue: CampaignRefusalReason | null;
+  campaignBuyerLimit: number | null;
+  campaignBuyerBought: number;
+}): boolean {
+  if (line.campaignIssue === 'insufficient_units') return true;
+  return (
+    line.campaignIssue === 'buyer_limit' &&
+    line.campaignBuyerLimit !== null &&
+    line.campaignBuyerBought < line.campaignBuyerLimit
+  );
+}
+
+export interface CampaignPricingEntryInput extends CampaignEntryLiveWindow {
+  entryId: string;
+  campaignId: string;
+  campaignName: string;
+  campaignPriceMinor: bigint;
+  fundingBaseMinor: bigint;
+  platformShareBps: number;
+  dealQty: number | null;
+  perBuyerLimit: number | null;
+  sellerContinue: boolean;
+  allowSellerContinue: boolean;
+}
+
+export interface ResolveCampaignPricingInput {
+  ownPriceMinor: bigint;
+  volumePriceMinor: bigint | null;
+  qty: number;
+  entry: CampaignPricingEntryInput | null;
+  unitsLeft: number | null;
+  budgetLeftMinor: bigint | null;
+  buyerBoughtAndHeldCount: number;
+  now?: Date;
+}
+
+export interface ResolvedCampaignPricing {
+  winner: 'own' | 'volume' | 'campaign';
+  effectiveUnitPriceMinor: bigint;
+  campaignEntryId: string | null;
+  campaignId: string | null;
+  campaignName: string | null;
+  discountMinor: bigint;
+  platformPartMinor: bigint;
+  sellerPartMinor: bigint;
+  refusalReason: CampaignRefusalReason | null;
+  unitsLeft: number | null;
+  buyerLimit: number | null;
+  buyerBought: number;
+}
+
+/**
+ * Pure campaign pricing & funding split (plan/49 CM-T6, CM-T18, CM-T19, CM-T20, CM-T24, CM-T25).
+ * Money is BigInt minor units with integer division floor; no floats.
+ */
+export function resolveCampaignPricing(
+  input: ResolveCampaignPricingInput,
+): ResolvedCampaignPricing {
+  const now = input.now ?? new Date();
+  const nonCampaignWinner: 'own' | 'volume' =
+    input.volumePriceMinor !== null && input.volumePriceMinor < input.ownPriceMinor
+      ? 'volume'
+      : 'own';
+  const nonCampaignUnit =
+    nonCampaignWinner === 'volume' ? input.volumePriceMinor! : input.ownPriceMinor;
+
+  const fallback = (
+    refusalReason: CampaignRefusalReason | null = null,
+  ): ResolvedCampaignPricing => ({
+    winner: nonCampaignWinner,
+    effectiveUnitPriceMinor: nonCampaignUnit,
+    campaignEntryId: null,
+    campaignId: null,
+    campaignName: null,
+    discountMinor: 0n,
+    platformPartMinor: 0n,
+    sellerPartMinor: 0n,
+    refusalReason,
+    unitsLeft: input.unitsLeft,
+    buyerLimit: input.entry?.perBuyerLimit ?? null,
+    buyerBought: input.buyerBoughtAndHeldCount,
+  });
+
+  const entry = input.entry;
+  if (!entry || !isCampaignEntryLive(entry, now)) {
+    return fallback(null);
+  }
+
+  // CM-T19: C wins only when strictly lower than both own price and volume price.
+  const beatsOwn = entry.campaignPriceMinor < input.ownPriceMinor;
+  const beatsVolume =
+    input.volumePriceMinor === null || entry.campaignPriceMinor < input.volumePriceMinor;
+  if (!beatsOwn || !beatsVolume) {
+    return fallback(null);
+  }
+
+  // CM-T24: deal quantity & per-buyer limit (a line is never split across two prices).
+  if (input.unitsLeft !== null) {
+    if (input.unitsLeft <= 0) {
+      return fallback('sold_out');
+    }
+    if (input.unitsLeft < input.qty) {
+      return fallback('insufficient_units');
+    }
+  }
+
+  if (
+    entry.perBuyerLimit !== null &&
+    input.buyerBoughtAndHeldCount + input.qty > entry.perBuyerLimit
+  ) {
+    return fallback('buyer_limit');
+  }
+
+  // CM-T20: funding split capped by fundingBaseMinor.
+  const q = BigInt(input.qty);
+  const discountMinor = (input.ownPriceMinor - entry.campaignPriceMinor) * q;
+  const cappedBase =
+    input.ownPriceMinor < entry.fundingBaseMinor ? input.ownPriceMinor : entry.fundingBaseMinor;
+  const rawPlatformBase =
+    cappedBase > entry.campaignPriceMinor ? (cappedBase - entry.campaignPriceMinor) * q : 0n;
+  let platformPartMinor = (rawPlatformBase * BigInt(entry.platformShareBps)) / 10000n;
+  let sellerPartMinor = discountMinor - platformPartMinor;
+
+  // CM-T25: budget check; sellerContinue keeps C with P = 0 and S = D.
+  if (input.budgetLeftMinor !== null && platformPartMinor > input.budgetLeftMinor) {
+    if (entry.allowSellerContinue && entry.sellerContinue) {
+      platformPartMinor = 0n;
+      sellerPartMinor = discountMinor;
+    } else {
+      return fallback('budget_exhausted');
+    }
+  }
+
+  return {
+    winner: 'campaign',
+    effectiveUnitPriceMinor: entry.campaignPriceMinor,
+    campaignEntryId: entry.entryId,
+    campaignId: entry.campaignId,
+    campaignName: entry.campaignName,
+    discountMinor,
+    platformPartMinor,
+    sellerPartMinor,
+    refusalReason: null,
+    unitsLeft: input.unitsLeft,
+    buyerLimit: entry.perBuyerLimit,
+    buyerBought: input.buyerBoughtAndHeldCount,
+  };
+}

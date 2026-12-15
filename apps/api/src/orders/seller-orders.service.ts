@@ -29,6 +29,7 @@ import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { campaignEntrySelect, campaignLineView } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 import { OrderDocumentsService } from './order-documents.service.js';
 import { ReturnsService } from './returns.service.js';
@@ -50,7 +51,10 @@ const include = {
       paymentMethodType: true,
     },
   },
-  lines: { orderBy: { id: 'asc' } },
+  lines: {
+    orderBy: { id: 'asc' },
+    include: { campaignEntry: campaignEntrySelect },
+  },
   replacementOf: { select: { returnNumber: true } },
   parcel: {
     select: {
@@ -189,6 +193,7 @@ export class SellerOrdersService {
         sellerDiscountMinor: Number(l.sellerDiscountMinor),
         dealDiscountMinor: Number(l.dealDiscountMinor),
         volumeBps: l.volumeBps,
+        ...campaignLineView(l),
       })),
       events: events.flatMap((e) => {
         const type = sellerOrderEventSchema.shape.type.safeParse(e.type);

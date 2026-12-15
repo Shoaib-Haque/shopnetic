@@ -233,7 +233,11 @@ export function SellerCampaignDetail({
                   <p className="text-xs text-muted-foreground">
                     {[
                       e.sku,
-                      e.dealQty !== null ? te('qty', { count: e.dealQty }) : null,
+                      e.dealQty !== null
+                        ? te('qtySold', { sold: e.soldQty, count: e.dealQty })
+                        : e.soldQty > 0
+                          ? te('sold', { sold: e.soldQty })
+                          : null,
                       e.perBuyerLimit !== null ? te('limit', { count: e.perBuyerLimit }) : null,
                       e.sellerContinue ? te('continues') : null,
                     ]

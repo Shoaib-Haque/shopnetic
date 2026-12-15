@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -91,6 +92,7 @@ import { StepPayment } from './components/step-payment';
 import { StepReviewPlace } from './components/step-review-place';
 import { CheckoutOrderSummary } from './components/checkout-order-summary';
 import { CheckoutView, withTaxFailed } from './components/checkout-view';
+import { parcelDiscountMinor } from './components/step-review-place';
 import type { AddressView, CheckoutSessionView } from '@shopnetic/contracts';
 
 const messages = { ...commonMessages, ...checkoutMessages };
@@ -172,6 +174,11 @@ const mockSession: CheckoutSessionView = {
       lineTotalMinor: 5000,
       dealDiscountMinor: 0,
       volumeBps: 0,
+      campaignEntryId: null,
+      campaignName: null,
+      campaignPriceMinor: null,
+      campaignPlatformPartMinor: 0,
+      campaignSellerPartMinor: 0,
     },
   ],
   groups: [
@@ -206,6 +213,11 @@ const mockSession: CheckoutSessionView = {
           lineTotalMinor: 5000,
           dealDiscountMinor: 0,
           volumeBps: 0,
+          campaignEntryId: null,
+          campaignName: null,
+          campaignPriceMinor: null,
+          campaignPlatformPartMinor: 0,
+          campaignSellerPartMinor: 0,
         },
       ],
     },
@@ -213,6 +225,22 @@ const mockSession: CheckoutSessionView = {
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 };
+
+describe('parcelDiscountMinor (CM-T21)', () => {
+  it('leaves out campaign discounts already in the line price, and points', () => {
+    const group = mockSession.groups[0]!;
+    const line = {
+      ...group.lines[0]!,
+      campaignPlatformPartMinor: 150,
+      campaignSellerPartMinor: 350,
+    };
+    const deal = { ...group, lines: [line], discountMinor: 500 };
+    expect(parcelDiscountMinor(deal)).toBe(0);
+    expect(parcelDiscountMinor({ ...deal, discountMinor: 900, pointsDiscountMinor: 100 })).toBe(
+      300,
+    );
+  });
+});
 
 describe('withTaxFailed (TX2 review low)', () => {
   it('drops the old tax from the total and each seller group', () => {
@@ -922,6 +950,74 @@ describe('Checkout Component Tests & Step State Machine', () => {
       );
       expect(htmlSummary).toContain('Your stock hold has expired');
       expect(htmlSummary).toContain('Hold items again');
+    });
+
+    // The session in an error body is checked against the contract, so its ids must be real.
+    const DEAL_REPRICED = {
+      ...mockSession,
+      addressId: randomUUID(),
+      address: { ...mockAddress, id: randomUUID(), accountId: randomUUID() },
+      grandTotalMinor: 987654,
+      lines: [],
+      groups: [],
+    };
+    /** Opens the review step; the first hold answers with `dealError`, later holds succeed. */
+    async function holdWithDealError(dealError: Record<string, unknown>) {
+      const calls: string[] = [];
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const json = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { 'content-type': 'application/json' },
+          });
+        if (url === '/api/checkout/sessions') {
+          return json({ data: { ...mockSession, addressId: 'addr-1' } });
+        }
+        if (url === '/api/addresses') return json({ data: [mockAddress] });
+        if (url.includes('/hold')) {
+          calls.push('hold');
+          return calls.length === 1
+            ? json({ error: { status: 409, message: 'x', ...dealError } }, 409)
+            : json({ data: { holdExpiresAt: new Date(Date.now() + 600_000).toISOString() } });
+        }
+        return json({});
+      });
+      renderWithIntl(<CheckoutView locale="en" />);
+      fireEvent.click((await screen.findAllByText('Continue to payment'))[0]!);
+      fireEvent.click((await screen.findAllByText('Continue to review'))[0]!);
+      return calls;
+    }
+
+    it('CM-T24: a sold out deal shows the new total once and holds the items at the normal price', async () => {
+      const calls = await holdWithDealError({
+        code: 'DEAL_SOLD_OUT',
+        left: 0,
+        session: DEAL_REPRICED,
+      });
+      expect(await screen.findByText(/The deal is sold out/)).toBeDefined();
+      expect(screen.getAllByText('$9,876.54').length).toBeGreaterThan(0);
+      await waitFor(() => expect(calls).toHaveLength(2));
+      await waitFor(() =>
+        expect(
+          screen
+            .getAllByRole('button', { name: /Place your order/i })
+            .some((b) => !(b instanceof HTMLButtonElement && b.disabled)),
+        ).toBe(true),
+      );
+    });
+
+    it.each([
+      [{ code: 'DEAL_SOLD_OUT', left: 1 }, /Only 1 left at the deal price/],
+      [{ code: 'DEAL_LIMIT_REACHED', limit: 2, bought: 1 }, /You can buy 1 at the deal price/],
+    ])('CM-T24: too many units of a deal block placing (%j)', async (dealError, text) => {
+      const calls = await holdWithDealError(dealError);
+      expect(await screen.findByText(text)).toBeDefined();
+      expect(screen.getByRole('link', { name: /Update cart/i })).toBeDefined();
+      for (const b of screen.getAllByRole('button', { name: /Place your order/i })) {
+        expect(b).toHaveProperty('disabled', true);
+      }
+      expect(calls).toHaveLength(1);
     });
 
     it('Case 7 & N1: STOCK_UNAVAILABLE clears hold-expired state, renders line callout, and leaves Update cart as sole action', async () => {

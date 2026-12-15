@@ -89,6 +89,10 @@ async function move(
         where: { campaignId: id, status: 'approved' },
         select: { sellerId: true },
       });
+      await tx.campaignEntry.updateMany({
+        where: { campaignId: id, status: 'approved', liveFrom: null },
+        data: { liveFrom: now },
+      });
       await notice(tx, campaign, 'started', approved);
     }
     await tx.platformCampaign.update({
@@ -99,6 +103,10 @@ async function move(
   }
   if (campaign.status === 'live') {
     if (!over) return null;
+    await tx.campaignEntry.updateMany({
+      where: { campaignId: id, liveFrom: { not: null }, liveTo: null },
+      data: { liveTo: now },
+    });
     await tx.platformCampaign.update({ where: { id }, data: { status: 'ended' } });
     return 'ended';
   }

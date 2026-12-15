@@ -54,15 +54,19 @@ export async function documentPdf(
 
   // Lines
   const w = (f: number) => width * f;
-  const rows = s.lines.map((l) => [
-    l.title,
-    String(l.qty),
-    money(l.unitMinor),
-    // Amount taken off, shown as a minus on the invoice (and a plus on a credit note).
-    l.discountMinor === 0 ? '' : money(-l.discountMinor),
-    money(l.netMinor),
-    l.taxCode ?? '',
-    money(l.taxMinor),
+  const rows = s.lines.flatMap((l) => [
+    [
+      l.title,
+      String(l.qty),
+      money(l.unitMinor),
+      // Amount taken off, shown as a minus on the invoice (and a plus on a credit note).
+      l.discountMinor === 0 ? '' : money(-l.discountMinor),
+      money(l.netMinor),
+      l.taxCode ?? '',
+      money(l.taxMinor),
+    ],
+    // Table rows hold one line of text, so the campaign gets its own row under the item.
+    ...(l.campaignName ? [[fillMessage(m.lines.campaign, { name: l.campaignName })]] : []),
   ]);
   if (s.shipping.netMinor !== 0 || s.shipping.taxMinor !== 0) {
     rows.push([

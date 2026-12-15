@@ -16,6 +16,7 @@ export interface CheckoutHoldPrismaClient {
     Partial<Pick<Prisma.CheckoutSessionDelegate, 'findMany'>>;
   checkoutAuthorization?: Pick<Prisma.CheckoutAuthorizationDelegate, 'findMany' | 'updateMany'>;
   couponClaim?: Pick<Prisma.CouponClaimDelegate, 'deleteMany'>;
+  campaignClaim?: Pick<Prisma.CampaignClaimDelegate, 'deleteMany'>;
   inventoryOutbox?: Pick<Prisma.InventoryOutboxDelegate, 'create'>;
   $queryRaw<T = unknown>(query: TemplateStringsArray, ...values: unknown[]): Promise<T>;
   $executeRaw?(query: TemplateStringsArray, ...values: unknown[]): Promise<number>;
@@ -99,8 +100,11 @@ export async function sweepCheckoutHolds({
     },
   });
 
-  // 3) Release expired coupon claims (T10)
+  // 3) Release expired coupon & campaign claims (T10, CM-T22)
   await prisma.couponClaim?.deleteMany({
+    where: { expiresAt: { lt: now } },
+  });
+  await prisma.campaignClaim?.deleteMany({
     where: { expiresAt: { lt: now } },
   });
 

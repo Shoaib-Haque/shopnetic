@@ -142,6 +142,12 @@
       "tableTitle": "Buy more, save more",
       "tableStep": "{qty}+ · {percent}% off",
       "badge": "Volume discount"
+    },
+    "campaign": {
+      "onlyLeft": "Only {count} left at the deal price",
+      "soldOut": "Sold out at deal price. You pay the normal price.",
+      "limitUsed": "You already bought the most at the deal price. You pay the normal price.",
+      "canBuy": "You can buy {count} at the deal price"
     }
   }
 }

@@ -160,8 +160,27 @@ export function StepDelivery({
                           </p>
                           <p className="text-caption text-muted-foreground">
                             {t('qtyLabel', { qty: line.qty })} •{' '}
-                            {formatMoney(line.unitPriceMinor, session.currency, locale)} each
+                            {line.campaignEntryId && line.campaignPriceMinor !== null ? (
+                              <>
+                                <span className="font-semibold text-foreground">
+                                  {formatMoney(line.campaignPriceMinor, session.currency, locale)}
+                                </span>
+                                {line.unitPriceMinor > line.campaignPriceMinor ? (
+                                  <span className="ml-1 line-through">
+                                    {formatMoney(line.unitPriceMinor, session.currency, locale)}
+                                  </span>
+                                ) : null}{' '}
+                                each
+                              </>
+                            ) : (
+                              <>{formatMoney(line.unitPriceMinor, session.currency, locale)} each</>
+                            )}
                           </p>
+                          {line.campaignEntryId && line.campaignName ? (
+                            <p className="text-caption font-medium text-primary">
+                              {line.campaignName}
+                            </p>
+                          ) : null}
                           <VolumePriceNote
                             volumeBps={line.volumeBps}
                             listUnitPriceMinor={line.listUnitPriceMinor}
@@ -172,13 +191,22 @@ export function StepDelivery({
 
                         <div className="flex shrink-0 flex-col items-end text-right text-body-sm font-semibold text-foreground">
                           {formatMoney(
-                            Math.max(0, line.lineTotalMinor - line.dealDiscountMinor),
+                            Math.max(
+                              0,
+                              (line.campaignEntryId && line.campaignPriceMinor !== null
+                                ? line.campaignPriceMinor * line.qty
+                                : line.lineTotalMinor) - line.dealDiscountMinor,
+                            ),
                             session.currency,
                             locale,
                           )}
                           <DealLineNote
                             dealDiscountMinor={line.dealDiscountMinor}
-                            lineTotalMinor={line.lineTotalMinor}
+                            lineTotalMinor={
+                              line.campaignEntryId && line.campaignPriceMinor !== null
+                                ? line.campaignPriceMinor * line.qty
+                                : line.lineTotalMinor
+                            }
                             locale={locale}
                             currency={session.currency}
                           />

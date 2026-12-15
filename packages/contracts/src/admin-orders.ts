@@ -115,6 +115,13 @@ export const adminOrderParcelSchema = z.object({
       taxCode: z.string().nullable().default(null),
       /** Tax of this line including its share of shipping tax. */
       taxMinor: z.number().int().min(0).default(0),
+      platformDiscountMinor: z.number().int().min(0).default(0),
+      sellerDiscountMinor: z.number().int().min(0).default(0),
+      campaignEntryId: z.string().uuid().nullable().optional(),
+      campaignName: z.string().nullable().optional(),
+      campaignPlatformDiscountMinor: z.number().int().min(0).default(0),
+      /** The seller's part of the campaign discount; codes and deals are not in it. */
+      campaignSellerDiscountMinor: z.number().int().min(0).default(0),
     }),
   ),
   /** Stripe Tax facts (plan/33 TX-T19); null when the parcel was taxed at the fake rate. */

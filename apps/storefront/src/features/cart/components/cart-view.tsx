@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { WifiOff } from 'lucide-react';
 import {
+  dealNeedsLowerQty,
   formatMoney,
   cartEnvelopeSchema,
   savedItemsEnvelopeSchema,
@@ -445,6 +446,7 @@ export function CartView({ locale }: CartViewProps) {
 
   const totalSubtotal = activeGroups.reduce((sum, g) => sum + g.subtotalMinor, 0);
   // Automatic savings known in the cart (deals, then tiers), so the cart matches checkout.
+  // A campaign price is already in the unit price.
   const groupSavings = (sellerId: string, items: readonly { dealDiscountMinor: number }[]) =>
     items.reduce((sum, item) => sum + item.dealDiscountMinor, 0) +
     (cart?.appliedSpendTiers ?? [])
@@ -476,7 +478,8 @@ export function CartView({ locale }: CartViewProps) {
   const hasActionAlerts = activeAlerts.some(
     (a) => a.severity === 'action_required' || a.severity === 'blocking',
   );
-  const canCheckout = totalItemCount > 0 && !hasActionAlerts && !isOffline;
+  const hasCampaignBlock = activeGroups.some((g) => g.items.some(dealNeedsLowerQty));
+  const canCheckout = totalItemCount > 0 && !hasActionAlerts && !hasCampaignBlock && !isOffline;
 
   const isCartEmpty = activeGroups.length === 0 && unavailableItems.length === 0;
 

@@ -4,6 +4,7 @@ import { DomainEvent } from '@shopnetic/events';
 import {
   returnSpentPoints,
   reverseCouponRedemptionsIfFullCancel,
+  reverseCampaignUsesForSubOrder,
   stockSessionOf,
   syncOrderStatus,
   type VoidCall,
@@ -143,6 +144,7 @@ export async function cancelLocked(
     );
   }
   await reverseCouponRedemptionsIfFullCancel(tx, sub.orderId);
+  await reverseCampaignUsesForSubOrder(tx, sub.id);
   // CP-D49: the parcel's points go back to the buyer.
   await returnSpentPoints(tx, sub.id);
   await recordSubOrderChange(

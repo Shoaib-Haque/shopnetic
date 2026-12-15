@@ -13,6 +13,7 @@ import {
   type PaymentMethodType,
 } from '@shopnetic/contracts';
 import { isRecord } from '../common/is-record.js';
+import { campaignLineView, type CampaignLineSource } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 
 export interface OrderDetailSource {
@@ -78,6 +79,9 @@ export interface OrderDetailSource {
       dealDiscountMinor?: bigint;
       volumeBps?: number;
       changedMindReturnable?: boolean;
+      campaignEntryId?: string | null;
+      campaignPlatformDiscountMinor?: bigint;
+      campaignEntry?: CampaignLineSource['campaignEntry'];
     }[];
   }[];
   events: {
@@ -215,6 +219,7 @@ export function toOrderDetailView(
             dealDiscountMinor: Number(l.dealDiscountMinor ?? 0n),
             volumeBps: l.volumeBps ?? 0,
             changedMindReturnable: l.changedMindReturnable ?? true,
+            ...campaignLineView(l),
           };
         }),
       };

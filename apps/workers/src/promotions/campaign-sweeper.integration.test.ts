@@ -105,6 +105,25 @@ describe.skipIf(!hasDb)('campaign sweeper (plan/49 CM-T10)', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  it('marks when each price was on, and a campaign that never went live leaves none (CM-T18, T27)', async () => {
+    const started = await campaign('scheduled', { close: -5, start: -1, end: 9 }, ['approved']);
+    const ended = await campaign('live', { close: -9, start: -5, end: -1 }, ['approved']);
+    const missed = await campaign('scheduled', { close: -9, start: -5, end: -1 }, ['approved']);
+    await prisma.campaignEntry.updateMany({
+      where: { campaignId: ended },
+      data: { liveFrom: from(-5) },
+    });
+    await sweepCampaigns({ prisma, logger, now });
+    const window = async (campaignId: string) =>
+      prisma.campaignEntry.findFirstOrThrow({
+        where: { campaignId },
+        select: { liveFrom: true, liveTo: true },
+      });
+    expect(await window(started)).toEqual({ liveFrom: now, liveTo: null });
+    expect(await window(ended)).toEqual({ liveFrom: from(-5), liveTo: now });
+    expect(await window(missed)).toEqual({ liveFrom: null, liveTo: null });
+  });
+
   it('expires undecided entries at the start and tells the shop once per change', async () => {
     const id = await campaign('scheduled', { close: -5, start: -1, end: 9 }, [
       'approved',

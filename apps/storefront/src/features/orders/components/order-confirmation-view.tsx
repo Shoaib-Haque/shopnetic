@@ -19,6 +19,7 @@ export function OrderConfirmationView({
   orderNumber: string;
 }) {
   const t = useTranslations('orders.confirmation');
+  const tDetail = useTranslations('orders.detail');
   const [order, setOrder] = useState<OrderDetailView | null>(null);
   const [buyerEmail, setBuyerEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -242,6 +243,11 @@ export function OrderConfirmationView({
                             <span>•</span>
                             <span>{t('qty', { qty: line.qty })}</span>
                           </div>
+                          {line.campaignName ? (
+                            <p className="text-caption font-medium text-primary">
+                              {tDetail('campaignSaving', { name: line.campaignName })}
+                            </p>
+                          ) : null}
                         </div>
 
                         <div className="text-right shrink-0">

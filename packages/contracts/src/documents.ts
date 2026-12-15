@@ -58,6 +58,8 @@ const minor = z.number().int();
 /** One item line. Amounts are positive on an invoice and negative on a credit note. */
 export const documentLineSchema = z.object({
   title: z.string().min(1),
+  /** The campaign that set the price (plan/49); missing on documents made before it. */
+  campaignName: z.string().nullable().optional(),
   qty: z.number().int().min(1),
   unitMinor: minor,
   /** Amount taken off, same sign as the line (INV-T3). */

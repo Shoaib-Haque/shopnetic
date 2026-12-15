@@ -97,6 +97,8 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
         taxMinor: 206,
         platformDiscountMinor: 0,
         sellerDiscountMinor: 0,
+        campaignPlatformDiscountMinor: 0,
+        campaignSellerDiscountMinor: 0,
       },
     ],
     documents: [],

@@ -285,6 +285,10 @@ export const ErrorCode = {
   CAMPAIGN_TERMS_LOCKED: 'CAMPAIGN_TERMS_LOCKED',
   /** The campaign is not in a state that allows this (applications closed, started, ended). */
   CAMPAIGN_CLOSED: 'CAMPAIGN_CLOSED',
+  /** CM-T24: deal quantity exhausted or fewer units left than requested. */
+  DEAL_SOLD_OUT: 'DEAL_SOLD_OUT',
+  /** CM-T24: per-buyer limit reached on a flash deal. */
+  DEAL_LIMIT_REACHED: 'DEAL_LIMIT_REACHED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

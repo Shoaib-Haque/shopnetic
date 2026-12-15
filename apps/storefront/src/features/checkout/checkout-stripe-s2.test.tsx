@@ -94,6 +94,11 @@ function makeSession(paymentProvider: 'stripe' | 'fake' = 'stripe'): CheckoutSes
     sellerName: 'Seller A',
     dealDiscountMinor: 0,
     volumeBps: 0,
+    campaignEntryId: null,
+    campaignName: null,
+    campaignPriceMinor: null,
+    campaignPlatformPartMinor: 0,
+    campaignSellerPartMinor: 0,
   };
   return {
     id: '0193a000-0000-7000-8000-000000000001',

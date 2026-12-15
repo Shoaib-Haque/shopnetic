@@ -31,6 +31,8 @@ const baseLine: OrderLineView = {
   dealDiscountMinor: 0,
   volumeBps: 0,
   changedMindReturnable: true,
+  campaignPlatformDiscountMinor: 0,
+  campaignSellerDiscountMinor: 0,
 };
 
 function renderForm(lines: OrderLineView[] = [baseLine]) {

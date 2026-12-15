@@ -31,6 +31,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { buildStripeTestDashboardUrl } from '../payment/reconciliation.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { campaignEntrySelect, campaignLineView } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 import { OrderDocumentsService, type ParcelDocumentsSummary } from './order-documents.service.js';
 import { ReturnsService } from './returns.service.js';
@@ -41,7 +42,10 @@ const detailInclude = {
   subOrders: {
     orderBy: { id: 'asc' },
     include: {
-      lines: { orderBy: { id: 'asc' } },
+      lines: {
+        orderBy: { id: 'asc' },
+        include: { campaignEntry: campaignEntrySelect },
+      },
       replacementOf: { select: { returnNumber: true } },
       parcel: {
         include: {
@@ -359,6 +363,9 @@ function toParcel(
       volumeBps: l.volumeBps,
       taxCode: l.taxCode,
       taxMinor: Number(l.taxMinor),
+      platformDiscountMinor: Number(l.platformDiscountMinor),
+      sellerDiscountMinor: Number(l.sellerDiscountMinor),
+      ...campaignLineView(l),
     })),
     // plan/33 TX-T19: only parcels taxed by Stripe Tax (or exempt) have a tax block.
     tax:

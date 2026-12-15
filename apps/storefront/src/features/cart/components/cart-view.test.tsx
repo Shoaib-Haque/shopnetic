@@ -54,6 +54,13 @@ const mockCart: CartResponse = {
           dealDiscountMinor: 0,
           listUnitPriceMinor: null,
           volumeBps: 0,
+          campaignEntryId: null,
+          campaignName: null,
+          campaignPriceMinor: null,
+          campaignIssue: null,
+          campaignUnitsLeft: null,
+          campaignBuyerLimit: null,
+          campaignBuyerBought: 0,
           snapshot: {
             productTitle: { en: 'Organic Cotton T-Shirt' },
             variantTitle: 'Navy / Large',
@@ -238,6 +245,13 @@ describe('CartView Optimistic Updates and Edge Cases', () => {
               dealDiscountMinor: 0,
               listUnitPriceMinor: null,
               volumeBps: 0,
+              campaignEntryId: null,
+              campaignName: null,
+              campaignPriceMinor: null,
+              campaignIssue: null,
+              campaignUnitsLeft: null,
+              campaignBuyerLimit: null,
+              campaignBuyerBought: 0,
               snapshot: {
                 productTitle: { en: 'Linen Cap' },
                 variantTitle: 'Beige / Medium',
@@ -655,5 +669,43 @@ describe('CartView automatic savings', () => {
     expect(await screen.findByText('Automatic savings')).toBeTruthy();
     expect(screen.getByText('-$35.99')).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText('$56.98').length).toBeGreaterThan(0));
+  });
+
+  it.each([
+    ['insufficient_units', 'Only 1 left at the deal price', true],
+    ['sold_out', 'Sold out at deal price. You pay the normal price.', false],
+    ['budget_exhausted', 'Sold out at deal price. You pay the normal price.', false],
+  ])('campaign issue %s: "%s", checkout blocked: %s', async (campaignIssue, text, blocked) => {
+    const item = { ...mockCart.groups[0]!.items[0]!, alerts: [] };
+    const blockedCart = {
+      ...mockCart,
+      unacknowledgedAlerts: [],
+      groups: [
+        {
+          ...mockCart.groups[0]!,
+          items: [
+            {
+              ...item,
+              campaignIssue,
+              campaignUnitsLeft: 1,
+            },
+          ],
+        },
+      ],
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url: RequestInfo | URL) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({ data: String(url).endsWith('/api/cart') ? blockedCart : [] }),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    render(wrap(<CartView locale="en" />));
+
+    expect(await screen.findByText(text)).toBeTruthy();
+    const checkoutLinks = screen.getAllByRole('link', { name: /check out|checkout/i });
+    expect(checkoutLinks[0]!.getAttribute('aria-disabled')).toBe(blocked ? 'true' : null);
   });
 });

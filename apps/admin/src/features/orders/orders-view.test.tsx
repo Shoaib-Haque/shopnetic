@@ -52,6 +52,10 @@ function parcel(o: Partial<AdminOrderParcel> = {}): AdminOrderParcel {
         volumeBps: 0,
         taxCode: null,
         taxMinor: 0,
+        platformDiscountMinor: 0,
+        sellerDiscountMinor: 0,
+        campaignPlatformDiscountMinor: 0,
+        campaignSellerDiscountMinor: 0,
       },
     ],
     tax: null,
@@ -502,6 +506,32 @@ describe('OrderDetailView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
     expect(
       await screen.findByText('This document is still being prepared. Try again shortly.'),
+    ).toBeTruthy();
+  });
+
+  it('shows campaign name and platform/seller split on admin order detail', async () => {
+    const p = parcel();
+    const withCampaign: AdminOrderDetail = detail({
+      ...p,
+      platformDiscountMinor: 150,
+      sellerDiscountMinor: 350,
+      lines: [
+        {
+          ...p.lines[0]!,
+          unitPriceMinor: 2000,
+          lineTotalMinor: 2000,
+          platformDiscountMinor: 150,
+          sellerDiscountMinor: 350,
+          campaignEntryId: id(9),
+          campaignName: '12.12 Sale',
+          campaignPlatformDiscountMinor: 150,
+          campaignSellerDiscountMinor: 350,
+        },
+      ],
+    });
+    show(json({ data: withCampaign }));
+    expect(
+      await screen.findByText('Campaign “12.12 Sale” (Shopnetic $1.50, seller $3.50)'),
     ).toBeTruthy();
   });
 });

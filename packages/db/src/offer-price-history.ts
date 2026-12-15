@@ -24,12 +24,15 @@ export async function recordOfferPrice(tx: Tx, offerId: string, now = new Date()
 
 /**
  * The lowest price the offer had in the last 30 days, in its current currency; since history
- * began when it is younger (plan/49 CM-P9). Call {@link catchUpOfferPrice} first.
+ * began when it is younger (plan/49 CM-P9). Also includes campaign prices (`C`) of any other
+ * campaign entry for this offer that was live (`live_from` set) in the last 30 days (CM-T27).
+ * Call {@link catchUpOfferPrice} first.
  */
 export async function lowestRecentPriceMinor(
   tx: Tx,
   offerId: string,
   now = new Date(),
+  excludeCampaignId?: string,
 ): Promise<bigint | null> {
   const since = new Date(now.getTime() - REFERENCE_PRICE_DAYS * DAY_MS);
   const current = await tx.offerPriceHistory.findFirst({ where: { offerId, toAt: null } });
@@ -38,7 +41,23 @@ export async function lowestRecentPriceMinor(
     _min: { priceMinor: true },
     where: { offerId, currency: current.currency, OR: [{ toAt: null }, { toAt: { gt: since } }] },
   });
-  return _min.priceMinor;
+  let lowest = _min.priceMinor;
+
+  const recentCampaignEntries = await tx.campaignEntry.findMany({
+    where: {
+      offerId,
+      liveFrom: { not: null, lte: now },
+      OR: [{ liveTo: null }, { liveTo: { gt: since } }],
+      ...(excludeCampaignId ? { campaignId: { not: excludeCampaignId } } : {}),
+    },
+    select: { campaignPriceMinor: true },
+  });
+  for (const ce of recentCampaignEntries) {
+    if (lowest === null || ce.campaignPriceMinor < lowest) {
+      lowest = ce.campaignPriceMinor;
+    }
+  }
+  return lowest;
 }
 
 async function sync(tx: Tx, offerId: string, now: Date, withEdges: boolean): Promise<void> {

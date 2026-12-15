@@ -29,6 +29,12 @@ export const checkoutLineViewSchema = z.object({
   dealDiscountMinor: z.number().int().min(0).default(0),
   /** C5 volume % that set the unit price; 0 when none (VP6). */
   volumeBps: z.number().int().min(0).max(5000).default(0),
+  /** CM2a: campaign entry & discount split (CM-T21). */
+  campaignEntryId: z.string().uuid().nullable().default(null),
+  campaignName: z.string().nullable().default(null),
+  campaignPriceMinor: z.number().int().min(0).nullable().default(null),
+  campaignPlatformPartMinor: z.number().int().min(0).default(0),
+  campaignSellerPartMinor: z.number().int().min(0).default(0),
 });
 export type CheckoutLineView = z.infer<typeof checkoutLineViewSchema>;
 

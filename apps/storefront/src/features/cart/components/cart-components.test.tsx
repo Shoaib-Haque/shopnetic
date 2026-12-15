@@ -70,6 +70,13 @@ const mockLineItem: CartLineItem = {
   dealDiscountMinor: 0,
   listUnitPriceMinor: null,
   volumeBps: 0,
+  campaignEntryId: null,
+  campaignName: null,
+  campaignPriceMinor: null,
+  campaignIssue: null,
+  campaignUnitsLeft: null,
+  campaignBuyerLimit: null,
+  campaignBuyerBought: 0,
   snapshot: {
     productTitle: { en: 'Wireless Headphones' },
     variantTitle: 'Matte Black',
@@ -656,6 +663,107 @@ describe('Cart UI Components', () => {
     expect(onUpdateQty).toHaveBeenCalledTimes(1);
     expect(onUpdateQty).toHaveBeenCalledWith('item-1', 3, freshUpdatedAt);
     vi.useRealTimers();
+    unmount();
+  });
+
+  it('shows campaign price, struck own price, and CM-T24 deal messages', () => {
+    const campaignItem: CartLineItem = {
+      ...mockLineItem,
+      qty: 1,
+      unitPriceMinor: 1500,
+      listUnitPriceMinor: 2000,
+      lineTotalMinor: 1500,
+      campaignEntryId: '019340f1-0000-7000-8000-000000000099',
+      campaignName: '12.12 Flash Sale',
+      campaignPriceMinor: 1500,
+    };
+    const { rerender, unmount } = render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartLineItemView
+          item={campaignItem}
+          locale="en"
+          onUpdateQty={vi.fn(() => Promise.resolve())}
+          onRemove={vi.fn()}
+          onSaveForLater={vi.fn(() => Promise.resolve())}
+          onAcknowledgeAlert={vi.fn(() => Promise.resolve())}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getAllByText('$15.00').length).toBeGreaterThan(0);
+    expect(screen.getByText('$20.00').className).toContain('line-through');
+    expect(screen.getByText('12.12 Flash Sale')).toBeTruthy();
+
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartLineItemView
+          item={{
+            ...mockLineItem,
+            campaignIssue: 'insufficient_units',
+            campaignUnitsLeft: 1,
+          }}
+          locale="en"
+          onUpdateQty={vi.fn(() => Promise.resolve())}
+          onRemove={vi.fn()}
+          onSaveForLater={vi.fn(() => Promise.resolve())}
+          onAcknowledgeAlert={vi.fn(() => Promise.resolve())}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText('Only 1 left at the deal price')).toBeTruthy();
+
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartLineItemView
+          item={{ ...mockLineItem, campaignIssue: 'sold_out' }}
+          locale="en"
+          onUpdateQty={vi.fn(() => Promise.resolve())}
+          onRemove={vi.fn()}
+          onSaveForLater={vi.fn(() => Promise.resolve())}
+          onAcknowledgeAlert={vi.fn(() => Promise.resolve())}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText('Sold out at deal price. You pay the normal price.')).toBeTruthy();
+
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartLineItemView
+          item={{
+            ...mockLineItem,
+            campaignIssue: 'buyer_limit',
+            campaignBuyerLimit: 2,
+            campaignBuyerBought: 0,
+          }}
+          locale="en"
+          onUpdateQty={vi.fn(() => Promise.resolve())}
+          onRemove={vi.fn()}
+          onSaveForLater={vi.fn(() => Promise.resolve())}
+          onAcknowledgeAlert={vi.fn(() => Promise.resolve())}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText('You can buy 2 at the deal price')).toBeTruthy();
+
+    rerender(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <CartLineItemView
+          item={{
+            ...mockLineItem,
+            campaignIssue: 'buyer_limit',
+            campaignBuyerLimit: 2,
+            campaignBuyerBought: 2,
+          }}
+          locale="en"
+          onUpdateQty={vi.fn(() => Promise.resolve())}
+          onRemove={vi.fn()}
+          onSaveForLater={vi.fn(() => Promise.resolve())}
+          onAcknowledgeAlert={vi.fn(() => Promise.resolve())}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(
+      screen.getByText('You already bought the most at the deal price. You pay the normal price.'),
+    ).toBeTruthy();
     unmount();
   });
 });

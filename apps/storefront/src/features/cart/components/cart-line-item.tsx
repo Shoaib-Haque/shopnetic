@@ -4,12 +4,13 @@ import { useState, useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { Minus, Plus, Trash2, Bookmark, AlertTriangle, TrendingDown } from 'lucide-react';
 import {
+  dealNeedsLowerQty,
   formatMoney,
   priceChangedAlertPayloadSchema,
   type CartLineItem as CartLineItemType,
   type VolumeNudgeView,
 } from '@shopnetic/contracts';
-import { Button, PriceTag, StatusBadge } from '@shopnetic/ui';
+import { Button, PriceTag, StatusBadge, cn } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { ProductMedia } from '@/components/product-media';
 import { DealLineNote } from './deal-banner';
@@ -44,6 +45,18 @@ export function CartLineItem({
   volumeNudge,
 }: CartLineItemProps) {
   const t = useTranslations('cart.line');
+  const tCampaign = useTranslations('cart.campaign');
+  const dealMessage = (line: CartLineItemType): string => {
+    if (line.campaignIssue === 'insufficient_units') {
+      return tCampaign('onlyLeft', { count: line.campaignUnitsLeft ?? 0 });
+    }
+    if (line.campaignIssue === 'buyer_limit') {
+      return dealNeedsLowerQty(line)
+        ? tCampaign('canBuy', { count: (line.campaignBuyerLimit ?? 0) - line.campaignBuyerBought })
+        : tCampaign('limitUsed');
+    }
+    return tCampaign('soldOut');
+  };
   const tAlerts = useTranslations('cart.alerts');
   const tConditions = useTranslations('cart.conditions');
 
@@ -145,8 +158,22 @@ export function CartLineItem({
                 <p className="mt-0.5 text-caption text-muted-foreground">{snapshot.variantTitle}</p>
               ) : null}
               <p className="mt-0.5 text-caption text-muted-foreground">
-                {formatMoney(item.unitPriceMinor, item.currency, locale)}
-                {priceDropAlert && oldPriceMinor != null && oldPriceMinor > item.unitPriceMinor ? (
+                {item.campaignEntryId && item.listUnitPriceMinor !== null ? (
+                  <>
+                    <span className="font-semibold text-foreground">
+                      {formatMoney(item.unitPriceMinor, item.currency, locale)}
+                    </span>
+                    <span className="ml-1.5 line-through">
+                      {formatMoney(item.listUnitPriceMinor, item.currency, locale)}
+                    </span>
+                  </>
+                ) : (
+                  formatMoney(item.unitPriceMinor, item.currency, locale)
+                )}
+                {!item.campaignEntryId &&
+                priceDropAlert &&
+                oldPriceMinor != null &&
+                oldPriceMinor > item.unitPriceMinor ? (
                   <span className="ml-1.5 inline-flex items-center gap-1">
                     <TrendingDown className="size-3 text-success" aria-hidden="true" />
                     <span className="line-through">
@@ -155,6 +182,19 @@ export function CartLineItem({
                   </span>
                 ) : null}
               </p>
+              {item.campaignEntryId && item.campaignName ? (
+                <p className="mt-0.5 text-caption font-medium text-primary">{item.campaignName}</p>
+              ) : null}
+              {item.campaignIssue ? (
+                <p
+                  className={cn(
+                    'mt-0.5 text-caption font-semibold',
+                    dealNeedsLowerQty(item) ? 'text-destructive' : 'text-muted-foreground',
+                  )}
+                >
+                  {dealMessage(item)}
+                </p>
+              ) : null}
               {/* C5: the volume price set the unit price (VP9). */}
               <VolumePriceNote
                 volumeBps={item.volumeBps}

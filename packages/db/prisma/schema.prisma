@@ -1766,9 +1766,13 @@ model CheckoutLine {
   onSale             Boolean @default(false) @map("on_sale")
   /// Volume % that set the unit price (plan/34 VP6); 0 when none.
   volumeBps          Int     @default(0) @map("volume_bps")
-  titleSnapshot      Json    @map("title_snapshot") @db.JsonB
-  mediaKey           String? @map("media_key")
-  sellerNameSnapshot String  @map("seller_name_snapshot")
+  titleSnapshot               Json    @map("title_snapshot") @db.JsonB
+  mediaKey                    String? @map("media_key")
+  sellerNameSnapshot          String  @map("seller_name_snapshot")
+  campaignEntryId             String? @map("campaign_entry_id") @db.Uuid
+  campaignPriceMinor          BigInt? @map("campaign_price_minor")
+  campaignPlatformPartMinor   BigInt  @default(0) @map("campaign_platform_part_minor")
+  campaignSellerPartMinor     BigInt  @default(0) @map("campaign_seller_part_minor")
 
   session CheckoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
@@ -3461,6 +3465,7 @@ model PlatformCampaign {
   /// CM-P4: when admin was told about 80 % used, and when the budget was used up.
   budgetWarnedAt      DateTime?      @map("budget_warned_at") @db.Timestamptz(6)
   budgetUsedUpAt      DateTime?      @map("budget_used_up_at") @db.Timestamptz(6)
+  budgetUsedUpBellAt  DateTime?      @map("budget_used_up_bell_at") @db.Timestamptz(6)
   allowSellerContinue Boolean        @default(true) @map("allow_seller_continue")
   /// Empty = every category.
   categoryIds         String[]       @default([]) @map("category_ids") @db.Uuid
@@ -3470,6 +3475,8 @@ model PlatformCampaign {
 
   createdByActor Account            @relation("PlatformCampaignCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
   entries        CampaignEntry[]
+  claims         CampaignClaim[]
+  uses           CampaignUse[]
   reminders      CampaignReminder[]
   slotItems      SlotItem[]
 
@@ -3492,6 +3499,10 @@ model CampaignEntry {
   campaignPriceMinor  BigInt              @map("campaign_price_minor")
   /// Lowest price of the last 30 days when the entry was made (CM-D6).
   referencePriceMinor BigInt              @map("reference_price_minor")
+  /// Offer own price at approval/acceptance; caps platform share (CM-T20).
+  fundingBaseMinor    BigInt?             @map("funding_base_minor")
+  liveFrom            DateTime?           @map("live_from") @db.Timestamptz(6)
+  liveTo              DateTime?           @map("live_to") @db.Timestamptz(6)
   /// Units at the campaign price; null = no limit. Always set for a flash sale.
   dealQty             Int?                @map("deal_qty")
   soldQty             Int                 @default(0) @map("sold_qty")
@@ -3511,13 +3522,64 @@ model CampaignEntry {
   offer          Offer            @relation(fields: [offerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   seller         Seller           @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   decidedByActor Account?         @relation("CampaignEntryDecidedBy", fields: [decidedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  claims         CampaignClaim[]
+  uses           CampaignUse[]
   orderLines     OrderLine[]
 
   @@unique([campaignId, offerId], map: "campaign_entry_campaign_offer_key")
   @@index([campaignId, status], map: "campaign_entry_campaign_status_idx")
   @@index([sellerId, status], map: "campaign_entry_seller_status_idx")
   @@index([offerId], map: "campaign_entry_offer_idx")
+  @@index([offerId, liveFrom, liveTo], map: "campaign_entry_offer_live_idx")
   @@map("campaign_entry")
+  @@schema("promotion")
+}
+
+/// Held deal units / budget during checkout stock hold (plan/49 CM-T22).
+model CampaignClaim {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  entryId           String   @map("entry_id") @db.Uuid
+  campaignId        String   @map("campaign_id") @db.Uuid
+  sessionId         String   @map("session_id") @db.Uuid
+  accountId         String   @map("account_id") @db.Uuid
+  qty               Int
+  platformPartMinor BigInt   @default(0) @map("platform_part_minor")
+  expiresAt         DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  entry    CampaignEntry    @relation(fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  campaign PlatformCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([entryId, sessionId], map: "campaign_claim_entry_session_key")
+  @@index([entryId, expiresAt], map: "campaign_claim_entry_expires_idx")
+  @@index([campaignId, expiresAt], map: "campaign_claim_campaign_expires_idx")
+  @@index([sessionId], map: "campaign_claim_session_idx")
+  @@index([accountId, entryId], map: "campaign_claim_account_entry_idx")
+  @@map("campaign_claim")
+  @@schema("promotion")
+}
+
+/// Committed campaign use written at order placement, reversed per parcel cancel (plan/49 CM-T23, CM-T26).
+model CampaignUse {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  entryId           String    @map("entry_id") @db.Uuid
+  campaignId        String    @map("campaign_id") @db.Uuid
+  orderId           String    @map("order_id") @db.Uuid
+  subOrderId        String    @map("sub_order_id") @db.Uuid
+  orderLineId       String    @unique(map: "campaign_use_order_line_key") @map("order_line_id") @db.Uuid
+  accountId         String    @map("account_id") @db.Uuid
+  qty               Int
+  platformPartMinor BigInt    @default(0) @map("platform_part_minor")
+  reversedAt        DateTime? @map("reversed_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  entry    CampaignEntry    @relation(fields: [entryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  campaign PlatformCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([subOrderId, reversedAt], map: "campaign_use_sub_order_reversed_idx")
+  @@index([orderId], map: "campaign_use_order_idx")
+  @@index([entryId, accountId, reversedAt], map: "campaign_use_entry_account_reversed_idx")
+  @@map("campaign_use")
   @@schema("promotion")
 }
 

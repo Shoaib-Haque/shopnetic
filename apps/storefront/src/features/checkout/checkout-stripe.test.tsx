@@ -116,6 +116,11 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
     sellerName: 'Seller A',
     dealDiscountMinor: 0,
     volumeBps: 0,
+    campaignEntryId: null,
+    campaignName: null,
+    campaignPriceMinor: null,
+    campaignPlatformPartMinor: 0,
+    campaignSellerPartMinor: 0,
   };
   const line2 = {
     id: '0193a000-0000-7000-8000-000000000012',
@@ -134,6 +139,11 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
     sellerName: 'Seller B',
     dealDiscountMinor: 0,
     volumeBps: 0,
+    campaignEntryId: null,
+    campaignName: null,
+    campaignPriceMinor: null,
+    campaignPlatformPartMinor: 0,
+    campaignSellerPartMinor: 0,
   };
   const groups = twoSellers
     ? [

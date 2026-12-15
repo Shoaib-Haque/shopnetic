@@ -100,6 +100,12 @@ export const orderLineViewSchema = z.object({
   volumeBps: z.number().int().min(0).max(5000).default(0),
   /** plan/47 RT-T4: snapshot of category AND offer changed_mind_returnable at placement. */
   changedMindReturnable: z.boolean().optional(),
+  /** CM2a: campaign entry & platform discount part (CM-T5, CM-T21). */
+  campaignEntryId: z.string().uuid().nullable().optional(),
+  campaignName: z.string().nullable().optional(),
+  campaignPlatformDiscountMinor: z.number().int().min(0).default(0),
+  /** The seller's part of the campaign discount; codes and deals are not in it. */
+  campaignSellerDiscountMinor: z.number().int().min(0).default(0),
 });
 export type OrderLineView = z.infer<typeof orderLineViewSchema>;
 

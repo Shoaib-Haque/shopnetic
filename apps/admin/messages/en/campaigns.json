@@ -134,6 +134,8 @@
       "price": "{price} (lowest in 30 days {reference})",
       "off": "-{percent}%",
       "qty": "Deal quantity {count}",
+      "qtySold": "{sold} of {count} sold",
+      "sold": "{sold} sold",
       "limit": "Max {count} per buyer",
       "continues": "Continues alone when the budget is used up",
       "reason": "Reason: {reason}",

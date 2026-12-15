@@ -25,6 +25,18 @@ export interface StepReviewPlaceProps {
   isStockUnavailable?: boolean;
 }
 
+/**
+ * The "Discount" row of one parcel: codes, tiers and deals. Campaign discounts are
+ * already in the line prices above it (CM-T21) and points have their own row (LP7).
+ */
+export function parcelDiscountMinor(group: CheckoutSessionView['groups'][number]): number {
+  const campaign = group.lines.reduce(
+    (sum, l) => sum + l.campaignPlatformPartMinor + l.campaignSellerPartMinor,
+    0,
+  );
+  return Math.max(0, group.discountMinor - group.pointsDiscountMinor - campaign);
+}
+
 export function StepReviewPlace({
   session,
   locale,
@@ -176,8 +188,26 @@ export function StepReviewPlace({
                           </p>
                           <p className="text-caption text-muted-foreground">
                             {t('qtyLabel', { qty: line.qty })} •{' '}
-                            {formatMoney(line.unitPriceMinor, session.currency, locale)}
+                            {line.campaignEntryId && line.campaignPriceMinor !== null ? (
+                              <>
+                                <span className="font-semibold text-foreground">
+                                  {formatMoney(line.campaignPriceMinor, session.currency, locale)}
+                                </span>
+                                {line.unitPriceMinor > line.campaignPriceMinor ? (
+                                  <span className="ml-1 line-through">
+                                    {formatMoney(line.unitPriceMinor, session.currency, locale)}
+                                  </span>
+                                ) : null}
+                              </>
+                            ) : (
+                              formatMoney(line.unitPriceMinor, session.currency, locale)
+                            )}
                           </p>
+                          {line.campaignEntryId && line.campaignName ? (
+                            <p className="text-caption font-medium text-primary">
+                              {line.campaignName}
+                            </p>
+                          ) : null}
                           {unavailable !== undefined && (
                             <p className="text-caption font-semibold text-destructive mt-0.5">
                               {t('stockUnavailableLine', { available: unavailable })}
@@ -185,24 +215,25 @@ export function StepReviewPlace({
                           )}
                         </div>
                         <div className="text-right text-caption font-semibold text-foreground shrink-0">
-                          {formatMoney(line.lineTotalMinor, session.currency, locale)}
+                          {formatMoney(
+                            line.campaignEntryId && line.campaignPriceMinor !== null
+                              ? line.campaignPriceMinor * line.qty
+                              : line.lineTotalMinor,
+                            session.currency,
+                            locale,
+                          )}
                         </div>
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Points have their own row (plan/34 LP7). */}
-                {group.discountMinor - group.pointsDiscountMinor > 0 && (
+                {/* Campaign discounts are in the line prices; points have their own row. */}
+                {parcelDiscountMinor(group) > 0 && (
                   <div className="flex items-center justify-between border-t border-border/60 pt-2 text-caption font-medium text-success">
                     <span>{tSummary('parcelDiscount')}</span>
                     <span>
-                      -
-                      {formatMoney(
-                        group.discountMinor - group.pointsDiscountMinor,
-                        session.currency,
-                        locale,
-                      )}
+                      -{formatMoney(parcelDiscountMinor(group), session.currency, locale)}
                     </span>
                   </div>
                 )}

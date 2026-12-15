@@ -11,6 +11,7 @@ const paymentMocks = vi.hoisted(() => ({
 
 const stockMocks = vi.hoisted(() => ({
   returnCommittedStock: vi.fn(),
+  reverseCampaignUses: vi.fn().mockResolvedValue(0),
 }));
 
 vi.mock('@shopnetic/payments', async (importOriginal) => {
@@ -20,6 +21,7 @@ vi.mock('@shopnetic/payments', async (importOriginal) => {
     beginVoid: paymentMocks.beginVoid,
     returnCommittedStock: stockMocks.returnCommittedStock,
     reverseCouponRedemptionsIfFullCancel: vi.fn().mockResolvedValue(0),
+    reverseCampaignUsesForSubOrder: stockMocks.reverseCampaignUses,
     returnSpentPoints: vi.fn().mockResolvedValue(0),
     runVoid: paymentMocks.runVoid,
     syncOrderStatus: paymentMocks.syncOrderStatus,
@@ -288,6 +290,7 @@ describe('sweepOrderDeadlines', () => {
     });
     expect(paymentMocks.runVoid).toHaveBeenCalledTimes(1);
     expect(stockMocks.returnCommittedStock).toHaveBeenCalledTimes(2);
+    expect(stockMocks.reverseCampaignUses).toHaveBeenCalledTimes(2);
     expect(paymentMocks.syncOrderStatus).toHaveBeenCalledTimes(2);
     expect(txSubOrderUpdate).toHaveBeenCalledWith(
       expect.objectContaining({

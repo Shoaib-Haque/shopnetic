@@ -1,6 +1,7 @@
 import {
   documentPostalAddressSchema,
   documentSnapshotSchema,
+  localizedTextSchema,
   type CreditNoteReason,
   type DocumentBuyer,
   type DocumentLine,
@@ -137,6 +138,7 @@ export async function buildInvoiceSnapshot(
       },
       lines: {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        include: { campaignEntry: { select: { campaign: { select: { name: true } } } } },
       },
     },
   });
@@ -204,8 +206,10 @@ export async function buildInvoiceSnapshot(
   const lineBases = sub.lines.map((l) => {
     const discountMinor = l.platformDiscountMinor + l.sellerDiscountMinor;
     const netMinor = l.lineTotalMinor - discountMinor;
+    const campaign = localizedTextSchema.safeParse(l.campaignEntry?.campaign.name);
     return {
       title: formatLineTitle(l.titleSnapshot),
+      campaignName: campaign.success ? (campaign.data.en ?? null) : null,
       qty: l.qty,
       unitMinor: l.unitPriceMinor,
       discountMinor,
@@ -217,6 +221,7 @@ export async function buildInvoiceSnapshot(
   const lineTaxes = allocateItemTaxes(lineBases, itemsTaxMinor);
   const lines: DocumentLine[] = lineBases.map((l, i) => ({
     title: l.title,
+    campaignName: l.campaignName,
     qty: l.qty,
     unitMinor: Number(l.unitMinor),
     discountMinor: Number(l.discountMinor),

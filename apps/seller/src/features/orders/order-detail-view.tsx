@@ -136,6 +136,15 @@ export function OrderDetailView({
                       {t('lineDealSaving', { amount: money(line.dealDiscountMinor) })}
                     </p>
                   ) : null}
+                  {line.campaignEntryId && line.campaignName ? (
+                    <p className="text-xs text-primary">
+                      {t('lineCampaign', {
+                        name: line.campaignName,
+                        platform: money(line.campaignPlatformDiscountMinor),
+                        seller: money(line.campaignSellerDiscountMinor),
+                      })}
+                    </p>
+                  ) : null}
                 </div>
                 <span className="text-sm font-medium tabular-nums">
                   {money(line.lineTotalMinor)}

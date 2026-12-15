@@ -5,10 +5,15 @@ import {
   cartItemSnapshotSchema,
   effectivePriceMinor,
   PLATFORM_LINE_QTY_CAP,
+  dealNeedsLowerQty,
   type CartLineItem,
   type CartResponse,
   type SellerCartGroup,
 } from '@shopnetic/contracts';
+import {
+  loadCampaignPricingFacts,
+  resolveCampaignLines,
+} from '../campaigns/campaign-pricing.loader.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OfferService } from '../inventory/offer.service.js';
 import { SellerService } from '../seller/seller.service.js';
@@ -249,6 +254,13 @@ export class CartRevalidationService {
         dealDiscountMinor: 0,
         listUnitPriceMinor: null,
         volumeBps: 0,
+        campaignEntryId: null,
+        campaignName: null,
+        campaignPriceMinor: null,
+        campaignIssue: null,
+        campaignUnitsLeft: null,
+        campaignBuyerLimit: null,
+        campaignBuyerBought: 0,
         updatedAt: item.updatedAt.toISOString(),
       };
 
@@ -306,6 +318,68 @@ export class CartRevalidationService {
       }
     }
 
+    // CM2a: campaign pricing pass (CM-T18, CM-T19, CM-T24, CM-T25)
+    if (availableLines.length > 0) {
+      const now = new Date();
+      // The buyer's own checkout hold must not make the deal look sold out to the same buyer.
+      const ownSession = cart.accountId
+        ? await this.prisma.checkoutSession.findFirst({
+            where: { accountId: cart.accountId, status: 'open', expiresAt: { gt: now } },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true },
+          })
+        : null;
+      const campaignFacts = await loadCampaignPricingFacts(
+        this.prisma,
+        availableLines.map((l) => l.offerId),
+        { buyerAccountId: cart.accountId, excludeSessionId: ownSession?.id ?? null, now },
+      );
+      const ownPriceOf = (line: CartLineItem): bigint => {
+        const own = listAndSale.get(line.id);
+        return own ? (own.salePriceMinor ?? own.listPriceMinor) : BigInt(line.unitPriceMinor);
+      };
+      const pricedById = resolveCampaignLines(
+        availableLines.map((line) => ({
+          id: line.id,
+          offerId: line.offerId,
+          qty: line.qty,
+          ownPriceMinor: ownPriceOf(line),
+          volumePriceMinor: line.volumeBps > 0 ? BigInt(line.unitPriceMinor) : null,
+        })),
+        campaignFacts,
+        now,
+      );
+      const evalById = new Map(availableEvalLines.map((l) => [l.id, l]));
+      for (const line of availableLines) {
+        const facts = campaignFacts.get(line.offerId);
+        const priced = pricedById.get(line.id);
+        if (!facts || !priced) continue;
+        line.campaignUnitsLeft = priced.unitsLeft;
+        line.campaignBuyerLimit = priced.buyerLimit;
+        line.campaignBuyerBought = priced.buyerBought;
+        if (priced.winner === 'campaign') {
+          const ev = evalById.get(line.id);
+          if (ev) {
+            ev.unitPriceMinor = priced.effectiveUnitPriceMinor;
+            ev.onSale = true;
+          }
+          // The unit price is what the buyer pays; the own price is the struck-through one.
+          line.listUnitPriceMinor = Number(ownPriceOf(line));
+          line.unitPriceMinor = Number(priced.effectiveUnitPriceMinor);
+          line.lineTotalMinor = line.unitPriceMinor * line.qty;
+          line.volumeBps = 0;
+          line.campaignEntryId = priced.campaignEntryId;
+          line.campaignName = priced.campaignName;
+          line.campaignPriceMinor = Number(priced.effectiveUnitPriceMinor);
+        } else if (priced.refusalReason) {
+          line.campaignName = facts.entry.campaignName;
+          line.campaignPriceMinor = Number(facts.entry.campaignPriceMinor);
+          line.campaignIssue = priced.refusalReason;
+        }
+      }
+    }
+    const hasBlockingCampaignIssue = availableLines.some(dealNeedsLowerQty);
+
     // Refresh unacknowledged and unresolved cart alerts
     const unacknowledgedAlerts = await this.prisma.cartItemAlert.findMany({
       where: { cartId: cart.id, acknowledgedAt: null, resolvedAt: null },
@@ -343,7 +417,8 @@ export class CartRevalidationService {
     const hasBlockingOrActionAlerts = unacknowledgedAlerts.some(
       (a) => a.severity === 'blocking' || a.severity === 'action_required',
     );
-    const canCheckout = availableLines.length > 0 && !hasBlockingOrActionAlerts;
+    const canCheckout =
+      availableLines.length > 0 && !hasBlockingOrActionAlerts && !hasBlockingCampaignIssue;
     const liveTiers =
       availableEvalLines.length > 0
         ? this.spendTiers

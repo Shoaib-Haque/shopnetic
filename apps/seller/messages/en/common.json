@@ -930,6 +930,7 @@
     "sellerDeal": "Your deal “{name}” ({reward})",
     "lineDealSaving": "Deal saving {amount}",
     "lineVolumePrice": "Your volume price −{percent}%",
+    "lineCampaign": "Campaign “{name}” (Shopnetic {platform}, you {seller})",
     "replacement": "Replacement of {returnNumber}",
     "replacementHint": "Replacement at no charge: pack and hand it over as usual. Nothing is paid or invoiced."
   },
@@ -1770,6 +1771,8 @@
       "empty": "You have no offers in this campaign yet.",
       "price": "{price} (lowest in 30 days {reference})",
       "qty": "Deal quantity {count}",
+      "qtySold": "{sold} of {count} sold",
+      "sold": "{sold} sold",
       "limit": "Max {count} per buyer",
       "reason": "Reason: {reason}",
       "continues": "Continues at your own cost when the budget is used up",

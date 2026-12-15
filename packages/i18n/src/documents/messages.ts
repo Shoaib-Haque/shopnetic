@@ -38,6 +38,7 @@ export const documentMessagesEn = {
     qty: 'Qty',
     unit: 'Unit price',
     discount: 'Discount',
+    campaign: 'Campaign: {name}',
     net: 'Amount',
     taxCode: 'Tax code',
     tax: 'Tax',

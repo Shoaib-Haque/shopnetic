@@ -3,10 +3,14 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   addressViewSchema,
   activeSalePriceMinor,
+  effectivePriceMinor,
   GENERAL_GOODS_TAX_CODE,
+  dealNeedsLowerQty,
+  localizedTextSchema,
   SAVED_CARD_LIMIT,
   type AddressView,
   type AppliedCouponView,
+  type CampaignRefusalReason,
   type AppliedDealView,
   type AppliedSpendTierView,
   type ApplyCouponInput,
@@ -33,6 +37,7 @@ import {
   lockWallet,
   mapStripeDeclineError,
   PointsError,
+  recomputeCampaignBudgetState,
   reserveParcelWallet,
   WalletError,
   walletSpendable,
@@ -46,6 +51,10 @@ import { DomainEvent } from '@shopnetic/events';
 import { isBuyerBlocked } from '../identity/buyer-gate.js';
 import { isSavedCardExpired } from '../payment/saved-cards.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  loadCampaignPricingFacts,
+  resolveCampaignLines,
+} from '../campaigns/campaign-pricing.loader.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import {
@@ -88,7 +97,7 @@ import { priceWithVolume } from '../coupons/volume-pricing.js';
 import { toAppliedDealView, toDealNudgeView } from '../coupons/bogo-views.js';
 import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { RedisService } from '../redis/redis.service.js';
-import { Prisma, type CheckoutLine, type CheckoutSession } from '@shopnetic/db';
+import { Prisma, type CheckoutLine, type CheckoutSession, type Offer } from '@shopnetic/db';
 
 /** Order for stock rows touched in one transaction; plain code-point order of the uuid text. */
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -115,6 +124,51 @@ async function returnHeldStock(
       reason,
     });
   }
+}
+
+function toCouponEvalLines<
+  T extends Pick<
+    CheckoutLine,
+    | 'id'
+    | 'sellerId'
+    | 'productId'
+    | 'qty'
+    | 'unitPriceMinor'
+    | 'onSale'
+    | 'campaignEntryId'
+    | 'campaignPriceMinor'
+  >,
+>(lines: readonly T[]): T[] {
+  return lines.map((l) =>
+    l.campaignEntryId && l.campaignPriceMinor !== null
+      ? { ...l, unitPriceMinor: l.campaignPriceMinor, onSale: true }
+      : l,
+  );
+}
+
+function mergeSellerDiscounts(
+  couponPerSeller: ReadonlyMap<
+    string,
+    { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }
+  >,
+  lines: readonly Pick<
+    CheckoutLine,
+    'sellerId' | 'campaignEntryId' | 'campaignPlatformPartMinor' | 'campaignSellerPartMinor'
+  >[],
+): Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }> {
+  const merged = new Map<string, { platformDiscountMinor: bigint; sellerDiscountMinor: bigint }>();
+  for (const [sId, d] of couponPerSeller.entries()) {
+    merged.set(sId, { ...d });
+  }
+  for (const l of lines) {
+    if (!l.campaignEntryId) continue;
+    const prev = merged.get(l.sellerId) ?? { platformDiscountMinor: 0n, sellerDiscountMinor: 0n };
+    merged.set(l.sellerId, {
+      platformDiscountMinor: prev.platformDiscountMinor + l.campaignPlatformPartMinor,
+      sellerDiscountMinor: prev.sellerDiscountMinor + l.campaignSellerPartMinor,
+    });
+  }
+  return merged;
 }
 
 export function toCheckoutSessionView(
@@ -147,6 +201,7 @@ export function toCheckoutSessionView(
     exempt: null,
   },
   wallet: CheckoutWalletView | null = null,
+  campaignNames: ReadonlyMap<string, string> = new Map(),
 ): CheckoutSessionView {
   // Group lines by seller
   const sellerMap = new Map<string, { sellerName: string; lines: CheckoutLineView[] }>();
@@ -177,6 +232,11 @@ export function toCheckoutSessionView(
       sellerName: line.sellerNameSnapshot,
       dealDiscountMinor: Number(deals.perLineDeal?.get(line.id) ?? 0n),
       volumeBps: line.volumeBps,
+      campaignEntryId: line.campaignEntryId,
+      campaignName: line.campaignEntryId ? (campaignNames.get(line.campaignEntryId) ?? null) : null,
+      campaignPriceMinor: line.campaignPriceMinor !== null ? Number(line.campaignPriceMinor) : null,
+      campaignPlatformPartMinor: Number(line.campaignPlatformPartMinor),
+      campaignSellerPartMinor: Number(line.campaignSellerPartMinor),
     };
 
     let group = sellerMap.get(line.sellerId);
@@ -307,6 +367,99 @@ export function parcelLineTaxes(parcel: {
     out.push(tax);
   });
   return out;
+}
+
+/** A campaign line no longer gets the price or split the session was priced with. */
+class DealChangedError extends Error {
+  constructor() {
+    super('Campaign price changed');
+    this.name = 'DealChangedError';
+  }
+}
+
+interface LineToPrice {
+  id: string;
+  offerId: string;
+  sellerId: string;
+  productId: string | undefined;
+  qty: number;
+  /** Price to keep when the offer is gone. */
+  fallbackPriceMinor: bigint;
+}
+
+type CheckoutLinePrice = Pick<
+  CheckoutLine,
+  | 'unitPriceMinor'
+  | 'listUnitPriceMinor'
+  | 'onSale'
+  | 'volumeBps'
+  | 'campaignEntryId'
+  | 'campaignPriceMinor'
+  | 'campaignPlatformPartMinor'
+  | 'campaignSellerPartMinor'
+>;
+
+interface PricedLine extends CheckoutLinePrice {
+  lineId: string;
+  offerId: string;
+  campaignId: string | null;
+  campaignIssue: CampaignRefusalReason | null;
+  campaignUnitsLeft: number | null;
+  campaignBuyerLimit: number | null;
+  campaignBuyerBought: number;
+}
+
+/** The price columns of `checkout_line` (CM-T21: the own price plus the two campaign parts). */
+function checkoutLinePrice(p: CheckoutLinePrice): CheckoutLinePrice {
+  return {
+    unitPriceMinor: p.unitPriceMinor,
+    listUnitPriceMinor: p.listUnitPriceMinor,
+    onSale: p.onSale,
+    volumeBps: p.volumeBps,
+    campaignEntryId: p.campaignEntryId,
+    campaignPriceMinor: p.campaignPriceMinor,
+    campaignPlatformPartMinor: p.campaignPlatformPartMinor,
+    campaignSellerPartMinor: p.campaignSellerPartMinor,
+  };
+}
+
+/** CM-T24: 409 with what the buyer needs to fix the line. */
+function dealError(line: PricedLine, session?: CheckoutSessionView): AppError {
+  const extra = {
+    lineIds: [line.lineId],
+    offerId: line.offerId,
+    ...(session ? { session } : {}),
+  };
+  return line.campaignIssue === 'buyer_limit'
+    ? new AppError('DEAL_LIMIT_REACHED', 409, {
+        detail: 'Per-buyer deal limit reached',
+        extra: { ...extra, limit: line.campaignBuyerLimit ?? 0, bought: line.campaignBuyerBought },
+      })
+    : new AppError('DEAL_SOLD_OUT', 409, {
+        detail: 'Not enough units left at the deal price',
+        extra: {
+          ...extra,
+          left: line.campaignIssue === 'insufficient_units' ? (line.campaignUnitsLeft ?? 0) : 0,
+        },
+      });
+}
+
+/** Row locks in one order everywhere: campaigns by id, then entries by id (plan/49 section 4.2a). */
+async function lockCampaignEntries(
+  tx: Prisma.TransactionClient,
+  lines: readonly { campaignEntryId: string | null }[],
+): Promise<void> {
+  const entryIds = [...new Set(lines.flatMap((l) => l.campaignEntryId ?? []))].sort(byId);
+  await tx.$queryRaw`
+    SELECT "id" FROM "promotion"."platform_campaign"
+    WHERE "id" IN (
+      SELECT "campaign_id" FROM "promotion"."campaign_entry" WHERE "id" = ANY(${entryIds}::uuid[])
+    )
+    ORDER BY "id" FOR UPDATE`;
+  await tx.$queryRaw`
+    SELECT "id" FROM "promotion"."campaign_entry"
+    WHERE "id" = ANY(${entryIds}::uuid[])
+    ORDER BY "id" FOR UPDATE`;
 }
 
 class SessionAlreadyPlacedError extends Error {
@@ -467,21 +620,37 @@ export class CheckoutService {
     const sellerIds = [...new Set(session.lines.map((l) => l.sellerId))];
     const liveTiers = this.spendTiers ? await this.spendTiers.getLiveTiersForEval(sellerIds) : [];
     const liveDeals = this.bogoDeals ? await this.bogoDeals.getLiveDealsForEval(sellerIds) : [];
+    const couponEvalLines = toCouponEvalLines(session.lines);
+    const entryIds = session.lines
+      .map((l) => l.campaignEntryId)
+      .filter((id): id is string => id !== null);
 
-    const [offers, couponEval] = await Promise.all([
+    const [offers, couponEval, campaignEntries] = await Promise.all([
       this.prisma.offer.findMany({
         where: { id: { in: offerIds } },
         select: { id: true, handlingDays: true },
       }),
       this.coupons.evaluateForSession(
-        session.lines,
+        couponEvalLines,
         session.id,
         shippingForItems,
         liveTiers,
         undefined,
         liveDeals,
       ),
+      entryIds.length > 0
+        ? this.prisma.campaignEntry.findMany({
+            where: { id: { in: entryIds } },
+            select: { id: true, campaign: { select: { name: true } } },
+          })
+        : Promise.resolve([]),
     ]);
+    const campaignNames = new Map<string, string>(
+      campaignEntries.map((e) => {
+        const parsed = localizedTextSchema.safeParse(e.campaign.name);
+        return [e.id, parsed.success ? (parsed.data.en ?? 'Campaign') : 'Campaign'] as const;
+      }),
+    );
     // Read the chips after the re-evaluation has saved the new claim amounts (C1a L5).
     const appliedCoupons = await this.coupons.getActiveClaims(session.id);
     const offerMap = new Map(offers.map((o) => [o.id, o.handlingDays]));
@@ -520,7 +689,7 @@ export class CheckoutService {
       const taxed = await this.quoteForView(
         session,
         address,
-        session.lines,
+        couponEvalLines,
         sellerList,
         couponEval,
         shippingBySeller,
@@ -562,6 +731,8 @@ export class CheckoutService {
       }
     }
 
+    const combinedPerSellerDiscounts = mergeSellerDiscounts(couponEval.perSeller, session.lines);
+
     // M1: keep session-level totals in sync with live tier/coupon/group evaluation
     let nextItemsSubtotalMinor = 0n;
     let nextDiscountTotalMinor = 0n;
@@ -570,7 +741,7 @@ export class CheckoutService {
     let nextTaxTotalMinor = 0n;
     for (const [sellerId, sellerItems] of sellerSubtotals.entries()) {
       nextItemsSubtotalMinor += sellerItems;
-      const disc = couponEval.perSeller.get(sellerId);
+      const disc = combinedPerSellerDiscounts.get(sellerId);
       nextDiscountTotalMinor +=
         (disc?.platformDiscountMinor ?? 0n) + (disc?.sellerDiscountMinor ?? 0n);
       const meta = groupMeta.get(sellerId);
@@ -659,7 +830,7 @@ export class CheckoutService {
       saveMinor: Number(t.saveMinor),
       discountMinor: Number(t.discountMinor),
     }));
-    const evalLines = session.lines.map((l) => ({
+    const evalLines = couponEvalLines.map((l) => ({
       id: l.id,
       sellerId: l.sellerId,
       productId: l.productId,
@@ -689,7 +860,7 @@ export class CheckoutService {
       groupMeta,
       cod,
       appliedCoupons,
-      couponEval.perSeller,
+      combinedPerSellerDiscounts,
       appliedSpendTiers,
       spendTierNudges,
       couponEval.perSellerSpendTier,
@@ -706,6 +877,7 @@ export class CheckoutService {
       this.paymentProvider.name,
       { status: taxStatus, exempt: taxExempt },
       wallet,
+      campaignNames,
     );
   }
 
@@ -775,14 +947,50 @@ export class CheckoutService {
         include: { lines: true },
       });
 
+      const offerIds = cart.items.map((i) => i.offerId);
+      const liveOffers = await tx.offer.findMany({
+        where: { id: { in: offerIds } },
+      });
+      const offerMap = new Map(liveOffers.map((o) => [o.id, o]));
+      const now = new Date();
+
+      const linePrices = await this.priceLines(
+        tx,
+        cart.items.map((item) => ({
+          id: item.id,
+          offerId: item.offerId,
+          sellerId: item.sellerId,
+          productId: variantProductMap.get(item.variantId),
+          qty: item.qty,
+          fallbackPriceMinor: item.addedPriceMinor,
+        })),
+        offerMap,
+        // The open session of this buyer is reused or replaced below; its holds do not count.
+        { accountId, excludeSessionId: existingSession?.id ?? null, now },
+      );
+      // CM-T24: some units are left at the deal price, but not enough for this line.
+      const tooMany = [...linePrices.values()].find(dealNeedsLowerQty);
+      if (tooMany) throw dealError(tooMany);
+
+      let itemsSubtotalMinor = 0n;
+      let campaignDiscountTotalMinor = 0n;
+      for (const item of cart.items) {
+        const r = linePrices.get(item.id)!;
+        itemsSubtotalMinor += r.unitPriceMinor * BigInt(item.qty);
+        campaignDiscountTotalMinor += r.campaignPlatformPartMinor + r.campaignSellerPartMinor;
+      }
+
       if (existingSession) {
-        // Compare lines and quantities
+        // Compare lines, quantities, and which campaign sets the price
         const existingKey = existingSession.lines
-          .map((l) => `${l.offerId}:${l.qty}:${l.unitPriceMinor}`)
+          .map((l) => `${l.offerId}:${l.qty}:${l.unitPriceMinor}:${l.campaignEntryId ?? ''}`)
           .sort()
           .join('|');
         const currentKey = cart.items
-          .map((i) => `${i.offerId}:${i.qty}:${i.addedPriceMinor}`)
+          .map(
+            (i) =>
+              `${i.offerId}:${i.qty}:${i.addedPriceMinor}:${linePrices.get(i.id)?.campaignEntryId ?? ''}`,
+          )
           .sort()
           .join('|');
 
@@ -798,6 +1006,7 @@ export class CheckoutService {
 
         await returnHeldStock(tx, held, 'checkout_session_replaced');
         await this.coupons.releaseClaims(tx, existingSession.id);
+        await tx.campaignClaim.deleteMany({ where: { sessionId: existingSession.id } });
 
         if (held.length > 0) {
           await tx.stockReservation.updateMany({
@@ -812,45 +1021,19 @@ export class CheckoutService {
         });
       }
 
-      const offerIds = cart.items.map((i) => i.offerId);
-      const liveOffers = await tx.offer.findMany({
-        where: { id: { in: offerIds } },
-      });
-      const offerMap = new Map(liveOffers.map((o) => [o.id, o]));
-      const now = new Date();
-
-      // C5 (VP3, VP5): the line price is the lower of the sale and volume price.
-      const priced = await priceWithVolume(
-        this.prisma,
-        cart.items.map((item) => {
-          const off = offerMap.get(item.offerId);
-          return {
-            id: item.id,
-            sellerId: item.sellerId,
-            productId: off ? variantProductMap.get(item.variantId) : undefined,
-            qty: item.qty,
-            listPriceMinor: off ? off.priceMinor : item.addedPriceMinor,
-            salePriceMinor: off ? activeSalePriceMinor(off, now) : null,
-          };
-        }),
-        now,
-      );
-
-      // Create a new session
-      const itemsSubtotalMinor = cart.items.reduce((acc, item) => {
-        const price = priced.get(item.id)?.unitPriceMinor ?? item.addedPriceMinor;
-        return acc + price * BigInt(item.qty);
-      }, 0n);
-
       const created = await tx.checkoutSession.create({
         data: {
           accountId,
           status: 'open',
           currency: 'USD',
           itemsSubtotalMinor,
+          discountTotalMinor: campaignDiscountTotalMinor,
           shippingTotalMinor: 0n,
           taxTotalMinor: 0n,
-          grandTotalMinor: itemsSubtotalMinor,
+          grandTotalMinor:
+            itemsSubtotalMinor > campaignDiscountTotalMinor
+              ? itemsSubtotalMinor - campaignDiscountTotalMinor
+              : 0n,
           expiresAt,
         },
       });
@@ -861,12 +1044,7 @@ export class CheckoutService {
         const mediaKey = (snap.mediaStorageKey as string) ?? null;
         const sellerNameSnapshot = (snap.sellerName as string) ?? 'Seller';
         const productId = variantProductMap.get(item.variantId) ?? item.variantId;
-        const off = offerMap.get(item.offerId);
-        const price = priced.get(item.id);
-        const unitPriceMinor = price?.unitPriceMinor ?? item.addedPriceMinor;
-        const listUnitPriceMinor = off ? off.priceMinor : null;
-        const onSale = price?.onSale ?? false;
-        const volumeBps = price?.volumeBps ?? 0;
+        const r = linePrices.get(item.id)!;
 
         await tx.checkoutLine.create({
           data: {
@@ -877,10 +1055,7 @@ export class CheckoutService {
             variantId: item.variantId,
             productId,
             qty: item.qty,
-            unitPriceMinor,
-            listUnitPriceMinor,
-            onSale,
-            volumeBps,
+            ...checkoutLinePrice(r),
             titleSnapshot: titleSnapshot as object,
             mediaKey,
             sellerNameSnapshot,
@@ -1092,8 +1267,9 @@ export class CheckoutService {
     const liveDeals = this.bogoDeals
       ? await this.bogoDeals.getLiveDealsForEval(session.lines.map((l) => l.sellerId))
       : [];
+    const couponEvalLines = toCouponEvalLines(session.lines);
     const couponEval = await this.coupons.evaluateForSession(
-      session.lines,
+      couponEvalLines,
       session.id,
       shippingForItems,
       liveTiers,
@@ -1101,13 +1277,17 @@ export class CheckoutService {
       liveDeals,
     );
     const sellerSubtotals = new Map<string, bigint>();
+    let campaignDiscountTotalMinor = 0n;
     for (const line of session.lines) {
       const current = sellerSubtotals.get(line.sellerId) ?? 0n;
       sellerSubtotals.set(line.sellerId, current + line.unitPriceMinor * BigInt(line.qty));
+      if (line.campaignEntryId) {
+        campaignDiscountTotalMinor += line.campaignPlatformPartMinor + line.campaignSellerPartMinor;
+      }
     }
 
     const itemsSubtotalMinor = Array.from(sellerSubtotals.values()).reduce((acc, s) => acc + s, 0n);
-    const discountTotalMinor = couponEval.discountTotalMinor;
+    const discountTotalMinor = couponEval.discountTotalMinor + campaignDiscountTotalMinor;
     const pointsDiscountMinor = BigInt(couponEval.points?.applied ?? 0);
     const shippingDiscountTotalMinor = couponEval.shippingDiscountTotalMinor;
     let shippingTotalMinor = 0n;
@@ -1121,7 +1301,7 @@ export class CheckoutService {
       const taxed = await this.quoteForView(
         session,
         addressView,
-        session.lines,
+        couponEvalLines,
         Array.from(sellerSubtotals.keys()),
         couponEval,
         shippingBySeller,
@@ -1154,6 +1334,120 @@ export class CheckoutService {
     });
 
     return this.enrichSessionView(updated, addressView, price);
+  }
+
+  /**
+   * The one price rule of checkout: own, volume or campaign price per line (VP3, CM-T19 – T25).
+   * Used at session start, at the hold and at placement.
+   */
+  private async priceLines(
+    db: Prisma.TransactionClient,
+    lines: readonly LineToPrice[],
+    offerMap: ReadonlyMap<string, Offer>,
+    opts: { accountId: string; excludeSessionId: string | null; now: Date },
+  ): Promise<Map<string, PricedLine>> {
+    const { now } = opts;
+    const withVolume = await priceWithVolume(
+      this.prisma,
+      lines.map((l) => {
+        const offer = offerMap.get(l.offerId);
+        return {
+          id: l.id,
+          sellerId: l.sellerId,
+          productId: offer ? l.productId : undefined,
+          qty: l.qty,
+          listPriceMinor: offer ? offer.priceMinor : l.fallbackPriceMinor,
+          salePriceMinor: offer ? activeSalePriceMinor(offer, now) : null,
+        };
+      }),
+      now,
+    );
+    const ownPriceOf = (l: LineToPrice): bigint => {
+      const offer = offerMap.get(l.offerId);
+      return offer ? effectivePriceMinor(offer, now) : l.fallbackPriceMinor;
+    };
+    const facts = await loadCampaignPricingFacts(
+      db,
+      lines.map((l) => l.offerId),
+      { buyerAccountId: opts.accountId, excludeSessionId: opts.excludeSessionId, now },
+    );
+    const resolved = resolveCampaignLines(
+      lines.map((l) => {
+        const volume = withVolume.get(l.id);
+        return {
+          id: l.id,
+          offerId: l.offerId,
+          qty: l.qty,
+          ownPriceMinor: ownPriceOf(l),
+          volumePriceMinor: volume && volume.volumeBps > 0 ? volume.unitPriceMinor : null,
+        };
+      }),
+      facts,
+      now,
+    );
+
+    const result = new Map<string, PricedLine>();
+    for (const l of lines) {
+      const volume = withVolume.get(l.id);
+      const r = resolved.get(l.id);
+      const deal = r?.winner === 'campaign' ? r : null;
+      result.set(l.id, {
+        lineId: l.id,
+        offerId: l.offerId,
+        unitPriceMinor: deal ? ownPriceOf(l) : (volume?.unitPriceMinor ?? l.fallbackPriceMinor),
+        listUnitPriceMinor: offerMap.get(l.offerId)?.priceMinor ?? null,
+        onSale: deal !== null || (volume?.onSale ?? false),
+        volumeBps: deal ? 0 : (volume?.volumeBps ?? 0),
+        campaignId: deal?.campaignId ?? null,
+        campaignEntryId: deal?.campaignEntryId ?? null,
+        campaignPriceMinor: deal?.effectiveUnitPriceMinor ?? null,
+        campaignPlatformPartMinor: deal?.platformPartMinor ?? 0n,
+        campaignSellerPartMinor: deal?.sellerPartMinor ?? 0n,
+        campaignIssue: r?.refusalReason ?? null,
+        campaignUnitsLeft: r?.unitsLeft ?? null,
+        campaignBuyerLimit: r?.buyerLimit ?? null,
+        campaignBuyerBought: r?.buyerBought ?? 0,
+      });
+    }
+    return result;
+  }
+
+  /**
+   * CM-T24, T25: the deal of a session line is gone. Saves the new prices, so the next attempt goes
+   * on at the own price, and returns the 409 that tells the buyer once.
+   */
+  private async dealChanged(accountId: string, sessionId: string): Promise<AppError> {
+    const session = await this.prisma.checkoutSession.findFirstOrThrow({
+      where: { id: sessionId, accountId },
+      include: { lines: true },
+    });
+    const offers = await this.prisma.offer.findMany({
+      where: { id: { in: session.lines.map((l) => l.offerId) } },
+    });
+    const fresh = await this.priceLines(
+      this.prisma,
+      session.lines.map((l) => ({ ...l, fallbackPriceMinor: l.unitPriceMinor })),
+      new Map(offers.map((o) => [o.id, o])),
+      { accountId, excludeSessionId: sessionId, now: new Date() },
+    );
+    const tooMany = [...fresh.values()].find(dealNeedsLowerQty);
+    if (tooMany) return dealError(tooMany);
+    await this.prisma.$transaction(
+      [...fresh.values()].map((r) =>
+        this.prisma.checkoutLine.update({ where: { id: r.lineId }, data: checkoutLinePrice(r) }),
+      ),
+    );
+    const view = await this.recomputeAndGetSession(accountId, sessionId);
+    const lost = session.lines.find(
+      (l) => l.campaignEntryId !== null && fresh.get(l.id)?.campaignEntryId !== l.campaignEntryId,
+    );
+    const lostPrice = lost ? fresh.get(lost.id) : undefined;
+    return lostPrice
+      ? dealError(lostPrice, view)
+      : new AppError('TOTAL_CHANGED', 409, {
+          detail: 'Order total has changed. Please review before placing.',
+          extra: { session: view },
+        });
   }
 
   async holdStock(accountId: string, sessionId: string): Promise<HoldResponse> {
@@ -1214,15 +1508,16 @@ export class CheckoutService {
     const expiresAt = new Date(Date.now() + holdTtlMinutes * 60 * 1000);
 
     // Hold allocation CAS + stock_reservation insert in a single transaction (C8)
-    await this.prisma.$transaction(async (tx) => {
-      const oldHeld = await tx.stockReservation.findMany({
-        where: { sessionId, status: 'held' },
-      });
-      // Lock every stock row this hold may touch, in id order, before changing any (OL-3):
-      // two checkouts with the same items in a different order then wait instead of deadlocking.
-      const offerIds = [...new Set(session.lines.map((l) => l.offerId))];
-      const oldStockIds = [...new Set(oldHeld.map((r) => r.stockId))];
-      await tx.$queryRaw(Prisma.sql`
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const oldHeld = await tx.stockReservation.findMany({
+          where: { sessionId, status: 'held' },
+        });
+        // Lock every stock row this hold may touch, in id order, before changing any (OL-3):
+        // two checkouts with the same items in a different order then wait instead of deadlocking.
+        const offerIds = [...new Set(session.lines.map((l) => l.offerId))];
+        const oldStockIds = [...new Set(oldHeld.map((r) => r.stockId))];
+        await tx.$queryRaw(Prisma.sql`
         SELECT "id" FROM "inventory"."stock"
         WHERE "offer_id" IN (${Prisma.join(
           offerIds.length > 0 ? offerIds.map((id) => Prisma.sql`${id}::uuid`) : [Prisma.sql`NULL`],
@@ -1235,93 +1530,134 @@ export class CheckoutService {
         ORDER BY "id"
         FOR UPDATE`);
 
-      // First release any older held reservations for this session if any
-      await returnHeldStock(tx, oldHeld, 'checkout_rehold');
-      if (oldHeld.length > 0) {
-        await tx.stockReservation.deleteMany({
-          where: { sessionId, status: 'held' },
-        });
-      }
+        // First release any older held reservations for this session if any
+        await returnHeldStock(tx, oldHeld, 'checkout_rehold');
+        if (oldHeld.length > 0) {
+          await tx.stockReservation.deleteMany({
+            where: { sessionId, status: 'held' },
+          });
+        }
 
-      const reservationsMade: { stockId: string; offerId: string; qty: number }[] = [];
-      const shortLines: { offerId: string; available: number }[] = [];
+        const reservationsMade: { stockId: string; offerId: string; qty: number }[] = [];
+        const shortLines: { offerId: string; available: number }[] = [];
 
-      for (const line of session.lines) {
-        const stocks = await tx.stock.findMany({
-          where: { offerId: line.offerId },
-          include: { warehouse: true },
-        });
+        for (const line of session.lines) {
+          const stocks = await tx.stock.findMany({
+            where: { offerId: line.offerId },
+            include: { warehouse: true },
+          });
 
-        // Sort: default warehouse first, then by createdAt ASC
-        stocks.sort((a, b) => {
-          if (a.warehouse.isDefault && !b.warehouse.isDefault) return -1;
-          if (!a.warehouse.isDefault && b.warehouse.isDefault) return 1;
-          return a.createdAt.getTime() - b.createdAt.getTime();
-        });
+          // Sort: default warehouse first, then by createdAt ASC
+          stocks.sort((a, b) => {
+            if (a.warehouse.isDefault && !b.warehouse.isDefault) return -1;
+            if (!a.warehouse.isDefault && b.warehouse.isDefault) return 1;
+            return a.createdAt.getTime() - b.createdAt.getTime();
+          });
 
-        let remaining = line.qty;
-        let availableTotal = 0;
+          let remaining = line.qty;
+          let availableTotal = 0;
 
-        for (const stock of stocks) {
-          const available = Math.max(0, stock.onHand - stock.reserved);
-          availableTotal += available;
+          for (const stock of stocks) {
+            const available = Math.max(0, stock.onHand - stock.reserved);
+            availableTotal += available;
 
-          if (remaining > 0 && available > 0) {
-            const allocate = Math.min(remaining, available);
+            if (remaining > 0 && available > 0) {
+              const allocate = Math.min(remaining, available);
 
-            // Atomic CAS update on stock
-            const count = await tx.$executeRaw`
+              // Atomic CAS update on stock
+              const count = await tx.$executeRaw`
               UPDATE "inventory"."stock"
               SET "reserved" = "reserved" + ${allocate}
               WHERE "id" = ${stock.id}::uuid AND ("on_hand" - "reserved") >= ${allocate}
             `;
 
-            if (count === 1) {
-              remaining -= allocate;
-              reservationsMade.push({ stockId: stock.id, offerId: line.offerId, qty: allocate });
+              if (count === 1) {
+                remaining -= allocate;
+                reservationsMade.push({ stockId: stock.id, offerId: line.offerId, qty: allocate });
+              }
             }
+          }
+
+          if (remaining > 0) {
+            shortLines.push({
+              offerId: line.offerId,
+              available: availableTotal,
+            });
           }
         }
 
-        if (remaining > 0) {
-          shortLines.push({
-            offerId: line.offerId,
-            available: availableTotal,
+        if (shortLines.length > 0) {
+          throw new AppError('STOCK_UNAVAILABLE', 409, {
+            detail: 'Some items in the cart are no longer available in the requested quantity',
+            extra: { lines: shortLines },
           });
         }
-      }
 
-      if (shortLines.length > 0) {
-        throw new AppError('STOCK_UNAVAILABLE', 409, {
-          detail: 'Some items in the cart are no longer available in the requested quantity',
-          extra: { lines: shortLines },
-        });
-      }
-
-      for (const res of reservationsMade) {
-        await tx.stockReservation.create({
-          data: {
-            sessionId,
+        for (const res of reservationsMade) {
+          await tx.stockReservation.create({
+            data: {
+              sessionId,
+              stockId: res.stockId,
+              offerId: res.offerId,
+              qty: res.qty,
+              status: 'held',
+              expiresAt,
+            },
+          });
+          await writeInventoryOutbox(tx, 'stock', 'stock.updated', res.stockId, {
             stockId: res.stockId,
             offerId: res.offerId,
-            qty: res.qty,
-            status: 'held',
-            expiresAt,
-          },
-        });
-        await writeInventoryOutbox(tx, 'stock', 'stock.updated', res.stockId, {
-          stockId: res.stockId,
-          offerId: res.offerId,
-          reason: 'checkout_reserved',
-        });
-      }
+            reason: 'checkout_reserved',
+          });
+        }
 
-      await tx.checkoutSession.update({
-        where: { id: sessionId },
-        data: { holdExpiresAt: expiresAt },
+        await tx.checkoutSession.update({
+          where: { id: sessionId },
+          data: { holdExpiresAt: expiresAt },
+        });
+        await this.coupons.updateClaimExpiries(tx, sessionId, expiresAt);
+
+        // CM-T22: units and budget of the campaign lines, under the campaign and entry locks.
+        await tx.campaignClaim.deleteMany({ where: { sessionId } });
+        const campaignLines = session.lines.filter(
+          (l): l is typeof l & { campaignEntryId: string } => l.campaignEntryId !== null,
+        );
+        if (campaignLines.length > 0) {
+          const now = new Date();
+          await lockCampaignEntries(tx, campaignLines);
+          const fresh = await this.priceLines(
+            tx,
+            campaignLines.map((l) => ({ ...l, fallbackPriceMinor: l.unitPriceMinor })),
+            offerMap,
+            { accountId, excludeSessionId: sessionId, now },
+          );
+          const tooMany = [...fresh.values()].find(dealNeedsLowerQty);
+          if (tooMany) throw dealError(tooMany);
+          for (const line of campaignLines) {
+            const r = fresh.get(line.id);
+            if (!r?.campaignId || r.campaignEntryId !== line.campaignEntryId) {
+              throw new DealChangedError();
+            }
+            // The split can move (the budget ran out and the seller goes on alone); the price cannot.
+            await tx.checkoutLine.update({ where: { id: line.id }, data: checkoutLinePrice(r) });
+            await tx.campaignClaim.create({
+              data: {
+                campaignId: r.campaignId,
+                entryId: line.campaignEntryId,
+                sessionId,
+                accountId,
+                qty: line.qty,
+                platformPartMinor: r.campaignPlatformPartMinor,
+                expiresAt,
+              },
+            });
+          }
+        }
       });
-      await this.coupons.updateClaimExpiries(tx, sessionId, expiresAt);
-    });
+    } catch (err) {
+      if (err instanceof DealChangedError) throw await this.dealChanged(accountId, sessionId);
+      throw err;
+    }
 
     return { holdExpiresAt: expiresAt.toISOString() };
   }
@@ -1540,31 +1876,17 @@ export class CheckoutService {
       const sellerSubtotals = new Map<string, bigint>();
       const sellerLines = new Map<string, (typeof session.lines)[number][]>();
       const repricedLines: (typeof session.lines)[number][] = [];
-      // C5 (VP5): live volume prices at placement; a change shows the old/new total banner.
-      const livePrices = await priceWithVolume(
+      // C5 (VP5), CM-T6: live prices at placement; a change shows the old/new total banner.
+      const linePrices = await this.priceLines(
         this.prisma,
-        session.lines.map((line) => {
-          const offer = offerMap.get(line.offerId);
-          return {
-            id: line.id,
-            sellerId: line.sellerId,
-            productId: offer ? line.productId : undefined,
-            qty: line.qty,
-            listPriceMinor: offer ? offer.priceMinor : line.unitPriceMinor,
-            salePriceMinor: offer ? activeSalePriceMinor(offer, now) : null,
-          };
-        }),
-        now,
+        session.lines.map((l) => ({ ...l, fallbackPriceMinor: l.unitPriceMinor })),
+        offerMap,
+        { accountId, excludeSessionId: sessionId, now },
       );
 
       for (const line of session.lines) {
-        const offer = offerMap.get(line.offerId);
-        const live = livePrices.get(line.id);
-        const livePrice = offer && live ? live.unitPriceMinor : line.unitPriceMinor;
-        const listUnitPriceMinor = offer ? offer.priceMinor : line.listUnitPriceMinor;
-        const onSale = offer && live ? live.onSale : line.onSale;
-        const volumeBps = offer && live ? live.volumeBps : line.volumeBps;
-        const lineTotal = livePrice * BigInt(line.qty);
+        const r = linePrices.get(line.id)!;
+        const lineTotal = r.unitPriceMinor * BigInt(line.qty);
         freshItemsSubtotal += lineTotal;
 
         const currentSellerTotal = sellerSubtotals.get(line.sellerId) ?? 0n;
@@ -1572,10 +1894,7 @@ export class CheckoutService {
 
         const repriced = {
           ...line,
-          unitPriceMinor: livePrice,
-          listUnitPriceMinor,
-          onSale,
-          volumeBps,
+          ...checkoutLinePrice(r),
         };
         repricedLines.push(repriced);
 
@@ -1601,8 +1920,9 @@ export class CheckoutService {
             now,
           )
         : [];
+      const couponEvalLines = toCouponEvalLines(repricedLines);
       const couponEval = await this.coupons.evaluateForSession(
-        repricedLines,
+        couponEvalLines,
         sessionId,
         (discountedItemsBySeller) => {
           for (const [sellerId, discountedItems] of discountedItemsBySeller.entries()) {
@@ -1614,7 +1934,14 @@ export class CheckoutService {
         undefined,
         liveDeals,
       );
-      const freshDiscountTotal = couponEval.discountTotalMinor;
+      const combinedPerSellerDiscounts = mergeSellerDiscounts(couponEval.perSeller, repricedLines);
+      let totalCampaignDiscountMinor = 0n;
+      for (const l of repricedLines) {
+        if (l.campaignEntryId) {
+          totalCampaignDiscountMinor += l.campaignPlatformPartMinor + l.campaignSellerPartMinor;
+        }
+      }
+      const freshDiscountTotal = couponEval.discountTotalMinor + totalCampaignDiscountMinor;
       const freshPointsDiscount = BigInt(couponEval.points?.applied ?? 0);
       const freshShippingDiscountTotal = couponEval.shippingDiscountTotalMinor;
 
@@ -1647,7 +1974,7 @@ export class CheckoutService {
       for (const [sellerId, itemsMinor] of sellerSubtotals.entries()) {
         const shippingMinor = shippingBySeller.get(sellerId) ?? 0n;
         freshShippingTotal += shippingMinor;
-        const disc = couponEval.perSeller.get(sellerId);
+        const disc = combinedPerSellerDiscounts.get(sellerId);
         const platformDiscountMinor = disc?.platformDiscountMinor ?? 0n;
         const sellerDiscountMinor = disc?.sellerDiscountMinor ?? 0n;
         const shipDisc = couponEval.perSellerShipping.get(sellerId);
@@ -1688,7 +2015,7 @@ export class CheckoutService {
       const { input: taxQuoteInput, exempt: placedExempt } = await this.taxInput(
         accountId,
         addressView,
-        repricedLines,
+        couponEvalLines,
         subOrderBreakdowns.map((b) => b.sellerId),
         couponEval,
         shippingBySeller,
@@ -1782,12 +2109,7 @@ export class CheckoutService {
           for (const line of repricedLines) {
             await tx.checkoutLine.update({
               where: { id: line.id },
-              data: {
-                unitPriceMinor: line.unitPriceMinor,
-                listUnitPriceMinor: line.listUnitPriceMinor,
-                onSale: line.onSale,
-                volumeBps: line.volumeBps,
-              },
+              data: checkoutLinePrice(line),
             });
           }
 
@@ -2177,6 +2499,36 @@ export class CheckoutService {
             });
           }
 
+          // CM-T22, T24, T25: the same answer again, now under the campaign and entry locks.
+          const orderCampaignLines = repricedLines.filter((l) => l.campaignEntryId !== null);
+          const lockedCampaignEntryMap = new Map<
+            string,
+            { id: string; campaignId: string; dealQty: number | null; soldQty: number }
+          >();
+          if (orderCampaignLines.length > 0) {
+            await lockCampaignEntries(tx, orderCampaignLines);
+            const locked = await this.priceLines(
+              tx,
+              orderCampaignLines.map((l) => ({ ...l, fallbackPriceMinor: l.unitPriceMinor })),
+              offerMap,
+              { accountId, excludeSessionId: sessionId, now },
+            );
+            for (const line of orderCampaignLines) {
+              const r = locked.get(line.id);
+              if (
+                r?.campaignEntryId !== line.campaignEntryId ||
+                r.campaignPlatformPartMinor !== line.campaignPlatformPartMinor
+              ) {
+                throw new DealChangedError();
+              }
+            }
+            const entries = await tx.campaignEntry.findMany({
+              where: { id: { in: orderCampaignLines.flatMap((l) => l.campaignEntryId ?? []) } },
+              select: { id: true, campaignId: true, dealQty: true, soldQty: true },
+            });
+            for (const e of entries) lockedCampaignEntryMap.set(e.id, e);
+          }
+
           // Create Order
           const newOrder = await tx.order.create({
             data: {
@@ -2214,6 +2566,8 @@ export class CheckoutService {
           });
           const sellerMap = new Map(sellers.map((s) => [s.id, s]));
           const subOrderIdBySeller = new Map<string, string>();
+
+          const affectedCampaignIdsForBudget = new Set<string>();
 
           // Create SubOrders, Lines, and Authorizations
           for (const b of subOrderBreakdowns) {
@@ -2283,19 +2637,14 @@ export class CheckoutService {
               const lineTotal = line.unitPriceMinor * BigInt(line.qty);
               const lineTax = lineTaxes[i] ?? 0n;
 
-              // Update checkout_line unitPriceMinor if re-priced (C1)
+              // Update checkout_line unitPriceMinor if re-priced (C1, CM2a)
               await tx.checkoutLine.update({
                 where: { id: line.id },
-                data: {
-                  unitPriceMinor: line.unitPriceMinor,
-                  listUnitPriceMinor: line.listUnitPriceMinor,
-                  onSale: line.onSale,
-                  volumeBps: line.volumeBps,
-                },
+                data: checkoutLinePrice(line),
               });
 
               const lineDisc = couponEval.perLine.get(line.id);
-              await tx.orderLine.create({
+              const createdOrderLine = await tx.orderLine.create({
                 data: {
                   subOrderId: subOrder.id,
                   offerId: line.offerId,
@@ -2310,15 +2659,57 @@ export class CheckoutService {
                   lineTotalMinor: lineTotal,
                   taxMinor: lineTax,
                   taxCode: lineTaxCodes.get(line.id) ?? GENERAL_GOODS_TAX_CODE,
-                  platformDiscountMinor: lineDisc?.platformDiscountMinor ?? 0n,
-                  sellerDiscountMinor: lineDisc?.sellerDiscountMinor ?? 0n,
+                  platformDiscountMinor:
+                    (lineDisc?.platformDiscountMinor ?? 0n) + line.campaignPlatformPartMinor,
+                  sellerDiscountMinor:
+                    (lineDisc?.sellerDiscountMinor ?? 0n) + line.campaignSellerPartMinor,
                   dealDiscountMinor: couponEval.perLineDeal.get(line.id) ?? 0n,
                   volumeBps: line.volumeBps,
+                  campaignEntryId: line.campaignEntryId,
+                  campaignPlatformDiscountMinor: line.campaignPlatformPartMinor,
                   changedMindReturnable:
                     (categoryReturnableByProductId.get(line.productId) ?? true) &&
                     (offerMap.get(line.offerId)?.changedMindReturnable ?? true),
                 },
               });
+
+              if (line.campaignEntryId) {
+                const lockedEntry = lockedCampaignEntryMap.get(line.campaignEntryId);
+                if (lockedEntry) {
+                  await tx.campaignUse.create({
+                    data: {
+                      campaignId: lockedEntry.campaignId,
+                      entryId: lockedEntry.id,
+                      orderId: newOrder.id,
+                      subOrderId: subOrder.id,
+                      orderLineId: createdOrderLine.id,
+                      accountId,
+                      qty: line.qty,
+                      platformPartMinor: line.campaignPlatformPartMinor,
+                    },
+                  });
+
+                  const nextSoldQty = lockedEntry.soldQty + line.qty;
+                  lockedEntry.soldQty = nextSoldQty;
+                  const hitSoldOut =
+                    lockedEntry.dealQty !== null && nextSoldQty >= lockedEntry.dealQty;
+                  await tx.campaignEntry.update({
+                    where: { id: lockedEntry.id },
+                    data: {
+                      soldQty: { increment: line.qty },
+                      ...(hitSoldOut ? { status: 'sold_out', liveTo: now } : {}),
+                    },
+                  });
+
+                  if (line.campaignPlatformPartMinor > 0n) {
+                    await tx.platformCampaign.update({
+                      where: { id: lockedEntry.campaignId },
+                      data: { spentMinor: { increment: line.campaignPlatformPartMinor } },
+                    });
+                    affectedCampaignIdsForBudget.add(lockedEntry.campaignId);
+                  }
+                }
+              }
             }
 
             const authInfo = authorizations.find((a) => a.sellerId === b.sellerId);
@@ -2338,6 +2729,11 @@ export class CheckoutService {
               });
             }
           }
+
+          for (const cid of affectedCampaignIdsForBudget) {
+            await recomputeCampaignBudgetState(tx, cid, now);
+          }
+          await tx.campaignClaim.deleteMany({ where: { sessionId } });
 
           if (needsCard) {
             await tx.checkoutAuthorization.updateMany({
@@ -2653,6 +3049,9 @@ export class CheckoutService {
           });
         }
 
+        // CM-T24, T25: the deal changed between the check and the locks; nothing was counted.
+        if (err instanceof DealChangedError) throw await this.dealChanged(accountId, sessionId);
+
         // plan/47 RT4: the wallet no longer covers its part (a cash-out or another order).
         if (err instanceof WalletError) {
           const freshSession = await this.recomputeAndGetSession(accountId, sessionId);
@@ -2777,6 +3176,7 @@ export class CheckoutService {
 
       await returnHeldStock(tx, held, 'checkout_released');
       await this.coupons.releaseClaims(tx, sessionId);
+      await tx.campaignClaim.deleteMany({ where: { sessionId } });
 
       if (held.length > 0) {
         await tx.stockReservation.updateMany({
