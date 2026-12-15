@@ -1,10 +1,12 @@
 import {
+  blockedBuyerListSchema,
   messageListResponseSchema,
   messageViewSchema,
   savedReplyDtoSchema,
   threadListItemSchema,
   threadListResponseSchema,
   uploadUrlResponseSchema,
+  type BlockedBuyerList,
   type MessageListResponse,
   type MessageView,
   type SavedReplyDto,
@@ -202,4 +204,26 @@ export async function reorderSavedReplies(orderedIds: string[]): Promise<SavedRe
     body: JSON.stringify({ orderedIds }),
   });
   return parseEnvelope(res, z.array(savedReplyDtoSchema));
+}
+
+export async function listBlockedBuyers(): Promise<BlockedBuyerList> {
+  const res = await safeFetch('/api/seller/messaging/blocks', { cache: 'no-store' });
+  return parseEnvelope(res, blockedBuyerListSchema);
+}
+
+export async function blockBuyer(buyerAccountId: string): Promise<{ blocked: boolean }> {
+  const res = await safeFetch('/api/seller/messaging/blocks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ buyerAccountId }),
+  });
+  return parseEnvelope(res, z.object({ blocked: z.boolean() }));
+}
+
+export async function unblockBuyer(buyerAccountId: string): Promise<{ blocked: boolean }> {
+  const res = await safeFetch(
+    `/api/seller/messaging/blocks/${encodeURIComponent(buyerAccountId)}`,
+    { method: 'DELETE' },
+  );
+  return parseEnvelope(res, z.object({ blocked: z.boolean() }));
 }

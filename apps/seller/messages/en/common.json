@@ -20,7 +20,22 @@
     "tabs": {
       "all": "All",
       "unread": "Unread",
+      "preSale": "Pre-sale",
       "orders": "Orders"
+    },
+    "blockBuyer": "Block buyer",
+    "unblockBuyer": "Unblock buyer",
+    "buyerBlocked": "Buyer blocked from pre-sale messages.",
+    "buyerUnblocked": "Buyer unblocked.",
+    "blocks": {
+      "title": "Blocked buyers",
+      "subtitle": "Buyers you blocked from starting or replying in pre-sale chat. Order conversations remain open.",
+      "empty": "No blocked buyers.",
+      "unblock": "Unblock",
+      "unblocked": "Buyer unblocked.",
+      "unblockError": "Could not unblock buyer. Please try again.",
+      "loadError": "Could not load blocked buyers.",
+      "retry": "Try again"
     },
     "savedReplies": {
       "manage": "Saved replies",
@@ -292,6 +307,14 @@
     "metricStanding": "Account Standing",
     "metricStandingGood": "Good",
     "metricStandingHint": "Policy compliance",
+    "metricReplySpeed": "Chat reply speed",
+    "replyBucketNotEnough": "Not enough conversations yet",
+    "replyBuckets": {
+      "within_1h": "Usually replies within 1 hour",
+      "within_few_hours": "Usually replies within a few hours",
+      "within_day": "Usually replies within a day",
+      "over_day": "Usually replies in more than a day"
+    },
     "healthTitle": "Catalog Health & Buy Box Standing",
     "healthSubtitle": "Live performance signals, buy-box competitiveness, and catalog listing completeness.",
     "buyboxWinRate": "Buy Box Win Rate",

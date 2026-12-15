@@ -16,10 +16,10 @@ import { Permission, type Actor } from '@shopnetic/auth';
 import {
   markThreadReadBodySchema,
   messageUploadUrlBodySchema,
-  startOrderThreadBodySchema,
+  startThreadBodySchema,
   type MarkThreadReadBody,
   type MessageUploadUrlBody,
-  type StartOrderThreadBody,
+  type StartThreadBody,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
@@ -29,7 +29,7 @@ import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { MessagingService } from './messaging.service.js';
 
-const startThreadBody = new ZodBodyPipe(startOrderThreadBodySchema);
+const startThreadBody = new ZodBodyPipe(startThreadBodySchema);
 const uploadUrlBody = new ZodBodyPipe(messageUploadUrlBodySchema);
 const markReadBody = new ZodBodyPipe(markThreadReadBodySchema);
 
@@ -49,9 +49,9 @@ export class SellerMessagingController {
   async startThread(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Body(startThreadBody) body: StartOrderThreadBody,
+    @Body(startThreadBody) body: StartThreadBody,
   ) {
-    return ok(req, await this.messaging.startOrderThread('seller', actor, body.subOrderId));
+    return ok(req, await this.messaging.startThread('seller', actor, body));
   }
 
   @Get('threads/:id/messages')
@@ -155,5 +155,25 @@ export class SellerMessagingController {
     @Body() rawBody: unknown,
   ) {
     return ok(req, await this.messaging.reorderSavedReplies(actor, rawBody));
+  }
+
+  @Get('blocks')
+  async listBlocks(@Req() req: Request, @CurrentActor() actor: Actor) {
+    return ok(req, await this.messaging.listBlocks(actor));
+  }
+
+  @Post('blocks')
+  @HttpCode(200)
+  async blockBuyer(@Req() req: Request, @CurrentActor() actor: Actor, @Body() rawBody: unknown) {
+    return ok(req, await this.messaging.blockBuyer(actor, rawBody));
+  }
+
+  @Delete('blocks/:buyerAccountId')
+  async unblockBuyer(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('buyerAccountId') buyerAccountId: string,
+  ) {
+    return ok(req, await this.messaging.unblockBuyer(actor, buyerAccountId));
   }
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { localizedTextSchema, mediaVariantsSchema } from './catalog.js';
 import { productDescriptionDocSchema } from './catalog-description.js';
+import { sellerReplyBucketSchema } from './messaging.js';
 
 export const storefrontProductOfferSchema = z.object({
   id: z.string().uuid(),
@@ -11,6 +12,7 @@ export const storefrontProductOfferSchema = z.object({
   /** plan/43 BM-D6; shown only from `SELLER_RATING_MIN_COUNT` ratings. */
   sellerRatingAvg: z.number().min(0).max(5).default(0),
   sellerRatingCount: z.number().int().nonnegative().default(0),
+  sellerReplyBucket: sellerReplyBucketSchema.nullable().optional(),
   variantId: z.string().uuid(),
   priceMinor: z.number().int().nonnegative(),
   salePriceMinor: z.number().int().nonnegative().nullable().default(null),
@@ -171,6 +173,7 @@ export const storefrontSellerProfileSchema = z.object({
   /** plan/43 BM-D6; shown only from `SELLER_RATING_MIN_COUNT` ratings. */
   ratingAvg: z.number().min(0).max(5).default(0),
   ratingCount: z.number().int().nonnegative().default(0),
+  replyBucket: sellerReplyBucketSchema.nullable().optional(),
   country: z.string().default('US'),
   /** ISO timestamp the shop opened ("Selling since"). */
   createdAt: z.string(),

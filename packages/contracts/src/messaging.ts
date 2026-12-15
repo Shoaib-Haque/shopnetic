@@ -87,6 +87,7 @@ export const threadListItemSchema = z.object({
   buyerMuted: z.boolean(),
   lockedAt: z.string().nullable(),
   lockedReason: z.string().nullable(),
+  blockedBySeller: z.boolean().optional(),
   updatedAt: z.string(),
 });
 export type ThreadListItem = z.infer<typeof threadListItemSchema>;
@@ -107,7 +108,7 @@ export const threadListResponseSchema = z.object({
 });
 export type ThreadListResponse = z.infer<typeof threadListResponseSchema>;
 
-export const sellerThreadTabSchema = z.enum(['all', 'unread', 'orders']);
+export const sellerThreadTabSchema = z.enum(['all', 'unread', 'pre_sale', 'orders']);
 export type SellerThreadTab = z.infer<typeof sellerThreadTabSchema>;
 
 export const sellerThreadListQuerySchema = threadListQuerySchema.extend({
@@ -204,6 +205,19 @@ export const blockBuyerBodySchema = z.object({
   buyerAccountId: z.string().uuid(),
 });
 export type BlockBuyerBody = z.infer<typeof blockBuyerBodySchema>;
+
+export const blockedBuyerItemSchema = z.object({
+  id: z.string().uuid(),
+  buyerAccountId: z.string().uuid(),
+  buyerName: z.string(),
+  createdAt: z.string(),
+});
+export type BlockedBuyerItem = z.infer<typeof blockedBuyerItemSchema>;
+
+export const blockedBuyerListSchema = z.object({
+  items: z.array(blockedBuyerItemSchema),
+});
+export type BlockedBuyerList = z.infer<typeof blockedBuyerListSchema>;
 
 export const restrictionDurationSchema = z.enum(['7d', '30d', 'until_lifted']);
 export type RestrictionDuration = z.infer<typeof restrictionDurationSchema>;

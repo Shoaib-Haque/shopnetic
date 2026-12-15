@@ -4,6 +4,7 @@ import { Prisma } from '@shopnetic/db';
 import type { Actor } from '@shopnetic/auth';
 import {
   MAX_SAVED_REPLIES,
+  blockBuyerBodySchema,
   detectMediaFileType,
   messageListQuerySchema,
   reorderSavedRepliesBodySchema,
@@ -12,10 +13,12 @@ import {
   sellerThreadListQuerySchema,
   sendMessageBodySchema,
   threadListQuerySchema,
-  type MessageAttachmentView,
+  type BlockedBuyerList,
   type MessageListResponse,
+  type MessageProductCard,
   type MessageView,
   type SavedReplyDto,
+  type StartThreadBody,
   type ThreadListItem,
   type ThreadListResponse,
   type UploadUrlResponse,
@@ -36,6 +39,7 @@ const uuidSchema = z.string().uuid();
 const MESSAGE_SEND_RATE_LIMIT = 20;
 const MESSAGE_SEND_WINDOW_SECONDS = 60;
 const ATTEMPTS_FLAG_THRESHOLD = 3;
+const DAILY_PRE_SALE_THREAD_LIMIT = 10;
 
 const threadInclude = {
   seller: {
@@ -121,6 +125,89 @@ export class MessagingService {
     return name && name.length > 0 ? name : 'Customer';
   }
 
+  private formatPreSaleBuyerName(fullName: string | null | undefined): string {
+    const trimmed = fullName?.trim();
+    if (!trimmed) return 'Customer';
+    const parts = trimmed.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'Customer';
+    if (parts.length === 1) return parts[0]!;
+    const first = parts[0]!;
+    const lastInitial = parts[parts.length - 1]!.slice(0, 1).toUpperCase();
+    return `${first} ${lastInitial}.`;
+  }
+
+  private async getBuyerPreSaleDisplayName(accountId: string): Promise<string> {
+    const addr = await this.prisma.address.findFirst({
+      where: { accountId, deletedAt: null },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+      select: { fullName: true },
+    });
+    return this.formatPreSaleBuyerName(addr?.fullName);
+  }
+
+  private async buildProductCard(productId: string | null): Promise<MessageProductCard | null> {
+    if (!productId) return null;
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: {
+        id: true,
+        slug: true,
+        titleI18n: true,
+        variants: {
+          where: { deletedAt: null },
+          select: { id: true },
+        },
+      },
+    });
+    if (!product) return null;
+
+    const variantIds = product.variants.map((v) => v.id);
+    const [media, lowestOffer] = await Promise.all([
+      this.prisma.mediaAsset.findFirst({
+        where: { ownerType: 'product', ownerId: product.id, status: 'active' },
+        orderBy: { position: 'asc' },
+        select: { fileKey: true },
+      }),
+      variantIds.length > 0
+        ? this.prisma.offer.findFirst({
+            where: { variantId: { in: variantIds }, status: 'active', deletedAt: null },
+            orderBy: { priceMinor: 'asc' },
+            select: { priceMinor: true, currency: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const rawTitle = product.titleI18n;
+    const enTitle =
+      typeof rawTitle === 'object' &&
+      rawTitle !== null &&
+      !Array.isArray(rawTitle) &&
+      'en' in rawTitle &&
+      typeof rawTitle.en === 'string'
+        ? rawTitle.en
+        : '';
+    const title = enTitle || product.slug;
+
+    const lowestPrice = lowestOffer ? Number(lowestOffer.priceMinor) : null;
+    const currency = lowestOffer ? lowestOffer.currency : null;
+
+    const baseUrl = this.env?.STORAGE_PUBLIC_BASE_URL?.replace(/\/$/, '') ?? '';
+    const imageUrl = media?.fileKey
+      ? baseUrl
+        ? `${baseUrl}/${media.fileKey}`
+        : media.fileKey
+      : null;
+
+    return {
+      id: product.id,
+      slug: product.slug,
+      title,
+      imageUrl,
+      priceMinor: lowestPrice,
+      currency,
+    };
+  }
+
   private async resolveOriginalSubOrder(subOrderId: string) {
     if (!uuidSchema.safeParse(subOrderId).success) {
       throw new AppError('NOT_FOUND', 404, { detail: 'Parcel not found' });
@@ -159,11 +246,11 @@ export class MessagingService {
     const lastReadId =
       side === 'buyer' ? thread.buyerLastReadMessageId : thread.sellerLastReadMessageId;
 
-    const [latestMsg, unreadCount] = await Promise.all([
+    const [latestMsg, unreadCount, preSaleBlock] = await Promise.all([
       this.prisma.message.findFirst({
         where: { threadId: thread.id },
         orderBy: [{ id: 'desc' }],
-        select: { body: true, systemKind: true },
+        select: { body: true, systemKind: true, productId: true },
       }),
       this.prisma.message.count({
         where: {
@@ -172,18 +259,33 @@ export class MessagingService {
           ...(lastReadId ? { id: { gt: lastReadId } } : {}),
         },
       }),
+      thread.kind === 'pre_sale'
+        ? this.prisma.messagingBlock.findUnique({
+            where: {
+              sellerId_buyerAccountId: {
+                sellerId: thread.sellerId,
+                buyerAccountId: thread.buyerAccountId,
+              },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
     ]);
 
     const otherPartyName =
       side === 'buyer'
         ? (thread.seller.shop?.displayName ?? thread.seller.legalName)
-        : this.extractShippingName(thread.subOrder?.order.shippingAddress);
+        : thread.kind === 'pre_sale'
+          ? await this.getBuyerPreSaleDisplayName(thread.buyerAccountId)
+          : this.extractShippingName(thread.subOrder?.order.shippingAddress);
 
     const preview = latestMsg?.body
       ? latestMsg.body.slice(0, 120)
       : latestMsg?.systemKind
         ? `[${latestMsg.systemKind}]`
-        : null;
+        : latestMsg?.productId
+          ? 'Product inquiry'
+          : null;
 
     return {
       id: thread.id,
@@ -200,6 +302,7 @@ export class MessagingService {
       buyerMuted: thread.buyerMuted,
       lockedAt: thread.lockedAt ? thread.lockedAt.toISOString() : null,
       lockedReason: thread.lockedReason,
+      ...(thread.kind === 'pre_sale' ? { blockedBySeller: Boolean(preSaleBlock) } : {}),
       updatedAt: thread.updatedAt.toISOString(),
     };
   }
@@ -230,6 +333,155 @@ export class MessagingService {
       }
     }
     return thread;
+  }
+
+  async startThread(
+    side: 'buyer' | 'seller',
+    actor: Actor,
+    body: StartThreadBody,
+  ): Promise<ThreadListItem> {
+    if ('subOrderId' in body) {
+      return this.startOrderThread(side, actor, body.subOrderId);
+    }
+    if (side === 'seller') {
+      throw new AppError('SELLER_CANNOT_START', 403, {
+        detail: 'Sellers can only start conversations about an order',
+      });
+    }
+    return this.startPreSaleThread(actor.accountId, body.sellerId, body.productId);
+  }
+
+  async startPreSaleThread(
+    buyerAccountId: string,
+    sellerId: string,
+    productId?: string,
+  ): Promise<ThreadListItem> {
+    if (!uuidSchema.safeParse(sellerId).success) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Seller not found' });
+    }
+    if (productId !== undefined && !uuidSchema.safeParse(productId).success) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Product not found' });
+    }
+
+    const seller = await this.prisma.seller.findFirst({
+      where: { id: sellerId, status: 'approved', deletedAt: null },
+      select: { id: true },
+    });
+    if (!seller) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Seller not found' });
+    }
+
+    if (productId) {
+      const product = await this.prisma.product.findFirst({
+        where: { id: productId, status: 'active', deletedAt: null },
+        select: { id: true },
+      });
+      if (!product) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Product not found' });
+      }
+      const productVariants = await this.prisma.variant.findMany({
+        where: { productId, deletedAt: null },
+        select: { id: true },
+      });
+      const variantIds = productVariants.map((v) => v.id);
+      const sellerOffer =
+        variantIds.length > 0
+          ? await this.prisma.offer.findFirst({
+              where: {
+                sellerId,
+                status: 'active',
+                deletedAt: null,
+                variantId: { in: variantIds },
+              },
+              select: { id: true },
+            })
+          : null;
+      if (!sellerOffer) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Seller does not offer this product' });
+      }
+    }
+
+    // MS-D10: blocked buyer cannot start a pre-sale thread with this seller
+    const block = await this.prisma.messagingBlock.findUnique({
+      where: { sellerId_buyerAccountId: { sellerId, buyerAccountId } },
+      select: { id: true },
+    });
+    if (block) {
+      throw new AppError('BLOCKED', 409, { detail: "You can't message this seller" });
+    }
+
+    let thread = await this.prisma.messageThread.findFirst({
+      where: { kind: 'pre_sale', buyerAccountId, sellerId },
+      include: threadInclude,
+    });
+
+    if (!thread) {
+      const now = new Date();
+      const startOfUtcDay = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+      );
+      const createdToday = await this.prisma.messageThread.count({
+        where: {
+          kind: 'pre_sale',
+          buyerAccountId,
+          createdAt: { gte: startOfUtcDay },
+        },
+      });
+      if (createdToday >= DAILY_PRE_SALE_THREAD_LIMIT) {
+        throw new AppError('PRE_SALE_LIMIT', 429, {
+          detail: 'Daily limit of 10 new pre-sale conversations reached',
+        });
+      }
+
+      try {
+        thread = await this.prisma.messageThread.create({
+          data: {
+            kind: 'pre_sale',
+            buyerAccountId,
+            sellerId,
+          },
+          include: threadInclude,
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          thread = await this.prisma.messageThread.findFirstOrThrow({
+            where: { kind: 'pre_sale', buyerAccountId, sellerId },
+            include: threadInclude,
+          });
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    if (productId) {
+      const lastCard = await this.prisma.message.findFirst({
+        where: { threadId: thread.id, productId: { not: null } },
+        orderBy: [{ id: 'desc' }],
+        select: { productId: true },
+      });
+      if (lastCard?.productId !== productId) {
+        const cardMsg = await this.prisma.message.create({
+          data: {
+            threadId: thread.id,
+            senderKind: 'buyer',
+            senderAccountId: buyerAccountId,
+            productId,
+            body: null,
+          },
+        });
+        thread = await this.prisma.messageThread.update({
+          where: { id: thread.id },
+          data: {
+            lastMessageAt: cardMsg.createdAt,
+            buyerLastReadMessageId: cardMsg.id,
+          },
+          include: threadInclude,
+        });
+      }
+    }
+
+    return this.toThreadListItem(thread, 'buyer');
   }
 
   async startOrderThread(
@@ -327,7 +579,11 @@ export class MessagingService {
     const allThreads = await this.prisma.messageThread.findMany({
       where: {
         sellerId,
-        ...(query.tab === 'orders' ? { kind: 'order' } : {}),
+        ...(query.tab === 'orders'
+          ? { kind: 'order' }
+          : query.tab === 'pre_sale'
+            ? { kind: 'pre_sale' }
+            : {}),
       },
       include: threadInclude,
       orderBy: [
@@ -373,23 +629,26 @@ export class MessagingService {
       };
     }>,
   ): Promise<MessageView> {
-    const attachments: MessageAttachmentView[] = await Promise.all(
-      msg.attachments.map(async (att) => ({
-        id: att.id,
-        storageKey: att.storageKey,
-        mime: att.mime,
-        bytes: att.bytes,
-        width: att.width,
-        height: att.height,
-        originalName: att.originalName,
-        viewUrl: await this.storage.createViewUrl(
-          att.storageKey,
-          300,
-          att.mime === 'application/pdf' ? att.originalName : undefined,
-        ),
-        createdAt: att.createdAt.toISOString(),
-      })),
-    );
+    const [attachments, product] = await Promise.all([
+      Promise.all(
+        msg.attachments.map(async (att) => ({
+          id: att.id,
+          storageKey: att.storageKey,
+          mime: att.mime,
+          bytes: att.bytes,
+          width: att.width,
+          height: att.height,
+          originalName: att.originalName,
+          viewUrl: await this.storage.createViewUrl(
+            att.storageKey,
+            300,
+            att.mime === 'application/pdf' ? att.originalName : undefined,
+          ),
+          createdAt: att.createdAt.toISOString(),
+        })),
+      ),
+      this.buildProductCard(msg.productId),
+    ]);
 
     return {
       id: msg.id,
@@ -397,7 +656,7 @@ export class MessagingService {
       senderKind: msg.senderKind,
       senderAccountId: msg.senderAccountId,
       body: msg.body,
-      product: null,
+      product,
       returnRef: msg.returnRequest
         ? {
             id: msg.returnRequest.id,
@@ -907,5 +1166,61 @@ export class MessagingService {
       ),
     );
     return this.listSavedReplies(actor);
+  }
+
+  // ── Pre-sale blocks (seller only, MS-D10) ────────────────────────────────
+
+  async listBlocks(actor: Actor): Promise<BlockedBuyerList> {
+    const sellerId = await this.resolveSellerId(actor);
+    const rows = await this.prisma.messagingBlock.findMany({
+      where: { sellerId },
+      orderBy: { createdAt: 'desc' },
+    });
+    const items = await Promise.all(
+      rows.map(async (r) => ({
+        id: r.id,
+        buyerAccountId: r.buyerAccountId,
+        buyerName: await this.getBuyerPreSaleDisplayName(r.buyerAccountId),
+        createdAt: r.createdAt.toISOString(),
+      })),
+    );
+    return { items };
+  }
+
+  async blockBuyer(actor: Actor, rawBody: unknown): Promise<{ blocked: true }> {
+    const sellerId = await this.resolveSellerId(actor);
+    const parsed = blockBuyerBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, 'Invalid block payload');
+    }
+    const { buyerAccountId } = parsed.data;
+    const preSaleThread = await this.prisma.messageThread.findFirst({
+      where: { kind: 'pre_sale', sellerId, buyerAccountId },
+      select: { id: true },
+    });
+    if (!preSaleThread) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Pre-sale thread not found for buyer' });
+    }
+    await this.prisma.messagingBlock.upsert({
+      where: { sellerId_buyerAccountId: { sellerId, buyerAccountId } },
+      create: {
+        sellerId,
+        buyerAccountId,
+        createdBy: actor.accountId,
+      },
+      update: {},
+    });
+    return { blocked: true };
+  }
+
+  async unblockBuyer(actor: Actor, buyerAccountId: string): Promise<{ blocked: false }> {
+    const sellerId = await this.resolveSellerId(actor);
+    if (!uuidSchema.safeParse(buyerAccountId).success) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Buyer not found' });
+    }
+    await this.prisma.messagingBlock.deleteMany({
+      where: { sellerId, buyerAccountId },
+    });
+    return { blocked: false };
   }
 }

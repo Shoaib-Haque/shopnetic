@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatMoney,
   MAX_SAVED_REPLIES,
   MESSAGE_ATTACHMENT_MAX_BYTES_CONTRACT,
   MESSAGE_BODY_MAX,
@@ -27,9 +28,10 @@ import {
   type SellerThreadTab,
   type ThreadListItem,
 } from '@shopnetic/contracts';
-import { Button, Input, Spinner, StatusBadge, Surface } from '@shopnetic/ui';
+import { Button, Input, Spinner, StatusBadge, Surface, notify } from '@shopnetic/ui';
 import {
   SellerMessagingClientError,
+  blockBuyer,
   createSavedReply,
   deleteSavedReply,
   listSavedReplies,
@@ -39,6 +41,7 @@ import {
   reorderSavedReplies,
   requestSellerMessageUploadUrl,
   sendSellerMessage,
+  unblockBuyer,
   uploadSellerFileToSignedUrl,
 } from './messaging-api';
 
@@ -85,6 +88,8 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
   const [replyBusy, setReplyBusy] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
   const [showManageReplies, setShowManageReplies] = useState(false);
+  const [blockingBusy, setBlockingBusy] = useState(false);
+  const [threadBlocked, setThreadBlocked] = useState(false);
 
   const errorMessageFor = useCallback(
     (err: unknown): string => {
@@ -152,6 +157,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
         setNextCursor(res.nextCursor);
         if (res.thread) {
           setActiveThread(res.thread);
+          setThreadBlocked(Boolean(res.thread.blockedBySeller));
         }
         setMsgError(null);
         const newest = res.items[0];
@@ -195,7 +201,12 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
     if (!selectedId) {
       setActiveThread(null);
       setMessages([]);
+      setThreadBlocked(false);
       return;
+    }
+    const fromList = threads.find((item) => item.id === selectedId);
+    if (fromList) {
+      setThreadBlocked(Boolean(fromList.blockedBySeller));
     }
     void loadMessages(selectedId, false);
   }, [selectedId, loadMessages]);
@@ -372,6 +383,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
   const tabs: Array<{ key: SellerThreadTab; label: string }> = [
     { key: 'all', label: t('tabs.all') },
     { key: 'unread', label: t('tabs.unread') },
+    { key: 'pre_sale', label: t('tabs.preSale') },
     { key: 'orders', label: t('tabs.orders') },
   ];
 
@@ -594,6 +606,44 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                     ) : null}
                   </div>
                 </div>
+                {activeThread?.kind === 'pre_sale' ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={blockingBusy}
+                    onClick={() => {
+                      if (!activeThread || blockingBusy) return;
+                      setBlockingBusy(true);
+                      const op = threadBlocked
+                        ? unblockBuyer(activeThread.buyerAccountId)
+                        : blockBuyer(activeThread.buyerAccountId);
+                      void op
+                        .then((res) => {
+                          setThreadBlocked(res.blocked);
+                          setActiveThread((prev) =>
+                            prev ? { ...prev, blockedBySeller: res.blocked } : prev,
+                          );
+                          setThreads((prev) =>
+                            prev.map((item) =>
+                              item.buyerAccountId === activeThread.buyerAccountId &&
+                              item.kind === 'pre_sale'
+                                ? { ...item, blockedBySeller: res.blocked }
+                                : item,
+                            ),
+                          );
+                          notify.saved(res.blocked ? t('buyerBlocked') : t('buyerUnblocked'));
+                        })
+                        .catch((err) => {
+                          notify.error(errorMessageFor(err));
+                        })
+                        .finally(() => setBlockingBusy(false));
+                    }}
+                  >
+                    {blockingBusy ? <Spinner className="mr-1.5 h-4 w-4" /> : null}
+                    {threadBlocked ? t('unblockBuyer') : t('blockBuyer')}
+                  </Button>
+                ) : null}
               </div>
 
               <div
@@ -668,6 +718,34 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                                 : 'bg-muted text-foreground'
                             }`}
                           >
+                            {m.product ? (
+                              <div
+                                className="mb-2 flex items-center gap-2.5 rounded border border-border bg-background/90 p-2 text-foreground"
+                                data-testid="seller-message-product-card"
+                              >
+                                {m.product.imageUrl ? (
+                                  <img
+                                    src={m.product.imageUrl}
+                                    alt={m.product.title}
+                                    className="h-10 w-10 shrink-0 rounded object-cover"
+                                  />
+                                ) : null}
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-semibold">
+                                    {m.product.title}
+                                  </p>
+                                  {m.product.priceMinor !== null && m.product.currency ? (
+                                    <p className="text-xs text-muted-foreground">
+                                      {formatMoney(
+                                        m.product.priceMinor,
+                                        m.product.currency,
+                                        locale,
+                                      )}
+                                    </p>
+                                  ) : null}
+                                </div>
+                              </div>
+                            ) : null}
                             {m.body ? (
                               <p className="whitespace-pre-wrap break-words">{m.body}</p>
                             ) : null}

@@ -77,6 +77,14 @@ Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch ches
 - `apps/storefront/`: BFF routes under `/api/messaging/threads/**`, `/[locale]/account/messages` (`MessagesView` with 390 px split layout, attachment upload, 15 s/60 s visibility-aware polling, error/offline draft preservation, double-click block), "Messages" link with unread badge in `AccountMenu`, "Message seller" button on order parcels, and conversation link on `ReturnDetailView`.
 - `apps/seller/`: `/[locale]/messages` (`SellerMessagesView` with All/Unread/Orders tabs, order#/buyer search, saved replies panel, 15 s/60 s polling), "Messages" nav item with unread badge in `SellerShell`, and "Message buyer" button on `OrderDetailView`.
 
+#### MS2 as built
+
+- `packages/contracts/src/`: `messaging.ts` adds `blockedBySeller` on `threadListItemSchema`, `'pre_sale'` on `sellerThreadTabSchema`, and `blockedBuyerItemSchema` / `blockedBuyerListSchema`; `storefront.ts` adds `sellerReplyBucket` on `storefrontProductOfferSchema` and `replyBucket` on `storefrontSellerProfileSchema`; `seller.ts` adds `replyBucket` on `sellerSchema`.
+- `apps/api/src/messaging/messaging.service.ts` + controllers: pre-sale thread creation (`POST /messaging/v1/threads` with `{ sellerId, productId? }`, active seller & active product offer check → 404, seller start → 403 `SELLER_CANNOT_START`, block check → 409 `BLOCKED`, 10/UTC-day new pre-sale thread limit → 429 `PRE_SALE_LIMIT`, product card de-dup against most recent message on that thread), pre-sale buyer name (`First Name + Last Initial` from `Address.fullName`, fallback `'Customer'`), seller pre-sale block/unblock (`GET / POST / DELETE /seller/v1/messaging/blocks`, order threads never blocked), and `tab=pre_sale` filter. `StorefrontService` & `SellerService` expose `sellerReplyBucket` / `replyBucket`.
+- `apps/workers/src/messaging/reply-stats.ts`, `src/scripts/messaging-reply-stats.ts`, `src/main.ts`, `package.json`: nightly `messaging-reply-stats` BullMQ queue & scheduler (`15 2 * * *`), `computeReplyBucket` (`>= 5` turns in last 30 days, unanswered `> 24 h` capped at 7 days, `<= 1 h` / `<= 6 h` / `<= 24 h` / `> 24 h`), and `pnpm --filter @shopnetic/workers messaging:reply-stats` CLI.
+- `apps/storefront/`: `MessageSellerButton` (`catalog.messaging` translations, guest redirect to `/${locale}/login?next=...`, PDP buy box, other offers list, and `ShopHeader` with reply-bucket copy), `MessagesView` product card + `PRE_SALE_LIMIT` + `thread-blocked-banner`.
+- `apps/seller/`: `SellerMessagesView` `Pre-sale` tab, product card, Block/Unblock buyer button on pre-sale threads, `BlockedBuyersPanel` in `/[locale]/settings/shop`, and reply-speed card in `DashboardView`.
+
 ### 4.2 API (MS-T6 – MS-T10)
 
 - **MS-T6** Buyer `/messaging/v1/threads` (list with unread, cursor), `POST /threads` (`{ sellerId, productId? }` or `{ subOrderId }`, returns existing thread when there is one), `/threads/:id/messages` (cursor, newest first), `POST /threads/:id/messages`, `POST /threads/:id/read`, `POST /threads/:id/mute`. Seller `/seller/v1/messaging/...` same shape plus `POST /blocks`, saved replies. Admin `/admin/v1/messaging/...` (MS-T9).
@@ -181,6 +189,7 @@ Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); b
 
 ## Changelog
 
+- 2026-12-15 — MS2 built: pre-sale threads from PDP & shop page, product cards with de-dup, 10/UTC-day new pre-sale thread limit, pre-sale buyer name privacy (`First Name + Last Initial`), seller pre-sale block/unblock + settings block list, reply-speed buckets + nightly `messaging-reply-stats` worker/CLI, and seller dashboard reply-speed card.
 - 2026-12-15 — MS1 built: buyer & seller order threads, MS-T7 send checks, attachments, forward-only read state, `reply_stat`, saved replies, storefront & seller `/messages` UI with 15 s/60 s polling, and order/return links.
 - 2026-12-15 — MS0 foundation built (schema, migrations, contracts, permissions, shared screening, upload purpose `message`, `ReportTargetType` `message`, event payload types).
 

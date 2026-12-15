@@ -88,6 +88,18 @@ export async function startBuyerOrderThread(subOrderId: string): Promise<ThreadL
   return parseEnvelope(res, threadListItemSchema);
 }
 
+export async function startBuyerPreSaleThread(
+  sellerId: string,
+  productId?: string,
+): Promise<ThreadListItem> {
+  const res = await safeFetch('/api/messaging/threads', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sellerId, ...(productId ? { productId } : {}) }),
+  });
+  return parseEnvelope(res, threadListItemSchema);
+}
+
 export async function listBuyerMessages(
   threadId: string,
   cursor?: string,

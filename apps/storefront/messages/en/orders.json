@@ -274,6 +274,7 @@
         "restricted": "You can't send messages right now.",
         "locked": "This conversation is locked.",
         "blocked": "You can't message this seller.",
+        "preSaleLimit": "You've reached today's limit of 10 new seller conversations.",
         "contactDetails": "Sharing contact details or links is not allowed.",
         "rateLimited": "You are sending messages too quickly. Please wait a moment.",
         "fileTooLarge": "Each file must be 10 MB or smaller.",

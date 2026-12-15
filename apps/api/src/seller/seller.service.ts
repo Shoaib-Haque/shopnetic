@@ -104,6 +104,7 @@ function serializeSeller(
     reserveBps: seller.reserveBps,
     ratingAvg: Number(seller.ratingAvg),
     ratingCount: seller.ratingCount,
+    replyBucket: seller.replyBucket ?? null,
     ...(includeStripePayouts ? { stripePayouts: serializeStripePayouts(seller) } : {}),
     createdAt: seller.createdAt.toISOString(),
     updatedAt: seller.updatedAt.toISOString(),

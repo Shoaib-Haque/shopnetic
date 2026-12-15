@@ -20,6 +20,7 @@ import { CartDrawer, type AddedItemDetails } from '@/features/cart/components/ca
 import { flyToCart } from '@/features/cart/fly-to-cart';
 import { SellerRating, formatSellerRatingAvg } from '@/features/shop/components/seller-rating';
 import { usePdpSelection } from './pdp-selection';
+import { MessageSellerButton } from '@/features/messaging/message-seller-button';
 import { buyBoxOffer, effectivePriceMinor } from './variant-model';
 
 /** Stock at or below this shows "Only N left" (urgency, plan/04). */
@@ -348,8 +349,23 @@ export function PdpBuyBox() {
                 <Store className="size-4" aria-hidden="true" />
                 {t('soldBy')}
               </dt>
-              <dd>
+              <dd className="space-y-1.5">
                 <SellerName offer={offer} locale={locale} />
+                {offer.sellerReplyBucket ? (
+                  <p
+                    className="text-caption text-muted-foreground"
+                    data-testid="buybox-reply-bucket"
+                  >
+                    {t(`replyBuckets.${offer.sellerReplyBucket}`)}
+                  </p>
+                ) : null}
+                <div>
+                  <MessageSellerButton
+                    sellerId={offer.sellerId}
+                    productId={product?.id}
+                    locale={locale}
+                  />
+                </div>
               </dd>
               <dt className="text-muted-foreground">{t('condition')}</dt>
               <dd>{conditionLabel(offer.condition)}</dd>
@@ -393,6 +409,18 @@ export function PdpBuyBox() {
                       {conditionLabel(o.condition)} · {t('shipsIn', { days: o.handlingDays })}
                       {!o.inStock && ` · ${t('outOfStock')}`}
                     </span>
+                    {o.sellerReplyBucket ? (
+                      <span className="text-caption text-muted-foreground">
+                        {t(`replyBuckets.${o.sellerReplyBucket}`)}
+                      </span>
+                    ) : null}
+                    <div className="pt-1">
+                      <MessageSellerButton
+                        sellerId={o.sellerId}
+                        productId={product?.id}
+                        locale={locale}
+                      />
+                    </div>
                   </div>
                   <PriceTag
                     amountMinor={effectivePriceMinor(o)}

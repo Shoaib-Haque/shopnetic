@@ -170,6 +170,12 @@ import {
   REPORT_ROLLUP_SCHEDULER_ID,
   runReportRollup,
 } from './reports/report-rollup.js';
+import {
+  MESSAGING_REPLY_STATS_PATTERN,
+  MESSAGING_REPLY_STATS_QUEUE_NAME,
+  MESSAGING_REPLY_STATS_SCHEDULER_ID,
+  runMessagingReplyStats,
+} from './messaging/reply-stats.js';
 
 /**
  * Background job processors (BullMQ) — payouts, emails, exports, reindex,
@@ -1109,6 +1115,28 @@ function main(): void {
     },
   );
 
+  // plan/48 MS2 (MS-T16): nightly seller reply-speed buckets.
+  const messagingReplyStatsQueue = new Queue(MESSAGING_REPLY_STATS_QUEUE_NAME, { connection });
+  const messagingReplyStatsWorker = new Worker(
+    MESSAGING_REPLY_STATS_QUEUE_NAME,
+    async () => {
+      const summary = await runMessagingReplyStats(prisma);
+      log.info(summary, 'messaging-reply-stats complete');
+    },
+    { connection, concurrency: 1 },
+  );
+  messagingReplyStatsWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'messaging-reply-stats worker failed'),
+  );
+  void messagingReplyStatsQueue.upsertJobScheduler(
+    MESSAGING_REPLY_STATS_SCHEDULER_ID,
+    { pattern: MESSAGING_REPLY_STATS_PATTERN },
+    {
+      name: 'nightly',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const smsProvider = new SandboxSmsProvider(log);
   const notificationDispatchWorker = new Worker(
     QueueName.NOTIFICATION_DISPATCH,
@@ -1185,6 +1213,8 @@ function main(): void {
       sellerRatingQueue.close(),
       reportRollupWorker.close(),
       reportRollupQueue.close(),
+      messagingReplyStatsWorker.close(),
+      messagingReplyStatsQueue.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),

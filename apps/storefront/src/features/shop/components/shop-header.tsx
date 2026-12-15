@@ -4,6 +4,7 @@ import { BadgeCheck, CalendarDays, MapPin, Search } from 'lucide-react';
 import type { StorefrontSellerProfile } from '@shopnetic/contracts';
 import { Monogram } from '@shopnetic/ui';
 import { SellerRating, formatSellerRatingAvg } from './seller-rating';
+import { MessageSellerButton } from '@/features/messaging/message-seller-button';
 
 interface ShopHeaderProps {
   shop: StorefrontSellerProfile;
@@ -81,7 +82,13 @@ export async function ShopHeader({ shop, locale, basePath, q }: ShopHeaderProps)
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('sellingSince', { date: since })}
               </li>
+              {shop.replyBucket ? (
+                <li data-testid="shop-reply-bucket">{t(`replyBuckets.${shop.replyBucket}`)}</li>
+              ) : null}
             </ul>
+            <div className="pt-2">
+              <MessageSellerButton sellerId={shop.id} locale={locale} />
+            </div>
           </div>
         </div>
 

@@ -7,6 +7,7 @@ import {
   warehouseAddressSchema,
 } from './inventory.js';
 import { isValidPostalCode } from './country.js';
+import { sellerReplyBucketSchema } from './messaging.js';
 
 export const sellerTypeSchema = z.enum(['individual', 'business']);
 export type SellerType = z.infer<typeof sellerTypeSchema>;
@@ -82,6 +83,7 @@ export const sellerSchema = z.object({
   /** plan/43 BM-D6: average stars, 0 with no ratings. Read with `ratingCount`. */
   ratingAvg: z.number().min(0).max(5).optional(),
   ratingCount: z.number().int().nonnegative().optional(),
+  replyBucket: sellerReplyBucketSchema.nullable().optional(),
   stripePayouts: z.lazy(() => sellerStripePayoutsSchema).optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),

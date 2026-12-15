@@ -19,6 +19,7 @@
     "payout:run": "tsx --env-file-if-exists=.env src/scripts/payout-run.ts",
     "seller:statements": "tsx --env-file-if-exists=.env src/scripts/seller-statements.ts",
     "report:rebuild": "tsx --env-file-if-exists=.env src/scripts/report-rebuild.ts",
+    "messaging:reply-stats": "tsx --env-file-if-exists=.env src/scripts/messaging-reply-stats.ts",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
   "dependencies": {

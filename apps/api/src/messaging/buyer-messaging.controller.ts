@@ -14,10 +14,10 @@ import { Permission, type Actor } from '@shopnetic/auth';
 import {
   markThreadReadBodySchema,
   messageUploadUrlBodySchema,
-  startOrderThreadBodySchema,
+  startThreadBodySchema,
   type MarkThreadReadBody,
   type MessageUploadUrlBody,
-  type StartOrderThreadBody,
+  type StartThreadBody,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { BuyerActiveGuard } from '../auth/buyer-active.guard.js';
@@ -28,7 +28,7 @@ import { ok } from '../common/envelope.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { MessagingService } from './messaging.service.js';
 
-const startThreadBody = new ZodBodyPipe(startOrderThreadBodySchema);
+const startThreadBody = new ZodBodyPipe(startThreadBodySchema);
 const uploadUrlBody = new ZodBodyPipe(messageUploadUrlBodySchema);
 const markReadBody = new ZodBodyPipe(markThreadReadBodySchema);
 
@@ -48,9 +48,9 @@ export class BuyerMessagingController {
   async startThread(
     @Req() req: Request,
     @CurrentActor() actor: Actor,
-    @Body(startThreadBody) body: StartOrderThreadBody,
+    @Body(startThreadBody) body: StartThreadBody,
   ) {
-    return ok(req, await this.messaging.startOrderThread('buyer', actor, body.subOrderId));
+    return ok(req, await this.messaging.startThread('buyer', actor, body));
   }
 
   @Get('threads/:id/messages')

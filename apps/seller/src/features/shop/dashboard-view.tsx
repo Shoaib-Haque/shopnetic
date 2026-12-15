@@ -200,6 +200,20 @@ export function DashboardView({
           </div>
           <p className="text-xs text-muted-foreground">{t('metricStandingHint')}</p>
         </div>
+
+        <div
+          className="rounded-xl border bg-card p-5 shadow-sm space-y-2"
+          data-testid="dashboard-reply-speed-card"
+        >
+          <div className="flex items-center justify-between text-muted-foreground text-sm font-medium">
+            <span>{t('metricReplySpeed')}</span>
+          </div>
+          <div className="text-base font-semibold text-foreground">
+            {seller.replyBucket
+              ? t(`replyBuckets.${seller.replyBucket}`)
+              : t('replyBucketNotEnough')}
+          </div>
+        </div>
       </div>
 
       {/* Last 30 Days Sales Snapshot (plan/30 RP2) */}

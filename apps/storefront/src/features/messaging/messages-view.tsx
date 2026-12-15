@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatMoney,
   MESSAGE_ATTACHMENT_MAX_BYTES_CONTRACT,
   MESSAGE_BODY_MAX,
   MESSAGE_MAX_ATTACHMENTS,
@@ -81,6 +82,8 @@ export function MessagesView({ locale, initialThreadId }: MessagesViewProps) {
             return t('errors.locked');
           case 'BLOCKED':
             return t('errors.blocked');
+          case 'PRE_SALE_LIMIT':
+            return t('errors.preSaleLimit');
           case 'CONTACT_DETAILS_NOT_ALLOWED':
             return t('errors.contactDetails');
           case 'RATE_LIMITED':
@@ -527,6 +530,35 @@ export function MessagesView({ locale, initialThreadId }: MessagesViewProps) {
                                   : 'bg-muted text-foreground'
                               }`}
                             >
+                              {m.product ? (
+                                <Link
+                                  href={`/${locale}/products/${encodeURIComponent(m.product.slug)}`}
+                                  className="mb-2 flex items-center gap-2.5 rounded border border-border bg-background/90 p-2 text-foreground hover:bg-muted"
+                                  data-testid="message-product-card"
+                                >
+                                  {m.product.imageUrl ? (
+                                    <img
+                                      src={m.product.imageUrl}
+                                      alt={m.product.title}
+                                      className="h-12 w-12 shrink-0 rounded object-cover"
+                                    />
+                                  ) : null}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-caption font-semibold">
+                                      {m.product.title}
+                                    </p>
+                                    {m.product.priceMinor !== null && m.product.currency ? (
+                                      <p className="text-caption text-muted-foreground">
+                                        {formatMoney(
+                                          m.product.priceMinor,
+                                          m.product.currency,
+                                          locale,
+                                        )}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                </Link>
+                              ) : null}
                               {m.body ? (
                                 <p className="whitespace-pre-wrap break-words">{m.body}</p>
                               ) : null}
@@ -574,6 +606,14 @@ export function MessagesView({ locale, initialThreadId }: MessagesViewProps) {
                   <div className="flex items-center gap-2 rounded bg-muted px-3 py-2 text-body-sm text-muted-foreground">
                     <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{t('lockedBanner')}</span>
+                  </div>
+                ) : activeThread?.blockedBySeller ? (
+                  <div
+                    className="flex items-center gap-2 rounded bg-muted px-3 py-2 text-body-sm text-muted-foreground"
+                    data-testid="thread-blocked-banner"
+                  >
+                    <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('errors.blocked')}</span>
                   </div>
                 ) : (
                   <>
