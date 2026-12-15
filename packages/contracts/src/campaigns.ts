@@ -298,6 +298,7 @@ export const CAMPAIGN_NOTICE_CHANGES = [
   'rejected',
   'removed',
   'started',
+  'sold_out',
   'cancelled',
   'expired',
 ] as const;

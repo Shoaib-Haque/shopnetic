@@ -105,8 +105,26 @@ export function buyBoxOffer(
   return variant.offers.find((o) => o.id === variant.buyBoxOfferId) ?? variant.offers[0];
 }
 
-export function effectivePriceMinor(offer: StorefrontProductOffer): number {
+/** The running campaign whose price the buyer pays; undefined once its deal units are gone. */
+export function activeCampaign(
+  offer: StorefrontProductOffer,
+): NonNullable<StorefrontProductOffer['campaign']> | undefined {
+  return offer.campaign && !offer.campaign.soldOut ? offer.campaign : undefined;
+}
+
+/** The seller's own price: the sale price when on sale. */
+function ownPriceMinor(offer: StorefrontProductOffer): number {
   return offer.salePriceMinor ?? offer.priceMinor;
+}
+
+export function effectivePriceMinor(offer: StorefrontProductOffer): number {
+  return activeCampaign(offer)?.priceMinor ?? ownPriceMinor(offer);
+}
+
+/** Struck through: the own price during a campaign, the normal price during a sale. */
+export function compareAtPriceMinor(offer: StorefrontProductOffer): number | null {
+  if (activeCampaign(offer)) return ownPriceMinor(offer);
+  return offer.salePriceMinor != null ? offer.priceMinor : null;
 }
 
 export interface ResolvedSelection {

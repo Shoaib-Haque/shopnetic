@@ -12,9 +12,11 @@ const REFRESH_DEBOUNCE_MS = 2000;
  */
 export function CatalogRealtimeSync({
   productId,
+  slug,
   realtimeUrl,
 }: {
   productId: string;
+  slug: string;
   realtimeUrl: string;
 }) {
   const router = useRouter();
@@ -34,7 +36,10 @@ export function CatalogRealtimeSync({
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => {
           timer = null;
-          router.refresh();
+          // The product data is cached for a minute: without this the refresh shows the old price.
+          void fetch(`/api/catalog/products/${encodeURIComponent(slug)}/expire`, { method: 'POST' })
+            .catch(() => undefined)
+            .then(() => router.refresh());
         }, REFRESH_DEBOUNCE_MS);
       };
       socket.on('stock.updated', refresh);
@@ -48,7 +53,7 @@ export function CatalogRealtimeSync({
       socket?.emit('product:unsubscribe', productId);
       socket?.disconnect();
     };
-  }, [productId, realtimeUrl, router]);
+  }, [productId, slug, realtimeUrl, router]);
 
   return null;
 }

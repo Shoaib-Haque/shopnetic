@@ -83,6 +83,7 @@ describe('OfferService (Sensitivity & Shadow Draft)', () => {
       seller: {
         findUnique: vi.fn().mockResolvedValue({ id: 'seller-1', name: 'Seller Shop', shop: null }),
       },
+      campaignEntry: { findMany: vi.fn().mockResolvedValue([]) },
       buybox: {
         findUnique: vi.fn().mockResolvedValue({ winningOfferId: 'offer-1' }),
       },
@@ -156,6 +157,7 @@ describe('OfferService (Sensitivity & Shadow Draft)', () => {
       seller: {
         findUnique: vi.fn().mockResolvedValue({ id: 'seller-1', name: 'Seller Shop', shop: null }),
       },
+      campaignEntry: { findMany: vi.fn().mockResolvedValue([]) },
       buybox: {
         findUnique: vi.fn().mockResolvedValue({ winningOfferId: 'offer-1' }),
       },

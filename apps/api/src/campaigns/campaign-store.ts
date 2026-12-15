@@ -83,6 +83,33 @@ export async function noticeSellers(
   }
 }
 
+/**
+ * Tells the shops whose offers just sold out at the deal price (CM-T12). At most once a day (UTC) per
+ * offer: a cancelled order can put it back and let it sell out again.
+ */
+export async function noticeSoldOut(tx: Tx, entryIds: readonly string[], now: Date): Promise<void> {
+  if (entryIds.length === 0) return;
+  const today = new Date(now);
+  today.setUTCHours(0, 0, 0, 0);
+  const entries = await tx.campaignEntry.findMany({
+    where: {
+      id: { in: [...entryIds] },
+      OR: [{ soldOutNoticeAt: null }, { soldOutNoticeAt: { lt: today } }],
+    },
+    select: { id: true, sellerId: true, campaign: true },
+  });
+  if (entries.length === 0) return;
+  await tx.campaignEntry.updateMany({
+    where: { id: { in: entries.map((e) => e.id) } },
+    data: { soldOutNoticeAt: now },
+  });
+  const campaigns = new Map(entries.map((e) => [e.campaign.id, e.campaign]));
+  for (const [id, campaign] of campaigns) {
+    const sellerIds = entries.filter((e) => e.campaign.id === id).map((e) => e.sellerId);
+    await noticeSellers(tx, campaign, 'sold_out', sellerIds);
+  }
+}
+
 export interface OfferFacts {
   id: string;
   sellerId: string;

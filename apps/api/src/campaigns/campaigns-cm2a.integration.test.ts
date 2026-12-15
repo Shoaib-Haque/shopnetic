@@ -34,6 +34,8 @@ import { CartService } from '../cart/cart.service.js';
 import { CouponService } from '../coupons/coupon.service.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
+import { StorefrontService } from '../catalog/storefront.service.js';
+import type { SearchService } from '../search/search.service.js';
 import { CampaignsService } from './campaigns.service.js';
 import { CampaignEntriesService } from './campaign-entries.service.js';
 import { campaignEntrySelect, campaignLineView } from '../orders/campaign-line.js';
@@ -1340,5 +1342,257 @@ describe.skipIf(!hasDb)('Campaigns CM2a (integration)', () => {
     expect(lowest).toBe(1500n);
     // The campaign being checked is left out.
     expect(await lowestRecentPriceMinor(prisma, histOffer, now, c10)).toBe(2000n);
+  });
+
+  describe('CM2b: shown prices and upkeep', () => {
+    const PRICE_EVENT = 'campaign.offer_price_changed';
+    const priceEvents = (offerId: string) =>
+      prisma.inventoryOutbox.count({ where: { aggregateId: offerId, eventType: PRICE_EVENT } });
+    const soldOutNotices = async (campaignId: string) =>
+      (
+        await prisma.sellerOutbox.findMany({
+          where: { eventType: 'campaign.seller_notice', aggregateId: campaignId },
+        })
+      ).filter((r) => JSON.stringify(r.payload).includes('"sold_out"')).length;
+
+    /** The price of one offer on every screen that shows it before the cart. */
+    async function shown(ids: { offerId: string; variantId: string; productId: string }) {
+      const { slug } = await prisma.product.findUniqueOrThrow({ where: { id: ids.productId } });
+      const shop = await prisma.shop.findFirstOrThrow({ where: { sellerId: seller1Id } });
+      const storefront = new StorefrontService(
+        prisma as PrismaService,
+        testEnv,
+        {} as SearchService,
+      );
+      const pdp = await storefront.getProductBySlug(slug);
+      const variant = pdp.variants[0]!;
+      const offer = variant.offers[0]!;
+      const tile = (
+        await storefront.getSellerBySlug(shop.slug, { page: 1, sort: 'newest' })
+      ).products.find((p) => p.productId === ids.productId)!;
+      const box = await new BuyboxService(prisma as PrismaService).recalculate(ids.variantId);
+      const campaign = offer.campaign;
+      return {
+        pdp:
+          campaign && !campaign.soldOut
+            ? campaign.priceMinor
+            : (offer.salePriceMinor ?? offer.priceMinor),
+        pdpBuyBox: variant.buyBoxPriceMinor,
+        pdpSoldOut: campaign?.soldOut ?? false,
+        shop: tile.priceMinor,
+        shopStruck: tile.listPriceMinor,
+        shopSoldOut: tile.campaignSoldOut,
+        buyBox: Number(box.winningPriceMinor),
+      };
+    }
+
+    it('one price on the product page, shop page and buy box in every state', async () => {
+      const base = { campaignPriceMinor: 1500n, fundingBaseMinor: 2000n, sellerId: seller1Id };
+      const setup = async (
+        opts: { dealQty?: number; sellerContinue?: boolean; budgetMinor?: number } = {},
+      ) => {
+        const ids = await createOffer(seller1Id, wh1Id, 'Shown Item', 2000n);
+        const campaignId = await makeLiveCampaign({ budgetMinor: opts.budgetMinor ?? 100_000 });
+        const entryId = await addLiveEntry({ ...base, ...opts, campaignId, offerId: ids.offerId });
+        return { ids, campaignId, entryId };
+      };
+      const own = {
+        pdp: 2000,
+        pdpBuyBox: 2000,
+        pdpSoldOut: false,
+        shop: 2000,
+        shopStruck: null,
+        shopSoldOut: false,
+        buyBox: 2000,
+      };
+      const deal = {
+        ...own,
+        pdp: 1500,
+        pdpBuyBox: 1500,
+        shop: 1500,
+        shopStruck: 2000,
+        buyBox: 1500,
+      };
+
+      const on = await setup();
+      expect(await shown(on.ids)).toEqual(deal);
+
+      // The own sale is struck through while the campaign is lower, and wins when it is lower.
+      await prisma.offer.update({ where: { id: on.ids.offerId }, data: { salePriceMinor: 1800n } });
+      expect(await shown(on.ids)).toEqual({ ...deal, shopStruck: 1800 });
+      await prisma.offer.update({ where: { id: on.ids.offerId }, data: { salePriceMinor: 1400n } });
+      expect(await shown(on.ids)).toEqual({
+        ...own,
+        pdp: 1400,
+        pdpBuyBox: 1400,
+        shop: 1400,
+        shopStruck: 2000,
+        buyBox: 1400,
+      });
+
+      const early = await setup();
+      await prisma.platformCampaign.update({
+        where: { id: early.campaignId },
+        data: { status: 'scheduled' },
+      });
+      await prisma.campaignEntry.update({
+        where: { id: early.entryId },
+        data: { liveFrom: null },
+      });
+      expect(await shown(early.ids)).toEqual(own);
+
+      // Stopped (ended, removed, budget gone): `live_to` alone must turn the price off.
+      const stopped = await setup();
+      await prisma.campaignEntry.update({
+        where: { id: stopped.entryId },
+        data: { liveTo: new Date() },
+      });
+      expect(await shown(stopped.ids)).toEqual(own);
+
+      const gone = await setup({ dealQty: 1 });
+      await prisma.campaignEntry.update({
+        where: { id: gone.entryId },
+        data: { soldQty: 1, status: 'sold_out', liveTo: new Date() },
+      });
+      expect(await shown(gone.ids)).toEqual({ ...own, pdpSoldOut: true, shopSoldOut: true });
+
+      for (const sellerContinue of [true, false]) {
+        const broke = await setup({ sellerContinue, budgetMinor: 1000 });
+        await prisma.platformCampaign.update({
+          where: { id: broke.campaignId },
+          data: { spentMinor: 1000n },
+        });
+        await prisma.$transaction((tx) => recomputeCampaignBudgetState(tx, broke.campaignId));
+        expect(await shown(broke.ids)).toEqual(sellerContinue ? deal : own);
+        expect(await priceEvents(broke.ids.offerId)).toBe(sellerContinue ? 0 : 1);
+      }
+    });
+
+    it('the last unit held by a buyer: live pages say sold out, the stored buy box waits', async () => {
+      const ids = await createOffer(seller1Id, wh1Id, 'Held Item', 2000n);
+      const campaignId = await makeLiveCampaign({});
+      const entryId = await addLiveEntry({
+        campaignId,
+        offerId: ids.offerId,
+        sellerId: seller1Id,
+        campaignPriceMinor: 1500n,
+        fundingBaseMinor: 2000n,
+        dealQty: 1,
+      });
+      const b = await makeBuyer('held-shown');
+      await cartService.addItem(cartOwner(b.accountId), { offerId: ids.offerId, qty: 1 });
+      const s = await checkoutService.createSession(b.accountId);
+      await checkoutService.setAddress(b.accountId, s.id, b.addressId);
+      await checkoutService.holdStock(b.accountId, s.id);
+      expect(await shown(ids)).toMatchObject({
+        pdp: 2000,
+        pdpSoldOut: true,
+        shop: 2000,
+        shopSoldOut: true,
+        buyBox: 1500,
+      });
+      await prisma.campaignClaim.updateMany({
+        where: { entryId },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      expect(await shown(ids)).toMatchObject({ pdp: 1500, shop: 1500, buyBox: 1500 });
+    });
+
+    it('sold out, on again and sold out: an event each time, one notice a day, no edit clash', async () => {
+      const ids = await createOffer(seller1Id, wh1Id, 'Again Item', 2000n);
+      const campaignId = await makeLiveCampaign({});
+      const entryId = await addLiveEntry({
+        campaignId,
+        offerId: ids.offerId,
+        sellerId: seller1Id,
+        campaignPriceMinor: 1500n,
+        fundingBaseMinor: 2000n,
+        dealQty: 1,
+      });
+      const { updatedAt } = await prisma.platformCampaign.findUniqueOrThrow({
+        where: { id: campaignId },
+      });
+      const buy = async (name: string): Promise<string> => {
+        const b = await makeBuyer(name);
+        await cartService.addItem(cartOwner(b.accountId), { offerId: ids.offerId, qty: 1 });
+        const s = await checkoutService.createSession(b.accountId);
+        await checkoutService.setAddress(b.accountId, s.id, b.addressId);
+        await checkoutService.holdStock(b.accountId, s.id);
+        const ready = await checkoutService.getSession(b.accountId, s.id);
+        const { order } = await checkoutService.placeOrder(b.accountId, s.id, randomUUID(), {
+          expectedGrandTotalMinor: ready.grandTotalMinor,
+          paymentMethodType: 'cod',
+        });
+        createdOrders.push(order.id);
+        return order.subOrders[0]!.id;
+      };
+      const cancel = async (subOrderId: string) => {
+        await prisma.subOrder.update({ where: { id: subOrderId }, data: { status: 'cancelled' } });
+        await prisma.$transaction((tx) =>
+          reverseCampaignUsesForSubOrder(tx, subOrderId, new Date()),
+        );
+      };
+
+      const first = await buy('again-1');
+      expect(await priceEvents(ids.offerId)).toBe(1);
+      expect(await soldOutNotices(campaignId)).toBe(1);
+      await cancel(first);
+      expect(await priceEvents(ids.offerId)).toBe(2);
+      const second = await buy('again-2');
+      expect(await priceEvents(ids.offerId)).toBe(3);
+      expect(await soldOutNotices(campaignId)).toBe(1);
+      // The admin's open edit form stays valid while orders come in.
+      expect(
+        (await prisma.platformCampaign.findUniqueOrThrow({ where: { id: campaignId } })).updatedAt,
+      ).toEqual(updatedAt);
+
+      // The next day it is news again.
+      await cancel(second);
+      await prisma.campaignEntry.update({
+        where: { id: entryId },
+        data: { soldOutNoticeAt: new Date(Date.now() - DAY) },
+      });
+      await buy('again-3');
+      expect(await soldOutNotices(campaignId)).toBe(2);
+    });
+
+    it('remove, cancel and budget changes write one event each; a rolled back change writes none', async () => {
+      const ids = await createOffer(seller1Id, wh1Id, 'Off Item', 2000n);
+      const other = await createOffer(seller2Id, wh2Id, 'Off Item 2', 2000n);
+      const campaignId = await makeLiveCampaign({ budgetMinor: 1000 });
+      const entry = { campaignId, campaignPriceMinor: 1500n, fundingBaseMinor: 2000n };
+      const entryId = await addLiveEntry({ ...entry, offerId: ids.offerId, sellerId: seller1Id });
+      await addLiveEntry({ ...entry, offerId: other.offerId, sellerId: seller2Id });
+      await prisma.platformCampaign.update({
+        where: { id: campaignId },
+        data: { spentMinor: 1000n },
+      });
+
+      await expect(
+        prisma.$transaction(async (tx) => {
+          await recomputeCampaignBudgetState(tx, campaignId);
+          throw new Error('crash');
+        }),
+      ).rejects.toThrow('crash');
+      expect(await priceEvents(ids.offerId)).toBe(0);
+
+      await prisma.$transaction((tx) => recomputeCampaignBudgetState(tx, campaignId));
+      expect(await priceEvents(ids.offerId)).toBe(1);
+      await prisma.platformCampaign.update({
+        where: { id: campaignId },
+        data: { budgetMinor: 50_000n },
+      });
+      await prisma.$transaction((tx) => recomputeCampaignBudgetState(tx, campaignId));
+      expect(await priceEvents(ids.offerId)).toBe(2);
+
+      await campaignEntriesService.remove(adminActor, entryId, { reason: 'Wrong product' });
+      expect(await priceEvents(ids.offerId)).toBe(3);
+      expect(await priceEvents(other.offerId)).toBe(2);
+
+      await campaignsService.cancel(adminActor, campaignId, { reason: 'Called off' });
+      // Already off: no second event for the removed one.
+      expect(await priceEvents(ids.offerId)).toBe(3);
+      expect(await priceEvents(other.offerId)).toBe(3);
+    });
   });
 });

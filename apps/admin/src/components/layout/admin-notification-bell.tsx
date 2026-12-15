@@ -77,6 +77,12 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           if (kind === 'campaign.applications_waiting') {
             return t('shell.alertLabels.campaignApplications');
           }
+          if (kind === 'campaign.budget_warning') {
+            return t('shell.alertLabels.campaignBudgetWarning');
+          }
+          if (kind === 'campaign.budget_used_up') {
+            return t('shell.alertLabels.campaignBudgetUsedUp');
+          }
           switch (event) {
             case 'dispute.updated':
               return t('shell.alertLabels.disputeUpdated');

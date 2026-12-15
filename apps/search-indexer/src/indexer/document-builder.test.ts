@@ -104,6 +104,7 @@ describe('document-builder', () => {
             { sellerId: 'seller-a', steps: [{ percentBps: 500 }, { percentBps: 1000 }] },
           ]),
       },
+      campaignEntry: { findMany: vi.fn().mockResolvedValue([]) },
       buybox: {
         findUnique: vi.fn().mockResolvedValue({
           variantId: '018f0000-0000-7000-8000-000000000001',
@@ -153,6 +154,8 @@ describe('document-builder', () => {
         sellerSlug: 'apex',
         priceMinor: 1200,
         listPriceMinor: 1500,
+        campaignName: null,
+        campaignSoldOut: false,
         currency: 'USD',
         inStock: true,
         volumeMaxBps: 1000,
@@ -161,6 +164,8 @@ describe('document-builder', () => {
         sellerSlug: 'beta',
         priceMinor: 1400,
         listPriceMinor: null,
+        campaignName: null,
+        campaignSoldOut: false,
         currency: 'USD',
         inStock: false,
         volumeMaxBps: null,
@@ -168,6 +173,131 @@ describe('document-builder', () => {
     ]);
     // The search card badge follows the buy-box seller (plan/34 VP10).
     expect(doc?.buyBoxVolumeMaxBps).toBe(1000);
+  });
+
+  describe('campaign price (plan/49 CM2b)', () => {
+    const offerId = '018f0000-0000-7000-8000-000000000005';
+    const build = async (
+      entry: object | null,
+      winningPriceMinor: bigint,
+      salePriceMinor?: bigint,
+    ) => {
+      const offer = {
+        id: offerId,
+        sellerId: 'seller-a',
+        priceMinor: 2000n,
+        salePriceMinor: salePriceMinor ?? null,
+        saleStartsAt: null,
+        saleEndsAt: null,
+        currency: 'USD',
+        stocks: [{ onHand: 10, reserved: 0, backorder: false }],
+      };
+      const row = {
+        id: 'entry-1',
+        campaignId: 'campaign-1',
+        offerId,
+        status: 'approved',
+        campaignPriceMinor: 1500n,
+        fundingBaseMinor: 2000n,
+        dealQty: 5,
+        soldQty: 1,
+        perBuyerLimit: null,
+        sellerContinue: false,
+        liveFrom: new Date(Date.now() - 1000),
+        liveTo: null,
+        endsAt: new Date(Date.now() + 60_000),
+        campaign: {
+          slug: 'sale',
+          name: { en: '12.12 Sale' },
+          platformShareBps: 0,
+          budgetMinor: null,
+          spentMinor: 0n,
+          allowSellerContinue: false,
+        },
+        offer,
+        ...entry,
+      };
+      const prisma = {
+        variant: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'var-1',
+            status: 'active',
+            deletedAt: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            product: {
+              id: 'prod-1',
+              slug: 'tee',
+              status: 'active',
+              deletedAt: null,
+              titleI18n: { en: 'Tee' },
+              category: { slug: 'tees', nameI18n: { en: 'Tees' } },
+            },
+            optionValues: [],
+          }),
+        },
+        offer: { findMany: vi.fn().mockResolvedValue([offer]) },
+        seller: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'seller-a',
+              ratingAvg: 0,
+              ratingCount: 0,
+              shop: { slug: 'apex', deletedAt: null },
+            },
+          ]),
+        },
+        volumePrice: { findMany: vi.fn().mockResolvedValue([]) },
+        // Asked twice: entries to list, then only the approved ones that are on.
+        campaignEntry: { findMany: vi.fn().mockResolvedValue(entry ? [row] : []) },
+        buybox: {
+          findUnique: vi.fn().mockResolvedValue({
+            winningOfferId: offerId,
+            winningSellerId: 'seller-a',
+            winningPriceMinor,
+            minPriceMinor: winningPriceMinor,
+            maxPriceMinor: winningPriceMinor,
+            sellerCount: 1,
+          }),
+        },
+        mediaAsset: { findMany: vi.fn().mockResolvedValue([]) },
+        $queryRawUnsafe: vi.fn().mockResolvedValue([]),
+      } as object as PrismaClient;
+      const doc = await buildSearchDocumentForVariant(prisma, 'var-1');
+      const shop = doc?.sellerOffers[0];
+      return {
+        box: [doc?.buyBoxPriceMinor, doc?.buyBoxListPriceMinor, doc?.buyBoxCampaignName],
+        shop: [shop?.priceMinor, shop?.listPriceMinor, shop?.campaignName],
+        soldOut: [doc?.buyBoxCampaignSoldOut, shop?.campaignSoldOut],
+      };
+    };
+
+    it('on: campaign price, struck own price and the name', async () => {
+      expect(await build({}, 1500n)).toEqual({
+        box: [1500, 2000, '12.12 Sale'],
+        shop: [1500, 2000, '12.12 Sale'],
+        soldOut: [false, false],
+      });
+    });
+
+    it('sold out: own price and why; no campaign or a lower own sale: own price only', async () => {
+      expect(await build({ status: 'sold_out', liveTo: new Date() }, 2000n)).toEqual({
+        box: [2000, null, '12.12 Sale'],
+        shop: [2000, null, '12.12 Sale'],
+        soldOut: [true, true],
+      });
+      const own = { box: [2000, null, null], shop: [2000, null, null], soldOut: [false, false] };
+      expect(await build(null, 2000n)).toEqual(own);
+      expect(await build({}, 1400n, 1400n)).toEqual({
+        ...own,
+        box: [1400, null, null],
+        shop: [1400, 2000, null],
+      });
+    });
+
+    it('an old buy box price is never called a campaign price', async () => {
+      expect((await build({}, 2000n)).box).toEqual([2000, null, null]);
+    });
   });
 
   it('ignores expired sales and treats them as regular prices', async () => {
@@ -215,6 +345,7 @@ describe('document-builder', () => {
           ]),
       },
       volumePrice: { findMany: vi.fn().mockResolvedValue([]) },
+      campaignEntry: { findMany: vi.fn().mockResolvedValue([]) },
       buybox: {
         findUnique: vi.fn().mockResolvedValue(null),
       },
@@ -230,6 +361,8 @@ describe('document-builder', () => {
         sellerSlug: 'expired-shop',
         priceMinor: 2000,
         listPriceMinor: null,
+        campaignName: null,
+        campaignSoldOut: false,
         currency: 'USD',
         inStock: true,
         volumeMaxBps: null,
@@ -284,6 +417,7 @@ describe('document-builder', () => {
           .mockResolvedValue([{ id: 'seller-1', shop: { slug: 'apex', deletedAt: null } }]),
       },
       volumePrice: { findMany: vi.fn().mockResolvedValue([]) },
+      campaignEntry: { findMany: vi.fn().mockResolvedValue([]) },
       buybox: {
         findUnique: vi.fn().mockResolvedValue({
           variantId: 'var-expired',
@@ -314,6 +448,8 @@ describe('bestOfferPerSeller', () => {
     sellerSlug,
     priceMinor,
     listPriceMinor: null,
+    campaignName: null,
+    campaignSoldOut: false,
     currency: 'USD',
     inStock,
     volumeMaxBps: null,

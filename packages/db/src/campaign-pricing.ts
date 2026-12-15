@@ -1,13 +1,17 @@
-import type { Prisma, PrismaClient } from '@shopnetic/db';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import {
+  effectivePriceMinor,
   localizedTextSchema,
   resolveCampaignPricing,
   type CampaignPricingEntryInput,
+  type ListedCampaignPrice,
   type ResolvedCampaignPricing,
 } from '@shopnetic/contracts';
 
 export interface LoadedCampaignOfferFacts {
   entry: CampaignPricingEntryInput;
+  /** The offer's own price now: its active sale price, else its normal price. */
+  ownPriceMinor: bigint;
   soldQty: number;
   heldOtherQty: number;
   unitsLeft: number | null;
@@ -34,6 +38,8 @@ export async function loadCampaignPricingFacts(
     buyerAccountId?: string | null;
     excludeSessionId?: string | null;
     now?: Date;
+    /** False for stored prices (buy box, search): nothing refreshes them when a hold expires. */
+    countHeld?: boolean;
   } = {},
 ): Promise<Map<string, LoadedCampaignOfferFacts>> {
   const result = new Map<string, LoadedCampaignOfferFacts>();
@@ -77,6 +83,9 @@ export async function loadCampaignPricingFacts(
       offer: {
         select: {
           priceMinor: true,
+          salePriceMinor: true,
+          saleStartsAt: true,
+          saleEndsAt: true,
         },
       },
     },
@@ -87,25 +96,30 @@ export async function loadCampaignPricingFacts(
   const entryIds = entries.map((e) => e.id);
   const campaignIds = [...new Set(entries.map((e) => e.campaignId))];
 
+  const countHeld = options.countHeld ?? true;
   const [entryClaims, campaignClaims, buyerUses] = await Promise.all([
-    db.campaignClaim.groupBy({
-      by: ['entryId'],
-      where: {
-        entryId: { in: entryIds },
-        expiresAt: { gt: now },
-        ...(options.excludeSessionId ? { sessionId: { not: options.excludeSessionId } } : {}),
-      },
-      _sum: { qty: true },
-    }),
-    db.campaignClaim.groupBy({
-      by: ['campaignId'],
-      where: {
-        campaignId: { in: campaignIds },
-        expiresAt: { gt: now },
-        ...(options.excludeSessionId ? { sessionId: { not: options.excludeSessionId } } : {}),
-      },
-      _sum: { platformPartMinor: true },
-    }),
+    !countHeld
+      ? []
+      : db.campaignClaim.groupBy({
+          by: ['entryId'],
+          where: {
+            entryId: { in: entryIds },
+            expiresAt: { gt: now },
+            ...(options.excludeSessionId ? { sessionId: { not: options.excludeSessionId } } : {}),
+          },
+          _sum: { qty: true },
+        }),
+    !countHeld
+      ? []
+      : db.campaignClaim.groupBy({
+          by: ['campaignId'],
+          where: {
+            campaignId: { in: campaignIds },
+            expiresAt: { gt: now },
+            ...(options.excludeSessionId ? { sessionId: { not: options.excludeSessionId } } : {}),
+          },
+          _sum: { platformPartMinor: true },
+        }),
     options.buyerAccountId
       ? db.campaignUse.groupBy({
           by: ['entryId'],
@@ -140,8 +154,7 @@ export async function loadCampaignPricingFacts(
   const heldByBuyerEntry = new Map(buyerClaims.map((c) => [c.entryId, c._sum.qty ?? 0]));
 
   for (const e of entries) {
-    const parsedName = localizedTextSchema.safeParse(e.campaign.name);
-    const campaignName = (parsedName.success ? parsedName.data.en : undefined) ?? e.campaign.slug;
+    const campaignName = campaignNameOf(e.campaign);
     const heldOtherQty = heldQtyByEntry.get(e.id) ?? 0;
     const unitsLeft = e.dealQty !== null ? Math.max(0, e.dealQty - e.soldQty - heldOtherQty) : null;
 
@@ -172,6 +185,7 @@ export async function loadCampaignPricingFacts(
         liveTo: e.liveTo,
         endsAt: e.endsAt,
       },
+      ownPriceMinor: effectivePriceMinor(e.offer, now),
       soldQty: e.soldQty,
       heldOtherQty,
       unitsLeft,
@@ -224,4 +238,81 @@ export function resolveCampaignLines(
     result.set(line.id, resolved);
   }
   return result;
+}
+
+/**
+ * Campaign prices as listed before the cart (product page, shop page, buy box, search), at quantity
+ * 1 and for no buyer in particular (plan/49 CM-T6). An offer is in the map when the campaign price
+ * wins, or when its deal units are gone (`soldOut`: the own price applies, buyers are told why).
+ */
+export async function loadListedCampaignPrices(
+  db: LoaderDb,
+  scope: { offerIds: readonly string[] } | { sellerId: string },
+  options: { now?: Date; countHeld?: boolean } = {},
+): Promise<Map<string, ListedCampaignPrice>> {
+  const now = options.now ?? new Date();
+  const result = new Map<string, ListedCampaignPrice>();
+  if ('offerIds' in scope && scope.offerIds.length === 0) return result;
+
+  const entries = await db.campaignEntry.findMany({
+    where: {
+      ...('offerIds' in scope
+        ? { offerId: { in: [...new Set(scope.offerIds)] } }
+        : { sellerId: scope.sellerId }),
+      status: { in: ['approved', 'sold_out'] },
+      liveFrom: { not: null },
+      endsAt: { gt: now },
+      campaign: { status: 'live' },
+    },
+    select: {
+      offerId: true,
+      status: true,
+      campaignPriceMinor: true,
+      endsAt: true,
+      campaign: { select: { name: true, slug: true } },
+      offer: {
+        select: { priceMinor: true, salePriceMinor: true, saleStartsAt: true, saleEndsAt: true },
+      },
+    },
+  });
+  if (entries.length === 0) return result;
+
+  const facts = await loadCampaignPricingFacts(
+    db,
+    entries.filter((e) => e.status === 'approved').map((e) => e.offerId),
+    { now, ...(options.countHeld === undefined ? {} : { countHeld: options.countHeld }) },
+  );
+  for (const e of entries) {
+    const fact = facts.get(e.offerId);
+    let soldOut = e.status === 'sold_out';
+    if (soldOut) {
+      if (e.campaignPriceMinor >= effectivePriceMinor(e.offer, now)) continue;
+    } else {
+      if (!fact) continue;
+      const price = resolveCampaignPricing({
+        ownPriceMinor: fact.ownPriceMinor,
+        volumePriceMinor: null,
+        qty: 1,
+        entry: fact.entry,
+        unitsLeft: fact.unitsLeft,
+        budgetLeftMinor: fact.budgetLeftMinor,
+        buyerBoughtAndHeldCount: 0,
+        now,
+      });
+      soldOut = price.refusalReason === 'sold_out';
+      if (price.winner !== 'campaign' && !soldOut) continue;
+    }
+    result.set(e.offerId, {
+      priceMinor: e.campaignPriceMinor,
+      campaignName: campaignNameOf(e.campaign),
+      endsAt: e.endsAt,
+      soldOut,
+    });
+  }
+  return result;
+}
+
+function campaignNameOf(campaign: { name: unknown; slug: string }): string {
+  const parsed = localizedTextSchema.safeParse(campaign.name);
+  return (parsed.success ? parsed.data.en : undefined) ?? campaign.slug;
 }

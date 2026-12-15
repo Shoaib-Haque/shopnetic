@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import {
-  activeSalePriceMinor,
   currencySchema,
+  listedPriceMinor,
   resolveBuybox,
   type Buybox,
   type SellerBuyboxStanding,
 } from '@shopnetic/contracts';
-import type { Prisma } from '@shopnetic/db';
+import { loadListedCampaignPrices, type Prisma } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppError } from '../common/app-error.js';
 
@@ -73,11 +73,20 @@ export class BuyboxService {
         : [];
     const approvedSellerIds = new Set(approvedSellers.map((s) => s.id));
 
+    const now = new Date();
+    // Stored price: units in open checkouts are not counted, nothing refreshes it when they expire.
+    const campaignPrices = await loadListedCampaignPrices(
+      client,
+      { offerIds: rawOffers.map((o) => o.id) },
+      { now, countHeld: false },
+    );
+
     const resolved = resolveBuybox({
       offers: rawOffers,
       approvedSellerIds,
       productCurrency: variant?.product?.currency,
-      now: new Date(),
+      campaignPrices,
+      now,
     });
 
     let winningSellerName: string | null = null;
@@ -177,17 +186,13 @@ export class BuyboxService {
     }
 
     const now = new Date();
-    const getEffectivePrice = (o: {
-      priceMinor: bigint;
-      salePriceMinor: bigint | null;
-      saleStartsAt: Date | null;
-      saleEndsAt: Date | null;
-    }): bigint => {
-      return activeSalePriceMinor(o, now) ?? o.priceMinor;
-    };
-
-    const myPrice = getEffectivePrice(offer);
-    const winningPrice = getEffectivePrice(winningOffer);
+    const campaignPrices = await loadListedCampaignPrices(
+      this.prisma,
+      { offerIds: [offer.id, winningOffer.id] },
+      { now, countHeld: false },
+    );
+    const myPrice = listedPriceMinor(offer, campaignPrices.get(offer.id), now);
+    const winningPrice = listedPriceMinor(winningOffer, campaignPrices.get(winningOffer.id), now);
 
     const winningStocks = await this.prisma.stock.findMany({
       where: { offerId: winningOffer.id },

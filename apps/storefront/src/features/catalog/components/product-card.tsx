@@ -42,6 +42,8 @@ export interface ProductTileData {
   sellerLine: string | null;
   /** C5: the shown seller has a live volume price (plan/34 VP9/VP10). */
   volumeDiscount?: boolean;
+  /** Campaign of the shown offer (plan/49); `soldOut`: its price is gone, the own price is shown. */
+  campaign?: { name: string; soldOut: boolean } | null;
 }
 
 interface ProductTileProps {
@@ -148,6 +150,15 @@ export function ProductTile({
           ) : (
             <span className="text-body-sm text-muted-foreground">{t('unavailable')}</span>
           )}
+          {data.campaign ? (
+            data.campaign.soldOut ? (
+              <p className="mt-1 truncate text-caption text-muted-foreground">{t('dealSoldOut')}</p>
+            ) : (
+              <StatusBadge tone="success" className="mt-1 max-w-full">
+                <span className="truncate">{data.campaign.name}</span>
+              </StatusBadge>
+            )
+          ) : null}
           {data.sellerLine && (
             <p className="mt-1 truncate text-caption text-muted-foreground">{data.sellerLine}</p>
           )}
@@ -176,6 +187,8 @@ export function ProductCard({
   const shopOffer = shopSlug
     ? product.sellerOffers.find((o) => o.sellerSlug === shopSlug)
     : undefined;
+  const campaignName = shopOffer ? shopOffer.campaignName : product.buyBoxCampaignName;
+  const campaignSoldOut = shopOffer ? shopOffer.campaignSoldOut : product.buyBoxCampaignSoldOut;
   const hasRange = product.priceRangeMinor.max > product.priceRangeMinor.min;
   const sellerLine = shopOffer
     ? null
@@ -206,7 +219,8 @@ export function ProductCard({
           shopOffer?.priceMinor ??
           product.buyBoxPriceMinor ??
           (product.priceRangeMinor.min > 0 ? product.priceRangeMinor.min : null),
-        listPriceMinor: shopOffer?.listPriceMinor ?? null,
+        listPriceMinor: shopOffer ? shopOffer.listPriceMinor : product.buyBoxListPriceMinor,
+        campaign: campaignName ? { name: campaignName, soldOut: campaignSoldOut } : null,
         currency: shopOffer?.currency ?? product.buyBoxCurrency,
         inStock: shopOffer ? shopOffer.inStock : product.inStock,
         ratingAvg: product.ratingAvg,

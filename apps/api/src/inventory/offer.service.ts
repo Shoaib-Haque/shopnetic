@@ -6,12 +6,13 @@ import {
   isValidDateYearRange,
   updateOfferRequestSchema,
   type CreateOfferRequest,
+  type ListedCampaignPrice,
   type ListOffersQuery,
   type Offer,
   type StockLevel,
   type UpdateOfferRequest,
 } from '@shopnetic/contracts';
-import { catchUpOfferPrice, recordOfferPrice } from '@shopnetic/db';
+import { catchUpOfferPrice, loadListedCampaignPrices, recordOfferPrice } from '@shopnetic/db';
 import type {
   Offer as OfferRow,
   Prisma,
@@ -59,7 +60,21 @@ export class OfferService {
     this.record = auditRecordFor(this.audit, 'offer');
   }
 
-  private async serialize(offer: OfferWithRelations): Promise<Offer> {
+  private async serializeAll(offers: readonly OfferWithRelations[]): Promise<Offer[]> {
+    const campaigns = await this.campaignPrices(offers.map((o) => o.id));
+    return Promise.all(offers.map((o) => this.serialize(o, campaigns)));
+  }
+
+  /** The same view as the buy box: units in open checkouts are not counted. */
+  private campaignPrices(offerIds: readonly string[]): Promise<Map<string, ListedCampaignPrice>> {
+    return loadListedCampaignPrices(this.prisma, { offerIds }, { countHeld: false });
+  }
+
+  private async serialize(
+    offer: OfferWithRelations,
+    campaigns?: ReadonlyMap<string, ListedCampaignPrice>,
+  ): Promise<Offer> {
+    const campaign = (campaigns ?? (await this.campaignPrices([offer.id]))).get(offer.id);
     const seller = await this.prisma.seller.findUnique({
       where: { id: offer.sellerId },
       include: { shop: true },
@@ -112,6 +127,13 @@ export class OfferService {
       saleStartsAt: offer.saleStartsAt ? offer.saleStartsAt.toISOString() : null,
       saleEndsAt: offer.saleEndsAt ? offer.saleEndsAt.toISOString() : null,
       compareAtMinor: offer.compareAtMinor != null ? offer.compareAtMinor.toString() : null,
+      campaign: campaign
+        ? {
+            name: campaign.campaignName,
+            priceMinor: campaign.priceMinor.toString(),
+            soldOut: campaign.soldOut,
+          }
+        : null,
       condition: offer.condition,
       conditionNotes: offer.conditionNotes,
       handlingDays: offer.handlingDays,
@@ -272,7 +294,7 @@ export class OfferService {
         });
 
         const nextCursor = rankedNextCursor(total - offset, limit, offset);
-        const serialized = await Promise.all(orderedOffers.map((o) => this.serialize(o)));
+        const serialized = await this.serializeAll(orderedOffers);
         return {
           items: serialized,
           total,
@@ -308,7 +330,7 @@ export class OfferService {
     const items = hasMore ? offers.slice(0, limit) : offers;
     const nextCursor = hasMore ? rankedNextCursor(offers.length, limit, offset) : undefined;
 
-    const serialized = await Promise.all(items.map((o) => this.serialize(o)));
+    const serialized = await this.serializeAll(items);
     return {
       items: serialized,
       total,

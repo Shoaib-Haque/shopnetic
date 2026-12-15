@@ -1,8 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PrismaClient, type CampaignEntryStatus, type CampaignStatus } from '@shopnetic/db';
+import {
+  PrismaClient,
+  type CampaignEntryStatus,
+  type CampaignStatus,
+  type Prisma,
+} from '@shopnetic/db';
 import { buildCampaignDispatchJobs } from './campaign-dispatch.js';
-import { alertWaitingApplications, sweepCampaigns } from './campaign-sweeper.js';
+import { recalculateBuybox } from '../catalog-import/recalculate-buybox.js';
+import {
+  alertCampaignBudgets,
+  alertWaitingApplications,
+  sweepCampaigns,
+} from './campaign-sweeper.js';
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 const HOUR = 3_600_000;
@@ -190,5 +200,126 @@ describe.skipIf(!hasDb)('campaign sweeper (plan/49 CM-T10)', () => {
       room: 'queue:campaigns',
       data: { kind: 'campaign.applications_waiting', link: `/campaigns/${waiting}` },
     });
+  });
+
+  const priceEvents = async (campaignId: string): Promise<number> => {
+    const entries = await prisma.campaignEntry.findMany({ where: { campaignId } });
+    return prisma.inventoryOutbox.count({
+      where: {
+        aggregateId: { in: entries.map((e) => e.offerId) },
+        eventType: 'campaign.offer_price_changed',
+      },
+    });
+  };
+
+  it('CM2b: start and end write one price event per approved offer, a missed campaign none', async () => {
+    const id = await campaign('scheduled', { close: -5, start: -1, end: 9 }, [
+      'approved',
+      'pending',
+    ]);
+    const missed = await campaign('scheduled', { close: -9, start: -5, end: -1 }, ['approved']);
+    await sweepCampaigns({ prisma, logger, now });
+    await sweepCampaigns({ prisma, logger, now });
+    expect(await priceEvents(id)).toBe(1);
+    expect(await priceEvents(missed)).toBe(0);
+    await sweepCampaigns({ prisma, logger, now: from(10) });
+    expect(await priceEvents(id)).toBe(2);
+  });
+
+  it('CM2b: the worker buy box follows the campaign price in every state', async () => {
+    const variantId = randomUUID();
+    const id = await campaign('live', { close: -5, start: -1, end: 9 });
+    const offer = await prisma.offer.create({
+      data: { sellerId, variantId, priceMinor: 2000n, currency: 'USD' },
+    });
+    const warehouse = await prisma.warehouse.create({
+      data: { sellerId, name: 'CM2b', isDefault: true, address: {} },
+    });
+    await prisma.stock.create({
+      data: { offerId: offer.id, warehouseId: warehouse.id, onHand: 5 },
+    });
+    const { id: entryId } = await prisma.campaignEntry.create({
+      data: {
+        campaignId: id,
+        startsAt: from(-1),
+        endsAt: from(9),
+        offerId: offer.id,
+        sellerId,
+        status: 'approved',
+        origin: 'applied',
+        campaignPriceMinor: 1500n,
+        referencePriceMinor: 2000n,
+        fundingBaseMinor: 2000n,
+        liveFrom: from(-1),
+        dealQty: 1,
+      },
+    });
+    const price = async (): Promise<number> => {
+      await recalculateBuybox(prisma, variantId);
+      const box = await prisma.buybox.findUniqueOrThrow({ where: { variantId } });
+      return Number(box.winningPriceMinor);
+    };
+    expect(await price()).toBe(1500);
+    await prisma.campaignEntry.update({
+      where: { id: entryId },
+      data: { status: 'sold_out', soldQty: 1, liveTo: now },
+    });
+    expect(await price()).toBe(2000);
+    await prisma.campaignEntry.update({
+      where: { id: entryId },
+      data: { status: 'approved', soldQty: 0, liveTo: null },
+    });
+    expect(await price()).toBe(1500);
+    await prisma.campaignEntry.update({ where: { id: entryId }, data: { liveTo: now } });
+    expect(await price()).toBe(2000);
+    await prisma.buybox.deleteMany({ where: { variantId } });
+    await prisma.stock.deleteMany({ where: { offerId: offer.id } });
+    await prisma.warehouse.deleteMany({ where: { id: warehouse.id } });
+  });
+
+  it('CM2b: budget bells ring once per budget amount, also with two workers', async () => {
+    const id = await campaign('live', { close: -9, start: -5, end: 9 });
+    const set = (data: Prisma.PlatformCampaignUpdateInput) =>
+      prisma.platformCampaign.update({ where: { id }, data });
+    const bells = async (): Promise<string[]> => {
+      const publish = vi.fn().mockResolvedValue(1);
+      await Promise.all([
+        alertCampaignBudgets(prisma, { publish }, now),
+        alertCampaignBudgets(prisma, { publish }, now),
+      ]);
+      return publish.mock.calls.map((c) => String(c[1])).filter((m) => m.includes(id));
+    };
+    const { updatedAt } = await set({
+      platformShareBps: 3000,
+      budgetMinor: 1000n,
+      spentMinor: 799n,
+    });
+    expect(await bells()).toEqual([]);
+    await prisma.$executeRaw`UPDATE promotion.platform_campaign SET spent_minor = 800 WHERE id = ${id}::uuid`;
+    const [first, ...rest] = await bells();
+    expect(rest).toEqual([]);
+    expect(JSON.parse(first ?? '{}')).toMatchObject({
+      room: 'queue:campaigns',
+      data: { kind: 'campaign.budget_warning', link: `/campaigns/${id}` },
+    });
+    expect(await bells()).toEqual([]);
+    // A bell does not make the admin's open form stale.
+    expect((await prisma.platformCampaign.findUniqueOrThrow({ where: { id } })).updatedAt).toEqual(
+      updatedAt,
+    );
+    await set({ spentMinor: 1000n, budgetUsedUpAt: now });
+    expect((await bells()).map((m) => JSON.parse(m).data.kind)).toEqual([
+      'campaign.budget_used_up',
+    ]);
+    expect(await bells()).toEqual([]);
+    // Admin raises the budget: both marks are cleared, 80 % of the new amount rings again.
+    await set({
+      budgetMinor: 2000n,
+      spentMinor: 1600n,
+      budgetUsedUpAt: null,
+      budgetWarnedAt: null,
+      budgetUsedUpBellAt: null,
+    });
+    expect(await bells()).toHaveLength(1);
   });
 });

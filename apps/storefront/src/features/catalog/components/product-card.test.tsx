@@ -36,6 +36,9 @@ describe('ProductCard', () => {
     sellerCount: 3,
     buyBoxWinnerOfferId: '018f0000-0000-7000-8000-000000000005',
     buyBoxPriceMinor: 2500,
+    buyBoxCampaignName: null,
+    buyBoxCampaignSoldOut: false,
+    buyBoxListPriceMinor: null,
     buyBoxCurrency: 'USD',
     buyBoxWinningSellerName: 'Apex Sellers',
     buyBoxSellerRatingAvg: null,
@@ -47,6 +50,8 @@ describe('ProductCard', () => {
         sellerSlug: 'apex-sellers',
         priceMinor: 2500,
         listPriceMinor: null,
+        campaignName: null,
+        campaignSoldOut: false,
         currency: 'USD',
         inStock: true,
         volumeMaxBps: null,
@@ -55,6 +60,8 @@ describe('ProductCard', () => {
         sellerSlug: 'beta-shop',
         priceMinor: 2900,
         listPriceMinor: 3100,
+        campaignName: null,
+        campaignSoldOut: false,
         currency: 'USD',
         inStock: false,
         volumeMaxBps: null,
@@ -127,6 +134,28 @@ describe('ProductCard', () => {
     expect(html).toContain('Out of stock');
     expect(html).not.toContain('Sold by');
     expect(html).not.toContain('offers from');
+  });
+
+  it('CM2b: campaign badge with the struck own price, then the sold-out text', () => {
+    const on = render({
+      ...dummyProduct,
+      buyBoxCampaignName: '12.12 Sale',
+      buyBoxListPriceMinor: 3300,
+    });
+    expect(on).toContain('12.12 Sale');
+    expect(on).toContain('$33.00');
+    expect(on).not.toContain('Sold out at deal price');
+    const gone = render({
+      ...dummyProduct,
+      buyBoxCampaignName: '12.12 Sale',
+      buyBoxCampaignSoldOut: true,
+    });
+    expect(gone).toContain('Sold out at deal price');
+    expect(gone).not.toContain('12.12 Sale');
+    // A shop page names only that shop's campaign.
+    expect(
+      render({ ...dummyProduct, buyBoxCampaignName: '12.12 Sale' }, 'beta-shop'),
+    ).not.toContain('12.12 Sale');
   });
 
   it('C5: "Volume discount" follows the buy-box seller, and on a shop page that shop (VP10)', () => {

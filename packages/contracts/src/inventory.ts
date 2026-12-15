@@ -112,6 +112,11 @@ export const offerSchema = z.object({
   saleStartsAt: z.string().datetime().nullable(),
   saleEndsAt: z.string().datetime().nullable(),
   compareAtMinor: z.string().regex(/^\d+$/).nullable(),
+  /** The running campaign this offer is in, when its price applies (plan/49). */
+  campaign: z
+    .object({ name: z.string(), priceMinor: z.string().regex(/^\d+$/), soldOut: z.boolean() })
+    .nullable()
+    .optional(),
   condition: offerConditionSchema,
   conditionNotes: z.string().nullable(),
   handlingDays: z.number().int().min(0).max(30),

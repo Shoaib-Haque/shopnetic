@@ -13,7 +13,7 @@ import {
   type CartResponse,
   type StorefrontProductOffer,
 } from '@shopnetic/contracts';
-import { Button, PriceTag, Surface, notify } from '@shopnetic/ui';
+import { Button, PriceTag, StatusBadge, Surface, notify } from '@shopnetic/ui';
 import { localized } from '@/lib/localized';
 import { cartStore } from '@/features/cart/cart-store';
 import { CartDrawer, type AddedItemDetails } from '@/features/cart/components/cart-drawer';
@@ -21,7 +21,12 @@ import { flyToCart } from '@/features/cart/fly-to-cart';
 import { SellerRating, formatSellerRatingAvg } from '@/features/shop/components/seller-rating';
 import { usePdpSelection } from './pdp-selection';
 import { MessageSellerButton } from '@/features/messaging/message-seller-button';
-import { buyBoxOffer, effectivePriceMinor } from './variant-model';
+import {
+  activeCampaign,
+  buyBoxOffer,
+  compareAtPriceMinor,
+  effectivePriceMinor,
+} from './variant-model';
 
 /** Stock at or below this shows "Only N left" (urgency, plan/04). */
 const LOW_STOCK = 5;
@@ -128,6 +133,19 @@ function SellerName({ offer, locale }: { offer: StorefrontProductOffer; locale: 
         newSellerText={t('newSeller')}
       />
     </span>
+  );
+}
+
+/** Campaign badge, or why its price is gone (plan/49 CM-D3). */
+function OfferCampaign({ offer }: { offer: StorefrontProductOffer }) {
+  const t = useTranslations('catalog.pdp');
+  if (!offer.campaign) return null;
+  return offer.campaign.soldOut ? (
+    <p className="text-caption font-medium text-muted-foreground">{t('dealSoldOut')}</p>
+  ) : (
+    <StatusBadge tone="success" className="w-fit max-w-full">
+      <span className="truncate">{offer.campaign.name}</span>
+    </StatusBadge>
   );
 }
 
@@ -320,13 +338,16 @@ export function PdpBuyBox() {
             <div className="flex flex-col gap-1.5">
               <PriceTag
                 amountMinor={effectivePriceMinor(offer)}
-                compareAtMinor={offer.salePriceMinor != null ? offer.priceMinor : null}
+                compareAtMinor={compareAtPriceMinor(offer)}
                 compareAtLabel={t('listPrice')}
                 currency={offer.currency}
                 locale={locale}
                 size="lg"
               />
-              {offer.saleEndsAt && <SaleEndsLine saleEndsAt={offer.saleEndsAt} locale={locale} />}
+              <OfferCampaign offer={offer} />
+              {offer.saleEndsAt && !activeCampaign(offer) && (
+                <SaleEndsLine saleEndsAt={offer.saleEndsAt} locale={locale} />
+              )}
               {offer.inStock ? (
                 <p className="text-body-sm font-semibold text-success">
                   {offer.availableQuantity > 0 && offer.availableQuantity <= LOW_STOCK
@@ -422,12 +443,16 @@ export function PdpBuyBox() {
                       />
                     </div>
                   </div>
-                  <PriceTag
-                    amountMinor={effectivePriceMinor(o)}
-                    currency={o.currency}
-                    locale={locale}
-                    size="sm"
-                  />
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <PriceTag
+                      amountMinor={effectivePriceMinor(o)}
+                      compareAtMinor={activeCampaign(o) ? compareAtPriceMinor(o) : null}
+                      currency={o.currency}
+                      locale={locale}
+                      size="sm"
+                    />
+                    <OfferCampaign offer={o} />
+                  </div>
                 </li>
               ))}
             </ul>

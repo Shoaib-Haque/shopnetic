@@ -93,6 +93,7 @@ describe('PdpBuyBox', () => {
         sellerRatingCount: 0,
         priceMinor: 2000,
         salePriceMinor: 1400,
+        campaign: null,
         saleEndsAt: '2026-11-25T12:00:00.000Z',
         currency: 'USD',
         condition: 'new',
@@ -125,6 +126,7 @@ describe('PdpBuyBox', () => {
         sellerRatingCount: 0,
         priceMinor: 2000,
         salePriceMinor: null,
+        campaign: null,
         saleEndsAt: null,
         currency: 'USD',
         condition: 'new',
@@ -155,6 +157,31 @@ describe('PdpBuyBox', () => {
     expect(rated).toContain('Seller rating 4.6 out of 5 from 128 ratings');
   });
 
+  it('shows the campaign price, the struck own price and the badge, then "Sold out at deal price"', () => {
+    const offer = activeSaleVariant.offers[0]!;
+    const campaign = {
+      name: '12.12 Sale',
+      priceMinor: 1200,
+      endsAt: '2026-12-13T00:00:00.000Z',
+      soldOut: false,
+    };
+    const on = render({ ...activeSaleVariant, offers: [{ ...offer, campaign }] });
+    expect(on).toContain('$12.00');
+    expect(on).toContain('$14.00');
+    expect(on).not.toContain('$20.00');
+    expect(on).toContain('12.12 Sale');
+    expect(on).not.toContain('Sale ends');
+    const gone = render({
+      ...activeSaleVariant,
+      offers: [{ ...offer, campaign: { ...campaign, soldOut: true } }],
+    });
+    expect(gone).toContain('Sold out at deal price');
+    expect(gone).toContain('$14.00');
+    expect(gone).toContain('$20.00');
+    expect(gone).not.toContain('$12.00');
+    expect(gone).not.toContain('12.12 Sale');
+  });
+
   it('does not render sale ends line when saleEndsAt is null', () => {
     const html = render(regularPriceVariant);
     expect(html).not.toContain('Sale ends');
@@ -183,6 +210,7 @@ describe('PdpBuyBox', () => {
           sellerRatingCount: 0,
           priceMinor: 2000,
           salePriceMinor: 1400,
+          campaign: null,
           saleEndsAt: '2026-11-25T12:00:00.000Z',
           currency: 'USD',
           condition: 'new',
@@ -434,6 +462,7 @@ describe('PdpBuyBox return policy line (RT0)', () => {
           variantId: 'var-ret-1',
           priceMinor: 2000,
           salePriceMinor: null,
+          campaign: null,
           saleEndsAt: null,
           currency: 'USD',
           condition: 'new',
@@ -471,6 +500,7 @@ describe('PdpBuyBox return policy line (RT0)', () => {
           variantId: 'var-ret-2',
           priceMinor: 2000,
           salePriceMinor: null,
+          campaign: null,
           saleEndsAt: null,
           currency: 'USD',
           condition: 'new',

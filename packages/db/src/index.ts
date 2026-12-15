@@ -7,6 +7,13 @@ export {
   lowestRecentPriceMinor,
   recordOfferPrice,
 } from './offer-price-history.js';
+export {
+  loadCampaignPricingFacts,
+  loadListedCampaignPrices,
+  resolveCampaignLines,
+  type CampaignLineInput,
+  type LoadedCampaignOfferFacts,
+} from './campaign-pricing.js';
 
 /**
  * Model + enum types generated from `prisma/schema.prisma`. Consumers import

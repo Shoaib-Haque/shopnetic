@@ -12,7 +12,7 @@ import {
 } from '@shopnetic/contracts';
 import type { Actor } from '@shopnetic/auth';
 import { Prisma, type PlatformCampaign } from '@shopnetic/db';
-import { recomputeCampaignBudgetState } from '@shopnetic/payments';
+import { emitCampaignPriceChanged, recomputeCampaignBudgetState } from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -248,14 +248,22 @@ export class CampaignsService {
         where: { id: { in: entries.map((e) => e.id) } },
         data: { status: 'removed', decidedBy: actor.accountId, decidedAt: now },
       });
-      await tx.campaignEntry.updateMany({
+      const on = await tx.campaignEntry.findMany({
         where: { campaignId: id, liveFrom: { not: null }, liveTo: null },
+        select: { id: true },
+      });
+      await tx.campaignEntry.updateMany({
+        where: { id: { in: on.map((e) => e.id) } },
         data: { liveTo: now },
       });
       const after = await tx.platformCampaign.update({
         where: { id },
         data: { status: 'cancelled' },
       });
+      await emitCampaignPriceChanged(
+        tx,
+        on.map((e) => e.id),
+      );
       await noticeSellers(
         tx,
         after,

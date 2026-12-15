@@ -200,6 +200,7 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-12-15 — `plan/49` CM2b, no new jobs: `domain-events` handles `campaign.offer_price_changed` (buy box, then a `search-index` job, then live events; a failure is tried again); `campaign-sweep` also rings the admin budget bells. Review pending.
 - 2026-12-15 — `plan/49` CM2a, no new jobs: `checkout-hold-sweeper` also deletes expired campaign claims; `campaign-sweep` opens and closes the price window (`live_from` / `live_to`); `order-deadline-sweeper` cancellations give campaign units and budget back. Review pending.
 - 2026-12-15 — `plan/49` CM1: new queues `campaign-sweep` (every minute: `open` → `scheduled` → `live` → `ended`, undecided entries expire at the start, seller bells) and `campaign-applications-bell` (daily 09:00 UTC, one admin bell per campaign with waiting applications). Review pending.
 - 2026-12-15 — Fix: the hourly media cleanup sweeps only `product/` and `offer/` files. Before, it also deleted KYC documents, message attachments, return / review photos and statements after one hour. Worker tests that need Postgres now run only on a database named `scratch` (`apps/workers/vitest.setup.ts`).

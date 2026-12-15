@@ -80,6 +80,7 @@
       "valueOutOfStock": "out of stock",
       "valueUnavailable": "not available with your other choices",
       "listPrice": "List:",
+      "dealSoldOut": "Sold out at deal price",
       "saleEnds": "Sale ends {date}",
       "saleEndsCountdown": "{hours, plural, =0 {Ends in {minutes}m} other {Ends in {hours}h {minutes}m}}",
       "promoPercent": "Save {percent}% with code {code}",
@@ -188,7 +189,8 @@
       "offers": "{count, plural, one {# offer} other {# offers}}",
       "offersFrom": "{count, plural, one {# offer} other {# offers}} from {price}",
       "soldBy": "Sold by {seller}",
-      "volumeDiscount": "Volume discount"
+      "volumeDiscount": "Volume discount",
+      "dealSoldOut": "Sold out at deal price"
     },
     "listing": {
       "allProducts": "All products",

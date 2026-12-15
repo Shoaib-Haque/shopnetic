@@ -1,10 +1,11 @@
-import type { Prisma, PrismaClient } from '@shopnetic/db';
+import { loadListedCampaignPrices, type Prisma, type PrismaClient } from '@shopnetic/db';
 import { resolveBuybox } from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
 
 const log = createLogger({ service: 'recalculate-buybox' });
 
-export interface BuyboxRecalculateTx {
+export interface BuyboxRecalculateTx
+  extends Pick<Prisma.TransactionClient, 'campaignEntry' | 'campaignClaim' | 'campaignUse'> {
   $executeRaw: Prisma.TransactionClient['$executeRaw'];
   variant: {
     findUnique: Prisma.TransactionClient['variant']['findUnique'];
@@ -63,11 +64,20 @@ export async function recalculateBuybox(
         : [];
     const approvedSellerIds = new Set(approvedSellers.map((s) => s.id));
 
+    const now = new Date();
+    // Stored price: units in open checkouts are not counted, nothing refreshes it when they expire.
+    const campaignPrices = await loadListedCampaignPrices(
+      tx,
+      { offerIds: rawOffers.map((o) => o.id) },
+      { now, countHeld: false },
+    );
+
     const resolved = resolveBuybox({
       offers: rawOffers,
       approvedSellerIds,
       productCurrency: variant?.product?.currency,
-      now: new Date(),
+      campaignPrices,
+      now,
     });
 
     let winningSellerName: string | null = null;

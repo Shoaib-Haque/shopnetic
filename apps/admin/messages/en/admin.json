@@ -19,6 +19,8 @@
         "payoutAlert": "Seller payout alert",
         "walletCashoutRequested": "Wallet cash-out requested",
         "campaignApplications": "Campaign applications waiting",
+        "campaignBudgetWarning": "Campaign budget 80% spent",
+        "campaignBudgetUsedUp": "Campaign budget used up",
         "systemAlert": "System alert",
         "notification": "Staff notification"
       },

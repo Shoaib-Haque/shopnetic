@@ -1,5 +1,13 @@
 import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
-import type { Cart, CartItem, CartItemAlert, CartItemAlertChangeType, Prisma } from '@shopnetic/db';
+import {
+  loadCampaignPricingFacts,
+  resolveCampaignLines,
+  type Cart,
+  type CartItem,
+  type CartItemAlert,
+  type CartItemAlertChangeType,
+  type Prisma,
+} from '@shopnetic/db';
 import {
   activeSalePriceMinor,
   cartItemSnapshotSchema,
@@ -10,10 +18,6 @@ import {
   type CartResponse,
   type SellerCartGroup,
 } from '@shopnetic/contracts';
-import {
-  loadCampaignPricingFacts,
-  resolveCampaignLines,
-} from '../campaigns/campaign-pricing.loader.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OfferService } from '../inventory/offer.service.js';
 import { SellerService } from '../seller/seller.service.js';

@@ -187,9 +187,11 @@ import {
   CAMPAIGN_BELL_PATTERN,
   CAMPAIGN_BELL_QUEUE_NAME,
   CAMPAIGN_BELL_SCHEDULER_ID,
+  alertCampaignBudgets,
   alertWaitingApplications,
   sweepCampaigns,
 } from './promotions/campaign-sweeper.js';
+import { createCampaignPriceRefresh } from './promotions/campaign-price-refresh.js';
 import {
   buildCampaignDispatchJobs,
   isCampaignDispatchEvent,
@@ -392,6 +394,7 @@ function main(): void {
       },
       liveEventPublisher,
       notificationDispatchQueue,
+      createCampaignPriceRefresh(prisma, searchIndexQueue),
     ),
     {
       connection,
@@ -1181,6 +1184,8 @@ function main(): void {
     async () => {
       const summary = await sweepCampaigns({ prisma, logger: log });
       if (Object.values(summary).some((n) => n > 0)) log.info({ ...summary }, 'campaign sweep');
+      const bells = await alertCampaignBudgets(prisma, pubRedis);
+      if (bells.warned + bells.usedUp > 0) log.info(bells, 'campaign budget bells');
     },
     { connection, concurrency: 1 },
   );

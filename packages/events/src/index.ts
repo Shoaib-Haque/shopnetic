@@ -121,6 +121,8 @@ export const DomainEvent = {
   MESSAGING_THREAD_READ: 'messaging.thread_read',
   // campaigns (plan/49 CM-T12)
   CAMPAIGN_SELLER_NOTICE: 'campaign.seller_notice',
+  /** An offer's campaign price went on or off: buy box, search and open pages follow. */
+  CAMPAIGN_OFFER_PRICE_CHANGED: 'campaign.offer_price_changed',
 } as const;
 
 export type DomainEvent = (typeof DomainEvent)[keyof typeof DomainEvent];

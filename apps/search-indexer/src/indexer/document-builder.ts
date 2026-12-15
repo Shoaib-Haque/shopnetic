@@ -1,6 +1,8 @@
-import type { PrismaClient } from '@shopnetic/db';
+import { loadListedCampaignPrices, type PrismaClient } from '@shopnetic/db';
 import {
   activeSalePriceMinor,
+  effectivePriceMinor,
+  listedPriceMinor,
   docToPlainText,
   productDescriptionValueSchema,
   type SearchDocument,
@@ -63,6 +65,12 @@ export async function buildSearchDocumentForVariant(
   let inStock = false;
   const prices: number[] = [];
   const now = new Date();
+  // Stored price: units in open checkouts are not counted, nothing refreshes it when they expire.
+  const campaignPrices = await loadListedCampaignPrices(
+    prisma,
+    { offerIds: offers.map((o) => o.id) },
+    { now, countHeld: false },
+  );
 
   for (const offer of offers) {
     const available = offer.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
@@ -71,7 +79,7 @@ export async function buildSearchDocumentForVariant(
       inStock = true;
     }
 
-    const effectivePrice = activeSalePriceMinor(offer, now) ?? offer.priceMinor;
+    const effectivePrice = listedPriceMinor(offer, campaignPrices.get(offer.id), now);
     const price = Number(effectivePrice);
     if (Number.isFinite(price) && price >= 0) {
       prices.push(price);
@@ -113,12 +121,16 @@ export async function buildSearchDocumentForVariant(
       if (!sellerSlug) return [];
       const available = o.stocks.reduce((sum, s) => sum + Math.max(0, s.onHand - s.reserved), 0);
       const activeSale = activeSalePriceMinor(o, now);
-      const onSale = activeSale != null;
+      const listed = campaignPrices.get(o.id);
+      const campaign = listed?.soldOut ? undefined : listed;
+      const ownListPrice = activeSale != null ? Number(o.priceMinor) : null;
       return [
         {
           sellerSlug,
-          priceMinor: Number(activeSale ?? o.priceMinor),
-          listPriceMinor: onSale ? Number(o.priceMinor) : null,
+          priceMinor: Number(listedPriceMinor(o, campaign, now)),
+          listPriceMinor: campaign ? Number(effectivePriceMinor(o, now)) : ownListPrice,
+          campaignName: listed?.campaignName ?? null,
+          campaignSoldOut: listed?.soldOut ?? false,
           currency: o.currency,
           inStock: available > 0 || o.stocks.some((s) => s.backorder),
           volumeMaxBps: volumeMaxBySeller.get(o.sellerId) ?? null,
@@ -131,6 +143,15 @@ export async function buildSearchDocumentForVariant(
   const buybox = await prisma.buybox.findUnique({
     where: { variantId },
   });
+
+  // The card names the campaign only while the stored buy box price really is the campaign price.
+  const winner = offers.find((o) => o.id === buybox?.winningOfferId);
+  const winnerListed = winner ? campaignPrices.get(winner.id) : undefined;
+  const winnerOnCampaignPrice =
+    winnerListed !== undefined &&
+    !winnerListed.soldOut &&
+    winnerListed.priceMinor === buybox?.winningPriceMinor;
+  const winnerCampaign = winnerOnCampaignPrice || winnerListed?.soldOut ? winnerListed : undefined;
 
   // Price range calculation
   let minPrice = prices.length > 0 ? Math.min(...prices) : 0;
@@ -237,6 +258,10 @@ export async function buildSearchDocumentForVariant(
     sellerCount: buybox?.sellerCount ?? offers.length,
     buyBoxWinnerOfferId: buybox?.winningOfferId ?? null,
     buyBoxPriceMinor: buybox?.winningPriceMinor != null ? Number(buybox.winningPriceMinor) : null,
+    buyBoxCampaignName: winnerCampaign?.campaignName ?? null,
+    buyBoxCampaignSoldOut: winnerCampaign?.soldOut ?? false,
+    buyBoxListPriceMinor:
+      winner && winnerOnCampaignPrice ? Number(effectivePriceMinor(winner, now)) : null,
     buyBoxCurrency: buybox?.winningCurrency ?? product.currency ?? 'USD',
     buyBoxWinningSellerName: buybox?.winningSellerName ?? null,
     buyBoxVolumeMaxBps: buybox?.winningSellerId

@@ -342,6 +342,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Changelog
 
+- 2026-12-15 — `49` CM2b: `promotion.campaign_entry.sold_out_notice_at` (migration `20270113100000`).
 - 2026-12-15 — `49` CM2a: `promotion.campaign_claim` (units and budget held at checkout) and `promotion.campaign_use` (one row per order line, reversed on cancel); `campaign_entry.live_from`, `live_to`, `funding_base_minor`; campaign price columns on checkout and order lines (migration `20270112100000`). Rules in `49` section 4.2a.
 - 2026-12-15 — `49` CM1: `promotion.CampaignEntryStatus` gains `expired` (migration `20270111100000`).
 - 2026-12-15 — `49` CM0: `inventory.offer_price_history`; `promotion.platform_campaign`, `campaign_entry`, `slot_item`, `campaign_reminder`; `orders.order_line.campaign_entry_id` + `campaign_platform_discount_minor`; extension `btree_gist` (migrations `20270110100000`–`20270110100200`). Tables and rules in `49` section 4.1.

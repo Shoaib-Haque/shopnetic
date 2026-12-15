@@ -100,6 +100,7 @@ function variant(
         variantId: id,
         priceMinor: 100,
         salePriceMinor: null,
+        campaign: null,
         saleEndsAt: null,
         currency: 'USD',
         condition: 'new',

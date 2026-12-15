@@ -37,6 +37,7 @@ import {
   lockWallet,
   mapStripeDeclineError,
   PointsError,
+  emitCampaignPriceChanged,
   recomputeCampaignBudgetState,
   reserveParcelWallet,
   WalletError,
@@ -51,10 +52,7 @@ import { DomainEvent } from '@shopnetic/events';
 import { isBuyerBlocked } from '../identity/buyer-gate.js';
 import { isSavedCardExpired } from '../payment/saved-cards.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  loadCampaignPricingFacts,
-  resolveCampaignLines,
-} from '../campaigns/campaign-pricing.loader.js';
+import { noticeSoldOut } from '../campaigns/campaign-store.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import {
@@ -97,7 +95,14 @@ import { priceWithVolume } from '../coupons/volume-pricing.js';
 import { toAppliedDealView, toDealNudgeView } from '../coupons/bogo-views.js';
 import { writeInventoryOutbox } from '../inventory/inventory-outbox.js';
 import { RedisService } from '../redis/redis.service.js';
-import { Prisma, type CheckoutLine, type CheckoutSession, type Offer } from '@shopnetic/db';
+import {
+  Prisma,
+  loadCampaignPricingFacts,
+  resolveCampaignLines,
+  type CheckoutLine,
+  type CheckoutSession,
+  type Offer,
+} from '@shopnetic/db';
 
 /** Order for stock rows touched in one transaction; plain code-point order of the uuid text. */
 const byId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -2568,6 +2573,7 @@ export class CheckoutService {
           const subOrderIdBySeller = new Map<string, string>();
 
           const affectedCampaignIdsForBudget = new Set<string>();
+          const soldOutEntryIds: string[] = [];
 
           // Create SubOrders, Lines, and Authorizations
           for (const b of subOrderBreakdowns) {
@@ -2700,12 +2706,15 @@ export class CheckoutService {
                       ...(hitSoldOut ? { status: 'sold_out', liveTo: now } : {}),
                     },
                   });
+                  if (hitSoldOut) soldOutEntryIds.push(lockedEntry.id);
 
                   if (line.campaignPlatformPartMinor > 0n) {
-                    await tx.platformCampaign.update({
-                      where: { id: lockedEntry.campaignId },
-                      data: { spentMinor: { increment: line.campaignPlatformPartMinor } },
-                    });
+                    // Raw on purpose: an order must not move `updated_at` (the admin's edit guard).
+                    await tx.$executeRaw`
+                      UPDATE "promotion"."platform_campaign"
+                      SET "spent_minor" = "spent_minor" + ${line.campaignPlatformPartMinor}
+                      WHERE "id" = ${lockedEntry.campaignId}::uuid
+                    `;
                     affectedCampaignIdsForBudget.add(lockedEntry.campaignId);
                   }
                 }
@@ -2733,6 +2742,8 @@ export class CheckoutService {
           for (const cid of affectedCampaignIdsForBudget) {
             await recomputeCampaignBudgetState(tx, cid, now);
           }
+          await emitCampaignPriceChanged(tx, soldOutEntryIds);
+          await noticeSoldOut(tx, soldOutEntryIds, now);
           await tx.campaignClaim.deleteMany({ where: { sessionId } });
 
           if (needsCard) {

@@ -5,6 +5,12 @@ import {
   type BuyboxRecalculateTx,
 } from './recalculate-buybox.js';
 
+const noCampaigns = {
+  campaignEntry: { findMany: vi.fn().mockResolvedValue([]) },
+  campaignClaim: {},
+  campaignUse: {},
+} as never as Pick<BuyboxRecalculateTx, 'campaignEntry' | 'campaignClaim' | 'campaignUse'>;
+
 describe('recalculateBuybox worker utility', () => {
   it('selects the lowest priced in-stock offer as winner and updates buybox', async () => {
     const mockUpsert = vi.fn().mockResolvedValue({});
@@ -53,6 +59,7 @@ describe('recalculateBuybox worker utility', () => {
           shop: { displayName: 'Apex Sellers' },
         }),
       },
+      ...noCampaigns,
       buybox: {
         upsert: mockUpsert,
       },
@@ -126,6 +133,7 @@ describe('recalculateBuybox worker utility', () => {
         findMany: vi.fn().mockResolvedValue([{ id: 'seller-1' }]),
         findUnique: vi.fn().mockResolvedValue(null),
       },
+      ...noCampaigns,
       buybox: {
         upsert: mockUpsert,
       },
@@ -198,6 +206,7 @@ describe('recalculateBuybox worker utility', () => {
           shop: { displayName: 'Apex Sellers' },
         }),
       },
+      ...noCampaigns,
       buybox: {
         upsert: mockUpsert,
       },
@@ -280,6 +289,7 @@ describe('recalculateBuybox worker utility', () => {
           shop: { displayName: 'Beta Shop' },
         }),
       },
+      ...noCampaigns,
       buybox: {
         upsert: mockUpsert,
       },

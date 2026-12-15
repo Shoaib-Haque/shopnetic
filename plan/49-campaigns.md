@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens) and CM2a (buyer pricing and money) built 2026-12-15, review pending; CM2b–CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15, review pending; CM3 and CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -120,7 +120,7 @@ Lock order in hold and placement: stock (as today), then campaigns by id, then e
 
 **As built in CM2a (2026-12-15, agy started, Claude finished; review pending).** Migration `20270112100000_campaigns_cm2a`.
 
-- One price rule, `resolveCampaignPricing` in `packages/contracts/src/pricing.ts`, loaded by `campaign-pricing.loader.ts` and used by the cart, the checkout session, the hold and placement. Lines of one campaign in one order share the budget: each line sees what the lines before it took.
+- One price rule, `resolveCampaignPricing` in `packages/contracts/src/pricing.ts`, loaded by `packages/db/src/campaign-pricing.ts` (moved there in CM2b) and used by the cart, the checkout session, the hold and placement. Lines of one campaign in one order share the budget: each line sees what the lines before it took.
 - **Blocks checkout or not.** Only "some left, but the line asks for more" blocks (`dealNeedsLowerQty`): fewer units left than asked, or a buyer limit with units still free. No units left, budget used up, or a buyer limit already fully used → own price, checkout stays open and the buyer is told.
 - **A deal lost at hold or placement** answers 409 once and returns the re-priced `session`, already saved. The checkout page shows old → new total and holds again by itself; the next try goes on at the own price.
 - The cart and the session do not count the buyer's own open session as "held by others". An open session is reused only if each line still has the same campaign entry.
@@ -129,9 +129,20 @@ Lock order in hold and placement: stock (as today), then campaigns by id, then e
 - **Price fields.** Cart: `unitPriceMinor` = C, `listUnitPriceMinor` = own price (struck through). Checkout session and orders: `unitPriceMinor` = own price, with the campaign price, name and P / S beside it.
 - **Screens.** Buyer: campaign name on the line and a "Campaign discount" row in every summary; the parcel "Discount" row at checkout leaves it out, because the line price already has it. Seller and admin order pages show the split; the invoice names the campaign under the item.
 
+**As built in CM2b (2026-12-15, Claude; review pending).** Migration `20270113100000_campaigns_cm2b` (`campaign_entry.sold_out_notice_at`).
+
+- **One shown price.** `loadListedCampaignPrices` (`packages/db`) gives the campaign price of an offer at quantity 1, for no buyer in particular. The product page, shop page, both buy boxes (API and worker), the search document and the seller offer list all use it. It only returns an offer whose campaign price wins, or whose deal units are gone (`soldOut`).
+- **Held units.** The product page and shop page are worked out on each request and count units in open checkouts. The buy box, search document and seller offer list do **not** count them: they are stored or shared views, and nothing would refresh them when a hold runs out. So while the last unit is in someone's checkout (at most 15 minutes), search can still show the deal and the product page says "Sold out at deal price".
+- **Struck price** is the own price: the sale price when the seller has a sale, else the normal price. The sale end line is hidden while the campaign price is shown. "Sold out at deal price" shows on the product page, other offers and cards until the entry's end.
+- **Price on or off.** One helper, `emitCampaignPriceChanged`, writes `campaign.offer_price_changed` to the inventory outbox in the same transaction as start, end, cancel, remove, sold out, on again, budget stop and budget reopen. The worker then works out the buy box, then queues the search document, then sends `price.updated` and `buybox.updated`. The event name is outside the prefixes the relay sends straight to search: otherwise the document would copy the old buy box price.
+- **Open product pages.** The product data is cached for 60 seconds, so a live refresh used to show the old price (also for normal price changes). The page now calls `POST /api/catalog/products/[slug]/expire` first, which drops that product's cached data (at most once a second per product).
+- **Seller notice `sold_out`:** at most once a day (UTC) per offer.
+- **Admin bells** ring from `campaign-sweep`: `campaign.budget_warning` at 80 %, `campaign.budget_used_up` at the end, once per budget amount. If both happen within one minute only "used up" rings.
+- Orders and bells no longer move the campaign's `updated_at`. Before, every order made an admin's open edit form stale (409).
+
 ### 4.3 Jobs and events (CM-T10 – CM-T12)
 
-- **CM-T10** `campaign-sweeper` (every minute): status moves (`open` → `scheduled` at applications close, → `live` at start, → `ended` at end), reindex the entries' products at each edge (outbox `offer.updated`), send reminders at start.
+- **CM-T10** `campaign-sweeper` (every minute): status moves (`open` → `scheduled` at applications close, → `live` at start, → `ended` at end), reindex the entries' products at each edge (outbox `campaign.offer_price_changed`, see CM2b), send reminders at start.
 - **CM-T11** Price history writer in the offer service and `sale-window-sweeper` (CM-T3).
 - **CM-T12** Notifications: seller — invited, application approved / rejected, campaign starts, entry sold out, removed by admin; admin bell — applications waiting (daily), budget 80 % / 100 %; buyer — "Remind me" at start (CM-P6).
 
@@ -148,7 +159,7 @@ Pricing function unit tested with section 3; integration tests for deal quantity
 
 ## 5. Batches
 
-Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one. 6 batches (estimate in `21` was 3) because of price history, the slots screens and CM2 split in two on 2026-12-15. agy started CM2a and Claude finished it; from CM2b on agy builds and Claude verifies.
+Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one. 6 batches (estimate in `21` was 3) because of price history, the slots screens and CM2 split in two on 2026-12-15. agy started CM2a and Claude finished it; Claude built CM2b; from CM3 on agy builds and Claude verifies.
 
 | Batch | Contents | Needs |
 | --- | --- | --- |
@@ -181,12 +192,14 @@ Use review with admin@ (campaign:manage), service@ (no access), seller@ (Apex), 
 
 ### Group C — Buyer pricing (CM2a, CM2b)
 
-- C1 (CM2b) Campaign live → product page, search card and cart show the campaign price and badge; the buy box uses it.
+- C1 (CM2b) Campaign live → product page, search card, shop page and cart show the campaign price, the struck own price and the badge; the buy box uses it.
+- C1a (CM2b) Keep a product page open while someone buys the last deal unit → within a few seconds it shows the own price and "Sold out at deal price" without a reload (or the next cheapest seller); the search card says the same.
+- C1b (CM2b) Seller "My offers": "In campaign … at USD …" under the price; after the last unit "Sold out at the deal price in …" and one bell. Cancel that order and sell it again the same day → no second bell.
 - C2 Section 3 example: invoice and admin order page show the discount split; seller balance and commission $1.65; `/ledger` promotion expense $1.50; budget bar moves.
 - C3 Coupon without "also on sale items" does not apply to the campaign item; with it on, it does; points apply; a volume price lower than the campaign price wins.
 - C4 Flash: last unit — two buyers check out at once → one gets it, the other sees "Sold out at deal price" with the normal price; per-buyer limit 2 → third unit refused with a message.
 - C5 Cancel a parcel before pickup while live → units and budget come back, a sold-out offer is on sale again; after the end → only the budget amount comes back.
-- C6 Budget at 80 % → admin bell (CM2b); at 100 % → entries without "continue on my own" go back to normal price, the others keep it at the seller's cost; admin raises the budget → the stopped entries are on again.
+- C6 Budget at 80 % → admin bell "Campaign budget 80% spent" within a minute, once; at 100 % → bell "Campaign budget used up" and entries without "continue on my own" go back to normal price, the others keep it at the seller's cost; admin raises the budget → the stopped entries are on again.
 - C7 Cart with 3 units when 1 is left at the deal price → "Only 1 left at the deal price", checkout blocked until the quantity is 1.
 - C7a At the Delivery step, another buyer takes the last unit; continue to review → "The deal is sold out…" with the old and new total, the items are held at the normal price and "Place your order" works.
 - C7b Limit 3, 2 already bought → 2 in the cart says "You can buy 1 at the deal price" and blocks; cancel the first parcel → 2 are allowed again.
@@ -229,6 +242,7 @@ Not part of campaigns: seller Messages (`seller/v1/messaging/*`), Returns (`sell
 
 ## Changelog
 
+- 2026-12-15 — CM2b built, review pending: campaign price, badge and sold-out text on product page, shop page and cards, buy box and search, event at every on / off change, seller offer list and `sold_out` notice, admin budget bells; migration `20270113100000`. Details in "As built in CM2b". UI tests C1a and C1b added.
 - 2026-12-15 — CM2a built, review pending: campaign price in cart, checkout and orders, funding split, holds, uses, buyer limit, budget stop and return, cancellation, 30-day rule; migration `20270112100000`. Choices made while building are in "As built in CM2a" (section 4.2a). UI tests C7a–C7c added.
 - 2026-12-15 — Owner: past campaign prices count as the lowest price in 30 days (CM-T27). CM2 rules written out (CM-T18–CM-T27), CM2 split into CM2a and CM2b, agy builds from CM2a. Seller 403 fix planned after CM4 (section 9).
 - 2026-12-15 — CM1 built, review pending: admin campaigns (create, edit, open, cancel, applications, invitations), seller campaigns (apply, accept, withdraw), sweeper and notices, migration `20270111100000`. Banner upload moved to CM3. No buyer pricing yet. Details in "As built in CM1".

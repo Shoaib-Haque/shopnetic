@@ -1,6 +1,7 @@
 import { Prisma } from '@shopnetic/db';
 import { effectivePriceMinor } from '@shopnetic/contracts';
 import type { LedgerTx } from '../ledger/ledger.js';
+import { emitCampaignPriceChanged } from './campaign-price-changed.js';
 
 /**
  * Recomputes `budget_used_up_at` and stops/reopens live entries without "continue on my own"
@@ -31,10 +32,7 @@ export async function recomputeCampaignBudgetState(
 
   if (campaign.platformShareBps === 0 || campaign.budgetMinor === null) {
     if (campaign.budgetUsedUpAt !== null) {
-      await tx.platformCampaign.update({
-        where: { id: campaign.id },
-        data: { budgetUsedUpAt: null },
-      });
+      await setUsedUpAt(tx, campaign.id, null);
     }
     return { usedUp: false };
   }
@@ -86,10 +84,7 @@ export async function recomputeCampaignBudgetState(
 
   if (usedUp) {
     if (campaign.budgetUsedUpAt === null) {
-      await tx.platformCampaign.update({
-        where: { id: campaign.id },
-        data: { budgetUsedUpAt: now },
-      });
+      await setUsedUpAt(tx, campaign.id, now);
     }
     if (campaign.status === 'live') {
       const stopIds = entries
@@ -105,16 +100,14 @@ export async function recomputeCampaignBudgetState(
           where: { id: { in: stopIds } },
           data: { liveTo: now },
         });
+        await emitCampaignPriceChanged(tx, stopIds);
       }
     }
     return { usedUp: true };
   }
 
   if (campaign.budgetUsedUpAt !== null) {
-    await tx.platformCampaign.update({
-      where: { id: campaign.id },
-      data: { budgetUsedUpAt: null },
-    });
+    await setUsedUpAt(tx, campaign.id, null);
   }
   if (campaign.status === 'live' && campaign.endsAt > now) {
     const reopenIds = entries
@@ -128,7 +121,16 @@ export async function recomputeCampaignBudgetState(
         where: { id: { in: reopenIds } },
         data: { liveTo: null },
       });
+      await emitCampaignPriceChanged(tx, reopenIds);
     }
   }
   return { usedUp: false };
+}
+
+/** Raw on purpose: an order must not move `updated_at`, or every admin edit during a sale is stale. */
+async function setUsedUpAt(tx: LedgerTx, campaignId: string, at: Date | null): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE "promotion"."platform_campaign" SET "budget_used_up_at" = ${at}
+    WHERE "id" = ${campaignId}::uuid
+  `;
 }

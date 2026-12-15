@@ -17,6 +17,16 @@ export const storefrontProductOfferSchema = z.object({
   priceMinor: z.number().int().nonnegative(),
   salePriceMinor: z.number().int().nonnegative().nullable().default(null),
   saleEndsAt: z.string().datetime().nullable().default(null),
+  /** Campaign price (plan/49 CM-T6). `soldOut`: the own price applies, the buyer is told why. */
+  campaign: z
+    .object({
+      name: z.string(),
+      priceMinor: z.number().int().nonnegative(),
+      endsAt: z.string().datetime(),
+      soldOut: z.boolean(),
+    })
+    .nullable()
+    .default(null),
   currency: z.string(),
   condition: z.string(),
   conditionNotes: z.string().nullable().default(null),
@@ -140,6 +150,9 @@ export const storefrontShopProductSchema = z.object({
   /** This shop's price: lowest in-stock offer (sale price if on sale), else lowest offer. */
   priceMinor: z.number().int().nonnegative(),
   listPriceMinor: z.number().int().nonnegative().nullable().default(null),
+  /** Campaign of this offer: `priceMinor` is its price, or its deal units are gone (`campaignSoldOut`). */
+  campaignName: z.string().nullable().default(null),
+  campaignSoldOut: z.boolean().default(false),
   currency: z.string(),
   inStock: z.boolean(),
 });

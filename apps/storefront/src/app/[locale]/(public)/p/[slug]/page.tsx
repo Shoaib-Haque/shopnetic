@@ -20,7 +20,7 @@ import {
   fetchPublicVolumePrice,
 } from '@/features/catalog/api';
 import { PublicCouponBadges } from '@/features/catalog/components/public-coupon-badges';
-import { buyBoxOffer } from '@/features/catalog/pdp/variant-model';
+import { activeCampaign, buyBoxOffer } from '@/features/catalog/pdp/variant-model';
 import { VolumePriceTable } from '@/features/catalog/pdp/volume-price-table';
 import { serverEnv } from '@/config/server-env';
 import type { ProductLdReview } from '@/features/catalog/pdp/product-ld';
@@ -119,7 +119,9 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
     // C5: the buy-box seller's volume price on this product (VP9).
     buyBox ? fetchPublicVolumePrice(buyBox.sellerId, product.id) : null,
   ]);
-  const isSalePrice = buyBox?.salePriceMinor != null;
+  // A campaign price counts as a sale price (plan/49 CM-D5).
+  const isSalePrice =
+    buyBox !== undefined && (buyBox.salePriceMinor != null || activeCampaign(buyBox) !== undefined);
 
   const chain = product.categoryPath.map((seg, i) => {
     const cat = categories.find((c) => c.slug === seg);
@@ -166,7 +168,11 @@ export default async function ProductDetailPage({ params, searchParams }: Props)
         })}
       />
       <JsonLd data={breadcrumbListLd(crumbs)} />
-      <CatalogRealtimeSync productId={product.id} realtimeUrl={serverEnv.REALTIME_URL} />
+      <CatalogRealtimeSync
+        productId={product.id}
+        slug={product.slug}
+        realtimeUrl={serverEnv.REALTIME_URL}
+      />
       <Container className="flex flex-col gap-6 py-6">
         <Breadcrumbs items={crumbs} />
 

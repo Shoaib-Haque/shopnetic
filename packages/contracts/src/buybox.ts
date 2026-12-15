@@ -1,4 +1,4 @@
-import { activeSalePriceMinor, type SaleWindowOffer } from './pricing.js';
+import { listedPriceMinor, type ListedCampaignPrice, type SaleWindowOffer } from './pricing.js';
 
 export interface BuyboxCandidateStock {
   onHand: number;
@@ -20,6 +20,8 @@ export interface ResolveBuyboxParams {
   offers: BuyboxCandidateOffer[];
   approvedSellerIds: Iterable<string>;
   productCurrency?: string | null | undefined;
+  /** Campaign price per offer id, from `loadListedCampaignPrices` (plan/49 CM-T6). */
+  campaignPrices?: ReadonlyMap<string, Pick<ListedCampaignPrice, 'priceMinor' | 'soldOut'>>;
   now?: Date | undefined;
 }
 
@@ -46,7 +48,7 @@ export interface ResolvedBuybox {
  *
  * Rules:
  * 1. Only active offers from approved sellers are eligible.
- * 2. Effective price uses `activeSalePriceMinor` if within promotional window, else `priceMinor`.
+ * 2. Effective price: the campaign price while it is on, else the active sale price, else `priceMinor`.
  * 3. Qualifying offers must have available stock (`onHand - reserved > 0`) or allow backorders.
  * 4. Competition is scoped to the product reference currency (default 'USD') if any qualifying offers match it,
  *    otherwise scopes to the currency with the most qualifying offers.
@@ -61,6 +63,7 @@ export function resolveBuybox({
   offers,
   approvedSellerIds,
   productCurrency = 'USD',
+  campaignPrices,
   now = new Date(),
 }: ResolveBuyboxParams): ResolvedBuybox {
   const approvedSet =
@@ -68,7 +71,7 @@ export function resolveBuybox({
   const eligibleOffers = offers.filter((o) => approvedSet.has(o.sellerId));
 
   const getEffectivePrice = (o: BuyboxCandidateOffer): bigint => {
-    return activeSalePriceMinor(o, now) ?? o.priceMinor;
+    return listedPriceMinor(o, campaignPrices?.get(o.id), now);
   };
 
   const withAvailability = eligibleOffers.map((o) => {

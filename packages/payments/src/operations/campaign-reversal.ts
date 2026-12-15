@@ -1,6 +1,7 @@
 import { Prisma } from '@shopnetic/db';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { recomputeCampaignBudgetState } from './campaign-budget.js';
+import { emitCampaignPriceChanged } from './campaign-price-changed.js';
 
 /**
  * CM-T26 (plan/49): Per-parcel campaign reversal when a parcel is cancelled before pickup.
@@ -86,8 +87,7 @@ export async function reverseCampaignUsesForSubOrder(
   for (const [campaignId, amount] of campaignPlatformReturn.entries()) {
     await tx.$executeRaw`
       UPDATE "promotion"."platform_campaign"
-      SET "spent_minor" = GREATEST(0, "spent_minor" - ${amount}),
-          "updated_at" = ${now}
+      SET "spent_minor" = GREATEST(0, "spent_minor" - ${amount})
       WHERE "id" = ${campaignId}::uuid
     `;
   }
@@ -105,6 +105,7 @@ export async function reverseCampaignUsesForSubOrder(
         ...(reopenSoldOut ? { status: 'approved', liveTo: null } : {}),
       },
     });
+    if (reopenSoldOut) await emitCampaignPriceChanged(tx, [entryId]);
   }
 
   for (const campaignId of campaignIds) {

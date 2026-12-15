@@ -1,6 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   activeSalePriceMinor,
+  listedPriceMinor,
   localizedTextSchema,
   SHOP_PAGE_SIZE,
   mediaVariantsSchema,
@@ -21,7 +22,7 @@ import {
   type HomeDepartmentTilesResponse,
   type DepartmentTileSubCategory,
 } from '@shopnetic/contracts';
-import { Prisma } from '@shopnetic/db';
+import { Prisma, loadListedCampaignPrices } from '@shopnetic/db';
 
 /** Sub-category cells per department tile (2×2, plan/40 section 5.2). */
 const TILE_CELLS = 4;
@@ -42,6 +43,8 @@ interface ShopProductDbRow {
   product_created_at: Date;
   brand_name: string | null;
   price_minor: bigint;
+  campaign_name: string | null;
+  campaign_sold_out: boolean;
   list_price_minor: bigint | null;
   currency: string;
   in_stock: boolean;
@@ -330,6 +333,11 @@ export class StorefrontService {
 
     // Build storefront variants
     const now = new Date();
+    const campaignPrices = await loadListedCampaignPrices(
+      this.prisma,
+      { offerIds: offers.map((o) => o.id) },
+      { now },
+    );
     const variants: StorefrontVariant[] = product.variants.map((variant) => {
       const variantOffers = offers.filter((o) => o.variantId === variant.id);
       const buybox = buyboxMap.get(variant.id);
@@ -340,6 +348,7 @@ export class StorefrontService {
         const allowsBackorder = o.stocks.some((s) => s.backorder);
         const inStock = onHand > 0 || allowsBackorder;
         const activeSale = activeSalePriceMinor(o, now);
+        const campaign = campaignPrices.get(o.id);
 
         return {
           id: o.id,
@@ -355,6 +364,14 @@ export class StorefrontService {
           salePriceMinor: activeSale != null ? Number(activeSale) : null,
           saleEndsAt:
             activeSale != null && o.saleEndsAt != null ? o.saleEndsAt.toISOString() : null,
+          campaign: campaign
+            ? {
+                name: campaign.campaignName,
+                priceMinor: Number(campaign.priceMinor),
+                endsAt: campaign.endsAt.toISOString(),
+                soldOut: campaign.soldOut,
+              }
+            : null,
           currency: o.currency,
           condition: o.condition,
           conditionNotes: o.conditionNotes,
@@ -383,6 +400,8 @@ export class StorefrontService {
       }));
 
       const hasStock = mappedOffers.some((o) => o.inStock);
+      const shownOffer =
+        variantOffers.find((o) => o.id === buybox?.winningOfferId) ?? variantOffers[0];
 
       return {
         id: variant.id,
@@ -390,11 +409,11 @@ export class StorefrontService {
         comboSignature: variant.comboSignature,
         status: variant.status,
         optionValues,
-        buyBoxOfferId: buybox?.winningOfferId ?? mappedOffers[0]?.id ?? null,
-        buyBoxPriceMinor:
-          buybox?.winningPriceMinor != null
-            ? Number(buybox.winningPriceMinor)
-            : (mappedOffers[0]?.priceMinor ?? null),
+        buyBoxOfferId: shownOffer?.id ?? null,
+        // From the offer itself, so it always equals the price shown for that offer.
+        buyBoxPriceMinor: shownOffer
+          ? Number(listedPriceMinor(shownOffer, campaignPrices.get(shownOffer.id), now))
+          : null,
         inStock: hasStock,
         offers: mappedOffers,
       };
@@ -460,6 +479,14 @@ export class StorefrontService {
           ? Prisma.sql`ORDER BY price_minor DESC, product_slug ASC`
           : Prisma.sql`ORDER BY product_created_at DESC, product_slug ASC`;
 
+    const listed = [
+      ...(await loadListedCampaignPrices(this.prisma, { sellerId: seller.id }, { now })),
+    ];
+    const campaignOfferIds = listed.map(([offerId]) => offerId);
+    const campaignPricesMinor = listed.map(([, c]) => c.priceMinor);
+    const campaignNames = listed.map(([, c]) => c.campaignName);
+    const campaignSoldOut = listed.map(([, c]) => c.soldOut);
+
     const limit = SHOP_PAGE_SIZE;
     const offset = (query.page - 1) * SHOP_PAGE_SIZE;
 
@@ -474,51 +501,74 @@ export class StorefrontService {
           AND o.deleted_at IS NULL
       `,
       this.prisma.$queryRaw<ShopProductDbRow[]>`
-        WITH product_best_offers AS (
-          SELECT DISTINCT ON (v.product_id)
-            v.product_id,
-            p.slug AS product_slug,
-            p.title_i18n AS product_title_i18n,
-            p.created_at AS product_created_at,
-            b.name AS brand_name,
-            COALESCE(
-              CASE
-                WHEN o.sale_price_minor IS NOT NULL
-                  AND (o.sale_starts_at IS NULL OR o.sale_starts_at <= ${now})
-                  AND (o.sale_ends_at IS NULL OR o.sale_ends_at >= ${now})
-                THEN o.sale_price_minor
-                ELSE NULL
-              END,
-              o.price_minor
-            )::bigint AS price_minor,
-            (CASE
-              WHEN o.sale_price_minor IS NOT NULL
-                AND (o.sale_starts_at IS NULL OR o.sale_starts_at <= ${now})
-                AND (o.sale_ends_at IS NULL OR o.sale_ends_at >= ${now})
-              THEN o.price_minor
-              ELSE NULL
-            END)::bigint AS list_price_minor,
-            o.currency,
-            (COALESCE(SUM(GREATEST(0, s.on_hand - s.reserved)), 0) > 0 OR BOOL_OR(COALESCE(s.backorder, false))) AS in_stock
-          FROM "inventory"."offer" o
-          JOIN "catalog"."variant" v ON v.id = o.variant_id AND v.status = 'active' AND v.deleted_at IS NULL
-          JOIN "catalog"."product" p ON p.id = v.product_id AND p.status = 'active' AND p.deleted_at IS NULL
-          LEFT JOIN "catalog"."brand" b ON b.id = p.brand_id AND b.deleted_at IS NULL
-          LEFT JOIN "inventory"."stock" s ON s.offer_id = o.id
-          WHERE o.seller_id = ${seller.id}::uuid
-            AND o.status = 'active'
-            AND o.deleted_at IS NULL
-          GROUP BY v.product_id, p.slug, p.title_i18n, p.created_at, b.name, o.id
-          ORDER BY v.product_id, in_stock DESC, COALESCE(
+        WITH campaign_price AS (
+          SELECT * FROM unnest(
+            ${campaignOfferIds}::uuid[],
+            ${campaignPricesMinor}::bigint[],
+            ${campaignNames}::text[],
+            ${campaignSoldOut}::boolean[]
+          ) AS c(offer_id, price_minor, campaign_name, sold_out)
+        ),
+        priced_offer AS (
+          SELECT
+            o.id, o.variant_id, o.currency, o.price_minor AS normal_price_minor,
             CASE
               WHEN o.sale_price_minor IS NOT NULL
                 AND (o.sale_starts_at IS NULL OR o.sale_starts_at <= ${now})
                 AND (o.sale_ends_at IS NULL OR o.sale_ends_at >= ${now})
               THEN o.sale_price_minor
               ELSE NULL
-            END,
-            o.price_minor
-          ) ASC, o.id ASC
+            END AS sale_price_minor,
+            CASE WHEN NOT c.sold_out THEN c.price_minor END AS campaign_price_minor,
+            c.campaign_name,
+            COALESCE(c.sold_out, false) AS campaign_sold_out
+          FROM "inventory"."offer" o
+          LEFT JOIN campaign_price c ON c.offer_id = o.id
+          WHERE o.seller_id = ${seller.id}::uuid
+            AND o.status = 'active'
+            AND o.deleted_at IS NULL
+        ),
+        stocked_offer AS (
+          SELECT
+            o.*,
+            COALESCE(o.campaign_price_minor, o.sale_price_minor, o.normal_price_minor)::bigint
+              AS price_minor,
+            -- Struck through: the own price during a campaign, the normal price during a sale.
+            (CASE
+              WHEN o.campaign_price_minor IS NOT NULL
+              THEN COALESCE(o.sale_price_minor, o.normal_price_minor)
+              WHEN o.sale_price_minor IS NOT NULL THEN o.normal_price_minor
+              ELSE NULL
+            END)::bigint AS list_price_minor,
+            COALESCE(
+              (
+                SELECT SUM(GREATEST(0, s.on_hand - s.reserved)) > 0
+                  OR BOOL_OR(COALESCE(s.backorder, false))
+                FROM "inventory"."stock" s
+                WHERE s.offer_id = o.id
+              ),
+              false
+            ) AS in_stock
+          FROM priced_offer o
+        ),
+        product_best_offers AS (
+          SELECT DISTINCT ON (v.product_id)
+            v.product_id,
+            p.slug AS product_slug,
+            p.title_i18n AS product_title_i18n,
+            p.created_at AS product_created_at,
+            b.name AS brand_name,
+            o.price_minor,
+            o.list_price_minor,
+            o.campaign_name,
+            o.campaign_sold_out,
+            o.currency,
+            o.in_stock
+          FROM stocked_offer o
+          JOIN "catalog"."variant" v ON v.id = o.variant_id AND v.status = 'active' AND v.deleted_at IS NULL
+          JOIN "catalog"."product" p ON p.id = v.product_id AND p.status = 'active' AND p.deleted_at IS NULL
+          LEFT JOIN "catalog"."brand" b ON b.id = p.brand_id AND b.deleted_at IS NULL
+          ORDER BY v.product_id, o.in_stock DESC, o.price_minor ASC, o.id ASC
         )
         SELECT *
         FROM product_best_offers
@@ -576,6 +626,8 @@ export class StorefrontService {
         primaryImageUrl: coverByProduct.get(r.product_id) ?? null,
         priceMinor: Number(r.price_minor),
         listPriceMinor: r.list_price_minor != null ? Number(r.list_price_minor) : null,
+        campaignName: r.campaign_name,
+        campaignSoldOut: r.campaign_sold_out,
         currency: r.currency,
         inStock: r.in_stock,
       })),

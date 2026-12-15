@@ -16,6 +16,9 @@ export const searchSellerOfferSchema = z.object({
   priceMinor: z.number().int().nonnegative(),
   /** Regular price when `priceMinor` is a sale price, else null. */
   listPriceMinor: z.number().int().nonnegative().nullable().default(null),
+  /** Campaign of this offer: `priceMinor` is its price, or its deal units are gone (`campaignSoldOut`). */
+  campaignName: z.string().nullable().default(null),
+  campaignSoldOut: z.boolean().default(false),
   currency: z.string(),
   inStock: z.boolean(),
   /** C5: largest % of this seller's live volume price on the product; null without one (VP10). */
@@ -52,6 +55,11 @@ export const searchDocumentSchema = z.object({
   sellerCount: z.number().int().nonnegative().default(0),
   buyBoxWinnerOfferId: z.string().uuid().nullable().default(null),
   buyBoxPriceMinor: z.number().int().nonnegative().nullable().default(null),
+  /** plan/49: campaign of the winning offer; its price is the buy box price unless sold out. */
+  buyBoxCampaignName: z.string().nullable().default(null),
+  buyBoxCampaignSoldOut: z.boolean().default(false),
+  /** The winner's own price, struck through beside a campaign price. */
+  buyBoxListPriceMinor: z.number().int().nonnegative().nullable().default(null),
   buyBoxCurrency: z.string().default('USD'),
   buyBoxWinningSellerName: z.string().nullable().default(null),
   /** C5: largest live volume % of the buy-box seller on this product (search card badge, VP10). */

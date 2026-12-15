@@ -43,6 +43,7 @@ export { SEND_BACK_FROM, startSendBack } from './operations/return-send-back.js'
 export { decideReturnEscalation, type EscalationDecision } from './operations/return-escalation.js';
 export { reverseCouponRedemptionsIfFullCancel } from './operations/coupon-reversal.js';
 export { recomputeCampaignBudgetState } from './operations/campaign-budget.js';
+export { emitCampaignPriceChanged } from './operations/campaign-price-changed.js';
 export { reverseCampaignUsesForSubOrder } from './operations/campaign-reversal.js';
 export {
   PointsError,

@@ -500,6 +500,8 @@
     "unitsOnHand": "on hand",
     "available": "available",
     "buyboxWinning": "Winning Buy Box",
+    "inCampaign": "In campaign {name} at {price}",
+    "campaignSoldOut": "Sold out at the deal price in {name}",
     "viewStanding": "View Buy Box Standing",
     "productArchived": "Product Archived",
     "statusActive": "Active",
@@ -969,6 +971,7 @@
       "campaign_rejected": "{campaign}: {count, plural, one {# offer} other {# offers}} rejected. {reason}",
       "campaign_removed": "{campaign}: {count, plural, one {# offer was} other {# offers were}} removed. {reason}",
       "campaign_started": "{campaign} has started with {count, plural, one {# of your offers} other {# of your offers}}",
+      "campaign_sold_out": "{campaign}: {count, plural, one {# offer} other {# offers}} sold out at the deal price and went back to the normal price",
       "campaign_cancelled": "{campaign} was cancelled",
       "campaign_expired": "{campaign} started before {count, plural, one {# offer was} other {# offers were}} decided"
     }

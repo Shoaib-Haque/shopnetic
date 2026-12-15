@@ -171,13 +171,15 @@ export function createLiveEventPublisher(
 
         if (
           job.eventType === 'offer.updated' ||
-          job.eventType === DomainEvent.OFFER_PRICE_CHANGED
+          job.eventType === DomainEvent.OFFER_PRICE_CHANGED ||
+          job.eventType === DomainEvent.CAMPAIGN_OFFER_PRICE_CHANGED
         ) {
           const productId = await resolveProductId(payload, job.aggregateId);
           if (!productId) return;
           await coalesceAndEmitCatalog(productId, 'price.updated');
           const priceOrStatusChanged =
             job.eventType === DomainEvent.OFFER_PRICE_CHANGED ||
+            job.eventType === DomainEvent.CAMPAIGN_OFFER_PRICE_CHANGED ||
             payload['priceChanged'] === true ||
             payload['statusChanged'] === true ||
             payload['buyboxChanged'] === true;

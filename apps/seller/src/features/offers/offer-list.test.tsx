@@ -107,6 +107,23 @@ describe('OfferList', () => {
     global.fetch = vi.fn();
   });
 
+  it('says which campaign an offer is in and at what price, or that it sold out (plan/49 CM2b)', () => {
+    const [first, second] = baseOffers;
+    if (!first || !second) throw new Error('fixtures');
+    renderSeller(
+      <OfferList
+        initialOffers={[
+          { ...first, campaign: { name: '12.12 Sale', priceMinor: '14999', soldOut: false } },
+          { ...second, campaign: { name: 'Flash Friday', priceMinor: '19999', soldOut: true } },
+        ]}
+        warehouses={baseWarehouses}
+        locale="en"
+      />,
+    );
+    expect(screen.getByText('In campaign 12.12 Sale at USD 149.99')).toBeInTheDocument();
+    expect(screen.getByText('Sold out at the deal price in Flash Friday')).toBeInTheDocument();
+  });
+
   it('renders initial offers list with details and buybox status', () => {
     renderSeller(<OfferList initialOffers={baseOffers} warehouses={baseWarehouses} locale="en" />);
 

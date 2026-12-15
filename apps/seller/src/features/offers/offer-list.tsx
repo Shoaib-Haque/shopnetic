@@ -469,6 +469,16 @@ export function OfferList({
                             priceFormatted
                           )}
                         </div>
+                        {off.campaign ? (
+                          <p className="mt-0.5 max-w-48 text-xs text-muted-foreground">
+                            {off.campaign.soldOut
+                              ? t('campaignSoldOut', { name: off.campaign.name })
+                              : t('inCampaign', {
+                                  name: off.campaign.name,
+                                  price: `${off.currency} ${minorToDecimal(off.campaign.priceMinor, off.currency)}`,
+                                })}
+                          </p>
+                        ) : null}
                       </td>
 
                       {/* Stock */}

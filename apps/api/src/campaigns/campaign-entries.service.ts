@@ -25,6 +25,7 @@ import {
   type CampaignEntry,
   type PlatformCampaign,
 } from '@shopnetic/db';
+import { emitCampaignPriceChanged } from '@shopnetic/payments';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
@@ -319,6 +320,7 @@ export class CampaignEntriesService {
     await this.write(async (tx) => {
       const { entry, campaign } = await this.lockEntry(tx, entryId, null, now);
       if (!['approved', 'invited', 'sold_out'].includes(entry.status)) throw changed();
+      const wasOn = entry.liveFrom !== null && entry.liveTo === null;
       await tx.campaignEntry.update({
         where: { id: entryId },
         data: {
@@ -326,9 +328,10 @@ export class CampaignEntriesService {
           decidedBy: actor.accountId,
           decidedAt: now,
           rejectReason: body.reason,
-          ...(entry.liveFrom !== null && entry.liveTo === null ? { liveTo: now } : {}),
+          ...(wasOn ? { liveTo: now } : {}),
         },
       });
+      if (wasOn) await emitCampaignPriceChanged(tx, [entryId]);
       await noticeSellers(tx, campaign, 'removed', [entry.sellerId], body.reason);
       await this.record(tx, actor, 'campaign.entry_removed', campaign.id, meta, {
         before: { status: entry.status },

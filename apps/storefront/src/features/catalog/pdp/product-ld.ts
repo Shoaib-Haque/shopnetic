@@ -7,7 +7,7 @@ import {
 } from '@shopnetic/contracts';
 import { absoluteUrl } from '@/lib/json-ld';
 import { localized } from '@/lib/localized';
-import { buyBoxOffer, effectivePriceMinor, resolveGallery } from './variant-model';
+import { activeCampaign, buyBoxOffer, effectivePriceMinor, resolveGallery } from './variant-model';
 
 const MAX_LD_IMAGES = 6;
 
@@ -18,12 +18,13 @@ function itemCondition(condition: string): string {
 }
 
 function offerLd(offer: StorefrontProductOffer, url: string) {
+  const priceEndsAt = activeCampaign(offer)?.endsAt ?? offer.saleEndsAt;
   return {
     '@type': 'Offer',
     url,
     price: minorToDecimal(effectivePriceMinor(offer), offer.currency),
     priceCurrency: offer.currency,
-    ...(offer.saleEndsAt ? { priceValidUntil: offer.saleEndsAt.slice(0, 10) } : {}),
+    ...(priceEndsAt ? { priceValidUntil: priceEndsAt.slice(0, 10) } : {}),
     availability: offer.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
     itemCondition: itemCondition(offer.condition),
     seller: { '@type': 'Organization', name: offer.sellerName },

@@ -3503,6 +3503,8 @@ model CampaignEntry {
   fundingBaseMinor    BigInt?             @map("funding_base_minor")
   liveFrom            DateTime?           @map("live_from") @db.Timestamptz(6)
   liveTo              DateTime?           @map("live_to") @db.Timestamptz(6)
+  /// CM-T12: last "sold out" news to the seller, at most one a day per offer.
+  soldOutNoticeAt     DateTime?           @map("sold_out_notice_at") @db.Timestamptz(6)
   /// Units at the campaign price; null = no limit. Always set for a flash sale.
   dealQty             Int?                @map("deal_qty")
   soldQty             Int                 @default(0) @map("sold_qty")

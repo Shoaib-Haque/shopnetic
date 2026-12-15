@@ -480,6 +480,8 @@ export function processDomainEventJob(
   dispatchProducer?: EventDispatchProducer,
   liveEvents?: LiveEventPublisher,
   notificationDispatchQueue?: NotificationDispatchQueueClient,
+  /** Runs before the live event, so a page that refreshes reads the new price. */
+  refreshCampaignPrice?: (job: DomainEventJob) => Promise<void>,
 ): (job: Job<DomainEventJob>) => Promise<DomainEventProcessResult> {
   return async (job: Job<DomainEventJob>): Promise<DomainEventProcessResult> => {
     const data = job.data;
@@ -516,6 +518,8 @@ export function processDomainEventJob(
       );
       handledByOrderHooks = true;
     }
+
+    await refreshCampaignPrice?.(data);
 
     await liveEvents?.publish({
       ...data,

@@ -5,6 +5,7 @@ import {
 } from '@shopnetic/contracts';
 import type { PlatformCampaign, Prisma, PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
+import { emitCampaignPriceChanged } from '@shopnetic/payments';
 import { emitAdminBell, type AdminBellPublisher } from '../payments/admin-bell.js';
 
 export const CAMPAIGN_SWEEP_QUEUE_NAME = 'campaign-sweep';
@@ -87,12 +88,14 @@ async function move(
     if (!over) {
       const approved = await tx.campaignEntry.findMany({
         where: { campaignId: id, status: 'approved' },
-        select: { sellerId: true },
+        select: { id: true, sellerId: true },
       });
+      const ids = approved.map((e) => e.id);
       await tx.campaignEntry.updateMany({
-        where: { campaignId: id, status: 'approved', liveFrom: null },
+        where: { id: { in: ids }, liveFrom: null },
         data: { liveFrom: now },
       });
+      await emitCampaignPriceChanged(tx, ids);
       await notice(tx, campaign, 'started', approved);
     }
     await tx.platformCampaign.update({
@@ -103,10 +106,13 @@ async function move(
   }
   if (campaign.status === 'live') {
     if (!over) return null;
-    await tx.campaignEntry.updateMany({
+    const on = await tx.campaignEntry.findMany({
       where: { campaignId: id, liveFrom: { not: null }, liveTo: null },
-      data: { liveTo: now },
+      select: { id: true },
     });
+    const ids = on.map((e) => e.id);
+    await tx.campaignEntry.updateMany({ where: { id: { in: ids } }, data: { liveTo: now } });
+    await emitCampaignPriceChanged(tx, ids);
     await tx.platformCampaign.update({ where: { id }, data: { status: 'ended' } });
     return 'ended';
   }
@@ -168,4 +174,68 @@ export async function alertWaitingApplications(
     );
   }
   return { campaigns: campaigns.length };
+}
+
+/** Admin is told when this share of the budget is spent (CM-P4). */
+const BUDGET_WARNING_PERCENT = 80n;
+
+/**
+ * Admin bells for the budget (CM-T12, CM-T25): at 80 % and when it is used up, once per budget
+ * amount (an admin budget change clears both marks). The mark is claimed first, so two workers
+ * never ring twice. When both happen in the same minute only "used up" rings.
+ */
+export async function alertCampaignBudgets(
+  prisma: PrismaClient,
+  publisher: AdminBellPublisher,
+  now = new Date(),
+): Promise<{ warned: number; usedUp: number }> {
+  const result = { warned: 0, usedUp: 0 };
+  const campaigns = await prisma.platformCampaign.findMany({
+    where: {
+      status: 'live',
+      platformShareBps: { gt: 0 },
+      budgetMinor: { not: null },
+      OR: [{ budgetWarnedAt: null }, { budgetUsedUpBellAt: null }],
+    },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      budgetMinor: true,
+      spentMinor: true,
+      budgetWarnedAt: true,
+      budgetUsedUpAt: true,
+      budgetUsedUpBellAt: true,
+    },
+  });
+  for (const c of campaigns) {
+    const budget = c.budgetMinor ?? 0n;
+    const usedUp = c.budgetUsedUpAt !== null && c.budgetUsedUpBellAt === null;
+    const warn =
+      c.budgetWarnedAt === null && c.spentMinor * 100n >= budget * BUDGET_WARNING_PERCENT;
+    if (!usedUp && !warn) continue;
+    // Raw on purpose: a bell must not move `updated_at` (the admin's edit guard). The budget is
+    // compared again, so a change by admin at this moment is never marked as already told.
+    const claimed = await prisma.$executeRaw`
+      UPDATE "promotion"."platform_campaign"
+      SET "budget_warned_at" = CASE WHEN ${warn} THEN ${now} ELSE "budget_warned_at" END,
+          "budget_used_up_bell_at" = CASE WHEN ${usedUp} THEN ${now} ELSE "budget_used_up_bell_at" END
+      WHERE "id" = ${c.id}::uuid
+        AND "budget_minor" = ${budget}
+        AND (NOT ${warn} OR "budget_warned_at" IS NULL)
+        AND (NOT ${usedUp} OR "budget_used_up_bell_at" IS NULL)
+    `;
+    if (claimed === 0) continue;
+    await emitAdminBell(
+      publisher,
+      {
+        kind: usedUp ? 'campaign.budget_used_up' : 'campaign.budget_warning',
+        title: localizedTextSchema.parse(c.name).en ?? c.slug,
+        link: `/campaigns/${c.id}`,
+      },
+      'queue:campaigns',
+    );
+    result[usedUp ? 'usedUp' : 'warned'] += 1;
+  }
+  return result;
 }

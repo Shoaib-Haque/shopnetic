@@ -57,6 +57,24 @@ export function effectivePriceMinor<T extends bigint | number>(
   return sale !== null ? sale : offer.priceMinor;
 }
 
+/** A campaign price as shown before the cart (plan/49 CM-T6, quantity 1). */
+export interface ListedCampaignPrice {
+  priceMinor: bigint;
+  campaignName: string;
+  endsAt: Date;
+  /** The deal units are gone: the own price applies again. */
+  soldOut: boolean;
+}
+
+/** What a buyer pays for one unit: the campaign price while it is on, else the own price. */
+export function listedPriceMinor(
+  offer: PriceableOffer<bigint>,
+  campaign: Pick<ListedCampaignPrice, 'priceMinor' | 'soldOut'> | null | undefined,
+  now: Date = new Date(),
+): bigint {
+  return campaign && !campaign.soldOut ? campaign.priceMinor : effectivePriceMinor(offer, now);
+}
+
 export interface CampaignEntryLiveWindow {
   liveFrom: Date | string | null | undefined;
   liveTo: Date | string | null | undefined;
