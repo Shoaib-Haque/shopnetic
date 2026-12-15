@@ -13,7 +13,7 @@ import {
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { localizedTitle, maskEmail } from './author-label.js';
-import { screenReviewText } from './review-screening.js';
+import { screenUserText } from '../common/text-screening.js';
 import { throwZodValidation } from './validation-helper.js';
 
 @Injectable()
@@ -102,7 +102,7 @@ export class QaService {
       throw new AppError('NOT_FOUND', 404, { detail: 'Product not found' });
     }
 
-    const screening = screenReviewText('', questionText);
+    const screening = screenUserText(questionText, { context: 'qa' });
     const status: QaStatus = screening.flagged ? 'under_review' : 'published';
 
     const created = await this.prisma.$transaction(async (tx) => {
@@ -175,7 +175,7 @@ export class QaService {
       isVerifiedPurchase = Boolean(delivered);
     }
 
-    const screening = screenReviewText('', answerText);
+    const screening = screenUserText(answerText, { context: 'qa' });
     const status: QaStatus = screening.flagged ? 'under_review' : 'published';
 
     const created = await this.prisma.$transaction(async (tx) => {
@@ -366,7 +366,7 @@ export class QaService {
       throw AppError.forbidden('FORBIDDEN', 'Only the seller of this purchase can reply');
     }
 
-    const screening = screenReviewText('', parsed.data.response);
+    const screening = screenUserText(parsed.data.response, { context: 'qa' });
     if (screening.flagged) {
       throw AppError.validation(
         [{ field: 'response', rule: 'custom', message: 'errors.field.prohibited_content' }],

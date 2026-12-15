@@ -110,12 +110,18 @@ export class ReportsDisputesService {
         select: { id: true },
       });
       if (!seller) throw new AppError('NOT_FOUND', 404, { detail: 'Seller not found' });
-    } else {
+    } else if (input.targetType === 'review') {
       const rev = await this.prisma.productReview.findUnique({
         where: { id: input.targetId },
         select: { id: true },
       });
       if (!rev) throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
+    } else if (input.targetType === 'message') {
+      const msg = await this.prisma.message.findUnique({
+        where: { id: input.targetId },
+        select: { id: true },
+      });
+      if (!msg) throw new AppError('NOT_FOUND', 404, { detail: 'Message not found' });
     }
 
     const report = await this.prisma.$transaction(async (tx) => {
@@ -260,6 +266,7 @@ export class ReportsDisputesService {
       if (targetType === 'product') return productMap.get(targetId) ?? '(deleted)';
       if (targetType === 'seller') return sellerMap.get(targetId) ?? '(deleted)';
       if (targetType === 'review') return reviewMap.get(targetId) ?? '(deleted)';
+      if (targetType === 'message') return 'Message';
       return '(deleted)';
     };
 

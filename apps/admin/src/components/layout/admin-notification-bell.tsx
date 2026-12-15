@@ -93,6 +93,8 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
               return t('shell.alertTargets.seller');
             case 'review':
               return t('shell.alertTargets.review');
+            case 'message':
+              return t('shell.alertTargets.message');
             case 'order':
               return t('shell.alertTargets.order');
             default:

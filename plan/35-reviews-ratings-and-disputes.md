@@ -221,6 +221,8 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 
 ## Changelog
 
+- 2026-12-15 — `48` MS0: `review.ReportTargetType` + `reportTargetTypeSchema` add `message` (migration `20270101100200`); `reviews.service.ts` and `qa.service.ts` now call the shared `screenUserText` module (`apps/api/src/common/text-screening.ts`) so spelled-out/obfuscated contact-detail tricks are also caught while keeping existing review/Q&A behaviour.
+
 - 2026-12-14 — `47` RT5: new disputes accept only `not_received` (RT-P3; damaged / not as described go through returns, the dialog links there). New claim reason `return_rejected` with `dispute_case.return_id`: an escalated return opens as `under_review` with no seller SLA (the SLA sweeper skips it), the console shows the return lines with both sides' notes and signed photo links, and adjudication decides through the return (`decideReturnEscalation`) instead of a parcel refund. Status: Built, review pending.
 - 2026-11-27 — Status header updated after the review-stack run: what passed and what is still review pending.
 - 2026-11-27 — Verification leftovers (Claude): a product report takes its seller from the reported offer (a different `sellerId` from the client is ignored); without an offer, a `sellerId` is kept only if that seller has an offer on the product. Status: Built, review pending.

@@ -146,7 +146,7 @@ export const productQuestionSchema = z.object({
 });
 export type ProductQuestionDto = z.infer<typeof productQuestionSchema>;
 
-export const reportTargetTypeSchema = z.enum(['product', 'seller', 'review']);
+export const reportTargetTypeSchema = z.enum(['product', 'seller', 'review', 'message']);
 export const reportReasonCategorySchema = z.enum([
   'counterfeit',
   'misleading_specs',

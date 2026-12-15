@@ -63,6 +63,13 @@ Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch ches
 - **MS-T4** `messaging.block` (seller_id, buyer_account_id, created_by), `messaging.restriction` (account_id, until, reason, created_by), `messaging.saved_reply` (seller_id, text ≤ 500, position), `messaging.blocked_attempt` (account_id, thread_id, reason, created_at — counts for MS-D3 flagging, no text stored).
 - **MS-T5** Reply speed: `messaging.reply_stat` (thread_id, buyer_message_at, seller_reply_at) written when the seller first answers a buyer turn; nightly job computes `seller.reply_bucket` (MS-P6).
 
+#### MS0 as built
+
+- Migrations `20270101100000_messaging_ms0_schema` (`messaging` schema with `thread`, `message`, `attachment`, `block`, `restriction`, `saved_reply`, `blocked_attempt`, `reply_stat` and partial unique / check constraints), `20270101100100_messaging_ms0_seller_reply_bucket` (`seller.seller.reply_bucket`, `reply_bucket_at`), and `20270101100200_messaging_ms0_report_target_message` (`review.ReportTargetType` `message`).
+- Shared screening `screenUserText` in `apps/api/src/common/text-screening.ts` (called by `reviews.service.ts`, `qa.service.ts`, and `review-screening.ts`).
+- Upload purpose `message` (`StorageService.createMessageAttachmentUploadUrl` + `validateAndProcessMessageAttachment` in `apps/api/src/storage/message-attachment.ts` + `StorageController` `messages/` branch).
+- Permissions in `@shopnetic/auth` (`message:send`, `seller:messages:reply`, `message:moderate`, `message:investigate`), contracts in `packages/contracts/src/messaging.ts` + `error-codes.ts`, and event payloads in `@shopnetic/events` (`messaging.message_sent`, `messaging.thread_read`).
+
 ### 4.2 API (MS-T6 – MS-T10)
 
 - **MS-T6** Buyer `/messaging/v1/threads` (list with unread, cursor), `POST /threads` (`{ sellerId, productId? }` or `{ subOrderId }`, returns existing thread when there is one), `/threads/:id/messages` (cursor, newest first), `POST /threads/:id/messages`, `POST /threads/:id/read`, `POST /threads/:id/mute`. Seller `/seller/v1/messaging/...` same shape plus `POST /blocks`, saved replies. Admin `/admin/v1/messaging/...` (MS-T9).
@@ -166,6 +173,8 @@ Use review with buyer@, a second buyer, seller@ (Apex), fx-seller-113@, admin@ (
 Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); buyer↔buyer or staff↔user support chat (Service Admin console, `21` Phase 3); video attachments; scanning text inside images; message translation; chatbots / auto-replies beyond saved replies; seller penalties for slow replies (seller depth `21` #7); seller sub-account inbox assignment (seller depth).
 
 ## Changelog
+
+- 2026-12-15 — MS0 foundation built (schema, migrations, contracts, permissions, shared screening, upload purpose `message`, `ReportTargetType` `message`, event payload types).
 
 - 2026-12-11 — Plan written. Owner decisions MS-D1–MS-D12 taken (product, shop and order threads; seller starts only on orders; contact details blocked; staff see reported threads + audited investigation; images + PDF 10 MB; 6-month retention; bell only, no emails; reply speed shown; report only, no staff in chat; seller blocks pre-sale only; seen + typing; returns post into order threads). Claude's proposals MS-P1–MS-P9 wait for the owner's OK. Batches MS0–MS4.
 - 2026-12-14 — Checked against current code (Claude): return event names in MS-T17 corrected (no `return.decided` / `return.refunded`; refund line from `payment.refunded`); replacement parcels use the original parcel's thread; gateway section lists today's client events and `/catalog`; `ReportTargetType` enum value `message` placed in MS0; return window named (`RETURN_WINDOW_DAYS`). FEATURE-INDEX row set to Planned, scheduled. No decision changes.

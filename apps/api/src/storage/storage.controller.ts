@@ -41,6 +41,7 @@ import { ok } from '../common/envelope.js';
 import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { StorageService, isSafeDownloadName } from './storage.service.js';
+import { validateAndProcessMessageAttachment } from './message-attachment.js';
 import { probeVideoStructure } from './video-probe.js';
 import { checkImageContentModeration } from './rekognition-moderation.js';
 import { createLogger } from '@shopnetic/observability';
@@ -165,6 +166,14 @@ export class StorageController {
         }
       }
       await this.storage.saveLocalFile(key, fileBuffer);
+      return { status: 'ok' };
+    }
+
+    // Branch 3: Messaging attachments (plan/48 MS-T8: JPG, PNG, WebP, GIF, PDF; max 10MB)
+    if (key.startsWith('messages/')) {
+      const env = this.env ?? this.storage.getEnv?.();
+      const processed = await validateAndProcessMessageAttachment(fileBuffer, key, env);
+      await this.storage.saveLocalFile(key, processed.buffer);
       return { status: 'ok' };
     }
 
@@ -302,6 +311,7 @@ export class StorageController {
       '.jpeg': 'image/jpeg',
       '.png': 'image/png',
       '.webp': 'image/webp',
+      '.gif': 'image/gif',
       '.csv': 'text/csv',
     };
     res.setHeader('Content-Type', mimeMap[ext] ?? 'application/octet-stream');

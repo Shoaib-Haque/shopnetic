@@ -94,4 +94,19 @@ describe('permission catalog', () => {
       );
     }
   });
+
+  it('messaging permissions match MS0 bundles (plan/48)', () => {
+    for (const role of SYSTEM_ROLES) {
+      expect(ROLE_PERMISSIONS[role].includes(Permission.MESSAGE_SEND)).toBe(role === Role.BUYER);
+      expect(ROLE_PERMISSIONS[role].includes(Permission.SELLER_MESSAGES_REPLY)).toBe(
+        role === Role.SELLER,
+      );
+      expect(ROLE_PERMISSIONS[role].includes(Permission.MESSAGE_MODERATE)).toBe(
+        role === Role.SERVICE_ADMIN || role === Role.ADMIN || role === Role.SUPER_ADMIN,
+      );
+      expect(ROLE_PERMISSIONS[role].includes(Permission.MESSAGE_INVESTIGATE)).toBe(
+        role === Role.ADMIN || role === Role.SUPER_ADMIN,
+      );
+    }
+  });
 });

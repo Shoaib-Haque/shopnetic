@@ -173,6 +173,8 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `order:place`                                       | yes   | —      | —             | —       | —           |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
+| `message:send`                                      | yes   | —      | —             | —       | —           |
++-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `offer:manage` (own)                                | —     | yes    | —             | —       | —           |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `product:approve` (new base)                        | —     | —      | —             | yes     | yes         |
@@ -180,6 +182,10 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 | `product:manage` (base products, options, variants) | —     | —      | —             | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `review:moderate`                                   | —     | —      | yes           | yes     | yes         |
++-----------------------------------------------------+-------+--------+---------------+---------+-------------+
+| `message:moderate`                                  | —     | —      | yes           | yes     | yes         |
++-----------------------------------------------------+-------+--------+---------------+---------+-------------+
+| `message:investigate`                               | —     | —      | —             | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `report:resolve`                                    | —     | —      | yes           | yes     | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
@@ -204,6 +210,7 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `coupon:seller:manage` (own)                        | —     | yes    | —             | yes     | yes         |
 | `seller:returns:manage` (own)                       | —     | yes    | —             | —       | —           |
+| `seller:messages:reply` (own)                       | —     | yes    | —             | —       | —           |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `commission:configure`                              | —     | —      | —             | —       | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
@@ -361,6 +368,8 @@ Group 5: Network, Loading & Resiliency Tests
 ---
 
 ## Changelog
+
+- 2026-12-15 — `48` MS0: added `message:send` (Buyer), `seller:messages:reply` (Seller), `message:moderate` (Service Admin, Admin, Super Admin), and `message:investigate` (Admin, Super Admin); seeded by `packages/db/prisma/seed.ts`.
 
 - 2026-12-14 — `47` RT5: `return:manage` now covers the returns console actions (reassign trip, cancel before pickup, accept as lost; audited `returns.cancelled` / `returns.force_accepted`); `return:read` (Service Admin) sees the console without actions. Buyer escalation needs the buyer's own return.
 - 2026-12-14 — `47` RT4: `wallet:manage` now guards the cash-out API (`/admin/v1/wallet/cashouts`, Service Admin 403) and the admin realtime room `queue:wallet`; the buyer page wallet card reads with `buyer:read`. Review pending.

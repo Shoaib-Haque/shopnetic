@@ -25,7 +25,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [citext, ltree]
-  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report"]
+  schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging"]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -72,6 +72,14 @@ model Account {
   notificationDeliveries NotificationDelivery[]
   pushSubscriptions      PushSubscription[]
   resolvedReconIssues    ReconciliationIssue[]    @relation("ReconciliationResolvedBy")
+  messagingThreads       MessageThread[]          @relation("MessageThreadBuyer")
+  messagesSent           Message[]                @relation("MessageSender")
+  messagingBlocksBuyer   MessagingBlock[]         @relation("MessagingBlockBuyer")
+  messagingBlocksCreated MessagingBlock[]         @relation("MessagingBlockCreatedBy")
+  messagingRestrictions  MessagingRestriction[]   @relation("MessagingRestrictionAccount")
+  messagingRestrictsSet  MessagingRestriction[]   @relation("MessagingRestrictionCreatedBy")
+  messagingRestrictsLift MessagingRestriction[]   @relation("MessagingRestrictionLiftedBy")
+  messagingBlockedTries  MessagingBlockedAttempt[]
 
   @@index([deletedAt])
   @@index([buyerStatus])
@@ -819,6 +827,7 @@ model Product {
   options            ProductOption[]
   variants           Variant[]
   shadowDrafts       ProductShadowDraft[]
+  messages           Message[]
   createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt          DateTime?            @map("deleted_at") @db.Timestamptz(6)
@@ -1091,13 +1100,18 @@ model Seller {
   stripeRequirementsDue  String[]     @default([]) @map("stripe_requirements_due")
   stripeDisabledReason   String?      @map("stripe_disabled_reason")
   stripeUpdatedAt        DateTime?    @map("stripe_updated_at") @db.Timestamptz(6)
+  replyBucket            SellerReplyBucket? @map("reply_bucket")
+  replyBucketAt          DateTime?    @map("reply_bucket_at") @db.Timestamptz(6)
   createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt              DateTime?    @map("deleted_at") @db.Timestamptz(6)
 
-  shop           Shop?
-  kycDocuments   KycDocument[]
-  shippingPolicy ShippingPolicy?
+  shop             Shop?
+  kycDocuments     KycDocument[]
+  shippingPolicy   ShippingPolicy?
+  messageThreads   MessageThread[]
+  messagingBlocks  MessagingBlock[]
+  savedReplies     MessagingSavedReply[]
 
   @@index([status])
   @@index([deletedAt])
@@ -1108,6 +1122,15 @@ model Seller {
 enum SellerType {
   individual
   business
+
+  @@schema("seller")
+}
+
+enum SellerReplyBucket {
+  within_1h
+  within_few_hours
+  within_day
+  over_day
 
   @@schema("seller")
 }
@@ -1808,6 +1831,7 @@ model SubOrder {
   codUnpaid      CodUnpaid?
   returnRequests ReturnRequest[]
   replacementOf  ReturnRequest?  @relation("ReplacementParcel", fields: [replacementOfReturnId], references: [id], onDelete: Restrict)
+  messageThread  MessageThread?
 
   @@index([orderId], map: "sub_order_order_id_idx")
   @@index([sellerId, status], map: "sub_order_seller_status_idx")
@@ -2014,6 +2038,7 @@ model ReturnRequest {
   refunds           PaymentRefund[]
   /// plan/47 RT5: the replacement parcel made for this return.
   replacementParcel SubOrder?       @relation("ReplacementParcel")
+  messages          Message[]
 
   @@index([orderId], map: "return_request_order_id_idx")
   @@index([status, assignedTo], map: "return_request_status_assigned_idx")
@@ -2776,6 +2801,7 @@ enum ReportTargetType {
   product
   seller
   review
+  message
 
   @@schema("review")
 }
@@ -3731,4 +3757,171 @@ model ReportRollupDay {
 
   @@map("rollup_day")
   @@schema("report")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Context: Messaging (plan/48-messaging.md, MS-T1–MS-T5)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum ThreadKind {
+  pre_sale
+  order
+
+  @@schema("messaging")
+}
+
+enum MessageSenderKind {
+  buyer
+  seller
+  system
+
+  @@schema("messaging")
+}
+
+model MessageThread {
+  id                     String     @id @default(uuid(7)) @db.Uuid
+  kind                   ThreadKind
+  buyerAccountId         String     @map("buyer_account_id") @db.Uuid
+  sellerId               String     @map("seller_id") @db.Uuid
+  subOrderId             String?    @unique(map: "thread_order_sub_order_uniq") @map("sub_order_id") @db.Uuid
+  lastMessageAt          DateTime?  @map("last_message_at") @db.Timestamptz(6)
+  buyerLastReadMessageId String?    @map("buyer_last_read_message_id") @db.Uuid
+  sellerLastReadMessageId String?   @map("seller_last_read_message_id") @db.Uuid
+  buyerMuted             Boolean    @default(false) @map("buyer_muted")
+  lockedAt               DateTime?  @map("locked_at") @db.Timestamptz(6)
+  lockedReason           String?    @map("locked_reason") @db.VarChar(500)
+  keepUntil              DateTime?  @map("keep_until") @db.Timestamptz(6)
+  createdAt              DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  buyerAccount    Account                   @relation("MessageThreadBuyer", fields: [buyerAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  seller          Seller                    @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  subOrder        SubOrder?                 @relation(fields: [subOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  messages        Message[]
+  blockedAttempts MessagingBlockedAttempt[]
+  replyStats      MessagingReplyStat[]
+
+  @@index([sellerId, lastMessageAt(sort: Desc)], map: "thread_seller_last_message_idx")
+  @@index([buyerAccountId, lastMessageAt(sort: Desc)], map: "thread_buyer_last_message_idx")
+  @@map("thread")
+  @@schema("messaging")
+}
+
+model Message {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  threadId        String            @map("thread_id") @db.Uuid
+  senderKind      MessageSenderKind @map("sender_kind")
+  senderAccountId String?           @map("sender_account_id") @db.Uuid
+  body            String?           @db.Text
+  productId       String?           @map("product_id") @db.Uuid
+  returnId        String?           @map("return_id") @db.Uuid
+  systemKind      String?           @map("system_kind") @db.VarChar(64)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  thread        MessageThread       @relation(fields: [threadId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  senderAccount Account?            @relation("MessageSender", fields: [senderAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  product       Product?            @relation(fields: [productId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  returnRequest ReturnRequest?      @relation(fields: [returnId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  attachments   MessageAttachment[]
+
+  @@index([threadId, id], map: "message_thread_id_id_idx")
+  @@map("message")
+  @@schema("messaging")
+}
+
+model MessageAttachment {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  messageId    String   @map("message_id") @db.Uuid
+  storageKey   String   @map("storage_key") @db.VarChar(512)
+  mime         String   @db.VarChar(100)
+  bytes        Int
+  width        Int?
+  height       Int?
+  originalName String   @map("original_name") @db.VarChar(200)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([messageId], map: "attachment_message_id_idx")
+  @@map("attachment")
+  @@schema("messaging")
+}
+
+model MessagingBlock {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  sellerId       String   @map("seller_id") @db.Uuid
+  buyerAccountId String   @map("buyer_account_id") @db.Uuid
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  seller          Seller  @relation(fields: [sellerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  buyerAccount    Account @relation("MessagingBlockBuyer", fields: [buyerAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdByActor  Account @relation("MessagingBlockCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([sellerId, buyerAccountId], map: "block_seller_buyer_uniq")
+  @@map("block")
+  @@schema("messaging")
+}
+
+model MessagingRestriction {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  accountId String    @map("account_id") @db.Uuid
+  until     DateTime? @db.Timestamptz(6)
+  reason    String    @db.VarChar(500)
+  createdBy String    @map("created_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  liftedAt  DateTime? @map("lifted_at") @db.Timestamptz(6)
+  liftedBy  String?   @map("lifted_by") @db.Uuid
+
+  account        Account  @relation("MessagingRestrictionAccount", fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdByActor Account  @relation("MessagingRestrictionCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  liftedByActor  Account? @relation("MessagingRestrictionLiftedBy", fields: [liftedBy], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([accountId, liftedAt, until], map: "restriction_account_active_idx")
+  @@map("restriction")
+  @@schema("messaging")
+}
+
+model MessagingSavedReply {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  sellerId  String   @map("seller_id") @db.Uuid
+  text      String   @db.VarChar(500)
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([sellerId, position], map: "saved_reply_seller_position_idx")
+  @@map("saved_reply")
+  @@schema("messaging")
+}
+
+model MessagingBlockedAttempt {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  threadId  String   @map("thread_id") @db.Uuid
+  reason    String   @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account       @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  thread  MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([accountId, createdAt], map: "blocked_attempt_account_created_idx")
+  @@map("blocked_attempt")
+  @@schema("messaging")
+}
+
+model MessagingReplyStat {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  threadId       String    @map("thread_id") @db.Uuid
+  buyerMessageAt DateTime  @map("buyer_message_at") @db.Timestamptz(6)
+  sellerReplyAt  DateTime? @map("seller_reply_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  thread MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([threadId, buyerMessageAt], map: "reply_stat_thread_buyer_msg_idx")
+  @@map("reply_stat")
+  @@schema("messaging")
 }

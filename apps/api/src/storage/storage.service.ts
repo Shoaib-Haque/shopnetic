@@ -24,7 +24,12 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { isInternalStorageKey, type UploadUrlResponse } from '@shopnetic/contracts';
+import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
+import {
+  MESSAGE_ALLOWED_MIME_TYPES,
+  isAllowedMessageExtensionForMime,
+} from './message-attachment.js';
 import { probeVideoDuration } from './video-probe.js';
 import { generatePosterCandidates } from './poster-generator.js';
 
@@ -116,6 +121,37 @@ export class StorageService {
     const uploadUrl = `${uploadBaseUrl}/admin/v1/storage/upload?key=${encodeURIComponent(fileKey)}&token=${token}&expires=${expires}`;
 
     return { uploadUrl, fileKey, publicUrl };
+  }
+
+  /**
+   * Issues a private signed upload URL for a message attachment (plan/48 MS-T8),
+   * scoped to `messages/<threadId>/...` and restricted to JPG, PNG, WebP, GIF, and PDF.
+   */
+  async createMessageAttachmentUploadUrl(
+    threadId: string,
+    fileName: string,
+    contentType: string,
+  ): Promise<UploadUrlResponse> {
+    if (!MESSAGE_ALLOWED_MIME_TYPES.has(contentType)) {
+      throw AppError.validation(
+        [{ field: 'contentType', rule: 'custom', message: 'errors.field.invalid_type' }],
+        'Only JPG, PNG, WebP, GIF, and PDF attachments are supported',
+      );
+    }
+    if (!isAllowedMessageExtensionForMime(fileName, contentType)) {
+      throw AppError.validation(
+        [{ field: 'fileName', rule: 'custom', message: 'errors.field.invalid_type' }],
+        'File extension does not match the declared attachment type',
+      );
+    }
+    return this.createUploadUrl({
+      ownerType: 'messages',
+      ownerId: threadId,
+      fileName,
+      contentType,
+      isPrivate: true,
+      customPrefix: 'messages',
+    });
   }
 
   /**

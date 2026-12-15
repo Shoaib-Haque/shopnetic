@@ -16,6 +16,8 @@ export const Permission = {
   // Buyer (scope: self)
   ORDER_PLACE: 'order:place',
   REVIEW_WRITE: 'review:write',
+  /** Start and reply to buyer↔seller messaging threads (plan/48 MS0). */
+  MESSAGE_SEND: 'message:send',
   CART_MANAGE: 'cart:manage',
   PROFILE_MANAGE: 'profile:manage',
   ADDRESS_MANAGE: 'address:manage',
@@ -30,9 +32,15 @@ export const Permission = {
   SELLER_ANALYTICS_READ: 'seller.analytics:read',
   /** Manage returns and inspections for the seller's shop (plan/47 RT-T19). */
   SELLER_RETURNS_MANAGE: 'seller:returns:manage',
+  /** Reply to buyer messages and manage saved replies/blocks for the seller's shop (plan/48 MS0). */
+  SELLER_MESSAGES_REPLY: 'seller:messages:reply',
 
   // Trust & safety (staff, scope: global)
   REVIEW_MODERATE: 'review:moderate',
+  /** View reported messaging threads and moderate them (plan/48 MS-T9). Service Admin, Admin, Super Admin. */
+  MESSAGE_MODERATE: 'message:moderate',
+  /** Search and inspect any messaging thread with an audited reason (plan/48 MS-T9). Admin and Super Admin only. */
+  MESSAGE_INVESTIGATE: 'message:investigate',
   REPORT_RESOLVE: 'report:resolve',
   DISPUTE_WORK: 'dispute:work',
   DISPUTE_REFUND: 'dispute:refund',
@@ -153,6 +161,7 @@ const BUYER_PERMS: Permission[] = [
   P.CATALOG_BROWSE,
   P.ORDER_PLACE,
   P.REVIEW_WRITE,
+  P.MESSAGE_SEND,
   P.CART_MANAGE,
   P.PROFILE_MANAGE,
   P.ADDRESS_MANAGE,
@@ -168,6 +177,7 @@ const SELLER_PERMS: Permission[] = [
   P.COUPON_SELLER_MANAGE,
   P.SELLER_ANALYTICS_READ,
   P.SELLER_RETURNS_MANAGE,
+  P.SELLER_MESSAGES_REPLY,
 ];
 
 /** Nothing else: no catalog, no audit log (plan/42 section 5). */
@@ -176,6 +186,7 @@ const DELIVERY_STAFF_PERMS: Permission[] = [P.ORDER_DELIVER];
 const SERVICE_ADMIN_PERMS: Permission[] = [
   P.CATALOG_BROWSE,
   P.REVIEW_MODERATE,
+  P.MESSAGE_MODERATE,
   P.REPORT_RESOLVE,
   P.DISPUTE_WORK,
   P.DISPUTE_REFUND, // refund cap is enforced in code, not by a separate permission
@@ -215,6 +226,7 @@ const ADMIN_PERMS: Permission[] = [
   P.REPORT_FINANCE_READ,
   P.RETURN_MANAGE,
   P.WALLET_MANAGE,
+  P.MESSAGE_INVESTIGATE,
 ];
 
 const SUPER_ADMIN_PERMS: Permission[] = [

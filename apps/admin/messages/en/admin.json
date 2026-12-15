@@ -25,6 +25,7 @@
         "product": "Product report",
         "seller": "Seller report",
         "review": "Review report",
+        "message": "Message report",
         "order": "Order payment"
       },
       "account": "Account menu",

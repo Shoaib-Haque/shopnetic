@@ -272,6 +272,13 @@ export const ErrorCode = {
   BUYER_CONFIRM_MISMATCH: 'BUYER_CONFIRM_MISMATCH',
   /** BM-D4: sign-in to an account set to be deleted; the body has `deletionDueAt`. */
   ACCOUNT_DELETION_SCHEDULED: 'ACCOUNT_DELETION_SCHEDULED',
+  // Messaging (plan/48 MS-T7)
+  MESSAGING_RESTRICTED: 'MESSAGING_RESTRICTED',
+  THREAD_LOCKED: 'THREAD_LOCKED',
+  BLOCKED: 'BLOCKED',
+  CONTACT_DETAILS_NOT_ALLOWED: 'CONTACT_DETAILS_NOT_ALLOWED',
+  PRE_SALE_LIMIT: 'PRE_SALE_LIMIT',
+  SELLER_CANNOT_START: 'SELLER_CANNOT_START',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

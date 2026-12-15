@@ -28,7 +28,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SearchIndexQueueService } from '../queue/search-index-queue.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { localizedTitle, maskEmail } from './author-label.js';
-import { screenReviewText } from './review-screening.js';
+import { screenUserText } from '../common/text-screening.js';
 import { throwZodValidation } from './validation-helper.js';
 
 export interface AdminReviewItem {
@@ -415,7 +415,7 @@ export class ReviewsService {
       throw AppError.conflict('CONFLICT', 'You have already reviewed this product');
     }
 
-    const screening = screenReviewText(input.title, input.body);
+    const screening = screenUserText(`${input.title}\n${input.body}`, { context: 'review' });
     const status: ReviewStatus = screening.flagged ? 'under_review' : 'published';
 
     const created = await this.prisma.$transaction(async (tx) => {
@@ -483,7 +483,7 @@ export class ReviewsService {
     }
 
     await this.assertOwnMedia(accountId, input.mediaKeys);
-    const screening = screenReviewText(input.title, input.body);
+    const screening = screenUserText(`${input.title}\n${input.body}`, { context: 'review' });
 
     const updated = await this.prisma.$transaction(async (tx) => {
       // Locked, so a moderation running at the same time is not overwritten.

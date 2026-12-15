@@ -116,6 +116,9 @@ export const DomainEvent = {
   DISPUTE_RESPONDED: 'review.dispute_responded',
   DISPUTE_RESOLVED: 'review.dispute_resolved',
   DISPUTE_WITHDRAWN: 'review.dispute_withdrawn',
+  // messaging (plan/48 MS-T11; ids only, never message text)
+  MESSAGING_MESSAGE_SENT: 'messaging.message_sent',
+  MESSAGING_THREAD_READ: 'messaging.thread_read',
 } as const;
 
 export type DomainEvent = (typeof DomainEvent)[keyof typeof DomainEvent];
@@ -262,4 +265,22 @@ export interface PayoutRunJob {
 export interface StripeEventJob {
   providerEventId: string;
   eventRef: string;
+}
+
+/** plan/48 MS-T11: ids only, never message text. */
+export interface MessagingMessageSentPayload {
+  threadId: string;
+  messageId: string;
+  senderKind: 'buyer' | 'seller' | 'system';
+  buyerAccountId: string;
+  sellerId: string;
+}
+
+/** plan/48 MS-T11: ids only. */
+export interface MessagingThreadReadPayload {
+  threadId: string;
+  readerKind: 'buyer' | 'seller';
+  lastReadMessageId: string;
+  buyerAccountId: string;
+  sellerId: string;
 }

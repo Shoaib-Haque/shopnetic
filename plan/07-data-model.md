@@ -342,6 +342,8 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Changelog
 
+- 2026-12-15 — `48` MS0: added `messaging` schema (`thread`, `message`, `attachment`, `block`, `restriction`, `saved_reply`, `blocked_attempt`, `reply_stat`), `seller.seller.reply_bucket` + `reply_bucket_at`, and `review.ReportTargetType` value `message` (migrations `20270101100000`–`20270101100200`).
+
 - 2026-12-08 — `33` TX3: `sub_order.tax_exempt`; `ReconciliationIssueKind` + `tax_not_recorded`, `tax_calculation_expired` (migration `20261223100000_tax_tx3`).
 - 2026-12-08 — `46` INV1: `seller.business_address`, `orders.document` (append-only trigger, one invoice per parcel / credit note per refund), `orders.document_sequence` (migration `20261224100000_invoices_inv1`).
 - 2026-12-08 — `33` TX1: tax codes on `category` / `product`, exempt columns on `account`, `checkout_session.tax_quote`, `sub_order.tax_calculation_ref` + `shipping_tax_minor`, `order_line.tax_code`, `payment.tax_transaction` (migration `20261222100000_tax_tx1`).
