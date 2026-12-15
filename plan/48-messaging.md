@@ -1,10 +1,10 @@
 # 48 — Buyer↔seller messaging
 
-Status: PLANNED — owner decisions taken 2026-12-11; Claude's proposals in section 1 wait for the owner's OK. No code yet.
+Status: PLANNED — owner decisions taken 2026-12-11; Claude's proposals in section 1 accepted 2026-12-15. Build briefs for agy in `tmp/agy-messaging/` (MS0–MS4). No code yet.
 Phase: `21` Phase 2b #2 (owner order 2026-12-11; after returns `47`).
 Related: `04-features-buyer.md` (messaging & support), `05-features-seller.md` (reply to buyer messages), `06-features-admin.md` (messaging oversight, reports queue), `15-realtime-and-notifications.md` (gateway, tickets, bell), `16-security.md` (message channel abuse, IDOR), `35-reviews-qa-disputes.md` (Q&A, reports queue, review screening), `43-buyer-and-seller-management.md` (anonymize, suspend), `47-returns.md` (return lines in order threads).
 
-Shorthand in this file: **MS-D** = owner decision, **MS-P** = Claude's proposal waiting for the owner's OK, **MS-T** = technical decision taken by Claude, **MS0…MS4** = build batches. **Thread** = one conversation between one buyer and one seller. **Pre-sale thread** = started from a product or shop page, no order. **Order thread** = tied to one parcel (sub-order). **Contact detail** = phone number, email address, link / web address, or social / chat handle (WhatsApp, Telegram, Instagram …).
+Shorthand in this file: **MS-D** = owner decision, **MS-P** = Claude's proposal accepted by the owner, **MS-T** = technical decision taken by Claude, **MS0…MS4** = build batches. **Thread** = one conversation between one buyer and one seller. **Pre-sale thread** = started from a product or shop page, no order. **Order thread** = tied to one parcel (sub-order). **Contact detail** = phone number, email address, link / web address, or social / chat handle (WhatsApp, Telegram, Instagram …).
 
 ## 0. Owner decisions (2026-12-11)
 
@@ -25,7 +25,7 @@ Asked with what Amazon and Daraz do: Amazon lets sellers message buyers only abo
 | MS-D11 | **"Seen" receipts and "typing…"** through the realtime gateway (`15`). |
 | MS-D12 | **Returns post into the order thread.** Each return (`47`) adds a system line ("Return RT-… requested: Damaged") to that parcel's thread, and the return page links to the thread. |
 
-## 1. Claude's proposals (MS-P, owner to confirm or change)
+## 1. Claude's proposals (MS-P, accepted by the owner 2026-12-15)
 
 | # | Proposal | Why |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Asked with what Amazon and Daraz do: Amazon lets sellers message buyers only abo
 | MS-P3 | **Messages cannot be edited or deleted** by users (evidence for reports). A buyer anonymize (`43`) replaces the buyer's name with "Former customer" and removes their attachments; the text stays for the seller until the 6 months pass. | Same rule as reviews and invoices: the other side's record stays. |
 | MS-P4 | **Limits:** message up to 2,000 characters; 20 messages per minute per sender; a buyer can start at most 10 new pre-sale threads per day; attachments only in messages that also pass the contact check (text in images is not scanned). | Spam and abuse control from `16`. |
 | MS-P5 | **Names shown:** the seller sees the buyer's first name + last initial in pre-sale threads, and the order's shipping name in order threads (they already see it on the order). The buyer sees the shop name. | No new personal data exposed. |
-| MS-P6 | **Reply speed** = median time to the seller's first reply on buyer-started conversations in the last 30 days, shown only with 5 or more such conversations; buckets "within 1 hour", "within a few hours", "within a day", "in more than a day". | A single slow reply should not label a new seller. |
+| MS-P6 | **Reply speed** = median time to the seller's first reply on buyer-started conversations in the last 30 days, shown only with 5 or more such conversations; buckets "within 1 hour", "within a few hours" (up to 6 hours), "within a day", "in more than a day". A buyer turn still unanswered after 24 hours counts at its age at run time, capped at 7 days. | A single slow reply should not label a new seller. |
 | MS-P7 | **Saved replies for sellers** (up to 20 short texts they insert with one click). | `05` asks for canned responses; small. |
 | MS-P8 | **Contact check also catches spelled-out tricks** (e.g. "zero three zero zero…", "at gmail dot com", "wa.me") using one shared screening function with reviews and Q&A, extracted to a shared module (2nd use, CODING-RULES reuse rule). | Same rules in every place users write text. |
 | MS-P9 | **Staff "restrict messaging" options:** 7 days, 30 days, or until lifted, with a reason; the user sees "You can't send messages right now" and can still read. | Matches `06` soft enforcement. |
@@ -57,7 +57,7 @@ Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch ches
 
 ### 4.1 Data (MS-T1 – MS-T5), new schema `messaging`, expand-only
 
-- **MS-T1** `messaging.thread`: id, kind (`pre_sale` / `order`), buyer_account_id, seller_id, sub_order_id (unique when kind = order), last_message_at, buyer_last_read_message_id, seller_last_read_message_id, buyer_muted, locked_at / locked_reason, keep_until (computed by MS-P2), created_at, updated_at. Unique (buyer, seller) for `pre_sale`.
+- **MS-T1** `messaging.thread`: id, kind (`pre_sale` / `order`), buyer_account_id, seller_id, sub_order_id (unique when kind = order; any parcel status, a replacement parcel resolves to the original parcel), last_message_at, buyer_last_read_message_id, seller_last_read_message_id, buyer_muted, locked_at / locked_reason, keep_until (computed by MS-P2), created_at, updated_at. Unique (buyer, seller) for `pre_sale`.
 - **MS-T2** `messaging.message`: id (uuid v7, ordered), thread_id, sender_kind (`buyer` / `seller` / `system`), sender_account_id, body (≤ 2,000), product_id (product card), return_id (system line), created_at. Index (thread_id, id).
 - **MS-T3** `messaging.attachment`: message_id, storage_key, mime, bytes, width, height, original_name (sanitised).
 - **MS-T4** `messaging.block` (seller_id, buyer_account_id, created_by), `messaging.restriction` (account_id, until, reason, created_by), `messaging.saved_reply` (seller_id, text ≤ 500, position), `messaging.blocked_attempt` (account_id, thread_id, reason, created_at — counts for MS-D3 flagging, no text stored).
@@ -75,7 +75,7 @@ Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch ches
 
 - **MS-T11** New outbox events `messaging.message_sent`, `messaging.thread_read`; projected to `/buyer` `user:{buyerId}` and `/seller` `seller:{sellerId}` as `message.new` / `message.read` (payload ids only; clients refetch).
 - **MS-T12** Typing: the gateway accepts one client event, `thread:typing { threadId }`, checks membership from a Redis set `messaging:thread:{id}:members` written by the API when the thread is opened (TTL 1 h), throttles to one per 3 s, and relays `message.typing` to the other side. No storage.
-- **MS-T13** Bell (MS-D7): in-app notification `buyer.message_new` / `seller.message_new`, at most one unread bell entry per thread (replaced, not stacked); unread count badge on "Messages" in the header and seller nav. No email or push channel registered for these events. `seller.message_unanswered` bell after 24 h (MS-D8).
+- **MS-T13** Bell (MS-D7): in-app notification `buyer.message_new` / `seller.message_new`, at most one unread bell entry per thread (replaced, not stacked), none for a muted thread, none for returns system lines; unread count badge on "Messages" in the header and seller nav. No email or push channel registered for these events. `seller.message_unanswered` bell after 24 h (MS-D8).
 - **MS-T14** Fallback: when the socket is down, the open thread polls every 15 s and the unread badge every 60 s.
 
 ### 4.4 Jobs (MS-T15 – MS-T17)
@@ -101,8 +101,8 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 
 | Batch | Contents | Needs |
 | --- | --- | --- |
-| MS0 | Foundation: `messaging` schema (MS-T1–T5), contracts, permissions (`seller:messages:reply` granted to shop owners, `message:moderate`, `message:investigate`), shared screening module extracted from reviews (MS-P8), attachment purpose, `ReportTargetType` value `message` (MS-T10). | — |
-| MS1 | Order threads: buyer and seller APIs and screens, attachments, send checks, read state, saved replies. Polling only. | MS0 |
+| MS0 | Foundation: `messaging` schema (MS-T1–T5), `seller.reply_bucket`, contracts, permissions (`message:send` in the buyer bundle like `review:write`, `seller:messages:reply` granted to shop owners, `message:moderate`, `message:investigate`), shared screening module extracted from reviews (MS-P8), attachment purpose, `ReportTargetType` value `message` (MS-T10). | — |
+| MS1 | Order threads: buyer and seller APIs and screens, attachments, send checks, read state, saved replies, return page link to the thread. Polling only. | MS0 |
 | MS2 | Pre-sale threads from product and shop pages, product cards, blocks, rate limits, reply-speed stats and "Usually replies within X". | MS1 |
 | MS3 | Realtime: outbox events, `message.new` / `message.read`, typing relay in the gateway, bell entries and unread badges, 24 h reminder. | MS2 |
 | MS4 | Staff and lifecycle: message reports, restrictions, lock, investigation search with audit, retention job, returns system lines (MS-D12), anonymize handling (MS-P3). Manual tests in `Manual_UI_tests.txt`. | MS3, `47` RT1 |
@@ -169,3 +169,4 @@ Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); b
 
 - 2026-12-11 — Plan written. Owner decisions MS-D1–MS-D12 taken (product, shop and order threads; seller starts only on orders; contact details blocked; staff see reported threads + audited investigation; images + PDF 10 MB; 6-month retention; bell only, no emails; reply speed shown; report only, no staff in chat; seller blocks pre-sale only; seen + typing; returns post into order threads). Claude's proposals MS-P1–MS-P9 wait for the owner's OK. Batches MS0–MS4.
 - 2026-12-14 — Checked against current code (Claude): return event names in MS-T17 corrected (no `return.decided` / `return.refunded`; refund line from `payment.refunded`); replacement parcels use the original parcel's thread; gateway section lists today's client events and `/catalog`; `ReportTargetType` enum value `message` placed in MS0; return window named (`RETURN_WINDOW_DAYS`). FEATURE-INDEX row set to Planned, scheduled. No decision changes.
+- 2026-12-15 — Owner accepted MS-P1–MS-P9 and asked for agy build briefs (`tmp/agy-messaging/`, RULES + MS0–MS4; agy builds, Claude verifies). Details fixed for the briefs: buyer permission `message:send`; order threads for any parcel status; "a few hours" = up to 6 h and unanswered turns over 24 h count (capped 7 days); no bell for muted threads or returns lines; return page links to the thread in MS1.
