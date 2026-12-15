@@ -5,10 +5,13 @@ import { Prisma } from '@shopnetic/db';
 import type { Actor } from '@shopnetic/auth';
 import {
   MAX_SAVED_REPLIES,
+  STAFF_WARNING_KINDS,
   blockBuyerBodySchema,
   detectMediaFileType,
+  isAnonymizedEmail,
   messageListQuerySchema,
   reorderSavedRepliesBodySchema,
+  reportMessageBodySchema,
   savedReplyBodySchema,
   savedReplyUpdateBodySchema,
   sellerThreadListQuerySchema,
@@ -17,6 +20,7 @@ import {
   type BlockedBuyerList,
   type MessageListResponse,
   type MessageProductCard,
+  type MessageReportResult,
   type MessageView,
   type SavedReplyDto,
   type StartThreadBody,
@@ -27,8 +31,10 @@ import {
 import { z } from 'zod';
 import { AppError } from '../common/app-error.js';
 import { screenUserText } from '../common/text-screening.js';
+import { FORMER_CUSTOMER } from '../reviews/author-label.js';
 import { throwZodValidation } from '../reviews/validation-helper.js';
 import { API_ENV, rateLimitDisabled, type ApiEnv } from '../config/env.js';
+import { lineTitle } from '../orders/line-title.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { isPdfMagicBytes } from '../storage/message-attachment.js';
@@ -59,7 +65,30 @@ const threadInclude = {
   },
 } satisfies Prisma.MessageThreadInclude;
 
-type ThreadWithMeta = Prisma.MessageThreadGetPayload<{ include: typeof threadInclude }>;
+export type ThreadWithMeta = Prisma.MessageThreadGetPayload<{ include: typeof threadInclude }>;
+
+export const messageInclude = {
+  attachments: { orderBy: { createdAt: 'asc' } },
+  returnRequest: {
+    select: {
+      id: true,
+      returnNumber: true,
+      status: true,
+      lines: {
+        orderBy: { id: 'asc' },
+        select: { qty: true, inspection: true, orderLine: { select: { titleSnapshot: true } } },
+      },
+    },
+  },
+} satisfies Prisma.MessageInclude;
+
+type MessageWithMeta = Prisma.MessageGetPayload<{ include: typeof messageInclude }>;
+
+/** A staff warning is only for the warned side; the other side must not learn of it (MS-T9). */
+function visibleTo(side: 'buyer' | 'seller'): Prisma.MessageWhereInput {
+  const hidden = side === 'buyer' ? STAFF_WARNING_KINDS.seller : STAFF_WARNING_KINDS.buyer;
+  return { OR: [{ systemKind: null }, { systemKind: { not: hidden } }] };
+}
 
 @Injectable()
 export class MessagingService {
@@ -138,7 +167,39 @@ export class MessagingService {
     return `${first} ${lastInitial}.`;
   }
 
+  async findThread(threadId: string): Promise<ThreadWithMeta | null> {
+    return this.prisma.messageThread.findUnique({
+      where: { id: threadId },
+      include: threadInclude,
+    });
+  }
+
+  async findThreads(
+    args: Omit<Prisma.MessageThreadFindManyArgs, 'include' | 'select' | 'omit'>,
+  ): Promise<ThreadWithMeta[]> {
+    return this.prisma.messageThread.findMany({ ...args, include: threadInclude });
+  }
+
+  /** What a seller and staff see as the buyer's name; "Former customer" after anonymize (MS-P3). */
+  async buyerDisplayName(
+    thread: Pick<ThreadWithMeta, 'kind' | 'buyerAccountId' | 'subOrder'>,
+  ): Promise<string> {
+    if (thread.kind === 'pre_sale') return this.getBuyerPreSaleDisplayName(thread.buyerAccountId);
+    return (await this.isFormerCustomer(thread.buyerAccountId))
+      ? FORMER_CUSTOMER
+      : this.extractShippingName(thread.subOrder?.order.shippingAddress);
+  }
+
+  private async isFormerCustomer(accountId: string): Promise<boolean> {
+    const acct = await this.prisma.account.findUnique({
+      where: { id: accountId },
+      select: { email: true },
+    });
+    return isAnonymizedEmail(acct?.email);
+  }
+
   private async getBuyerPreSaleDisplayName(accountId: string): Promise<string> {
+    if (await this.isFormerCustomer(accountId)) return FORMER_CUSTOMER;
     const addr = await this.prisma.address.findFirst({
       where: { accountId, deletedAt: null },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
@@ -250,7 +311,7 @@ export class MessagingService {
 
     const [latestMsg, unreadCount, preSaleBlock] = await Promise.all([
       this.prisma.message.findFirst({
-        where: { threadId: thread.id },
+        where: { threadId: thread.id, ...visibleTo(side) },
         orderBy: [{ id: 'desc' }],
         select: { body: true, systemKind: true, productId: true },
       }),
@@ -258,6 +319,7 @@ export class MessagingService {
         where: {
           threadId: thread.id,
           senderKind: { not: side },
+          ...visibleTo(side),
           ...(lastReadId ? { id: { gt: lastReadId } } : {}),
         },
       }),
@@ -277,17 +339,14 @@ export class MessagingService {
     const otherPartyName =
       side === 'buyer'
         ? (thread.seller.shop?.displayName ?? thread.seller.legalName)
-        : thread.kind === 'pre_sale'
-          ? await this.getBuyerPreSaleDisplayName(thread.buyerAccountId)
-          : this.extractShippingName(thread.subOrder?.order.shippingAddress);
+        : await this.buyerDisplayName(thread);
 
+    const systemKind = latestMsg?.systemKind ?? null;
     const preview = latestMsg?.body
       ? latestMsg.body.slice(0, 120)
-      : latestMsg?.systemKind
-        ? `[${latestMsg.systemKind}]`
-        : latestMsg?.productId
-          ? 'Product inquiry'
-          : null;
+      : !systemKind && latestMsg?.productId
+        ? 'Product inquiry'
+        : null;
 
     return {
       id: thread.id,
@@ -300,10 +359,12 @@ export class MessagingService {
       product: null,
       lastMessageAt: thread.lastMessageAt ? thread.lastMessageAt.toISOString() : null,
       lastMessagePreview: preview,
+      lastMessageSystemKind: systemKind,
       unreadCount,
       buyerMuted: thread.buyerMuted,
       lockedAt: thread.lockedAt ? thread.lockedAt.toISOString() : null,
-      lockedReason: thread.lockedReason,
+      // The reason is staff text (it can name the other side); only staff pages show it.
+      lockedReason: null,
       ...(thread.kind === 'pre_sale' ? { blockedBySeller: Boolean(preSaleBlock) } : {}),
       otherPartyLastReadMessageId:
         side === 'buyer' ? thread.sellerLastReadMessageId : thread.buyerLastReadMessageId,
@@ -625,14 +686,7 @@ export class MessagingService {
     return { items: page, nextCursor, totalUnread };
   }
 
-  private async mapMessageView(
-    msg: Prisma.MessageGetPayload<{
-      include: {
-        attachments: true;
-        returnRequest: { select: { id: true; returnNumber: true; status: true } };
-      };
-    }>,
-  ): Promise<MessageView> {
+  async mapMessageView(msg: MessageWithMeta): Promise<MessageView> {
     const [attachments, product] = await Promise.all([
       Promise.all(
         msg.attachments.map(async (att) => ({
@@ -666,6 +720,15 @@ export class MessagingService {
             id: msg.returnRequest.id,
             returnNumber: msg.returnRequest.returnNumber,
             status: msg.returnRequest.status,
+            ...(msg.systemKind?.startsWith('return_inspected')
+              ? {
+                  items: msg.returnRequest.lines.map((l) => ({
+                    title: lineTitle(l.orderLine.titleSnapshot),
+                    qty: l.qty,
+                    inspection: l.inspection,
+                  })),
+                }
+              : {}),
           }
         : null,
       systemKind: msg.systemKind,
@@ -690,12 +753,10 @@ export class MessagingService {
     const rows = await this.prisma.message.findMany({
       where: {
         threadId: thread.id,
+        ...visibleTo(side),
         ...(query.cursor ? { id: { lt: query.cursor } } : {}),
       },
-      include: {
-        attachments: { orderBy: { createdAt: 'asc' } },
-        returnRequest: { select: { id: true, returnNumber: true, status: true } },
-      },
+      include: messageInclude,
       orderBy: [{ id: 'desc' }],
       take: query.limit + 1,
     });
@@ -803,7 +864,7 @@ export class MessagingService {
     // 3. Lock (409 THREAD_LOCKED)
     if (thread.lockedAt !== null) {
       throw new AppError('THREAD_LOCKED', 409, {
-        detail: thread.lockedReason ?? 'This conversation is locked',
+        detail: 'This conversation is locked',
       });
     }
 
@@ -949,10 +1010,7 @@ export class MessagingService {
               }
             : {}),
         },
-        include: {
-          attachments: { orderBy: { createdAt: 'asc' } },
-          returnRequest: { select: { id: true, returnNumber: true, status: true } },
-        },
+        include: messageInclude,
       });
 
       await tx.messageThread.update({
@@ -1276,5 +1334,82 @@ export class MessagingService {
       where: { sellerId, buyerAccountId },
     });
     return { blocked: false };
+  }
+
+  // ── Reports (MS-T10) ─────────────────────────────────────────────────────
+
+  async reportMessage(
+    side: 'buyer' | 'seller',
+    actor: Actor,
+    threadId: string,
+    rawBody: unknown,
+  ): Promise<MessageReportResult> {
+    const thread = await this.assertThreadMember(side, actor, threadId);
+    const parsed = reportMessageBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, 'Invalid report payload');
+    }
+    const { messageId, reasonCategory, evidenceText } = parsed.data;
+
+    const msg = await this.prisma.message.findFirst({
+      where: { id: messageId, threadId: thread.id },
+      select: { id: true, senderKind: true },
+    });
+    if (!msg) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Message not found' });
+    }
+    if (msg.senderKind === 'system' || msg.senderKind === side) {
+      throw AppError.validation(
+        [{ field: 'messageId', rule: 'custom', message: 'errors.field.invalid' }],
+        'Only messages received from the other party can be reported',
+      );
+    }
+
+    const report = await this.prisma.$transaction(async (tx) => {
+      // Reporting the same message again gives back the open report, also on a double click.
+      await tx.$queryRaw(
+        Prisma.sql`SELECT "id" FROM "messaging"."message" WHERE "id" = ${msg.id}::uuid FOR UPDATE`,
+      );
+      const open = await tx.misinformationReport.findFirst({
+        where: {
+          reporterAccountId: actor.accountId,
+          targetType: 'message',
+          targetId: msg.id,
+          status: { in: ['pending', 'investigating'] },
+        },
+      });
+      if (open) return open;
+      const created = await tx.misinformationReport.create({
+        data: {
+          reporterAccountId: actor.accountId,
+          targetType: 'message',
+          targetId: msg.id,
+          reasonCategory,
+          evidenceText: evidenceText ?? '',
+          evidenceKeys: [],
+          status: 'pending',
+        },
+      });
+      await tx.reviewOutbox.create({
+        data: {
+          aggregateType: 'misinformation_report',
+          aggregateId: created.id,
+          eventType: DomainEvent.REPORT_SUBMITTED,
+          payload: {
+            reportId: created.id,
+            targetType: created.targetType,
+            targetId: created.targetId,
+            reasonCategory: created.reasonCategory,
+          },
+        },
+      });
+      return created;
+    });
+
+    return {
+      id: report.id,
+      status: report.status,
+      createdAt: report.createdAt.toISOString(),
+    };
   }
 }

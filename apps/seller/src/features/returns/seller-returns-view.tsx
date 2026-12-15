@@ -32,7 +32,14 @@ const uploadResponseSchema = z.object({
   data: uploadUrlResponseSchema.pick({ uploadUrl: true, fileKey: true }),
 });
 
-export function SellerReturnsView({ locale }: { locale: string }) {
+export function SellerReturnsView({
+  locale,
+  openReturn,
+}: {
+  locale: string;
+  /** A return number from the URL: its detail opens by itself. */
+  openReturn?: string;
+}) {
   const t = useTranslations('returns');
   const label = (group: 'reasons' | 'statuses' | 'inspections', key: string) =>
     t.has(`${group}.${key}`) ? t(`${group}.${key}`) : key;
@@ -118,6 +125,15 @@ export function SellerReturnsView({ locale }: { locale: string }) {
       );
     }
   };
+
+  // A link from Messages (`?return=RT-…`) opens that return once.
+  const openDetailRef = useRef(openDetail);
+  const openedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openReturn || openedRef.current === openReturn) return;
+    openedRef.current = openReturn;
+    void openDetailRef.current(openReturn);
+  }, [openReturn]);
 
   const updateDraft = (lineId: string, patch: Partial<InspectDraft>) => {
     setDrafts((prev) => ({

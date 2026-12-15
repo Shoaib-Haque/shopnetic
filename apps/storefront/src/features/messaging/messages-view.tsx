@@ -10,6 +10,7 @@ import {
   BellOff,
   Bell,
   FileText,
+  Flag,
   Lock,
   MessageSquare,
   Paperclip,
@@ -21,6 +22,7 @@ import {
   MESSAGE_ATTACHMENT_MAX_BYTES_CONTRACT,
   MESSAGE_BODY_MAX,
   MESSAGE_MAX_ATTACHMENTS,
+  systemLineKey,
   type MessageView,
   type ThreadListItem,
 } from '@shopnetic/contracts';
@@ -35,6 +37,8 @@ import {
   toggleBuyerThreadMute,
   uploadFileToSignedUrl,
 } from './messaging-api';
+import { ReportMessagePanel } from './report-message-panel';
+import { SystemLine } from './system-line';
 
 const THREAD_POLL_MS = 15_000;
 const LIST_POLL_MS = 60_000;
@@ -92,6 +96,7 @@ export function MessagesView({ locale, initialThreadId }: MessagesViewProps) {
   selectedIdRef.current = selectedId;
   const typingClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingEmitRef = useRef<number>(0);
+  const [reportingMsgId, setReportingMsgId] = useState<string | null>(null);
 
   const errorMessageFor = useCallback(
     (err: unknown): string => {
@@ -394,6 +399,7 @@ export function MessagesView({ locale, initialThreadId }: MessagesViewProps) {
                 ...item,
                 lastMessageAt: created.createdAt,
                 lastMessagePreview: created.body ?? item.lastMessagePreview,
+                lastMessageSystemKind: null,
               }
             : item,
         ),
@@ -496,9 +502,10 @@ export function MessagesView({ locale, initialThreadId }: MessagesViewProps) {
                         {t('orderLabel', { number: thread.orderNumber })}
                       </span>
                     ) : null}
-                    {thread.lastMessagePreview ? (
+                    {thread.lastMessagePreview || thread.lastMessageSystemKind ? (
                       <p className="truncate text-caption text-muted-foreground">
-                        {thread.lastMessagePreview}
+                        {thread.lastMessagePreview ??
+                          t(`systemLines.${systemLineKey(thread.lastMessageSystemKind)}`)}
                       </p>
                     ) : null}
                   </button>
@@ -635,16 +642,8 @@ export function MessagesView({ locale, initialThreadId }: MessagesViewProps) {
                           const isMine = m.senderKind === 'buyer';
                           const isSystem = m.senderKind === 'system';
                           const showSeen = isMine && seenByOther && m.id === lastMineId;
-                          if (isSystem) {
-                            return (
-                              <div
-                                key={m.id}
-                                className="mx-auto max-w-md rounded bg-muted/60 px-3 py-1.5 text-center text-caption text-muted-foreground"
-                              >
-                                {m.body ?? m.systemKind}
-                              </div>
-                            );
-                          }
+                          if (isSystem)
+                            return <SystemLine key={m.id} message={m} locale={locale} />;
                           return (
                             <div
                               key={m.id}
@@ -730,6 +729,18 @@ export function MessagesView({ locale, initialThreadId }: MessagesViewProps) {
                                   {t('seen')}
                                 </span>
                               ) : null}
+                              {!isMine ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReportingMsgId(m.id);
+                                  }}
+                                  className="inline-flex min-h-11 items-center gap-1 text-caption text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                >
+                                  <Flag className="h-3 w-3" aria-hidden="true" />
+                                  <span>{t('reportButton')}</span>
+                                </button>
+                              ) : null}
                             </div>
                           );
                         });
@@ -738,6 +749,16 @@ export function MessagesView({ locale, initialThreadId }: MessagesViewProps) {
                   </>
                 )}
               </div>
+
+              {reportingMsgId && selectedId ? (
+                <ReportMessagePanel
+                  key={reportingMsgId}
+                  threadId={selectedId}
+                  messageId={reportingMsgId}
+                  errorText={errorMessageFor}
+                  onClose={() => setReportingMsgId(null)}
+                />
+              ) : null}
 
               {/* Composer */}
               <div className="border-t border-border p-3 sm:p-4 space-y-2">

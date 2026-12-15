@@ -1,6 +1,12 @@
 import { Prisma, type PrismaClient } from '@shopnetic/db';
 import type { NotificationDispatchJob } from '@shopnetic/events';
-import { anonymizeBlockers, clearBuyerData, type PaymentLogger } from '@shopnetic/payments';
+import {
+  anonymizeBlockers,
+  clearBuyerData,
+  collectBuyerMessagingAttachmentKeys,
+  deleteBuyerMessagingFiles,
+  type PaymentLogger,
+} from '@shopnetic/payments';
 import { deletionDay } from './buyer-dispatch.js';
 
 export const BUYER_DELETION_QUEUE_NAME = 'buyer-deletion';
@@ -14,6 +20,8 @@ export interface BuyerDeletionDeps {
   prisma: PrismaClient;
   logger: PaymentLogger;
   dispatch: (job: NotificationDispatchJob) => Promise<unknown>;
+  /** Deletes the buyer's message attachments after the account is cleared (plan/48 MS-P3). */
+  storage: { deleteFile(key: string): Promise<boolean> };
   /** `https://…/en/login` */
   signInLink: string;
   now?: Date;
@@ -26,7 +34,7 @@ export interface BuyerDeletionResult {
 }
 
 type Outcome =
-  | { kind: 'done'; email: string }
+  | { kind: 'done'; email: string; fileKeys: string[] }
   | { kind: 'waiting'; dueAt: Date }
   | { kind: 'skip' };
 
@@ -57,6 +65,10 @@ export async function sweepBuyerDeletions(deps: BuyerDeletionDeps): Promise<Buye
         const outcome = await deps.prisma.$transaction((tx) => runOne(tx, id, now));
         if (outcome.kind === 'done') {
           result.anonymized++;
+          const filesFailed = await deleteBuyerMessagingFiles(deps.storage, outcome.fileKeys);
+          if (filesFailed > 0) {
+            deps.logger.warn({ accountId: id, filesFailed }, 'message files not deleted');
+          }
           await deps
             .dispatch(doneJob(id, outcome.email, now))
             .catch((err: unknown) =>
@@ -103,6 +115,7 @@ async function runOne(tx: Prisma.TransactionClient, id: string, now: Date): Prom
     return { kind: 'waiting', dueAt: account.deletionDueAt };
   }
   const email = account.email;
+  const fileKeys = await collectBuyerMessagingAttachmentKeys(tx, id);
   const cleared = await clearBuyerData(tx, id);
   await tx.auditEvent.create({
     data: {
@@ -115,7 +128,7 @@ async function runOne(tx: Prisma.TransactionClient, id: string, now: Date): Prom
       reason: 'Self-serve deletion after the cool-off',
     },
   });
-  return { kind: 'done', email };
+  return { kind: 'done', email, fileKeys };
 }
 
 function doneJob(accountId: string, email: string, now: Date): NotificationDispatchJob {

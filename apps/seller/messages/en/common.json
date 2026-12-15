@@ -13,6 +13,19 @@
     "loadOlder": "Load older messages",
     "typing": "typing…",
     "seen": "Seen",
+    "reportButton": "Report",
+    "reportTitle": "Report message",
+    "reportReasonLabel": "Reason",
+    "reportNoteLabel": "Details (optional)",
+    "reportNotePlaceholder": "Tell us what happened…",
+    "reportSubmit": "Submit report",
+    "reportCancel": "Cancel",
+    "reportSuccess": "Thank you. Our team will look at this message.",
+    "reportReasons": {
+      "offensive": "Rude, abusive or offensive",
+      "scam": "Scam, spam or asks to deal outside Shopnetic"
+    },
+    "viewReturn": "View return {number}",
     "lockedBanner": "This conversation is locked and can no longer receive replies.",
     "attachFiles": "Attach files",
     "removeFile": "Remove file",
@@ -63,7 +76,34 @@
       "tooLong": "Messages can be at most 2,000 characters.",
       "validation": "Please check your input and try again.",
       "generic": "Something went wrong. Please try again."
-    }
+    },
+    "reportHelp": "Shopnetic staff will read this conversation. The other person is not told who reported it.",
+    "systemLines": {
+      "staff_warning_buyer": "Warning from Shopnetic",
+      "staff_warning_seller": "Warning from Shopnetic",
+      "return_requested": "Return requested",
+      "return_cancelled": "Return cancelled",
+      "return_inspected_accepted": "Returned items checked: accepted",
+      "return_inspected_partial": "Returned items checked: some accepted, some rejected",
+      "return_inspected_rejected": "Returned items checked: rejected",
+      "return_replacement_sent": "A replacement order was made",
+      "return_replacement_unavailable": "Replacement is out of stock, so this becomes a refund",
+      "return_replacement_failed": "The replacement was not delivered, so this becomes a refund",
+      "return_escalated": "Return sent to Shopnetic for review",
+      "return_decided_refund": "Shopnetic decided for a refund",
+      "return_decided_uphold": "Shopnetic kept the rejection",
+      "return_sending_back": "Rejected items are going back to the buyer",
+      "return_sent_back": "Rejected items were given back to the buyer",
+      "return_refunded": "Return refunded",
+      "other": "Update from Shopnetic"
+    },
+    "inspection": {
+      "resellable": "Accepted",
+      "damaged": "Accepted, damaged",
+      "rejected": "Rejected",
+      "none": "Not checked"
+    },
+    "inspectedItem": "{title} × {qty}: {result}"
   },
   "returns": {
     "refundState": {

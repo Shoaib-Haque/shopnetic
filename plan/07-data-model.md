@@ -342,6 +342,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Changelog
 
+- 2026-12-15 — `plan/48` MS4: `messaging.message.source_event_id` (unique, for returns lines); `review.ReportActionTaken` gains `message_warned`, `thread_locked`, `sender_restricted`. The tables as built are in `48` section 4.1.
 - 2026-12-15 — `48` MS0: added `messaging` schema (`thread`, `message`, `attachment`, `block`, `restriction`, `saved_reply`, `blocked_attempt`, `reply_stat`), `seller.seller.reply_bucket` + `reply_bucket_at`, and `review.ReportTargetType` value `message` (migrations `20270101100000`–`20270101100200`).
 
 - 2026-12-08 — `33` TX3: `sub_order.tax_exempt`; `ReconciliationIssueKind` + `tax_not_recorded`, `tax_calculation_expired` (migration `20261223100000_tax_tx3`).

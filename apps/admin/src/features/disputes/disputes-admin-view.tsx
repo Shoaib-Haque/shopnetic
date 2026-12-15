@@ -12,6 +12,7 @@ import {
   type AdminDisputeReturn,
   type AdminDisputeRow,
   type AdminReportRow,
+  type RestrictionDuration,
 } from '@shopnetic/contracts';
 import {
   Button,
@@ -26,10 +27,12 @@ import {
   Surface,
   notify,
 } from '@shopnetic/ui';
+import { storageViewHref } from '@/lib/storage-view-url';
+import { MessageReportActions, type MessageReportAction } from './message-report-actions';
 
 const tabSchema = z.enum(['disputes', 'reports']).catch('disputes');
 
-export function DisputesAdminView({ locale }: { locale: string }) {
+export function DisputesAdminView({ locale, root }: { locale: string; root: string }) {
   const t = useTranslations('adminDisputes');
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<'disputes' | 'reports'>(() =>
@@ -117,7 +120,8 @@ export function DisputesAdminView({ locale }: { locale: string }) {
   async function resolveReport(
     id: string,
     status: 'actioned' | 'dismissed',
-    actionTaken: 'review_hidden' | 'listing_suppressed' | 'none',
+    actionTaken: 'review_hidden' | 'listing_suppressed' | 'none' | MessageReportAction,
+    restrictionDuration?: RestrictionDuration,
   ) {
     const note = notes[id]?.trim() ?? '';
     const sellerId = selectedSellers[id];
@@ -136,8 +140,13 @@ export function DisputesAdminView({ locale }: { locale: string }) {
           actionTaken,
           resolutionNote: note,
           ...(actionTaken === 'listing_suppressed' && sellerId ? { sellerId } : {}),
+          ...(restrictionDuration ? { restrictionDuration } : {}),
         }),
       });
+      if (res.status === 409) {
+        notify.error(t('errors.alreadyResolved'));
+        return;
+      }
       if (!res.ok) {
         const json = (await res.json().catch(() => null)) as {
           error?: {
@@ -292,8 +301,15 @@ export function DisputesAdminView({ locale }: { locale: string }) {
                   {r.targetLabel ?? '(deleted)'}
                 </span>
               </div>
-              {r.evidenceText ? (
+              {r.contactAttempts ? (
+                <p className="text-body-sm text-foreground">{t('messageReport.contactAttempts')}</p>
+              ) : r.evidenceText ? (
                 <p className="text-body-sm text-foreground">{r.evidenceText}</p>
+              ) : null}
+              {r.targetType === 'message' ? (
+                <p className="text-caption text-muted-foreground">
+                  {t(r.threadId ? 'messageReport.noteHelp' : 'messageReport.gone')}
+                </p>
               ) : null}
               <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row">
                 {r.targetType === 'product' && r.sellerOptions && r.sellerOptions.length > 0 ? (
@@ -348,6 +364,17 @@ export function DisputesAdminView({ locale }: { locale: string }) {
                       {t('actions.hideReview')}
                     </Button>
                   ) : null}
+                  {r.targetType === 'message' ? (
+                    <MessageReportActions
+                      report={r}
+                      root={root}
+                      busy={busyId === r.id}
+                      ready={(notes[r.id]?.trim().length ?? 0) >= 3}
+                      onAction={(action, duration) =>
+                        void resolveReport(r.id, 'actioned', action, duration)
+                      }
+                    />
+                  ) : null}
                   <Button
                     type="button"
                     variant="outline"
@@ -368,11 +395,6 @@ export function DisputesAdminView({ locale }: { locale: string }) {
   );
 }
 
-/** Local storage links point at the API; read them through this app's proxy. */
-function viewHref(url: string): string {
-  return url.replace(/^https?:\/\/[^/]+\/admin\/v1\/storage\/view/, '/api/admin/storage/view');
-}
-
 function PhotoLinks({ urls, label }: { urls: readonly string[]; label: string }) {
   if (urls.length === 0) return null;
   return (
@@ -380,7 +402,7 @@ function PhotoLinks({ urls, label }: { urls: readonly string[]; label: string })
       {urls.map((u, i) => (
         <a
           key={u}
-          href={viewHref(u)}
+          href={storageViewHref(u)}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex min-h-11 items-center rounded border px-2 text-caption text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

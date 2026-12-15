@@ -14,6 +14,10 @@ const messages = { ...orderMessages, ...cartMessages };
 import { OrderDetailView as View } from './order-detail-view';
 import { OrderConfirmationView } from './order-confirmation-view';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
+}));
+
 const { mockSocket, fetchRealtimeTicketMock } = vi.hoisted(() => ({
   mockSocket: {
     handlers: new Map<string, (data?: unknown) => void>(),

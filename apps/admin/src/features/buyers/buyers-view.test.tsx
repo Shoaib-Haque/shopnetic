@@ -86,6 +86,11 @@ const page = (data: AdminBuyerSummary[], nextCursor: string | null = null) =>
   json({ data, meta: { nextCursor } });
 const fail = (code: string, status: number) => json({ error: { code, status } }, status);
 
+// The card has its own tests and its own request (features/messaging).
+vi.mock('@/features/messaging/account-restriction-card', () => ({
+  AccountRestrictionCard: () => null,
+}));
+
 const fetchMock = vi.fn<typeof fetch>();
 const url = (n: number): string => String(fetchMock.mock.calls[n]?.[0]);
 const lastBody = (): unknown => JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));

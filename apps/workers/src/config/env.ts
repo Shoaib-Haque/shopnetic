@@ -79,6 +79,7 @@ const envSchema = z.object({
     .trim()
     .min(1)
     .default('1200 Market St, Suite 400, Wilmington, DE 19801, US'),
+  RETURN_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
 });
 
 export type WorkersEnv = z.infer<typeof envSchema>;

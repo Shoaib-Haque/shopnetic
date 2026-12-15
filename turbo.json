@@ -21,7 +21,8 @@
       "dependsOn": ["^build", "generate"]
     },
     "test": {
-      "dependsOn": ["^build", "generate"]
+      "dependsOn": ["^build", "generate"],
+      "env": ["DATABASE_URL"]
     },
     "clean": {
       "cache": false

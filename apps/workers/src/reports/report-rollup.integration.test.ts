@@ -5,7 +5,10 @@ import { addUtcDays, enumerateUtcDays, formatUtcDay } from '@shopnetic/payments'
 import { runReportRollup } from './report-rollup.js';
 import { runReportRebuild } from '../scripts/report-rebuild.js';
 
-describe('report-rollup & report-rebuild (integration)', () => {
+/** Truncates orders, sellers and accounts: only on a database whose name contains "scratch". */
+const scratch = (process.env['DATABASE_URL'] ?? '').includes('scratch');
+
+describe.skipIf(!scratch)('report-rollup & report-rebuild (integration)', () => {
   const prisma = new PrismaClient();
 
   beforeAll(async () => {

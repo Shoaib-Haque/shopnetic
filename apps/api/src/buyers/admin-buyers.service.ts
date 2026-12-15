@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, type BuyerStatus } from '@shopnetic/db';
 import { can, Permission, type Actor } from '@shopnetic/auth';
 import {
@@ -29,6 +29,8 @@ import {
   FINAL_PARCEL_STATUSES,
   anonymizeBlockers,
   clearBuyerData,
+  collectBuyerMessagingAttachmentKeys,
+  deleteBuyerMessagingFiles,
   type VoidCall,
 } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
@@ -42,6 +44,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { cancelLocked, lockSubOrder } from '../orders/sub-order-change.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { StorageService } from '../storage/storage.service.js';
 
 /** Parcels that are done: nothing left to cancel or deliver (plan/43 BM-D2). */
 const FINAL = FINAL_PARCEL_STATUSES;
@@ -107,10 +110,13 @@ const CANCEL_NOTE = 'Buyer account blocked';
  */
 @Injectable()
 export class AdminBuyersService {
+  private readonly logger = new Logger(AdminBuyersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly payments: PaymentOperationsService,
     private readonly stock: StockService,
+    private readonly storage: StorageService,
   ) {}
 
   async list(query: AdminBuyerListQuery): Promise<AdminBuyerPage> {
@@ -414,7 +420,7 @@ export class AdminBuyersService {
     if (!can(actor, Permission.BUYER_ANONYMIZE)) {
       throw new AppError('FORBIDDEN', 403, { detail: 'not allowed to anonymize a buyer' });
     }
-    await this.prisma.$transaction(async (tx) => {
+    const attachmentKeys = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
         Prisma.sql`SELECT "id" FROM "identity"."account" WHERE "id" = ${id}::uuid FOR UPDATE`,
       );
@@ -442,6 +448,7 @@ export class AdminBuyersService {
           extra: { blockers },
         });
       }
+      const keys = await collectBuyerMessagingAttachmentKeys(tx, id);
       const cleared = await clearBuyerData(tx, id);
       await tx.auditEvent.create({
         data: {
@@ -457,7 +464,12 @@ export class AdminBuyersService {
           correlationId: meta.correlationId ?? null,
         },
       });
+      return keys;
     });
+    const failed = await deleteBuyerMessagingFiles(this.storage, attachmentKeys);
+    if (failed > 0) {
+      this.logger.warn(`anonymize: ${failed} message file(s) could not be deleted for buyer ${id}`);
+    }
     return this.get(actor, id);
   }
 

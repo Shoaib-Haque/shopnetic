@@ -26,6 +26,8 @@ import { CurrentActor } from '../auth/current-actor.decorator.js';
 import { PermissionGuard } from '../auth/permission.guard.js';
 import { RequirePermission } from '../auth/require-permission.decorator.js';
 import { ok } from '../common/envelope.js';
+import { RateLimitGuard } from '../common/rate-limit.guard.js';
+import { RateLimit } from '../common/rate-limit.decorator.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { MessagingService } from './messaging.service.js';
 
@@ -175,5 +177,18 @@ export class SellerMessagingController {
     @Param('buyerAccountId') buyerAccountId: string,
   ) {
     return ok(req, await this.messaging.unblockBuyer(actor, buyerAccountId));
+  }
+
+  @Post('threads/:id/report')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'messaging:report', limit: 15, windowSeconds: 60 })
+  @HttpCode(201)
+  async reportMessage(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Body() rawBody: unknown,
+  ) {
+    return ok(req, await this.messaging.reportMessage('seller', actor, id, rawBody));
   }
 }

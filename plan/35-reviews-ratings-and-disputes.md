@@ -221,6 +221,7 @@ Group 5: A-to-Z Dispute Case Management & Mediation Console
 
 ## Changelog
 
+- 2026-12-15 — `plan/48` MS4: reports with target `message`: reasons `offensive` / `scam`, created only from the conversation (the general report endpoint refuses `message`), actions `message_warned`, `thread_locked`, `sender_restricted` (with a length), 409 when already resolved.
 - 2026-12-15 — `48` MS0: `review.ReportTargetType` + `reportTargetTypeSchema` add `message` (migration `20270101100200`); `reviews.service.ts` and `qa.service.ts` now call the shared `screenUserText` module (`apps/api/src/common/text-screening.ts`) so spelled-out/obfuscated contact-detail tricks are also caught while keeping existing review/Q&A behaviour.
 
 - 2026-12-14 — `47` RT5: new disputes accept only `not_received` (RT-P3; damaged / not as described go through returns, the dialog links there). New claim reason `return_rejected` with `dispute_case.return_id`: an escalated return opens as `under_review` with no seller SLA (the SLA sweeper skips it), the console shows the return lines with both sides' notes and signed photo links, and adjudication decides through the return (`decideReturnEscalation`) instead of a parcel refund. Status: Built, review pending.

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 import { ROLE_PERMISSIONS, Role, type Actor } from '@shopnetic/auth';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
@@ -31,6 +31,7 @@ import { SessionService } from '../identity/session.service.js';
 import { VerificationService } from '../identity/verification.service.js';
 import { MailQueueService } from '../queue/mail-queue.service.js';
 import { RedisService } from '../redis/redis.service.js';
+import { StorageService } from '../storage/storage.service.js';
 
 const url = process.env['DATABASE_URL'];
 const mayUseDb =
@@ -54,6 +55,13 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
   const serviceAdmin = staff(Role.SERVICE_ADMIN);
   const admin = staff(Role.ADMIN);
   const superAdmin = staff(Role.SUPER_ADMIN);
+  const storage = new StorageService(
+    loadApiEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL: url ?? 'postgresql://localhost/unused',
+      STORAGE_HMAC_SECRET: 'test-storage-hmac-secret-32-chars-long',
+    }),
+  );
 
   beforeAll(async () => {
     prisma = getPrismaClient();
@@ -64,6 +72,7 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
       pr,
       new PaymentOperationsService(pr, provider),
       new StockService(pr, new AuditService(pr), new BuyboxService(pr)),
+      storage,
     );
     actors = new ActorService(pr);
     guard = new BuyerActiveGuard(pr);
@@ -555,6 +564,78 @@ describe.skipIf(!mayUseDb)('Admin buyers (integration, plan/43 BM1)', () => {
           meta,
         ),
       ).rejects.toMatchObject({ code: 'BUYER_STATUS_INVALID', status: 409 });
+    });
+
+    it('messages: files, blocks and limits go, the text and the seller files stay (plan/48 MS-P3)', async () => {
+      const buyer = await newBuyer();
+      const shopOwner = await newBuyer();
+      const seller = await prisma.seller.create({
+        data: {
+          accountId: shopOwner.id,
+          legalName: `itest ${shopOwner.id}`,
+          country: 'US',
+          status: 'approved',
+        },
+      });
+      const thread = await prisma.messageThread.create({
+        data: { kind: 'pre_sale', buyerAccountId: buyer.id, sellerId: seller.id },
+      });
+      const file = (name: string) => ({
+        storageKey: `messages/${thread.id}/${name}`,
+        mime: 'image/png',
+        bytes: 10,
+        originalName: name,
+      });
+      const mine = await prisma.message.create({
+        data: {
+          threadId: thread.id,
+          senderKind: 'buyer',
+          senderAccountId: buyer.id,
+          body: 'Is it waterproof?',
+          attachments: { create: [file('b1.png'), file('b2.png')] },
+        },
+      });
+      const theirs = await prisma.message.create({
+        data: {
+          threadId: thread.id,
+          senderKind: 'seller',
+          senderAccountId: shopOwner.id,
+          body: 'Yes',
+          attachments: { create: file('s1.png') },
+        },
+      });
+      await prisma.messagingBlock.create({
+        data: { sellerId: seller.id, buyerAccountId: buyer.id, createdBy: shopOwner.id },
+      });
+      await prisma.messagingRestriction.create({
+        data: { accountId: buyer.id, reason: 'Rude messages', createdBy: admin.accountId },
+      });
+
+      const deleteFile = vi.spyOn(storage, 'deleteFile').mockResolvedValue(true);
+      const detail = await service.get(superAdmin, buyer.id);
+      await service.anonymize(
+        superAdmin,
+        buyer.id,
+        {
+          reason: 'GDPR request',
+          confirmEmail: buyer.email,
+          expectedUpdatedAt: detail.updatedAt,
+        },
+        meta,
+      );
+      expect(deleteFile.mock.calls.map(([key]) => key).sort()).toEqual([
+        `messages/${thread.id}/b1.png`,
+        `messages/${thread.id}/b2.png`,
+      ]);
+      deleteFile.mockRestore();
+      const attachmentsOf = (messageId: string) =>
+        prisma.messageAttachment.count({ where: { messageId } });
+      expect(await attachmentsOf(mine.id)).toBe(0);
+      expect(await attachmentsOf(theirs.id)).toBe(1);
+      const kept = await prisma.message.findUniqueOrThrow({ where: { id: mine.id } });
+      expect(kept.body).toBe('Is it waterproof?');
+      expect(await prisma.messagingBlock.count({ where: { buyerAccountId: buyer.id } })).toBe(0);
+      expect(await prisma.messagingRestriction.count({ where: { accountId: buyer.id } })).toBe(0);
     });
 
     it('refused while a parcel or dispute is open, for a seller owner, a wrong email or a non-Super Admin', async () => {

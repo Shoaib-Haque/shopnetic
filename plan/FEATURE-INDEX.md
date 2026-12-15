@@ -11,9 +11,9 @@ not features and are left out of the totals.
 |---|---|
 | Shipped | 120 |
 | Shipped (partial) | 19 |
-| Built, review pending | 7 |
+| Built, review pending | 8 |
 | Building | 0 |
-| Planned, scheduled | 1 |
+| Planned, scheduled | 0 |
 | Planned, unscheduled | 49 |
 | Flagged gap | 33 |
 | Deferred | 16 |
@@ -116,7 +116,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Cart, checkout, order tracking | Shipped (partial) | `04` / `12` | Cart, checkout, order history and order detail are built. Status changes after placement are `42` OL-3 to OL-5 (built). |
 | Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Wishlist and back-in-stock alerts are not. |
 | Follow sellers | Planned, unscheduled | `04` | |
-| Buyer↔seller messaging, escalation to staff | Planned, scheduled | `04` / `02` / `48` | **Before launch: `21` Phase 2b #2.** Planned in `48` (decisions 2026-12-11, batches MS0–MS4); escalation is by report only, no staff in the chat (MS-D9). |
+| Buyer↔seller messaging, escalation to staff | Built, review pending | `04` / `02` / `48` | **Before launch: `21` Phase 2b #2.** MS0–MS4 built 2026-12-15 (`48`), not yet checked on review; escalation is by report only, no staff in the chat (MS-D9). |
 | Automated Price Drop Protection (store-credit wallet) | Flagged gap | `04` section 8.1 / `38` section 3.6 | **Open decision Q40**: no anti-gaming design yet — not buildable as specced. |
 | Crowdsourced group carts & split-pay gifting links | Flagged gap | `04` section 8.1 / `36` / `38` section 3.1 | **Tension with Q4** (guest checkout stance) — see Open decisions below. |
 | Community drop-points & bulk group buys | Flagged gap | `04` section 8.1 / `38` section 3.3 | **Hold — Q37** (platform-operated physical logistics). |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-15 — `48` Messaging MS0–MS4 built: row Planned, scheduled → Built, review pending (7 → 8; Planned, scheduled 1 → 0). Nothing Shipped, Done unchanged: 120/245 = 49.0 %.
 - 2026-12-14 — `47` cash-plus-wallet driver amount fixed (RT4 leftover) and passed on review (fed0417c). No status or count change.
 - 2026-12-14 — `47` RT5 fixes passed on review; 4 recheck fixes made and passed on review (15ffe143): RT5 passed. No status or count change.
 - 2026-12-11 — `47` RT0–RT2 checked on review; 7 fixes made in main (seller list path, code out of email, attempt gap, pool privacy, line tax, store layout, labels). No status change.

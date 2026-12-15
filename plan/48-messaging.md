@@ -1,6 +1,6 @@
 # 48 — Buyer↔seller messaging
 
-Status: PLANNED — owner decisions taken 2026-12-11; Claude's proposals in section 1 accepted 2026-12-15. Build briefs for agy in `tmp/agy-messaging/` (MS0–MS4). No code yet.
+Status: BUILDING — MS0–MS4 built (2026-12-15), review pending; nothing Shipped yet. Owner decisions taken 2026-12-11; Claude's proposals in section 1 accepted 2026-12-15. MS0–MS3 built by agy, MS4 started by agy and finished by Claude.
 Phase: `21` Phase 2b #2 (owner order 2026-12-11; after returns `47`).
 Related: `04-features-buyer.md` (messaging & support), `05-features-seller.md` (reply to buyer messages), `06-features-admin.md` (messaging oversight, reports queue), `15-realtime-and-notifications.md` (gateway, tickets, bell), `16-security.md` (message channel abuse, IDOR), `35-reviews-qa-disputes.md` (Q&A, reports queue, review screening), `43-buyer-and-seller-management.md` (anonymize, suspend), `47-returns.md` (return lines in order threads).
 
@@ -94,6 +94,19 @@ Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch ches
 - `apps/workers/`: `live-event-publisher.ts` projects `messaging.message_sent` / `messaging.thread_read` as `message.new` / `message.read` (IDs only); `messaging-dispatch.ts` skips muted threads and already-read messages; `notification-dispatch-processor.ts` coalesces unread `buyer.message_new` / `seller.message_new` bell rows per `threadId`; `messaging/unanswered.ts` + `scripts/messaging-unanswered.ts` (`messaging:unanswered`) runs hourly (`5 * * * *`) for unanswered turns `>= 24 h`.
 - `apps/storefront/` & `apps/seller/`: `MessagesView` & `SellerMessagesView` connect to `/buyer` & `/seller` sockets, stop 15 s/60 s polling on connect and resume on disconnect, render `"typing…"` (5 s timeout) and `"Seen"` under the sender's last message when `otherPartyLastReadMessageId >= lastMine.id`, and deduplicate messages by `id`; `BuyerNotificationBell`, `SellerNotificationBell`, `AccountMenu`, and `SellerShell` update unread badges live and support the new in-app notification types.
 
+#### MS4 as built
+
+- **Reports (MS-T10):** buyers and sellers report a received message with one of two reasons, `offensive` or `scam` (contact-detail attempts are flagged by the system, not chosen). Reporting the same message twice keeps one open report. Staff see message reports in Disputes & Reports with "Open conversation", "Warn sender", "Lock conversation", "Restrict sender" (7 days / 30 days / until lifted) and Dismiss; an action that does not fit is refused (422) and a report someone else already resolved gives 409. The note of a warning is shown to the warned person; other notes are only for staff. A contact-attempts report has no message of its own: it opens the thread of that account's latest blocked attempt.
+- **Staff access (MS-T9):** `/admin/v1/messaging/*`. `message:moderate` opens only threads with a report; any other thread answers 404. `message:investigate` searches (buyer email, shop name, order number) and opens any thread, with a reason of 5–500 characters when nobody reported it. Reasons go in the POST body, never in a URL. Every open, every older page and every file opened writes one audit row; thread text is never in the audit log. Staff get file links only one at a time.
+- **Lock, warn, restrict (MS-P9):** members see that a thread is locked but never the staff reason. A warning is a system line that only the warned side sees; it does not ring a bell and does not move the thread up. Buyer page, seller window and open conversation show the running restriction with Restrict and Lift. Already locked / not locked / not restricted → 409.
+- **Returns lines (MS-T17):** `apps/workers/src/messaging/returns-hook.ts` writes one line per return event into the original parcel's thread (created when missing). `message.source_event_id` is unique, so a replayed event adds nothing. Each kind has its own text; the inspected line lists each item with its result. No bell; the line counts as unread for both sides.
+- **Retention (MS-T15):** `messaging-retention` daily at 03:30 UTC (see `apps/workers/README.md` for the command). Six months start at the latest of: last message, the order's return window end (`RETURN_WINDOW_DAYS`), closed returns and closed disputes. An open return (also `rejected`, which can still be escalated), dispute or report keeps the thread. Files are deleted after the rows; a file that cannot be deleted is counted in the log.
+- **Anonymize (MS-P3):** attachment rows and the stored files are deleted (admin anonymize and the deletion sweeper), message text stays, the other side sees "Former customer". Blocked attempts are kept until retention so repeat abuse stays visible.
+- **Migrations:** `20270103100000_messaging_ms4_message_source_event_id`, `20270103100100_messaging_ms4_report_actions` (enum values, own migration).
+- **Links:** a return line opens `/account/returns/<number>` for the buyer and `/returns?return=<number>` for the seller (new query parameter that opens the detail).
+- **Also fixed:** the hourly media cleanup deleted every stored file older than one hour that was not in `catalog.media_asset`, so also message attachments, KYC documents, return and review photos and seller statements. It now sweeps only `product/` and `offer/`.
+- **Also fixed:** the "Message seller" button texts (MS2) were missing from the messages sent to the browser (`catalog.messaging` in `client-messages.ts`).
+
 ### 4.2 API (MS-T6 – MS-T10)
 
 - **MS-T6** Buyer `/messaging/v1/threads` (list with unread, cursor), `POST /threads` (`{ sellerId, productId? }` or `{ subOrderId }`, returns existing thread when there is one), `/threads/:id/messages` (cursor, newest first), `POST /threads/:id/messages`, `POST /threads/:id/read`, `POST /threads/:id/mute`. Seller `/seller/v1/messaging/...` same shape plus `POST /blocks`, saved replies. Admin `/admin/v1/messaging/...` (MS-T9).
@@ -174,6 +187,11 @@ Use review with buyer@, a second buyer, seller@ (Apex), fx-seller-113@, admin@ (
 - D3 admin@ Messaging search: reason required; opening a thread writes an audit row; service@ has no search page.
 - D4 Return requested on a parcel → system line in the order thread with a link to the return; the return page links back.
 - D5 Retention: a thread with last message over 6 months and nothing open is gone after the daily job; one with an open return stays.
+- D7 Contact details tried 3 times in a day → a report "Tried 3 times in a day…" with Open conversation.
+- D8 Warn the seller with a note → only the seller sees the red "Warning from Shopnetic" line with the note; the buyer sees nothing.
+- D9 service@ opens a conversation from Reports (reported message marked red, no reason asked); the same URL after the report is resolved still opens, an unreported thread id → "not found, or nobody reported it".
+- D10 Staff opens an attachment → the file opens in a new tab and the audit log has a row for it.
+- D11 Seller checks a two-item return with one rejected → the line lists both items with their result.
 - D6 Anonymized buyer: seller sees "Former customer", attachments gone, text kept.
 
 ### Group E — Permissions and security
@@ -186,6 +204,8 @@ Use review with buyer@, a second buyer, seller@ (Apex), fx-seller-113@, admin@ (
 - F1 Slow API → skeletons in thread list and thread view; switching threads shows the skeleton, not the old messages.
 - F2 500 / malformed on send → localized message with Try again, typed text and chosen files kept; on list → message with Try again.
 - F3 Offline → offline message on send; double click Send → one message.
+- F5 Staff page: slow search and slow open → skeletons; 500 → message with Try again; offline → offline message; double click on Lock / Warn / Restrict → one request.
+- F6 Report a message: 500 or offline → message under the form, note kept; double click → one report.
 - F4 390 px: thread list and thread view usable, composer stays above the keyboard, 44 px buttons, no sideways scroll; dark mode readable.
 
 ## 7. Feature index rows
@@ -198,6 +218,7 @@ Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); b
 
 ## Changelog
 
+- 2026-12-15 — MS4 built (started by agy, finished by Claude), review pending: message reports and actions, staff search and audited opens, lock / warn / restrict, returns lines, 6-month retention, files deleted on anonymize. Details in "MS4 as built".
 - 2026-12-15 — MS3 built: outbox projection (`message.new`, `message.read`), Redis thread membership + `thread:typing` relay with 3 s throttle, 5 s typing indicator, Seen receipt, polling pause/resume on socket connect/disconnect, in-app-only bell coalescing per thread, live header/nav unread badges, and hourly `messaging-unanswered` 24 h reminder job/CLI.
 - 2026-12-15 — MS2 built: pre-sale threads from PDP & shop page, product cards with de-dup, 10/UTC-day new pre-sale thread limit, pre-sale buyer name privacy (`First Name + Last Initial`), seller pre-sale block/unblock + settings block list, reply-speed buckets + nightly `messaging-reply-stats` worker/CLI, and seller dashboard reply-speed card.
 - 2026-12-15 — MS1 built: buyer & seller order threads, MS-T7 send checks, attachments, forward-only read state, `reply_stat`, saved replies, storefront & seller `/messages` UI with 15 s/60 s polling, and order/return links.

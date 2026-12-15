@@ -101,6 +101,12 @@ import {
   runMessagingUnansweredReminders,
 } from './messaging/unanswered.js';
 import {
+  MESSAGING_RETENTION_PATTERN,
+  MESSAGING_RETENTION_QUEUE_NAME,
+  MESSAGING_RETENTION_SCHEDULER_ID,
+  runMessagingRetention,
+} from './messaging/retention.js';
+import {
   SALE_WINDOW_QUEUE_NAME,
   SALE_WINDOW_SCHEDULER_ID,
   sweepSaleWindows,
@@ -1060,6 +1066,7 @@ function main(): void {
     async () => {
       const r = await sweepBuyerDeletions({
         prisma,
+        storage: storageCleaner,
         logger: log,
         signInLink: `${env.APP_WEB_URL}/en/login`,
         dispatch: (job) =>
@@ -1172,6 +1179,35 @@ function main(): void {
     },
   );
 
+  // plan/48 MS4 (MS-D6, MS-P2, MS-T15): daily messaging retention sweeper.
+  const messagingRetentionQueue = new Queue(MESSAGING_RETENTION_QUEUE_NAME, { connection });
+  const messagingRetentionWorker = new Worker(
+    MESSAGING_RETENTION_QUEUE_NAME,
+    async () => {
+      const summary = await runMessagingRetention(prisma, storageCleaner, {
+        returnWindowDays: env.RETURN_WINDOW_DAYS,
+        onError: (threadId, err) =>
+          log.warn(
+            { threadId, err: err instanceof Error ? err.message : String(err) },
+            'messaging-retention: thread failed',
+          ),
+      });
+      log.info(summary, 'messaging-retention complete');
+    },
+    { connection, concurrency: 1 },
+  );
+  messagingRetentionWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'messaging-retention worker failed'),
+  );
+  void messagingRetentionQueue.upsertJobScheduler(
+    MESSAGING_RETENTION_SCHEDULER_ID,
+    { pattern: MESSAGING_RETENTION_PATTERN },
+    {
+      name: 'daily',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const smsProvider = new SandboxSmsProvider(log);
   const notificationDispatchWorker = new Worker(
     QueueName.NOTIFICATION_DISPATCH,
@@ -1252,6 +1288,8 @@ function main(): void {
       messagingReplyStatsQueue.close(),
       messagingUnansweredWorker.close(),
       messagingUnansweredQueue.close(),
+      messagingRetentionWorker.close(),
+      messagingRetentionQueue.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),

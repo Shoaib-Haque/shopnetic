@@ -14,6 +14,9 @@ import {
   type ThreadListItem,
   type ThreadListResponse,
   type UploadUrlResponse,
+  messageReportResultSchema,
+  type MessageReportResult,
+  type ReportMessageBody,
 } from '@shopnetic/contracts';
 import { z } from 'zod';
 
@@ -226,4 +229,19 @@ export async function unblockBuyer(buyerAccountId: string): Promise<{ blocked: b
     { method: 'DELETE' },
   );
   return parseEnvelope(res, z.object({ blocked: z.boolean() }));
+}
+
+export async function reportSellerMessage(
+  threadId: string,
+  payload: ReportMessageBody,
+): Promise<MessageReportResult> {
+  const res = await safeFetch(
+    `/api/seller/messaging/threads/${encodeURIComponent(threadId)}/report`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  return parseEnvelope(res, messageReportResultSchema);
 }

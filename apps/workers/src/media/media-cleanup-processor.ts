@@ -5,13 +5,24 @@ import { relative, resolve, sep } from 'node:path';
 import { S3Client, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import type { Job } from 'bullmq';
 import type { MediaSweepJob } from '@shopnetic/events';
-import { extractVariantKeys, isInternalStorageKey } from '@shopnetic/contracts';
+import {
+  extractVariantKeys,
+  isInternalStorageKey,
+  mediaOwnerTypeSchema,
+} from '@shopnetic/contracts';
 import { createLogger } from '@shopnetic/observability';
 import type { WorkersEnv } from '../config/env.js';
 
 const log = createLogger({ service: 'media-cleanup' });
 
 export { isInternalStorageKey };
+
+/**
+ * Only catalog media is recorded in `catalog.media_asset`, so only its folders may be swept. KYC
+ * documents, message attachments, return and review photos, statements and so on live in other
+ * tables; judging them by `media_asset` deleted every one of them after an hour.
+ */
+const SWEPT_PREFIXES = mediaOwnerTypeSchema.options.map((ownerType) => `${ownerType}/`);
 
 export interface StorageCleanerDriver {
   listInternalFiles(): Promise<Array<{ key: string; lastModified: Date }>>;
@@ -189,7 +200,9 @@ export function processMediaCleanupJob(driver: StorageCleanerDriver, prisma: Med
     const gracePeriodMs = job.data?.gracePeriodMs ?? 3_600_000;
     const cutoff = new Date(Date.now() - gracePeriodMs);
 
-    const allFiles = await driver.listInternalFiles();
+    const allFiles = (await driver.listInternalFiles()).filter((f) =>
+      SWEPT_PREFIXES.some((prefix) => f.key.startsWith(prefix)),
+    );
     const candidateFiles = allFiles.filter((f) => f.lastModified.getTime() <= cutoff.getTime());
 
     if (candidateFiles.length === 0) {

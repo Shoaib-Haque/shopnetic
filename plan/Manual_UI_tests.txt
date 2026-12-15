@@ -12,6 +12,7 @@ Manual UI test status:
 - 2026-11-27: section 5 added (seller, delivery, admin tests for orders, reviews, disputes, notifications). Not run by the owner yet.
 - 2026-12-11: section 18 added (Reports, seller and admin, T363–T385). Not run by the owner yet.
 - 2026-12-14: section 19 added (Returns, seller, delivery, admin, T396–T407, T412–T413, T422–T428; buyer rows in plan/41 R13). Not run by the owner yet.
+- 2026-12-15: section 20 added (Messaging, seller and admin, T429–T442; buyer rows T443–T450 in plan/41 R14). Not run by the owner yet.
 
 ========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
 Only the admin / cross-app tests of the old list stay here.
@@ -1087,3 +1088,31 @@ Buyer steps: plan/41 section R13 (T386–T395, T408–T411, T414–T421). Users:
 [ ] T428. Admin buyer page: wallet balance, open cash-out (link for admin@ only) and entries; Anonymize refused while the wallet has
         money. [47 E7]
 
+========== 20. Messaging (plan/48 MS1-MS4). Buyer rows are in plan/41 R14 ==========
+Prep: buyer@ with one order at Apex (seller@). Keep the buyer page open in a second browser profile. [48 XN] = plan/48 section 6 row.
+
+--- Seller (seller@) ---
+[ ] T429. Messages: tabs All / Unread / Pre-sale / Orders; search by buyer name or order number; a new buyer message appears without
+        reload and the header badge goes up. [48 A, C]
+[ ] T430. Reply with text, a photo and a PDF; a 6th file, a file over 10 MB and a .zip are refused with their own message. [48 A]
+[ ] T431. Type a phone number or an email in a reply -> "contact details" message, nothing sent, your text stays. [48 A, B]
+[ ] T432. Saved replies: add, use, reorder, delete. [48 A]
+[ ] T433. Block a pre-sale buyer -> the buyer cannot start a new question; an order conversation still works; unblock in settings. [48 B]
+[ ] T434. Report a buyer message: two reasons (rude / scam), note optional -> "Thank you. Our team will look at this message."
+        Double click -> one report. DevTools offline -> message under the form, note kept. [48 D1, F6]
+[ ] T435. Return lines in the order conversation: requested, checked (each item with its result), refunded; "View return" opens that
+        return in Returns. [48 D4, D11]
+
+--- Admin (service@ and admin@) ---
+[ ] T436. service@: Disputes & Reports > Fraud Reports: the message report has Open conversation, Warn sender, Lock conversation,
+        a length and Restrict sender, Dismiss. Open -> no reason asked, the reported message is red. No search box. [48 D1, D9]
+[ ] T437. admin@ > Messaging: nothing listed before a search. Search by buyer email, shop name, order number -> pick one -> a reason
+        is asked (4 letters refused) -> it opens. Audit log has a row with your reason. [48 D3]
+[ ] T438. Lock with a note -> buyer and seller see the conversation locked, can read, cannot send, and do NOT see your note. Unlock
+        -> they can send. [48 D1]
+[ ] T439. Warn seller with a note -> only the seller sees the red "Warning from Shopnetic" line; the buyer sees nothing. [48 D8]
+[ ] T440. Restrict (7 days) from the conversation, the buyer page and the seller window -> that person sees "You can't send messages
+        right now"; the card shows the reason and end date; Lift -> can send again. [48 D2]
+[ ] T441. Open an attachment -> opens in a new tab; audit log has a row for it. [48 D10]
+[ ] T442. Resiliency: x-debug-delay 2500 -> skeletons on search and open; 500 -> message with Try again; offline -> offline message;
+        double click on Lock / Warn / Restrict -> one request. [48 F5]

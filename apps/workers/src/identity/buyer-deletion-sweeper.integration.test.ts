@@ -12,6 +12,7 @@ describe.skipIf(!scratch)('Buyer deletion sweeper (integration, plan/43 BM3b)', 
   const prisma = getPrismaClient();
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const now = new Date();
+  const storage = { deleteFile: vi.fn().mockResolvedValue(true) };
   const DAY = 86_400_000;
 
   async function scheduled(dueIn: number) {
@@ -71,10 +72,40 @@ describe.skipIf(!scratch)('Buyer deletion sweeper (integration, plan/43 BM3b)', 
     const order = await openParcelFor(waiting.id);
     const notYet = await scheduled(DAY);
 
+    // plan/48 MS-P3: the buyer's message files are deleted, the text stays.
+    const shopOwner = await prisma.account.create({
+      data: { email: `itest-del-shop-${randomUUID()}@test.local`, plane: 'marketplace' },
+    });
+    const shop = await prisma.seller.create({
+      data: { accountId: shopOwner.id, legalName: 'itest', country: 'US', status: 'approved' },
+    });
+    const thread = await prisma.messageThread.create({
+      data: { kind: 'pre_sale', buyerAccountId: due.id, sellerId: shop.id },
+    });
+    const storageKey = `messages/${thread.id}/photo.png`;
+    const message = await prisma.message.create({
+      data: {
+        threadId: thread.id,
+        senderKind: 'buyer',
+        senderAccountId: due.id,
+        body: 'See photo',
+        attachments: {
+          create: { storageKey, mime: 'image/png', bytes: 1, originalName: 'photo.png' },
+        },
+      },
+    });
+
     const dispatch = vi.fn().mockResolvedValue(undefined);
-    const deps = { prisma, logger, dispatch, signInLink: 'http://x/en/login', now };
+    const deps = { prisma, storage, logger, dispatch, signInLink: 'http://x/en/login', now };
     const first = await sweepBuyerDeletions(deps);
     expect(first.failed).toBe(0);
+    expect(storage.deleteFile).toHaveBeenCalledWith(storageKey);
+    expect(
+      await prisma.message.findUniqueOrThrow({
+        where: { id: message.id },
+        include: { attachments: true },
+      }),
+    ).toMatchObject({ body: 'See photo', attachments: [] });
 
     const gone = await prisma.account.findUniqueOrThrow({ where: { id: due.id } });
     expect(gone).toMatchObject({
@@ -133,7 +164,7 @@ describe.skipIf(!scratch)('Buyer deletion sweeper (integration, plan/43 BM3b)', 
       data: { buyerStatus: 'active', deletionDueAt: null },
     });
     const dispatch = vi.fn().mockResolvedValue(undefined);
-    await sweepBuyerDeletions({ prisma, logger, dispatch, signInLink: 'x', now });
+    await sweepBuyerDeletions({ prisma, storage, logger, dispatch, signInLink: 'x', now });
     expect(dispatch.mock.calls.filter(([j]) => j.accountIds[0] === kept.id)).toEqual([]);
     expect((await prisma.account.findUniqueOrThrow({ where: { id: kept.id } })).email).toBe(
       kept.email,

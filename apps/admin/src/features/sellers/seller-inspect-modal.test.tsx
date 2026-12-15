@@ -7,6 +7,10 @@ import { AdminApiError } from '@/features/admin-api/client';
 import { getSeller, updateSellerStatus } from './api';
 import { SellerInspectModal } from './seller-inspect-modal';
 
+// The card has its own tests and its own request (features/messaging).
+vi.mock('@/features/messaging/account-restriction-card', () => ({
+  AccountRestrictionCard: () => null,
+}));
 vi.mock('./api', () => ({
   getSeller: vi.fn(),
   updateSellerStatus: vi.fn(),

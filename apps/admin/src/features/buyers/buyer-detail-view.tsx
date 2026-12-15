@@ -16,6 +16,7 @@ import { BuyerActionDialog, type BuyerActionValues } from './buyer-action-dialog
 import { buyerTone } from './buyers-view';
 import { buyerErrorKey, isStale, type BuyerErrorKey } from './error-copy';
 import { TaxExemptCard } from './tax-exempt-card';
+import { AccountRestrictionCard } from '@/features/messaging/account-restriction-card';
 
 /** Open parcels shown before "Show all". */
 const PARCELS_SHOWN = 10;
@@ -310,6 +311,8 @@ export function BuyerDetailView({
             onUpdated={setBuyer}
             onStale={() => void load(true)}
           />
+
+          <AccountRestrictionCard accountId={buyer.id} locale={locale} />
 
           <Card title={t('orders.open')}>
             {buyer.openParcels.length === 0 ? (

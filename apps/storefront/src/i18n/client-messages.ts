@@ -25,6 +25,7 @@ export const CLIENT_MESSAGE_PATHS = [
   'catalog.listing',
   'catalog.search',
   'catalog.pdp',
+  'catalog.messaging',
   'cart',
   'checkout',
   'orders',

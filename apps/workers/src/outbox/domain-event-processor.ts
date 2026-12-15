@@ -10,6 +10,11 @@ import type { PrismaClient } from '@shopnetic/db';
 import type { Notice } from '../orders/order-notices.js';
 import type { LiveEventPublisher } from './live-event-publisher.js';
 import { dealLabel } from '../orders/deal-label.js';
+import {
+  appendMessagingReturnLine,
+  isMessagingReturnHookEvent,
+  isReturnsHookDb,
+} from '../messaging/returns-hook.js';
 
 export const orderPlacedPayloadSchema = z.object({
   orderId: z.string(),
@@ -516,6 +521,10 @@ export function processDomainEventJob(
       ...data,
       payload: (data.payload ?? {}) as Record<string, unknown>,
     });
+
+    if (isMessagingReturnHookEvent(data.eventType) && isReturnsHookDb(prisma)) {
+      await appendMessagingReturnLine(prisma, data);
+    }
 
     if (handledByOrderHooks && !handler) {
       return {

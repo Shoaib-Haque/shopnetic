@@ -24,6 +24,27 @@ describe('SellerReturnsView (RT1)', () => {
     vi.restoreAllMocks();
   });
 
+  it('a return number from the URL opens that return once', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes('?tab=')
+        ? new Response(JSON.stringify({ data: [], meta: { nextCursor: null } }), { status: 200 })
+        : new Response('{}', { status: 404 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const view = (
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={commonMessages}>
+        <SellerReturnsView locale="en" openReturn="RT-1" />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(view);
+    rerender(view);
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/returns/RT-1')),
+      ).toHaveLength(1),
+    );
+  });
+
   it('loads Coming tab and opens read-only detail', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

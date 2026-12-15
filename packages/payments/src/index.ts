@@ -78,6 +78,8 @@ export {
   OPEN_DISPUTE_STATUSES,
   anonymizeBlockers,
   clearBuyerData,
+  collectBuyerMessagingAttachmentKeys,
+  deleteBuyerMessagingFiles,
   walletUnsettled,
   type ClearedCounts,
 } from './buyers/anonymize.js';

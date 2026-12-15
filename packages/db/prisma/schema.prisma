@@ -2829,6 +2829,9 @@ enum ReportActionTaken {
   seller_warned
   review_hidden
   none
+  message_warned
+  thread_locked
+  sender_restricted
 
   @@schema("review")
 }
@@ -3816,6 +3819,7 @@ model Message {
   productId       String?           @map("product_id") @db.Uuid
   returnId        String?           @map("return_id") @db.Uuid
   systemKind      String?           @map("system_kind") @db.VarChar(64)
+  sourceEventId   String?           @unique(map: "message_source_event_id_uniq") @map("source_event_id") @db.VarChar(128)
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
 
   thread        MessageThread       @relation(fields: [threadId], references: [id], onDelete: Cascade, onUpdate: Cascade)

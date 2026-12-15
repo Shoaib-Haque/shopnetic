@@ -9,16 +9,17 @@ export const dynamic = 'force-dynamic';
 
 type PageProps = {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ return?: string | string[] }>;
 };
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<PageProps, 'params'>): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'returns' });
   return { title: `${t('title')} — Shopnetic Seller` };
 }
 
-export default async function SellerReturnsPage({ params }: PageProps) {
-  const { locale } = await params;
+export default async function SellerReturnsPage({ params, searchParams }: PageProps) {
+  const [{ locale }, query] = await Promise.all([params, searchParams]);
   setRequestLocale(locale);
 
   // Same gate as Orders: signed in, has a shop, and allowed to see orders.
@@ -27,5 +28,7 @@ export default async function SellerReturnsPage({ params }: PageProps) {
   if (!seller || !seller.shop) redirect(`/${locale}/onboarding`);
   if (!canSeeOrders(seller.status)) redirect(`/${locale}/onboarding/status`);
 
-  return <SellerReturnsView locale={locale} />;
+  // `?return=RT-…` opens that return (the links in Messages, plan/48 MS-D12).
+  const openReturn = typeof query.return === 'string' ? query.return : undefined;
+  return <SellerReturnsView locale={locale} {...(openReturn ? { openReturn } : {})} />;
 }

@@ -90,6 +90,26 @@ describe('media-cleanup-processor', () => {
       expect(mockDriver.deleteFile).toHaveBeenCalledWith(orphanFile);
     });
 
+    it('never touches files that other tables own', async () => {
+      const owner = '11111111-1111-1111-1111-111111111111';
+      const old = new Date(Date.now() - 1000 * 60 * 60 * 24);
+      const folders = ['kyc', 'messages', 'returns', 'reviews', 'statements'];
+      const mockDriver: StorageCleanerDriver = {
+        listInternalFiles: vi
+          .fn()
+          .mockResolvedValue(
+            folders.map((f) => ({ key: `${f}/${owner}/file.jpg`, lastModified: old })),
+          ),
+        deleteFile: vi.fn().mockResolvedValue(true),
+      };
+      const mockPrisma: MediaAssetDbClient = {
+        mediaAsset: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+      const job = { data: {} } as Job<MediaSweepJob>;
+      await processMediaCleanupJob(mockDriver, mockPrisma)(job);
+      expect(mockDriver.deleteFile).not.toHaveBeenCalled();
+    });
+
     it('retains streaming manifests and child stream segments', async () => {
       const now = Date.now();
       const twoHoursAgo = new Date(now - 1000 * 60 * 120);

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import reviewsMessages from '../../../messages/en/reviews.json';
@@ -34,7 +34,7 @@ describe('DisputesAdminView URL tab param (plan/30 RP3-fix)', () => {
     mockSearchParams = new URLSearchParams('tab=reports');
     render(
       <NextIntlClientProvider locale="en" messages={reviewsMessages}>
-        <DisputesAdminView locale="en" />
+        <DisputesAdminView locale="en" root="/en/base" />
       </NextIntlClientProvider>,
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -98,7 +98,7 @@ describe('DisputesAdminView return cases (plan/47 RT5, RT-T17)', () => {
     );
     render(
       <NextIntlClientProvider locale="en" messages={reviewsMessages}>
-        <DisputesAdminView locale="en" />
+        <DisputesAdminView locale="en" root="/en/base" />
       </NextIntlClientProvider>,
     );
     expect(await screen.findByText('Return RT-261214-XXXXXX')).toBeInTheDocument();
@@ -110,5 +110,75 @@ describe('DisputesAdminView return cases (plan/47 RT5, RT-T17)', () => {
       '/api/admin/storage/view?key=returns%2Fb%2F1.jpg&token=t&expires=1',
       'https://bucket.s3.example/returns/s/1.jpg?sig=x',
     ]);
+  });
+});
+
+describe('DisputesAdminView message reports (plan/48 MS-T10)', () => {
+  const base = {
+    targetType: 'message',
+    reasonCategory: 'offensive',
+    evidenceText: 'rude',
+    status: 'pending',
+    actionTaken: null,
+    resolutionNote: null,
+    createdAt: '2026-12-15T09:00:00.000Z',
+  };
+  const id = (n: number) => `01950000-0000-7000-8000-00000000040${n}`;
+  const list = {
+    data: [
+      { ...base, id: id(1), targetId: id(2), targetLabel: 'Message', threadId: id(3) },
+      {
+        ...base,
+        id: id(4),
+        targetId: id(5),
+        targetLabel: 'Message',
+        threadId: null,
+        contactAttempts: true,
+        evidenceText: 'message_attempts',
+      },
+    ],
+    meta: { nextCursor: null },
+  };
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+    mockSearchParams = new URLSearchParams();
+  });
+
+  it('offers open, warn, lock and restrict, and only dismiss when the thread is gone', async () => {
+    mockSearchParams = new URLSearchParams('tab=reports');
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'POST'
+        ? new Response(JSON.stringify({ data: {} }), { status: 201 })
+        : new Response(JSON.stringify(list), { status: 200 }),
+    );
+    render(
+      <NextIntlClientProvider locale="en" messages={reviewsMessages}>
+        <DisputesAdminView locale="en" root="/en/base" />
+      </NextIntlClientProvider>,
+    );
+    const link = await screen.findByRole('link', { name: 'Open conversation' });
+    expect(link.getAttribute('href')).toBe(`/en/base/messaging?threadId=${id(3)}`);
+    expect(screen.getAllByRole('button', { name: 'Dismiss' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Restrict sender' })).toHaveLength(1);
+    expect(screen.queryByText('message_attempts')).toBeNull();
+    expect(screen.getByText(/Tried 3 times in a day/)).toBeTruthy();
+
+    const note = screen.getAllByPlaceholderText(/Resolution summary/)[0]!;
+    fireEvent.change(note, { target: { value: 'Insults' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restrict sender' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'Open conversation' })).toBeNull(),
+    );
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      status: 'actioned',
+      actionTaken: 'sender_restricted',
+      resolutionNote: 'Insults',
+      restrictionDuration: '7d',
+    });
   });
 });

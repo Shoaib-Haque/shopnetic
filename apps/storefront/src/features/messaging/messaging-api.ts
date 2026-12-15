@@ -9,6 +9,9 @@ import {
   type ThreadListItem,
   type ThreadListResponse,
   type UploadUrlResponse,
+  messageReportResultSchema,
+  type MessageReportResult,
+  type ReportMessageBody,
 } from '@shopnetic/contracts';
 import { z } from 'zod';
 
@@ -142,6 +145,18 @@ export async function toggleBuyerThreadMute(threadId: string): Promise<{ buyerMu
     method: 'POST',
   });
   return parseEnvelope(res, z.object({ buyerMuted: z.boolean() }));
+}
+
+export async function reportBuyerMessage(
+  threadId: string,
+  payload: ReportMessageBody,
+): Promise<MessageReportResult> {
+  const res = await safeFetch(`/api/messaging/threads/${encodeURIComponent(threadId)}/report`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseEnvelope(res, messageReportResultSchema);
 }
 
 const privateUploadUrlSchema = uploadUrlResponseSchema.extend({ publicUrl: z.string() });

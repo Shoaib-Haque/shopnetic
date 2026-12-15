@@ -21,6 +21,7 @@ pnpm --filter @shopnetic/workers dev    # tsx --watch, loads .env
 | `document-issue` & `document-issue-sweep` | `issue` / `sweep` | `src/payments/document-issue-sweeper.ts` | `document-issue-sweep` runs every 1 min (`document-issue-sweep-every-1m`) to queue `document-issue` jobs (`concurrency: 1` so backlog numbering follows paid/refund order; `doc-invoice-<subOrderId>` / `doc-credit_note-<refundId>`, 5 attempts, 30 s exponential backoff) for paid parcels missing an invoice PDF and succeeded refunds missing a credit note PDF. Raises `document_not_issued` only when due >= 1 h AND the job has already run at least once (`attemptsMade >= 1`), and resolves it when stored. |
 | `report-rollup`                           | `sweep`           | `src/reports/report-rollup.ts`           | Daily report rollups every 15 min (`report-rollup-every-15m`, `concurrency: 1`, `plan/30` RP1): recomputes today & yesterday (UTC), backfills missing days from the first paid moment oldest-first (max 31/run), and runs the ledger check on non-final days >= 2 UTC days old (raising/resolving `report_ledger_mismatch`). Manual rebuild CLI: `pnpm --filter @shopnetic/workers report:rebuild --from=2026-12-01 --to=2026-12-07 [--dry-run]`.                                                                    |
 | `messaging-reply-stats`                   | `nightly`         | `src/messaging/reply-stats.ts`           | Nightly seller reply-speed buckets (`messaging-reply-stats-daily`, `15 2 * * *`, `concurrency: 1`, `plan/48` MS2): computes 30-day median reply time (unanswered > 24 h capped at 7 days) for sellers with >= 5 turns and updates `seller.reply_bucket`. Manual CLI: `pnpm --filter @shopnetic/workers messaging:reply-stats`.                                                                                                                                                                                       |
+| `messaging-retention`                     | `daily`           | `src/messaging/retention.ts`             | Daily at `03:30 UTC` (`concurrency: 1`, `plan/48` MS-T15): deletes message threads 6 months after the last message / return window / closed return or dispute, with their files. Open returns, disputes and reports keep the thread. Uses `RETURN_WINDOW_DAYS`. Logs counts only.                                                                                                                                                                                                                                    |
 | `return-sweeper`                          | `sweep`           | `src/orders/return-sweeper.ts`           | Every 15 min (`return-sweeper-every-15m`, plan/47): 24 h inspection reminder, 2-day auto-accept with the return refund, and (RT4) refunds of COD returns left `accepted` with no refund to the buyer wallet (50 per run).                                                                                                                                                                                                                                                                                            |
 
 Everything else in the header comment of `src/main.ts` (payouts, exports,
@@ -45,7 +46,10 @@ invalid var fails startup loudly.
 pnpm --filter @shopnetic/workers test
 ```
 
-Unit only — no DB here. `mail-processor.test.ts` mocks the nodemailer
+Tests that need Postgres run only when `DATABASE_URL` names a database containing `scratch` (or in CI);
+with any other value they are skipped (`vitest.setup.ts`), because some of them truncate tables.
+
+`mail-processor.test.ts` mocks the nodemailer
 transporter and asserts the job payload is sent as-is, and that a
 transporter failure propagates (so BullMQ's retry actually fires on it).
 
@@ -54,4 +58,5 @@ transporter failure propagates (so BullMQ's retry actually fires on it).
 ```bash
 pnpm --filter @shopnetic/workers messaging:reply-stats
 pnpm --filter @shopnetic/workers messaging:unanswered
+pnpm --filter @shopnetic/workers messaging:retention
 ```

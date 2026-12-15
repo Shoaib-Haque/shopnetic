@@ -158,6 +158,9 @@ export const reportActionTakenSchema = z.enum([
   'listing_suppressed',
   'seller_warned',
   'review_hidden',
+  'message_warned',
+  'thread_locked',
+  'sender_restricted',
   'none',
 ]);
 
@@ -176,6 +179,7 @@ export const resolveMisinformationReportInputSchema = z.object({
   status: z.enum(['investigating', 'actioned', 'dismissed']),
   actionTaken: reportActionTakenSchema.optional(),
   sellerId: z.string().uuid().optional(),
+  restrictionDuration: z.enum(['7d', '30d', 'until_lifted']).optional(),
   resolutionNote: z.string().trim().min(3).max(500),
 });
 export type ResolveMisinformationReportInput = z.infer<
@@ -250,6 +254,11 @@ export const adminReportRowSchema = z.object({
   createdAt: z.string(),
   sellerOptions: z.array(adminReportSellerOptionSchema).optional(),
   defaultSellerId: z.string().nullable().optional(),
+  /** plan/48 MS-T10: the thread of a message report; null when it is gone (retention). */
+  threadId: z.string().nullable().optional(),
+  highlightMessageId: z.string().nullable().optional(),
+  /** The row was made by the system after 3 blocked contact-detail tries, not by a user. */
+  contactAttempts: z.boolean().optional(),
 });
 export type AdminReportRow = z.infer<typeof adminReportRowSchema>;
 

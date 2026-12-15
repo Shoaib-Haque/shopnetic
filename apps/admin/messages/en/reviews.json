@@ -48,6 +48,10 @@
       "denyClaim": "Deny Claim",
       "hideReview": "Hide Review",
       "suppressListing": "Suppress Seller Offers",
+      "warnSender": "Warn sender",
+      "lockThread": "Lock conversation",
+      "restrictSender": "Restrict sender",
+      "openThread": "Open conversation",
       "dismiss": "Dismiss"
     },
     "empty": {
@@ -62,7 +66,8 @@
       "retry": "Try again",
       "actionFailed": "Could not update case.",
       "selectSeller": "Select which seller's offers to suppress.",
-      "codRefund": "Cash on delivery: no card refund is possible. Settle it with the buyer by hand, then deny the claim with a note."
+      "codRefund": "Cash on delivery: no card refund is possible. Settle it with the buyer by hand, then deny the claim with a note.",
+      "alreadyResolved": "Someone else resolved this report, or the conversation changed. Reload the list."
     },
     "toast": {
       "adjudicated": "Dispute resolved.",
@@ -84,6 +89,17 @@
       "inspection": "Result: {result}",
       "notInspected": "not inspected",
       "photo": "Photo"
+    },
+    "messageReport": {
+      "contactAttempts": "Tried 3 times in a day to send contact details. The messages were blocked.",
+      "gone": "This conversation no longer exists. Dismiss the report.",
+      "noteHelp": "If you warn the sender, they see this note. Other notes are only for staff.",
+      "durationLabel": "Restriction length",
+      "durations": {
+        "7d": "7 days",
+        "30d": "30 days",
+        "until_lifted": "Until lifted"
+      }
     }
   }
 }

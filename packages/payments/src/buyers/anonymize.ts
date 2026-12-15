@@ -71,6 +71,41 @@ export interface ClearedCounts {
   orders: number;
   sessions: number;
   pointsExpired: number;
+  messagingAttachments: number;
+}
+
+/**
+ * plan/48 MS-P3: the stored files behind a buyer's message attachments. Read them in the same
+ * transaction before `clearBuyerData` deletes the rows; delete the files after the commit.
+ */
+export async function collectBuyerMessagingAttachmentKeys(
+  tx: LedgerTx,
+  accountId: string,
+): Promise<string[]> {
+  const rows = await tx.messageAttachment.findMany({
+    where: { message: { senderAccountId: accountId } },
+    select: { storageKey: true },
+  });
+  return rows.map((r) => r.storageKey);
+}
+
+/**
+ * Deletes those files after the commit, each tried up to three times (the rows are gone, so nothing
+ * retries later). Returns how many could not be deleted; the caller logs the count, never the keys.
+ */
+export async function deleteBuyerMessagingFiles(
+  storage: { deleteFile(key: string): Promise<boolean> },
+  keys: readonly string[],
+): Promise<number> {
+  let failed = 0;
+  for (const key of keys) {
+    let deleted = false;
+    for (let attempt = 0; attempt < 3 && !deleted; attempt++) {
+      deleted = await storage.deleteFile(key).catch(() => false);
+    }
+    if (!deleted) failed++;
+  }
+  return failed;
 }
 
 /**
@@ -137,5 +172,17 @@ export async function clearBuyerData(tx: LedgerTx, accountId: string): Promise<C
     await tx.stripeCustomer.delete({ where: { accountId } });
   }
   const pointsExpired = await expireAllPoints(tx, accountId);
-  return { addresses: addresses.count, orders, sessions: sessions.count, pointsExpired };
+  // plan/48 MS-P3: the message text stays for the seller; attachments, blocks and limits go.
+  await tx.messagingBlock.deleteMany({ where: { buyerAccountId: accountId } });
+  await tx.messagingRestriction.deleteMany({ where: { accountId } });
+  const msgAtts = await tx.messageAttachment.deleteMany({
+    where: { message: { senderAccountId: accountId } },
+  });
+  return {
+    addresses: addresses.count,
+    orders,
+    sessions: sessions.count,
+    pointsExpired,
+    messagingAttachments: msgAtts.count,
+  };
 }

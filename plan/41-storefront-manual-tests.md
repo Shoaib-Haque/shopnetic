@@ -444,6 +444,19 @@ Use buyer@ with card and cash on delivery parcels delivered within 14 days (Clau
 - [ ] **T420** Replace with the item out of stock when the seller accepts -> return page "Refunded" with "Out of stock: refunded instead" in the timeline; email "refund instead of a replacement"; no second parcel. [47 F5]
 - [ ] **T421** Errors have their own words: 500 on "Send for review" -> "Could not send your request for review"; 500 on "Cancel return" -> "Could not cancel this return"; the return stays as it was. [47 H2]
 
+### R14. Messages with sellers (plan/48 MS1–MS4)
+
+Seller and admin rows: `plan/Manual_UI_tests.txt` section 20 (T429–T442).
+
+- [ ] **T443** Product page -> "Message seller" (button text readable, no raw keys) -> write a question -> Messages opens with the product card. Signed out -> sign in first. [48 B]
+- [ ] **T444** Order page -> "Message seller" on a parcel -> one conversation per parcel, with the order number; send text, a photo and a PDF. [48 A]
+- [ ] **T445** Write a phone number, an email or a WhatsApp handle -> refused with its own message, your text stays. [48 A]
+- [ ] **T446** The seller answers -> appears without reload, "typing…" and "Seen" work, the bell shows one row per conversation; Mute stops the bell. [48 C]
+- [ ] **T447** Report a seller message -> reason and optional note -> "Thank you. Our team will look at this message."; offline -> message under the form, note kept. [48 D1, F6]
+- [ ] **T448** Ask for a return -> a "Return requested" line in that order's conversation; "View return" opens the return page. After the seller checks it, each item shows its result. [48 D4, D11]
+- [ ] **T449** Staff locks the conversation or restricts you -> you can read but not send, with a clear message; no staff note is shown. [48 D1, D2]
+- [ ] **T450** 390 px and dark mode: list and conversation readable, buttons easy to tap, no sideways scroll. Slow API -> skeletons. [48 F1, F4]
+
 ## Coverage
 
 Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one test above, except these, which are not manual:
@@ -453,7 +466,7 @@ Plan rows checked: 206 (plan/04 + plan/12 + plan/40). Every row has at least one
 Same test under another number: 12-1.1 = 11.1, 12-2.1 = 10.9, 12-2.6 = 10.14.
 
 Not built, so no test: wishlist and heart burst, card quick-add, trending searches on an empty field, forgot password /
-change password, returns after delivery, carrier tracking, buyer messaging, guest checkout, /en/account address book.
+change password, carrier tracking, guest checkout, /en/account address book.
 Sections O to Q follow `42` section 13, `35` and `15` section 5, not `04`.
 
 Known open: speed (T with "KNOWN FAIL"), light plain 404 for /en/nope, dev-only script warning on in-app 404, screen reader 16.17 not run.

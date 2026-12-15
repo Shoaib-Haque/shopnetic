@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ExternalLink, RefreshCw } from 'lucide-react';
+import { AccountRestrictionCard } from '@/features/messaging/account-restriction-card';
 import {
   REASON_REQUIRED_SELLER_STATUSES,
   VALID_SELLER_STATUS_TRANSITIONS,
@@ -458,6 +459,13 @@ export function SellerInspectModal({
                 <span className="text-xs font-mono text-muted-foreground select-all">
                   {currentSeller.accountId}
                 </span>
+              </div>
+              <div className="sm:col-span-2">
+                <AccountRestrictionCard
+                  key={currentSeller.accountId}
+                  accountId={currentSeller.accountId}
+                  locale={locale}
+                />
               </div>
               <div>
                 <span className="block text-xs text-muted-foreground">

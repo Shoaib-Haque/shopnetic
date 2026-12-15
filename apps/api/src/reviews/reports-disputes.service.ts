@@ -12,11 +12,20 @@ import {
   resolveMisinformationReportInputSchema,
   type AdminDisputeReturn,
   type DisputeRefusal,
+  type ResolveMisinformationReportInput,
 } from '@shopnetic/contracts';
 import { StorageService } from '../storage/storage.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
+import {
+  isContactAttemptsReport,
+  lockThread,
+  resolveMessageReportTarget,
+  restrictAccount,
+  warnInThread,
+  type StaffMeta,
+} from '../messaging/messaging-moderation.js';
 import { disputeRefusals } from '../orders/dispute-window.js';
 import { lineTitle } from '../orders/line-title.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
@@ -33,6 +42,13 @@ const DISPUTE_REFUSAL_TEXT: Record<DisputeRefusal, string> = {
   open: 'A dispute for this parcel is already open',
   return_open: 'A return for this parcel is currently open',
 };
+
+const MESSAGE_ACTIONS = ['message_warned', 'thread_locked', 'sender_restricted'] as const;
+type MessageReportAction = (typeof MESSAGE_ACTIONS)[number];
+
+function messageActionOf(action: string | undefined): MessageReportAction | undefined {
+  return MESSAGE_ACTIONS.find((a) => a === action);
+}
 
 @Injectable()
 export class ReportsDisputesService {
@@ -117,11 +133,11 @@ export class ReportsDisputesService {
       });
       if (!rev) throw new AppError('NOT_FOUND', 404, { detail: 'Review not found' });
     } else if (input.targetType === 'message') {
-      const msg = await this.prisma.message.findUnique({
-        where: { id: input.targetId },
-        select: { id: true },
-      });
-      if (!msg) throw new AppError('NOT_FOUND', 404, { detail: 'Message not found' });
+      // Messages are reported inside their conversation, where membership is checked (MS-T10).
+      throw AppError.validation(
+        [{ field: 'targetType', rule: 'custom', message: 'errors.field.invalid' }],
+        'Report a message from its conversation',
+      );
     }
 
     const report = await this.prisma.$transaction(async (tx) => {
@@ -182,8 +198,7 @@ export class ReportsDisputesService {
     const productIds = pageRows.filter((r) => r.targetType === 'product').map((r) => r.targetId);
     const sellerIds = pageRows.filter((r) => r.targetType === 'seller').map((r) => r.targetId);
     const reviewIds = pageRows.filter((r) => r.targetType === 'review').map((r) => r.targetId);
-
-    const [products, sellers, reviews, productVariants] = await Promise.all([
+    const [products, sellers, reviews, productVariants, messageTargets] = await Promise.all([
       productIds.length > 0
         ? this.prisma.product.findMany({
             where: { id: { in: productIds } },
@@ -208,7 +223,13 @@ export class ReportsDisputesService {
             select: { id: true, productId: true },
           })
         : Promise.resolve([]),
+      Promise.all(
+        pageRows
+          .filter((r) => r.targetType === 'message')
+          .map(async (r) => [r.id, await resolveMessageReportTarget(this.prisma, r)] as const),
+      ),
     ]);
+    const messageTargetByReport = new Map(messageTargets);
 
     const variantToProduct = new Map(productVariants.map((v) => [v.id, v.productId]));
     const productOffers =
@@ -291,6 +312,13 @@ export class ReportsDisputesService {
           actionTaken: r.actionTaken,
           resolutionNote: r.resolutionNote,
           createdAt: r.createdAt.toISOString(),
+          ...(r.targetType === 'message'
+            ? {
+                threadId: messageTargetByReport.get(r.id)?.threadId ?? null,
+                highlightMessageId: isContactAttemptsReport(r) ? null : r.targetId,
+                contactAttempts: isContactAttemptsReport(r),
+              }
+            : {}),
           ...(r.targetType === 'product'
             ? {
                 offerId: r.offerId ?? null,
@@ -327,10 +355,31 @@ export class ReportsDisputesService {
       throw new AppError('NOT_FOUND', 404, { detail: 'Report not found' });
     }
 
+    const messageAction = messageActionOf(input.actionTaken);
+    const isMessage = existing.targetType === 'message';
+    // A message report takes message actions only, and no other report takes them.
+    if (input.status === 'actioned' && (isMessage ? !messageAction : messageAction)) {
+      throw AppError.validation(
+        [{ field: 'actionTaken', rule: 'custom', message: 'errors.field.invalid' }],
+        'This action does not fit this report',
+      );
+    }
+
     let suppressedSellerId: string | undefined;
     let suppressedOfferCount = 0;
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (isMessage) {
+        // Two clicks or two staff must not warn or restrict twice for one report.
+        const open = await tx.$queryRaw<Array<{ id: string }>>(
+          Prisma.sql`SELECT "id" FROM "review"."misinformation_report"
+                      WHERE "id" = ${reportId}::uuid AND "status" IN ('pending', 'investigating')
+                        FOR UPDATE`,
+        );
+        if (open.length === 0) {
+          throw AppError.conflict('CONFLICT', 'This report is already resolved');
+        }
+      }
       const res = await tx.misinformationReport.update({
         where: { id: reportId },
         data: {
@@ -427,6 +476,8 @@ export class ReportsDisputesService {
               }
             }
           }
+        } else if (messageAction) {
+          await this.applyMessageAction(tx, existing, messageAction, input, staffAccountId, meta);
         }
       }
 
@@ -463,6 +514,31 @@ export class ReportsDisputesService {
     });
 
     return { id: updated.id, status: updated.status, actionTaken: updated.actionTaken };
+  }
+
+  /** plan/48 MS-T10: warn the sender, lock the thread or restrict the sender. Same transaction. */
+  private async applyMessageAction(
+    tx: Prisma.TransactionClient,
+    report: { targetType: string; targetId: string; reporterAccountId: string },
+    action: MessageReportAction,
+    input: ResolveMisinformationReportInput,
+    staffAccountId: string,
+    meta: StaffMeta,
+  ): Promise<void> {
+    const target = await resolveMessageReportTarget(tx, report);
+    if (!target) {
+      throw AppError.conflict('CONFLICT', 'This conversation no longer exists; dismiss the report');
+    }
+    const reason = input.resolutionNote;
+    const { threadId, accountId, side } = target;
+    if (action === 'message_warned') {
+      await warnInThread(tx, { threadId, side, text: reason, staffAccountId, meta });
+    } else if (action === 'thread_locked') {
+      await lockThread(tx, { threadId, reason, staffAccountId, meta });
+    } else {
+      const duration = input.restrictionDuration ?? '7d';
+      await restrictAccount(tx, { accountId, duration, reason, staffAccountId, meta });
+    }
   }
 
   async createDispute(buyerAccountId: string, rawInput: unknown) {
