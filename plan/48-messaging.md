@@ -163,7 +163,7 @@ Use review with buyer@, a second buyer, seller@ (Apex), fx-seller-113@, admin@ (
 - A4 Contact details: "0300 1234567", "me@gmail.com", "www.x.com", "wa.me/…", "zero three zero zero …" → not sent, message under the box, typed text kept; 3 tries in a day → staff flag.
 - A5 2,001 characters → message under the box, no request.
 - A6 Saved replies: add, insert, reorder, delete; 21st refused; with 20 saved, the messages stay readable (one scrolling row).
-- A7 More than 30 messages → opens at the newest; scroll up loads older ones without a jump; a new message does not move the reader or drop the loaded ones.
+- A7 More than 30 messages → opens at the newest; scroll up loads older ones without a jump; a new message does not move the reader or drop the loaded ones. Pane made shorter (keyboard, 5 file chips) → the newest message stays in view.
 
 ### Group B — Pre-sale (MS2)
 
@@ -221,6 +221,7 @@ Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); b
 
 ## Changelog
 
+- 2026-12-15 — Recheck on review (4d19aef4): all fixes checked there pass. One new issue fixed in main: when the chat pane got shorter (phone keyboard, long draft, file chips) it no longer showed the newest message; it now stays at the end unless the reader scrolled up.
 - 2026-12-15 — Verified and fixed (Claude; fixes checked live on a local scratch stack, recheck on review pending). **Chat pages:** fixed-height chat that opens at the newest message and keeps loaded older pages when a live message arrives; "Show more conversations" after 20; drafts and files kept per conversation; late answers of another conversation ignored; `?threadId=` in the URL and bell links; opening a conversation clears the badge and the bell; failed send does not upload files again; a missing conversation says so and has no composer; saved replies in one scrolling row. **Product card:** this seller's price, working picture and link. **Files:** checked again at send, pictures load from another origin, files uploaded but never sent are deleted after a day by `messaging-retention`. **Screening:** size lists ("28 30 32 34") and a missing space after a full stop are allowed. **Races:** daily limit, product card, saved replies, 3-tries flag and the one-bell-per-conversation rule use advisory locks. **Rules:** a restricted buyer cannot push product cards; blocked or locked conversations do not count for the 24 h reminder or reply speed; the 3-tries report also sends the staff event. **Staff:** the conversation opens on the reported message (or says it is older); report labels are words, not codes.
 - 2026-12-15 — MS4 built (started by agy, finished by Claude), review pending: message reports and actions, staff search and audited opens, lock / warn / restrict, returns lines, 6-month retention, files deleted on anonymize. Details in "MS4 as built".
 - 2026-12-15 — MS3 built: outbox projection (`message.new`, `message.read`), Redis thread membership + `thread:typing` relay with 3 s throttle, 5 s typing indicator, Seen receipt, polling pause/resume on socket connect/disconnect, in-app-only bell coalescing per thread, live header/nav unread badges, and hourly `messaging-unanswered` 24 h reminder job/CLI.

@@ -116,7 +116,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Cart, checkout, order tracking | Shipped (partial) | `04` / `12` | Cart, checkout, order history and order detail are built. Status changes after placement are `42` OL-3 to OL-5 (built). |
 | Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Wishlist and back-in-stock alerts are not. |
 | Follow sellers | Planned, unscheduled | `04` | |
-| Buyer↔seller messaging, escalation to staff | Built, review pending | `04` / `02` / `48` | **Before launch: `21` Phase 2b #2.** MS0–MS4 built 2026-12-15 (`48`), checked on review and fixed the same day, recheck of the fixes on review pending; escalation is by report only, no staff in the chat (MS-D9). |
+| Buyer↔seller messaging, escalation to staff | Built, review pending | `04` / `02` / `48` | **Before launch: `21` Phase 2b #2.** MS0–MS4 built 2026-12-15 (`48`), checked on review, fixed and rechecked the same day; one small chat scroll fix waits for review; escalation is by report only, no staff in the chat (MS-D9). |
 | Automated Price Drop Protection (store-credit wallet) | Flagged gap | `04` section 8.1 / `38` section 3.6 | **Open decision Q40**: no anti-gaming design yet — not buildable as specced. |
 | Crowdsourced group carts & split-pay gifting links | Flagged gap | `04` section 8.1 / `36` / `38` section 3.1 | **Tension with Q4** (guest checkout stance) — see Open decisions below. |
 | Community drop-points & bulk group buys | Flagged gap | `04` section 8.1 / `38` section 3.3 | **Hold — Q37** (platform-operated physical logistics). |

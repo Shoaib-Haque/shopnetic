@@ -456,6 +456,10 @@ Seller and admin rows: `plan/Manual_UI_tests.txt` section 20 (T429–T442).
 - [ ] **T448** Ask for a return -> a "Return requested" line in that order's conversation; "View return" opens the return page. After the seller checks it, each item shows its result. [48 D4, D11]
 - [ ] **T449** Staff locks the conversation or restricts you -> you can read but not send, with a clear message; no staff note is shown. [48 D1, D2]
 - [ ] **T450** 390 px and dark mode: list and conversation readable, buttons easy to tap, no sideways scroll. Slow API -> skeletons. [48 F1, F4]
+- [ ] **T456** Product card in the conversation -> this seller's price, the picture shows, a click opens the product page. [48 B1]
+- [ ] **T457** "Sizes 28 30 32 34 available?" -> sent, not refused as a phone number. [48 A4]
+- [ ] **T458** Long conversation -> opens at the newest message; scroll up loads older ones; a new message does not move you. Add 5 files or open the phone keyboard -> the newest message stays in view. [48 A7]
+- [ ] **T459** Send a photo -> it shows on both sides. A 12 MB file, a .zip and a 6th file -> each refused with its own message. [48 A3]
 
 ## Coverage
 

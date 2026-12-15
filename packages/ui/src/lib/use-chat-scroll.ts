@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 const NEAR_BOTTOM_PX = 80;
 
@@ -23,6 +23,7 @@ export function useChatScroll({ conversationId, firstId, lastId, lastIsMine }: C
 } {
   const ref = useRef<HTMLDivElement | null>(null);
   const nearBottom = useRef(true);
+  const lastTop = useRef(0);
   const shown = useRef<{
     conversationId: string | null;
     firstId: string | null;
@@ -33,15 +34,27 @@ export function useChatScroll({ conversationId, firstId, lastId, lastIsMine }: C
   const onScroll = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+    // Only the reader moves up. A picture that just got its height also leaves a gap below.
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+    if (near) nearBottom.current = true;
+    else if (el.scrollTop < lastTop.current) nearBottom.current = false;
+    lastTop.current = el.scrollTop;
     shown.current.height = el.scrollHeight;
   }, []);
 
-  // A picture has no height until it is loaded.
   const onLoadCapture = useCallback(() => {
     const el = ref.current;
     if (el && nearBottom.current) el.scrollTop = el.scrollHeight;
   }, []);
+
+  // A phone keyboard, a longer draft or file chips make the pane shorter.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => onLoadCapture());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [conversationId, onLoadCapture]);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -56,6 +69,7 @@ export function useChatScroll({ conversationId, firstId, lastId, lastIsMine }: C
     } else if (before.firstId !== firstId) {
       el.scrollTop += el.scrollHeight - before.height;
     }
+    lastTop.current = el.scrollTop;
     shown.current = { conversationId, firstId, lastId, height: el.scrollHeight };
   }, [conversationId, firstId, lastId, lastIsMine]);
 
