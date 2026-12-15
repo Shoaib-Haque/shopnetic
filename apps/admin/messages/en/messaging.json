@@ -90,6 +90,7 @@
       "liftButton": "Lift restriction",
       "restrictedToast": "Messaging restricted.",
       "liftedToast": "Restriction lifted."
-    }
+    },
+    "reportedIsOlder": "The reported message is older. Load older messages to see it."
   }
 }

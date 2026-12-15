@@ -105,6 +105,7 @@ import {
   MESSAGING_RETENTION_QUEUE_NAME,
   MESSAGING_RETENTION_SCHEDULER_ID,
   runMessagingRetention,
+  sweepUnsentMessageFiles,
 } from './messaging/retention.js';
 import {
   SALE_WINDOW_QUEUE_NAME,
@@ -1192,7 +1193,8 @@ function main(): void {
             'messaging-retention: thread failed',
           ),
       });
-      log.info(summary, 'messaging-retention complete');
+      const files = await sweepUnsentMessageFiles(prisma, storageCleaner);
+      log.info({ ...summary, ...files }, 'messaging-retention complete');
     },
     { connection, concurrency: 1 },
   );

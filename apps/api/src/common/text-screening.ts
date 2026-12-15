@@ -57,8 +57,27 @@ function maskSafeTokens(text: string): string {
     .replace(/[$£€¥]\s*\d[\d,]*(?:\.\d{1,2})?/g, ' ');
 }
 
+/**
+ * A list of sizes ("28 30 32 34", "S 36, 38, 40, 42") is not a phone number: at least three
+ * two-digit numbers, each larger than the one before.
+ */
+function maskSizeLists(text: string): string {
+  return text.replace(
+    /(?<!\d[\s,/.()-]*|\+)\d{2}(?:(?:\s*[,/]\s*|\s+)\d{2}){2,}(?!\d)/g,
+    (list) => {
+      const sizes = list.split(/\D+/).map(Number);
+      return sizes.every((n, i) => i === 0 || n > (sizes[i - 1] ?? 0)) ? ' ' : list;
+    },
+  );
+}
+
+/** "Is it available.In blue too?" misses a space after the full stop; it is not a link. */
+function splitSentences(text: string): string {
+  return text.replace(/([a-z])\.(In|Me|Is)(?=\s+[a-z])/g, '$1. $2');
+}
+
 function hasPhoneOrSpelledDigits(rawText: string): boolean {
-  const cleaned = maskSafeTokens(rawText);
+  const cleaned = maskSizeLists(maskSafeTokens(rawText));
 
   // Standard formatted phone number with 8+ digits
   const phoneMatches = cleaned.match(/\+?\d[\d\s\-().]{6,}\d/g);
@@ -104,7 +123,7 @@ export function screenUserText(
     return { flagged: true, reason: 'email' };
   }
 
-  if (URL_PATTERN.test(text)) {
+  if (URL_PATTERN.test(splitSentences(text))) {
     return { flagged: true, reason: 'url' };
   }
 

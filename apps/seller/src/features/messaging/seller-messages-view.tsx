@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { io, type Socket } from 'socket.io-client';
 import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
@@ -21,6 +22,8 @@ import {
 } from 'lucide-react';
 import {
   formatMoney,
+  mergeLatestMessages,
+  mergeThreadPages,
   MAX_SAVED_REPLIES,
   MESSAGE_ATTACHMENT_MAX_BYTES_CONTRACT,
   MESSAGE_BODY_MAX,
@@ -32,7 +35,7 @@ import {
   type SellerThreadTab,
   type ThreadListItem,
 } from '@shopnetic/contracts';
-import { Button, Input, Spinner, StatusBadge, Surface, notify } from '@shopnetic/ui';
+import { Button, Input, Spinner, StatusBadge, Surface, notify, useChatScroll } from '@shopnetic/ui';
 import {
   SellerMessagingClientError,
   blockBuyer,
@@ -53,8 +56,15 @@ import { SystemLine } from './system-line';
 
 const THREAD_POLL_MS = 15_000;
 const LIST_POLL_MS = 60_000;
+const SEARCH_DEBOUNCE_MS = 300;
 const TYPING_DISPLAY_MS = 5000;
 const TYPING_EMIT_THROTTLE_MS = 2500;
+
+interface Draft {
+  body: string;
+  files: File[];
+}
+const EMPTY_DRAFT: Draft = { body: '', files: [] };
 
 function dedupeMessages(items: MessageView[]): MessageView[] {
   const seen = new Set<string>();
@@ -82,24 +92,46 @@ export interface SellerMessagesViewProps {
 export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesViewProps) {
   const t = useTranslations('messaging');
   const [tab, setTab] = useState<SellerThreadTab>('all');
+  const [searchText, setSearchText] = useState('');
   const [q, setQ] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(searchText.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchText]);
   const [threads, setThreads] = useState<ThreadListItem[]>([]);
+  const threadsRef = useRef(threads);
+  threadsRef.current = threads;
+  const [threadsCursor, setThreadsCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const listRequestRef = useRef(0);
+  const listPendingRef = useRef(true);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
 
-  const [selectedId, setSelectedId] = useState<string | null>(initialThreadId ?? null);
+  const urlThreadId = useSearchParams()?.get('threadId') ?? null;
+  const [selectedId, setSelectedId] = useState<string | null>(initialThreadId ?? urlThreadId);
   const [activeThread, setActiveThread] = useState<ThreadListItem | null>(null);
   const [messages, setMessages] = useState<MessageView[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [msgLoading, setMsgLoading] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [msgError, setMsgError] = useState<string | null>(null);
+  const [olderError, setOlderError] = useState<string | null>(null);
 
-  const [body, setBody] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  // One draft per conversation: text written to one person must never go to another.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const { body, files } = (selectedId ? drafts[selectedId] : undefined) ?? EMPTY_DRAFT;
+  const updateDraft = useCallback((threadId: string | null, change: (d: Draft) => Draft) => {
+    if (!threadId) return;
+    setDrafts((prev) => ({ ...prev, [threadId]: change(prev[threadId] ?? EMPTY_DRAFT) }));
+  }, []);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const sendInFlightRef = useRef(false);
+  /** Files already stored by a send that failed, so trying again does not upload them twice. */
+  const uploadedRef = useRef(new WeakMap<File, string>());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [savedReplies, setSavedReplies] = useState<SavedReplyDto[]>([]);
@@ -117,6 +149,28 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
   const typingClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingEmitRef = useRef<number>(0);
   const [reportingMsgId, setReportingMsgId] = useState<string | null>(null);
+  const chatScroll = useChatScroll({
+    conversationId: selectedId,
+    firstId: msgLoading ? null : (messages[0]?.id ?? null),
+    lastId: msgLoading ? null : (messages.at(-1)?.id ?? null),
+    lastIsMine: messages.at(-1)?.senderKind === 'seller',
+  });
+
+  /** The address keeps the open conversation, so reload, Back and bell links all work. */
+  function selectThread(threadId: string | null) {
+    setSelectedId(threadId);
+    const url = new URL(window.location.href);
+    if (threadId) url.searchParams.set('threadId', threadId);
+    else url.searchParams.delete('threadId');
+    window.history.pushState(null, '', url);
+  }
+
+  const lastUrlThreadIdRef = useRef(urlThreadId);
+  useEffect(() => {
+    if (lastUrlThreadIdRef.current === urlThreadId) return;
+    lastUrlThreadIdRef.current = urlThreadId;
+    setSelectedId(urlThreadId);
+  }, [urlThreadId]);
 
   const errorMessageFor = useCallback(
     (err: unknown): string => {
@@ -127,6 +181,8 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
             return t('errors.restricted');
           case 'THREAD_LOCKED':
             return t('errors.locked');
+          case 'BLOCKED':
+            return t('errors.blocked');
           case 'CONTACT_DETAILS_NOT_ALLOWED':
             return t('errors.contactDetails');
           case 'RATE_LIMITED':
@@ -135,6 +191,10 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
             return t('errors.fileTooLarge');
           case 'MEDIA_TYPE_INVALID':
             return t('errors.invalidFileType');
+          case 'NOT_FOUND':
+            return t('errors.notFound');
+          case 'MEDIA_CONTENT_PROHIBITED':
+            return t('errors.fileProhibited');
           case 'VALIDATION_ERROR':
             return t('errors.validation');
           default:
@@ -148,64 +208,109 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
 
   const loadThreads = useCallback(
     async (silent = false) => {
+      const request = ++listRequestRef.current;
       if (!silent) {
+        listPendingRef.current = true;
         setListLoading(true);
         setListError(null);
       }
       try {
-        const res = await listSellerThreads({ tab, ...(q.trim() ? { q: q.trim() } : {}) });
-        setThreads(res.items);
+        const res = await listSellerThreads({ tab, ...(q ? { q } : {}) });
+        if (request !== listRequestRef.current) return;
+        if (listPendingRef.current) {
+          setThreads(res.items);
+          setThreadsCursor(res.nextCursor);
+        } else {
+          const merged = mergeThreadPages(threadsRef.current, res.items);
+          setThreads(merged.threads);
+          if (!merged.keptMore) setThreadsCursor(res.nextCursor);
+        }
         setListError(null);
       } catch (err) {
-        if (!silent) {
-          setListError(errorMessageFor(err));
-        }
-      } finally {
-        if (!silent) {
-          setListLoading(false);
-        }
+        if (request !== listRequestRef.current) return;
+        if (listPendingRef.current) setListError(errorMessageFor(err));
       }
+      listPendingRef.current = false;
+      setListLoading(false);
     },
     [tab, q, errorMessageFor],
   );
+
+  async function handleLoadMoreThreads() {
+    const cursor = threadsCursor;
+    if (!cursor || loadingMore) return;
+    const request = listRequestRef.current;
+    setLoadingMore(true);
+    try {
+      const res = await listSellerThreads({ tab, ...(q ? { q } : {}), cursor });
+      // The list was loaded again in the meantime: this page may belong to another tab or search.
+      if (request !== listRequestRef.current) return;
+      setThreads((prev) => {
+        const known = new Set(prev.map((item) => item.id));
+        return [...prev, ...res.items.filter((item) => !known.has(item.id))];
+      });
+      setThreadsCursor(res.nextCursor);
+    } catch (err) {
+      notify.error(errorMessageFor(err));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   const loadMessages = useCallback(
     async (threadId: string, silent = false) => {
       if (!silent) {
         setMsgLoading(true);
         setMsgError(null);
+        setOlderError(null);
         setMessages([]);
+        messagesRef.current = [];
         setNextCursor(null);
       }
       try {
         const res = await listSellerMessages(threadId);
-        const ordered = dedupeMessages([...res.items].reverse());
-        setMessages(ordered);
-        setNextCursor(res.nextCursor);
+        // Another conversation was opened while this one was loading.
+        if (selectedIdRef.current !== threadId) return;
+        // API returns newest first; UI displays oldest->newest (newest at bottom)
+        const merged = mergeLatestMessages(messagesRef.current, [...res.items].reverse());
+        setMessages(merged.messages);
+        if (!merged.keptOlder) setNextCursor(res.nextCursor);
         if (res.thread) {
           setActiveThread(res.thread);
           setThreadBlocked(Boolean(res.thread.blockedBySeller));
         }
         setMsgError(null);
+        setMsgLoading(false);
         const newest = res.items[0];
-        if (newest && (res.thread?.unreadCount ?? 0) > 0) {
+        // "Seen" must mean seen: a conversation open in a background tab is read when it is shown.
+        if (
+          newest &&
+          (res.thread?.unreadCount ?? 0) > 0 &&
+          document.visibilityState === 'visible'
+        ) {
           await markSellerThreadRead(threadId, newest.id).catch(() => {});
           setThreads((prev) =>
             prev.map((item) => (item.id === threadId ? { ...item, unreadCount: 0 } : item)),
           );
+          window.dispatchEvent(new CustomEvent('shopnetic:messages-updated'));
         }
       } catch (err) {
-        if (!silent) {
+        if (!silent && selectedIdRef.current === threadId) {
           setMsgError(errorMessageFor(err));
         }
       } finally {
-        if (!silent) {
+        if (!silent && selectedIdRef.current === threadId) {
           setMsgLoading(false);
         }
       }
     },
     [errorMessageFor],
   );
+
+  const loadThreadsRef = useRef(loadThreads);
+  loadThreadsRef.current = loadThreads;
+  const loadMessagesRef = useRef(loadMessages);
+  loadMessagesRef.current = loadMessages;
 
   const loadSavedReplies = useCallback(async () => {
     try {
@@ -233,10 +338,12 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
       return;
     }
     setOtherTyping(false);
-    const fromList = threads.find((item) => item.id === selectedId);
-    if (fromList) {
-      setThreadBlocked(Boolean(fromList.blockedBySeller));
-    }
+    setReportingMsgId(null);
+    setSendError(null);
+    // Never the name of the conversation before this one.
+    const fromList = threadsRef.current.find((item) => item.id === selectedId) ?? null;
+    setActiveThread(fromList);
+    setThreadBlocked(Boolean(fromList?.blockedBySeller));
     void loadMessages(selectedId, false);
   }, [selectedId, loadMessages]);
 
@@ -261,9 +368,9 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
         socket.on('connect', () => {
           if (cancelled) return;
           setSocketConnected(true);
-          void loadThreads(true);
+          void loadThreadsRef.current(true);
           if (selectedIdRef.current) {
-            void loadMessages(selectedIdRef.current, true);
+            void loadMessagesRef.current(selectedIdRef.current, true);
           }
         });
 
@@ -274,9 +381,9 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
         socket.on('message.new', (raw: unknown) => {
           if (cancelled || typeof raw !== 'object' || raw === null) return;
           const tId = 'threadId' in raw && typeof raw.threadId === 'string' ? raw.threadId : '';
-          void loadThreads(true);
+          void loadThreadsRef.current(true);
           if (tId && tId === selectedIdRef.current) {
-            void loadMessages(tId, true);
+            void loadMessagesRef.current(tId, true);
           }
           window.dispatchEvent(new CustomEvent('shopnetic:messages-updated'));
         });
@@ -330,7 +437,18 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
       socketRef.current = null;
       setSocketConnected(false);
     };
-  }, [loadThreads, loadMessages]);
+  }, []);
+
+  // Catches up, and marks as read, when the reader comes back to this tab.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && selectedIdRef.current) {
+        void loadMessagesRef.current(selectedIdRef.current, true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   // MS-T14 polling: active when socket is disconnected; paused on connect or hidden tab
   useEffect(() => {
@@ -357,14 +475,16 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
 
   async function handleLoadOlder() {
     if (!selectedId || !nextCursor || loadingOlder) return;
+    const threadId = selectedId;
     setLoadingOlder(true);
+    setOlderError(null);
     try {
-      const res = await listSellerMessages(selectedId, nextCursor);
-      const olderOrdered = [...res.items].reverse();
-      setMessages((prev) => dedupeMessages([...olderOrdered, ...prev]));
+      const res = await listSellerMessages(threadId, nextCursor);
+      if (selectedIdRef.current !== threadId) return;
+      setMessages((prev) => dedupeMessages([...[...res.items].reverse(), ...prev]));
       setNextCursor(res.nextCursor);
     } catch (err) {
-      setMsgError(errorMessageFor(err));
+      if (selectedIdRef.current === threadId) setOlderError(errorMessageFor(err));
     } finally {
       setLoadingOlder(false);
     }
@@ -389,7 +509,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
       }
       next.push(file);
     }
-    setFiles(next);
+    updateDraft(selectedId, (d) => ({ ...d, files: next }));
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
@@ -402,6 +522,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
       return;
     }
 
+    const threadId = selectedId;
     sendInFlightRef.current = true;
     setSending(true);
     setSendError(null);
@@ -409,37 +530,47 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
     try {
       const uploadedKeys: string[] = [];
       for (const file of files) {
+        const done = uploadedRef.current.get(file);
+        if (done) {
+          uploadedKeys.push(done);
+          continue;
+        }
         const { uploadUrl, fileKey } = await requestSellerMessageUploadUrl(
-          selectedId,
+          threadId,
           file.name,
           file.type || 'application/octet-stream',
         );
         await uploadSellerFileToSignedUrl(uploadUrl, file);
+        uploadedRef.current.set(file, fileKey);
         uploadedKeys.push(fileKey);
       }
 
-      const created = await sendSellerMessage(selectedId, {
+      const created = await sendSellerMessage(threadId, {
         ...(trimmed ? { body: trimmed } : {}),
         ...(uploadedKeys.length > 0 ? { attachmentKeys: uploadedKeys } : {}),
       });
 
-      setMessages((prev) => dedupeMessages([...prev, created]));
-      setBody('');
-      setFiles([]);
-      setThreads((prev) =>
-        prev.map((item) =>
-          item.id === selectedId
-            ? {
-                ...item,
-                lastMessageAt: created.createdAt,
-                lastMessagePreview: created.body ?? item.lastMessagePreview,
-                lastMessageSystemKind: null,
-              }
-            : item,
-        ),
-      );
+      updateDraft(threadId, () => EMPTY_DRAFT);
+      if (selectedIdRef.current === threadId) {
+        setMessages((prev) => dedupeMessages([...prev, created]));
+      }
+      const listed = threadsRef.current.find((item) => item.id === threadId);
+      if (listed) {
+        setThreads((prev) => [
+          {
+            ...listed,
+            lastMessageAt: created.createdAt,
+            lastMessagePreview: created.body,
+            lastMessageSystemKind: null,
+            lastMessageContent: created.body ? null : 'attachment',
+          },
+          ...prev.filter((item) => item.id !== threadId),
+        ]);
+      } else {
+        void loadThreads(true);
+      }
     } catch (err) {
-      setSendError(errorMessageFor(err));
+      if (selectedIdRef.current === threadId) setSendError(errorMessageFor(err));
     } finally {
       sendInFlightRef.current = false;
       setSending(false);
@@ -564,7 +695,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                     <Button
                       type="button"
                       variant="ghost"
-                      className="min-h-9 min-w-9 px-2"
+                      className="min-h-11 min-w-11 px-2"
                       aria-label={t('savedReplies.moveUp')}
                       disabled={replyBusy || idx === 0}
                       onClick={() => void handleMoveSavedReply(idx, -1)}
@@ -574,7 +705,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                     <Button
                       type="button"
                       variant="ghost"
-                      className="min-h-9 min-w-9 px-2"
+                      className="min-h-11 min-w-11 px-2"
                       aria-label={t('savedReplies.moveDown')}
                       disabled={replyBusy || idx === savedReplies.length - 1}
                       onClick={() => void handleMoveSavedReply(idx, 1)}
@@ -584,7 +715,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                     <Button
                       type="button"
                       variant="ghost"
-                      className="min-h-9 min-w-9 px-2 text-destructive"
+                      className="min-h-11 min-w-11 px-2 text-destructive"
                       aria-label={t('savedReplies.delete')}
                       disabled={replyBusy}
                       onClick={() => void handleDeleteSavedReply(r.id)}
@@ -613,7 +744,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                 role="tab"
                 aria-selected={tab === item.key}
                 variant={tab === item.key ? 'primary' : 'outline'}
-                className="min-h-10 flex-1 text-xs"
+                className="min-h-11 flex-1 px-2 text-xs"
                 onClick={() => setTab(item.key)}
               >
                 {item.label}
@@ -621,8 +752,9 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
             ))}
           </div>
           <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            maxLength={100}
             placeholder={t('searchPlaceholder')}
             aria-label={t('searchLabel')}
             className="min-h-11"
@@ -653,15 +785,20 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                   className="mx-auto h-8 w-8 text-muted-foreground"
                   aria-hidden="true"
                 />
-                <p className="text-sm font-medium text-foreground">{t('emptyTitle')}</p>
-                <p className="text-xs text-muted-foreground">{t('emptyBody')}</p>
+                <p className="text-sm font-medium text-foreground">
+                  {t(q || tab !== 'all' ? 'noMatchTitle' : 'emptyTitle')}
+                </p>
+                {q || tab !== 'all' ? null : (
+                  <p className="text-xs text-muted-foreground">{t('emptyBody')}</p>
+                )}
               </div>
             ) : (
               threads.map((thread) => (
                 <button
                   key={thread.id}
                   type="button"
-                  onClick={() => setSelectedId(thread.id)}
+                  aria-current={thread.id === selectedId ? 'true' : undefined}
+                  onClick={() => selectThread(thread.id)}
                   className={`flex min-h-11 w-full flex-col gap-1 p-3.5 text-left transition-colors hover:bg-muted/50 ${
                     thread.id === selectedId ? 'bg-muted/60' : ''
                   }`}
@@ -679,15 +816,33 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                       {t('orderLabel', { number: thread.orderNumber })}
                     </span>
                   ) : null}
-                  {thread.lastMessagePreview || thread.lastMessageSystemKind ? (
+                  {thread.lastMessagePreview ||
+                  thread.lastMessageSystemKind ||
+                  thread.lastMessageContent ? (
                     <p className="truncate text-xs text-muted-foreground">
                       {thread.lastMessagePreview ??
-                        t(`systemLines.${systemLineKey(thread.lastMessageSystemKind)}`)}
+                        (thread.lastMessageContent
+                          ? t(`previewContent.${thread.lastMessageContent}`)
+                          : t(`systemLines.${systemLineKey(thread.lastMessageSystemKind)}`))}
                     </p>
                   ) : null}
                 </button>
               ))
             )}
+            {!listLoading && !listError && threadsCursor ? (
+              <div className="flex justify-center p-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={loadingMore}
+                  onClick={() => void handleLoadMoreThreads()}
+                >
+                  {loadingMore ? <Spinner className="mr-2 h-4 w-4" /> : null}
+                  {t('loadMoreThreads')}
+                </Button>
+              </div>
+            ) : null}
           </Surface>
         </div>
 
@@ -704,21 +859,25 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
               <p className="text-sm text-muted-foreground">{t('selectThread')}</p>
             </Surface>
           ) : (
-            <Surface variant="raised" className="flex min-h-[32rem] flex-col overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3 sm:p-4">
-                <div className="flex items-center gap-2">
+            <Surface
+              variant="raised"
+              className="flex h-[calc(100dvh-14rem)] max-h-[52rem] min-h-[26rem] flex-col overflow-hidden md:h-[calc(100dvh-12rem)]"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-border p-3 sm:p-4">
+                <div className="flex min-w-0 items-center gap-2">
                   <Button
                     type="button"
                     variant="ghost"
                     className="min-h-11 min-w-11 px-2 md:hidden"
                     aria-label={t('back')}
-                    onClick={() => setSelectedId(null)}
+                    onClick={() => selectThread(null)}
                   >
                     <ArrowLeft className="h-5 w-5" />
                   </Button>
-                  <div>
-                    <p className="font-semibold text-foreground">
-                      {activeThread?.otherPartyName ?? t('loadingThread')}
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-foreground">
+                      {activeThread?.otherPartyName ??
+                        (msgError ? t('unavailableThread') : t('loadingThread'))}
                     </p>
                     {activeThread?.orderNumber && activeThread.subOrderId ? (
                       <Link
@@ -771,11 +930,18 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
               </div>
 
               <div
-                className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-4"
+                ref={chatScroll.ref}
+                role="log"
+                aria-label={t('messagesLabel')}
+                tabIndex={0}
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:p-4"
+                onLoadCapture={chatScroll.onLoadCapture}
                 onScroll={(e) => {
+                  chatScroll.onScroll();
                   if (
                     e.currentTarget.scrollTop <= 24 &&
                     nextCursor &&
+                    !olderError &&
                     !loadingOlder &&
                     !msgLoading
                   ) {
@@ -803,6 +969,11 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                   </div>
                 ) : (
                   <>
+                    {olderError ? (
+                      <p className="text-center text-sm text-destructive" role="alert">
+                        {olderError}
+                      </p>
+                    ) : null}
                     {nextCursor ? (
                       <div className="flex justify-center">
                         <Button
@@ -881,7 +1052,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                                       <a
                                         key={att.id}
                                         href={att.viewUrl}
-                                        className="flex items-center gap-1.5 text-xs underline"
+                                        className="flex min-h-11 items-center gap-1.5 text-xs underline"
                                       >
                                         <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
                                         <span className="truncate">{att.originalName}</span>
@@ -896,7 +1067,10 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                                         <img
                                           src={att.viewUrl}
                                           alt={att.originalName}
-                                          className="max-h-48 rounded border border-border object-contain"
+                                          {...(att.width && att.height
+                                            ? { width: att.width, height: att.height }
+                                            : {})}
+                                          className="h-auto max-h-48 w-auto max-w-full rounded border border-border object-contain"
                                         />
                                       </a>
                                     ),
@@ -940,114 +1114,138 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                 />
               ) : null}
 
-              <div className="space-y-2 border-t border-border p-3 sm:p-4">
-                {otherTyping ? (
-                  <p className="text-xs text-muted-foreground" data-testid="typing-indicator">
-                    {t('typing')}
-                  </p>
-                ) : null}
-                {activeThread?.lockedAt ? (
-                  <div className="flex items-center gap-2 rounded bg-muted px-3 py-2 text-sm text-muted-foreground">
-                    <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{t('lockedBanner')}</span>
-                  </div>
-                ) : (
-                  <>
-                    {savedReplies.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {savedReplies.map((r) => (
-                          <button
-                            key={r.id}
-                            type="button"
-                            onClick={() => setBody((prev) => (prev ? `${prev} ${r.text}` : r.text))}
-                            className="max-w-48 truncate rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs text-foreground hover:bg-muted"
-                          >
-                            {r.text}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {files.length > 0 ? (
-                      <div className="flex flex-wrap gap-2">
-                        {files.map((file, idx) => (
-                          <span
-                            key={`${file.name}-${idx}`}
-                            className="inline-flex items-center gap-1.5 rounded border border-border bg-muted/40 px-2.5 py-1 text-xs"
-                          >
-                            <span className="max-w-36 truncate">{file.name}</span>
-                            <button
-                              type="button"
-                              aria-label={t('removeFile')}
-                              onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
-                              className="inline-flex min-h-6 min-w-6 items-center justify-center rounded hover:bg-muted"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {sendError ? (
-                      <p className="text-sm text-destructive" role="alert">
-                        {sendError}
-                      </p>
-                    ) : null}
-
-                    <div className="flex items-end gap-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        multiple
-                        accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
-                        className="hidden"
-                        onChange={(e) => handleFilePick(e.target.files)}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-11 min-w-11 px-3"
-                        aria-label={t('attachFiles')}
-                        disabled={sending || files.length >= MESSAGE_MAX_ATTACHMENTS}
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        <Paperclip className="h-4 w-4" />
-                      </Button>
-                      <textarea
-                        value={body}
-                        onChange={(e) => {
-                          setBody(e.target.value);
-                          if (socketConnected && selectedId && socketRef.current) {
-                            const now = Date.now();
-                            if (now - lastTypingEmitRef.current >= TYPING_EMIT_THROTTLE_MS) {
-                              lastTypingEmitRef.current = now;
-                              socketRef.current.emit('thread:typing', { threadId: selectedId });
-                            }
-                          }
-                        }}
-                        placeholder={t('composerPlaceholder')}
-                        rows={2}
-                        aria-label={t('composerLabel')}
-                        className="min-h-11 flex-1 resize-none rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <Button
-                        type="button"
-                        className="min-h-11 min-w-11 px-4"
-                        disabled={sending || (!body.trim() && files.length === 0)}
-                        onClick={() => void handleSend()}
-                      >
-                        {sending ? (
-                          <Spinner className="mr-1.5 h-4 w-4" />
-                        ) : (
-                          <Send className="mr-1.5 h-4 w-4" />
-                        )}
-                        {t('send')}
-                      </Button>
+              {/* Composer: not without a conversation to write in */}
+              {msgError && !activeThread ? null : (
+                <div className="space-y-2 border-t border-border p-3 sm:p-4">
+                  {otherTyping ? (
+                    <p className="text-xs text-muted-foreground" data-testid="typing-indicator">
+                      {t('typing')}
+                    </p>
+                  ) : null}
+                  {activeThread?.lockedAt ? (
+                    <div className="flex items-center gap-2 rounded bg-muted px-3 py-2 text-sm text-muted-foreground">
+                      <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{t('lockedBanner')}</span>
                     </div>
-                  </>
-                )}
-              </div>
+                  ) : threadBlocked ? (
+                    <div
+                      className="flex items-center gap-2 rounded bg-muted px-3 py-2 text-sm text-muted-foreground"
+                      data-testid="thread-blocked-banner"
+                    >
+                      <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{t('errors.blocked')}</span>
+                    </div>
+                  ) : (
+                    <>
+                      {savedReplies.length > 0 ? (
+                        /* One row: 20 wrapped replies would leave no room for the messages. */
+                        <div className="flex gap-1.5 overflow-x-auto p-0.5">
+                          {savedReplies.map((r) => (
+                            <button
+                              key={r.id}
+                              type="button"
+                              onClick={() =>
+                                updateDraft(selectedId, (d) => ({
+                                  ...d,
+                                  body: d.body ? `${d.body} ${r.text}` : r.text,
+                                }))
+                              }
+                              className="min-h-11 max-w-48 shrink-0 truncate rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs text-foreground hover:bg-muted"
+                            >
+                              {r.text}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      {files.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {files.map((file, idx) => (
+                            <span
+                              key={`${file.name}-${idx}`}
+                              className="inline-flex items-center gap-1.5 rounded border border-border bg-muted/40 px-2.5 py-1 text-xs"
+                            >
+                              <span className="max-w-36 truncate">{file.name}</span>
+                              <button
+                                type="button"
+                                aria-label={t('removeFile')}
+                                onClick={() =>
+                                  updateDraft(selectedId, (d) => ({
+                                    ...d,
+                                    files: d.files.filter((_, i) => i !== idx),
+                                  }))
+                                }
+                                className="-my-1 -mr-2.5 inline-flex min-h-11 min-w-11 items-center justify-center rounded hover:bg-muted"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      {sendError ? (
+                        <p className="text-sm text-destructive" role="alert">
+                          {sendError}
+                        </p>
+                      ) : null}
+
+                      <div className="flex items-end gap-2">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          multiple
+                          accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+                          className="hidden"
+                          onChange={(e) => handleFilePick(e.target.files)}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11 min-w-11 px-3"
+                          aria-label={t('attachFiles')}
+                          disabled={sending || files.length >= MESSAGE_MAX_ATTACHMENTS}
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          <Paperclip className="h-4 w-4" />
+                        </Button>
+                        <textarea
+                          value={body}
+                          readOnly={sending}
+                          onChange={(e) => {
+                            const text = e.target.value;
+                            updateDraft(selectedId, (d) => ({ ...d, body: text }));
+                            if (socketConnected && selectedId && socketRef.current) {
+                              const now = Date.now();
+                              if (now - lastTypingEmitRef.current >= TYPING_EMIT_THROTTLE_MS) {
+                                lastTypingEmitRef.current = now;
+                                socketRef.current.emit('thread:typing', { threadId: selectedId });
+                              }
+                            }
+                          }}
+                          placeholder={t('composerPlaceholder')}
+                          rows={2}
+                          aria-label={t('composerLabel')}
+                          className="min-h-11 flex-1 resize-none rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        />
+                        <Button
+                          type="button"
+                          className="min-h-11 min-w-11 px-4"
+                          disabled={sending || (!body.trim() && files.length === 0)}
+                          onClick={() => void handleSend()}
+                        >
+                          {sending ? (
+                            <Spinner className="mr-1.5 h-4 w-4" />
+                          ) : (
+                            <Send className="mr-1.5 h-4 w-4" />
+                          )}
+                          {t('send')}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </Surface>
           )}
         </div>

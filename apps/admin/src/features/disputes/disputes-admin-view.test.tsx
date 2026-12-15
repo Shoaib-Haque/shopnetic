@@ -167,7 +167,7 @@ describe('DisputesAdminView message reports (plan/48 MS-T10)', () => {
     expect(screen.queryByText('message_attempts')).toBeNull();
     expect(screen.getByText(/Tried 3 times in a day/)).toBeTruthy();
 
-    const note = screen.getAllByPlaceholderText(/Resolution summary/)[0]!;
+    const note = screen.getAllByPlaceholderText(/Note about your decision/)[0]!;
     fireEvent.change(note, { target: { value: 'Insults' } });
     fireEvent.click(screen.getByRole('button', { name: 'Restrict sender' }));
     await waitFor(() =>

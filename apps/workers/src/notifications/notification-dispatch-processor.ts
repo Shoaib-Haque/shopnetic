@@ -487,27 +487,37 @@ export function processNotificationDispatchJob(
                 ? rawInApp['threadId']
                 : null;
             if (threadIdForBell) {
-              const existingUnread = await deps.prisma.notification.findFirst({
-                where: {
-                  accountId,
-                  type: prefEventKey,
-                  readAt: null,
-                  payload: { path: ['threadId'], equals: threadIdForBell },
-                },
-                orderBy: { createdAt: 'desc' },
-                select: { id: true },
-              });
-              if (existingUnread) {
-                createdRow = await deps.prisma.notification.update({
-                  where: { id: existingUnread.id },
-                  data: {
-                    eventId,
-                    payload: rawInApp as Prisma.InputJsonValue,
-                    createdAt: now,
-                  },
+              // Two quick messages are handled in parallel: take turns, so the second finds the
+              // first one's row instead of adding its own (one unread entry per thread, MS-T13).
+              createdRow = await deps.prisma.$transaction(async (tx) => {
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('message_bell_' || ${accountId} || ${threadIdForBell}))`;
+                const replayed = await tx.notification.findFirst({
+                  where: { accountId, eventId },
                   select: { id: true, createdAt: true },
                 });
-              }
+                if (replayed) return replayed;
+                const existingUnread = await tx.notification.findFirst({
+                  where: {
+                    accountId,
+                    type: prefEventKey,
+                    readAt: null,
+                    payload: { path: ['threadId'], equals: threadIdForBell },
+                  },
+                  orderBy: { createdAt: 'desc' },
+                  select: { id: true },
+                });
+                const data = { eventId, payload: rawInApp as Prisma.InputJsonValue };
+                return existingUnread
+                  ? tx.notification.update({
+                      where: { id: existingUnread.id },
+                      data: { ...data, createdAt: now },
+                      select: { id: true, createdAt: true },
+                    })
+                  : tx.notification.create({
+                      data: { ...data, accountId, type: prefEventKey },
+                      select: { id: true, createdAt: true },
+                    });
+              });
             }
             if (!createdRow) {
               try {

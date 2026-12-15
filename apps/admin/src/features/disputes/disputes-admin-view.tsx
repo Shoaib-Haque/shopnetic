@@ -224,7 +224,9 @@ export function DisputesAdminView({ locale, root }: { locale: string; root: stri
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-foreground">{d.caseNumber}</span>
-                    <StatusBadge tone="warning">{d.status}</StatusBadge>
+                    <StatusBadge tone="warning">
+                      {t.has(`statuses.${d.status}`) ? t(`statuses.${d.status}`) : d.status}
+                    </StatusBadge>
                     <StatusBadge tone="neutral">
                       {t.has(`claimReasons.${d.claimReason}`)
                         ? t(`claimReasons.${d.claimReason}`)
@@ -295,11 +297,13 @@ export function DisputesAdminView({ locale, root }: { locale: string; root: stri
           {reports.map((r) => (
             <Surface key={r.id} padding="md" className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone="danger">{r.reasonCategory}</StatusBadge>
-                <StatusBadge tone="neutral">{r.targetType}</StatusBadge>
-                <span className="text-body-sm font-medium text-foreground">
-                  {r.targetLabel ?? '(deleted)'}
-                </span>
+                <StatusBadge tone="danger">{t(`reportReasons.${r.reasonCategory}`)}</StatusBadge>
+                <StatusBadge tone="neutral">{t(`reportTargets.${r.targetType}`)}</StatusBadge>
+                {r.targetType === 'message' && r.targetLabel ? null : (
+                  <span className="text-body-sm font-medium text-foreground">
+                    {r.targetLabel ?? t('deletedTarget')}
+                  </span>
+                )}
               </div>
               {r.contactAttempts ? (
                 <p className="text-body-sm text-foreground">{t('messageReport.contactAttempts')}</p>
@@ -334,7 +338,7 @@ export function DisputesAdminView({ locale, root }: { locale: string; root: stri
                 <Input
                   value={notes[r.id] ?? ''}
                   onChange={(e) => setNotes((p) => ({ ...p, [r.id]: e.target.value }))}
-                  placeholder={t('resolutionPlaceholder')}
+                  placeholder={t('reportNotePlaceholder')}
                   className="min-h-11 flex-1"
                 />
                 <div className="flex flex-wrap gap-2">

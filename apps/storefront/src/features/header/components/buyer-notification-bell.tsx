@@ -133,6 +133,8 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
     const timer = window.setInterval(() => void fetchUnread(), POLL_INTERVAL_MS);
     const onFocus = () => void fetchUnread();
     window.addEventListener('focus', onFocus);
+    // Opening a conversation clears its bell entry on the server.
+    window.addEventListener('shopnetic:messages-updated', onFocus);
 
     let socket: Socket | null = null;
     let stopRenew: (() => void) | null = null;
@@ -173,6 +175,7 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
       mounted.current = false;
       window.clearInterval(timer);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('shopnetic:messages-updated', onFocus);
       stopRenew?.();
       socket?.disconnect();
     };
@@ -229,7 +232,7 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
     router.push(
       item.type === 'buyer.message_new'
         ? item.payload.threadId
-          ? `/${locale}/account/messages?thread=${encodeURIComponent(item.payload.threadId)}`
+          ? `/${locale}/account/messages?threadId=${encodeURIComponent(item.payload.threadId)}`
           : `/${locale}/account/messages`
         : item.payload.cashoutId
           ? `/${locale}/account/wallet`

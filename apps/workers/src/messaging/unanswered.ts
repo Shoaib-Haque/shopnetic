@@ -37,6 +37,9 @@ export async function runMessagingUnansweredReminders(
       threadId: true,
       thread: {
         select: {
+          kind: true,
+          buyerAccountId: true,
+          sellerId: true,
           seller: { select: { accountId: true } },
         },
       },
@@ -47,6 +50,22 @@ export async function runMessagingUnansweredReminders(
 
   let reminded = 0;
   for (const turn of dueTurns) {
+    // The seller cannot answer a buyer they blocked, so there is nothing to remind them of.
+    if (turn.thread.kind === 'pre_sale') {
+      const { sellerId, buyerAccountId } = turn.thread;
+      const block = await prisma.messagingBlock.findUnique({
+        where: { sellerId_buyerAccountId: { sellerId, buyerAccountId } },
+        select: { id: true },
+      });
+      if (block) {
+        // Closed for reminders, or blocked turns would fill the 500-row batch forever.
+        await prisma.messagingReplyStat.updateMany({
+          where: { id: turn.id, reminderSentAt: null },
+          data: { reminderSentAt: now },
+        });
+        continue;
+      }
+    }
     const claimed = await prisma.messagingReplyStat.updateMany({
       where: { id: turn.id, sellerReplyAt: null, reminderSentAt: null },
       data: { reminderSentAt: now },

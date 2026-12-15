@@ -227,6 +227,50 @@ describe('MS3 publisher, bell coalescing, and 24h unanswered reminder', () => {
         expect(sendMail).not.toHaveBeenCalled();
       });
 
+      it('makes one bell row when several messages are handled at the same moment', async () => {
+        const processor = processNotificationDispatchJob({
+          prisma,
+          transporter: createTransport({ jsonTransport: true }),
+          mailFrom: 'noreply@shopnetic.local',
+          smsProvider: { send: vi.fn() },
+          logger: createLogger({ service: 'ms3-test' }),
+          redisPub: { publish: vi.fn().mockResolvedValue(1) },
+        });
+        // Several rounds: the first one still opens database connections and runs nearly in order.
+        for (let round = 0; round < 5; round += 1) {
+          await prisma.notification.deleteMany({ where: { accountId: sellerAcctId } });
+          await Promise.all(
+            Array.from({ length: 6 }, () => {
+              const data: NotificationDispatchJob = {
+                eventId: randomUUID(),
+                eventKey: 'seller.message_new',
+                accountIds: [sellerAcctId],
+                payload: { threadId, _inAppPayload: { threadId, messageId: randomUUID() } },
+                correlationId: randomUUID(),
+              };
+              return processor({ data } as Job<NotificationDispatchJob>);
+            }),
+          );
+          expect(
+            await prisma.notification.count({ where: { accountId: sellerAcctId, readAt: null } }),
+          ).toBe(1);
+        }
+      });
+
+      it('does not remind a seller about a buyer they blocked', async () => {
+        const turn = await prisma.messagingReplyStat.create({
+          data: { threadId, buyerMessageAt: new Date(Date.now() - 30 * 60 * 60 * 1000) },
+        });
+        const block = await prisma.messagingBlock.create({
+          data: { sellerId, buyerAccountId: buyerId, createdBy: sellerAcctId },
+        });
+        const add = vi.fn().mockResolvedValue({});
+        await runMessagingUnansweredReminders(prisma, { add });
+        expect(add).not.toHaveBeenCalled();
+        await prisma.messagingBlock.delete({ where: { id: block.id } });
+        await prisma.messagingReplyStat.delete({ where: { id: turn.id } });
+      });
+
       it('sends unanswered reminder once per turn >= 24h and ignores < 24h turns', async () => {
         const now = new Date();
         const twentyHoursAgo = new Date(now.getTime() - 20 * 60 * 60 * 1000);

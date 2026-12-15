@@ -162,7 +162,8 @@ Use review with buyer@, a second buyer, seller@ (Apex), fx-seller-113@, admin@ (
 - A3 Attach 2 images and a PDF → images shown, PDF downloads; a 12 MB file, a .exe renamed .pdf, and a 6th file are each refused with their own message.
 - A4 Contact details: "0300 1234567", "me@gmail.com", "www.x.com", "wa.me/…", "zero three zero zero …" → not sent, message under the box, typed text kept; 3 tries in a day → staff flag.
 - A5 2,001 characters → message under the box, no request.
-- A6 Saved replies: add, insert, reorder, delete; 21st refused.
+- A6 Saved replies: add, insert, reorder, delete; 21st refused; with 20 saved, the messages stay readable (one scrolling row).
+- A7 More than 30 messages → opens at the newest; scroll up loads older ones without a jump; a new message does not move the reader or drop the loaded ones.
 
 ### Group B — Pre-sale (MS2)
 
@@ -174,6 +175,7 @@ Use review with buyer@, a second buyer, seller@ (Apex), fx-seller-113@, admin@ (
 
 ### Group C — Live (MS3)
 
+- C6 Bell click opens that conversation; two messages in one unread conversation make one bell row.
 - C1 Two browsers: message appears on the other side without reload; unread badge and bell (one entry per thread) update; opening the thread clears both.
 - C2 "typing…" shows while the other side types and disappears after 5 s idle; "Seen" appears after the other side opens the thread.
 - C3 Socket blocked → messages still arrive within 15 s (polling); no duplicate messages after reconnect.
@@ -192,6 +194,7 @@ Use review with buyer@, a second buyer, seller@ (Apex), fx-seller-113@, admin@ (
 - D9 service@ opens a conversation from Reports (reported message marked red, no reason asked); the same URL after the report is resolved still opens, an unreported thread id → "not found, or nobody reported it".
 - D10 Staff opens an attachment → the file opens in a new tab and the audit log has a row for it.
 - D11 Seller checks a two-item return with one rejected → the line lists both items with their result.
+- D12 Reported message far up in a long conversation → the staff page opens on it; when it is on an older page, a line says so.
 - D6 Anonymized buyer: seller sees "Former customer", attachments gone, text kept.
 
 ### Group E — Permissions and security
@@ -218,6 +221,7 @@ Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); b
 
 ## Changelog
 
+- 2026-12-15 — Verified and fixed (Claude; fixes checked live on a local scratch stack, recheck on review pending). **Chat pages:** fixed-height chat that opens at the newest message and keeps loaded older pages when a live message arrives; "Show more conversations" after 20; drafts and files kept per conversation; late answers of another conversation ignored; `?threadId=` in the URL and bell links; opening a conversation clears the badge and the bell; failed send does not upload files again; a missing conversation says so and has no composer; saved replies in one scrolling row. **Product card:** this seller's price, working picture and link. **Files:** checked again at send, pictures load from another origin, files uploaded but never sent are deleted after a day by `messaging-retention`. **Screening:** size lists ("28 30 32 34") and a missing space after a full stop are allowed. **Races:** daily limit, product card, saved replies, 3-tries flag and the one-bell-per-conversation rule use advisory locks. **Rules:** a restricted buyer cannot push product cards; blocked or locked conversations do not count for the 24 h reminder or reply speed; the 3-tries report also sends the staff event. **Staff:** the conversation opens on the reported message (or says it is older); report labels are words, not codes.
 - 2026-12-15 — MS4 built (started by agy, finished by Claude), review pending: message reports and actions, staff search and audited opens, lock / warn / restrict, returns lines, 6-month retention, files deleted on anonymize. Details in "MS4 as built".
 - 2026-12-15 — MS3 built: outbox projection (`message.new`, `message.read`), Redis thread membership + `thread:typing` relay with 3 s throttle, 5 s typing indicator, Seen receipt, polling pause/resume on socket connect/disconnect, in-app-only bell coalescing per thread, live header/nav unread badges, and hourly `messaging-unanswered` 24 h reminder job/CLI.
 - 2026-12-15 — MS2 built: pre-sale threads from PDP & shop page, product cards with de-dup, 10/UTC-day new pre-sale thread limit, pre-sale buyer name privacy (`First Name + Last Initial`), seller pre-sale block/unblock + settings block list, reply-speed buckets + nightly `messaging-reply-stats` worker/CLI, and seller dashboard reply-speed card.

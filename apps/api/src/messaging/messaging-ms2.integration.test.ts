@@ -326,4 +326,168 @@ describe.skipIf(!hasDb)('Messaging MS2 pre-sale, blocks & daily limit (scratch D
     const existing = await service.startThread('buyer', buyer2, { sellerId: sellerIds[0]! });
     expect(existing.kind).toBe('pre_sale');
   });
+
+  it('shows the price of the seller in the conversation and keeps absolute picture links', async () => {
+    await prisma.offer.create({
+      data: {
+        variantId: var1Id,
+        sellerId: sellerIds[1]!,
+        priceMinor: 999n,
+        currency: 'USD',
+        status: 'active',
+      },
+    });
+    const media = await prisma.mediaAsset.create({
+      data: {
+        ownerType: 'product',
+        ownerId: prod1Id,
+        kind: 'image',
+        fileKey: 'http://cdn.test/tee.webp',
+        position: 0,
+        status: 'active',
+      },
+    });
+    const thread = await service.startPreSaleThread(buyer2Id, sellerIds[0]!, prod1Id);
+    const { items } = await service.listMessages('buyer', buyer2, thread.id, {});
+    expect(items[0]?.product).toMatchObject({
+      priceMinor: 1999,
+      imageUrl: 'http://cdn.test/tee.webp',
+    });
+    expect(thread).toMatchObject({ lastMessagePreview: null, lastMessageContent: 'product' });
+    await prisma.mediaAsset.delete({ where: { id: media.id } });
+  });
+
+  it('a restricted buyer cannot start a conversation; a locked one opens without a new card', async () => {
+    const thread = await service.startPreSaleThread(buyer2Id, sellerIds[0]!, prod1Id);
+    await prisma.messageThread.update({
+      where: { id: thread.id },
+      data: { lockedAt: new Date() },
+    });
+    const before = await prisma.message.count({ where: { threadId: thread.id } });
+    await service.startPreSaleThread(buyer2Id, sellerIds[0]!, prod2Id);
+    expect(await prisma.message.count({ where: { threadId: thread.id } })).toBe(before);
+
+    const restriction = await prisma.messagingRestriction.create({
+      data: { accountId: buyer2Id, reason: 'test', createdBy: buyerId },
+    });
+    await expect(service.startPreSaleThread(buyer2Id, sellerIds[2]!)).rejects.toMatchObject({
+      code: 'MESSAGING_RESTRICTED',
+      status: 403,
+    });
+    await prisma.messagingRestriction.delete({ where: { id: restriction.id } });
+  });
+
+  it('parallel starts stay within the daily limit, make one card, and page without gaps', async () => {
+    const accountId = randomUUID();
+    const racer = makeBuyerActor(accountId);
+    await prisma.account.create({
+      data: { id: accountId, email: `ms2-r-${accountId}@test.local`, plane: 'marketplace' },
+    });
+    const results = await Promise.allSettled(
+      sellerIds.map((id) => service.startPreSaleThread(accountId, id)),
+    );
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(10);
+    expect(await prisma.messageThread.count({ where: { buyerAccountId: accountId } })).toBe(10);
+
+    const withShop = await prisma.messageThread.findFirst({
+      where: { buyerAccountId: accountId, sellerId: sellerIds[0]! },
+    });
+    if (withShop) {
+      await Promise.all(
+        [1, 2, 3].map(() => service.startPreSaleThread(accountId, sellerIds[0]!, prod1Id)),
+      );
+      expect(await prisma.message.count({ where: { threadId: withShop.id } })).toBe(1);
+    }
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await service.listBuyerThreads(accountId, {
+        limit: 3,
+        ...(cursor ? { cursor } : {}),
+      });
+      seen.push(...page.items.map((t) => t.id));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+    expect(seen).toHaveLength(10);
+    expect(new Set(seen).size).toBe(10);
+
+    await prisma.messageThread.deleteMany({ where: { buyerAccountId: accountId } });
+    await prisma.account.delete({ where: { id: racer.accountId } });
+  });
+
+  it('counts unread over the whole inbox on a one-row page, and search matches the shown name', async () => {
+    const accountId = randomUUID();
+    const other = makeBuyerActor(accountId);
+    await prisma.account.create({
+      data: { id: accountId, email: `ms2-u-${accountId}@test.local`, plane: 'marketplace' },
+    });
+    const t1 = await service.startPreSaleThread(accountId, sellerIds[3]!);
+    const t2 = await service.startPreSaleThread(accountId, sellerIds[4]!);
+    for (const [thread, idx] of [
+      [t1, 3],
+      [t2, 4],
+    ] as const) {
+      await service.sendMessage(
+        'seller',
+        makeSellerActor(sellerAccIds[idx]!, sellerIds[idx]!),
+        thread.id,
+        { body: 'Hello from the shop' },
+      );
+    }
+    const page = await service.listBuyerThreads(accountId, { limit: 1 });
+    expect(page.items).toHaveLength(1);
+    expect(page.totalUnread).toBe(2);
+
+    await prisma.notification.create({
+      data: { accountId, type: 'buyer.message_new', payload: { threadId: t1.id } },
+    });
+    await service.markThreadRead('buyer', other, t1.id);
+    expect(await prisma.notification.count({ where: { accountId, readAt: null } })).toBe(0);
+    expect((await service.listBuyerThreads(accountId, { limit: 1 })).totalUnread).toBe(1);
+    const unread = await service.listBuyerThreads(accountId, { unreadOnly: 'true' });
+    expect(unread.items.map((t) => t.id)).toEqual([t2.id]);
+
+    const found = await service.listSellerThreads(seller1Actor, { q: 'sara' });
+    expect(found.items.length).toBeGreaterThan(0);
+    expect(found.items.every((t) => t.otherPartyName.startsWith('Sara'))).toBe(true);
+    // The seller sees "Sara K.", so the full surname must not confirm who it is.
+    expect(
+      (await service.listSellerThreads(seller1Actor, { q: 'khan', tab: 'pre_sale' })).items,
+    ).toHaveLength(0);
+
+    await prisma.notification.deleteMany({ where: { accountId } });
+    await prisma.messageThread.deleteMany({ where: { buyerAccountId: accountId } });
+    await prisma.account.delete({ where: { id: accountId } });
+  });
+
+  it('parallel saved replies stop at 20 and contact attempts raise one report with a staff event', async () => {
+    const saved = await Promise.allSettled(
+      Array.from({ length: 24 }, (_, i) =>
+        service.createSavedReply(seller1Actor, { text: `Reply ${i}` }),
+      ),
+    );
+    expect(saved.filter((r) => r.status === 'fulfilled')).toHaveLength(20);
+    const positions = (await service.listSavedReplies(seller1Actor)).map((r) => r.position);
+    expect(new Set(positions).size).toBe(20);
+    await prisma.messagingSavedReply.deleteMany({ where: { sellerId: sellerIds[0]! } });
+
+    const thread = await service.startOrderThread('buyer', buyer, subOrderId);
+    await Promise.allSettled(
+      [1, 2, 3, 4].map(() =>
+        service.sendMessage('buyer', buyer, thread.id, { body: 'mail me@gmail.com' }),
+      ),
+    );
+    const reports = await prisma.misinformationReport.findMany({
+      where: { targetType: 'message', targetId: buyerId },
+    });
+    expect(reports).toHaveLength(1);
+    expect(
+      await prisma.reviewOutbox.count({
+        where: { aggregateId: reports[0]!.id, eventType: 'review.report_submitted' },
+      }),
+    ).toBe(1);
+    await prisma.reviewOutbox.deleteMany({ where: { aggregateId: reports[0]!.id } });
+    await prisma.misinformationReport.deleteMany({ where: { targetId: buyerId } });
+  });
 });

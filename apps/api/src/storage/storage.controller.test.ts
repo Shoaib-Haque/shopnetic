@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import sharp from 'sharp';
 import { StorageController } from './storage.controller.js';
 import { StorageService } from './storage.service.js';
@@ -370,6 +370,22 @@ describe('StorageController', () => {
       status: 422,
       code: 'MEDIA_CONTENT_PROHIBITED',
     });
+  });
+
+  it('lets other origins show a signed picture (helmet blocks that by default)', async () => {
+    const key = 'messages/11111111-1111-1111-1111-111111111111/1-ab-photo.jpg';
+    const expires = Date.now() + 60_000;
+    vi.spyOn(service, 'readFileBuffer').mockResolvedValueOnce(Buffer.from('x'));
+    const setHeader = vi.fn();
+    await controller.viewLocal(
+      {} as object as Request,
+      { setHeader, send: vi.fn() } as object as Response,
+      key,
+      service.signToken(key, expires),
+      String(expires),
+    );
+    expect(setHeader).toHaveBeenCalledWith('Content-Type', 'image/jpeg');
+    expect(setHeader).toHaveBeenCalledWith('Cross-Origin-Resource-Policy', 'cross-origin');
   });
 
   describe('getPosterCandidates', () => {

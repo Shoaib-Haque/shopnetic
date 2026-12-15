@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { FileText, Lock, Unlock } from 'lucide-react';
 import {
@@ -10,7 +10,7 @@ import {
   type AdminThreadDetail,
   type MessageView,
 } from '@shopnetic/contracts';
-import { Button, Input, StatusBadge, Surface, notify } from '@shopnetic/ui';
+import { Button, Input, StatusBadge, Surface, notify, useChatScroll } from '@shopnetic/ui';
 import { LocalTime } from '@/features/deliveries/local-time';
 import { storageViewHref } from '@/lib/storage-view-url';
 import { AccountRestrictionCard } from './account-restriction-card';
@@ -44,6 +44,23 @@ export function ThreadPanel({
   const [busy, setBusy] = useState<Busy | null>(null);
   const busyRef = useRef(false);
   const reported = new Set(initial.reportedMessageIds);
+  const reportedIsOlder =
+    nextCursor !== null && reported.size > 0 && !messages.some((m) => reported.has(m.id));
+
+  const chatScroll = useChatScroll({
+    conversationId: thread.id,
+    firstId: messages.at(-1)?.id ?? null,
+    lastId: messages[0]?.id ?? null,
+    lastIsMine: true,
+  });
+  const logRef = chatScroll.ref;
+  // Staff come for the reported message, so open on it rather than on the newest one.
+  useLayoutEffect(() => {
+    const log = logRef.current;
+    const first = log?.querySelector('[data-testid="reported-message"]');
+    if (!log || !first) return;
+    log.scrollTop += first.getBoundingClientRect().top - log.getBoundingClientRect().top - 8;
+  }, [logRef]);
 
   async function run(what: Busy, action: () => Promise<void>) {
     if (busyRef.current) return;
@@ -130,7 +147,12 @@ export function ThreadPanel({
           {thread.lockedAt ? <StatusBadge tone="danger">{t('lockedBadge')}</StatusBadge> : null}
         </div>
 
+        {reportedIsOlder ? (
+          <p className="text-xs text-muted-foreground">{t('reportedIsOlder')}</p>
+        ) : null}
         <div
+          ref={chatScroll.ref}
+          onScroll={chatScroll.onScroll}
           className="max-h-[32rem] space-y-2 overflow-y-auto focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           tabIndex={0}
           role="log"

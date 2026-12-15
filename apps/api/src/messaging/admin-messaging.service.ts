@@ -176,8 +176,11 @@ export class AdminMessagingService {
   }
 
   /** Signed file links are left out: a file is opened through its own audited call. */
-  private async toStaffView(msg: Parameters<MessagingService['mapMessageView']>[0]) {
-    const view = await this.messaging.mapMessageView(msg);
+  private async toStaffView(
+    msg: Parameters<MessagingService['mapMessageView']>[0],
+    sellerId: string,
+  ) {
+    const view = await this.messaging.mapMessageView(msg, sellerId);
     return { ...view, attachments: view.attachments.map((a) => ({ ...a, viewUrl: '' })) };
   }
 
@@ -202,7 +205,7 @@ export class AdminMessagingService {
     });
     const page = rows.slice(0, PAGE);
     const [messages, summaries, buyerRestriction, sellerRestriction] = await Promise.all([
-      Promise.all(page.map((m) => this.toStaffView(m))),
+      Promise.all(page.map((m) => this.toStaffView(m, thread.sellerId))),
       this.toSummaries([thread]),
       this.activeRestriction(thread.buyerAccountId),
       this.activeRestriction(thread.seller.accountId),
@@ -316,6 +319,7 @@ export class AdminMessagingService {
     );
     return this.toStaffView(
       await this.prisma.message.findUniqueOrThrow({ where: { id }, include: messageInclude }),
+      thread.sellerId,
     );
   }
 

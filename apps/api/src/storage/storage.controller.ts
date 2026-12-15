@@ -315,6 +315,8 @@ export class StorageController {
       '.csv': 'text/csv',
     };
     res.setHeader('Content-Type', mimeMap[ext] ?? 'application/octet-stream');
+    // Shown with <img> by apps on another origin, like a signed S3 link; helmet would block that.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     if (download && isSafeDownloadName(download)) {
       res.setHeader('Content-Disposition', `attachment; filename="${download}"`);
     }

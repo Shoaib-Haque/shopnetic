@@ -49,6 +49,8 @@ export function MessageSellerButton({
           notify.error(t('errors.offline'));
         } else if (err.code === 'BLOCKED') {
           notify.error(t('errors.blocked'));
+        } else if (err.code === 'MESSAGING_RESTRICTED') {
+          notify.error(t('errors.restricted'));
         } else if (err.code === 'PRE_SALE_LIMIT') {
           notify.error(t('errors.preSaleLimit'));
         } else {

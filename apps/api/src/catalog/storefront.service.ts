@@ -26,6 +26,7 @@ import { Prisma } from '@shopnetic/db';
 /** Sub-category cells per department tile (2×2, plan/40 section 5.2). */
 const TILE_CELLS = 4;
 import { PrismaService } from '../prisma/prisma.service.js';
+import { publicMediaUrl } from '../common/media-url.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import { SearchService } from '../search/search.service.js';
 import {
@@ -55,11 +56,7 @@ export class StorefrontService {
   ) {}
 
   private resolveMediaUrl(fileKey: string): string {
-    if (fileKey.startsWith('http://') || fileKey.startsWith('https://')) {
-      return fileKey;
-    }
-    const base = this.env.STORAGE_PUBLIC_BASE_URL.replace(/\/$/, '');
-    return `${base}/${fileKey.replace(/^\//, '')}`;
+    return publicMediaUrl(this.env.STORAGE_PUBLIC_BASE_URL, fileKey);
   }
 
   async getMerchandisingRails(): Promise<{

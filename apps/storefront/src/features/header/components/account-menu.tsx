@@ -42,7 +42,7 @@ export function AccountMenu({ locale }: { locale: string }) {
   const refreshUnread = useCallback(async () => {
     if (!isSignedIn) return;
     try {
-      const res = await listBuyerThreads();
+      const res = await listBuyerThreads({ limit: 1 });
       setUnreadMessages(res.totalUnread);
     } catch {
       // Ignore transient badge poll errors
@@ -58,7 +58,7 @@ export function AccountMenu({ locale }: { locale: string }) {
     const poll = async () => {
       if (document.visibilityState !== 'visible') return;
       try {
-        const res = await listBuyerThreads();
+        const res = await listBuyerThreads({ limit: 1 });
         if (!cancelled) setUnreadMessages(res.totalUnread);
       } catch {
         // Ignore transient badge poll errors

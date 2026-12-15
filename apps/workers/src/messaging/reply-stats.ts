@@ -53,16 +53,28 @@ export async function runMessagingReplyStats(
     select: {
       buyerMessageAt: true,
       sellerReplyAt: true,
-      thread: { select: { sellerId: true } },
+      thread: { select: { sellerId: true, kind: true, buyerAccountId: true, lockedAt: true } },
     },
   });
+  const blocks = await prisma.messagingBlock.findMany({
+    select: { sellerId: true, buyerAccountId: true },
+  });
+  const blocked = new Set(blocks.map((b) => `${b.sellerId}:${b.buyerAccountId}`));
 
   const durationsBySeller = new Map<string, number[]>();
   for (const row of stats) {
     let durationMs: number | null = null;
     if (row.sellerReplyAt) {
       durationMs = Math.max(0, row.sellerReplyAt.getTime() - row.buyerMessageAt.getTime());
-    } else if (row.buyerMessageAt <= unansweredCutoff) {
+    } else if (
+      row.buyerMessageAt <= unansweredCutoff &&
+      // A locked conversation or a blocked buyer cannot be answered: not the seller's slowness.
+      !row.thread.lockedAt &&
+      !(
+        row.thread.kind === 'pre_sale' &&
+        blocked.has(`${row.thread.sellerId}:${row.thread.buyerAccountId}`)
+      )
+    ) {
       durationMs = Math.min(SEVEN_DAYS_MS, now.getTime() - row.buyerMessageAt.getTime());
     }
     if (durationMs === null) continue;

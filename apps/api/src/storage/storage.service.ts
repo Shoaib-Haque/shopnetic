@@ -28,7 +28,9 @@ import { AppError } from '../common/app-error.js';
 import { API_ENV, type ApiEnv } from '../config/env.js';
 import {
   MESSAGE_ALLOWED_MIME_TYPES,
+  inspectMessageAttachment,
   isAllowedMessageExtensionForMime,
+  validateAndProcessMessageAttachment,
 } from './message-attachment.js';
 import { probeVideoDuration } from './video-probe.js';
 import { generatePosterCandidates } from './poster-generator.js';
@@ -152,6 +154,27 @@ export class StorageService {
       isPrivate: true,
       customPrefix: 'messages',
     });
+  }
+
+  /**
+   * Last check of a message attachment, when the message is sent (plan/48 MS-T8): type, size, and
+   * for S3 uploads the re-encode (no EXIF) and moderation that local uploads got on the way in.
+   */
+  async finalizeMessageAttachment(
+    key: string,
+    uploaded: Buffer,
+  ): Promise<{ mime: string; bytes: number; width: number | null; height: number | null }> {
+    const direct = this.env.STORAGE_PROVIDER === 's3';
+    const file = direct
+      ? await validateAndProcessMessageAttachment(uploaded, key, this.env)
+      : await inspectMessageAttachment(uploaded, key);
+    if (direct && file.buffer !== uploaded) await this.saveFile(key, file.buffer, file.mime);
+    return {
+      mime: file.mime,
+      bytes: file.buffer.length,
+      width: file.width ?? null,
+      height: file.height ?? null,
+    };
   }
 
   /**

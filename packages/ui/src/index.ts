@@ -82,6 +82,7 @@ export {
 export { isToastInteraction } from './lib/overlay-parts';
 export { toDatetimeLocal, toIsoFromLocal } from './lib/datetime-local';
 export { useClearFieldErrorsOnChange } from './lib/use-clear-field-errors';
+export { useChatScroll } from './lib/use-chat-scroll';
 export {
   Select,
   SelectGroup,

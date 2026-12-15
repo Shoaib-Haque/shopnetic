@@ -38,6 +38,9 @@ describe('screenUserText (plan/48 MS-P8)', () => {
     ['prohibited whatsapp', 'Reach out on whatsapp for discount', 'prohibited_word'],
     ['prohibited telegram', 'Find us on telegram', 'prohibited_word'],
     ['prohibited profanity', 'This is total shit quality', 'prohibited_word'],
+    ['phone in rising pairs after a prefix', 'call 0300 12 34 56 78', 'phone'],
+    ['phone in pairs that do not rise', '03 00 12 34 56', 'phone'],
+    ['lower case shop.in', 'see myshop.in for more', 'url'],
   ];
 
   const mustPass: Array<[string, string]> = [
@@ -56,6 +59,9 @@ describe('screenUserText (plan/48 MS-P8)', () => {
     ['normal review 2', 'Color matches the photos. Would buy again!'],
     ['normal qa 1', 'Is the battery replaceable or sealed inside?'],
     ['normal qa 2', 'Does this come with a 1 year manufacturer warranty?'],
+    ['size list', 'Do you have sizes 28 30 32 34?'],
+    ['size list with commas', 'Available in 36, 38, 40, 42 and 44?'],
+    ['missing space after a full stop', 'Is it available.In blue too?'],
     ['normal message', 'Black M is out of stock, is Navy M okay to send instead?'],
   ];
 

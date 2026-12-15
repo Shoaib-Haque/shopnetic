@@ -2,14 +2,15 @@ import { PrismaClient } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
 import { loadWorkersEnv } from '../config/env.js';
 import { createStorageCleaner } from '../media/media-cleanup-processor.js';
-import { runMessagingRetention } from '../messaging/retention.js';
+import { runMessagingRetention, sweepUnsentMessageFiles } from '../messaging/retention.js';
 
 async function main() {
   const env = loadWorkersEnv();
   const prisma = new PrismaClient();
   const log = createLogger({ service: 'messaging-retention-cli' });
   try {
-    const summary = await runMessagingRetention(prisma, createStorageCleaner(env), {
+    const storage = createStorageCleaner(env);
+    const summary = await runMessagingRetention(prisma, storage, {
       returnWindowDays: env.RETURN_WINDOW_DAYS,
       onError: (threadId, err) =>
         log.warn(
@@ -17,7 +18,8 @@ async function main() {
           'messaging-retention: thread failed',
         ),
     });
-    log.info(summary, 'messaging-retention CLI complete');
+    const files = await sweepUnsentMessageFiles(prisma, storage);
+    log.info({ ...summary, ...files }, 'messaging-retention CLI complete');
   } finally {
     await prisma.$disconnect();
   }

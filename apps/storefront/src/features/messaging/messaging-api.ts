@@ -76,8 +76,13 @@ async function safeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   }
 }
 
-export async function listBuyerThreads(cursor?: string): Promise<ThreadListResponse> {
-  const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+export async function listBuyerThreads(
+  params: { cursor?: string; limit?: number } = {},
+): Promise<ThreadListResponse> {
+  const query = new URLSearchParams();
+  if (params.cursor) query.set('cursor', params.cursor);
+  if (params.limit) query.set('limit', String(params.limit));
+  const qs = query.size > 0 ? `?${query.toString()}` : '';
   const res = await safeFetch(`/api/messaging/threads${qs}`, { cache: 'no-store' });
   return parseEnvelope(res, threadListResponseSchema);
 }

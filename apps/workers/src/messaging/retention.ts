@@ -240,3 +240,39 @@ export async function runMessagingRetention(
     if (threads.length < PAGE) return summary;
   }
 }
+
+const UNSENT_AFTER_MS = DAY_MS;
+const FILE_BATCH = 500;
+
+/**
+ * Deletes message files that were uploaded but never sent: the sender closed the page, or the send
+ * was refused. One day is far longer than an upload link and an open draft live.
+ */
+export async function sweepUnsentMessageFiles(
+  prisma: PrismaClient,
+  storage: {
+    listInternalFiles(): Promise<Array<{ key: string; lastModified: Date }>>;
+    deleteFile(key: string): Promise<boolean>;
+  },
+  now: Date = new Date(),
+): Promise<{ unsentFilesDeleted: number }> {
+  const cutoff = now.getTime() - UNSENT_AFTER_MS;
+  const keys = (await storage.listInternalFiles())
+    .filter((f) => f.key.startsWith('messages/') && f.lastModified.getTime() <= cutoff)
+    .map((f) => f.key);
+
+  let unsentFilesDeleted = 0;
+  for (let i = 0; i < keys.length; i += FILE_BATCH) {
+    const batch = keys.slice(i, i + FILE_BATCH);
+    const sent = await prisma.messageAttachment.findMany({
+      where: { storageKey: { in: batch } },
+      select: { storageKey: true },
+    });
+    const sentKeys = new Set(sent.map((a) => a.storageKey));
+    for (const key of batch) {
+      if (sentKeys.has(key)) continue;
+      if (await storage.deleteFile(key).catch(() => false)) unsentFilesDeleted++;
+    }
+  }
+  return { unsentFilesDeleted };
+}

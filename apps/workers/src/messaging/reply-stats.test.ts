@@ -139,4 +139,29 @@ describe.skipIf(!hasDb)('runMessagingReplyStats (scratch DB)', () => {
     const overDay = await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } });
     expect(overDay.replyBucket).toBe('over_day');
   });
+
+  it('does not count unanswered turns of a blocked buyer or a locked conversation', async () => {
+    const now = new Date('2026-12-15T12:00:00.000Z');
+    await prisma.messagingReplyStat.deleteMany({ where: { threadId } });
+    await prisma.messagingReplyStat.createMany({
+      data: Array.from({ length: 5 }, (_, i) => ({
+        threadId,
+        buyerMessageAt: new Date(now.getTime() - (i + 2) * 24 * HOUR),
+      })),
+    });
+    const bucket = async () => {
+      await runMessagingReplyStats(prisma, now);
+      return (await prisma.seller.findUniqueOrThrow({ where: { id: sellerId } })).replyBucket;
+    };
+    expect(await bucket()).toBe('over_day');
+
+    const block = await prisma.messagingBlock.create({
+      data: { sellerId, buyerAccountId: buyerId, createdBy: sellerAccId },
+    });
+    expect(await bucket()).toBeNull();
+    await prisma.messagingBlock.delete({ where: { id: block.id } });
+
+    await prisma.messageThread.update({ where: { id: threadId }, data: { lockedAt: now } });
+    expect(await bucket()).toBeNull();
+  });
 });

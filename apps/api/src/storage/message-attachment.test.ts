@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { StorageService } from './storage.service.js';
 import {
   MESSAGE_ATTACHMENT_MAX_BYTES,
+  inspectMessageAttachment,
   validateAndProcessMessageAttachment,
 } from './message-attachment.js';
 import type { ApiEnv } from '../config/env.js';
@@ -90,5 +91,24 @@ describe('message attachment upload purpose & validation (MS-T8)', () => {
     expect(res.mime).toBe('image/gif');
     expect(res.width).toBe(8);
     expect(res.height).toBe(8);
+  });
+
+  it('checks a stored file again when the message is sent', async () => {
+    const png = await sharp({
+      create: { width: 30, height: 20, channels: 3, background: '#336699' },
+    })
+      .png()
+      .toBuffer();
+    await expect(inspectMessageAttachment(png, 'messages/t/a.png')).resolves.toMatchObject({
+      mime: 'image/png',
+      width: 30,
+      height: 20,
+    });
+    await expect(
+      inspectMessageAttachment(Buffer.from('MZ not a picture'), 'messages/t/a.png'),
+    ).rejects.toMatchObject({ code: 'MEDIA_TYPE_INVALID' });
+    await expect(
+      inspectMessageAttachment(Buffer.alloc(10 * 1024 * 1024 + 1), 'messages/t/a.pdf'),
+    ).rejects.toMatchObject({ code: 'MEDIA_FILE_TOO_LARGE' });
   });
 });

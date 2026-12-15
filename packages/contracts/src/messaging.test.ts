@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   createRestrictionBodySchema,
+  mergeLatestMessages,
+  mergeThreadPages,
   savedReplyBodySchema,
   sendMessageBodySchema,
+  type MessageView,
+  type ThreadListItem,
 } from './messaging.js';
 import { reportTargetTypeSchema } from './reviews.js';
 
@@ -65,5 +69,61 @@ describe('messaging contracts (MS0)', () => {
 
   it('reportTargetTypeSchema includes message', () => {
     expect(reportTargetTypeSchema.safeParse('message').success).toBe(true);
+  });
+});
+
+describe('merging live updates with what is on screen', () => {
+  const uuid = (n: number) => `0193a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+  const msg = (n: number): MessageView => ({
+    id: uuid(n),
+    threadId: uuid(900),
+    senderKind: 'buyer',
+    senderAccountId: null,
+    body: `m${n}`,
+    product: null,
+    returnRef: null,
+    systemKind: null,
+    attachments: [],
+    createdAt: '2026-12-15T00:00:00.000Z',
+  });
+  const ids = (list: readonly { id: string }[]) => list.map((m) => Number(m.id.slice(-12)));
+
+  it('keeps older pages and a just-sent message', () => {
+    const res = mergeLatestMessages([1, 2, 3, 4, 9].map(msg), [3, 4, 5].map(msg));
+    expect(ids(res.messages)).toEqual([1, 2, 3, 4, 5, 9]);
+    expect(res.keptOlder).toBe(true);
+  });
+
+  it('takes the fresh page when messages in between are unknown', () => {
+    const res = mergeLatestMessages([1, 2].map(msg), [7, 8].map(msg));
+    expect(ids(res.messages)).toEqual([7, 8]);
+    expect(res.keptOlder).toBe(false);
+  });
+
+  it('keeps further conversation pages behind a fresh first page', () => {
+    const thread = (n: number): ThreadListItem => ({
+      id: uuid(n),
+      kind: 'pre_sale',
+      buyerAccountId: uuid(901),
+      sellerId: uuid(902),
+      subOrderId: null,
+      orderNumber: null,
+      otherPartyName: 'Shop',
+      product: null,
+      lastMessageAt: null,
+      lastMessagePreview: null,
+      unreadCount: 0,
+      buyerMuted: false,
+      lockedAt: null,
+      lockedReason: null,
+      updatedAt: '2026-12-15T00:00:00.000Z',
+    });
+    const shown = Array.from({ length: 25 }, (_, i) => thread(i + 1));
+    const fresh = [thread(25), ...Array.from({ length: 19 }, (_, i) => thread(i + 1))];
+    const res = mergeThreadPages(shown, fresh);
+    expect(ids(res.threads)).toHaveLength(25);
+    expect(ids(res.threads)[0]).toBe(25);
+    expect(res.keptMore).toBe(true);
+    expect(mergeThreadPages(shown.slice(0, 5), [thread(1)]).threads).toHaveLength(1);
   });
 });

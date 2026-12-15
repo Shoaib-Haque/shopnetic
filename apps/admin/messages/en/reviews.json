@@ -100,6 +100,28 @@
         "30d": "30 days",
         "until_lifted": "Until lifted"
       }
+    },
+    "reportNotePlaceholder": "Note about your decision (at least 3 characters)",
+    "deletedTarget": "Deleted",
+    "reportReasons": {
+      "counterfeit": "Counterfeit",
+      "misleading_specs": "Misleading details",
+      "offensive": "Offensive",
+      "scam": "Scam or spam"
+    },
+    "reportTargets": {
+      "product": "Product",
+      "seller": "Seller",
+      "review": "Review",
+      "message": "Message"
+    },
+    "statuses": {
+      "opened": "Opened",
+      "under_review": "Under review",
+      "seller_response_pending": "Waiting for seller",
+      "resolved_refund": "Refunded",
+      "resolved_denied": "Denied",
+      "withdrawn": "Withdrawn"
     }
   }
 }

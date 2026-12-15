@@ -297,7 +297,9 @@
         "tooManyFiles": "You can attach up to 5 files per message.",
         "tooLong": "Messages can be at most 2,000 characters.",
         "validation": "Please check your message and attachments.",
-        "generic": "Something went wrong. Please try again."
+        "generic": "Something went wrong. Please try again.",
+        "fileProhibited": "This picture is not allowed. Please choose another one.",
+        "notFound": "This conversation is no longer available."
       },
       "reportHelp": "Shopnetic staff will read this conversation. The other person is not told who reported it.",
       "systemLines": {
@@ -325,7 +327,14 @@
         "rejected": "Rejected",
         "none": "Not checked"
       },
-      "inspectedItem": "{title} × {qty}: {result}"
+      "inspectedItem": "{title} × {qty}: {result}",
+      "loadMoreThreads": "Show more conversations",
+      "messagesLabel": "Messages in this conversation",
+      "previewContent": {
+        "product": "Asked about a product",
+        "attachment": "Sent a file"
+      },
+      "unavailableThread": "Conversation"
     },
     "status": {
       "placed": "Placed",

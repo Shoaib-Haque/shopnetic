@@ -94,6 +94,8 @@ export const threadListItemSchema = z.object({
   lastMessagePreview: z.string().nullable(),
   /** Set when the last message is a system line; the app shows its own text for it. */
   lastMessageSystemKind: z.string().nullable().optional(),
+  /** Set when the last message has no text; the app shows its own words for it. */
+  lastMessageContent: z.enum(['product', 'attachment']).nullable().optional(),
   unreadCount: z.number().int().min(0),
   buyerMuted: z.boolean(),
   lockedAt: z.string().nullable(),
@@ -104,11 +106,16 @@ export const threadListItemSchema = z.object({
 });
 export type ThreadListItem = z.infer<typeof threadListItemSchema>;
 
+export const THREAD_PAGE_SIZE = 20;
+
 export const threadListQuerySchema = z.object({
   cursor: z.string().uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
+  limit: z.coerce.number().int().min(1).max(50).default(THREAD_PAGE_SIZE),
   kind: threadKindSchema.optional(),
-  unreadOnly: z.coerce.boolean().optional(),
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   q: z.string().trim().max(100).optional(),
 });
 export type ThreadListQuery = z.infer<typeof threadListQuerySchema>;
@@ -390,3 +397,36 @@ export const adminThreadLockStateSchema = z.object({
   lockedReason: z.string().nullable(),
 });
 export type AdminThreadLockState = z.infer<typeof adminThreadLockStateSchema>;
+
+/**
+ * Joins a fresh newest page (oldest first) with the messages on screen, so a live update does not
+ * throw away older pages the reader loaded. When the two do not touch, messages in between are
+ * unknown: the fresh page wins and `keptOlder` is false.
+ */
+export function mergeLatestMessages(
+  shown: readonly MessageView[],
+  latest: readonly MessageView[],
+): { messages: MessageView[]; keptOlder: boolean } {
+  const first = latest[0];
+  const last = latest.at(-1);
+  if (!first || !last) return { messages: [...shown], keptOlder: shown.length > 0 };
+  const latestIds = new Set(latest.map((m) => m.id));
+  const touches = shown.some((m) => latestIds.has(m.id));
+  // A message this reader just sent can be newer than an answer that was already on its way.
+  const newer = touches ? shown.filter((m) => m.id > last.id) : [];
+  const older = touches ? shown.filter((m) => m.id < first.id) : [];
+  return { messages: [...older, ...latest, ...newer], keptOlder: older.length > 0 };
+}
+
+/** Puts a fresh first page of conversations in front of the further pages already on screen. */
+export function mergeThreadPages(
+  shown: readonly ThreadListItem[],
+  firstPage: readonly ThreadListItem[],
+): { threads: ThreadListItem[]; keptMore: boolean } {
+  if (shown.length <= THREAD_PAGE_SIZE || firstPage.length < THREAD_PAGE_SIZE) {
+    return { threads: [...firstPage], keptMore: false };
+  }
+  const fresh = new Set(firstPage.map((t) => t.id));
+  const rest = shown.filter((t) => !fresh.has(t.id));
+  return { threads: [...firstPage, ...rest], keptMore: rest.length > 0 };
+}

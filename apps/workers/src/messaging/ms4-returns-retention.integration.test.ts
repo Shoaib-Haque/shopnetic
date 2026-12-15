@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { getPrismaClient, type Prisma } from '@shopnetic/db';
 import { DomainEvent, type DomainEventJob } from '@shopnetic/events';
-import { addKeepMonths, runMessagingRetention } from './retention.js';
+import { addKeepMonths, runMessagingRetention, sweepUnsentMessageFiles } from './retention.js';
 import { appendMessagingReturnLine } from './returns-hook.js';
 
 /** Retention deletes for good: only on a database whose name contains "scratch". */
@@ -238,6 +238,30 @@ describe.skipIf(!scratch)('Messaging MS4 workers (integration, plan/48)', () => 
       (await prisma.messageThread.count({ where: { id: threadId } })) === 1;
     const run = (deleteFile = vi.fn().mockResolvedValue(true)) =>
       runMessagingRetention(prisma, { deleteFile }, { returnWindowDays: 14, now });
+
+    it('deletes files that were uploaded but never sent, after a day', async () => {
+      const sent = await oldThread();
+      const file = (key: string, age: number) => ({
+        key,
+        lastModified: new Date(now.getTime() - age),
+      });
+      const deleteFile = vi.fn().mockResolvedValue(true);
+      const result = await sweepUnsentMessageFiles(
+        prisma,
+        {
+          listInternalFiles: async () => [
+            file(sent.storageKey, 2 * DAY),
+            file('messages/x/unsent.png', 2 * DAY),
+            file('messages/x/just-now.png', 60_000),
+            file('kyc/x/passport.pdf', 90 * DAY),
+          ],
+          deleteFile,
+        },
+        now,
+      );
+      expect(result).toEqual({ unsentFilesDeleted: 1 });
+      expect(deleteFile.mock.calls).toEqual([['messages/x/unsent.png']]);
+    });
 
     it('deletes a thread 6 months and 1 day after the last message, files first', async () => {
       const t = await oldThread({ order: true });

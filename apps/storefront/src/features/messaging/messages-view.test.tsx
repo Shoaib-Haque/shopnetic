@@ -71,6 +71,7 @@ describe('MessagesView (storefront MS1)', () => {
 
   it('keeps typed text and chosen files on 500 and offline, and prevents double-click send', async () => {
     let sendCalls = 0;
+    let uploads = 0;
     let failMode: '500' | 'offline' | 'ok' = '500';
 
     vi.stubGlobal(
@@ -103,6 +104,7 @@ describe('MessagesView (storefront MS1)', () => {
           );
         }
         if (url === 'https://cdn.test/upload') {
+          uploads += 1;
           return new Response('', { status: 200 });
         }
         if (url.includes('/messages') && method === 'POST') {
@@ -177,5 +179,7 @@ describe('MessagesView (storefront MS1)', () => {
       expect(screen.getByText('Keep this draft')).toBeTruthy();
     });
     expect(sendCalls - beforeCalls).toBe(1);
+    // Three tries, but the picture was stored by the first one.
+    expect(uploads).toBe(1);
   });
 });
