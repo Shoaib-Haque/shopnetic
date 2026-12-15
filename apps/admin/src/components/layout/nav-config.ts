@@ -14,6 +14,7 @@ import {
   Image,
   LayoutDashboard,
   ListChecks,
+  Megaphone,
   MessageSquareWarning,
   PackageCheck,
   RotateCcw,
@@ -138,6 +139,12 @@ export const NAV_SECTIONS: NavSection[] = [
         path: '/volume-prices',
         icon: Layers,
         allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
+      },
+      {
+        key: 'campaigns',
+        path: '/campaigns',
+        icon: Megaphone,
+        requiredPermission: 'campaign:manage',
       },
       {
         key: 'buyerPoints',

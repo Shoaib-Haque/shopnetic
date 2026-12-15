@@ -15,12 +15,18 @@ import { Button, Skeleton, Spinner } from '@shopnetic/ui';
 
 /** The *first*-page load failed with nothing on screen yet — a retry, not
  * an empty state (CODING-RULES E5: error renders instead of empty, never
- * stacked on it). */
-export function ScrollLoadError({ onRetry }: { onRetry: () => void }) {
+ * stacked on it). `message` replaces the general text, e.g. for a lost connection. */
+export function ScrollLoadError({
+  onRetry,
+  message,
+}: {
+  onRetry: () => void;
+  message?: string | undefined;
+}) {
   const t = useTranslations('admin');
   return (
     <div className="flex flex-col items-start gap-2 text-sm">
-      <p className="text-destructive">{t('list.loadError')}</p>
+      <p className="text-destructive">{message ?? t('list.loadError')}</p>
       <Button type="button" variant="outline" size="sm" onClick={onRetry}>
         {t('list.retry')}
       </Button>

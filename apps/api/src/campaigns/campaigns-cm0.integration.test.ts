@@ -16,7 +16,8 @@ const after = (d: Date, ms: number): Date => new Date(d.getTime() + ms);
 describe.skipIf(!hasDb)('Campaigns CM0 foundation (integration)', () => {
   const prisma = new PrismaClient();
   let offerId: string;
-  let sellerId: string;
+  // A value that matches nothing: `undefined` in a Prisma filter would delete every row below.
+  let sellerId: string = randomUUID();
   let staffId: string;
 
   const accountIds: string[] = [];

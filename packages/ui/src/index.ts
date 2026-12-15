@@ -54,6 +54,16 @@ export { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '.
 export { StatusBadge, type StatusTone } from './components/status-badge';
 export { DatePicker, type DatePickerProps, type DatePickerLabels } from './components/date-picker';
 export { Checkbox } from './components/checkbox';
+export {
+  CampaignOfferPicker,
+  offerTitle,
+  readCampaignLines,
+  type CampaignLineErrors,
+  type CampaignLineField,
+  type CampaignOfferLine,
+  type CampaignOfferPickerLabels,
+  type CampaignPickerOffer,
+} from './components/campaign-offer-picker';
 export { Switch } from './components/switch';
 export {
   ScrollToTopButton,

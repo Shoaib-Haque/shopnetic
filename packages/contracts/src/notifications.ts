@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { campaignNoticeChangeSchema } from './campaigns.js';
 
 export const NOTIFICATION_TYPES = [
   'seller.order_new',
@@ -48,6 +49,8 @@ export const NOTIFICATION_TYPES = [
   'buyer.message_new',
   'seller.message_new',
   'seller.message_unanswered',
+  // Platform campaigns (plan/49 CM-T12; in-app only).
+  'seller.campaign_update',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
@@ -77,6 +80,11 @@ export const notificationPayloadSchema = z.object({
   attemptNo: z.number().int().positive().optional(),
   returnId: z.string().uuid().optional(),
   returnNumber: z.string().optional(),
+  /** Platform campaign (plan/49 CM-T12): which one, what changed, and for how many offers. */
+  campaignId: z.string().uuid().optional(),
+  campaignName: z.string().optional(),
+  campaignChange: campaignNoticeChangeSchema.optional(),
+  count: z.number().int().positive().optional(),
 });
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
@@ -143,8 +151,17 @@ export const REALTIME_RENEW_SECONDS = 300;
 export const realtimeNamespaceSchema = z.enum(['buyer', 'seller', 'admin']);
 export type RealtimeNamespace = z.infer<typeof realtimeNamespaceSchema>;
 /** Admin queue rooms and the permission that opens each. */
-/** `wallet`: buyer wallet cash-out requests (plan/47 RT4, `wallet:manage`). */
-export const REALTIME_ADMIN_QUEUES = ['disputes', 'reports', 'payouts', 'wallet'] as const;
+/**
+ * `wallet`: buyer wallet cash-out requests (plan/47 RT4, `wallet:manage`).
+ * `campaigns`: campaign applications waiting (plan/49 CM-T12, `campaign:manage`).
+ */
+export const REALTIME_ADMIN_QUEUES = [
+  'disputes',
+  'reports',
+  'payouts',
+  'wallet',
+  'campaigns',
+] as const;
 export const realtimeAdminQueueSchema = z.enum(REALTIME_ADMIN_QUEUES);
 export type RealtimeAdminQueue = z.infer<typeof realtimeAdminQueueSchema>;
 
@@ -699,6 +716,16 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: [],
     digestEligible: false,
     labelKey: 'events.sellerMessageUnanswered',
+  },
+  {
+    eventKey: 'seller.campaign_update',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerCampaignUpdate',
   },
   {
     eventKey: 'campaign.promo',
@@ -2135,6 +2162,13 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'A buyer message has been waiting over 24 hours.',
+  },
+  {
+    eventKey: 'seller.campaign_update',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'News about your offers in {{campaignName}}.',
   },
 ];
 

@@ -200,6 +200,7 @@ SMTP send succeeded end to end, not just "the job was created."
 
 ## Changelog
 
+- 2026-12-15 — `plan/49` CM1: new queues `campaign-sweep` (every minute: `open` → `scheduled` → `live` → `ended`, undecided entries expire at the start, seller bells) and `campaign-applications-bell` (daily 09:00 UTC, one admin bell per campaign with waiting applications). Review pending.
 - 2026-12-15 — Fix: the hourly media cleanup sweeps only `product/` and `offer/` files. Before, it also deleted KYC documents, message attachments, return / review photos and statements after one hour. Worker tests that need Postgres now run only on a database named `scratch` (`apps/workers/vitest.setup.ts`).
 - 2026-12-15 — `plan/48` MS4: new queue `messaging-retention` (daily 03:30 UTC, `concurrency: 1`): deletes threads 6 months after they close, with their files. Return events also write system lines into order threads (`messaging/returns-hook.ts`, safe to replay through `message.source_event_id`).
 - 2026-12-14 — `plan/47` RT5: `return-sweeper` auto-accept settles through `settleAcceptedReturn` (a `replace` return gets its $0 replacement parcel, out of stock → refund); new step 4 starts the send-back trip for `rejected` returns past `escalation_deadline_at` that are not under review (`return.sending_back`, counted as `sentBack`). `dispute-sla-sweeper` skips `return_rejected` cases; `escrow-release-sweeper` skips replacement parcels; `order-deadline-sweeper` gives replacement stock back under the return's session. Review pending.

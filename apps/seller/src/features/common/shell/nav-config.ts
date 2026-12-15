@@ -7,6 +7,7 @@ import {
   Layers,
   LayoutDashboard,
   Mail,
+  Megaphone,
   MessageSquare,
   Package,
   Percent,
@@ -68,6 +69,7 @@ export const SELLER_NAV_SECTIONS: SellerNavSection[] = [
       { key: 'spendTiers', path: '/spend-tiers', icon: Percent, audience: 'approved' },
       { key: 'bogoDeals', path: '/bogo-deals', icon: Gift, audience: 'approved' },
       { key: 'volumePrices', path: '/volume-prices', icon: Layers, audience: 'approved' },
+      { key: 'campaigns', path: '/campaigns', icon: Megaphone, audience: 'approved' },
     ],
   },
   {

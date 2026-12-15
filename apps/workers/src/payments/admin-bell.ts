@@ -13,9 +13,9 @@ export async function emitAdminBell(
   data: Record<string, unknown>,
   /**
    * `queue:payouts` for payout alerts (plan/45 P3), `queue:wallet` for wallet cash-out requests
-   * (plan/47 RT4); payment alerts stay in `queue:disputes`.
+   * (plan/47 RT4), `queue:campaigns` for campaign applications (plan/49); payment alerts stay in `queue:disputes`.
    */
-  room: 'queue:disputes' | 'queue:payouts' | 'queue:wallet' = 'queue:disputes',
+  room: 'queue:disputes' | 'queue:payouts' | 'queue:wallet' | 'queue:campaigns' = 'queue:disputes',
 ): Promise<void> {
   if (!pubRedis) return;
   const parsed = realtimeGatewayEventSchema.safeParse({

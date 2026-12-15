@@ -27,6 +27,7 @@ export const campaignEntryStatusSchema = z.enum([
   'withdrawn',
   'removed',
   'sold_out',
+  'expired',
 ]);
 export type CampaignEntryStatus = z.infer<typeof campaignEntryStatusSchema>;
 
@@ -124,11 +125,6 @@ export const campaignEntriesBodySchema = z.object({
 });
 export type CampaignEntriesBody = z.infer<typeof campaignEntriesBodySchema>;
 
-export const campaignEntryRejectBodySchema = z.object({
-  reason: z.string().trim().min(3).max(500),
-});
-export type CampaignEntryRejectBody = z.infer<typeof campaignEntryRejectBodySchema>;
-
 export const campaignEntryViewSchema = z.object({
   id: z.string().uuid(),
   campaignId: z.string().uuid(),
@@ -147,3 +143,174 @@ export const campaignEntryViewSchema = z.object({
   updatedAt: z.string().datetime(),
 });
 export type CampaignEntryView = z.infer<typeof campaignEntryViewSchema>;
+
+/** Why the server refused one line of an application; sent as the field issue's `rule`. */
+export const CAMPAIGN_ENTRY_RULES = [
+  'price_too_high',
+  'deal_qty_required',
+  'offer_not_available',
+  'out_of_scope',
+  'other_campaign',
+  'already_in_campaign',
+] as const;
+export const campaignEntryRuleSchema = z.enum(CAMPAIGN_ENTRY_RULES);
+export type CampaignEntryRule = z.infer<typeof campaignEntryRuleSchema>;
+
+const reasonSchema = z.string().trim().min(3).max(500);
+const limitSchema = z.coerce.number().int().min(1).max(50).default(20);
+const searchSchema = z.string().trim().max(100).optional();
+
+export const campaignVersionBodySchema = z.object({ expectedUpdatedAt: z.string().datetime() });
+export type CampaignVersionBody = z.infer<typeof campaignVersionBodySchema>;
+export const campaignReasonBodySchema = z.object({ reason: reasonSchema });
+export type CampaignReasonBody = z.infer<typeof campaignReasonBodySchema>;
+
+export const adminCampaignListQuerySchema = z.object({
+  status: campaignStatusSchema.optional(),
+  q: searchSchema,
+  cursor: z.string().uuid().optional(),
+  limit: limitSchema,
+});
+export type AdminCampaignListQuery = z.infer<typeof adminCampaignListQuerySchema>;
+
+/** `open`: campaigns a seller can still apply to. `mine`: campaigns the shop has an entry in. */
+export const sellerCampaignListQuerySchema = z.object({
+  tab: z.enum(['open', 'mine']).default('open'),
+  cursor: z.string().uuid().optional(),
+  limit: limitSchema,
+});
+export type SellerCampaignListQuery = z.infer<typeof sellerCampaignListQuerySchema>;
+
+const entryCountsSchema = z.object({
+  pending: z.number().int(),
+  invited: z.number().int(),
+  approved: z.number().int(),
+});
+
+const campaignCategorySchema = z.object({ id: z.string().uuid(), name: localizedTextSchema });
+
+export const adminCampaignSchema = campaignViewSchema.extend({
+  categories: z.array(campaignCategorySchema),
+  counts: entryCountsSchema,
+  /** A seller took part, so dates, discount, split and scope cannot change. */
+  termsLocked: z.boolean(),
+});
+export type AdminCampaign = z.infer<typeof adminCampaignSchema>;
+
+/** What a seller sees: the terms, never the budget. `counts` are the shop's own entries. */
+export const sellerCampaignSchema = campaignViewSchema
+  .pick({
+    id: true,
+    type: true,
+    status: true,
+    name: true,
+    description: true,
+    startsAt: true,
+    endsAt: true,
+    applicationsCloseAt: true,
+    minDiscountBps: true,
+    platformShareBps: true,
+    allowSellerContinue: true,
+  })
+  .extend({ categories: z.array(campaignCategorySchema), counts: entryCountsSchema });
+export type SellerCampaign = z.infer<typeof sellerCampaignSchema>;
+
+const offerFactsSchema = z.object({
+  productTitle: z.string(),
+  /** "Blue / M"; empty when the product has no options. */
+  variantLabel: z.string(),
+  sku: z.string().nullable(),
+  shopName: z.string(),
+  currentPriceMinor: z.number().int(),
+});
+
+export const campaignEntryDetailSchema = campaignEntryViewSchema.merge(offerFactsSchema);
+export type CampaignEntryDetail = z.infer<typeof campaignEntryDetailSchema>;
+
+export const campaignEntryListQuerySchema = z.object({
+  status: campaignEntryStatusSchema.optional(),
+  q: searchSchema,
+  cursor: z.string().uuid().optional(),
+  limit: limitSchema,
+});
+export type CampaignEntryListQuery = z.infer<typeof campaignEntryListQuerySchema>;
+
+/** Offers that may be added to a campaign, with the highest price allowed right now. */
+export const campaignOfferOptionSchema = offerFactsSchema.extend({
+  offerId: z.string().uuid(),
+  referencePriceMinor: z.number().int(),
+  maxCampaignPriceMinor: z.number().int(),
+  availableQty: z.number().int(),
+  /** Set when the offer cannot be added: in this campaign already, or in one at the same time. */
+  blocked: z.enum(['already_in_campaign', 'other_campaign']).nullable(),
+});
+export type CampaignOfferOption = z.infer<typeof campaignOfferOptionSchema>;
+
+export const campaignOfferQuerySchema = z.object({
+  q: searchSchema,
+  offset: z.coerce.number().int().min(0).max(10_000).default(0),
+  limit: limitSchema,
+});
+export type CampaignOfferQuery = z.infer<typeof campaignOfferQuerySchema>;
+
+const decidedEntriesSchema = z
+  .array(z.object({ id: z.string().uuid(), expectedUpdatedAt: z.string().datetime() }))
+  .min(1)
+  .max(100);
+export const campaignDecideBodySchema = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('approve'), entries: decidedEntriesSchema }),
+  z.object({
+    decision: z.literal('reject'),
+    reason: reasonSchema,
+    entries: decidedEntriesSchema,
+  }),
+]);
+export type CampaignDecideBody = z.infer<typeof campaignDecideBodySchema>;
+
+/** `changed`: the seller edited or withdrew it meanwhile; the others: the line's rule broke. */
+export const campaignDecideResultSchema = z.object({
+  decidedIds: z.array(z.string().uuid()),
+  skipped: z.array(
+    z.object({
+      id: z.string().uuid(),
+      reason: z.union([z.literal('changed'), campaignEntryRuleSchema]),
+    }),
+  ),
+});
+export type CampaignDecideResult = z.infer<typeof campaignDecideResultSchema>;
+
+export const campaignAcceptBodySchema = z.object({
+  expectedUpdatedAt: z.string().datetime(),
+  sellerContinue: z.boolean().default(false),
+});
+export type CampaignAcceptBody = z.infer<typeof campaignAcceptBodySchema>;
+
+export type CampaignPage<T> = { data: T[]; meta: { nextCursor: string | null } };
+export type CampaignOfferPage = {
+  data: CampaignOfferOption[];
+  meta: { nextOffset: number | null };
+};
+
+/** What happened to a shop's entries; drives the seller bell text (CM-T12). */
+export const CAMPAIGN_NOTICE_CHANGES = [
+  'invited',
+  'approved',
+  'rejected',
+  'removed',
+  'started',
+  'cancelled',
+  'expired',
+] as const;
+export const campaignNoticeChangeSchema = z.enum(CAMPAIGN_NOTICE_CHANGES);
+export type CampaignNoticeChange = z.infer<typeof campaignNoticeChangeSchema>;
+
+/** Payload of `campaign.seller_notice`: one event per shop and change. */
+export const campaignSellerNoticePayloadSchema = z.object({
+  accountId: z.string().uuid(),
+  campaignId: z.string().uuid(),
+  campaignName: z.string(),
+  change: campaignNoticeChangeSchema,
+  count: z.number().int().positive(),
+  reason: z.string().optional(),
+});
+export type CampaignSellerNoticePayload = z.infer<typeof campaignSellerNoticePayloadSchema>;

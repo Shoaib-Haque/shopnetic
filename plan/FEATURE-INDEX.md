@@ -172,7 +172,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
 | Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Shipped | `06` / `43` | BM1–BM4 verified on review (2026-12-01/02); some manual steps left to the owner (`43` section 7). Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
 | Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
-| Platform-wide promotions/campaigns admin UI | Building | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** Planned in `49` (CM0 foundation built 2026-12-15, review pending; CM1–CM4 to do: campaigns, flash sales, free curated slots, offer price history). |
+| Platform-wide promotions/campaigns admin UI | Building | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** Planned in `49` (CM0 foundation and CM1 admin + seller screens built 2026-12-15, review pending; CM2–CM4 to do: campaigns, flash sales, free curated slots, offer price history). |
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. **Before launch: `21` Phase 2b #8.** |
 | Fraud rules engine, velocity checks, manual review hold at checkout | Planned, unscheduled | `21` Phase 2b / `16` | Added 2026-12-10; no plan doc yet. **Before launch: `21` Phase 2b #8.** |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-15 — `49` Campaigns CM1 built (admin and seller screens, sweeper, notices), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.
 - 2026-12-15 — `49` Campaigns started, CM0 foundation built: campaigns row Planned, unscheduled → Building (49 → 48; Building 0 → 1). Done unchanged: 121/245 = 49.4 %.
 - 2026-12-15 — `48` Messaging (MS0–MS4) Shipped after the review recheck: row Built, review pending → Shipped (8 → 7). Done 120 → 121/245 = 49.4 % (launch 121/229 = 52.8 %).
 - 2026-12-15 — `48` Messaging verified on review, issues fixed in main; status stays Built, review pending until the recheck. No count changes: 120/245.

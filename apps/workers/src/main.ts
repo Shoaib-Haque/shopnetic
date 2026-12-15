@@ -182,6 +182,19 @@ import {
   sweepPointsExpiry,
 } from './promotions/points-expiry-sweeper.js';
 import {
+  CAMPAIGN_SWEEP_QUEUE_NAME,
+  CAMPAIGN_SWEEP_SCHEDULER_ID,
+  CAMPAIGN_BELL_PATTERN,
+  CAMPAIGN_BELL_QUEUE_NAME,
+  CAMPAIGN_BELL_SCHEDULER_ID,
+  alertWaitingApplications,
+  sweepCampaigns,
+} from './promotions/campaign-sweeper.js';
+import {
+  buildCampaignDispatchJobs,
+  isCampaignDispatchEvent,
+} from './promotions/campaign-dispatch.js';
+import {
   REPORT_ROLLUP_INTERVAL_MS,
   REPORT_ROLLUP_QUEUE_NAME,
   REPORT_ROLLUP_SCHEDULER_ID,
@@ -362,17 +375,20 @@ function main(): void {
           isBuyerDispatchEvent(eventType) ||
           isSellerPayoutDispatchEvent(eventType) ||
           isWalletDispatchEvent(eventType) ||
-          isMessagingDispatchEvent(eventType),
+          isMessagingDispatchEvent(eventType) ||
+          isCampaignDispatchEvent(eventType),
         build: async (job) =>
           isMessagingDispatchEvent(job.eventType)
             ? buildMessagingDispatchJobs(job, prisma)
-            : isWalletDispatchEvent(job.eventType)
-              ? buildWalletDispatchJobs(job, { wallet: `${env.APP_WEB_URL}/en/account/wallet` })
-              : isSellerPayoutDispatchEvent(job.eventType)
-                ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
-                : isBuyerDispatchEvent(job.eventType)
-                  ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
-                  : buildOrderDispatchJobs(job, noticeReader, links),
+            : isCampaignDispatchEvent(job.eventType)
+              ? buildCampaignDispatchJobs(job)
+              : isWalletDispatchEvent(job.eventType)
+                ? buildWalletDispatchJobs(job, { wallet: `${env.APP_WEB_URL}/en/account/wallet` })
+                : isSellerPayoutDispatchEvent(job.eventType)
+                  ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+                  : isBuyerDispatchEvent(job.eventType)
+                    ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
+                    : buildOrderDispatchJobs(job, noticeReader, links),
       },
       liveEventPublisher,
       notificationDispatchQueue,
@@ -1158,6 +1174,50 @@ function main(): void {
     },
   );
 
+  // plan/49 CM-T10: campaign applications close, campaigns start and end.
+  const campaignSweepQueue = new Queue(CAMPAIGN_SWEEP_QUEUE_NAME, { connection });
+  const campaignSweepWorker = new Worker(
+    CAMPAIGN_SWEEP_QUEUE_NAME,
+    async () => {
+      const summary = await sweepCampaigns({ prisma, logger: log });
+      if (Object.values(summary).some((n) => n > 0)) log.info({ ...summary }, 'campaign sweep');
+    },
+    { connection, concurrency: 1 },
+  );
+  campaignSweepWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'campaign sweep worker failed'),
+  );
+  void campaignSweepQueue.upsertJobScheduler(
+    CAMPAIGN_SWEEP_SCHEDULER_ID,
+    { pattern: '* * * * *' },
+    {
+      name: 'sweep',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
+  // plan/49 CM-T12: daily admin bell for campaign applications nobody decided yet.
+  const campaignBellQueue = new Queue(CAMPAIGN_BELL_QUEUE_NAME, { connection });
+  const campaignBellWorker = new Worker(
+    CAMPAIGN_BELL_QUEUE_NAME,
+    async () => {
+      const summary = await alertWaitingApplications(prisma, pubRedis);
+      log.info(summary, 'campaign applications bell complete');
+    },
+    { connection, concurrency: 1 },
+  );
+  campaignBellWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'campaign applications bell worker failed'),
+  );
+  void campaignBellQueue.upsertJobScheduler(
+    CAMPAIGN_BELL_SCHEDULER_ID,
+    { pattern: CAMPAIGN_BELL_PATTERN },
+    {
+      name: 'daily',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   // plan/48 MS3 (MS-D8, MS-T16): hourly 24 h unanswered buyer-message reminders.
   const messagingUnansweredQueue = new Queue(MESSAGING_UNANSWERED_QUEUE_NAME, { connection });
   const messagingUnansweredWorker = new Worker(
@@ -1288,6 +1348,10 @@ function main(): void {
       reportRollupQueue.close(),
       messagingReplyStatsWorker.close(),
       messagingReplyStatsQueue.close(),
+      campaignSweepWorker.close(),
+      campaignSweepQueue.close(),
+      campaignBellWorker.close(),
+      campaignBellQueue.close(),
       messagingUnansweredWorker.close(),
       messagingUnansweredQueue.close(),
       messagingRetentionWorker.close(),

@@ -91,6 +91,7 @@ const TARGET_TYPES = [
   'media_asset',
   'seller',
   'platform_shipping',
+  'platform_campaign',
 ];
 
 // Only these target types have any admin page to land on today (per
@@ -137,6 +138,9 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   }
   if (event.targetType === 'product_shadow_draft') {
     return `/${locale}/${basePath}/catalog/review-queue?highlight=${encodeURIComponent(event.targetId)}`;
+  }
+  if (event.targetType === 'platform_campaign') {
+    return `/${locale}/${basePath}/campaigns/${encodeURIComponent(event.targetId)}`;
   }
   if (event.targetType === 'platform_shipping') {
     return `/${locale}/${basePath}/settings/shipping`;

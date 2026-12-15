@@ -119,6 +119,8 @@ export const DomainEvent = {
   // messaging (plan/48 MS-T11; ids only, never message text)
   MESSAGING_MESSAGE_SENT: 'messaging.message_sent',
   MESSAGING_THREAD_READ: 'messaging.thread_read',
+  // campaigns (plan/49 CM-T12)
+  CAMPAIGN_SELLER_NOTICE: 'campaign.seller_notice',
 } as const;
 
 export type DomainEvent = (typeof DomainEvent)[keyof typeof DomainEvent];

@@ -58,6 +58,7 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           socket?.emit('queue:subscribe', 'reports');
           socket?.emit('queue:subscribe', 'payouts');
           socket?.emit('queue:subscribe', 'wallet');
+          socket?.emit('queue:subscribe', 'campaigns');
         });
 
         const labelForEvent = (event: string, kind?: string) => {
@@ -72,6 +73,9 @@ export function AdminNotificationBell({ root = '' }: { root?: string }) {
           }
           if (kind === 'wallet.cashout_requested') {
             return t('shell.alertLabels.walletCashoutRequested');
+          }
+          if (kind === 'campaign.applications_waiting') {
+            return t('shell.alertLabels.campaignApplications');
           }
           switch (event) {
             case 'dispute.updated':

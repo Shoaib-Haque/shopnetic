@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: BUILDING — CM0 (foundation) built 2026-12-15, review pending; CM1–CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: BUILDING — CM0 (foundation) and CM1 (admin and seller screens) built 2026-12-15, review pending; CM2–CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -77,6 +77,17 @@ As built in CM0 (2026-12-15):
 - **Price history** holds the normal or sale price with its currency, never a campaign price. `packages/db/src/offer-price-history.ts` is the only writer: call `catchUpOfferPrice` before and `recordOfferPrice` after any change of an offer's price, sale or currency, in the same transaction. Used by the offer service (create, edit), review approval, CSV import, the seed and `sale-window-sweeper`. Sale starts and ends are recorded at their own time even when the sweeper runs late. The migration starts every offer's history at its price of that moment (CM-P9).
 - **Contracts** for campaigns and entries are in `packages/contracts/src/campaigns.ts`; slot contracts come with CM4.
 
+As built in CM1 (2026-12-15):
+
+- **Entry status `expired`** (migration `20270111100000`): an application or invitation that nobody decided before the start. The seller gets a bell.
+- **Reference price check** runs on apply, accept, invite and approve, so a price that stopped being low enough since the application is caught at approval. A refused line comes back with its own reason (`CAMPAIGN_ENTRY_RULES` in contracts).
+- **Bulk approve** skips the offers that no longer pass and names them; the rest are approved.
+- **Terms lock:** once a seller took part, type, dates, discount, split and categories stay as they are. While live only the texts and the budget can change. Errors: `CAMPAIGN_TERMS_LOCKED`, `CAMPAIGN_CLOSED`, `CAMPAIGN_SLUG_TAKEN`.
+- **Seller permission** is checked in the service with the seller's id (`assertCan(actor, permission, { sellerId })`), not with the route decorator. Grants given at onboarding are scoped to the shop, and the decorator without a scope refuses them with 403.
+- **Jobs:** `campaign-sweep` (every minute, status moves and seller bells) and `campaign-applications-bell` (daily 09:00 UTC, one admin bell per campaign with waiting applications).
+- **Seller notices** are one type, `seller.campaign_update` (bell only): invited, approved, rejected, removed, started, cancelled, expired. "Sold out" comes with CM2.
+- **Moved to CM3:** banner upload (nothing shows a banner before the landing page). The form keeps banner keys that are already stored. Results are in CM3 as planned.
+
 Open for CM2:
 
 - Units held at checkout need their own rows per checkout session (like `coupon_claim`), so the hold sweeper can give back the right number; `held_qty` alone cannot.
@@ -115,7 +126,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | CM0 | Foundation: migrations CM-T1–T5, price history writer (CM-T3, CM-T11), contracts, permissions (`campaign:manage` Admin / Super Admin, `seller:campaigns:join` granted to shop owners). | — |
 | CM1 | Admin campaigns (create, edit, cancel) and seller side (apply, invitations, withdraw), applications queue, reference price rule, sweeper status moves, seller notifications. No buyer pricing yet. | CM0 |
 | CM2 | Buyer pricing: `effectivePrice` everywhere (CM-T6), funding split on order lines and ledger (CM-T7), deal quantity holds and buyer limit (CM-T8), budget (CM-T9), search reindex at edges. | CM1 |
-| CM3 | Storefront: campaign landing pages, badges and countdowns, sold-out states, "Remind me", campaign results for admin and seller (CM-P10). | CM2 |
+| CM3 | Storefront: banner upload in the campaign form, campaign landing pages, badges and countdowns, sold-out states, "Remind me", campaign results for admin and seller (CM-P10). | CM2 |
 | CM4 | Slots: admin slot screens and storefront home hero, curated rails, category banner, search "Featured" row with fallback. Manual tests in `Manual_UI_tests.txt`. | CM3 |
 
 ## 6. UI Tests Specification
@@ -128,13 +139,15 @@ Use review with admin@ (campaign:manage), service@ (no access), seller@ (Apex), 
 - A2 Flash type: longer than 24 hours refused; deal quantity required on entries.
 - A3 Applications queue: approve, reject with reason (seller notified), bulk approve; cancel campaign → entries end, audited.
 - A4 Invite an offer → seller sees the invitation; accepted → approved entry.
+- A5 After a seller took part, the edit form shows the lock message and only name, description and budget can change.
 
 ### Group B — Seller side (CM1)
 
 - B1 Open campaigns list with rules; apply with 2 offers; a price above the allowed maximum shows "Must be $17.10 or less (10 % below your lowest price in 30 days)".
 - B2 An offer already in an overlapping campaign cannot be added.
 - B3 Withdraw before start works; after applications close the price and quantity are locked; after start withdraw is gone.
-- B4 service@ and a seller without the permission see no Campaigns page.
+- B4 An application or invitation left undecided at the start shows "Expired" and the seller gets a bell.
+- B5 service@ and a seller without the permission see no Campaigns page.
 
 ### Group C — Buyer pricing (CM2)
 
@@ -176,5 +189,6 @@ Paid placements and sponsored products (CM-D4); campaign-specific commission rat
 
 ## Changelog
 
+- 2026-12-15 — CM1 built, review pending: admin campaigns (create, edit, open, cancel, applications, invitations), seller campaigns (apply, accept, withdraw), sweeper and notices, migration `20270111100000`. Banner upload moved to CM3. No buyer pricing yet. Details in "As built in CM1".
 - 2026-12-15 — CM0 built, review pending: migrations `20270110100000`–`20270110100200`, offer price history with its writer, campaign contracts, permissions `campaign:manage` and `seller:campaigns:join`. No screens and no buyer pricing. Details in "As built in CM0".
 - 2026-12-11 — Plan written. Owner decisions CM-D1–CM-D8 taken (sellers apply and admin invites; funding split per campaign; flash deal quantity + buyer limit; free curated slots; campaign price is a sale price for stacking; price ≥ min discount below the 30-day lowest; landing pages, badges, reminders; commission after the seller's part). Claude's proposals CM-P1–CM-P10 wait for the owner's OK. Batches CM0–CM4.

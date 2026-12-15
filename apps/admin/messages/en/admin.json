@@ -18,6 +18,7 @@
         "reconciliationAlert": "Payment reconciliation alert",
         "payoutAlert": "Seller payout alert",
         "walletCashoutRequested": "Wallet cash-out requested",
+        "campaignApplications": "Campaign applications waiting",
         "systemAlert": "System alert",
         "notification": "Staff notification"
       },
@@ -78,7 +79,8 @@
       "auditLog": "Audit log",
       "notificationTemplates": "Notification templates",
       "buyerPoints": "Buyer points",
-      "buyers": "Buyers"
+      "buyers": "Buyers",
+      "campaigns": "Campaigns"
     },
     "footer": {
       "text": "© 2026 Shopnetic — Admin"

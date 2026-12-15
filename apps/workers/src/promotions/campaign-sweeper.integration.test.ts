@@ -1,0 +1,175 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PrismaClient, type CampaignEntryStatus, type CampaignStatus } from '@shopnetic/db';
+import { buildCampaignDispatchJobs } from './campaign-dispatch.js';
+import { alertWaitingApplications, sweepCampaigns } from './campaign-sweeper.js';
+
+const hasDb = Boolean(process.env.DATABASE_URL);
+const HOUR = 3_600_000;
+
+describe.skipIf(!hasDb)('campaign sweeper (plan/49 CM-T10)', () => {
+  const prisma = new PrismaClient();
+  const logger = { warn: vi.fn() };
+  const now = new Date();
+  const from = (hours: number): Date => new Date(now.getTime() + hours * HOUR);
+  // Prisma reads `undefined` in a filter as "no filter", so a failed setup must not reach a cleanup
+  // that deletes by id: the ids start as values that match nothing.
+  let staffId: string = randomUUID();
+  let accountId: string = randomUUID();
+  let sellerId: string = randomUUID();
+
+  const clean = async (): Promise<void> => {
+    await prisma.sellerOutbox.deleteMany({ where: { eventType: 'campaign.seller_notice' } });
+    await prisma.campaignEntry.deleteMany({ where: { sellerId } });
+    await prisma.platformCampaign.deleteMany({ where: { createdBy: staffId } });
+  };
+  beforeAll(async () => {
+    const account = async (plane: 'staff' | 'marketplace') =>
+      (
+        await prisma.account.create({
+          data: { email: `cm1-sweep-${randomUUID()}@test.local`, plane },
+        })
+      ).id;
+    staffId = await account('staff');
+    accountId = await account('marketplace');
+    const seller = await prisma.seller.create({
+      data: { accountId, legalName: 'CM1 Sweep', country: 'US', status: 'approved' },
+    });
+    sellerId = seller.id;
+  });
+  beforeEach(clean);
+  afterAll(async () => {
+    await clean();
+    await prisma.offer.deleteMany({ where: { sellerId } });
+    await prisma.seller.deleteMany({ where: { id: sellerId } });
+    await prisma.account.deleteMany({ where: { id: { in: [staffId, accountId] } } });
+    await prisma.$disconnect();
+  });
+
+  async function campaign(
+    status: CampaignStatus,
+    hours: { close: number; start: number; end: number },
+    statuses: CampaignEntryStatus[] = [],
+  ): Promise<string> {
+    const dates = { startsAt: from(hours.start), endsAt: from(hours.end) };
+    const { id } = await prisma.platformCampaign.create({
+      data: {
+        ...dates,
+        slug: `cm1-sweep-${randomUUID()}`,
+        type: 'event',
+        status,
+        name: { en: 'Sweep sale' },
+        applicationsCloseAt: from(hours.close),
+        minDiscountBps: 1000,
+        createdBy: staffId,
+      },
+    });
+    for (const s of statuses) {
+      const offer = await prisma.offer.create({
+        data: { sellerId, variantId: randomUUID(), priceMinor: 2000n, currency: 'USD' },
+      });
+      await prisma.campaignEntry.create({
+        data: {
+          ...dates,
+          campaignId: id,
+          offerId: offer.id,
+          sellerId,
+          status: s,
+          origin: s === 'invited' ? 'invited' : 'applied',
+          campaignPriceMinor: 1800n,
+          referencePriceMinor: 2000n,
+        },
+      });
+    }
+    return id;
+  }
+  const statusOf = async (id: string) =>
+    (await prisma.platformCampaign.findUniqueOrThrow({ where: { id } })).status;
+  const notices = async () =>
+    prisma.sellerOutbox.findMany({
+      where: { eventType: 'campaign.seller_notice' },
+      orderBy: { id: 'asc' },
+    });
+
+  it('closes applications, starts and ends on time, and leaves the rest alone', async () => {
+    const closing = await campaign('open', { close: -1, start: 5, end: 9 });
+    const starting = await campaign('scheduled', { close: -5, start: -1, end: 9 });
+    const ending = await campaign('live', { close: -9, start: -5, end: -1 });
+    const missed = await campaign('open', { close: -9, start: -5, end: -1 });
+    const early = await campaign('open', { close: 1, start: 5, end: 9 });
+    const draft = await campaign('draft', { close: -9, start: -5, end: -1 });
+    await sweepCampaigns({ prisma, logger, now });
+    expect(
+      await Promise.all([closing, starting, ending, missed, early, draft].map(statusOf)),
+    ).toEqual(['scheduled', 'live', 'ended', 'ended', 'open', 'draft']);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('expires undecided entries at the start and tells the shop once per change', async () => {
+    const id = await campaign('scheduled', { close: -5, start: -1, end: 9 }, [
+      'approved',
+      'approved',
+      'pending',
+      'invited',
+    ]);
+    // Two workers at the same minute.
+    await Promise.all([
+      sweepCampaigns({ prisma, logger, now }),
+      sweepCampaigns({ prisma, logger, now }),
+    ]);
+    const entries = await prisma.campaignEntry.groupBy({
+      by: ['status'],
+      where: { campaignId: id },
+      _count: { _all: true },
+    });
+    expect(Object.fromEntries(entries.map((e) => [e.status, e._count._all]))).toEqual({
+      approved: 2,
+      expired: 2,
+    });
+    const rows = await notices();
+    expect(rows.map((r) => r.payload)).toMatchObject([
+      { change: 'expired', count: 2, accountId, campaignName: 'Sweep sale' },
+      { change: 'started', count: 2, accountId },
+    ]);
+    const [row] = rows;
+    if (!row) throw new Error('no notice');
+    expect(
+      buildCampaignDispatchJobs({
+        id: row.id,
+        eventType: row.eventType,
+        aggregateType: row.aggregateType,
+        aggregateId: row.aggregateId,
+        payload: row.payload,
+        schema: 'seller',
+      } as never),
+    ).toEqual([
+      {
+        eventId: row.id,
+        eventKey: 'seller.campaign_update',
+        accountIds: [accountId],
+        payload: {
+          campaignName: 'Sweep sale',
+          _inAppPayload: {
+            campaignId: id,
+            campaignName: 'Sweep sale',
+            count: 2,
+            campaignChange: 'expired',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('the daily bell names each campaign with waiting applications', async () => {
+    const waiting = await campaign('open', { close: 1, start: 5, end: 9 }, ['pending']);
+    await campaign('open', { close: 1, start: 5, end: 9 }, ['approved']);
+    const publish = vi.fn().mockResolvedValue(1);
+    await alertWaitingApplications(prisma, { publish });
+    const ours = publish.mock.calls.filter((c) => String(c[1]).includes('Sweep sale'));
+    expect(ours).toHaveLength(1);
+    expect(JSON.parse(String(ours[0]?.[1]))).toMatchObject({
+      room: 'queue:campaigns',
+      data: { kind: 'campaign.applications_waiting', link: `/campaigns/${waiting}` },
+    });
+  });
+});

@@ -178,6 +178,8 @@ bounce rate, complaint rate, time-to-deliver.
 | `dispute.opened/updated/resolved` | involved parties | in-app, email |
 | `report.new` / `queue.sla_breach` | staff | in-app, realtime, email (breach) |
 | `price_drop` / `back_in_stock` | subscribed buyers | in-app, push, email (opt-in, marketing rules) |
+| `seller.campaign_update` (invited, approved, rejected, removed, started, cancelled, expired) | seller | in-app only |
+| `campaign.applications_waiting` (daily, admin queue `campaigns`, needs `campaign:manage`) | staff | in-app |
 | `campaign.*` | buyers | email/push (marketing consent only) |
 
 ## 4. Testing focus
@@ -198,6 +200,7 @@ realtime reconnect reconciliation.
 
 ## Changelog
 
+- 2026-12-15 — `plan/49` CM1: added `seller.campaign_update` (in-app only) and the admin queue `campaigns` with the daily bell `campaign.applications_waiting`. Review pending.
 - 2026-12-14 — `plan/47` RT5: added `buyer.replacement_sent` (case `.unavailable`), `buyer.return_sending_back`, `buyer.return_escalation_decided.{refund,uphold}`, `seller.return_escalated`, `seller.return_escalation_decided.{refund,uphold}` (transactional, email locked, in-app + email); `buyer.return_inspected.{rejected,partly_rejected}` carry `escalationDeadline` (seeded emails rewritten if unedited); admin bell on `return.escalated` in `queue:disputes`. Review pending.
 - 2026-12-11 — `plan/47` RT2: added `buyer.return_picked_up`, `buyer.return_pickup_failed.{retry,cancelled}`, `seller.return_arrived`, `seller.return_inspect_reminder`, `buyer.return_inspected.{accepted,partly_rejected,rejected}`. Review pending.
 

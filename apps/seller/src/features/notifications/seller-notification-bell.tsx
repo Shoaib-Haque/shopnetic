@@ -80,6 +80,12 @@ function messageFor(
       return t('items.seller_message_new');
     case 'seller.message_unanswered':
       return t('items.seller_message_unanswered');
+    case 'seller.campaign_update':
+      return t(`items.campaign_${item.payload.campaignChange ?? 'invited'}`, {
+        campaign: item.payload.campaignName ?? '',
+        count: item.payload.count ?? 1,
+        reason: item.payload.reason ?? '',
+      });
     default:
       return number;
   }
@@ -254,9 +260,13 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
           : `/${locale}/messages`
         : PAYOUT_TYPES.has(item.type)
           ? `/${locale}/balance`
-          : item.payload.subOrderId
-            ? `/${locale}/orders/${item.payload.subOrderId}`
-            : `/${locale}/orders`;
+          : item.type === 'seller.campaign_update'
+            ? item.payload.campaignId
+              ? `/${locale}/campaigns/${item.payload.campaignId}`
+              : `/${locale}/campaigns`
+            : item.payload.subOrderId
+              ? `/${locale}/orders/${item.payload.subOrderId}`
+              : `/${locale}/orders`;
     router.push(target);
   };
 

@@ -18,6 +18,7 @@ const QUEUE_PERMISSION: Record<RealtimeAdminQueue, PermissionKey> = {
   reports: Permission.REPORT_RESOLVE,
   payouts: Permission.PAYOUT_READ,
   wallet: Permission.WALLET_MANAGE,
+  campaigns: Permission.CAMPAIGN_MANAGE,
 };
 
 /**

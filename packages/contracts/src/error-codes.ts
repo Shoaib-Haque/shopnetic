@@ -279,6 +279,12 @@ export const ErrorCode = {
   CONTACT_DETAILS_NOT_ALLOWED: 'CONTACT_DETAILS_NOT_ALLOWED',
   PRE_SALE_LIMIT: 'PRE_SALE_LIMIT',
   SELLER_CANNOT_START: 'SELLER_CANNOT_START',
+  // Campaigns (plan/49 CM1)
+  CAMPAIGN_SLUG_TAKEN: 'CAMPAIGN_SLUG_TAKEN',
+  /** Dates, discount, split and scope stay as they were once a seller took part. */
+  CAMPAIGN_TERMS_LOCKED: 'CAMPAIGN_TERMS_LOCKED',
+  /** The campaign is not in a state that allows this (applications closed, started, ended). */
+  CAMPAIGN_CLOSED: 'CAMPAIGN_CLOSED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

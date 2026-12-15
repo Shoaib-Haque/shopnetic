@@ -3415,6 +3415,7 @@ enum CampaignEntryStatus {
   withdrawn
   removed
   sold_out
+  expired
 
   @@schema("promotion")
 }

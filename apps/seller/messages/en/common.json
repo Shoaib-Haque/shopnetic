@@ -238,7 +238,8 @@
       "kyc": "Verification (KYC)",
       "notifications": "Notifications",
       "bogoDeals": "Buy X get Y",
-      "volumePrices": "Volume prices"
+      "volumePrices": "Volume prices",
+      "campaigns": "Campaigns"
     },
     "shell": {
       "openMenu": "Open menu",
@@ -961,7 +962,14 @@
       "seller_payout_reserve_off": "Payout reserve turned off.",
       "seller_payout_outside_recorded": "Payment of {amount} recorded outside Stripe",
       "seller_message_new": "New message from a buyer",
-      "seller_message_unanswered": "A buyer message has been waiting over 24 hours"
+      "seller_message_unanswered": "A buyer message has been waiting over 24 hours",
+      "campaign_invited": "{campaign}: {count, plural, one {# of your offers is} other {# of your offers are}} invited",
+      "campaign_approved": "{campaign}: {count, plural, one {# offer} other {# offers}} approved",
+      "campaign_rejected": "{campaign}: {count, plural, one {# offer} other {# offers}} rejected. {reason}",
+      "campaign_removed": "{campaign}: {count, plural, one {# offer was} other {# offers were}} removed. {reason}",
+      "campaign_started": "{campaign} has started with {count, plural, one {# of your offers} other {# of your offers}}",
+      "campaign_cancelled": "{campaign} was cancelled",
+      "campaign_expired": "{campaign} started before {count, plural, one {# offer was} other {# offers were}} decided"
     }
   },
   "balance": {
@@ -1215,7 +1223,8 @@
       "sellerPayoutReserveChanged": "Payout reserve changed",
       "sellerPayoutOutsideRecorded": "Payment recorded outside Stripe",
       "sellerMessageNew": "New message from a buyer (in-app only)",
-      "sellerMessageUnanswered": "24-hour unanswered message reminder (in-app only)"
+      "sellerMessageUnanswered": "24-hour unanswered message reminder (in-app only)",
+      "sellerCampaignUpdate": "Campaign invitations, decisions and start (in-app only)"
     },
     "save": "Save preferences",
     "saved": "Notification preferences saved.",
@@ -1701,6 +1710,142 @@
     "dashboard": {
       "title": "Sales snapshot (last 30 days)",
       "viewAll": "View full reports"
+    }
+  },
+  "campaigns": {
+    "title": "Campaigns",
+    "intro": "Shopnetic sales events and flash sales you can join with your offers.",
+    "tabs": {
+      "open": "Open to join",
+      "mine": "My campaigns"
+    },
+    "empty": {
+      "open": "No campaigns are open for applications right now.",
+      "mine": "You have not joined a campaign yet."
+    },
+    "loading": "Loading campaigns",
+    "loadMore": "Load more",
+    "retry": "Try again",
+    "back": "All campaigns",
+    "types": {
+      "event": "Event",
+      "flash": "Flash sale"
+    },
+    "status": {
+      "draft": "Draft",
+      "open": "Open for applications",
+      "scheduled": "Scheduled",
+      "live": "Live",
+      "ended": "Ended",
+      "cancelled": "Cancelled"
+    },
+    "entryStatus": {
+      "pending": "Waiting for approval",
+      "invited": "Invitation",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "removed": "Removed",
+      "sold_out": "Sold out",
+      "expired": "Expired"
+    },
+    "invitations": "{count, plural, one {# invitation} other {# invitations}} to answer",
+    "counts": "{approved, plural, one {# offer} other {# offers}} approved · {pending} waiting",
+    "terms": {
+      "type": "Type",
+      "dates": "Runs",
+      "close": "Applications close",
+      "discount": "Minimum discount",
+      "discountValue": "{percent}% below the lowest price in 30 days",
+      "share": "Discount paid by",
+      "shareSeller": "You pay the full discount",
+      "scope": "Categories",
+      "allCategories": "All categories",
+      "shareValue": "Shopnetic {platform}%, you {seller}%"
+    },
+    "apply": "Apply with offers",
+    "closedHint": "Applications are closed. Prices and quantities can no longer change.",
+    "entries": {
+      "title": "Your offers",
+      "empty": "You have no offers in this campaign yet.",
+      "price": "{price} (lowest in 30 days {reference})",
+      "qty": "Deal quantity {count}",
+      "limit": "Max {count} per buyer",
+      "reason": "Reason: {reason}",
+      "continues": "Continues at your own cost when the budget is used up",
+      "accept": "Accept",
+      "decline": "Decline",
+      "withdraw": "Withdraw",
+      "change": "Change",
+      "again": "Apply again"
+    },
+    "applyForm": {
+      "title": "Apply with offers",
+      "changeTitle": "Change application",
+      "description": "Shopnetic checks your application. After approval the price and quantity cannot change.",
+      "submit": "Send application",
+      "sent": "{count, plural, one {# offer} other {# offers}} sent for approval."
+    },
+    "acceptDialog": {
+      "title": "Accept the invitation?",
+      "message": "“{title}” joins the campaign at {price}. The price and quantity cannot change after this.",
+      "continue": "Continue at my own cost when Shopnetic’s budget is used up"
+    },
+    "withdrawDialog": {
+      "title": "Withdraw “{title}”?",
+      "message": "The offer leaves the campaign. You can apply again only while applications are open.",
+      "declineTitle": "Decline the invitation for “{title}”?",
+      "declineMessage": "The offer will not join this campaign."
+    },
+    "cancel": "Cancel",
+    "accepted": "The offer is in the campaign.",
+    "withdrawn": "The offer was withdrawn.",
+    "declined": "The invitation was declined.",
+    "picker": {
+      "search": "Search offers",
+      "clear": "Clear search",
+      "loadError": "Could not load the offers.",
+      "retry": "Try again",
+      "empty": "No matching offers.",
+      "loadMore": "Load more",
+      "price": "Campaign price ($)",
+      "dealQty": "Deal quantity",
+      "optional": "optional",
+      "facts": "Now {price} · {stock} in stock",
+      "remove": "Remove {title}",
+      "blocked": {
+        "already_in_campaign": "Already in this campaign",
+        "other_campaign": "In another campaign at the same time"
+      },
+      "errors": {
+        "price": "Enter a price like 17.10.",
+        "dealQty": "Enter a whole number, 1 or more.",
+        "perBuyerLimit": "Enter a whole number, 1 or more, not above the deal quantity."
+      },
+      "searchPlaceholder": "Product or SKU",
+      "chosen": "Your offers for this campaign",
+      "noneChosen": "Choose offers from the list above.",
+      "perBuyerLimit": "Max per buyer",
+      "sellerContinue": "Continue at my own cost when Shopnetic’s budget is used up",
+      "maxPrice": "Must be {max} or less ({percent}% below your lowest price in 30 days)."
+    },
+    "rules": {
+      "price_too_high": "The price is too high for this campaign.",
+      "deal_qty_required": "A flash sale needs a deal quantity.",
+      "offer_not_available": "This offer is not for sale now.",
+      "out_of_scope": "This product is not in the campaign’s categories.",
+      "other_campaign": "This offer is in another campaign at the same time.",
+      "already_in_campaign": "This offer is already in the campaign."
+    },
+    "errors": {
+      "offline": "You are offline. Reconnect and try again.",
+      "load": "Could not load the campaigns.",
+      "loadOne": "Could not load this campaign.",
+      "notFound": "This campaign is not available.",
+      "stale": "This was changed meanwhile. Reload the page and try again.",
+      "closed": "The campaign no longer allows this.",
+      "fix": "Check the marked fields.",
+      "failed": "That did not work. Please try again."
     }
   }
 }
