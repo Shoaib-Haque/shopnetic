@@ -986,6 +986,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
       const txMock = {
         offer: {
           update: vi.fn().mockResolvedValue({ id: 'offer-1', variantId: 'var-1' }),
+          findUnique: vi.fn().mockResolvedValue(null),
           findMany: vi.fn().mockResolvedValue([]),
           updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         },
@@ -995,6 +996,7 @@ describe('ShadowDraftService (plan/32 §6)', () => {
         catalogOutbox: {
           create: vi.fn().mockResolvedValue({}),
         },
+        $queryRaw: vi.fn().mockResolvedValue([]),
         $executeRaw: vi.fn().mockResolvedValue(1),
         variant: {
           findUnique: vi.fn().mockResolvedValue({ id: 'var-1', offers: [] }),
@@ -1032,6 +1034,8 @@ describe('ShadowDraftService (plan/32 §6)', () => {
           }),
         }),
       );
+      // Price history (plan/49 CM-T3): once before and once after the change.
+      expect(txMock.offer.findUnique).toHaveBeenCalledTimes(2);
     });
   });
 

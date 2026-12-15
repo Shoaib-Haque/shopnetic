@@ -109,4 +109,15 @@ describe('permission catalog', () => {
       );
     }
   });
+
+  it('campaign permissions match CM0 bundles (plan/49)', () => {
+    for (const role of SYSTEM_ROLES) {
+      expect(ROLE_PERMISSIONS[role].includes(Permission.SELLER_CAMPAIGNS_JOIN)).toBe(
+        role === Role.SELLER,
+      );
+      expect(ROLE_PERMISSIONS[role].includes(Permission.CAMPAIGN_MANAGE)).toBe(
+        role === Role.ADMIN || role === Role.SUPER_ADMIN,
+      );
+    }
+  });
 });

@@ -24,7 +24,7 @@ generator client {
 datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
-  extensions = [citext, ltree]
+  extensions = [btree_gist, citext, ltree]
   schemas    = ["identity", "catalog", "seller", "inventory", "cart", "orders", "payment", "ledger", "review", "promotion", "report", "messaging"]
 }
 
@@ -63,23 +63,28 @@ model Account {
   emailVerifications     EmailVerification[]
   totpSecret             TotpSecret?
   recoveryCodes          RecoveryCode[]
-  invitesSent            StaffInvite[]            @relation("InviteInvitedBy")
-  inviteAccepted         StaffInvite?             @relation("InviteAcceptedBy")
-  auditEvents            AuditEvent[]             @relation("AuditActor")
+  invitesSent            StaffInvite[]             @relation("InviteInvitedBy")
+  inviteAccepted         StaffInvite?              @relation("InviteAcceptedBy")
+  auditEvents            AuditEvent[]              @relation("AuditActor")
   addresses              Address[]
   notifications          Notification[]
   notificationPrefs      NotificationPreference[]
   notificationDeliveries NotificationDelivery[]
   pushSubscriptions      PushSubscription[]
-  resolvedReconIssues    ReconciliationIssue[]    @relation("ReconciliationResolvedBy")
-  messagingThreads       MessageThread[]          @relation("MessageThreadBuyer")
-  messagesSent           Message[]                @relation("MessageSender")
-  messagingBlocksBuyer   MessagingBlock[]         @relation("MessagingBlockBuyer")
-  messagingBlocksCreated MessagingBlock[]         @relation("MessagingBlockCreatedBy")
-  messagingRestrictions  MessagingRestriction[]   @relation("MessagingRestrictionAccount")
-  messagingRestrictsSet  MessagingRestriction[]   @relation("MessagingRestrictionCreatedBy")
-  messagingRestrictsLift MessagingRestriction[]   @relation("MessagingRestrictionLiftedBy")
+  resolvedReconIssues    ReconciliationIssue[]     @relation("ReconciliationResolvedBy")
+  messagingThreads       MessageThread[]           @relation("MessageThreadBuyer")
+  messagesSent           Message[]                 @relation("MessageSender")
+  messagingBlocksBuyer   MessagingBlock[]          @relation("MessagingBlockBuyer")
+  messagingBlocksCreated MessagingBlock[]          @relation("MessagingBlockCreatedBy")
+  messagingRestrictions  MessagingRestriction[]    @relation("MessagingRestrictionAccount")
+  messagingRestrictsSet  MessagingRestriction[]    @relation("MessagingRestrictionCreatedBy")
+  messagingRestrictsLift MessagingRestriction[]    @relation("MessagingRestrictionLiftedBy")
   messagingBlockedTries  MessagingBlockedAttempt[]
+
+  platformCampaignsCreated PlatformCampaign[] @relation("PlatformCampaignCreatedBy")
+  campaignEntriesDecided   CampaignEntry[]    @relation("CampaignEntryDecidedBy")
+  slotItemsCreated         SlotItem[]         @relation("SlotItemCreatedBy")
+  campaignReminders        CampaignReminder[]
 
   @@index([deletedAt])
   @@index([buyerStatus])
@@ -542,6 +547,9 @@ model Category {
   createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime?                @map("deleted_at") @db.Timestamptz(6)
+
+  slotItemTargets SlotItem[] @relation("SlotItemTargetCategory")
+  slotItems       SlotItem[] @relation("SlotItemCategory")
 
   // `slug` and `lower(name_i18n->>'en')` are each globally unique among live
   // rows. Enforced by hand-managed partial unique indexes (`WHERE deleted_at IS
@@ -1077,41 +1085,43 @@ model ProductShadowDraft {
 // ─────────────────────────────────────────────────────────────────────────────
 
 model Seller {
-  id                     String       @id @default(uuid(7)) @db.Uuid
-  accountId              String       @unique @map("account_id") @db.Uuid
-  legalName              String       @map("legal_name")
-  type                   SellerType   @default(business)
-  country                String       @db.Char(2)
+  id                     String             @id @default(uuid(7)) @db.Uuid
+  accountId              String             @unique @map("account_id") @db.Uuid
+  legalName              String             @map("legal_name")
+  type                   SellerType         @default(business)
+  country                String             @db.Char(2)
   /// plan/46 INV-D11: seller-of-record address on invoices (warehouse address shape). Null until
   /// the seller fills it in; invoices then use the default warehouse (INV-T4).
-  businessAddress        Json?        @map("business_address")
-  status                 SellerStatus @default(draft)
-  commissionOverrideBps  Int?         @map("commission_override_bps")
-  reserveBps             Int?         @map("reserve_bps")
-  lastReviewNote         String?      @map("last_review_note") @db.Text
-  kycStatus              KycStatus    @default(unsubmitted) @map("kyc_status")
+  businessAddress        Json?              @map("business_address")
+  status                 SellerStatus       @default(draft)
+  commissionOverrideBps  Int?               @map("commission_override_bps")
+  reserveBps             Int?               @map("reserve_bps")
+  lastReviewNote         String?            @map("last_review_note") @db.Text
+  kycStatus              KycStatus          @default(unsubmitted) @map("kyc_status")
   /// plan/43 BM-D6: average stars of verified reviews on this seller's items, last 12 months.
   /// Written by raw SQL only (keeps `updated_at` for the edit guard).
-  ratingAvg              Decimal      @default(0) @map("rating_avg") @db.Decimal(3, 2)
-  ratingCount            Int          @default(0) @map("rating_count")
-  stripeAccountRef       String?      @unique @map("stripe_account_ref")
-  stripeDetailsSubmitted Boolean      @default(false) @map("stripe_details_submitted")
-  stripePayoutsEnabled   Boolean      @default(false) @map("stripe_payouts_enabled")
-  stripeRequirementsDue  String[]     @default([]) @map("stripe_requirements_due")
-  stripeDisabledReason   String?      @map("stripe_disabled_reason")
-  stripeUpdatedAt        DateTime?    @map("stripe_updated_at") @db.Timestamptz(6)
+  ratingAvg              Decimal            @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  ratingCount            Int                @default(0) @map("rating_count")
+  stripeAccountRef       String?            @unique @map("stripe_account_ref")
+  stripeDetailsSubmitted Boolean            @default(false) @map("stripe_details_submitted")
+  stripePayoutsEnabled   Boolean            @default(false) @map("stripe_payouts_enabled")
+  stripeRequirementsDue  String[]           @default([]) @map("stripe_requirements_due")
+  stripeDisabledReason   String?            @map("stripe_disabled_reason")
+  stripeUpdatedAt        DateTime?          @map("stripe_updated_at") @db.Timestamptz(6)
   replyBucket            SellerReplyBucket? @map("reply_bucket")
-  replyBucketAt          DateTime?    @map("reply_bucket_at") @db.Timestamptz(6)
-  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt              DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  replyBucketAt          DateTime?          @map("reply_bucket_at") @db.Timestamptz(6)
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt              DateTime?          @map("deleted_at") @db.Timestamptz(6)
 
-  shop             Shop?
-  kycDocuments     KycDocument[]
-  shippingPolicy   ShippingPolicy?
-  messageThreads   MessageThread[]
-  messagingBlocks  MessagingBlock[]
-  savedReplies     MessagingSavedReply[]
+  shop            Shop?
+  kycDocuments    KycDocument[]
+  shippingPolicy  ShippingPolicy?
+  messageThreads  MessageThread[]
+  messagingBlocks MessagingBlock[]
+  savedReplies    MessagingSavedReply[]
+
+  campaignEntries CampaignEntry[]
 
   @@index([status])
   @@index([deletedAt])
@@ -1283,7 +1293,9 @@ model Offer {
   updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime?      @map("deleted_at") @db.Timestamptz(6)
 
-  stocks Stock[]
+  stocks          Stock[]
+  priceHistory    OfferPriceHistory[]
+  campaignEntries CampaignEntry[]
 
   // Note: A partial unique index on (seller_id, variant_id) WHERE deleted_at IS NULL
   // is maintained in migration SQL because Prisma cannot express partial indexes.
@@ -1292,6 +1304,26 @@ model Offer {
   @@index([status])
   @@index([deletedAt])
   @@map("offer")
+  @@schema("inventory")
+}
+
+/// What an offer cost over time: normal or sale price, not campaign prices (plan/49 CM-T3).
+/// Written only by `offer-price-history.ts`. One open row (`toAt` null) per offer, by a partial
+/// unique index in migration SQL.
+model OfferPriceHistory {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  offerId    String    @map("offer_id") @db.Uuid
+  priceMinor BigInt    @map("price_minor")
+  currency   String    @db.VarChar(3)
+  fromAt     DateTime  @map("from_at") @db.Timestamptz(6)
+  toAt       DateTime? @map("to_at") @db.Timestamptz(6)
+  /// Sale window edges up to this moment are already recorded.
+  checkedAt  DateTime  @map("checked_at") @db.Timestamptz(6)
+
+  offer Offer @relation(fields: [offerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([offerId, fromAt], map: "offer_price_history_offer_from_idx")
+  @@map("offer_price_history")
   @@schema("inventory")
 }
 
@@ -1846,40 +1878,46 @@ model SubOrder {
 
 /// Individual item line within a seller's sub-order.
 model OrderLine {
-  id                    String   @id @default(uuid(7)) @db.Uuid
-  subOrderId            String   @map("sub_order_id") @db.Uuid
-  offerId               String   @map("offer_id") @db.Uuid
-  variantId             String   @map("variant_id") @db.Uuid
-  productId             String   @map("product_id") @db.Uuid
-  titleSnapshot         Json     @map("title_snapshot") @db.JsonB
-  mediaKey              String?  @map("media_key")
-  qty                   Int
-  unitPriceMinor        BigInt   @map("unit_price_minor")
-  listUnitPriceMinor    BigInt?  @map("list_unit_price_minor")
-  onSale                Boolean  @default(false) @map("on_sale")
-  lineTotalMinor        BigInt   @map("line_total_minor")
-  taxMinor              BigInt   @map("tax_minor")
+  id                            String   @id @default(uuid(7)) @db.Uuid
+  subOrderId                    String   @map("sub_order_id") @db.Uuid
+  offerId                       String   @map("offer_id") @db.Uuid
+  variantId                     String   @map("variant_id") @db.Uuid
+  productId                     String   @map("product_id") @db.Uuid
+  titleSnapshot                 Json     @map("title_snapshot") @db.JsonB
+  mediaKey                      String?  @map("media_key")
+  qty                           Int
+  unitPriceMinor                BigInt   @map("unit_price_minor")
+  listUnitPriceMinor            BigInt?  @map("list_unit_price_minor")
+  onSale                        Boolean  @default(false) @map("on_sale")
+  lineTotalMinor                BigInt   @map("line_total_minor")
+  taxMinor                      BigInt   @map("tax_minor")
   /// plan/33 TX-T3: effective tax code used for this line (snapshot); null for old orders.
-  taxCode               String?  @map("tax_code") @db.VarChar(20)
-  platformDiscountMinor BigInt   @default(0) @map("platform_discount_minor")
-  sellerDiscountMinor   BigInt   @default(0) @map("seller_discount_minor")
+  taxCode                       String?  @map("tax_code") @db.VarChar(20)
+  platformDiscountMinor         BigInt   @default(0) @map("platform_discount_minor")
+  sellerDiscountMinor           BigInt   @default(0) @map("seller_discount_minor")
   /// Part of the two discount columns above that came from a C4 deal (plan/34 BG11). Informational.
-  dealDiscountMinor     BigInt   @default(0) @map("deal_discount_minor")
+  dealDiscountMinor             BigInt   @default(0) @map("deal_discount_minor")
   /// Volume % that set the unit price (plan/34 VP6); 0 when none.
-  volumeBps             Int      @default(0) @map("volume_bps")
+  volumeBps                     Int      @default(0) @map("volume_bps")
   /// plan/47 RT-T4: snapshot of category AND offer changed_mind_returnable at placement.
-  changedMindReturnable Boolean  @default(true) @map("changed_mind_returnable")
+  changedMindReturnable         Boolean  @default(true) @map("changed_mind_returnable")
   /// plan/47 RT5 (RT-D9): on a replacement line, the paid line it stands for.
-  replacementOfLineId   String?  @map("replacement_of_line_id") @db.Uuid
-  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  replacementOfLineId           String?  @map("replacement_of_line_id") @db.Uuid
+  /// plan/49 CM-T5: the campaign entry that set this line's price; null when none.
+  campaignEntryId               String?  @map("campaign_entry_id") @db.Uuid
+  /// Part of `platformDiscountMinor` paid from a campaign budget. Informational.
+  campaignPlatformDiscountMinor BigInt   @default(0) @map("campaign_platform_discount_minor")
+  createdAt                     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  subOrder         SubOrder     @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  subOrder         SubOrder       @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
   returnLines      ReturnLine[]
-  replacementOf    OrderLine?   @relation("ReplacementLine", fields: [replacementOfLineId], references: [id], onDelete: Restrict)
-  replacementLines OrderLine[]  @relation("ReplacementLine")
+  replacementOf    OrderLine?     @relation("ReplacementLine", fields: [replacementOfLineId], references: [id], onDelete: Restrict)
+  replacementLines OrderLine[]    @relation("ReplacementLine")
+  campaignEntry    CampaignEntry? @relation(fields: [campaignEntryId], references: [id], onDelete: Restrict)
 
   @@index([subOrderId], map: "order_line_sub_order_id_idx")
   @@index([replacementOfLineId], map: "order_line_replacement_of_line_id_idx")
+  @@index([campaignEntryId], map: "order_line_campaign_entry_id_idx")
   @@map("order_line")
   @@schema("orders")
 }
@@ -3341,6 +3379,199 @@ model VolumePriceStep {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Platform campaigns, flash sales and storefront slots (plan/49).
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum CampaignType {
+  event
+  flash
+
+  @@schema("promotion")
+}
+
+enum CampaignStatus {
+  draft
+  open
+  scheduled
+  live
+  ended
+  cancelled
+
+  @@schema("promotion")
+}
+
+enum CampaignEntryOrigin {
+  applied
+  invited
+
+  @@schema("promotion")
+}
+
+enum CampaignEntryStatus {
+  pending
+  invited
+  approved
+  rejected
+  withdrawn
+  removed
+  sold_out
+
+  @@schema("promotion")
+}
+
+enum SlotKind {
+  home_hero
+  home_rail
+  category_banner
+  search_featured
+
+  @@schema("promotion")
+}
+
+enum SlotTargetKind {
+  campaign
+  category
+  products
+  url
+
+  @@schema("promotion")
+}
+
+/// A platform sales event with dates, rules and a funding split (plan/49 CM-T1).
+/// Date, share and budget rules are CHECK constraints in migration SQL.
+model PlatformCampaign {
+  id                  String         @id @default(uuid(7)) @db.Uuid
+  slug                String         @unique(map: "platform_campaign_slug_key") @db.VarChar(80)
+  type                CampaignType
+  status              CampaignStatus @default(draft)
+  name                Json           @db.JsonB
+  description         Json?          @db.JsonB
+  bannerKey           String?        @map("banner_key") @db.VarChar(512)
+  bannerMobileKey     String?        @map("banner_mobile_key") @db.VarChar(512)
+  startsAt            DateTime       @map("starts_at") @db.Timestamptz(6)
+  endsAt              DateTime       @map("ends_at") @db.Timestamptz(6)
+  applicationsCloseAt DateTime       @map("applications_close_at") @db.Timestamptz(6)
+  minDiscountBps      Int            @map("min_discount_bps")
+  /// Part of the discount the platform pays (CM-D2); the seller pays the rest.
+  platformShareBps    Int            @default(0) @map("platform_share_bps")
+  /// Set exactly when the platform pays a part.
+  budgetMinor         BigInt?        @map("budget_minor")
+  spentMinor          BigInt         @default(0) @map("spent_minor")
+  /// CM-P4: when admin was told about 80 % used, and when the budget was used up.
+  budgetWarnedAt      DateTime?      @map("budget_warned_at") @db.Timestamptz(6)
+  budgetUsedUpAt      DateTime?      @map("budget_used_up_at") @db.Timestamptz(6)
+  allowSellerContinue Boolean        @default(true) @map("allow_seller_continue")
+  /// Empty = every category.
+  categoryIds         String[]       @default([]) @map("category_ids") @db.Uuid
+  createdBy           String         @map("created_by") @db.Uuid
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdByActor Account            @relation("PlatformCampaignCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  entries        CampaignEntry[]
+  reminders      CampaignReminder[]
+  slotItems      SlotItem[]
+
+  @@unique([id, startsAt, endsAt], map: "platform_campaign_id_dates_key")
+  @@index([status, startsAt], map: "platform_campaign_status_starts_idx")
+  @@map("platform_campaign")
+  @@schema("promotion")
+}
+
+/// One offer in one campaign with its campaign price (plan/49 CM-T2). `startsAt` / `endsAt` are
+/// the campaign's own dates, kept equal by the foreign key, so that an exclusion constraint in
+/// migration SQL can keep an offer in one campaign at a time (CM-P3).
+model CampaignEntry {
+  id                  String              @id @default(uuid(7)) @db.Uuid
+  campaignId          String              @map("campaign_id") @db.Uuid
+  startsAt            DateTime            @map("starts_at") @db.Timestamptz(6)
+  endsAt              DateTime            @map("ends_at") @db.Timestamptz(6)
+  offerId             String              @map("offer_id") @db.Uuid
+  sellerId            String              @map("seller_id") @db.Uuid
+  campaignPriceMinor  BigInt              @map("campaign_price_minor")
+  /// Lowest price of the last 30 days when the entry was made (CM-D6).
+  referencePriceMinor BigInt              @map("reference_price_minor")
+  /// Units at the campaign price; null = no limit. Always set for a flash sale.
+  dealQty             Int?                @map("deal_qty")
+  soldQty             Int                 @default(0) @map("sold_qty")
+  heldQty             Int                 @default(0) @map("held_qty")
+  perBuyerLimit       Int?                @map("per_buyer_limit")
+  /// CM-P4: keep the price at the seller's own cost when the budget is used up.
+  sellerContinue      Boolean             @default(false) @map("seller_continue")
+  origin              CampaignEntryOrigin
+  status              CampaignEntryStatus
+  decidedBy           String?             @map("decided_by") @db.Uuid
+  decidedAt           DateTime?           @map("decided_at") @db.Timestamptz(6)
+  rejectReason        String?             @map("reject_reason") @db.VarChar(500)
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  campaign       PlatformCampaign @relation(fields: [campaignId, startsAt, endsAt], references: [id, startsAt, endsAt], onDelete: Restrict, onUpdate: Cascade, map: "campaign_entry_campaign_dates_fkey")
+  offer          Offer            @relation(fields: [offerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  seller         Seller           @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  decidedByActor Account?         @relation("CampaignEntryDecidedBy", fields: [decidedBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  orderLines     OrderLine[]
+
+  @@unique([campaignId, offerId], map: "campaign_entry_campaign_offer_key")
+  @@index([campaignId, status], map: "campaign_entry_campaign_status_idx")
+  @@index([sellerId, status], map: "campaign_entry_seller_status_idx")
+  @@index([offerId], map: "campaign_entry_offer_idx")
+  @@map("campaign_entry")
+  @@schema("promotion")
+}
+
+/// One banner, rail or featured row that admin placed on the storefront (plan/49 CM-T4).
+/// Target, place and link rules are CHECK constraints in migration SQL.
+model SlotItem {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  slot             SlotKind
+  position         Int            @default(0)
+  targetKind       SlotTargetKind @map("target_kind")
+  targetCampaignId String?        @map("target_campaign_id") @db.Uuid
+  targetCategoryId String?        @map("target_category_id") @db.Uuid
+  targetProductIds String[]       @default([]) @map("target_product_ids") @db.Uuid
+  /// A path inside the site, never another host.
+  targetUrl        String?        @map("target_url") @db.VarChar(512)
+  title            Json?          @db.JsonB
+  imageKey         String?        @map("image_key") @db.VarChar(512)
+  imageMobileKey   String?        @map("image_mobile_key") @db.VarChar(512)
+  /// Where it shows: the category page, or searches inside this category.
+  categoryId       String?        @map("category_id") @db.Uuid
+  keywords         String[]       @default([])
+  startsAt         DateTime       @map("starts_at") @db.Timestamptz(6)
+  endsAt           DateTime?      @map("ends_at") @db.Timestamptz(6)
+  createdBy        String         @map("created_by") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  targetCampaign PlatformCampaign? @relation(fields: [targetCampaignId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  targetCategory Category?         @relation("SlotItemTargetCategory", fields: [targetCategoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  category       Category?         @relation("SlotItemCategory", fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdByActor Account           @relation("SlotItemCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([slot, position], map: "slot_item_slot_position_idx")
+  @@index([categoryId], map: "slot_item_category_idx")
+  @@map("slot_item")
+  @@schema("promotion")
+}
+
+/// A buyer who pressed "Remind me" (plan/49 CM-T5, CM-P6).
+model CampaignReminder {
+  campaignId String    @map("campaign_id") @db.Uuid
+  accountId  String    @map("account_id") @db.Uuid
+  notifiedAt DateTime? @map("notified_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  campaign PlatformCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  account  Account          @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([campaignId, accountId])
+  @@index([accountId], map: "campaign_reminder_account_idx")
+  @@map("campaign_reminder")
+  @@schema("promotion")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Loyalty points (plan/34 C6). 100 points = $1; Shopnetic pays for every point.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -3782,20 +4013,20 @@ enum MessageSenderKind {
 }
 
 model MessageThread {
-  id                     String     @id @default(uuid(7)) @db.Uuid
-  kind                   ThreadKind
-  buyerAccountId         String     @map("buyer_account_id") @db.Uuid
-  sellerId               String     @map("seller_id") @db.Uuid
-  subOrderId             String?    @unique(map: "thread_order_sub_order_uniq") @map("sub_order_id") @db.Uuid
-  lastMessageAt          DateTime?  @map("last_message_at") @db.Timestamptz(6)
-  buyerLastReadMessageId String?    @map("buyer_last_read_message_id") @db.Uuid
-  sellerLastReadMessageId String?   @map("seller_last_read_message_id") @db.Uuid
-  buyerMuted             Boolean    @default(false) @map("buyer_muted")
-  lockedAt               DateTime?  @map("locked_at") @db.Timestamptz(6)
-  lockedReason           String?    @map("locked_reason") @db.VarChar(500)
-  keepUntil              DateTime?  @map("keep_until") @db.Timestamptz(6)
-  createdAt              DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                      String     @id @default(uuid(7)) @db.Uuid
+  kind                    ThreadKind
+  buyerAccountId          String     @map("buyer_account_id") @db.Uuid
+  sellerId                String     @map("seller_id") @db.Uuid
+  subOrderId              String?    @unique(map: "thread_order_sub_order_uniq") @map("sub_order_id") @db.Uuid
+  lastMessageAt           DateTime?  @map("last_message_at") @db.Timestamptz(6)
+  buyerLastReadMessageId  String?    @map("buyer_last_read_message_id") @db.Uuid
+  sellerLastReadMessageId String?    @map("seller_last_read_message_id") @db.Uuid
+  buyerMuted              Boolean    @default(false) @map("buyer_muted")
+  lockedAt                DateTime?  @map("locked_at") @db.Timestamptz(6)
+  lockedReason            String?    @map("locked_reason") @db.VarChar(500)
+  keepUntil               DateTime?  @map("keep_until") @db.Timestamptz(6)
+  createdAt               DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   buyerAccount    Account                   @relation("MessageThreadBuyer", fields: [buyerAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   seller          Seller                    @relation(fields: [sellerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
@@ -3858,9 +4089,9 @@ model MessagingBlock {
   createdBy      String   @map("created_by") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  seller          Seller  @relation(fields: [sellerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  buyerAccount    Account @relation("MessagingBlockBuyer", fields: [buyerAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  createdByActor  Account @relation("MessagingBlockCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  seller         Seller  @relation(fields: [sellerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  buyerAccount   Account @relation("MessagingBlockBuyer", fields: [buyerAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdByActor Account @relation("MessagingBlockCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@unique([sellerId, buyerAccountId], map: "block_seller_buyer_uniq")
   @@map("block")

@@ -11,6 +11,7 @@ import {
   type StockLevel,
   type UpdateOfferRequest,
 } from '@shopnetic/contracts';
+import { catchUpOfferPrice, recordOfferPrice } from '@shopnetic/db';
 import type {
   Offer as OfferRow,
   Prisma,
@@ -533,6 +534,7 @@ export class OfferService {
         });
       }
 
+      await recordOfferPrice(tx, offer.id);
       await this.buybox.recalculate(data.variantId, tx);
 
       await writeInventoryOutbox(tx, 'offer', 'offer.created', offer.id, {
@@ -742,11 +744,13 @@ export class OfferService {
         let liveOffer = existing;
         if (Object.keys(liveData).length > 0) {
           liveOffer = await this.prisma.$transaction(async (tx) => {
+            await catchUpOfferPrice(tx, id);
             const off = await tx.offer.update({
               where: { id },
               data: liveData,
               include: { stocks: { include: { warehouse: true } } },
             });
+            await recordOfferPrice(tx, id);
             await this.buybox.recalculate(existing.variantId, tx);
             await writeInventoryOutbox(tx, 'offer', 'offer.updated', off.id, {
               offerId: off.id,
@@ -797,6 +801,7 @@ export class OfferService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      await catchUpOfferPrice(tx, id);
       const offer = await tx.offer.update({
         where: { id },
         data: {
@@ -831,6 +836,7 @@ export class OfferService {
         },
       });
 
+      await recordOfferPrice(tx, id);
       await this.buybox.recalculate(existing.variantId, tx);
 
       await writeInventoryOutbox(tx, 'offer', 'offer.updated', offer.id, {

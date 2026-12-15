@@ -34,6 +34,8 @@ export const Permission = {
   SELLER_RETURNS_MANAGE: 'seller:returns:manage',
   /** Reply to buyer messages and manage saved replies/blocks for the seller's shop (plan/48 MS0). */
   SELLER_MESSAGES_REPLY: 'seller:messages:reply',
+  /** Apply to platform campaigns and answer invitations for the seller's shop (plan/49 CM0). */
+  SELLER_CAMPAIGNS_JOIN: 'seller:campaigns:join',
 
   // Trust & safety (staff, scope: global)
   REVIEW_MODERATE: 'review:moderate',
@@ -69,6 +71,8 @@ export const Permission = {
   ORDER_MANAGE: 'order:manage',
   COUPON_MANAGE: 'coupon:manage',
   COUPON_PLATFORM_MANAGE: 'coupon.platform:manage',
+  /** Run platform campaigns, flash sales and storefront slots (plan/49 CM0). Admin, Super Admin. */
+  CAMPAIGN_MANAGE: 'campaign:manage',
   /** Add or remove a buyer's loyalty points by hand (plan/34 CP-D50). */
   POINTS_ADJUST: 'points:adjust',
   CMS_MANAGE: 'cms:manage',
@@ -178,6 +182,7 @@ const SELLER_PERMS: Permission[] = [
   P.SELLER_ANALYTICS_READ,
   P.SELLER_RETURNS_MANAGE,
   P.SELLER_MESSAGES_REPLY,
+  P.SELLER_CAMPAIGNS_JOIN,
 ];
 
 /** Nothing else: no catalog, no audit log (plan/42 section 5). */
@@ -227,6 +232,7 @@ const ADMIN_PERMS: Permission[] = [
   P.RETURN_MANAGE,
   P.WALLET_MANAGE,
   P.MESSAGE_INVESTIGATE,
+  P.CAMPAIGN_MANAGE,
 ];
 
 const SUPER_ADMIN_PERMS: Permission[] = [

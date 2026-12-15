@@ -1,6 +1,6 @@
-import type { PrismaClient } from '@shopnetic/db';
+import { catchUpOfferPrice, type PrismaClient } from '@shopnetic/db';
 import type { Redis } from 'ioredis';
-import type { Queue } from 'bullmq';
+import type { JobsOptions } from 'bullmq';
 import type { SearchIndexJob } from '@shopnetic/events';
 import type { WorkersEnv } from '../config/env.js';
 import { recalculateBuybox } from '../catalog-import/recalculate-buybox.js';
@@ -19,8 +19,10 @@ export type RecalculateBuyboxFn = (prisma: PrismaClient, variantId: string) => P
 
 export interface SweepSaleWindowsParams {
   prisma: PrismaClient;
-  redis: Redis;
-  searchIndexQueue: Queue<SearchIndexJob>;
+  redis: Pick<Redis, 'get'> & { set: (key: string, value: string) => Promise<unknown> };
+  searchIndexQueue: {
+    add: (name: string, data: SearchIndexJob, opts?: JobsOptions) => Promise<unknown>;
+  };
   env: Pick<WorkersEnv, 'SALE_WINDOW_LOOKBACK_HOURS' | 'SALE_WINDOW_OVERLAP_MS'>;
   logger?: SaleWindowLogger;
   now?: Date;
@@ -71,18 +73,30 @@ export async function sweepSaleWindows({
   }
   const to = now;
 
-  const rows = await prisma.$queryRaw<Array<{ variant_id: string }>>`
-    SELECT DISTINCT variant_id
+  const offerRows = await prisma.$queryRaw<Array<{ id: string; variant_id: string }>>`
+    SELECT id, variant_id
     FROM "inventory"."offer"
     WHERE (sale_starts_at > ${from} AND sale_starts_at <= ${to})
        OR (sale_ends_at > ${from} AND sale_ends_at <= ${to})
   `;
+
+  const rows = [...new Map(offerRows.map((r) => [r.variant_id, r])).values()];
 
   const nowEpochMinute = Math.floor(now.getTime() / 60_000);
   const recalc = recalculateFn ?? recalculateBuybox;
 
   let hasFailures = false;
   let variantsDispatched = 0;
+
+  // plan/49 CM-T3: the price changed at the window's edge, so it goes into the price history.
+  for (const { id } of offerRows) {
+    try {
+      await prisma.$transaction((tx) => catchUpOfferPrice(tx, id, now));
+    } catch (err) {
+      hasFailures = true;
+      logger?.error({ offerId: id, err }, 'failed to record the price of a transitioning offer');
+    }
+  }
 
   for (const row of rows) {
     try {

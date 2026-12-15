@@ -1,6 +1,12 @@
 export { getPrismaClient, PrismaClient } from './client.js';
 export { Prisma } from '@prisma/client';
 export { loadDbEnv, type DbEnv } from './env.js';
+export {
+  REFERENCE_PRICE_DAYS,
+  catchUpOfferPrice,
+  lowestRecentPriceMinor,
+  recordOfferPrice,
+} from './offer-price-history.js';
 
 /**
  * Model + enum types generated from `prisma/schema.prisma`. Consumers import
@@ -84,6 +90,11 @@ export type {
   BogoDealUse,
   VolumePrice,
   VolumePriceStep,
+  PlatformCampaign,
+  CampaignEntry,
+  CampaignReminder,
+  SlotItem,
+  OfferPriceHistory,
   PointsAccount,
   PointsEntry,
   PointsAllocation,
@@ -145,6 +156,12 @@ export {
   CouponOwnerType,
   CouponKind,
   CouponStatus,
+  CampaignType,
+  CampaignStatus,
+  CampaignEntryOrigin,
+  CampaignEntryStatus,
+  SlotKind,
+  SlotTargetKind,
   PointsEntryKind,
   PayoutMethod,
   SellerPayoutStatus,

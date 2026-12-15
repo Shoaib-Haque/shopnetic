@@ -199,6 +199,7 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `coupon:manage` (platform, seller, co-funded)       | —     | —      | —             | yes     | yes         |
 | `coupon:platform:manage`                            | —     | —      | —             | yes     | yes         |
+| `campaign:manage`                                   | —     | —      | —             | yes     | yes         |
 | `shipping:manage`                                   | —     | —      | —             | yes     | yes         |
 | `cash:receive`                                      | —     | —      | —             | yes     | yes         |
 | `payment:reconcile`                                 | —     | —      | —             | yes     | yes         |
@@ -211,6 +212,7 @@ this doc uses ✅ / — / ⚠️, see the legend at the top.)
 | `coupon:seller:manage` (own)                        | —     | yes    | —             | yes     | yes         |
 | `seller:returns:manage` (own)                       | —     | yes    | —             | —       | —           |
 | `seller:messages:reply` (own)                       | —     | yes    | —             | —       | —           |
+| `seller:campaigns:join` (own)                       | —     | yes    | —             | —       | —           |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
 | `commission:configure`                              | —     | —      | —             | —       | yes         |
 +-----------------------------------------------------+-------+--------+---------------+---------+-------------+
@@ -369,6 +371,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-15 — `49` CM0: added `campaign:manage` (Admin, Super Admin) and `seller:campaigns:join` (Seller); seeded by `packages/db/prisma/seed.ts`. Nothing uses them until CM1.
 - 2026-12-15 — `48` MS0: added `message:send` (Buyer), `seller:messages:reply` (Seller), `message:moderate` (Service Admin, Admin, Super Admin), and `message:investigate` (Admin, Super Admin); seeded by `packages/db/prisma/seed.ts`.
 
 - 2026-12-14 — `47` RT5: `return:manage` now covers the returns console actions (reassign trip, cancel before pickup, accept as lost; audited `returns.cancelled` / `returns.force_accepted`); `return:read` (Service Admin) sees the console without actions. Buyer escalation needs the buyer's own return.

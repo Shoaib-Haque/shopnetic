@@ -1,7 +1,7 @@
 import type { Job } from 'bullmq';
 import type { BulkImportJob } from '@shopnetic/events';
 import { parseCsv, csvOfferRowSchema, type BulkImportRowError } from '@shopnetic/contracts';
-import { Prisma, type PrismaClient } from '@shopnetic/db';
+import { catchUpOfferPrice, Prisma, recordOfferPrice, type PrismaClient } from '@shopnetic/db';
 import { createLogger } from '@shopnetic/observability';
 import type { BulkImportStorageDriver } from './bulk-import-storage.js';
 import { recalculateBuybox, type BuyboxRecalculateDb } from './recalculate-buybox.js';
@@ -9,7 +9,9 @@ import { recalculateBuybox, type BuyboxRecalculateDb } from './recalculate-buybo
 const log = createLogger({ service: 'bulk-import-processor' });
 
 export interface BulkImportTx {
+  $queryRaw: Prisma.TransactionClient['$queryRaw'];
   offer: {
+    findUnique: Prisma.TransactionClient['offer']['findUnique'];
     findFirst: Prisma.TransactionClient['offer']['findFirst'];
     create: Prisma.TransactionClient['offer']['create'];
     update: Prisma.TransactionClient['offer']['update'];
@@ -223,6 +225,7 @@ export function processBulkImportJob(
           let offerId: string;
           if (existingOffer) {
             offerId = existingOffer.id;
+            await catchUpOfferPrice(tx, offerId);
             await tx.offer.update({
               where: { id: existingOffer.id },
               data: {
@@ -252,6 +255,7 @@ export function processBulkImportJob(
             });
             offerId = created.id;
           }
+          await recordOfferPrice(tx, offerId);
 
           if (assignedWarehouseId && validRow.initialStock >= 0) {
             await tx.stock.upsert({

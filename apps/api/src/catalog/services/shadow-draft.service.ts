@@ -10,7 +10,7 @@ import {
   type ShadowDraftOwnerType,
   type ShadowDraftStatus,
 } from '@shopnetic/contracts';
-import { OfferCondition, Prisma } from '@shopnetic/db';
+import { catchUpOfferPrice, OfferCondition, Prisma, recordOfferPrice } from '@shopnetic/db';
 import type { ProductShadowDraft as ShadowDraftRow } from '@shopnetic/db';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AppError } from '../../common/app-error.js';
@@ -1234,10 +1234,13 @@ export class ShadowDraftService {
         data.priceMinor = BigInt(String(snapshot['priceMinor']));
       }
 
+      await catchUpOfferPrice(tx, ownerId);
       const updatedOffer = await tx.offer.update({
         where: { id: ownerId },
         data,
       });
+
+      await recordOfferPrice(tx, ownerId);
 
       // Recalculate buybox if offer price/condition changed
       await this.buyboxService.recalculate(updatedOffer.variantId, tx);

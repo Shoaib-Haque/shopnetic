@@ -4,6 +4,7 @@
  * records the result in the {@link SeedCtx} so later seeders can reference it.
  */
 import { ARGON2_PARAMS, hashPassword, Role } from '@shopnetic/auth';
+import { recordOfferPrice } from '../../src/index.js';
 import type { PrismaClient } from '../../src/index.js';
 import type { SeedCtx } from './ctx.js';
 
@@ -595,6 +596,8 @@ export async function upsertOffer(
           ...offerData,
         },
       });
+
+  await prisma.$transaction((tx) => recordOfferPrice(tx, offer.id));
 
   if (spec.warehouseName && spec.onHand != null) {
     const warehouseId = ctx.warehouse.get(spec.warehouseName);

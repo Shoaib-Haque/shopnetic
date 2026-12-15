@@ -46,3 +46,4 @@ export * from './reports.js';
 export * from './returns.js';
 export * from './wallet.js';
 export * from './messaging.js';
+export * from './campaigns.js';

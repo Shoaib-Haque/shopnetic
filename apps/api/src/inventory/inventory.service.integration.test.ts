@@ -416,6 +416,25 @@ describe.skipIf(!hasDb)('Inventory, Offers, Stock & Buybox (integration)', () =>
       expect(buybox?.sellerCount).toBe(1);
     });
 
+    it('records the price history when an offer is created and edited (plan/49 CM-T3)', async () => {
+      const prices = async (): Promise<[bigint, boolean][]> =>
+        (
+          await prisma.offerPriceHistory.findMany({
+            where: { offerId: offer1Id },
+            orderBy: { fromAt: 'asc' },
+          })
+        ).map((r) => [r.priceMinor, r.toAt === null]);
+      expect(await prices()).toEqual([[2500n, true]]);
+
+      await offerService.update(offer1Id, { salePriceMinor: '2400' }, staffActor, {});
+      await offerService.update(offer1Id, { salePriceMinor: null }, staffActor, {});
+      expect(await prices()).toEqual([
+        [2500n, false],
+        [2400n, false],
+        [2500n, true],
+      ]);
+    });
+
     it('rejects duplicate active offer for same seller and variant', async () => {
       await expect(
         offerService.create(

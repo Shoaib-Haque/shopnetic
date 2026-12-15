@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
+import { processBulkImportJob } from '../catalog-import/bulk-import-processor.js';
 import { recalculateBuybox } from '../catalog-import/recalculate-buybox.js';
+import { sweepSaleWindows } from './sale-window-sweeper.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 
@@ -208,5 +210,66 @@ describe.skipIf(!hasDb)('Worker Sale Window & Buybox Recalculation (integration)
     expect(expiredBuybox?.winningPriceMinor).toBe(1800n);
     expect(expiredBuybox?.minPriceMinor).toBe(1800n);
     expect(expiredBuybox?.maxPriceMinor).toBe(2000n);
+  });
+
+  it('CSV import and the sweeper write the price history (plan/49 CM-T3)', async () => {
+    const importPrice = async (price: string): Promise<void> => {
+      const job = await prisma.importJob.create({
+        data: {
+          type: 'offers',
+          plane: 'marketplace',
+          actorId: seller1Id,
+          sellerId: seller1Id,
+          fileKey: 'x',
+        },
+      });
+      const csv = `variantSku,priceMinor,currency,condition,warehouseName,initialStock\n${s('sku')},${price},USD,new,Warehouse 1,5`;
+      await processBulkImportJob(prisma, {
+        readBuffer: () => Promise.resolve(Buffer.from(csv)),
+        saveFile: () => Promise.reject(new Error('not used')),
+      })({
+        data: {
+          importJobId: job.id,
+          type: 'offers',
+          plane: 'marketplace',
+          actorId: seller1Id,
+          sellerId: seller1Id,
+          fileKey: 'x',
+        },
+        updateProgress: () => Promise.resolve(),
+      });
+      const done = await prisma.importJob.delete({ where: { id: job.id } });
+      expect(done.rowErrors ?? []).toEqual([]);
+    };
+    const prices = async (): Promise<bigint[]> =>
+      (
+        await prisma.offerPriceHistory.findMany({
+          where: { offerId: offer1Id },
+          orderBy: { fromAt: 'asc' },
+        })
+      ).map((r) => r.priceMinor);
+
+    await importPrice('2100');
+    await importPrice('1900');
+    expect(await prices()).toEqual([2000n, 2100n, 1900n]); // 2000: the price before the first import
+
+    // A sale starts a moment after it was entered; nobody edits the offer, only the sweeper runs.
+    const startsAt = new Date(Date.now() + 60_000);
+    await prisma.offer.update({
+      where: { id: offer1Id },
+      data: { salePriceMinor: 1500n, saleStartsAt: startsAt, saleEndsAt: null },
+    });
+    await sweepSaleWindows({
+      prisma,
+      redis: { get: () => Promise.resolve(null), set: () => Promise.resolve('OK') },
+      searchIndexQueue: { add: () => Promise.resolve() },
+      env: { SALE_WINDOW_LOOKBACK_HOURS: 0.1, SALE_WINDOW_OVERLAP_MS: 0 },
+      now: new Date(startsAt.getTime() + 90_000),
+    });
+    expect(await prices()).toEqual([2000n, 2100n, 1900n, 1500n]);
+    const open = await prisma.offerPriceHistory.findFirstOrThrow({
+      where: { offerId: offer1Id, toAt: null },
+    });
+    expect(open.fromAt).toEqual(startsAt);
   });
 });

@@ -22,6 +22,7 @@ describe('sweepSaleWindows', () => {
   beforeEach(() => {
     mockPrisma = {
       $queryRaw: vi.fn().mockResolvedValue([]),
+      $transaction: vi.fn().mockResolvedValue(undefined),
     };
     mockRedis = {
       get: vi.fn().mockResolvedValue(null),
@@ -82,8 +83,9 @@ describe('sweepSaleWindows', () => {
     (mockRedis.get as ReturnType<typeof vi.fn>).mockResolvedValue(null);
     (mockPrisma.$queryRaw as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce([
-        { variant_id: '018f0000-0000-7000-8000-000000000001' },
-        { variant_id: '018f0000-0000-7000-8000-000000000002' },
+        { id: 'offer-1', variant_id: '018f0000-0000-7000-8000-000000000001' },
+        { id: 'offer-2', variant_id: '018f0000-0000-7000-8000-000000000002' },
+        { id: 'offer-3', variant_id: '018f0000-0000-7000-8000-000000000002' },
       ])
       .mockResolvedValueOnce([]);
 
@@ -97,6 +99,7 @@ describe('sweepSaleWindows', () => {
       recalculateFn: mockRecalc,
     });
 
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(3); // price history, per offer
     expect(result.variantsDispatched).toBe(2);
     expect(mockRecalc).toHaveBeenCalledTimes(2);
     expect(mockRecalc).toHaveBeenNthCalledWith(
@@ -132,8 +135,8 @@ describe('sweepSaleWindows', () => {
     (mockRedis.get as ReturnType<typeof vi.fn>).mockResolvedValue(null);
     (mockPrisma.$queryRaw as ReturnType<typeof vi.fn>)
       .mockResolvedValueOnce([
-        { variant_id: '018f0000-0000-7000-8000-000000000001' },
-        { variant_id: '018f0000-0000-7000-8000-000000000002' },
+        { id: 'offer-1', variant_id: '018f0000-0000-7000-8000-000000000001' },
+        { id: 'offer-2', variant_id: '018f0000-0000-7000-8000-000000000002' },
       ])
       .mockResolvedValueOnce([]);
 
@@ -155,6 +158,26 @@ describe('sweepSaleWindows', () => {
     expect(mockLogger.error).toHaveBeenCalledTimes(1);
     expect(mockLogger.warn).toHaveBeenCalledTimes(1);
     // CRITICAL: Redis watermark must NOT advance when any variant failed
+    expect(mockRedis.set).not.toHaveBeenCalled();
+  });
+
+  it('keeps the watermark when a price could not be recorded (plan/49 CM-T3)', async () => {
+    (mockPrisma.$queryRaw as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce([{ id: 'offer-1', variant_id: 'variant-1' }])
+      .mockResolvedValueOnce([]);
+    (mockPrisma.$transaction as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('down'));
+
+    const result = await sweepSaleWindows({
+      prisma: mockPrisma as PrismaClient,
+      redis: mockRedis as Redis,
+      searchIndexQueue: mockSearchQueue as Queue<SearchIndexJob>,
+      env: { SALE_WINDOW_LOOKBACK_HOURS: 24, SALE_WINDOW_OVERLAP_MS: 60_000 },
+      logger: mockLogger,
+      now,
+      recalculateFn: mockRecalc,
+    });
+
+    expect(result.variantsDispatched).toBe(1);
     expect(mockRedis.set).not.toHaveBeenCalled();
   });
 

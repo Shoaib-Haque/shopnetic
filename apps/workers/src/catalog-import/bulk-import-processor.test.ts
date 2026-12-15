@@ -22,7 +22,9 @@ describe('bulk-import-processor', () => {
     };
 
     const mockTx: BulkImportTx = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
       offer: {
+        findUnique: vi.fn().mockResolvedValue(null),
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: 'off-new-1' }),
         update: vi.fn().mockResolvedValue({}),

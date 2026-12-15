@@ -59,7 +59,10 @@ describe('OfferService (Sensitivity & Shadow Draft)', () => {
           ...mockExistingOffer,
           priceMinor: 6000n, // ~8.7% change
         }),
+        // Price history (plan/49 CM-T3) reads the offer again; tested on a real database.
+        findUnique: vi.fn().mockResolvedValue(null),
       },
+      $queryRaw: vi.fn().mockResolvedValue([]),
       inventoryOutbox: {
         create: vi.fn().mockResolvedValue({}),
       },

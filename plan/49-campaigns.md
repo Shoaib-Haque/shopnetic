@@ -1,10 +1,10 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: PLANNED — owner decisions taken 2026-12-11; Claude's proposals in section 1 wait for the owner's OK. No code yet.
+Status: BUILDING — CM0 (foundation) built 2026-12-15, review pending; CM1–CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
-Shorthand in this file: **CM-D** = owner decision, **CM-P** = Claude's proposal waiting for the owner's OK, **CM-T** = technical decision taken by Claude, **CM0…CM4** = build batches. **Campaign** = a platform sales event (e.g. "12.12 Sale") with dates and rules. **Flash sale** = a short campaign where each offer has a limited deal quantity. **Entry** = one offer taking part in one campaign, with its campaign price. **Slot** = a place on the storefront that admin fills (home hero, home rail, category banner, search "Featured" row). **Reference price** = the lowest price the offer had in the last 30 days.
+Shorthand in this file: **CM-D** = owner decision, **CM-P** = Claude's proposal, accepted 2026-12-15, **CM-T** = technical decision taken by Claude, **CM0…CM4** = build batches. **Campaign** = a platform sales event (e.g. "12.12 Sale") with dates and rules. **Flash sale** = a short campaign where each offer has a limited deal quantity. **Entry** = one offer taking part in one campaign, with its campaign price. **Slot** = a place on the storefront that admin fills (home hero, home rail, category banner, search "Featured" row). **Reference price** = the lowest price the offer had in the last 30 days.
 
 ## 0. Owner decisions (2026-12-11)
 
@@ -19,7 +19,7 @@ Shorthand in this file: **CM-D** = owner decision, **CM-P** = Claude's proposal 
 | CM-D7 | **Buyers see campaign pages, badges and reminders:** a landing page per campaign (banner, countdown, filters), home hero and rails from slots, "Flash sale ends in 02:14:10" on cards and the product page, and "Remind me" (bell when it starts). |
 | CM-D8 | **Commission on the price after the seller's part of the discount** (`34` CP-D4); the platform-paid part never lowers the seller's earning or the commission base. |
 
-## 1. Claude's proposals (CM-P, owner to confirm or change)
+## 1. Claude's proposals (CM-P, accepted 2026-12-15)
 
 | # | Proposal | Why |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Shorthand in this file: **CM-D** = owner decision, **CM-P** = Claude's proposal 
 - **Promotion engine** (`34`): platform / seller / co-funded codes with budgets and ledger (`promotion_expense`), spend tiers, deals, volume prices, points; order lines carry `platform_discount_minor` / `seller_discount_minor`.
 - **Home page rails** (`/catalog/v1/merchandising/rails`): New arrivals, Deals, Trending — all automatic from search; no admin control, no banners, no campaign pages.
 - **Search** (Meilisearch, `11`): documents with price and badges; reindex through the outbox.
-- **No price history** table exists.
+- **No price history** table existed before CM0.
 
 ## 3. Worked example
 
@@ -67,6 +67,20 @@ Flash sale on Dec 12, 20:00–22:00: Sol 113 commits 50 mugs at $6.00 (normal $1
 - **CM-T3** `inventory.offer_price_history`: offer_id, effective price, from_at, to_at — written on every price or sale change (trigger-free, in the offer service) and at sale window edges (sweeper). Reference price = min over the last 30 days.
 - **CM-T4** `promotion.slot_item`: slot (`home_hero` / `home_rail` / `category_banner` / `search_featured`), position, target (campaign / category / product list / URL inside the site), title and image (`LocalizedText`, keys), category_id or keywords (for category and search slots), starts_at, ends_at, created_by.
 - **CM-T5** `promotion.campaign_reminder` (campaign_id, account_id, notified_at); order line gains `campaign_entry_id` and `campaign_platform_discount_minor` (informational, like `deal_discount_minor`).
+
+As built in CM0 (2026-12-15):
+
+- **Entry dates:** `campaign_entry` carries the campaign's `starts_at` / `ends_at`, kept equal by the foreign key. An exclusion constraint (extension `btree_gist`) then keeps an offer in one campaign at a time. `pending`, `approved` and `sold_out` entries take the offer; an unanswered invitation does not. Back-to-back campaigns are fine. Moving a campaign onto another one of the same offer fails, so CM1 must turn that into a 409.
+- **One entry per offer per campaign:** applying again after a rejection or withdrawal reuses the row.
+- **Budget:** required when the platform pays a part, not allowed when it pays nothing. `budget_warned_at` / `budget_used_up_at` make each admin bell ring once (CM-T9).
+- **Slot rules** are checks in the database: exactly one target, links only inside the site, at most 4 featured products.
+- **Price history** holds the normal or sale price with its currency, never a campaign price. `packages/db/src/offer-price-history.ts` is the only writer: call `catchUpOfferPrice` before and `recordOfferPrice` after any change of an offer's price, sale or currency, in the same transaction. Used by the offer service (create, edit), review approval, CSV import, the seed and `sale-window-sweeper`. Sale starts and ends are recorded at their own time even when the sweeper runs late. The migration starts every offer's history at its price of that moment (CM-P9).
+- **Contracts** for campaigns and entries are in `packages/contracts/src/campaigns.ts`; slot contracts come with CM4.
+
+Open for CM2:
+
+- Units held at checkout need their own rows per checkout session (like `coupon_claim`), so the hold sweeper can give back the right number; `held_qty` alone cannot.
+- Owner to decide: does a past campaign price count as "lowest price in the last 30 days" for the next campaign? Today it does not.
 
 ### 4.2 Pricing (CM-T6 – CM-T9)
 
@@ -162,4 +176,5 @@ Paid placements and sponsored products (CM-D4); campaign-specific commission rat
 
 ## Changelog
 
+- 2026-12-15 — CM0 built, review pending: migrations `20270110100000`–`20270110100200`, offer price history with its writer, campaign contracts, permissions `campaign:manage` and `seller:campaigns:join`. No screens and no buyer pricing. Details in "As built in CM0".
 - 2026-12-11 — Plan written. Owner decisions CM-D1–CM-D8 taken (sellers apply and admin invites; funding split per campaign; flash deal quantity + buyer limit; free curated slots; campaign price is a sale price for stacking; price ≥ min discount below the 30-day lowest; landing pages, badges, reminders; commission after the seller's part). Claude's proposals CM-P1–CM-P10 wait for the owner's OK. Batches CM0–CM4.

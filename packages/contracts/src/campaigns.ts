@@ -1,0 +1,149 @@
+import { z } from 'zod';
+import { localizedTextSchema } from './catalog.js';
+
+// Platform campaigns and flash sales (plan/49). Slot contracts come with their screens in CM4.
+
+export const campaignTypeSchema = z.enum(['event', 'flash']);
+export type CampaignType = z.infer<typeof campaignTypeSchema>;
+
+export const campaignStatusSchema = z.enum([
+  'draft',
+  'open',
+  'scheduled',
+  'live',
+  'ended',
+  'cancelled',
+]);
+export type CampaignStatus = z.infer<typeof campaignStatusSchema>;
+
+export const campaignEntryOriginSchema = z.enum(['applied', 'invited']);
+export type CampaignEntryOrigin = z.infer<typeof campaignEntryOriginSchema>;
+
+export const campaignEntryStatusSchema = z.enum([
+  'pending',
+  'invited',
+  'approved',
+  'rejected',
+  'withdrawn',
+  'removed',
+  'sold_out',
+]);
+export type CampaignEntryStatus = z.infer<typeof campaignEntryStatusSchema>;
+
+const HOUR_MS = 60 * 60 * 1000;
+/** CM-P1: a flash sale runs at most this long. */
+export const FLASH_SALE_MAX_MS = 24 * HOUR_MS;
+/** CM-P2: applications close this long before the start unless admin sets another time. */
+export const APPLICATIONS_CLOSE_BEFORE_MS = 3 * 24 * HOUR_MS;
+export const CAMPAIGN_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Highest campaign price allowed: the minimum discount below the reference price (CM-D6). */
+export function maxCampaignPriceMinor(referencePriceMinor: bigint, minDiscountBps: number): bigint {
+  return (referencePriceMinor * BigInt(10_000 - minDiscountBps)) / 10_000n;
+}
+
+const moneySchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const qtySchema = z.number().int().min(1).max(1_000_000);
+
+const campaignFieldsSchema = z.object({
+  type: campaignTypeSchema,
+  slug: z.string().trim().min(3).max(80).regex(CAMPAIGN_SLUG_REGEX),
+  name: localizedTextSchema,
+  description: localizedTextSchema.nullable().default(null),
+  bannerKey: z.string().min(1).max(512).nullable().default(null),
+  bannerMobileKey: z.string().min(1).max(512).nullable().default(null),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  /** Left out: three days before the start. */
+  applicationsCloseAt: z.string().datetime().optional(),
+  minDiscountBps: z.number().int().min(1).max(9999),
+  platformShareBps: z.number().int().min(0).max(10_000),
+  budgetMinor: moneySchema.nullable().default(null),
+  allowSellerContinue: z.boolean().default(true),
+  /** Empty = every category. */
+  categoryIds: z.array(z.string().uuid()).max(50).default([]),
+});
+
+function checkCampaign(v: z.output<typeof campaignFieldsSchema>, ctx: z.RefinementCtx): void {
+  const issue = (path: string, message: string): void =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  const start = Date.parse(v.startsAt);
+  const length = Date.parse(v.endsAt) - start;
+  if (length <= 0) issue('endsAt', 'endsAt must be after startsAt');
+  else if (v.type === 'flash' && length > FLASH_SALE_MAX_MS)
+    issue('endsAt', 'a flash sale can run at most 24 hours');
+  if (v.applicationsCloseAt && Date.parse(v.applicationsCloseAt) > start)
+    issue('applicationsCloseAt', 'applicationsCloseAt must not be after startsAt');
+  if (v.platformShareBps > 0 && v.budgetMinor === null)
+    issue('budgetMinor', 'budgetMinor is required when the platform pays a part');
+  if (v.platformShareBps === 0 && v.budgetMinor !== null)
+    issue('budgetMinor', 'budgetMinor is only for campaigns the platform pays a part of');
+}
+
+export const campaignCreateBodySchema = campaignFieldsSchema.superRefine(checkCampaign);
+export type CampaignCreateBody = z.infer<typeof campaignCreateBodySchema>;
+
+export const campaignUpdateBodySchema = campaignFieldsSchema
+  .extend({ expectedUpdatedAt: z.string().datetime() })
+  .superRefine(checkCampaign);
+export type CampaignUpdateBody = z.infer<typeof campaignUpdateBodySchema>;
+
+export const campaignViewSchema = campaignFieldsSchema.extend({
+  id: z.string().uuid(),
+  status: campaignStatusSchema,
+  applicationsCloseAt: z.string().datetime(),
+  spentMinor: z.number().int().min(0),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type CampaignView = z.infer<typeof campaignViewSchema>;
+
+/** One offer a seller applies with, or admin invites. A flash sale also needs `dealQty` (server). */
+export const campaignEntryInputSchema = z
+  .object({
+    offerId: z.string().uuid(),
+    campaignPriceMinor: moneySchema,
+    dealQty: qtySchema.nullable().default(null),
+    perBuyerLimit: qtySchema.nullable().default(null),
+    sellerContinue: z.boolean().default(false),
+  })
+  .refine((v) => v.dealQty === null || v.perBuyerLimit === null || v.perBuyerLimit <= v.dealQty, {
+    path: ['perBuyerLimit'],
+    message: 'perBuyerLimit must not be above dealQty',
+  });
+export type CampaignEntryInput = z.infer<typeof campaignEntryInputSchema>;
+
+export const campaignEntriesBodySchema = z.object({
+  entries: z
+    .array(campaignEntryInputSchema)
+    .min(1)
+    .max(100)
+    .refine((list) => new Set(list.map((e) => e.offerId)).size === list.length, {
+      message: 'each offer can be listed once',
+    }),
+});
+export type CampaignEntriesBody = z.infer<typeof campaignEntriesBodySchema>;
+
+export const campaignEntryRejectBodySchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+});
+export type CampaignEntryRejectBody = z.infer<typeof campaignEntryRejectBodySchema>;
+
+export const campaignEntryViewSchema = z.object({
+  id: z.string().uuid(),
+  campaignId: z.string().uuid(),
+  offerId: z.string().uuid(),
+  sellerId: z.string().uuid(),
+  campaignPriceMinor: z.number().int(),
+  referencePriceMinor: z.number().int(),
+  dealQty: z.number().int().nullable(),
+  soldQty: z.number().int(),
+  perBuyerLimit: z.number().int().nullable(),
+  sellerContinue: z.boolean(),
+  origin: campaignEntryOriginSchema,
+  status: campaignEntryStatusSchema,
+  rejectReason: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type CampaignEntryView = z.infer<typeof campaignEntryViewSchema>;
