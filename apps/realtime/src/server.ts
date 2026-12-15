@@ -87,6 +87,11 @@ export interface RealtimeGateway {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How often expired sockets are looked for. */
 const RENEW_SWEEP_MS = 15_000;
+const TYPING_THROTTLE_MS = 3000;
+
+export interface TypingMembersReader {
+  smembers(key: string): Promise<string[]>;
+}
 
 export function createRealtimeGateway(
   env: RealtimeEnv,
@@ -94,6 +99,7 @@ export function createRealtimeGateway(
     verifyTicket?: TicketVerifier;
     skipRedis?: boolean;
     skipRedisAdapter?: boolean;
+    typingMembersReader?: TypingMembersReader;
     /** Tests only. */
     renewSeconds?: number;
     renewSweepMs?: number;
@@ -236,8 +242,71 @@ export function createRealtimeGateway(
   });
 
   let subRedis: Redis | null = null;
+  let cmdRedis: Redis | null = null;
   let adapterPubRedis: Redis | null = null;
   let adapterSubRedis: Redis | null = null;
+
+  if (!options.skipRedis && !options.typingMembersReader) {
+    cmdRedis = new Redis(env.REDIS_URL);
+  }
+  const typingMembersReader: TypingMembersReader | null = options.typingMembersReader ?? cmdRedis;
+
+  const typingLastSent = new WeakMap<Socket, Map<string, number>>();
+  const attachTyping = (nsp: ReturnType<SocketIOServer['of']>, side: 'buyer' | 'seller') => {
+    nsp.on('connection', (socket) => {
+      socket.on('thread:typing', async (raw: unknown) => {
+        if (!typingMembersReader) return;
+        const threadId =
+          typeof raw === 'object' &&
+          raw !== null &&
+          'threadId' in raw &&
+          typeof raw.threadId === 'string'
+            ? raw.threadId
+            : '';
+        if (!UUID_REGEX.test(threadId)) return;
+
+        const grant = grantOf(socket);
+        if (!grant) return;
+
+        const now = Date.now();
+        let perThread = typingLastSent.get(socket);
+        if (!perThread) {
+          perThread = new Map<string, number>();
+          typingLastSent.set(socket, perThread);
+        }
+        const prev = perThread.get(threadId) ?? 0;
+        if (now - prev < TYPING_THROTTLE_MS) return;
+        perThread.set(threadId, now);
+
+        let members: string[];
+        try {
+          members = await typingMembersReader.smembers(`messaging:thread:${threadId}:members`);
+        } catch {
+          perThread.set(threadId, prev);
+          return;
+        }
+        const selfToken = `${side}:${grant.accountId}`;
+        if (!members.includes(selfToken)) {
+          perThread.set(threadId, prev);
+          return;
+        }
+
+        const targetPrefix = side === 'buyer' ? 'seller:' : 'buyer:';
+        const targetToken = members.find((m) => m.startsWith(targetPrefix));
+        if (!targetToken) return;
+        const targetAccountId = targetToken.slice(targetPrefix.length);
+        if (!targetAccountId) return;
+
+        if (side === 'buyer') {
+          sellerNsp.to(`seller:${targetAccountId}`).emit('message.typing', { threadId });
+        } else {
+          buyerNsp.to(`user:${targetAccountId}`).emit('message.typing', { threadId });
+        }
+      });
+    });
+  };
+  attachTyping(buyerNsp, 'buyer');
+  attachTyping(sellerNsp, 'seller');
 
   if (!options.skipRedis) {
     if (!options.skipRedisAdapter) {
@@ -302,6 +371,7 @@ export function createRealtimeGateway(
       clearInterval(renewSweep);
       await io.close();
       if (subRedis) await subRedis.quit();
+      if (cmdRedis) await cmdRedis.quit();
       if (adapterSubRedis) await adapterSubRedis.quit();
       if (adapterPubRedis) await adapterPubRedis.quit();
       await new Promise<void>((resolve) => {

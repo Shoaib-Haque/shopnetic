@@ -48,3 +48,10 @@ pnpm --filter @shopnetic/workers test
 Unit only — no DB here. `mail-processor.test.ts` mocks the nodemailer
 transporter and asserts the job payload is sent as-is, and that a
 transporter failure propagates (so BullMQ's retry actually fires on it).
+
+## Messaging CLI commands
+
+```bash
+pnpm --filter @shopnetic/workers messaging:reply-stats
+pnpm --filter @shopnetic/workers messaging:unanswered
+```

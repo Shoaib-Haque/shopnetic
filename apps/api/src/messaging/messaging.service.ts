@@ -1,5 +1,6 @@
 import { basename, extname } from 'node:path';
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { DomainEvent } from '@shopnetic/events';
 import { Prisma } from '@shopnetic/db';
 import type { Actor } from '@shopnetic/auth';
 import {
@@ -45,6 +46,7 @@ const threadInclude = {
   seller: {
     select: {
       id: true,
+      accountId: true,
       legalName: true,
       shop: { select: { displayName: true } },
     },
@@ -303,6 +305,8 @@ export class MessagingService {
       lockedAt: thread.lockedAt ? thread.lockedAt.toISOString() : null,
       lockedReason: thread.lockedReason,
       ...(thread.kind === 'pre_sale' ? { blockedBySeller: Boolean(preSaleBlock) } : {}),
+      otherPartyLastReadMessageId:
+        side === 'buyer' ? thread.sellerLastReadMessageId : thread.buyerLastReadMessageId,
       updatedAt: thread.updatedAt.toISOString(),
     };
   }
@@ -703,9 +707,25 @@ export class MessagingService {
     const [items, threadSummary] = await Promise.all([
       Promise.all(pageRows.map((m) => this.mapMessageView(m))),
       this.toThreadListItem(thread, side),
+      this.refreshThreadMembersCache(thread),
     ]);
 
     return { items, nextCursor, thread: threadSummary };
+  }
+
+  private async refreshThreadMembersCache(thread: ThreadWithMeta): Promise<void> {
+    if (!this.redis) return;
+    const key = `messaging:thread:${thread.id}:members`;
+    try {
+      await this.redis.client.sadd(
+        key,
+        `buyer:${thread.buyerAccountId}`,
+        `seller:${thread.seller.accountId}`,
+      );
+      await this.redis.client.expire(key, 3600);
+    } catch {
+      // Redis optional in unit/test runs; typing degrades silently.
+    }
   }
 
   async createUploadUrl(
@@ -972,6 +992,22 @@ export class MessagingService {
         }
       }
 
+      await tx.outbox.create({
+        data: {
+          aggregateType: 'messaging_thread',
+          aggregateId: thread.id,
+          eventType: DomainEvent.MESSAGING_MESSAGE_SENT,
+          payload: {
+            threadId: thread.id,
+            messageId: msg.id,
+            recipientSide: side === 'buyer' ? 'seller' : 'buyer',
+            buyerAccountId: thread.buyerAccountId,
+            sellerAccountId: thread.seller.accountId,
+            sellerId: thread.sellerId,
+          },
+        },
+      });
+
       return msg;
     });
 
@@ -1016,12 +1052,30 @@ export class MessagingService {
       return { lastReadMessageId: currentId };
     }
 
-    await this.prisma.messageThread.update({
-      where: { id: thread.id },
-      data:
-        side === 'buyer'
-          ? { buyerLastReadMessageId: targetId }
-          : { sellerLastReadMessageId: targetId },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.messageThread.update({
+        where: { id: thread.id },
+        data:
+          side === 'buyer'
+            ? { buyerLastReadMessageId: targetId }
+            : { sellerLastReadMessageId: targetId },
+      });
+
+      await tx.outbox.create({
+        data: {
+          aggregateType: 'messaging_thread',
+          aggregateId: thread.id,
+          eventType: DomainEvent.MESSAGING_THREAD_READ,
+          payload: {
+            threadId: thread.id,
+            lastReadMessageId: targetId,
+            readerSide: side,
+            buyerAccountId: thread.buyerAccountId,
+            sellerAccountId: thread.seller.accountId,
+            sellerId: thread.sellerId,
+          },
+        },
+      });
     });
 
     return { lastReadMessageId: targetId };

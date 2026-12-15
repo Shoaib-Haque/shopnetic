@@ -88,6 +88,7 @@ export const threadListItemSchema = z.object({
   lockedAt: z.string().nullable(),
   lockedReason: z.string().nullable(),
   blockedBySeller: z.boolean().optional(),
+  otherPartyLastReadMessageId: z.string().uuid().nullable().optional(),
   updatedAt: z.string(),
 });
 export type ThreadListItem = z.infer<typeof threadListItemSchema>;

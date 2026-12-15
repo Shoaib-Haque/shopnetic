@@ -91,6 +91,16 @@ import { isOrderNoticeEvent, noticeLinks, orderNotices } from './orders/order-no
 import { processDomainEventJob } from './outbox/domain-event-processor.js';
 import { createLiveEventPublisher } from './outbox/live-event-publisher.js';
 import {
+  buildMessagingDispatchJobs,
+  isMessagingDispatchEvent,
+} from './outbox/messaging-dispatch.js';
+import {
+  MESSAGING_UNANSWERED_PATTERN,
+  MESSAGING_UNANSWERED_QUEUE_NAME,
+  MESSAGING_UNANSWERED_SCHEDULER_ID,
+  runMessagingUnansweredReminders,
+} from './messaging/unanswered.js';
+import {
   SALE_WINDOW_QUEUE_NAME,
   SALE_WINDOW_SCHEDULER_ID,
   sweepSaleWindows,
@@ -344,15 +354,18 @@ function main(): void {
           isOrderDispatchEvent(eventType) ||
           isBuyerDispatchEvent(eventType) ||
           isSellerPayoutDispatchEvent(eventType) ||
-          isWalletDispatchEvent(eventType),
+          isWalletDispatchEvent(eventType) ||
+          isMessagingDispatchEvent(eventType),
         build: async (job) =>
-          isWalletDispatchEvent(job.eventType)
-            ? buildWalletDispatchJobs(job, { wallet: `${env.APP_WEB_URL}/en/account/wallet` })
-            : isSellerPayoutDispatchEvent(job.eventType)
-              ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
-              : isBuyerDispatchEvent(job.eventType)
-                ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
-                : buildOrderDispatchJobs(job, noticeReader, links),
+          isMessagingDispatchEvent(job.eventType)
+            ? buildMessagingDispatchJobs(job, prisma)
+            : isWalletDispatchEvent(job.eventType)
+              ? buildWalletDispatchJobs(job, { wallet: `${env.APP_WEB_URL}/en/account/wallet` })
+              : isSellerPayoutDispatchEvent(job.eventType)
+                ? buildSellerPayoutDispatchJobs(job, { sellerWebUrl: env.SELLER_WEB_URL })
+                : isBuyerDispatchEvent(job.eventType)
+                  ? buildBuyerDispatchJobs(job, { signIn: `${env.APP_WEB_URL}/en/login` })
+                  : buildOrderDispatchJobs(job, noticeReader, links),
       },
       liveEventPublisher,
       notificationDispatchQueue,
@@ -1137,6 +1150,28 @@ function main(): void {
     },
   );
 
+  // plan/48 MS3 (MS-D8, MS-T16): hourly 24 h unanswered buyer-message reminders.
+  const messagingUnansweredQueue = new Queue(MESSAGING_UNANSWERED_QUEUE_NAME, { connection });
+  const messagingUnansweredWorker = new Worker(
+    MESSAGING_UNANSWERED_QUEUE_NAME,
+    async () => {
+      const summary = await runMessagingUnansweredReminders(prisma, notificationDispatchQueue);
+      log.info(summary, 'messaging-unanswered complete');
+    },
+    { connection, concurrency: 1 },
+  );
+  messagingUnansweredWorker.on('failed', (job, err) =>
+    log.warn({ jobId: job?.id, err: err.message }, 'messaging-unanswered worker failed'),
+  );
+  void messagingUnansweredQueue.upsertJobScheduler(
+    MESSAGING_UNANSWERED_SCHEDULER_ID,
+    { pattern: MESSAGING_UNANSWERED_PATTERN },
+    {
+      name: 'hourly',
+      opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
+    },
+  );
+
   const smsProvider = new SandboxSmsProvider(log);
   const notificationDispatchWorker = new Worker(
     QueueName.NOTIFICATION_DISPATCH,
@@ -1215,6 +1250,8 @@ function main(): void {
       reportRollupQueue.close(),
       messagingReplyStatsWorker.close(),
       messagingReplyStatsQueue.close(),
+      messagingUnansweredWorker.close(),
+      messagingUnansweredQueue.close(),
       videoTranscodeQueue.close(),
       videoModerationQueue.close(),
       domainEventsQueue.close(),

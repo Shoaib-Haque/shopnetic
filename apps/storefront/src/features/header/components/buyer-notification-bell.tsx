@@ -49,6 +49,8 @@ function messageFor(
       return t('items.buyer_wallet_cashout_paid');
     case 'buyer.wallet_cashout_cancelled':
       return t('items.buyer_wallet_cashout_cancelled');
+    case 'buyer.message_new':
+      return t('items.buyer_message_new');
     default:
       return number;
   }
@@ -152,11 +154,16 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
             .safeParse(raw);
           if (!parsed.success || !mounted.current) return;
           setUnreadCount(parsed.data.unreadCount);
-          setItems((prev) => {
-            if (prev.some((n) => n.id === parsed.data.notification.id)) return prev;
-            return [parsed.data.notification, ...prev];
-          });
+          setItems((prev) => [
+            parsed.data.notification,
+            ...prev.filter((n) => n.id !== parsed.data.notification.id),
+          ]);
         });
+        const notifyMessagesUpdated = () => {
+          window.dispatchEvent(new CustomEvent('shopnetic:messages-updated'));
+        };
+        socket.on('message.new', notifyMessagesUpdated);
+        socket.on('message.read', notifyMessagesUpdated);
       } catch {
         // Polling fallback remains active when realtime gateway is unavailable.
       }
@@ -220,11 +227,15 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
     }
     setOpen(false);
     router.push(
-      item.payload.cashoutId
-        ? `/${locale}/account/wallet`
-        : item.payload.orderNumber
-          ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
-          : `/${locale}/account/orders`,
+      item.type === 'buyer.message_new'
+        ? item.payload.threadId
+          ? `/${locale}/account/messages?thread=${encodeURIComponent(item.payload.threadId)}`
+          : `/${locale}/account/messages`
+        : item.payload.cashoutId
+          ? `/${locale}/account/wallet`
+          : item.payload.orderNumber
+            ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
+            : `/${locale}/account/orders`,
     );
   };
 

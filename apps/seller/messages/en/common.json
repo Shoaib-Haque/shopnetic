@@ -11,6 +11,8 @@
     "searchLabel": "Search conversations",
     "searchPlaceholder": "Search order # or buyer name…",
     "loadOlder": "Load older messages",
+    "typing": "typing…",
+    "seen": "Seen",
     "lockedBanner": "This conversation is locked and can no longer receive replies.",
     "attachFiles": "Attach files",
     "removeFile": "Remove file",
@@ -906,7 +908,9 @@
       "seller_payout_hold_released": "Your payouts are back on.",
       "seller_payout_reserve_set": "Payout reserve set: {percent}% for {days, plural, one {# day} other {# days}}",
       "seller_payout_reserve_off": "Payout reserve turned off.",
-      "seller_payout_outside_recorded": "Payment of {amount} recorded outside Stripe"
+      "seller_payout_outside_recorded": "Payment of {amount} recorded outside Stripe",
+      "seller_message_new": "New message from a buyer",
+      "seller_message_unanswered": "A buyer message has been waiting over 24 hours"
     }
   },
   "balance": {
@@ -1158,7 +1162,9 @@
       "sellerPayoutHeld": "Payouts put on hold",
       "sellerPayoutHoldReleased": "Payout hold ended",
       "sellerPayoutReserveChanged": "Payout reserve changed",
-      "sellerPayoutOutsideRecorded": "Payment recorded outside Stripe"
+      "sellerPayoutOutsideRecorded": "Payment recorded outside Stripe",
+      "sellerMessageNew": "New message from a buyer (in-app only)",
+      "sellerMessageUnanswered": "24-hour unanswered message reminder (in-app only)"
     },
     "save": "Save preferences",
     "saved": "Notification preferences saved.",

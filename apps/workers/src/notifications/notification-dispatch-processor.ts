@@ -481,18 +481,48 @@ export function processNotificationDispatchJob(
                 ? (safePayload['_inAppPayload'] as Record<string, unknown>)
                 : safePayload;
             let createdRow: { id: string; createdAt: Date } | null = null;
-            try {
-              createdRow = await deps.prisma.notification.create({
-                data: {
+            const threadIdForBell =
+              (prefEventKey === 'buyer.message_new' || prefEventKey === 'seller.message_new') &&
+              typeof rawInApp['threadId'] === 'string'
+                ? rawInApp['threadId']
+                : null;
+            if (threadIdForBell) {
+              const existingUnread = await deps.prisma.notification.findFirst({
+                where: {
                   accountId,
-                  eventId,
                   type: prefEventKey,
-                  payload: rawInApp as Prisma.InputJsonValue,
+                  readAt: null,
+                  payload: { path: ['threadId'], equals: threadIdForBell },
                 },
-                select: { id: true, createdAt: true },
+                orderBy: { createdAt: 'desc' },
+                select: { id: true },
               });
-            } catch (err: unknown) {
-              if (!isUniqueViolation(err)) throw err;
+              if (existingUnread) {
+                createdRow = await deps.prisma.notification.update({
+                  where: { id: existingUnread.id },
+                  data: {
+                    eventId,
+                    payload: rawInApp as Prisma.InputJsonValue,
+                    createdAt: now,
+                  },
+                  select: { id: true, createdAt: true },
+                });
+              }
+            }
+            if (!createdRow) {
+              try {
+                createdRow = await deps.prisma.notification.create({
+                  data: {
+                    accountId,
+                    eventId,
+                    type: prefEventKey,
+                    payload: rawInApp as Prisma.InputJsonValue,
+                  },
+                  select: { id: true, createdAt: true },
+                });
+              } catch (err: unknown) {
+                if (!isUniqueViolation(err)) throw err;
+              }
             }
             if (createdRow && deps.redisPub && def) {
               try {

@@ -298,3 +298,82 @@ describe('createTicketVerifier', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('thread:typing relay (MS3)', () => {
+  const THREAD_ID = '0193a000-0000-7000-8000-000000000abc';
+
+  async function setupTypingGateway(members: string[]) {
+    let activeMembers = [...members];
+    const env = loadRealtimeEnv({ PORT: '0' });
+    gateway = createRealtimeGateway(env, {
+      skipRedis: true,
+      skipRedisAdapter: true,
+      verifyTicket: async (t) => {
+        const g = TICKETS[t];
+        if (!g) throw new Error('invalid');
+        return g;
+      },
+      typingMembersReader: {
+        smembers: async () => activeMembers,
+      },
+    });
+    await new Promise<void>((resolve) => {
+      gateway!.httpServer.listen(0, '127.0.0.1', () => resolve());
+    });
+    const addr = gateway.httpServer.address();
+    if (!addr || typeof addr === 'string') throw new Error('bad addr');
+    const url = `http://127.0.0.1:${addr.port}`;
+    return {
+      url,
+      setMembers(next: string[]) {
+        activeMembers = [...next];
+      },
+    };
+  }
+
+  function connectClient(url: string, ns: string, ticket: string) {
+    return new Promise<ReturnType<typeof ioClient>>((resolve, reject) => {
+      const c = ioClient(`${url}/${ns}`, {
+        auth: { token: ticket },
+        transports: ['websocket'],
+      });
+      c.once('connect', () => resolve(c));
+      c.once('connect_error', reject);
+    });
+  }
+
+  it('relays message.typing to the other side for members, throttles 3 events/1s to 1, ignores non-members and expired membership', async () => {
+    const ctx = await setupTypingGateway([`buyer:${BUYER_ID}`, `seller:${SELLER_ID}`]);
+    const buyer = await connectClient(ctx.url, 'buyer', 'buyer-ticket');
+    const seller = await connectClient(ctx.url, 'seller', 'seller-ticket');
+    const intruder = await connectClient(ctx.url, 'buyer', 'other-buyer-ticket');
+
+    const sellerTyping: unknown[] = [];
+    const buyerTyping: unknown[] = [];
+    seller.on('message.typing', (d: unknown) => sellerTyping.push(d));
+    buyer.on('message.typing', (d: unknown) => buyerTyping.push(d));
+
+    // Non-member is ignored silently (no echo, no relay)
+    intruder.emit('thread:typing', { threadId: THREAD_ID });
+    await new Promise((r) => setTimeout(r, 80));
+    expect(sellerTyping).toHaveLength(0);
+
+    // Member sends 3 events in <1s -> throttled to 1 relay
+    buyer.emit('thread:typing', { threadId: THREAD_ID });
+    buyer.emit('thread:typing', { threadId: THREAD_ID });
+    buyer.emit('thread:typing', { threadId: THREAD_ID });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(sellerTyping).toEqual([{ threadId: THREAD_ID }]);
+    expect(buyerTyping).toHaveLength(0);
+
+    // Membership expires (Redis key expired -> empty smembers) -> seller typing is ignored
+    ctx.setMembers([]);
+    seller.emit('thread:typing', { threadId: THREAD_ID });
+    await new Promise((r) => setTimeout(r, 80));
+    expect(buyerTyping).toHaveLength(0);
+
+    buyer.disconnect();
+    seller.disconnect();
+    intruder.disconnect();
+  });
+});

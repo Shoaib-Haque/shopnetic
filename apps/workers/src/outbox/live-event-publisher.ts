@@ -269,6 +269,62 @@ export function createLiveEventPublisher(
               data: { orderNumber, subOrderId, status },
             });
           }
+          return;
+        }
+
+        // 5. Messaging events -> /buyer user:{buyerAccountId} or /seller seller:{sellerAccountId} (ids only)
+        if (job.eventType === DomainEvent.MESSAGING_MESSAGE_SENT) {
+          const threadId =
+            typeof payload['threadId'] === 'string' ? payload['threadId'] : job.aggregateId;
+          const messageId = typeof payload['messageId'] === 'string' ? payload['messageId'] : '';
+          const recipientSide = payload['recipientSide'];
+          const buyerAccountId =
+            typeof payload['buyerAccountId'] === 'string' ? payload['buyerAccountId'] : '';
+          const sellerAccountId =
+            typeof payload['sellerAccountId'] === 'string' ? payload['sellerAccountId'] : '';
+          if (recipientSide === 'buyer' && buyerAccountId && threadId && messageId) {
+            await emitValidated({
+              namespace: '/buyer',
+              room: `user:${buyerAccountId}`,
+              event: 'message.new',
+              data: { threadId, messageId },
+            });
+          } else if (recipientSide === 'seller' && sellerAccountId && threadId && messageId) {
+            await emitValidated({
+              namespace: '/seller',
+              room: `seller:${sellerAccountId}`,
+              event: 'message.new',
+              data: { threadId, messageId },
+            });
+          }
+          return;
+        }
+
+        if (job.eventType === DomainEvent.MESSAGING_THREAD_READ) {
+          const threadId =
+            typeof payload['threadId'] === 'string' ? payload['threadId'] : job.aggregateId;
+          const lastReadMessageId =
+            typeof payload['lastReadMessageId'] === 'string' ? payload['lastReadMessageId'] : '';
+          const readerSide = payload['readerSide'];
+          const buyerAccountId =
+            typeof payload['buyerAccountId'] === 'string' ? payload['buyerAccountId'] : '';
+          const sellerAccountId =
+            typeof payload['sellerAccountId'] === 'string' ? payload['sellerAccountId'] : '';
+          if (readerSide === 'seller' && buyerAccountId && threadId && lastReadMessageId) {
+            await emitValidated({
+              namespace: '/buyer',
+              room: `user:${buyerAccountId}`,
+              event: 'message.read',
+              data: { threadId, lastReadMessageId },
+            });
+          } else if (readerSide === 'buyer' && sellerAccountId && threadId && lastReadMessageId) {
+            await emitValidated({
+              namespace: '/seller',
+              room: `seller:${sellerAccountId}`,
+              event: 'message.read',
+              data: { threadId, lastReadMessageId },
+            });
+          }
         }
       } catch (err: unknown) {
         log.warn(

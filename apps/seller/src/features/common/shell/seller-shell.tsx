@@ -72,9 +72,12 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
     };
     void poll();
     const timer = setInterval(() => void poll(), 60_000);
+    const onMessagesUpdated = () => void poll();
+    window.addEventListener('shopnetic:messages-updated', onMessagesUpdated);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      window.removeEventListener('shopnetic:messages-updated', onMessagesUpdated);
     };
   }, [hasNav]);
 

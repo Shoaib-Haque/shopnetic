@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { io, type Socket } from 'socket.io-client';
+import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
 import {
   ArrowDown,
   ArrowLeft,
@@ -47,6 +49,19 @@ import {
 
 const THREAD_POLL_MS = 15_000;
 const LIST_POLL_MS = 60_000;
+const TYPING_DISPLAY_MS = 5000;
+const TYPING_EMIT_THROTTLE_MS = 2500;
+
+function dedupeMessages(items: MessageView[]): MessageView[] {
+  const seen = new Set<string>();
+  const out: MessageView[] = [];
+  for (const item of items) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
+}
 const ALLOWED_MIME = new Set([
   'image/jpeg',
   'image/png',
@@ -90,6 +105,13 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
   const [showManageReplies, setShowManageReplies] = useState(false);
   const [blockingBusy, setBlockingBusy] = useState(false);
   const [threadBlocked, setThreadBlocked] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [otherTyping, setOtherTyping] = useState(false);
+  const socketRef = useRef<Socket | null>(null);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  selectedIdRef.current = selectedId;
+  const typingClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTypingEmitRef = useRef<number>(0);
 
   const errorMessageFor = useCallback(
     (err: unknown): string => {
@@ -152,7 +174,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
       }
       try {
         const res = await listSellerMessages(threadId);
-        const ordered = [...res.items].reverse();
+        const ordered = dedupeMessages([...res.items].reverse());
         setMessages(ordered);
         setNextCursor(res.nextCursor);
         if (res.thread) {
@@ -202,8 +224,10 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
       setActiveThread(null);
       setMessages([]);
       setThreadBlocked(false);
+      setOtherTyping(false);
       return;
     }
+    setOtherTyping(false);
     const fromList = threads.find((item) => item.id === selectedId);
     if (fromList) {
       setThreadBlocked(Boolean(fromList.blockedBySeller));
@@ -211,8 +235,101 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
     void loadMessages(selectedId, false);
   }, [selectedId, loadMessages]);
 
-  // MS-T14 polling: open thread 15s, list 60s; paused when hidden
+  // MS-T11/T12/T14: live socket for /seller; polling stops on connect and resumes on disconnect
   useEffect(() => {
+    let cancelled = false;
+    let socket: Socket | null = null;
+    let stopRenew: (() => void) | null = null;
+    const getTicket = () => fetchRealtimeTicket('/api/notifications/socket-token');
+
+    void (async () => {
+      try {
+        const first = await getTicket();
+        if (!first || cancelled) return;
+        socket = io(`${first.realtimeUrl}/seller`, {
+          auth: ticketAuth(getTicket),
+          transports: ['websocket', 'polling'],
+        });
+        socketRef.current = socket;
+        stopRenew = keepTicketFresh(socket, getTicket, first.renewWithin);
+
+        socket.on('connect', () => {
+          if (cancelled) return;
+          setSocketConnected(true);
+          void loadThreads(true);
+          if (selectedIdRef.current) {
+            void loadMessages(selectedIdRef.current, true);
+          }
+        });
+
+        socket.on('disconnect', () => {
+          if (!cancelled) setSocketConnected(false);
+        });
+
+        socket.on('message.new', (raw: unknown) => {
+          if (cancelled || typeof raw !== 'object' || raw === null) return;
+          const tId = 'threadId' in raw && typeof raw.threadId === 'string' ? raw.threadId : '';
+          void loadThreads(true);
+          if (tId && tId === selectedIdRef.current) {
+            void loadMessages(tId, true);
+          }
+          window.dispatchEvent(new CustomEvent('shopnetic:messages-updated'));
+        });
+
+        socket.on('message.read', (raw: unknown) => {
+          if (cancelled || typeof raw !== 'object' || raw === null) return;
+          const tId = 'threadId' in raw && typeof raw.threadId === 'string' ? raw.threadId : '';
+          const readId =
+            'lastReadMessageId' in raw && typeof raw.lastReadMessageId === 'string'
+              ? raw.lastReadMessageId
+              : '';
+          if (!tId || !readId) return;
+          setThreads((prev) =>
+            prev.map((item) =>
+              item.id === tId &&
+              (!item.otherPartyLastReadMessageId || readId > item.otherPartyLastReadMessageId)
+                ? { ...item, otherPartyLastReadMessageId: readId }
+                : item,
+            ),
+          );
+          setActiveThread((prev) =>
+            prev &&
+            prev.id === tId &&
+            (!prev.otherPartyLastReadMessageId || readId > prev.otherPartyLastReadMessageId)
+              ? { ...prev, otherPartyLastReadMessageId: readId }
+              : prev,
+          );
+        });
+
+        socket.on('message.typing', (raw: unknown) => {
+          if (cancelled || typeof raw !== 'object' || raw === null) return;
+          const tId = 'threadId' in raw && typeof raw.threadId === 'string' ? raw.threadId : '';
+          if (!tId || tId !== selectedIdRef.current) return;
+          setOtherTyping(true);
+          if (typingClearTimerRef.current) clearTimeout(typingClearTimerRef.current);
+          typingClearTimerRef.current = setTimeout(() => {
+            typingClearTimerRef.current = null;
+            setOtherTyping(false);
+          }, TYPING_DISPLAY_MS);
+        });
+      } catch {
+        // Polling fallback remains active when realtime gateway is unavailable.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (typingClearTimerRef.current) clearTimeout(typingClearTimerRef.current);
+      stopRenew?.();
+      socket?.disconnect();
+      socketRef.current = null;
+      setSocketConnected(false);
+    };
+  }, [loadThreads, loadMessages]);
+
+  // MS-T14 polling: active when socket is disconnected; paused on connect or hidden tab
+  useEffect(() => {
+    if (socketConnected) return;
     const listTimer = setInterval(() => {
       if (document.visibilityState === 'visible') {
         void loadThreads(true);
@@ -231,7 +348,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
       clearInterval(listTimer);
       if (threadTimer) clearInterval(threadTimer);
     };
-  }, [selectedId, loadThreads, loadMessages]);
+  }, [socketConnected, selectedId, loadThreads, loadMessages]);
 
   async function handleLoadOlder() {
     if (!selectedId || !nextCursor || loadingOlder) return;
@@ -239,7 +356,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
     try {
       const res = await listSellerMessages(selectedId, nextCursor);
       const olderOrdered = [...res.items].reverse();
-      setMessages((prev) => [...olderOrdered, ...prev]);
+      setMessages((prev) => dedupeMessages([...olderOrdered, ...prev]));
       setNextCursor(res.nextCursor);
     } catch (err) {
       setMsgError(errorMessageFor(err));
@@ -301,7 +418,7 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
         ...(uploadedKeys.length > 0 ? { attachmentKeys: uploadedKeys } : {}),
       });
 
-      setMessages((prev) => [...prev, created]);
+      setMessages((prev) => dedupeMessages([...prev, created]));
       setBody('');
       setFiles([]);
       setThreads((prev) =>
@@ -693,100 +810,124 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                         </Button>
                       </div>
                     ) : null}
-                    {messages.map((m) => {
-                      const isMine = m.senderKind === 'seller';
-                      const isSystem = m.senderKind === 'system';
-                      if (isSystem) {
+                    {(() => {
+                      const lastMineId =
+                        [...messages].reverse().find((item) => item.senderKind === 'seller')?.id ??
+                        null;
+                      const seenByOther = Boolean(
+                        lastMineId &&
+                          activeThread?.otherPartyLastReadMessageId &&
+                          activeThread.otherPartyLastReadMessageId >= lastMineId,
+                      );
+                      return messages.map((m) => {
+                        const isMine = m.senderKind === 'seller';
+                        const isSystem = m.senderKind === 'system';
+                        const showSeen = isMine && seenByOther && m.id === lastMineId;
+                        if (isSystem) {
+                          return (
+                            <div
+                              key={m.id}
+                              className="mx-auto max-w-md rounded bg-muted/60 px-3 py-1.5 text-center text-xs text-muted-foreground"
+                            >
+                              {m.body ?? m.systemKind}
+                            </div>
+                          );
+                        }
                         return (
                           <div
                             key={m.id}
-                            className="mx-auto max-w-md rounded bg-muted/60 px-3 py-1.5 text-center text-xs text-muted-foreground"
+                            className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                           >
-                            {m.body ?? m.systemKind}
+                            <div
+                              className={`max-w-[85%] rounded-lg px-3.5 py-2.5 text-sm ${
+                                isMine
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-muted text-foreground'
+                              }`}
+                            >
+                              {m.product ? (
+                                <div
+                                  className="mb-2 flex items-center gap-2.5 rounded border border-border bg-background/90 p-2 text-foreground"
+                                  data-testid="seller-message-product-card"
+                                >
+                                  {m.product.imageUrl ? (
+                                    <img
+                                      src={m.product.imageUrl}
+                                      alt={m.product.title}
+                                      className="h-10 w-10 shrink-0 rounded object-cover"
+                                    />
+                                  ) : null}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-xs font-semibold">
+                                      {m.product.title}
+                                    </p>
+                                    {m.product.priceMinor !== null && m.product.currency ? (
+                                      <p className="text-xs text-muted-foreground">
+                                        {formatMoney(
+                                          m.product.priceMinor,
+                                          m.product.currency,
+                                          locale,
+                                        )}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              ) : null}
+                              {m.body ? (
+                                <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                              ) : null}
+                              {m.attachments.length > 0 ? (
+                                <div className="mt-2 space-y-1.5">
+                                  {m.attachments.map((att) =>
+                                    att.mime === 'application/pdf' ? (
+                                      <a
+                                        key={att.id}
+                                        href={att.viewUrl}
+                                        className="flex items-center gap-1.5 text-xs underline"
+                                      >
+                                        <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                        <span className="truncate">{att.originalName}</span>
+                                      </a>
+                                    ) : (
+                                      <a
+                                        key={att.id}
+                                        href={att.viewUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                      >
+                                        <img
+                                          src={att.viewUrl}
+                                          alt={att.originalName}
+                                          className="max-h-48 rounded border border-border object-contain"
+                                        />
+                                      </a>
+                                    ),
+                                  )}
+                                </div>
+                              ) : null}
+                            </div>
+                            {showSeen ? (
+                              <span
+                                className="mt-1 self-end text-xs text-muted-foreground"
+                                data-testid="message-seen"
+                              >
+                                {t('seen')}
+                              </span>
+                            ) : null}
                           </div>
                         );
-                      }
-                      return (
-                        <div
-                          key={m.id}
-                          className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
-                        >
-                          <div
-                            className={`max-w-[85%] rounded-lg px-3.5 py-2.5 text-sm ${
-                              isMine
-                                ? 'bg-primary text-primary-foreground'
-                                : 'bg-muted text-foreground'
-                            }`}
-                          >
-                            {m.product ? (
-                              <div
-                                className="mb-2 flex items-center gap-2.5 rounded border border-border bg-background/90 p-2 text-foreground"
-                                data-testid="seller-message-product-card"
-                              >
-                                {m.product.imageUrl ? (
-                                  <img
-                                    src={m.product.imageUrl}
-                                    alt={m.product.title}
-                                    className="h-10 w-10 shrink-0 rounded object-cover"
-                                  />
-                                ) : null}
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-xs font-semibold">
-                                    {m.product.title}
-                                  </p>
-                                  {m.product.priceMinor !== null && m.product.currency ? (
-                                    <p className="text-xs text-muted-foreground">
-                                      {formatMoney(
-                                        m.product.priceMinor,
-                                        m.product.currency,
-                                        locale,
-                                      )}
-                                    </p>
-                                  ) : null}
-                                </div>
-                              </div>
-                            ) : null}
-                            {m.body ? (
-                              <p className="whitespace-pre-wrap break-words">{m.body}</p>
-                            ) : null}
-                            {m.attachments.length > 0 ? (
-                              <div className="mt-2 space-y-1.5">
-                                {m.attachments.map((att) =>
-                                  att.mime === 'application/pdf' ? (
-                                    <a
-                                      key={att.id}
-                                      href={att.viewUrl}
-                                      className="flex items-center gap-1.5 text-xs underline"
-                                    >
-                                      <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                      <span className="truncate">{att.originalName}</span>
-                                    </a>
-                                  ) : (
-                                    <a
-                                      key={att.id}
-                                      href={att.viewUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                    >
-                                      <img
-                                        src={att.viewUrl}
-                                        alt={att.originalName}
-                                        className="max-h-48 rounded border border-border object-contain"
-                                      />
-                                    </a>
-                                  ),
-                                )}
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-                      );
-                    })}
+                      });
+                    })()}
                   </>
                 )}
               </div>
 
               <div className="space-y-2 border-t border-border p-3 sm:p-4">
+                {otherTyping ? (
+                  <p className="text-xs text-muted-foreground" data-testid="typing-indicator">
+                    {t('typing')}
+                  </p>
+                ) : null}
                 {activeThread?.lockedAt ? (
                   <div className="flex items-center gap-2 rounded bg-muted px-3 py-2 text-sm text-muted-foreground">
                     <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -857,7 +998,16 @@ export function SellerMessagesView({ locale, initialThreadId }: SellerMessagesVi
                       </Button>
                       <textarea
                         value={body}
-                        onChange={(e) => setBody(e.target.value)}
+                        onChange={(e) => {
+                          setBody(e.target.value);
+                          if (socketConnected && selectedId && socketRef.current) {
+                            const now = Date.now();
+                            if (now - lastTypingEmitRef.current >= TYPING_EMIT_THROTTLE_MS) {
+                              lastTypingEmitRef.current = now;
+                              socketRef.current.emit('thread:typing', { threadId: selectedId });
+                            }
+                          }
+                        }}
                         placeholder={t('composerPlaceholder')}
                         rows={2}
                         aria-label={t('composerLabel')}

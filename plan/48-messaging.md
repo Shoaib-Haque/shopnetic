@@ -85,6 +85,15 @@ Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch ches
 - `apps/storefront/`: `MessageSellerButton` (`catalog.messaging` translations, guest redirect to `/${locale}/login?next=...`, PDP buy box, other offers list, and `ShopHeader` with reply-bucket copy), `MessagesView` product card + `PRE_SALE_LIMIT` + `thread-blocked-banner`.
 - `apps/seller/`: `SellerMessagesView` `Pre-sale` tab, product card, Block/Unblock buyer button on pre-sale threads, `BlockedBuyersPanel` in `/[locale]/settings/shop`, and reply-speed card in `DashboardView`.
 
+#### MS3 as built
+
+- `packages/db/`: expand-only migration `20270102100000_messaging_ms3_reply_stat_reminder_sent` adding `reminder_sent_at TIMESTAMPTZ(6)` to `messaging.reply_stat`.
+- `packages/contracts/src/notifications.ts`: added `message.new` / `message.read` to `realtimeGatewayEventSchema` (`/buyer`, `/seller`), added `buyer.message_new`, `seller.message_new`, `seller.message_unanswered` to `NOTIFICATION_TYPES`, `NOTIFICATION_EVENT_CATALOG` (`channels: ['in_app']` only), `DEFAULT_NOTIFICATION_TEMPLATES` (`in_app` only), and `threadId`/`messageId` to `notificationPayloadSchema`.
+- `apps/api/src/messaging/messaging.service.ts`: `sendMessage` writes `DomainEvent.MESSAGING_MESSAGE_SENT` and `markThreadRead` writes `DomainEvent.MESSAGING_THREAD_READ` to `identity.outbox` in the same transaction (IDs and side only, never message text); `listMessages` refreshes Redis set `messaging:thread:{id}:members` (`TTL 3600`); `toThreadListItem` includes `otherPartyLastReadMessageId`.
+- `apps/realtime/src/server.ts`: accepts `thread:typing { threadId }` on `/buyer` and `/seller`, checks `messaging:thread:{id}:members` in Redis, throttles to 1 per 3 s per socket per thread, and relays `message.typing { threadId }` to the other side's room (silently ignoring non-members and expired sets).
+- `apps/workers/`: `live-event-publisher.ts` projects `messaging.message_sent` / `messaging.thread_read` as `message.new` / `message.read` (IDs only); `messaging-dispatch.ts` skips muted threads and already-read messages; `notification-dispatch-processor.ts` coalesces unread `buyer.message_new` / `seller.message_new` bell rows per `threadId`; `messaging/unanswered.ts` + `scripts/messaging-unanswered.ts` (`messaging:unanswered`) runs hourly (`5 * * * *`) for unanswered turns `>= 24 h`.
+- `apps/storefront/` & `apps/seller/`: `MessagesView` & `SellerMessagesView` connect to `/buyer` & `/seller` sockets, stop 15 s/60 s polling on connect and resume on disconnect, render `"typing…"` (5 s timeout) and `"Seen"` under the sender's last message when `otherPartyLastReadMessageId >= lastMine.id`, and deduplicate messages by `id`; `BuyerNotificationBell`, `SellerNotificationBell`, `AccountMenu`, and `SellerShell` update unread badges live and support the new in-app notification types.
+
 ### 4.2 API (MS-T6 – MS-T10)
 
 - **MS-T6** Buyer `/messaging/v1/threads` (list with unread, cursor), `POST /threads` (`{ sellerId, productId? }` or `{ subOrderId }`, returns existing thread when there is one), `/threads/:id/messages` (cursor, newest first), `POST /threads/:id/messages`, `POST /threads/:id/read`, `POST /threads/:id/mute`. Seller `/seller/v1/messaging/...` same shape plus `POST /blocks`, saved replies. Admin `/admin/v1/messaging/...` (MS-T9).
@@ -189,6 +198,7 @@ Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); b
 
 ## Changelog
 
+- 2026-12-15 — MS3 built: outbox projection (`message.new`, `message.read`), Redis thread membership + `thread:typing` relay with 3 s throttle, 5 s typing indicator, Seen receipt, polling pause/resume on socket connect/disconnect, in-app-only bell coalescing per thread, live header/nav unread badges, and hourly `messaging-unanswered` 24 h reminder job/CLI.
 - 2026-12-15 — MS2 built: pre-sale threads from PDP & shop page, product cards with de-dup, 10/UTC-day new pre-sale thread limit, pre-sale buyer name privacy (`First Name + Last Initial`), seller pre-sale block/unblock + settings block list, reply-speed buckets + nightly `messaging-reply-stats` worker/CLI, and seller dashboard reply-speed card.
 - 2026-12-15 — MS1 built: buyer & seller order threads, MS-T7 send checks, attachments, forward-only read state, `reply_stat`, saved replies, storefront & seller `/messages` UI with 15 s/60 s polling, and order/return links.
 - 2026-12-15 — MS0 foundation built (schema, migrations, contracts, permissions, shared screening, upload purpose `message`, `ReportTargetType` `message`, event payload types).

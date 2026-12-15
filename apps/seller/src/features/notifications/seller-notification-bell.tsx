@@ -76,6 +76,10 @@ function messageFor(
       return t('items.seller_payout_outside_recorded', {
         amount: formatMoney(item.payload.amountMinor ?? 0, item.payload.currency ?? 'USD', locale),
       });
+    case 'seller.message_new':
+      return t('items.seller_message_new');
+    case 'seller.message_unanswered':
+      return t('items.seller_message_unanswered');
     default:
       return number;
   }
@@ -170,11 +174,16 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
             .safeParse(raw);
           if (!parsed.success || !mounted.current) return;
           setUnreadCount(parsed.data.unreadCount);
-          setItems((prev) => {
-            if (prev.some((n) => n.id === parsed.data.notification.id)) return prev;
-            return [parsed.data.notification, ...prev];
-          });
+          setItems((prev) => [
+            parsed.data.notification,
+            ...prev.filter((n) => n.id !== parsed.data.notification.id),
+          ]);
         });
+        const notifyMessagesUpdated = () => {
+          window.dispatchEvent(new CustomEvent('shopnetic:messages-updated'));
+        };
+        socket.on('message.new', notifyMessagesUpdated);
+        socket.on('message.read', notifyMessagesUpdated);
       } catch {
         // Polling fallback remains active when realtime gateway is unavailable.
       }
@@ -235,11 +244,16 @@ export function SellerNotificationBell({ locale }: { locale: string }) {
       });
     }
     setOpen(false);
-    const target = PAYOUT_TYPES.has(item.type)
-      ? `/${locale}/balance`
-      : item.payload.subOrderId
-        ? `/${locale}/orders/${item.payload.subOrderId}`
-        : `/${locale}/orders`;
+    const target =
+      item.type === 'seller.message_new' || item.type === 'seller.message_unanswered'
+        ? item.payload.threadId
+          ? `/${locale}/messages?thread=${encodeURIComponent(item.payload.threadId)}`
+          : `/${locale}/messages`
+        : PAYOUT_TYPES.has(item.type)
+          ? `/${locale}/balance`
+          : item.payload.subOrderId
+            ? `/${locale}/orders/${item.payload.subOrderId}`
+            : `/${locale}/orders`;
     router.push(target);
   };
 

@@ -44,6 +44,10 @@ export const NOTIFICATION_TYPES = [
   // Buyer wallet cash-outs (plan/47 RT4, RT-P4).
   'buyer.wallet_cashout_paid',
   'buyer.wallet_cashout_cancelled',
+  // Messaging (plan/48 MS-D7, MS-D8, MS-T13; in-app only).
+  'buyer.message_new',
+  'seller.message_new',
+  'seller.message_unanswered',
 ] as const;
 
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
@@ -57,6 +61,9 @@ export const notificationPayloadSchema = z.object({
   payoutId: z.string().uuid().optional(),
   /** Buyer wallet cash-out (plan/47 RT4). */
   cashoutId: z.string().uuid().optional(),
+  /** Messaging bell reference (plan/48 MS-T13; ids only, never message text). */
+  threadId: z.string().uuid().optional(),
+  messageId: z.string().uuid().optional(),
   /** Reserve set by admin (plan/45 P3); percent 0 means turned off. */
   reservePercent: z.number().int().optional(),
   reserveDays: z.number().int().optional(),
@@ -181,7 +188,14 @@ export const realtimeGatewayEventSchema = z.discriminatedUnion('namespace', [
   z.object({
     namespace: z.literal('/buyer'),
     room: z.string().min(1),
-    event: z.enum(['order.updated', 'refund.updated', 'price.dropped', 'notification.new']),
+    event: z.enum([
+      'order.updated',
+      'refund.updated',
+      'price.dropped',
+      'notification.new',
+      'message.new',
+      'message.read',
+    ]),
     data: z.record(z.unknown()),
   }),
   z.object({
@@ -193,6 +207,8 @@ export const realtimeGatewayEventSchema = z.discriminatedUnion('namespace', [
       'payout.sent',
       'inventory.low_stock',
       'dispute.updated',
+      'message.new',
+      'message.read',
     ]),
     data: z.record(z.unknown()),
   }),
@@ -653,6 +669,36 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: [],
     digestEligible: false,
     labelKey: 'events.sellerEscrowReleased',
+  },
+  {
+    eventKey: 'buyer.message_new',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.buyerMessageNew',
+  },
+  {
+    eventKey: 'seller.message_new',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerMessageNew',
+  },
+  {
+    eventKey: 'seller.message_unanswered',
+    audience: 'seller',
+    category: 'transactional',
+    channels: ['in_app'],
+    defaultChannels: ['in_app'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.sellerMessageUnanswered',
   },
   {
     eventKey: 'campaign.promo',
@@ -2068,6 +2114,27 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: 'Dispute {{caseNumber}} opened',
     bodyTemplate: 'A-to-Z dispute opened for order {{orderNumber}}.',
+  },
+  {
+    eventKey: 'buyer.message_new',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'New message from seller.',
+  },
+  {
+    eventKey: 'seller.message_new',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'New message from buyer.',
+  },
+  {
+    eventKey: 'seller.message_unanswered',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: 'A buyer message has been waiting over 24 hours.',
   },
 ];
 

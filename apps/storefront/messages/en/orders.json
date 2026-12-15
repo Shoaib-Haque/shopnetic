@@ -262,6 +262,8 @@
       "mute": "Mute",
       "unmute": "Unmute",
       "loadOlder": "Load older messages",
+      "typing": "typing…",
+      "seen": "Seen",
       "noMessagesYet": "No messages yet. Say hello below.",
       "lockedBanner": "This conversation is locked and can no longer receive replies.",
       "attachFiles": "Attach files",
