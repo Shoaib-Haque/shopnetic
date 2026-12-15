@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, AlertCircle } from 'lucide-react';
+import { ArrowLeft, AlertCircle, MessageSquare } from 'lucide-react';
 import { io, type Socket } from 'socket.io-client';
 import { z } from 'zod';
 import { fetchRealtimeTicket, keepTicketFresh, ticketAuth } from '@shopnetic/http-client';
@@ -14,7 +15,8 @@ import {
   type SubOrderView,
 } from '@shopnetic/contracts';
 import { VolumePriceNote } from '@/features/cart/components/volume-price-note';
-import { Button, StatusBadge, ResponsiveImage, Skeleton, notify } from '@shopnetic/ui';
+import { Button, StatusBadge, ResponsiveImage, Skeleton, Spinner, notify } from '@shopnetic/ui';
+import { startBuyerOrderThread } from '@/features/messaging/messaging-api';
 import { FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
 import { cancelParcel, fetchOrder } from '../order-api';
@@ -47,6 +49,8 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
   } | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [messagingParcelId, setMessagingParcelId] = useState<string | null>(null);
+  const router = useRouter();
   // State is too late for a second click in the same moment.
   const sending = useRef(false);
   const online = useOnline();
@@ -437,48 +441,73 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                     </div>
                   ) : null}
 
-                  {sub.canCancel || sub.canDispute || sub.canReturn ? (
-                    <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-                      {sub.canReturn ? (
-                        <Link
-                          href={`/${locale}/account/orders/${encodeURIComponent(order.orderNumber)}/parcels/${encodeURIComponent(sub.id)}/return`}
-                          className="inline-flex min-h-11 items-center justify-center rounded-control border border-border bg-surface px-4 text-body-sm font-medium text-foreground hover:bg-muted"
-                        >
-                          {t('returnOrReplace')}
-                        </Link>
-                      ) : null}
-                      {sub.canDispute ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-11"
-                          disabled={!online || busy}
-                          onClick={() =>
-                            setDisputingParcel({
-                              subOrderId: sub.id,
-                              sellerName: sub.sellerName,
-                              returnHref: sub.canReturn
-                                ? `/${locale}/account/orders/${encodeURIComponent(order.orderNumber)}/parcels/${encodeURIComponent(sub.id)}/return`
-                                : null,
-                            })
-                          }
-                        >
-                          {t('openDispute')}
-                        </Button>
-                      ) : null}
-                      {sub.canCancel ? (
-                        <Button
-                          variant="outline"
-                          className="min-h-11"
-                          disabled={!online || busy}
-                          aria-label={t('cancel.buttonNamed', { seller: sub.sellerName })}
-                          onClick={() => setCancelling(sub)}
-                        >
-                          {t('cancel.button')}
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : null}
+                  <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={!online || busy || messagingParcelId !== null}
+                      onClick={() => {
+                        if (messagingParcelId !== null) return;
+                        setMessagingParcelId(sub.id);
+                        void startBuyerOrderThread(sub.id)
+                          .then((thread) => {
+                            router.push(
+                              `/${locale}/account/messages?threadId=${encodeURIComponent(thread.id)}`,
+                            );
+                          })
+                          .catch(() => {
+                            notify.error(t('messageSellerError'));
+                            setMessagingParcelId(null);
+                          });
+                      }}
+                    >
+                      {messagingParcelId === sub.id ? (
+                        <Spinner className="mr-1.5 h-4 w-4" />
+                      ) : (
+                        <MessageSquare className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                      )}
+                      {t('messageSeller')}
+                    </Button>
+                    {sub.canReturn ? (
+                      <Link
+                        href={`/${locale}/account/orders/${encodeURIComponent(order.orderNumber)}/parcels/${encodeURIComponent(sub.id)}/return`}
+                        className="inline-flex min-h-11 items-center justify-center rounded-control border border-border bg-surface px-4 text-body-sm font-medium text-foreground hover:bg-muted"
+                      >
+                        {t('returnOrReplace')}
+                      </Link>
+                    ) : null}
+                    {sub.canDispute ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11"
+                        disabled={!online || busy}
+                        onClick={() =>
+                          setDisputingParcel({
+                            subOrderId: sub.id,
+                            sellerName: sub.sellerName,
+                            returnHref: sub.canReturn
+                              ? `/${locale}/account/orders/${encodeURIComponent(order.orderNumber)}/parcels/${encodeURIComponent(sub.id)}/return`
+                              : null,
+                          })
+                        }
+                      >
+                        {t('openDispute')}
+                      </Button>
+                    ) : null}
+                    {sub.canCancel ? (
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        disabled={!online || busy}
+                        aria-label={t('cancel.buttonNamed', { seller: sub.sellerName })}
+                        onClick={() => setCancelling(sub)}
+                      >
+                        {t('cancel.button')}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>

@@ -185,6 +185,22 @@ export function ReturnDetailView({
         </p>
       ) : null}
 
+      {data.messageThreadId ? (
+        <Surface
+          variant="raised"
+          className="p-4 flex items-center justify-between gap-3"
+          data-testid="return-message-thread-link"
+        >
+          <span className="text-body-sm text-muted-foreground">{t('conversationPrompt')}</span>
+          <Link
+            href={`/${locale}/account/messages?threadId=${encodeURIComponent(data.messageThreadId)}`}
+            className="inline-flex min-h-11 items-center rounded-control border border-border px-3 text-body-sm font-medium text-primary hover:bg-muted"
+          >
+            {t('viewConversation')}
+          </Link>
+        </Surface>
+      ) : null}
+
       <ReturnEscalatePanel
         data={data}
         locale={locale}

@@ -70,6 +70,13 @@ Buyer Sara asks Apex from the tee's product page: "Does the M fit a 40 inch ches
 - Upload purpose `message` (`StorageService.createMessageAttachmentUploadUrl` + `validateAndProcessMessageAttachment` in `apps/api/src/storage/message-attachment.ts` + `StorageController` `messages/` branch).
 - Permissions in `@shopnetic/auth` (`message:send`, `seller:messages:reply`, `message:moderate`, `message:investigate`), contracts in `packages/contracts/src/messaging.ts` + `error-codes.ts`, and event payloads in `@shopnetic/events` (`messaging.message_sent`, `messaging.thread_read`).
 
+#### MS1 as built
+
+- `apps/api/src/messaging/`: `MessagingModule`, `MessagingService`, `BuyerMessagingController` (`/messaging/v1`), `SellerMessagingController` (`/seller/v1/messaging`). Order threads (buyer + seller start, replacement parcel resolves to original parcel's thread), MS-T7 send checks in strict order (membership 404 → restriction 403 → lock 409 → block 409 → 20/min rate limit 429 → length 422 → `screenUserText` context `'message'` 422 + `blocked_attempt` + 1 open `misinformation_report` at 3 in 24 h → attachments), forward-only read state, `reply_stat` turns, signed short-lived attachment views (PDF download, images inline), seller saved replies CRUD + reorder (max 20, `expectedUpdatedAt` 409 guard).
+- `apps/api/src/orders/returns.service.ts`: `getBuyerReturn` resolves `messageThreadId` for the parcel (or original parcel for replacements).
+- `apps/storefront/`: BFF routes under `/api/messaging/threads/**`, `/[locale]/account/messages` (`MessagesView` with 390 px split layout, attachment upload, 15 s/60 s visibility-aware polling, error/offline draft preservation, double-click block), "Messages" link with unread badge in `AccountMenu`, "Message seller" button on order parcels, and conversation link on `ReturnDetailView`.
+- `apps/seller/`: `/[locale]/messages` (`SellerMessagesView` with All/Unread/Orders tabs, order#/buyer search, saved replies panel, 15 s/60 s polling), "Messages" nav item with unread badge in `SellerShell`, and "Message buyer" button on `OrderDetailView`.
+
 ### 4.2 API (MS-T6 – MS-T10)
 
 - **MS-T6** Buyer `/messaging/v1/threads` (list with unread, cursor), `POST /threads` (`{ sellerId, productId? }` or `{ subOrderId }`, returns existing thread when there is one), `/threads/:id/messages` (cursor, newest first), `POST /threads/:id/messages`, `POST /threads/:id/read`, `POST /threads/:id/mute`. Seller `/seller/v1/messaging/...` same shape plus `POST /blocks`, saved replies. Admin `/admin/v1/messaging/...` (MS-T9).
@@ -174,6 +181,7 @@ Emails or push for messages (MS-D7); staff joining a chat as mediator (MS-D9); b
 
 ## Changelog
 
+- 2026-12-15 — MS1 built: buyer & seller order threads, MS-T7 send checks, attachments, forward-only read state, `reply_stat`, saved replies, storefront & seller `/messages` UI with 15 s/60 s polling, and order/return links.
 - 2026-12-15 — MS0 foundation built (schema, migrations, contracts, permissions, shared screening, upload purpose `message`, `ReportTargetType` `message`, event payload types).
 
 - 2026-12-11 — Plan written. Owner decisions MS-D1–MS-D12 taken (product, shop and order threads; seller starts only on orders; contact details blocked; staff see reported threads + audited investigation; images + PDF 10 MB; 6-month retention; bell only, no emails; reply speed shown; report only, no staff in chat; seller blocks pre-sale only; seen + typing; returns post into order threads). Claude's proposals MS-P1–MS-P9 wait for the owner's OK. Batches MS0–MS4.

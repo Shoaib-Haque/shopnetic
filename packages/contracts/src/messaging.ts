@@ -103,8 +103,17 @@ export type ThreadListQuery = z.infer<typeof threadListQuerySchema>;
 export const threadListResponseSchema = z.object({
   items: z.array(threadListItemSchema),
   nextCursor: z.string().uuid().nullable(),
+  totalUnread: z.number().int().min(0).default(0),
 });
 export type ThreadListResponse = z.infer<typeof threadListResponseSchema>;
+
+export const sellerThreadTabSchema = z.enum(['all', 'unread', 'orders']);
+export type SellerThreadTab = z.infer<typeof sellerThreadTabSchema>;
+
+export const sellerThreadListQuerySchema = threadListQuerySchema.extend({
+  tab: sellerThreadTabSchema.default('all'),
+});
+export type SellerThreadListQuery = z.infer<typeof sellerThreadListQuerySchema>;
 
 export const messageListQuerySchema = z.object({
   cursor: z.string().uuid().optional(),
@@ -115,8 +124,25 @@ export type MessageListQuery = z.infer<typeof messageListQuerySchema>;
 export const messageListResponseSchema = z.object({
   items: z.array(messageViewSchema),
   nextCursor: z.string().uuid().nullable(),
+  thread: threadListItemSchema.optional(),
 });
 export type MessageListResponse = z.infer<typeof messageListResponseSchema>;
+
+export const messageUploadUrlBodySchema = z.object({
+  fileName: z.string().trim().min(1).max(160),
+  contentType: z.string().trim().min(1).max(80),
+});
+export type MessageUploadUrlBody = z.infer<typeof messageUploadUrlBodySchema>;
+
+export const startOrderThreadBodySchema = z.object({
+  subOrderId: z.string().uuid(),
+});
+export type StartOrderThreadBody = z.infer<typeof startOrderThreadBodySchema>;
+
+export const markThreadReadBodySchema = z.object({
+  lastReadMessageId: z.string().uuid().optional(),
+});
+export type MarkThreadReadBody = z.infer<typeof markThreadReadBodySchema>;
 
 export const startThreadBodySchema = z.union([
   z.object({
@@ -152,6 +178,17 @@ export const savedReplyBodySchema = z.object({
   text: z.string().trim().min(1).max(SAVED_REPLY_TEXT_MAX),
 });
 export type SavedReplyBody = z.infer<typeof savedReplyBodySchema>;
+
+export const savedReplyUpdateBodySchema = z.object({
+  text: z.string().trim().min(1).max(SAVED_REPLY_TEXT_MAX),
+  expectedUpdatedAt: z.string().datetime(),
+});
+export type SavedReplyUpdateBody = z.infer<typeof savedReplyUpdateBodySchema>;
+
+export const reorderSavedRepliesBodySchema = z.object({
+  orderedIds: z.array(z.string().uuid()).min(1).max(MAX_SAVED_REPLIES),
+});
+export type ReorderSavedRepliesBody = z.infer<typeof reorderSavedRepliesBodySchema>;
 
 export const savedReplyDtoSchema = z.object({
   id: z.string().uuid(),

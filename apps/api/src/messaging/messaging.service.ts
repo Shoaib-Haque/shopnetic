@@ -1,0 +1,911 @@
+import { basename, extname } from 'node:path';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Prisma } from '@shopnetic/db';
+import type { Actor } from '@shopnetic/auth';
+import {
+  MAX_SAVED_REPLIES,
+  detectMediaFileType,
+  messageListQuerySchema,
+  reorderSavedRepliesBodySchema,
+  savedReplyBodySchema,
+  savedReplyUpdateBodySchema,
+  sellerThreadListQuerySchema,
+  sendMessageBodySchema,
+  threadListQuerySchema,
+  type MessageAttachmentView,
+  type MessageListResponse,
+  type MessageView,
+  type SavedReplyDto,
+  type ThreadListItem,
+  type ThreadListResponse,
+  type UploadUrlResponse,
+} from '@shopnetic/contracts';
+import { z } from 'zod';
+import { AppError } from '../common/app-error.js';
+import { screenUserText } from '../common/text-screening.js';
+import { throwZodValidation } from '../reviews/validation-helper.js';
+import { API_ENV, rateLimitDisabled, type ApiEnv } from '../config/env.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { RedisService } from '../redis/redis.service.js';
+import { isPdfMagicBytes } from '../storage/message-attachment.js';
+import { StorageService } from '../storage/storage.service.js';
+
+const shippingNameSchema = z.object({ fullName: z.string().optional() }).passthrough();
+const uuidSchema = z.string().uuid();
+
+const MESSAGE_SEND_RATE_LIMIT = 20;
+const MESSAGE_SEND_WINDOW_SECONDS = 60;
+const ATTEMPTS_FLAG_THRESHOLD = 3;
+
+const threadInclude = {
+  seller: {
+    select: {
+      id: true,
+      legalName: true,
+      shop: { select: { displayName: true } },
+    },
+  },
+  subOrder: {
+    select: {
+      id: true,
+      order: { select: { orderNumber: true, shippingAddress: true } },
+    },
+  },
+} satisfies Prisma.MessageThreadInclude;
+
+type ThreadWithMeta = Prisma.MessageThreadGetPayload<{ include: typeof threadInclude }>;
+
+@Injectable()
+export class MessagingService {
+  /** In-memory fallback rate-limit window used when Redis is unavailable in unit/test runs. */
+  private readonly fallbackRateWindows = new Map<string, { count: number; resetAt: number }>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+    @Optional() private readonly redis?: RedisService,
+    @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
+  ) {}
+
+  async resolveSellerId(actor: Actor): Promise<string> {
+    const sellerGrant = actor.grants.find((g) => g.scopeType === 'seller' && g.scopeId);
+    if (sellerGrant?.scopeId) {
+      return sellerGrant.scopeId;
+    }
+    const seller = await this.prisma.seller.findUnique({
+      where: { accountId: actor.accountId },
+      select: { id: true },
+    });
+    if (!seller) {
+      throw AppError.forbidden('FORBIDDEN', 'Seller scope required');
+    }
+    return seller.id;
+  }
+
+  private async hitSendRateLimit(accountId: string): Promise<void> {
+    if (this.env && rateLimitDisabled(this.env)) return;
+
+    const key = `rl:msg:send:${accountId}`;
+    if (this.redis) {
+      try {
+        const hit = await this.redis.hitFixedWindow(key, MESSAGE_SEND_WINDOW_SECONDS);
+        if (hit.count > MESSAGE_SEND_RATE_LIMIT) {
+          throw AppError.rateLimited(hit.resetIn);
+        }
+        return;
+      } catch (err) {
+        if (err instanceof AppError) throw err;
+        // Fall through to in-memory window if Redis is not connected (e.g. unit/integration without Redis).
+      }
+    }
+
+    const nowMs = Date.now();
+    const existing = this.fallbackRateWindows.get(key);
+    if (!existing || nowMs >= existing.resetAt) {
+      this.fallbackRateWindows.set(key, {
+        count: 1,
+        resetAt: nowMs + MESSAGE_SEND_WINDOW_SECONDS * 1000,
+      });
+      return;
+    }
+    existing.count += 1;
+    if (existing.count > MESSAGE_SEND_RATE_LIMIT) {
+      const resetIn = Math.max(1, Math.ceil((existing.resetAt - nowMs) / 1000));
+      throw AppError.rateLimited(resetIn);
+    }
+  }
+
+  private extractShippingName(rawAddress: unknown): string {
+    const parsed = shippingNameSchema.safeParse(rawAddress);
+    const name = parsed.success ? parsed.data.fullName?.trim() : undefined;
+    return name && name.length > 0 ? name : 'Customer';
+  }
+
+  private async resolveOriginalSubOrder(subOrderId: string) {
+    if (!uuidSchema.safeParse(subOrderId).success) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Parcel not found' });
+    }
+    let currentId = subOrderId;
+    const seen = new Set<string>();
+    while (true) {
+      if (seen.has(currentId)) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Parcel not found' });
+      }
+      seen.add(currentId);
+      const sub = await this.prisma.subOrder.findUnique({
+        where: { id: currentId },
+        select: {
+          id: true,
+          sellerId: true,
+          replacementOfReturnId: true,
+          order: { select: { accountId: true } },
+          replacementOf: { select: { subOrderId: true } },
+        },
+      });
+      if (!sub) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Parcel not found' });
+      }
+      if (!sub.replacementOfReturnId || !sub.replacementOf?.subOrderId) {
+        return sub;
+      }
+      currentId = sub.replacementOf.subOrderId;
+    }
+  }
+
+  private async toThreadListItem(
+    thread: ThreadWithMeta,
+    side: 'buyer' | 'seller',
+  ): Promise<ThreadListItem> {
+    const lastReadId =
+      side === 'buyer' ? thread.buyerLastReadMessageId : thread.sellerLastReadMessageId;
+
+    const [latestMsg, unreadCount] = await Promise.all([
+      this.prisma.message.findFirst({
+        where: { threadId: thread.id },
+        orderBy: [{ id: 'desc' }],
+        select: { body: true, systemKind: true },
+      }),
+      this.prisma.message.count({
+        where: {
+          threadId: thread.id,
+          senderKind: { not: side },
+          ...(lastReadId ? { id: { gt: lastReadId } } : {}),
+        },
+      }),
+    ]);
+
+    const otherPartyName =
+      side === 'buyer'
+        ? (thread.seller.shop?.displayName ?? thread.seller.legalName)
+        : this.extractShippingName(thread.subOrder?.order.shippingAddress);
+
+    const preview = latestMsg?.body
+      ? latestMsg.body.slice(0, 120)
+      : latestMsg?.systemKind
+        ? `[${latestMsg.systemKind}]`
+        : null;
+
+    return {
+      id: thread.id,
+      kind: thread.kind,
+      buyerAccountId: thread.buyerAccountId,
+      sellerId: thread.sellerId,
+      subOrderId: thread.subOrderId,
+      orderNumber: thread.subOrder?.order.orderNumber ?? null,
+      otherPartyName,
+      product: null,
+      lastMessageAt: thread.lastMessageAt ? thread.lastMessageAt.toISOString() : null,
+      lastMessagePreview: preview,
+      unreadCount,
+      buyerMuted: thread.buyerMuted,
+      lockedAt: thread.lockedAt ? thread.lockedAt.toISOString() : null,
+      lockedReason: thread.lockedReason,
+      updatedAt: thread.updatedAt.toISOString(),
+    };
+  }
+
+  private async assertThreadMember(
+    side: 'buyer' | 'seller',
+    actor: Actor,
+    threadId: string,
+  ): Promise<ThreadWithMeta> {
+    if (!uuidSchema.safeParse(threadId).success) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Thread not found' });
+    }
+    const thread = await this.prisma.messageThread.findUnique({
+      where: { id: threadId },
+      include: threadInclude,
+    });
+    if (!thread) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Thread not found' });
+    }
+    if (side === 'buyer') {
+      if (thread.buyerAccountId !== actor.accountId) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Thread not found' });
+      }
+    } else {
+      const sellerId = await this.resolveSellerId(actor);
+      if (thread.sellerId !== sellerId) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Thread not found' });
+      }
+    }
+    return thread;
+  }
+
+  async startOrderThread(
+    side: 'buyer' | 'seller',
+    actor: Actor,
+    subOrderId: string,
+  ): Promise<ThreadListItem> {
+    const target = await this.resolveOriginalSubOrder(subOrderId);
+    if (side === 'buyer') {
+      if (target.order.accountId !== actor.accountId) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Parcel not found' });
+      }
+    } else {
+      const sellerId = await this.resolveSellerId(actor);
+      if (target.sellerId !== sellerId) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Parcel not found' });
+      }
+    }
+
+    const existing = await this.prisma.messageThread.findUnique({
+      where: { subOrderId: target.id },
+      include: threadInclude,
+    });
+    if (existing) {
+      return this.toThreadListItem(existing, side);
+    }
+
+    try {
+      const created = await this.prisma.messageThread.create({
+        data: {
+          kind: 'order',
+          buyerAccountId: target.order.accountId,
+          sellerId: target.sellerId,
+          subOrderId: target.id,
+        },
+        include: threadInclude,
+      });
+      return this.toThreadListItem(created, side);
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const raced = await this.prisma.messageThread.findUniqueOrThrow({
+          where: { subOrderId: target.id },
+          include: threadInclude,
+        });
+        return this.toThreadListItem(raced, side);
+      }
+      throw err;
+    }
+  }
+
+  async listBuyerThreads(buyerAccountId: string, rawQuery: unknown): Promise<ThreadListResponse> {
+    const parsed = threadListQuerySchema.safeParse(rawQuery ?? {});
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, 'Invalid thread query');
+    }
+    const query = parsed.data;
+
+    const allThreads = await this.prisma.messageThread.findMany({
+      where: {
+        buyerAccountId,
+        ...(query.kind ? { kind: query.kind } : {}),
+      },
+      include: threadInclude,
+      orderBy: [
+        { lastMessageAt: { sort: 'desc', nulls: 'last' } },
+        { updatedAt: 'desc' },
+        { id: 'desc' },
+      ],
+    });
+
+    const mapped = await Promise.all(allThreads.map((t) => this.toThreadListItem(t, 'buyer')));
+    const totalUnread = mapped.reduce((sum, t) => sum + t.unreadCount, 0);
+    const filtered = query.unreadOnly ? mapped.filter((t) => t.unreadCount > 0) : mapped;
+
+    const startIdx = query.cursor
+      ? Math.max(0, filtered.findIndex((t) => t.id === query.cursor) + 1)
+      : 0;
+    const page = filtered.slice(startIdx, startIdx + query.limit);
+    const nextCursor =
+      startIdx + query.limit < filtered.length && page.length > 0
+        ? page[page.length - 1]!.id
+        : null;
+
+    return { items: page, nextCursor, totalUnread };
+  }
+
+  async listSellerThreads(actor: Actor, rawQuery: unknown): Promise<ThreadListResponse> {
+    const sellerId = await this.resolveSellerId(actor);
+    const parsed = sellerThreadListQuerySchema.safeParse(rawQuery ?? {});
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, 'Invalid thread query');
+    }
+    const query = parsed.data;
+
+    const allThreads = await this.prisma.messageThread.findMany({
+      where: {
+        sellerId,
+        ...(query.tab === 'orders' ? { kind: 'order' } : {}),
+      },
+      include: threadInclude,
+      orderBy: [
+        { lastMessageAt: { sort: 'desc', nulls: 'last' } },
+        { updatedAt: 'desc' },
+        { id: 'desc' },
+      ],
+    });
+
+    const mapped = await Promise.all(allThreads.map((t) => this.toThreadListItem(t, 'seller')));
+    const totalUnread = mapped.reduce((sum, t) => sum + t.unreadCount, 0);
+
+    let filtered = mapped;
+    if (query.tab === 'unread' || query.unreadOnly) {
+      filtered = filtered.filter((t) => t.unreadCount > 0);
+    }
+    if (query.q && query.q.length > 0) {
+      const needle = query.q.toLowerCase();
+      filtered = filtered.filter(
+        (t) =>
+          (t.orderNumber?.toLowerCase().includes(needle) ?? false) ||
+          t.otherPartyName.toLowerCase().includes(needle),
+      );
+    }
+
+    const startIdx = query.cursor
+      ? Math.max(0, filtered.findIndex((t) => t.id === query.cursor) + 1)
+      : 0;
+    const page = filtered.slice(startIdx, startIdx + query.limit);
+    const nextCursor =
+      startIdx + query.limit < filtered.length && page.length > 0
+        ? page[page.length - 1]!.id
+        : null;
+
+    return { items: page, nextCursor, totalUnread };
+  }
+
+  private async mapMessageView(
+    msg: Prisma.MessageGetPayload<{
+      include: {
+        attachments: true;
+        returnRequest: { select: { id: true; returnNumber: true; status: true } };
+      };
+    }>,
+  ): Promise<MessageView> {
+    const attachments: MessageAttachmentView[] = await Promise.all(
+      msg.attachments.map(async (att) => ({
+        id: att.id,
+        storageKey: att.storageKey,
+        mime: att.mime,
+        bytes: att.bytes,
+        width: att.width,
+        height: att.height,
+        originalName: att.originalName,
+        viewUrl: await this.storage.createViewUrl(
+          att.storageKey,
+          300,
+          att.mime === 'application/pdf' ? att.originalName : undefined,
+        ),
+        createdAt: att.createdAt.toISOString(),
+      })),
+    );
+
+    return {
+      id: msg.id,
+      threadId: msg.threadId,
+      senderKind: msg.senderKind,
+      senderAccountId: msg.senderAccountId,
+      body: msg.body,
+      product: null,
+      returnRef: msg.returnRequest
+        ? {
+            id: msg.returnRequest.id,
+            returnNumber: msg.returnRequest.returnNumber,
+            status: msg.returnRequest.status,
+          }
+        : null,
+      systemKind: msg.systemKind,
+      attachments,
+      createdAt: msg.createdAt.toISOString(),
+    };
+  }
+
+  async listMessages(
+    side: 'buyer' | 'seller',
+    actor: Actor,
+    threadId: string,
+    rawQuery: unknown,
+  ): Promise<MessageListResponse> {
+    const thread = await this.assertThreadMember(side, actor, threadId);
+    const parsed = messageListQuerySchema.safeParse(rawQuery ?? {});
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, 'Invalid message query');
+    }
+    const query = parsed.data;
+
+    const rows = await this.prisma.message.findMany({
+      where: {
+        threadId: thread.id,
+        ...(query.cursor ? { id: { lt: query.cursor } } : {}),
+      },
+      include: {
+        attachments: { orderBy: { createdAt: 'asc' } },
+        returnRequest: { select: { id: true, returnNumber: true, status: true } },
+      },
+      orderBy: [{ id: 'desc' }],
+      take: query.limit + 1,
+    });
+
+    const hasMore = rows.length > query.limit;
+    const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
+    const nextCursor = hasMore && pageRows.length > 0 ? pageRows[pageRows.length - 1]!.id : null;
+
+    const [items, threadSummary] = await Promise.all([
+      Promise.all(pageRows.map((m) => this.mapMessageView(m))),
+      this.toThreadListItem(thread, side),
+    ]);
+
+    return { items, nextCursor, thread: threadSummary };
+  }
+
+  async createUploadUrl(
+    side: 'buyer' | 'seller',
+    actor: Actor,
+    threadId: string,
+    fileName: string,
+    contentType: string,
+  ): Promise<UploadUrlResponse> {
+    await this.assertThreadMember(side, actor, threadId);
+    return this.storage.createMessageAttachmentUploadUrl(threadId, fileName, contentType);
+  }
+
+  async getAttachmentViewUrl(
+    side: 'buyer' | 'seller',
+    actor: Actor,
+    threadId: string,
+    attachmentId: string,
+  ): Promise<{ url: string; mime: string; originalName: string }> {
+    await this.assertThreadMember(side, actor, threadId);
+    if (!uuidSchema.safeParse(attachmentId).success) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Attachment not found' });
+    }
+    const att = await this.prisma.messageAttachment.findFirst({
+      where: { id: attachmentId, message: { threadId } },
+    });
+    if (!att) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Attachment not found' });
+    }
+    const url = await this.storage.createViewUrl(
+      att.storageKey,
+      300,
+      att.mime === 'application/pdf' ? att.originalName : undefined,
+    );
+    return { url, mime: att.mime, originalName: att.originalName };
+  }
+
+  /**
+   * Shared send pipeline for both buyer and seller (plan/48 MS-T7):
+   * 1. membership (404)
+   * 2. restriction (403 MESSAGING_RESTRICTED)
+   * 3. lock (409 THREAD_LOCKED)
+   * 4. block (pre-sale only; 409 BLOCKED)
+   * 5. rate limit 20/min per sender (429 RATE_LIMITED)
+   * 6. body length & shape (422 VALIDATION_ERROR)
+   * 7. screening context 'message' (422 CONTACT_DETAILS_NOT_ALLOWED + blocked_attempt + flag at 3)
+   * 8. attachments verified (own thread prefix, exist in storage)
+   * 9. atomic transaction: message + attachments + thread.lastMessageAt + reply_stat
+   */
+  async sendMessage(
+    side: 'buyer' | 'seller',
+    actor: Actor,
+    threadId: string,
+    rawBody: unknown,
+  ): Promise<MessageView> {
+    // 1. Membership (404)
+    const thread = await this.assertThreadMember(side, actor, threadId);
+    const now = new Date();
+
+    // 2. Restriction (403 MESSAGING_RESTRICTED)
+    const activeRestriction = await this.prisma.messagingRestriction.findFirst({
+      where: {
+        accountId: actor.accountId,
+        liftedAt: null,
+        OR: [{ until: null }, { until: { gt: now } }],
+      },
+      select: { id: true },
+    });
+    if (activeRestriction) {
+      throw new AppError('MESSAGING_RESTRICTED', 403, {
+        detail: "You can't send messages right now",
+      });
+    }
+
+    // 3. Lock (409 THREAD_LOCKED)
+    if (thread.lockedAt !== null) {
+      throw new AppError('THREAD_LOCKED', 409, {
+        detail: thread.lockedReason ?? 'This conversation is locked',
+      });
+    }
+
+    // 4. Block (pre-sale only; order threads can never be blocked per MS-D10)
+    if (thread.kind === 'pre_sale') {
+      const block = await this.prisma.messagingBlock.findUnique({
+        where: {
+          sellerId_buyerAccountId: {
+            sellerId: thread.sellerId,
+            buyerAccountId: thread.buyerAccountId,
+          },
+        },
+        select: { id: true },
+      });
+      if (block) {
+        throw new AppError('BLOCKED', 409, { detail: "You can't message this seller" });
+      }
+    }
+
+    // 5. Rate limit 20 / min per sender (429)
+    await this.hitSendRateLimit(actor.accountId);
+
+    // 6. Length & shape (422)
+    const parsed = sendMessageBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, 'Invalid message');
+    }
+    const input = parsed.data;
+
+    // 7. Screening with context 'message' (422 CONTACT_DETAILS_NOT_ALLOWED)
+    if (input.body) {
+      const screening = screenUserText(input.body, { context: 'message' });
+      if (screening.flagged) {
+        const since24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+        await this.prisma.$transaction(async (tx) => {
+          await tx.messagingBlockedAttempt.create({
+            data: {
+              accountId: actor.accountId,
+              threadId: thread.id,
+              reason: screening.reason ?? 'contact_detail',
+            },
+          });
+
+          const recentCount = await tx.messagingBlockedAttempt.count({
+            where: {
+              accountId: actor.accountId,
+              createdAt: { gte: since24h },
+            },
+          });
+
+          if (recentCount >= ATTEMPTS_FLAG_THRESHOLD) {
+            const openReport = await tx.misinformationReport.findFirst({
+              where: {
+                targetType: 'message',
+                targetId: actor.accountId,
+                status: { in: ['pending', 'investigating'] },
+              },
+              select: { id: true },
+            });
+            if (!openReport) {
+              await tx.misinformationReport.create({
+                data: {
+                  reporterAccountId: actor.accountId,
+                  targetType: 'message',
+                  targetId: actor.accountId,
+                  reasonCategory: 'scam',
+                  evidenceText: 'message_attempts',
+                  status: 'pending',
+                },
+              });
+            }
+          }
+        });
+
+        throw new AppError('CONTACT_DETAILS_NOT_ALLOWED', 422, {
+          detail: 'Sharing contact details or links is not allowed',
+        });
+      }
+    }
+
+    // 8. Attachments (own uploads under messages/<threadId>/, exist in storage)
+    const expectedPrefix = `messages/${thread.id}/`;
+    const attachmentMeta: Array<{
+      storageKey: string;
+      mime: string;
+      bytes: number;
+      originalName: string;
+    }> = [];
+
+    for (const key of input.attachmentKeys) {
+      if (!key.startsWith(expectedPrefix)) {
+        throw AppError.validation(
+          [{ field: 'attachmentKeys', rule: 'custom', message: 'errors.field.invalid' }],
+          'Attachment does not belong to this thread',
+        );
+      }
+      let buf: Buffer;
+      try {
+        buf = await this.storage.readFileBuffer(key);
+      } catch {
+        throw AppError.validation(
+          [{ field: 'attachmentKeys', rule: 'custom', message: 'errors.field.not_found' }],
+          'Uploaded attachment could not be found',
+        );
+      }
+      const ext = extname(key).toLowerCase();
+      let mime = 'application/octet-stream';
+      if (ext === '.pdf' && isPdfMagicBytes(buf)) {
+        mime = 'application/pdf';
+      } else {
+        const detected = detectMediaFileType(buf);
+        if (detected && detected.kind === 'image') {
+          mime = detected.mimeType;
+        }
+      }
+      const rawName = basename(key).replace(/^\d+-[0-9a-f]+-/, '') || 'attachment';
+      attachmentMeta.push({
+        storageKey: key,
+        mime,
+        bytes: buf.length,
+        originalName: rawName.slice(0, 200),
+      });
+    }
+
+    // 9. Atomic transaction
+    const created = await this.prisma.$transaction(async (tx) => {
+      const msg = await tx.message.create({
+        data: {
+          threadId: thread.id,
+          senderKind: side,
+          senderAccountId: actor.accountId,
+          body: input.body ?? null,
+          ...(attachmentMeta.length > 0
+            ? {
+                attachments: {
+                  create: attachmentMeta.map((a) => ({
+                    storageKey: a.storageKey,
+                    mime: a.mime,
+                    bytes: a.bytes,
+                    originalName: a.originalName,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: {
+          attachments: { orderBy: { createdAt: 'asc' } },
+          returnRequest: { select: { id: true, returnNumber: true, status: true } },
+        },
+      });
+
+      await tx.messageThread.update({
+        where: { id: thread.id },
+        data: {
+          lastMessageAt: msg.createdAt,
+          ...(side === 'buyer'
+            ? { buyerLastReadMessageId: msg.id }
+            : { sellerLastReadMessageId: msg.id }),
+        },
+      });
+
+      if (side === 'buyer') {
+        const openTurn = await tx.messagingReplyStat.findFirst({
+          where: { threadId: thread.id, sellerReplyAt: null },
+          select: { id: true },
+        });
+        if (!openTurn) {
+          await tx.messagingReplyStat.create({
+            data: {
+              threadId: thread.id,
+              buyerMessageAt: msg.createdAt,
+            },
+          });
+        }
+      } else {
+        const openTurn = await tx.messagingReplyStat.findFirst({
+          where: { threadId: thread.id, sellerReplyAt: null },
+          orderBy: { buyerMessageAt: 'asc' },
+          select: { id: true },
+        });
+        if (openTurn) {
+          await tx.messagingReplyStat.update({
+            where: { id: openTurn.id },
+            data: { sellerReplyAt: msg.createdAt },
+          });
+        }
+      }
+
+      return msg;
+    });
+
+    return this.mapMessageView(created);
+  }
+
+  async markThreadRead(
+    side: 'buyer' | 'seller',
+    actor: Actor,
+    threadId: string,
+    lastReadMessageId?: string,
+  ): Promise<{ lastReadMessageId: string | null }> {
+    const thread = await this.assertThreadMember(side, actor, threadId);
+
+    let targetId = lastReadMessageId;
+    if (targetId) {
+      const exists = await this.prisma.message.findFirst({
+        where: { id: targetId, threadId: thread.id },
+        select: { id: true },
+      });
+      if (!exists) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Message not found in thread' });
+      }
+    } else {
+      const latest = await this.prisma.message.findFirst({
+        where: { threadId: thread.id },
+        orderBy: [{ id: 'desc' }],
+        select: { id: true },
+      });
+      targetId = latest?.id;
+    }
+
+    const currentId =
+      side === 'buyer' ? thread.buyerLastReadMessageId : thread.sellerLastReadMessageId;
+
+    if (!targetId) {
+      return { lastReadMessageId: currentId };
+    }
+
+    // Forward-only rule: never move last_read_message_id backwards
+    if (currentId && targetId <= currentId) {
+      return { lastReadMessageId: currentId };
+    }
+
+    await this.prisma.messageThread.update({
+      where: { id: thread.id },
+      data:
+        side === 'buyer'
+          ? { buyerLastReadMessageId: targetId }
+          : { sellerLastReadMessageId: targetId },
+    });
+
+    return { lastReadMessageId: targetId };
+  }
+
+  async toggleBuyerMute(
+    buyerAccountId: string,
+    threadId: string,
+  ): Promise<{ buyerMuted: boolean }> {
+    if (!uuidSchema.safeParse(threadId).success) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Thread not found' });
+    }
+    const thread = await this.prisma.messageThread.findUnique({
+      where: { id: threadId },
+      select: { id: true, buyerAccountId: true, buyerMuted: true },
+    });
+    if (!thread || thread.buyerAccountId !== buyerAccountId) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Thread not found' });
+    }
+    const updated = await this.prisma.messageThread.update({
+      where: { id: thread.id },
+      data: { buyerMuted: !thread.buyerMuted },
+      select: { buyerMuted: true },
+    });
+    return updated;
+  }
+
+  // ── Saved replies (seller only, max 20, updated_at guard) ──────────────────
+
+  private toSavedReplyDto(row: {
+    id: string;
+    sellerId: string;
+    text: string;
+    position: number;
+    createdAt: Date;
+    updatedAt: Date;
+  }): SavedReplyDto {
+    return {
+      id: row.id,
+      sellerId: row.sellerId,
+      text: row.text,
+      position: row.position,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async listSavedReplies(actor: Actor): Promise<SavedReplyDto[]> {
+    const sellerId = await this.resolveSellerId(actor);
+    const rows = await this.prisma.messagingSavedReply.findMany({
+      where: { sellerId },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+    });
+    return rows.map((r) => this.toSavedReplyDto(r));
+  }
+
+  async createSavedReply(actor: Actor, rawBody: unknown): Promise<SavedReplyDto> {
+    const sellerId = await this.resolveSellerId(actor);
+    const parsed = savedReplyBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, 'Invalid saved reply');
+    }
+    const count = await this.prisma.messagingSavedReply.count({ where: { sellerId } });
+    if (count >= MAX_SAVED_REPLIES) {
+      throw AppError.validation(
+        [{ field: 'text', rule: 'too_big', message: 'errors.field.too_big' }],
+        `Maximum ${MAX_SAVED_REPLIES} saved replies allowed`,
+      );
+    }
+    const created = await this.prisma.messagingSavedReply.create({
+      data: {
+        sellerId,
+        text: parsed.data.text,
+        position: count,
+      },
+    });
+    return this.toSavedReplyDto(created);
+  }
+
+  async updateSavedReply(actor: Actor, id: string, rawBody: unknown): Promise<SavedReplyDto> {
+    const sellerId = await this.resolveSellerId(actor);
+    if (!uuidSchema.safeParse(id).success) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Saved reply not found' });
+    }
+    const parsed = savedReplyUpdateBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, 'Invalid saved reply update');
+    }
+
+    const existing = await this.prisma.messagingSavedReply.findUnique({ where: { id } });
+    if (!existing || existing.sellerId !== sellerId) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Saved reply not found' });
+    }
+    if (existing.updatedAt.toISOString() !== parsed.data.expectedUpdatedAt) {
+      throw AppError.conflict('CONFLICT', 'Saved reply was modified concurrently');
+    }
+
+    const updated = await this.prisma.messagingSavedReply.update({
+      where: { id },
+      data: { text: parsed.data.text },
+    });
+    return this.toSavedReplyDto(updated);
+  }
+
+  async deleteSavedReply(actor: Actor, id: string): Promise<{ deleted: true }> {
+    const sellerId = await this.resolveSellerId(actor);
+    if (!uuidSchema.safeParse(id).success) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Saved reply not found' });
+    }
+    const existing = await this.prisma.messagingSavedReply.findUnique({ where: { id } });
+    if (!existing || existing.sellerId !== sellerId) {
+      throw new AppError('NOT_FOUND', 404, { detail: 'Saved reply not found' });
+    }
+    await this.prisma.messagingSavedReply.delete({ where: { id } });
+    return { deleted: true };
+  }
+
+  async reorderSavedReplies(actor: Actor, rawBody: unknown): Promise<SavedReplyDto[]> {
+    const sellerId = await this.resolveSellerId(actor);
+    const parsed = reorderSavedRepliesBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throwZodValidation(parsed.error, 'Invalid reorder payload');
+    }
+
+    const existing = await this.prisma.messagingSavedReply.findMany({
+      where: { sellerId },
+      select: { id: true },
+    });
+    const ownedIds = new Set(existing.map((r) => r.id));
+    for (const id of parsed.data.orderedIds) {
+      if (!ownedIds.has(id)) {
+        throw new AppError('NOT_FOUND', 404, { detail: 'Saved reply not found' });
+      }
+    }
+
+    await this.prisma.$transaction(
+      parsed.data.orderedIds.map((id, idx) =>
+        this.prisma.messagingSavedReply.update({
+          where: { id },
+          data: { position: idx },
+        }),
+      ),
+    );
+    return this.listSavedReplies(actor);
+  }
+}

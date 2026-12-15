@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Check, ChevronDown, Laptop, Moon, Sun, UserRound } from 'lucide-react';
+import { listBuyerThreads } from '@/features/messaging/messaging-api';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,7 +35,42 @@ export function AccountMenu({ locale }: { locale: string }) {
   const { theme, setTheme } = useTheme();
   // Return URL after sign-in — captured when the menu opens so it includes the query string.
   const [returnTo, setReturnTo] = useState('');
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const { signOut, busy } = useSignOut(locale);
+  const isSignedIn = session.status === 'user';
+
+  const refreshUnread = useCallback(async () => {
+    if (!isSignedIn) return;
+    try {
+      const res = await listBuyerThreads();
+      setUnreadMessages(res.totalUnread);
+    } catch {
+      // Ignore transient badge poll errors
+    }
+  }, [isSignedIn]);
+
+  useEffect(() => {
+    if (!isSignedIn) {
+      setUnreadMessages(0);
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await listBuyerThreads();
+        if (!cancelled) setUnreadMessages(res.totalUnread);
+      } catch {
+        // Ignore transient badge poll errors
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isSignedIn]);
 
   if (session.status === 'loading') {
     return (
@@ -101,7 +137,10 @@ export function AccountMenu({ locale }: { locale: string }) {
   return (
     <DropdownMenu
       onOpenChange={(open) => {
-        if (open) setReturnTo(`${window.location.pathname}${window.location.search}`);
+        if (open) {
+          setReturnTo(`${window.location.pathname}${window.location.search}`);
+          void refreshUnread();
+        }
       }}
     >
       <DropdownMenuTrigger data-testid="account-menu-trigger" className={triggerClass}>
@@ -127,6 +166,19 @@ export function AccountMenu({ locale }: { locale: string }) {
             </DropdownMenuItem>
             <DropdownMenuItem asChild className="min-h-11">
               <Link href={`/${locale}/account/orders`}>{t('orders')}</Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild className="min-h-11">
+              <Link
+                href={`/${locale}/account/messages`}
+                className="flex w-full items-center justify-between gap-2"
+              >
+                <span>{t('messages')}</span>
+                {unreadMessages > 0 ? (
+                  <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+                    {unreadMessages}
+                  </span>
+                ) : null}
+              </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild className="min-h-11">
               <Link href={`/${locale}/account/points`}>{t('points')}</Link>

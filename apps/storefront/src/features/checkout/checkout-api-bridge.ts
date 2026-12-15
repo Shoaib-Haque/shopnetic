@@ -233,6 +233,15 @@ export function proxyReviewsRequest(
   return proxyBuyerApiRequest(url, req, opts);
 }
 
+export function proxyMessagingRequest(
+  subpath: string,
+  req: Request,
+  opts: BuyerApiProxyOptions,
+): Promise<NextResponse> {
+  const url = `${serverEnv.API_BASE_URL}/messaging/v1${subpath}`;
+  return proxyBuyerApiRequest(url, req, opts);
+}
+
 /**
  * Socket ticket for the buyer bell (plan/15 section 3): a 60 s `realtime` ticket for `/buyer`.
  * The access token stays in its HttpOnly cookie.

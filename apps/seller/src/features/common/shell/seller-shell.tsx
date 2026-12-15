@@ -20,6 +20,7 @@ import {
 } from '@shopnetic/ui';
 import { canSeeOrders } from '@/features/orders/access';
 import { SellerNotificationBell } from '@/features/notifications/seller-notification-bell';
+import { listSellerThreads } from '@/features/messaging/messaging-api';
 import { activeNavPath, visibleSellerNav, type SellerNavSection } from './nav-config';
 import { useSidebar } from './use-sidebar';
 
@@ -41,6 +42,7 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
   const pathname = usePathname();
   const { collapsed, toggleCollapsed, mobileOpen, setMobileOpen } = useSidebar();
   const [signingOut, setSigningOut] = useState(false);
+  const [unreadMessages, setUnreadMessages] = useState(0);
 
   const isApproved = seller?.status === 'approved';
   // A closed account (also a refused application) has no menu entry.
@@ -52,6 +54,29 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname, setMobileOpen]);
+
+  useEffect(() => {
+    if (!hasNav) {
+      setUnreadMessages(0);
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await listSellerThreads({ limit: 1 });
+        if (!cancelled) setUnreadMessages(res.totalUnread);
+      } catch {
+        // Ignore transient badge poll errors
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [hasNav]);
 
   async function signOut(): Promise<void> {
     if (signingOut) return;
@@ -178,6 +203,7 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
                 locale={locale}
                 active={active}
                 collapsed={collapsed}
+                unreadMessages={unreadMessages}
                 onSignOut={signOut}
                 signingOut={signingOut}
               />
@@ -210,6 +236,7 @@ export function SellerShell({ actor, seller, locale, children }: SellerShellProp
                   locale={locale}
                   active={active}
                   collapsed={false}
+                  unreadMessages={unreadMessages}
                   onClose={() => setMobileOpen(false)}
                   onSignOut={signOut}
                   signingOut={signingOut}
@@ -230,6 +257,7 @@ function SidebarBody({
   locale,
   active,
   collapsed,
+  unreadMessages = 0,
   onClose,
   onSignOut,
   signingOut,
@@ -238,6 +266,7 @@ function SidebarBody({
   locale: string;
   active: string | null;
   collapsed: boolean;
+  unreadMessages?: number;
   /** Mobile drawer only: an explicit close button. */
   onClose?: () => void;
   onSignOut: () => void;
@@ -287,7 +316,14 @@ function SidebarBody({
                       {collapsed ? (
                         <span className="sr-only">{label}</span>
                       ) : (
-                        <span className="truncate">{label}</span>
+                        <span className="flex flex-1 items-center justify-between gap-2 truncate">
+                          <span className="truncate">{label}</span>
+                          {item.key === 'messages' && unreadMessages > 0 ? (
+                            <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                              {unreadMessages}
+                            </span>
+                          ) : null}
+                        </span>
                       )}
                     </Link>
                   </li>

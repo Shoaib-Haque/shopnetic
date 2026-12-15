@@ -6,6 +6,7 @@ import {
   Gift,
   Layers,
   LayoutDashboard,
+  Mail,
   MessageSquare,
   Package,
   Percent,
@@ -45,6 +46,7 @@ export const SELLER_NAV_SECTIONS: SellerNavSection[] = [
     key: 'sales',
     items: [
       { key: 'orders', path: '/orders', icon: ClipboardList, audience: 'orders' },
+      { key: 'messages', path: '/messages', icon: Mail, audience: 'orders' },
       { key: 'returns', path: '/returns', icon: RotateCcw, audience: 'orders' },
       { key: 'reports', path: '/reports', icon: BarChart3, audience: 'approved' },
       { key: 'balance', path: '/balance', icon: Wallet, audience: 'approved' },

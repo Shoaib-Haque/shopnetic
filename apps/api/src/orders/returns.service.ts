@@ -579,7 +579,20 @@ export class ReturnsService {
       throw new AppError('RETURN_NOT_FOUND', 404, { detail: 'Return not found' });
     }
     const shipCfg = await this.shipping.getPrice();
-    return this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor));
+    const view = this.toBuyerView(row, await this.storedOrPreview(row, shipCfg.flatRateMinor));
+    let targetSubOrderId = row.subOrderId;
+    if (row.subOrder.replacementOfReturnId) {
+      const parentRet = await this.prisma.returnRequest.findUnique({
+        where: { id: row.subOrder.replacementOfReturnId },
+        select: { subOrderId: true },
+      });
+      if (parentRet) targetSubOrderId = parentRet.subOrderId;
+    }
+    const thread = await this.prisma.messageThread.findUnique({
+      where: { subOrderId: targetSubOrderId },
+      select: { id: true },
+    });
+    return { ...view, messageThreadId: thread?.id ?? null };
   }
 
   async cancelBuyerReturn(buyerAccountId: string, returnNumber: string): Promise<BuyerReturnView> {

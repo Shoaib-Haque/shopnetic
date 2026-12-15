@@ -11,7 +11,9 @@ import {
   type SellerOrderEvent,
 } from '@shopnetic/contracts';
 import { SellerProductMedia } from '@/components/product-media';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, MessageSquare } from 'lucide-react';
+import { Button, Spinner, notify } from '@shopnetic/ui';
+import { startSellerOrderThread } from '@/features/messaging/messaging-api';
 import { LocalTime } from './local-time';
 import { OrderButtons } from './order-buttons';
 import { useDealRewardText } from '@/features/bogo-deals/seller-bogo-deals-view';
@@ -30,6 +32,7 @@ export function OrderDetailView({
   const t = useTranslations('orders');
   const router = useRouter();
   const [order, setOrder] = useState(initialOrder);
+  const [messagingBuyer, setMessagingBuyer] = useState(false);
   const actions = useOrderActions(
     (_before, after) => setOrder(after),
     () => router.push(`/${locale}/orders`),
@@ -72,7 +75,34 @@ export function OrderDetailView({
           <PaymentFailed order={order} />
           <ReturnReason order={order} />
         </div>
-        <OrderButtons order={order} actions={actions} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={messagingBuyer}
+            onClick={() => {
+              if (messagingBuyer) return;
+              setMessagingBuyer(true);
+              void startSellerOrderThread(order.id)
+                .then((thread) => {
+                  router.push(`/${locale}/messages?threadId=${encodeURIComponent(thread.id)}`);
+                })
+                .catch(() => {
+                  notify.error(t('messageBuyerError'));
+                  setMessagingBuyer(false);
+                });
+            }}
+          >
+            {messagingBuyer ? (
+              <Spinner className="mr-1.5 h-4 w-4" />
+            ) : (
+              <MessageSquare className="mr-1.5 h-4 w-4" aria-hidden />
+            )}
+            {t('messageBuyer')}
+          </Button>
+          <OrderButtons order={order} actions={actions} />
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">

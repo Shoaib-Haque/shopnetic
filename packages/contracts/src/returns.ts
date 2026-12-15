@@ -238,6 +238,8 @@ export const buyerReturnViewSchema = returnViewBaseSchema.extend({
   refundBreakdown: refundBreakdownSchema.nullable().optional(),
   /** plan/47 RT5 (RT-D11): "Ask Shopnetic to review" can be used now (until escalationDeadlineAt). */
   canEscalate: z.boolean().optional(),
+  /** plan/48 MS1 (MS-D12): parcel's order thread id when one exists. */
+  messageThreadId: z.string().uuid().nullable().optional(),
 });
 export type BuyerReturnView = z.infer<typeof buyerReturnViewSchema>;
 
