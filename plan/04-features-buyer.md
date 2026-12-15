@@ -104,7 +104,7 @@ Related: `03-users-and-rbac.md`, `11-search-and-catalog.md`, `12-cart-checkout-o
 | Feature | Notes |
 |---------|-------|
 | Message a seller | Pre-sale question from PDP; post-sale from order. Threaded, attachments, real-time. |
-| Escalate to platform | Adds Service Admin to thread. |
+| Escalate to platform | By reporting a message; staff do not join the chat (`48` MS-D9). |
 | Report | Product, seller, review, or message → Trust & Safety queue. |
 | Help center | Static + contextual articles. Contact form → ticket. |
 

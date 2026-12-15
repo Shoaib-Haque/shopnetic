@@ -9,9 +9,9 @@ not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 120 |
+| Shipped | 121 |
 | Shipped (partial) | 19 |
-| Built, review pending | 8 |
+| Built, review pending | 7 |
 | Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 49 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 120 of 245 features = 49.0 %.**
-- **Done of the launch scope (Deferred left out): 120 of 229 = 52.4 %.**
+- **Done: 121 of 245 features = 49.4 %.**
+- **Done of the launch scope (Deferred left out): 121 of 229 = 52.8 %.**
 - **Before launch (Phase 2b, owner 2026-12-10):** rows marked "Before launch: `21` Phase 2b #N" — in the owner's order (2026-12-11): returns, messaging, platform campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. Search for "Phase 2b #".
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
@@ -116,7 +116,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Cart, checkout, order tracking | Shipped (partial) | `04` / `12` | Cart, checkout, order history and order detail are built. Status changes after placement are `42` OL-3 to OL-5 (built). |
 | Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Wishlist and back-in-stock alerts are not. |
 | Follow sellers | Planned, unscheduled | `04` | |
-| Buyer↔seller messaging, escalation to staff | Built, review pending | `04` / `02` / `48` | **Before launch: `21` Phase 2b #2.** MS0–MS4 built 2026-12-15 (`48`), checked on review, fixed and rechecked the same day; one small chat scroll fix waits for review; escalation is by report only, no staff in the chat (MS-D9). |
+| Buyer↔seller messaging, escalation to staff | Shipped | `04` / `02` / `48` | **Before launch: `21` Phase 2b #2.** MS0–MS4 (`48`) passed on review 2026-12-15 after fixes; escalation is by report only, no staff in the chat (MS-D9). |
 | Automated Price Drop Protection (store-credit wallet) | Flagged gap | `04` section 8.1 / `38` section 3.6 | **Open decision Q40**: no anti-gaming design yet — not buildable as specced. |
 | Crowdsourced group carts & split-pay gifting links | Flagged gap | `04` section 8.1 / `36` / `38` section 3.1 | **Tension with Q4** (guest checkout stance) — see Open decisions below. |
 | Community drop-points & bulk group buys | Flagged gap | `04` section 8.1 / `38` section 3.3 | **Hold — Q37** (platform-operated physical logistics). |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-15 — `48` Messaging (MS0–MS4) Shipped after the review recheck: row Built, review pending → Shipped (8 → 7). Done 120 → 121/245 = 49.4 % (launch 121/229 = 52.8 %).
 - 2026-12-15 — `48` Messaging verified on review, issues fixed in main; status stays Built, review pending until the recheck. No count changes: 120/245.
 - 2026-12-15 — `48` Messaging MS0–MS4 built: row Planned, scheduled → Built, review pending (7 → 8; Planned, scheduled 1 → 0). Nothing Shipped, Done unchanged: 120/245 = 49.0 %.
 - 2026-12-14 — `47` cash-plus-wallet driver amount fixed (RT4 leftover) and passed on review (fed0417c). No status or count change.
