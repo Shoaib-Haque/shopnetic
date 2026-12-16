@@ -13,7 +13,7 @@ Manual UI test status:
 - 2026-12-11: section 18 added (Reports, seller and admin, T363–T385). Not run by the owner yet.
 - 2026-12-14: section 19 added (Returns, seller, delivery, admin, T396–T407, T412–T413, T422–T428; buyer rows in plan/41 R13). Not run by the owner yet.
 - 2026-12-15: section 20 added (Messaging, seller and admin, T429–T442, T451–T455; buyer rows T443–T450, T456–T459 in plan/41 R14). Not run by the owner yet.
-- 2026-12-16: section 21 added (Campaigns and slots, admin and seller, T460–T484; buyer rows T485–T505 in plan/41 R15). Not run by the owner yet.
+- 2026-12-16: section 21 added (Campaigns and slots, admin and seller, T460–T484, new seller T506; buyer rows T485–T505 in plan/41 R15). Not run by the owner yet.
 
 ========== 2. Storefront: moved to plan/41-storefront-manual-tests.md (2026-11-24, in git). Mark results there. ==========
 Only the admin / cross-app tests of the old list stay here.
@@ -1174,3 +1174,7 @@ waiting. [49 XN] = plan/49 section 6 row.
         log; an item that has started has no Delete. [49 B5, E5]
 [ ] T484. Resiliency, campaigns and slots: slow API -> skeleton also on a tab change; 500 -> message with Try again, forms keep
         their input; offline -> offline message; double click -> one request. [49 F1–F3]
+
+--- New seller after onboarding (plan/49 section 9) ---
+[ ] T506. Register a new seller with a buyer account; admin approves it -> Messages, Returns and Catalog health (dashboard) open
+        without an error. Seeded sellers do not show this problem, so use a newly approved one. [49 section 9]
