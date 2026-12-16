@@ -493,9 +493,15 @@ export const publicCategoryBannerSchema = z.object({
 });
 export type PublicCategoryBanner = z.infer<typeof publicCategoryBannerSchema>;
 
+/** The database refuses the NUL character; a search holding one must not end in a 500. */
+const searchTextSchema = z
+  .string()
+  .max(200)
+  .transform((text) => text.replaceAll('\u0000', ' '));
+
 export const publicFeaturedSlotsQuerySchema = z.object({
-  q: z.string().max(200).optional(),
-  category: z.string().max(200).optional(),
+  q: searchTextSchema.optional(),
+  category: searchTextSchema.optional(),
 });
 export type PublicFeaturedSlotsQuery = z.infer<typeof publicFeaturedSlotsQuerySchema>;
 

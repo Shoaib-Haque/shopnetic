@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   normalizeInternalSlotUrl,
   normalizeSlotKeyword,
+  publicFeaturedSlotsQuerySchema,
   slotItemCreateBodySchema,
   type SlotKind,
 } from './slots.js';
@@ -168,5 +169,15 @@ describe('slot links (plan/49 CM-T45)', () => {
     [`/${'a'.repeat(512)}`, null],
   ])('%j → %j', (raw, want) => {
     expect(normalizeInternalSlotUrl(raw)).toBe(want);
+  });
+});
+
+describe('publicFeaturedSlotsQuerySchema', () => {
+  it('drops the NUL character, which the database refuses', () => {
+    expect(publicFeaturedSlotsQuerySchema.parse({ q: 'a\u0000b', category: '\u0000' })).toEqual({
+      q: 'a b',
+      category: ' ',
+    });
+    expect(publicFeaturedSlotsQuerySchema.parse({})).toEqual({});
   });
 });
