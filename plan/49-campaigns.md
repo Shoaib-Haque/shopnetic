@@ -1,6 +1,6 @@
 # 49 — Platform campaigns, flash sales and merchandising slots
 
-Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3 and CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
+Status: BUILDING — CM0 (foundation), CM1 (admin and seller screens), CM2a (buyer pricing and money) and CM2b (display and upkeep) built 2026-12-15 and passed on review 2026-12-16; CM3 (split into CM3a and CM3b on 2026-12-16) and CM4 not started. Owner decisions taken 2026-12-11; Claude's proposals in section 1 taken as accepted with the owner's "start" on 2026-12-15.
 Phase: `21` Phase 2b #3 (owner order 2026-12-11; after returns `47` and messaging `48`).
 Related: `34-coupons-and-promotions.md` (coupon engine, sale items CP-D6, commission CP-D4, volume prices CP-D37, points), `05-features-seller.md` (participate in campaigns, flash sales), `06-features-admin.md` (platform promotions, merch slots), `11` search (index, badges), `15-realtime-and-notifications.md` (bell, Web Push), `42-order-lifecycle.md` (ledger), `30-reporting-and-analytics.md` (reports), `10-seo-strategy.md` (landing pages).
 
@@ -86,7 +86,7 @@ As built in CM1 (2026-12-15):
 - **Seller permission** is checked in the service with the seller's id (`assertCan(actor, permission, { sellerId })`), not with the route decorator. Grants given at onboarding are scoped to the shop, and the decorator without a scope refuses them with 403.
 - **Jobs:** `campaign-sweep` (every minute, status moves and seller bells) and `campaign-applications-bell` (daily 09:00 UTC, one admin bell per campaign with waiting applications).
 - **Seller notices** are one type, `seller.campaign_update` (bell only): invited, approved, rejected, removed, started, cancelled, expired. "Sold out" comes with CM2b.
-- **Moved to CM3:** banner upload (nothing shows a banner before the landing page). The form keeps banner keys that are already stored. Results are in CM3 as planned.
+- **Moved to CM3a:** banner upload (nothing shows a banner before the landing page). The form keeps banner keys that are already stored. Results are in CM3b.
 
 ### 4.2 Pricing (CM-T6 – CM-T9)
 
@@ -141,6 +141,16 @@ Lock order in hold and placement: stock (as today), then campaigns by id, then e
 - **Admin bells** ring from `campaign-sweep`: `campaign.budget_warning` at 80 %, `campaign.budget_used_up` at the end, once per budget amount. If both happen within one minute only "used up" rings.
 - Orders and bells no longer move the campaign's `updated_at`. Before, every order made an admin's open edit form stale (409).
 
+### 4.2b CM3a rules in detail (CM-T28 – CM-T34, 2026-12-16)
+
+- **CM-T28 Banners.** Two optional images per campaign. JPG, PNG or WebP, at most 5 MB. Desktop at least 1200 × 375 px (shown about 16:5), mobile at least 750 × 500 px (shown 3:2); other shapes are cropped. The desktop image is used on phones when there is no mobile one; with no image the page shows a plain header. Files go under `campaign/<uuid>/…`, never under `product/` or `offer/`: the media cleanup job deletes unknown files there. On save the server accepts only a key under `campaign/` whose file exists, is a real image and has the right size; a key that did not change is not checked again. Banners count as texts: they can change while live, not after the end. Replaced files stay in storage (no cleanup yet).
+- **CM-T29 Who sees the page.** `/campaigns/[slug]`: `draft`, `open` and `cancelled` answer 404. `scheduled`: banner, texts and "Starts in …", no products and no prices. `live`: products. `ended`: "This sale has ended" with links to home and to running campaigns, not indexed by search engines. The status follows the dates, not only the stored status: past `ends_at` it is ended, also before the sweeper ran. The sitemap lists `scheduled` and `live`.
+- **CM-T30 Products on the page.** One card per product, 24 per page, from the database and not from search. Only entries that are on or sold out, of offers a buyer can see (active product, variant and offer, approved seller). The price comes from `loadListedCampaignPrices`, so it equals the product page. A product with several entries shows the one with the lowest price that can still be bought and links to that variant. Order: can be bought first, then sold out or out of stock. Sorts: biggest discount (default), price up, price down; ties by product id. Category filter: only categories that have products here; a category includes its children. A bad category, sort or page falls back to the default, no error page.
+- **CM-T31 Freshness.** The page data is cached for 60 seconds at most, also for the first visitor (`neverOlder`, as on product pages). No live socket on this page.
+- **CM-T32 Countdown.** Shown for a flash sale always, and for an event in its last 24 hours; longer than that shows the end date. Format `02:14:10`, with days before it when needed. The server and first client paint show the end date, the clock starts after that. Screen readers get the end time once, not every second. At 0 it shows "Ended" and the page refreshes once (product and landing page, after a random 0–5 seconds); cards only change the text.
+- **CM-T33 "x % claimed".** `floor(sold_qty × 100 / deal_qty)`, only for entries with a deal quantity; sold out = 100. Units in open checkouts do not count. Buyers get the percent, never the numbers. Search, category and shop cards do not show it, because their data is not refreshed at each sale.
+- **CM-T34 Price state for admin and seller.** An approved entry of a live campaign gets a state: **on**; **off, campaign budget** (one unit's platform part does not fit in the budget left, and the entry does not continue on its own); **off, own price is lower**. Admin and seller see it next to "Approved"; the seller never sees amounts of the budget. Admin also sees a warning on waiting, invited and approved entries when one unit's platform part is above the budget left, before approving: "One unit costs Shopnetic $28.50, more than the $20.00 left". Approving stays possible. One shared function decides this, built on `resolveCampaignPricing`. Found on review 2026-12-16.
+
 ### 4.3 Jobs and events (CM-T10 – CM-T12)
 
 - **CM-T10** `campaign-sweeper` (every minute): status moves (`open` → `scheduled` at applications close, → `live` at start, → `ended` at end), reindex the entries' products at each edge (outbox `campaign.offer_price_changed`, see CM2b), send reminders at start.
@@ -160,7 +170,7 @@ Pricing function unit tested with section 3; integration tests for deal quantity
 
 ## 5. Batches
 
-Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one. 6 batches (estimate in `21` was 3) because of price history, the slots screens and CM2 split in two on 2026-12-15. agy started CM2a and Claude finished it; Claude built CM2b; from CM3 on agy builds and Claude verifies.
+Each batch is built, stopped, committed by the owner, refreshed on review and verified by Claude before the next one. 7 batches (estimate in `21` was 3) because of price history, the slots screens, CM2 split in two on 2026-12-15 and CM3 split in two on 2026-12-16. agy started CM2a and Claude finished it; Claude built CM2b; from CM3 on agy builds and Claude verifies.
 
 | Batch | Contents | Needs |
 | --- | --- | --- |
@@ -168,8 +178,9 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | CM1 | Admin campaigns (create, edit, cancel) and seller side (apply, invitations, withdraw), applications queue, reference price rule, sweeper status moves, seller notifications. No buyer pricing yet. | CM0 |
 | CM2a | Money: pricing function and funding split (CM-T6, T7, T18–T21), holds, uses, deal quantity, buyer limit (CM-T8, T22–T24), budget (CM-T9, T25), cancellation (CM-T26), 30-day rule with campaign prices (CM-T27). Cart, checkout and order pages show the campaign price. | CM1 |
 | CM2b | Display and upkeep: product page, buy box, shop page, search price and badge text, reindex and buy box at every start / end / sold out / budget stop, seller offer list, seller "sold out" notice, admin bells 80 % / 100 %. | CM2a |
-| CM3 | Storefront: banner upload in the campaign form, campaign landing pages, badges and countdowns, sold-out states, "Remind me", campaign results for admin and seller (CM-P10). | CM2b |
-| CM4 | Slots: admin slot screens and storefront home hero, curated rails, category banner, search "Featured" row with fallback. Manual tests in `Manual_UI_tests.txt`. | CM3 |
+| CM3a | Banner upload in the campaign form, campaign landing pages, countdowns, "x % claimed", price state for admin and seller (section 4.2b). | CM2b |
+| CM3b | "Remind me" (CM-P6), campaign results for admin and seller with CSV (CM-P10). | CM3a |
+| CM4 | Slots: admin slot screens and storefront home hero, curated rails, category banner, search "Featured" row with fallback. Manual tests in `Manual_UI_tests.txt`. | CM3b |
 
 ## 6. UI Tests Specification
 
@@ -208,12 +219,16 @@ Use review with admin@ (campaign:manage), service@ (no access), seller@ (Apex), 
 - C8 After a campaign at $15.00 ended, applying with the same offer to a new campaign within 30 days uses $15.00 as the lowest price.
 - C9 Seller raises the normal price after approval → the buyer still pays the campaign price and the platform part does not grow.
 
-### Group D — Storefront (CM3)
+### Group D — Storefront (CM3a, CM3b)
 
-- D1 `/campaigns/12-12-sale`: banner, countdown, filters, sort; page title, description and canonical set; ended campaign shows "This sale has ended" with links.
-- D2 Badges and countdown on cards and product page; countdown reaches 0 → price changes after refresh without errors.
-- D3 "Remind me" as a guest → sign-in prompt; signed in → bell at the start (and push if allowed).
-- D4 Results page: admin sees all sellers, a seller sees only their entries; CSV numbers equal the table.
+- D1 (CM3a) `/campaigns/12-12-sale`: banner, countdown, filters, sort; page title, description and canonical set; ended campaign shows "This sale has ended" with links.
+- D1a (CM3a) Scheduled campaign → banner and "Starts in …", no products; draft, open and cancelled → not found page.
+- D1b (CM3a) Admin uploads a desktop and a mobile banner (preview, progress, replace, remove); a PDF, a 6 MB image and a small image each show their own message; the mobile image shows at 390 px.
+- D2 (CM3a) Badges and countdown on cards and product page; countdown reaches 0 → the product page shows the own price by itself, cards say "Ended".
+- D2a (CM3a) Flash with 50 units, 10 sold → "20 % claimed" on the product page, landing page and cart line; last unit sold → "Sold out at deal price" and the card moves to the end of the landing page.
+- D2b (CM3a) Budget $20.00 and an offer where one unit costs Shopnetic $28.50 → admin sees the warning before approving; once live, admin and seller see that the price is off because of the budget.
+- D3 (CM3b) "Remind me" as a guest → sign-in prompt; signed in → bell at the start (and push if allowed).
+- D4 (CM3b) Results page: admin sees all sellers, a seller sees only their entries; CSV numbers equal the table.
 
 ### Group E — Slots (CM4)
 
@@ -243,6 +258,7 @@ Not part of campaigns: seller Messages (`seller/v1/messaging/*`), Returns (`sell
 
 ## Changelog
 
+- 2026-12-16 — CM3 split into CM3a and CM3b (owner). CM3a rules written out (section 4.2b, CM-T28–CM-T34), UI tests D1a, D1b, D2a, D2b added. agy builds CM3a.
 - 2026-12-16 — CM1, CM2a and CM2b checked on review (A1–A5, B1–B5, C1–C9, F1–F4; F5 only for the seller pages at 390 px; offline and 500 were simulated in the page). Two fixes, rechecked on review the same day: product and shop pages no longer show an old cached price to the first visitor; seller Campaigns pages send a signed-out visitor to sign-in.
 - 2026-12-15 — CM2b built, review pending: campaign price, badge and sold-out text on product page, shop page and cards, buy box and search, event at every on / off change, seller offer list and `sold_out` notice, admin budget bells; migration `20270113100000`. Details in "As built in CM2b". UI tests C1a and C1b added.
 - 2026-12-15 — CM2a built, review pending: campaign price in cart, checkout and orders, funding split, holds, uses, buyer limit, budget stop and return, cancellation, 30-day rule; migration `20270112100000`. Choices made while building are in "As built in CM2a" (section 4.2a). UI tests C7a–C7c added.
