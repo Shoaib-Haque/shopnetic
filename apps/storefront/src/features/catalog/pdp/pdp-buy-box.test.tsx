@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from 'next-intl';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/en/product/test-tee',
 }));
 import type { StorefrontProductDetail, StorefrontVariant } from '@shopnetic/contracts';
 import catalogMessages from '../../../../messages/en/catalog.json';

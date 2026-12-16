@@ -29,6 +29,7 @@ import { StepDelivery } from './step-delivery';
 import { StepPayment, type PaymentMethodRef } from './step-payment';
 import { runStripeNextAction, type StripeCardHandle } from './stripe-card-form';
 import { StepReviewPlace } from './step-review-place';
+import { isServed } from './delivery-time';
 import { CheckoutOrderSummary } from './checkout-order-summary';
 
 const COUPON_ERROR_KEY: Record<CouponErrorCode, string> = {
@@ -728,6 +729,17 @@ export function CheckoutView({ locale }: { locale: string }) {
             return false;
           }
 
+          // plan/50 SH-T10: the zone was closed since; the delivery step says so and offers the address.
+          if (code === 'ZONE_NOT_SERVED') {
+            const fresh = checkoutSessionViewSchema.safeParse(err.session);
+            if (fresh.success) setSession(fresh.data);
+            resetIdempotencyKey();
+            setActiveStep('delivery');
+            setCompletedSteps((prev) => ({ ...prev, delivery: false, review: false }));
+            notify.error(tErrors('zoneNotServed'));
+            return false;
+          }
+
           if (showDealError(rawJson) !== null) return false;
 
           if (code === 'PAYMENT_METHOD_REQUIRED') {
@@ -1159,6 +1171,7 @@ export function CheckoutView({ locale }: { locale: string }) {
     placeErrorBanner?.type === 'stock_unavailable' ||
     Boolean(stockUnavailableMap && Object.keys(stockUnavailableMap).length > 0);
 
+  const served = isServed(session);
   const canPlace =
     activeStep === 'review' &&
     Boolean(completedSteps.shipping) &&
@@ -1166,6 +1179,7 @@ export function CheckoutView({ locale }: { locale: string }) {
     Boolean(completedSteps.payment) &&
     Boolean(session.addressId) &&
     session.taxStatus === 'ok' &&
+    served &&
     Boolean(paymentMethod) &&
     Boolean(holdExpiresAt && !holdExpired && !holdFailed) &&
     !isStockUnavailable &&
@@ -1181,6 +1195,7 @@ export function CheckoutView({ locale }: { locale: string }) {
         notify.error(tErrors('selectShippingAddress'));
       }
     } else if (activeStep === 'delivery') {
+      if (!served) return;
       setCompletedSteps((prev) => ({ ...prev, delivery: true }));
       setActiveStep('payment');
     } else if (activeStep === 'payment') {
@@ -1281,6 +1296,7 @@ export function CheckoutView({ locale }: { locale: string }) {
             isCompleted={completedSteps.delivery}
             onOpen={() => setActiveStep('delivery')}
             isOffline={isOffline}
+            onChangeAddress={() => setActiveStep('shipping')}
             onContinue={() => {
               setCompletedSteps((prev) => ({ ...prev, delivery: true }));
               setActiveStep('payment');
@@ -1424,7 +1440,7 @@ export function CheckoutView({ locale }: { locale: string }) {
                   setCompletedSteps((prev) => ({ ...prev, delivery: true }));
                   setActiveStep('payment');
                 }}
-                disabled={isOffline}
+                disabled={!served || isOffline}
                 className="w-full h-11 min-h-[44px] font-semibold text-body-sm shadow-1"
               >
                 {t('steps.delivery.continueToPayment')}

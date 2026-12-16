@@ -20,6 +20,7 @@ import { CartDrawer, type AddedItemDetails } from '@/features/cart/components/ca
 import { flyToCart } from '@/features/cart/fly-to-cart';
 import { SellerRating, formatSellerRatingAvg } from '@/features/shop/components/seller-rating';
 import { CampaignCountdown } from '@/features/campaigns/campaign-countdown';
+import { PdpDeliveryDate } from './pdp-delivery-date';
 import { usePdpSelection } from './pdp-selection';
 import { MessageSellerButton } from '@/features/messaging/message-seller-button';
 import {
@@ -402,7 +403,10 @@ export function PdpBuyBox() {
                 <Truck className="size-4" aria-hidden="true" />
                 {t('delivery')}
               </dt>
-              <dd>{t('shipsIn', { days: offer.handlingDays })}</dd>
+              <dd>
+                {t('shipsIn', { days: offer.handlingDays })}
+                <PdpDeliveryDate handlingDays={offer.handlingDays} locale={locale} />
+              </dd>
               <dt className="flex items-center gap-1.5 text-muted-foreground">
                 <Store className="size-4" aria-hidden="true" />
                 {t('soldBy')}

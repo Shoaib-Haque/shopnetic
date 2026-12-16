@@ -248,6 +248,8 @@ describe.skipIf(!hasDb)('CatalogHealthService (integration)', () => {
       expect(health.listingCompleteness.totalOffers).toBe(1);
       expect(health.listingCompleteness.missingMediaCount).toBe(0);
       expect(health.listingCompleteness.missingDescriptionCount).toBe(0);
+      // The variant has no weight; it is told apart but does not lower the score (plan/50 SH-T12).
+      expect(health.listingCompleteness.missingWeightCount).toBe(1);
       expect(health.listingCompleteness.completenessScorePct).toBe(100);
 
       // Account signals

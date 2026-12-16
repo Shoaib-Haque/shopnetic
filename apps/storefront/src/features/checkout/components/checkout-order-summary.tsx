@@ -10,6 +10,7 @@ import { SpendTierBannerList } from '@/features/cart/components/spend-tier-nudge
 import { DealBannerList, useDealRewardText } from '@/features/cart/components/deal-banner';
 import { CheckoutPoints } from './checkout-points';
 import { CheckoutWallet } from './checkout-wallet';
+import { isServed } from './delivery-time';
 
 export type CheckoutStep = 'shipping' | 'delivery' | 'payment' | 'review';
 
@@ -329,12 +330,16 @@ export function CheckoutOrderSummary({
           </div>
         )}
 
-        <div className="flex items-center justify-between text-caption sm:text-body-sm">
+        <div className="flex items-center justify-between gap-2 text-caption sm:text-body-sm">
           <span className="text-muted-foreground">{t('shipping')}</span>
-          <span className="font-medium text-foreground">
-            {session.shippingTotalMinor === 0
-              ? t('free')
-              : formatMoney(session.shippingTotalMinor, session.currency, locale)}
+          <span className="text-right font-medium text-foreground">
+            {session.taxStatus === 'no_address'
+              ? t('shippingAfterAddress')
+              : !isServed(session)
+                ? t('shippingNotServed')
+                : session.shippingTotalMinor === 0
+                  ? t('free')
+                  : formatMoney(session.shippingTotalMinor, session.currency, locale)}
           </span>
         </div>
 
@@ -475,7 +480,7 @@ export function CheckoutOrderSummary({
           <MotionButton
             type="button"
             onClick={onContinueStep}
-            disabled={isOffline}
+            disabled={!isServed(session) || isOffline}
             className="w-full h-12 min-h-[44px] font-semibold text-body shadow-1"
           >
             Continue to payment

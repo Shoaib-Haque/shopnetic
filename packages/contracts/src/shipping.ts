@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { usStateSchema } from './address.js';
 
-/** Same bounds as the `orders.platform_shipping` CHECK constraints (plan/42 OL-D18). */
+/** Same bounds as the `orders.platform_shipping` and `shipping.zone` CHECK constraints. */
 export const SHIPPING_FLAT_RATE_MAX_MINOR = 100_000; // $1,000.00
 export const SHIPPING_FREE_OVER_MAX_MINOR = 100_000_000; // $1,000,000.00
 
@@ -15,27 +15,6 @@ export const shippingFreeOverMinorSchema = z
   .int()
   .min(1)
   .max(SHIPPING_FREE_OVER_MAX_MINOR);
-
-export const shippingPriceViewSchema = z.object({
-  flatRateMinor: shippingFlatRateMinorSchema,
-  /** `null` = never free. */
-  freeOverMinor: shippingFreeOverMinorSchema.nullable(),
-  currency: z.literal('USD'),
-  /** `null` until a staff member changes the starting price. */
-  updatedBy: z.object({ id: z.string().uuid(), email: z.string().nullable() }).nullable(),
-  updatedAt: z.string().datetime(),
-});
-export type ShippingPriceView = z.infer<typeof shippingPriceViewSchema>;
-
-/** PUT replaces the whole price: `freeOverMinor` must be sent, `null` switches it off. */
-export const updateShippingPriceRequestSchema = z
-  .object({
-    flatRateMinor: shippingFlatRateMinorSchema,
-    freeOverMinor: shippingFreeOverMinorSchema.nullable(),
-    expectedUpdatedAt: z.string().datetime(),
-  })
-  .strict();
-export type UpdateShippingPriceRequest = z.infer<typeof updateShippingPriceRequestSchema>;
 
 // Shipping zones (plan/50 SH-T2, SH-T7, SH-T8). Same bounds as the `shipping.zone` CHECK constraints.
 
@@ -72,6 +51,78 @@ export const shippingZoneFieldsSchema = z
     daysMax: zoneDaysSchema,
   })
   .strict();
+
+const updatedBySchema = z
+  .object({ id: z.string().uuid(), email: z.string().nullable() })
+  .nullable();
+
+/** `way` is not asked for yet: without a carrier every zone is own staff (SH-T29). */
+const zoneRequestFields = shippingZoneFieldsSchema.omit({ way: true });
+const daysInOrder = (z: { daysMin: number; daysMax: number }): boolean => z.daysMax >= z.daysMin;
+const DAYS_ORDER_ISSUE = { message: 'Last day before first day', path: ['daysMax'] };
+
+export const createShippingZoneRequestSchema = zoneRequestFields
+  .refine(daysInOrder, DAYS_ORDER_ISSUE)
+  .refine((z) => z.states.length + z.zipPrefixes.length > 0, {
+    message: 'Pick a state or a ZIP beginning',
+    path: ['states'],
+  });
+export type CreateShippingZoneRequest = z.infer<typeof createShippingZoneRequestSchema>;
+
+/** The whole zone again. The rest zone must send both area lists empty (checked by the API). */
+export const updateShippingZoneRequestSchema = zoneRequestFields
+  .extend({ expectedUpdatedAt: z.string().datetime() })
+  .refine(daysInOrder, DAYS_ORDER_ISSUE);
+export type UpdateShippingZoneRequest = z.infer<typeof updateShippingZoneRequestSchema>;
+
+export const shippingZoneViewSchema = shippingZoneFieldsSchema.extend({
+  id: z.string().uuid(),
+  isRest: z.boolean(),
+  updatedBy: updatedBySchema,
+  updatedAt: z.string().datetime(),
+});
+export type ShippingZoneView = z.infer<typeof shippingZoneViewSchema>;
+
+/** What is not per zone: the return pickup price (plan/47 RT-D3) and the default weight (SH-T8). */
+export const shippingSettingsViewSchema = z.object({
+  returnPickupMinor: shippingFlatRateMinorSchema,
+  defaultWeightG: weightGSchema,
+  updatedBy: updatedBySchema,
+  updatedAt: z.string().datetime(),
+});
+export type ShippingSettingsView = z.infer<typeof shippingSettingsViewSchema>;
+
+export const updateShippingSettingsRequestSchema = z
+  .object({
+    returnPickupMinor: shippingFlatRateMinorSchema,
+    defaultWeightG: weightGSchema,
+    expectedUpdatedAt: z.string().datetime(),
+  })
+  .strict();
+export type UpdateShippingSettingsRequest = z.infer<typeof updateShippingSettingsRequestSchema>;
+
+/** Live zones, the rest zone last. */
+export const shippingAdminViewSchema = z.object({
+  zones: z.array(shippingZoneViewSchema),
+  settings: shippingSettingsViewSchema,
+});
+export type ShippingAdminView = z.infer<typeof shippingAdminViewSchema>;
+
+/** Delivery to the buyer's default address; `null` without one (SH-T11). */
+export const deliveryEstimateSchema = z
+  .object({ delivers: z.boolean(), daysMin: zoneDaysSchema, daysMax: zoneDaysSchema })
+  .nullable();
+export type DeliveryEstimate = z.infer<typeof deliveryEstimateSchema>;
+
+/** Shipping of one seller part in the cart, to the buyer's default address. */
+export const cartShippingSchema = z.object({
+  delivers: z.boolean(),
+  feeMinor: z.number().int().min(0),
+  /** The fee without "free from $X"; more than `feeMinor` when that applies. */
+  fullFeeMinor: z.number().int().min(0),
+  deliverBy: z.string().date().nullable(),
+});
+export type CartShipping = z.infer<typeof cartShippingSchema>;
 
 export interface ZoneArea {
   states: readonly string[];
@@ -132,4 +183,23 @@ export function totalWeightG(
   defaultWeightG: number,
 ): number {
   return lines.reduce((sum, l) => sum + l.qty * (l.weightG || defaultWeightG), 0);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Latest delivery day, YYYY-MM-DD in UTC (SH-T11): handling days, then the zone's days. */
+export function deliverByDate(from: Date, handlingDays: number, zoneDaysMax: number): string {
+  return new Date(from.getTime() + (handlingDays + zoneDaysMax) * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** "Thu, Dec 24" for a `deliverByDate` value. */
+export function formatDeliverBy(date: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
 }

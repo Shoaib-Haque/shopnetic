@@ -29,6 +29,7 @@ import {
   evaluateSessionCoupons,
   type LineForEval,
 } from '../coupons/coupon-eval.js';
+import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { loadLiveSpendTiers } from '../coupons/spend-tier-loader.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
@@ -62,6 +63,7 @@ export class CartRevalidationService {
     @Optional() @Inject(API_ENV) private readonly env?: ApiEnv,
     @Optional() private readonly spendTiers?: SpendTierService,
     @Optional() private readonly bogoDeals?: BogoDealService,
+    @Optional() private readonly shippingPrices?: ShippingPriceService,
   ) {}
 
   async revalidate(cart: CartWithItemsAndAlerts): Promise<CartResponse> {
@@ -72,6 +74,7 @@ export class CartRevalidationService {
     const availableLines: CartLineItem[] = [];
     const availableEvalLines: (LineForEval & { variantId: string })[] = [];
     const unavailableLines: CartLineItem[] = [];
+    const handlingDaysByLine = new Map<string, number>();
     /** C5: list and sale price per available line, for the volume pass after the loop (VP5). */
     const listAndSale = new Map<
       string,
@@ -91,6 +94,7 @@ export class CartRevalidationService {
       try {
         const offer = await this.offerService.get(item.offerId);
         currentSellerName = offer.sellerName;
+        handlingDaysByLine.set(item.id, offer.handlingDays);
         availableStock = Math.max(0, offer.totalAvailable);
         offerMinQty = offer.minQty ?? 1;
         offerMaxQty = offer.maxQty ?? null;
@@ -420,6 +424,7 @@ export class CartRevalidationService {
         subtotalMinor: sellerSubtotal,
         itemCount: sellerItemCount,
         items,
+        shipping: null,
       });
 
       subtotalMinor += sellerSubtotal;
@@ -448,16 +453,33 @@ export class CartRevalidationService {
           ? await this.bogoDeals.getLiveDealsForEval(sellerIdsInCart)
           : await loadLiveDeals(this.prisma, sellerIdsInCart)
         : [];
+    // plan/50 SH-T7: the same rule as checkout, on the items after deals and tiers.
+    const shipQuote =
+      cart.accountId && availableEvalLines.length > 0
+        ? await this.shippingPrices?.quoteForBuyer(cart.accountId, availableEvalLines)
+        : null;
+    const itemsAfterSavings = new Map<string, bigint>();
     const tierEval = evaluateSessionCoupons(
       availableEvalLines,
       [],
-      undefined,
+      (discounted) => {
+        for (const [sellerId, minor] of discounted) itemsAfterSavings.set(sellerId, minor);
+        return new Map();
+      },
       liveTiers,
       liveDeals,
     );
     for (const g of groups) {
       for (const item of g.items) {
         item.dealDiscountMinor = Number(tierEval.perLineDeal.get(item.id) ?? 0n);
+      }
+      if (shipQuote) {
+        g.shipping = shipQuote.cartView(
+          g.sellerId,
+          itemsAfterSavings.get(g.sellerId) ?? BigInt(g.subtotalMinor),
+          Math.max(1, ...g.items.map((i) => handlingDaysByLine.get(i.id) ?? 1)),
+          new Date(),
+        );
       }
     }
     const appliedDeals = tierEval.appliedDeals.map(toAppliedDealView);

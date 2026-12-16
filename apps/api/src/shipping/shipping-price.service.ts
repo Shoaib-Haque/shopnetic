@@ -1,115 +1,120 @@
 import { Injectable } from '@nestjs/common';
-import type { Actor } from '@shopnetic/auth';
-import type { ShippingPriceView, UpdateShippingPriceRequest } from '@shopnetic/contracts';
-import { Prisma } from '@shopnetic/db';
-import { AuditService } from '../audit/audit.service.js';
-import { AppError } from '../common/app-error.js';
+import {
+  deliverByDate,
+  resolveZone,
+  totalWeightG,
+  zonePrice,
+  type CartShipping,
+  type DeliveryEstimate,
+} from '@shopnetic/contracts';
+import type { ShippingZone } from '@shopnetic/db';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** `orders.platform_shipping` holds exactly one row (DB CHECK). */
-const PRICE_ID = 1;
+export const PLATFORM_SHIPPING_ID = 1;
 
-export interface ShippingPrice {
-  flatRateMinor: bigint;
-  /** `null` = never free. */
-  freeOverMinor: bigint | null;
-}
+/**
+ * Shipping to one address, read once per request so every seller part of it is priced alike
+ * (plan/50 SH-T7). The fee is per seller part, however many boxes it takes (SH-P4).
+ */
+export class ShippingQuote {
+  constructor(
+    readonly zone: ShippingZone,
+    private readonly weightBySeller: ReadonlyMap<string, number>,
+  ) {}
 
-interface RequestMeta {
-  ip?: string;
-  correlationId?: string;
-}
+  weightG(sellerId: string): number {
+    return this.weightBySeller.get(sellerId) ?? 0;
+  }
 
-/** Shipping for one parcel, i.e. one seller's part of the order (plan/42 OL-D18). */
-export function calculateShipping(price: ShippingPrice, itemsSubtotalMinor: bigint): bigint {
-  if (price.freeOverMinor !== null && itemsSubtotalMinor >= price.freeOverMinor) return 0n;
-  return price.flatRateMinor;
+  /** Before a free-shipping code (SH-T9). Nothing is charged where nothing is delivered. */
+  price(sellerId: string, itemsMinor: bigint): { feeMinor: bigint; fullFeeMinor: bigint } {
+    if (!this.zone.delivers) return { feeMinor: 0n, fullFeeMinor: 0n };
+    return zonePrice(this.zone, this.weightG(sellerId), itemsMinor);
+  }
+
+  deliverBy(from: Date, handlingDays: number): string | null {
+    return this.zone.delivers ? deliverByDate(from, handlingDays, this.zone.daysMax) : null;
+  }
+
+  cartView(sellerId: string, itemsMinor: bigint, handlingDays: number, now: Date): CartShipping {
+    const { feeMinor, fullFeeMinor } = this.price(sellerId, itemsMinor);
+    return {
+      delivers: this.zone.delivers,
+      feeMinor: Number(feeMinor),
+      fullFeeMinor: Number(fullFeeMinor),
+      deliverBy: this.deliverBy(now, handlingDays),
+    };
+  }
 }
 
 @Injectable()
 export class ShippingPriceService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly audit: AuditService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  /** Read once per request, so every parcel of it is priced alike. Never falls back to a guess. */
-  async getPrice(): Promise<ShippingPrice> {
+  /** The price of a return pickup (plan/47 RT-D3); buyers' shipping comes from `quote`. */
+  async getPrice(): Promise<{ flatRateMinor: bigint }> {
     return this.prisma.platformShipping.findUniqueOrThrow({
-      where: { id: PRICE_ID },
-      select: { flatRateMinor: true, freeOverMinor: true },
+      where: { id: PLATFORM_SHIPPING_ID },
+      select: { flatRateMinor: true },
     });
   }
 
-  async getView(): Promise<ShippingPriceView> {
-    const row = await this.prisma.platformShipping.findUniqueOrThrow({ where: { id: PRICE_ID } });
-    const editor = row.updatedBy
-      ? await this.prisma.account.findUnique({
-          where: { id: row.updatedBy },
-          select: { email: true },
-        })
-      : null;
-    return {
-      ...toAmounts(row),
-      currency: 'USD',
-      updatedBy: row.updatedBy ? { id: row.updatedBy, email: editor?.email ?? null } : null,
-      updatedAt: row.updatedAt.toISOString(),
-    };
-  }
-
-  async update(
-    input: UpdateShippingPriceRequest,
-    actor: Actor,
-    meta: RequestMeta,
-  ): Promise<ShippingPriceView> {
-    const before = await this.prisma.$transaction(async (tx) => {
-      // Lock the row: two staff saving at once must not both pass the stale check.
-      await tx.$queryRaw(
-        Prisma.sql`SELECT id FROM orders.platform_shipping WHERE id = ${PRICE_ID} FOR UPDATE`,
-      );
-      const current = await tx.platformShipping.findUniqueOrThrow({ where: { id: PRICE_ID } });
-      if (Date.parse(input.expectedUpdatedAt) !== current.updatedAt.getTime()) {
-        throw new AppError('CONFLICT', 409, {
-          detail: 'shipping price changed since it was loaded',
-        });
-      }
-      const amounts = toAmounts(current);
-      if (
-        amounts.flatRateMinor === input.flatRateMinor &&
-        amounts.freeOverMinor === input.freeOverMinor
-      ) {
-        return null; // nothing changed: no write, no audit row
-      }
-      await tx.platformShipping.update({
-        where: { id: PRICE_ID },
-        data: {
-          flatRateMinor: BigInt(input.flatRateMinor),
-          freeOverMinor: input.freeOverMinor === null ? null : BigInt(input.freeOverMinor),
-          updatedBy: actor.accountId,
-        },
-      });
-      return amounts;
-    });
-
-    if (before) {
-      await this.audit.record({
-        actorAccountId: actor.accountId,
-        action: 'orders.shipping_price_updated',
-        targetType: 'platform_shipping',
-        targetId: String(PRICE_ID),
-        before,
-        after: { flatRateMinor: input.flatRateMinor, freeOverMinor: input.freeOverMinor },
-        ...(meta.ip ? { ip: meta.ip } : {}),
-        ...(meta.correlationId ? { correlationId: meta.correlationId } : {}),
-      });
+  /** Never falls back to a guess: a missing rest zone or settings row is an error. */
+  async quote(
+    address: { state: string; postalCode: string },
+    lines: readonly { sellerId: string; variantId: string; qty: number }[],
+  ): Promise<ShippingQuote> {
+    const [zones, settings, variants] = await Promise.all([
+      this.liveZones(),
+      this.prisma.platformShipping.findUniqueOrThrow({
+        where: { id: PLATFORM_SHIPPING_ID },
+        select: { defaultWeightG: true },
+      }),
+      this.prisma.variant.findMany({
+        where: { id: { in: [...new Set(lines.map((l) => l.variantId))] } },
+        select: { id: true, weightG: true },
+      }),
+    ]);
+    const weightOf = new Map(variants.map((v) => [v.id, v.weightG]));
+    const linesBySeller = new Map<string, { qty: number; weightG: number | null }[]>();
+    for (const l of lines) {
+      const own = linesBySeller.get(l.sellerId) ?? [];
+      own.push({ qty: l.qty, weightG: weightOf.get(l.variantId) ?? null });
+      linesBySeller.set(l.sellerId, own);
     }
-    return this.getView();
+    return new ShippingQuote(
+      resolveZone(address, zones),
+      new Map(
+        [...linesBySeller].map(([id, own]) => [id, totalWeightG(own, settings.defaultWeightG)]),
+      ),
+    );
   }
-}
 
-function toAmounts(price: ShippingPrice): { flatRateMinor: number; freeOverMinor: number | null } {
-  return {
-    flatRateMinor: Number(price.flatRateMinor),
-    freeOverMinor: price.freeOverMinor === null ? null : Number(price.freeOverMinor),
-  };
+  /** Quote to the buyer's default address, `null` without one (SH-T11). */
+  async quoteForBuyer(
+    accountId: string,
+    lines: readonly { sellerId: string; variantId: string; qty: number }[],
+  ): Promise<ShippingQuote | null> {
+    const address = await this.defaultAddress(accountId);
+    return address && this.quote(address, lines);
+  }
+
+  async estimateForBuyer(accountId: string): Promise<DeliveryEstimate> {
+    const address = await this.defaultAddress(accountId);
+    if (!address) return null;
+    const { delivers, daysMin, daysMax } = resolveZone(address, await this.liveZones());
+    return { delivers, daysMin, daysMax };
+  }
+
+  private liveZones(): Promise<ShippingZone[]> {
+    return this.prisma.shippingZone.findMany({ where: { archivedAt: null } });
+  }
+
+  private defaultAddress(accountId: string): Promise<{ state: string; postalCode: string } | null> {
+    return this.prisma.address.findFirst({
+      where: { accountId, isDefault: true, deletedAt: null },
+      select: { state: true, postalCode: true },
+    });
+  }
 }

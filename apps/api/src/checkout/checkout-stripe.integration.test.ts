@@ -102,7 +102,7 @@ describe.skipIf(!hasDb)('Checkout Stripe S1 flows & provider routing (integratio
 
     paymentProvider = new FakePaymentProvider();
     const audit = new AuditService(pr);
-    const shippingPrices = new ShippingPriceService(pr, audit);
+    const shippingPrices = new ShippingPriceService(pr);
     const tax = new TaxService(testEnv);
     const coupons = new CouponService(pr, audit);
 
@@ -555,7 +555,7 @@ describe.skipIf(!hasDb)('Checkout Stripe S1 flows & provider routing (integratio
     const stripeProv = new StripePaymentProvider(mockClient);
     const stripeCheckout = new CheckoutService(
       pr,
-      new ShippingPriceService(pr, audit),
+      new ShippingPriceService(pr),
       new TaxService(testEnv),
       stripeProv,
       audit,

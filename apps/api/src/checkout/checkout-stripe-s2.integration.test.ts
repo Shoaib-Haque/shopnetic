@@ -218,7 +218,7 @@ describe.skipIf(!hasDb)('Checkout Stripe S2 saved cards + L1/L2 (integration)', 
     redisService = new RedisService(testEnv);
     await redisService.onModuleInit();
     audit = new AuditService(pr);
-    shippingPrices = new ShippingPriceService(pr, audit);
+    shippingPrices = new ShippingPriceService(pr);
     tax = new TaxService(testEnv);
     coupons = new CouponService(pr, audit);
     addressService = new AddressService(pr, audit);

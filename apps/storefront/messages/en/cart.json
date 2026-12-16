@@ -12,6 +12,8 @@
       "subtotal": "Subtotal ({count, plural, one {# item} other {# items}})",
       "shipping": "Shipping",
       "shippingNotice": "Calculated at checkout",
+      "shippingFree": "Free",
+      "shippingNotDelivered": "We do not deliver to your default address",
       "tax": "Tax",
       "taxNotice": "Calculated at checkout",
       "savings": "Automatic savings",
@@ -22,6 +24,11 @@
     },
     "sellerGroup": {
       "soldBy": "Sold by",
+      "shipping": "Shipping",
+      "free": "Free",
+      "deliverBy": "Get it by {date}",
+      "addressForDate": "Enter your address at checkout for shipping and a delivery date",
+      "notDelivered": "We do not deliver to your default address",
       "sellerSubtotal": "Seller subtotal"
     },
     "spendTiers": {

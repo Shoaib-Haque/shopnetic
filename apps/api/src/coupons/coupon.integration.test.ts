@@ -84,9 +84,7 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
   let addressService: AddressService;
   let paymentProvider: FakePaymentProvider;
   let redisService: RedisService;
-  let savedPrice:
-    | Awaited<ReturnType<PrismaClient['platformShipping']['findUniqueOrThrow']>>
-    | undefined;
+  let savedPrice: Awaited<ReturnType<PrismaClient['shippingZone']['findFirstOrThrow']>> | undefined;
 
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const tag = (x: string): string => `itest-cp-${stamp}-${x}`;
@@ -162,7 +160,7 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
     prisma = getPrismaClient();
     const pr = prisma as PrismaService;
     const audit = new AuditService(pr);
-    const shippingService = new ShippingPriceService(pr, audit);
+    const shippingService = new ShippingPriceService(pr);
     const taxService = new TaxService(testEnv);
     paymentProvider = new FakePaymentProvider();
     paymentProvider.onModuleInit();
@@ -187,10 +185,10 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
       new StockService(pr, audit, new BuyboxService(pr)),
     );
 
-    savedPrice = await prisma.platformShipping.findUniqueOrThrow({ where: { id: 1 } });
-    await prisma.platformShipping.update({
-      where: { id: 1 },
-      data: { flatRateMinor: 500n, freeOverMinor: null },
+    savedPrice = await prisma.shippingZone.findFirstOrThrow({ where: { isRest: true } });
+    await prisma.shippingZone.updateMany({
+      where: { isRest: true },
+      data: { baseFeeMinor: 500n, freeOverMinor: null },
     });
 
     const adminAcc = await prisma.account.create({
@@ -355,9 +353,9 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
 
   afterAll(async () => {
     if (savedPrice) {
-      await prisma.platformShipping.update({
-        where: { id: 1 },
-        data: { flatRateMinor: savedPrice.flatRateMinor, freeOverMinor: savedPrice.freeOverMinor },
+      await prisma.shippingZone.updateMany({
+        where: { isRest: true },
+        data: { baseFeeMinor: savedPrice.baseFeeMinor, freeOverMinor: savedPrice.freeOverMinor },
       });
     }
     await redisService.onModuleDestroy();
@@ -1229,9 +1227,9 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
   it('C2: free-shipping codes stack with an item code, threshold after discounts, parcel money, ledger and full cancel', async () => {
     const now = Date.now();
     // CP-D19 proof setup: free over $95. Seller 1 has $100 of items, $90 after the 10% code -> shipping is charged.
-    await prisma.platformShipping.update({
-      where: { id: 1 },
-      data: { flatRateMinor: 500n, freeOverMinor: 9500n },
+    await prisma.shippingZone.updateMany({
+      where: { isRest: true },
+      data: { baseFeeMinor: 500n, freeOverMinor: 9500n },
     });
     try {
       const p10 = code('C2P10');
@@ -1469,9 +1467,9 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
       expect(after.spentMinor).toBe(before.spentMinor - 300n);
       void sellerShip;
     } finally {
-      await prisma.platformShipping.update({
-        where: { id: 1 },
-        data: { flatRateMinor: 500n, freeOverMinor: null },
+      await prisma.shippingZone.updateMany({
+        where: { isRest: true },
+        data: { baseFeeMinor: 500n, freeOverMinor: null },
       });
     }
   });

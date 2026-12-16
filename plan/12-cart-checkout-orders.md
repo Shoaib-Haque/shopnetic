@@ -52,10 +52,11 @@ sub-orders, coordinated by a **saga** with explicit compensations.
    for this attempt), validate every line (exists, active, seller live).
 2. **Address** — choose/add shipping address; per-seller **serviceability**
    check; billing address.
-3. **Shipping** — one platform price per seller's parcel (`42` OL-D18, OL-D27;
-   `orders.platform_shipping`), free from the free-over amount — measured on the
-   parcel's items after coupon discounts (`34` CP-D19); ETA from handling
-   days. Read once per request; a change before Place gives `TOTAL_CHANGED`.
+3. **Shipping** — the price of the address's zone per seller's parcel (`50` SH-T7
+   to SH-T11; base fee plus extra kg), free from the zone's free-over amount —
+   measured on the parcel's items after coupon discounts (`34` CP-D19); delivery
+   day from handling days + zone days. Read once per request; a change before
+   Place gives `TOTAL_CHANGED`, a zone without delivery `ZONE_NOT_SERVED`.
 4. **Promotions** — the line price first takes the seller's volume price when lower than the sale price (`34` section 11, C5); then order (`34` CP-D32): buy X get Y deals first (`34` section 10), then spend tiers (threshold counts items after deals), then codes. Apply platform + seller coupons; validate eligibility,
    stacking rules, budget; compute discount allocation per line. Free-shipping codes (`34` section 8) run after the shipping price: seller code on its parcel, then the platform code on what is left. `total = items - item discounts + shipping - shipping discounts + tax`, tax quoted on discounted items + discounted shipping.
 5. **Tax** — compute per line/sub-order (Tax config; seller is merchant of
@@ -256,6 +257,7 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-12-16 — `50` SH1: shipping comes from zones; the cart shows fee and day for the default address; 409 `ZONE_NOT_SERVED` with the fresh session at Place.
 - 2026-12-02 — Stripe Checkout Idempotency & Concurrency (`plan/44` S1-fix):
   - Stripe PI idempotency key includes `pmRef` (`${idempotencyKey}:${sellerId}:${totalMinor}:${pmRef}`); Stripe idempotency mismatches return `409 IDEMPOTENCY_CONFLICT`. Storefront resets `idempotencyKey` whenever `createPaymentMethod` mints a new `pm_` on a new Place click while preserving it across that click's 3-D Secure loop and `IDEMPOTENCY_IN_PROGRESS` retries.
   - `placeOrder` serializes payment+order creation per session via Redis lock `checkout:place-session:${sessionId}`, voids all open `checkout_authorization` holds for the session on decline, and only voids PIs created by the current attempt on `SessionAlreadyPlacedError`/`P2002`.

@@ -374,6 +374,7 @@
     "buyboxWinRate": "Buy Box Win Rate",
     "buyboxHint": "{winning} of {eligible} eligible offers winning",
     "listingCompleteness": "Listing Completeness",
+    "missingWeightHint": "{count, plural, one {# offer has} other {# offers have}} no weight, so shipping uses a default weight.",
     "completenessHint": "{score}% complete • {missingMedia} missing media",
     "stockHealth": "Stock & Availability",
     "stockHint": "{available} units available • {lowStock} low stock",

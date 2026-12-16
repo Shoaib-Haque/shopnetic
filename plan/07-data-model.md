@@ -211,7 +211,7 @@ Price resolution for (seller, variant):
 | `parcel` | id, sub_order_id (unique), parcel_code (unique), assigned_to, assigned_at, code_hash, code_encrypted, code_tries, received_by, without_code_reason, flagged_at, flag_checked_at, flag_checked_by, proof_type (`code/override/cod_cash`) | Delivery parcel tracking (plan/42 section 3.3). |
 | `delivery_attempt` | id, parcel_id, attempt_no, staff_account_id, outcome (`delivered/failed/refused`), reason, note | Delivery attempt log per parcel (plan/42 section 3.4). |
 | `cod_unpaid` | sub_order_id (PK), account_id, reason, cleared_at, cleared_by, clear_note | Cash parcel the buyer did not take; 2 that are not cleared hide cash on delivery (plan/42 OL-D24). |
-| `platform_shipping` | id (always 1), flat_rate_minor (0..100000), free_over_minor (nullable, 1..100000000), currency (`USD`), updated_by, updated_at | Platform shipping price, exactly one row; starts at 499 / 5000 (plan/42 OL-D18, OL-D27). Read by checkout; changed by staff with `shipping:manage`. |
+| `platform_shipping` | id (always 1), flat_rate_minor (0..100000), free_over_minor (nullable, 1..100000000), currency (`USD`), updated_by, updated_at | Exactly one row. Since `50` SH1: flat_rate_minor is the return pickup price, default_weight_g the weight of a variant without one; free_over_minor is no longer read. Buyer prices are in `shipping.zone`. Changed by staff with `shipping:manage`. |
 | `order_line` | sub_order_id, offer_id, variant_id, product_snapshot (jsonb: title/attrs/image), unit_price, qty, discount_alloc, tax_alloc, tax_code (`33` TX-T3 snapshot), seller_id | Immutable snapshot. |
 | `order_event` | order_id/sub_order_id, type, payload, actor_type (`buyer/seller/staff/system`), actor_account_id, created_at | Status timeline. |
 | `shipment` | sub_order_id, carrier, tracking_no, status, shipped_at, delivered_at, line_qtys (jsonb) | Supports partial shipments. |
@@ -345,6 +345,7 @@ As built in `45` (schema `payment`; full columns and checks in `45` section 3.5)
 
 ## Changelog
 
+- 2026-12-16 — `50` SH1: migration `20270115100000` copies the platform price into the rest zone; checkout reads `shipping.zone`; `platform_shipping` keeps return pickup price and default weight.
 - 2026-12-16 — `50` SH0: schema `shipping` with `zone`; `orders.parcel` gains box_no, warehouse_id, way, status and its dates; `orders.parcel_line`; zone snapshot columns on `orders.sub_order`; `orders.platform_shipping.default_weight_g` (migrations `20270114100000`, `20270114100100`). Nothing reads them before SH1/SH2; see `50` section 4.2.
 - 2026-12-16 — `49` CM4: `promotion.slot_item` is in use (no migration). How many items fit at one moment, and which ones overlap, is checked in the API under one advisory lock per slot, not by a constraint. Rules in `49` section 4.2d.
 - 2026-12-15 — `49` CM2b: `promotion.campaign_entry.sold_out_notice_at` (migration `20270113100000`).

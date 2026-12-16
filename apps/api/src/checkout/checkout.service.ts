@@ -55,11 +55,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { noticeSoldOut } from '../campaigns/campaign-store.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
-import {
-  calculateShipping,
-  ShippingPriceService,
-  type ShippingPrice,
-} from '../shipping/shipping-price.service.js';
+import { ShippingPriceService, type ShippingQuote } from '../shipping/shipping-price.service.js';
 import { PLACEMENT_MIN_REMAINING_MS, TaxService, type TaxQuoteResult } from '../tax/tax.service.js';
 import { TaxInputsService } from '../tax/tax-inputs.service.js';
 import { changedMindReturnable } from '../catalog/returnable.js';
@@ -176,13 +172,21 @@ function mergeSellerDiscounts(
   return merged;
 }
 
+interface GroupMeta {
+  shippingMinor: number;
+  shippingDiscountMinor: number;
+  taxMinor: number;
+  handlingDays: number;
+  /** plan/50: left out while there is no address. */
+  delivers?: boolean;
+  fullShippingMinor?: number;
+  deliverBy?: string | null;
+}
+
 export function toCheckoutSessionView(
   session: CheckoutSession & { lines: CheckoutLine[] },
   address: AddressView | null,
-  groupMeta: Map<
-    string,
-    { shippingMinor: number; shippingDiscountMinor: number; taxMinor: number; handlingDays: number }
-  >,
+  groupMeta: Map<string, GroupMeta>,
   cod: CodStatus,
   appliedCoupons: AppliedCouponView[] = [],
   perSellerDiscounts: Map<
@@ -285,6 +289,9 @@ export function toCheckoutSessionView(
       shippingDiscountMinor,
       totalMinor,
       handlingDays,
+      delivers: meta?.delivers ?? true,
+      fullShippingMinor: meta?.fullShippingMinor ?? shippingMinor,
+      deliverBy: meta?.deliverBy ?? null,
       lines: group.lines,
     };
   });
@@ -608,15 +615,20 @@ export class CheckoutService {
     session: CheckoutSession & { lines: CheckoutLine[] },
     address: AddressView | null = null,
     /** Pass the price this request already read, so one response never mixes two prices. */
-    knownPrice?: ShippingPrice,
+    knownQuote?: ShippingQuote,
   ): Promise<CheckoutSessionView> {
     const offerIds = session.lines.map((l) => l.offerId);
-    const price = address ? (knownPrice ?? (await this.shippingPrices.getPrice())) : undefined;
+    const quote = address
+      ? (knownQuote ?? (await this.shippingPrices.quote(address, session.lines)))
+      : undefined;
     const shippingBySeller = new Map<string, bigint>();
-    const shippingForItems = price
+    const fullShippingBySeller = new Map<string, bigint>();
+    const shippingForItems = quote
       ? (discountedItemsBySeller: Map<string, bigint>): Map<string, bigint> => {
           for (const [sellerId, discountedItems] of discountedItemsBySeller.entries()) {
-            shippingBySeller.set(sellerId, calculateShipping(price, discountedItems));
+            const { feeMinor, fullFeeMinor } = quote.price(sellerId, discountedItems);
+            shippingBySeller.set(sellerId, feeMinor);
+            fullShippingBySeller.set(sellerId, fullFeeMinor);
           }
           return shippingBySeller;
         }
@@ -676,15 +688,8 @@ export class CheckoutService {
       oList.push(line.offerId);
     }
 
-    const groupMeta = new Map<
-      string,
-      {
-        shippingMinor: number;
-        shippingDiscountMinor: number;
-        taxMinor: number;
-        handlingDays: number;
-      }
-    >();
+    const groupMeta = new Map<string, GroupMeta>();
+    const quotedAt = new Date();
 
     let taxStatus: CheckoutTaxStatus = 'no_address';
     let taxExempt: CheckoutTaxExempt | null = null;
@@ -720,6 +725,9 @@ export class CheckoutService {
           shippingDiscountMinor: Number(shipDiscTotal),
           taxMinor: Number(taxMinor),
           handlingDays,
+          delivers: quote?.zone.delivers ?? true,
+          fullShippingMinor: Number(fullShippingBySeller.get(sellerId) ?? shipMinor),
+          deliverBy: quote?.deliverBy(quotedAt, handlingDays) ?? null,
         });
       }
     } else {
@@ -1255,12 +1263,14 @@ export class CheckoutService {
       if (addr) addressView = toAddressView(addr);
     }
 
-    const price = addressView ? await this.shippingPrices.getPrice() : undefined;
+    const quote = addressView
+      ? await this.shippingPrices.quote(addressView, session.lines)
+      : undefined;
     const shippingBySeller = new Map<string, bigint>();
-    const shippingForItems = price
+    const shippingForItems = quote
       ? (discountedItemsBySeller: Map<string, bigint>): Map<string, bigint> => {
           for (const [sellerId, discountedItems] of discountedItemsBySeller.entries()) {
-            shippingBySeller.set(sellerId, calculateShipping(price, discountedItems));
+            shippingBySeller.set(sellerId, quote.price(sellerId, discountedItems).feeMinor);
           }
           return shippingBySeller;
         }
@@ -1338,7 +1348,7 @@ export class CheckoutService {
       include: { lines: true },
     });
 
-    return this.enrichSessionView(updated, addressView, price);
+    return this.enrichSessionView(updated, addressView, quote);
   }
 
   /**
@@ -1875,6 +1885,19 @@ export class CheckoutService {
         });
       }
 
+      // plan/50 SH-T10: before any pricing, because there is no fee for an address we do not serve.
+      const addressView = addressViewSchema.parse(session.addressSnapshot);
+      const quote = await this.shippingPrices.quote(addressView, session.lines);
+      if (!quote.zone.delivers) {
+        throw new AppError('ZONE_NOT_SERVED', 409, {
+          detail: 'Shopnetic does not deliver to this address',
+          extra: {
+            lineIds: session.lines.map((l) => l.id),
+            session: await this.enrichSessionView(session, addressView, quote),
+          },
+        });
+      }
+
       // 5) Re-price lines with effectivePriceMinor (C1) and recompute discounts/shipping/tax
       const now = new Date();
       let freshItemsSubtotal = 0n;
@@ -1911,7 +1934,6 @@ export class CheckoutService {
         groupLines.push(repriced);
       }
 
-      const price = await this.shippingPrices.getPrice();
       const shippingBySeller = new Map<string, bigint>();
       const liveTiers = this.spendTiers
         ? await this.spendTiers.getLiveTiersForEval(
@@ -1931,7 +1953,7 @@ export class CheckoutService {
         sessionId,
         (discountedItemsBySeller) => {
           for (const [sellerId, discountedItems] of discountedItemsBySeller.entries()) {
-            shippingBySeller.set(sellerId, calculateShipping(price, discountedItems));
+            shippingBySeller.set(sellerId, quote.price(sellerId, discountedItems).feeMinor);
           }
           return shippingBySeller;
         },
@@ -1949,8 +1971,6 @@ export class CheckoutService {
       const freshDiscountTotal = couponEval.discountTotalMinor + totalCampaignDiscountMinor;
       const freshPointsDiscount = BigInt(couponEval.points?.applied ?? 0);
       const freshShippingDiscountTotal = couponEval.shippingDiscountTotalMinor;
-
-      const addressView = addressViewSchema.parse(session.addressSnapshot);
 
       let freshShippingTotal = 0n;
       const subOrderBreakdowns: {
@@ -2134,7 +2154,7 @@ export class CheckoutService {
           });
         });
 
-        const enriched = await this.enrichSessionView(updatedSession, addressView, price);
+        const enriched = await this.enrichSessionView(updatedSession, addressView, quote);
 
         throw new AppError('TOTAL_CHANGED', 409, {
           detail: 'Order total has changed. Please review before placing.',
@@ -2155,7 +2175,7 @@ export class CheckoutService {
         });
         throw new AppError('WALLET_CHANGED', 409, {
           detail: 'Your wallet balance changed. Please review before placing.',
-          extra: { session: await this.enrichSessionView(updatedSession, addressView, price) },
+          extra: { session: await this.enrichSessionView(updatedSession, addressView, quote) },
         });
       }
       const walletShares = allocateWallet(
@@ -2612,6 +2632,13 @@ export class CheckoutService {
                 totalMinor: b.totalMinor,
                 walletPaidMinor: b.walletPaidMinor,
                 handlingDays: b.handlingDays,
+                // plan/50 SH-T5: later zone edits never change a placed order.
+                zoneId: quote.zone.id,
+                zoneName: quote.zone.name,
+                way: quote.zone.way,
+                weightG: quote.weightG(b.sellerId),
+                daysMin: quote.zone.daysMin,
+                daysMax: quote.zone.daysMax,
                 shipBy: shipByDate,
                 commissionBps,
                 commissionMinor: commMinor,

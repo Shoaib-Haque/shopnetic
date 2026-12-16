@@ -7,7 +7,6 @@ import type { ApiEnv } from '../config/env.js';
 import { SecretBoxService } from '../crypto/secret-box.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { ShippingPriceService } from '../shipping/shipping-price.service.js';
-import { AuditService } from '../audit/audit.service.js';
 import { disputeRefusals } from './dispute-window.js';
 import { FakePaymentProvider } from '@shopnetic/payments';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
@@ -141,8 +140,7 @@ describe.skipIf(!hasDb)('Returns RT1 (integration)', () => {
   beforeAll(async () => {
     prisma = getPrismaClient();
     const prismaSvc = prisma as PrismaService;
-    const audit = new AuditService(prismaSvc);
-    const shipping = new ShippingPriceService(prismaSvc, audit);
+    const shipping = new ShippingPriceService(prismaSvc);
     const secretBox = new SecretBoxService(testEnv);
     service = new ReturnsService(
       prismaSvc,

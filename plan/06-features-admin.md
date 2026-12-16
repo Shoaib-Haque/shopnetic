@@ -239,6 +239,8 @@ Group 5: Network, Loading & Resiliency Tests
 
 #### Group 7: Platform Shipping Price Settings (`/settings/shipping`)
 
+> Replaced 2026-12-16 by the zones screen (`50` SH1). Use `50` section 6 group A; the rows below describe the old form.
+
 | # | Test Scenario | Target Feature / View | Steps & User Interactions | Expected & Verified Outcome | Verification Artifact |
 |---|---|---|---|---|---|
 | **7.1** | Initial Load & Pricing Card Display | `ShippingPriceForm` (`/settings/shipping`) | Navigate to `/x7f2k9t3m1qp/settings/shipping` as Admin or Super Admin. | Displays PageHeader ("Shipping price"), Platform shipping rates card, flat rate input ($), free shipping threshold switch with amount ($), last changed timestamp with editor email, and dynamic preview box. Menu entry follows the role (`allowedRoles: ['ADMIN', 'SUPER_ADMIN']`, hidden from Service Admin), while the backend API enforces `shipping:manage`. | not captured |
@@ -270,6 +272,7 @@ Group 5: Network, Loading & Resiliency Tests
 
 ## Changelog
 
+- 2026-12-16 — `50` SH1: `/settings/shipping` is now "Shipping zones" (zones, price preview, return pickup price, default weight).
 - 2026-11-25 — Batch OL-1b final fixes: ensured navigation guards and beforeunload are disabled and discard dialog closed while loading or load-error view is active (F1); preserved real error code on 409 conflict reload failure (F3); localized 'off' via messages and simplified Minor diff formatting in audit log (F4); documented that only internal links and tab close/reload are guarded (F2); verified additional edge-case tests (F6).
 - 2026-11-25 — UI tests 7.8–7.12 written (not run).
 - 2026-11-24 — Batch OL-1b (Platform Shipping Rate Management): built `ShippingPriceForm` at `/settings/shipping` under Operations. Menu entry follows the role (`allowedRoles: ['ADMIN', 'SUPER_ADMIN']`, hidden from Service Admin), while the API enforces `shipping:manage`. Includes live pricing preview, switch toggle amount restoration, 409 conflict reload, `beforeunload` unsaved changes guard, in-app navigation discard dialog, Audit Log `orders` domain filter and `platform_shipping` target linking, and UI test specifications Group 7.

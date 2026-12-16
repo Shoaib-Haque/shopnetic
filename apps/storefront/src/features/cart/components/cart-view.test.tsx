@@ -38,6 +38,7 @@ const mockCart: CartResponse = {
     {
       sellerId: SELLER_ID,
       sellerName: 'Acme Store',
+      shipping: null,
       subtotalMinor: 1999,
       itemCount: 1,
       items: [

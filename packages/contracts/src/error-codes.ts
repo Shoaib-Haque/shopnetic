@@ -186,6 +186,10 @@ export const ErrorCode = {
   STOCK_UNAVAILABLE: 'STOCK_UNAVAILABLE',
   HOLD_EXPIRED: 'HOLD_EXPIRED',
   TOTAL_CHANGED: 'TOTAL_CHANGED',
+  /** plan/50 SH-T10: Shopnetic does not deliver to this address (`lineIds`, fresh `session`). */
+  ZONE_NOT_SERVED: 'ZONE_NOT_SERVED',
+  /** plan/50 SH-T2: a state or ZIP beginning is in another live zone (`errors`: area → zone name). */
+  ZONE_AREA_TAKEN: 'ZONE_AREA_TAKEN',
   PAYMENT_DECLINED: 'PAYMENT_DECLINED',
   PAYMENT_ACTION_REQUIRED: 'PAYMENT_ACTION_REQUIRED',
   SAVED_CARD_EXPIRED: 'SAVED_CARD_EXPIRED',

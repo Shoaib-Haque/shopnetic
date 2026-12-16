@@ -29,6 +29,7 @@ export type CatalogHealthStock = z.infer<typeof catalogHealthStockSchema>;
 export const catalogHealthCompletenessSchema = z.object({
   totalOffers: z.number().int().min(0),
   missingMediaCount: z.number().int().min(0),
+  missingWeightCount: z.number().int().min(0).default(0),
   missingDescriptionCount: z.number().int().min(0),
   completenessScorePct: z.number().min(0).max(100),
 });

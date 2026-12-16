@@ -131,6 +131,8 @@ export const subOrderViewSchema = z.object({
   pointsEarned: z.number().int().min(0).nullable().default(null),
   handlingDays: z.number().int().min(0).max(30),
   shipBy: z.string().datetime().nullable(),
+  /** plan/50 SH-T11: latest delivery day promised at placement; null on orders before SH1. */
+  deliverBy: z.string().date().nullable().default(null),
   confirmedAt: z.string().datetime().nullable(),
   packedAt: z.string().datetime().nullable(),
   pickedUpAt: z.string().datetime().nullable(),

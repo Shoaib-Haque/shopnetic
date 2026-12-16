@@ -267,6 +267,11 @@ export function SellerInspectModal({
                   <p className="text-[10px] text-muted-foreground">
                     {catalogHealth.listingCompleteness.missingMediaCount} missing media
                   </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {t('health.missingWeight', {
+                      count: catalogHealth.listingCompleteness.missingWeightCount,
+                    })}
+                  </p>
                 </div>
                 <div className="p-2.5 bg-muted/40 rounded-lg border border-border">
                   <p className="text-[10px] text-muted-foreground uppercase font-medium">

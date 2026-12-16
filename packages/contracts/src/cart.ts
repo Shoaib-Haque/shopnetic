@@ -4,6 +4,7 @@ import { offerConditionSchema } from './inventory.js';
 import { appliedSpendTierViewSchema, spendTierNudgeViewSchema } from './spend-tiers.js';
 import { appliedDealViewSchema, dealNudgeViewSchema } from './bogo-deals.js';
 import { volumeNudgeViewSchema } from './volume-prices.js';
+import { cartShippingSchema } from './shipping.js';
 
 export const PLATFORM_LINE_QTY_CAP = 10;
 export const MAX_CART_LINES = 50;
@@ -106,6 +107,8 @@ export const sellerCartGroupSchema = z.object({
   subtotalMinor: z.number().int(),
   itemCount: z.number().int(),
   items: z.array(cartLineItemSchema),
+  /** plan/50 SH-T7: to the buyer's default address; null for guests and without an address. */
+  shipping: cartShippingSchema.nullable().default(null),
 });
 export type SellerCartGroup = z.infer<typeof sellerCartGroupSchema>;
 

@@ -52,6 +52,12 @@ export const sellerCheckoutGroupSchema = z.object({
   pointsDiscountMinor: z.number().int().min(0).default(0),
   shippingDiscountMinor: z.number().int().min(0).default(0),
   handlingDays: z.number().int().min(1),
+  /** plan/50 SH-T10: false when Shopnetic does not deliver to the address; placement is refused. */
+  delivers: z.boolean().default(true),
+  /** The fee without the zone's "free from $X"; more than `shippingMinor` when that applies. */
+  fullShippingMinor: z.number().int().min(0).default(0),
+  /** plan/50 SH-T11: latest delivery day; null without an address or when not delivered. */
+  deliverBy: z.string().date().nullable().default(null),
   lines: z.array(checkoutLineViewSchema),
 });
 export type SellerCheckoutGroup = z.infer<typeof sellerCheckoutGroupSchema>;

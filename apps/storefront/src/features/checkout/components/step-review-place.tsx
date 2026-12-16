@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { formatMoney, type CheckoutSessionView } from '@shopnetic/contracts';
 import { Button, ResponsiveImage } from '@shopnetic/ui';
 import { MotionButton, AnimatedCollapse, CountdownRing } from '@shopnetic/ui/motion';
+import { DeliveryTime } from './delivery-time';
 
 export interface StepReviewPlaceProps {
   session: CheckoutSessionView;
@@ -58,7 +59,6 @@ export function StepReviewPlace({
 }: StepReviewPlaceProps) {
   const t = useTranslations('checkout.steps.review');
   const tSummary = useTranslations('checkout.summary');
-  const tDelivery = useTranslations('checkout.steps.delivery');
   const tErrors = useTranslations('checkout.errors');
 
   const hasStockUnavailable = Boolean(
@@ -162,7 +162,7 @@ export function StepReviewPlace({
                 <div className="flex items-center justify-between border-b border-border pb-2 text-caption">
                   <span className="font-bold text-foreground">{group.sellerName}</span>
                   <span className="text-muted-foreground">
-                    {tDelivery('handling', { days: group.handlingDays })}
+                    <DeliveryTime group={group} locale={locale} />
                   </span>
                 </div>
 

@@ -85,7 +85,7 @@ describe.skipIf(!hasDb)('Returns RT0 (integration)', () => {
     redisService = new RedisService(testEnv);
     await redisService.onModuleInit();
     const audit = new AuditService(prismaSvc);
-    const shippingService = new ShippingPriceService(prismaSvc, audit);
+    const shippingService = new ShippingPriceService(prismaSvc);
     const taxService = new TaxService(testEnv);
     const paymentProvider = new FakePaymentProvider();
     paymentProvider.onModuleInit();

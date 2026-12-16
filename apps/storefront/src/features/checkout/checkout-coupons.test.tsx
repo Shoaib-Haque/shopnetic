@@ -126,6 +126,9 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
         taxMinor: 400,
         totalMinor: 5900,
         handlingDays: 2,
+        delivers: true,
+        fullShippingMinor: 0,
+        deliverBy: null,
         lines: [
           {
             id: '0193a000-0000-7000-8000-000000000020',

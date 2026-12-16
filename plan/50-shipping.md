@@ -1,6 +1,6 @@
 # 50 — Shipping: zones, boxes from several warehouses, partial shipments, carriers
 
-Status: SH0 built 2026-12-16 (tables and rules only, nothing visible; review check pending). SH1–SH6 not started.
+Status: SH0 (tables and rules) and SH1 (zones, visible to admin and buyers) built 2026-12-16; review check of both pending. SH2–SH6 not started.
 Phase: `21` Phase 2b #4 (after returns `47`, messaging `48` and campaigns `49`).
 Related: `42-order-lifecycle.md` (parcels, delivery staff, ledger), `39-shipping-and-delivery-rate-engine.md` (older rate design; where it differs, this file wins), `12-cart-checkout-orders.md` (checkout), `44-stripe-payments.md` (card holds), `45-payouts.md` (escrow release), `46-invoices.md` (packing slips), `47-returns.md` (refund per item, return pickup), `33-tax-and-vat-engine.md`, `34-coupons-and-promotions.md` (free-shipping codes).
 
@@ -92,6 +92,16 @@ Note on SH-P7: Stripe can charge one hold in several steps ("multicapture"), but
 - **SH-T10** Not delivered here: checkout marks the seller part and blocks placement until the buyer changes the address or removes the items (409 `ZONE_NOT_SERVED` with the line ids). Saved orders are never touched by zone edits.
 - **SH-T11** Delivery date = today + slowest handling days of the part + zone days. Before an address is known the page uses the buyer's default address, else it shows "Enter your address for a delivery date". No guessing from the IP address. Cached pages load it after the first paint, so the product page stays cacheable.
 
+- **As built in SH1** (migration `20270115100000` copies the platform price into "Rest of USA" once more):
+  - API `admin/v1/shipping` (`shipping:manage`): GET; PUT `settings`; POST `zones`; PUT and DELETE `zones/:id`; POST `zones/:id/restore`. Area already used: 409 `ZONE_AREA_TAKEN` naming the area and the zone. Stale save: 409 `CONFLICT`. The old `admin/v1/shipping-price` is removed.
+  - Audit: `shipping.zone_created`, `zone_updated`, `zone_archived`, `zone_restored`, `orders.shipping_settings_updated`.
+  - `platform_shipping.flat_rate_minor` is now **only the return pickup price** (`47` RT-D3), edited under "Other settings" with the default weight. `free_over_minor` is no longer read. Its column goes with a later clean-up.
+  - The date shown is the **last** day (seller handling days + the zone's last day, calendar days, UTC). Orders keep the days of their snapshot; orders placed before SH1 show no date, late, delivered and cancelled parcels neither.
+  - Where nothing is delivered the fee is $0 and is never called free. The estimate for the product page is `GET shipping/v1/me/delivery-estimate` (signed in, default address only). If it fails, the page just keeps "Ships within N days".
+  - There is no address page in the account yet, so the texts point to checkout; a visitor gets "Sign in for a delivery date".
+  - The zone form has no "way" field yet: every zone is own staff until SH4.
+  - Missing weights are counted for sellers (dashboard) and admins (seller details) and do not lower the score. Sellers cannot edit a weight themselves yet; admins can, in the variants dialog.
+
 ### 4.4 Boxes (SH2, SH3)
 
 - **SH-T12** `planBoxes(lines, stocks)` in one place: (1) one warehouse that has everything, default first; (2) otherwise the default warehouse, then the one that covers most of what is left, ties by id; a warehouse the others can do without is dropped again. A line stays in one box when a chosen warehouse has all of it. Built in SH0 as `apps/api/src/shipping/plan-boxes.ts`, used from SH2. It replaces the per-line loop in `holdStock`. Reservations already name the stock row, so boxes follow from the committed reservations at placement.
@@ -129,7 +139,7 @@ Each batch is built, stopped, committed by the owner, refreshed on review and ve
 | --- | --- | --- |
 | **Part 1** | | |
 | SH0 | Foundation: migrations SH-T2 to SH-T5 with the fill of old rows, contracts, `resolveZone` / `zonePrice` / `planBoxes` with tests, permissions. Nothing visible changes. | Built 2026-12-16, review check pending |
-| SH1 | Zones: admin screen in `/settings/shipping`, price and "not delivered here" in cart and checkout, snapshot on the order, delivery date (SH-T7 to SH-T11), missing weights in Catalog health. | SH0 |
+| SH1 | Zones: admin screen in `/settings/shipping`, price and "not delivered here" in cart and checkout, snapshot on the order, delivery date (SH-T7 to SH-T11), missing weights in Catalog health. | Built 2026-12-16, review check pending |
 | SH2 | Boxes: status per box, boxes by warehouse, delivery staff, seller, buyer and admin screens, packing slip per box, capture at first pickup, jobs (SH-T12 to SH-T15, SH-T19 to SH-T21). The largest and riskiest batch; likely SH2a (API, jobs) and SH2b (screens). | SH1 |
 | SH3 | Partial shipments: split, cancel or failure of one box, refund of its items, returns per delivered box, COD rule (SH-T16 to SH-T18, SH-P8, SH-P9). | SH2 |
 | **Part 2** | | |
@@ -211,5 +221,6 @@ A test account at the chosen service, its test key and webhook secret in `.env` 
 
 ## Changelog
 
+- 2026-12-16 — SH1 built: zones screen with preview, zone price and "not delivered" in cart and checkout, snapshot, delivery date on product, cart, checkout and order pages, missing weights. Group A and F1, F2, F3, F5 run on a local scratch stack (F3 offline simulated in the page); not yet on review.
 - 2026-12-16 — SH0 built: zone table with "Rest of USA" at today's price, box columns, `parcel_line` with the check at commit, zone snapshot columns, fill of old boxes, `resolveZone` / `zonePrice` / `totalWeightG` (contracts), `planBoxes` (API), permissions `seller:shipments:manage` and `shipping:labels:read`. Tried on a copy of the review data: 55 boxes, all match their seller part. SH-P1–SH-P14 accepted with the start of SH0.
 - 2026-12-16 — Plan written. Owner decisions SH-D1–SH-D6 (both own staff and carrier, zone decides, own staff first, no COD by carrier, return labels, one multi-carrier service). Proposals SH-P1–SH-P14 wait for the owner. SH-P10 changes the charge moment for carrier boxes from the first scan to the label.

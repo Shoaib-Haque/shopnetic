@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import { Permission, type Actor } from '@shopnetic/auth';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RedisService } from '../redis/redis.service.js';
 import { BuyboxService } from '../inventory/buybox.service.js';
@@ -51,7 +52,15 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
     const warehouseService = new WarehouseService(pr, audit);
     offerService = new OfferService(pr, audit, buyboxService);
     const variantService = new VariantService(pr, audit, buyboxService);
-    const revalidationService = new CartRevalidationService(pr, offerService, sellerService);
+    const revalidationService = new CartRevalidationService(
+      pr,
+      offerService,
+      sellerService,
+      undefined,
+      undefined,
+      undefined,
+      new ShippingPriceService(pr),
+    );
     const idempotency = new IdempotencyService(redis);
 
     cartService = new CartService(
@@ -257,6 +266,63 @@ describe.skipIf(!hasDb)('CartService (integration)', () => {
   });
 
   describe('Empty & Uninitialized Cart', () => {
+    it('shows shipping to the default address of a buyer, and none to a guest (plan/50 SH-T7)', async () => {
+      const account = await prisma.account.create({
+        data: {
+          email: `${s('ship-buyer')}@shopnetic.test`,
+          plane: 'marketplace',
+          status: 'active',
+        },
+      });
+      const owner: CartOwner = { accountId: account.id, anonTokenHash: null };
+      const without = await cartService.addItem(owner, { offerId: offer1Id, qty: 2 });
+      expect(without.groups[0]?.shipping).toBeNull();
+
+      await prisma.address.create({
+        data: {
+          accountId: account.id,
+          fullName: 'Ship Buyer',
+          line1: '1 Main St',
+          city: 'Cheyenne',
+          state: 'WY',
+          postalCode: '82001',
+          isDefault: true,
+        },
+      });
+      const zone = await prisma.shippingZone.create({
+        data: {
+          name: s('zone'),
+          states: ['WY'],
+          baseFeeMinor: 700n,
+          baseWeightG: 500,
+          extraKgMinor: 100n,
+          daysMin: 1,
+          daysMax: 3,
+        },
+      });
+      try {
+        // 2 × the default 500 g: one extra started kg.
+        const group = (await cartService.getCart(owner)).groups[0];
+        expect(group?.shipping).toMatchObject({ delivers: true, feeMinor: 800, fullFeeMinor: 800 });
+        expect(group?.shipping?.deliverBy).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+        await prisma.shippingZone.update({
+          where: { id: zone.id },
+          data: { freeOverMinor: BigInt(group?.subtotalMinor ?? 1) },
+        });
+        expect((await cartService.getCart(owner)).groups[0]?.shipping).toMatchObject({
+          feeMinor: 0,
+          fullFeeMinor: 800,
+        });
+
+        const guest: CartOwner = { accountId: null, anonTokenHash: s('anon-ship') };
+        const guestCart = await cartService.addItem(guest, { offerId: offer1Id, qty: 1 });
+        expect(guestCart.groups[0]?.shipping).toBeNull();
+      } finally {
+        await prisma.shippingZone.delete({ where: { id: zone.id } });
+      }
+    });
+
     it('returns empty cart when owner has neither accountId nor anonTokenHash', async () => {
       const empty = await cartService.getCart({ accountId: null, anonTokenHash: null });
       expect(empty.id).toBeNull();

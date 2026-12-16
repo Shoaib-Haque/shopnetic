@@ -91,6 +91,7 @@ const TARGET_TYPES = [
   'media_asset',
   'seller',
   'platform_shipping',
+  'shipping_zone',
   'platform_campaign',
 ];
 
@@ -142,7 +143,7 @@ function targetHref(event: AuditEvent, locale: string, basePath: string): string
   if (event.targetType === 'platform_campaign') {
     return `/${locale}/${basePath}/campaigns/${encodeURIComponent(event.targetId)}`;
   }
-  if (event.targetType === 'platform_shipping') {
+  if (event.targetType === 'platform_shipping' || event.targetType === 'shipping_zone') {
     return `/${locale}/${basePath}/settings/shipping`;
   }
   return null;

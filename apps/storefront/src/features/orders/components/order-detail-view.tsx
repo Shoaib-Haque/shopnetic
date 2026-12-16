@@ -25,6 +25,7 @@ import { useOnline } from '../use-online';
 import { CancelParcelDialog } from './cancel-parcel-dialog';
 import { ParcelHistory, ParcelSteps } from './parcel-progress';
 import { ParcelDocuments } from './parcel-documents';
+import { DeliverBy } from './deliver-by';
 import { CashNotice, ParcelNotice } from './parcel-notice';
 import { ReviewFormModal } from '@/features/reviews/review-modal';
 import { OpenDisputeModal } from '@/features/reviews/dispute-modal';
@@ -264,6 +265,7 @@ export function OrderDetailView({ locale, orderNumber }: { locale: string; order
                       <h3 className="text-caption font-semibold text-foreground">
                         {t('soldBy', { sellerName: sub.sellerName })}
                       </h3>
+                      <DeliverBy parcel={sub} locale={locale} />
                       {order.subOrders.length > 1 && (
                         <p className="text-caption text-muted-foreground">
                           {t('shipmentCount', {

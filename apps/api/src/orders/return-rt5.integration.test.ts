@@ -169,8 +169,7 @@ describe.skipIf(!hasDb)('Returns RT5 (integration)', () => {
   beforeAll(async () => {
     prisma = getPrismaClient();
     const prismaSvc = prisma as PrismaService;
-    const audit = new AuditService(prismaSvc);
-    const shipping = new ShippingPriceService(prismaSvc, audit);
+    const shipping = new ShippingPriceService(prismaSvc);
     const secretBox = new SecretBoxService(testEnv);
     returnsService = new ReturnsService(
       prismaSvc,

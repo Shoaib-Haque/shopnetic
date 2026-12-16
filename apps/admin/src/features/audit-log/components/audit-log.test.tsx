@@ -986,7 +986,7 @@ describe('AuditLog — Target column deep-links to the live record', () => {
     }
   });
 
-  it('a platform_shipping row links to the Shipping price settings page', async () => {
+  it('shipping settings and zone rows link to the shipping zones page', async () => {
     mockedListAuditEvents.mockResolvedValueOnce({
       events: [
         event({
@@ -994,12 +994,21 @@ describe('AuditLog — Target column deep-links to the live record', () => {
           targetType: 'platform_shipping',
           targetId: '1',
         }),
+        event({
+          id: '01a22c12-0000-7000-8000-0000000000aa',
+          action: 'shipping.zone_updated',
+          targetType: 'shipping_zone',
+          targetId: 'zone-1',
+        }),
       ],
       nextCursor: undefined,
     });
 
     renderAdmin(<AuditLog locale="en" basePath="x7f2k9t3m1qp" />);
-    for (const text of await screen.findAllByText('platform_shipping: 1')) {
+    for (const text of [
+      ...(await screen.findAllByText('platform_shipping: 1')),
+      ...screen.getAllByText('shipping_zone: zone-1'),
+    ]) {
       expect(text.closest('a')).toHaveAttribute('href', '/en/x7f2k9t3m1qp/settings/shipping');
     }
   });

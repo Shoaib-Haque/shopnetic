@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { assertCan, Permission, type Actor } from '@shopnetic/auth';
 import {
+  addressViewSchema,
   COUPON_CODE_REGEX,
   POINTS_EXPIRING_WARN_DAYS,
   normalizeCode,
@@ -21,7 +22,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { calculateShipping, ShippingPriceService } from '../shipping/shipping-price.service.js';
+import { ShippingPriceService } from '../shipping/shipping-price.service.js';
 import {
   checkLimits,
   checkSlot,
@@ -453,14 +454,16 @@ export class CouponService {
       // Evaluate in T7 / S3 order (item codes first, then shipping, then free-shipping codes)
       const linesForEval = session.lines.map(toLineForEval);
       const allCoupons = [...activeClaims.map((c) => c.coupon), coupon];
-      const hasAddress = Boolean(session.addressId || session.addressSnapshot);
-      const shipPrice =
-        hasAddress && this.shippingPrices ? await this.shippingPrices.getPrice() : undefined;
-      const shippingForItems = shipPrice
+      const address = addressViewSchema.safeParse(session.addressSnapshot);
+      const shipQuote =
+        address.success && this.shippingPrices
+          ? await this.shippingPrices.quote(address.data, session.lines)
+          : undefined;
+      const shippingForItems = shipQuote
         ? (discountedItemsBySeller: Map<string, bigint>): Map<string, bigint> => {
             const out = new Map<string, bigint>();
             for (const [sid, amt] of discountedItemsBySeller.entries()) {
-              out.set(sid, calculateShipping(shipPrice, amt));
+              out.set(sid, shipQuote.price(sid, amt).feeMinor);
             }
             return out;
           }

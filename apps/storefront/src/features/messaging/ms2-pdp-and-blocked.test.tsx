@@ -14,6 +14,7 @@ import { PdpSelectionProvider } from '../catalog/pdp/pdp-selection';
 import { MessagesView } from './messages-view';
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/en/product/tee',
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));

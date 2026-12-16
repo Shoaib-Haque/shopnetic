@@ -7,6 +7,7 @@ import { Button, ResponsiveImage } from '@shopnetic/ui';
 import { AnimatedCollapse } from '@shopnetic/ui/motion';
 import { DealBannerList, DealLineNote } from '@/features/cart/components/deal-banner';
 import { VolumePriceNote } from '@/features/cart/components/volume-price-note';
+import { DeliveryTime, isServed } from './delivery-time';
 
 export interface StepDeliveryProps {
   session: CheckoutSessionView;
@@ -16,6 +17,8 @@ export interface StepDeliveryProps {
   onOpen: () => void;
   onContinue: () => void;
   isOffline?: boolean;
+  /** Opens the address step, when Shopnetic does not deliver to the chosen one. */
+  onChangeAddress: () => void;
 }
 
 export function StepDelivery({
@@ -26,8 +29,10 @@ export function StepDelivery({
   onOpen,
   onContinue,
   isOffline = false,
+  onChangeAddress,
 }: StepDeliveryProps) {
   const t = useTranslations('checkout.steps.delivery');
+  const served = isServed(session);
 
   return (
     <section className="rounded-card bg-surface p-4 sm:p-6 shadow-1">
@@ -77,6 +82,23 @@ export function StepDelivery({
       {/* Open step content */}
       <AnimatedCollapse open={isOpen} className="mt-4 pl-0 sm:pl-10">
         <div className="space-y-6">
+          {!served && (
+            <div
+              role="alert"
+              className="space-y-3 rounded-card border border-destructive/40 bg-destructive-muted p-4"
+            >
+              <p className="text-body-sm font-semibold text-destructive">{t('notServed')}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onChangeAddress}
+                className="h-11 min-h-[44px] px-4"
+              >
+                {t('changeAddress')}
+              </Button>
+            </div>
+          )}
           {session.groups.map((group) => {
             const shipDisc = group.shippingDiscountMinor ?? 0;
             const netShipping = Math.max(0, group.shippingMinor - shipDisc);
@@ -100,7 +122,7 @@ export function StepDelivery({
                       {t('sellerHeading', { sellerName: group.sellerName })}
                     </h3>
                     <p className="text-caption text-muted-foreground">
-                      {t('handling', { days: group.handlingDays })}
+                      <DeliveryTime group={group} locale={locale} />
                     </p>
                   </div>
 
@@ -110,22 +132,29 @@ export function StepDelivery({
                         -{formatMoney(group.spendTierDiscountMinor, session.currency, locale)}
                       </div>
                     )}
-                    {shipDisc > 0 && group.shippingMinor > 0 && (
+                    {/* Before the zone's "free from $X" and any free-shipping code (plan/50 SH-T9). */}
+                    {group.fullShippingMinor > netShipping && (
                       <span className="mr-1.5 text-caption text-muted-foreground line-through">
-                        {formatMoney(group.shippingMinor, session.currency, locale)}
+                        {formatMoney(group.fullShippingMinor, session.currency, locale)}
                       </span>
                     )}
-                    <span
-                      className={`text-body-sm font-semibold ${isFree ? 'text-success' : 'text-foreground'}`}
-                    >
-                      {isFree
-                        ? shipCouponCode
-                          ? t('freeShippingWithCode', { code: shipCouponCode })
-                          : t('freeShipping')
-                        : t('shippingCost', {
-                            cost: formatMoney(netShipping, session.currency, locale),
-                          })}
-                    </span>
+                    {group.delivers ? (
+                      <span
+                        className={`text-body-sm font-semibold ${isFree ? 'text-success' : 'text-foreground'}`}
+                      >
+                        {isFree
+                          ? shipCouponCode
+                            ? t('freeShippingWithCode', { code: shipCouponCode })
+                            : t('freeShipping')
+                          : t('shippingCost', {
+                              cost: formatMoney(netShipping, session.currency, locale),
+                            })}
+                      </span>
+                    ) : (
+                      <span className="text-body-sm font-semibold text-destructive">
+                        {t('notServedGroup')}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -223,7 +252,7 @@ export function StepDelivery({
             <Button
               type="button"
               onClick={onContinue}
-              disabled={isOffline}
+              disabled={isOffline || !served}
               className="h-11 min-h-[44px] px-6 font-semibold"
             >
               Continue to payment

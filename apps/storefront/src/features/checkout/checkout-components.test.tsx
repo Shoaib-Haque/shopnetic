@@ -195,6 +195,9 @@ const mockSession: CheckoutSessionView = {
       shippingDiscountMinor: 0,
       totalMinor: 6061,
       handlingDays: 2,
+      delivers: true,
+      fullShippingMinor: 0,
+      deliverBy: null,
       lines: [
         {
           id: 'b0000000-0000-0000-0000-000000000001',
@@ -303,6 +306,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
     it('renders seller shipping details and handling days', () => {
       const html = wrap(
         <StepDelivery
+          onChangeAddress={vi.fn()}
           session={mockSession}
           locale="en"
           isOpen={true}
@@ -316,6 +320,38 @@ describe('Checkout Component Tests & Step State Machine', () => {
       expect(html).toContain('Ships in 2 days');
       expect(html).toContain('$5.99');
       expect(html).toContain('Premium Wireless Headphones');
+    });
+
+    const delivery = (group: Partial<CheckoutSessionView['groups'][number]>): string =>
+      wrap(
+        <StepDelivery
+          session={{ ...mockSession, groups: [{ ...mockSession.groups[0]!, ...group }] }}
+          locale="en"
+          isOpen={true}
+          isCompleted={false}
+          onOpen={vi.fn()}
+          onContinue={vi.fn()}
+          onChangeAddress={vi.fn()}
+        />,
+      );
+
+    it('shows the delivery day, and the zone fee struck through when it is free from $X', () => {
+      const html = delivery({
+        shippingMinor: 0,
+        fullShippingMinor: 1249,
+        deliverBy: '2026-12-24',
+      });
+      expect(html).toContain('Get it by Thu, Dec 24');
+      expect(html).toContain('FREE Shipping');
+      expect(html).toMatch(/line-through">\$12\.49/);
+    });
+
+    it('blocks the step where Shopnetic does not deliver, and never calls it free', () => {
+      const html = delivery({ delivers: false, shippingMinor: 0 });
+      expect(html).toContain('We do not deliver to this address. Choose another address');
+      expect(html).toContain('Change address');
+      expect(html).not.toContain('FREE Shipping');
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Continue to payment/);
     });
 
     it('shows FREE Shipping when shipping cost is 0', () => {
@@ -332,6 +368,7 @@ describe('Checkout Component Tests & Step State Machine', () => {
 
       const html = wrap(
         <StepDelivery
+          onChangeAddress={vi.fn()}
           session={freeShippingSession}
           locale="en"
           isOpen={true}

@@ -1,5 +1,6 @@
 import {
   canTransition,
+  deliverByDate,
   isLateForBuyer,
   type AddressView,
   type CancelReason,
@@ -50,6 +51,8 @@ export interface OrderDetailSource {
     /** plan/47 RT4: optional so older callers and fixtures need not set it. */
     walletPaidMinor?: bigint;
     handlingDays: number;
+    /** plan/50 SH-T5: null on orders before SH1 and on replacement parcels. */
+    daysMax?: number | null;
     shipBy: Date | null;
     confirmedAt: Date | null;
     packedAt: Date | null;
@@ -176,6 +179,10 @@ export function toOrderDetailView(
         pointsEarned: extras.pointsEarned?.get(s.id) ?? null,
         handlingDays: s.handlingDays,
         shipBy: s.shipBy ? s.shipBy.toISOString() : null,
+        deliverBy:
+          typeof s.daysMax === 'number'
+            ? deliverByDate(order.placedAt, s.handlingDays, s.daysMax)
+            : null,
         confirmedAt: s.confirmedAt ? s.confirmedAt.toISOString() : null,
         packedAt: s.packedAt ? s.packedAt.toISOString() : null,
         pickedUpAt: s.pickedUpAt ? s.pickedUpAt.toISOString() : null,

@@ -10,6 +10,7 @@ import { SuccessCheckBurst, FadeIn } from '@shopnetic/ui/motion';
 import { Container } from '@/components/layout/container';
 import { OrderWalletRows, PaymentMethodLabel } from './order-wallet-rows';
 import { OrderDiscountRows, OrderShippingDiscountRow } from './order-discount-rows';
+import { DeliverBy } from './deliver-by';
 
 export function OrderConfirmationView({
   locale,
@@ -206,9 +207,12 @@ export function OrderConfirmationView({
               {order.subOrders.map((sub, idx) => (
                 <div key={sub.id} className="rounded-card bg-surface p-5 space-y-4 shadow-1">
                   <div className="flex items-center justify-between border-b border-border pb-3">
-                    <span className="text-caption font-semibold text-foreground">
-                      {t('soldBy', { sellerName: sub.sellerName })}
-                    </span>
+                    <div>
+                      <span className="text-caption font-semibold text-foreground">
+                        {t('soldBy', { sellerName: sub.sellerName })}
+                      </span>
+                      <DeliverBy parcel={sub} locale={locale} />
+                    </div>
                     {order.subOrders.length > 1 && (
                       <span className="text-caption text-muted-foreground font-medium">
                         {t('shipmentCount', {

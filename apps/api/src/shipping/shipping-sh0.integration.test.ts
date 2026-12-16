@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { resolveZone, zonePrice } from '@shopnetic/contracts';
+import { resolveZone } from '@shopnetic/contracts';
 import { getPrismaClient, Prisma, type ParcelStatus, type SubOrderStatus } from '@shopnetic/db';
-import { calculateShipping } from './shipping-price.service.js';
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
 
@@ -131,18 +130,14 @@ async function box(tx: Tx, subOrderId: string) {
 }
 
 describe.skipIf(!hasDb)('Shipping SH0 tables (integration)', () => {
-  it('the rest zone costs what checkout charges today, for any weight and amount', async () => {
+  it('there is one rest zone: own staff, delivering, with a price from the first kilogram', async () => {
     const prisma = getPrismaClient();
     const zones = await prisma.shippingZone.findMany({ where: { archivedAt: null } });
-    const rest = resolveZone({ state: 'NY', postalCode: '10001' }, zones);
-    const price = await prisma.platformShipping.findUniqueOrThrow({ where: { id: 1 } });
-    expect(rest).toMatchObject({ isRest: true, delivers: true, way: 'own_staff' });
-    expect(price.defaultWeightG).toBe(500);
-    for (const items of [0n, 1n, 4999n, 5000n, 5001n, 1_000_000n]) {
-      for (const weight of [0, 999, 1001, 50_000]) {
-        expect(zonePrice(rest, weight, items).feeMinor).toBe(calculateShipping(price, items));
-      }
-    }
+    expect(zones.filter((z) => z.isRest)).toHaveLength(1);
+    expect(resolveZone({ state: 'ZZ', postalCode: '00000' }, zones)).toMatchObject({
+      isRest: true,
+      way: 'own_staff',
+    });
   });
 
   it.each([

@@ -13,6 +13,10 @@ interface CartSummarySidebarProps {
   subtotalMinor: number;
   /** Automatic savings (deals and spend tiers) already known in the cart. */
   savingsMinor?: number;
+  /** To the default address; `null` for guests and buyers without one (plan/50 SH-T7). */
+  shippingMinor?: number | null;
+  /** Shopnetic does not deliver to the default address; checkout can still pick another. */
+  notDelivered?: boolean;
   currency: 'USD';
   locale: string;
   canCheckout: boolean;
@@ -23,6 +27,8 @@ export function CartSummarySidebar({
   itemCount,
   subtotalMinor,
   savingsMinor = 0,
+  shippingMinor = null,
+  notDelivered = false,
   currency,
   locale,
   canCheckout,
@@ -33,7 +39,7 @@ export function CartSummarySidebar({
   const isSignedIn = session.status === 'user';
 
   const money = (n: number) => formatMoney(n, currency, locale);
-  const totalMinor = Math.max(0, subtotalMinor - savingsMinor);
+  const totalMinor = Math.max(0, subtotalMinor - savingsMinor) + (shippingMinor ?? 0);
   const disabled = !canCheckout || itemCount === 0;
   const cta = cn(
     buttonVariants({ size: 'lg' }),
@@ -60,7 +66,24 @@ export function CartSummarySidebar({
         )}
         <div className="flex items-center justify-between">
           <dt className="text-muted-foreground">{t('shipping')}</dt>
-          <dd className="text-muted-foreground">{t('shippingNotice')}</dd>
+          <dd
+            className={cn(
+              'text-right',
+              notDelivered
+                ? 'text-destructive'
+                : shippingMinor === null
+                  ? 'text-muted-foreground'
+                  : 'font-semibold text-foreground',
+            )}
+          >
+            {notDelivered
+              ? t('shippingNotDelivered')
+              : shippingMinor === null
+                ? t('shippingNotice')
+                : shippingMinor === 0
+                  ? t('shippingFree')
+                  : money(shippingMinor)}
+          </dd>
         </div>
         <div className="flex items-center justify-between">
           <dt className="text-muted-foreground">{t('tax')}</dt>

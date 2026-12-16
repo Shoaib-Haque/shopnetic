@@ -126,6 +126,28 @@ describe('Cart UI Components', () => {
     expect(html).not.toContain('Dismiss All');
   });
 
+  it('CartSummarySidebar adds a known shipping fee to the total (plan/50 SH-T7)', () => {
+    const sidebar = (props: { shippingMinor: number | null; notDelivered?: boolean }): string =>
+      wrap(
+        <CartSummarySidebar
+          itemCount={1}
+          subtotalMinor={2000}
+          savingsMinor={500}
+          currency="USD"
+          locale="en"
+          canCheckout
+          {...props}
+        />,
+      );
+    expect(sidebar({ shippingMinor: 1249 })).toContain('$12.49');
+    expect(sidebar({ shippingMinor: 1249 })).toContain('$27.49');
+    expect(sidebar({ shippingMinor: 0 })).toContain('>Free<');
+    expect(sidebar({ shippingMinor: null })).toContain('Calculated at checkout');
+    const closed = sidebar({ shippingMinor: 0, notDelivered: true });
+    expect(closed).toContain('We do not deliver to your default address');
+    expect(closed).not.toContain('>Free<');
+  });
+
   it('CartSummarySidebar displays subtotal, shipping notice, and checkout CTA without unbacked buyer protection claim', () => {
     const html = wrap(
       <CartSummarySidebar
@@ -362,6 +384,7 @@ describe('Cart UI Components', () => {
         {
           sellerId: 'seller-1',
           sellerName: 'Audio Direct',
+          shipping: null,
           subtotalMinor: 5000,
           itemCount: 1,
           items: [mockLineItem],
@@ -415,6 +438,7 @@ describe('Cart UI Components', () => {
         {
           sellerId: 'seller-1',
           sellerName: 'Audio Direct',
+          shipping: null,
           subtotalMinor: 5000,
           itemCount: 1,
           items: [mockLineItem],

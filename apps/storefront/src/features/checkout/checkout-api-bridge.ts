@@ -205,6 +205,13 @@ export function proxyPointsRequest(
   return proxyBuyerApiRequest(url, req, opts);
 }
 
+/** plan/50 SH-T11. */
+export function proxyDeliveryEstimateRequest(req: Request): Promise<NextResponse> {
+  return proxyBuyerApiRequest(`${serverEnv.API_BASE_URL}/shipping/v1/me/delivery-estimate`, req, {
+    method: 'GET',
+  });
+}
+
 export function proxyCampaignReminderRequest(
   slug: string,
   req: Request,

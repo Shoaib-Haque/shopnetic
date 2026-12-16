@@ -279,6 +279,13 @@ export function DashboardView({
                   missingMedia: catalogHealth.listingCompleteness.missingMediaCount,
                 })}
               </p>
+              {catalogHealth.listingCompleteness.missingWeightCount > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t('missingWeightHint', {
+                    count: catalogHealth.listingCompleteness.missingWeightCount,
+                  })}
+                </p>
+              )}
             </div>
 
             {/* Stock Health */}

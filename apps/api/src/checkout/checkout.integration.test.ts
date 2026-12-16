@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { deliverByDate } from '@shopnetic/contracts';
 import { getPrismaClient, type PrismaClient } from '@shopnetic/db';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -77,12 +78,16 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
   let addressService: AddressService;
   let paymentProvider: FakePaymentProvider;
   let redisService: RedisService;
-  let savedPrice:
-    | Awaited<ReturnType<PrismaClient['platformShipping']['findUniqueOrThrow']>>
-    | undefined;
+  let savedPrice: Awaited<ReturnType<PrismaClient['shippingZone']['findFirstOrThrow']>> | undefined;
 
   const setPrice = (flatRateMinor: bigint, freeOverMinor: bigint | null) =>
-    prisma.platformShipping.update({ where: { id: 1 }, data: { flatRateMinor, freeOverMinor } });
+    prisma.shippingZone.updateMany({
+      where: { isRest: true },
+      data: { baseFeeMinor: flatRateMinor, freeOverMinor },
+    });
+
+  const setDelivers = (delivers: boolean) =>
+    prisma.shippingZone.updateMany({ where: { isRest: true }, data: { delivers } });
 
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const s = (x: string): string => `itest-chk-${stamp}-${x}`;
@@ -122,7 +127,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     const pr = prisma as PrismaService;
 
     const audit = new AuditService(pr);
-    const shippingService = new ShippingPriceService(pr, audit);
+    const shippingService = new ShippingPriceService(pr);
     const taxService = new TaxService(testEnv);
     paymentProvider = new FakePaymentProvider();
     paymentProvider.onModuleInit();
@@ -149,7 +154,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     );
 
     // The price row is shared with the dev database: remember it, use fixed test amounts, put it back.
-    savedPrice = await prisma.platformShipping.findUniqueOrThrow({ where: { id: 1 } });
+    savedPrice = await prisma.shippingZone.findFirstOrThrow({ where: { isRest: true } });
     await setPrice(500n, 3000n);
 
     // 1. Create seller
@@ -244,7 +249,8 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
   });
 
   afterAll(async () => {
-    if (savedPrice) await prisma.platformShipping.update({ where: { id: 1 }, data: savedPrice });
+    if (savedPrice)
+      await prisma.shippingZone.updateMany({ where: { isRest: true }, data: savedPrice });
     await redisService.onModuleDestroy();
   });
 
@@ -789,7 +795,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
     const customEnv = { ...testEnv, COMMISSION_DEFAULT_BPS: 800 };
     const customCheckoutService = new CheckoutService(
       prisma as PrismaService,
-      new ShippingPriceService(prisma as PrismaService, new AuditService(prisma as PrismaService)),
+      new ShippingPriceService(prisma as PrismaService),
       new TaxService(testEnv),
       paymentProvider,
       new AuditService(prisma as PrismaService),
@@ -1648,8 +1654,40 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       });
       expect(await prisma.order.count({ where: { accountId: buyer.buyerId } })).toBe(0);
 
+      // plan/50 SH-T10: a zone switched off at the last moment blocks placement, with no order.
+      await setDelivers(false);
+      const refused = await place('idem_ship_closed', 2923).catch((e: unknown) => e);
+      expect(refused).toMatchObject({
+        code: 'ZONE_NOT_SERVED',
+        status: 409,
+        extra: {
+          lineIds: created.lines.map((l) => l.id),
+          session: { groups: [{ delivers: false, shippingMinor: 0, deliverBy: null }] },
+        },
+      });
+      expect(await prisma.order.count({ where: { accountId: buyer.buyerId } })).toBe(0);
+      await setDelivers(true);
+
       const placed = await place('idem_ship_new', 2923);
       expect(placed.order.shippingTotalMinor).toBe(700);
+      const rest = await prisma.shippingZone.findFirstOrThrow({ where: { isRest: true } });
+      expect(
+        await prisma.subOrder.findFirstOrThrow({ where: { orderId: placed.order.id } }),
+      ).toMatchObject({
+        zoneId: rest.id,
+        zoneName: rest.name,
+        way: 'own_staff',
+        weightG: 500, // no weight on the variant: the default one
+        daysMin: rest.daysMin,
+        daysMax: rest.daysMax,
+      });
+      expect(placed.order.subOrders[0]?.deliverBy).toBe(
+        deliverByDate(
+          new Date(placed.order.placedAt),
+          placed.order.subOrders[0]?.handlingDays ?? 0,
+          rest.daysMax,
+        ),
+      );
 
       await setPrice(900n, null);
       const later = await ordersService.getMyOrderByNumber(buyer.buyerId, placed.order.orderNumber);
@@ -1657,6 +1695,7 @@ describe.skipIf(!hasDb)('Checkout & Orders (integration)', () => {
       expect(later.grandTotalMinor).toBe(2923);
     } finally {
       await setPrice(500n, 3000n);
+      await setDelivers(true);
       await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
       await prisma.cart.delete({ where: { id: cart.id } });
     }

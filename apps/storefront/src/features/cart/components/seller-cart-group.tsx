@@ -1,10 +1,12 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Store } from 'lucide-react';
+import { Store, Truck } from 'lucide-react';
 import {
   formatMoney,
+  formatDeliverBy,
   type AppliedDealView,
+  type CartShipping,
   type AppliedSpendTierView,
   type DealNudgeView,
   type CartLineItem as CartLineItemType,
@@ -23,6 +25,8 @@ interface SellerCartGroupProps {
   subtotalMinor: number;
   /** Deal and seller-tier savings of this group; the header shows the subtotal after them. */
   savingsMinor?: number;
+  /** Fee and delivery day to the default address (plan/50 SH-T7, SH-T11). */
+  shipping?: CartShipping | null;
   currency: 'USD';
   items: CartLineItemType[];
   locale: string;
@@ -47,6 +51,7 @@ export function SellerCartGroup({
   sellerName,
   subtotalMinor,
   savingsMinor = 0,
+  shipping = null,
   currency,
   items,
   locale,
@@ -87,6 +92,30 @@ export function SellerCartGroup({
           />
         </div>
       </div>
+
+      <p className="flex flex-wrap items-center gap-x-1.5 pt-3 text-body-sm text-muted-foreground">
+        <Truck className="size-4 shrink-0" aria-hidden="true" />
+        {!shipping ? (
+          t('addressForDate')
+        ) : !shipping.delivers ? (
+          <span className="text-destructive">{t('notDelivered')}</span>
+        ) : (
+          <>
+            <span>{t('shipping')}</span>
+            {shipping.fullFeeMinor > shipping.feeMinor && (
+              <s>{formatMoney(shipping.fullFeeMinor, currency, locale)}</s>
+            )}
+            <span className="font-medium text-foreground">
+              {shipping.feeMinor === 0
+                ? t('free')
+                : formatMoney(shipping.feeMinor, currency, locale)}
+            </span>
+            {shipping.deliverBy && (
+              <span>· {t('deliverBy', { date: formatDeliverBy(shipping.deliverBy, locale) })}</span>
+            )}
+          </>
+        )}
+      </p>
 
       {/* C4 deals come before tiers, the order they apply in (BG7). */}
       {(appliedDeals.length > 0 || dealNudges.length > 0) && (

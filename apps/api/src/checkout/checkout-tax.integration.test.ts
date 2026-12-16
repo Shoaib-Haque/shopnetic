@@ -193,7 +193,7 @@ describe.skipIf(!hasDb)('Checkout with Stripe Tax (plan/33 TX2, integration)', (
     addressService = new AddressService(pr, audit);
     checkoutService = new CheckoutService(
       pr,
-      new ShippingPriceService(pr, audit),
+      new ShippingPriceService(pr),
       new TaxService(testEnv, stripe),
       paymentProvider,
       audit,

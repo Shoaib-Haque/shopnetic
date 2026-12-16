@@ -2,6 +2,9 @@
   "sellers": {
     "title": "Sellers",
     "subtitle": "Review applications, inspect shops, and manage marketplace seller statuses.",
+    "health": {
+      "missingWeight": "{count} missing weight"
+    },
     "searchPlaceholder": "Search shop name, slug, legal name, email…",
     "filter": {
       "statusLabel": "Status filter",

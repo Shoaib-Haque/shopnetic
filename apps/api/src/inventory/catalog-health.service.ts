@@ -72,6 +72,7 @@ export class CatalogHealthService {
 
     let missingMediaCount = 0;
     let missingDescriptionCount = 0;
+    let missingWeightCount = 0;
 
     const eligibleOffers: Array<{ id: string; variantId: string }> = [];
 
@@ -108,7 +109,10 @@ export class CatalogHealthService {
       }
 
       // Check completeness on base product
-      const product = variantMap.get(offer.variantId)?.product;
+      const variant = variantMap.get(offer.variantId);
+      // plan/50 SH-T8: shipped at the default weight. Not part of the score.
+      if (variant && !variant.weightG) missingWeightCount++;
+      const product = variant?.product;
       if (product) {
         if (!productsWithMedia.has(product.id)) {
           missingMediaCount++;
@@ -179,6 +183,7 @@ export class CatalogHealthService {
         totalOffers,
         missingMediaCount,
         missingDescriptionCount,
+        missingWeightCount,
         completenessScorePct,
       },
       accountSignals: {
@@ -246,6 +251,7 @@ export class CatalogHealthService {
 
     let missingMediaCount = 0;
     let missingDescriptionCount = 0;
+    let missingWeightCount = 0;
 
     const eligibleOffers: Array<{ id: string; variantId: string }> = [];
 
@@ -281,7 +287,10 @@ export class CatalogHealthService {
         eligibleOffers.push({ id: offer.id, variantId: offer.variantId });
       }
 
-      const product = variantMap.get(offer.variantId)?.product;
+      const variant = variantMap.get(offer.variantId);
+      // plan/50 SH-T8: shipped at the default weight. Not part of the score.
+      if (variant && !variant.weightG) missingWeightCount++;
+      const product = variant?.product;
       if (product) {
         if (!productsWithMedia.has(product.id)) {
           missingMediaCount++;
@@ -339,6 +348,7 @@ export class CatalogHealthService {
         totalOffers,
         missingMediaCount,
         missingDescriptionCount,
+        missingWeightCount,
         completenessScorePct,
       },
       accountSignals: {

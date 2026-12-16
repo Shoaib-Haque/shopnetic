@@ -462,6 +462,11 @@ export function CartView({ locale }: CartViewProps) {
     activeGroups.reduce((sum, g) => sum + groupSavings(g.sellerId, g.items), 0) +
       platformTierSavings,
   );
+  // plan/50 SH-T7: only when every group has one, so the total is never missing a fee.
+  const shippingMinor = activeGroups.reduce<number | null>(
+    (sum, g) => (sum === null || !g.shipping ? null : sum + g.shipping.feeMinor),
+    0,
+  );
   const totalItemCount = activeGroups.reduce((sum, g) => sum + g.itemCount, 0);
 
   // Sync header badge dynamically with active item count excluding pending deletes (P3)
@@ -567,6 +572,7 @@ export function CartView({ locale }: CartViewProps) {
                   sellerName={group.sellerName}
                   subtotalMinor={group.subtotalMinor}
                   savingsMinor={groupSavings(group.sellerId, group.items)}
+                  shipping={group.shipping}
                   currency="USD"
                   items={group.items}
                   locale={locale}
@@ -625,6 +631,8 @@ export function CartView({ locale }: CartViewProps) {
               itemCount={totalItemCount}
               subtotalMinor={totalSubtotal}
               savingsMinor={totalSavings}
+              shippingMinor={shippingMinor}
+              notDelivered={activeGroups.some((g) => g.shipping?.delivers === false)}
               currency="USD"
               locale={locale}
               canCheckout={canCheckout}
@@ -640,12 +648,12 @@ export function CartView({ locale }: CartViewProps) {
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <span className="block text-caption text-muted-foreground">
-                {totalSavings > 0
+                {totalSavings > 0 || shippingMinor
                   ? t('summary.total')
                   : t('summary.subtotal', { count: totalItemCount })}
               </span>
               <NumberRoll
-                value={totalSubtotal - totalSavings}
+                value={totalSubtotal - totalSavings + (shippingMinor ?? 0)}
                 format={(n) => formatMoney(n, 'USD', locale)}
                 className="text-h3 text-foreground"
               />

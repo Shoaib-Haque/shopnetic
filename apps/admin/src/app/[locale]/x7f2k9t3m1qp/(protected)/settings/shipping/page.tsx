@@ -1,12 +1,8 @@
 import { setRequestLocale } from 'next-intl/server';
-import { ShippingPriceForm } from '@/features/shipping-price';
+import { ShippingView } from '@/features/shipping/shipping-view';
 
-export default async function ShippingPricePage({
-  params,
-}: {
-  params: Promise<{ locale: string }>;
-}) {
+export default async function ShippingPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  return <ShippingPriceForm locale={locale} />;
+  return <ShippingView locale={locale} />;
 }

@@ -1,5 +1,6 @@
 {
   "orders": {
+    "deliverBy": "Get it by {date}",
     "confirmation": {
       "heading": "Order placed, thank you!",
       "subheading": "We sent a confirmation email to {email}.",

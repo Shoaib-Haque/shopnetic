@@ -64,6 +64,7 @@ function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
     shippingDiscountMinor: 0,
     handlingDays: 1,
     shipBy: AT,
+    deliverBy: null,
     confirmedAt: null,
     packedAt: null,
     pickedUpAt: null,

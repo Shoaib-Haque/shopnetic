@@ -1,41 +1,84 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createShippingZoneRequestSchema,
+  deliverByDate,
+  formatDeliverBy,
   resolveZone,
   shippingZoneFieldsSchema,
   totalWeightG,
-  updateShippingPriceRequestSchema,
+  updateShippingSettingsRequestSchema,
+  updateShippingZoneRequestSchema,
   zonePrice,
 } from './shipping.js';
 
-const base = {
-  flatRateMinor: 499,
-  freeOverMinor: 5000,
-  expectedUpdatedAt: '2026-11-24T12:00:00.000Z',
+const zoneBase = {
+  name: 'Texas',
+  states: ['TX'],
+  zipPrefixes: [],
+  delivers: true,
+  baseFeeMinor: 799,
+  baseWeightG: 1000,
+  extraKgMinor: 150,
+  freeOverMinor: 7500,
+  daysMin: 2,
+  daysMax: 5,
 };
-const accepts = (patch: object): boolean =>
-  updateShippingPriceRequestSchema.safeParse({ ...base, ...patch }).success;
 
-describe('updateShippingPriceRequestSchema', () => {
+describe('createShippingZoneRequestSchema', () => {
+  const accepts = (patch: object): boolean =>
+    createShippingZoneRequestSchema.safeParse({ ...zoneBase, ...patch }).success;
+
   it.each([
     ['base', {}],
-    ['flat 0', { flatRateMinor: 0 }],
-    ['flat max', { flatRateMinor: 100_000 }],
-    ['free-over off', { freeOverMinor: null }],
-    ['free-over 1', { freeOverMinor: 1 }],
-    ['free-over max', { freeOverMinor: 100_000_000 }],
+    ['one day only', { daysMin: 3, daysMax: 3 }],
+    ['ZIP beginnings only', { states: [], zipPrefixes: ['750'] }],
+    ['never free', { freeOverMinor: null }],
+    ['not delivered', { delivers: false }],
   ])('accepts %s', (_name, patch) => expect(accepts(patch)).toBe(true));
 
   it.each([
-    ['flat negative', { flatRateMinor: -1 }],
-    ['flat over max', { flatRateMinor: 100_001 }],
-    ['flat fraction', { flatRateMinor: 4.99 }],
-    ['flat text', { flatRateMinor: '499' }],
-    ['free-over 0', { freeOverMinor: 0 }],
-    ['free-over over max', { freeOverMinor: 100_000_001 }],
-    ['free-over left out', { freeOverMinor: undefined }],
-    ['bad date', { expectedUpdatedAt: 'yesterday' }],
-    ['unknown key', { currency: 'EUR' }],
-  ])('rejects %s', (_name, patch) => expect(accepts(patch)).toBe(false));
+    ['no area', { states: [] }],
+    ['last day before first day', { daysMin: 5, daysMax: 4 }],
+    ['fee left out', { baseFeeMinor: undefined }],
+    ['free from $0', { freeOverMinor: 0 }],
+    ['a carrier zone, as long as there is no carrier', { way: 'carrier' }],
+  ])('refuses %s', (_name, patch) => expect(accepts(patch)).toBe(false));
+});
+
+describe('updateShippingZoneRequestSchema', () => {
+  const expectedUpdatedAt = '2026-12-16T12:00:00.000Z';
+  it('leaves the area rule to the API, because the rest zone has none', () => {
+    expect(
+      updateShippingZoneRequestSchema.safeParse({ ...zoneBase, states: [], expectedUpdatedAt })
+        .success,
+    ).toBe(true);
+    expect(updateShippingZoneRequestSchema.safeParse(zoneBase).success).toBe(false);
+  });
+});
+
+describe('updateShippingSettingsRequestSchema', () => {
+  const base = {
+    returnPickupMinor: 499,
+    defaultWeightG: 500,
+    expectedUpdatedAt: '2026-12-16T12:00:00.000Z',
+  };
+  it.each([
+    ['base', {}, true],
+    ['free pickup', { returnPickupMinor: 0 }, true],
+    ['weight 0', { defaultWeightG: 0 }, false],
+    ['a price over the limit', { returnPickupMinor: 100_001 }, false],
+    ['an unknown key', { freeOverMinor: 1 }, false],
+  ])('%s', (_name, patch, ok) =>
+    expect(updateShippingSettingsRequestSchema.safeParse({ ...base, ...patch }).success).toBe(ok),
+  );
+});
+
+describe('deliverByDate', () => {
+  it('adds handling and zone days, in UTC, over the new year', () => {
+    const from = new Date('2026-12-28T23:30:00.000Z');
+    expect(deliverByDate(from, 2, 5)).toBe('2027-01-04');
+    expect(formatDeliverBy('2026-12-24', 'en')).toBe('Thu, Dec 24');
+  });
 });
 
 describe('resolveZone', () => {

@@ -86,9 +86,7 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
   let cartService: CartService;
   let paymentProvider: FakePaymentProvider;
   let redisService: RedisService;
-  let savedPrice:
-    | Awaited<ReturnType<PrismaClient['platformShipping']['findUniqueOrThrow']>>
-    | undefined;
+  let savedPrice: Awaited<ReturnType<PrismaClient['shippingZone']['findFirstOrThrow']>> | undefined;
 
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const tag = (x: string): string => `itest-st-${stamp}-${x}`;
@@ -106,7 +104,7 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
     prisma = getPrismaClient();
     const prismaSvc = prisma as PrismaService;
     const audit = new AuditService(prismaSvc);
-    const shippingPrices = new ShippingPriceService(prismaSvc, audit);
+    const shippingPrices = new ShippingPriceService(prismaSvc);
     const taxService = new TaxService(testEnv);
     paymentProvider = new FakePaymentProvider();
     redisService = new RedisService(testEnv);
@@ -151,10 +149,10 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
     ordersService = new OrdersService(prismaSvc, deliveryCodes, payments, stock, spendTierService);
     addressService = new AddressService(prismaSvc, audit);
 
-    savedPrice = await prisma.platformShipping.findUniqueOrThrow({ where: { id: 1 } });
-    await prisma.platformShipping.update({
-      where: { id: 1 },
-      data: { flatRateMinor: 499n, freeOverMinor: 15_000n },
+    savedPrice = await prisma.shippingZone.findFirstOrThrow({ where: { isRest: true } });
+    await prisma.shippingZone.updateMany({
+      where: { isRest: true },
+      data: { baseFeeMinor: 499n, freeOverMinor: 15_000n },
     });
 
     const adminAcc = await prisma.account.create({
@@ -322,10 +320,10 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
 
   afterAll(async () => {
     if (savedPrice) {
-      await prisma.platformShipping.update({
-        where: { id: 1 },
+      await prisma.shippingZone.updateMany({
+        where: { isRest: true },
         data: {
-          flatRateMinor: savedPrice.flatRateMinor,
+          baseFeeMinor: savedPrice.baseFeeMinor,
           freeOverMinor: savedPrice.freeOverMinor,
         },
       });
