@@ -1,27 +1,27 @@
 # Feature Index — flat, one row per capability
 
-Status: hand-maintained; last checked 2026-12-02 against the code and the review stack
+Status: hand-maintained; full check 2026-12-02 against the code and the review stack; stale open rows updated 2026-12-16 from the plan docs and review results
 
-## Progress (counted 2026-12-10, after the Phase 2b launch-scope change)
+## Progress (counted 2026-12-16, after catching up rows that later phases had overtaken)
 
 Only **Shipped** counts as done (built, and passed on the review stack). Decision rows (Open decision, HOLD, Decided) are
 not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 122 |
+| Shipped | 130 |
 | Shipped (partial) | 19 |
-| Built, review pending | 7 |
+| Built, review pending | 6 |
 | Building | 0 |
 | Planned, scheduled | 0 |
-| Planned, unscheduled | 48 |
-| Flagged gap | 33 |
+| Planned, unscheduled | 44 |
+| Flagged gap | 30 |
 | Deferred | 16 |
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 122 of 245 features = 49.8 %.**
-- **Done of the launch scope (Deferred left out): 122 of 229 = 53.3 %.**
+- **Done: 130 of 245 features = 53.1 %.**
+- **Done of the launch scope (Deferred left out): 130 of 229 = 56.8 %.**
 - **Before launch (Phase 2b, owner 2026-12-10):** rows marked "Before launch: `21` Phase 2b #N" — in the owner's order (2026-12-11): returns, messaging, platform campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. Search for "Phase 2b #".
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
@@ -113,7 +113,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 |---|---|---|---|
 | Buyer auth (register/verify/login/refresh/logout) | Shipped | `04` | |
 | Home / category browse / search / PDP (storefront pages) | Shipped | `04` | Plus brand pages, shop page, dark mode and the Phase 14.5 visual refresh (`40`). |
-| Cart, checkout, order tracking | Shipped (partial) | `04` / `12` | Cart, checkout, order history and order detail are built. Status changes after placement are `42` OL-3 to OL-5 (built). |
+| Cart, checkout, order tracking | Shipped | `04` / `12` | Cart, checkout, order history and detail, statuses after placement with cancel and live updates (`42` OL-3 to OL-5). All passed on review. |
 | Wishlist / save-for-later + back-in-stock & price-drop alerts | Shipped (partial) | `04` / `29` | Save-for-later and cart price/stock alerts are built. Wishlist and back-in-stock alerts are not. |
 | Follow sellers | Planned, unscheduled | `04` | |
 | Buyer↔seller messaging, escalation to staff | Shipped | `04` / `02` / `48` | **Before launch: `21` Phase 2b #2.** MS0–MS4 (`48`) passed on review 2026-12-15 after fixes; escalation is by report only, no staff in the chat (MS-D9). |
@@ -138,7 +138,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Catalog Health & Buy-Box Standing analytics dashboard | Shipped | `05` section 1 / Phase2b | Live-verified 2026-11-13; offer-status-mix counts (incl. `under_review`/`suppressed`) and win-rate math confirmed to reconcile against DB. |
 | KYC document upload pipeline (gov ID, business reg, tax ID; signed URLs; review loop) | Shipped | `05` section 1 / Phase2c | Live-verified full round trip (upload→pending→reject w/ reason→reupload) 2026-11-13; preview renders both PDF and image documents correctly. |
 | Seller Health/Performance metrics engine (ODR, LSR, CR) | Flagged gap | `05` section 11.1 | Orders exist now; needs shipped and delivered orders (`42`). **Before launch: `21` Phase 2b #7.** |
-| Multi-dimensional sales reporting suite for sellers | Flagged gap | `05` section 11.2 | Only a placeholder dashboard today. **Before launch: `21` Phase 2b #7.** |
+| Multi-dimensional sales reporting suite for sellers | Shipped (partial) | `05` section 11.2 | Seller reports by day, product and category with charts, date ranges and CSV are shipped (`30`, 2026-12-10). Conversion rate and PDF export are not built. **Before launch: `21` Phase 2b #7.** |
 | Automated payout & rolling reserves | Shipped | `05` section 11.4 / `45` | Planned in `45` (2026-12-07): weekly Stripe transfers, $10 minimum, admin-set reserve per seller, owed money from next payouts, COD by transfer or paid outside Stripe, payout terms, monthly PDF + CSV statements; batches P0–P5. P1 built 2026-12-07 (tables, ledger journals, reserve at release + hourly reserve release, eligibility rules, permissions). P2 built 2026-12-07 (weekly run + catch-up + `payout:run` CLI, transfer reversal / bank change / bank payout failed webhooks, payout reconciliation, payout sent notifications). P3 built 2026-12-07 (admin `Payments → Payouts` runs and payouts tabs, Retry failed, Super Admin pause switch, seller window Payouts section with hold / reserve / payment outside Stripe, seller notices), checked on review. P4 built 2026-12-07 (seller `/balance`: reserve and owed cards, next payout or reasons, Payouts tab, payout terms banner and accept), checked on review. P5 built 2026-12-07 (monthly PDF + CSV statements: job on the 1st, `seller:statements` CLI, seller Statements tab, admin seller window list), checked on review 2026-12-08. All batches P0–P5 built and checked on review; Shipped 2026-12-08 (P0–P5). Live mode not switched on; cross-border live-mode check is launch work. |
 | Seller staff sub-accounts (scoped RBAC: packer/clerk/accountant) | Flagged gap | `05` section 11.5 | One Account : one Seller today. **Before launch: `21` Phase 2b #7.** |
 | Tiered commission & platform fee engine | Flagged gap | `05` section 11.6 | Flat default rate plus a per-seller override is built (rate saved on each sub-order, `42` OL-D15). Tiers and a fee engine are not. |
@@ -146,13 +146,13 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Consolidation-hub cross-docking manifests for sellers | Flagged gap | `05` section 11.8 / `38` section 3.5 | **Hold — Q37**. |
 | Shop policies (shipping/returns/cancellation/warranty) | Planned, unscheduled | `05` section 2 | **Before launch: `21` Phase 2b #7.** |
 | Team members / sub-users (seller-scoped staff) | Planned, unscheduled | `05` section 2 (Phase 3) | Same gap as "staff sub-accounts" above, listed twice in the doc. **Before launch: `21` Phase 2b #7.** |
-| Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped (partial) | `05` section 4 / `42` | `42` OL-3 (confirm, pack, cancel) passed on review 2026-11-26/27; delivery is by platform staff (OL-4). Partial ship and RMA not built (Phase 3). **Before launch: `21` Phase 2b #4.** |
+| Seller order fulfilment (accept/pack/ship/partial-ship/cancel/RMA) | Shipped (partial) | `05` section 4 / `42` | Confirm, pack and cancel (`42` OL-3) and returns (`47`, 2026-12-14) are shipped; delivery is by platform staff (OL-4). Partial ship is not built. **Before launch: `21` Phase 2b #4.** |
 | Seller-scoped promotions/coupons within platform rules | Shipped | `05` section 5 / `34` | Verified on review (C1). Seller `/coupons` UI built in C1b (own shop coupons, co-funded accept/stop, order earnings). |
-| Seller finance (balance, ledger view, fees, payout schedule, statements) | Built, review pending | `05` section 6 / `42` | `42` OL-9: seller balance and admin ledger view built; admin ledger passed on review 2026-11-27, seller balance page and 7-day release not yet run there. Payout schedule and statements need Stripe Connect (`13`). |
-| Seller analytics & insights (sales, traffic, quality metrics) | Planned, unscheduled | `05` section 7 | **Before launch: `21` Phase 2b #7.** |
+| Seller finance (balance, ledger view, fees, payout schedule, statements) | Shipped | `05` section 6 / `42` | Balance, ledger entries, payouts tab, next payout, reserve and monthly PDF + CSV statements passed on review 2026-12-07/08 (`45` P2–P5). Test mode. |
+| Seller analytics & insights (sales, traffic, quality metrics) | Shipped (partial) | `05` section 7 | Sales reports are shipped (`30`). Traffic and quality metrics are not built. **Before launch: `21` Phase 2b #7.** |
 | Account standing & enforcement ladder (warning→suppression→suspension) | Planned, unscheduled | `05` section 8 | **Before launch: `21` Phase 2b #7.** |
-| Seller support (reply SLA, canned responses, tickets, dispute console) | Planned, unscheduled | `05` section 9 | |
-| Seller notifications catalog | Planned, unscheduled | `05` section 10 | |
+| Seller support (reply SLA, canned responses, tickets, dispute console) | Shipped (partial) | `05` section 9 | Replies to buyers with reply speed, reminder and saved replies are shipped (`48`). Seller side of disputes is built, review pending (`35`). Tickets with platform support are not built (Phase 3). |
+| Seller notifications catalog | Shipped (partial) | `05` section 10 | Orders, returns, messages, payouts, disputes and campaigns notify the seller, with a preferences page. Low stock, policy change and health score notices are not built. |
 
 ## 06 — Back office (Service Admin / Admin / Super Admin)
 
@@ -174,7 +174,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
 | Platform-wide promotions/campaigns admin UI | Shipped | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** CM0–CM4 (`49`) passed on review 2026-12-16 after fixes: campaigns and flash sales with funding split and budget, seller applications and invitations, campaign prices up to orders and refunds, landing page, reminders, results with CSV, merchandising slots. |
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
-| Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. **Before launch: `21` Phase 2b #8.** |
+| Fraud/misinformation/counterfeit triage queue | Built, review pending | `06` section Gap-analysis / `35` | The reports queue is in admin `/disputes` (`35` Batch 15d); same feature as the reporting channel row in section 35. Suppress action not yet run on review. The rules engine is its own row below. **Before launch: `21` Phase 2b #8.** |
 | Fraud rules engine, velocity checks, manual review hold at checkout | Planned, unscheduled | `21` Phase 2b / `16` | Added 2026-12-10; no plan doc yet. **Before launch: `21` Phase 2b #8.** |
 | A-to-Z dispute mediation console | Built, review pending | `06` section Gap-analysis / `35` section 4 | Admin `/disputes` (Phase 15d). The dispute flow has not yet been run on review. |
 | Executive platform BI & GMV analytics dashboard | Shipped | `06` section Gap-analysis / `30` | Covered by the admin dashboard and Reports of `30` RP3 (built 2026-12-10, passed on review 2026-12-10). |
@@ -198,7 +198,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | REST conventions, RFC-9457 error envelope, cursor pagination | Shipped | `08` | In active use across `apps/api`. |
-| Idempotency-Key handling on money/stock-moving POSTs | Shipped (partial) | `08` section 6 | Used by the cart add and by place order. Capture and refund follow in `42` OL-2. |
+| Idempotency-Key handling on money/stock-moving POSTs | Shipped (partial) | `08` section 6 | The header is used by the cart add and by place order. Payment calls (capture, refund, payout) carry their own provider keys (`42`, `44`, `45`); other POSTs do not take the header. |
 | OpenAPI generation + contract tests (Pact/schema) in CI | Planned, unscheduled | `08` section 9 | |
 | API deprecation process (Deprecation/Sunset headers) | Planned, unscheduled | `08` section 12 | |
 
@@ -243,12 +243,12 @@ batch by batch in `42`; see that section below.
 | Feature | Status | Plan doc | Note |
 |---|---|---|---|
 | Guest + user cart, merge-on-login, live re-pricing | Shipped | `12` section 1 | With alerts, save-for-later and an abandoned-cart purge job. |
-| Checkout flow (address, shipping, promo, tax, review, reserve, confirm) | Shipped (partial) | `12` section 2 | Address, delivery, fake payment, fake tax, stock hold, place order. Promo codes not built. |
-| Place-order saga with per-step compensation | Shipped (partial) | `12` section 3 | Hold, authorize (fake provider), order, void on failure. Capture and refund are `42` OL-2. |
+| Checkout flow (address, shipping, promo, tax, review, reserve, confirm) | Shipped | `12` section 2 | Address, delivery, Stripe payment (`44`), Stripe Tax (`33`), codes and points (`34`), stock hold and place order all passed on review. Test mode. |
+| Place-order saga with per-step compensation | Shipped | `12` section 3 | Hold, authorize per parcel, order, void on failure; capture at pickup and refunds (`42` OL-2, `44`). Test mode. |
 | Order/sub-order lifecycle + escrow release timer | Shipped | `12` section 4 / `42` | `42` OL-1 to OL-10 built and passed on review 2026-11-26/27 (rows still open are in `42` section 13). The 7-day escrow release has not yet happened on review. |
 | Cancellations, returns/refunds (RMA) | Shipped | `12` sections 5-6 / `42` | Seller, buyer and admin cancel and send-back with refund passed on review (`42`). Returns after delivery (RMA) not built. **Before launch: `21` Phase 2b #1.** Planned in `47` (decisions 2026-12-11, batches RT0–RT5, includes buyer wallet and replacements); RT0–RT2 passed on review 2026-12-11 after fixes; RT3 (return card refunds, fees, tax, points, credit note, reports) built by Claude 2026-12-11, review pending; RT4 (buyer wallet: COD refunds to wallet, wallet at checkout, pro-rata refunds, cash-out with admin mark paid) built by Claude 2026-12-14; checked on review 2026-12-14: money passed, display fixes (wallet part on order, cancel texts, invoice, checkout, admin refresh) passed on review 2026-12-14; RT5 (replacement parcel at $0, send-back trips, escalation into disputes, dispute reasons limited to "not received", admin returns console actions) built by Claude 2026-12-14; checked on review 2026-12-14: not passed, fixes 69932789 passed on review; recheck fixes 15ffe143 passed on review 2026-12-14: RT5 passed. RT4 COD+wallet driver-cash bug fixed (fed0417c), passed on review 2026-12-14. Open checks (F1, F5, F7, F9 deny, escalation emails, resiliency, 390 px) passed on review 2026-12-14. **Shipped 2026-12-14 (RT0–RT5, owner).** |
 | Payment capture timing decision (authorize+capture-on-ship vs capture-now) | Decided | `12` section 7 / `22` Q3 / `42` | Authorize at placement, capture when delivery staff pick the parcel up (`42` OL-D5). |
-| Escrow + double-entry ledger + payouts | Shipped (partial) | `13` / `42` | Ledger (`42` OL-2) and escrow hold built; admin ledger passed on review 2026-11-27. Escrow release (OL-9) not yet seen on review. Stripe Connect onboarding is shipped (`44` S4); transfers and payouts are the next phase. |
+| Escrow + double-entry ledger + payouts | Shipped | `13` / `42` | Ledger and escrow (`42`), escrow release with reserve and weekly Stripe transfers passed on review 2026-12-07 (`45`). Test mode. |
 | Payment provider abstraction + webhooks + reconciliation | Shipped (partial) | `13` section 2,7,8 / `44` | Provider interface, fake provider and Stripe (test mode) with webhooks, chargebacks, Connect Express onboarding and reconciliation shipped (`44` S1–S5, rows below). Partial: live mode not switched on. |
 | Stripe test-mode card holds, 3-D Secure, capture/void/refund & card fee journal (S1) | Shipped | `44` section 3–4 | S1 + S1-fix passed on review 2026-12-02. Built: (`StripePaymentProvider`, provider-per-authorization registry, `checkout_authorization`, `stripe_customer`, `card_fee_expense`, Payment Element + 3DS loop, `stripe:smoke`). |
 | Stripe saved cards, account Payment methods & anonymize cleanup (S2) | Shipped | `44` section 3.5 | S2 passed on review 2026-12-02 (detached-card message moved to S3-fix M2). Built: (`payment.saved_card`, `payment.stripe_customer_cleanup`, `GET/DELETE payments/v1/me/cards`, checkout saved-card radios + save-after-commit + limit 5 + fingerprint dedupe, `/account/payment-methods`, `clearBuyerData` + `stripe-customer-cleanup` worker). |
@@ -286,7 +286,7 @@ Batches 16a (schema, migration `20261130100000_realtime_notifications_prefs_temp
 | Central `authorize()` + object-level IDOR checks + 404-not-403 | Shipped | `16` section 2 | |
 | `helmet()` security headers on `apps/api` | Shipped | `16` section 3 | Nonce-based CSP for HTML apps not yet needed (no HTML-serving app live). |
 | Step-up MFA for high-risk mutations | Flagged gap | `16` section 11.1 | Also listed under `03`. |
-| Automated GDPR data portability & erasure pipeline | Flagged gap | `16` section 11.2 | |
+| Automated GDPR data portability & erasure pipeline | Shipped (partial) | `16` section 11.2 | Erasure is shipped (`43` BM3: admin anonymize, self-serve deletion). Data export for the buyer is not built. |
 | Buyer social OAuth & optional buyer MFA | Flagged gap | `16` section 11.3 | Also listed under `03`. |
 | Marketplace-plane account lockout mechanism | Flagged gap | `16` section Account-status table | No lockout exists for buyer/seller plane at all yet (staff-only today). |
 | Password-reset `locked`-status edge case | Open decision | `16` section Password-reset table | Latent — nothing sets `status='locked'` yet, so not urgent, but undecided. |
@@ -384,7 +384,7 @@ what's actually in each phase. One structural note:
 | `mail.send` queue | Shipped | `31` section 8 | |
 | `domain-events` queue + processor (strict no-mail policy) | Shipped | `31` section 4 | |
 | `search.reindex` queue (on `apps/search-indexer`) | Shipped | `31` section 5 | Processor in `apps/search-indexer`, plus the sale-window sweeper in `apps/workers`. |
-| `payout.execute` queue | Planned, unscheduled | `31` section 5 | Needs Payments/Payouts context. |
+| `payout.execute` queue | Shipped | `31` section 5 | Built as the weekly payout run job in `apps/workers` (`45` P2), passed on review 2026-12-07. |
 | Per-job idempotency key on `mail.send` | Flagged gap | `31` section 5 | Left open on purpose — a double-clicked "resend" isn't deduped. Low-stakes, not a blocker. |
 
 ## 33 — Tax & VAT engine
@@ -488,7 +488,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | Flat / weight-tier / price-threshold rate rules | Shipped (partial) | `39` section 3,4 | Flat rate and free-over threshold built, platform-wide. No weight tiers. |
 | Per-sub-order shipping calculation (multi-seller cart split) | Shipped | `39` section 2,4 | Calculated per parcel from the platform price. |
 | Immutable shipping quote snapshot on order placement | Shipped | `39` section 2,3 | Shipping amount is saved on the sub-order. |
-| Free-shipping / promo zeroing (struck-through original fee) | Shipped (partial) | `39` section 2,5 | Free-over threshold built. Promo zeroing waits for `34`. |
+| Free-shipping / promo zeroing (struck-through original fee) | Shipped | `39` section 2,5 | Free-over threshold and free-shipping codes with the old fee struck through (`34` C2), passed on review 2026-11-30. |
 | Live carrier-rate API integration (FedEx/UPS/DHL-style) | Deferred | `39` section 6 | No carriers: own delivery staff (`42` OL-D3). **Before launch: `21` Phase 2b #4.** Carriers only if the owner chooses them. |
 
 ## 42 — Order lifecycle, delivery, COD and ledger
@@ -507,7 +507,7 @@ New doc, added 2026-11-13 to fill a gap `12`/`00` had assumed was already specce
 | OL-7a Admin orders, cancel, send back, flag checked, old-orders script | Shipped | `42` section 9 | |
 | OL-7b Deadline sweeper, reminders, daily overdue mail | Shipped | `42` section 9 | Batch 7: `&list=all` mail links, `(auth_expires_at, id)` pickup sort, shared `returnCommittedStock`. Passed on review 2026-11-27: late label, ship-by reminders once, Waiting for pickup sort. Overdue list had no rows on review. |
 | OL-8 Bell and notifications | Shipped | `42` section 9 | Passed on review 2026-11-27: in-app rows written, seller count shown, admin bell live. Read-clears and 99+ in the manual tests. |
-| OL-9 Seller balance, escrow release, admin ledger view | Built, review pending | `42` section 9 | Batch 7: resolved ledger labels (no raw UUIDs), pre-check notification in `escrow-release-sweeper`. Admin ledger passed on review 2026-11-27; seller balance page and 7-day release not yet run there. |
+| OL-9 Seller balance, escrow release, admin ledger view | Shipped | `42` section 9 | Admin ledger passed on review 2026-11-27; seller balance and escrow release passed 2026-12-07 with `45`. |
 | OL-10 Resiliency sweep, docs, manual tests | Shipped | `42` section 9 | |
 
 ---
@@ -528,6 +528,11 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-16 — Catch-up of rows that later phases had overtaken; no code change. To Shipped (8): order tracking, seller
+  finance, checkout flow, place-order saga, escrow + ledger + payouts, `payout.execute`, promo zeroing, OL-9. To Shipped
+  (partial) (5): seller sales reports, seller analytics, seller support, seller notifications, GDPR erasure. To Built,
+  review pending (1): fraud report queue. Notes only: seller fulfilment, Idempotency-Key. Done 122 → 130/245 = 53.1 %
+  (launch 130/229 = 56.8 %).
 - 2026-12-16 — `49` Campaigns (CM0–CM4) Shipped after the review recheck: row Building → Shipped (1 → 0). Done 121 → 122/245 = 49.8 % (launch 122/229 = 53.3 %).
 - 2026-12-16 — `49` Campaigns CM4 built (admin Slots, home hero, curated rails, category banner, search "Featured" row), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.
 - 2026-12-16 — `49` Campaigns CM3b built (buyer "Remind me", landing refresh retry, `buyer.campaign_started` bell/push, admin & seller results + CSV), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.
