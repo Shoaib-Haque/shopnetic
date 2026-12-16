@@ -290,6 +290,10 @@ export const ErrorCode = {
   DEAL_SOLD_OUT: 'DEAL_SOLD_OUT',
   /** CM-T24: per-buyer limit reached on a flash deal. */
   DEAL_LIMIT_REACHED: 'DEAL_LIMIT_REACHED',
+  /** CM-T35: reminder requested for a campaign that is not scheduled anymore. */
+  CAMPAIGN_REMINDER_CLOSED: 'CAMPAIGN_REMINDER_CLOSED',
+  /** CM-T40: results requested before the campaign ever started. */
+  CAMPAIGN_RESULTS_NOT_READY: 'CAMPAIGN_RESULTS_NOT_READY',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

@@ -9,12 +9,15 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Permission, type Actor } from '@shopnetic/auth';
 import {
   adminCampaignListQuerySchema,
+  adminCampaignResultsExportQuerySchema,
+  adminCampaignResultsQuerySchema,
   campaignAcceptBodySchema,
   campaignBannerUploadUrlRequestSchema,
   campaignCreateBodySchema,
@@ -26,7 +29,10 @@ import {
   campaignUpdateBodySchema,
   campaignVersionBodySchema,
   sellerCampaignListQuerySchema,
+  sellerCampaignResultsQuerySchema,
   type AdminCampaignListQuery,
+  type AdminCampaignResultsExportQuery,
+  type AdminCampaignResultsQuery,
   type CampaignAcceptBody,
   type CampaignBannerUploadUrlRequest,
   type CampaignCreateBody,
@@ -38,6 +44,7 @@ import {
   type CampaignUpdateBody,
   type CampaignVersionBody,
   type SellerCampaignListQuery,
+  type SellerCampaignResultsQuery,
 } from '@shopnetic/contracts';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentActor } from '../auth/current-actor.decorator.js';
@@ -52,10 +59,14 @@ import { requestMeta } from '../common/request-meta.js';
 import { ZodBodyPipe } from '../common/zod-body.pipe.js';
 import { StorageService } from '../storage/storage.service.js';
 import { CampaignEntriesService } from './campaign-entries.service.js';
+import { CampaignResultsService } from './campaign-results.service.js';
 import { CampaignsService } from './campaigns.service.js';
 
 const adminListQuery = new ZodBodyPipe(adminCampaignListQuerySchema);
+const adminResultsQuery = new ZodBodyPipe(adminCampaignResultsQuerySchema);
+const adminResultsExportQuery = new ZodBodyPipe(adminCampaignResultsExportQuerySchema);
 const sellerListQuery = new ZodBodyPipe(sellerCampaignListQuerySchema);
+const sellerResultsQuery = new ZodBodyPipe(sellerCampaignResultsQuerySchema);
 const entryListQuery = new ZodBodyPipe(campaignEntryListQuerySchema);
 const offerQuery = new ZodBodyPipe(campaignOfferQuerySchema);
 const createBody = new ZodBodyPipe(campaignCreateBodySchema);
@@ -78,6 +89,7 @@ export class AdminCampaignsController {
   constructor(
     private readonly campaigns: CampaignsService,
     private readonly entries: CampaignEntriesService,
+    private readonly results: CampaignResultsService,
     private readonly storage: StorageService,
   ) {}
 
@@ -196,6 +208,30 @@ export class AdminCampaignsController {
   ) {
     return ok(req, await this.entries.decide(actor, id, body, requestMeta(req)));
   }
+
+  @Get(':id/results')
+  async getResults(
+    @Req() req: Request,
+    @Param('id', idPipe) id: string,
+    @Query(adminResultsQuery) query: AdminCampaignResultsQuery,
+  ) {
+    return ok(req, await this.results.getForAdmin(id, query));
+  }
+
+  @Get(':id/results/export')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'campaigns:results-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
+  async exportResults(
+    @Param('id', idPipe) id: string,
+    @Query(adminResultsExportQuery) query: AdminCampaignResultsExportQuery,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { filename, csv } = await this.results.exportCsvForAdmin(id, query.view);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(csv);
+  }
 }
 
 /**
@@ -205,7 +241,10 @@ export class AdminCampaignsController {
 @Controller('seller/v1/campaigns')
 @UseGuards(AuthGuard)
 export class SellerCampaignsController {
-  constructor(private readonly entries: CampaignEntriesService) {}
+  constructor(
+    private readonly entries: CampaignEntriesService,
+    private readonly results: CampaignResultsService,
+  ) {}
 
   @Get()
   async list(
@@ -276,5 +315,30 @@ export class SellerCampaignsController {
     @Body(entriesBody) body: CampaignEntriesBody,
   ) {
     return ok(req, await this.entries.apply(actor, id, body));
+  }
+
+  @Get(':id/results')
+  async getResults(
+    @Req() req: Request,
+    @CurrentActor() actor: Actor,
+    @Param('id', idPipe) id: string,
+    @Query(sellerResultsQuery) query: SellerCampaignResultsQuery,
+  ) {
+    return ok(req, await this.results.getForSeller(actor, id, query));
+  }
+
+  @Get(':id/results/export')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'campaigns:results-export', limit: 10, windowSeconds: 60, keyBy: 'actor' })
+  async exportResults(
+    @CurrentActor() actor: Actor,
+    @Param('id', idPipe) id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { filename, csv } = await this.results.exportCsvForSeller(actor, id);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(csv);
   }
 }

@@ -189,6 +189,7 @@ import {
   CAMPAIGN_BELL_SCHEDULER_ID,
   alertCampaignBudgets,
   alertWaitingApplications,
+  sendCampaignReminders,
   sweepCampaigns,
 } from './promotions/campaign-sweeper.js';
 import { createCampaignPriceRefresh } from './promotions/campaign-price-refresh.js';
@@ -1186,6 +1187,15 @@ function main(): void {
       if (Object.values(summary).some((n) => n > 0)) log.info({ ...summary }, 'campaign sweep');
       const bells = await alertCampaignBudgets(prisma, pubRedis);
       if (bells.warned + bells.usedUp > 0) log.info(bells, 'campaign budget bells');
+      try {
+        const reminders = await sendCampaignReminders({ prisma, logger: log });
+        if (reminders > 0) log.info({ reminders }, 'campaign reminders queued');
+      } catch (err) {
+        log.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'campaign reminder send failed',
+        );
+      }
     },
     { connection, concurrency: 1 },
   );

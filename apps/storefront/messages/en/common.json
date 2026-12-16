@@ -175,6 +175,7 @@
         "buyerWalletCashoutPaid": "Wallet cash-out paid",
         "buyerWalletCashoutCancelled": "Wallet cash-out cancelled",
         "campaignPromo": "Promotions & campaigns",
+        "buyerCampaignStarted": "Saved campaign starts",
         "buyerPointsExpiring": "Points about to expire",
         "buyerAccountStatus": "Account suspended or restored",
         "buyerAccountDeletion": "Account deletion",
@@ -211,7 +212,8 @@
         "buyer_wallet_cashout_cancelled": "Wallet cash-out cancelled; the money is still in your wallet",
         "buyer_payment_refund_failed": "Refund failed for order {number}",
         "buyer_payment_declined": "Card payment declined for order {number}",
-        "buyer_message_new": "New message from a seller"
+        "buyer_message_new": "New message from a seller",
+        "buyer_campaign_started": "{name} is live now"
       }
     },
     "points": {

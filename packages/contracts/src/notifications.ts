@@ -47,6 +47,7 @@ export const NOTIFICATION_TYPES = [
   'buyer.wallet_cashout_cancelled',
   // Messaging (plan/48 MS-D7, MS-D8, MS-T13; in-app only).
   'buyer.message_new',
+  'buyer.campaign_started',
   'seller.message_new',
   'seller.message_unanswered',
   // Platform campaigns (plan/49 CM-T12; in-app only).
@@ -696,6 +697,16 @@ export const NOTIFICATION_EVENT_CATALOG: readonly NotificationEventDefinition[] 
     lockedChannels: [],
     digestEligible: false,
     labelKey: 'events.buyerMessageNew',
+  },
+  {
+    eventKey: 'buyer.campaign_started',
+    audience: 'buyer',
+    category: 'transactional',
+    channels: ['in_app', 'push'],
+    defaultChannels: ['in_app', 'push'],
+    lockedChannels: [],
+    digestEligible: false,
+    labelKey: 'events.buyerCampaignStarted',
   },
   {
     eventKey: 'seller.message_new',
@@ -2148,6 +2159,20 @@ export const DEFAULT_NOTIFICATION_TEMPLATES: readonly DefaultNotificationTemplat
     locale: 'en',
     subject: null,
     bodyTemplate: 'New message from seller.',
+  },
+  {
+    eventKey: 'buyer.campaign_started',
+    channel: 'in_app',
+    locale: 'en',
+    subject: null,
+    bodyTemplate: '{{campaignName}} has started',
+  },
+  {
+    eventKey: 'buyer.campaign_started',
+    channel: 'push',
+    locale: 'en',
+    subject: '{{campaignName}} has started',
+    bodyTemplate: 'Deals are live now. Tap to shop.',
   },
   {
     eventKey: 'seller.message_new',

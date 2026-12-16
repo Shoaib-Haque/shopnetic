@@ -1,19 +1,22 @@
-import type {
-  AdminCampaign,
-  CampaignBannerUploadUrlRequest,
-  CampaignCreateBody,
-  CampaignDecideBody,
-  CampaignDecideResult,
-  CampaignEntriesBody,
-  CampaignEntryDetail,
-  CampaignEntryStatus,
-  CampaignOfferPage,
-  CampaignPage,
-  CampaignStatus,
-  CampaignUpdateBody,
-  UploadUrlResponse,
+import {
+  adminCampaignResultsResponseSchema,
+  type AdminCampaign,
+  type AdminCampaignResultsResponse,
+  type CampaignBannerUploadUrlRequest,
+  type CampaignCreateBody,
+  type CampaignDecideBody,
+  type CampaignDecideResult,
+  type CampaignEntriesBody,
+  type CampaignEntryDetail,
+  type CampaignEntryStatus,
+  type CampaignOfferPage,
+  type CampaignPage,
+  type CampaignResultsView,
+  type CampaignStatus,
+  type CampaignUpdateBody,
+  type UploadUrlResponse,
 } from '@shopnetic/contracts';
-import { adminApi } from '@/features/admin-api/client';
+import { AdminApiError, adminApi } from '@/features/admin-api/client';
 
 /** plan/49 CM1 admin campaigns through the BFF. */
 function query(params: Record<string, string | number | undefined>): string {
@@ -69,3 +72,54 @@ export const removeEntry = (entryId: string, reason: string): Promise<{ id: stri
 export const requestBannerUploadUrl = (
   body: CampaignBannerUploadUrlRequest,
 ): Promise<UploadUrlResponse> => post('/banner-upload-url', body);
+
+export async function getCampaignResults(
+  id: string,
+  params: { view: CampaignResultsView; page: number },
+): Promise<AdminCampaignResultsResponse> {
+  const qs = query({ view: params.view, page: params.page });
+  const raw = await adminApi<unknown>(`/campaigns/${id}/results${qs}`);
+  return adminCampaignResultsResponseSchema.parse(raw);
+}
+
+export async function exportCampaignResultsCsv(
+  id: string,
+  slug: string,
+  view: CampaignResultsView,
+): Promise<void> {
+  const qs = query({ view });
+  let res: Response;
+  try {
+    res = await fetch(`/api/admin/campaigns/${encodeURIComponent(id)}/results/export${qs}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new AdminApiError('OFFLINE', 0);
+  }
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => null);
+    const code =
+      body &&
+      typeof body === 'object' &&
+      'error' in body &&
+      body.error &&
+      typeof body.error === 'object' &&
+      'code' in body.error &&
+      typeof body.error.code === 'string'
+        ? body.error.code
+        : 'INTERNAL';
+    throw new AdminApiError(code, res.status);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `campaign-${slug}-${view === 'sellers' ? 'sellers' : 'offers'}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 30_000);
+}

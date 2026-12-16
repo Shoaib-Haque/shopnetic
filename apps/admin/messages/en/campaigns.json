@@ -236,6 +236,44 @@
       "termsLocked": "A seller has already taken part, so these terms cannot change.",
       "fix": "Check the marked fields.",
       "failed": "That did not work. Please try again."
+    },
+    "results": {
+      "title": "Results",
+      "asOf": "As of {time}",
+      "refresh": "Refresh",
+      "exportCsv": "Download CSV",
+      "viewLabel": "Breakdown view",
+      "views": {
+        "entries": "By offer",
+        "sellers": "By seller"
+      },
+      "tiles": {
+        "sales": "Sales",
+        "orders": "Orders",
+        "units": "Units sold",
+        "discount": "Discount given",
+        "platformPaid": "Platform paid"
+      },
+      "budgetUsed": "{spent} of {budget} used",
+      "columns": {
+        "offer": "Offer",
+        "shop": "Shop",
+        "offers": "Offers",
+        "orders": "Orders",
+        "units": "Units",
+        "sales": "Sales",
+        "discount": "Discount",
+        "platformPaid": "Platform paid",
+        "sellerPaid": "Seller paid",
+        "cancelledUnits": "Cancelled"
+      },
+      "empty": "No live offers in this campaign yet.",
+      "loadError": "Could not load campaign results.",
+      "exportError": "Could not download the CSV file.",
+      "pageOf": "Page {page} of {total}",
+      "prev": "Previous",
+      "next": "Next",
+      "returnsNote": "Cancelled parcels are removed; customer returns are not deducted here."
     }
   }
 }

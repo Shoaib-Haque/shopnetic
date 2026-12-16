@@ -1,9 +1,10 @@
 import {
   localizedTextSchema,
   type CampaignNoticeChange,
+  type CampaignReminderDuePayload,
   type CampaignSellerNoticePayload,
 } from '@shopnetic/contracts';
-import type { PlatformCampaign, Prisma, PrismaClient } from '@shopnetic/db';
+import { Prisma, type PlatformCampaign, type PrismaClient } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
 import { emitCampaignPriceChanged } from '@shopnetic/payments';
 import { emitAdminBell, type AdminBellPublisher } from '../payments/admin-bell.js';
@@ -238,4 +239,92 @@ export async function alertCampaignBudgets(
     result[usedUp ? 'usedUp' : 'warned'] += 1;
   }
   return result;
+}
+
+const REMINDER_BATCH_SIZE = 500;
+const REMINDER_MIN_AGE_MS = 60_000;
+
+/**
+ * CM-T37: Sends "Remind me" events for live campaigns that started at least 60s ago and have
+ * not ended, for active buyers whose `notified_at` is still null. Loops in batches of 500 with
+ * `FOR UPDATE OF r SKIP LOCKED` so concurrent sweeps never send twice and >500 reminders all go.
+ */
+export async function sendCampaignReminders(deps: {
+  prisma: PrismaClient;
+  logger: { warn(obj: Record<string, unknown>, msg: string): void };
+  now?: Date;
+}): Promise<number> {
+  const now = deps.now ?? new Date();
+  const startedBefore = new Date(now.getTime() - REMINDER_MIN_AGE_MS);
+  let sent = 0;
+
+  while (true) {
+    const batchCount = await deps.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        {
+          accountId: string;
+          campaignId: string;
+          slug: string;
+          name: Prisma.JsonValue;
+          endsAt: Date;
+        }[]
+      >`
+        SELECT
+          r."account_id" AS "accountId",
+          c."id" AS "campaignId",
+          c."slug",
+          c."name",
+          c."ends_at" AS "endsAt"
+        FROM "promotion"."campaign_reminder" r
+        JOIN "promotion"."platform_campaign" c ON c."id" = r."campaign_id"
+        JOIN "identity"."account" a ON a."id" = r."account_id"
+        WHERE r."notified_at" IS NULL
+          AND c."status" = 'live'
+          AND c."starts_at" <= ${startedBefore}
+          AND c."ends_at" > ${now}
+          AND a."status" = 'active'
+          AND a."buyer_status" = 'active'
+        ORDER BY r."created_at" ASC, r."campaign_id" ASC, r."account_id" ASC
+        LIMIT ${REMINDER_BATCH_SIZE}
+        FOR UPDATE OF r SKIP LOCKED
+      `;
+
+      if (rows.length === 0) return 0;
+
+      await tx.campaignReminder.updateMany({
+        where: {
+          OR: rows.map((r) => ({ campaignId: r.campaignId, accountId: r.accountId })),
+          notifiedAt: null,
+        },
+        data: { notifiedAt: now },
+      });
+
+      for (const r of rows) {
+        const parsedName = localizedTextSchema.safeParse(r.name);
+        const campaignName = (parsedName.success ? parsedName.data.en : undefined) ?? r.slug;
+        const payload: CampaignReminderDuePayload = {
+          accountId: r.accountId,
+          campaignId: r.campaignId,
+          campaignSlug: r.slug,
+          campaignName,
+          endsAt: r.endsAt.toISOString(),
+        };
+        await tx.sellerOutbox.create({
+          data: {
+            aggregateType: 'campaign',
+            aggregateId: r.campaignId,
+            eventType: DomainEvent.CAMPAIGN_REMINDER_DUE,
+            payload,
+          },
+        });
+      }
+
+      return rows.length;
+    });
+
+    sent += batchCount;
+    if (batchCount < REMINDER_BATCH_SIZE) break;
+  }
+
+  return sent;
 }

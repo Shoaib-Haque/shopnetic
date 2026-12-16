@@ -139,6 +139,7 @@ export async function clearBuyerData(tx: LedgerTx, accountId: string): Promise<C
   await tx.pushSubscription.deleteMany({ where: { accountId } });
   await tx.notificationPreference.deleteMany({ where: { accountId } });
   await tx.notification.deleteMany({ where: { accountId } });
+  await tx.campaignReminder.deleteMany({ where: { accountId } });
   const addresses = await tx.address.deleteMany({ where: { accountId } });
   await tx.cart.deleteMany({ where: { accountId } });
   await tx.savedItem.deleteMany({ where: { accountId } });

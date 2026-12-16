@@ -12,6 +12,7 @@ import { CAMPAIGN_TONE, campaignErrorKey, dateTime, percentOf } from './campaign
 import { CampaignEntries } from './campaign-entries';
 import { CampaignFormModal } from './campaign-form-modal';
 import { CampaignInviteModal } from './campaign-invite-modal';
+import { CampaignResults } from './campaign-results';
 import { ReasonModal } from './reason-modal';
 
 type Dialog = 'edit' | 'open' | 'cancel' | 'invite' | null;
@@ -222,6 +223,10 @@ export function CampaignDetailView({
           reloadKey={reloadKey}
           onChanged={() => void load(true)}
         />
+      )}
+
+      {(c.status === 'live' || c.status === 'ended' || c.status === 'cancelled') && (
+        <CampaignResults campaign={c} locale={locale} />
       )}
 
       {dialog === 'edit' && (

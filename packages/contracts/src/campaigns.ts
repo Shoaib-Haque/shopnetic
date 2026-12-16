@@ -430,3 +430,110 @@ export const publicCampaignProductsResponseSchema = z.object({
   totalCount: z.number().int().nonnegative(),
 });
 export type PublicCampaignProductsResponse = z.infer<typeof publicCampaignProductsResponseSchema>;
+
+// ─── CM3b: Reminders & Results ────────────────────────────────────────────────
+
+export const campaignReminderStateSchema = z.object({
+  reminded: z.boolean(),
+});
+export type CampaignReminderState = z.infer<typeof campaignReminderStateSchema>;
+
+export const campaignReminderDuePayloadSchema = z.object({
+  accountId: z.string().uuid(),
+  campaignId: z.string().uuid(),
+  campaignSlug: z.string(),
+  campaignName: z.string(),
+  endsAt: z.string().datetime(),
+});
+export type CampaignReminderDuePayload = z.infer<typeof campaignReminderDuePayloadSchema>;
+
+export const CAMPAIGN_RESULTS_PAGE_SIZE = 50;
+export const campaignResultsViewSchema = z.enum(['entries', 'sellers']);
+export type CampaignResultsView = z.infer<typeof campaignResultsViewSchema>;
+
+export const adminCampaignResultsQuerySchema = z.object({
+  view: campaignResultsViewSchema.default('entries'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type AdminCampaignResultsQuery = z.infer<typeof adminCampaignResultsQuerySchema>;
+
+export const adminCampaignResultsExportQuerySchema = z.object({
+  view: campaignResultsViewSchema.default('entries'),
+});
+export type AdminCampaignResultsExportQuery = z.infer<typeof adminCampaignResultsExportQuerySchema>;
+
+export const sellerCampaignResultsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type SellerCampaignResultsQuery = z.infer<typeof sellerCampaignResultsQuerySchema>;
+
+export const campaignResultsTotalsSchema = z.object({
+  orders: z.number().int().nonnegative(),
+  units: z.number().int().nonnegative(),
+  salesMinor: z.number().int().nonnegative(),
+  discountMinor: z.number().int().nonnegative(),
+  platformPaidMinor: z.number().int().nonnegative(),
+  sellerPaidMinor: z.number().int().nonnegative(),
+  cancelledUnits: z.number().int().nonnegative(),
+});
+export type CampaignResultsTotals = z.infer<typeof campaignResultsTotalsSchema>;
+
+export const campaignResultEntryRowSchema = z.object({
+  entryId: z.string().uuid(),
+  offerId: z.string().uuid(),
+  sellerId: z.string().uuid(),
+  shopName: z.string(),
+  productTitle: z.string(),
+  variantLabel: z.string(),
+  sku: z.string().nullable(),
+  entryStatus: campaignEntryStatusSchema,
+  campaignPriceMinor: z.number().int().nonnegative(),
+  currency: z.string(),
+  orders: z.number().int().nonnegative(),
+  units: z.number().int().nonnegative(),
+  salesMinor: z.number().int().nonnegative(),
+  discountMinor: z.number().int().nonnegative(),
+  platformPaidMinor: z.number().int().nonnegative(),
+  sellerPaidMinor: z.number().int().nonnegative(),
+  cancelledUnits: z.number().int().nonnegative(),
+});
+export type CampaignResultEntryRow = z.infer<typeof campaignResultEntryRowSchema>;
+
+export const campaignResultSellerRowSchema = z.object({
+  sellerId: z.string().uuid(),
+  shopName: z.string(),
+  entryCount: z.number().int().nonnegative(),
+  currency: z.string(),
+  orders: z.number().int().nonnegative(),
+  units: z.number().int().nonnegative(),
+  salesMinor: z.number().int().nonnegative(),
+  discountMinor: z.number().int().nonnegative(),
+  platformPaidMinor: z.number().int().nonnegative(),
+  sellerPaidMinor: z.number().int().nonnegative(),
+  cancelledUnits: z.number().int().nonnegative(),
+});
+export type CampaignResultSellerRow = z.infer<typeof campaignResultSellerRowSchema>;
+
+export const adminCampaignResultsResponseSchema = z.object({
+  view: campaignResultsViewSchema,
+  page: z.number().int().positive(),
+  totalPages: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+  asOf: z.string().datetime(),
+  budgetMinor: z.number().int().nullable(),
+  spentMinor: z.number().int().nonnegative(),
+  totals: campaignResultsTotalsSchema,
+  entries: z.array(campaignResultEntryRowSchema),
+  sellers: z.array(campaignResultSellerRowSchema),
+});
+export type AdminCampaignResultsResponse = z.infer<typeof adminCampaignResultsResponseSchema>;
+
+export const sellerCampaignResultsResponseSchema = z.object({
+  page: z.number().int().positive(),
+  totalPages: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+  asOf: z.string().datetime(),
+  totals: campaignResultsTotalsSchema,
+  entries: z.array(campaignResultEntryRowSchema),
+});
+export type SellerCampaignResultsResponse = z.infer<typeof sellerCampaignResultsResponseSchema>;

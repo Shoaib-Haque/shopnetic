@@ -9,6 +9,7 @@ import { ROLE_PERMISSIONS, Role, type Actor } from '@shopnetic/auth';
 import { Permission } from '@shopnetic/auth';
 import { AdminCampaignsController } from './campaigns.controller.js';
 import { CampaignEntriesService } from './campaign-entries.service.js';
+import { CampaignResultsService } from './campaign-results.service.js';
 import { CampaignsService } from './campaigns.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { loadApiEnv, type ApiEnv } from '../config/env.js';
@@ -107,6 +108,7 @@ describe('CM3a Banner Upload HTTP & Validation', () => {
         deps: [
           { token: CampaignsService, value: campaignsService },
           { token: CampaignEntriesService, value: {} },
+          { token: CampaignResultsService, value: {} },
           { token: StorageService, value: storageService },
         ],
       },

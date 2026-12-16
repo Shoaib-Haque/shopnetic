@@ -29,6 +29,20 @@ function isDescendantPath(childPath: string | null, ancestorPath: string | null)
   return childPath === ancestorPath || childPath.startsWith(`${ancestorPath}.`);
 }
 
+export function resolvePublicCampaignStatus(
+  row: Pick<PlatformCampaign, 'status' | 'endsAt'>,
+  now: Date,
+): 'scheduled' | 'live' | 'ended' | null {
+  if (row.status === 'draft' || row.status === 'open' || row.status === 'cancelled') {
+    return null;
+  }
+  if (row.status === 'ended' || now.getTime() >= row.endsAt.getTime()) {
+    return 'ended';
+  }
+  if (row.status === 'live') return 'live';
+  return 'scheduled';
+}
+
 @Injectable()
 export class StorefrontCampaignsService {
   constructor(
@@ -62,14 +76,7 @@ export class StorefrontCampaignsService {
     row: PlatformCampaign,
     now: Date,
   ): 'scheduled' | 'live' | 'ended' | null {
-    if (row.status === 'draft' || row.status === 'open' || row.status === 'cancelled') {
-      return null;
-    }
-    if (row.status === 'ended' || now.getTime() >= row.endsAt.getTime()) {
-      return 'ended';
-    }
-    if (row.status === 'live') return 'live';
-    return 'scheduled';
+    return resolvePublicCampaignStatus(row, now);
   }
 
   async listPublicCampaigns(now = new Date()): Promise<PublicCampaignSummary[]> {

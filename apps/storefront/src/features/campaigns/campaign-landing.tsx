@@ -12,6 +12,7 @@ import { LISTING_GRID_CLASS } from '@/features/catalog/listing/grid';
 import { SortSelect } from '@/features/catalog/listing/sort-select';
 import { localized } from '@/lib/localized';
 import { CampaignCountdown } from './campaign-countdown';
+import { RemindMeButton } from './remind-me-button';
 
 export function campaignHref(
   locale: string,
@@ -88,14 +89,17 @@ export function CampaignLandingView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-h1 font-bold text-foreground">{title}</h1>
             {campaign.status === 'scheduled' && (
-              <CampaignCountdown
-                targetAt={campaign.startsAt}
-                type={campaign.type}
-                mode="starts"
-                refreshOnZero
-                locale={locale}
-                className="text-body-sm"
-              />
+              <div className="flex flex-wrap items-center gap-3">
+                <CampaignCountdown
+                  targetAt={campaign.startsAt}
+                  type={campaign.type}
+                  mode="starts"
+                  refreshOnZero
+                  locale={locale}
+                  className="text-body-sm"
+                />
+                <RemindMeButton slug={campaign.slug} locale={locale} />
+              </div>
             )}
             {campaign.status === 'live' && (
               <CampaignCountdown

@@ -1,11 +1,13 @@
-import type {
-  CampaignAcceptBody,
-  CampaignEntriesBody,
-  CampaignEntryDetail,
-  CampaignOfferPage,
-  CampaignPage,
-  SellerCampaign,
-  SellerCampaignListQuery,
+import {
+  sellerCampaignResultsResponseSchema,
+  type CampaignAcceptBody,
+  type CampaignEntriesBody,
+  type CampaignEntryDetail,
+  type CampaignOfferPage,
+  type CampaignPage,
+  type SellerCampaign,
+  type SellerCampaignListQuery,
+  type SellerCampaignResultsResponse,
 } from '@shopnetic/contracts';
 
 /** plan/49 CM1 platform campaigns through the seller BFF. */
@@ -88,4 +90,50 @@ export function campaignErrorKey(err: unknown): string {
   if (code === 'CONFLICT') return 'stale';
   if (code === 'CAMPAIGN_CLOSED') return 'closed';
   return 'failed';
+}
+
+export async function getSellerCampaignResults(
+  id: string,
+  page: number,
+): Promise<SellerCampaignResultsResponse> {
+  const qs = new URLSearchParams({ page: String(page) });
+  const raw = await call<{ data: unknown }>(`/${id}/results?${qs.toString()}`);
+  return sellerCampaignResultsResponseSchema.parse(raw.data);
+}
+
+export async function exportSellerCampaignResultsCsv(id: string, slug: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/seller/campaigns/${encodeURIComponent(id)}/results/export`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new SellerCampaignError('OFFLINE');
+  }
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => null);
+    const code =
+      body &&
+      typeof body === 'object' &&
+      'error' in body &&
+      body.error &&
+      typeof body.error === 'object' &&
+      'code' in body.error &&
+      typeof body.error.code === 'string'
+        ? body.error.code
+        : 'INTERNAL';
+    throw new SellerCampaignError(code);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `campaign-${slug}-results.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 30_000);
 }

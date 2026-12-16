@@ -29,6 +29,7 @@ import {
 } from './api';
 import { CampaignApplyModal } from './campaign-apply-modal';
 import { CAMPAIGN_TONE, ENTRY_TONE } from './campaign-display';
+import { SellerCampaignResults } from './seller-campaign-results';
 import { CampaignTerms } from './campaign-terms';
 
 type Action =
@@ -303,6 +304,10 @@ export function SellerCampaignDetail({
           </div>
         )}
       </section>
+
+      {(c.status === 'live' || c.status === 'ended' || c.status === 'cancelled') && (
+        <SellerCampaignResults campaign={c} locale={locale} />
+      )}
 
       {action?.kind === 'apply' && (
         <CampaignApplyModal

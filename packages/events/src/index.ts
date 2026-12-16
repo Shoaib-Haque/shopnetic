@@ -123,6 +123,8 @@ export const DomainEvent = {
   CAMPAIGN_SELLER_NOTICE: 'campaign.seller_notice',
   /** An offer's campaign price went on or off: buy box, search and open pages follow. */
   CAMPAIGN_OFFER_PRICE_CHANGED: 'campaign.offer_price_changed',
+  /** CM-T37: campaign started >= 60s ago; dispatch buyer.campaign_started notice. */
+  CAMPAIGN_REMINDER_DUE: 'campaign.reminder_due',
 } as const;
 
 export type DomainEvent = (typeof DomainEvent)[keyof typeof DomainEvent];
@@ -254,6 +256,11 @@ export interface NotificationDispatchJob {
    * deleted" email, whose account no longer has a real address when the job runs.
    */
   emailTo?: string | undefined;
+  /**
+   * plan/49 CM-T38: optional ISO expiry for push delivery; push is dropped once past this time
+   * and Web Push TTL is capped by the seconds remaining. Does not affect bell or other notices.
+   */
+  pushExpiresAt?: string | undefined;
 }
 
 /**

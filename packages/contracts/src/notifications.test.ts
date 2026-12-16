@@ -83,6 +83,7 @@ describe('Notification contracts (Batch 16a)', () => {
       (e) => e.eventKey,
     );
     expect(pushEvents.sort()).toEqual([
+      'buyer.campaign_started',
       'buyer.parcel_delivered',
       'buyer.parcel_picked_up',
       'buyer.payment_refunded',

@@ -89,6 +89,9 @@ describe('CampaignCountdown (CM-T32)', () => {
 
     // Wait past the 0–5s random jitter window; refresh should fire exactly once.
     act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    act(() => {
       vi.advanceTimersByTime(6000);
     });
     expect(refreshMock).toHaveBeenCalledTimes(1);
@@ -101,6 +104,83 @@ describe('CampaignCountdown (CM-T32)', () => {
 
     unmount();
     expect(clearIntervalSpy).toHaveBeenCalled();
+  });
+
+  it('retries refresh every 30s up to 5 times after reaching 0 and stops when targetAt changes (CM-T36)', () => {
+    const baseNow = Date.parse('2026-12-12T10:00:00.000Z');
+    vi.setSystemTime(baseNow);
+    const startsAt = new Date(baseNow + 1000).toISOString();
+
+    const { rerender, unmount } = render(
+      <Wrapper>
+        <CampaignCountdown
+          targetAt={startsAt}
+          type="event"
+          mode="starts"
+          refreshOnZero
+          locale="en"
+        />
+      </Wrapper>,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+
+    // 5 retries at 30s intervals = 6 total calls, then stops.
+    for (let i = 1; i <= 5; i += 1) {
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      expect(refreshMock).toHaveBeenCalledTimes(1 + i);
+    }
+
+    // Further 30s ticks must NOT refresh again.
+    act(() => {
+      vi.advanceTimersByTime(90_000);
+    });
+    expect(refreshMock).toHaveBeenCalledTimes(6);
+
+    // If status changes mid-retry (new endsAt target), the old retry interval stops.
+    refreshMock.mockClear();
+    const startsAt2 = new Date(Date.now() + 1000).toISOString();
+    const endsAt = new Date(Date.now() + 3600_000).toISOString();
+    rerender(
+      <Wrapper>
+        <CampaignCountdown
+          targetAt={startsAt2}
+          type="event"
+          mode="starts"
+          refreshOnZero
+          locale="en"
+        />
+      </Wrapper>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Wrapper>
+        <CampaignCountdown targetAt={endsAt} type="event" mode="ends" refreshOnZero locale="en" />
+      </Wrapper>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    unmount();
   });
 
   it('hydrates from SSR markup with zero console hydration warnings', () => {

@@ -205,6 +205,15 @@ export function proxyPointsRequest(
   return proxyBuyerApiRequest(url, req, opts);
 }
 
+export function proxyCampaignReminderRequest(
+  slug: string,
+  req: Request,
+  opts: BuyerApiProxyOptions,
+): Promise<NextResponse> {
+  const url = `${serverEnv.API_BASE_URL}/promotions/v1/me/campaign-reminders/${encodeURIComponent(slug)}`;
+  return proxyBuyerApiRequest(url, req, opts);
+}
+
 /** plan/47 RT4: the buyer's wallet. */
 export function proxyWalletRequest(
   subpath: string,

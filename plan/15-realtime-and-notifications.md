@@ -181,6 +181,7 @@ bounce rate, complaint rate, time-to-deliver.
 | `seller.campaign_update` (invited, approved, rejected, removed, started, sold_out, cancelled, expired) | seller | in-app only |
 | `campaign.applications_waiting` (daily, admin queue `campaigns`, needs `campaign:manage`) | staff | in-app |
 | `campaign.budget_warning` (80 %), `campaign.budget_used_up` (once per budget amount, admin queue `campaigns`) | staff | in-app |
+| `buyer.campaign_started` | buyer | in-app, push (`pushExpiresAt` TTL cap/drop) |
 | `campaign.*` | buyers | email/push (marketing consent only) |
 
 ## 4. Testing focus

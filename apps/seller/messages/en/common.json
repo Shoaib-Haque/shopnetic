@@ -1857,6 +1857,37 @@
       "closed": "The campaign no longer allows this.",
       "fix": "Check the marked fields.",
       "failed": "That did not work. Please try again."
+    },
+    "results": {
+      "title": "Results",
+      "asOf": "As of {time}",
+      "refresh": "Refresh",
+      "exportCsv": "Download CSV",
+      "tiles": {
+        "sales": "Sales",
+        "orders": "Orders",
+        "units": "Units sold",
+        "discount": "Discount given",
+        "platformPaid": "Platform paid",
+        "sellerPaid": "Your cost"
+      },
+      "columns": {
+        "offer": "Offer",
+        "orders": "Orders",
+        "units": "Units",
+        "sales": "Sales",
+        "discount": "Discount",
+        "platformPaid": "Platform paid",
+        "sellerPaid": "Your cost",
+        "cancelledUnits": "Cancelled"
+      },
+      "empty": "None of your offers have gone live in this campaign yet.",
+      "loadError": "Could not load campaign results.",
+      "exportError": "Could not download the CSV file.",
+      "pageOf": "Page {page} of {total}",
+      "prev": "Previous",
+      "next": "Next",
+      "returnsNote": "Cancelled parcels are removed; customer returns are not deducted here."
     }
   }
 }

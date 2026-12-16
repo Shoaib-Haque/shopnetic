@@ -275,7 +275,14 @@
       "showAllProducts": "Show all products",
       "errorTitle": "We couldn't load this campaign",
       "errorBody": "Something went wrong on our side. Please try again in a moment.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "remindMe": {
+        "label": "Remind me",
+        "set": "Reminder set",
+        "closed": "This campaign is no longer upcoming.",
+        "error": "Could not update your reminder. Please try again.",
+        "offline": "You're offline. Check your connection and try again."
+      }
     }
   }
 }

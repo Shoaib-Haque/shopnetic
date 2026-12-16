@@ -573,6 +573,21 @@ export function processNotificationDispatchJob(
             });
             providerMessageId = typeof info?.messageId === 'string' ? info.messageId : null;
           } else if (channel === 'push') {
+            let pushTtlSeconds = 86400;
+            if (typeof job.data.pushExpiresAt === 'string') {
+              const expiresMs = Date.parse(job.data.pushExpiresAt);
+              if (Number.isFinite(expiresMs)) {
+                const remainingSec = Math.floor((expiresMs - now.getTime()) / 1000);
+                if (remainingSec <= 0) {
+                  await deps.prisma.notificationDelivery.update({
+                    where: { id: delivery.id },
+                    data: { status: 'failed', lastError: 'push expired' },
+                  });
+                  continue;
+                }
+                pushTtlSeconds = Math.min(86400, remainingSec);
+              }
+            }
             const pushUrl =
               typeof safePayload['url'] === 'string' && safePayload['url'].startsWith('/')
                 ? safePayload['url']
@@ -589,7 +604,7 @@ export function processNotificationDispatchJob(
                 await sendNotification(
                   { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
                   pushPayload,
-                  { TTL: 86400, urgency: 'normal' },
+                  { TTL: pushTtlSeconds, urgency: 'normal' },
                 );
                 deliveredCount++;
               } catch (pushErr: unknown) {

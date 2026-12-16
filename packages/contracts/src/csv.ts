@@ -54,6 +54,11 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
+export function safeCsvText(value: string | null | undefined): string {
+  if (value == null) return '';
+  return /^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
+}
+
 export function stringifyCsv(
   rows: Array<Array<string | number | boolean | null | undefined>>,
 ): string {

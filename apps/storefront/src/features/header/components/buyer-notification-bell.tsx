@@ -51,6 +51,13 @@ function messageFor(
       return t('items.buyer_wallet_cashout_cancelled');
     case 'buyer.message_new':
       return t('items.buyer_message_new');
+    case 'buyer.campaign_started': {
+      const name =
+        'campaignName' in item.payload && typeof item.payload.campaignName === 'string'
+          ? item.payload.campaignName
+          : '';
+      return t('items.buyer_campaign_started', { name });
+    }
     default:
       return number;
   }
@@ -229,16 +236,24 @@ export function BuyerNotificationBell({ locale }: { locale: string }) {
       });
     }
     setOpen(false);
+    const campaignSlug =
+      'campaignSlug' in item.payload && typeof item.payload.campaignSlug === 'string'
+        ? item.payload.campaignSlug
+        : '';
     router.push(
-      item.type === 'buyer.message_new'
-        ? item.payload.threadId
-          ? `/${locale}/account/messages?threadId=${encodeURIComponent(item.payload.threadId)}`
-          : `/${locale}/account/messages`
-        : item.payload.cashoutId
-          ? `/${locale}/account/wallet`
-          : item.payload.orderNumber
-            ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
-            : `/${locale}/account/orders`,
+      item.type === 'buyer.campaign_started'
+        ? campaignSlug.length > 0
+          ? `/${locale}/campaigns/${encodeURIComponent(campaignSlug)}`
+          : `/${locale}`
+        : item.type === 'buyer.message_new'
+          ? item.payload.threadId
+            ? `/${locale}/account/messages?threadId=${encodeURIComponent(item.payload.threadId)}`
+            : `/${locale}/account/messages`
+          : item.payload.cashoutId
+            ? `/${locale}/account/wallet`
+            : item.payload.orderNumber
+              ? `/${locale}/account/orders/${encodeURIComponent(item.payload.orderNumber)}`
+              : `/${locale}/account/orders`,
     );
   };
 
