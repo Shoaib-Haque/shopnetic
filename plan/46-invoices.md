@@ -73,7 +73,7 @@ Buyer pays $20.23 by card for one parcel: Classic Cotton Tee $14.03, shipping $4
 
 - INV-T13 (corrected 2026-12-09) API: buyer `GET orders/v1/me/orders/:orderNumber/documents/:documentId/download`, seller `GET seller/v1/orders/:id/documents/:documentId/download` (`:id` = parcel), admin `GET admin/v1/orders/:id/documents/:documentId/download` (`:id` = order, admin order read permission). Each returns `{ data: { url } }`, a 5-minute signed link from `StorageService.createViewUrl(key, 300, '<number>.pdf')` — the same pattern as the `45` P5 statement downloads (`seller-own-payouts.controller.ts`); the client opens it with `window.location.assign`. Owner checks: buyer owns the order, seller owns the parcel; another owner's document is 404. A document without `pdf_key` is 409 `DOCUMENT_NOT_READY`.
 - INV-T14 Order views gain `documents: [{ id, kind, number, issuedAt, ready }]` per parcel (contracts first).
-- INV-T15 Slip: seller `GET seller/v1/orders/:subOrderId/packing-slip` (parcel confirmed or later, not cancelled) and admin the same under `admin/v1`; rendered on request as `application/pdf`, not stored, no prices.
+- INV-T15 Slip: seller `GET seller/v1/orders/:subOrderId/packing-slip` (parcel confirmed or later, not cancelled) and admin the same under `admin/v1`; rendered on request as `application/pdf`, not stored, no prices. Since `50` SH2 both take `?boxId=` for one box of several.
 - INV-T16 Seller business address: seller onboarding step and shop settings form (`VALIDATION-RULES` parity FE/BE), admin seller page read-only, audited change.
 
 ### 3.6 Backfill (INV-T17)

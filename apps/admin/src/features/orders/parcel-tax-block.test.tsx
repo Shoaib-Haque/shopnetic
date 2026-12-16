@@ -8,6 +8,7 @@ const money = (minor: number) => `$${(minor / 100).toFixed(2)}`;
 
 function parcel(tax: AdminOrderParcel['tax']): AdminOrderParcel {
   return {
+    boxes: [],
     id: '00000000-0000-4000-8000-000000000001',
     sellerName: 'Apex',
     status: 'picked_up',

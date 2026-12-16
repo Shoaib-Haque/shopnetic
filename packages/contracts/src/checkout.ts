@@ -58,6 +58,8 @@ export const sellerCheckoutGroupSchema = z.object({
   fullShippingMinor: z.number().int().min(0).default(0),
   /** plan/50 SH-T11: latest delivery day; null without an address or when not delivered. */
   deliverBy: z.string().date().nullable().default(null),
+  /** plan/50 SH-P5: how many boxes a card order of these items arrives in, from today's stock. */
+  boxCount: z.number().int().min(1).default(1),
   lines: z.array(checkoutLineViewSchema),
 });
 export type SellerCheckoutGroup = z.infer<typeof sellerCheckoutGroupSchema>;

@@ -1,4 +1,5 @@
 import {
+  cancelStatusOf,
   canTransition,
   deliverByDate,
   isLateForBuyer,
@@ -14,6 +15,7 @@ import {
   type PaymentMethodType,
 } from '@shopnetic/contracts';
 import { isRecord } from '../common/is-record.js';
+import { orderBox, type BoxRow } from './box-view.js';
 import { campaignLineView, type CampaignLineSource } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 
@@ -60,6 +62,8 @@ export interface OrderDetailSource {
     deliveredAt: Date | null;
     cancelledAt: Date | null;
     returnedAt: Date | null;
+    /** plan/50 SH2: optional so a caller that has just placed the order need not load them. */
+    parcels?: BoxRow[];
     cancelledBy: ActorType | null;
     cancelReason: CancelReason | null;
     updatedAt: Date;
@@ -99,6 +103,7 @@ export interface OrderDetailSource {
 
 /** What only the buyer's own order page knows, per sub-order id. */
 export interface BuyerExtras {
+  /** Per box. */
   codes: ReadonlyMap<string, string>;
   paymentFailed: ReadonlySet<string>;
   refunds: ReadonlyMap<string, { amountMinor: number; done: boolean; walletMinor: number }>;
@@ -159,6 +164,14 @@ export function toOrderDetailView(
     subOrders: order.subOrders.map((s) => {
       const late = isLateForBuyer(s.status, s.shipBy, now);
       const paymentFailed = extras.paymentFailed.has(s.id);
+      const boxes = (s.parcels ?? []).map((b) => ({
+        ...orderBox(b),
+        deliveryCode: extras.codes.get(b.id) ?? null,
+      }));
+      const cancelStatus = cancelStatusOf(
+        s.status,
+        boxes.map((b) => b.status),
+      );
       return {
         id: s.id,
         replacementOfReturnNumber: s.replacementOf?.returnNumber ?? null,
@@ -197,11 +210,12 @@ export function toOrderDetailView(
         // buyer with neither the item nor a refund, so only staff and the seller can stop it.
         canCancel:
           !s.replacementOf &&
-          canTransition(s.status, 'cancelled', 'buyer', { late, paymentFailed }).allowed,
+          canTransition(cancelStatus, 'cancelled', 'buyer', { late, paymentFailed }).allowed,
         canDispute: extras.disputable.has(s.id),
         refund: extras.refunds.get(s.id) ?? null,
         updatedAt: s.updatedAt.toISOString(),
-        deliveryCode: extras.codes.get(s.id) ?? null,
+        deliveryCode: boxes.find((b) => b.deliveryCode !== null)?.deliveryCode ?? null,
+        boxes,
         documents: extras.documents?.get(s.id)?.documents ?? [],
         documentStatus: extras.documents?.get(s.id)?.documentStatus ?? 'none',
         canReturn: extras.returnEligibility?.get(s.id)?.canReturn ?? false,

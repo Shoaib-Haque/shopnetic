@@ -114,6 +114,7 @@ function makeSession(over: Partial<CheckoutSessionView> = {}): CheckoutSessionVi
     ],
     groups: [
       {
+        boxCount: 1,
         sellerId: '0193a000-0000-7000-8000-000000000024',
         sellerName: 'Apex Sellers',
         itemsSubtotalMinor: 5000,

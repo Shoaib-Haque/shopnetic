@@ -1,4 +1,5 @@
 import type { LedgerJournalType, PayoutMethod, SellerPayoutStatus } from '@shopnetic/db';
+import { parcelCodesText } from '../boxes/boxes.js';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { sellerPayoutBalances } from './balances.js';
 
@@ -233,7 +234,7 @@ export async function buildSellerStatement(
         select: {
           id: true,
           order: { select: { orderNumber: true } },
-          parcel: { select: { parcelCode: true } },
+          parcels: { select: { parcelCode: true }, orderBy: { boxNo: 'asc' } },
         },
       })
     : [];
@@ -257,7 +258,7 @@ export async function buildSellerStatement(
       journalType: r.journal.type,
       amountMinor,
       orderNumber: sub?.order.orderNumber ?? null,
-      parcelCode: sub?.parcel?.parcelCode ?? null,
+      parcelCode: sub ? parcelCodesText(sub.parcels) : null,
       reference:
         r.journal.refType === 'seller_payout'
           ? (payoutRefOf.get(r.journal.refId) ?? null)

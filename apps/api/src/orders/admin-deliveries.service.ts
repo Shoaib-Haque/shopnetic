@@ -12,28 +12,33 @@ import {
   type ParcelPayment,
   type ReassignRequest,
 } from '@shopnetic/contracts';
-import { cashDueMinor } from '@shopnetic/payments';
+import { boxOfPart, cashDueMinor } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { paginate } from '../common/pagination.js';
 import type { RequestMeta } from '../identity/identity.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { parcelPayments } from './parcel-payment.js';
+import { lockPartOfBox } from './sub-order-change.js';
 
 const include = {
-  replacementOf: { select: { returnNumber: true } },
-  order: { select: { orderNumber: true, shippingAddress: true, paymentMethodType: true } },
-  parcel: {
+  subOrder: {
     include: {
-      attempts: { where: { reason: { not: null } }, orderBy: { attemptNo: 'asc' } },
+      replacementOf: { select: { returnNumber: true } },
+      order: { select: { orderNumber: true, shippingAddress: true, paymentMethodType: true } },
+      _count: { select: { parcels: true } },
     },
   },
-} satisfies Prisma.SubOrderInclude;
+  attempts: { where: { reason: { not: null } }, orderBy: { attemptNo: 'asc' } },
+} satisfies Prisma.ParcelInclude;
 
-type ParcelRow = Prisma.SubOrderGetPayload<{ include: typeof include }>;
+type BoxRow = Prisma.ParcelGetPayload<{ include: typeof include }>;
 type Refund = NonNullable<AdminParcel['refund']>;
 
-/** Staff with `order:manage` see every parcel and can move it to someone else (plan/42 OL-D4). */
+/**
+ * Staff with `order:manage` see every box and can move it to someone else (plan/42 OL-D4). An id here
+ * is the id of a box (plan/50 SH2).
+ */
 @Injectable()
 export class AdminDeliveriesService {
   constructor(
@@ -48,7 +53,7 @@ export class AdminDeliveriesService {
       this.where('waiting_pickup'),
       this.where('overdue'),
     ]);
-    const whereMap: Record<AdminParcelView, Prisma.SubOrderWhereInput> = {
+    const whereMap: Record<AdminParcelView, Prisma.ParcelWhereInput> = {
       active,
       attention,
       waiting_pickup,
@@ -61,10 +66,10 @@ export class AdminDeliveriesService {
         query.view === 'waiting_pickup'
           ? this.listWaitingPickup(query.limit, query.cursor)
           : this.listById(where, query.view === 'overdue', query.limit, query.cursor),
-        this.prisma.subOrder.count({ where: active }),
-        this.prisma.subOrder.count({ where: attention }),
-        this.prisma.subOrder.count({ where: waiting_pickup }),
-        this.prisma.subOrder.count({ where: overdue }),
+        this.prisma.parcel.count({ where: active }),
+        this.prisma.parcel.count({ where: attention }),
+        this.prisma.parcel.count({ where: waiting_pickup }),
+        this.prisma.parcel.count({ where: overdue }),
       ],
     );
     return {
@@ -80,12 +85,12 @@ export class AdminDeliveriesService {
   }
 
   private async listById(
-    where: Prisma.SubOrderWhereInput,
+    where: Prisma.ParcelWhereInput,
     oldestFirst: boolean,
     limit: number,
     cursor?: string,
-  ): Promise<{ page: ParcelRow[]; nextCursor: string | null }> {
-    const rows = await this.prisma.subOrder.findMany({
+  ): Promise<{ page: BoxRow[]; nextCursor: string | null }> {
+    const rows = await this.prisma.parcel.findMany({
       where: cursor
         ? { AND: [where, { id: oldestFirst ? { gt: cursor } : { lt: cursor } }] }
         : where,
@@ -104,14 +109,14 @@ export class AdminDeliveriesService {
   private async listWaitingPickup(
     limit: number,
     cursor?: string,
-  ): Promise<{ page: ParcelRow[]; nextCursor: string | null }> {
+  ): Promise<{ page: BoxRow[]; nextCursor: string | null }> {
     const parsedCursor = parsePickupCursor(cursor);
     const cursorClause = parsedCursor
       ? parsedCursor.authExpiresIso === null
-        ? Prisma.sql`AND pa."auth_expires_at" IS NULL AND s."id" > ${parsedCursor.id}::uuid`
+        ? Prisma.sql`AND pa."auth_expires_at" IS NULL AND p."id" > ${parsedCursor.id}::uuid`
         : Prisma.sql`AND (
             pa."auth_expires_at" > ${parsedCursor.authExpiresIso}::timestamptz
-            OR (pa."auth_expires_at" = ${parsedCursor.authExpiresIso}::timestamptz AND s."id" > ${parsedCursor.id}::uuid)
+            OR (pa."auth_expires_at" = ${parsedCursor.authExpiresIso}::timestamptz AND p."id" > ${parsedCursor.id}::uuid)
             OR pa."auth_expires_at" IS NULL
           )`
       : Prisma.empty;
@@ -119,14 +124,15 @@ export class AdminDeliveriesService {
     const idRows = await this.prisma.$queryRaw<{ id: string; auth_expires_iso: string | null }[]>(
       Prisma.sql`
         SELECT
-          s."id",
+          p."id",
           to_char(pa."auth_expires_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "auth_expires_iso"
-        FROM "orders"."sub_order" s
-        JOIN "orders"."parcel" p ON p."sub_order_id" = s."id"
-        LEFT JOIN "payment"."authorization" pa ON pa."sub_order_id" = s."id"
-        WHERE s."status" = 'packed'
+        FROM "orders"."parcel" p
+        -- A charged hold cannot run out: the part's later boxes have no date.
+        LEFT JOIN "payment"."authorization" pa
+          ON pa."sub_order_id" = p."sub_order_id" AND pa."status" <> 'captured'
+        WHERE p."status" = 'packed'
           ${cursorClause}
-        ORDER BY pa."auth_expires_at" ASC NULLS LAST, s."id" ASC
+        ORDER BY pa."auth_expires_at" ASC NULLS LAST, p."id" ASC
         LIMIT ${limit + 1}
       `,
     );
@@ -136,7 +142,7 @@ export class AdminDeliveriesService {
     if (slice.length === 0) return { page: [], nextCursor: null };
 
     const ids = slice.map((r) => r.id);
-    const rows = await this.prisma.subOrder.findMany({
+    const rows = await this.prisma.parcel.findMany({
       where: { id: { in: ids } },
       include,
     });
@@ -155,33 +161,33 @@ export class AdminDeliveriesService {
    * waiting_pickup: packed and not picked up yet (red 48h before hold expiry).
    * overdue: picked up 5+ days ago and still not delivered.
    */
-  private async where(view: AdminParcelView): Promise<Prisma.SubOrderWhereInput> {
+  private async where(view: AdminParcelView): Promise<Prisma.ParcelWhereInput> {
     if (view === 'active') {
-      return { status: { in: ['packed', 'picked_up', 'returning'] }, parcel: { isNot: null } };
+      return { status: { in: ['packed', 'picked_up', 'returning'] } };
     }
     if (view === 'waiting_pickup') {
-      return { status: 'packed', parcel: { isNot: null } };
+      return { status: 'packed' };
     }
     if (view === 'overdue') {
       const cutoff = new Date(Date.now() - DELIVERY_OVERDUE_DAYS * 86_400_000);
-      return { status: 'picked_up', pickedUpAt: { lte: cutoff }, parcel: { isNot: null } };
+      return { status: 'picked_up', pickedUpAt: { lte: cutoff } };
     }
     const failed = await this.prisma.paymentRefund.findMany({
       where: { status: 'failed', returnId: null },
       select: { subOrderId: true },
     });
     return {
-      parcel: { isNot: null },
       OR: [
-        { parcel: { is: { flaggedAt: { not: null }, flagCheckedAt: null } } },
-        { id: { in: failed.map((r) => r.subOrderId) } },
+        { flaggedAt: { not: null }, flagCheckedAt: null },
+        // The refund is for the whole part, so its first box stands for it.
+        { boxNo: 1, subOrderId: { in: failed.map((r) => r.subOrderId) } },
       ],
     };
   }
 
   async get(id: string): Promise<AdminParcel> {
-    const row = await this.prisma.subOrder.findUnique({ where: { id }, include });
-    const [view] = row?.parcel ? await this.views([row]) : [];
+    const row = await this.prisma.parcel.findUnique({ where: { id }, include });
+    const [view] = row ? await this.views([row]) : [];
     if (!view) throw notFound();
     return view;
   }
@@ -203,33 +209,39 @@ export class AdminDeliveriesService {
   ): Promise<AdminParcel> {
     const { staffAccountId: to, expectedAssignedTo } = body;
     await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(
-        Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${id}::uuid FOR UPDATE`,
-      );
-      const sub = await tx.subOrder.findUnique({
+      await lockPartOfBox(tx, id);
+      const box = await tx.parcel.findUnique({
         where: { id },
         select: {
           status: true,
-          commissionMinor: true,
-          parcel: { select: { assignedTo: true } },
-          order: { select: { paymentMethodType: true } },
+          assignedTo: true,
+          boxNo: true,
+          subOrderId: true,
+          subOrder: {
+            select: {
+              commissionMinor: true,
+              order: { select: { paymentMethodType: true } },
+              _count: { select: { parcels: true } },
+            },
+          },
         },
       });
-      if (!sub?.parcel) throw notFound();
-      const from = sub.parcel.assignedTo;
+      if (!box) throw notFound();
+      const { subOrderId, subOrder: sub } = box;
+      const from = box.assignedTo;
       // The answer to the first request was lost.
       if (from === to) return;
       if (from !== expectedAssignedTo) {
         throw AppError.conflict('CONFLICT', 'the parcel was reassigned; reload and try again');
       }
       const open =
-        sub.status === 'packed' || sub.status === 'picked_up' || sub.status === 'returning';
+        box.status === 'packed' || box.status === 'picked_up' || box.status === 'returning';
       // After pickup somebody always has the box.
-      if (!open || (to === null && sub.status !== 'packed')) {
-        throw new AppError('INVALID_TRANSITION', 409, { detail: `the parcel is ${sub.status}` });
+      if (!open || (to === null && box.status !== 'packed')) {
+        throw new AppError('INVALID_TRANSITION', 409, { detail: `the parcel is ${box.status}` });
       }
-      if (sub.status === 'packed' && sub.order.paymentMethodType === 'card') {
-        const payment = (await parcelPayments(tx, [id])).get(id);
+      if (box.status === 'packed' && sub.order.paymentMethodType === 'card') {
+        const payment = (await parcelPayments(tx, [subOrderId])).get(subOrderId);
         // The settle job gives the parcel to whoever it is assigned to.
         if (payment === 'checking') {
           throw AppError.conflict('PAYMENT_PENDING', 'the payment is being checked');
@@ -243,7 +255,7 @@ export class AdminDeliveriesService {
         if (ok === 0) throw new AppError('NOT_FOUND', 404, { detail: 'no such delivery staff' });
       }
       await tx.parcel.update({
-        where: { subOrderId: id },
+        where: { id },
         data: { assignedTo: to, assignedAt: to === null ? null : new Date() },
       });
       await tx.auditEvent.create({
@@ -251,9 +263,9 @@ export class AdminDeliveriesService {
           actorAccountId: actor.accountId,
           action: 'orders.parcel_reassigned',
           targetType: 'sub_order',
-          targetId: id,
+          targetId: subOrderId,
           before: { assignedTo: from },
-          after: { assignedTo: to },
+          after: { assignedTo: to, ...boxOfPart(box.boxNo, sub._count.parcels) },
           ip: meta.ip ?? null,
           correlationId: meta.correlationId ?? null,
         },
@@ -344,10 +356,11 @@ export class AdminDeliveriesService {
   /** An admin looked at a parcel delivered without the buyer's code (OL-7a). Asked twice = once. */
   async checkFlag(actor: Actor, id: string, meta: RequestMeta): Promise<AdminParcel> {
     await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(
-        Prisma.sql`SELECT "id" FROM "orders"."sub_order" WHERE "id" = ${id}::uuid FOR UPDATE`,
-      );
-      const parcel = await tx.parcel.findUnique({ where: { subOrderId: id } });
+      await lockPartOfBox(tx, id);
+      const parcel = await tx.parcel.findUnique({
+        where: { id },
+        include: { subOrder: { select: { _count: { select: { parcels: true } } } } },
+      });
       if (!parcel) throw notFound();
       if (parcel.flagCheckedAt !== null) return;
       if (parcel.flaggedAt === null) {
@@ -355,7 +368,7 @@ export class AdminDeliveriesService {
       }
       const now = new Date();
       await tx.parcel.update({
-        where: { subOrderId: id },
+        where: { id },
         data: { flagCheckedAt: now, flagCheckedBy: actor.accountId },
       });
       await tx.auditEvent.create({
@@ -363,8 +376,11 @@ export class AdminDeliveriesService {
           actorAccountId: actor.accountId,
           action: 'orders.parcel_flag_checked',
           targetType: 'sub_order',
-          targetId: id,
-          after: { flagCheckedAt: now.toISOString() },
+          targetId: parcel.subOrderId,
+          after: {
+            flagCheckedAt: now.toISOString(),
+            ...boxOfPart(parcel.boxNo, parcel.subOrder._count.parcels),
+          },
           ip: meta.ip ?? null,
           correlationId: meta.correlationId ?? null,
         },
@@ -375,8 +391,14 @@ export class AdminDeliveriesService {
 
   /** Only a refund the bank has refused; the amount stays what it was. */
   async retryRefund(actor: Actor, id: string, meta: RequestMeta): Promise<AdminParcel> {
+    const box = await this.prisma.parcel.findUnique({
+      where: { id },
+      select: { subOrderId: true },
+    });
+    if (!box) throw notFound();
+    const { subOrderId } = box;
     const refund = await this.prisma.paymentRefund.findFirst({
-      where: { subOrderId: id, returnId: null },
+      where: { subOrderId, returnId: null },
     });
     if (!refund) throw notFound();
     const kind = refund.reason;
@@ -388,29 +410,26 @@ export class AdminDeliveriesService {
         actorAccountId: actor.accountId,
         action: 'orders.refund_retried',
         targetType: 'sub_order',
-        targetId: id,
+        targetId: subOrderId,
         ip: meta.ip ?? null,
         correlationId: meta.correlationId ?? null,
       },
     });
-    await this.payments.refund(id, kind, { type: 'staff', accountId: actor.accountId });
+    await this.payments.refund(subOrderId, kind, { type: 'staff', accountId: actor.accountId });
     return this.get(id);
   }
 
-  private async views(rows: ParcelRow[]): Promise<AdminParcel[]> {
-    const ids = rows.map((r) => r.id);
+  private async views(rows: BoxRow[]): Promise<AdminParcel[]> {
+    const ids = [...new Set(rows.map((r) => r.subOrderId))];
     const people = new Set(
-      rows.flatMap((r) => [
-        r.parcel?.assignedTo ?? null,
-        ...(r.parcel?.attempts ?? []).map((a) => a.staffAccountId),
-      ]),
+      rows.flatMap((r) => [r.assignedTo, ...r.attempts.map((a) => a.staffAccountId)]),
     );
     people.delete(null);
     const [payments, refunds, auths, accounts] = await Promise.all([
       parcelPayments(this.prisma, ids),
       this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids }, returnId: null } }),
       this.prisma.paymentAuthorization.findMany({
-        where: { subOrderId: { in: ids } },
+        where: { subOrderId: { in: ids }, status: { not: 'captured' } },
         select: { subOrderId: true, authExpiresAt: true },
       }),
       this.prisma.account.findMany({
@@ -429,9 +448,9 @@ export class AdminDeliveriesService {
     return rows.map((row) =>
       toView(
         row,
-        payments.get(row.id) ?? 'ok',
-        refundOf.get(row.id) ?? null,
-        expiresOf.get(row.id) ?? null,
+        payments.get(row.subOrderId) ?? 'ok',
+        refundOf.get(row.subOrderId) ?? null,
+        expiresOf.get(row.subOrderId) ?? null,
         emails,
       ),
     );
@@ -469,18 +488,21 @@ function parsePickupCursor(cursor?: string): { authExpiresIso: string | null; id
 }
 
 function toView(
-  row: ParcelRow,
+  box: BoxRow,
   payment: ParcelPayment,
   refund: Refund | null,
   authExpiresAt: Date | null,
   emails: ReadonlyMap<string, string>,
 ): AdminParcel {
+  const row = box.subOrder;
   const to = addressViewSchema
     .pick({ city: true, state: true })
     .safeParse(row.order.shippingAddress);
-  const assigned = row.parcel?.assignedTo ?? null;
+  const assigned = box.assignedTo;
   return {
-    id: row.id,
+    id: box.id,
+    boxNo: box.boxNo,
+    boxCount: row._count.parcels,
     replacementOfReturnNumber: row.replacementOf?.returnNumber ?? null,
     walletPaidAll:
       row.order.paymentMethodType === 'cod' &&
@@ -488,18 +510,19 @@ function toView(
       cashDueMinor(row) === 0n,
     orderId: row.orderId,
     orderNumber: row.order.orderNumber,
-    status: row.status,
+    // A waiting box is in no list here; opened by its id it is still with the seller.
+    status: box.status === 'waiting' ? 'confirmed' : box.status,
     shopName: row.sellerNameSnapshot,
     toCity: to.success ? to.data.city : '',
     toState: to.success ? to.data.state : '',
     paymentMethodType: row.order.paymentMethodType,
     payment,
-    packedAt: row.packedAt?.toISOString() ?? null,
-    pickedUpAt: row.pickedUpAt?.toISOString() ?? null,
-    deliveredAt: row.deliveredAt?.toISOString() ?? null,
+    packedAt: box.packedAt?.toISOString() ?? null,
+    pickedUpAt: box.pickedUpAt?.toISOString() ?? null,
+    deliveredAt: box.deliveredAt?.toISOString() ?? null,
     authExpiresAt: authExpiresAt?.toISOString() ?? null,
     assignedTo: assigned === null ? null : { id: assigned, email: emails.get(assigned) ?? '' },
-    attempts: (row.parcel?.attempts ?? []).flatMap((a) =>
+    attempts: box.attempts.flatMap((a) =>
       a.reason === null
         ? []
         : [
@@ -512,10 +535,10 @@ function toView(
             },
           ],
     ),
-    receivedBy: row.parcel?.receivedBy ?? null,
-    withoutCodeReason: row.parcel?.withoutCodeReason ?? null,
-    flaggedAt: row.parcel?.flaggedAt?.toISOString() ?? null,
-    flagCheckedAt: row.parcel?.flagCheckedAt?.toISOString() ?? null,
+    receivedBy: box.receivedBy,
+    withoutCodeReason: box.withoutCodeReason,
+    flaggedAt: box.flaggedAt?.toISOString() ?? null,
+    flagCheckedAt: box.flagCheckedAt?.toISOString() ?? null,
     refund,
   };
 }

@@ -17,6 +17,7 @@ import type { Actor } from '@shopnetic/auth';
 import {
   sellerOrderActionRequestSchema,
   sellerOrderCancelRequestSchema,
+  sellerOrderPackRequestSchema,
   sellerOrderReceivedBackRequestSchema,
   sellerOrderSettingsSchema,
   sellerOrdersListQuerySchema,
@@ -24,6 +25,7 @@ import {
   type SellerOrderActionRequest,
   type SellerOrderCancelRequest,
   type SellerOrderCounts,
+  type SellerOrderPackRequest,
   type SellerOrderReceivedBackRequest,
   type SellerOrderDetail,
   type SellerOrderSettings,
@@ -43,12 +45,17 @@ import { SellerOrdersService } from './seller-orders.service.js';
 
 const listQuery = new ZodBodyPipe(sellerOrdersListQuerySchema);
 const actionBody = new ZodBodyPipe(sellerOrderActionRequestSchema);
+const packBody = new ZodBodyPipe(sellerOrderPackRequestSchema);
 const receivedBackBody = new ZodBodyPipe(sellerOrderReceivedBackRequestSchema);
 const cancelBody = new ZodBodyPipe(sellerOrderCancelRequestSchema);
 const settingsBody = new ZodBodyPipe(sellerOrderSettingsSchema);
 /** A malformed id is simply not there. */
 const orderId = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' }),
+});
+const boxIdPipe = new ParseUUIDPipe({
+  optional: true,
+  exceptionFactory: () => new AppError('PARCEL_NOT_FOUND', 404, { detail: 'no such box' }),
 });
 const documentIdPipe = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('DOCUMENT_NOT_FOUND', 404, { detail: 'document not found' }),
@@ -122,9 +129,10 @@ export class SellerOrdersController {
   async packingSlip(
     @CurrentActor() actor: Actor,
     @Param('id', orderId) id: string,
+    @Query('boxId', boxIdPipe) boxId: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    const { pdf, filename } = await this.documents.packingSlipForSeller(actor.accountId, id);
+    const { pdf, filename } = await this.documents.packingSlipForSeller(actor.accountId, id, boxId);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'no-store');
@@ -148,9 +156,10 @@ export class SellerOrdersController {
     @Req() req: Request,
     @CurrentActor() actor: Actor,
     @Param('id', orderId) id: string,
-    @Body(actionBody) body: SellerOrderActionRequest,
+    @Body(packBody) body: SellerOrderPackRequest,
   ): Promise<Envelope<SellerOrderDetail>> {
-    return ok(req, await this.orders.pack(actor, id, body.expectedUpdatedAt, meta(req)));
+    const { expectedUpdatedAt, boxId } = body;
+    return ok(req, await this.orders.pack(actor, id, expectedUpdatedAt, meta(req), boxId));
   }
 
   @Post('orders/:id/received-back')

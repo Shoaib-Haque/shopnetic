@@ -8,18 +8,25 @@ import {
   type DocumentView,
   type PackingSlip,
 } from '@shopnetic/contracts';
+import type { Prisma } from '@shopnetic/db';
 import { packingSlipPdf } from '@shopnetic/documents';
 import { documentMessages } from '@shopnetic/i18n';
 import { AppError } from '../common/app-error.js';
 import { isRecord } from '../common/is-record.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { boxSelect, orderBox, type BoxRow } from './box-view.js';
 import { lineTitle } from './line-title.js';
 
 export interface ParcelDocumentsSummary {
   documents: DocumentView[];
   documentStatus: DocumentParcelStatus;
 }
+
+const slipInclude = {
+  parcels: { orderBy: { boxNo: 'asc' }, select: { ...boxSelect, parcelCode: true } },
+  lines: { orderBy: { id: 'asc' }, select: { titleSnapshot: true, qty: true } },
+} satisfies Prisma.SubOrderInclude;
 
 const SLIP_FORBIDDEN_STATUSES = new Set(['pending', 'cancelled']);
 
@@ -205,6 +212,7 @@ export class OrderDocumentsService {
   async packingSlipForSeller(
     actorAccountId: string,
     subOrderId: string,
+    boxId?: string,
   ): Promise<{ pdf: Buffer; filename: string }> {
     const seller = await this.prisma.seller.findUnique({
       where: { accountId: actorAccountId },
@@ -217,58 +225,66 @@ export class OrderDocumentsService {
       where: { id: subOrderId, sellerId: seller.id },
       include: {
         order: { select: { orderNumber: true, placedAt: true, shippingAddress: true } },
-        parcel: { select: { parcelCode: true } },
-        lines: { orderBy: { id: 'asc' }, select: { titleSnapshot: true, qty: true } },
+        ...slipInclude,
       },
     });
     if (!sub) {
       throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
     }
-    return this.buildPackingSlip(sub);
+    return this.buildPackingSlip(sub, boxId);
   }
 
   async packingSlipForAdmin(
     orderId: string,
     subOrderId: string,
+    boxId?: string,
   ): Promise<{ pdf: Buffer; filename: string }> {
     const sub = await this.prisma.subOrder.findFirst({
       where: { id: subOrderId, orderId },
       include: {
         order: { select: { orderNumber: true, placedAt: true, shippingAddress: true } },
-        parcel: { select: { parcelCode: true } },
-        lines: { orderBy: { id: 'asc' }, select: { titleSnapshot: true, qty: true } },
+        ...slipInclude,
       },
     });
     if (!sub) {
       throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
     }
-    return this.buildPackingSlip(sub);
+    return this.buildPackingSlip(sub, boxId);
   }
 
-  private async buildPackingSlip(sub: {
-    id: string;
-    status: string;
-    sellerNameSnapshot: string;
-    order: { orderNumber: string; placedAt: Date; shippingAddress: unknown };
-    parcel: { parcelCode: string | null } | null;
-    lines: Array<{ titleSnapshot: unknown; qty: number }>;
-  }): Promise<{ pdf: Buffer; filename: string }> {
-    if (SLIP_FORBIDDEN_STATUSES.has(sub.status)) {
+  /** With a box: only what is in it. Without: everything the seller sends for this order. */
+  private async buildPackingSlip(
+    sub: {
+      id: string;
+      status: string;
+      sellerNameSnapshot: string;
+      order: { orderNumber: string; placedAt: Date; shippingAddress: unknown };
+      parcels: (BoxRow & { parcelCode: string | null })[];
+      lines: Array<{ titleSnapshot: unknown; qty: number }>;
+    },
+    boxId?: string,
+  ): Promise<{ pdf: Buffer; filename: string }> {
+    const only = sub.parcels.length === 1 ? sub.parcels[0] : undefined;
+    const box = boxId === undefined ? only : sub.parcels.find((p) => p.id === boxId);
+    if (boxId !== undefined && !box) {
+      throw new AppError('PARCEL_NOT_FOUND', 404, { detail: 'no such box in this order' });
+    }
+    if (SLIP_FORBIDDEN_STATUSES.has(sub.status) || box?.status === 'cancelled') {
       throw new AppError('PACKING_SLIP_NOT_AVAILABLE', 409, {
         detail: 'packing slip is only available for confirmed parcels that are not cancelled',
       });
     }
-    const parcelCode = sub.parcel?.parcelCode ?? null;
+    const parcelCode = box?.parcelCode ?? null;
     const slip: PackingSlip = packingSlipSchema.parse({
       orderNumber: sub.order.orderNumber,
       parcelCode,
       shopName: sub.sellerNameSnapshot,
       placedAt: sub.order.placedAt.toISOString(),
       shipTo: toShipTo(sub.order.shippingAddress),
-      lines: sub.lines.map((l) => ({
-        title: lineTitle(l.titleSnapshot),
-        qty: l.qty,
-      })),
+      lines:
+        boxId === undefined || !box
+          ? sub.lines.map((l) => ({ title: lineTitle(l.titleSnapshot), qty: l.qty }))
+          : orderBox(box).items.map((i) => ({ title: i.title, qty: i.qty })),
     });
     const pdf = await packingSlipPdf(slip, documentMessages.en, new Date());
     const fileTag = parcelCode ?? sub.order.orderNumber;

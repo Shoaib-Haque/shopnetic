@@ -48,6 +48,7 @@ const AT = '2026-11-25T10:00:00.000Z';
 
 function parcel(n: number, over: Partial<SubOrderView> = {}): SubOrderView {
   return {
+    boxes: [],
     id: uuid(n),
     sellerId: uuid(n + 100),
     sellerName: `Shop ${n}`,

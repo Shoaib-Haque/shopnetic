@@ -10,6 +10,8 @@ const ben = { id: id(8), email: 'ben@shopnetic.test' };
 
 function parcel(n: number, o: Partial<AdminParcel> = {}): AdminParcel {
   return {
+    boxNo: 1,
+    boxCount: 1,
     id: id(n),
     orderId: id(9),
     orderNumber: `SN-${n}`,

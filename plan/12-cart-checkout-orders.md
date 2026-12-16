@@ -257,6 +257,7 @@ Verified in `apps/storefront` (port 3000) against `apps/api` Cart module (`/cart
 
 ## Changelog
 
+- 2026-12-16 — `50` SH2a: the stock hold plans as few boxes as possible per seller (`planBoxes`); boxes are made at placement; `boxCount` per seller in the checkout answer.
 - 2026-12-16 — `50` SH1: shipping comes from zones; the cart shows fee and day for the default address; 409 `ZONE_NOT_SERVED` with the fresh session at Place.
 - 2026-12-02 — Stripe Checkout Idempotency & Concurrency (`plan/44` S1-fix):
   - Stripe PI idempotency key includes `pmRef` (`${idempotencyKey}:${sellerId}:${totalMinor}:${pmRef}`); Stripe idempotency mismatches return `409 IDEMPOTENCY_CONFLICT`. Storefront resets `idempotencyKey` whenever `createPaymentMethod` mints a new `pm_` on a new Place click while preserving it across that click's 3-D Secure loop and `IDEMPOTENCY_IN_PROGRESS` retries.

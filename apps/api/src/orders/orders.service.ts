@@ -1,12 +1,15 @@
 import { Injectable, Optional } from '@nestjs/common';
 import type { Actor } from '@shopnetic/auth';
 import {
+  cancelStatusOf,
   canTransition,
   isLateForBuyer,
   type BuyerCancelRequest,
   type OrderDetailView,
   type OrderSummaryView,
   type OrdersListResponse,
+  type ParcelStatus,
+  type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { cashDueMinor } from '@shopnetic/payments';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -16,6 +19,7 @@ import { StockService } from '../inventory/stock.service.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
+import { boxSelect } from './box-view.js';
 import { campaignEntrySelect } from './campaign-line.js';
 import { DeliveryCodeService } from './delivery-code.service.js';
 import { OrderDocumentsService } from './order-documents.service.js';
@@ -117,6 +121,7 @@ export class OrdersService {
               include: { campaignEntry: campaignEntrySelect },
             },
             replacementOf: { select: { returnNumber: true } },
+            parcels: { orderBy: { boxNo: 'asc' }, select: boxSelect },
           },
         },
         events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
@@ -135,7 +140,7 @@ export class OrdersService {
         x.replacementOfReturnId !== null ||
         cashDueMinor(x) === 0n,
     );
-    const packed = o.subOrders.filter((x) => x.status === 'packed').map((x) => x.id);
+    const packed = o.subOrders.filter((x) => cancelStatus(x) === 'packed').map((x) => x.id);
     const [
       codes,
       paymentFailed,
@@ -148,7 +153,12 @@ export class OrdersService {
       returnEligibility,
       parcelReturns,
     ] = await Promise.all([
-      this.deliveryCodes.forBuyer(waiting.filter((x) => x.status === 'picked_up').map((x) => x.id)),
+      this.deliveryCodes.forBuyer(
+        waiting
+          .flatMap((x) => x.parcels)
+          .filter((b) => b.status === 'picked_up')
+          .map((b) => b.id),
+      ),
       this.paymentFailed(this.prisma, packed),
       this.prisma.paymentRefund.findMany({
         // Whole-parcel refunds only; return refunds show on their return (plan/47 RT3).
@@ -213,11 +223,12 @@ export class OrdersService {
         body.expectedUpdatedAt,
       );
       const late = isLateForBuyer(sub.status, sub.shipBy, new Date());
-      const paymentFailed = sub.status === 'packed' && (await this.paymentFailed(tx, [id])).has(id);
-      const allowed = canTransition(sub.status, 'cancelled', 'buyer', { late, paymentFailed });
+      const status = cancelStatus(sub);
+      const paymentFailed = status === 'packed' && (await this.paymentFailed(tx, [id])).has(id);
+      const allowed = canTransition(status, 'cancelled', 'buyer', { late, paymentFailed });
       if (!allowed.allowed) {
         throw new AppError('INVALID_TRANSITION', 409, {
-          detail: `${sub.status} -> cancelled is not allowed (${allowed.code})`,
+          detail: `${status} -> cancelled is not allowed (${allowed.code})`,
         });
       }
       // plan/47 RT5 (review fix): the buyer cannot cancel a free replacement parcel.
@@ -257,4 +268,14 @@ export class OrdersService {
       ids.filter((x) => payments.get(x) === 'declined' || payments.get(x) === 'blocked'),
     );
   }
+}
+
+function cancelStatus(sub: {
+  status: SubOrderStatus;
+  parcels: readonly { status: ParcelStatus }[];
+}): SubOrderStatus {
+  return cancelStatusOf(
+    sub.status,
+    sub.parcels.map((p) => p.status),
+  );
 }

@@ -35,7 +35,9 @@ import {
 import {
   allocateWallet,
   lockWallet,
+  ensureBoxes,
   mapStripeDeclineError,
+  planBoxes,
   PointsError,
   emitCampaignPriceChanged,
   recomputeCampaignBudgetState,
@@ -46,6 +48,7 @@ import {
   StripeIdempotencyConflictError,
   StripePaymentProvider,
   type AttachedCardDetails,
+  type BoxPlan,
   type PaymentProviderName,
 } from '@shopnetic/payments';
 import { DomainEvent } from '@shopnetic/events';
@@ -181,6 +184,39 @@ interface GroupMeta {
   delivers?: boolean;
   fullShippingMinor?: number;
   deliverBy?: string | null;
+  boxCount?: number;
+}
+
+/** What each seller would send from where, for lines of a checkout (plan/50 SH-T12). */
+function planSellerBoxes(
+  lines: readonly Pick<CheckoutLine, 'id' | 'sellerId' | 'offerId' | 'qty'>[],
+  stocks: readonly {
+    id: string;
+    offerId: string;
+    warehouseId: string;
+    onHand: number;
+    reserved: number;
+    warehouse: { isDefault: boolean };
+  }[],
+): Map<string, BoxPlan> {
+  const available = stocks.map((s) => ({
+    stockId: s.id,
+    offerId: s.offerId,
+    warehouseId: s.warehouseId,
+    isDefaultWarehouse: s.warehouse.isDefault,
+    available: s.onHand - s.reserved,
+  }));
+  return new Map(
+    [...new Set(lines.map((l) => l.sellerId))].map((sellerId) => [
+      sellerId,
+      planBoxes(
+        lines
+          .filter((l) => l.sellerId === sellerId)
+          .map((l) => ({ lineId: l.id, offerId: l.offerId, qty: l.qty })),
+        available,
+      ),
+    ]),
+  );
 }
 
 export function toCheckoutSessionView(
@@ -292,6 +328,7 @@ export function toCheckoutSessionView(
       delivers: meta?.delivers ?? true,
       fullShippingMinor: meta?.fullShippingMinor ?? shippingMinor,
       deliverBy: meta?.deliverBy ?? null,
+      boxCount: meta?.boxCount ?? 1,
       lines: group.lines,
     };
   });
@@ -611,6 +648,50 @@ export class CheckoutService {
     }
   }
 
+  /**
+   * How many boxes each seller sends: from the units this session holds, or before the hold from
+   * the stock of this moment.
+   */
+  private async boxCounts(
+    session: Pick<CheckoutSession, 'id'> & { lines: CheckoutLine[] },
+  ): Promise<ReadonlyMap<string, number>> {
+    const offerIds = session.lines.map((l) => l.offerId);
+    const [held, stocks] = await Promise.all([
+      this.prisma.stockReservation.findMany({
+        where: { sessionId: session.id, status: { in: ['held', 'committed'] } },
+        select: { offerId: true, stock: { select: { warehouseId: true } } },
+      }),
+      this.prisma.stock.findMany({
+        where: { offerId: { in: offerIds } },
+        select: {
+          id: true,
+          offerId: true,
+          warehouseId: true,
+          onHand: true,
+          reserved: true,
+          warehouse: { select: { isDefault: true } },
+        },
+      }),
+    ]);
+    if (held.length > 0) {
+      const sellerOf = new Map(session.lines.map((l) => [l.offerId, l.sellerId]));
+      const warehouses = new Map<string, Set<string>>();
+      for (const h of held) {
+        const sellerId = sellerOf.get(h.offerId);
+        if (sellerId === undefined) continue;
+        const own = warehouses.get(sellerId) ?? new Set<string>();
+        warehouses.set(sellerId, own.add(h.stock.warehouseId));
+      }
+      return new Map([...warehouses].map(([sellerId, own]) => [sellerId, own.size]));
+    }
+    return new Map(
+      [...planSellerBoxes(session.lines, stocks)].map(([sellerId, plan]) => [
+        sellerId,
+        plan.ok ? plan.boxes.length : 1,
+      ]),
+    );
+  }
+
   private async enrichSessionView(
     session: CheckoutSession & { lines: CheckoutLine[] },
     address: AddressView | null = null,
@@ -689,6 +770,7 @@ export class CheckoutService {
     }
 
     const groupMeta = new Map<string, GroupMeta>();
+    const boxCounts = await this.boxCounts(session);
     const quotedAt = new Date();
 
     let taxStatus: CheckoutTaxStatus = 'no_address';
@@ -728,6 +810,7 @@ export class CheckoutService {
           delivers: quote?.zone.delivers ?? true,
           fullShippingMinor: Number(fullShippingBySeller.get(sellerId) ?? shipMinor),
           deliverBy: quote?.deliverBy(quotedAt, handlingDays) ?? null,
+          boxCount: boxCounts.get(sellerId) ?? 1,
         });
       }
     } else {
@@ -740,6 +823,7 @@ export class CheckoutService {
           shippingDiscountMinor: 0,
           taxMinor: 0,
           handlingDays,
+          boxCount: boxCounts.get(sellerId) ?? 1,
         });
       }
     }
@@ -1556,48 +1640,28 @@ export class CheckoutService {
         const reservationsMade: { stockId: string; offerId: string; qty: number }[] = [];
         const shortLines: { offerId: string; available: number }[] = [];
 
-        for (const line of session.lines) {
-          const stocks = await tx.stock.findMany({
-            where: { offerId: line.offerId },
-            include: { warehouse: true },
-          });
-
-          // Sort: default warehouse first, then by createdAt ASC
-          stocks.sort((a, b) => {
-            if (a.warehouse.isDefault && !b.warehouse.isDefault) return -1;
-            if (!a.warehouse.isDefault && b.warehouse.isDefault) return 1;
-            return a.createdAt.getTime() - b.createdAt.getTime();
-          });
-
-          let remaining = line.qty;
-          let availableTotal = 0;
-
-          for (const stock of stocks) {
-            const available = Math.max(0, stock.onHand - stock.reserved);
-            availableTotal += available;
-
-            if (remaining > 0 && available > 0) {
-              const allocate = Math.min(remaining, available);
-
-              // Atomic CAS update on stock
-              const count = await tx.$executeRaw`
-              UPDATE "inventory"."stock"
-              SET "reserved" = "reserved" + ${allocate}
-              WHERE "id" = ${stock.id}::uuid AND ("on_hand" - "reserved") >= ${allocate}
-            `;
-
-              if (count === 1) {
-                remaining -= allocate;
-                reservationsMade.push({ stockId: stock.id, offerId: line.offerId, qty: allocate });
-              }
-            }
+        // One plan per seller: as few boxes as possible (plan/50 SH-P5, SH-T12).
+        const plans = planSellerBoxes(
+          session.lines,
+          await tx.stock.findMany({
+            where: { offerId: { in: offerIds } },
+            include: { warehouse: { select: { isDefault: true } } },
+          }),
+        );
+        for (const plan of plans.values()) {
+          if (!plan.ok) {
+            shortLines.push(...plan.short);
+            continue;
           }
-
-          if (remaining > 0) {
-            shortLines.push({
-              offerId: line.offerId,
-              available: availableTotal,
-            });
+          for (const item of plan.boxes.flatMap((b) => b.items)) {
+            // The rows are locked above, so the units of the plan are still there.
+            const count = await tx.$executeRaw`
+              UPDATE "inventory"."stock"
+              SET "reserved" = "reserved" + ${item.qty}
+              WHERE "id" = ${item.stockId}::uuid AND ("on_hand" - "reserved") >= ${item.qty}
+            `;
+            if (count !== 1) throw new Error(`Stock row ${item.stockId} changed under its lock`);
+            reservationsMade.push({ stockId: item.stockId, offerId: item.offerId, qty: item.qty });
           }
         }
 
@@ -2747,6 +2811,9 @@ export class CheckoutService {
                 }
               }
             }
+
+            // plan/50 SH-P5: one box per warehouse the units came from.
+            await ensureBoxes(tx, subOrder.id);
 
             const authInfo = authorizations.find((a) => a.sellerId === b.sellerId);
             if (authInfo) {

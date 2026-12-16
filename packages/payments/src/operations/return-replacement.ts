@@ -1,5 +1,7 @@
 import { Prisma } from '@shopnetic/db';
 import { DomainEvent } from '@shopnetic/events';
+import { ensureBoxes } from '../boxes/boxes.js';
+import { planBoxes } from '../boxes/plan-boxes.js';
 import type { LedgerTx } from '../ledger/ledger.js';
 import { syncOrderStatus } from './parcel.js';
 import type { RefundCall } from './refund.js';
@@ -8,18 +10,6 @@ import { PaymentError } from './types.js';
 
 const ACCEPTED = new Set(['resellable', 'damaged']);
 const DAY_MS = 86_400_000;
-
-/**
- * The checkout session whose committed reservations hold the units of a parcel. A replacement
- * parcel (plan/47 RT5) reserves its units under the id of the return it replaces, so cancelling
- * or returning it gives back only its own units.
- */
-export function stockSessionOf(sub: {
-  replacementOfReturnId: string | null;
-  order: { checkoutSessionId: string };
-}): string {
-  return sub.replacementOfReturnId ?? sub.order.checkoutSessionId;
-}
 
 export type AcceptedReturnOutcome =
   | { kind: 'replacement'; subOrderId: string }
@@ -166,32 +156,35 @@ async function createReplacementParcel(
   if (offers.some((o) => o.deletedAt !== null || o.status !== 'active')) return null;
 
   // Stock rows in id order, locked, so two acceptances cannot take the same units.
-  const stocks = await tx.$queryRaw<
-    { id: string; offer_id: string; on_hand: number; reserved: number }[]
-  >(Prisma.sql`
-    SELECT "id", "offer_id", "on_hand", "reserved"
-    FROM "inventory"."stock"
+  await tx.$queryRaw(Prisma.sql`
+    SELECT "id" FROM "inventory"."stock"
     WHERE "offer_id" IN (${Prisma.join(offerIds.map((id) => Prisma.sql`${id}::uuid`))})
     ORDER BY "id"
     FOR UPDATE`);
-  const takes: { stockId: string; offerId: string; qty: number }[] = [];
-  for (const offerId of offerIds) {
-    let left = need.get(offerId) ?? 0;
-    const rows = stocks
-      .filter((s) => s.offer_id === offerId)
-      .sort(
-        (a, b) => b.on_hand - b.reserved - (a.on_hand - a.reserved) || a.id.localeCompare(b.id),
-      );
-    for (const s of rows) {
-      if (left <= 0) break;
-      const free = s.on_hand - s.reserved;
-      if (free <= 0) continue;
-      const qty = free < left ? free : left;
-      takes.push({ stockId: s.id, offerId, qty });
-      left -= qty;
-    }
-    if (left > 0) return null;
-  }
+  const stocks = await tx.stock.findMany({
+    where: { offerId: { in: offerIds } },
+    select: {
+      id: true,
+      offerId: true,
+      warehouseId: true,
+      onHand: true,
+      reserved: true,
+      warehouse: { select: { isDefault: true } },
+    },
+  });
+  // The same plan as at checkout (plan/50 SH-P5): as few boxes as possible.
+  const plan = planBoxes(
+    [...need].map(([offerId, qty]) => ({ lineId: offerId, offerId, qty })),
+    stocks.map((s) => ({
+      stockId: s.id,
+      offerId: s.offerId,
+      warehouseId: s.warehouseId,
+      isDefaultWarehouse: s.warehouse.isDefault,
+      available: s.onHand - s.reserved,
+    })),
+  );
+  if (!plan.ok) return null;
+  const takes = plan.boxes.flatMap((b) => b.items);
 
   for (const t of [...takes].sort((a, b) => a.stockId.localeCompare(b.stockId))) {
     await tx.stock.update({ where: { id: t.stockId }, data: { onHand: { decrement: t.qty } } });
@@ -252,6 +245,7 @@ async function createReplacementParcel(
     },
     select: { id: true },
   });
+  await ensureBoxes(tx, sub.id);
 
   await tx.returnRequest.update({
     where: { id: ret.id },

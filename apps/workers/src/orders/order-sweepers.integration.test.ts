@@ -5,7 +5,8 @@ import { DomainEvent } from '@shopnetic/events';
 import { FakePaymentProvider, accountBalance } from '@shopnetic/payments';
 import { sweepDisputeSla } from './dispute-sla-sweeper.js';
 import { sweepEscrowRelease } from './escrow-release-sweeper.js';
-import { sweepOrderDeadlines } from './order-deadline-sweeper.js';
+import { createNoticeReader } from './notice-reader.js';
+import { sendOverdueDailyMail, sweepOrderDeadlines } from './order-deadline-sweeper.js';
 
 const dbUrl = process.env['DATABASE_URL'];
 const runDb = Boolean(
@@ -106,7 +107,8 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
   });
 
   async function seedParcel(opts: {
-    status: 'confirmed' | 'packed' | 'delivered';
+    status: 'confirmed' | 'packed' | 'picked_up' | 'delivered';
+    boxes?: { status: 'waiting' | 'packed' | 'picked_up'; pickedUpAt?: Date; code?: string }[];
     placedAt: Date;
     shipBy?: Date;
     deliveredAt?: Date;
@@ -153,7 +155,7 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
                 variantId,
                 productId,
                 titleSnapshot: { en: 'Sweeper Tee' },
-                qty: 1,
+                qty: opts.boxes?.length ?? 1,
                 unitPriceMinor: 1999n,
                 lineTotalMinor: 1999n,
                 taxMinor: 206n,
@@ -162,9 +164,25 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
           },
         },
       },
-      include: { subOrders: true },
+      include: { subOrders: { include: { lines: true } } },
     });
     const subId = order.subOrders[0]?.id ?? '';
+    const orderLineId = order.subOrders[0]?.lines[0]?.id ?? '';
+    // In one transaction: the units of all boxes must add up when it ends.
+    await prisma.$transaction(
+      (opts.boxes ?? []).map((box, i) =>
+        prisma.parcel.create({
+          data: {
+            subOrderId: subId,
+            boxNo: i + 1,
+            status: box.status,
+            pickedUpAt: box.pickedUpAt ?? null,
+            parcelCode: box.code ?? null,
+            lines: { create: { orderLineId, stockId, qty: 1 } },
+          },
+        }),
+      ),
+    );
     await prisma.stockReservation.create({
       data: { sessionId, stockId, offerId, qty: 1, status: 'committed', expiresAt: new Date() },
     });
@@ -257,6 +275,107 @@ describe.skipIf(!runDb)('Order Deadline & Escrow Release Sweepers (integration)'
       },
     });
     expect(reminders).toBe(3);
+  });
+
+  it('two boxes (plan/50 SH2): late while one waits, admin told of a hold, both closed by a cancel', async () => {
+    // Before every other order here, so only these are read.
+    const now = new Date('2026-06-10T12:00:00.000Z');
+    const placedAt = new Date('2026-06-05T10:00:00.000Z');
+    const past = new Date('2026-06-09T10:00:00.000Z');
+    const oneGone = await seedParcel({
+      status: 'picked_up',
+      placedAt,
+      shipBy: past,
+      boxes: [{ status: 'picked_up' }, { status: 'waiting' }],
+    });
+    const allGone = await seedParcel({
+      status: 'picked_up',
+      placedAt,
+      shipBy: past,
+      boxes: [{ status: 'picked_up' }, { status: 'picked_up' }],
+    });
+    const onePacked = await seedParcel({
+      status: 'confirmed',
+      placedAt,
+      authExpiresAt: new Date(now.getTime() + 30 * 3_600_000),
+      boxes: [{ status: 'packed' }, { status: 'waiting' }],
+    });
+    const closing = await seedParcel({
+      status: 'confirmed',
+      placedAt,
+      authExpiresAt: new Date(now.getTime() + 6 * 3_600_000),
+      boxes: [{ status: 'packed' }, { status: 'waiting' }],
+    });
+    await sweepOrderDeadlines({ prisma, provider, logger, now });
+
+    const part = (id: string) =>
+      prisma.subOrder.findUniqueOrThrow({ where: { id }, include: { parcels: true } });
+    expect((await part(oneGone.subId)).lateAt).not.toBeNull();
+    expect((await part(oneGone.subId)).status).toBe('picked_up');
+    expect((await part(allGone.subId)).lateAt).toBeNull();
+    const hold = await prisma.orderOutbox.findFirstOrThrow({
+      where: { aggregateId: onePacked.subId, eventType: DomainEvent.PAYMENT_HOLD_EXPIRING },
+    });
+    expect(hold.payload).toMatchObject({ target: 'admin' });
+    const closed = await part(closing.subId);
+    expect([closed.status, ...closed.parcels.map((p) => p.status)]).toEqual([
+      'cancelled',
+      'cancelled',
+      'cancelled',
+    ]);
+  });
+
+  it('the overdue mail and the notices are about one box (plan/50 SH2)', async () => {
+    const now = new Date('2026-06-20T12:00:00.000Z');
+    const [code, newer] = ['P', 'N'].map((x) => `${x}-${randomUUID().slice(0, 8)}`);
+    const { subId } = await seedParcel({
+      status: 'picked_up',
+      placedAt: new Date('2026-06-10T10:00:00.000Z'),
+      boxes: [
+        { status: 'picked_up', pickedUpAt: new Date('2026-06-12T10:00:00.000Z'), code: code ?? '' },
+        {
+          status: 'picked_up',
+          pickedUpAt: new Date('2026-06-19T10:00:00.000Z'),
+          code: newer ?? '',
+        },
+      ],
+    });
+    const add = vi.fn().mockResolvedValue(undefined);
+    await sendOverdueDailyMail({
+      prisma,
+      reader: { orderAdmins: async () => [{ accountId: 'a1', email: 'admin@x.test' }] },
+      mailQueue: { add },
+      links: { adminDeliveries: () => 'https://admin.test/deliveries' },
+      logger,
+      startAt: new Date('2026-06-10T00:00:00.000Z'),
+      now,
+    });
+    const text = String(add.mock.calls[0]?.[1]?.text);
+    expect(text).toContain(code);
+    expect(text).not.toContain(newer);
+
+    const boxes = await prisma.parcel.findMany({
+      where: { subOrderId: subId },
+      orderBy: { boxNo: 'asc' },
+    });
+    await prisma.paymentCapture.create({
+      data: {
+        subOrderId: subId,
+        parcelId: boxes[0]?.id ?? null,
+        amountMinor: 2704n,
+        status: 'succeeded',
+        idempotencyKey: `itest-${subId}`,
+      },
+    });
+    const reader = createNoticeReader(prisma);
+    expect(await reader.parcel(subId, boxes[0]?.id)).toMatchObject({
+      box: { no: 1, count: 2, isCharged: true },
+      items: [{ title: 'Sweeper Tee', qty: 1 }],
+    });
+    expect((await reader.parcel(subId, boxes[1]?.id))?.box?.isCharged).toBe(false);
+    const whole = await reader.parcel(subId);
+    expect(whole?.box).toBeUndefined();
+    expect(whole?.items).toEqual([{ title: 'Sweeper Tee', qty: 2 }]);
   });
 
   it('sweepEscrowRelease releases 7d card & handed-in COD, skips un-handed-in COD, and notifies seller once', async () => {

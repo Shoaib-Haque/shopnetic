@@ -534,13 +534,9 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
       data: { status: 'packed', packedAt: new Date() },
     });
     const parcelCode = `P-${stamp.slice(-8)}-1`;
-    await prisma.parcel.create({
-      data: {
-        subOrderId: sub1.id,
-        parcelCode,
-        assignedTo: staffAccountId,
-        assignedAt: new Date(),
-      },
+    const { id: boxId } = await prisma.parcel.update({
+      where: { subOrderId_boxNo: { subOrderId: sub1.id, boxNo: 1 } },
+      data: { status: 'packed', parcelCode, assignedTo: staffAccountId, assignedAt: new Date() },
     });
     await requestPickup(
       {
@@ -548,7 +544,7 @@ describe.skipIf(!hasDb)('Automatic Spend Tiers (C3 integration)', () => {
         provider: paymentProvider,
         logger: { info: () => {}, warn: () => {}, error: () => {} },
       },
-      sub1.id,
+      boxId,
       { staffAccountId, parcelCode },
     );
     const escrowBal = await accountBalance(prisma, `escrow:${seller1Id}`);

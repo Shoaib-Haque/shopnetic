@@ -18,47 +18,47 @@ export class DeliveryCodeService {
     private readonly secretBox: SecretBoxService,
   ) {}
 
-  /** Codes of parcels that are with delivery; the caller has checked whose they are. */
-  async forBuyer(subOrderIds: string[]): Promise<Map<string, string>> {
+  /** One code per box that is with delivery; the caller has checked whose they are. */
+  async forBuyer(parcelIds: string[]): Promise<Map<string, string>> {
     const codes = new Map<string, string>();
-    for (const subOrderId of subOrderIds) {
-      let sealed = await this.read(subOrderId);
+    for (const parcelId of parcelIds) {
+      let sealed = await this.read(parcelId);
       if (sealed === null) {
         // Of two at once one writes; both then read the same code.
         await this.prisma.parcel.updateMany({
-          where: { subOrderId, codeEncrypted: null, subOrder: { is: { status: 'picked_up' } } },
+          where: { id: parcelId, codeEncrypted: null, status: 'picked_up' },
           data: { codeEncrypted: this.secretBox.encrypt(generateDeliveryCode()) },
         });
-        sealed = await this.read(subOrderId);
+        sealed = await this.read(parcelId);
       }
-      const code = this.open(subOrderId, sealed);
-      if (code !== null) codes.set(subOrderId, code);
+      const code = this.open(parcelId, sealed);
+      if (code !== null) codes.set(parcelId, code);
     }
     return codes;
   }
 
-  private async read(subOrderId: string): Promise<string | null> {
+  private async read(parcelId: string): Promise<string | null> {
     const parcel = await this.prisma.parcel.findUnique({
-      where: { subOrderId },
+      where: { id: parcelId },
       select: { codeEncrypted: true },
     });
     return parcel?.codeEncrypted ?? null;
   }
 
   /** False also when the buyer has never seen a code. */
-  matches(subOrderId: string, codeEncrypted: string | null, code: string): boolean {
-    const real = this.open(subOrderId, codeEncrypted);
+  matches(parcelId: string, codeEncrypted: string | null, code: string): boolean {
+    const real = this.open(parcelId, codeEncrypted);
     if (real === null || real.length !== code.length) return false;
     return timingSafeEqual(Buffer.from(real), Buffer.from(code));
   }
 
-  private open(subOrderId: string, codeEncrypted: string | null): string | null {
+  private open(parcelId: string, codeEncrypted: string | null): string | null {
     if (codeEncrypted === null) return null;
     try {
       return this.secretBox.decrypt(codeEncrypted);
     } catch {
       // The key was changed; staff can finish without the code.
-      this.logger.error(`delivery code of sub-order ${subOrderId} cannot be read`);
+      this.logger.error(`delivery code of box ${parcelId} cannot be read`);
       return null;
     }
   }

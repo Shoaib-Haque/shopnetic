@@ -129,6 +129,7 @@ function makeSession(paymentProvider: 'stripe' | 'fake' = 'stripe'): CheckoutSes
     points: null,
     groups: [
       {
+        boxCount: 1,
         sellerId: line.sellerId,
         sellerName: 'Seller A',
         itemsSubtotalMinor: 2000,

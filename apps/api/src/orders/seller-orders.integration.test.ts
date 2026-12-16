@@ -945,6 +945,7 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
 
     it('ok: the units go back once, the order is returned', async () => {
       const o = await place({ status: 'returning' });
+      await prisma.parcel.create({ data: { subOrderId: o.id, status: 'returning' } });
       const before = await onHand();
       const after = await back(o.id, o.stampOf, 'ok');
       expect(after.status).toBe('returned');
@@ -971,6 +972,7 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
 
     it('damaged: returned, no units back', async () => {
       const o = await place({ status: 'returning' });
+      await prisma.parcel.create({ data: { subOrderId: o.id, status: 'returning' } });
       const before = await onHand();
       expect((await back(o.id, o.stampOf, 'damaged')).status).toBe('returned');
       expect(await onHand()).toBe(before);
@@ -991,6 +993,7 @@ describe.skipIf(!hasDb)('Seller orders (integration)', () => {
       await prisma.parcel.create({
         data: {
           subOrderId: o.id,
+          status: 'returning',
           attempts: {
             create: {
               attemptNo: 1,

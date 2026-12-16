@@ -257,9 +257,12 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
         data: { email: `${randomUUID()}@itest.test`, plane: 'staff', status: 'active' },
       });
       await prisma.parcel.updateMany({ where: { parcelCode: CODE }, data: { parcelCode: null } });
+      // The box gets the id of its part, so the tests below need only one id.
       await prisma.parcel.create({
         data: {
+          id: sub,
           subOrderId: sub,
+          status: 'packed',
           parcelCode: CODE,
           assignedTo: staffAccountId,
           assignedAt: new Date(),
@@ -270,7 +273,7 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
     const row = (sub: string) =>
       prisma.subOrder.findUniqueOrThrow({
         where: { id: sub },
-        include: { parcel: true, order: true },
+        include: { parcels: true, order: true },
       });
 
     it('captures and picks up in one go', async () => {
@@ -347,7 +350,7 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
         });
         const after = await row(sub);
         expect(after.status).toBe('packed');
-        expect(after.parcel?.assignedTo).toBe(request.staffAccountId);
+        expect(after.parcels[0]?.assignedTo).toBe(request.staffAccountId);
       }
       expect(await requestPickup(ctx, sub, request)).toEqual({
         status: 'failed',
@@ -356,7 +359,7 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
       });
       const after = await row(sub);
       expect(after.status).toBe('packed');
-      expect(after.parcel).toMatchObject({ assignedTo: null, assignedAt: null });
+      expect(after.parcels[0]).toMatchObject({ assignedTo: null, assignedAt: null });
       expect((await state(sub)).journals).toEqual([]);
     });
 
@@ -367,7 +370,7 @@ describe.skipIf(!hasDb)('Payment operations (integration)', () => {
         code: 'authorization_expired',
         final: true,
       });
-      expect((await row(sub)).parcel?.assignedTo).toBeNull();
+      expect((await row(sub)).parcels[0]?.assignedTo).toBeNull();
       expect(provider.calls).toEqual([]);
     });
 

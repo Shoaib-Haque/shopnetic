@@ -183,6 +183,7 @@ const mockSession: CheckoutSessionView = {
   ],
   groups: [
     {
+      boxCount: 1,
       sellerId: 'e0000000-0000-0000-0000-000000000001',
       sellerName: 'Apex Store',
       itemsSubtotalMinor: 5000,

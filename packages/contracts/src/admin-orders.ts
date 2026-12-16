@@ -15,6 +15,7 @@ import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 import { orderDealUseViewSchema } from './bogo-deals.js';
 import { parcelReturnSummarySchema } from './returns.js';
 import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
+import { sellerOrderBoxSchema } from './order-boxes.js';
 
 /**
  * Orders for staff with `order:manage` (plan/42 section 8, OL-7a). Admins see the buyer's contact
@@ -84,6 +85,25 @@ export const adminParcelTaxSchema = z.object({
 });
 export type AdminParcelTax = z.infer<typeof adminParcelTaxSchema>;
 
+/** A box on the admin order page. */
+export const adminOrderBoxSchema = sellerOrderBoxSchema.extend({
+  assignedTo: deliveryStaffSchema.nullable(),
+  attempts: z.array(
+    z.object({
+      attemptNo: z.number().int().min(1),
+      reason: deliveryAttemptReasonSchema,
+      note: z.string().nullable(),
+      staffEmail: z.string().nullable(),
+      createdAt: z.string().datetime(),
+    }),
+  ),
+  receivedBy: z.string().nullable(),
+  withoutCodeReason: z.string().nullable(),
+  flaggedAt: z.string().datetime().nullable(),
+  flagCheckedAt: z.string().datetime().nullable(),
+});
+export type AdminOrderBox = z.infer<typeof adminOrderBoxSchema>;
+
 export const adminOrderParcelSchema = z.object({
   id: z.string().uuid(),
   /** plan/47 RT5 (RT-P9): a replacement parcel (priced 0) for this return; "Replacement" badge. */
@@ -126,6 +146,8 @@ export const adminOrderParcelSchema = z.object({
   ),
   /** Stripe Tax facts (plan/33 TX-T19); null when the parcel was taxed at the fake rate. */
   tax: adminParcelTaxSchema.nullable().default(null),
+  boxes: z.array(adminOrderBoxSchema).default([]),
+  /** From here to `flagCheckedAt`: the first box. `boxes` has them all. */
   parcelCode: z.string().nullable(),
   assignedTo: deliveryStaffSchema.nullable(),
   attempts: z.array(

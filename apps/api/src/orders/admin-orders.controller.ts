@@ -44,6 +44,10 @@ const notFound = (): AppError =>
   new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
 const orderId = new ParseUUIDPipe({ exceptionFactory: notFound });
 const parcelId = new ParseUUIDPipe({ exceptionFactory: notFound });
+const boxIdPipe = new ParseUUIDPipe({
+  optional: true,
+  exceptionFactory: () => new AppError('PARCEL_NOT_FOUND', 404, { detail: 'no such box' }),
+});
 const documentIdPipe = new ParseUUIDPipe({
   exceptionFactory: () => new AppError('DOCUMENT_NOT_FOUND', 404, { detail: 'document not found' }),
 });
@@ -97,9 +101,10 @@ export class AdminOrdersController {
   async packingSlip(
     @Param('id', orderId) id: string,
     @Param('subOrderId', parcelId) subOrderId: string,
+    @Query('boxId', boxIdPipe) boxId: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    const { pdf, filename } = await this.documents.packingSlipForAdmin(id, subOrderId);
+    const { pdf, filename } = await this.documents.packingSlipForAdmin(id, subOrderId, boxId);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'no-store');

@@ -117,12 +117,12 @@ async function part(
       },
     });
   }
-  if (o.box !== false) await tx.parcel.create({ data: { subOrderId: sub.id } });
+  if (o.box !== false) await tx.parcel.create({ data: { subOrderId: sub.id, status: 'waiting' } });
   return { subOrderId: sub.id, lineId: line.id, at };
 }
 
 async function box(tx: Tx, subOrderId: string) {
-  const parcel = await tx.parcel.findUniqueOrThrow({
+  const parcel = await tx.parcel.findFirstOrThrow({
     where: { subOrderId },
     include: { lines: { orderBy: { qty: 'desc' }, select: { qty: true, stockId: true } } },
   });

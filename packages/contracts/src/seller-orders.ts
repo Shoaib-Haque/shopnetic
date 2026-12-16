@@ -13,6 +13,7 @@ import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 import { orderDealUseViewSchema } from './bogo-deals.js';
 import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
 import { parcelReturnSummarySchema } from './returns.js';
+import { sellerOrderBoxSchema } from './order-boxes.js';
 
 /**
  * Seller order screens (plan/42 sections 7 and 8, OL-3). One "order" here is the seller's own
@@ -40,7 +41,9 @@ export const SELLER_ORDER_TAB_STATUSES: Record<SellerOrderTab, SubOrderStatus[]>
   returned: ['returned'],
 };
 
-export function sellerOrderTabOf(status: SubOrderStatus): SellerOrderTab {
+/** A box that still has to be packed keeps the order in "to pack", also when another one has left. */
+export function sellerOrderTabOf(status: SubOrderStatus, hasWaitingBox = false): SellerOrderTab {
+  if (status === 'picked_up' && hasWaitingBox) return 'to_pack';
   const tab = SELLER_ORDER_TABS.find((t) => SELLER_ORDER_TAB_STATUSES[t].includes(status));
   if (!tab) throw new Error(`No tab for status ${status}`);
   return tab;
@@ -70,7 +73,9 @@ export const sellerOrderSummarySchema = z.object({
   sellerShippingDiscountMinor: z.number().int().min(0).default(0),
   /** null: placed before commission was saved. */
   commissionMinor: z.number().int().min(0).nullable(),
+  /** Of the first box; `boxes` has them all. */
   parcelCode: z.string().nullable(),
+  boxes: z.array(sellerOrderBoxSchema).default([]),
   /** Packed, but the card can no longer be charged: it will not be picked up. */
   paymentFailed: z.boolean(),
   cancelReason: cancelReasonSchema.nullable(),
@@ -162,6 +167,12 @@ export const sellerOrderActionRequestSchema = z
   .object({ expectedUpdatedAt: z.string().datetime() })
   .strict();
 export type SellerOrderActionRequest = z.infer<typeof sellerOrderActionRequestSchema>;
+
+/** Without `boxId` every box that waits is packed. */
+export const sellerOrderPackRequestSchema = sellerOrderActionRequestSchema.extend({
+  boxId: z.string().uuid().optional(),
+});
+export type SellerOrderPackRequest = z.infer<typeof sellerOrderPackRequestSchema>;
 
 export const sellerOrderCancelRequestSchema = z
   .object({

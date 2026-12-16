@@ -101,7 +101,10 @@ describe.skipIf(!mayRun)('Cash on delivery (integration)', () => {
     const id = order.subOrders[0]?.id ?? '';
     await prisma.parcel.create({
       data: {
+        // The box gets the id of its part, so the tests need only one id.
+        id,
         subOrderId: id,
+        status: 'picked_up',
         parcelCode: generateParcelCode(),
         assignedTo: courier.accountId,
       },
@@ -151,7 +154,7 @@ describe.skipIf(!mayRun)('Cash on delivery (integration)', () => {
     expect(code).toMatch(/^\d{6}$/);
     await delivery.deliver(courier, id, { receivedBy: 'Jane', code: code ?? '' }, meta);
     expect(await status(id)).toBe('delivered');
-    const row = await prisma.parcel.findUniqueOrThrow({ where: { subOrderId: id } });
+    const row = await prisma.parcel.findUniqueOrThrow({ where: { id } });
     expect(row.proofType).toBe('code');
     expect(await prisma.cashCollection.count({ where: { subOrderId: id } })).toBe(0);
     // The sale is still posted at delivery.
@@ -179,7 +182,7 @@ describe.skipIf(!mayRun)('Cash on delivery (integration)', () => {
 
     await Promise.all([pay(courier, id), pay(courier, id)]);
     expect(await status(id)).toBe('delivered');
-    const row = await prisma.parcel.findUniqueOrThrow({ where: { subOrderId: id } });
+    const row = await prisma.parcel.findUniqueOrThrow({ where: { id } });
     expect(row).toMatchObject({ proofType: 'cod_cash', receivedBy: 'Jane', flaggedAt: null });
     const mine = myCashSchema.parse(await cash.mine(courier));
     expect(mine).toMatchObject({ totalMinor: 2704, parcelCount: 1, handins: [] });

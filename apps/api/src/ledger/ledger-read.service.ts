@@ -10,7 +10,7 @@ import type {
   SellerBalanceEntry,
   SellerBalanceSummary,
 } from '@shopnetic/contracts';
-import { accountBalance } from '@shopnetic/payments';
+import { accountBalance, parcelCodesText } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -286,7 +286,7 @@ export class LedgerReadService {
             select: {
               id: true,
               order: { select: { orderNumber: true } },
-              parcel: { select: { parcelCode: true } },
+              parcels: { select: { parcelCode: true }, orderBy: { boxNo: 'asc' } },
             },
           })
         : Promise.resolve([]),
@@ -328,7 +328,7 @@ export class LedgerReadService {
     const subOrderLabelOf = new Map(
       subOrders.map((s) => {
         const orderNo = s.order.orderNumber;
-        const parcelCode = s.parcel?.parcelCode;
+        const parcelCode = parcelCodesText(s.parcels);
         return [s.id, parcelCode ? `Order #${orderNo} (${parcelCode})` : `Order #${orderNo}`];
       }),
     );
@@ -384,12 +384,12 @@ export class LedgerReadService {
         select: {
           id: true,
           order: { select: { orderNumber: true } },
-          parcel: { select: { parcelCode: true } },
+          parcels: { select: { parcelCode: true }, orderBy: { boxNo: 'asc' } },
         },
       });
       for (const s of extraSubs) {
         const orderNo = s.order.orderNumber;
-        const parcelCode = s.parcel?.parcelCode;
+        const parcelCode = parcelCodesText(s.parcels);
         subOrderLabelOf.set(
           s.id,
           parcelCode ? `Order #${orderNo} (${parcelCode})` : `Order #${orderNo}`,

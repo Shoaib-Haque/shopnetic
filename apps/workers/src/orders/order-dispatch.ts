@@ -19,6 +19,8 @@ import { dealLabel } from './deal-label.js';
 const subOrderPayload = z.object({
   orderId: z.string().uuid().optional(),
   subOrderId: z.string().uuid(),
+  /** plan/50 SH2: the box, on events of one box. */
+  parcelId: z.string().uuid().optional(),
 });
 const orderPayload = z.object({ orderId: z.string().uuid() });
 const attemptPayload = subOrderPayload.extend({
@@ -70,7 +72,9 @@ const SELLER_CANCEL_REASON: Record<string, string> = {
 };
 
 function itemLines(p: NoticeParcel): string {
-  return p.items.map((i) => `- ${i.qty}x ${i.title}`).join('\n');
+  // Like the money lines below, the box rides inside {{itemsText}}, so no template changes.
+  const box = p.box ? [`Box ${p.box.no} of ${p.box.count}:`] : [];
+  return [...box, ...p.items.map((i) => `- ${i.qty}x ${i.title}`)].join('\n');
 }
 
 function dateText(date: Date): string {
@@ -253,7 +257,7 @@ export async function buildOrderDispatchJobs(
   }
 
   const parsedSub = subOrderPayload.parse(job.payload);
-  const p = await reader.parcel(parsedSub.subOrderId);
+  const p = await reader.parcel(parsedSub.subOrderId, parsedSub.parcelId);
   if (!p) return out;
   const orderId = parsedSub.orderId ?? p.subOrderId;
   const order = p.orderNumber;
@@ -302,6 +306,11 @@ export async function buildOrderDispatchJobs(
       const walletPaidAll =
         !p.isCard && (p.walletPaidMinor ?? 0) > 0 && (p.walletPaidMinor ?? 0) >= p.totalMinor;
       const needsCode = p.isCard || p.isReplacement === true || walletPaidAll;
+      // plan/50 SH-P7: one charge when the first box leaves, so nobody expects a second one.
+      const pickedUpItems =
+        p.box && p.isCard && p.isReplacement !== true
+          ? `${itemsText}\n\nYou pay once for all ${p.box.count} boxes, when the first one leaves. Each box has its own delivery code.`
+          : itemsText;
       out.push(
         makeJob(
           job.id,
@@ -309,17 +318,17 @@ export async function buildOrderDispatchJobs(
           p.buyerAccountId,
           {
             ...baseInApp,
-            itemsText,
+            itemsText: pickedUpItems,
             buyerLink,
             url: `/en/account/orders/${encodeURIComponent(order)}`,
-            ...(p.isCard && p.isReplacement !== true
+            ...(p.isCard && p.isReplacement !== true && p.box?.isCharged !== false
               ? { _attachDocument: { kind: 'invoice', subOrderId: p.subOrderId } }
               : {}),
             _inAppPayload: baseInApp,
             _fallbackSubject: `Order ${order} is on its way`,
             _fallbackText: body(
               `Your parcel from ${p.sellerName} is on its way.`,
-              itemsText,
+              pickedUpItems,
               needsCode
                 ? 'You will need a delivery code. You find it on your order page. Tell it to our delivery staff when you receive the parcel, and to nobody before that.'
                 : null,

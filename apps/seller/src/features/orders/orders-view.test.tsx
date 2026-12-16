@@ -16,6 +16,7 @@ function id(n: number): string {
 
 function order(n: number, over: Partial<SellerOrderSummary> = {}): SellerOrderSummary {
   return {
+    boxes: [],
     id: id(n),
     orderNumber: `SN-261125-AAAA0${n}`,
     status: 'pending',

@@ -312,6 +312,27 @@ describe('Order dispatch seeded templates golden parity (Batch 5)', () => {
     expect(jobs[0]!.payload).not.toHaveProperty('_attachDocument');
   });
 
+  it('one of two boxes: its number and items, one charge, the invoice once (plan/50 SH2)', async () => {
+    const job = makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID });
+    const items = [{ title: 'Canvas Tote', qty: 1 }];
+    const first = await buildOrderDispatchJobs(
+      job,
+      makeReader(makeParcel({ items, box: { no: 1, count: 2, isCharged: true } })),
+      LINKS,
+    );
+    expect(first[0]?.payload?.['itemsText']).toBe(
+      'Box 1 of 2:\n- 1x Canvas Tote\n\nYou pay once for all 2 boxes, when the first one leaves. Each box has its own delivery code.',
+    );
+    expect(first[0]?.payload).toHaveProperty('_attachDocument');
+    const second = await buildOrderDispatchJobs(
+      job,
+      makeReader(makeParcel({ items, box: { no: 2, count: 2, isCharged: false } })),
+      LINKS,
+    );
+    expect(second[0]?.payload?.['itemsText']).toContain('Box 2 of 2:');
+    expect(second[0]?.payload).not.toHaveProperty('_attachDocument');
+  });
+
   it('a cash parcel the wallet paid in full is announced with the delivery code (plan/47 RT4)', async () => {
     const jobs = await buildOrderDispatchJobs(
       makeJob(DomainEvent.SUBORDER_PICKED_UP, { orderId: ORDER_ID, subOrderId: SUB_ID }),

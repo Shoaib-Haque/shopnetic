@@ -447,10 +447,11 @@ describe.skipIf(!hasDb)('Buy X get Y deals (C4 integration)', () => {
       data: { status: 'packed', packedAt: new Date() },
     });
     const parcelCode = `P-${stamp.slice(-6)}-${n}`;
-    await prisma.parcel.create({
-      data: { subOrderId, parcelCode, assignedTo: staffAccountId, assignedAt: new Date() },
+    const { id: boxId } = await prisma.parcel.update({
+      where: { subOrderId_boxNo: { subOrderId: subOrderId, boxNo: 1 } },
+      data: { status: 'packed', parcelCode, assignedTo: staffAccountId, assignedAt: new Date() },
     });
-    await requestPickup({ prisma, provider: paymentProvider, logger: noLog }, subOrderId, {
+    await requestPickup({ prisma, provider: paymentProvider, logger: noLog }, boxId, {
       staffAccountId,
       parcelCode,
     });

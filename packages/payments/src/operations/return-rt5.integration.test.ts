@@ -9,7 +9,8 @@ import { inTransaction } from './common.js';
 import { requestPickup } from './pickup.js';
 import { beginRefund, runRefund } from './refund.js';
 import { decideReturnEscalation } from './return-escalation.js';
-import { settleAcceptedReturn, stockSessionOf } from './return-replacement.js';
+import { settleAcceptedReturn } from './return-replacement.js';
+import { stockSessionOf } from '../boxes/boxes.js';
 import { returnCommittedStock } from './return-stock.js';
 import { startSendBack } from './return-send-back.js';
 import { SYSTEM_ACTOR, type PaymentContext } from './types.js';
@@ -319,18 +320,20 @@ describe.skipIf(!hasDb)('Returns RT5 (plan/47, integration)', () => {
       // The audit row needs a real account.
       const staff = (await prisma.account.findFirstOrThrow({ select: { id: true } })).id;
       await prisma.subOrder.update({ where: { id: next.subOrderId }, data: { status: 'packed' } });
-      await prisma.parcel.create({
+      // The replacement was made with its box.
+      const { id: boxId } = await prisma.parcel.findFirstOrThrow({
+        where: { subOrderId: next.subOrderId, status: 'waiting' },
+      });
+      const { parcelCode: code } = await prisma.parcel.update({
+        where: { id: boxId },
         data: {
-          subOrderId: next.subOrderId,
+          status: 'packed',
           parcelCode: `R5${randomUUID().slice(0, 10)}`.toUpperCase(),
           assignedTo: staff,
         },
       });
-      const code = (
-        await prisma.parcel.findUniqueOrThrow({ where: { subOrderId: next.subOrderId } })
-      ).parcelCode;
       expect(
-        await requestPickup(ctx, next.subOrderId, {
+        await requestPickup(ctx, boxId, {
           staffAccountId: staff,
           parcelCode: code ?? '',
         }),

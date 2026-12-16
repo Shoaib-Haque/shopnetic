@@ -217,16 +217,22 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
           country: 'US',
         },
       },
-      parcel: { parcelCode: 'PK-987654' },
       lines: [{ titleSnapshot: { en: 'Classic Cotton Tee' }, qty: 2 }],
     };
 
     let status = 'confirmed';
-    let parcel: { parcelCode: string | null } | null = null;
+    const box = {
+      id: randomUUID(),
+      boxNo: 1,
+      status: 'waiting',
+      parcelCode: null,
+      lines: [{ qty: 2, orderLine: { titleSnapshot: { en: 'Classic Cotton Tee' } } }],
+    };
+    let parcels: Record<string, unknown>[] = [box];
     const { service } = makeService({
       seller: { findUnique: vi.fn().mockResolvedValue({ id: sellerId }) },
       subOrder: {
-        findFirst: vi.fn().mockImplementation(async () => ({ ...baseSub, status, parcel })),
+        findFirst: vi.fn().mockImplementation(async () => ({ ...baseSub, status, parcels })),
       },
     });
 
@@ -239,7 +245,7 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
     expect(unpackedText).not.toContain(SUB_ISSUED.slice(0, 8).toUpperCase());
 
     status = 'packed';
-    parcel = { parcelCode: 'PK-987654' };
+    parcels = [{ ...box, status: 'packed', parcelCode: 'PK-987654' }];
     const { pdf, filename } = await service.packingSlipForSeller(sellerAccountId, SUB_ISSUED);
     expect(filename).toBe('packing-slip-PK-987654.pdf');
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
@@ -247,6 +253,21 @@ describe('OrderDocumentsService (plan/46 INV3)', () => {
     expect(text).toContain('PK-987654');
     expect(text).toContain('Classic Cotton Tee');
     expect(text).not.toContain('$');
+
+    // plan/50 SH2: with a box, only what is in it; a box of another order is not found.
+    const mug = {
+      ...box,
+      id: randomUUID(),
+      boxNo: 2,
+      lines: [{ qty: 1, orderLine: { titleSnapshot: { en: 'Blue Mug' } } }],
+    };
+    parcels = [{ ...box, status: 'packed', parcelCode: 'PK-987654' }, mug];
+    const slipOfTwo = await service.packingSlipForSeller(sellerAccountId, SUB_ISSUED, mug.id);
+    expect(extractPdfText(slipOfTwo.pdf)).toContain('Blue Mug');
+    expect(extractPdfText(slipOfTwo.pdf)).not.toContain('Classic Cotton Tee');
+    await expect(
+      service.packingSlipForSeller(sellerAccountId, SUB_ISSUED, randomUUID()),
+    ).rejects.toMatchObject({ status: 404, code: 'PARCEL_NOT_FOUND' });
 
     status = 'cancelled';
     await expect(service.packingSlipForAdmin(randomUUID(), SUB_ISSUED)).rejects.toMatchObject({

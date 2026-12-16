@@ -701,20 +701,16 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
       data: { status: 'packed', packedAt: new Date() },
     });
     const parcelCode = `P-${stamp.slice(-8)}`;
-    await prisma.parcel.create({
-      data: {
-        subOrderId: sub.id,
-        parcelCode,
-        assignedTo: staffAccountId,
-        assignedAt: new Date(),
-      },
+    const { id: boxId } = await prisma.parcel.update({
+      where: { subOrderId_boxNo: { subOrderId: sub.id, boxNo: 1 } },
+      data: { status: 'packed', parcelCode, assignedTo: staffAccountId, assignedAt: new Date() },
     });
     const payCtx = {
       prisma,
       provider: paymentProvider,
       logger: { info: () => {}, warn: () => {}, error: () => {} },
     };
-    const pickupOutcome = await requestPickup(payCtx, sub.id, {
+    const pickupOutcome = await requestPickup(payCtx, boxId, {
       staffAccountId,
       parcelCode,
     });
@@ -1393,15 +1389,16 @@ describe.skipIf(!hasDb)('Coupons & Promotion Engine (integration)', () => {
           data: { status: 'packed', packedAt: new Date() },
         });
         const parcelCode = `C2-${i}-${stamp.slice(-6)}`;
-        await prisma.parcel.create({
+        const { id: boxId } = await prisma.parcel.update({
+          where: { subOrderId_boxNo: { subOrderId: sub.id, boxNo: 1 } },
           data: {
-            subOrderId: sub.id,
+            status: 'packed',
             parcelCode,
             assignedTo: staffAccountId,
             assignedAt: new Date(),
           },
         });
-        const out = await requestPickup(payCtx, sub.id, { staffAccountId, parcelCode });
+        const out = await requestPickup(payCtx, boxId, { staffAccountId, parcelCode });
         expect(out.status).toBe('succeeded');
       }
       expect(await lines(s1.id, 'sale')).toMatchObject({

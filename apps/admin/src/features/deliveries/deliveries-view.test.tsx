@@ -12,6 +12,8 @@ const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 
 function parcel(n: number, o: Partial<DeliveryParcel> = {}): DeliveryParcel {
   return {
+    boxNo: 1,
+    boxCount: 1,
     id: id(n),
     orderNumber: `SN-${n}`,
     status: 'packed',

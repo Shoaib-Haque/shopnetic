@@ -5,7 +5,7 @@ import {
   SELLER_ORDER_TABS,
   SELLER_ORDER_TAB_STATUSES,
   addressViewSchema,
-  canTransition,
+  cancelStatusOf,
   sellerOrderEventSchema,
   type ParcelPayment,
   type SellerOrderCancelRequest,
@@ -14,12 +14,19 @@ import {
   type SellerOrderDetail,
   type SellerOrderSettings,
   type SellerOrderSummary,
+  type SellerOrderTab,
   type SellerOrdersListQuery,
   type SellerOrdersPage,
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import { stockSessionOf, type VoidCall } from '@shopnetic/payments';
+import {
+  boxOfPart,
+  ensureBoxes,
+  moveBoxes,
+  stockSessionOf,
+  type VoidCall,
+} from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
@@ -29,6 +36,7 @@ import type { RequestMeta } from '../identity/identity.service.js';
 import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { boxSelect, orderBox, warehouseNames } from './box-view.js';
 import { campaignEntrySelect, campaignLineView } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 import { OrderDocumentsService } from './order-documents.service.js';
@@ -36,6 +44,7 @@ import { ReturnsService } from './returns.service.js';
 import { parcelPayments } from './parcel-payment.js';
 import { generateParcelCode } from './parcel-code.js';
 import {
+  assertTransition,
   cancelLocked,
   lockSubOrder,
   recordSubOrderChange,
@@ -56,9 +65,12 @@ const include = {
     include: { campaignEntry: campaignEntrySelect },
   },
   replacementOf: { select: { returnNumber: true } },
-  parcel: {
+  parcels: {
+    orderBy: { boxNo: 'asc' },
     select: {
+      ...boxSelect,
       parcelCode: true,
+      warehouseId: true,
       attempts: {
         select: { reason: true },
         where: { outcome: { not: 'delivered' } },
@@ -74,6 +86,20 @@ type SubOrderRow = Prisma.SubOrderGetPayload<{ include: typeof include }>;
 /** Oldest first: what is due soonest is on top. The finished ones are newest first. */
 const OPEN_TABS: readonly string[] = ['to_confirm', 'to_pack', 'waiting_pickup', 'with_delivery'];
 const PARCEL_CODE_TRIES = 5;
+
+/** One box has left and another still has to be packed: work for the seller (plan/50 SH2). */
+const STILL_TO_PACK = {
+  status: 'picked_up',
+  parcels: { some: { status: 'waiting' } },
+} satisfies Prisma.SubOrderWhereInput;
+
+/** The same rule as `sellerOrderTabOf`, for the database. */
+function tabWhere(tab: SellerOrderTab): Prisma.SubOrderWhereInput {
+  const byStatus = { status: { in: SELLER_ORDER_TAB_STATUSES[tab] } };
+  if (tab === 'to_pack') return { OR: [byStatus, STILL_TO_PACK] };
+  if (tab === 'with_delivery') return { AND: [byStatus, { NOT: STILL_TO_PACK }] };
+  return byStatus;
+}
 
 @Injectable()
 export class SellerOrdersService {
@@ -114,11 +140,11 @@ export class SellerOrdersService {
       ? { order: { orderNumber: { contains: escapeLike(query.q), mode: 'insensitive' } } }
       : {};
     const oldestFirst = OPEN_TABS.includes(query.tab);
-    const [rows, grouped] = await Promise.all([
+    const [rows, grouped, stillToPack] = await Promise.all([
       this.prisma.subOrder.findMany({
         where: {
           sellerId,
-          status: { in: SELLER_ORDER_TAB_STATUSES[query.tab] },
+          ...tabWhere(query.tab),
           ...search,
           // Not a Prisma cursor: the last row may have left the tab since.
           ...(query.cursor
@@ -134,31 +160,42 @@ export class SellerOrdersService {
         where: { sellerId, ...search },
         _count: { _all: true },
       }),
+      this.prisma.subOrder.count({ where: { sellerId, ...STILL_TO_PACK, ...search } }),
     ]);
     const perStatus = new Map(grouped.map((g) => [g.status, g._count._all]));
     const count = (tab: (typeof SELLER_ORDER_TABS)[number]): number =>
       SELLER_ORDER_TAB_STATUSES[tab].reduce((n, s) => n + (perStatus.get(s) ?? 0), 0);
     const counts: SellerOrderCounts = {
       to_confirm: count('to_confirm'),
-      to_pack: count('to_pack'),
+      to_pack: count('to_pack') + stillToPack,
       waiting_pickup: count('waiting_pickup'),
-      with_delivery: count('with_delivery'),
+      with_delivery: count('with_delivery') - stillToPack,
       delivered: count('delivered'),
       cancelled: count('cancelled'),
       returned: count('returned'),
     };
     const { page, nextCursor } = paginate(rows, query.limit);
-    const payments = await this.paymentsOf(page);
+    const [payments, warehouses] = await Promise.all([
+      this.paymentsOf(page),
+      this.warehousesOf(page),
+    ]);
     return {
-      data: page.map((sub) => toSummary(sub, payments)),
+      data: page.map((sub) => toSummary(sub, payments, warehouses)),
       nextCursor: nextCursor ?? null,
       counts,
     };
   }
 
-  /** Only a packed parcel waits for its money. */
+  private warehousesOf(rows: SubOrderRow[]): Promise<ReadonlyMap<string, string>> {
+    return warehouseNames(
+      this.prisma,
+      rows.flatMap((r) => r.parcels),
+    );
+  }
+
+  /** Only a part with a packed box, and none gone yet, waits for its money. */
   private paymentsOf(rows: SubOrderRow[]): Promise<Map<string, ParcelPayment>> {
-    const ids = rows.filter((r) => r.status === 'packed').map((r) => r.id);
+    const ids = rows.filter((r) => cancelStatus(r) === 'packed').map((r) => r.id);
     return ids.length > 0 ? parcelPayments(this.prisma, ids) : Promise.resolve(new Map());
   }
 
@@ -178,7 +215,7 @@ export class SellerOrdersService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return {
-      ...toSummary(sub, await this.paymentsOf([sub])),
+      ...toSummary(sub, await this.paymentsOf([sub]), await this.warehousesOf([sub])),
       paymentMethodType: sub.order.paymentMethodType,
       cancelledBy: sub.cancelledBy,
       cancelNote: sub.cancelNote,
@@ -242,21 +279,43 @@ export class SellerOrdersService {
     return this.detail(sellerId, id);
   }
 
+  /**
+   * One box, or every box that waits. A box can also be packed after another one of the same order
+   * has left (plan/50 SH2).
+   */
   async pack(
     actor: Actor,
     id: string,
     expectedUpdatedAt: string,
     meta: RequestMeta,
+    boxId?: string,
   ): Promise<SellerOrderDetail> {
     const sellerId = await this.sellerIdOf(actor);
     await this.prisma.$transaction(async (tx) => {
-      const sub = await this.lock(tx, sellerId, id, expectedUpdatedAt, 'packed');
-      await this.createParcel(tx, id);
-      await tx.subOrder.update({
-        where: { id },
-        data: { status: 'packed', packedAt: new Date() },
+      const sub = await lockSubOrder(tx, { id, sellerId }, expectedUpdatedAt);
+      await ensureBoxes(tx, id);
+      const boxes = await tx.parcel.findMany({
+        where: { subOrderId: id },
+        select: { id: true, boxNo: true, status: true },
+        orderBy: { boxNo: 'asc' },
       });
-      await this.changed(tx, sub, actor, meta, 'packed', DomainEvent.SUBORDER_PACKED, {});
+      if (boxId !== undefined && !boxes.some((b) => b.id === boxId)) {
+        throw new AppError('PARCEL_NOT_FOUND', 404, { detail: 'no such box in this order' });
+      }
+      const toPack = boxes.filter(
+        (b) => b.status === 'waiting' && (boxId === undefined || b.id === boxId),
+      );
+      if (sub.status !== 'picked_up') assertTransition(sub.status, 'packed', 'seller');
+      if (toPack.length === 0) {
+        throw new AppError('INVALID_TRANSITION', 409, { detail: 'the box is not waiting' });
+      }
+      for (const box of toPack) {
+        await this.giveCode(tx, box.id);
+        await moveBoxes(tx, { subOrderId: id, id: box.id, from: ['waiting'] }, 'packed');
+        await this.changed(tx, sub, actor, meta, 'packed', DomainEvent.SUBORDER_PACKED, {
+          ...boxOfPart(box.boxNo, boxes.length),
+        });
+      }
     });
     return this.detail(sellerId, id);
   }
@@ -297,10 +356,8 @@ export class SellerOrdersService {
     const sellerId = await this.sellerIdOf(actor);
     await this.prisma.$transaction(async (tx) => {
       const sub = await this.lock(tx, sellerId, id, body.expectedUpdatedAt, 'returned');
-      await tx.subOrder.update({
-        where: { id },
-        data: { status: 'returned', returnedAt: new Date() },
-      });
+      // Until SH3 a part only comes back as a whole, so every box of it is here now.
+      await moveBoxes(tx, { subOrderId: id, from: ['returning'] }, 'returned');
       if (body.condition === 'ok') {
         await this.stock.returnToStock(
           tx,
@@ -362,12 +419,7 @@ export class SellerOrdersService {
     to: SubOrderStatus,
   ): Promise<LockedSubOrder> {
     const sub = await lockSubOrder(tx, { id, sellerId }, expectedUpdatedAt);
-    const allowed = canTransition(sub.status, to, 'seller');
-    if (!allowed.allowed) {
-      throw new AppError('INVALID_TRANSITION', 409, {
-        detail: `${sub.status} -> ${to} is not allowed (${allowed.code})`,
-      });
-    }
+    assertTransition(sub.status, to, 'seller');
     return sub;
   }
 
@@ -378,31 +430,44 @@ export class SellerOrdersService {
     meta: RequestMeta,
     to: 'confirmed' | 'packed' | 'returned',
     eventName: DomainEvent,
-    payload: Record<string, string>,
+    payload: Record<string, string | number>,
   ): Promise<void> {
     const by = { type: 'seller', accountId: actor.accountId } as const;
     return recordSubOrderChange(tx, sub, by, meta, to, eventName, payload);
   }
 
-  /** A taken code must not abort the transaction, so duplicates are skipped and tried again. */
-  private async createParcel(tx: Prisma.TransactionClient, subOrderId: string): Promise<void> {
+  /** A taken code must not abort the transaction, so it is looked up first. */
+  private async giveCode(tx: Prisma.TransactionClient, parcelId: string): Promise<void> {
     for (let i = 0; i < PARCEL_CODE_TRIES; i++) {
-      const created = await tx.parcel.createMany({
-        data: [{ subOrderId, parcelCode: generateParcelCode() }],
-        skipDuplicates: true,
-      });
-      if (created.count === 1) return;
+      const parcelCode = generateParcelCode();
+      if ((await tx.parcel.count({ where: { parcelCode } })) > 0) continue;
+      await tx.parcel.update({ where: { id: parcelId }, data: { parcelCode } });
+      return;
     }
-    throw new Error(`No free parcel code for sub-order ${subOrderId}`);
+    throw new Error(`No free parcel code for box ${parcelId}`);
   }
 }
 
-function toSummary(sub: SubOrderRow, payments: Map<string, ParcelPayment>): SellerOrderSummary {
+function cancelStatus(sub: SubOrderRow): SubOrderStatus {
+  return cancelStatusOf(
+    sub.status,
+    sub.parcels.map((p) => p.status),
+  );
+}
+
+function toSummary(
+  sub: SubOrderRow,
+  payments: Map<string, ParcelPayment>,
+  warehouses: ReadonlyMap<string, string>,
+): SellerOrderSummary {
   // Name and city only: the platform delivers, the seller never needs the address.
   const address = addressViewSchema
     .pick({ fullName: true, city: true })
     .safeParse(sub.order.shippingAddress);
-  const open = sub.status === 'pending' || sub.status === 'confirmed';
+  const open =
+    sub.status === 'pending' ||
+    sub.status === 'confirmed' ||
+    (sub.status === 'picked_up' && sub.parcels.some((p) => p.status === 'waiting'));
   return {
     id: sub.id,
     replacementOfReturnNumber: sub.replacementOf?.returnNumber ?? null,
@@ -422,12 +487,17 @@ function toSummary(sub: SubOrderRow, payments: Map<string, ParcelPayment>): Sell
     platformShippingDiscountMinor: Number(sub.platformShippingDiscountMinor),
     sellerShippingDiscountMinor: Number(sub.sellerShippingDiscountMinor),
     commissionMinor: sub.commissionMinor === null ? null : Number(sub.commissionMinor),
-    parcelCode: sub.parcel?.parcelCode ?? null,
+    parcelCode: sub.parcels[0]?.parcelCode ?? null,
+    boxes: sub.parcels.map((p) => ({
+      ...orderBox(p),
+      parcelCode: p.parcelCode,
+      warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
+    })),
     paymentFailed: payments.get(sub.id) === 'blocked',
     cancelReason: sub.cancelReason,
     returnReason:
       sub.status === 'returning' || sub.status === 'returned'
-        ? (sub.parcel?.attempts[0]?.reason ?? null)
+        ? (sub.parcels.flatMap((p) => p.attempts)[0]?.reason ?? null)
         : null,
     updatedAt: sub.updatedAt.toISOString(),
   };

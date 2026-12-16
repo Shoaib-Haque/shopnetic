@@ -184,7 +184,14 @@ describe.skipIf(!hasDb)('Buyer wallet (plan/47 RT4, integration)', () => {
     });
     const code = `P-${randomUUID().slice(0, 8)}`;
     await prisma.parcel.create({
-      data: { subOrderId: sub, parcelCode: code, assignedTo: staffId, assignedAt: new Date() },
+      data: {
+        id: sub,
+        subOrderId: sub,
+        status: 'packed',
+        parcelCode: code,
+        assignedTo: staffId,
+        assignedAt: new Date(),
+      },
     });
     if (o.method === 'card' && (wallet < total || o.authAmount !== undefined)) {
       await prisma.paymentAuthorization.create({

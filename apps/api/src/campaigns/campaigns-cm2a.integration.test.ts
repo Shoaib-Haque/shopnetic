@@ -475,10 +475,14 @@ describe.skipIf(!hasDb)('Campaigns CM2a (integration)', () => {
     // The real pickup captures the card and posts the ledger: promotion $1.50, commission $1.65.
     const parcelCode = `P-${randomUUID().slice(0, 5).toUpperCase()}`;
     await prisma.subOrder.update({ where: { id: sub.id }, data: { status: 'packed' } });
-    await prisma.parcel.upsert({
-      where: { subOrderId: sub.id },
-      create: { subOrderId: sub.id, parcelCode, assignedTo: adminActor.accountId },
-      update: { parcelCode, assignedTo: adminActor.accountId },
+    const { id: boxId } = await prisma.parcel.update({
+      where: { subOrderId_boxNo: { subOrderId: sub.id, boxNo: 1 } },
+      data: {
+        status: 'packed',
+        parcelCode,
+        assignedTo: adminActor.accountId,
+        assignedAt: new Date(),
+      },
     });
     expect(
       await requestPickup(
@@ -487,7 +491,7 @@ describe.skipIf(!hasDb)('Campaigns CM2a (integration)', () => {
           provider: new FakePaymentProvider(),
           logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
         },
-        sub.id,
+        boxId,
         { staffAccountId: adminActor.accountId, parcelCode },
       ),
     ).toEqual({ status: 'succeeded' });

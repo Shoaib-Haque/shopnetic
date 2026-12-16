@@ -134,12 +134,26 @@ describe('toOrderDetailView wallet part (plan/47 RT4)', () => {
         placedAt: at,
         subOrders: [
           sub('s1', 1000n),
-          { ...sub('s2', 0n), replacementOf: { returnNumber: 'RT-261214-AAAAAA' } },
+          {
+            ...sub('s2', 0n),
+            replacementOf: { returnNumber: 'RT-261214-AAAAAA' },
+            parcels: [
+              {
+                id: 'b1',
+                boxNo: 1,
+                status: 'picked_up',
+                packedAt: at,
+                pickedUpAt: at,
+                deliveredAt: null,
+                lines: [],
+              },
+            ],
+          },
         ],
         events: [],
       },
       {
-        codes: new Map([['s2', '123456']]),
+        codes: new Map([['b1', '123456']]),
         paymentFailed: new Set<string>(),
         disputable: new Set<string>(),
         refunds: new Map(),

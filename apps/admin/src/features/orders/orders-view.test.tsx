@@ -27,6 +27,7 @@ function summary(n: number, o: Partial<AdminOrderSummary> = {}): AdminOrderSumma
 
 function parcel(o: Partial<AdminOrderParcel> = {}): AdminOrderParcel {
   return {
+    boxes: [],
     id: id(5),
     sellerName: 'Apex',
     status: 'packed',

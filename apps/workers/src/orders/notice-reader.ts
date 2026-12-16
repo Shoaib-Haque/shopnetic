@@ -28,7 +28,12 @@ function title(snapshot: Prisma.JsonValue): string {
 
 export function createNoticeReader(
   prisma: Pick<PrismaClient, 'subOrder' | 'seller' | 'account'> &
-    Partial<Pick<PrismaClient, 'spendTierUse' | 'bogoDealUse' | 'paymentRefund'>>,
+    Partial<
+      Pick<
+        PrismaClient,
+        'spendTierUse' | 'bogoDealUse' | 'paymentRefund' | 'parcel' | 'paymentCapture'
+      >
+    >,
 ): NoticeReader {
   async function toParcels(rows: Row[]): Promise<NoticeParcel[]> {
     if (rows.length === 0) return [];
@@ -146,9 +151,32 @@ export function createNoticeReader(
   }
 
   return {
-    async parcel(subOrderId) {
+    async parcel(subOrderId, boxId) {
       const rows = await prisma.subOrder.findMany({ where: { id: subOrderId }, include });
-      return (await toParcels(rows))[0] ?? null;
+      const part = (await toParcels(rows))[0] ?? null;
+      if (!part || boxId === undefined || !prisma.parcel) return part;
+      const boxes = await prisma.parcel.findMany({
+        where: { subOrderId },
+        select: {
+          id: true,
+          boxNo: true,
+          lines: {
+            select: { qty: true, orderLine: { select: { titleSnapshot: true } } },
+            orderBy: { id: 'asc' },
+          },
+        },
+      });
+      const box = boxes.find((b) => b.id === boxId);
+      if (!box || boxes.length < 2) return part;
+      const capture = await prisma.paymentCapture?.findUnique({
+        where: { subOrderId },
+        select: { parcelId: true },
+      });
+      return {
+        ...part,
+        box: { no: box.boxNo, count: boxes.length, isCharged: capture?.parcelId === boxId },
+        items: box.lines.map((l) => ({ title: title(l.orderLine.titleSnapshot), qty: l.qty })),
+      };
     },
     async parcelsOfOrder(orderId) {
       return toParcels(

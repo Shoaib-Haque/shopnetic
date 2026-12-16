@@ -4,9 +4,9 @@ import type { Actor } from '@shopnetic/auth';
 import {
   addressViewSchema,
   adminShippingAddressSchema,
-  canTransition,
   isLateForBuyer,
   type AdminCancelRequest,
+  type AdminOrderBox,
   type AdminOrderDetail,
   type AdminOrderListQuery,
   type AdminOrderPage,
@@ -15,11 +15,12 @@ import {
   type AdminTaxTransaction,
   type ParcelPayment,
   type ParcelReturnSummary,
+  type ParcelStatus,
   type SendBackRequest,
   type SubOrderStatus,
 } from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
-import { returnSpentPoints, type RefundCall, type VoidCall } from '@shopnetic/payments';
+import { moveBoxes, returnSpentPoints, type RefundCall, type VoidCall } from '@shopnetic/payments';
 import { AppError } from '../common/app-error.js';
 import { SpendTierService } from '../coupons/spend-tier.service.js';
 import { BogoDealService } from '../coupons/bogo-deal.service.js';
@@ -31,12 +32,18 @@ import { StockService } from '../inventory/stock.service.js';
 import { PaymentOperationsService } from '../payment/payment-operations.service.js';
 import { buildStripeTestDashboardUrl } from '../payment/reconciliation.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { boxSelect, orderBox, warehouseNames } from './box-view.js';
 import { campaignEntrySelect, campaignLineView } from './campaign-line.js';
 import { lineTitle } from './line-title.js';
 import { OrderDocumentsService, type ParcelDocumentsSummary } from './order-documents.service.js';
 import { ReturnsService } from './returns.service.js';
 import { parcelPayments } from './parcel-payment.js';
-import { cancelLocked, lockSubOrder, recordSubOrderChange } from './sub-order-change.js';
+import {
+  assertTransition,
+  cancelLocked,
+  lockSubOrder,
+  recordSubOrderChange,
+} from './sub-order-change.js';
 
 const detailInclude = {
   subOrders: {
@@ -47,8 +54,17 @@ const detailInclude = {
         include: { campaignEntry: campaignEntrySelect },
       },
       replacementOf: { select: { returnNumber: true } },
-      parcel: {
-        include: {
+      parcels: {
+        orderBy: { boxNo: 'asc' },
+        select: {
+          ...boxSelect,
+          parcelCode: true,
+          warehouseId: true,
+          assignedTo: true,
+          receivedBy: true,
+          withoutCodeReason: true,
+          flaggedAt: true,
+          flagCheckedAt: true,
           attempts: { where: { reason: { not: null } }, orderBy: { attemptNo: 'asc' } },
         },
       },
@@ -139,26 +155,30 @@ export class AdminOrdersService {
     const ids = order.subOrders.map((s) => s.id);
     const people = [
       order.accountId,
-      ...order.subOrders.flatMap((s) => [
-        s.parcel?.assignedTo ?? null,
-        ...(s.parcel?.attempts ?? []).map((a) => a.staffAccountId),
-      ]),
+      ...order.subOrders
+        .flatMap((s) => s.parcels)
+        .flatMap((p) => [p.assignedTo, ...p.attempts.map((a) => a.staffAccountId)]),
       ...order.events.map((e) => e.actorAccountId),
     ].filter((p): p is string => p !== null);
-    const [payments, refunds, chargebacks, emails, taxTransactions, docs] = await Promise.all([
-      parcelPayments(this.prisma, ids),
-      this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids }, returnId: null } }),
-      this.prisma.chargeback.findMany({
-        where: { subOrderId: { in: ids } },
-        orderBy: { openedAt: 'desc' },
-      }),
-      this.emails(people),
-      this.prisma.taxTransaction.findMany({
-        where: { subOrderId: { in: ids } },
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.documents ? this.documents.loadForParcels(ids) : Promise.resolve(new Map()),
-    ]);
+    const [payments, refunds, chargebacks, emails, taxTransactions, docs, warehouses] =
+      await Promise.all([
+        parcelPayments(this.prisma, ids),
+        this.prisma.paymentRefund.findMany({ where: { subOrderId: { in: ids }, returnId: null } }),
+        this.prisma.chargeback.findMany({
+          where: { subOrderId: { in: ids } },
+          orderBy: { openedAt: 'desc' },
+        }),
+        this.emails(people),
+        this.prisma.taxTransaction.findMany({
+          where: { subOrderId: { in: ids } },
+          orderBy: { createdAt: 'asc' },
+        }),
+        this.documents ? this.documents.loadForParcels(ids) : Promise.resolve(new Map()),
+        warehouseNames(
+          this.prisma,
+          order.subOrders.flatMap((s) => s.parcels),
+        ),
+      ]);
     const taxTransactionsOf = new Map<string, AdminTaxTransaction[]>();
     for (const t of taxTransactions) {
       const list = taxTransactionsOf.get(t.subOrderId) ?? [];
@@ -219,6 +239,7 @@ export class AdminOrdersService {
           refundOf.get(s.id) ?? null,
           chargebackOf.get(s.id) ?? null,
           emails,
+          warehouses,
           now,
           taxTransactionsOf.get(s.id) ?? [],
           docs.get(s.id),
@@ -250,7 +271,7 @@ export class AdminOrdersService {
     const { orderId, call } = await this.prisma.$transaction(
       async (tx): Promise<{ orderId: string; call: VoidCall | null }> => {
         const sub = await lockSubOrder(tx, { id: subOrderId }, body.expectedUpdatedAt);
-        invalidUnless(sub.status, 'cancelled');
+        assertTransition(sub.status, 'cancelled', 'staff');
         // The note is for staff; the seller reads only the reason.
         const call = await cancelLocked(
           tx,
@@ -282,8 +303,12 @@ export class AdminOrdersService {
     const { orderId, call } = await this.prisma.$transaction(
       async (tx): Promise<{ orderId: string; call: RefundCall | null }> => {
         const sub = await lockSubOrder(tx, { id: subOrderId }, body.expectedUpdatedAt);
-        invalidUnless(sub.status, 'returning');
-        await tx.subOrder.update({ where: { id: sub.id }, data: { status: 'returning' } });
+        assertTransition(sub.status, 'returning', 'staff');
+        // The refund is for the whole part; one of several boxes follows in SH3 (plan/50 SH-T17).
+        if (!canAllComeBack(sub.parcels)) {
+          throw AppError.conflict('BOX_RETURN_NOT_READY', 'not every box is with delivery');
+        }
+        await moveBoxes(tx, { subOrderId: sub.id, from: ['picked_up'] }, 'returning');
         // Locks the authorization, so before the order (plan/42 section 5).
         const call = await this.payments.beginRefund(tx, sub.id, 'full');
         // CP-D49: the parcel's points go back to the buyer.
@@ -316,13 +341,39 @@ export class AdminOrdersService {
   }
 }
 
-function invalidUnless(from: SubOrderStatus, to: SubOrderStatus): void {
-  const allowed = canTransition(from, to, 'staff');
-  if (!allowed.allowed) {
-    throw new AppError('INVALID_TRANSITION', 409, {
-      detail: `${from} -> ${to} is not allowed (${allowed.code})`,
-    });
-  }
+function canAllComeBack(boxes: readonly { status: ParcelStatus }[]): boolean {
+  return boxes.every((b) => b.status === 'picked_up' || b.status === 'cancelled');
+}
+
+function toBox(
+  p: SubOrderRow['parcels'][number],
+  emails: ReadonlyMap<string, string>,
+  warehouses: ReadonlyMap<string, string>,
+): AdminOrderBox {
+  return {
+    ...orderBox(p),
+    warehouseName: p.warehouseId === null ? null : (warehouses.get(p.warehouseId) ?? null),
+    parcelCode: p.parcelCode,
+    assignedTo:
+      p.assignedTo === null ? null : { id: p.assignedTo, email: emails.get(p.assignedTo) ?? '' },
+    attempts: p.attempts.flatMap((a) =>
+      a.reason === null
+        ? []
+        : [
+            {
+              attemptNo: a.attemptNo,
+              reason: a.reason,
+              note: a.note,
+              staffEmail: emails.get(a.staffAccountId) ?? null,
+              createdAt: a.createdAt.toISOString(),
+            },
+          ],
+    ),
+    receivedBy: p.receivedBy,
+    withoutCodeReason: p.withoutCodeReason,
+    flaggedAt: p.flaggedAt?.toISOString() ?? null,
+    flagCheckedAt: p.flagCheckedAt?.toISOString() ?? null,
+  };
 }
 
 function toParcel(
@@ -331,12 +382,14 @@ function toParcel(
   refund: Refund | null,
   chargeback: AdminOrderParcel['chargeback'],
   emails: ReadonlyMap<string, string>,
+  warehouses: ReadonlyMap<string, string>,
   now: Date,
   taxTransactions: AdminTaxTransaction[] = [],
   docSummary?: ParcelDocumentsSummary,
   returns: ParcelReturnSummary[] = [],
 ): AdminOrderParcel {
-  const assigned = s.parcel?.assignedTo ?? null;
+  const boxes = s.parcels.map((p) => toBox(p, emails, warehouses));
+  const first = boxes[0];
   return {
     id: s.id,
     replacementOfReturnNumber: s.replacementOf?.returnNumber ?? null,
@@ -377,25 +430,14 @@ function toParcel(
             transactions: taxTransactions,
           }
         : null,
-    parcelCode: s.parcel?.parcelCode ?? null,
-    assignedTo: assigned === null ? null : { id: assigned, email: emails.get(assigned) ?? '' },
-    attempts: (s.parcel?.attempts ?? []).flatMap((a) =>
-      a.reason === null
-        ? []
-        : [
-            {
-              attemptNo: a.attemptNo,
-              reason: a.reason,
-              note: a.note,
-              staffEmail: emails.get(a.staffAccountId) ?? null,
-              createdAt: a.createdAt.toISOString(),
-            },
-          ],
-    ),
-    receivedBy: s.parcel?.receivedBy ?? null,
-    withoutCodeReason: s.parcel?.withoutCodeReason ?? null,
-    flaggedAt: s.parcel?.flaggedAt?.toISOString() ?? null,
-    flagCheckedAt: s.parcel?.flagCheckedAt?.toISOString() ?? null,
+    boxes,
+    parcelCode: first?.parcelCode ?? null,
+    assignedTo: first?.assignedTo ?? null,
+    attempts: first?.attempts ?? [],
+    receivedBy: first?.receivedBy ?? null,
+    withoutCodeReason: first?.withoutCodeReason ?? null,
+    flaggedAt: first?.flaggedAt ?? null,
+    flagCheckedAt: first?.flagCheckedAt ?? null,
     payment,
     refund,
     chargeback,
@@ -404,7 +446,7 @@ function toParcel(
     cancelNote: s.cancelNote,
     // The settle job finishes a running capture; until then nothing else may happen.
     canCancel: BEFORE_PICKUP.includes(s.status) && payment !== 'checking',
-    canSendBack: s.status === 'picked_up',
+    canSendBack: s.status === 'picked_up' && canAllComeBack(s.parcels),
     updatedAt: s.updatedAt.toISOString(),
     documents: docSummary?.documents ?? [],
     documentStatus: docSummary?.documentStatus ?? 'none',

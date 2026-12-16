@@ -60,6 +60,8 @@ function makeProvider(): PaymentProvider {
 function makePrisma() {
   const subOrderUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
   const subOrderFindMany = vi.fn().mockResolvedValue([]);
+  const parcelFindMany = vi.fn().mockResolvedValue([]);
+  const txParcelUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
   const authFindMany = vi.fn().mockResolvedValue([]);
   const queryRaw = vi.fn().mockResolvedValue([]);
   const txSubOrderUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
@@ -77,6 +79,9 @@ function makePrisma() {
       findUnique: txSubOrderFindUnique,
       update: txSubOrderUpdate,
     } as Partial<Prisma.TransactionClient['subOrder']> as Prisma.TransactionClient['subOrder'],
+    parcel: {
+      updateMany: txParcelUpdateMany,
+    } as Partial<Prisma.TransactionClient['parcel']> as Prisma.TransactionClient['parcel'],
     paymentAuthorization: {
       updateMany: txAuthUpdateMany,
     } as Partial<
@@ -100,6 +105,9 @@ function makePrisma() {
       updateMany: subOrderUpdateMany,
       findMany: subOrderFindMany,
     } as Partial<PrismaClient['subOrder']> as PrismaClient['subOrder'],
+    parcel: {
+      findMany: parcelFindMany,
+    } as Partial<PrismaClient['parcel']> as PrismaClient['parcel'],
     paymentAuthorization: {
       findMany: authFindMany,
     } as Partial<PrismaClient['paymentAuthorization']> as PrismaClient['paymentAuthorization'],
@@ -114,6 +122,8 @@ function makePrisma() {
     prisma: prisma as PrismaClient,
     subOrderUpdateMany,
     subOrderFindMany,
+    parcelFindMany,
+    txParcelUpdateMany,
     authFindMany,
     queryRaw,
     txSubOrderFindUnique,
@@ -156,8 +166,8 @@ describe('sweepOrderDeadlines', () => {
       .mockResolvedValueOnce([{ id: SUB_1, orderId: ORDER_1, sellerId: SELLER_1 }])
       .mockResolvedValueOnce([{ id: SUB_2, orderId: ORDER_1, sellerId: SELLER_1 }])
       .mockResolvedValueOnce([
-        { id: SUB_1, orderId: ORDER_1, sellerId: SELLER_1, status: 'confirmed' },
-        { id: SUB_2, orderId: ORDER_1, sellerId: SELLER_1, status: 'packed' },
+        { id: SUB_1, orderId: ORDER_1, sellerId: SELLER_1, status: 'confirmed', parcels: [] },
+        { id: SUB_2, orderId: ORDER_1, sellerId: SELLER_1, status: 'packed', parcels: [] },
       ])
       .mockResolvedValueOnce([]);
 
@@ -334,14 +344,12 @@ describe('sendOverdueDailyMail', () => {
   });
 
   it('enqueues one deduplicated email per admin when overdue parcels exist', async () => {
-    const { prisma, subOrderFindMany } = makePrisma();
-    subOrderFindMany.mockResolvedValueOnce([
+    const { prisma, parcelFindMany } = makePrisma();
+    parcelFindMany.mockResolvedValueOnce([
       {
-        id: SUB_1,
-        sellerNameSnapshot: 'Acme',
+        parcelCode: '1234-5678',
         pickedUpAt: new Date('2026-11-20T09:00:00.000Z'),
-        order: { orderNumber: 'SN-101' },
-        parcel: { parcelCode: '1234-5678' },
+        subOrder: { sellerNameSnapshot: 'Acme', order: { orderNumber: 'SN-101' } },
       },
     ]);
     const add = vi.fn().mockResolvedValue(undefined);

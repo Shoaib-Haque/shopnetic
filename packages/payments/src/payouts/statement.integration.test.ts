@@ -92,7 +92,7 @@ describe.skipIf(!hasDb)('seller statement (plan/45 P5 integration)', () => {
     });
     const subOrderId = order.subOrders[0]?.id ?? '';
     const parcelCode = `P-${stamp.slice(0, 5).toUpperCase()}`;
-    await prisma.parcel.create({ data: { subOrderId, parcelCode } });
+    await prisma.parcel.create({ data: { subOrderId, parcelCode, status: 'picked_up' } });
     return { sellerId: seller.id, subOrderId, orderNumber: order.orderNumber, parcelCode };
   }
 

@@ -214,6 +214,8 @@ export const ErrorCode = {
   CODE_INVALID: 'CODE_INVALID',
   CODE_LOCKED: 'CODE_LOCKED',
   ATTEMPT_TOO_SOON: 'ATTEMPT_TOO_SOON',
+  /** plan/50 SH2: one of several boxes cannot go back before SH3 refunds per box. */
+  BOX_RETURN_NOT_READY: 'BOX_RETURN_NOT_READY',
   /** plan/47 RT3: the refunds of a parcel would be more than was captured. */
   REFUND_EXCEEDS_CAPTURED: 'REFUND_EXCEEDS_CAPTURED',
   // Buyer wallet (plan/47 RT4)

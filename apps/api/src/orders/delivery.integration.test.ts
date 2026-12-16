@@ -226,14 +226,24 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
           },
         },
       },
-      include: { subOrders: true },
+      include: { subOrders: { include: { lines: true } } },
     });
     const id = order.subOrders[0]?.id ?? '';
     orderIds.push(order.id);
     subIds.push(id);
     const code = generateParcelCode();
+    const lineId = order.subOrders[0]?.lines[0]?.id ?? '';
+    // The box gets the id of its part, so the tests need only one id.
     await prisma.parcel.create({
-      data: { subOrderId: id, parcelCode: code, assignedTo: o.assignedTo ?? null },
+      data: {
+        id,
+        subOrderId: id,
+        status: o.status === 'confirmed' ? 'waiting' : (o.status ?? 'packed'),
+        packedAt: new Date(),
+        parcelCode: code,
+        assignedTo: o.assignedTo ?? null,
+        lines: { create: { orderLineId: lineId, qty: 2, stockId } },
+      },
     });
     await prisma.stockReservation.create({
       data: { sessionId, stockId, offerId, qty: 2, status: 'committed', expiresAt: new Date() },
@@ -283,7 +293,7 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
   const mine = (actor: Actor) =>
     service.list(actor, deliveryListQuerySchema.parse({ view: 'mine' }));
   const assigned = async (id: string) =>
-    (await prisma.parcel.findUniqueOrThrow({ where: { subOrderId: id } })).assignedTo;
+    (await prisma.parcel.findUniqueOrThrow({ where: { id } })).assignedTo;
 
   it('the pool shows packed, untaken parcels that can be paid, and nothing else', async () => {
     const hour = 3_600_000;
@@ -476,7 +486,7 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
     const row = (id: string) =>
       prisma.subOrder.findUniqueOrThrow({
         where: { id },
-        include: { order: true, parcel: { include: { attempts: true } } },
+        include: { order: true, parcels: { include: { attempts: true } } },
       });
     const refunds = (id: string) => prisma.paymentRefund.findMany({ where: { subOrderId: id } });
     const buyerCode = async (p: { accountId: string; orderNumber: string }) =>
@@ -499,7 +509,7 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
       const [a, b] = await Promise.all([buyerCode(p), buyerCode(p)]);
       expect(a).toMatch(/^\d{6}$/);
       expect(b).toBe(a);
-      const { parcel: saved } = await row(p.id);
+      const saved = (await row(p.id)).parcels[0];
       expect(saved?.codeHash).toBeNull();
       expect(saved?.codeEncrypted).not.toContain(a);
       for (const text of [
@@ -528,13 +538,13 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
       const after = await row(p.id);
       expect(after).toMatchObject({ status: 'delivered', order: { status: 'delivered' } });
       expect(after.deliveredAt).not.toBeNull();
-      expect(after.parcel).toMatchObject({
+      expect(after.parcels[0]).toMatchObject({
         receivedBy: 'Jane',
         proofType: 'code',
         flaggedAt: null,
         codeEncrypted: null,
       });
-      expect(after.parcel?.attempts).toHaveLength(1);
+      expect(after.parcels[0]?.attempts).toHaveLength(1);
       expect(await buyerCode(p)).toBeNull();
       await expect(service.get(anna, p.id)).rejects.toMatchObject({ code: 'PARCEL_NOT_FOUND' });
       await expect(fail(p.id, 2)).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
@@ -569,12 +579,12 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
         meta,
       );
       const after = await row(p.id);
-      expect(after.parcel).toMatchObject({
+      expect(after.parcels[0]).toMatchObject({
         proofType: 'override',
         withoutCodeReason: 'Phone was off',
         receivedBy: 'Neighbour',
       });
-      expect(after.parcel?.flaggedAt).not.toBeNull();
+      expect(after.parcels[0]?.flaggedAt).not.toBeNull();
       const list = await admin.list(adminParcelListQuerySchema.parse({ view: 'attention' }));
       const shown = list.data.find((x) => x.id === p.id);
       expect(shown).toMatchObject({ status: 'delivered', withoutCodeReason: 'Phone was off' });
@@ -664,7 +674,7 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
       await expect(fail(p.id, 1, 'refused')).rejects.toMatchObject({ status: 409 });
       const after = await row(p.id);
       expect(after.status).toBe('picked_up');
-      expect(after.parcel?.attempts).toEqual([]);
+      expect(after.parcels[0]?.attempts).toEqual([]);
     });
 
     it('delivered and refused at the same time: exactly one wins (10 rounds)', async () => {
@@ -678,14 +688,14 @@ describe.skipIf(!hasDb)('Delivery (integration)', () => {
         expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
         const after = await row(p.id);
         expect(await refunds(p.id)).toHaveLength(after.status === 'returning' ? 1 : 0);
-        expect(after.parcel?.attempts).toHaveLength(1);
+        expect(after.parcels[0]?.attempts).toHaveLength(1);
       }
     });
 
     it('two failures at the same time are one', async () => {
       const p = await carried();
       await Promise.all([fail(p.id, 1), fail(p.id, 1)]);
-      expect((await row(p.id)).parcel?.attempts).toHaveLength(1);
+      expect((await row(p.id)).parcels[0]?.attempts).toHaveLength(1);
     });
   });
 

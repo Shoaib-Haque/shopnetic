@@ -4,6 +4,7 @@ import {
   DELIVERY_OVERDUE_DAYS,
   HOLD_EXPIRY_CANCEL_HOURS,
   HOLD_EXPIRY_REMIND_HOURS,
+  cancelStatusOf,
   canTransition,
   type SystemCancelReason,
 } from '@shopnetic/contracts';
@@ -33,6 +34,13 @@ export const ORDER_OVERDUE_SCHEDULER_ID = 'order-overdue-daily-9am-utc';
 
 const OPEN_PRE_PICKUP = ['pending', 'confirmed', 'packed'] as const;
 const UNPACKED = ['pending', 'confirmed'] as const;
+/** Work left for the seller: nothing packed yet, or one box gone and another waiting (plan/50 SH2). */
+const STILL_TO_PACK = {
+  OR: [
+    { status: { in: [...UNPACKED] } },
+    { status: 'picked_up', parcels: { some: { status: 'waiting' } } },
+  ],
+} satisfies Prisma.SubOrderWhereInput;
 
 export interface DeadlineSweepResult {
   markedLate: number;
@@ -63,10 +71,11 @@ export function parseStartAt(raw: string | undefined): Date | null {
 
 /**
  * Hourly sweeper (plan/42 section 8, OL-7b):
- * 1) Mark `lateAt` when ship-by passed and parcel is still un-packed.
+ * 1) Mark `lateAt` when ship-by passed and a box is still un-packed.
  * 2) Send seller ship-by reminders (day before & day of, UTC) once.
- * 3) Send 2-day hold-expiry reminder (seller if unpacked, admin if packed) once.
- * 4) Auto-cancel card parcels 12h before hold expiry and COD parcels 7d after placement.
+ * 3) Send 2-day hold-expiry reminder (seller if nothing is packed, admin if a box is) once.
+ * 4) Auto-cancel card parcels 12h before hold expiry and COD parcels 7d after placement. Never after
+ *    the first box has left: the money is taken then (plan/50 SH-T19).
  * Ignores orders placed before `startAt` or without saved commission.
  */
 export async function sweepOrderDeadlines({
@@ -90,7 +99,7 @@ export async function sweepOrderDeadlines({
   const lateUpdated = await prisma.subOrder.updateMany({
     where: {
       commissionMinor: { not: null },
-      status: { in: [...UNPACKED] },
+      ...STILL_TO_PACK,
       lateAt: null,
       shipBy: { lt: now },
       order: orderFilter,
@@ -107,7 +116,7 @@ export async function sweepOrderDeadlines({
   const dayBeforeCandidates = await prisma.subOrder.findMany({
     where: {
       commissionMinor: { not: null },
-      status: { in: [...UNPACKED] },
+      ...STILL_TO_PACK,
       shipByRemindedDayBeforeAt: null,
       shipBy: { gte: tomorrowStart, lt: dayAfterStart },
       order: orderFilter,
@@ -119,7 +128,7 @@ export async function sweepOrderDeadlines({
       const updated = await tx.subOrder.updateMany({
         where: {
           id: row.id,
-          status: { in: [...UNPACKED] },
+          ...STILL_TO_PACK,
           shipByRemindedDayBeforeAt: null,
         },
         data: { shipByRemindedDayBeforeAt: now },
@@ -146,7 +155,7 @@ export async function sweepOrderDeadlines({
   const dayOfCandidates = await prisma.subOrder.findMany({
     where: {
       commissionMinor: { not: null },
-      status: { in: [...UNPACKED] },
+      ...STILL_TO_PACK,
       shipByRemindedDayOfAt: null,
       shipBy: { gte: todayStart, lt: tomorrowStart },
       order: orderFilter,
@@ -158,7 +167,7 @@ export async function sweepOrderDeadlines({
       const updated = await tx.subOrder.updateMany({
         where: {
           id: row.id,
-          status: { in: [...UNPACKED] },
+          ...STILL_TO_PACK,
           shipByRemindedDayOfAt: null,
         },
         data: { shipByRemindedDayOfAt: now },
@@ -201,13 +210,21 @@ export async function sweepOrderDeadlines({
         status: { in: [...OPEN_PRE_PICKUP] },
         order: { paymentMethodType: 'card', ...orderFilter },
       },
-      select: { id: true, orderId: true, sellerId: true, status: true },
+      select: {
+        id: true,
+        orderId: true,
+        sellerId: true,
+        status: true,
+        parcels: { select: { status: true } },
+      },
     });
     const subOf = new Map(subs.map((s) => [s.id, s]));
     for (const auth of expiringAuths) {
       const sub = subOf.get(auth.subOrderId);
       if (!sub) continue;
-      const target = sub.status === 'packed' ? 'admin' : 'seller';
+      // One packed box is enough: its pickup takes the money for the whole part.
+      const boxes = sub.parcels.map((b) => b.status);
+      const target = cancelStatusOf(sub.status, boxes) === 'packed' ? 'admin' : 'seller';
       const sent = await prisma.$transaction(async (tx) => {
         const updated = await tx.paymentAuthorization.updateMany({
           where: { id: auth.id, status: 'authorized', expiryRemindedAt: null },
@@ -328,6 +345,10 @@ async function autoCancelSubOrder(
       }
       // Checks running capture (409 PAYMENT_PENDING) and marks void_pending under lock.
       const voidCall = await beginVoid(tx, sub.id);
+      await tx.parcel.updateMany({
+        where: { subOrderId: sub.id },
+        data: { status: 'cancelled', cancelledAt: now },
+      });
       await tx.subOrder.update({
         where: { id: sub.id },
         data: {
@@ -442,19 +463,19 @@ export async function sendOverdueDailyMail({
   now?: Date;
 }): Promise<{ overdueCount: number; emailsEnqueued: number }> {
   const cutoff = new Date(now.getTime() - DELIVERY_OVERDUE_DAYS * 86_400_000);
-  const overdue = await prisma.subOrder.findMany({
+  const overdue = await prisma.parcel.findMany({
     where: {
-      commissionMinor: { not: null },
       status: 'picked_up',
       pickedUpAt: { lte: cutoff },
-      ...(startAt ? { order: { placedAt: { gte: startAt } } } : {}),
+      subOrder: {
+        commissionMinor: { not: null },
+        ...(startAt ? { order: { placedAt: { gte: startAt } } } : {}),
+      },
     },
     select: {
-      id: true,
-      sellerNameSnapshot: true,
+      parcelCode: true,
       pickedUpAt: true,
-      order: { select: { orderNumber: true } },
-      parcel: { select: { parcelCode: true } },
+      subOrder: { select: { sellerNameSnapshot: true, order: { select: { orderNumber: true } } } },
     },
     orderBy: { pickedUpAt: 'asc' },
     take: 100,
@@ -471,9 +492,9 @@ export async function sendOverdueDailyMail({
 
   const dateKey = now.toISOString().slice(0, 10);
   const lines = overdue.map((o) => {
-    const code = o.parcel?.parcelCode ? ` (${o.parcel.parcelCode})` : '';
+    const code = o.parcelCode ? ` (${o.parcelCode})` : '';
     const picked = o.pickedUpAt ? o.pickedUpAt.toISOString().slice(0, 10) : 'unknown';
-    return `- ${o.order.orderNumber}${code} · ${o.sellerNameSnapshot} · picked up ${picked}`;
+    return `- ${o.subOrder.order.orderNumber}${code} · ${o.subOrder.sellerNameSnapshot} · picked up ${picked}`;
   });
   const subject = `Daily overdue deliveries: ${overdue.length} parcel${overdue.length === 1 ? '' : 's'}`;
   const text = `The following parcels were picked up ${DELIVERY_OVERDUE_DAYS}+ days ago and are still not delivered:\n\n${lines.join('\n')}\n\nOpen Overdue deliveries: ${links.adminDeliveries()}?view=overdue&list=all\n`;

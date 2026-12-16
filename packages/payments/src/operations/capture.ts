@@ -31,7 +31,7 @@ export interface CaptureCall {
   idempotencyKey: string;
 }
 
-/** Takes the money of one parcel. Only `requestPickup` may start it outside of tests. */
+/** Takes the money of one seller part. Only `requestPickup` may start it outside of tests. */
 export async function requestCapture(
   ctx: PaymentContext,
   subOrderId: string,
@@ -41,9 +41,11 @@ export async function requestCapture(
   return 'outcome' in step1 ? step1.outcome : runCapture(ctx, step1.call, actor);
 }
 
+/** `parcelId`: the box whose pickup this is; `saveCapture` marks it. */
 export async function prepareCapture(
   tx: LedgerTx,
   subOrderId: string,
+  parcelId: string | null = null,
 ): Promise<{ outcome: PaymentOutcome } | { call: CaptureCall }> {
   const locked = await lockParcel(tx, subOrderId);
   const authorization = cardAuthorization(locked);
@@ -79,6 +81,7 @@ export async function prepareCapture(
   const idempotencyKey = `capture:${subOrderId}:${tryNo}`;
   const data = {
     status: 'pending' as const,
+    parcelId,
     authorizationId: authorization.id,
     amountMinor: cardMinor,
     currency: locked.currency,
@@ -190,7 +193,17 @@ async function saveCapture(
     type: 'payment_captured',
     amountMinor: capture.amountMinor,
   });
-  // Also when the settle job finishes it: the parcel is in the hands of the one it is assigned to.
-  if (locked.status === 'packed') await markPickedUp(tx, locked);
+  // Also when the settle job finishes it: the box is in the hands of the one it is assigned to. A
+  // capture without a box was started before SH2, when a part had one.
+  const box = await tx.parcel.findFirst({
+    where: {
+      subOrderId: call.subOrderId,
+      status: 'packed',
+      ...(capture.parcelId === null ? {} : { id: capture.parcelId }),
+    },
+    select: { id: true },
+    orderBy: { boxNo: 'asc' },
+  });
+  if (box) await markPickedUp(tx, locked, box.id);
   return { status: 'succeeded' };
 }

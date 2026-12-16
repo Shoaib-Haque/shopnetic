@@ -1,5 +1,11 @@
 import { Prisma } from '@shopnetic/db';
-import type { ActorType, CancelReason, SubOrderStatus } from '@shopnetic/contracts';
+import {
+  canTransition,
+  type ActorType,
+  type CancelReason,
+  type ParcelStatus,
+  type SubOrderStatus,
+} from '@shopnetic/contracts';
 import { DomainEvent } from '@shopnetic/events';
 import {
   returnSpentPoints,
@@ -24,6 +30,7 @@ export interface LockedSubOrder {
   /** plan/47 RT5: set on a replacement parcel; its units are reserved under this return. */
   replacementOfReturnId: string | null;
   lines: { offerId: string }[];
+  parcels: { id: string; status: ParcelStatus }[];
 }
 
 export interface ChangeActor {
@@ -42,6 +49,15 @@ export interface ChangeOptions {
 /** Not sellable any more, so these units do not go back to stock (plan/42 section 13, 1.4). */
 const NO_RESTOCK: readonly CancelReason[] = ['out_of_stock', 'damaged'];
 
+/** Locks the seller part a box belongs to; that lock guards all its boxes (plan/50 SH-T14). */
+export async function lockPartOfBox(tx: Prisma.TransactionClient, boxId: string): Promise<void> {
+  await tx.$queryRaw(
+    Prisma.sql`SELECT s."id" FROM "orders"."sub_order" s
+      JOIN "orders"."parcel" p ON p."sub_order_id" = s."id"
+      WHERE p."id" = ${boxId}::uuid FOR UPDATE OF s`,
+  );
+}
+
 /** Locks a sub-order (everything else waits) and checks owner and version. */
 export async function lockSubOrder(
   tx: Prisma.TransactionClient,
@@ -56,6 +72,7 @@ export async function lockSubOrder(
     include: {
       order: { select: { checkoutSessionId: true } },
       lines: { select: { offerId: true } },
+      parcels: { select: { id: true, status: true }, orderBy: { boxNo: 'asc' } },
     },
   });
   if (!sub) throw new AppError('ORDER_NOT_FOUND', 404, { detail: 'order not found' });
@@ -63,6 +80,15 @@ export async function lockSubOrder(
     throw AppError.conflict('CONFLICT', 'the order was changed; reload and try again');
   }
   return sub;
+}
+
+export function assertTransition(from: SubOrderStatus, to: SubOrderStatus, by: ActorType): void {
+  const allowed = canTransition(from, to, by);
+  if (!allowed.allowed) {
+    throw new AppError('INVALID_TRANSITION', 409, {
+      detail: `${from} -> ${to} is not allowed (${allowed.code})`,
+    });
+  }
 }
 
 /** Parent status, event, outbox and audit of one change, in its transaction. */
@@ -73,7 +99,7 @@ export async function recordSubOrderChange(
   meta: RequestMeta,
   to: 'confirmed' | 'packed' | 'cancelled' | 'returning' | 'returned',
   eventName: DomainEvent,
-  payload: Record<string, string>,
+  payload: Record<string, string | number>,
   options: ChangeOptions = {},
 ): Promise<void> {
   await syncOrderStatus(tx, sub.orderId);
@@ -124,13 +150,18 @@ export async function cancelLocked(
   meta: RequestMeta,
   options: ChangeOptions = {},
 ): Promise<VoidCall | null> {
+  const now = new Date();
   // First, because it refuses while a capture is running (409 PAYMENT_PENDING).
   const voidCall = await deps.payments.beginVoid(tx, sub.id);
+  await tx.parcel.updateMany({
+    where: { subOrderId: sub.id },
+    data: { status: 'cancelled', cancelledAt: now },
+  });
   await tx.subOrder.update({
     where: { id: sub.id },
     data: {
       status: 'cancelled',
-      cancelledAt: new Date(),
+      cancelledAt: now,
       cancelledBy: actor.type,
       cancelReason: cancel.reason,
       cancelNote: cancel.note,

@@ -163,6 +163,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
           delivers: true,
           fullShippingMinor: 0,
           deliverBy: null,
+          boxCount: 1,
           lines: [line1],
         },
         {
@@ -181,6 +182,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
           delivers: true,
           fullShippingMinor: 0,
           deliverBy: null,
+          boxCount: 1,
           lines: [line2],
         },
       ]
@@ -201,6 +203,7 @@ function makeStripeSession(twoSellers = true): CheckoutSessionView {
           delivers: true,
           fullShippingMinor: 0,
           deliverBy: null,
+          boxCount: 1,
           lines: [line1],
         },
       ];

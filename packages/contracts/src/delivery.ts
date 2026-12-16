@@ -7,8 +7,8 @@ import {
 } from './orders.js';
 
 /**
- * Delivery staff screens (plan/42 sections 7 and 8, OL-4). The id is the sub-order id. Name, address
- * and phone are filled only for the parcels of the staff member who asks.
+ * Delivery staff screens (plan/42 sections 7 and 8, OL-4). One entry is one box and the id is the id
+ * of the box (plan/50 SH2). Name, address and phone are filled only for the parcels of the staff member who asks.
  */
 export const DELIVERY_VIEWS = ['pickup', 'mine'] as const;
 export const deliveryViewSchema = z.enum(DELIVERY_VIEWS);
@@ -53,6 +53,9 @@ export const deliveryParcelSchema = z.object({
   replacementOfReturnNumber: z.string().nullable().optional(),
   orderNumber: z.string(),
   status: subOrderStatusSchema,
+  /** "Box 1 of 2" of what this shop sends for the order. */
+  boxNo: z.number().int().min(1).default(1),
+  boxCount: z.number().int().min(1).default(1),
   shopName: z.string(),
   itemCount: z.number().int().min(0),
   paymentMethodType: paymentMethodTypeSchema,
@@ -209,7 +212,10 @@ export const deliveryStaffSchema = z.object({ id: z.string().uuid(), email: z.st
 export type DeliveryStaff = z.infer<typeof deliveryStaffSchema>;
 
 export const adminParcelSchema = z.object({
+  /** The box, like `deliveryParcelSchema`. */
   id: z.string().uuid(),
+  boxNo: z.number().int().min(1).default(1),
+  boxCount: z.number().int().min(1).default(1),
   /** plan/47 RT5 (RT-P9): a replacement parcel (priced 0) for this return; "Replacement" badge. */
   replacementOfReturnNumber: z.string().nullable().optional(),
   /** plan/47 RT4: a cash-on-delivery parcel the wallet paid in full; no "Cash on delivery" badge. */

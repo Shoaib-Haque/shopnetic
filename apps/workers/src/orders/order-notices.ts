@@ -47,6 +47,9 @@ export interface NoticeParcel {
   cancelledBy: ActorType | null;
   cancelReason: string | null;
   items: { title: string; qty: number }[];
+  /** plan/50 SH2: set when the event is about one of several boxes; `items` are then its items.
+   * `isCharged`: this one took the money for all of them, and its notice carries the invoice. */
+  box?: { no: number; count: number; isCharged: boolean };
   /** `null`: the account is gone. */
   buyerEmail: string | null;
   sellerEmail: string | null;
@@ -57,7 +60,8 @@ export interface NoticeParcel {
 }
 
 export interface NoticeReader {
-  parcel(subOrderId: string): Promise<NoticeParcel | null>;
+  /** `boxId`: the box the event is about. */
+  parcel(subOrderId: string, boxId?: string): Promise<NoticeParcel | null>;
   parcelsOfOrder(orderId: string): Promise<NoticeParcel[]>;
   /** Active staff who may manage orders. */
   orderAdmins(): Promise<{ accountId: string; email: string }[]>;

@@ -413,13 +413,10 @@ describe.skipIf(!hasDb)('Checkout Stripe S1 flows & provider routing (integratio
 
     const sub = placed.order.subOrders[0]!;
     await prisma.subOrder.update({ where: { id: sub.id }, data: { status: 'packed' } });
-    await prisma.parcel.create({
-      data: {
-        subOrderId: sub.id,
-        parcelCode: `P-${randomUUID().slice(0, 5).toUpperCase()}`,
-        assignedTo: staffId,
-        assignedAt: new Date(),
-      },
+    const parcelCode = `P-${randomUUID().slice(0, 5).toUpperCase()}`;
+    const { id: boxId } = await prisma.parcel.update({
+      where: { subOrderId_boxNo: { subOrderId: sub.id, boxNo: 1 } },
+      data: { status: 'packed', parcelCode, assignedTo: staffId, assignedAt: new Date() },
     });
 
     // Build a registry with primary='stripe' (dummy test key) and override fake.capture to emit a fee
@@ -436,7 +433,6 @@ describe.skipIf(!hasDb)('Checkout Stripe S1 flows & provider routing (integratio
     });
     const refundSpy = vi.spyOn(fakeInRegistry, 'refund');
 
-    const parcelRow = await prisma.parcel.findUniqueOrThrow({ where: { subOrderId: sub.id } });
     const ctx = {
       prisma,
       provider: registry.defaultProvider(), // stripe!
@@ -444,9 +440,9 @@ describe.skipIf(!hasDb)('Checkout Stripe S1 flows & provider routing (integratio
       logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     };
 
-    const pickupRes = await requestPickup(ctx, sub.id, {
+    const pickupRes = await requestPickup(ctx, boxId, {
       staffAccountId: staffId,
-      parcelCode: parcelRow.parcelCode ?? '',
+      parcelCode,
     });
     expect(pickupRes.status).toBe('succeeded');
     expect(captureSpy).toHaveBeenCalledTimes(1);

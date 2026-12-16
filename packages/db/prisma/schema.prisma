@@ -1870,7 +1870,7 @@ model SubOrder {
   order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   lines          OrderLine[]
   events         OrderEvent[]
-  parcel         Parcel?
+  parcels        Parcel[]
   codUnpaid      CodUnpaid?
   returnRequests ReturnRequest[]
   replacementOf  ReturnRequest?  @relation("ReplacementParcel", fields: [replacementOfReturnId], references: [id], onDelete: Restrict)
@@ -2247,11 +2247,11 @@ enum ParcelStatus {
   @@schema("orders")
 }
 
-/// One physical box of a seller part (plan/42 section 3.3, plan/50 SH-T3). One per sub-order until
-/// SH2 drops the unique key on `subOrderId`.
+/// One physical box of a seller part (plan/42 section 3.3, plan/50 SH-T3). The status of the
+/// sub-order is worked out from its boxes (SH-T13).
 model Parcel {
   id                String             @id @default(uuid(7)) @db.Uuid
-  subOrderId        String             @unique @map("sub_order_id") @db.Uuid
+  subOrderId        String             @map("sub_order_id") @db.Uuid
   parcelCode        String?            @unique @map("parcel_code") @db.VarChar(16)
   assignedTo        String?            @map("assigned_to") @db.Uuid
   assignedAt        DateTime?          @map("assigned_at") @db.Timestamptz(6)
@@ -2269,8 +2269,7 @@ model Parcel {
   /// Id-only. Null when the box was filled from several warehouses (orders before SH2).
   warehouseId       String?            @map("warehouse_id") @db.Uuid
   way               DeliveryWay        @default(own_staff)
-  /// Not followed before SH2: read the status of the sub-order.
-  status            ParcelStatus?
+  status            ParcelStatus
   packBy            DateTime?          @map("pack_by") @db.Timestamptz(6)
   packedAt          DateTime?          @map("packed_at") @db.Timestamptz(6)
   pickedUpAt        DateTime?          @map("picked_up_at") @db.Timestamptz(6)
@@ -2286,6 +2285,7 @@ model Parcel {
 
   @@unique([subOrderId, boxNo], map: "parcel_sub_order_box_no_key")
   @@index([assignedTo], map: "parcel_assigned_to_idx")
+  @@index([status, assignedTo], map: "parcel_status_assigned_to_idx")
   @@map("parcel")
   @@schema("orders")
 }
@@ -2409,6 +2409,8 @@ model PaymentAuthorization {
 model PaymentCapture {
   id              String                 @id @default(uuid(7)) @db.Uuid
   subOrderId      String                 @unique @map("sub_order_id") @db.Uuid
+  /// Id-only. The box whose pickup charged the card (plan/50 SH-T15); null before SH2.
+  parcelId        String?                @map("parcel_id") @db.Uuid
   authorizationId String?                @map("authorization_id") @db.Uuid
   amountMinor     BigInt                 @map("amount_minor")
   currency        String                 @default("USD") @db.Char(3)

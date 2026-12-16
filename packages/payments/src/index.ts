@@ -20,6 +20,20 @@ export {
   type CashHandinRequest,
 } from './operations/cash.js';
 export { syncOrderStatus } from './operations/parcel.js';
+export {
+  boxOfPart,
+  ensureBoxes,
+  moveBoxes,
+  parcelCodesText,
+  stockSessionOf,
+} from './boxes/boxes.js';
+export {
+  planBoxes,
+  type BoxLineInput,
+  type BoxPlan,
+  type BoxStockInput,
+  type PlannedBox,
+} from './boxes/plan-boxes.js';
 export { beginVoid, requestVoid, runVoid, type VoidCall } from './operations/void.js';
 export type { LedgerTx as PaymentTx } from './ledger/ledger.js';
 export { beginRefund, requestRefund, runRefund, type RefundCall } from './operations/refund.js';
@@ -36,7 +50,6 @@ export { returnCommittedStock } from './operations/return-stock.js';
 export {
   failReplacementParcel,
   settleAcceptedReturn,
-  stockSessionOf,
   type AcceptedReturnOutcome,
 } from './operations/return-replacement.js';
 export { SEND_BACK_FROM, startSendBack } from './operations/return-send-back.js';

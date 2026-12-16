@@ -244,7 +244,7 @@ describe('LedgerReadService', () => {
         findMany: vi
           .fn()
           .mockResolvedValue([
-            { id: SUB_ID, order: { orderNumber: 'SN-555' }, parcel: { parcelCode: 'PCL-55' } },
+            { id: SUB_ID, order: { orderNumber: 'SN-555' }, parcels: [{ parcelCode: 'PCL-55' }] },
           ]),
       } as Partial<PrismaService['subOrder']> as PrismaService['subOrder'],
       cashHandin: {

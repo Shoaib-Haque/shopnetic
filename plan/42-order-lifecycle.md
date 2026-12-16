@@ -414,6 +414,7 @@ Status column: Planned until the batch is built. Resiliency group last.
 
 ## Changelog
 
+- 2026-12-16 — `50` SH2a: a seller part can have several boxes, each with its own pickup, attempts, code and delivery. The card is charged at the first pickup; points and escrow follow the last box. Where this file says "parcel" for delivery steps, read "box" (`50` section 4.4).
 - 2026-12-16 — `50` SH1: checkout prices a parcel from its zone, not from `orders.platform_shipping`; `admin/v1/shipping-price` is replaced by `admin/v1/shipping`.
 - 2026-12-16 — The shipping phase is planned in `50`: carriers next to own staff (changes OL-D3), prices per zone (OL-D18, OL-D19), several boxes per seller part. Nothing built; this file describes what runs today.
 - 2026-12-14 — Section deliver: the cash amount is the parcel total less the wallet part; a cash parcel the wallet paid in full is delivered with the buyer's code (`47` RT4 fix).

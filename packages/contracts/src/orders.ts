@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { addressViewSchema } from './address.js';
 import { documentParcelStatusSchema, documentViewSchema } from './documents.js';
 import { parcelReturnSummarySchema } from './returns.js';
+import { buyerOrderBoxSchema } from './order-boxes.js';
 import { orderSpendTierUseViewSchema } from './spend-tiers.js';
 import { orderDealUseViewSchema } from './bogo-deals.js';
 
@@ -164,6 +165,8 @@ export const subOrderViewSchema = z.object({
   /** Only for the buyer, from pickup until delivered; not for cash on delivery. */
   deliveryCode: z.string().nullable(),
   lines: z.array(orderLineViewSchema),
+  /** plan/50 SH2; empty only for a part cancelled before boxes existed. */
+  boxes: z.array(buyerOrderBoxSchema).default([]),
   /** Invoice and credit notes for this parcel (plan/46 INV-T14). */
   documents: z.array(documentViewSchema).default([]),
   documentStatus: documentParcelStatusSchema.default('none'),
