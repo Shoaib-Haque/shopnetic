@@ -9,10 +9,10 @@ not features and are left out of the totals.
 
 | | Rows |
 |---|---|
-| Shipped | 121 |
+| Shipped | 122 |
 | Shipped (partial) | 19 |
 | Built, review pending | 7 |
-| Building | 1 |
+| Building | 0 |
 | Planned, scheduled | 0 |
 | Planned, unscheduled | 48 |
 | Flagged gap | 33 |
@@ -20,8 +20,8 @@ not features and are left out of the totals.
 | **Features (total)** | **245** |
 | Decision rows (not counted) | 19 |
 
-- **Done: 121 of 245 features = 49.4 %.**
-- **Done of the launch scope (Deferred left out): 121 of 229 = 52.8 %.**
+- **Done: 122 of 245 features = 49.8 %.**
+- **Done of the launch scope (Deferred left out): 122 of 229 = 53.3 %.**
 - **Before launch (Phase 2b, owner 2026-12-10):** rows marked "Before launch: `21` Phase 2b #N" — in the owner's order (2026-12-11): returns, messaging, platform campaigns, shipping, digital goods, recommendations v1, seller depth, fraud. Search for "Phase 2b #".
 
 Recount in the same change whenever a row's status changes (see "How to keep this honest").
@@ -172,7 +172,7 @@ review moves its row to **Shipped** with the batch name in the note, not a custo
 | Carrier/shipping config tables | Planned, unscheduled | `06` | Carriers are out of scope (`42` OL-D3). The platform shipping price screen is built, see section 39. |
 | Buyer management (search, suspend/ban, GDPR anonymize, self-serve delete) | Shipped | `06` / `43` | BM1–BM4 verified on review (2026-12-01/02); some manual steps left to the owner (`43` section 7). Admin buyers list and page, suspend/ban, anonymize (Super Admin), self-serve delete with 7-day cool-off and nightly `buyer-deletion` job; store credit dropped (`43` BM-D5). |
 | Seller rating (from verified product reviews, 12 months) | Shipped | `43` section 5 | BM4 verified on review 2026-12-02. Shop header, PDP "Sold by", admin seller window; "New seller" under 3 ratings; recalculated with each review change and by the nightly `seller-rating` job. |
-| Platform-wide promotions/campaigns admin UI | Building | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** Planned in `49` (CM0–CM2b passed on review 2026-12-16; CM3a banners, landing page, countdowns, claimed %, price state built 2026-12-16, review pending; CM3b reminders, landing refresh, results + CSV built 2026-12-16, review pending; CM4 curated slots built 2026-12-16, review pending). |
+| Platform-wide promotions/campaigns admin UI | Shipped | `06` / `34` / `49` | **Before launch: `21` Phase 2b #3.** CM0–CM4 (`49`) passed on review 2026-12-16 after fixes: campaigns and flash sales with funding split and budget, seller applications and invitations, campaign prices up to orders and refunds, landing page, reminders, results with CSV, merchandising slots. |
 | Shadow Product Review Diff UI | Shipped | `06` section Gap-analysis / `32` section 6 | Doc listed this as a gap, but `32` section 6 shows it's since been fully built (`ShadowDraftDiffModal`, review queue) — stale flag in `06`. |
 | Fraud/misinformation/counterfeit triage queue | Flagged gap | `06` section Gap-analysis / `35` | `35` specs the data model (`misinformation_report`) but no admin queue UI yet. **Before launch: `21` Phase 2b #8.** |
 | Fraud rules engine, velocity checks, manual review hold at checkout | Planned, unscheduled | `21` Phase 2b / `16` | Added 2026-12-10; no plan doc yet. **Before launch: `21` Phase 2b #8.** |
@@ -528,6 +528,7 @@ Planned 2026-12-08 (`46` INV-D1–INV-D12, batches INV1–INV3). All batches pas
 
 ## Changelog
 
+- 2026-12-16 — `49` Campaigns (CM0–CM4) Shipped after the review recheck: row Building → Shipped (1 → 0). Done 121 → 122/245 = 49.8 % (launch 122/229 = 53.3 %).
 - 2026-12-16 — `49` Campaigns CM4 built (admin Slots, home hero, curated rails, category banner, search "Featured" row), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.
 - 2026-12-16 — `49` Campaigns CM3b built (buyer "Remind me", landing refresh retry, `buyer.campaign_started` bell/push, admin & seller results + CSV), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.
 - 2026-12-16 — `49` Campaigns CM3a built (banner upload, landing page, countdown, claimed %, price state), review pending: row stays Building. Done unchanged: 121/245 = 49.4 %.
