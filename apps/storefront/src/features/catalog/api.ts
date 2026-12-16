@@ -143,6 +143,7 @@ export async function fetchProductBySlug(slug: string): Promise<StorefrontProduc
     `${serverEnv.API_BASE_URL}/catalog/v1/products/${encodeURIComponent(slug)}`,
     productEnvelopeSchema,
     { revalidate: 60, tags: [`product:${slug}`] },
+    { neverOlder: true },
   );
 }
 
@@ -161,6 +162,7 @@ export async function fetchSellerBySlug(
     `${serverEnv.API_BASE_URL}/catalog/v1/sellers/${encodeURIComponent(slug)}?${qs.toString()}`,
     sellerEnvelopeSchema,
     { revalidate: 300, tags: [`seller:${slug}`] },
+    { neverOlder: true },
   );
 }
 
@@ -197,18 +199,36 @@ const INVALID_SHAPE = Symbol('invalid-shape');
  * Read one entity, validated at the boundary. A response that fails the schema
  * is re-read once uncached: the data cache can still hold a response from
  * before an API contract change (deploys, dev restarts).
+ *
+ * `neverOlder` is for pages that show prices: the data cache answers the first visitor after a quiet
+ * time with its old copy, whatever its age, and only then reads again. Such a copy is re-read before
+ * it is shown. Use it only on pages rendered per request (an uncached read breaks a static page).
  */
 async function readEntity<T>(
   label: string,
   url: string,
   schema: z.ZodType<{ data: T }, z.ZodTypeDef, unknown>,
   next: { revalidate: number; tags: string[] },
+  { neverOlder = false }: { neverOlder?: boolean } = {},
 ): Promise<T | null> {
   const cached = await readOnce(label, url, schema, { next });
-  if (cached !== INVALID_SHAPE) return cached;
-  const fresh = await readOnce(label, url, schema, { cache: 'no-store' });
-  if (fresh !== INVALID_SHAPE) return fresh;
+  const tooOld = neverOlder && cached.ageSeconds > next.revalidate;
+  if (cached.value !== INVALID_SHAPE && !tooOld) return cached.value;
+  try {
+    const fresh = await readOnce(label, url, schema, { cache: 'no-store' });
+    if (fresh.value !== INVALID_SHAPE) return fresh.value;
+  } catch (err) {
+    // The API is down: an old copy is better than an error page.
+    if (cached.value === INVALID_SHAPE) throw err;
+  }
+  if (cached.value !== INVALID_SHAPE) return cached.value;
   throw new Error(`${label}: unexpected response shape`);
+}
+
+/** Seconds since the API answered; the data cache keeps the response's `date` header. */
+function ageOf(res: Response): number {
+  const answeredAt = Date.parse(res.headers.get('date') ?? '');
+  return Number.isNaN(answeredAt) ? 0 : (Date.now() - answeredAt) / 1000;
 }
 
 async function readOnce<T>(
@@ -216,13 +236,14 @@ async function readOnce<T>(
   url: string,
   schema: z.ZodType<{ data: T }, z.ZodTypeDef, unknown>,
   init: RequestInit,
-): Promise<T | null | typeof INVALID_SHAPE> {
+): Promise<{ value: T | null | typeof INVALID_SHAPE; ageSeconds: number }> {
   const res = await fetch(url, init);
-  if (res.status === 404) return null;
+  const ageSeconds = ageOf(res);
+  if (res.status === 404) return { value: null, ageSeconds };
   if (!res.ok) throw new Error(`${label}: API responded ${res.status}`);
   const json: unknown = await res.json();
   const parsed = schema.safeParse(json);
-  return parsed.success ? parsed.data.data : INVALID_SHAPE;
+  return { value: parsed.success ? parsed.data.data : INVALID_SHAPE, ageSeconds };
 }
 
 const publicCouponsEnvelopeSchema = z.object({ data: z.array(publicCouponViewSchema) });

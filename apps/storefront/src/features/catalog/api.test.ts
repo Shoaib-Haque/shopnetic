@@ -97,6 +97,41 @@ describe('fetchProductBySlug', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]?.[1]).toEqual({ cache: 'no-store' });
   });
+
+  const answer = (title: string, ageSeconds: number): Response =>
+    new Response(JSON.stringify({ data: { ...product, titleI18n: { en: title } } }), {
+      status: 200,
+      headers: { date: new Date(Date.now() - ageSeconds * 1000).toUTCString() },
+    });
+
+  it('re-reads a cached copy older than a minute, so no visitor sees an old price', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(answer('Old', 600))
+      .mockResolvedValueOnce(answer('New', 0));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchProductBySlug('tee')).resolves.toMatchObject({ titleI18n: { en: 'New' } });
+    expect(fetchMock.mock.calls[1]?.[1]).toEqual({ cache: 'no-store' });
+  });
+
+  it('keeps a cached copy younger than a minute', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(answer('Cached', 30));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchProductBySlug('tee')).resolves.toMatchObject({ titleI18n: { en: 'Cached' } });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the old copy when the API is down, and 404 when the product is gone', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(answer('Old', 600))
+      .mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce(answer('Old', 600))
+      .mockResolvedValueOnce(new Response('{}', { status: 404 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchProductBySlug('tee')).resolves.toMatchObject({ titleI18n: { en: 'Old' } });
+    await expect(fetchProductBySlug('tee')).resolves.toBeNull();
+  });
 });
 
 describe('fetchSellerBySlug', () => {
